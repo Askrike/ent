@@ -19,7 +19,7 @@
 
 ---
 
-**båt** (Swedish for *boat*) turns the Linux servers you already own into a private cloud of **persistent microVM sandboxes for coding agents**. Every sandbox is a full Ubuntu machine that is ready in well under a minute and already set up:
+**båt** (Swedish for *boat*) turns the Linux servers you already own into a private cloud of **persistent microVM sandboxes for coding agents**. Every sandbox is a full Ubuntu machine that is ready in about 20 seconds and already set up:
 
 - **Claude Code is signed in to your subscription.** No `/login` dance in every VM.
 - **`git` and `gh` are authenticated to your repositories** through your own GitHub App, with short-lived tokens that rotate automatically.
@@ -32,7 +32,7 @@ To add a server, run one command on it. The server registers itself with your co
 ```console
 $ bat new --repo you/app
 › creating salty-sloop on hetzner-ax102 (4 vCPU, 8 GB RAM, 50 GB disk)
-✓ salty-sloop is running (38s)
+✓ salty-sloop is running (18s)
 
 $ bat prompt salty-sloop --cwd app "fix the flaky auth test and open a PR"
 › claude · claude-opus-5-5 · /home/user/app
@@ -264,7 +264,7 @@ flowchart LR
 
 - **Control plane (`bat server`)** is one Go process with a SQLite database. It serves the REST API, the dashboard (a [Remix 3](https://remix.run) app it supervises), the install scripts and binaries, and a reverse proxy for preview URLs. It also manages TLS through ACME.
 - **Workers (`bat worker`)** register with a single-use join token, which is swapped for a long-lived node credential. Each worker holds **one outbound WebSocket** to the control plane, multiplexed with yamux. Control messages travel over one stream, and every terminal, exec, port forward or VNC session gets a stream of its own. Workers need no inbound ports.
-- **Sandboxes** are Cloud Hypervisor VMs booted from UEFI firmware. Each one gets a copy-on-write clone (`cp --reflink`) of the worker's base image, a TAP device on an isolated bridge with nftables NAT, and a cloud-init seed. A guest agent listens on **virtio-vsock** and handles exec/PTY, TCP forwarding, configuration and stats. Nothing inside the VM is reachable from the network unless you publish it.
+- **Sandboxes** are Cloud Hypervisor VMs booted from UEFI firmware. Each one gets a qcow2 copy-on-write overlay on top of the worker's base image, a TAP device on an isolated bridge with nftables NAT, and a cloud-init seed. A guest agent listens on **virtio-vsock** and handles exec/PTY, TCP forwarding, configuration and stats. Nothing inside the VM is reachable from the network unless you publish it.
 - **Credentials** are pushed to the guest agent over vsock when the sandbox boots: the Claude token as `CLAUDE_CODE_OAUTH_TOKEN`, plus your git identity and environment variables. GitHub tokens are never stored in the VM long-term. A git credential helper and a background refresher fetch fresh installation tokens through a metadata endpoint on the worker, which only answers that sandbox's own IP.
 - **The base image** is built on each worker. A builder VM boots the Ubuntu cloud image and runs [`provision.sh`](internal/worker/image/provision.sh), and the resulting disk becomes the base image. Edit the script and run `bat worker rebuild-image` to customise it.
 

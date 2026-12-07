@@ -62,6 +62,11 @@ func Run(ctx context.Context, root string) error {
 	if err := w.vms.Load(); err != nil {
 		return err
 	}
+	if err := w.images.MigrateLegacy(); err != nil {
+		w.log.Warn("could not migrate base image", "err", err)
+	}
+	w.images.inUse = w.vms.BasesInUse
+	w.vms.onDelete = func() { w.images.GC(w.vms.BasesInUse()) }
 	if err := w.fetchAgent(ctx); err != nil {
 		w.log.Warn("could not download bat-agent from the control plane", "err", err)
 	}

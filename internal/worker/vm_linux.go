@@ -31,6 +31,8 @@ type VM struct {
 	MAC      string           `json:"mac"`
 	Tap      string           `json:"tap"`
 	PID      int              `json:"pid"`
+	Disk     string           `json:"disk,omitempty"`
+	Base     string           `json:"base,omitempty"`
 	State    api.SandboxState `json:"state"`
 	Desired  string           `json:"desired"`
 	Error    string           `json:"error,omitempty"`
@@ -40,11 +42,12 @@ type VM struct {
 }
 
 type Manager struct {
-	paths  Paths
-	net    Network
-	mu     sync.Mutex
-	vms    map[string]*VM
-	notify func(api.WorkerSandbox)
+	paths    Paths
+	net      Network
+	mu       sync.Mutex
+	vms      map[string]*VM
+	notify   func(api.WorkerSandbox)
+	onDelete func()
 }
 
 func NewManager(p Paths, n Network, notify func(api.WorkerSandbox)) *Manager {
@@ -209,20 +212,59 @@ func (m *Manager) Create(ctx context.Context, spec api.SandboxSpec) (api.WorkerS
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	m.setState(v, api.SandboxCreating, "")
-	disk := filepath.Join(m.dir(v.ID), "disk.raw")
-	if err := cloneDisk(m.paths.BaseImage(), disk); err != nil {
+	if err := m.createDisk(v); err != nil {
 		m.setState(v, api.SandboxError, err.Error())
 		return v.snapshot(), err
 	}
-	if err := growFile(disk, int64(v.DiskGB)<<30); err != nil {
-		m.setState(v, api.SandboxError, err.Error())
-		return v.snapshot(), err
-	}
+	m.save(v)
 	if err := m.start(ctx, v); err != nil {
 		m.setState(v, api.SandboxError, err.Error())
 		return v.snapshot(), err
 	}
 	return v.snapshot(), nil
+}
+
+func (m *Manager) createDisk(v *VM) error {
+	base, err := filepath.EvalSymlinks(m.paths.BaseImage())
+	if err != nil {
+		return err
+	}
+	v.Base = base
+	dir := m.dir(v.ID)
+	if os.Getenv("BAT_DISK_MODE") != "copy" {
+		disk := filepath.Join(dir, "disk.qcow2")
+		out, err := exec.Command("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", base, disk, fmt.Sprintf("%dG", v.DiskGB)).CombinedOutput()
+		if err == nil {
+			v.Disk = "disk.qcow2"
+			return nil
+		}
+		fmt.Fprintf(os.Stderr, "qcow2 overlay failed, falling back to a full copy: %v: %s\n", err, strings.TrimSpace(string(out)))
+	}
+	disk := filepath.Join(dir, "disk.raw")
+	if err := cloneDisk(base, disk); err != nil {
+		return err
+	}
+	v.Disk = "disk.raw"
+	return growFile(disk, int64(v.DiskGB)<<30)
+}
+
+func (v *VM) diskArg(dir string) string {
+	if v.Disk == "disk.qcow2" {
+		return "path=" + filepath.Join(dir, v.Disk) + ",image_type=qcow2,backing_files=on"
+	}
+	return "path=" + filepath.Join(dir, "disk.raw") + ",image_type=raw"
+}
+
+func (m *Manager) BasesInUse() map[string]bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	used := map[string]bool{}
+	for _, v := range m.vms {
+		if v.Base != "" && v.Disk == "disk.qcow2" {
+			used[v.Base] = true
+		}
+	}
+	return used
 }
 
 func cloneDisk(src, dst string) error {
@@ -322,7 +364,7 @@ func launchHypervisor(p Paths, dir string, v *VM) (int, error) {
 		"--firmware", p.Firmware(),
 		"--cpus", fmt.Sprintf("boot=%d", v.CPUs),
 		"--memory", fmt.Sprintf("size=%dM", v.MemoryMB),
-		"--disk", "path=" + filepath.Join(dir, "disk.raw") + ",image_type=raw", "path=" + filepath.Join(dir, "seed.iso") + ",readonly=on,image_type=raw",
+		"--disk", v.diskArg(dir), "path=" + filepath.Join(dir, "seed.iso") + ",readonly=on,image_type=raw",
 		"--net", fmt.Sprintf("tap=%s,mac=%s", v.Tap, v.MAC),
 		"--vsock", "cid=3,socket=" + filepath.Join(dir, "vsock.sock"),
 		"--rng", "src=/dev/urandom",
@@ -535,7 +577,11 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	m.mu.Lock()
 	delete(m.vms, id)
 	m.mu.Unlock()
-	return os.RemoveAll(m.dir(id))
+	err = os.RemoveAll(m.dir(id))
+	if m.onDelete != nil {
+		m.onDelete()
+	}
+	return err
 }
 
 func (m *Manager) Allocated() (cpus, memMB int) {

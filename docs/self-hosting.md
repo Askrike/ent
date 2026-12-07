@@ -56,7 +56,7 @@ Restart the server once with `BAT_ADMIN_PASSWORD=new-password` set.
 Requirements:
 
 - Linux with `/dev/kvm`. Bare metal works out of the box. VMs need nested virtualization: on GCP use `enable_nested_virtualization`, on Proxmox use CPU type `host`.
-- About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Disks are sparse, and cloning uses reflinks on XFS and btrfs, so a 50 GB sandbox starts out at a few GB.
+- About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Sandbox disks are qcow2 overlays on the shared base image, so a new 50 GB sandbox takes a few MB until it writes data.
 - Outbound HTTPS to the control plane, GitHub, Ubuntu mirrors and the package registries. No inbound ports are needed.
 
 What the installer sets up:

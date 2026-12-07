@@ -38,6 +38,7 @@ type ImageBuilder struct {
 	paths  Paths
 	net    Network
 	notify func(api.ImageStatus)
+	inUse  func() map[string]bool
 	mu     sync.Mutex
 	status api.ImageStatus
 	busy   bool
@@ -160,14 +161,53 @@ func (b *ImageBuilder) build(ctx context.Context) error {
 		return err
 	}
 	b.progress("Saving image", 99)
-	if err := os.Rename(disk, b.paths.BaseImage()); err != nil {
+	versioned := filepath.Join(b.paths.Images(), fmt.Sprintf("base-%d.raw", time.Now().Unix()))
+	if err := os.Rename(disk, versioned); err != nil {
+		return err
+	}
+	if err := swapSymlink(filepath.Base(versioned), b.paths.BaseImage()); err != nil {
 		return err
 	}
 	meta, _ := json.Marshal(imageMeta{Version: ImageVersion(), BuiltAt: time.Now().UTC()})
 	os.WriteFile(b.paths.BaseImageMeta(), meta, 0o600)
 	os.RemoveAll(buildDir)
 	b.set(b.diskStatus())
+	if b.inUse != nil {
+		b.GC(b.inUse())
+	}
 	return nil
+}
+
+func swapSymlink(target, link string) error {
+	tmp := link + ".new"
+	os.Remove(tmp)
+	if err := os.Symlink(target, tmp); err != nil {
+		return err
+	}
+	return os.Rename(tmp, link)
+}
+
+func (b *ImageBuilder) MigrateLegacy() error {
+	st, err := os.Lstat(b.paths.BaseImage())
+	if err != nil || st.Mode()&os.ModeSymlink != 0 {
+		return nil
+	}
+	versioned := filepath.Join(b.paths.Images(), fmt.Sprintf("base-%d.raw", st.ModTime().Unix()))
+	if err := os.Rename(b.paths.BaseImage(), versioned); err != nil {
+		return err
+	}
+	return swapSymlink(filepath.Base(versioned), b.paths.BaseImage())
+}
+
+func (b *ImageBuilder) GC(inUse map[string]bool) {
+	current, _ := filepath.EvalSymlinks(b.paths.BaseImage())
+	matches, _ := filepath.Glob(filepath.Join(b.paths.Images(), "base-*.raw"))
+	for _, f := range matches {
+		if f == current || inUse[f] {
+			continue
+		}
+		os.Remove(f)
+	}
 }
 
 func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
