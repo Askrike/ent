@@ -388,9 +388,9 @@ func launchHypervisor(p Paths, dir string, v *VM, cmdline string) (int, error) {
 		"--memory", fmt.Sprintf("size=%dM", v.MemoryMB),
 		"--disk", v.diskArg(dir), "path="+extraDisk+",readonly=on,image_type=raw",
 		"--net", fmt.Sprintf("tap=%s,mac=%s", v.Tap, v.MAC),
-		"--vsock", "cid=3,socket=" + filepath.Join(dir, "vsock.sock"),
+		"--vsock", "cid=3,socket="+filepath.Join(dir, "vsock.sock"),
 		"--rng", "src=/dev/urandom",
-		"--serial", "file=" + filepath.Join(dir, "serial.log"),
+		"--serial", "file="+filepath.Join(dir, "serial.log"),
 		"--console", "off",
 	)
 	logf, err := os.OpenFile(filepath.Join(dir, "hypervisor.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
