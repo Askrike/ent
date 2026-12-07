@@ -4,6 +4,7 @@ import type { Handle } from 'remix/component'
 import { api } from './api.ts'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
+import type { IconName } from './icons.tsx'
 import { byUpdated, sessionHref, sessionState, sessionTitle, shortenPath, type SessionState } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
@@ -28,6 +29,32 @@ export function SessionStatus(handle: Handle<{ session: Pick<ClaudeSession, 'run
   }
 }
 
+const stateGlyphs: Record<SessionState, IconName> = {
+  working: 'spinner',
+  waiting: 'help',
+  idle: 'circleCheck',
+  ended: 'circle',
+}
+
+export function SessionGlyph(handle: Handle<{ state: SessionState }>) {
+  return () => {
+    let { state } = handle.props
+    return (
+      <span class={`session-glyph tone-${state}`} title={stateLabels[state]}>
+        <Icon name={stateGlyphs[state]} size={16} class={state === 'working' ? 'spin' : undefined} />
+      </span>
+    )
+  }
+}
+
+function modelLabel(model: string | undefined) {
+  if (!model) return ''
+  let match = model.match(/(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?/i)
+  if (!match) return model
+  let name = match[1]!
+  return `${name[0]!.toUpperCase()}${name.slice(1)} ${match[2]}${match[3] ? `.${match[3]}` : ''}`
+}
+
 export function SessionList(handle: Handle<{ sessions: ClaudeSession[]; now: number; showSandbox?: boolean }>) {
   return () => {
     let { sessions, now, showSandbox = true } = handle.props
@@ -35,35 +62,32 @@ export function SessionList(handle: Handle<{ sessions: ClaudeSession[]; now: num
       <ul class="session-list">
         {sessions.map((session) => {
           let state = sessionState(session)
-          let preview = session.lastMessage?.trim() || session.lastPrompt?.trim()
+          let preview = (state === 'waiting' && session.waitingFor?.trim()) || session.lastMessage?.trim() || session.lastPrompt?.trim()
+          let model = modelLabel(session.model)
           return (
             <li key={`${session.sandboxId}/${session.id}`}>
               <a class="session-row" href={sessionHref(session)} data-state={state} data-rmx-prefetch="intent">
-                <SessionStatus session={session} compact />
+                <SessionGlyph state={state} />
                 <span class="session-row-body">
                   <span class="session-row-title">{sessionTitle(session)}</span>
                   {preview && <span class="session-row-preview">{preview}</span>}
-                  <span class="session-row-meta">
-                    {showSandbox && (
-                      <span class="session-meta-item">
-                        <Icon name="sandbox" size={12} />
-                        {session.sandboxName || session.sandboxId}
-                      </span>
-                    )}
-                    {session.cwd && (
-                      <span class="session-meta-item mono truncate">
-                        <Icon name="folder" size={12} />
-                        {shortenPath(session.cwd)}
-                      </span>
-                    )}
-                  </span>
                 </span>
-                <span class="session-row-side">
-                  <span class={state === 'working' ? 'session-when working' : state === 'waiting' ? 'session-when waiting' : 'session-when'}>
-                    {state === 'working' ? 'Working' : state === 'waiting' ? 'Needs input' : timeAgo(session.updatedAt, now)}
-                  </span>
-                  <Icon name="chevronRight" size={15} class="session-row-chevron" />
+                <span class="session-row-meta">
+                  {showSandbox && (
+                    <span class="session-chip" title="Sandbox">
+                      <Icon name="sandbox" size={12} />
+                      {session.sandboxName || session.sandboxId}
+                    </span>
+                  )}
+                  {session.cwd && (
+                    <span class="session-chip session-chip-path" title={session.cwd}>
+                      <Icon name="folder" size={12} />
+                      {shortenPath(session.cwd)}
+                    </span>
+                  )}
+                  {model && <span class="session-chip session-chip-model">{model}</span>}
                 </span>
+                <span class="session-row-time">{state === 'working' ? 'now' : timeAgo(session.updatedAt, now).replace(' ago', '')}</span>
               </a>
             </li>
           )
