@@ -70,7 +70,6 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
           <div class="stat-tiles" style={{ marginBottom: '20px' }}>
             <div class="stat-tile">
               <span class="stat-label">
-                <Icon name="server" size={13} />
                 Workers online
               </span>
               <span class="stat-value">
@@ -80,7 +79,6 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
             </div>
             <div class="stat-tile">
               <span class="stat-label">
-                <Icon name="cpu" size={13} />
                 vCPUs allocated
               </span>
               <span class="stat-value">
@@ -90,14 +88,12 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
             </div>
             <div class="stat-tile">
               <span class="stat-label">
-                <Icon name="memory" size={13} />
                 Total memory
               </span>
               <span class="stat-value">{formatMemory(totalMemory)}</span>
             </div>
             <div class="stat-tile">
               <span class="stat-label">
-                <Icon name="sandbox" size={13} />
                 Sandboxes running
               </span>
               <span class="stat-value">{running}</span>
@@ -131,9 +127,6 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
               return (
                 <article key={worker.id} class="card worker-card">
                   <div class="worker-card-head">
-                    <div class={worker.connected ? 'avatar' : 'avatar muted-avatar'}>
-                      <Icon name="server" size={16} />
-                    </div>
                     <div class="spacer" style={{ minWidth: 0 }}>
                       <div class="row">
                         <a class="title" href={workerHref(worker)}>

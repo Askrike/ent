@@ -2,7 +2,7 @@ import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { Icon, Logo } from './icons.tsx'
+import { Icon } from './icons.tsx'
 import { ErrorText, Spinner } from './ui.tsx'
 
 function safeNext(next: string | undefined) {
@@ -16,13 +16,10 @@ export const AuthForm = clientEntry(import.meta.url, function AuthForm(handle: H
   return () => {
     let setup = handle.props.mode === 'setup'
     return (
-      <div class="card auth-card">
-        <div class="brand">
-          <Logo size={40} />
-        </div>
+      <div class="auth-card">
         <h1>{setup ? 'Welcome aboard' : 'Sign in to båt'}</h1>
         <p class="auth-sub">
-          {setup ? 'Choose an admin password to secure your control plane.' : 'Enter the admin password for this server.'}
+          {setup ? 'Choose an admin password for this control plane. You will use it to sign in here and to approve the CLI.' : 'Enter the admin password for this server.'}
         </p>
         <form
           method="post"
@@ -69,8 +66,8 @@ export const AuthForm = clientEntry(import.meta.url, function AuthForm(handle: H
           )}
           <ErrorText message={error} />
           <button type="submit" class="btn btn-primary btn-lg" disabled={pending}>
-            {pending ? <Spinner /> : <Icon name={setup ? 'shield' : 'arrowRight'} size={15} />}
-            {setup ? 'Create password and continue' : 'Sign in'}
+            {pending && <Spinner />}
+            {setup ? 'Create password' : 'Continue'}
           </button>
         </form>
         <p class="auth-foot">
@@ -105,9 +102,9 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
   return () => {
     if (approved) {
       return (
-        <div class="card auth-card">
+        <div class="auth-card">
           <div class="success-mark">
-            <Icon name="check" size={24} />
+            <Icon name="check" size={18} />
           </div>
           <h1>CLI authorized</h1>
           <p class="auth-sub">
@@ -121,7 +118,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
     }
     if (declined) {
       return (
-        <div class="card auth-card">
+        <div class="auth-card">
           <h1>Request ignored</h1>
           <p class="auth-sub">Nothing was authorized. The code expires on its own in a few minutes.</p>
           <a class="btn" href="/sandboxes">
@@ -132,10 +129,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
     }
     let groups = code.includes('-') ? code.split('-') : [code]
     return (
-      <div class="card auth-card">
-        <div class="brand">
-          <Logo size={40} />
-        </div>
+      <div class="auth-card">
         <h1>Authorize the båt CLI?</h1>
         <p class="auth-sub">Make sure this code matches the one shown in your terminal after running <code>bat login</code>.</p>
         {code ? (
@@ -170,7 +164,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
             </div>
             <ErrorText message={error} />
             <button type="button" class="btn btn-primary btn-lg" disabled={pending} mix={on('click', approve)}>
-              {pending ? <Spinner /> : <Icon name="shield" size={15} />}
+              {pending && <Spinner />}
               Authorize CLI
             </button>
             <button

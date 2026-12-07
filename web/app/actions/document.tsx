@@ -2,7 +2,7 @@ import type { Handle, RemixNode } from 'remix/component'
 import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
-import { Logo, Icon, type IconName } from './public/icons.tsx'
+import { Wordmark, Icon, type IconName } from './public/icons.tsx'
 import { SessionMenu, Toaster } from './public/shell-parts.tsx'
 import type { Status } from './public/types.ts'
 
@@ -24,14 +24,15 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1" />
           <meta name="color-scheme" content="dark light" />
-          <meta name="theme-color" content="#0a0c10" />
+          <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+          <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
           <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
           <title>{title ? `${title} · båt` : 'båt'}</title>
           <link rel="preconnect" href="https://fonts.googleapis.com" />
           <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
           <link
             rel="stylesheet"
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+            href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
           />
           <link rel="stylesheet" href={assets.xtermStylesheetHref} />
           <link rel="stylesheet" href={assets.stylesheetHref} />
@@ -65,13 +66,9 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; childr
       <div class="app">
         <aside class="sidebar">
           <a class="brand" href="/sandboxes" aria-label="båt home">
-            <Logo size={28} />
-            <span class="brand-name">
-              båt<span>.dev</span>
-            </span>
+            <Wordmark size={17} />
           </a>
           <nav class="nav" aria-label="Main">
-            <div class="nav-label">Workspace</div>
             {navItems.map((item) => (
               <a
                 key={item.section}
@@ -86,18 +83,50 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; childr
             ))}
           </nav>
           <div class="sidebar-footer">
-            <SessionMenu />
-            <div class="sidebar-meta">
-              <span class="mono">{status.version || 'dev'}</span>
-              <a href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">
-                <Icon name="book" size={13} />
-                Docs
-              </a>
-            </div>
+            <a class="nav-link" href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">
+              <Icon name="book" />
+              Docs
+              <Icon name="external" size={12} class="nav-trail" />
+            </a>
+            <SessionMenu version={status.version || 'dev'} />
           </div>
         </aside>
         <main class="main">{children}</main>
       </div>
     )
   }
+}
+
+const seaLines = Array.from({ length: 8 }, (_, index) => {
+  let y = 34 + index * 15 + index * index * 2.2
+  let amplitude = 3 + index * 2
+  let half = 150 + index * 24
+  let start = -((index * 97) % (half * 2))
+  let d = `M${start} ${y.toFixed(1)} q${half / 2} ${-amplitude} ${half} 0`
+  for (let x = start + half; x < 1440 + half; x += half) d += ` t${half} 0`
+  return { d, opacity: 0.35 + index * 0.09 }
+})
+
+export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
+  return () => (
+    <div class="auth-page">
+      <header class="auth-top">
+        <a href="/sandboxes" aria-label="båt home">
+          <Wordmark size={17} />
+        </a>
+        <a class="btn btn-ghost btn-sm" href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">
+          Docs
+        </a>
+      </header>
+      <main class="auth-main">{handle.props.children}</main>
+      <svg class="sea" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        <g transform="translate(1012 13)">
+          <path class="sea-boat" d="M12.6 2.2c3.7 3.5 6.1 8.1 6.6 13.6h-6.6Z M11.2 6v9.8H5.1c.8-3.9 2.9-7.3 6.1-9.8Z M2.8 17.6h18.4l-1.9 2.9a1.6 1.6 0 0 1-1.34.72H6.04a1.6 1.6 0 0 1-1.34-.72Z" />
+        </g>
+        {seaLines.map((line) => (
+          <path key={line.d} class="sea-line" d={line.d} style={{ opacity: String(line.opacity) }} />
+        ))}
+      </svg>
+    </div>
+  )
 }

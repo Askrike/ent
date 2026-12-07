@@ -14,7 +14,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     let client = new RFB(container, websocketUrl(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/vnc`), { wsProtocols: ['binary'] })
     client.scaleViewport = true
     client.resizeSession = false
-    client.background = '#05070a'
+    client.background = '#0a0a0a'
     client.addEventListener('connect', () => {
       connected = true
       onState({ kind: 'connected' })
