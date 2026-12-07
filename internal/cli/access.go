@@ -19,12 +19,14 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/anforsm/bat.dev/internal/desktop"
 	"github.com/anforsm/bat.dev/internal/tunnel"
 )
 
@@ -715,11 +717,13 @@ func openBrowser(url string) error {
 }
 
 func desktopCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:               "desktop <sandbox>",
 		Aliases:           []string{"browser"},
 		GroupID:           "access",
-		Short:             "Open a sandbox's desktop (XFCE + Chrome) in your browser",
+		Short:             "Open a sandbox's desktop in your browser, or control it",
+		Long:              "Without a subcommand, opens the sandbox's desktop (XFCE + Chrome) in your browser.\nThe subcommands screenshot, click, type, key, scroll, drag, launch, windows and focus drive any GUI application on that desktop.",
+		Example:           "  bat desktop salty-sloop\n  bat desktop launch salty-sloop zed\n  bat desktop screenshot salty-sloop -o shot.png\n  bat desktop click salty-sloop 960 540\n  bat desktop type salty-sloop 'hello'\n  bat desktop key salty-sloop ctrl+s",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeSandboxes,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -735,6 +739,176 @@ func desktopCmd() *cobra.Command {
 			return output(map[string]string{"url": url}, func() {
 				fmt.Println(url)
 				openBrowser(url)
+			})
+		},
+	}
+	cmd.AddCommand(desktopScreenshotCmd(), desktopClickCmd(), desktopTypeCmd(), desktopKeyCmd(), desktopScrollCmd(), desktopDragCmd(), desktopLaunchCmd(), desktopWindowsCmd(), desktopFocusCmd())
+	return cmd
+}
+
+func remoteDesktop(cmd *cobra.Command, sandbox string) (desktop.Desktop, error) {
+	c, err := mustClient()
+	if err != nil {
+		return desktop.Desktop{}, err
+	}
+	sb, err := c.GetSandbox(cmd.Context(), sandbox)
+	if err != nil {
+		return desktop.Desktop{}, err
+	}
+	return desktop.Desktop{Run: desktop.RemoteRunner(c, sb.ID)}, nil
+}
+
+func atoiArgs(args []string) ([]int, error) {
+	out := make([]int, len(args))
+	for i, a := range args {
+		n, err := strconv.Atoi(a)
+		if err != nil {
+			return nil, fmt.Errorf("%q is not a number", a)
+		}
+		out[i] = n
+	}
+	return out, nil
+}
+
+func desktopAction(use, short string, args cobra.PositionalArgs, run func(ctx context.Context, d desktop.Desktop, args []string) (string, error)) *cobra.Command {
+	return &cobra.Command{
+		Use:               use,
+		Short:             short,
+		Args:              args,
+		ValidArgsFunction: completeSandboxes,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			d, err := remoteDesktop(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			message, err := run(cmd.Context(), d, args[1:])
+			if err != nil {
+				return err
+			}
+			return output(map[string]string{"result": message}, func() { fmt.Println(green("✓"), message) })
+		},
+	}
+}
+
+func desktopScreenshotCmd() *cobra.Command {
+	var out string
+	cmd := &cobra.Command{
+		Use:               "screenshot <sandbox>",
+		Short:             "Save a screenshot of the sandbox desktop as a PNG",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeSandboxes,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			d, err := remoteDesktop(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			png, err := d.Screenshot(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if out == "" {
+				out = fmt.Sprintf("%s-%s.png", args[0], time.Now().Format("20060102-150405"))
+			}
+			if err := os.WriteFile(out, png, 0o644); err != nil {
+				return err
+			}
+			abs, _ := filepath.Abs(out)
+			return output(map[string]any{"path": abs, "bytes": len(png)}, func() { fmt.Println(abs) })
+		},
+	}
+	cmd.Flags().StringVarP(&out, "output", "o", "", "file to write (default <sandbox>-<time>.png)")
+	return cmd
+}
+
+func desktopClickCmd() *cobra.Command {
+	var button string
+	var count int
+	cmd := desktopAction("click <sandbox> <x> <y>", "Click at a point on the desktop", cobra.ExactArgs(3),
+		func(ctx context.Context, d desktop.Desktop, args []string) (string, error) {
+			n, err := atoiArgs(args)
+			if err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("clicked %d,%d", n[0], n[1]), d.Click(ctx, n[0], n[1], button, count)
+		})
+	cmd.Flags().StringVar(&button, "button", "left", "left, middle or right")
+	cmd.Flags().IntVar(&count, "count", 1, "1 click, 2 double click, 3 triple click")
+	return cmd
+}
+
+func desktopTypeCmd() *cobra.Command {
+	return desktopAction("type <sandbox> <text>", "Type text into the focused window", cobra.ExactArgs(2),
+		func(ctx context.Context, d desktop.Desktop, args []string) (string, error) {
+			return fmt.Sprintf("typed %d characters", len([]rune(args[0]))), d.Type(ctx, args[0])
+		})
+}
+
+func desktopKeyCmd() *cobra.Command {
+	return desktopAction("key <sandbox> <key>...", "Press keys or shortcuts such as Return, ctrl+s or alt+Tab", cobra.MinimumNArgs(2),
+		func(ctx context.Context, d desktop.Desktop, args []string) (string, error) {
+			return "pressed " + strings.Join(args, " "), d.Key(ctx, args)
+		})
+}
+
+func desktopScrollCmd() *cobra.Command {
+	var amount int
+	cmd := desktopAction("scroll <sandbox> <x> <y> <up|down|left|right>", "Scroll the mouse wheel at a point", cobra.ExactArgs(4),
+		func(ctx context.Context, d desktop.Desktop, args []string) (string, error) {
+			n, err := atoiArgs(args[:2])
+			if err != nil {
+				return "", err
+			}
+			return "scrolled " + args[2], d.Scroll(ctx, n[0], n[1], args[2], amount)
+		})
+	cmd.Flags().IntVar(&amount, "amount", 3, "wheel notches")
+	return cmd
+}
+
+func desktopDragCmd() *cobra.Command {
+	return desktopAction("drag <sandbox> <x1> <y1> <x2> <y2>", "Drag with the left button from one point to another", cobra.ExactArgs(5),
+		func(ctx context.Context, d desktop.Desktop, args []string) (string, error) {
+			n, err := atoiArgs(args)
+			if err != nil {
+				return "", err
+			}
+			return "dragged", d.Drag(ctx, n[0], n[1], n[2], n[3])
+		})
+}
+
+func desktopLaunchCmd() *cobra.Command {
+	return desktopAction("launch <sandbox> <command>...", "Start a GUI application on the desktop", cobra.MinimumNArgs(2),
+		func(ctx context.Context, d desktop.Desktop, args []string) (string, error) {
+			command := strings.Join(args, " ")
+			return "launched " + command, d.Launch(ctx, command)
+		})
+}
+
+func desktopFocusCmd() *cobra.Command {
+	return desktopAction("focus <sandbox> <window-id-or-title>", "Raise a window and give it keyboard focus", cobra.ExactArgs(2),
+		func(ctx context.Context, d desktop.Desktop, args []string) (string, error) {
+			return "focused " + args[0], d.Focus(ctx, args[0])
+		})
+}
+
+func desktopWindowsCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:               "windows <sandbox>",
+		Short:             "List open windows",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeSandboxes,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			d, err := remoteDesktop(cmd, args[0])
+			if err != nil {
+				return err
+			}
+			windows, err := d.Windows(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(windows, func() {
+				for _, w := range windows {
+					fmt.Printf("%s  %dx%d+%d+%d  %s\n", w.ID, w.Width, w.Height, w.X, w.Y, w.Title)
+				}
 			})
 		},
 	}

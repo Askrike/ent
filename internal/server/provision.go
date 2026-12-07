@@ -78,7 +78,15 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	cfg := &agentproto.Configure{Env: env}
 
 	browser := s.browserEnabled(ctx)
-	var browserMCP any
+	desktop := s.desktopEnabled(ctx)
+	var browserMCP, desktopMCP any
+	if desktop {
+		desktopMCP = map[string]any{
+			"type":    "stdio",
+			"command": "/usr/local/bin/bat-agent",
+			"args":    []string{"desktop-mcp"},
+		}
+	}
 	if browser {
 		browserMCP = map[string]any{
 			"type":    "stdio",
@@ -86,7 +94,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 			"args":    []string{},
 		}
 	}
-	mcpServers := map[string]any{"browser": browserMCP}
+	mcpServers := map[string]any{"browser": browserMCP, "desktop": desktopMCP}
 	if batMCP := s.addSandboxAccess(ctx, rec, cfg); batMCP != nil {
 		mcpServers["bat"] = batMCP
 	}
@@ -113,7 +121,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
-	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin))})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser, desktop) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin))})
 
 	var ident api.GitIdentity
 	s.store.SettingJSON(ctx, "git", &ident)

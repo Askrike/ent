@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/anforsm/bat.dev/internal/agent"
 	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/desktop"
 	"github.com/anforsm/bat.dev/internal/version"
 )
 
@@ -36,6 +38,11 @@ func main() {
 		agent.GitCredential(args[1:], os.Stdin, os.Stdout)
 	case "expose":
 		expose(args[1:])
+	case "desktop-mcp":
+		if err := desktop.ServeLocal(context.Background()); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent desktop-mcp:", err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(version.Version)
 	default:
@@ -44,7 +51,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | version")
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | desktop-mcp | version")
 	os.Exit(2)
 }
 

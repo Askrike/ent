@@ -264,6 +264,10 @@ type LoginLink struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
+type DesktopSettings struct {
+	Enabled bool `json:"enabled"`
+}
+
 type SandboxAccessSettings struct {
 	Enabled bool `json:"enabled"`
 }
@@ -291,6 +295,7 @@ type Integrations struct {
 	GitHub        GitHubIntegration     `json:"github"`
 	Claude        ClaudeIntegration     `json:"claude"`
 	Browser       BrowserSettings       `json:"browser"`
+	Desktop       DesktopSettings       `json:"desktop"`
 	SandboxAccess SandboxAccessSettings `json:"sandboxAccess"`
 	Git           GitIdentity           `json:"git"`
 }

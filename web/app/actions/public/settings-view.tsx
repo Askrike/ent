@@ -12,6 +12,7 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'github', label: 'GitHub', icon: 'github' },
   { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
   { id: 'browser', label: 'Browser use', icon: 'globe' },
+  { id: 'desktop', label: 'Desktop use', icon: 'monitor' },
   { id: 'sandbox-access', label: 'båt in sandboxes', icon: 'sandbox' },
   { id: 'git', label: 'Git identity', icon: 'branch' },
   { id: 'env', label: 'Environment', icon: 'braces' },
@@ -488,6 +489,40 @@ export const SettingsView = clientEntry(
                     />
                   </div>
                   <ErrorText message={errors.browser} />
+                </div>
+              </section>
+
+              <section id="desktop" class="card settings-section">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <div class="integration-logo">
+                      <Icon name="monitor" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <div class="integration-title">
+                        Desktop use
+                        {integrations.desktop.enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
+                      </div>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        Claude Code gets a desktop tool that sees the whole screen and uses the mouse and keyboard. It can open and operate any app on the
+                        sandbox desktop, such as editors, terminals and installers, not only the browser, and you can watch it live from the Desktop tab.
+                      </p>
+                    </div>
+                    {busy.has('desktop') && <Spinner />}
+                    <Switch
+                      checked={integrations.desktop.enabled}
+                      label="Desktop use"
+                      disabled={busy.has('desktop')}
+                      onChange={(enabled) =>
+                        task('desktop', async () => {
+                          await api('/api/v1/integrations/desktop', { method: 'PUT', body: { enabled } })
+                          integrations = { ...integrations, desktop: { enabled } }
+                          toast.success(enabled ? 'Desktop use turned on' : 'Desktop use turned off', 'Running sandboxes are being updated.')
+                        })
+                      }
+                    />
+                  </div>
+                  <ErrorText message={errors.desktop} />
                 </div>
               </section>
 

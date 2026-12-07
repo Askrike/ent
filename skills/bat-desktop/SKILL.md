@@ -11,6 +11,8 @@ Every sandbox runs an XFCE desktop (1920x1080, display `:1`) with Google Chrome.
 
 Claude Code in the sandbox has a `browser` MCP server (Playwright attached to the visible Chrome over CDP). Use it to navigate, click, type and take screenshots. Everything happens in the real Chrome window that the user can watch. Logins persist in Chrome's profile at `~/.config/bat-chrome`.
 
+It also has a `desktop` MCP server that controls the whole screen like a person: `desktop_screenshot`, `desktop_click`, `desktop_type`, `desktop_key`, `desktop_scroll`, `desktop_drag`, `desktop_launch`, `desktop_windows`, `desktop_focus`. Use it for native apps (editors, terminals, installers). Take a screenshot after every action. Coordinates are pixels in the screenshot.
+
 Other options:
 
 - Playwright or Puppeteer scripts: `chromium.connectOverCDP('http://127.0.0.1:9222')`
@@ -19,6 +21,8 @@ Other options:
 ## For the user
 
 - `bat desktop <sandbox>` opens the desktop in the dashboard (noVNC in the browser).
+- `bat desktop screenshot|click|type|key|scroll|drag|launch|windows|focus <sandbox> ...` controls any app from outside, and the båt MCP server exposes the same as `desktop_*` tools that take a `sandbox` argument.
+- `bat config desktop on|off` (or Settings, Desktop use) controls whether new and running sandboxes get the `desktop` MCP server, like `bat config browser`.
 - `bat forward <sandbox> 5901` exposes it to a native VNC viewer at `localhost:5901`.
 
 ## Claude in Chrome

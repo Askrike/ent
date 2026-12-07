@@ -12,11 +12,12 @@ import (
 
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/anforsm/bat.dev/internal/desktop"
 	"github.com/anforsm/bat.dev/internal/version"
 )
 
 const instructions = `båt gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
-Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Sandboxes persist until deleted; stop them when idle.`
+Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle.`
 
 type sandboxRef struct {
 	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
@@ -245,6 +246,13 @@ func Serve(ctx context.Context) error {
 			}
 			return text(nodes), nil, nil
 		})
+
+	desktop.Register(s, func(_ context.Context, sandbox string) (desktop.Desktop, error) {
+		if sandbox == "" {
+			return desktop.Desktop{}, fmt.Errorf("sandbox is required")
+		}
+		return desktop.Desktop{Run: desktop.RemoteRunner(c, sandbox)}, nil
+	}, true)
 
 	return s.Run(ctx, &sdk.StdioTransport{})
 }

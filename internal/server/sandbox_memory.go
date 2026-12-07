@@ -12,6 +12,12 @@ You have a real browser. The ` + "`browser`" + ` MCP server (Playwright) drives 
 
 `
 
+const sandboxDesktop = `## Desktop
+
+The desktop MCP server controls the whole desktop like a person would, so use it for native GUI apps (editors, terminals, file managers, installers): desktop_screenshot, desktop_click, desktop_type, desktop_key, desktop_scroll, desktop_drag, desktop_launch, desktop_windows and desktop_focus. Take a screenshot after each action to confirm it worked.
+
+`
+
 const sandboxRest = `## Previews
 
 To show the user something running on a port, run ` + "`expose <port>`" + ` (add ` + "`--public`" + ` for a URL anyone can open). It prints an HTTPS preview URL.
@@ -21,9 +27,13 @@ To show the user something running on a port, run ` + "`expose <port>`" + ` (add
 git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials.
 `
 
-func sandboxMemory(browser bool) string {
+func sandboxMemory(browser, desktop bool) string {
+	out := sandboxIntro
 	if browser {
-		return sandboxIntro + sandboxBrowser + sandboxRest
+		out += sandboxBrowser
 	}
-	return sandboxIntro + sandboxRest
+	if desktop {
+		out += sandboxDesktop
+	}
+	return out + sandboxRest
 }
