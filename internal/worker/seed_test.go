@@ -15,7 +15,7 @@ func TestWriteSeedISO(t *testing.T) {
 	src := filepath.Join(dir, "agent")
 	os.WriteFile(src, []byte("binary"), 0o755)
 	path := filepath.Join(dir, "seed.iso")
-	err := WriteSeedISO(path, []SeedFile{
+	err := WriteSeedISO(path, "cidata", []SeedFile{
 		{Name: "meta-data", Content: []byte("instance-id: x\n")},
 		{Name: "network-config", Content: []byte("version: 2\n")},
 		{Name: "bat-agent", Source: src},

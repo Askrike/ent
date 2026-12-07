@@ -520,6 +520,9 @@ func runCommands(cmds []string) {
 		return
 	}
 	defer f.Close()
+	if !WaitForNetwork(time.Minute) {
+		fmt.Fprintln(f, "! network did not come up within a minute, running anyway")
+	}
 	for _, c := range cmds {
 		fmt.Fprintf(f, "\n$ %s\n", c)
 		cmd := exec.Command("/bin/bash", "-lc", c)

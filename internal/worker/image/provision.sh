@@ -120,12 +120,16 @@ install -d -m 0755 /usr/local/lib/bat /etc/bat
 cat > /usr/local/lib/bat/load-agent <<'SH'
 #!/bin/sh
 set -e
+[ -e /run/bat/agent-loaded ] && exit 0
 mkdir -p /run/bat/seed
-udevadm settle --timeout=10 2>/dev/null || true
-DEV="$(blkid -L cidata 2>/dev/null || blkid -L CIDATA 2>/dev/null || true)"
+DEV="$(blkid -L batagent 2>/dev/null || true)"
+if [ -z "$DEV" ]; then
+  udevadm settle --timeout=10 2>/dev/null || true
+  DEV="$(blkid -L batagent 2>/dev/null || blkid -L cidata 2>/dev/null || blkid -L CIDATA 2>/dev/null || true)"
+fi
 if [ -n "$DEV" ]; then
   mount -o ro "$DEV" /run/bat/seed 2>/dev/null || true
-  if [ -f /run/bat/seed/bat-agent ]; then
+  if [ -f /run/bat/seed/bat-agent ] && ! cmp -s /run/bat/seed/bat-agent /usr/local/bin/bat-agent; then
     install -m 0755 /run/bat/seed/bat-agent /usr/local/bin/bat-agent.new
     mv /usr/local/bin/bat-agent.new /usr/local/bin/bat-agent
   fi
@@ -133,15 +137,39 @@ if [ -n "$DEV" ]; then
 fi
 ln -sf /usr/local/bin/bat-agent /usr/local/bin/expose
 test -x /usr/local/bin/bat-agent
+touch /run/bat/agent-loaded
 SH
 chmod 0755 /usr/local/lib/bat/load-agent
+
+cat > /etc/systemd/system/bat-init.service <<'UNIT'
+[Unit]
+Description=båt early boot configuration
+DefaultDependencies=no
+ConditionKernelCommandLine=bat.ip
+After=systemd-remount-fs.service
+Before=network-pre.target systemd-networkd.service systemd-resolved.service bat-agent.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/bat/load-agent
+ExecStart=/usr/local/bin/bat-agent init
+
+[Install]
+WantedBy=sysinit.target
+UNIT
 
 cat > /etc/systemd/system/bat-agent.service <<'UNIT'
 [Unit]
 Description=båt guest agent
-After=local-fs.target systemd-udevd.service
+DefaultDependencies=no
+After=local-fs.target bat-init.service systemd-networkd.service systemd-resolved.service
+Conflicts=shutdown.target
+Before=shutdown.target
 
 [Service]
+ExecStartPre=-/sbin/modprobe -a vmw_vsock_virtio_transport isofs
 ExecStartPre=/usr/local/lib/bat/load-agent
 ExecStart=/usr/local/bin/bat-agent serve
 Restart=always
@@ -260,7 +288,16 @@ cat > /etc/motd <<'MOTD'
 MOTD
 chmod -x /etc/update-motd.d/* 2>/dev/null || true
 
-systemctl enable bat-agent.service bat-xvnc.service bat-desktop.service
+systemctl enable bat-init.service bat-agent.service bat-xvnc.service bat-desktop.service
+for unit in apport.service ModemManager.service multipathd.service multipathd.socket lxd-installer.socket \
+  snapd.apparmor.service lvm2-monitor.service dm-event.socket lvm2-lvmpolld.socket iscsid.socket open-iscsi.service \
+  grub-common.service grub-initrd-fallback.service keyboard-setup.service setvtrgb.service console-setup.service \
+  e2scrub_reap.service e2scrub_all.timer rsyslog.service sysstat.service sysstat-collect.timer sysstat-summary.timer \
+  motd-news.timer fwupd-refresh.timer man-db.timer update-notifier-download.timer update-notifier-motd.timer \
+  dpkg-db-backup.timer systemd-networkd-wait-online.service getty@tty1.service; do
+  systemctl mask "$unit" 2>/dev/null || true
+done
+apt-mark hold $(dpkg-query -W -f '${Package}\n' 'linux-image-*' 'linux-modules-*' 'linux-generic*' 'linux-virtual*' 'linux-headers-*' 2>/dev/null) >/dev/null 2>&1 || true
 systemctl set-default multi-user.target
 
 step 12 "Cleaning up"

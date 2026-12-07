@@ -115,3 +115,39 @@ func TestMergeJSON(t *testing.T) {
 		t.Fatalf("unexpected merge: %v", got)
 	}
 }
+
+func TestParseBootParams(t *testing.T) {
+	p, err := ParseBootParams("root=/dev/vda1 rw quiet bat.ip=10.77.0.5/16 bat.gw=10.77.0.1 bat.dns=1.1.1.1,8.8.8.8 bat.hostname=jolly-junk\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Address != "10.77.0.5/16" || p.Gateway != "10.77.0.1" || p.Hostname != "jolly-junk" || len(p.DNS) != 2 {
+		t.Fatalf("unexpected params: %+v", p)
+	}
+	unit := p.NetworkUnit()
+	for _, want := range []string{"Name=eth0", "Address=10.77.0.5/16", "Gateway=10.77.0.1", "DNS=1.1.1.1", "DNS=8.8.8.8"} {
+		if !strings.Contains(unit, want) {
+			t.Fatalf("network unit misses %q:\n%s", want, unit)
+		}
+	}
+	if _, err := ParseBootParams("root=/dev/vda1 quiet"); err == nil {
+		t.Fatal("expected an error without bat.ip")
+	}
+	if _, err := ParseBootParams("bat.ip=nonsense"); err == nil {
+		t.Fatal("expected an error for an invalid address")
+	}
+}
+
+func TestHostsWithName(t *testing.T) {
+	cases := map[string]string{
+		"127.0.0.1 localhost\n::1 ip6-localhost\n":                "127.0.0.1 localhost\n127.0.1.1 box\n::1 ip6-localhost\n",
+		"127.0.0.1 localhost\n127.0.1.1 old\n::1 ip6-localhost\n": "127.0.0.1 localhost\n127.0.1.1 box\n::1 ip6-localhost\n",
+		"":                                     "127.0.0.1 localhost\n127.0.1.1 box\n",
+		"127.0.0.1 localhost\n127.0.1.1 box\n": "127.0.0.1 localhost\n127.0.1.1 box\n",
+	}
+	for in, want := range cases {
+		if got := string(hostsWithName([]byte(in), "box")); got != want {
+			t.Errorf("hostsWithName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

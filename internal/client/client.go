@@ -297,7 +297,7 @@ func (c *Client) WaitForState(ctx context.Context, id string, want api.SandboxSt
 		select {
 		case <-ctx.Done():
 			return sb, ctx.Err()
-		case <-time.After(time.Second):
+		case <-time.After(250 * time.Millisecond):
 		}
 	}
 }

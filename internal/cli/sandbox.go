@@ -77,7 +77,7 @@ func newCmd() *cobra.Command {
 				return err
 			}
 			return output(sb, func() {
-				success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.0fs)", time.Since(start).Seconds())))
+				success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
 				fmt.Println()
 				fmt.Printf("  %s    %s\n", cyan("bat ssh "+sb.Name), dim("open a shell"))
 				fmt.Printf("  %s %s\n", cyan("bat claude "+sb.Name), dim("start Claude Code inside"))
@@ -213,9 +213,6 @@ func lifecycleCmd(action, short string) *cobra.Command {
 					return err
 				}
 				if !noWait {
-					if action == "restart" {
-						time.Sleep(time.Second)
-					}
 					sb, err = c.WaitForState(cmd.Context(), sb.ID, want, nil)
 					if err != nil {
 						return err

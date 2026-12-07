@@ -27,6 +27,11 @@ func main() {
 	switch args[0] {
 	case "serve":
 		serve(args[1:])
+	case "init":
+		if err := agent.Init(); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent init:", err)
+			os.Exit(1)
+		}
 	case "git-credential":
 		agent.GitCredential(args[1:], os.Stdin, os.Stdout)
 	case "expose":
@@ -39,7 +44,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | git-credential get | expose <port> [--public] | version")
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | version")
 	os.Exit(2)
 }
 
@@ -47,6 +52,7 @@ func serve(args []string) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 	a := agent.New()
 	go agent.GrowRootFS()
+	go agent.EnsureSSHHostKeys()
 	go a.RefreshGitHubLoop()
 	var ln net.Listener
 	var err error

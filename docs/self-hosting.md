@@ -65,9 +65,10 @@ What the installer sets up:
 |---|---|
 | `/usr/local/bin/bat` | The binary (CLI and worker) |
 | `/var/lib/bat/worker.json` | Node identity. Delete it, or run `bat worker leave`, to re-register |
-| `/var/lib/bat/bin/cloud-hypervisor`, `firmware/CLOUDHV.fd` | Hypervisor and UEFI firmware |
+| `/var/lib/bat/bin/cloud-hypervisor`, `firmware/CLOUDHV.fd` | Hypervisor, and the UEFI firmware used by the image builder and older sandboxes |
 | `/var/lib/bat/images/base.raw` | Sandbox base image |
-| `/var/lib/bat/vms/<id>/` | Disk, cloud-init seed, sockets and serial log for each sandbox |
+| `/var/lib/bat/images/base-*.vmlinuz`, `agent-*.iso` | Kernel extracted from each base image, and the disk that ships `bat-agent` into sandboxes |
+| `/var/lib/bat/vms/<id>/` | Disk, kernel, sockets and serial log for each sandbox |
 | `bat-worker.service` | The daemon (`journalctl -fu bat-worker`) |
 | bridge `bat0`, nftables tables `bat` and `batnat` | Sandbox network |
 

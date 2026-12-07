@@ -19,7 +19,7 @@ type SeedFile struct {
 	Source  string
 }
 
-func WriteSeedISO(path string, files []SeedFile) error {
+func WriteSeedISO(path, label string, files []SeedFile) error {
 	var size int64 = 1 << 20
 	for _, f := range files {
 		if f.Source != "" {
@@ -47,7 +47,7 @@ func WriteSeedISO(path string, files []SeedFile) error {
 		return err
 	}
 	d.LogicalBlocksize = 2048
-	fs, err := d.CreateFilesystem(disk.FilesystemSpec{Partition: 0, FSType: filesystem.TypeISO9660, VolumeLabel: "cidata", WorkDir: workDir})
+	fs, err := d.CreateFilesystem(disk.FilesystemSpec{Partition: 0, FSType: filesystem.TypeISO9660, VolumeLabel: label, WorkDir: workDir})
 	if err != nil {
 		return err
 	}
@@ -74,7 +74,7 @@ func WriteSeedISO(path string, files []SeedFile) error {
 	if !ok {
 		return errors.New("unexpected filesystem type")
 	}
-	if err := iso.Finalize(iso9660.FinalizeOptions{RockRidge: true, VolumeIdentifier: "cidata"}); err != nil {
+	if err := iso.Finalize(iso9660.FinalizeOptions{RockRidge: true, VolumeIdentifier: label}); err != nil {
 		return err
 	}
 	if c, ok := d.Backend.(io.Closer); ok {

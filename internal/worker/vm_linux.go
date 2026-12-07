@@ -33,6 +33,7 @@ type VM struct {
 	PID      int              `json:"pid"`
 	Disk     string           `json:"disk,omitempty"`
 	Base     string           `json:"base,omitempty"`
+	Boot     string           `json:"boot,omitempty"`
 	State    api.SandboxState `json:"state"`
 	Desired  string           `json:"desired"`
 	Error    string           `json:"error,omitempty"`
@@ -231,6 +232,11 @@ func (m *Manager) createDisk(v *VM) error {
 	}
 	v.Base = base
 	dir := m.dir(v.ID)
+	if kernel := KernelFor(base); fileExists(kernel) {
+		if err := linkOrCopy(kernel, filepath.Join(dir, "vmlinuz")); err == nil {
+			v.Boot = BootKernel
+		}
+	}
 	if os.Getenv("BAT_DISK_MODE") != "copy" {
 		disk := filepath.Join(dir, "disk.qcow2")
 		out, err := exec.Command("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", base, disk, fmt.Sprintf("%dG", v.DiskGB)).CombinedOutput()
@@ -329,21 +335,31 @@ ethernets:
 	if _, err := os.Stat(m.paths.Agent()); err == nil {
 		files = append(files, SeedFile{Name: "bat-agent", Source: m.paths.Agent()})
 	}
-	return WriteSeedISO(filepath.Join(m.dir(v.ID), "seed.iso"), files)
+	return WriteSeedISO(filepath.Join(m.dir(v.ID), "seed.iso"), "cidata", files)
 }
 
 func (m *Manager) start(ctx context.Context, v *VM) error {
 	m.setState(v, api.SandboxStarting, "")
-	if err := m.seed(v); err != nil {
+	dir := m.dir(v.ID)
+	cmdline := ""
+	if v.Boot == BootKernel {
+		iso, err := m.agentISO()
+		if err != nil {
+			return fmt.Errorf("prepare agent disk: %w", err)
+		}
+		if err := linkOrCopy(iso, filepath.Join(dir, "agent.iso")); err != nil {
+			return fmt.Errorf("prepare agent disk: %w", err)
+		}
+		cmdline = m.kernelCmdline(v)
+	} else if err := m.seed(v); err != nil {
 		return fmt.Errorf("write seed: %w", err)
 	}
 	if err := createTap(v.Tap); err != nil {
 		return err
 	}
-	dir := m.dir(v.ID)
 	os.Remove(filepath.Join(dir, "api.sock"))
 	os.Remove(filepath.Join(dir, "vsock.sock"))
-	pid, err := launchHypervisor(m.paths, dir, v)
+	pid, err := launchHypervisor(m.paths, dir, v, cmdline)
 	if err != nil {
 		deleteTap(v.Tap)
 		return err
@@ -358,19 +374,25 @@ func (m *Manager) start(ctx context.Context, v *VM) error {
 	return nil
 }
 
-func launchHypervisor(p Paths, dir string, v *VM) (int, error) {
-	args := []string{
-		"--api-socket", "path=" + filepath.Join(dir, "api.sock"),
-		"--firmware", p.Firmware(),
+func launchHypervisor(p Paths, dir string, v *VM, cmdline string) (int, error) {
+	args := []string{"--api-socket", "path=" + filepath.Join(dir, "api.sock")}
+	extraDisk := filepath.Join(dir, "seed.iso")
+	if v.Boot == BootKernel {
+		args = append(args, "--kernel", filepath.Join(dir, "vmlinuz"), "--cmdline", cmdline)
+		extraDisk = filepath.Join(dir, "agent.iso")
+	} else {
+		args = append(args, "--firmware", p.Firmware())
+	}
+	args = append(args,
 		"--cpus", fmt.Sprintf("boot=%d", v.CPUs),
 		"--memory", fmt.Sprintf("size=%dM", v.MemoryMB),
-		"--disk", v.diskArg(dir), "path=" + filepath.Join(dir, "seed.iso") + ",readonly=on,image_type=raw",
+		"--disk", v.diskArg(dir), "path="+extraDisk+",readonly=on,image_type=raw",
 		"--net", fmt.Sprintf("tap=%s,mac=%s", v.Tap, v.MAC),
 		"--vsock", "cid=3,socket=" + filepath.Join(dir, "vsock.sock"),
 		"--rng", "src=/dev/urandom",
 		"--serial", "file=" + filepath.Join(dir, "serial.log"),
 		"--console", "off",
-	}
+	)
 	logf, err := os.OpenFile(filepath.Join(dir, "hypervisor.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return 0, err
@@ -385,11 +407,25 @@ func launchHypervisor(p Paths, dir string, v *VM) (int, error) {
 		return 0, fmt.Errorf("start cloud-hypervisor: %w", err)
 	}
 	pid := cmd.Process.Pid
-	go cmd.Wait()
-	time.Sleep(300 * time.Millisecond)
-	if err := syscall.Kill(pid, 0); err != nil {
+	exited := make(chan struct{})
+	go func() {
+		cmd.Wait()
+		close(exited)
+	}()
+	apiSock := filepath.Join(dir, "api.sock")
+	deadline := time.Now().Add(2 * time.Second)
+	for !fileExists(apiSock) && time.Now().Before(deadline) {
+		select {
+		case <-exited:
+			deadline = time.Now()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	select {
+	case <-exited:
 		b, _ := os.ReadFile(filepath.Join(dir, "hypervisor.log"))
 		return 0, fmt.Errorf("cloud-hypervisor exited immediately: %s", strings.TrimSpace(string(b)))
+	default:
 	}
 	return pid, nil
 }
@@ -483,7 +519,7 @@ func (m *Manager) waitAgent(ctx context.Context, v *VM, timeout time.Duration) e
 			}
 		}
 		lastErr = err
-		time.Sleep(time.Second)
+		time.Sleep(100 * time.Millisecond)
 	}
 	if lastErr == nil {
 		lastErr = errors.New("timeout")
@@ -540,14 +576,14 @@ func (m *Manager) halt(v *VM, force bool) {
 		} else {
 			chAPI(dir, http.MethodPut, "vm.power-button")
 		}
-		for i := 0; i < 60 && m.alive(v); i++ {
-			time.Sleep(time.Second)
+		for i := 0; i < 600 && m.alive(v); i++ {
+			time.Sleep(100 * time.Millisecond)
 		}
 	}
 	if m.alive(v) {
 		chAPI(dir, http.MethodPut, "vmm.shutdown")
-		for i := 0; i < 10 && m.alive(v); i++ {
-			time.Sleep(500 * time.Millisecond)
+		for i := 0; i < 50 && m.alive(v); i++ {
+			time.Sleep(100 * time.Millisecond)
 		}
 	}
 	if m.alive(v) {

@@ -1,0 +1,152 @@
+package agent
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const networkUnit = "/run/systemd/network/10-bat.network"
+
+type BootParams struct {
+	Address  string
+	Gateway  string
+	DNS      []string
+	Hostname string
+}
+
+func ParseBootParams(cmdline string) (BootParams, error) {
+	var p BootParams
+	for _, field := range strings.Fields(cmdline) {
+		key, value, ok := strings.Cut(field, "=")
+		if !ok {
+			continue
+		}
+		switch key {
+		case "bat.ip":
+			p.Address = value
+		case "bat.gw":
+			p.Gateway = value
+		case "bat.dns":
+			p.DNS = strings.Split(value, ",")
+		case "bat.hostname":
+			p.Hostname = value
+		}
+	}
+	if p.Address == "" {
+		return p, errors.New("bat.ip is missing from the kernel command line")
+	}
+	if _, _, err := net.ParseCIDR(p.Address); err != nil {
+		return p, fmt.Errorf("bat.ip: %w", err)
+	}
+	if p.Gateway != "" && net.ParseIP(p.Gateway) == nil {
+		return p, fmt.Errorf("bat.gw: invalid address %q", p.Gateway)
+	}
+	return p, nil
+}
+
+func (p BootParams) NetworkUnit() string {
+	var b strings.Builder
+	b.WriteString("[Match]\nName=eth0\n\n[Network]\n")
+	fmt.Fprintf(&b, "Address=%s\n", p.Address)
+	if p.Gateway != "" {
+		fmt.Fprintf(&b, "Gateway=%s\n", p.Gateway)
+	}
+	for _, d := range p.DNS {
+		if net.ParseIP(d) != nil {
+			fmt.Fprintf(&b, "DNS=%s\n", d)
+		}
+	}
+	b.WriteString("LinkLocalAddressing=no\nIPv6AcceptRA=no\n")
+	return b.String()
+}
+
+func Init() error {
+	raw, err := os.ReadFile("/proc/cmdline")
+	if err != nil {
+		return err
+	}
+	p, err := ParseBootParams(string(raw))
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(networkUnit), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(networkUnit, []byte(p.NetworkUnit()), 0o644); err != nil {
+		return err
+	}
+	if p.Hostname != "" {
+		if err := setHostname(p.Hostname); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func setHostname(name string) error {
+	if err := os.WriteFile("/proc/sys/kernel/hostname", []byte(name), 0o644); err != nil {
+		return err
+	}
+	if cur, _ := os.ReadFile("/etc/hostname"); strings.TrimSpace(string(cur)) != name {
+		if err := os.WriteFile("/etc/hostname", []byte(name+"\n"), 0o644); err != nil {
+			return err
+		}
+	}
+	hosts, _ := os.ReadFile("/etc/hosts")
+	updated := hostsWithName(hosts, name)
+	if !bytes.Equal(hosts, updated) {
+		return os.WriteFile("/etc/hosts", updated, 0o644)
+	}
+	return nil
+}
+
+func hostsWithName(hosts []byte, name string) []byte {
+	want := "127.0.1.1 " + name
+	var lines []string
+	inserted := false
+	for _, line := range strings.Split(strings.TrimRight(string(hosts), "\n"), "\n") {
+		if strings.HasPrefix(line, "127.0.1.1") || line == "" && len(lines) == 0 {
+			continue
+		}
+		lines = append(lines, line)
+		if !inserted && strings.HasPrefix(line, "127.0.0.1") {
+			lines = append(lines, want)
+			inserted = true
+		}
+	}
+	if !inserted {
+		lines = append([]string{"127.0.0.1 localhost", want}, lines...)
+	}
+	return []byte(strings.Join(lines, "\n") + "\n")
+}
+
+func EnsureSSHHostKeys() {
+	if _, err := os.Stat("/etc/ssh/ssh_host_ed25519_key"); err == nil {
+		return
+	}
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		return
+	}
+	exec.Command("ssh-keygen", "-A").Run()
+}
+
+func WaitForNetwork(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if _, err := Gateway(); err == nil {
+			if c, err := net.DialTimeout("tcp", "github.com:443", 3*time.Second); err == nil {
+				c.Close()
+				return true
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	return false
+}

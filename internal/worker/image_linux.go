@@ -89,7 +89,8 @@ func (b *ImageBuilder) progress(step string, pct int) {
 }
 
 func (b *ImageBuilder) Ensure(ctx context.Context) {
-	if b.Status().State == api.ImageReady {
+	st := b.Status()
+	if st.State == api.ImageReady && (st.Version == ImageVersion() || os.Getenv("BAT_AUTO_REBUILD_IMAGE") == "0") {
 		return
 	}
 	b.Rebuild(ctx)
@@ -162,6 +163,10 @@ func (b *ImageBuilder) build(ctx context.Context) error {
 	}
 	b.progress("Saving image", 99)
 	versioned := filepath.Join(b.paths.Images(), fmt.Sprintf("base-%d.raw", time.Now().Unix()))
+	if err := ExtractKernel(disk, KernelFor(versioned)); err != nil {
+		fmt.Fprintf(os.Stderr, "could not extract the kernel, sandboxes will boot through firmware: %v\n", err)
+		os.Remove(KernelFor(versioned))
+	}
 	if err := os.Rename(disk, versioned); err != nil {
 		return err
 	}
@@ -207,6 +212,13 @@ func (b *ImageBuilder) GC(inUse map[string]bool) {
 			continue
 		}
 		os.Remove(f)
+		os.Remove(KernelFor(f))
+	}
+	kernels, _ := filepath.Glob(filepath.Join(b.paths.Images(), "base-*.vmlinuz"))
+	for _, k := range kernels {
+		if !fileExists(strings.TrimSuffix(k, ".vmlinuz") + ".raw") {
+			os.Remove(k)
+		}
 	}
 }
 
@@ -271,7 +283,7 @@ func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 	ip := b.net.Nth(b.net.Size() - 3)
 	mac := macAddress("builder")
 	network := fmt.Sprintf("version: 2\nethernets:\n  primary:\n    match:\n      macaddress: \"%s\"\n    set-name: eth0\n    addresses: [%s/%d]\n    routes:\n      - to: default\n        via: %s\n    nameservers:\n      addresses: [1.1.1.1, 8.8.8.8]\n", mac, ip, b.net.Prefix, b.net.Gateway)
-	if err := WriteSeedISO(filepath.Join(dir, "seed.iso"), []SeedFile{
+	if err := WriteSeedISO(filepath.Join(dir, "seed.iso"), "cidata", []SeedFile{
 		{Name: "meta-data", Content: []byte("instance-id: bat-builder-" + strconv.FormatInt(time.Now().Unix(), 10) + "\nlocal-hostname: bat-image\n")},
 		{Name: "user-data", Content: []byte(userData)},
 		{Name: "network-config", Content: []byte(network)},
@@ -292,7 +304,7 @@ func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 		return err
 	}
 	defer deleteTap(v.Tap)
-	pid, err := launchHypervisor(b.paths, dir, v)
+	pid, err := launchHypervisor(b.paths, dir, v, "")
 	if err != nil {
 		return err
 	}
