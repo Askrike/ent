@@ -88,7 +88,8 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	}
 	claudeJSON, _ := json.Marshal(map[string]any{
 		"hasCompletedOnboarding":        true,
-		"bypassPermissionsModeAccepted": true,
+		"bypassPermissionsModeAccepted": nil,
+		"hasSeenAutoModeEntryWarning":   true,
 		"autoUpdates":                   false,
 		"projects": map[string]any{
 			"/home/user": map[string]any{
@@ -104,8 +105,11 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 
 	settingsJSON, _ := json.Marshal(map[string]any{
 		"permissions": map[string]any{
-			"defaultMode": "bypassPermissions",
+			"defaultMode": "auto",
 		},
+		"skipAutoPermissionPrompt":          true,
+		"autoCompactWindow":                 "auto",
+		"skipDangerousModePermissionPrompt": nil,
 		"env": map[string]string{
 			"DISABLE_AUTOUPDATER": "1",
 		},

@@ -208,12 +208,12 @@ func Serve(ctx context.Context) error {
 			return text(p), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "prompt_claude", Description: "Delegate a task to Claude Code running inside the sandbox (signed in with the owner's subscription, permissions bypassed). Returns Claude's final answer."},
+	sdk.AddTool(s, &sdk.Tool{Name: "prompt_claude", Description: "Delegate a task to Claude Code running inside the sandbox (signed in with the owner's subscription, auto permission mode). Returns Claude's final answer."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in promptInput) (*sdk.CallToolResult, any, error) {
 			if in.Timeout <= 0 {
 				in.Timeout = 900
 			}
-			cmd := "claude -p " + shellQuote(in.Prompt) + " --output-format json --dangerously-skip-permissions"
+			cmd := "claude -p " + shellQuote(in.Prompt) + " --output-format json --permission-mode auto"
 			if in.Continue {
 				cmd += " --continue"
 			}

@@ -191,7 +191,7 @@ func claudeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			argv := append([]string{"claude", "--dangerously-skip-permissions"}, args[1:]...)
+			argv := append([]string{"claude", "--permission-mode", "auto"}, args[1:]...)
 			return exitWith(runRemote(cmd.Context(), c, args[0], agentproto.Exec{Cmd: argv, Cwd: cwd}, true))
 		},
 	}
@@ -222,7 +222,7 @@ func promptCmd() *cobra.Command {
 				}
 				text = string(b)
 			}
-			argv := []string{"claude", "-p", text, "--output-format", "stream-json", "--verbose", "--dangerously-skip-permissions"}
+			argv := []string{"claude", "-p", text, "--output-format", "stream-json", "--verbose", "--permission-mode", "auto"}
 			if cont {
 				argv = append(argv, "--continue")
 			}
