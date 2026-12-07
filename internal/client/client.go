@@ -248,6 +248,16 @@ func (c *Client) SetClaudeToken(ctx context.Context, token string) error {
 	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/claude", api.SetClaudeRequest{Token: token}, nil)
 }
 
+func (c *Client) StartClaudeLogin(ctx context.Context) (api.ClaudeLoginStart, error) {
+	var out api.ClaudeLoginStart
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/integrations/claude/login", nil, &out)
+}
+
+func (c *Client) CompleteClaudeLogin(ctx context.Context, state, code string) (api.ClaudeIntegration, error) {
+	var out api.ClaudeIntegration
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/integrations/claude/login/complete", api.ClaudeLoginComplete{State: state, Code: code}, &out)
+}
+
 func (c *Client) SetGitHubToken(ctx context.Context, token string) (api.GitHubIntegration, error) {
 	var out api.GitHubIntegration
 	return out, c.Do(ctx, http.MethodPut, "/api/v1/integrations/github/token", map[string]string{"token": token}, &out)

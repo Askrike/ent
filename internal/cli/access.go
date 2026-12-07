@@ -314,7 +314,7 @@ func renderStream(r io.Reader, raw bool) {
 					fmt.Fprintln(os.Stderr, red(ev.Result))
 				}
 				if ev.APIError == "no_credential" || strings.Contains(ev.Result, "Not logged in") {
-					fmt.Fprintln(os.Stderr, yellow("› Claude has no credentials in this sandbox: run 'claude setup-token' locally, then 'bat config claude'"))
+					fmt.Fprintln(os.Stderr, yellow("› Claude has no credentials in this sandbox: run 'bat config claude' to sign sandboxes in"))
 				}
 			}
 			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› %s in %.1fs · %d turns", status, float64(ev.DurationMS)/1000, ev.NumTurns)))

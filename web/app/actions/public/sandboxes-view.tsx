@@ -96,11 +96,11 @@ export const SandboxesView = clientEntry(
         {
           done: integrations.claude.configured,
           icon: 'asterisk' as const,
-          title: 'Add Claude Code',
-          text: 'Paste a token from claude setup-token to sign every sandbox in.',
+          title: 'Sign in to Claude',
+          text: 'Sign in with Claude once and every sandbox starts signed in.',
           action: (
             <a class="btn btn-sm" href="/settings#claude">
-              Add token
+              Sign in
             </a>
           ),
         },

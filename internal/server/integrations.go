@@ -9,18 +9,27 @@ import (
 )
 
 type claudeSecret struct {
-	Token     string    `json:"token"`
-	Kind      string    `json:"kind"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Token     string     `json:"token"`
+	Kind      string     `json:"kind"`
+	Account   string     `json:"account,omitempty"`
+	UpdatedAt time.Time  `json:"updatedAt"`
+	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
+}
+
+func (c claudeSecret) integration() api.ClaudeIntegration {
+	if c.Token == "" {
+		return api.ClaudeIntegration{}
+	}
+	t := c.UpdatedAt
+	return api.ClaudeIntegration{Configured: true, Kind: c.Kind, Hint: tokenHint(c.Token), Account: c.Account, UpdatedAt: &t, ExpiresAt: c.ExpiresAt}
 }
 
 func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	out := api.Integrations{GitHub: s.githubIntegration(ctx)}
 	var c claudeSecret
-	if found, _ := s.store.SettingJSON(ctx, "claude", &c); found && c.Token != "" {
-		t := c.UpdatedAt
-		out.Claude = api.ClaudeIntegration{Configured: true, Kind: c.Kind, Hint: tokenHint(c.Token), UpdatedAt: &t}
+	if found, _ := s.store.SettingJSON(ctx, "claude", &c); found {
+		out.Claude = c.integration()
 	}
 	s.store.SettingJSON(ctx, "git", &out.Git)
 	writeJSON(w, http.StatusOK, out)
@@ -41,7 +50,7 @@ func (s *Server) handleSetClaude(w http.ResponseWriter, r *http.Request) {
 	}
 	token := strings.TrimSpace(req.Token)
 	if !strings.HasPrefix(token, "sk-ant-") {
-		writeError(w, http.StatusBadRequest, "that does not look like a Claude token; run 'claude setup-token' and paste the sk-ant-oat… value")
+		writeError(w, http.StatusBadRequest, "that does not look like a Claude token; sign in with 'bat config claude' or paste the sk-ant-oat… value from 'claude setup-token'")
 		return
 	}
 	kind := "oauth"

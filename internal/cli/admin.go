@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -179,9 +180,12 @@ func statusCmd() *cobra.Command {
 					gh = "app created but not installed"
 				}
 				fmt.Printf("  %s github       %s\n", check(integ.GitHub.Installed), gh)
-				cl := "no token (bat config claude)"
+				cl := "not signed in (bat config claude)"
 				if integ.Claude.Configured {
-					cl = "subscription token " + integ.Claude.Hint
+					cl = "signed in " + firstNonEmpty(integ.Claude.Account, integ.Claude.Hint)
+					if integ.Claude.ExpiresAt != nil {
+						cl += dim(" until " + integ.Claude.ExpiresAt.Local().Format("2 Jan 2006"))
+					}
 				}
 				fmt.Printf("  %s claude code  %s\n", check(integ.Claude.Configured), cl)
 				fmt.Printf("  %s sandboxes    %d\n", check(true), len(sbs))
@@ -384,12 +388,13 @@ func configCmd() *cobra.Command {
 		GroupID: "admin",
 		Short:   "Configure the credentials sandboxes receive",
 	}
-	var paste bool
+	var paste, setupToken bool
 	claude := &cobra.Command{
-		Use:   "claude [token]",
-		Short: "Store your Claude subscription token (from 'claude setup-token')",
-		Long:  "Every sandbox gets this token as CLAUDE_CODE_OAUTH_TOKEN, so Claude Code is signed in to your Pro/Max subscription by default.\nWith Claude Code installed locally, this runs 'claude setup-token' for you and uploads the token it prints.",
-		Args:  cobra.MaximumNArgs(1),
+		Use:     "claude [token]",
+		Short:   "Sign sandboxes in to your Claude subscription",
+		Long:    "Opens claude.ai in your browser so you can approve access with the account sandboxes should use, then asks for the code Claude shows you.\nThe server stores a one-year token and every sandbox gets it as CLAUDE_CODE_OAUTH_TOKEN, so Claude Code is signed in to your Pro/Max subscription by default.\nYou can also pass a token from 'claude setup-token' directly.",
+		Example: "  bat config claude\n  bat config claude --paste\n  bat config claude sk-ant-oat01-…",
+		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -399,11 +404,16 @@ func configCmd() *cobra.Command {
 			switch {
 			case len(args) == 1:
 				token = args[0]
-			case isTTY(os.Stdin) && isTTY(os.Stdout) && hasClaude() && !paste:
+			case setupToken:
+				if !hasClaude() {
+					return errors.New("Claude Code is not installed on this machine; run 'bat config claude' without --setup-token")
+				}
 				info("running 'claude setup-token' (sign in with the account sandboxes should use)")
 				if token, err = runSetupToken(); err != nil {
 					return fmt.Errorf("%w; run it yourself and pass the token: bat config claude <token>", err)
 				}
+			case !paste:
+				return claudeBrowserLogin(cmd.Context(), c)
 			default:
 				if token, err = readSecret("Paste the token from 'claude setup-token': "); err != nil {
 					return err
@@ -416,7 +426,8 @@ func configCmd() *cobra.Command {
 			return nil
 		},
 	}
-	claude.Flags().BoolVar(&paste, "paste", false, "paste a token instead of running claude setup-token")
+	claude.Flags().BoolVar(&paste, "paste", false, "paste a token from 'claude setup-token' instead of signing in through the browser")
+	claude.Flags().BoolVar(&setupToken, "setup-token", false, "run 'claude setup-token' locally and upload the token it prints")
 	var ident api.GitIdentity
 	git := &cobra.Command{
 		Use:   "git",
@@ -553,4 +564,43 @@ func envCmd() *cobra.Command {
 	}
 	cmd.AddCommand(ls, set, rm)
 	return cmd
+}
+
+func claudeBrowserLogin(ctx context.Context, c *client.Client) error {
+	start, err := c.StartClaudeLogin(ctx)
+	if err != nil {
+		return err
+	}
+	info("sign in with the Claude account sandboxes should use, then approve access")
+	if openBrowser(start.URL) != nil || !isTTY(os.Stdout) {
+		fmt.Printf("\n  %s\n\n", start.URL)
+	} else {
+		fmt.Printf("  %s\n\n", dim("If the browser did not open: "+start.URL))
+	}
+	code, err := readSecret("Paste the code Claude shows you: ")
+	if err != nil {
+		return err
+	}
+	if code == "" {
+		return errors.New("no code entered")
+	}
+	integ, err := c.CompleteClaudeLogin(ctx, start.State, code)
+	if err != nil {
+		return err
+	}
+	who := ""
+	if integ.Account != "" {
+		who = " as " + bold(integ.Account)
+	}
+	success("Claude Code signed in%s; running sandboxes are being updated", who)
+	return nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }

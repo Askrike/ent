@@ -144,7 +144,14 @@ export interface ClaudeIntegration {
   configured: boolean
   kind?: string
   hint?: string
+  account?: string
   updatedAt?: string
+  expiresAt?: string
+}
+
+export interface ClaudeLoginStart {
+  url: string
+  state: string
 }
 
 export interface GitIdentity {

@@ -246,7 +246,19 @@ type ClaudeIntegration struct {
 	Configured bool       `json:"configured"`
 	Kind       string     `json:"kind,omitempty"`
 	Hint       string     `json:"hint,omitempty"`
+	Account    string     `json:"account,omitempty"`
 	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
+}
+
+type ClaudeLoginStart struct {
+	URL   string `json:"url"`
+	State string `json:"state"`
+}
+
+type ClaudeLoginComplete struct {
+	Code  string `json:"code"`
+	State string `json:"state,omitempty"`
 }
 
 type SetClaudeRequest struct {

@@ -44,6 +44,8 @@ type Server struct {
 	log    *slog.Logger
 	base   *url.URL
 	web    http.Handler
+
+	claudeLogins claudeLogins
 }
 
 func New(cfg Config) (*Server, error) {
@@ -148,6 +150,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/integrations", s.auth(s.handleIntegrations))
 	mux.HandleFunc("PUT /api/v1/integrations/claude", s.auth(s.handleSetClaude))
 	mux.HandleFunc("DELETE /api/v1/integrations/claude", s.auth(s.handleDeleteClaude))
+	mux.HandleFunc("POST /api/v1/integrations/claude/login", s.auth(s.handleClaudeLoginStart))
+	mux.HandleFunc("POST /api/v1/integrations/claude/login/complete", s.auth(s.handleClaudeLoginComplete))
 	mux.HandleFunc("PUT /api/v1/integrations/git", s.auth(s.handleSetGit))
 	mux.HandleFunc("POST /api/v1/integrations/github/manifest", s.auth(s.handleGitHubManifest))
 	mux.HandleFunc("GET /api/v1/integrations/github/callback", s.handleGitHubCallback)

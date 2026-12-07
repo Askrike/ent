@@ -5,7 +5,7 @@ import { api, errorMessage } from './api.ts'
 import { formatDate, timeAgo } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { toast } from './toast.ts'
-import type { ApiToken, EnvVar, GitHubIntegration, Integrations, Repo } from './types.ts'
+import type { ApiToken, ClaudeIntegration, ClaudeLoginStart, EnvVar, GitHubIntegration, Integrations, Repo } from './types.ts'
 import { CodeBlock, ConfirmDialog, ErrorText, Spinner, Switch } from './ui.tsx'
 
 const sections: { id: string; label: string; icon: IconName }[] = [
@@ -33,6 +33,8 @@ export const SettingsView = clientEntry(
     let reposError: string | null = null
     let githubOrg = ''
     let claudeEditing = false
+    let claudePasteToken = false
+    let claudeLogin: ClaudeLoginStart | null = null
     let newToken: ApiToken | null = null
     let envSecret = true
 
@@ -88,6 +90,22 @@ export const SettingsView = clientEntry(
         form.setAttribute('data-rmx-document', '')
         document.body.append(form)
         form.submit()
+      })
+    }
+
+    function signInClaude() {
+      let tab = window.open('', '_blank')
+      return task('claude', async () => {
+        try {
+          claudeLogin = await api<ClaudeLoginStart>('/api/v1/integrations/claude/login', { method: 'POST' })
+        } catch (error) {
+          tab?.close()
+          throw error
+        }
+        if (tab) {
+          tab.opener = null
+          tab.location.href = claudeLogin.url
+        }
       })
     }
 
@@ -268,7 +286,7 @@ export const SettingsView = clientEntry(
                         {claude.configured ? <span class="badge success">Signed in</span> : <span class="badge">Not configured</span>}
                       </div>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        Every sandbox starts with Claude Code signed in to your subscription. The token is stored on this server and injected at boot.
+                        Every sandbox starts with Claude Code signed in to your subscription. The token stays on this server and is handed to sandboxes when they boot.
                       </p>
                     </div>
                   </div>
@@ -276,41 +294,44 @@ export const SettingsView = clientEntry(
                     <div class="row-wrap">
                       <span class="chip">
                         <Icon name="key" size={11} />
-                        {claude.hint}
+                        {claude.account ?? claude.hint}
                       </span>
-                      <span class="hint">Updated {timeAgo(claude.updatedAt, now)}</span>
+                      <span class="hint">
+                        {claude.expiresAt ? `Valid until ${formatDate(claude.expiresAt)}` : `Updated ${timeAgo(claude.updatedAt, now)}`}
+                      </span>
                       <span class="spacer" />
                       <button
                         type="button"
                         class="btn btn-sm"
                         mix={on('click', () => {
                           claudeEditing = true
+                          claudeLogin = null
                           handle.update()
                         })}
                       >
-                        Replace token
+                        Sign in again
                       </button>
                       <button
                         type="button"
                         class="btn btn-sm btn-ghost btn-danger"
                         mix={on('click', () => {
                           confirm = {
-                            title: 'Remove the Claude token?',
-                            body: 'New and restarted sandboxes will not be signed in to Claude Code until you add a token again.',
-                            label: 'Remove token',
+                            title: 'Sign Claude Code out?',
+                            body: 'New and restarted sandboxes will not be signed in to Claude Code until you sign in again.',
+                            label: 'Sign out',
                             action: async () => {
                               await api('/api/v1/integrations/claude', { method: 'DELETE' })
                               await refreshIntegrations()
-                              toast.success('Claude token removed')
+                              toast.success('Claude Code signed out')
                             },
                           }
                           handle.update()
                         })}
                       >
-                        Remove
+                        Sign out
                       </button>
                     </div>
-                  ) : (
+                  ) : claudePasteToken ? (
                     <form
                       class="stack-sm"
                       mix={on('submit', (event) => {
@@ -321,22 +342,90 @@ export const SettingsView = clientEntry(
                           await api('/api/v1/integrations/claude', { method: 'PUT', body: { token } })
                           await refreshIntegrations()
                           claudeEditing = false
-                          toast.success('Claude Code connected', 'Sandboxes pick it up on their next start.')
+                          claudePasteToken = false
+                          toast.success('Claude Code connected', 'Running sandboxes are being updated.')
                         })
                       })}
                     >
-                      <span class="label">1. On your machine, run</span>
-                      <div style={{ maxWidth: '420px' }}>
-                        <CodeBlock code="claude setup-token" />
-                      </div>
-                      <span class="label" style={{ marginTop: '8px' }}>
-                        2. Paste the token it prints
-                      </span>
+                      <span class="label">Paste a token from <code>claude setup-token</code></span>
                       <div class="input-group" style={{ maxWidth: '640px' }}>
                         <input class="input mono" name="token" type="password" placeholder="sk-ant-oat01-…" required autocomplete="off" aria-label="Claude token" />
                         <button type="submit" class="btn btn-primary" disabled={busy.has('claude')}>
                           {busy.has('claude') && <Spinner />}
                           Save token
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost"
+                          mix={on('click', () => {
+                            claudePasteToken = false
+                            handle.update()
+                          })}
+                        >
+                          Back
+                        </button>
+                      </div>
+                      <ErrorText message={errors.claude} />
+                    </form>
+                  ) : claudeLogin ? (
+                    <form
+                      class="stack-sm"
+                      mix={on('submit', (event) => {
+                        event.preventDefault()
+                        let form = event.currentTarget
+                        let code = String(new FormData(form).get('code') ?? '').trim()
+                        let state = claudeLogin?.state
+                        task('claude', async () => {
+                          let result = await api<ClaudeIntegration>('/api/v1/integrations/claude/login/complete', { method: 'POST', body: { code, state } })
+                          await refreshIntegrations()
+                          claudeLogin = null
+                          claudeEditing = false
+                          toast.success('Claude Code signed in', result.account ? `As ${result.account}. Running sandboxes are being updated.` : 'Running sandboxes are being updated.')
+                        })
+                      })}
+                    >
+                      <span class="label">Approve access in the Claude tab, then paste the code it shows</span>
+                      <div class="input-group" style={{ maxWidth: '640px' }}>
+                        <input class="input mono" name="code" type="text" placeholder="Authentication code" required autocomplete="off" spellcheck={false} aria-label="Claude authentication code" />
+                        <button type="submit" class="btn btn-primary" disabled={busy.has('claude')}>
+                          {busy.has('claude') && <Spinner />}
+                          Finish sign-in
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost"
+                          mix={on('click', () => {
+                            claudeLogin = null
+                            handle.update()
+                          })}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      <span class="hint">
+                        Tab didn't open?{' '}
+                        <a href={claudeLogin.url} target="_blank" rel="noopener noreferrer">
+                          Open the Claude sign-in page
+                        </a>
+                      </span>
+                      <ErrorText message={errors.claude} />
+                    </form>
+                  ) : (
+                    <div class="stack-sm">
+                      <div class="row-wrap">
+                        <button type="button" class="btn btn-primary" disabled={busy.has('claude')} mix={on('click', () => signInClaude())}>
+                          {busy.has('claude') ? <Spinner /> : <Icon name="asterisk" size={14} />}
+                          Sign in with Claude
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost"
+                          mix={on('click', () => {
+                            claudePasteToken = true
+                            handle.update()
+                          })}
+                        >
+                          Paste a token instead
                         </button>
                         {claudeEditing && (
                           <button
@@ -351,8 +440,9 @@ export const SettingsView = clientEntry(
                           </button>
                         )}
                       </div>
+                      <span class="hint">Uses your Pro or Max subscription. You can also run <code>bat config claude</code>.</span>
                       <ErrorText message={errors.claude} />
-                    </form>
+                    </div>
                   )}
                 </div>
               </section>
