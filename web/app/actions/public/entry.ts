@@ -21,6 +21,14 @@ app.addEventListener('error', (event) => {
   console.error('Component error:', event.error)
 })
 
+if ('serviceWorker' in navigator) {
+  if (document.documentElement.dataset.serviceWorker === 'on') {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error) => console.error('Service worker registration failed', error))
+  } else {
+    navigator.serviceWorker.getRegistrations().then((registrations) => registrations.forEach((registration) => registration.unregister()))
+  }
+}
+
 if (import.meta.hot) {
   import.meta.hot.on('server:update', async () => {
     try {

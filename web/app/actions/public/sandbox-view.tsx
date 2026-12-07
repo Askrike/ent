@@ -5,6 +5,7 @@ import { api, errorMessage } from './api.ts'
 import { formatDate, formatDuration, formatMemory, since } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
+import { SandboxSessions } from './session-parts.tsx'
 import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type PowerAction } from './sandbox-actions.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { toast } from './toast.ts'
@@ -405,6 +406,8 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
             </div>
           </section>
         </div>
+
+        <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={running} now={now} />
 
         <section class="card">
           <div class="card-header">

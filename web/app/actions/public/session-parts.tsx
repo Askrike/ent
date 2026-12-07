@@ -1,0 +1,173 @@
+import type { Handle } from 'remix/component'
+
+import { api } from './api.ts'
+import { timeAgo } from './format.ts'
+import { Icon } from './icons.tsx'
+import { byUpdated, sessionHref, sessionState, sessionTitle, shortenPath, type SessionState } from './session-format.ts'
+import type { ClaudeSession } from './types.ts'
+import { ErrorText } from './ui.tsx'
+
+const stateLabels: Record<SessionState, string> = {
+  working: 'Working',
+  idle: 'Idle',
+  ended: 'Ended',
+}
+
+export function SessionStatus(handle: Handle<{ session: Pick<ClaudeSession, 'running' | 'working'>; compact?: boolean }>) {
+  return () => {
+    let state = sessionState(handle.props.session)
+    return (
+      <span class={`pill session-pill tone-${state}`} data-transitional={state === 'working' ? '' : undefined} title={stateLabels[state]}>
+        <span class="dot" />
+        {!handle.props.compact && stateLabels[state]}
+      </span>
+    )
+  }
+}
+
+export function SessionList(handle: Handle<{ sessions: ClaudeSession[]; now: number; showSandbox?: boolean }>) {
+  return () => {
+    let { sessions, now, showSandbox = true } = handle.props
+    return (
+      <ul class="session-list">
+        {sessions.map((session) => {
+          let state = sessionState(session)
+          let preview = session.lastMessage?.trim() || session.lastPrompt?.trim()
+          return (
+            <li key={`${session.sandboxId}/${session.id}`}>
+              <a class="session-row" href={sessionHref(session)} data-state={state} data-rmx-prefetch="intent">
+                <SessionStatus session={session} compact />
+                <span class="session-row-body">
+                  <span class="session-row-title">{sessionTitle(session)}</span>
+                  {preview && <span class="session-row-preview">{preview}</span>}
+                  <span class="session-row-meta">
+                    {showSandbox && (
+                      <span class="session-meta-item">
+                        <Icon name="sandbox" size={12} />
+                        {session.sandboxName || session.sandboxId}
+                      </span>
+                    )}
+                    {session.cwd && (
+                      <span class="session-meta-item mono truncate">
+                        <Icon name="folder" size={12} />
+                        {shortenPath(session.cwd)}
+                      </span>
+                    )}
+                  </span>
+                </span>
+                <span class="session-row-side">
+                  <span class={state === 'working' ? 'session-when working' : 'session-when'}>
+                    {state === 'working' ? 'Working' : timeAgo(session.updatedAt, now)}
+                  </span>
+                  <Icon name="chevronRight" size={15} class="session-row-chevron" />
+                </span>
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+    )
+  }
+}
+
+export function pollWhileVisible(intervalMs: number, poll: (signal: AbortSignal) => Promise<void>, signal: AbortSignal) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let inFlight: AbortController | null = null
+
+  async function tick() {
+    clearTimeout(timer)
+    if (signal.aborted) return
+    if (document.visibilityState === 'visible' && !inFlight) {
+      inFlight = new AbortController()
+      let abortInFlight = () => inFlight?.abort()
+      signal.addEventListener('abort', abortInFlight, { once: true })
+      try {
+        await poll(inFlight.signal)
+      } catch {}
+      signal.removeEventListener('abort', abortInFlight)
+      inFlight = null
+    }
+    if (!signal.aborted) timer = setTimeout(tick, intervalMs)
+  }
+
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.visibilityState === 'visible') tick()
+    },
+    { signal },
+  )
+  signal.addEventListener('abort', () => clearTimeout(timer))
+  tick()
+}
+
+export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName: string; running: boolean; now: number }>) {
+  let sessions: ClaudeSession[] | null = null
+  let error: string | null = null
+  let polling: AbortController | null = null
+  let wasRunning = false
+
+  function start() {
+    polling?.abort()
+    polling = new AbortController()
+    pollWhileVisible(
+      5000,
+      async (signal) => {
+        try {
+          let fresh = await api<ClaudeSession[]>(`/api/v1/sandboxes/${encodeURIComponent(handle.props.sandboxId)}/sessions`, { signal })
+          sessions = (fresh ?? []).sort(byUpdated)
+          error = null
+        } catch (caught) {
+          if (signal.aborted) return
+          error = caught instanceof Error ? caught.message : String(caught)
+        }
+        handle.update()
+      },
+      polling.signal,
+    )
+  }
+
+  handle.signal.addEventListener('abort', () => polling?.abort())
+
+  return () => {
+    let { running, now, sandboxName } = handle.props
+    if (running && !wasRunning) handle.queueTask(start)
+    if (!running && wasRunning) polling?.abort()
+    wasRunning = running
+    let count = sessions?.length ?? 0
+
+    return (
+      <section class="card">
+        <div class="card-header">
+          <h2 class="card-title">
+            <Icon name="message" size={15} />
+            Claude sessions
+          </h2>
+          {count > 0 && <span class="badge">{count}</span>}
+        </div>
+        {!running && !sessions ? (
+          <div class="card-body">
+            <p class="muted">Sessions are listed while the sandbox is running.</p>
+          </div>
+        ) : error && !sessions ? (
+          <div class="card-body">
+            <ErrorText message={`Sessions unavailable: ${error}`} />
+          </div>
+        ) : !sessions ? (
+          <div class="card-body stack-sm">
+            <span class="skeleton" style={{ height: '44px' }} />
+            <span class="skeleton" style={{ height: '44px' }} />
+          </div>
+        ) : sessions.length === 0 ? (
+          <div class="card-body">
+            <p class="muted">
+              No Claude sessions yet. Start one with <code class="inline-code">bat claude {sandboxName}</code>.
+            </p>
+          </div>
+        ) : (
+          <SessionList sessions={sessions} now={now} showSandbox={false} />
+        )}
+      </section>
+    )
+  }
+}

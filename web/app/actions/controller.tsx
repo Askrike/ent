@@ -6,14 +6,17 @@ import { createController } from 'remix/router'
 import { assets, documentAssets } from '../assets.ts'
 import { BatApiError, BatApiUnreachable, batApiUrl, createBatApi, type BatApi } from '../bat-api.ts'
 import type { AppContext } from '../router.ts'
+import { loadServiceWorker, manifest } from '../pwa.ts'
 import { routes } from '../routes.ts'
 import { AuthFrame, Document, Shell, type Flash, type Section } from './document.tsx'
 import { AuthForm, DeviceApproval } from './public/auth-views.tsx'
 import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
+import { SessionView } from './public/session-view.tsx'
+import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
-import type { ApiToken, EnvVar, Integrations, Sandbox, Size, Status, Worker } from './public/types.ts'
+import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, Worker } from './public/types.ts'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
 
@@ -112,6 +115,15 @@ function notFound(context: AppContext, status: Status, section: Section, what: s
   )
 }
 
+async function sessionsOrEmpty(api: BatApi, path: string) {
+  try {
+    return (await api<ClaudeSession[]>(path)) ?? []
+  } catch (error) {
+    if (error instanceof BatApiError && error.status !== 401) return []
+    throw error
+  }
+}
+
 function authPage(context: AppContext, title: string, body: RemixNode) {
   return renderDocument(context, title, <AuthFrame>{body}</AuthFrame>)
 }
@@ -126,6 +138,16 @@ export default createController(routes, {
       let request = new Request(context.request)
       request.headers.delete('Origin')
       return devApiProxy(request)
+    },
+    manifest() {
+      return new Response(JSON.stringify(manifest), {
+        headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' },
+      })
+    },
+    async serviceWorker() {
+      return new Response(await loadServiceWorker(), {
+        headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' },
+      })
     },
     home() {
       return redirect(routes.sandboxes.href(), 302)
@@ -197,6 +219,33 @@ export default createController(routes, {
             tab={tab === 'terminal' || tab === 'desktop' || tab === 'ports' ? tab : 'overview'}
             now={Date.now()}
           />,
+        )
+      })
+    },
+    sessions(context) {
+      return withSession(context, async ({ api, status }) => {
+        let sessions = await sessionsOrEmpty(api, '/api/v1/sessions')
+        return page(context, status, 'sessions', 'Sessions', <SessionsView sessions={sessions} now={Date.now()} />)
+      })
+    },
+    session(context) {
+      return withSession(context, async ({ api, status }) => {
+        let sandbox: Sandbox
+        try {
+          sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}`)
+        } catch (error) {
+          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sessions', 'Sandbox', routes.sessions.href())
+          throw error
+        }
+        let sessions = await sessionsOrEmpty(api, `/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/sessions`)
+        let session = sessions.find((candidate) => candidate.id === context.params.sessionId)
+        if (!session) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
+        return page(
+          context,
+          status,
+          'sessions',
+          (session.title || session.firstPrompt || 'Session').slice(0, 80),
+          <SessionView session={session} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
         )
       })
     },

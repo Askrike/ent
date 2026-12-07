@@ -190,6 +190,37 @@ export interface AccessUrl {
   expiresAt: string
 }
 
+export interface ClaudeSession {
+  id: string
+  sandboxId: string
+  sandboxName: string
+  title: string
+  cwd?: string
+  firstPrompt?: string
+  lastPrompt?: string
+  lastMessage?: string
+  model?: string
+  startedAt: string
+  updatedAt: string
+  running: boolean
+  working: boolean
+  size: number
+}
+
+export type SessionEventKind = 'user' | 'assistant' | 'tool_use' | 'tool_result' | 'notice'
+
+export interface SessionEvent {
+  id: string
+  time: string
+  kind: SessionEventKind
+  text?: string
+  tool?: string
+  input?: string
+  toolUseId?: string
+  isError?: boolean
+  truncated?: boolean
+}
+
 export type LiveEvent =
   | { type: 'sandbox'; sandbox: Sandbox }
   | { type: 'node'; node: Worker }

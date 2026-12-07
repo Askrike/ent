@@ -33,5 +33,5 @@ export async function documentAssets() {
     assets.getHref('app/actions/public/app.css'),
     assets.getHref('node_modules/@xterm/xterm/css/xterm.css'),
   ])
-  return { scriptEntry, stylesheetHref, xtermStylesheetHref }
+  return { scriptEntry, stylesheetHref, xtermStylesheetHref, serviceWorker: isProduction }
 }
