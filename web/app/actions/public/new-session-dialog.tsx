@@ -224,7 +224,7 @@ export function NewSessionComposer(
   function modelChoices(): Choice[] {
     let defaultModel = defaultModelCache ?? ''
     let choices = modelOptions.map((option) => ({ value: option.value, label: option.value === defaultModel ? `${option.label} (default)` : option.label }))
-    if (!modelOptions.some((option) => option.value === defaultModel)) choices.push(accountDefaultModel)
+    if (defaultModelCache !== null && !modelOptions.some((option) => option.value === defaultModel)) choices.push(accountDefaultModel)
     return choices
   }
 
