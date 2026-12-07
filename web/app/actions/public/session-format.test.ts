@@ -2,12 +2,31 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import { parseInline, parseMarkdown } from './markdown.ts'
-import { EventLog, sessionState, sessionTitle, toolLabel, toolSummary } from './session-format.ts'
+import {
+  EventLog,
+  diffLines,
+  answerComplete,
+  answerPlan,
+  formatElapsed,
+  groupSummary,
+  groupTranscript,
+  parseAnswers,
+  parseEdits,
+  parseQuestions,
+  parseTodos,
+  pendingQuestion,
+  sessionState,
+  sessionTitle,
+  toolLabel,
+  toolSummary,
+} from './session-format.ts'
+import type { SessionEvent } from './types.ts'
 
 describe('session formatting', () => {
   it('derives the session state', () => {
     assert.equal(sessionState({ running: true, working: true }), 'working')
     assert.equal(sessionState({ running: true, working: false }), 'idle')
+    assert.equal(sessionState({ running: true, working: false, waiting: true }), 'waiting')
     assert.equal(sessionState({ running: false, working: true }), 'ended')
   })
 
@@ -68,5 +87,157 @@ describe('markdown', () => {
       ['text', 'code', 'text', 'strong', 'text', 'link', 'text'],
     )
     assert.ok(nodes.every((node) => node.kind !== 'link' || node.href.startsWith('https://')))
+  })
+})
+
+function event(id: string, kind: SessionEvent['kind'], extra: Partial<SessionEvent> = {}): SessionEvent {
+  return { id, time: '2026-01-01T00:00:00Z', kind, ...extra }
+}
+
+describe('message queue', () => {
+  it('tracks queued prompts in order and ignores system entries', () => {
+    let log = new EventLog()
+    log.add(event('q1', 'queued', { text: 'first' }))
+    log.add(event('q2', 'queued', { text: '' }))
+    log.add(event('q3', 'queued', { text: 'second' }))
+    assert.deepEqual(
+      log.visibleQueue().map((item) => item.text),
+      ['first', 'second'],
+    )
+    log.add(event('d1', 'dequeued'))
+    assert.deepEqual(
+      log.visibleQueue().map((item) => item.text),
+      ['second'],
+    )
+    log.add(event('r1', 'unqueued', { text: 'second' }))
+    assert.equal(log.visibleQueue().length, 0)
+    assert.equal(log.events.length, 0)
+  })
+
+  it('clears the queue for the sequence Claude Code really writes', () => {
+    let log = new EventLog()
+    log.add(event('q1', 'queued', { text: '' }))
+    log.add(event('q2', 'queued', { text: 'also say hi afterwards' }))
+    assert.equal(log.visibleQueue().length, 1)
+    log.add(event('r1', 'unqueued', { text: '' }))
+    log.add(event('r2', 'unqueued', { text: 'also say hi afterwards' }))
+    log.add(event('u1', 'user', { text: 'also say hi afterwards' }))
+    assert.equal(log.queue.length, 0)
+    assert.equal(log.events.length, 1)
+  })
+
+  it('forgets queued prompts when the turn is interrupted', () => {
+    let log = new EventLog()
+    log.add(event('q1', 'queued', { text: 'later' }))
+    log.add(event('n1', 'notice', { text: 'Interrupted' }))
+    assert.equal(log.visibleQueue().length, 0)
+  })
+})
+
+describe('questions', () => {
+  const input = JSON.stringify({
+    questions: [{ question: 'Which db?', header: 'DB', multiSelect: false, options: [{ label: 'SQLite', description: 'embedded' }, { label: 'Postgres' }] }],
+  })
+
+  it('parses questions and answers', () => {
+    let questions = parseQuestions(input)
+    assert.equal(questions?.[0].options.length, 2)
+    assert.equal(questions?.[0].options[1].description, '')
+    assert.equal(parseQuestions('{"questions":'), null)
+    assert.deepEqual(parseAnswers('User has answered your questions: "Which db?"="SQLite", "Name?"="a \\"b\\"". You can now continue.'), [
+      { question: 'Which db?', answer: 'SQLite' },
+      { question: 'Name?', answer: 'a \\"b\\"' },
+    ])
+  })
+
+  it('reports a pending question only while the session works', () => {
+    let events = [event('1', 'user', { text: 'hi' }), event('2', 'tool_use', { tool: 'AskUserQuestion', input, toolUseId: 't1' })]
+    assert.ok(pendingQuestion(events, new Map(), true))
+    assert.equal(pendingQuestion(events, new Map(), false), undefined)
+    assert.equal(pendingQuestion(events, new Map([['t1', event('3', 'tool_result', { toolUseId: 't1' })]]), true), undefined)
+  })
+})
+
+describe('answer plans', () => {
+  const single = { question: 'Pet?', header: '', multiSelect: false, options: [{ label: 'Cat', description: '' }, { label: 'Dog', description: '' }] }
+  const multi = { question: 'Toppings?', header: '', multiSelect: true, options: [{ label: 'Cheese', description: '' }, { label: 'Ham', description: '' }] }
+
+  it('answers a lone single-select question with one key', () => {
+    assert.deepEqual(answerPlan([single], [{ selected: [1], other: '' }]), [{ keys: ['2'] }])
+  })
+
+  it('types free text through the other option', () => {
+    assert.deepEqual(answerPlan([single], [{ selected: [], other: ' hamster ' }]), [{ keys: ['3'] }, { text: 'hamster' }])
+  })
+
+  it('advances multi-select questions and confirms the review screen', () => {
+    assert.deepEqual(answerPlan([single, multi], [{ selected: [0], other: '' }, { selected: [1, 0], other: '' }]), [{ keys: ['1', '1', '2', 'Right', '1'] }])
+    assert.deepEqual(answerPlan([multi], [{ selected: [1], other: '' }]), [{ keys: ['2', 'Right', '1'] }])
+  })
+
+  it('knows when a question is answered', () => {
+    assert.equal(answerComplete(single, undefined), false)
+    assert.equal(answerComplete(single, { selected: [], other: '  ' }), false)
+    assert.equal(answerComplete(single, { selected: [], other: 'x' }), true)
+    assert.equal(answerComplete(multi, { selected: [0], other: '' }), true)
+  })
+})
+
+describe('tool rendering helpers', () => {
+  it('parses todos and edits', () => {
+    let todos = parseTodos(JSON.stringify({ todos: [{ content: 'a', status: 'completed' }, { content: 'b', status: 'weird' }] }))
+    assert.deepEqual(
+      todos?.map((todo) => todo.status),
+      ['completed', 'pending'],
+    )
+    let edits = parseEdits('Edit', JSON.stringify({ old_string: 'a', new_string: 'b' }))
+    assert.equal(edits?.length, 1)
+    assert.equal(parseEdits('Edit', 'nope'), null)
+  })
+
+  it('diffs only the changed lines with context', () => {
+    let lines = diffLines('a\nb\nc\nd\ne', 'a\nb\nX\nd\ne')
+    assert.deepEqual(
+      lines.map((line) => `${line.kind}:${line.text}`),
+      ['same:a', 'same:b', 'del:c', 'add:X', 'same:d', 'same:e'],
+    )
+  })
+
+  it('groups consecutive tool calls but keeps questions and plans apart', () => {
+    let events = [
+      event('1', 'assistant', { text: 'working' }),
+      event('2', 'tool_use', { tool: 'Bash', toolUseId: 'a' }),
+      event('3', 'tool_result', { toolUseId: 'a' }),
+      event('4', 'tool_use', { tool: 'Read', toolUseId: 'b' }),
+      event('5', 'tool_use', { tool: 'TodoWrite', toolUseId: 'c' }),
+      event('6', 'tool_use', { tool: 'Edit', toolUseId: 'd' }),
+    ]
+    let items = groupTranscript(events)
+    assert.deepEqual(
+      items.map((item) => item.kind),
+      ['event', 'tools', 'event', 'tools'],
+    )
+    let first = items[1]
+    assert.ok(first.kind === 'tools')
+    assert.equal(groupSummary(first.events), '1 command, read 1 file')
+    assert.equal(groupSummary([event('s', 'tool_use', { tool: 'mcp__browser__browser_take_screenshot' })]), '1 screenshot')
+  })
+
+  it('formats elapsed time', () => {
+    assert.equal(formatElapsed(4200), '4s')
+    assert.equal(formatElapsed(134_000), '2m 14s')
+    assert.equal(formatElapsed(3_900_000), '1h 05m')
+  })
+})
+
+describe('markdown tables', () => {
+  it('parses a table with alignment', async () => {
+    let { parseMarkdown } = await import('./markdown.ts')
+    let blocks = parseMarkdown('| a | b |\n|:--|--:|\n| 1 | 2 |\n| 3 |')
+    let table = blocks[0]
+    assert.ok(table.kind === 'table')
+    assert.deepEqual(table.align, ['left', 'right'])
+    assert.deepEqual(table.rows, [['1', '2'], ['3', '']])
+    assert.equal(parseMarkdown('| not a table')[0].kind, 'pre')
   })
 })

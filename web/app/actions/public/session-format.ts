@@ -1,10 +1,11 @@
 import type { ClaudeSession, SessionEvent } from './types.ts'
 
-export type SessionState = 'working' | 'idle' | 'ended'
+export type SessionState = 'working' | 'waiting' | 'idle' | 'ended'
 
-export function sessionState(session: Pick<ClaudeSession, 'running' | 'working'>): SessionState {
+export function sessionState(session: Pick<ClaudeSession, 'running' | 'working' | 'waiting'>): SessionState {
   if (!session.running) return 'ended'
-  return session.working ? 'working' : 'idle'
+  if (session.working) return 'working'
+  return session.waiting ? 'waiting' : 'idle'
 }
 
 export function sessionTitle(session: Pick<ClaudeSession, 'title' | 'firstPrompt' | 'id'>) {
@@ -73,15 +74,35 @@ export function prettyToolInput(input: string | undefined) {
   return JSON.stringify(parsed, null, 2)
 }
 
+export interface QueuedMessage {
+  id: string
+  text: string
+}
+
 export class EventLog {
   events: SessionEvent[] = []
   results = new Map<string, SessionEvent>()
   toolUseIds = new Set<string>()
+  queue: QueuedMessage[] = []
   private seen = new Set<string>()
 
   add(event: SessionEvent) {
     if (this.seen.has(event.id)) return false
     this.seen.add(event.id)
+    if (event.kind === 'queued') {
+      this.queue.push({ id: event.id, text: event.text ?? '' })
+      return true
+    }
+    if (event.kind === 'dequeued') {
+      this.queue.shift()
+      return true
+    }
+    if (event.kind === 'unqueued') {
+      let index = this.queue.findIndex((item) => item.text === (event.text ?? ''))
+      this.queue.splice(index >= 0 ? index : 0, 1)
+      return true
+    }
+    if (event.kind === 'notice' && event.text === 'Interrupted') this.queue = []
     if (event.kind === 'tool_result' && event.toolUseId) this.results.set(event.toolUseId, event)
     if (event.kind === 'tool_use' && event.toolUseId) this.toolUseIds.add(event.toolUseId)
     this.events.push(event)
@@ -91,4 +112,350 @@ export class EventLog {
   isPairedResult(event: SessionEvent) {
     return event.kind === 'tool_result' && !!event.toolUseId && this.toolUseIds.has(event.toolUseId)
   }
+
+  visibleQueue() {
+    return this.queue.filter((item) => item.text.trim())
+  }
+
+  lastUserText() {
+    for (let index = this.events.length - 1; index >= 0; index--) {
+      let event = this.events[index]
+      if (event.kind === 'user' && event.text) return event.text
+    }
+    return ''
+  }
+
+  userPrompts() {
+    let prompts: string[] = []
+    for (let event of this.events) {
+      if (event.kind === 'user' && event.text && prompts[prompts.length - 1] !== event.text) prompts.push(event.text)
+    }
+    return prompts
+  }
+}
+
+export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'agent' | 'web' | 'other'
+
+export function toolKind(tool: string | undefined): ToolKind {
+  if (tool && /screenshot/i.test(tool)) return 'screenshot'
+  switch (tool) {
+    case 'Bash':
+    case 'BashOutput':
+    case 'KillShell':
+      return 'bash'
+    case 'Edit':
+    case 'MultiEdit':
+    case 'NotebookEdit':
+      return 'edit'
+    case 'Write':
+      return 'write'
+    case 'Read':
+      return 'read'
+    case 'Grep':
+    case 'Glob':
+    case 'LS':
+    case 'ToolSearch':
+      return 'search'
+    case 'TodoWrite':
+      return 'todo'
+    case 'AskUserQuestion':
+      return 'question'
+    case 'Task':
+    case 'Agent':
+      return 'agent'
+    case 'WebFetch':
+    case 'WebSearch':
+      return 'web'
+    default:
+      return 'other'
+  }
+}
+
+export interface QuestionOption {
+  label: string
+  description: string
+}
+
+export interface Question {
+  question: string
+  header: string
+  multiSelect: boolean
+  options: QuestionOption[]
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined
+}
+
+export function parseQuestions(input: string | undefined): Question[] | null {
+  let record = asRecord(parseToolInput(input))
+  let raw = record?.questions
+  if (!Array.isArray(raw)) return null
+  let questions: Question[] = []
+  for (let entry of raw) {
+    let item = asRecord(entry)
+    if (!item || typeof item.question !== 'string') continue
+    let options = (Array.isArray(item.options) ? item.options : []).flatMap((option) => {
+      let parsed = asRecord(option)
+      if (!parsed || typeof parsed.label !== 'string') return []
+      return [{ label: parsed.label, description: typeof parsed.description === 'string' ? parsed.description : '' }]
+    })
+    questions.push({
+      question: item.question,
+      header: typeof item.header === 'string' ? item.header : '',
+      multiSelect: item.multiSelect === true,
+      options,
+    })
+  }
+  return questions.length ? questions : null
+}
+
+export function parseAnswers(text: string | undefined): { question: string; answer: string }[] {
+  if (!text) return []
+  let answers: { question: string; answer: string }[] = []
+  for (let match of text.matchAll(/"((?:[^"\\]|\\.)*)"\s*=\s*"((?:[^"\\]|\\.)*)"/g)) {
+    answers.push({ question: match[1], answer: match[2] })
+  }
+  return answers
+}
+
+export type TodoStatus = 'pending' | 'in_progress' | 'completed'
+
+export interface Todo {
+  text: string
+  status: TodoStatus
+}
+
+export function parseTodos(input: string | undefined): Todo[] | null {
+  let record = asRecord(parseToolInput(input))
+  let raw = record?.todos
+  if (!Array.isArray(raw)) return null
+  let todos: Todo[] = []
+  for (let entry of raw) {
+    let item = asRecord(entry)
+    if (!item) continue
+    let text = typeof item.content === 'string' ? item.content : typeof item.activeForm === 'string' ? item.activeForm : ''
+    if (!text) continue
+    let status: TodoStatus = item.status === 'completed' || item.status === 'in_progress' ? item.status : 'pending'
+    todos.push({ text, status })
+  }
+  return todos
+}
+
+export interface DiffLine {
+  kind: 'add' | 'del' | 'same'
+  text: string
+}
+
+export function diffLines(before: string, after: string): DiffLine[] {
+  let a = before.split('\n')
+  let b = after.split('\n')
+  let start = 0
+  while (start < a.length && start < b.length && a[start] === b[start]) start++
+  let endA = a.length
+  let endB = b.length
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA--
+    endB--
+  }
+  let lines: DiffLine[] = []
+  for (let line of a.slice(Math.max(0, start - 2), start)) lines.push({ kind: 'same', text: line })
+  for (let line of a.slice(start, endA)) lines.push({ kind: 'del', text: line })
+  for (let line of b.slice(start, endB)) lines.push({ kind: 'add', text: line })
+  for (let line of a.slice(endA, endA + 2)) lines.push({ kind: 'same', text: line })
+  return lines
+}
+
+export interface EditChange {
+  before: string
+  after: string
+}
+
+export function parseEdits(tool: string | undefined, input: string | undefined): EditChange[] | null {
+  let record = asRecord(parseToolInput(input))
+  if (!record) return null
+  let pair = (item: Record<string, unknown> | undefined) =>
+    item && typeof item.old_string === 'string' && typeof item.new_string === 'string' ? { before: item.old_string, after: item.new_string } : null
+  if (tool === 'MultiEdit' && Array.isArray(record.edits)) {
+    let edits = record.edits.map((edit) => pair(asRecord(edit))).filter((edit): edit is EditChange => edit !== null)
+    return edits.length ? edits : null
+  }
+  let single = pair(record)
+  return single ? [single] : null
+}
+
+export function toolPath(input: string | undefined) {
+  let record = asRecord(parseToolInput(input))
+  if (!record) return ''
+  for (let key of ['file_path', 'path', 'notebook_path']) {
+    let value = record[key]
+    if (typeof value === 'string') return shortenPath(value)
+  }
+  return ''
+}
+
+export function toolCommand(input: string | undefined) {
+  let record = asRecord(parseToolInput(input))
+  return typeof record?.command === 'string' ? record.command : ''
+}
+
+export function toolDescription(input: string | undefined) {
+  let record = asRecord(parseToolInput(input))
+  return typeof record?.description === 'string' ? record.description : ''
+}
+
+export type ToolStatus = 'error' | 'done' | 'running' | 'idle'
+
+export function toolStatus(event: SessionEvent, results: Map<string, SessionEvent>, working: boolean): ToolStatus {
+  let result = event.toolUseId ? results.get(event.toolUseId) : undefined
+  if (result?.isError) return 'error'
+  if (result) return 'done'
+  return working ? 'running' : 'idle'
+}
+
+export function toolPhrase(event: SessionEvent, status: ToolStatus) {
+  let active = status === 'running'
+  let path = toolPath(event.input)
+  let name = path.split('/').pop() || path
+  switch (toolKind(event.tool)) {
+    case 'screenshot':
+      return active ? 'Taking screenshot' : 'Took screenshot'
+    case 'bash':
+      return toolDescription(event.input) || (active ? 'Running command' : 'Ran command')
+    case 'edit':
+      return `${active ? 'Editing' : 'Edited'} ${name || 'file'}`
+    case 'write':
+      return `${active ? 'Writing' : 'Wrote'} ${name || 'file'}`
+    case 'read':
+      return `${active ? 'Reading' : 'Read'} ${name || 'file'}`
+    case 'search':
+      return `${active ? 'Searching' : 'Searched'} ${toolSummary(event.input)}`.trim()
+    case 'todo':
+      return active ? 'Updating plan' : 'Updated plan'
+    case 'question':
+      return active ? 'Waiting for your answer' : 'Asked a question'
+    case 'agent':
+      return toolDescription(event.input) || (active ? 'Running subagent' : 'Ran subagent')
+    case 'web':
+      return `${active ? 'Fetching' : 'Fetched'} ${toolSummary(event.input)}`.trim()
+    default:
+      return `${active ? 'Running' : 'Ran'} ${toolLabel(event.tool)}`
+  }
+}
+
+export type TranscriptItem =
+  | { kind: 'event'; event: SessionEvent }
+  | { kind: 'tools'; id: string; events: SessionEvent[] }
+
+export function groupTranscript(events: SessionEvent[]): TranscriptItem[] {
+  let items: TranscriptItem[] = []
+  for (let event of events) {
+    if (event.kind === 'assistant' && !event.text?.trim()) continue
+    let last = items[items.length - 1]
+    let groupable = (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo') || event.kind === 'tool_result'
+    if (groupable) {
+      if (last?.kind === 'tools') last.events.push(event)
+      else items.push({ kind: 'tools', id: event.id, events: [event] })
+      continue
+    }
+    items.push({ kind: 'event', event })
+  }
+  return items
+}
+
+export function groupSummary(events: SessionEvent[]) {
+  let counts = new Map<string, number>()
+  let bump = (label: string) => counts.set(label, (counts.get(label) ?? 0) + 1)
+  for (let event of events) {
+    if (event.kind !== 'tool_use') continue
+    let kind = toolKind(event.tool)
+    if (kind === 'bash') bump('command')
+    else if (kind === 'screenshot') bump('screenshot')
+    else if (kind === 'edit' || kind === 'write') bump('edit')
+    else if (kind === 'read') bump('read')
+    else if (kind === 'search') bump('search')
+    else if (kind === 'web') bump('web request')
+    else if (kind === 'agent') bump('subagent')
+    else bump('tool call')
+  }
+  let parts: string[] = []
+  for (let [label, count] of counts) {
+    if (label === 'edit') parts.push(`${count} ${count === 1 ? 'edit' : 'edits'}`)
+    else if (label === 'read') parts.push(`read ${count} ${count === 1 ? 'file' : 'files'}`)
+    else if (label === 'search') parts.push(`${count} ${count === 1 ? 'search' : 'searches'}`)
+    else parts.push(`${count} ${label}${count === 1 ? '' : 's'}`)
+  }
+  let text = parts.join(', ')
+  return text ? text[0].toUpperCase() + text.slice(1) : 'Tool calls'
+}
+
+export function currentActivity(events: SessionEvent[], results: Map<string, SessionEvent>) {
+  for (let index = events.length - 1; index >= 0; index--) {
+    let event = events[index]
+    if (event.kind === 'tool_use' && event.toolUseId && !results.has(event.toolUseId)) return event
+    if (event.kind === 'user' || event.kind === 'assistant') return undefined
+  }
+  return undefined
+}
+
+export function pendingQuestion(events: SessionEvent[], results: Map<string, SessionEvent>, working: boolean) {
+  if (!working) return undefined
+  let event = currentActivity(events, results)
+  if (!event || toolKind(event.tool) !== 'question') return undefined
+  let questions = parseQuestions(event.input)
+  return questions ? { event, questions } : undefined
+}
+
+export function formatElapsed(ms: number) {
+  let seconds = Math.max(0, Math.round(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  let minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
+}
+
+export function workingSince(events: SessionEvent[]) {
+  for (let index = events.length - 1; index >= 0; index--) {
+    if (events[index].kind === 'user') return Date.parse(events[index].time)
+  }
+  return undefined
+}
+
+export interface QuestionAnswer {
+  selected: number[]
+  other: string
+}
+
+export type InputStep = { keys: string[] } | { text: string }
+
+export const maxQuestionOptions = 9
+
+export function answerPlan(questions: Question[], answers: QuestionAnswer[]): InputStep[] {
+  let steps: InputStep[] = []
+  let pushKeys = (keys: string[]) => {
+    let last = steps[steps.length - 1]
+    if (last && 'keys' in last) last.keys.push(...keys)
+    else steps.push({ keys })
+  }
+  questions.forEach((question, index) => {
+    let answer = answers[index] ?? { selected: [], other: '' }
+    let other = answer.other.trim()
+    if (question.multiSelect) {
+      pushKeys([...answer.selected].sort((a, b) => a - b).map((option) => String(option + 1)))
+      pushKeys(['Right'])
+    } else if (other) {
+      pushKeys([String(question.options.length + 1)])
+      steps.push({ text: other })
+    } else {
+      pushKeys([String((answer.selected[0] ?? 0) + 1)])
+    }
+  })
+  if (questions.length > 1 || questions.some((question) => question.multiSelect)) pushKeys(['1'])
+  return steps
+}
+
+export function answerComplete(question: Question, answer: QuestionAnswer | undefined) {
+  if (!answer) return false
+  if (question.multiSelect) return answer.selected.length > 0
+  return answer.selected.length > 0 || answer.other.trim().length > 0
 }

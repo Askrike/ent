@@ -1,0 +1,26 @@
+import { api } from './api.ts'
+import type { InputStep } from './session-format.ts'
+
+export interface SessionTarget {
+  sandboxId: string
+  sessionId: string
+}
+
+function endpoint(target: SessionTarget, action: 'input' | 'keys') {
+  return `/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}/${action}`
+}
+
+export async function sendText(target: SessionTarget, text: string) {
+  await api(endpoint(target, 'input'), { method: 'POST', body: { text } })
+}
+
+export async function sendKeys(target: SessionTarget, keys: string[]) {
+  await api(endpoint(target, 'keys'), { method: 'POST', body: { keys } })
+}
+
+export async function runSteps(target: SessionTarget, steps: InputStep[]) {
+  for (let step of steps) {
+    if ('keys' in step) await sendKeys(target, step.keys)
+    else await sendText(target, step.text)
+  }
+}

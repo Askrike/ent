@@ -27,6 +27,10 @@ const (
 	sessionPreviewLength  = 280
 	sessionTextLimit      = 20000
 	sessionToolLimit      = 4000
+	sessionInputLimit     = 24000
+	sessionMaxKeys        = 24
+	sessionImageLimit     = 1 << 20
+	sessionImageFetchMax  = 64 << 20
 	sessionDefaultTail    = 300
 	sessionMaxTail        = 2000
 	sessionMaxLineBytes   = 32 << 20
@@ -64,7 +68,16 @@ type transcriptLine struct {
 	AITitle          string          `json:"aiTitle"`
 	LastPrompt       string          `json:"lastPrompt"`
 	Content          json.RawMessage `json:"content"`
-	Message          struct {
+	Operation        string          `json:"operation"`
+	Attachment       struct {
+		Type        string          `json:"type"`
+		Prompt      json.RawMessage `json:"prompt"`
+		CommandMode string          `json:"commandMode"`
+		Origin      struct {
+			Kind string `json:"kind"`
+		} `json:"origin"`
+	} `json:"attachment"`
+	Message struct {
 		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
@@ -79,14 +92,20 @@ type contentBlock struct {
 	ToolUseID string          `json:"tool_use_id"`
 	Content   json.RawMessage `json:"content"`
 	IsError   bool            `json:"is_error"`
+	Source    struct {
+		Type      string `json:"type"`
+		MediaType string `json:"media_type"`
+		Data      string `json:"data"`
+	} `json:"source"`
 }
 
 type liveSession struct {
-	PID       int    `json:"pid"`
-	SessionID string `json:"sessionId"`
-	Cwd       string `json:"cwd"`
-	Status    string `json:"status"`
-	Tmux      string `json:"tmux"`
+	PID        int    `json:"pid"`
+	SessionID  string `json:"sessionId"`
+	Cwd        string `json:"cwd"`
+	Status     string `json:"status"`
+	WaitingFor string `json:"waitingFor"`
+	Tmux       string `json:"tmux"`
 }
 
 func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
@@ -113,6 +132,10 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 		if ls, ok := live[sessions[i].ID]; ok {
 			sessions[i].Running = true
 			sessions[i].Working = ls.Status == "busy"
+			sessions[i].Waiting = ls.Status == "waiting"
+			if sessions[i].Waiting {
+				sessions[i].WaitingFor = ls.WaitingFor
+			}
 			if ls.Cwd != "" {
 				sessions[i].Cwd = ls.Cwd
 			}
@@ -253,6 +276,9 @@ func transcriptEvents(raw []byte) []api.SessionEvent {
 	if json.Unmarshal(raw, &line) != nil || line.IsSidechain {
 		return nil
 	}
+	if line.Type == "queue-operation" {
+		return queueEvents(line)
+	}
 	base := line.UUID
 	if base == "" {
 		return nil
@@ -264,7 +290,25 @@ func transcriptEvents(raw []byte) []api.SessionEvent {
 		e.Time = at
 		events = append(events, e)
 	}
+	imageCount := 0
+	nextImage := func(b contentBlock) (api.SessionImage, bool) {
+		image, ok := blockImage(b, base, imageCount)
+		if ok {
+			imageCount++
+		}
+		return image, ok
+	}
 	switch line.Type {
+	case "attachment":
+		if line.Attachment.Type != "queued_command" || line.Attachment.CommandMode != "prompt" || (line.Attachment.Origin.Kind != "" && line.Attachment.Origin.Kind != "human") {
+			return nil
+		}
+		var prompt string
+		if json.Unmarshal(line.Attachment.Prompt, &prompt) == nil {
+			if e, ok := userTextEvent(prompt); ok {
+				add(e)
+			}
+		}
 	case "system":
 		if line.Subtype == "compact_boundary" {
 			add(api.SessionEvent{Kind: api.SessionNotice, Text: "Context compacted"})
@@ -292,10 +336,14 @@ func transcriptEvents(raw []byte) []api.SessionEvent {
 					add(e)
 				}
 			case "image":
-				add(api.SessionEvent{Kind: api.SessionUser, Text: "[image]"})
+				if image, ok := nextImage(b); ok {
+					add(api.SessionEvent{Kind: api.SessionUser, Images: []api.SessionImage{image}})
+				} else {
+					add(api.SessionEvent{Kind: api.SessionUser, Text: "[image]"})
+				}
 			case "tool_result":
 				out, truncated := limitText(toolResultText(b.Content), sessionToolLimit)
-				add(api.SessionEvent{Kind: api.SessionToolResult, Text: out, ToolUseID: b.ToolUseID, IsError: b.IsError, Truncated: truncated})
+				add(api.SessionEvent{Kind: api.SessionToolResult, Text: out, ToolUseID: b.ToolUseID, IsError: b.IsError, Truncated: truncated, Images: toolResultImages(b.Content, nextImage)})
 			}
 		}
 	case "assistant":
@@ -310,12 +358,33 @@ func transcriptEvents(raw []byte) []api.SessionEvent {
 				text, truncated := limitText(b.Text, sessionTextLimit)
 				add(api.SessionEvent{Kind: api.SessionAssistant, Text: text, Truncated: truncated})
 			case "tool_use":
-				input, truncated := limitText(string(b.Input), sessionToolLimit)
+				input, truncated := limitText(string(b.Input), sessionInputLimit)
 				add(api.SessionEvent{Kind: api.SessionToolUse, Tool: b.Name, Input: input, ToolUseID: b.ID, Truncated: truncated})
 			}
 		}
 	}
 	return events
+}
+
+func queueEvents(line transcriptLine) []api.SessionEvent {
+	kinds := map[string]api.SessionEventKind{
+		"enqueue": api.SessionQueued,
+		"dequeue": api.SessionDequeued,
+		"remove":  api.SessionUnqueued,
+	}
+	kind, ok := kinds[line.Operation]
+	if !ok {
+		return nil
+	}
+	var text string
+	json.Unmarshal(line.Content, &text)
+	if strings.HasPrefix(strings.TrimSpace(text), "<") {
+		text = ""
+	}
+	at := line.Timestamp.UTC()
+	text, _ = limitText(text, sessionTextLimit)
+	id := "q:" + strconv.FormatInt(at.UnixNano(), 10) + ":" + line.Operation
+	return []api.SessionEvent{{ID: id, Time: at, Kind: kind, Text: text}}
 }
 
 func userTextEvent(text string) (api.SessionEvent, bool) {
@@ -334,6 +403,34 @@ func userTextEvent(text string) (api.SessionEvent, bool) {
 	}
 	out, truncated := limitText(text, sessionTextLimit)
 	return api.SessionEvent{Kind: api.SessionUser, Text: out, Truncated: truncated}, true
+}
+
+func blockImage(b contentBlock, uuid string, ordinal int) (api.SessionImage, bool) {
+	if b.Source.Type != "base64" || b.Source.Data == "" || !strings.HasPrefix(b.Source.MediaType, "image/") {
+		return api.SessionImage{}, false
+	}
+	image := api.SessionImage{MediaType: b.Source.MediaType, Ref: uuid + ":" + strconv.Itoa(ordinal), Size: len(b.Source.Data) / 4 * 3}
+	if len(b.Source.Data) <= sessionImageLimit {
+		image.Data = b.Source.Data
+	}
+	return image, true
+}
+
+func toolResultImages(content json.RawMessage, next func(contentBlock) (api.SessionImage, bool)) []api.SessionImage {
+	var blocks []contentBlock
+	if json.Unmarshal(content, &blocks) != nil {
+		return nil
+	}
+	var images []api.SessionImage
+	for _, b := range blocks {
+		if b.Type != "image" {
+			continue
+		}
+		if image, ok := next(b); ok {
+			images = append(images, image)
+		}
+	}
+	return images
 }
 
 func toolResultText(content json.RawMessage) string {
@@ -467,7 +564,7 @@ func sessionStreamScript(sid string, tail int) string {
 done
 [ -n "$f" ] || { echo "session not found" >&2; exit 3; }
 size=$(stat -c %%s -- "$f")
-head -c "$size" -- "$f" | grep -E '"type":"(user|assistant|system)"' | tail -n %[2]d
+head -c "$size" -- "$f" | grep -E '"type":"(user|assistant|system|queue-operation)"|"type":"queued_command"' | tail -n %[2]d
 exec tail -c +$((size + 1)) -F -- "$f"`, sid, tail)
 }
 
@@ -588,22 +685,8 @@ func (s *Server) handleSessionInput(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
 	defer cancel()
-	var out limitedBuffer
-	out.limit = 1 << 20
-	code, err := s.runInSandbox(ctx, rec.ID, findLiveSessionScript(sid), &out)
-	if code == 4 {
-		writeError(w, http.StatusConflict, "this session isn't running")
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	var ls liveSession
-	json.Unmarshal(bytes.TrimSpace(out.Bytes()), &ls)
-	pane := tmuxPane(ls.Tmux)
-	if pane == "" {
-		writeError(w, http.StatusConflict, "this session isn't running inside tmux, so båt can't type into it")
+	pane, ok := s.livePane(ctx, w, rec.ID, sid)
+	if !ok {
 		return
 	}
 	if _, err := s.runInSandbox(ctx, rec.ID, tmuxPasteScript(pane, in.Text), io.Discard); err != nil {
@@ -611,6 +694,84 @@ func (s *Server) handleSessionInput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) livePane(ctx context.Context, w http.ResponseWriter, sandboxID, sid string) (string, bool) {
+	var out limitedBuffer
+	out.limit = 1 << 20
+	code, err := s.runInSandbox(ctx, sandboxID, findLiveSessionScript(sid), &out)
+	if code == 4 {
+		writeError(w, http.StatusConflict, "this session isn't running")
+		return "", false
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return "", false
+	}
+	var ls liveSession
+	json.Unmarshal(bytes.TrimSpace(out.Bytes()), &ls)
+	pane := tmuxPane(ls.Tmux)
+	if pane == "" {
+		writeError(w, http.StatusConflict, "this session isn't running inside tmux, so båt can't type into it")
+		return "", false
+	}
+	return pane, true
+}
+
+var allowedKeys = map[string]bool{
+	"Escape": true, "Enter": true, "Up": true, "Down": true, "Left": true, "Right": true,
+	"Tab": true, "BTab": true, "Space": true, "BSpace": true,
+}
+
+func validKey(key string) bool {
+	if allowedKeys[key] {
+		return true
+	}
+	return len(key) == 1 && strings.Contains("0123456789yn", key)
+}
+
+func (s *Server) handleSessionKeys(w http.ResponseWriter, r *http.Request) {
+	rec, sid, ok := s.sessionTarget(w, r)
+	if !ok {
+		return
+	}
+	var in api.SessionKeys
+	if err := readJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(in.Keys) == 0 || len(in.Keys) > sessionMaxKeys {
+		writeError(w, http.StatusBadRequest, "between 1 and 24 keys are required")
+		return
+	}
+	for _, key := range in.Keys {
+		if !validKey(key) {
+			writeError(w, http.StatusBadRequest, "unsupported key "+strconv.Quote(key))
+			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
+	defer cancel()
+	pane, ok := s.livePane(ctx, w, rec.ID, sid)
+	if !ok {
+		return
+	}
+	if _, err := s.runInSandbox(ctx, rec.ID, tmuxKeysScript(pane, in.Keys), io.Discard); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func tmuxKeysScript(pane string, keys []string) string {
+	var script strings.Builder
+	for i, key := range keys {
+		if i > 0 {
+			script.WriteString("sleep 0.15\n")
+		}
+		fmt.Fprintf(&script, "tmux send-keys -t '%s' %s\n", pane, key)
+	}
+	return script.String()
 }
 
 func findLiveSessionScript(sid string) string {
@@ -642,4 +803,65 @@ func tmuxPasteScript(pane, text string) string {
 tmux paste-buffer -p -d -b bat-input -t '%[1]s' &&
 sleep 0.4 &&
 tmux send-keys -t '%[1]s' Enter`, pane, encoded)
+}
+
+var imageRefPattern = regexp.MustCompile(`^([0-9a-fA-F-]{8,64}):(\d{1,3})$`)
+
+func sessionImageScript(sid, uuid, ordinal string) string {
+	return fmt.Sprintf(`f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
+[ -n "$f" ] || exit 3
+grep -F -m 1 '"uuid":"%[2]s"' -- "$f" | python3 -c '
+import sys, json, base64
+ordinal = %[3]s
+raw = sys.stdin.readline()
+if not raw:
+    sys.exit(4)
+images = []
+def walk(content):
+    if isinstance(content, list):
+        for block in content:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "image":
+                images.append(block)
+            elif block.get("type") == "tool_result":
+                walk(block.get("content"))
+walk(json.loads(raw).get("message", {}).get("content"))
+if ordinal >= len(images):
+    sys.exit(4)
+source = images[ordinal]["source"]
+sys.stdout.write(source.get("media_type", "image/png") + "\n")
+sys.stdout.flush()
+sys.stdout.buffer.write(base64.b64decode(source["data"]))
+'`, sid, uuid, ordinal)
+}
+
+func (s *Server) handleSessionImage(w http.ResponseWriter, r *http.Request) {
+	rec, sid, ok := s.sessionTarget(w, r)
+	if !ok {
+		return
+	}
+	match := imageRefPattern.FindStringSubmatch(r.PathValue("ref"))
+	if match == nil {
+		writeError(w, http.StatusBadRequest, "invalid image reference")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sessionListTimeout)
+	defer cancel()
+	var out limitedBuffer
+	out.limit = sessionImageFetchMax
+	if _, err := s.runInSandbox(ctx, rec.ID, sessionImageScript(sid, match[1], match[2]), &out); err != nil {
+		writeError(w, http.StatusNotFound, "image not found")
+		return
+	}
+	mediaType, body, found := bytes.Cut(out.Bytes(), []byte("\n"))
+	if !found || !strings.HasPrefix(string(mediaType), "image/") || strings.ContainsAny(string(mediaType), "; \r") {
+		writeError(w, http.StatusNotFound, "image not found")
+		return
+	}
+	w.Header().Set("Content-Type", string(mediaType))
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Write(body)
 }

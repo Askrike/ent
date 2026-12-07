@@ -36,6 +36,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
     let active = sessions.filter((session) => session.running)
     let ended = sessions.filter((session) => !session.running)
     let working = active.filter((session) => session.working).length
+    let waiting = active.filter((session) => session.waiting && !session.working).length
 
     return (
       <div class="page sessions-page">
@@ -45,7 +46,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
             <p class="page-subtitle">
               {sessions.length === 0
                 ? 'Claude Code sessions across your running sandboxes.'
-                : `${active.length} active${working ? `, ${working} working` : ''} across your sandboxes.`}
+                : `${active.length} active${working ? `, ${working} working` : ''}${waiting ? `, ${waiting} need${waiting === 1 ? 's' : ''} input` : ''} across your sandboxes.`}
             </p>
           </div>
           <button type="button" class="btn btn-primary" mix={on('click', openNew)}>

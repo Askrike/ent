@@ -16,6 +16,8 @@ type ClaudeSession struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 	Running     bool      `json:"running"`
 	Working     bool      `json:"working"`
+	Waiting     bool      `json:"waiting,omitempty"`
+	WaitingFor  string    `json:"waitingFor,omitempty"`
 	Size        int64     `json:"size"`
 }
 
@@ -27,7 +29,17 @@ const (
 	SessionToolUse    SessionEventKind = "tool_use"
 	SessionToolResult SessionEventKind = "tool_result"
 	SessionNotice     SessionEventKind = "notice"
+	SessionQueued     SessionEventKind = "queued"
+	SessionDequeued   SessionEventKind = "dequeued"
+	SessionUnqueued   SessionEventKind = "unqueued"
 )
+
+type SessionImage struct {
+	MediaType string `json:"mediaType"`
+	Data      string `json:"data,omitempty"`
+	Ref       string `json:"ref"`
+	Size      int    `json:"size"`
+}
 
 type SessionEvent struct {
 	ID        string           `json:"id"`
@@ -39,10 +51,15 @@ type SessionEvent struct {
 	ToolUseID string           `json:"toolUseId,omitempty"`
 	IsError   bool             `json:"isError,omitempty"`
 	Truncated bool             `json:"truncated,omitempty"`
+	Images    []SessionImage   `json:"images,omitempty"`
 }
 
 type SessionInput struct {
 	Text string `json:"text"`
+}
+
+type SessionKeys struct {
+	Keys []string `json:"keys"`
 }
 
 type NewSession struct {

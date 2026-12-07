@@ -11,15 +11,16 @@ import { ErrorText } from './ui.tsx'
 
 const stateLabels: Record<SessionState, string> = {
   working: 'Working',
+  waiting: 'Needs input',
   idle: 'Idle',
   ended: 'Ended',
 }
 
-export function SessionStatus(handle: Handle<{ session: Pick<ClaudeSession, 'running' | 'working'>; compact?: boolean }>) {
+export function SessionStatus(handle: Handle<{ session: Pick<ClaudeSession, 'running' | 'working' | 'waiting'>; compact?: boolean }>) {
   return () => {
     let state = sessionState(handle.props.session)
     return (
-      <span class={`pill session-pill tone-${state}`} data-transitional={state === 'working' ? '' : undefined} title={stateLabels[state]}>
+      <span class={`pill session-pill tone-${state}`} data-transitional={state === 'working' || state === 'waiting' ? '' : undefined} title={stateLabels[state]}>
         <span class="dot" />
         {!handle.props.compact && stateLabels[state]}
       </span>
@@ -58,8 +59,8 @@ export function SessionList(handle: Handle<{ sessions: ClaudeSession[]; now: num
                   </span>
                 </span>
                 <span class="session-row-side">
-                  <span class={state === 'working' ? 'session-when working' : 'session-when'}>
-                    {state === 'working' ? 'Working' : timeAgo(session.updatedAt, now)}
+                  <span class={state === 'working' ? 'session-when working' : state === 'waiting' ? 'session-when waiting' : 'session-when'}>
+                    {state === 'working' ? 'Working' : state === 'waiting' ? 'Needs input' : timeAgo(session.updatedAt, now)}
                   </span>
                   <Icon name="chevronRight" size={15} class="session-row-chevron" />
                 </span>

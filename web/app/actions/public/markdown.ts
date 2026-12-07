@@ -16,7 +16,8 @@ export type Block =
   | { kind: 'code'; lang: string; code: string }
   | { kind: 'list'; ordered: boolean; start: number; items: ListItem[] }
   | { kind: 'quote'; text: string }
-  | { kind: 'table'; text: string }
+  | { kind: 'table'; header: string[]; rows: string[][]; align: ('left' | 'right' | 'center')[] }
+  | { kind: 'pre'; text: string }
   | { kind: 'rule' }
 
 const fencePattern = /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)/
@@ -27,6 +28,39 @@ const quotePattern = /^\s*>\s?(.*)$/
 
 function startsBlock(line: string) {
   return fencePattern.test(line) || headingPattern.test(line) || rulePattern.test(line) || listPattern.test(line) || quotePattern.test(line) || line.trimStart().startsWith('|')
+}
+
+function splitRow(line: string) {
+  let trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  let cells: string[] = []
+  let current = ''
+  for (let index = 0; index < trimmed.length; index++) {
+    let char = trimmed[index]
+    if (char === '\\' && trimmed[index + 1] === '|') {
+      current += '|'
+      index++
+    } else if (char === '|') {
+      cells.push(current.trim())
+      current = ''
+    } else current += char
+  }
+  cells.push(current.trim())
+  return cells
+}
+
+const separatorCell = /^:?-{1,}:?$/
+
+export function parseTable(lines: string[]): Block {
+  let separator = lines.length >= 2 ? splitRow(lines[1]) : []
+  if (separator.length === 0 || !separator.every((cell) => separatorCell.test(cell))) return { kind: 'pre', text: lines.join('\n') }
+  let header = splitRow(lines[0])
+  let align = separator.map((cell) => (cell.startsWith(':') && cell.endsWith(':') ? 'center' : cell.endsWith(':') ? 'right' : 'left')) as ('left' | 'right' | 'center')[]
+  let rows = lines.slice(2).map((line) => {
+    let cells = splitRow(line)
+    while (cells.length < header.length) cells.push('')
+    return cells.slice(0, header.length)
+  })
+  return { kind: 'table', header, rows, align }
 }
 
 export function parseMarkdown(source: string): Block[] {
@@ -109,7 +143,7 @@ export function parseMarkdown(source: string): Block[] {
     if (line.trimStart().startsWith('|')) {
       let body: string[] = []
       while (index < lines.length && lines[index].trimStart().startsWith('|')) body.push(lines[index++].trim())
-      blocks.push({ kind: 'table', text: body.join('\n') })
+      blocks.push(parseTable(body))
       continue
     }
 

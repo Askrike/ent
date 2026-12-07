@@ -103,13 +103,15 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
   })
 
   return () => {
-    let working = sessions.filter((session) => session.running && session.working).sort(byUpdated)
+    let working = sessions
+      .filter((session) => session.running && (session.working || session.waiting))
+      .sort((a, b) => Number(!!b.waiting && !b.working) - Number(!!a.waiting && !a.working) || byUpdated(a, b))
     if (working.length === 0) return null
     let current = typeof location === 'undefined' ? '' : location.pathname
     return (
       <section class="working" aria-label="Working sessions">
         <h2 class="working-title">
-          Working
+          Active
           <span class="badge">{working.length}</span>
         </h2>
         <ul class="working-list">
@@ -118,12 +120,13 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
             return (
               <li key={`${session.sandboxId}/${session.id}`}>
                 <a class="working-row" href={href} aria-current={href === current ? 'page' : undefined} data-rmx-prefetch="intent">
-                  <span class="pill session-pill tone-working" data-transitional="">
+                  <span class={`pill session-pill tone-${session.working ? 'working' : 'waiting'}`} data-transitional="">
                     <span class="dot" />
                   </span>
                   <span class="working-body">
                     <span class="working-name">{sessionTitle(session)}</span>
                     <span class="working-meta">
+                      {!session.working && session.waiting ? 'Needs your input · ' : ''}
                       {session.sandboxName || session.sandboxId}
                       {session.cwd ? ` · ${shortenPath(session.cwd)}` : ''}
                     </span>

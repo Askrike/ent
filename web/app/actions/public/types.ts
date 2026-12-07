@@ -211,6 +211,8 @@ export interface ClaudeSession {
   updatedAt: string
   running: boolean
   working: boolean
+  waiting?: boolean
+  waitingFor?: string
   size: number
 }
 
@@ -219,7 +221,14 @@ export interface SessionFolders {
   folders: string[]
 }
 
-export type SessionEventKind = 'user' | 'assistant' | 'tool_use' | 'tool_result' | 'notice'
+export type SessionEventKind = 'user' | 'assistant' | 'tool_use' | 'tool_result' | 'notice' | 'queued' | 'dequeued' | 'unqueued'
+
+export interface SessionImage {
+  mediaType: string
+  data?: string
+  ref: string
+  size: number
+}
 
 export interface SessionEvent {
   id: string
@@ -231,6 +240,7 @@ export interface SessionEvent {
   toolUseId?: string
   isError?: boolean
   truncated?: boolean
+  images?: SessionImage[]
 }
 
 export type LiveEvent =

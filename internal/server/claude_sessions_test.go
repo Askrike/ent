@@ -1,8 +1,13 @@
 package server
 
 import (
+	"encoding/base64"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
 )
@@ -41,6 +46,18 @@ func TestParseSessionListing(t *testing.T) {
 	}
 }
 
+func TestWaitingSessionIsNotWorking(t *testing.T) {
+	out := strings.Join([]string{
+		"",
+		"file 10 1796660000 -home-user-app/" + sid + ".jsonl\n" + `{"type":"user","message":{"content":"hi"}}` + "\n",
+		"live\n" + `{"pid":1,"sessionId":"` + sid + `","status":"waiting","waitingFor":"input needed","tmux":"x:@0.%0"}` + "\n",
+	}, recordSeparator)
+	sessions := parseSessionListing(out, api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 1 || !sessions[0].Running || sessions[0].Working || !sessions[0].Waiting || sessions[0].WaitingFor != "input needed" {
+		t.Fatalf("unexpected session %+v", sessions)
+	}
+}
+
 func TestTranscriptEvents(t *testing.T) {
 	cases := []struct {
 		line  string
@@ -55,6 +72,10 @@ func TestTranscriptEvents(t *testing.T) {
 		{`{"type":"assistant","uuid":"a2","isSidechain":true,"message":{"content":[{"type":"text","text":"sub"}]}}`, nil},
 		{`{"type":"system","subtype":"compact_boundary","uuid":"s1"}`, []api.SessionEventKind{api.SessionNotice}},
 		{`{"type":"user","uuid":"u6","message":{"content":"<command-name>/model</command-name><command-args>opus</command-args>"}}`, []api.SessionEventKind{api.SessionUser}},
+		{`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T10:00:00Z","content":"also fix the footer"}`, []api.SessionEventKind{api.SessionQueued}},
+		{`{"type":"queue-operation","operation":"dequeue","timestamp":"2026-12-07T10:00:01Z"}`, []api.SessionEventKind{api.SessionDequeued}},
+		{`{"type":"queue-operation","operation":"remove","timestamp":"2026-12-07T10:00:02Z","content":"x"}`, []api.SessionEventKind{api.SessionUnqueued}},
+		{`{"type":"queue-operation","operation":"other"}`, nil},
 		{`not json`, nil},
 	}
 	for _, c := range cases {
@@ -83,6 +104,166 @@ func TestLongToolResultIsTruncated(t *testing.T) {
 	e := transcriptEvents([]byte(`{"type":"user","uuid":"u","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"` + long + `"}]}}`))[0]
 	if !e.Truncated || len(e.Text) > sessionToolLimit+len("…") || !strings.HasSuffix(e.Text, "…") {
 		t.Fatalf("not truncated cleanly: %d bytes", len(e.Text))
+	}
+}
+
+func TestAbsorbedQueuedPromptBecomesAUserMessage(t *testing.T) {
+	human := `{"type":"attachment","uuid":"5121ef79","timestamp":"2026-12-07T19:28:04.853Z","attachment":{"type":"queued_command","prompt":"also say hi afterwards","commandMode":"prompt","origin":{"kind":"human"}}}`
+	events := transcriptEvents([]byte(human))
+	if len(events) != 1 || events[0].Kind != api.SessionUser || events[0].Text != "also say hi afterwards" || events[0].ID != "5121ef79:0" {
+		t.Fatalf("human queued command: %+v", events)
+	}
+	system := `{"type":"attachment","uuid":"6","attachment":{"type":"queued_command","prompt":"<task-notification>x</task-notification>","commandMode":"task-notification","origin":{"kind":"task-notification"}}}`
+	if got := transcriptEvents([]byte(system)); got != nil {
+		t.Fatalf("system queued command leaked: %+v", got)
+	}
+	other := `{"type":"attachment","uuid":"7","attachment":{"type":"hook_success"}}`
+	if got := transcriptEvents([]byte(other)); got != nil {
+		t.Fatalf("other attachment leaked: %+v", got)
+	}
+}
+
+func TestQueueEventsHideSystemText(t *testing.T) {
+	e := transcriptEvents([]byte(`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T10:00:00Z","content":"<task-notification>x</task-notification>"}`))[0]
+	if e.Text != "" {
+		t.Fatalf("system queue text leaked: %q", e.Text)
+	}
+}
+
+func TestImagesAreForwarded(t *testing.T) {
+	user := transcriptEvents([]byte(`{"type":"user","uuid":"abcdef12","message":{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]}}`))[0]
+	if len(user.Images) != 1 || user.Images[0].MediaType != "image/png" || user.Images[0].Data != "AAAA" || user.Images[0].Ref != "abcdef12:0" || user.Text != "" {
+		t.Fatalf("user image %+v", user)
+	}
+	result := transcriptEvents([]byte(`{"type":"user","uuid":"abcdef12","message":{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}},{"type":"tool_result","tool_use_id":"t","content":[{"type":"text","text":"shot"},{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"BBBB"}}]}]}}`))
+	if len(result) != 2 || len(result[1].Images) != 1 || result[1].Text != "shot\n[image]" || result[1].Images[0].Ref != "abcdef12:1" {
+		t.Fatalf("result image %+v", result)
+	}
+	huge := strings.Repeat("A", sessionImageLimit+4)
+	big := transcriptEvents([]byte(`{"type":"user","uuid":"abcdef12","message":{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + huge + `"}}]}}`))[0]
+	if len(big.Images) != 1 || big.Images[0].Data != "" || big.Images[0].Size < sessionImageLimit/2 || big.Images[0].Ref != "abcdef12:0" {
+		t.Fatalf("oversized image should be a reference: %+v", big.Images)
+	}
+	if bad := transcriptEvents([]byte(`{"type":"user","uuid":"abcdef12","message":{"content":[{"type":"image","source":{"type":"url","url":"x"}}]}}`))[0]; bad.Text != "[image]" || len(bad.Images) != 0 {
+		t.Fatalf("non-base64 image: %+v", bad)
+	}
+}
+
+func TestImageRefPattern(t *testing.T) {
+	for ref, want := range map[string]bool{"abcdef12-3456:0": true, "abcdef12:12": true, "abc:0": false, "abcdef12:x": false, "abcdef12:0;rm": false, "abcdef12": false} {
+		if imageRefPattern.MatchString(ref) != want {
+			t.Fatalf("ref %q", ref)
+		}
+	}
+}
+
+func runScript(t *testing.T, home, script string) ([]byte, error) {
+	t.Helper()
+	cmd := exec.Command("bash", "-c", script)
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	return cmd.Output()
+}
+
+func TestSessionImageScriptExtractsTheRightImage(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 not installed")
+	}
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude", "projects", "-work")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	first := base64.StdEncoding.EncodeToString([]byte("first-bytes"))
+	second := base64.StdEncoding.EncodeToString([]byte("second-bytes"))
+	line := `{"type":"user","uuid":"abcdef12-0000","parentUuid":"fedcba98-1111","message":{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + first + `"}},{"type":"tool_result","tool_use_id":"t","content":[{"type":"image","source":{"type":"base64","media_type":"image/jpeg","data":"` + second + `"}}]}]}}`
+	other := `{"type":"user","uuid":"fedcba98-1111","message":{"content":"hi"}}`
+	if err := os.WriteFile(filepath.Join(dir, "11112222-3333.jsonl"), []byte(other+"\n"+line+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := runScript(t, home, sessionImageScript("11112222-3333", "abcdef12-0000", "1"))
+	if err != nil || string(out) != "image/jpeg\nsecond-bytes" {
+		t.Fatalf("got %q err %v", out, err)
+	}
+	out, err = runScript(t, home, sessionImageScript("11112222-3333", "abcdef12-0000", "0"))
+	if err != nil || string(out) != "image/png\nfirst-bytes" {
+		t.Fatalf("got %q err %v", out, err)
+	}
+	if _, err := runScript(t, home, sessionImageScript("11112222-3333", "abcdef12-0000", "2")); err == nil {
+		t.Fatal("missing ordinal should fail")
+	}
+	if _, err := runScript(t, home, sessionImageScript("11112222-3333", "00000000-0000", "0")); err == nil {
+		t.Fatal("unknown uuid should fail")
+	}
+	if _, err := runScript(t, home, sessionImageScript("99999999-9999", "abcdef12-0000", "0")); err == nil {
+		t.Fatal("unknown session should fail")
+	}
+}
+
+func startTmux(t *testing.T, name, command string) string {
+	t.Helper()
+	if _, err := exec.LookPath("tmux"); err != nil {
+		t.Skip("tmux not installed")
+	}
+	socket := filepath.Join(t.TempDir(), "tmux.sock")
+	t.Setenv("TMUX_TMPDIR", filepath.Dir(socket))
+	t.Setenv("TMUX", "")
+	if out, err := exec.Command("tmux", "-f", "/dev/null", "new-session", "-d", "-s", name, "-x", "100", "-y", "20", command).CombinedOutput(); err != nil {
+		t.Skipf("cannot start tmux: %v %s", err, out)
+	}
+	t.Cleanup(func() { exec.Command("tmux", "kill-server").Run() })
+	out, err := exec.Command("tmux", "list-panes", "-t", name, "-F", "#{pane_id}").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(string(out))
+}
+
+func paneText(t *testing.T, pane string) string {
+	t.Helper()
+	out, err := exec.Command("tmux", "capture-pane", "-p", "-t", pane).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(out)
+}
+
+func waitForPane(t *testing.T, pane, want string) {
+	t.Helper()
+	for i := 0; i < 40; i++ {
+		if strings.Contains(paneText(t, pane), want) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatalf("pane never showed %q:\n%s", want, paneText(t, pane))
+}
+
+func TestTmuxPasteTypesMultilineTextAndSubmits(t *testing.T) {
+	pane := startTmux(t, "paste", `bash -c 'while IFS= read -r line; do echo "GOT:$line"; done'`)
+	time.Sleep(300 * time.Millisecond)
+	if out, err := runScript(t, "/tmp", tmuxPasteScript(pane, "hello wörld 'quoted' $HOME")); err != nil {
+		t.Fatalf("paste failed: %v %s", err, out)
+	}
+	waitForPane(t, pane, "GOT:hello wörld 'quoted' $HOME")
+}
+
+func TestTmuxKeysReachThePane(t *testing.T) {
+	pane := startTmux(t, "keys", `bash -c 'read -rsn1 a; read -rsn1 b; read -rsn3 c; echo "A=$a B=$b C=$(printf %s "$c" | od -An -c | tr -d " ")"; sleep 5'`)
+	time.Sleep(300 * time.Millisecond)
+	if out, err := runScript(t, "/tmp", tmuxKeysScript(pane, []string{"2", "y", "Right"})); err != nil {
+		t.Fatalf("keys failed: %v %s", err, out)
+	}
+	waitForPane(t, pane, `A=2 B=y C=033[C`)
+}
+
+func TestValidKey(t *testing.T) {
+	for key, want := range map[string]bool{"Escape": true, "3": true, "y": true, "C-c": false, "a": false, "10": false, "Enter; rm": false} {
+		if validKey(key) != want {
+			t.Fatalf("validKey(%q) = %v", key, !want)
+		}
+	}
+	if got := tmuxKeysScript("%1", []string{"2", "Enter"}); !strings.Contains(got, "send-keys -t '%1' 2") || !strings.Contains(got, "sleep") {
+		t.Fatalf("unexpected script %q", got)
 	}
 }
 
