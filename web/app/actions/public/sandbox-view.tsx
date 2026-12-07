@@ -164,7 +164,14 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           ))}
         </div>
 
-        {tab === 'overview' && <Overview sandbox={sandbox} now={now} />}
+        {tab === 'overview' && <Overview
+            sandbox={sandbox}
+            now={now}
+            onSandbox={(next) => {
+              sandbox = next
+              handle.update()
+            }}
+          />}
         {visited.has('terminal') && (
           <div hidden={tab !== 'terminal'}>
             <ConsolePane kind="terminal" active={tab === 'terminal'} sandbox={sandbox} onStart={() => power('start')} />
@@ -220,7 +227,25 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   }
 })
 
-function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
+function Overview(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox: (sandbox: Sandbox) => void }>) {
+  let adminBusy = false
+  let adminError: string | null = null
+
+  async function setAdmin(admin: boolean) {
+    adminBusy = true
+    adminError = null
+    handle.update()
+    try {
+      let updated = await api<Sandbox>(`/api/v1/sandboxes/${handle.props.sandbox.id}`, { method: 'PATCH', body: { admin } })
+      handle.props.onSandbox(updated)
+      toast.success(admin ? 'Admin sandbox turned on' : 'Admin sandbox turned off', 'The sandbox is being updated.')
+    } catch (caught) {
+      adminError = errorMessage(caught)
+    }
+    adminBusy = false
+    handle.update()
+  }
+
   let stats: SandboxStats | null = null
   let statsError: string | null = null
   let polling: AbortController | null = null
@@ -406,6 +431,29 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
             </div>
           </section>
         </div>
+
+        <section class="card">
+          <div class="card-body stack">
+            <div class="integration-head">
+              <div class="integration-logo">
+                <Icon name="key" size={20} />
+              </div>
+              <div class="spacer">
+                <div class="integration-title">
+                  Admin sandbox
+                  {sandbox.admin ? <span class="badge success">On</span> : <span class="badge">Off</span>}
+                </div>
+                <p class="muted small" style={{ marginTop: '4px' }}>
+                  Gives this sandbox full access to your whole account instead of only the sandboxes it created. Claude Code inside can sign in to the
+                  dashboard, change settings and manage every sandbox and worker. Only turn this on for a sandbox you trust.
+                </p>
+              </div>
+              {adminBusy && <Spinner />}
+              <Switch checked={sandbox.admin} label="Admin sandbox" disabled={adminBusy} onChange={(admin) => setAdmin(admin)} />
+            </div>
+            <ErrorText message={adminError} />
+          </div>
+        </section>
 
         <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={running} now={now} />
 

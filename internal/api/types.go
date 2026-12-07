@@ -63,6 +63,7 @@ type Sandbox struct {
 	UpdatedAt time.Time    `json:"updatedAt"`
 	StartedAt *time.Time   `json:"startedAt,omitempty"`
 	ParentID  string       `json:"parentId,omitempty"`
+	Admin     bool         `json:"admin"`
 }
 
 type CreateSandboxRequest struct {
@@ -77,7 +78,8 @@ type CreateSandboxRequest struct {
 }
 
 type UpdateSandboxRequest struct {
-	Name *string `json:"name,omitempty"`
+	Name  *string `json:"name,omitempty"`
+	Admin *bool   `json:"admin,omitempty"`
 }
 
 type ExecRequest struct {
@@ -255,6 +257,11 @@ type ClaudeIntegration struct {
 
 type BrowserSettings struct {
 	Enabled bool `json:"enabled"`
+}
+
+type LoginLink struct {
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 type SandboxAccessSettings struct {

@@ -309,9 +309,39 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if req.Admin != nil && *req.Admin != rec.Admin {
+		if principalFrom(r.Context()).scoped() {
+			writeError(w, http.StatusForbidden, "sandbox tokens cannot change admin access")
+			return
+		}
+		if err := s.setSandboxAdmin(r.Context(), rec, *req.Admin); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
 	s.publishSandbox(rec.ID)
 	updated, _ := s.store.Sandbox(r.Context(), rec.ID)
 	writeJSON(w, http.StatusOK, s.sandboxView(updated))
+}
+
+func (s *Server) setSandboxAdmin(ctx context.Context, rec store.SandboxRecord, admin bool) error {
+	if err := s.store.SetSandboxAdmin(ctx, rec.ID, admin); err != nil {
+		return err
+	}
+	if !admin && !s.sandboxAccessEnabled(ctx) {
+		if err := s.store.DeleteSandboxTokens(ctx, rec.ID); err != nil {
+			return err
+		}
+	}
+	rec.Admin = admin
+	if rec.State == api.SandboxRunning {
+		go func() {
+			if err := s.configure(context.Background(), rec); err != nil {
+				s.log.Warn("reconfigure failed", "sandbox", rec.Name, "err", err)
+			}
+		}()
+	}
+	return nil
 }
 
 func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {

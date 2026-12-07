@@ -38,6 +38,7 @@ export interface Sandbox {
   createdAt: string
   updatedAt: string
   startedAt?: string
+  admin: boolean
 }
 
 export interface SandboxStats {

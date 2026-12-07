@@ -25,7 +25,7 @@ func apiExec(script string) api.ExecRequest {
 }
 
 func adminCommands() []*cobra.Command {
-	return []*cobra.Command{loginCmd(), logoutCmd(), statusCmd(), workerCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
+	return []*cobra.Command{loginCmd(), dashboardLinkCmd(), logoutCmd(), statusCmd(), workerCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
 }
 
 func normalizeURL(u string) string {
@@ -657,4 +657,26 @@ func firstNonEmpty(values ...string) string {
 		}
 	}
 	return ""
+}
+
+func dashboardLinkCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "dashboard-link",
+		GroupID: "admin",
+		Short:   "Print a one-time URL that signs a browser in to the dashboard",
+		Long:    "Creates a single-use link, valid for one minute, that signs whichever browser opens it in to the dashboard with full account access. It needs no password: the token of an admin sandbox, or your own login, is the credential.",
+		Example: "  bat dashboard-link",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			link, err := c.CreateLoginLink(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(link, func() { fmt.Println(link.URL) })
+		},
+	}
 }
