@@ -27,6 +27,7 @@ type Config struct {
 	WebDir        string
 	DistDir       string
 	AdminPassword string
+	AutoTLS       bool
 	ACMEEmail     string
 	ACMEAddr      string
 	TrustProxy    bool
@@ -180,7 +181,7 @@ func (s *Server) Run(ctx context.Context) error {
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 20 * time.Second,
 	}
-	if s.cfg.ACMEEmail != "" {
+	if s.cfg.AutoTLS {
 		return s.runTLS(ctx, srv)
 	}
 	ln, err := net.Listen("tcp", s.cfg.Addr)

@@ -1,0 +1,335 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/client"
+)
+
+func mustClient() (*client.Client, error) {
+	return client.FromEnv()
+}
+
+func parseEnv(pairs []string) (map[string]string, error) {
+	out := map[string]string{}
+	for _, p := range pairs {
+		k, v, ok := strings.Cut(p, "=")
+		if !ok || k == "" {
+			return nil, fmt.Errorf("invalid env %q, expected KEY=VALUE", p)
+		}
+		out[k] = v
+	}
+	return out, nil
+}
+
+func sandboxCommands() []*cobra.Command {
+	return []*cobra.Command{newCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), rmCmd(), renameCmd()}
+}
+
+func newCmd() *cobra.Command {
+	var req api.CreateSandboxRequest
+	var env []string
+	var noWait bool
+	cmd := &cobra.Command{
+		Use:     "new [name]",
+		Aliases: []string{"create"},
+		GroupID: "sandbox",
+		Short:   "Create a sandbox",
+		Example: "  bat new\n  bat new my-app --size large --repo anforsm/mumis\n  bat new -e DEBUG=1 --worker hetzner-1",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if len(args) == 1 {
+				req.Name = args[0]
+			}
+			if req.Env, err = parseEnv(env); err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			sb, err := c.CreateSandbox(ctx, req)
+			if err != nil {
+				return err
+			}
+			if !wantJSON() {
+				info("creating %s on %s (%d vCPU, %d GB RAM, %d GB disk)", bold(sb.Name), sb.NodeName, sb.CPUs, sb.MemoryMB/1024, sb.DiskGB)
+			}
+			if noWait {
+				return output(sb, func() {})
+			}
+			start := time.Now()
+			sb, err = c.WaitForState(ctx, sb.ID, api.SandboxRunning, func(s api.Sandbox) {
+				if !wantJSON() && s.State != api.SandboxRunning {
+					info("%s", s.State)
+				}
+			})
+			if err != nil {
+				return err
+			}
+			return output(sb, func() {
+				success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.0fs)", time.Since(start).Seconds())))
+				fmt.Println()
+				fmt.Printf("  %s    %s\n", cyan("bat ssh "+sb.Name), dim("open a shell"))
+				fmt.Printf("  %s %s\n", cyan("bat claude "+sb.Name), dim("start Claude Code inside"))
+				fmt.Printf("  %s %s\n", cyan("bat desktop "+sb.Name), dim("open the desktop in your browser"))
+			})
+		},
+	}
+	f := cmd.Flags()
+	f.StringVarP(&req.Size, "size", "s", "", "size: small (2 vCPU/4 GB), medium (4/8), large (8/16)")
+	f.IntVar(&req.CPUs, "cpus", 0, "override vCPUs")
+	f.IntVar(&req.MemoryMB, "memory", 0, "override memory in MB")
+	f.IntVar(&req.DiskGB, "disk", 0, "override disk size in GB")
+	f.StringArrayVarP(&req.Repos, "repo", "r", nil, "GitHub repository to clone into the home directory (repeatable)")
+	f.StringArrayVarP(&env, "env", "e", nil, "environment variable KEY=VALUE (repeatable)")
+	f.StringVarP(&req.Node, "worker", "w", "", "place the sandbox on this worker")
+	f.BoolVar(&noWait, "no-wait", false, "return immediately instead of waiting until it is running")
+	return cmd
+}
+
+func output(v any, human func()) error {
+	if wantJSON() {
+		printJSON(v)
+		return nil
+	}
+	human()
+	return nil
+}
+
+func listCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "ls",
+		Aliases: []string{"list"},
+		GroupID: "sandbox",
+		Short:   "List sandboxes",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			list, err := c.ListSandboxes(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(list, func() {
+				if len(list) == 0 {
+					fmt.Println(dim("No sandboxes yet. Create one with ") + cyan("bat new"))
+					return
+				}
+				rows := [][]string{}
+				for _, s := range list {
+					uptime := "-"
+					if s.State == api.SandboxRunning && s.StartedAt != nil {
+						uptime = strings.TrimSuffix(ago(*s.StartedAt), " ago")
+					}
+					ports := []string{}
+					for _, p := range s.Ports {
+						ports = append(ports, fmt.Sprint(p.Port))
+					}
+					rows = append(rows, []string{bold(s.Name), stateColor(string(s.State)), s.NodeName, fmt.Sprintf("%d/%dG/%dG", s.CPUs, s.MemoryMB/1024, s.DiskGB), uptime, strings.Join(ports, ",")})
+				}
+				table([]string{"name", "state", "worker", "cpu/mem/disk", "uptime", "ports"}, rows)
+			})
+		},
+	}
+}
+
+func infoCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:               "info <sandbox>",
+		GroupID:           "sandbox",
+		Short:             "Show details about a sandbox",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeSandboxes,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			s, err := c.GetSandbox(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			return output(s, func() {
+				kv := func(k, v string) { fmt.Printf("  %-10s %s\n", dim(k), v) }
+				fmt.Println(bold(s.Name) + "  " + stateColor(string(s.State)))
+				kv("id", s.ID)
+				kv("worker", s.NodeName)
+				kv("size", fmt.Sprintf("%s · %d vCPU · %d GB RAM · %d GB disk", s.Size, s.CPUs, s.MemoryMB/1024, s.DiskGB))
+				if s.IP != "" {
+					kv("ip", s.IP)
+				}
+				kv("created", s.CreatedAt.Local().Format("2006-01-02 15:04")+" "+dim("("+ago(s.CreatedAt)+")"))
+				if len(s.Repos) > 0 {
+					kv("repos", strings.Join(s.Repos, ", "))
+				}
+				for _, p := range s.Ports {
+					vis := "private"
+					if p.Public {
+						vis = "public"
+					}
+					kv(fmt.Sprintf("port %d", p.Port), p.URL+" "+dim(vis))
+				}
+				if s.Error != "" {
+					kv("error", red(s.Error))
+				}
+			})
+		},
+	}
+}
+
+func lifecycleCmd(action, short string) *cobra.Command {
+	var force, noWait bool
+	cmd := &cobra.Command{
+		Use:               action + " <sandbox>...",
+		GroupID:           "sandbox",
+		Short:             short,
+		Args:              cobra.MinimumNArgs(1),
+		ValidArgsFunction: completeSandboxes,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			want := api.SandboxRunning
+			if action == "stop" {
+				want = api.SandboxStopped
+			}
+			var results []api.Sandbox
+			for _, id := range args {
+				sb, err := c.SandboxAction(cmd.Context(), id, action, force)
+				if err != nil {
+					return err
+				}
+				if !noWait {
+					if action == "restart" {
+						time.Sleep(time.Second)
+					}
+					sb, err = c.WaitForState(cmd.Context(), sb.ID, want, nil)
+					if err != nil {
+						return err
+					}
+				}
+				results = append(results, sb)
+				if !wantJSON() {
+					success("%s is %s", bold(sb.Name), sb.State)
+				}
+			}
+			if wantJSON() {
+				printJSON(results)
+			}
+			return nil
+		},
+	}
+	if action == "stop" {
+		cmd.Flags().BoolVar(&force, "force", false, "power off immediately instead of shutting down cleanly")
+	}
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, "do not wait for the operation to finish")
+	return cmd
+}
+
+func confirm(prompt string) bool {
+	if !isTTY(os.Stdin) {
+		return false
+	}
+	fmt.Fprint(os.Stderr, prompt+" [y/N] ")
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	line = strings.ToLower(strings.TrimSpace(line))
+	return line == "y" || line == "yes"
+}
+
+func rmCmd() *cobra.Command {
+	var yes, force bool
+	cmd := &cobra.Command{
+		Use:               "rm <sandbox>...",
+		Aliases:           []string{"delete"},
+		GroupID:           "sandbox",
+		Short:             "Delete sandboxes and their disks",
+		Args:              cobra.MinimumNArgs(1),
+		ValidArgsFunction: completeSandboxes,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if !yes && !confirm(fmt.Sprintf("Delete %s? This destroys the disk.", strings.Join(args, ", "))) {
+				return fmt.Errorf("aborted (pass --yes to skip the confirmation)")
+			}
+			for _, id := range args {
+				if err := c.DeleteSandbox(cmd.Context(), id, force); err != nil {
+					return err
+				}
+				ctx, cancel := context.WithTimeout(cmd.Context(), 3*time.Minute)
+				for {
+					if _, err := c.GetSandbox(ctx, id); client.IsNotFound(err) {
+						break
+					} else if ctx.Err() != nil {
+						break
+					}
+					time.Sleep(time.Second)
+				}
+				cancel()
+				if !wantJSON() {
+					success("deleted %s", bold(id))
+				}
+			}
+			if wantJSON() {
+				printJSON(map[string]any{"deleted": args})
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
+	cmd.Flags().BoolVar(&force, "force", false, "remove the record even if the worker is unreachable")
+	return cmd
+}
+
+func renameCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:               "rename <sandbox> <new-name>",
+		GroupID:           "sandbox",
+		Short:             "Rename a sandbox",
+		Args:              cobra.ExactArgs(2),
+		ValidArgsFunction: completeSandboxes,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			sb, err := c.RenameSandbox(cmd.Context(), args[0], args[1])
+			if err != nil {
+				return err
+			}
+			return output(sb, func() { success("renamed to %s", bold(sb.Name)) })
+		},
+	}
+}
+
+func completeSandboxes(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+	c, err := mustClient()
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	list, err := c.ListSandboxes(ctx)
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	var out []string
+	for _, s := range list {
+		out = append(out, s.Name+"\t"+string(s.State))
+	}
+	return out, cobra.ShellCompDirectiveNoFileComp
+}

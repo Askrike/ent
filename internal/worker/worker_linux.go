@@ -1,0 +1,345 @@
+package worker
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/hashicorp/yamux"
+
+	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/tunnel"
+)
+
+type Worker struct {
+	paths  Paths
+	cfg    Config
+	net    Network
+	vms    *Manager
+	images *ImageBuilder
+	log    *slog.Logger
+	cpu    cpuSampler
+	ctrlMu sync.Mutex
+	ctrl   net.Conn
+}
+
+func Run(ctx context.Context, root string) error {
+	p := Paths{Root: root}
+	cfg, err := LoadConfig(p)
+	if err != nil {
+		return err
+	}
+	n, err := ParseNetwork(cfg.Subnet)
+	if err != nil {
+		return err
+	}
+	w := &Worker{paths: p, cfg: cfg, net: n, log: slog.Default()}
+	if !kvmAvailable() {
+		w.log.Warn("/dev/kvm is not available; this worker cannot run sandboxes")
+	}
+	if err := EnsureHostDeps(ctx, p); err != nil {
+		return err
+	}
+	if err := n.Setup(); err != nil {
+		return fmt.Errorf("network setup: %w", err)
+	}
+	w.vms = NewManager(p, n, func(ws api.WorkerSandbox) { w.send(api.MsgSandbox, ws) })
+	w.images = NewImageBuilder(p, n, func(st api.ImageStatus) { w.send(api.MsgImage, st) })
+	if err := w.vms.Load(); err != nil {
+		return err
+	}
+	if err := w.fetchAgent(ctx); err != nil {
+		w.log.Warn("could not download bat-agent from the control plane", "err", err)
+	}
+	w.vms.Adopt(ctx)
+	go w.serveMetadata(ctx)
+	go w.images.Ensure(ctx)
+	go w.statsLoop(ctx)
+	backoff := time.Second
+	for ctx.Err() == nil {
+		start := time.Now()
+		err := w.connect(ctx)
+		if ctx.Err() != nil {
+			break
+		}
+		if time.Since(start) > time.Minute {
+			backoff = time.Second
+		}
+		w.log.Warn("control plane connection lost; reconnecting", "err", err, "in", backoff)
+		select {
+		case <-ctx.Done():
+		case <-time.After(backoff):
+		}
+		if backoff < 30*time.Second {
+			backoff *= 2
+		}
+	}
+	return nil
+}
+
+func (w *Worker) fetchAgent(ctx context.Context) error {
+	arch := nodeInfo(w.paths).Arch
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, w.cfg.URL+"/download/bat-agent-linux-"+arch, nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("download bat-agent: %s", resp.Status)
+	}
+	os.MkdirAll(w.paths.Bin(), 0o755)
+	tmp := w.paths.Agent() + ".tmp"
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(f, resp.Body); err != nil {
+		f.Close()
+		return err
+	}
+	f.Close()
+	return os.Rename(tmp, w.paths.Agent())
+}
+
+func wsURL(base, path string) string {
+	if strings.HasPrefix(base, "https://") {
+		return "wss://" + strings.TrimPrefix(base, "https://") + path
+	}
+	return "ws://" + strings.TrimPrefix(base, "http://") + path
+}
+
+func (w *Worker) connect(ctx context.Context) error {
+	dialCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	ws, resp, err := websocket.Dial(dialCtx, wsURL(w.cfg.URL, "/api/v1/workers/connect"), &websocket.DialOptions{
+		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + w.cfg.NodeToken}},
+	})
+	cancel()
+	if err != nil {
+		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
+			return errors.New("the control plane does not recognise this worker (was it deleted?); re-register with 'bat worker join'")
+		}
+		return err
+	}
+	connCtx, connCancel := context.WithCancel(ctx)
+	defer connCancel()
+	nc := tunnel.WSConn(connCtx, ws)
+	sess, err := yamux.Server(nc, tunnel.YamuxConfig())
+	if err != nil {
+		return err
+	}
+	defer sess.Close()
+	acceptCtx, acceptCancel := context.WithTimeout(ctx, 30*time.Second)
+	ctrl, err := acceptWithContext(acceptCtx, sess)
+	acceptCancel()
+	if err != nil {
+		return fmt.Errorf("control stream: %w", err)
+	}
+	w.ctrlMu.Lock()
+	w.ctrl = ctrl
+	w.ctrlMu.Unlock()
+	defer func() {
+		w.ctrlMu.Lock()
+		w.ctrl = nil
+		w.ctrlMu.Unlock()
+	}()
+	hello := api.WorkerHello{Info: nodeInfo(w.paths), Stats: w.stats(), Image: w.images.Status(), Sandboxes: w.vms.List()}
+	if err := w.send(api.MsgHello, hello); err != nil {
+		return err
+	}
+	w.log.Info("connected to control plane", "url", w.cfg.URL, "node", w.cfg.Name)
+	go func() {
+		for {
+			stream, err := sess.Accept()
+			if err != nil {
+				return
+			}
+			go w.handleStream(stream)
+		}
+	}()
+	r := bufio.NewReader(ctrl)
+	for {
+		var m api.WorkerMessage
+		if err := agentproto.ReadJSONLine(r, &m); err != nil {
+			return err
+		}
+		go w.handleRequest(ctx, m)
+	}
+}
+
+func acceptWithContext(ctx context.Context, sess *yamux.Session) (net.Conn, error) {
+	type result struct {
+		c   net.Conn
+		err error
+	}
+	ch := make(chan result, 1)
+	go func() {
+		c, err := sess.Accept()
+		ch <- result{c, err}
+	}()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-ch:
+		return r.c, r.err
+	}
+}
+
+func (w *Worker) send(typ string, payload any) error {
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return err
+	}
+	return w.sendMessage(api.WorkerMessage{Type: typ, Payload: b})
+}
+
+func (w *Worker) sendMessage(m api.WorkerMessage) error {
+	w.ctrlMu.Lock()
+	defer w.ctrlMu.Unlock()
+	if w.ctrl == nil {
+		return errors.New("not connected")
+	}
+	w.ctrl.SetWriteDeadline(time.Now().Add(30 * time.Second))
+	return agentproto.WriteJSONLine(w.ctrl, m)
+}
+
+func (w *Worker) reply(id uint64, payload any, err error) {
+	m := api.WorkerMessage{ID: id, Type: api.MsgResult}
+	if err != nil {
+		m.Error = err.Error()
+	}
+	if payload != nil {
+		m.Payload, _ = json.Marshal(payload)
+	}
+	w.sendMessage(m)
+}
+
+func (w *Worker) handleRequest(ctx context.Context, m api.WorkerMessage) {
+	switch m.Type {
+	case api.MsgCreateSandbox:
+		var spec api.SandboxSpec
+		if err := json.Unmarshal(m.Payload, &spec); err != nil {
+			w.reply(m.ID, nil, err)
+			return
+		}
+		w.log.Info("creating sandbox", "id", spec.ID, "name", spec.Name)
+		ws, err := w.vms.Create(ctx, spec)
+		w.reply(m.ID, ws, err)
+	case api.MsgStartSandbox:
+		var ref api.SandboxRef
+		json.Unmarshal(m.Payload, &ref)
+		ws, err := w.vms.Start(ctx, ref.ID)
+		w.reply(m.ID, ws, err)
+	case api.MsgStopSandbox:
+		var ref api.SandboxRef
+		json.Unmarshal(m.Payload, &ref)
+		ws, err := w.vms.Stop(ctx, ref.ID, ref.Force)
+		w.reply(m.ID, ws, err)
+	case api.MsgDeleteSandbox:
+		var ref api.SandboxRef
+		json.Unmarshal(m.Payload, &ref)
+		w.log.Info("deleting sandbox", "id", ref.ID)
+		w.reply(m.ID, nil, w.vms.Delete(ctx, ref.ID))
+	case api.MsgBuildImage:
+		if !w.images.Rebuild(ctx) {
+			w.reply(m.ID, nil, errors.New("an image build is already running"))
+			return
+		}
+		w.reply(m.ID, nil, nil)
+	default:
+		w.reply(m.ID, nil, fmt.Errorf("unknown request %q", m.Type))
+	}
+}
+
+func (w *Worker) handleStream(stream net.Conn) {
+	defer stream.Close()
+	r := bufio.NewReader(stream)
+	stream.SetReadDeadline(time.Now().Add(30 * time.Second))
+	var hdr api.StreamHeader
+	if err := agentproto.ReadJSONLine(r, &hdr); err != nil {
+		return
+	}
+	stream.SetReadDeadline(time.Time{})
+	agent, err := w.vms.DialAgent(hdr.Sandbox)
+	if err != nil {
+		agentproto.WriteJSONLine(stream, agentproto.Response{OK: false, Error: err.Error()})
+		return
+	}
+	tunnel.Pipe(&agentproto.Conn{Conn: stream, R: r}, agent)
+}
+
+func (w *Worker) statsLoop(ctx context.Context) {
+	t := time.NewTicker(15 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			w.send(api.MsgStats, w.stats())
+		}
+	}
+}
+
+func (w *Worker) serveMetadata(ctx context.Context) {
+	target, err := url.Parse(w.cfg.URL)
+	if err != nil {
+		return
+	}
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			ip, _, _ := net.SplitHostPort(pr.In.RemoteAddr)
+			id := w.vms.byIP(ip)
+			pr.SetURL(target)
+			pr.Out.URL.Path = "/api/v1/meta/" + strings.TrimPrefix(pr.In.URL.Path, "/v1/")
+			pr.Out.Host = target.Host
+			pr.Out.Header.Set("Authorization", "Bearer "+w.cfg.NodeToken)
+			pr.Out.Header.Set(api.HeaderSandbox, id)
+		},
+	}
+	handler := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+		if w.vms.byIP(ip) == "" || !strings.HasPrefix(r.URL.Path, "/v1/") {
+			http.Error(rw, `{"error":"not found"}`, http.StatusNotFound)
+			return
+		}
+		proxy.ServeHTTP(rw, r)
+	})
+	addr := net.JoinHostPort(w.net.Gateway.String(), fmt.Sprint(api.MetadataPort))
+	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		<-ctx.Done()
+		srv.Close()
+	}()
+	for ctx.Err() == nil {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			w.log.Warn("metadata server failed; retrying", "err", err)
+			time.Sleep(3 * time.Second)
+		}
+	}
+}
+
+func (m *Manager) byIP(ip string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, v := range m.vms {
+		if v.IP == ip {
+			return v.ID
+		}
+	}
+	return ""
+}

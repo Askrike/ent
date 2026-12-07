@@ -1,0 +1,90 @@
+package main
+
+import (
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/mdlayher/vsock"
+
+	"github.com/anforsm/bat.dev/internal/agent"
+	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/version"
+)
+
+func main() {
+	name := filepath.Base(os.Args[0])
+	args := os.Args[1:]
+	if name == "expose" {
+		args = append([]string{"expose"}, args...)
+	}
+	if len(args) == 0 {
+		usage()
+	}
+	switch args[0] {
+	case "serve":
+		serve(args[1:])
+	case "git-credential":
+		agent.GitCredential(args[1:], os.Stdin, os.Stdout)
+	case "expose":
+		expose(args[1:])
+	case "version":
+		fmt.Println(version.Version)
+	default:
+		usage()
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | git-credential get | expose <port> [--public] | version")
+	os.Exit(2)
+}
+
+func serve(args []string) {
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	a := agent.New()
+	go a.RefreshGitHubLoop()
+	var ln net.Listener
+	var err error
+	if len(args) == 2 && args[0] == "--tcp" {
+		ln, err = net.Listen("tcp", args[1])
+	} else {
+		ln, err = vsock.Listen(agentproto.VsockPort, nil)
+	}
+	if err != nil {
+		slog.Error("listen failed", "err", err)
+		os.Exit(1)
+	}
+	slog.Info("bat-agent listening", "addr", ln.Addr().String(), "version", version.Version)
+	if err := a.Serve(ln); err != nil {
+		slog.Error("serve failed", "err", err)
+		os.Exit(1)
+	}
+}
+
+func expose(args []string) {
+	public := false
+	port := 0
+	for _, a := range args {
+		if a == "--public" {
+			public = true
+			continue
+		}
+		if n, err := strconv.Atoi(a); err == nil {
+			port = n
+		}
+	}
+	if port == 0 {
+		fmt.Fprintln(os.Stderr, "usage: expose <port> [--public]")
+		os.Exit(2)
+	}
+	p, err := agent.Expose(port, public)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	fmt.Println(p.URL)
+}

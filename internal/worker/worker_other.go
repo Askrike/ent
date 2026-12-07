@@ -1,0 +1,27 @@
+//go:build !linux
+
+package worker
+
+import (
+	"context"
+	"errors"
+)
+
+var errLinuxOnly = errors.New("bat workers only run on Linux with KVM")
+
+type JoinOptions struct {
+	URL    string
+	Token  string
+	Name   string
+	Root   string
+	Subnet string
+	NoUnit bool
+}
+
+func Run(ctx context.Context, root string) error { return errLinuxOnly }
+
+func Join(ctx context.Context, opts JoinOptions) error { return errLinuxOnly }
+
+func Leave(ctx context.Context, root string, purge bool) error { return errLinuxOnly }
+
+func InstallUnit(root string) error { return errLinuxOnly }

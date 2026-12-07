@@ -1,0 +1,336 @@
+package worker
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	_ "embed"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+)
+
+//go:embed image/provision.sh
+var provisionScript string
+
+func ImageVersion() string {
+	sum := sha256.Sum256([]byte(provisionScript))
+	return hex.EncodeToString(sum[:6])
+}
+
+type ImageBuilder struct {
+	paths  Paths
+	net    Network
+	notify func(api.ImageStatus)
+	mu     sync.Mutex
+	status api.ImageStatus
+	busy   bool
+}
+
+type imageMeta struct {
+	Version string    `json:"version"`
+	BuiltAt time.Time `json:"builtAt"`
+}
+
+func NewImageBuilder(p Paths, n Network, notify func(api.ImageStatus)) *ImageBuilder {
+	b := &ImageBuilder{paths: p, net: n, notify: notify}
+	b.status = b.diskStatus()
+	return b
+}
+
+func (b *ImageBuilder) diskStatus() api.ImageStatus {
+	if _, err := os.Stat(b.paths.BaseImage()); err != nil {
+		return api.ImageStatus{State: api.ImageMissing}
+	}
+	st := api.ImageStatus{State: api.ImageReady, Progress: 100}
+	var meta imageMeta
+	if raw, err := os.ReadFile(b.paths.BaseImageMeta()); err == nil && json.Unmarshal(raw, &meta) == nil {
+		t := meta.BuiltAt
+		st.BuiltAt = &t
+		st.Version = meta.Version
+	}
+	return st
+}
+
+func (b *ImageBuilder) Status() api.ImageStatus {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.status
+}
+
+func (b *ImageBuilder) set(st api.ImageStatus) {
+	b.mu.Lock()
+	b.status = st
+	b.mu.Unlock()
+	if b.notify != nil {
+		b.notify(st)
+	}
+}
+
+func (b *ImageBuilder) progress(step string, pct int) {
+	b.set(api.ImageStatus{State: api.ImageBuilding, Step: step, Progress: pct})
+}
+
+func (b *ImageBuilder) Ensure(ctx context.Context) {
+	if b.Status().State == api.ImageReady {
+		return
+	}
+	b.Rebuild(ctx)
+}
+
+func (b *ImageBuilder) Rebuild(ctx context.Context) bool {
+	b.mu.Lock()
+	if b.busy {
+		b.mu.Unlock()
+		return false
+	}
+	b.busy = true
+	b.mu.Unlock()
+	go func() {
+		defer func() {
+			b.mu.Lock()
+			b.busy = false
+			b.mu.Unlock()
+		}()
+		if err := b.build(ctx); err != nil {
+			fmt.Fprintf(os.Stderr, "image build failed: %v\n", err)
+			prev := b.diskStatus()
+			if prev.State == api.ImageReady {
+				prev.Error = "rebuild failed: " + err.Error()
+				b.set(prev)
+				return
+			}
+			b.set(api.ImageStatus{State: api.ImageError, Error: err.Error()})
+		}
+	}()
+	return true
+}
+
+func cloudImageURL() string {
+	arch := runtime.GOARCH
+	if v := os.Getenv("BAT_CLOUD_IMAGE_URL"); v != "" {
+		return v
+	}
+	return fmt.Sprintf("https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-%s.img", arch)
+}
+
+func (b *ImageBuilder) build(ctx context.Context) error {
+	cacheDir := filepath.Join(b.paths.Images(), "cache")
+	buildDir := filepath.Join(b.paths.Images(), "build")
+	killProcessesUsing(buildDir)
+	os.RemoveAll(buildDir)
+	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(buildDir, 0o700); err != nil {
+		return err
+	}
+	cloudImg := filepath.Join(cacheDir, "noble-"+runtime.GOARCH+".img")
+	if st, err := os.Stat(cloudImg); err != nil || time.Since(st.ModTime()) > 14*24*time.Hour {
+		if err := b.download(ctx, cloudImageURL(), cloudImg); err != nil {
+			return fmt.Errorf("download Ubuntu cloud image: %w", err)
+		}
+	}
+	b.progress("Converting disk image", 12)
+	disk := filepath.Join(buildDir, "disk.raw")
+	if out, err := exec.CommandContext(ctx, "qemu-img", "convert", "-f", "qcow2", "-O", "raw", cloudImg, disk).CombinedOutput(); err != nil {
+		return fmt.Errorf("qemu-img convert: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	if err := growFile(disk, ImageBaseSizeGB<<30); err != nil {
+		return err
+	}
+	b.progress("Booting builder VM", 15)
+	if err := b.provision(ctx, buildDir); err != nil {
+		return err
+	}
+	b.progress("Saving image", 99)
+	if err := os.Rename(disk, b.paths.BaseImage()); err != nil {
+		return err
+	}
+	meta, _ := json.Marshal(imageMeta{Version: ImageVersion(), BuiltAt: time.Now().UTC()})
+	os.WriteFile(b.paths.BaseImageMeta(), meta, 0o600)
+	os.RemoveAll(buildDir)
+	b.set(b.diskStatus())
+	return nil
+}
+
+func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("GET %s: %s", url, resp.Status)
+	}
+	tmp := dst + ".part"
+	f, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	total := resp.ContentLength
+	var done int64
+	buf := make([]byte, 1<<20)
+	last := time.Time{}
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, werr := f.Write(buf[:n]); werr != nil {
+				f.Close()
+				return werr
+			}
+			done += int64(n)
+			if total > 0 && time.Since(last) > time.Second {
+				last = time.Now()
+				b.progress(fmt.Sprintf("Downloading Ubuntu 24.04 (%d/%d MB)", done>>20, total>>20), int(done*10/total))
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			f.Close()
+			return rerr
+		}
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+var stepRe = regexp.MustCompile(`BAT_STEP (\d+)/(\d+) (.+)`)
+
+func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
+	userData := "#cloud-config\nhostname: bat-image\nwrite_files:\n  - path: /var/lib/bat-build/provision.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
+		base64.StdEncoding.EncodeToString([]byte(provisionScript)) +
+		"\nruncmd:\n  - [bash, -c, \"/var/lib/bat-build/provision.sh > /dev/ttyS0 2>&1 && echo BAT_PROVISION_OK > /dev/ttyS0 || echo BAT_PROVISION_FAILED > /dev/ttyS0; sync; poweroff\"]\n"
+	ip := b.net.Nth(b.net.Size() - 3)
+	mac := macAddress("builder")
+	network := fmt.Sprintf("version: 2\nethernets:\n  primary:\n    match:\n      macaddress: \"%s\"\n    set-name: eth0\n    addresses: [%s/%d]\n    routes:\n      - to: default\n        via: %s\n    nameservers:\n      addresses: [1.1.1.1, 8.8.8.8]\n", mac, ip, b.net.Prefix, b.net.Gateway)
+	if err := WriteSeedISO(filepath.Join(dir, "seed.iso"), []SeedFile{
+		{Name: "meta-data", Content: []byte("instance-id: bat-builder-" + strconv.FormatInt(time.Now().Unix(), 10) + "\nlocal-hostname: bat-image\n")},
+		{Name: "user-data", Content: []byte(userData)},
+		{Name: "network-config", Content: []byte(network)},
+	}); err != nil {
+		return err
+	}
+	cpus := runtime.NumCPU()
+	if cpus > 8 {
+		cpus = 8
+	}
+	total, _ := memInfo()
+	mem := 6144
+	if total/1024/2 < mem {
+		mem = total / 1024 / 2
+	}
+	v := &VM{ID: "builder", Name: "bat-image", CPUs: cpus, MemoryMB: mem, IP: ip.String(), MAC: mac, Tap: tapName("builder")}
+	if err := createTap(v.Tap); err != nil {
+		return err
+	}
+	defer deleteTap(v.Tap)
+	pid, err := launchHypervisor(b.paths, dir, v)
+	if err != nil {
+		return err
+	}
+	defer syscall.Kill(pid, syscall.SIGKILL)
+	serial := filepath.Join(dir, "serial.log")
+	deadline := time.Now().Add(90 * time.Minute)
+	var offset int64
+	var tail []string
+	ok := false
+	for time.Now().Before(deadline) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		f, err := os.Open(serial)
+		if err == nil {
+			f.Seek(offset, io.SeekStart)
+			r := bufio.NewReader(f)
+			for {
+				line, err := r.ReadString('\n')
+				if len(line) > 0 && strings.HasSuffix(line, "\n") {
+					offset += int64(len(line))
+					line = strings.TrimRight(line, "\r\n")
+					tail = append(tail, line)
+					if len(tail) > 60 {
+						tail = tail[1:]
+					}
+					if m := stepRe.FindStringSubmatch(line); m != nil {
+						n, _ := strconv.Atoi(m[1])
+						t, _ := strconv.Atoi(m[2])
+						if t > 0 {
+							b.progress(m[3], 15+n*83/t)
+						}
+					}
+					if strings.Contains(line, "BAT_PROVISION_OK") {
+						ok = true
+					}
+					if strings.Contains(line, "BAT_PROVISION_FAILED") {
+						f.Close()
+						return fmt.Errorf("provisioning failed:\n%s", strings.Join(tail, "\n"))
+					}
+				}
+				if err != nil {
+					break
+				}
+			}
+			f.Close()
+		}
+		if syscall.Kill(pid, 0) != nil || !processRunning(pid) {
+			if ok {
+				return nil
+			}
+			return fmt.Errorf("builder VM stopped before provisioning finished:\n%s", strings.Join(tail, "\n"))
+		}
+		time.Sleep(2 * time.Second)
+	}
+	return errors.New("image build timed out after 90 minutes")
+}
+
+func processRunning(pid int) bool {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return false
+	}
+	fields := strings.Fields(string(b))
+	return len(fields) > 2 && fields[2] != "Z"
+}
+
+func killProcessesUsing(dir string) {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+		if err == nil && strings.Contains(string(cmdline), dir) {
+			syscall.Kill(pid, syscall.SIGKILL)
+		}
+	}
+	time.Sleep(500 * time.Millisecond)
+}

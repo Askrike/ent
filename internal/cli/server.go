@@ -21,7 +21,7 @@ func serverCmd() *cobra.Command {
 		Use:     "server",
 		GroupID: "admin",
 		Short:   "Run the båt control plane (API, dashboard, worker gateway)",
-		Example: "  bat server --url https://bat.example.com --data /var/lib/bat\n  bat server --url https://bat.example.com --acme-email you@example.com",
+		Example: "  bat server --url https://bat.example.com --data /var/lib/bat\n  bat server --url https://bat.example.com --addr :443 --tls",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cfg.WebDir != "" && cfg.WebUpstream == "" {
 				cfg.WebUpstream = "http://127.0.0.1:44200"
@@ -46,7 +46,8 @@ func serverCmd() *cobra.Command {
 	f.StringVar(&cfg.WebDir, "web-dir", os.Getenv("BAT_WEB_DIR"), "directory of the dashboard app to run with Node (env BAT_WEB_DIR)")
 	f.StringVar(&cfg.WebUpstream, "web-upstream", os.Getenv("BAT_WEB_UPSTREAM"), "URL of an already running dashboard (env BAT_WEB_UPSTREAM)")
 	f.StringVar(&cfg.DistDir, "dist-dir", os.Getenv("BAT_DIST_DIR"), "directory with bat and bat-agent binaries served to workers (env BAT_DIST_DIR)")
-	f.StringVar(&cfg.ACMEEmail, "acme-email", os.Getenv("BAT_ACME_EMAIL"), "enable automatic HTTPS with Let's Encrypt using this email (env BAT_ACME_EMAIL)")
+	f.BoolVar(&cfg.AutoTLS, "tls", os.Getenv("BAT_TLS") == "1" || os.Getenv("BAT_TLS") == "true", "serve HTTPS with automatic Let's Encrypt certificates for the URL host and preview hosts; listens on --addr (use :443) and :80 (env BAT_TLS)")
+	f.StringVar(&cfg.ACMEEmail, "acme-email", os.Getenv("BAT_ACME_EMAIL"), "optional contact email for Let's Encrypt (env BAT_ACME_EMAIL)")
 	f.StringVar(&cfg.ACMEAddr, "acme-http-addr", envOr("BAT_ACME_HTTP_ADDR", ":80"), "HTTP listener used for redirects and ACME challenges")
 	return cmd
 }
