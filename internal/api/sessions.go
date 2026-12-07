@@ -1,0 +1,46 @@
+package api
+
+import "time"
+
+type ClaudeSession struct {
+	ID          string    `json:"id"`
+	SandboxID   string    `json:"sandboxId"`
+	SandboxName string    `json:"sandboxName"`
+	Title       string    `json:"title"`
+	Cwd         string    `json:"cwd,omitempty"`
+	FirstPrompt string    `json:"firstPrompt,omitempty"`
+	LastPrompt  string    `json:"lastPrompt,omitempty"`
+	LastMessage string    `json:"lastMessage,omitempty"`
+	Model       string    `json:"model,omitempty"`
+	StartedAt   time.Time `json:"startedAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	Running     bool      `json:"running"`
+	Working     bool      `json:"working"`
+	Size        int64     `json:"size"`
+}
+
+type SessionEventKind string
+
+const (
+	SessionUser       SessionEventKind = "user"
+	SessionAssistant  SessionEventKind = "assistant"
+	SessionToolUse    SessionEventKind = "tool_use"
+	SessionToolResult SessionEventKind = "tool_result"
+	SessionNotice     SessionEventKind = "notice"
+)
+
+type SessionEvent struct {
+	ID        string           `json:"id"`
+	Time      time.Time        `json:"time"`
+	Kind      SessionEventKind `json:"kind"`
+	Text      string           `json:"text,omitempty"`
+	Tool      string           `json:"tool,omitempty"`
+	Input     string           `json:"input,omitempty"`
+	ToolUseID string           `json:"toolUseId,omitempty"`
+	IsError   bool             `json:"isError,omitempty"`
+	Truncated bool             `json:"truncated,omitempty"`
+}
+
+type SessionInput struct {
+	Text string `json:"text"`
+}
