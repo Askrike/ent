@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="520" viewBox="0 0 1280 520" fill="none">
+  <defs>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#1d2633"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#07090c" stop-opacity="0"/>
+      <stop offset="1" stop-color="#07090c" stop-opacity="1"/>
+    </linearGradient>
+    <clipPath id="frame">
+      <rect width="1280" height="520" rx="16"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="520" fill="#07090c"/>
+    <rect width="1280" height="520" fill="url(#dots)"/>
+    <rect y="340" width="1280" height="220" fill="url(#fade)"/>
+
+    <g stroke="#2a3644" stroke-width="1.5" stroke-linecap="round">
+      <path d="M0 434 C 80 426, 160 442, 240 434 S 400 426, 480 434 S 640 442, 720 434 S 880 426, 960 434 S 1120 442, 1280 434"/>
+      <path d="M0 462 C 80 454, 160 470, 240 462 S 400 454, 480 462 S 640 470, 720 462 S 880 454, 960 462 S 1120 470, 1280 462" stroke="#1f2933"/>
+      <path d="M0 490 C 80 482, 160 498, 240 490 S 400 482, 480 490 S 640 498, 720 490 S 880 482, 960 490 S 1120 498, 1280 490" stroke="#171f28"/>
+    </g>
+
+    <g transform="translate(860 196)" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M100 30 L100 206" stroke="#e6edf3" stroke-width="3"/>
+      <path d="M104 40 L196 196 L104 196 Z" fill="#e6edf3" fill-opacity="0.06" stroke="#e6edf3" stroke-width="2.5"/>
+      <path d="M96 64 L28 188 L96 188 Z" fill="#4da3ff" fill-opacity="0.12" stroke="#4da3ff" stroke-width="2.5"/>
+      <path d="M8 214 L232 214 L206 246 L36 246 Z" fill="#0d1117" stroke="#e6edf3" stroke-width="2.5"/>
+      <g fill="#4da3ff">
+        <rect x="64" y="226" width="10" height="8" rx="1.5"/>
+        <rect x="84" y="226" width="10" height="8" rx="1.5"/>
+        <rect x="104" y="226" width="10" height="8" rx="1.5"/>
+        <rect x="124" y="226" width="10" height="8" rx="1.5" fill-opacity="0.35"/>
+        <rect x="144" y="226" width="10" height="8" rx="1.5" fill-opacity="0.35"/>
+        <rect x="164" y="226" width="10" height="8" rx="1.5"/>
+      </g>
+    </g>
+
+    <g font-family="ui-sans-serif, -apple-system, 'Segoe UI', Inter, system-ui, sans-serif">
+      <text x="96" y="214" font-size="112" font-weight="700" letter-spacing="-4"><tspan fill="#e6edf3">båt</tspan><tspan fill="#4b5664">.dev</tspan></text>
+      <text x="100" y="268" fill="#9aa5b1" font-size="26" letter-spacing="-0.3">Self-hosted cloud sandboxes for coding agents.</text>
+      <text x="100" y="304" fill="#5f6b78" font-size="20">microVMs on your own servers · Claude Code + GitHub built in</text>
+    </g>
+
+    <g font-family="ui-monospace, 'JetBrains Mono', SFMono-Regular, Menlo, monospace" font-size="17">
+      <rect x="96" y="340" width="520" height="44" rx="8" fill="#0d1117" stroke="#202a36"/>
+      <text x="116" y="368" fill="#4da3ff">$</text>
+      <text x="136" y="368" fill="#e6edf3">bat new --repo you/app &amp;&amp; bat claude</text>
+    </g>
+  </g>
+</svg>

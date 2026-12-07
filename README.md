@@ -1,0 +1,328 @@
+<p align="center">
+  <img src="docs/assets/hero.svg" alt="båt.dev — self-hosted cloud sandboxes for coding agents" width="100%">
+</p>
+
+<p align="center">
+  <a href="#quickstart"><b>Quickstart</b></a> ·
+  <a href="#the-cli"><b>CLI</b></a> ·
+  <a href="#mcp-server-and-skills"><b>MCP &amp; skills</b></a> ·
+  <a href="#how-it-works"><b>How it works</b></a> ·
+  <a href="#configuration"><b>Configuration</b></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/anforsm/bat.dev/actions/workflows/ci.yml"><img src="https://github.com/anforsm/bat.dev/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
+  <img src="https://img.shields.io/badge/hypervisor-cloud--hypervisor-4da3ff" alt="Cloud Hypervisor">
+  <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT">
+</p>
+
+---
+
+**båt** (Swedish for *boat*) turns the Linux servers you already own into a private cloud of **persistent microVM sandboxes for coding agents**. Every sandbox is a full Ubuntu machine that is ready in well under a minute and already set up:
+
+- **Claude Code is signed in to your subscription.** No `/login` dance in every VM.
+- **`git` and `gh` are authenticated to your repositories** through your own GitHub App, with short-lived tokens that rotate automatically.
+- **A desktop with Chrome** that you can watch from the dashboard and that agents can drive.
+
+You control it all from a **CLI**, an **MCP server**, **agent skills** and a **web dashboard**.
+
+To add a server, run one command on it. The server registers itself with your control plane, and from then on its CPU and RAM are sandbox capacity. You pay no per-minute pricing and hit no one-hour timeouts. Sandboxes keep running until you stop them.
+
+```console
+$ bat new --repo you/app
+› creating salty-sloop on hetzner-ax102 (4 vCPU, 8 GB RAM, 50 GB disk)
+✓ salty-sloop is running (38s)
+
+$ bat prompt salty-sloop --cwd app "fix the flaky auth test and open a PR"
+› claude · claude-opus-5-5 · /home/user/app
+⏺ Bash(npm test -- auth)
+⏺ Edit(src/auth/session.test.ts)
+⏺ Bash(gh pr create --fill)
+Opened https://github.com/you/app/pull/42
+› done in 94.2s · 12 turns
+```
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-sandboxes.png" alt="The båt dashboard" width="100%">
+</p>
+
+## Features
+
+|  |  |
+|---|---|
+| **Real VMs, not containers** | Each sandbox is a [Cloud Hypervisor](https://www.cloudhypervisor.org) microVM with its own kernel, systemd, Docker, sudo and a persistent disk. Agents can install anything, run `docker compose`, and reboot. |
+| **Self-registering workers** | `curl …/install.sh \| sudo sh -s -- --token …` turns any KVM-capable Linux box into a worker. Workers only make an outbound connection, so they work behind NAT, at home, or on a Hetzner box. |
+| **Claude Code, signed in** | Store a `claude setup-token` once. Every sandbox gets it, with onboarding prompts skipped and permissions bypassed inside the VM. |
+| **GitHub, automatically** | One click creates a private GitHub App for your server. Sandboxes clone, push and open PRs with installation tokens that expire after an hour and are refreshed automatically. |
+| **Desktop + Chrome** | XFCE and Chrome in every VM, streamed into the dashboard over noVNC. Claude Code inside drives the visible Chrome through a preconfigured Playwright MCP, and Claude in Chrome is preinstalled. |
+| **Preview URLs** | `bat host salty-sloop 3000` gives you `https://<id>-3000.your.domain` with automatic HTTPS. Links are private by default (signed), or public if you choose. |
+| **Built for agents** | Every command emits JSON when piped. There is an MCP server with sandbox tools, plus skills that teach Claude Code to fan out work across sandboxes. |
+| **One binary** | `bat` is the CLI, the control plane (`bat server`) and the worker (`bat worker`). Go, SQLite, no Kubernetes. |
+
+## Quickstart
+
+You need:
+
+- **A control plane host.** Any small VPS or server with a domain name pointed at it. It can be the same machine as a worker.
+- **One or more workers.** Linux servers with KVM: bare metal, or a VM with nested virtualization. x86-64 and arm64 are supported.
+
+### 1. Run the control plane
+
+Point `bat.example.com` **and** `*.bat.example.com` (used for preview URLs) at your server, then:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anforsm/bat.dev/main/deploy/docker/docker-compose.yml -o docker-compose.yml
+sed -i 's/bat.example.com/bat.yourdomain.com/' docker-compose.yml
+docker compose up -d
+```
+
+The container gets Let's Encrypt certificates for the dashboard and for every preview subdomain automatically. Open `https://bat.yourdomain.com` and choose an admin password.
+
+<details>
+<summary>Without Docker</summary>
+
+```sh
+git clone https://github.com/anforsm/bat.dev && cd bat.dev
+make dist && (cd web && pnpm install)
+sudo ./dist/bat-linux-amd64 server \
+  --url https://bat.yourdomain.com --addr :443 --tls \
+  --data /var/lib/bat-server --dist-dir ./dist --web-dir ./web
+```
+
+The dashboard needs Node 24. A systemd unit is in [`docs/self-hosting.md`](docs/self-hosting.md).
+
+</details>
+
+<details>
+<summary>Behind Caddy, Traefik or Cloudflare</summary>
+
+Run `bat server --url https://bat.yourdomain.com --addr :8080` and proxy both `bat.yourdomain.com` and `*.bat.yourdomain.com` to it, with WebSockets enabled. An on-demand-TLS Caddy setup is in [`deploy/docker/docker-compose.caddy.yml`](deploy/docker/docker-compose.caddy.yml). Caddy calls `/api/v1/tls/ask` so it only issues certificates for real sandboxes.
+
+</details>
+
+### 2. Add a worker
+
+In the dashboard, open **Workers → Add worker**, or run `bat worker add` from a logged-in CLI. Copy the command onto your Linux server:
+
+```sh
+curl -fsSL https://bat.yourdomain.com/install.sh | sudo sh -s -- --token batjoin_…
+```
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-add-worker.png" alt="Add worker dialog" width="80%">
+</p>
+
+The script installs `qemu-utils`, `nftables` and the `bat` binary, downloads Cloud Hypervisor and its UEFI firmware, registers the server, and starts the `bat-worker` systemd service. The worker then **builds the sandbox image** from the official Ubuntu 24.04 cloud image, which takes about 10–15 minutes once per worker. You can watch the progress in the dashboard.
+
+### 3. Install the CLI
+
+```sh
+curl -fsSL https://bat.yourdomain.com/install-cli.sh | sh
+bat login bat.yourdomain.com
+```
+
+`bat login` opens your browser to approve the device, the same flow as `gh auth login`.
+
+### 4. Connect Claude and GitHub
+
+```sh
+claude setup-token              # on your own machine; prints sk-ant-oat…
+bat config claude               # paste it
+bat config github               # opens Settings → "Create GitHub App", then pick repositories
+```
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-settings.png" alt="Settings" width="80%">
+</p>
+
+### 5. Go
+
+```sh
+bat new --repo you/app          # create a sandbox with your repo cloned
+bat claude salty-sloop          # interactive Claude Code inside it
+bat desktop salty-sloop         # watch the desktop in your browser
+```
+
+## The CLI
+
+```text
+Sandboxes:
+  new          Create a sandbox (--size, --repo, -e KEY=VALUE, --worker)
+  ls           List sandboxes
+  info         Show details about a sandbox
+  start/stop   Start or shut down (disks persist)
+  restart      Reboot
+  rm           Delete a sandbox and its disk
+  rename       Rename a sandbox
+
+Working inside a sandbox:
+  ssh          Shell (or `bat ssh box -- htop`); --stdio for ssh ProxyCommand
+  exec         Run a command and stream output; exit code is passed through
+  claude       Interactive Claude Code inside the sandbox
+  prompt       Give Claude a task and stream what it does (--continue, --raw)
+  push / pull  Copy directories in (git-tracked files) and out
+  host         HTTPS URL for a port (--public); `unhost` to stop
+  forward      Tunnel a sandbox port to localhost
+  desktop      Open the desktop (XFCE + Chrome) in your browser
+  open         Open the dashboard, a sandbox or a port
+  ssh-config   Emit an OpenSSH entry for VS Code / Cursor Remote-SSH
+
+Setup and administration:
+  login        Device-flow login to your server
+  status       Server, workers and integrations at a glance
+  worker       add · ls · drain · resume · rm · rebuild-image · join · run · leave
+  config       claude · github · git
+  env          Environment variables injected into every sandbox
+  mcp          MCP server over stdio (`bat mcp install` registers it with Claude Code)
+  skills       Install the agent skills into ~/.claude/skills
+  server       Run the control plane
+```
+
+Every command accepts `--json` and switches to JSON automatically when its output is piped. That makes `bat` easy to script and easy for agents to drive.
+
+```sh
+bat ls | jq -r '.[] | select(.state=="running") | .name'
+```
+
+**VS Code / Cursor:** `bat ssh-config salty-sloop >> ~/.ssh/config`, then connect to `bat-salty-sloop` with Remote-SSH. The connection is tunnelled through the control plane, so no ports are opened on the worker.
+
+## MCP server and skills
+
+```sh
+bat mcp install       # claude mcp add --scope user bat -- bat mcp
+bat skills install    # writes the skills to ~/.claude/skills
+```
+
+The **MCP server** gives any MCP client these tools: `create_sandbox`, `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `exec`, `write_file`, `read_file`, `host_port`, `prompt_claude` and `list_workers`.
+
+The **skills** teach Claude Code how to use båt well:
+
+| Skill | What it covers |
+|---|---|
+| `bat-sandboxes` | Creating sandboxes, exec, push/pull, ports, conventions |
+| `bat-parallel-agents` | Fanning a task out to N sandboxes, each running its own Claude Code, and collecting the PRs |
+| `bat-preview-apps` | Running dev servers and sharing preview URLs |
+| `bat-desktop` | Driving Chrome on the desktop and turning on Claude in Chrome |
+
+Ask your local Claude *"spin up three sandboxes and have each one try a different fix for issue #12"*, and it will.
+
+## Inside a sandbox
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-sandbox.png" alt="Sandbox detail" width="100%">
+</p>
+
+| | |
+|---|---|
+| OS | Ubuntu 24.04, user `user` with passwordless sudo, systemd |
+| Languages | Node 24 (pnpm, bun), Python 3.12 (uv, pipx), Go, Rust |
+| Tools | Docker + Compose, git, gh, ripgrep, jq, ffmpeg, tmux, build-essential |
+| Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome |
+| Desktop | XFCE at 1920×1080 on `:1`, Google Chrome, Claude in Chrome extension |
+| Network | Private IP, outbound internet, cloud metadata blocked, sandboxes isolated from each other |
+| Helpers | `expose <port>` prints a preview URL; GitHub tokens refresh automatically |
+
+Sandboxes have no TTL. Stopping one shuts the VM down cleanly and keeps the disk. Starting it again boots from the same disk in about ten seconds. If a worker reboots, the sandboxes that were running come back up.
+
+**Claude in Chrome.** The setup token is enough for Claude Code, but the Chrome extension needs a full claude.ai login. Open the desktop, sign in to the extension, then run `claude` → `/login` once in that sandbox. From then on `claude --chrome` works there. Agents that only need a browser can use the preconfigured `browser` MCP server without any login.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph you[Your machine]
+    cli[bat CLI / MCP]
+    browser[Dashboard in browser]
+  end
+  subgraph cp[Control plane: bat server]
+    api[REST + WebSocket API]
+    db[(SQLite)]
+    proxy[Preview proxy<br/>*.bat.example.com]
+    web[Dashboard<br/>Remix 3]
+  end
+  subgraph w1[Worker: bat worker]
+    agentw[Worker daemon]
+    ch1[cloud-hypervisor]
+    ch2[cloud-hypervisor]
+  end
+  subgraph vm[Sandbox microVM]
+    ga[bat-agent]
+    claude[Claude Code]
+    desk[XFCE + Chrome]
+  end
+  cli -- HTTPS / WSS --> api
+  browser -- HTTPS / WSS --> web
+  web --> api
+  api --- db
+  agentw -- "outbound WSS + yamux" --> api
+  agentw --> ch1 & ch2
+  ch1 -. "virtio-vsock" .- ga
+  proxy --> api
+```
+
+- **Control plane (`bat server`)** is one Go process with a SQLite database. It serves the REST API, the dashboard (a [Remix 3](https://remix.run) app it supervises), the install scripts and binaries, and a reverse proxy for preview URLs. It also manages TLS through ACME.
+- **Workers (`bat worker`)** register with a single-use join token, which is swapped for a long-lived node credential. Each worker holds **one outbound WebSocket** to the control plane, multiplexed with yamux. Control messages travel over one stream, and every terminal, exec, port forward or VNC session gets a stream of its own. Workers need no inbound ports.
+- **Sandboxes** are Cloud Hypervisor VMs booted from UEFI firmware. Each one gets a copy-on-write clone (`cp --reflink`) of the worker's base image, a TAP device on an isolated bridge with nftables NAT, and a cloud-init seed. A guest agent listens on **virtio-vsock** and handles exec/PTY, TCP forwarding, configuration and stats. Nothing inside the VM is reachable from the network unless you publish it.
+- **Credentials** are pushed to the guest agent over vsock when the sandbox boots: the Claude token as `CLAUDE_CODE_OAUTH_TOKEN`, plus your git identity and environment variables. GitHub tokens are never stored in the VM long-term. A git credential helper and a background refresher fetch fresh installation tokens through a metadata endpoint on the worker, which only answers that sandbox's own IP.
+- **The base image** is built on each worker. A builder VM boots the Ubuntu cloud image and runs [`provision.sh`](internal/worker/image/provision.sh), and the resulting disk becomes the base image. Edit the script and run `bat worker rebuild-image` to customise it.
+
+## Configuration
+
+`bat server` flags. Each one can also be set with the environment variable shown in parentheses.
+
+| Flag | Default | |
+|---|---|---|
+| `--url` (`BAT_PUBLIC_URL`) | *required* | Public URL of the control plane |
+| `--addr` (`BAT_ADDR`) | `:8080` | Listen address (use `:443` with `--tls`) |
+| `--tls` (`BAT_TLS=1`) | off | Automatic Let's Encrypt certificates for the URL host and preview hosts |
+| `--data` (`BAT_DATA_DIR`) | `./bat-data` | Database and certificate cache |
+| `--preview-domain` (`BAT_PREVIEW_DOMAIN`) | URL host | Domain for `<id>-<port>.<domain>` previews |
+| `--web-dir` (`BAT_WEB_DIR`) | | Dashboard directory to run with Node 24 |
+| `--dist-dir` (`BAT_DIST_DIR`) | | Directory with `bat-*` and `bat-agent-*` binaries served to workers |
+| `BAT_ADMIN_PASSWORD` | | Sets or resets the admin password at startup |
+
+`bat worker join` flags: `--url`, `--token`, `--name`, `--subnet` (default `10.77.0.0/16`) and `--data` (default `/var/lib/bat`).
+
+Default sandbox sizes are `small` (2 vCPU, 4 GB RAM, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB) and `large` (8 vCPU, 16 GB, 100 GB). Override any of them with `--cpus`, `--memory` and `--disk`.
+
+## Security model
+
+- båt is **single-tenant**: there is one admin, and the people you share it with are trusted. Sandboxes are isolated from each other and from the host by hardware virtualization, but all of them carry *your* GitHub and Claude credentials. Don't run untrusted third-party code in a sandbox that has those credentials.
+- Workers authenticate with per-node secrets, CLI and API clients with revocable API tokens, and the dashboard with a session cookie.
+- Inside a sandbox, inter-VM traffic, access to the worker host, and the cloud metadata service (`169.254.169.254`) are all blocked.
+- Preview URLs are private by default. Access needs an HMAC-signed link, which the proxy turns into a cookie scoped to that one host. Your dashboard session cookie is never forwarded to sandbox apps.
+
+## Development
+
+```sh
+make build                     # ./bin/bat
+make test vet                  # unit tests, vet for darwin and linux
+make dist                      # cross-compiled CLI/server/worker + guest agent
+cd web && pnpm install && pnpm dev
+go run ./cmd/bat server --url http://localhost:8080 --web-upstream http://127.0.0.1:44200
+```
+
+The VM layer needs Linux with KVM. [`deploy/gcp-dev`](deploy/gcp-dev) contains Terraform for a cheap spot VM with nested virtualization and a `deploy.sh` that ships a build to it. That is the setup used to develop båt.
+
+Repository layout:
+
+```text
+cmd/bat            CLI, control plane and worker in one binary
+cmd/bat-agent      guest agent that runs inside every sandbox
+internal/server    control plane: API, worker hub, preview proxy, GitHub App, provisioning
+internal/worker    worker: Cloud Hypervisor VMs, networking, image builder
+internal/agent     guest agent: exec/PTY, TCP forwarding, configuration, credential helper
+internal/cli       the bat command
+internal/mcp       MCP server
+skills/            agent skills
+web/               dashboard (Remix 3)
+```
+
+## Prior art
+
+Inspired by [boat.dev](https://boat.dev) (hosted sandboxes for agents), [unisrv](https://unisrv.io) (self-registering nodes for a central control plane), [e2b](https://github.com/e2b-dev/infra), [Arrakis](https://github.com/abshkbh/arrakis) and [fly.io Machines](https://fly.io/docs/machines/).
+
+## License
+
+MIT
