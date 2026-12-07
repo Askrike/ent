@@ -263,6 +263,9 @@ func (s *Server) applyWorkerSandbox(nodeID string, ws api.WorkerSandbox) {
 	prev := rec.State
 	s.store.SetSandboxState(ctx, ws.ID, ws.State, ip, ws.Error)
 	s.publishSandbox(ws.ID)
+	if prev != ws.State {
+		s.publishNode(nodeID)
+	}
 	if ws.State == api.SandboxRunning && prev != api.SandboxRunning {
 		go s.provision(ws.ID)
 	}

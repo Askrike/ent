@@ -38,7 +38,7 @@ retry apt-get install -y -q --no-install-recommends \
   jq ripgrep fd-find unzip zip xz-utils tmux screen htop vim nano less file tree rsync openssh-client \
   openssh-server sqlite3 python3 python3-pip python3-venv python3-dev pipx ffmpeg imagemagick \
   net-tools iproute2 iputils-ping dnsutils lsof strace sudo locales bash-completion man-db \
-  libssl-dev zlib1g-dev libffi-dev libsqlite3-dev
+  libssl-dev zlib1g-dev libffi-dev libsqlite3-dev cloud-guest-utils
 ln -sf /usr/bin/fdfind /usr/local/bin/fd
 
 step 3 "Creating the sandbox user"
@@ -206,7 +206,7 @@ if ! curl -fsS --max-time 1 http://127.0.0.1:9222/json/version >/dev/null 2>&1; 
     sleep 0.5
   done
 fi
-exec mcp-server-playwright --cdp-endpoint http://127.0.0.1:9222 "$@"
+exec playwright-mcp --cdp-endpoint http://127.0.0.1:9222 "$@"
 SH
 chmod 0755 /usr/local/bin/bat-browser-mcp
 

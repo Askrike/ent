@@ -473,6 +473,9 @@ func (s *Server) handleSandboxStats(w http.ResponseWriter, r *http.Request) {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(10 * time.Second))
 	_, resp, err := agentproto.Handshake(conn, agentproto.Request{Op: agentproto.OpStats})
+	if err == nil && resp.Stats == nil {
+		err = errors.New("the sandbox agent returned no stats")
+	}
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return

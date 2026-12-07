@@ -94,9 +94,9 @@ func (s *Server) StartWeb(ctx context.Context) error {
 
 func (s *Server) runTLS(ctx context.Context, srv *http.Server) error {
 	m := &autocert.Manager{
-		Prompt: autocert.AcceptTOS,
-		Email:  s.cfg.ACMEEmail,
-		Cache:  autocert.DirCache(filepath.Join(s.cfg.DataDir, "certs")),
+		Prompt:     autocert.AcceptTOS,
+		Email:      s.cfg.ACMEEmail,
+		Cache:      autocert.DirCache(filepath.Join(s.cfg.DataDir, "certs")),
 		HostPolicy: s.allowedTLSHost,
 	}
 	httpAddr := s.cfg.ACMEAddr

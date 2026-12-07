@@ -46,6 +46,7 @@ func usage() {
 func serve(args []string) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
 	a := agent.New()
+	go agent.GrowRootFS()
 	go a.RefreshGitHubLoop()
 	var ln net.Listener
 	var err error
