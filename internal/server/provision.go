@@ -105,7 +105,8 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 
 	settingsJSON, _ := json.Marshal(map[string]any{
 		"permissions": map[string]any{
-			"defaultMode": "auto",
+			"defaultMode":           "auto",
+			"additionalDirectories": []string{"/"},
 		},
 		"skipAutoPermissionPrompt":          true,
 		"autoCompactWindow":                 "auto",
