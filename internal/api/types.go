@@ -64,6 +64,8 @@ type Sandbox struct {
 	StartedAt *time.Time   `json:"startedAt,omitempty"`
 	ParentID  string       `json:"parentId,omitempty"`
 	Admin     bool         `json:"admin"`
+	UserID    string       `json:"userId,omitempty"`
+	Owner     string       `json:"owner,omitempty"`
 }
 
 type CreateSandboxRequest struct {
@@ -203,13 +205,46 @@ type CreateAPITokenRequest struct {
 type Status struct {
 	Version       string `json:"version"`
 	SetupRequired bool   `json:"setupRequired"`
+	PasswordLogin bool   `json:"passwordLogin"`
 	Authenticated bool   `json:"authenticated"`
 	BaseURL       string `json:"baseUrl"`
 	PreviewDomain string `json:"previewDomain"`
+	User          *User  `json:"user,omitempty"`
 }
 
-type SetupRequest struct {
-	Password string `json:"password"`
+type Quota struct {
+	CPUs     int `json:"cpus"`
+	MemoryMB int `json:"memoryMB"`
+	DiskGB   int `json:"diskGB"`
+}
+
+type Usage struct {
+	CPUs      int `json:"cpus"`
+	MemoryMB  int `json:"memoryMB"`
+	DiskGB    int `json:"diskGB"`
+	Sandboxes int `json:"sandboxes"`
+}
+
+type User struct {
+	ID          string     `json:"id"`
+	Login       string     `json:"login"`
+	GitHubID    int64      `json:"githubId,omitempty"`
+	Name        string     `json:"name,omitempty"`
+	AvatarURL   string     `json:"avatarUrl,omitempty"`
+	Admin       bool       `json:"admin"`
+	Quota       Quota      `json:"quota"`
+	Usage       Usage      `json:"usage"`
+	CreatedAt   time.Time  `json:"createdAt"`
+	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
+}
+
+type AddUserRequest struct {
+	Login string `json:"login"`
+	Quota Quota  `json:"quota"`
+}
+
+type UpdateUserRequest struct {
+	Quota *Quota `json:"quota,omitempty"`
 }
 
 type LoginRequest struct {
@@ -247,6 +282,8 @@ type GitHubIntegration struct {
 	Owner          string   `json:"owner,omitempty"`
 	Private        bool     `json:"private,omitempty"`
 	VisibilityURL  string   `json:"visibilityUrl,omitempty"`
+	CallbackURL    string   `json:"callbackUrl,omitempty"`
+	SignInNeeded   bool     `json:"signInNeeded,omitempty"`
 }
 
 type ClaudeIntegration struct {
