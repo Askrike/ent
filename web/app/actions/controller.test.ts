@@ -9,30 +9,44 @@ let fakeApi = {
   cookies: [] as string[],
 }
 
+let sandbox = {
+  id: 'sb1',
+  name: 'salty-sloop',
+  nodeId: 'n1',
+  nodeName: 'hetzner-ax102',
+  state: 'running',
+  size: 'medium',
+  cpus: 4,
+  memoryMB: 8192,
+  diskGB: 50,
+  repos: ['acme/api'],
+  ports: [],
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  startedAt: new Date().toISOString(),
+}
+
+let session = {
+  id: 'cs1',
+  sandboxId: 'sb1',
+  sandboxName: 'salty-sloop',
+  title: 'Fix the flaky reconnect test',
+  cwd: '/home/user/acme-api',
+  startedAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  running: true,
+  working: true,
+  size: 1024,
+}
+
 let apiServer = http.createServer((request, response) => {
   fakeApi.cookies.push(request.headers.cookie ?? '')
   let body: unknown = { error: 'not found' }
   let status = 200
   if (request.url === '/api/v1/status') body = fakeApi.status
-  else if (request.url === '/api/v1/sandboxes')
-    body = [
-      {
-        id: 'sb1',
-        name: 'salty-sloop',
-        nodeId: 'n1',
-        nodeName: 'hetzner-ax102',
-        state: 'running',
-        size: 'medium',
-        cpus: 4,
-        memoryMB: 8192,
-        diskGB: 50,
-        repos: ['acme/api'],
-        ports: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        startedAt: new Date().toISOString(),
-      },
-    ]
+  else if (request.url === '/api/v1/sandboxes') body = [sandbox]
+  else if (request.url === '/api/v1/sandboxes/salty-sloop' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
+  else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
   else if (request.url === '/api/v1/sizes') body = [{ name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }]
   else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' } }
@@ -110,4 +124,22 @@ describe('dashboard routes', () => {
     let stylesheet = await get('/assets/app/actions/public/app.css')
     assert.equal(stylesheet.status, 200)
   })
+
+  it('lists Claude sessions across sandboxes', async () => {
+    let response = await get('/sessions')
+    assert.equal(response.status, 200)
+    let html = await response.text()
+    assert.match(html, /Fix the flaky reconnect test/)
+    assert.match(html, /href="\/sandboxes\/salty-sloop\/sessions\/cs1"/)
+  })
+
+  it('renders a session transcript page and 404s unknown sessions', async () => {
+    let response = await get('/sandboxes/salty-sloop/sessions/cs1')
+    assert.equal(response.status, 200)
+    assert.match(await response.text(), /Fix the flaky reconnect test/)
+    let missing = await get('/sandboxes/salty-sloop/sessions/nope')
+    assert.equal(missing.status, 404)
+    assert.match(await missing.text(), /Session not found/)
+  })
+
 })

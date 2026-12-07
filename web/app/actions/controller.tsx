@@ -12,8 +12,10 @@ import { AuthForm, DeviceApproval } from './public/auth-views.tsx'
 import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
+import { SessionView } from './public/session-view.tsx'
+import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
-import type { ApiToken, EnvVar, Integrations, Sandbox, Size, Status, Worker } from './public/types.ts'
+import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, Worker } from './public/types.ts'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
 
@@ -112,6 +114,15 @@ function notFound(context: AppContext, status: Status, section: Section, what: s
   )
 }
 
+async function sessionsOrEmpty(api: BatApi, path: string) {
+  try {
+    return (await api<ClaudeSession[]>(path)) ?? []
+  } catch (error) {
+    if (error instanceof BatApiError && error.status !== 401) return []
+    throw error
+  }
+}
+
 function authPage(context: AppContext, title: string, body: RemixNode) {
   return renderDocument(context, title, <AuthFrame>{body}</AuthFrame>)
 }
@@ -197,6 +208,33 @@ export default createController(routes, {
             tab={tab === 'terminal' || tab === 'desktop' || tab === 'ports' ? tab : 'overview'}
             now={Date.now()}
           />,
+        )
+      })
+    },
+    sessions(context) {
+      return withSession(context, async ({ api, status }) => {
+        let sessions = await sessionsOrEmpty(api, '/api/v1/sessions')
+        return page(context, status, 'sessions', 'Sessions', <SessionsView sessions={sessions} now={Date.now()} />)
+      })
+    },
+    session(context) {
+      return withSession(context, async ({ api, status }) => {
+        let sandbox: Sandbox
+        try {
+          sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}`)
+        } catch (error) {
+          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sessions', 'Sandbox', routes.sessions.href())
+          throw error
+        }
+        let sessions = await sessionsOrEmpty(api, `/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/sessions`)
+        let session = sessions.find((candidate) => candidate.id === context.params.sessionId)
+        if (!session) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
+        return page(
+          context,
+          status,
+          'sessions',
+          (session.title || session.firstPrompt || 'Session').slice(0, 80),
+          <SessionView session={session} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
         )
       })
     },
