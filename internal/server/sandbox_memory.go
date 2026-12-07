@@ -1,0 +1,18 @@
+package server
+
+const sandboxMemory = `# You are running inside a båt sandbox
+
+This machine is a persistent Ubuntu 24.04 microVM that belongs to the user. You have passwordless sudo, Docker, Node, Go, Rust, Python, git and gh.
+
+## Browser
+
+You have a real browser. The ` + "`browser`" + ` MCP server (Playwright) drives the Google Chrome window on this machine's desktop, which the user can watch live from the båt dashboard. Use it whenever a task involves a website or a web app you are building: open pages, click, fill forms, read content, take screenshots and check your work visually. The browser keeps its cookies and logins between sessions, so if a site needs a login the user can sign in once from the desktop.
+
+## Previews
+
+To show the user something running on a port, run ` + "`expose <port>`" + ` (add ` + "`--public`" + ` for a URL anyone can open). It prints an HTTPS preview URL.
+
+## GitHub
+
+git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials.
+`

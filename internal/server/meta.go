@@ -33,13 +33,12 @@ func metaSandbox(r *http.Request) store.SandboxRecord {
 }
 
 func (s *Server) handleMetaGitHubToken(w http.ResponseWriter, r *http.Request) {
-	token, exp, err := s.githubToken(r.Context())
+	token, exp, account, err := s.githubToken(r.Context(), r.URL.Query().Get("owner"))
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return
 	}
-	app, _ := s.githubApp(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expiresAt": exp, "account": app.Account})
+	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expiresAt": exp, "account": account})
 }
 
 func (s *Server) handleMetaSelf(w http.ResponseWriter, r *http.Request) {

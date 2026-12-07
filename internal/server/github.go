@@ -39,7 +39,7 @@ type cachedToken struct {
 
 var (
 	ghTokenMu    sync.Mutex
-	ghTokenCache cachedToken
+	ghTokenCache = map[int64]cachedToken{}
 	ghHTTP       = &http.Client{Timeout: 30 * time.Second}
 )
 
@@ -70,6 +70,13 @@ func (s *Server) githubIntegration(ctx context.Context) api.GitHubIntegration {
 		InstallationID: app.InstallationID,
 		Account:        app.Account,
 		Mode:           "app",
+	}
+	if out.Installed {
+		if installs, err := s.githubInstallations(ctx, app, false); err == nil {
+			for _, inst := range installs {
+				out.Accounts = append(out.Accounts, inst.Account.Login)
+			}
+		}
 	}
 	return out
 }
@@ -185,21 +192,17 @@ func (s *Server) adoptInstallation(ctx context.Context, id int64) error {
 	if !ok {
 		return errors.New("no GitHub App configured")
 	}
-	var inst struct {
-		ID      int64 `json:"id"`
-		Account struct {
-			Login string `json:"login"`
-			ID    int64  `json:"id"`
-		} `json:"account"`
-	}
+	var inst githubInstallation
 	if err := s.githubAppRequest(ctx, app, http.MethodGet, fmt.Sprintf("/app/installations/%d", id), &inst); err != nil {
 		return err
 	}
-	app.InstallationID = inst.ID
-	app.Account = inst.Account.Login
-	app.AccountID = inst.Account.ID
-	if err := s.store.SetSettingJSON(ctx, "github", app); err != nil {
-		return err
+	if app.InstallationID == 0 || inst.Account.Type == "User" || !s.installationExists(ctx, app, app.InstallationID) {
+		app.InstallationID = inst.ID
+		app.Account = inst.Account.Login
+		app.AccountID = inst.Account.ID
+		if err := s.store.SetSettingJSON(ctx, "github", app); err != nil {
+			return err
+		}
 	}
 	resetGitHubToken()
 	go s.reconfigureAll()
@@ -212,10 +215,9 @@ func (s *Server) handleGitHubSync(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "no GitHub App configured")
 		return
 	}
-	var installs []struct {
-		ID int64 `json:"id"`
-	}
-	if err := s.githubAppRequest(r.Context(), app, http.MethodGet, "/app/installations", &installs); err != nil {
+	resetGitHubToken()
+	installs, err := s.githubInstallations(r.Context(), app, true)
+	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -223,10 +225,17 @@ func (s *Server) handleGitHubSync(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "the GitHub App is not installed on any account yet")
 		return
 	}
-	if err := s.adoptInstallation(r.Context(), installs[0].ID); err != nil {
+	pick := installs[0]
+	for _, inst := range installs {
+		if inst.ID == app.InstallationID || inst.Account.Type == "User" && pick.ID != app.InstallationID {
+			pick = inst
+		}
+	}
+	if err := s.adoptInstallation(r.Context(), pick.ID); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	go s.reconfigureAll()
 	writeJSON(w, http.StatusOK, s.githubIntegration(r.Context()))
 }
 
@@ -239,8 +248,11 @@ func (s *Server) handleDeleteGitHub(w http.ResponseWriter, r *http.Request) {
 
 func resetGitHubToken() {
 	ghTokenMu.Lock()
-	ghTokenCache = cachedToken{}
+	ghTokenCache = map[int64]cachedToken{}
 	ghTokenMu.Unlock()
+	ghInstallMu.Lock()
+	ghInstalls = nil
+	ghInstallMu.Unlock()
 }
 
 func (s *Server) appJWT(app githubApp) (string, error) {
@@ -293,66 +305,169 @@ func githubDo(ctx context.Context, method, path, auth string, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
-func (s *Server) githubToken(ctx context.Context) (string, time.Time, error) {
-	ghTokenMu.Lock()
-	defer ghTokenMu.Unlock()
-	if ghTokenCache.token != "" && time.Until(ghTokenCache.expires) > 10*time.Minute {
-		return ghTokenCache.token, ghTokenCache.expires, nil
+type githubInstallation struct {
+	ID      int64 `json:"id"`
+	Account struct {
+		Login string `json:"login"`
+		ID    int64  `json:"id"`
+		Type  string `json:"type"`
+	} `json:"account"`
+}
+
+var (
+	ghInstallMu      sync.Mutex
+	ghInstalls       []githubInstallation
+	ghInstallsLoaded time.Time
+)
+
+func (s *Server) githubInstallations(ctx context.Context, app githubApp, fresh bool) ([]githubInstallation, error) {
+	ghInstallMu.Lock()
+	defer ghInstallMu.Unlock()
+	if !fresh && ghInstalls != nil && time.Since(ghInstallsLoaded) < 5*time.Minute {
+		return ghInstalls, nil
 	}
+	var all []githubInstallation
+	for page := 1; page <= 10; page++ {
+		var batch []githubInstallation
+		if err := s.githubAppRequest(ctx, app, http.MethodGet, fmt.Sprintf("/app/installations?per_page=100&page=%d", page), &batch); err != nil {
+			return nil, err
+		}
+		all = append(all, batch...)
+		if len(batch) < 100 {
+			break
+		}
+	}
+	ghInstalls = all
+	ghInstallsLoaded = time.Now()
+	return all, nil
+}
+
+func (s *Server) installationFor(ctx context.Context, app githubApp, owner string) (githubInstallation, error) {
+	var fallback githubInstallation
+	fallback.ID = app.InstallationID
+	fallback.Account.Login = app.Account
+	if owner == "" {
+		return fallback, nil
+	}
+	for _, fresh := range []bool{false, true} {
+		installs, err := s.githubInstallations(ctx, app, fresh)
+		if err != nil {
+			return fallback, nil
+		}
+		for _, inst := range installs {
+			if strings.EqualFold(inst.Account.Login, owner) {
+				return inst, nil
+			}
+		}
+	}
+	return githubInstallation{}, fmt.Errorf("the GitHub App is not installed on %s; install it at https://github.com/apps/%s/installations/new", owner, app.Slug)
+}
+
+func (s *Server) githubToken(ctx context.Context, owner string) (token string, expires time.Time, account string, err error) {
 	app, ok := s.githubApp(ctx)
 	if !ok || app.InstallationID == 0 {
 		var pat githubPAT
 		if found, _ := s.store.SettingJSON(ctx, "github_pat", &pat); found && pat.Token != "" {
-			return pat.Token, time.Now().Add(time.Hour), nil
+			return pat.Token, time.Now().Add(time.Hour), pat.Account, nil
 		}
-		return "", time.Time{}, errors.New("GitHub is not connected")
+		return "", time.Time{}, "", errors.New("GitHub is not connected")
+	}
+	inst, err := s.installationFor(ctx, app, owner)
+	if err != nil {
+		return "", time.Time{}, "", err
+	}
+	ghTokenMu.Lock()
+	defer ghTokenMu.Unlock()
+	if c, ok := ghTokenCache[inst.ID]; ok && time.Until(c.expires) > 10*time.Minute {
+		return c.token, c.expires, app.Account, nil
 	}
 	var out struct {
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
 	}
-	if err := s.githubAppRequest(ctx, app, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", app.InstallationID), &out); err != nil {
-		return "", time.Time{}, err
+	if err := s.githubAppRequest(ctx, app, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", inst.ID), &out); err != nil {
+		return "", time.Time{}, "", err
 	}
-	ghTokenCache = cachedToken{token: out.Token, expires: out.ExpiresAt}
-	return out.Token, out.ExpiresAt, nil
+	ghTokenCache[inst.ID] = cachedToken{token: out.Token, expires: out.ExpiresAt}
+	return out.Token, out.ExpiresAt, app.Account, nil
 }
 
-func (s *Server) handleGitHubRepos(w http.ResponseWriter, r *http.Request) {
-	token, _, err := s.githubToken(r.Context())
-	if err != nil {
-		writeError(w, http.StatusConflict, err.Error())
-		return
-	}
-	repos := []map[string]any{}
+type githubRepo struct {
+	FullName      string    `json:"full_name"`
+	Private       bool      `json:"private"`
+	DefaultBranch string    `json:"default_branch"`
+	PushedAt      time.Time `json:"pushed_at"`
+	Description   string    `json:"description"`
+}
+
+func listGitHubRepos(ctx context.Context, token string, installation bool) ([]githubRepo, error) {
+	var all []githubRepo
 	for page := 1; page <= 10; page++ {
-		var out struct {
-			Repositories []struct {
-				FullName      string    `json:"full_name"`
-				Private       bool      `json:"private"`
-				DefaultBranch string    `json:"default_branch"`
-				PushedAt      time.Time `json:"pushed_at"`
-				Description   string    `json:"description"`
-			} `json:"repositories"`
+		var batch []githubRepo
+		if installation {
+			var out struct {
+				Repositories []githubRepo `json:"repositories"`
+			}
+			if err := githubDo(ctx, http.MethodGet, fmt.Sprintf("/installation/repositories?per_page=100&page=%d", page), "token "+token, &out); err != nil {
+				return nil, err
+			}
+			batch = out.Repositories
+		} else if err := githubDo(ctx, http.MethodGet, fmt.Sprintf("/user/repos?per_page=100&sort=pushed&page=%d", page), "token "+token, &batch); err != nil {
+			return nil, err
 		}
-		if err := githubDo(r.Context(), http.MethodGet, fmt.Sprintf("/installation/repositories?per_page=100&page=%d", page), "token "+token, &out); err != nil {
-			writeError(w, http.StatusBadGateway, err.Error())
-			return
-		}
-		for _, repo := range out.Repositories {
-			repos = append(repos, map[string]any{
-				"fullName":      repo.FullName,
-				"private":       repo.Private,
-				"defaultBranch": repo.DefaultBranch,
-				"pushedAt":      repo.PushedAt,
-				"description":   repo.Description,
-			})
-		}
-		if len(out.Repositories) < 100 {
+		all = append(all, batch...)
+		if len(batch) < 100 {
 			break
 		}
 	}
-	writeJSON(w, http.StatusOK, repos)
+	return all, nil
+}
+
+func (s *Server) handleGitHubRepos(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var repos []githubRepo
+	app, ok := s.githubApp(ctx)
+	if ok && app.InstallationID != 0 {
+		installs, err := s.githubInstallations(ctx, app, false)
+		if err != nil {
+			writeError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		for _, inst := range installs {
+			token, _, _, err := s.githubToken(ctx, inst.Account.Login)
+			if err != nil {
+				writeError(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			batch, err := listGitHubRepos(ctx, token, true)
+			if err != nil {
+				writeError(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			repos = append(repos, batch...)
+		}
+	} else {
+		token, _, _, err := s.githubToken(ctx, "")
+		if err != nil {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
+		if repos, err = listGitHubRepos(ctx, token, false); err != nil {
+			writeError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+	}
+	out := make([]map[string]any, 0, len(repos))
+	for _, repo := range repos {
+		out = append(out, map[string]any{
+			"fullName":      repo.FullName,
+			"private":       repo.Private,
+			"defaultBranch": repo.DefaultBranch,
+			"pushedAt":      repo.PushedAt,
+			"description":   repo.Description,
+		})
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 type githubPAT struct {
@@ -392,4 +507,17 @@ func (s *Server) handleDeleteGitHubToken(w http.ResponseWriter, r *http.Request)
 	resetGitHubToken()
 	go s.reconfigureAll()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) installationExists(ctx context.Context, app githubApp, id int64) bool {
+	installs, err := s.githubInstallations(ctx, app, true)
+	if err != nil {
+		return true
+	}
+	for _, inst := range installs {
+		if inst.ID == id {
+			return true
+		}
+	}
+	return false
 }

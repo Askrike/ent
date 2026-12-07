@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -116,8 +117,13 @@ func GitCredential(args []string, in io.Reader, out io.Writer) error {
 	if attrs["host"] != "" && attrs["host"] != "github.com" {
 		return nil
 	}
+	path := "/v1/github-token"
+	if owner := repoOwner(attrs["path"]); owner != "" {
+		path += "?owner=" + url.QueryEscape(owner)
+	}
 	var tok githubToken
-	if err := MetaRequest(http.MethodGet, "/v1/github-token", nil, &tok); err != nil {
+	if err := MetaRequest(http.MethodGet, path, nil, &tok); err != nil {
+		fmt.Fprintf(os.Stderr, "båt: no GitHub credentials: %v\n", err)
 		return nil
 	}
 	fmt.Fprintf(out, "username=x-access-token\npassword=%s\n", tok.Token)
@@ -222,4 +228,9 @@ func meminfo() (int, int) {
 		}
 	}
 	return total, avail
+}
+
+func repoOwner(path string) string {
+	owner, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	return owner
 }

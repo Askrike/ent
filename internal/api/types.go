@@ -231,15 +231,16 @@ type DeviceApproveRequest struct {
 }
 
 type GitHubIntegration struct {
-	Mode           string `json:"mode,omitempty"`
-	Configured     bool   `json:"configured"`
-	Installed      bool   `json:"installed"`
-	AppID          int64  `json:"appId,omitempty"`
-	AppSlug        string `json:"appSlug,omitempty"`
-	AppURL         string `json:"appUrl,omitempty"`
-	InstallURL     string `json:"installUrl,omitempty"`
-	InstallationID int64  `json:"installationId,omitempty"`
-	Account        string `json:"account,omitempty"`
+	Mode           string   `json:"mode,omitempty"`
+	Configured     bool     `json:"configured"`
+	Installed      bool     `json:"installed"`
+	AppID          int64    `json:"appId,omitempty"`
+	AppSlug        string   `json:"appSlug,omitempty"`
+	AppURL         string   `json:"appUrl,omitempty"`
+	InstallURL     string   `json:"installUrl,omitempty"`
+	InstallationID int64    `json:"installationId,omitempty"`
+	Account        string   `json:"account,omitempty"`
+	Accounts       []string `json:"accounts,omitempty"`
 }
 
 type ClaudeIntegration struct {

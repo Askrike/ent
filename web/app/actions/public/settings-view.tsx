@@ -200,11 +200,15 @@ export const SettingsView = clientEntry(
                   {github.installed && (
                     <>
                       <dl class="kv">
-                        <dt>Account</dt>
+                        <dt>{(github.accounts?.length ?? 0) > 1 ? 'Accounts' : 'Account'}</dt>
                         <dd>
-                          <a class="link" href={`https://github.com/${github.account}`} target="_blank" rel="noopener">
-                            {github.account}
-                          </a>
+                          <div class="row-wrap">
+                            {(github.accounts?.length ? github.accounts : [github.account]).map((account) => (
+                              <a key={account} class="link" href={`https://github.com/${account}`} target="_blank" rel="noopener">
+                                {account}
+                              </a>
+                            ))}
+                          </div>
                         </dd>
                         <dt>App</dt>
                         <dd>
@@ -241,6 +245,10 @@ export const SettingsView = clientEntry(
                         <a class="btn" href={github.installUrl} target="_blank" rel="noopener">
                           <Icon name="external" size={14} />
                           Manage repositories
+                        </a>
+                        <a class="btn" href={github.installUrl} target="_blank" rel="noopener" title="Install the app on an organization so sandboxes can clone its repositories">
+                          <Icon name="plus" size={14} />
+                          Add organization
                         </a>
                         <button type="button" class="btn" disabled={busy.has('github')} mix={on('click', syncGitHub)}>
                           {busy.has('github') ? <Spinner /> : <Icon name="restart" size={14} />}

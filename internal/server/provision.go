@@ -107,6 +107,8 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory)})
+
 	var ident api.GitIdentity
 	s.store.SettingJSON(ctx, "git", &ident)
 	var gh githubApp
@@ -136,7 +138,8 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	}
 	gitconfig.WriteString("[init]\n\tdefaultBranch = main\n[pull]\n\trebase = false\n[safe]\n\tdirectory = *\n")
 	if ghFound && gh.InstallationID != 0 {
-		gitconfig.WriteString("[credential \"https://github.com\"]\n\thelper = \n\thelper = /usr/local/bin/bat-agent git-credential\n\tuseHttpPath = false\n")
+		gitconfig.WriteString("[credential \"https://github.com\"]\n\thelper = \n\thelper = /usr/local/bin/bat-agent git-credential\n\tuseHttpPath = true\n")
+		gitconfig.WriteString("[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n\tinsteadOf = ssh://git@github.com/\n")
 	}
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/gitconfig", Mode: 0o644, Content: []byte(gitconfig.String())})
 

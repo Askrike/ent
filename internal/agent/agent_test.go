@@ -151,3 +151,12 @@ func TestHostsWithName(t *testing.T) {
 		}
 	}
 }
+
+func TestRepoOwner(t *testing.T) {
+	cases := map[string]string{"anforsm/mumis.git": "anforsm", "/askrike/app": "askrike", "": "", "solo": "solo"}
+	for in, want := range cases {
+		if got := repoOwner(in); got != want {
+			t.Errorf("repoOwner(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

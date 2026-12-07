@@ -138,6 +138,7 @@ export interface GitHubIntegration {
   installUrl?: string
   installationId?: number
   account?: string
+  accounts?: string[]
 }
 
 export interface ClaudeIntegration {
