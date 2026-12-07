@@ -239,7 +239,7 @@ export const SandboxesView = clientEntry(
                               <a class="name" href={sandboxHref(sandbox)}>
                                 {sandbox.name}
                               </a>
-                              <div class="sub truncate">
+                              <div class="sub truncate" style={{ maxWidth: '240px' }}>
                                 {sandbox.state === 'error' && sandbox.error ? (
                                   <span style={{ color: 'var(--danger)' }}>{sandbox.error}</span>
                                 ) : repos.length ? (
@@ -271,13 +271,13 @@ export const SandboxesView = clientEntry(
                         <td class="hide-md">
                           <div class="row">
                             {ports.length === 0 && <span class="faint">—</span>}
-                            {ports.slice(0, 3).map((port) => (
+                            {ports.slice(0, 2).map((port) => (
                               <a key={port.port} class="chip" href={sandboxHref(sandbox, 'ports')} title={port.public ? 'Public' : 'Private'}>
                                 <Icon name={port.public ? 'globe' : 'lock'} size={11} />
                                 {port.port}
                               </a>
                             ))}
-                            {ports.length > 3 && <span class="chip">+{ports.length - 3}</span>}
+                            {ports.length > 2 && <span class="chip">+{ports.length - 2}</span>}
                           </div>
                         </td>
                         <td class="actions">

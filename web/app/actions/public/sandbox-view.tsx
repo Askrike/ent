@@ -169,12 +169,12 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
         {tab === 'overview' && <Overview sandbox={sandbox} now={now} />}
         {visited.has('terminal') && (
           <div hidden={tab !== 'terminal'}>
-            <ConsolePane kind="terminal" sandbox={sandbox} onStart={() => power('start')} />
+            <ConsolePane kind="terminal" active={tab === 'terminal'} sandbox={sandbox} onStart={() => power('start')} />
           </div>
         )}
         {visited.has('desktop') && (
           <div hidden={tab !== 'desktop'}>
-            <ConsolePane kind="desktop" sandbox={sandbox} onStart={() => power('start')} />
+            <ConsolePane kind="desktop" active={tab === 'desktop'} sandbox={sandbox} onStart={() => power('start')} />
           </div>
         )}
         {tab === 'ports' && (
@@ -460,13 +460,14 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
 
 type Session = { reconnect(): void; focus(): void; dispose(): void }
 
-function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; sandbox: Sandbox; onStart: () => void }>) {
+function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: boolean; sandbox: Sandbox; onStart: () => void }>) {
   let state: ConsoleState = { kind: 'connecting' }
   let session: Session | null = null
   let container: HTMLElement | null = null
   let frame: HTMLElement | null = null
   let fullscreen = false
   let wasRunning = false
+  let wasActive = false
   let opening = false
 
   async function open() {
@@ -522,6 +523,8 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; sandbox: San
       state = { kind: 'connecting' }
     }
     wasRunning = running
+    if (handle.props.active && !wasActive) handle.queueTask(() => session?.focus())
+    wasActive = handle.props.active
     let label = kind === 'terminal' ? 'Terminal' : 'Desktop'
     let statusText =
       state.kind === 'connected'

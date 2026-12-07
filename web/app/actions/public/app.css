@@ -561,7 +561,7 @@ pre,
 }
 
 .table-card {
-  overflow: hidden;
+  overflow-x: auto;
 }
 
 .table {
@@ -571,7 +571,7 @@ pre,
 }
 
 .table th {
-  padding: 10px 16px;
+  padding: 10px 14px;
   background: var(--bg-sunken);
   border-bottom: 1px solid var(--border);
   color: var(--text-3);
@@ -582,7 +582,7 @@ pre,
 }
 
 .table td {
-  padding: 13px 16px;
+  padding: 13px 14px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
 }
@@ -2282,6 +2282,7 @@ kbd {
 @media (max-width: 860px) {
   .app {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
   .sidebar {
     position: sticky;
