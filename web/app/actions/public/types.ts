@@ -168,6 +168,7 @@ export interface Integrations {
   github: GitHubIntegration
   claude: ClaudeIntegration
   browser: BrowserSettings
+  sandboxAccess: BrowserSettings
   git: GitIdentity
 }
 

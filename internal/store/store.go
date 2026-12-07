@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -99,6 +100,11 @@ CREATE TABLE IF NOT EXISTS env_vars (
 );
 `
 
+var addedColumns = []string{
+	`ALTER TABLE api_tokens ADD COLUMN sandbox_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE sandboxes ADD COLUMN parent_id TEXT NOT NULL DEFAULT ''`,
+}
+
 func Open(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -111,6 +117,11 @@ func Open(dir string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(schema); err != nil {
 		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	for _, column := range addedColumns {
+		if _, err := db.Exec(column); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
+			return nil, fmt.Errorf("migrate: %w", err)
+		}
 	}
 	os.Chmod(path, 0o600)
 	return &Store{db: db}, nil
@@ -195,20 +206,43 @@ func (s *Store) CreateAPIToken(ctx context.Context, t api.APIToken, hash string)
 	return err
 }
 
-func (s *Store) APITokenByHash(ctx context.Context, hash string) (string, error) {
-	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT id FROM api_tokens WHERE hash = ?`, hash).Scan(&id)
+func (s *Store) APITokenByHash(ctx context.Context, hash string) (id, sandboxID string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT id, sandbox_id FROM api_tokens WHERE hash = ?`, hash).Scan(&id, &sandboxID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
+		return "", "", ErrNotFound
 	}
 	if err == nil {
 		s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().Unix(), id)
 	}
+	return id, sandboxID, err
+}
+
+func (s *Store) CreateSandboxToken(ctx context.Context, t api.APIToken, hash, sandboxID string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, sandbox_id) VALUES (?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), sandboxID)
+	return err
+}
+
+func (s *Store) SandboxTokenID(ctx context.Context, sandboxID string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM api_tokens WHERE sandbox_id = ? ORDER BY created_at LIMIT 1`, sandboxID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
 	return id, err
 }
 
+func (s *Store) DeleteAllSandboxTokens(ctx context.Context) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE sandbox_id != ''`)
+	return err
+}
+
+func (s *Store) DeleteSandboxTokens(ctx context.Context, sandboxID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE sandbox_id = ?`, sandboxID)
+	return err
+}
+
 func (s *Store) ListAPITokens(ctx context.Context) ([]api.APIToken, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, prefix, created_at, last_used_at FROM api_tokens ORDER BY created_at DESC`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, prefix, created_at, last_used_at FROM api_tokens WHERE sandbox_id = '' ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -450,7 +484,7 @@ type SandboxRecord struct {
 	Provisioned bool
 }
 
-const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned`
+const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id`
 
 func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var r SandboxRecord
@@ -458,7 +492,7 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var created, updated int64
 	var started sql.NullInt64
 	var prov int
-	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov); err != nil {
+	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID); err != nil {
 		return r, err
 	}
 	r.State = api.SandboxState(state)
@@ -476,8 +510,8 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	repos, _ := json.Marshal(r.Repos)
 	env, _ := json.Marshal(r.Env)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID)
 	return err
 }
 
@@ -566,6 +600,9 @@ func (s *Store) RenameSandbox(ctx context.Context, id, name string) error {
 
 func (s *Store) DeleteSandbox(ctx context.Context, id string) error {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM ports WHERE sandbox_id = ?`, id); err != nil {
+		return err
+	}
+	if err := s.DeleteSandboxTokens(ctx, id); err != nil {
 		return err
 	}
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sandboxes WHERE id = ?`, id)

@@ -390,7 +390,7 @@ func sortSessions(sessions []api.ClaudeSession) {
 }
 
 func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
-	recs, err := s.store.ListSandboxes(r.Context(), "")
+	recs, err := s.visibleSandboxes(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

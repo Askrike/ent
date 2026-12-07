@@ -67,11 +67,33 @@ func (s *Server) lookupSandbox(w http.ResponseWriter, r *http.Request) (store.Sa
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return rec, false
 	}
+	if !s.manages(r.Context(), principalFrom(r.Context()), rec) {
+		writeError(w, http.StatusNotFound, "sandbox not found")
+		return rec, false
+	}
 	return rec, true
 }
 
+func (s *Server) visibleSandboxes(ctx context.Context) ([]store.SandboxRecord, error) {
+	recs, err := s.store.ListSandboxes(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	p := principalFrom(ctx)
+	if !p.scoped() {
+		return recs, nil
+	}
+	visible := recs[:0]
+	for _, rec := range recs {
+		if s.manages(ctx, p, rec) {
+			visible = append(visible, rec)
+		}
+	}
+	return visible, nil
+}
+
 func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request) {
-	recs, err := s.store.ListSandboxes(r.Context(), "")
+	recs, err := s.visibleSandboxes(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -221,6 +243,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 			DiskGB:    size.DiskGB,
 			Repos:     req.Repos,
 			CreatedAt: time.Now().UTC(),
+			ParentID:  principalFrom(r.Context()).sandboxID,
 		},
 		Env: req.Env,
 	}

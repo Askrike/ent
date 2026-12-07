@@ -12,6 +12,7 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'github', label: 'GitHub', icon: 'github' },
   { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
   { id: 'browser', label: 'Browser use', icon: 'globe' },
+  { id: 'sandbox-access', label: 'båt in sandboxes', icon: 'sandbox' },
   { id: 'git', label: 'Git identity', icon: 'branch' },
   { id: 'env', label: 'Environment', icon: 'braces' },
   { id: 'tokens', label: 'API tokens', icon: 'key' },
@@ -487,6 +488,41 @@ export const SettingsView = clientEntry(
                     />
                   </div>
                   <ErrorText message={errors.browser} />
+                </div>
+              </section>
+
+              <section id="sandbox-access" class="card settings-section">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <div class="integration-logo">
+                      <Icon name="sandbox" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <div class="integration-title">
+                        båt in sandboxes
+                        {integrations.sandboxAccess?.enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
+                      </div>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        Sandboxes get the bat CLI, the båt MCP server and the båt skills, so Claude Code can spin up more sandboxes and fan out work.
+                        Each sandbox has its own token that only reaches the sandboxes it created, never your other sandboxes or these settings.
+                        Turning this off revokes every sandbox token.
+                      </p>
+                    </div>
+                    {busy.has('sandbox-access') && <Spinner />}
+                    <Switch
+                      checked={Boolean(integrations.sandboxAccess?.enabled)}
+                      label="båt in sandboxes"
+                      disabled={busy.has('sandbox-access')}
+                      onChange={(enabled) =>
+                        task('sandbox-access', async () => {
+                          await api('/api/v1/integrations/sandbox-access', { method: 'PUT', body: { enabled } })
+                          integrations = { ...integrations, sandboxAccess: { enabled } }
+                          toast.success(enabled ? 'Sandboxes can use båt' : 'Sandbox access turned off', enabled ? 'Running sandboxes are being updated.' : 'Every sandbox token was revoked.')
+                        })
+                      }
+                    />
+                  </div>
+                  <ErrorText message={errors['sandbox-access']} />
                 </div>
               </section>
 

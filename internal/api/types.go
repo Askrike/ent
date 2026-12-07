@@ -62,6 +62,7 @@ type Sandbox struct {
 	CreatedAt time.Time    `json:"createdAt"`
 	UpdatedAt time.Time    `json:"updatedAt"`
 	StartedAt *time.Time   `json:"startedAt,omitempty"`
+	ParentID  string       `json:"parentId,omitempty"`
 }
 
 type CreateSandboxRequest struct {
@@ -256,6 +257,10 @@ type BrowserSettings struct {
 	Enabled bool `json:"enabled"`
 }
 
+type SandboxAccessSettings struct {
+	Enabled bool `json:"enabled"`
+}
+
 type ClaudeLoginStart struct {
 	URL   string `json:"url"`
 	State string `json:"state"`
@@ -276,10 +281,11 @@ type GitIdentity struct {
 }
 
 type Integrations struct {
-	GitHub  GitHubIntegration `json:"github"`
-	Claude  ClaudeIntegration `json:"claude"`
-	Browser BrowserSettings   `json:"browser"`
-	Git     GitIdentity       `json:"git"`
+	GitHub        GitHubIntegration     `json:"github"`
+	Claude        ClaudeIntegration     `json:"claude"`
+	Browser       BrowserSettings       `json:"browser"`
+	SandboxAccess SandboxAccessSettings `json:"sandboxAccess"`
+	Git           GitIdentity           `json:"git"`
 }
 
 type EnvVar struct {

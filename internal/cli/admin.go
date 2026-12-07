@@ -193,6 +193,11 @@ func statusCmd() *cobra.Command {
 					browserState = "on, Claude Code can drive Chrome"
 				}
 				fmt.Printf("  %s browser use  %s\n", check(integ.Browser.Enabled), browserState)
+				accessState := "off (bat config sandbox-access on)"
+				if integ.SandboxAccess.Enabled {
+					accessState = "on, sandboxes can create and manage their own sandboxes"
+				}
+				fmt.Printf("  %s båt access   %s\n", check(integ.SandboxAccess.Enabled), accessState)
 				fmt.Printf("  %s sandboxes    %d\n", check(true), len(sbs))
 			})
 		},
@@ -515,7 +520,29 @@ func configCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.AddCommand(claude, git, github, browser)
+	sandboxAccess := &cobra.Command{
+		Use:       "sandbox-access <on|off>",
+		Short:     "Let sandboxes use båt themselves (CLI, MCP server and skills)",
+		Long:      "When on, every sandbox gets the bat CLI, the båt MCP server and the båt skills, with a token of its own. That token can only see and manage the sandboxes this sandbox created (and theirs), never your other sandboxes or settings. Turning it off revokes every sandbox token. Running sandboxes are updated right away.",
+		Args:      cobra.ExactArgs(1),
+		ValidArgs: []string{"on", "off"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			on := args[0] == "on"
+			if !on && args[0] != "off" {
+				return errors.New("use 'on' or 'off'")
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if err := c.SetSandboxAccess(cmd.Context(), on); err != nil {
+				return err
+			}
+			success("sandbox access is %s; running sandboxes are being updated", args[0])
+			return nil
+		},
+	}
+	cmd.AddCommand(claude, git, github, browser, sandboxAccess)
 	return cmd
 }
 

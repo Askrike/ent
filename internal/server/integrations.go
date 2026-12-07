@@ -34,6 +34,7 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	}
 	s.store.SettingJSON(ctx, "git", &out.Git)
 	out.Browser = api.BrowserSettings{Enabled: s.browserEnabled(ctx)}
+	out.SandboxAccess = api.SandboxAccessSettings{Enabled: s.sandboxAccessEnabled(ctx)}
 	writeJSON(w, http.StatusOK, out)
 }
 

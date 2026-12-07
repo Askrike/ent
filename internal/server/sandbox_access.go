@@ -1,0 +1,102 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/store"
+)
+
+const sandboxAccessKey = "sandbox_access"
+
+type sandboxAccessSetting struct {
+	Enabled bool `json:"enabled"`
+}
+
+func (s *Server) sandboxAccessEnabled(ctx context.Context) bool {
+	var setting sandboxAccessSetting
+	s.store.SettingJSON(ctx, sandboxAccessKey, &setting)
+	return setting.Enabled
+}
+
+func (s *Server) handleSetSandboxAccess(w http.ResponseWriter, r *http.Request) {
+	var req api.SandboxAccessSettings
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.store.SetSettingJSON(r.Context(), sandboxAccessKey, sandboxAccessSetting{Enabled: req.Enabled}); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !req.Enabled {
+		if err := s.store.DeleteAllSandboxTokens(r.Context()); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	go s.reconfigureAll()
+	writeJSON(w, http.StatusOK, req)
+}
+
+func (s *Server) sandboxTokenFor(id string) string {
+	return "bat_" + s.sign("sandbox-token", id)
+}
+
+func (s *Server) sandboxToken(ctx context.Context, rec store.SandboxRecord) (string, error) {
+	id, err := s.store.SandboxTokenID(ctx, rec.ID)
+	if err == nil {
+		return s.sandboxTokenFor(id), nil
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	id = randomID(10)
+	raw := s.sandboxTokenFor(id)
+	t := api.APIToken{ID: id, Name: "sandbox " + rec.Name, Prefix: raw[:10], CreatedAt: time.Now().UTC()}
+	if err := s.store.CreateSandboxToken(ctx, t, hashToken(raw), rec.ID); err != nil {
+		return "", err
+	}
+	return raw, nil
+}
+
+const installBatCLI = `case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
+curl -fsSL --retry 2 -z /usr/local/bin/bat -o /usr/local/bin/bat.download "$BAT_URL/download/bat-linux-$arch" || true
+if [ -s /usr/local/bin/bat.download ]; then install -m 0755 /usr/local/bin/bat.download /usr/local/bin/bat; fi
+rm -f /usr/local/bin/bat.download
+if [ -x /usr/local/bin/bat ]; then sudo -u user -H /usr/local/bin/bat skills install --force >/dev/null 2>&1 || true; fi`
+
+func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, cfg *agentproto.Configure) (mcp any) {
+	if !s.sandboxAccessEnabled(ctx) {
+		return nil
+	}
+	token, err := s.sandboxToken(ctx, rec)
+	if err != nil {
+		s.log.Warn("sandbox token", "sandbox", rec.Name, "err", err)
+		return nil
+	}
+	cfg.Env["BAT_SANDBOX_TOKEN"] = token
+	cfg.Commands = append(cfg.Commands, "BAT_URL="+shellQuote(s.cfg.BaseURL)+"\n"+installBatCLI)
+	return map[string]any{
+		"type":    "stdio",
+		"command": "/usr/local/bin/bat",
+		"args":    []string{"mcp"},
+	}
+}
+
+const sandboxAccessNote = `
+## båt
+
+You can create and manage more sandboxes. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that belongs to this sandbox. It can only see and manage sandboxes created from here (and the ones they create), so ` + "`bat ls`" + ` starts out empty. Use this to fan out work: ` + "`bat new`" + `, ` + "`bat exec`" + `, ` + "`bat prompt`" + `, and delete sandboxes you no longer need with ` + "`bat rm --yes`" + `.
+`
+
+func sandboxAccessMemory(enabled bool) string {
+	if !enabled {
+		return ""
+	}
+	return sandboxAccessNote
+}

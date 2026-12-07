@@ -86,15 +86,17 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 			"args":    []string{},
 		}
 	}
+	mcpServers := map[string]any{"browser": browserMCP}
+	if batMCP := s.addSandboxAccess(ctx, rec, cfg); batMCP != nil {
+		mcpServers["bat"] = batMCP
+	}
 	claudeJSON, _ := json.Marshal(map[string]any{
 		"hasCompletedOnboarding":        true,
 		"bypassPermissionsModeAccepted": nil,
 		"hasSeenAutoModeEntryWarning":   true,
 		"autoUpdates":                   false,
 		"projects":                      trustedProjects(rec.Repos),
-		"mcpServers": map[string]any{
-			"browser": browserMCP,
-		},
+		"mcpServers":                    mcpServers,
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude.json", Mode: 0o600, Owner: "user", Content: claudeJSON, MergeJSON: true})
 
@@ -111,7 +113,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
-	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser))})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser) + sandboxAccessMemory(mcpServers["bat"] != nil))})
 
 	var ident api.GitIdentity
 	s.store.SettingJSON(ctx, "git", &ident)

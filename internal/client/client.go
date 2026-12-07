@@ -52,6 +52,12 @@ func LoadConfig() (Config, error) {
 	if v := os.Getenv("BAT_TOKEN"); v != "" {
 		cfg.Token = v
 	}
+	if v := os.Getenv("BAT_SANDBOX_TOKEN"); v != "" && cfg.Token == "" {
+		cfg.Token = v
+		if cfg.URL == "" {
+			cfg.URL = os.Getenv("BAT_URL")
+		}
+	}
 	cfg.URL = strings.TrimRight(cfg.URL, "/")
 	return cfg, nil
 }
@@ -250,6 +256,10 @@ func (c *Client) SetClaudeToken(ctx context.Context, token string) error {
 
 func (c *Client) SetBrowser(ctx context.Context, enabled bool) error {
 	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/browser", api.BrowserSettings{Enabled: enabled}, nil)
+}
+
+func (c *Client) SetSandboxAccess(ctx context.Context, enabled bool) error {
+	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/sandbox-access", api.SandboxAccessSettings{Enabled: enabled}, nil)
 }
 
 func (c *Client) StartClaudeLogin(ctx context.Context) (api.ClaudeLoginStart, error) {

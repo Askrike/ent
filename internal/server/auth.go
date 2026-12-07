@@ -50,42 +50,101 @@ func (s *Server) setPassword(ctx context.Context, password string) error {
 	return s.store.SetSetting(ctx, "password", string(hash))
 }
 
-func (s *Server) authenticated(r *http.Request) bool {
+type principal struct {
+	sandboxID string
+}
+
+func (p principal) scoped() bool {
+	return p.sandboxID != ""
+}
+
+type principalKey struct{}
+
+func principalFrom(ctx context.Context) principal {
+	p, _ := ctx.Value(principalKey{}).(principal)
+	return p
+}
+
+func (s *Server) authenticate(r *http.Request) (principal, bool) {
 	ctx := r.Context()
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		token := strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))
-		_, err := s.store.APITokenByHash(ctx, hashToken(token))
-		return err == nil
+		return s.tokenPrincipal(ctx, strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")))
 	}
 	if token := r.URL.Query().Get("access_token"); token != "" && strings.HasPrefix(token, "bat_") {
-		_, err := s.store.APITokenByHash(ctx, hashToken(token))
-		return err == nil
+		return s.tokenPrincipal(ctx, token)
 	}
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
-		return false
+		return principal{}, false
 	}
 	ok, _ := s.store.ValidSession(ctx, hashToken(c.Value))
 	if !ok {
-		return false
+		return principal{}, false
 	}
 	if origin := r.Header.Get("Origin"); origin != "" {
 		u, err := url.Parse(origin)
 		if err != nil || u.Host != s.base.Host {
-			return false
+			return principal{}, false
 		}
 	}
-	return true
+	return principal{}, true
+}
+
+func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, bool) {
+	_, sandboxID, err := s.store.APITokenByHash(ctx, hashToken(token))
+	if err != nil {
+		return principal{}, false
+	}
+	return principal{sandboxID: sandboxID}, true
+}
+
+func (s *Server) authenticated(r *http.Request) bool {
+	_, ok := s.authenticate(r)
+	return ok
 }
 
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !s.authenticated(r) {
+		p, ok := s.authenticate(r)
+		if !ok {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		next(w, r)
+		if p.scoped() {
+			writeError(w, http.StatusForbidden, "sandbox tokens can only manage the sandboxes they created")
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
 	}
+}
+
+func (s *Server) sandboxAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p, ok := s.authenticate(r)
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+	}
+}
+
+func (s *Server) manages(ctx context.Context, p principal, rec store.SandboxRecord) bool {
+	if !p.scoped() {
+		return true
+	}
+	parent := rec.ParentID
+	for depth := 0; parent != "" && depth < 32; depth++ {
+		if parent == p.sandboxID {
+			return true
+		}
+		ancestor, err := s.store.Sandbox(ctx, parent)
+		if err != nil {
+			return false
+		}
+		parent = ancestor.ParentID
+	}
+	return false
 }
 
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request) error {
