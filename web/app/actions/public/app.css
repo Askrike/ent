@@ -1533,6 +1533,29 @@ button.chip:hover {
   opacity: 0.7;
 }
 
+.ns-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ns-form[data-inline] {
+  margin-bottom: 24px;
+}
+
+.ns-form[data-inline] .ns-box {
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+}
+
+.ns-form[data-inline] .ns-prompt {
+  min-height: 52px;
+}
+
+.ns-form[data-inline] .ns-prompt:focus,
+.ns-form[data-inline] .ns-prompt:not(:placeholder-shown) {
+  min-height: 84px;
+}
+
 .ns-prompt {
   width: 100%;
   min-height: 128px;
@@ -1614,11 +1637,12 @@ button.chip:hover {
   cursor: default;
 }
 
+
 .ns-folder {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 0 10px 10px;
+  margin: 0 10px 2px;
   padding: 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
@@ -1642,6 +1666,7 @@ button.chip:hover {
 }
 
 .ns-hint {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1671,6 +1696,10 @@ button.chip:hover {
 @media (pointer: coarse) {
   .ns-hint {
     display: none;
+  }
+
+  .ns-start {
+    margin-left: auto;
   }
 }
 

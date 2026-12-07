@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
-import { NewSessionDialog } from './new-session-dialog.tsx'
+import { NewSessionComposer } from './new-session-dialog.tsx'
 import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
 import { SessionGlyph, SessionList, applySessionAction, pollWhileVisible } from './session-parts.tsx'
 import type { ClaudeSession } from './types.ts'
@@ -61,16 +61,10 @@ function matches(session: ClaudeSession, query: string) {
 export const SessionsView = clientEntry(import.meta.url, function SessionsView(handle: Handle<{ sessions: ClaudeSession[]; now: number }>) {
   let sessions = [...handle.props.sessions].sort(byUpdated)
   let now = handle.props.now
-  let newOpen = false
   let filter: Filter = 'all'
   let query = ''
   let collapsed = new Set<GroupKey>()
   let search: HTMLInputElement | null = null
-
-  function openNew() {
-    newOpen = true
-    handle.update()
-  }
 
   function toggleGroup(key: GroupKey) {
     if (collapsed.has(key)) collapsed.delete(key)
@@ -117,11 +111,9 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
             <h1 class="page-title">Sessions</h1>
             <p class="page-subtitle">Claude Code across your sandboxes.</p>
           </div>
-          <button type="button" class="btn btn-primary" mix={on('click', openNew)}>
-            <Icon name="plus" size={15} />
-            New session
-          </button>
         </div>
+
+        <NewSessionComposer sessions={sessions} inline />
 
         {sessions.length === 0 ? (
           <div class="card empty">
@@ -129,11 +121,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
               <Icon name="message" size={24} />
             </div>
             <h2>No Claude sessions yet</h2>
-            <p>Sessions show up here as soon as Claude Code runs in a sandbox. Follow along live and send prompts from your phone.</p>
-            <button type="button" class="btn btn-primary" mix={on('click', openNew)}>
-              <Icon name="plus" size={15} />
-              New session
-            </button>
+            <p>Start one above, or from a terminal. Sessions show up here as soon as Claude Code runs in a sandbox.</p>
             <CodeBlock code={'bat use my-sandbox\nbat claude'} />
           </div>
         ) : (
@@ -235,15 +223,6 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
             )}
           </>
         )}
-
-        <NewSessionDialog
-          open={newOpen}
-          sessions={sessions}
-          onClose={() => {
-            newOpen = false
-            handle.update()
-          }}
-        />
       </div>
     )
   }

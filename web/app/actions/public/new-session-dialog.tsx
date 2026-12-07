@@ -18,6 +18,22 @@ let runningCache: Sandbox[] | null = null
 let defaultModelCache: string | null = null
 
 const memoryKey = 'bat-new-session'
+const draftKey = 'bat-new-session-draft'
+
+function readDraft() {
+  try {
+    return sessionStorage.getItem(draftKey) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeDraft(text: string) {
+  try {
+    if (text) sessionStorage.setItem(draftKey, text)
+    else sessionStorage.removeItem(draftKey)
+  } catch {}
+}
 
 interface Remembered {
   sandboxId?: string
@@ -92,12 +108,11 @@ function unique(values: string[]) {
   return [...new Set(values.filter(Boolean))]
 }
 
-export function NewSessionDialog(
+export function NewSessionComposer(
   handle: Handle<{
-    open: boolean
-    onClose: () => void
     sandbox?: { id: string; name: string }
     sessions?: ClaudeSession[]
+    inline?: boolean
   }>,
 ) {
   let running: Sandbox[] | null = runningCache
@@ -110,7 +125,6 @@ export function NewSessionDialog(
   let prompt = ''
   let pending = false
   let error: string | null = null
-  let wasOpen = false
   let field: HTMLTextAreaElement | null = null
 
   function rememberedModel() {
@@ -148,15 +162,13 @@ export function NewSessionDialog(
     return recent?.sandboxId ?? candidates?.[0] ?? ''
   }
 
-  function onOpen() {
-    pending = false
-    error = null
-    folderTouched = false
-    modelTouched = false
-    model = rememberedModel() ?? defaultModelCache ?? ''
-    pickSandbox(initialSandbox())
+  function restore() {
+    prompt = prompt || readDraft()
+    if (!modelTouched) model = rememberedModel() ?? defaultModelCache ?? ''
+    if (!folderTouched) pickSandbox(initialSandbox())
     if (!handle.props.sandbox) loadSandboxes()
     loadDefaultModel()
+    handle.update()
   }
 
   async function loadSandboxes() {
@@ -238,6 +250,7 @@ export function NewSessionDialog(
         body: { prompt: prompt.trim(), cwd: folder.trim() || undefined, model: model || undefined },
       })
       prompt = ''
+      writeDraft('')
       remember(sandboxId, folder.trim() || home, model)
       window.location.assign(sessionHref(created))
       return
@@ -249,148 +262,157 @@ export function NewSessionDialog(
     handle.update()
   }
 
+  sandboxId = handle.props.sandbox?.id ?? recentSessions()[0]?.sandboxId ?? ''
+  folder = recentFolders(sandboxId)[0] ?? home
+  handle.queueTask(restore)
+
   return () => {
-    let { open, sandbox } = handle.props
-    if (open && !wasOpen) onOpen()
-    wasOpen = open
+    let { sandbox, inline } = handle.props
     let noSandboxes = !sandbox && running !== null && running.length === 0
     let ready = !!sandboxId && prompt.trim() !== '' && !pending
 
+    if (noSandboxes) {
+      return (
+        <div class="ns-empty">
+          <Icon name="sandbox" size={18} />
+          <p>No sandbox is running. Claude sessions run inside one.</p>
+          <a class="btn btn-sm" href="/sandboxes">
+            Go to sandboxes
+          </a>
+        </div>
+      )
+    }
+
     return (
-      <Dialog
-        open={open}
-        onClose={handle.props.onClose}
-        title="New Claude session"
-        wide
-        footer={
-          <>
-            <span class="left ns-hint">
-              <kbd>{submitModifier()}</kbd>
-              <kbd>↵</kbd> to start · runs in tmux, attach with <code class="inline-code">bat sessions</code>
-            </span>
-            <button type="button" class="btn btn-ghost" mix={on('click', () => handle.props.onClose())}>
-              Cancel
-            </button>
-            <button type="submit" form="new-session-form" class="btn btn-primary" disabled={!ready}>
-              {pending ? <Spinner /> : <Icon name="play" size={15} />}
-              {pending ? 'Starting…' : 'Start session'}
-            </button>
-          </>
-        }
+      <form
+        class="ns-form"
+        data-inline={inline ? 'true' : undefined}
+        mix={on('submit', (event) => {
+          event.preventDefault()
+          submit()
+        })}
       >
-        <form
-          id="new-session-form"
-          class="stack"
-          mix={on('submit', (event) => {
-            event.preventDefault()
-            submit()
-          })}
-        >
-          {noSandboxes ? (
-            <div class="ns-empty">
-              <Icon name="sandbox" size={18} />
-              <p>No sandbox is running. Claude sessions run inside one.</p>
-              <a class="btn btn-sm" href="/sandboxes">
-                Go to sandboxes
-              </a>
-            </div>
-          ) : (
-            <div class="ns-box" data-pending={pending ? 'true' : undefined}>
-              <textarea
-                class="ns-prompt"
-                rows={5}
-                value={prompt}
-                placeholder="What should Claude do?"
-                aria-label="Prompt"
-                autofocus
+        <div class="ns-box" data-pending={pending ? 'true' : undefined}>
+          <textarea
+            class="ns-prompt"
+            rows={inline ? 2 : 5}
+            value={prompt}
+            placeholder={inline ? 'Start a new session: what should Claude do?' : 'What should Claude do?'}
+            aria-label="Prompt for a new session"
+            autofocus={!inline}
+            disabled={pending}
+            mix={[
+              ref((node) => {
+                field = node
+              }),
+              on('input', (event) => {
+                prompt = event.currentTarget.value
+                writeDraft(prompt)
+                if (error) error = null
+                handle.update()
+              }),
+              on('keydown', (event) => {
+                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                  event.preventDefault()
+                  submit()
+                }
+              }),
+            ]}
+          />
+          {customFolder && (
+            <div class="ns-folder">
+              <Icon name="folder" size={13} />
+              <input
+                class="ns-folder-input"
+                value={folder === home ? '' : folder}
+                placeholder="~/path/to/project"
+                aria-label="Folder path"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck={false}
                 disabled={pending}
                 mix={[
-                  ref((node) => {
-                    field = node
-                  }),
+                  ref((node) => node.focus()),
                   on('input', (event) => {
-                    prompt = event.currentTarget.value
-                    if (error) error = null
+                    folder = event.currentTarget.value
                     handle.update()
                   }),
                   on('keydown', (event) => {
-                    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                    if (event.key === 'Enter') {
                       event.preventDefault()
-                      submit()
+                      field?.focus()
                     }
                   }),
                 ]}
               />
-              <div class="ns-bar">
-                <Picker
-                  icon="sandbox"
-                  label="Sandbox"
-                  value={sandboxId}
-                  choices={sandboxChoices()}
-                  disabled={pending || !!sandbox}
-                  onChange={(next) => {
-                    pickSandbox(next)
-                    handle.update()
-                  }}
-                />
-                <Picker
-                  icon="folder"
-                  label="Folder"
-                  value={customFolder ? otherFolder : folder}
-                  choices={customFolder ? [{ value: otherFolder, label: folder.trim() || 'Other folder…' }, ...folderChoices().filter((choice) => choice.value !== otherFolder)] : folderChoices()}
-                  disabled={pending}
-                  onChange={(next) => {
-                    folderTouched = true
-                    customFolder = next === otherFolder
-                    if (!customFolder) folder = next
-                    handle.update()
-                  }}
-                />
-                <Picker
-                  icon="sparkles"
-                  label="Model"
-                  value={model}
-                  choices={modelChoices()}
-                  disabled={pending}
-                  onChange={(next) => {
-                    modelTouched = true
-                    model = next
-                    handle.update()
-                  }}
-                />
-              </div>
-              {customFolder && (
-                <div class="ns-folder">
-                  <Icon name="folder" size={13} />
-                  <input
-                    class="ns-folder-input"
-                    value={folder === home ? '' : folder}
-                    placeholder="~/path/to/project"
-                    aria-label="Folder path"
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck={false}
-                    disabled={pending}
-                    mix={[
-                      ref((node) => node.focus()),
-                      on('input', (event) => {
-                        folder = event.currentTarget.value
-                        handle.update()
-                      }),
-                      on('keydown', (event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault()
-                          field?.focus()
-                        }
-                      }),
-                    ]}
-                  />
-                </div>
-              )}
             </div>
           )}
-          <ErrorText message={error} />
-        </form>
+          <div class="ns-bar">
+            <Picker
+              icon="sandbox"
+              label="Sandbox"
+              value={sandboxId}
+              choices={sandboxChoices()}
+              disabled={pending || !!sandbox}
+              onChange={(next) => {
+                pickSandbox(next)
+                handle.update()
+              }}
+            />
+            <Picker
+              icon="folder"
+              label="Folder"
+              value={customFolder ? otherFolder : folder}
+              choices={customFolder ? [{ value: otherFolder, label: folder.trim() || 'Other folder…' }, ...folderChoices().filter((choice) => choice.value !== otherFolder)] : folderChoices()}
+              disabled={pending}
+              onChange={(next) => {
+                folderTouched = true
+                customFolder = next === otherFolder
+                if (!customFolder) folder = next
+                handle.update()
+              }}
+            />
+            <Picker
+              icon="sparkles"
+              label="Model"
+              value={model}
+              choices={modelChoices()}
+              disabled={pending}
+              onChange={(next) => {
+                modelTouched = true
+                model = next
+                handle.update()
+              }}
+            />
+            <span class="ns-hint">
+              <kbd>{submitModifier()}</kbd>
+              <kbd>↵</kbd>
+            </span>
+            <button type="submit" class="btn btn-primary btn-sm ns-start" disabled={!ready}>
+              {pending ? <Spinner /> : <Icon name="arrowUp" size={14} />}
+              {pending ? 'Starting…' : 'Start'}
+            </button>
+          </div>
+        </div>
+        <ErrorText message={error} />
+      </form>
+    )
+  }
+}
+
+export function NewSessionDialog(
+  handle: Handle<{
+    open: boolean
+    onClose: () => void
+    sandbox?: { id: string; name: string }
+    sessions?: ClaudeSession[]
+  }>,
+) {
+  return () => {
+    let { open, onClose, sandbox, sessions } = handle.props
+    return (
+      <Dialog open={open} onClose={onClose} title="New Claude session" wide>
+        <NewSessionComposer sandbox={sandbox} sessions={sessions} />
       </Dialog>
     )
   }
