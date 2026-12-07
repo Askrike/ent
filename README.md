@@ -176,6 +176,7 @@ Setup and administration:
   env          Environment variables injected into every sandbox
   mcp          MCP server over stdio (`bat mcp install` registers it with Claude Code)
   skills       Install the agent skills into ~/.claude/skills
+  update       Update the CLI to the version your server runs
   server       Run the control plane
 ```
 
