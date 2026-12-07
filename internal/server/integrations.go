@@ -36,6 +36,7 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	out.Browser = api.BrowserSettings{Enabled: s.browserEnabled(ctx)}
 	out.Desktop = api.DesktopSettings{Enabled: s.desktopEnabled(ctx)}
 	out.SandboxAccess = api.SandboxAccessSettings{Enabled: s.sandboxAccessEnabled(ctx)}
+	out.SessionModel = api.SessionModelSettings{Model: s.defaultSessionModel(ctx)}
 	writeJSON(w, http.StatusOK, out)
 }
 

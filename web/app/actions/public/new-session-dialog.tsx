@@ -4,7 +4,8 @@ import type { Handle } from 'remix/component'
 import { api, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { sessionHref, shortenPath } from './session-format.ts'
-import type { ClaudeSession, Sandbox, SessionFolders } from './types.ts'
+import { accountDefaultModel, modelOptions } from './session-models.ts'
+import type { ClaudeSession, Integrations, Sandbox, SessionFolders } from './types.ts'
 import { Dialog, ErrorText, Spinner } from './ui.tsx'
 
 const appearTimeoutMs = 45_000
@@ -22,6 +23,8 @@ export function NewSessionDialog(
   let folders: string[] = []
   let foldersFor = ''
   let cwd = ''
+  let model = ''
+  let defaultModel = ''
   let prompt = ''
   let pending = false
   let phase = ''
@@ -31,10 +34,22 @@ export function NewSessionDialog(
   function reset() {
     sandboxId = handle.props.sandbox?.id ?? sandboxId
     cwd = ''
+    model = defaultModel
     prompt = ''
     pending = false
     phase = ''
     error = null
+  }
+
+  async function loadDefaultModel() {
+    try {
+      let integrations = await api<Integrations>('/api/v1/integrations', { signal: handle.signal })
+      defaultModel = integrations?.sessionModel?.model ?? ''
+    } catch {
+      defaultModel = ''
+    }
+    if (!pending) model = defaultModel
+    handle.update()
   }
 
   async function loadSandboxes() {
@@ -100,7 +115,7 @@ export function NewSessionDialog(
     try {
       let created = await api<ClaudeSession>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, {
         method: 'POST',
-        body: { prompt: prompt.trim(), cwd: cwd.trim() || undefined },
+        body: { prompt: prompt.trim(), cwd: cwd.trim() || undefined, model: model || undefined },
       })
       phase = 'Waiting for the first message…'
       handle.update()
@@ -121,6 +136,7 @@ export function NewSessionDialog(
     if (open && !wasOpen) {
       reset()
       handle.queueTask(loadSandboxes)
+      handle.queueTask(loadDefaultModel)
     }
     wasOpen = open
     let noSandboxes = !sandbox && sandboxes !== null && sandboxes.length === 0
@@ -221,6 +237,26 @@ export function NewSessionDialog(
                 ))}
               </div>
             )}
+          </label>
+
+          <label class="field">
+            <span class="label">Model</span>
+            <select
+              class="select"
+              value={model}
+              disabled={pending}
+              mix={on('change', (event) => {
+                model = event.currentTarget.value
+                handle.update()
+              })}
+            >
+              {[...modelOptions, accountDefaultModel].map((option) => (
+                <option key={option.value} value={option.value} selected={option.value === model}>
+                  {option.label}
+                  {option.value === defaultModel && option.value !== '' ? ' (default)' : ''}
+                </option>
+              ))}
+            </select>
           </label>
 
           <label class="field">

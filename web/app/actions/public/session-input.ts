@@ -24,3 +24,10 @@ export async function runSteps(target: SessionTarget, steps: InputStep[]) {
     else await sendText(target, step.text)
   }
 }
+
+export async function changeModel(target: SessionTarget, model: string) {
+  await api(`/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}/model`, {
+    method: 'POST',
+    body: { model },
+  })
+}

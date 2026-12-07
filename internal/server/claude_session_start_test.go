@@ -1,6 +1,9 @@
 package server
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestSessionFolder(t *testing.T) {
 	for in, want := range map[string]string{"": "/home/user", "~": "/home/user", "~/app": "/home/user/app", "app/web": "/home/user/app/web", "/srv/x/../y": "/srv/y"} {
@@ -18,5 +21,24 @@ func TestNewSessionID(t *testing.T) {
 	id := newSessionID()
 	if !sessionIDPattern.MatchString(id) || len(id) != 36 || id[14] != '4' {
 		t.Fatalf("bad id %q", id)
+	}
+}
+
+func TestSessionStartScriptModel(t *testing.T) {
+	with := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "opus", "hi")
+	if !strings.Contains(with, "exec claude --model opus --session-id abcdef12") {
+		t.Fatal("model flag missing")
+	}
+	without := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "", "hi")
+	if strings.Contains(without, "--model") {
+		t.Fatal("unexpected model flag")
+	}
+}
+
+func TestValidModel(t *testing.T) {
+	for model, want := range map[string]bool{"": true, "opus": true, "claude-opus-5-5": true, "opus; rm -rf": false, "Opus": false, "opus[1m]": false} {
+		if validModel(model) != want {
+			t.Fatalf("validModel(%q) != %v", model, want)
+		}
 	}
 }

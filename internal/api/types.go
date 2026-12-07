@@ -297,6 +297,7 @@ type Integrations struct {
 	Browser       BrowserSettings       `json:"browser"`
 	Desktop       DesktopSettings       `json:"desktop"`
 	SandboxAccess SandboxAccessSettings `json:"sandboxAccess"`
+	SessionModel  SessionModelSettings  `json:"sessionModel"`
 	Git           GitIdentity           `json:"git"`
 }
 

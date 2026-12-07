@@ -932,6 +932,14 @@ button.chip:hover {
   background-position: right 11px center;
 }
 
+.select-compact {
+  width: auto;
+  height: 26px;
+  padding: 0 28px 0 9px;
+  font-size: 12px;
+  background-position: right 9px center;
+}
+
 .textarea {
   height: auto;
   min-height: 84px;

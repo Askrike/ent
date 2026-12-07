@@ -1,7 +1,7 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api } from './api.ts'
+import { api, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { parseMarkdown, type Block } from './markdown.ts'
 import { Composer } from './session-composer.tsx'
@@ -19,11 +19,14 @@ import {
   toolPhrase,
   workingSince,
 } from './session-format.ts'
+import { changeModel } from './session-input.ts'
 import { Markdown } from './session-markdown.tsx'
+import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
 import { SessionStatus, pollWhileVisible } from './session-parts.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import type { ClaudeSession, SessionEvent } from './types.ts'
+import { toast } from './toast.ts'
 import { CopyButton, Spinner } from './ui.tsx'
 
 const bottomSlack = 96
@@ -223,7 +226,35 @@ export const SessionView = clientEntry(
                   {shortenPath(session.cwd)}
                 </span>
               )}
-              {session.model && <span class="session-meta-item mono hide-sm">{session.model}</span>}
+              {session.running && session.model ? (
+                <select
+                  class="select select-compact mono"
+                  aria-label="Model"
+                  title={session.model}
+                  value={modelFamily(session.model)}
+                  mix={on('change', async (event) => {
+                    let model = event.currentTarget.value
+                    if (!model) return
+                    try {
+                      await changeModel(target, model)
+                      toast.success(`Switching to ${modelLabel(model)}`, 'Applies from the next message.')
+                      refreshSoon(2500)
+                    } catch (caught) {
+                      toast.error('Could not change the model', errorMessage(caught))
+                    }
+                    handle.update()
+                  })}
+                >
+                  {!modelFamily(session.model) && <option value="">{session.model}</option>}
+                  {modelOptions.map((option) => (
+                    <option key={option.value} value={option.value} selected={option.value === modelFamily(session.model)}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                session.model && <span class="session-meta-item mono hide-sm">{session.model}</span>
+              )}
               <span class="spacer" />
               <CopyButton value={`claude --resume ${session.id}`} label="Resume command" class="btn-ghost hide-sm" />
               <span class="live" data-state={streamState === 'live' ? 'live' : 'connecting'} title="Transcript stream">

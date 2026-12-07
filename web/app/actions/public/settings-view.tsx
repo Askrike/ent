@@ -4,6 +4,7 @@ import type { Handle } from 'remix/component'
 import { api, errorMessage } from './api.ts'
 import { formatDate, timeAgo } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { accountDefaultModel, modelOptions } from './session-models.ts'
 import { toast } from './toast.ts'
 import type { ApiToken, ClaudeIntegration, ClaudeLoginStart, EnvVar, GitHubIntegration, Integrations, Repo } from './types.ts'
 import { CodeBlock, ConfirmDialog, ErrorText, Spinner, Switch } from './ui.tsx'
@@ -13,6 +14,7 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
   { id: 'browser', label: 'Browser use', icon: 'globe' },
   { id: 'desktop', label: 'Desktop use', icon: 'monitor' },
+  { id: 'session-model', label: 'Session model', icon: 'asterisk' },
   { id: 'sandbox-access', label: 'båt in sandboxes', icon: 'sandbox' },
   { id: 'git', label: 'Git identity', icon: 'branch' },
   { id: 'env', label: 'Environment', icon: 'braces' },
@@ -523,6 +525,44 @@ export const SettingsView = clientEntry(
                     />
                   </div>
                   <ErrorText message={errors.desktop} />
+                </div>
+              </section>
+
+              <section id="session-model" class="card settings-section">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <div class="integration-logo">
+                      <Icon name="asterisk" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <div class="integration-title">Session model</div>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        The model new Claude sessions start with. You can pick another one when starting a session, and change it from inside a running session.
+                      </p>
+                    </div>
+                    {busy.has('session-model') && <Spinner />}
+                    <select
+                      class="select"
+                      aria-label="Session model"
+                      value={integrations.sessionModel.model}
+                      disabled={busy.has('session-model')}
+                      mix={on('change', (event) => {
+                        let model = event.currentTarget.value
+                        task('session-model', async () => {
+                          await api('/api/v1/integrations/session-model', { method: 'PUT', body: { model } })
+                          integrations = { ...integrations, sessionModel: { model } }
+                          toast.success('Session model saved', 'New sessions will start with it.')
+                        })
+                      })}
+                    >
+                      {[...modelOptions, accountDefaultModel].map((option) => (
+                        <option key={option.value} value={option.value} selected={option.value === integrations.sessionModel.model}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <ErrorText message={errors['session-model']} />
                 </div>
               </section>
 

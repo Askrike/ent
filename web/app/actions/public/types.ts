@@ -169,12 +169,17 @@ export interface DesktopSettings {
   enabled: boolean
 }
 
+export interface SessionModelSettings {
+  model: string
+}
+
 export interface Integrations {
   github: GitHubIntegration
   claude: ClaudeIntegration
   browser: BrowserSettings
   desktop: DesktopSettings
   sandboxAccess: BrowserSettings
+  sessionModel: SessionModelSettings
   git: GitIdentity
 }
 

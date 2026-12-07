@@ -46,7 +46,11 @@ func sessionFolder(cwd string) (string, error) {
 	return cwd, nil
 }
 
-func sessionStartScript(sid, cwd, prompt string) string {
+func sessionStartScript(sid, cwd, model, prompt string) string {
+	modelFlag := ""
+	if model != "" {
+		modelFlag = "--model " + model + " "
+	}
 	encoded := base64.StdEncoding.EncodeToString([]byte(prompt))
 	dir := shellQuote(cwd)
 	return fmt.Sprintf(`[ -d %[2]s ] || { echo "folder %[2]s does not exist" >&2; exit %[4]d; }
@@ -78,10 +82,10 @@ state="$HOME/.cache/bat/sessions"
 prompt=$(cat "$state/%[1]s.prompt")
 rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
 (sleep 90; rm -f "$state/%[1]s.starting") &
-exec claude --session-id %[1]s "$prompt"
+exec claude %[6]s--session-id %[1]s "$prompt"
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8])
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag)
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -112,10 +116,18 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	model := strings.TrimSpace(req.Model)
+	if model == "" {
+		model = s.defaultSessionModel(r.Context())
+	}
+	if !validModel(model) {
+		writeError(w, http.StatusBadRequest, "invalid model")
+		return
+	}
 	sid := newSessionID()
 	ctx, cancel := context.WithTimeout(r.Context(), sessionStartTimeout)
 	defer cancel()
-	code, err := s.runInSandbox(ctx, rec.ID, sessionStartScript(sid, cwd, prompt), io.Discard)
+	code, err := s.runInSandbox(ctx, rec.ID, sessionStartScript(sid, cwd, model, prompt), io.Discard)
 	if code == exitFolderMissing {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
 		return
@@ -131,6 +143,7 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 		SandboxName: rec.Name,
 		Cwd:         cwd,
 		FirstPrompt: preview(prompt),
+		Model:       model,
 		StartedAt:   now,
 		UpdatedAt:   now,
 		Running:     true,

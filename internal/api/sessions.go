@@ -65,6 +65,15 @@ type SessionKeys struct {
 type NewSession struct {
 	Prompt string `json:"prompt"`
 	Cwd    string `json:"cwd,omitempty"`
+	Model  string `json:"model,omitempty"`
+}
+
+type SessionModel struct {
+	Model string `json:"model"`
+}
+
+type SessionModelSettings struct {
+	Model string `json:"model"`
 }
 
 type SessionFolders struct {
