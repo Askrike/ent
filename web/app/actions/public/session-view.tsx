@@ -274,7 +274,21 @@ export const SessionView = clientEntry(
           </header>
 
           <div class="transcript" role="log" aria-live="polite" aria-busy={working ? 'true' : 'false'}>
-            {items.length === 0 && outgoing.length === 0 && streamState !== 'live' ? (
+            {items.length === 0 && outgoing.length === 0 && session.starting ? (
+              <>
+                {session.firstPrompt && (
+                  <div class="msg-user outgoing">
+                    <div class="msg-user-stack">
+                      <div class="msg-user-bubble">{session.firstPrompt}</div>
+                    </div>
+                  </div>
+                )}
+                <div class="transcript-loading">
+                  <Spinner />
+                  Starting Claude in {sandboxName || 'the sandbox'}…
+                </div>
+              </>
+            ) : items.length === 0 && outgoing.length === 0 && streamState !== 'live' ? (
               <div class="transcript-loading">
                 <Spinner />
                 Loading transcript…

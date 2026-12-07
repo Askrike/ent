@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -69,7 +70,7 @@ PY
 `, dir)
 }
 
-func sessionStartScript(sid, cwd, model, prompt string) string {
+func sessionStartScript(sid, cwd, model, prompt string, placeholder []byte) string {
 	modelFlag := ""
 	if model != "" {
 		modelFlag = "--model " + model + " "
@@ -80,7 +81,7 @@ func sessionStartScript(sid, cwd, model, prompt string) string {
 state="$HOME/.cache/bat/sessions"
 mkdir -p "$state" || exit 1
 printf %%s '%[3]s' | base64 -d > "$state/%[1]s.prompt" || exit 1
-touch "$state/%[1]s.starting" || exit 1
+printf %%s '%[8]s' | base64 -d > "$state/%[1]s.starting" || exit 1
 %[7]scat > "$state/%[1]s.sh" <<'SH'
 state="$HOME/.cache/bat/sessions"
 prompt=$(cat "$state/%[1]s.prompt")
@@ -89,7 +90,7 @@ rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
 exec claude %[6]s--session-id %[1]s "$prompt"
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir))
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder))
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -128,21 +129,9 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid model")
 		return
 	}
-	sid := newSessionID()
-	ctx, cancel := context.WithTimeout(r.Context(), sessionStartTimeout)
-	defer cancel()
-	code, err := s.runInSandbox(ctx, rec.ID, sessionStartScript(sid, cwd, model, prompt), io.Discard)
-	if code == exitFolderMissing {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
-		return
-	}
-	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
-	}
 	now := time.Now().UTC()
-	writeJSON(w, http.StatusCreated, api.ClaudeSession{
-		ID:          sid,
+	session := api.ClaudeSession{
+		ID:          newSessionID(),
 		SandboxID:   rec.ID,
 		SandboxName: rec.Name,
 		Cwd:         cwd,
@@ -152,7 +141,21 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt:   now,
 		Running:     true,
 		Working:     true,
-	})
+		Starting:    true,
+	}
+	placeholder, _ := json.Marshal(session)
+	ctx, cancel := context.WithTimeout(r.Context(), sessionStartTimeout)
+	defer cancel()
+	code, err := s.runInSandbox(ctx, rec.ID, sessionStartScript(session.ID, cwd, model, prompt, placeholder), io.Discard)
+	if code == exitFolderMissing {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusCreated, session)
 }
 
 const sessionFoldersScript = `cd "$HOME" || exit 0

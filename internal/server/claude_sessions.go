@@ -37,6 +37,7 @@ const (
 	sessionListTimeout    = 20 * time.Second
 	sessionInputTimeout   = 15 * time.Second
 	sessionStreamKeepWarm = 20 * time.Second
+	sessionStartingMaxAge = 2 * time.Minute
 )
 
 var sessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
@@ -53,6 +54,10 @@ for p in "$HOME"/.claude/sessions/*.json; do
   [ -f "$p" ] || continue
   pid=$(basename "$p" .json)
   [ -d "/proc/$pid" ] && { tr -d '\n' < "$p"; echo; }
+done
+printf '\036starting\n'
+for p in "$HOME"/.cache/bat/sessions/*.starting; do
+  [ -s "$p" ] && { tr -d '\n' < "$p"; echo; }
 done
 true`
 
@@ -110,6 +115,7 @@ type liveSession struct {
 
 func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 	live := map[string]liveSession{}
+	var starting []api.ClaudeSession
 	var sessions []api.ClaudeSession
 	for _, record := range strings.Split(out, recordSeparator) {
 		header, body, _ := strings.Cut(record, "\n")
@@ -119,6 +125,13 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 				var ls liveSession
 				if json.Unmarshal([]byte(line), &ls) == nil && ls.SessionID != "" {
 					live[ls.SessionID] = ls
+				}
+			}
+		case header == "starting":
+			for _, line := range strings.Split(body, "\n") {
+				var placeholder api.ClaudeSession
+				if json.Unmarshal([]byte(line), &placeholder) == nil && sessionIDPattern.MatchString(placeholder.ID) {
+					starting = append(starting, placeholder)
 				}
 			}
 		case strings.HasPrefix(header, "file "):
@@ -142,7 +155,25 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 			}
 		}
 	}
-	return sessions
+	return append(sessions, unlistedStarting(starting, sessions, sb, time.Now())...)
+}
+
+func unlistedStarting(starting, listed []api.ClaudeSession, sb api.Sandbox, now time.Time) []api.ClaudeSession {
+	known := map[string]bool{}
+	for _, s := range listed {
+		known[s.ID] = true
+	}
+	var pending []api.ClaudeSession
+	for _, s := range starting {
+		if known[s.ID] || now.Sub(s.StartedAt) > sessionStartingMaxAge {
+			continue
+		}
+		known[s.ID] = true
+		s.SandboxID, s.SandboxName = sb.ID, sb.Name
+		s.Running, s.Working, s.Starting = true, true, true
+		pending = append(pending, s)
+	}
+	return pending
 }
 
 func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {

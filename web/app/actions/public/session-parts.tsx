@@ -212,6 +212,7 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
         <NewSessionDialog
           open={newOpen}
           sandbox={{ id: handle.props.sandboxId, name: sandboxName }}
+          sessions={sessions ?? []}
           onClose={() => {
             newOpen = false
             handle.update()

@@ -25,11 +25,11 @@ func TestNewSessionID(t *testing.T) {
 }
 
 func TestSessionStartScriptModel(t *testing.T) {
-	with := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "opus", "hi")
+	with := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "opus", "hi", []byte("{}"))
 	if !strings.Contains(with, "exec claude --model opus --session-id abcdef12") {
 		t.Fatal("model flag missing")
 	}
-	without := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "", "hi")
+	without := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "", "hi", []byte("{}"))
 	if strings.Contains(without, "--model") {
 		t.Fatal("unexpected model flag")
 	}

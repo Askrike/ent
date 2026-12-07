@@ -333,3 +333,28 @@ func TestSessionResumeScriptRelaunchesInTranscriptFolder(t *testing.T) {
 		t.Fatalf("unknown session should exit %d, got %v", exitSessionMissing, err)
 	}
 }
+
+func TestStartingSessionIsListedUntilItsTranscriptExists(t *testing.T) {
+	other := "99999999-0000-4000-8000-000000000000"
+	stale := "88888888-0000-4000-8000-000000000000"
+	fresh := time.Now().UTC().Format(time.RFC3339)
+	out := strings.Join([]string{
+		"",
+		"file 10 1796660000 -home-user-app/" + sid + ".jsonl\n" + `{"type":"user","message":{"content":"hi"}}` + "\n",
+		"live\n",
+		"starting\n" + `{"id":"` + sid + `","firstPrompt":"hi","startedAt":"` + fresh + `"}` + "\n" +
+			`{"id":"` + other + `","cwd":"/home/user/app","firstPrompt":"fix it","model":"opus","startedAt":"` + fresh + `"}` + "\n" +
+			`{"id":"` + stale + `","firstPrompt":"never launched","startedAt":"2026-01-01T00:00:00Z"}` + "\n" + "not json\n",
+	}, recordSeparator)
+	sessions := parseSessionListing(out, api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 2 {
+		t.Fatalf("got %d sessions: %+v", len(sessions), sessions)
+	}
+	if sessions[0].ID != sid || sessions[0].Starting {
+		t.Fatalf("transcript session replaced by placeholder: %+v", sessions[0])
+	}
+	s := sessions[1]
+	if s.ID != other || !s.Starting || !s.Running || !s.Working || s.SandboxName != "home" || s.FirstPrompt != "fix it" || s.Cwd != "/home/user/app" {
+		t.Fatalf("unexpected placeholder %+v", s)
+	}
+}

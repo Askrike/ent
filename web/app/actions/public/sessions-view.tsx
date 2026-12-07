@@ -205,6 +205,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
 
         <NewSessionDialog
           open={newOpen}
+          sessions={sessions}
           onClose={() => {
             newOpen = false
             handle.update()
