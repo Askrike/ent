@@ -274,3 +274,62 @@ func TestTmuxPane(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionResumeScriptRelaunchesInTranscriptFolder(t *testing.T) {
+	for _, tool := range []string{"python3", "tmux"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " not installed")
+		}
+	}
+	home := t.TempDir()
+	work := filepath.Join(home, "work")
+	bin := filepath.Join(home, "bin")
+	projects := filepath.Join(home, ".claude", "projects", "-work")
+	for _, dir := range []string{work, bin, projects} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	transcript := `{"type":"user","cwd":"` + work + `","message":{"content":"hi"}}` + "\n"
+	if err := os.WriteFile(filepath.Join(projects, sid+".jsonl"), []byte(transcript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(home, "marker")
+	stub := "#!/bin/sh\necho \"$PWD $*\" > " + marker + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("TMUX", "")
+	t.Setenv("TMUX_TMPDIR", home)
+	t.Cleanup(func() { exec.Command("tmux", "kill-server").Run() })
+
+	if _, err := runScript(t, home, sessionResumeScript(sid)); err != nil {
+		t.Fatalf("resume failed: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got, err := os.ReadFile(marker)
+		if err == nil && len(got) > 0 {
+			if want := work + " --resume " + sid + "\n"; string(got) != want {
+				t.Fatalf("got %q want %q", got, want)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("claude was never launched")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	config, err := os.ReadFile(filepath.Join(home, ".claude.json"))
+	if err != nil || !strings.Contains(string(config), `"hasTrustDialogAccepted": true`) {
+		t.Fatalf("folder not trusted: %v %s", err, config)
+	}
+
+	cmd := exec.Command("bash", "-c", sessionResumeScript("99999999-9999"))
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	err = cmd.Run()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != exitSessionMissing {
+		t.Fatalf("unknown session should exit %d, got %v", exitSessionMissing, err)
+	}
+}

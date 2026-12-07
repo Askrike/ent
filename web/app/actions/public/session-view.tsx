@@ -5,6 +5,7 @@ import { api, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { parseMarkdown, type Block } from './markdown.ts'
 import { Composer } from './session-composer.tsx'
+import type { SessionTarget } from './session-input.ts'
 import { ImageStrip, setImageBase } from './session-images.tsx'
 import {
   EventLog,
@@ -379,6 +380,7 @@ export const SessionView = clientEntry(
                 <span class="transcript-ended-hint">
                   Pick it back up with <code class="inline-code">claude --resume {session.id.slice(0, 8)}</code> in the sandbox.
                 </span>
+                <ResumeButton target={target} onResumed={() => refreshSoon(2500)} />
                 <CopyButton value={`claude --resume ${session.id}`} label="Copy command" />
               </div>
             )}
@@ -388,6 +390,38 @@ export const SessionView = clientEntry(
     }
   },
 )
+
+function ResumeButton(handle: Handle<{ target: SessionTarget; onResumed: () => void }>) {
+  let busy = false
+  let error = ''
+
+  return () => (
+    <>
+      <button
+        type="button"
+        class="btn btn-sm btn-primary"
+        disabled={busy}
+        mix={on('click', async () => {
+          let { target, onResumed } = handle.props
+          busy = true
+          error = ''
+          handle.update()
+          try {
+            await api(`/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}/resume`, { method: 'POST' })
+            onResumed()
+          } catch (failure) {
+            error = failure instanceof Error ? failure.message : 'Could not resume the session.'
+          }
+          busy = false
+          handle.update()
+        })}
+      >
+        {busy ? 'Resuming…' : 'Resume session'}
+      </button>
+      {error && <span class="error-text" role="alert">{error}</span>}
+    </>
+  )
+}
 
 function WorkingIndicator(handle: Handle<{ since?: number; activity: string }>) {
   let timer: ReturnType<typeof setInterval> | undefined

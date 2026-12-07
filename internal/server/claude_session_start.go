@@ -46,19 +46,8 @@ func sessionFolder(cwd string) (string, error) {
 	return cwd, nil
 }
 
-func sessionStartScript(sid, cwd, model, prompt string) string {
-	modelFlag := ""
-	if model != "" {
-		modelFlag = "--model " + model + " "
-	}
-	encoded := base64.StdEncoding.EncodeToString([]byte(prompt))
-	dir := shellQuote(cwd)
-	return fmt.Sprintf(`[ -d %[2]s ] || { echo "folder %[2]s does not exist" >&2; exit %[4]d; }
-state="$HOME/.cache/bat/sessions"
-mkdir -p "$state" || exit 1
-printf %%s '%[3]s' | base64 -d > "$state/%[1]s.prompt" || exit 1
-touch "$state/%[1]s.starting" || exit 1
-root=$(git -C %[2]s rev-parse --show-toplevel 2>/dev/null || printf %%s %[2]s)
+func projectTrustScript(dir string) string {
+	return fmt.Sprintf(`root=$(git -C %[1]s rev-parse --show-toplevel 2>/dev/null || printf %%s %[1]s)
 python3 - "$root" <<'PY'
 import json, os, sys, tempfile
 root = os.path.realpath(sys.argv[1])
@@ -77,7 +66,22 @@ if not projects.get(root, {}).get("hasTrustDialogAccepted"):
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 PY
-cat > "$state/%[1]s.sh" <<'SH'
+`, dir)
+}
+
+func sessionStartScript(sid, cwd, model, prompt string) string {
+	modelFlag := ""
+	if model != "" {
+		modelFlag = "--model " + model + " "
+	}
+	encoded := base64.StdEncoding.EncodeToString([]byte(prompt))
+	dir := shellQuote(cwd)
+	return fmt.Sprintf(`[ -d %[2]s ] || { echo "folder %[2]s does not exist" >&2; exit %[4]d; }
+state="$HOME/.cache/bat/sessions"
+mkdir -p "$state" || exit 1
+printf %%s '%[3]s' | base64 -d > "$state/%[1]s.prompt" || exit 1
+touch "$state/%[1]s.starting" || exit 1
+%[7]scat > "$state/%[1]s.sh" <<'SH'
 state="$HOME/.cache/bat/sessions"
 prompt=$(cat "$state/%[1]s.prompt")
 rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
@@ -85,7 +89,7 @@ rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
 exec claude %[6]s--session-id %[1]s "$prompt"
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag)
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir))
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -181,4 +185,67 @@ func (s *Server) handleSessionFolders(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, folders)
+}
+
+const (
+	exitSessionMissing = 4
+	exitSessionRunning = 6
+)
+
+func sessionResumeScript(sid string) string {
+	return fmt.Sprintf(`state="$HOME/.cache/bat/sessions"
+f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
+[ -n "$f" ] || exit %[2]d
+for p in "$HOME"/.claude/sessions/*.json; do
+  [ -f "$p" ] || continue
+  [ -d "/proc/$(basename "$p" .json)" ] || continue
+  grep -q '"sessionId":"%[1]s"' -- "$p" && exit %[3]d
+done
+dir=$(python3 - "$f" <<'PY'
+import json, sys
+with open(sys.argv[1]) as fh:
+    for line in fh:
+        try:
+            cwd = json.loads(line).get("cwd")
+        except ValueError:
+            continue
+        if cwd:
+            print(cwd)
+            break
+PY
+)
+[ -d "$dir" ] || dir="$HOME"
+mkdir -p "$state" || exit 1
+touch "$state/%[1]s.starting" || exit 1
+%[4]s
+cat > "$state/%[1]s.sh" <<'SH'
+state="$HOME/.cache/bat/sessions"
+rm -f "$state/%[1]s.sh"
+(sleep 90; rm -f "$state/%[1]s.starting") &
+exec claude --resume %[1]s
+SH
+[ -f "$state/%[1]s.sh" ] || exit 1
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8])
+}
+
+func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {
+	rec, sid, ok := s.sessionTarget(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sessionStartTimeout)
+	defer cancel()
+	code, err := s.runInSandbox(ctx, rec.ID, sessionResumeScript(sid), io.Discard)
+	switch {
+	case code == exitSessionMissing:
+		writeError(w, http.StatusNotFound, "session transcript not found")
+	case code == exitSessionRunning:
+		writeError(w, http.StatusConflict, "this session is already running")
+	case err != nil:
+		writeError(w, http.StatusBadGateway, err.Error())
+	case code != 0:
+		writeError(w, http.StatusBadGateway, "could not start Claude in the sandbox")
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
 }
