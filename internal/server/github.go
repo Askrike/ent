@@ -21,15 +21,38 @@ import (
 )
 
 type githubApp struct {
-	AppID          int64  `json:"appId"`
-	Slug           string `json:"slug"`
-	HTMLURL        string `json:"htmlUrl"`
-	ClientID       string `json:"clientId"`
-	ClientSecret   string `json:"clientSecret"`
-	PEM            string `json:"pem"`
-	InstallationID int64  `json:"installationId"`
-	Account        string `json:"account"`
-	AccountID      int64  `json:"accountId"`
+	AppID          int64   `json:"appId"`
+	Slug           string  `json:"slug"`
+	HTMLURL        string  `json:"htmlUrl"`
+	ClientID       string  `json:"clientId"`
+	ClientSecret   string  `json:"clientSecret"`
+	PEM            string  `json:"pem"`
+	InstallationID int64   `json:"installationId"`
+	Account        string  `json:"account"`
+	AccountID      int64   `json:"accountId"`
+	Owner          string  `json:"owner"`
+	OwnerID        int64   `json:"ownerId"`
+	OwnerType      string  `json:"ownerType"`
+	Trusted        []int64 `json:"trusted"`
+}
+
+func (app githubApp) trusts(inst githubInstallation) bool {
+	if inst.ID == app.InstallationID || app.OwnerID != 0 && inst.Account.ID == app.OwnerID {
+		return true
+	}
+	for _, id := range app.Trusted {
+		if id == inst.ID {
+			return true
+		}
+	}
+	return false
+}
+
+func (app githubApp) settingsURL() string {
+	if app.OwnerType == "Organization" {
+		return "https://github.com/organizations/" + url.PathEscape(app.Owner) + "/settings/apps/" + url.PathEscape(app.Slug)
+	}
+	return "https://github.com/settings/apps/" + url.PathEscape(app.Slug)
 }
 
 type cachedToken struct {
@@ -51,8 +74,59 @@ func (s *Server) githubApp(ctx context.Context) (githubApp, bool) {
 	return app, found && err == nil && app.AppID != 0
 }
 
-func (s *Server) githubIntegration(ctx context.Context) api.GitHubIntegration {
+func (s *Server) githubAppWithOwner(ctx context.Context) (githubApp, bool) {
 	app, ok := s.githubApp(ctx)
+	if !ok || app.OwnerID != 0 {
+		return app, ok
+	}
+	var info struct {
+		Owner githubAccount `json:"owner"`
+	}
+	if err := s.githubAppRequest(ctx, app, http.MethodGet, "/app", &info); err != nil || info.Owner.ID == 0 {
+		return app, true
+	}
+	app.Owner, app.OwnerID, app.OwnerType = info.Owner.Login, info.Owner.ID, info.Owner.Type
+	s.store.SetSettingJSON(ctx, "github", app)
+	return app, true
+}
+
+var (
+	ghVisibilityMu sync.Mutex
+	ghVisibility   = map[string]cachedVisibility{}
+)
+
+type cachedVisibility struct {
+	public  bool
+	checked time.Time
+}
+
+func githubAppIsPublic(ctx context.Context, slug string) (bool, bool) {
+	ghVisibilityMu.Lock()
+	defer ghVisibilityMu.Unlock()
+	if c, ok := ghVisibility[slug]; ok && time.Since(c.checked) < 10*time.Minute {
+		return c.public, true
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, "https://github.com/apps/"+url.PathEscape(slug), nil)
+	if err != nil {
+		return false, false
+	}
+	resp, err := ghHTTP.Do(req)
+	if err != nil {
+		return false, false
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNotFound {
+		return false, false
+	}
+	public := resp.StatusCode == http.StatusOK
+	ghVisibility[slug] = cachedVisibility{public: public, checked: time.Now()}
+	return public, true
+}
+
+func (s *Server) githubIntegration(ctx context.Context) api.GitHubIntegration {
+	app, ok := s.githubAppWithOwner(ctx)
 	if !ok {
 		var pat githubPAT
 		if found, _ := s.store.SettingJSON(ctx, "github_pat", &pat); found && pat.Token != "" {
@@ -66,10 +140,15 @@ func (s *Server) githubIntegration(ctx context.Context) api.GitHubIntegration {
 		AppID:          app.AppID,
 		AppSlug:        app.Slug,
 		AppURL:         app.HTMLURL,
-		InstallURL:     "https://github.com/apps/" + app.Slug + "/installations/new",
+		InstallURL:     s.githubInstallURL(app.Slug),
 		InstallationID: app.InstallationID,
 		Account:        app.Account,
+		Owner:          app.Owner,
 		Mode:           "app",
+	}
+	if public, known := githubAppIsPublic(ctx, app.Slug); known && !public {
+		out.Private = true
+		out.VisibilityURL = app.settingsURL() + "/advanced"
 	}
 	if out.Installed {
 		if installs, err := s.githubInstallations(ctx, app, false); err == nil {
@@ -99,7 +178,7 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 		"redirect_url":    s.cfg.BaseURL + "/api/v1/integrations/github/callback",
 		"setup_url":       s.cfg.BaseURL + "/api/v1/integrations/github/setup",
 		"setup_on_update": true,
-		"public":          false,
+		"public":          true,
 		"hook_attributes": map[string]any{"url": s.cfg.BaseURL + "/api/v1/integrations/github/webhook", "active": false},
 		"default_permissions": map[string]string{
 			"contents":      "write",
@@ -156,30 +235,41 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var conv struct {
-		ID           int64  `json:"id"`
-		Slug         string `json:"slug"`
-		HTMLURL      string `json:"html_url"`
-		ClientID     string `json:"client_id"`
-		ClientSecret string `json:"client_secret"`
-		PEM          string `json:"pem"`
+		ID           int64         `json:"id"`
+		Slug         string        `json:"slug"`
+		HTMLURL      string        `json:"html_url"`
+		ClientID     string        `json:"client_id"`
+		ClientSecret string        `json:"client_secret"`
+		PEM          string        `json:"pem"`
+		Owner        githubAccount `json:"owner"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&conv); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	app := githubApp{AppID: conv.ID, Slug: conv.Slug, HTMLURL: conv.HTMLURL, ClientID: conv.ClientID, ClientSecret: conv.ClientSecret, PEM: conv.PEM}
+	app := githubApp{AppID: conv.ID, Slug: conv.Slug, HTMLURL: conv.HTMLURL, ClientID: conv.ClientID, ClientSecret: conv.ClientSecret, PEM: conv.PEM, Owner: conv.Owner.Login, OwnerID: conv.Owner.ID, OwnerType: conv.Owner.Type}
 	if err := s.store.SetSettingJSON(r.Context(), "github", app); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	resetGitHubToken()
-	http.Redirect(w, r, "https://github.com/apps/"+conv.Slug+"/installations/new", http.StatusFound)
+	http.Redirect(w, r, s.githubInstallURL(conv.Slug), http.StatusFound)
+}
+
+func (s *Server) githubInstallURL(slug string) string {
+	exp := strconv.FormatInt(time.Now().Add(24*time.Hour).Unix(), 10)
+	state := exp + "." + s.sign("github-install", exp)
+	return "https://github.com/apps/" + url.PathEscape(slug) + "/installations/new?state=" + url.QueryEscape(state)
 }
 
 func (s *Server) handleGitHubSetup(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.URL.Query().Get("installation_id"), 10, 64)
+	if id != 0 && !s.authenticated(r) {
+		http.Redirect(w, r, s.cfg.BaseURL+"/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+		return
+	}
 	if id != 0 {
-		if err := s.adoptInstallation(r.Context(), id); err != nil {
+		if err := s.adoptInstallation(r.Context(), id, s.validState(r.URL.Query().Get("state"), "github-install")); err != nil {
 			http.Redirect(w, r, s.cfg.BaseURL+"/settings?github=error&message="+url.QueryEscape(err.Error()), http.StatusFound)
 			return
 		}
@@ -187,7 +277,7 @@ func (s *Server) handleGitHubSetup(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, s.cfg.BaseURL+"/settings?github=connected", http.StatusFound)
 }
 
-func (s *Server) adoptInstallation(ctx context.Context, id int64) error {
+func (s *Server) adoptInstallation(ctx context.Context, id int64, approved bool) error {
 	app, ok := s.githubApp(ctx)
 	if !ok {
 		return errors.New("no GitHub App configured")
@@ -196,13 +286,19 @@ func (s *Server) adoptInstallation(ctx context.Context, id int64) error {
 	if err := s.githubAppRequest(ctx, app, http.MethodGet, fmt.Sprintf("/app/installations/%d", id), &inst); err != nil {
 		return err
 	}
+	if !app.trusts(inst) {
+		if !approved {
+			return fmt.Errorf("båt did not start this installation on %s, so it was not connected; use Add organization in the båt dashboard to install the app there", inst.Account.Login)
+		}
+		app.Trusted = append(app.Trusted, inst.ID)
+	}
 	if app.InstallationID == 0 || inst.Account.Type == "User" || !s.installationExists(ctx, app, app.InstallationID) {
 		app.InstallationID = inst.ID
 		app.Account = inst.Account.Login
 		app.AccountID = inst.Account.ID
-		if err := s.store.SetSettingJSON(ctx, "github", app); err != nil {
-			return err
-		}
+	}
+	if err := s.store.SetSettingJSON(ctx, "github", app); err != nil {
+		return err
 	}
 	resetGitHubToken()
 	go s.reconfigureAll()
@@ -210,19 +306,22 @@ func (s *Server) adoptInstallation(ctx context.Context, id int64) error {
 }
 
 func (s *Server) handleGitHubSync(w http.ResponseWriter, r *http.Request) {
-	app, ok := s.githubApp(r.Context())
+	app, ok := s.githubAppWithOwner(r.Context())
 	if !ok {
 		writeError(w, http.StatusConflict, "no GitHub App configured")
 		return
 	}
 	resetGitHubToken()
+	ghVisibilityMu.Lock()
+	delete(ghVisibility, app.Slug)
+	ghVisibilityMu.Unlock()
 	installs, err := s.githubInstallations(r.Context(), app, true)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
 	if len(installs) == 0 {
-		writeError(w, http.StatusConflict, "the GitHub App is not installed on any account yet")
+		writeError(w, http.StatusConflict, "the GitHub App is not installed on any account you approved yet; install it from the båt dashboard while signed in")
 		return
 	}
 	pick := installs[0]
@@ -231,7 +330,7 @@ func (s *Server) handleGitHubSync(w http.ResponseWriter, r *http.Request) {
 			pick = inst
 		}
 	}
-	if err := s.adoptInstallation(r.Context(), pick.ID); err != nil {
+	if err := s.adoptInstallation(r.Context(), pick.ID, false); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -305,13 +404,15 @@ func githubDo(ctx context.Context, method, path, auth string, out any) error {
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+type githubAccount struct {
+	Login string `json:"login"`
+	ID    int64  `json:"id"`
+	Type  string `json:"type"`
+}
+
 type githubInstallation struct {
-	ID      int64 `json:"id"`
-	Account struct {
-		Login string `json:"login"`
-		ID    int64  `json:"id"`
-		Type  string `json:"type"`
-	} `json:"account"`
+	ID      int64         `json:"id"`
+	Account githubAccount `json:"account"`
 }
 
 var (
@@ -332,7 +433,11 @@ func (s *Server) githubInstallations(ctx context.Context, app githubApp, fresh b
 		if err := s.githubAppRequest(ctx, app, http.MethodGet, fmt.Sprintf("/app/installations?per_page=100&page=%d", page), &batch); err != nil {
 			return nil, err
 		}
-		all = append(all, batch...)
+		for _, inst := range batch {
+			if app.trusts(inst) {
+				all = append(all, inst)
+			}
+		}
 		if len(batch) < 100 {
 			break
 		}
@@ -360,7 +465,7 @@ func (s *Server) installationFor(ctx context.Context, app githubApp, owner strin
 			}
 		}
 	}
-	return githubInstallation{}, fmt.Errorf("the GitHub App is not installed on %s; install it at https://github.com/apps/%s/installations/new", owner, app.Slug)
+	return githubInstallation{}, fmt.Errorf("the GitHub App is not installed on %s; use Add organization under GitHub in the båt dashboard settings to install it", owner)
 }
 
 func (s *Server) githubToken(ctx context.Context, owner string) (token string, expires time.Time, account string, err error) {

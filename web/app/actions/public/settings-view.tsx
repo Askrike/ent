@@ -161,7 +161,7 @@ export const SettingsView = clientEntry(
                         )}
                       </div>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        båt creates a private GitHub App owned by you. Sandboxes get short-lived tokens to clone, push and open pull requests on the
+                        båt creates a GitHub App owned by you. Sandboxes get short-lived tokens to clone, push and open pull requests on the
                         repositories you grant, and nothing else.
                       </p>
                     </div>
@@ -246,15 +246,32 @@ export const SettingsView = clientEntry(
                           )}
                         </dd>
                       </dl>
+                      {github.private && (
+                        <div class="callout warn">
+                          <Icon name="alert" />
+                          <span>
+                            The GitHub App is private, so GitHub only lets you install it on {github.owner || github.account}. To add an organization, make it
+                            public under Advanced in the app settings, then press Refresh. Only installations you start from this page are connected.
+                          </span>
+                        </div>
+                      )}
                       <div class="row-wrap">
+                        {github.private && github.visibilityUrl && (
+                          <a class="btn btn-primary" href={github.visibilityUrl} target="_blank" rel="noopener">
+                            <Icon name="external" size={14} />
+                            Make the app public
+                          </a>
+                        )}
                         <a class="btn" href={github.installUrl} target="_blank" rel="noopener">
                           <Icon name="external" size={14} />
                           Manage repositories
                         </a>
-                        <a class="btn" href={github.installUrl} target="_blank" rel="noopener" title="Install the app on an organization so sandboxes can clone its repositories">
-                          <Icon name="plus" size={14} />
-                          Add organization
-                        </a>
+                        {!github.private && (
+                          <a class="btn" href={github.installUrl} target="_blank" rel="noopener" title="Install the app on an organization so sandboxes can clone its repositories">
+                            <Icon name="plus" size={14} />
+                            Add organization
+                          </a>
+                        )}
                         <button type="button" class="btn" disabled={busy.has('github')} mix={on('click', syncGitHub)}>
                           {busy.has('github') ? <Spinner /> : <Icon name="restart" size={14} />}
                           Refresh

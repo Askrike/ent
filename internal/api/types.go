@@ -244,6 +244,9 @@ type GitHubIntegration struct {
 	InstallationID int64    `json:"installationId,omitempty"`
 	Account        string   `json:"account,omitempty"`
 	Accounts       []string `json:"accounts,omitempty"`
+	Owner          string   `json:"owner,omitempty"`
+	Private        bool     `json:"private,omitempty"`
+	VisibilityURL  string   `json:"visibilityUrl,omitempty"`
 }
 
 type ClaudeIntegration struct {

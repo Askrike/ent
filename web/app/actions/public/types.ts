@@ -140,6 +140,9 @@ export interface GitHubIntegration {
   installationId?: number
   account?: string
   accounts?: string[]
+  owner?: string
+  private?: boolean
+  visibilityUrl?: string
 }
 
 export interface ClaudeIntegration {
