@@ -1,11 +1,31 @@
 import type { ClaudeSession, SessionEvent } from './types.ts'
 
-export type SessionState = 'working' | 'waiting' | 'idle' | 'ended'
+export type SessionState = 'working' | 'waiting' | 'ready'
 
 export function sessionState(session: Pick<ClaudeSession, 'running' | 'working' | 'waiting'>): SessionState {
-  if (!session.running) return 'ended'
+  if (!session.running) return 'ready'
   if (session.working) return 'working'
-  return session.waiting ? 'waiting' : 'idle'
+  return session.waiting ? 'waiting' : 'ready'
+}
+
+export type TimeBucket = 'today' | 'yesterday' | 'week' | 'older'
+
+export const timeBucketLabels: Record<TimeBucket, string> = {
+  today: 'Today',
+  yesterday: 'Yesterday',
+  week: 'This week',
+  older: 'Older',
+}
+
+export function timeBucket(updatedAt: string, now: number): TimeBucket {
+  let startOfToday = new Date(now)
+  startOfToday.setHours(0, 0, 0, 0)
+  let day = 24 * 60 * 60 * 1000
+  let at = Date.parse(updatedAt)
+  if (at >= startOfToday.getTime()) return 'today'
+  if (at >= startOfToday.getTime() - day) return 'yesterday'
+  if (at >= startOfToday.getTime() - 6 * day) return 'week'
+  return 'older'
 }
 
 export function sessionTitle(session: Pick<ClaudeSession, 'title' | 'firstPrompt' | 'id'>) {

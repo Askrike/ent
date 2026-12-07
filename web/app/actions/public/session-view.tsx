@@ -1,11 +1,10 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorMessage } from './api.ts'
+import { api, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { parseMarkdown, type Block } from './markdown.ts'
 import { Composer } from './session-composer.tsx'
-import type { SessionTarget } from './session-input.ts'
 import { ImageStrip, setImageBase } from './session-images.tsx'
 import {
   EventLog,
@@ -23,18 +22,19 @@ import {
 import { changeModel } from './session-input.ts'
 import { Markdown } from './session-markdown.tsx'
 import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
-import { SessionStatus, pollWhileVisible } from './session-parts.tsx'
+import { SessionStatus, pollWhileVisible, runSessionAction, type SessionAction } from './session-parts.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import type { ClaudeSession, SessionEvent } from './types.ts'
 import { toast } from './toast.ts'
-import { CopyButton, Spinner } from './ui.tsx'
+import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 
 const bottomSlack = 96
 
 interface PendingMessage {
   id: number
   text: string
+  starting: boolean
 }
 
 export const SessionView = clientEntry(
@@ -114,12 +114,22 @@ export const SessionView = clientEntry(
       pollWhileVisible(5000, (pollSignal) => refreshSession(sandboxId, sessionId, signal, pollSignal), signal)
     }
 
-    async function confirmRunning() {
-      let { sandboxId } = handle.props
-      let signal = connection?.signal
-      if (!signal) return false
-      await refreshSession(sandboxId, session.id, signal)
-      return session.running
+    let acting: SessionAction | null = null
+    let confirmDelete = false
+
+    async function act(action: SessionAction) {
+      if (acting) return
+      acting = action
+      handle.update()
+      let ok = await runSessionAction(session, action)
+      acting = null
+      if (ok && action === 'delete') {
+        location.href = '/sessions'
+        return
+      }
+      if (ok) session = { ...session, archived: action === 'archive', ...(action === 'archive' ? { running: false, working: false, waiting: false } : {}) }
+      handle.update()
+      refreshSoon(800)
     }
 
     async function refreshSession(sandboxId: string, sessionId: string, signal: AbortSignal, pollSignal?: AbortSignal) {
@@ -200,8 +210,8 @@ export const SessionView = clientEntry(
       let activity = working || waiting ? currentActivity(log.events, log.results) : undefined
       let queue = log.visibleQueue()
       let outgoing = [
-        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true })),
-        ...pending.map((message) => ({ key: `p${message.id}`, text: message.text, queued: working })),
+        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false })),
+        ...pending.map((message) => ({ key: `p${message.id}`, text: message.text, queued: working && !message.starting, starting: message.starting })),
       ]
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       syncTitle(question || waiting ? '❓' : working ? '●' : '')
@@ -264,8 +274,45 @@ export const SessionView = clientEntry(
               ) : (
                 session.model && <span class="session-meta-item mono hide-sm">{session.model}</span>
               )}
+              {session.archived && (
+                <span class="pill session-pill tone-archived">
+                  <Icon name="archive" size={11} />
+                  Archived
+                </span>
+              )}
               <span class="spacer" />
               <CopyButton value={`claude --resume ${session.id}`} label="Resume command" class="btn-ghost hide-sm" />
+              {session.archived ? (
+                <>
+                  <button type="button" class="btn btn-sm btn-ghost" disabled={acting !== null} mix={on('click', () => act('restore'))}>
+                    {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
+                    Restore
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost btn-danger"
+                    disabled={acting !== null}
+                    mix={on('click', () => {
+                      confirmDelete = true
+                      handle.update()
+                    })}
+                  >
+                    {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
+                    Delete
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  title="Stop Claude and hide this session from the list. Sending a message brings it back."
+                  disabled={acting !== null}
+                  mix={on('click', () => act('archive'))}
+                >
+                  {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
+                  Archive
+                </button>
+              )}
               <span class="live" data-state={streamState === 'live' ? 'live' : 'connecting'} title="Transcript stream">
                 <span class="live-dot" />
                 {streamState === 'live' ? 'Live' : streamState === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
@@ -297,7 +344,7 @@ export const SessionView = clientEntry(
               <div class="transcript-empty">
                 <Icon name="message" size={22} />
                 <p>No messages yet</p>
-                <span>{session.running ? 'Say something below to get Claude going.' : 'This session has no recorded messages.'}</span>
+                <span>Say something below to get Claude going.</span>
               </div>
             ) : (
               items.map((item) => {
@@ -332,7 +379,12 @@ export const SessionView = clientEntry(
                 <div class="msg-user-stack">
                   <div class="msg-user-bubble">{message.text}</div>
                   <span class="msg-user-state">
-                    {message.queued ? (
+                    {message.starting ? (
+                      <>
+                        <Spinner size={10} />
+                        Starting Claude…
+                      </>
+                    ) : message.queued ? (
                       <>
                         <Icon name="clock" size={11} />
                         Queued · Claude will read this when it finishes the current step
@@ -373,94 +425,49 @@ export const SessionView = clientEntry(
                 {unseen > 0 ? `${unseen} new` : 'Jump to latest'}
               </button>
             )}
-            {session.running ? (
-              <Composer
-                target={target}
-                working={working}
-                waiting={waiting}
-                queued={outgoing.length}
-                history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
-                onStopped={() => refreshSoon(1200)}
-                onSubmit={(text) => {
-                  refreshSoon(2500)
-                  let message = { id: ++pendingId, text }
-                  let before = session
-                  pending.push(message)
-                  session = { ...session, working: true }
-                  stuck = true
+            <Composer
+              target={target}
+              working={working}
+              waiting={waiting}
+              queued={outgoing.length}
+              history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
+              onStopped={() => refreshSoon(1200)}
+              onSubmit={(text) => {
+                let starting = !session.running
+                refreshSoon(starting ? 4000 : 2500)
+                let message = { id: ++pendingId, text, starting }
+                let before = session
+                pending.push(message)
+                session = { ...session, working: true, archived: false }
+                stuck = true
+                scheduleRender()
+                return () => {
+                  pending = pending.filter((candidate) => candidate !== message)
+                  session = { ...session, working: before.working, archived: before.archived }
                   scheduleRender()
-                  return () => {
-                    pending = pending.filter((candidate) => candidate !== message)
-                    if (session.working && !before.working) session = { ...session, working: before.working }
-                    scheduleRender()
-                  }
-                }}
-              />
-            ) : (
-              <div class="transcript-ended">
-                <span>This session has ended.</span>
-                <span class="transcript-ended-hint">
-                  Pick it back up with <code class="inline-code">claude --resume {session.id.slice(0, 8)}</code> in the sandbox.
-                </span>
-                <ResumeButton target={target} isRunning={confirmRunning} />
-                <CopyButton value={`claude --resume ${session.id}`} label="Copy command" />
-              </div>
-            )}
+                }
+              }}
+            />
           </div>
+          <ConfirmDialog
+            open={confirmDelete}
+            title="Delete this session?"
+            body="The session and its transcript are removed from the sandbox for good. This can't be undone."
+            confirmLabel="Delete session"
+            onClose={() => {
+              confirmDelete = false
+              handle.update()
+            }}
+            onConfirm={async () => {
+              confirmDelete = false
+              await act('delete')
+            }}
+          />
         </div>
       )
     }
   },
 )
-
-const resumeAttempts = 40
-
-function ResumeButton(handle: Handle<{ target: SessionTarget; isRunning: () => Promise<boolean> }>) {
-  let busy = false
-  let error = ''
-
-  async function resume() {
-    let { target, isRunning } = handle.props
-    busy = true
-    error = ''
-    handle.update()
-    try {
-      let url = `/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}/resume`
-      await api(url, { method: 'POST' }).catch((failure) => {
-        if (!(failure instanceof ApiError) || failure.status !== 409) throw failure
-      })
-      let running = false
-      for (let attempt = 0; attempt < resumeAttempts && !running && !handle.signal.aborted; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 1000))
-        running = await isRunning().catch(() => false)
-      }
-      if (!running && !handle.signal.aborted) error = 'Claude did not start. Try again.'
-    } catch (failure) {
-      error = failure instanceof Error ? failure.message : 'Could not resume the session.'
-    }
-    busy = false
-    if (!handle.signal.aborted) handle.update()
-  }
-
-  return () => (
-    <>
-      <button type="button" class="btn btn-sm btn-primary" disabled={busy} mix={on('click', resume)}>
-        {busy ? (
-          <>
-            <Spinner size={13} /> Resuming…
-          </>
-        ) : (
-          'Resume session'
-        )}
-      </button>
-      {error && (
-        <span class="error-text" role="alert">
-          {error}
-        </span>
-      )}
-    </>
-  )
-}
 
 function WorkingIndicator(handle: Handle<{ since?: number; activity: string }>) {
   let timer: ReturnType<typeof setInterval> | undefined

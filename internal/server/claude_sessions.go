@@ -59,6 +59,8 @@ printf '\036starting\n'
 for p in "$HOME"/.cache/bat/sessions/*.starting; do
   [ -s "$p" ] && { tr -d '\n' < "$p"; echo; }
 done
+printf '\036archived\n'
+ls -- "$HOME/` + archivedSessionsDir + `" 2>/dev/null
 true`
 
 type transcriptLine struct {
@@ -116,6 +118,7 @@ type liveSession struct {
 func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 	live := map[string]liveSession{}
 	var starting []api.ClaudeSession
+	archived := map[string]bool{}
 	var sessions []api.ClaudeSession
 	for _, record := range strings.Split(out, recordSeparator) {
 		header, body, _ := strings.Cut(record, "\n")
@@ -134,6 +137,10 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 					starting = append(starting, placeholder)
 				}
 			}
+		case header == "archived":
+			for _, id := range strings.Fields(body) {
+				archived[id] = true
+			}
 		case strings.HasPrefix(header, "file "):
 			if s, ok := parseSessionRecord(strings.TrimPrefix(header, "file "), body); ok {
 				s.SandboxID, s.SandboxName = sb.ID, sb.Name
@@ -142,7 +149,9 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 		}
 	}
 	for i := range sessions {
+		sessions[i].Archived = archived[sessions[i].ID]
 		if ls, ok := live[sessions[i].ID]; ok {
+			sessions[i].Archived = false
 			sessions[i].Running = true
 			sessions[i].Working = ls.Status == "busy"
 			sessions[i].Waiting = ls.Status == "waiting"
@@ -717,8 +726,18 @@ func (s *Server) handleSessionInput(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
 	defer cancel()
-	pane, ok := s.livePane(ctx, w, rec.ID, sid)
-	if !ok {
+	ls, running, err := s.findLiveSession(ctx, rec.ID, sid)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if !running {
+		s.resumeSession(ctx, w, rec.ID, sid, in.Text)
+		return
+	}
+	pane := tmuxPane(ls.Tmux)
+	if pane == "" {
+		writeError(w, http.StatusConflict, notInTmux)
 		return
 	}
 	if _, err := s.runInSandbox(ctx, rec.ID, tmuxPasteScript(pane, in.Text), io.Discard); err != nil {
@@ -728,23 +747,36 @@ func (s *Server) handleSessionInput(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) livePane(ctx context.Context, w http.ResponseWriter, sandboxID, sid string) (string, bool) {
+const notInTmux = "this session isn't running inside tmux, so båt can't type into it"
+
+func (s *Server) findLiveSession(ctx context.Context, sandboxID, sid string) (liveSession, bool, error) {
 	var out limitedBuffer
 	out.limit = 1 << 20
 	code, err := s.runInSandbox(ctx, sandboxID, findLiveSessionScript(sid), &out)
 	if code == 4 {
-		writeError(w, http.StatusConflict, "this session isn't running")
-		return "", false
+		return liveSession{}, false, nil
 	}
+	if err != nil {
+		return liveSession{}, false, err
+	}
+	var ls liveSession
+	json.Unmarshal(bytes.TrimSpace(out.Bytes()), &ls)
+	return ls, true, nil
+}
+
+func (s *Server) livePane(ctx context.Context, w http.ResponseWriter, sandboxID, sid string) (string, bool) {
+	ls, running, err := s.findLiveSession(ctx, sandboxID, sid)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return "", false
 	}
-	var ls liveSession
-	json.Unmarshal(bytes.TrimSpace(out.Bytes()), &ls)
+	if !running {
+		writeError(w, http.StatusConflict, "this session isn't running")
+		return "", false
+	}
 	pane := tmuxPane(ls.Tmux)
 	if pane == "" {
-		writeError(w, http.StatusConflict, "this session isn't running inside tmux, so båt can't type into it")
+		writeError(w, http.StatusConflict, notInTmux)
 		return "", false
 	}
 	return pane, true

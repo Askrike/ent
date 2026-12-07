@@ -4,27 +4,53 @@ import type { Handle } from 'remix/component'
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
 import { NewSessionDialog } from './new-session-dialog.tsx'
-import { byUpdated, sessionState, sessionTitle, type SessionState } from './session-format.ts'
-import { SessionGlyph, SessionList, pollWhileVisible } from './session-parts.tsx'
+import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
+import { SessionGlyph, SessionList, applySessionAction, pollWhileVisible } from './session-parts.tsx'
 import type { ClaudeSession } from './types.ts'
 import { CodeBlock } from './ui.tsx'
 
-type Filter = 'all' | SessionState
+type Filter = 'all' | 'waiting' | 'working' | 'archived'
 
 const filters: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'waiting', label: 'Needs input' },
   { key: 'working', label: 'Working' },
-  { key: 'idle', label: 'Idle' },
-  { key: 'ended', label: 'Ended' },
+  { key: 'archived', label: 'Archived' },
 ]
 
-const groups: { state: SessionState; label: string }[] = [
-  { state: 'waiting', label: 'Needs input' },
-  { state: 'working', label: 'Working' },
-  { state: 'idle', label: 'Idle' },
-  { state: 'ended', label: 'Ended' },
-]
+type GroupKey = 'waiting' | 'working' | TimeBucket
+
+interface Group {
+  key: GroupKey
+  label: string
+  glyph?: SessionState
+  rows: ClaudeSession[]
+}
+
+const buckets: TimeBucket[] = ['today', 'yesterday', 'week', 'older']
+
+function inFilter(session: ClaudeSession, filter: Filter) {
+  if (filter === 'archived') return Boolean(session.archived)
+  if (session.archived) return false
+  return filter === 'all' || sessionState(session) === filter
+}
+
+function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolean): Group[] {
+  let groups: Group[] = []
+  let rest = sessions
+  if (pinActive) {
+    for (let state of ['waiting', 'working'] as const) {
+      let rows = sessions.filter((session) => sessionState(session) === state)
+      if (rows.length > 0) groups.push({ key: state, label: state === 'waiting' ? 'Needs input' : 'Working', glyph: state, rows })
+    }
+    rest = sessions.filter((session) => sessionState(session) === 'ready')
+  }
+  for (let bucket of buckets) {
+    let rows = rest.filter((session) => timeBucket(session.updatedAt, now) === bucket)
+    if (rows.length > 0) groups.push({ key: bucket, label: timeBucketLabels[bucket], rows })
+  }
+  return groups
+}
 
 function matches(session: ClaudeSession, query: string) {
   if (!query) return true
@@ -38,7 +64,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
   let newOpen = false
   let filter: Filter = 'all'
   let query = ''
-  let collapsed = new Set<SessionState>(['ended'])
+  let collapsed = new Set<GroupKey>()
   let search: HTMLInputElement | null = null
 
   function openNew() {
@@ -46,9 +72,9 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
     handle.update()
   }
 
-  function toggleGroup(state: SessionState) {
-    if (collapsed.has(state)) collapsed.delete(state)
-    else collapsed.add(state)
+  function toggleGroup(key: GroupKey) {
+    if (collapsed.has(key)) collapsed.delete(key)
+    else collapsed.add(key)
     handle.update()
   }
 
@@ -78,11 +104,11 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
   })
 
   return () => {
-    let counts: Record<SessionState, number> = { waiting: 0, working: 0, idle: 0, ended: 0 }
-    for (let session of sessions) counts[sessionState(session)]++
+    let counts = Object.fromEntries(filters.map((item) => [item.key, sessions.filter((session) => inFilter(session, item.key)).length])) as Record<Filter, number>
     let normalized = query.trim().toLowerCase()
-    let visible = sessions.filter((session) => matches(session, normalized) && (filter === 'all' || sessionState(session) === filter))
-    let filtered = normalized !== '' || filter !== 'all'
+    let visible = sessions.filter((session) => matches(session, normalized) && inFilter(session, filter))
+    let filtered = normalized !== '' || (filter !== 'all' && filter !== 'archived')
+    let groups = groupSessions(visible, now, filter === 'all')
 
     return (
       <div class="page sessions-page">
@@ -115,7 +141,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
             <div class="session-toolbar">
               <div class="session-filters" role="tablist">
                 {filters.map((item) => {
-                  let count = item.key === 'all' ? sessions.length : counts[item.key]
+                  let count = counts[item.key]
                   return (
                     <button
                       key={item.key}
@@ -165,7 +191,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
             {visible.length === 0 ? (
               <div class="session-none">
                 <Icon name="search" size={18} />
-                <p>{filtered ? 'No sessions match.' : 'Nothing here.'}</p>
+                <p>{filtered ? 'No sessions match.' : filter === 'archived' ? 'Nothing archived. Archiving a session stops its Claude and keeps it here.' : 'Nothing here.'}</p>
                 {filtered && (
                   <button
                     type="button"
@@ -183,18 +209,25 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
             ) : (
               <div class="session-groups">
                 {groups.map((group) => {
-                  let rows = visible.filter((session) => sessionState(session) === group.state)
-                  if (rows.length === 0) return null
-                  let open = filtered || !collapsed.has(group.state)
+                  let open = normalized !== '' || !collapsed.has(group.key)
                   return (
-                    <section key={group.state} class="session-group" data-open={open ? 'true' : 'false'}>
-                      <button type="button" class="session-group-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', () => toggleGroup(group.state))}>
+                    <section key={group.key} class="session-group" data-open={open ? 'true' : 'false'}>
+                      <button type="button" class="session-group-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', () => toggleGroup(group.key))}>
                         <Icon name="chevronRight" size={13} class="session-group-chevron" />
-                        <SessionGlyph state={group.state} />
+                        {group.glyph && <SessionGlyph state={group.glyph} />}
                         <span class="session-group-name">{group.label}</span>
-                        <span class="session-group-count">{rows.length}</span>
+                        <span class="session-group-count">{group.rows.length}</span>
                       </button>
-                      {open && <SessionList sessions={rows} now={now} />}
+                      {open && (
+                        <SessionList
+                          sessions={group.rows}
+                          now={now}
+                          onAction={(session, action) => {
+                            sessions = applySessionAction(sessions, session, action)
+                            handle.update()
+                          }}
+                        />
+                      )}
                     </section>
                   )
                 })}

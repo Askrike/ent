@@ -23,15 +23,19 @@ func TestFindSession(t *testing.T) {
 }
 
 func TestSessionStatus(t *testing.T) {
-	cases := map[string]api.ClaudeSession{
-		"◐ waiting": {Running: true, Waiting: true},
-		"● working": {Running: true, Working: true},
-		"○ idle":    {Running: true},
-		"  ended":   {},
+	cases := []struct {
+		session api.ClaudeSession
+		want    string
+	}{
+		{api.ClaudeSession{Running: true, Waiting: true}, "◐ waiting"},
+		{api.ClaudeSession{Running: true, Working: true}, "● working"},
+		{api.ClaudeSession{Running: true}, ""},
+		{api.ClaudeSession{}, ""},
+		{api.ClaudeSession{Archived: true}, "archived"},
 	}
-	for want, s := range cases {
-		if got := sessionStatus(s); got != want {
-			t.Errorf("%+v: got %q want %q", s, got, want)
+	for _, c := range cases {
+		if got := sessionStatus(c.session); got != c.want {
+			t.Errorf("%+v: got %q want %q", c.session, got, c.want)
 		}
 	}
 }
@@ -39,7 +43,7 @@ func TestSessionStatus(t *testing.T) {
 func TestSessionLabel(t *testing.T) {
 	s := api.ClaudeSession{Title: "Fix login", Cwd: "/home/user/app", UpdatedAt: time.Now(), SandboxName: "salty-sloop", Running: true}
 	label := sessionLabel(s, true)
-	for _, part := range []string{"Fix login", "~/app", "salty-sloop", "idle"} {
+	for _, part := range []string{"Fix login", "~/app", "salty-sloop"} {
 		if !strings.Contains(label, part) {
 			t.Errorf("label %q is missing %q", label, part)
 		}
@@ -117,5 +121,16 @@ func TestShortDir(t *testing.T) {
 		if got := shortDir(in); got != want {
 			t.Errorf("%q: got %q want %q", in, got, want)
 		}
+	}
+}
+
+func TestArchivedSessionsAreSetAside(t *testing.T) {
+	sessions := []api.ClaudeSession{{ID: "a"}, {ID: "b", Archived: true}, {ID: "c"}}
+	active, archived := activeSessions(sessions), archivedSessions(sessions)
+	if len(active) != 2 || active[0].ID != "a" || active[1].ID != "c" {
+		t.Fatalf("active %+v", active)
+	}
+	if len(archived) != 1 || archived[0].ID != "b" {
+		t.Fatalf("archived %+v", archived)
 	}
 }

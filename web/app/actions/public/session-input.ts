@@ -7,8 +7,24 @@ export interface SessionTarget {
   sessionId: string
 }
 
-function endpoint(target: SessionTarget, action: 'input' | 'keys' | 'prompt') {
-  return `/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}/${action}`
+function sessionPath(target: SessionTarget) {
+  return `/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}`
+}
+
+function endpoint(target: SessionTarget, action: 'input' | 'keys' | 'prompt' | 'archive' | 'restore') {
+  return `${sessionPath(target)}/${action}`
+}
+
+export async function archiveSession(target: SessionTarget) {
+  await api(endpoint(target, 'archive'), { method: 'POST' })
+}
+
+export async function restoreSession(target: SessionTarget) {
+  await api(endpoint(target, 'restore'), { method: 'POST' })
+}
+
+export async function deleteSession(target: SessionTarget) {
+  await api(sessionPath(target), { method: 'DELETE' })
 }
 
 export async function sendText(target: SessionTarget, text: string) {

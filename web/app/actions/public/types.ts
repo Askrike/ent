@@ -222,6 +222,7 @@ export interface ClaudeSession {
   waiting?: boolean
   waitingFor?: string
   starting?: boolean
+  archived?: boolean
   size: number
 }
 

@@ -1,0 +1,77 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+)
+
+const archivedSessionsDir = ".local/state/bat/archived-sessions"
+
+func stopSessionScript(sid string) string {
+	return fmt.Sprintf(`for p in "$HOME"/.claude/sessions/*.json; do
+  [ -f "$p" ] || continue
+  pid=$(basename "$p" .json)
+  [ -d "/proc/$pid" ] || continue
+  grep -q '"sessionId":"%[1]s"' -- "$p" || continue
+  kill -TERM "$pid" 2>/dev/null
+  for attempt in $(seq 1 50); do
+    [ -d "/proc/$pid" ] || break
+    sleep 0.1
+  done
+  kill -KILL "$pid" 2>/dev/null
+done
+true
+`, sid)
+}
+
+func archiveSessionScript(sid string) string {
+	return stopSessionScript(sid) + fmt.Sprintf(`mkdir -p "$HOME/%[2]s" && touch "$HOME/%[2]s/%[1]s"`, sid, archivedSessionsDir)
+}
+
+func restoreSessionScript(sid string) string {
+	return fmt.Sprintf(`rm -f "$HOME/%[2]s/%[1]s"`, sid, archivedSessionsDir)
+}
+
+func deleteSessionScript(sid string) string {
+	return stopSessionScript(sid) + fmt.Sprintf(`found=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null)
+[ -n "$found" ] || exit %[3]d
+for f in $found; do
+  rm -f -- "$f"
+  rm -rf -- "${f%%.jsonl}"
+done
+rm -rf -- "$HOME/.claude/session-env/%[1]s" "$HOME/.claude/file-history/%[1]s" "$HOME/%[2]s/%[1]s"
+rm -f -- "$HOME"/.claude/todos/%[1]s-*.json
+true`, sid, archivedSessionsDir, exitSessionMissing)
+}
+
+func (s *Server) runSessionScript(w http.ResponseWriter, r *http.Request, script func(string) string) {
+	rec, sid, ok := s.sessionTarget(w, r)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sessionStartTimeout)
+	defer cancel()
+	code, err := s.runInSandbox(ctx, rec.ID, script(sid), io.Discard)
+	switch {
+	case code == exitSessionMissing:
+		writeError(w, http.StatusNotFound, "session transcript not found")
+	case err != nil:
+		writeError(w, http.StatusBadGateway, err.Error())
+	default:
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+func (s *Server) handleArchiveSession(w http.ResponseWriter, r *http.Request) {
+	s.runSessionScript(w, r, archiveSessionScript)
+}
+
+func (s *Server) handleRestoreSession(w http.ResponseWriter, r *http.Request) {
+	s.runSessionScript(w, r, restoreSessionScript)
+}
+
+func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
+	s.runSessionScript(w, r, deleteSessionScript)
+}

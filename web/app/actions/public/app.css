@@ -2666,11 +2666,11 @@ kbd {
   --tone: var(--warn);
 }
 
-.tone-idle {
-  --tone: var(--success);
+.tone-ready {
+  --tone: var(--neutral);
 }
 
-.tone-ended {
+.tone-archived {
   --tone: var(--neutral);
   color: var(--text-2);
 }
@@ -2881,10 +2881,6 @@ kbd {
   color: var(--tone, var(--neutral));
 }
 
-.session-glyph.tone-ended {
-  color: var(--neutral);
-}
-
 .session-list {
   margin: 0;
   padding: 0;
@@ -2939,8 +2935,73 @@ kbd {
   letter-spacing: -0.01em;
 }
 
-.session-row[data-state='ended'] .session-row-title {
+.session-row[data-archived] .session-row-title {
   color: var(--text-2);
+}
+
+.session-item {
+  position: relative;
+}
+
+.session-row-actions {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  padding-left: 12px;
+  background: linear-gradient(to right, transparent, var(--hover) 12px), linear-gradient(to right, transparent, var(--row-actions-bg, var(--bg)) 12px);
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms ease;
+}
+
+.card .session-row-actions {
+  --row-actions-bg: var(--panel);
+}
+
+.session-item:hover .session-row-actions,
+.session-item:focus-within .session-row-actions,
+.session-item[data-busy] .session-row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.session-item:hover .session-row-time,
+.session-item:focus-within .session-row-time,
+.session-item[data-busy] .session-row-time {
+  visibility: hidden;
+}
+
+.session-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--hover);
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.session-row-action:hover {
+  background: var(--border);
+  color: var(--text);
+}
+
+.session-row-action[data-action='stop'],
+.session-row-action[data-action='delete'] {
+  color: var(--danger);
+}
+
+@media (pointer: coarse) {
+  .session-row-actions {
+    position: static;
+    display: none;
+  }
 }
 
 .session-row-preview {
@@ -3495,25 +3556,6 @@ kbd {
 .composer-send:disabled {
   opacity: 0.3;
   cursor: default;
-}
-
-.transcript-ended {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  width: 100%;
-  padding: 10px 14px;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-lg);
-  font-size: 12.5px;
-  color: var(--text-2);
-}
-
-.transcript-ended-hint {
-  flex: 1;
-  min-width: 180px;
-  color: var(--text-3);
 }
 
 @media (max-width: 1100px) {

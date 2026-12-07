@@ -64,19 +64,21 @@ func claudeCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				switch {
-				case len(sessions) == 0:
-					return errors.New("no Claude sessions in " + sb.Name + " yet: start one with bat claude")
-				case req.mode == claudeContinue:
-					return openSession(ctx, c, sessions[0], req)
-				case req.resumeID != "":
+				if req.resumeID != "" {
 					s, err := findSession(sessions, req.resumeID)
 					if err != nil {
 						return err
 					}
 					return openSession(ctx, c, s, req)
 				}
-				return chooseAndOpen(ctx, c, sessions, false, req)
+				active := activeSessions(sessions)
+				switch {
+				case len(active) == 0:
+					return errors.New("no Claude sessions in " + sb.Name + " yet: start one with bat claude")
+				case req.mode == claudeContinue:
+					return openSession(ctx, c, active[0], req)
+				}
+				return chooseAndOpen(ctx, c, active, false, req)
 			}
 			return startSession(ctx, c, sb.Name, "", req)
 		},
@@ -106,6 +108,26 @@ func listSessions(ctx context.Context, c *client.Client, sandbox string, all boo
 		return c.ListAllSessions(ctx)
 	}
 	return c.ListSessions(ctx, sandbox)
+}
+
+func activeSessions(sessions []api.ClaudeSession) []api.ClaudeSession {
+	var active []api.ClaudeSession
+	for _, s := range sessions {
+		if !s.Archived {
+			active = append(active, s)
+		}
+	}
+	return active
+}
+
+func archivedSessions(sessions []api.ClaudeSession) []api.ClaudeSession {
+	var archived []api.ClaudeSession
+	for _, s := range sessions {
+		if s.Archived {
+			archived = append(archived, s)
+		}
+	}
+	return archived
 }
 
 func chooseAndOpen(ctx context.Context, c *client.Client, sessions []api.ClaudeSession, all bool, req claudeRequest) error {
@@ -157,10 +179,10 @@ func sessionStatus(s api.ClaudeSession) string {
 		return "◐ waiting"
 	case s.Working:
 		return "● working"
-	case s.Running:
-		return "○ idle"
+	case s.Archived:
+		return "archived"
 	}
-	return "  ended"
+	return ""
 }
 
 func shortDir(dir string) string {
@@ -241,6 +263,11 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 		req.args = append([]string{"--resume", s.ID, "--fork-session"}, req.args...)
 		return startSession(ctx, c, sandbox, s.Cwd, req)
 	}
+	if s.Archived {
+		if err := c.RestoreSession(ctx, sandbox, s.ID); err != nil {
+			return err
+		}
+	}
 	if !s.Running {
 		return runInTmux(ctx, c, sandbox, s.ID, s.Cwd, append([]string{"--resume", s.ID}, req.args...), req.background)
 	}
@@ -261,16 +288,17 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 }
 
 func sessionsCmd() *cobra.Command {
-	var all, listOnly bool
+	var all, listOnly, archived bool
 	var sandboxFlag string
 	cmd := &cobra.Command{
 		Use:     "sessions [session-id]",
 		GroupID: "access",
-		Short:   "Pick a Claude Code session to attach to or resume",
+		Short:   "Pick a Claude Code session to open, or archive and delete them",
 		Long: "Lists the Claude Code sessions in your selected sandbox, including the ones started from the dashboard.\n" +
-			"In a terminal you pick one with the arrow keys: a running session is attached, an ended one is resumed.\n" +
+			"In a terminal you pick one with the arrow keys and land in it: båt attaches to Claude if it is still running and resumes it in tmux if not.\n" +
+			"Archiving stops a session's Claude and hides it from the list; opening it again restores it. --archived lists the archived ones.\n" +
 			"Give the start of a session id to open it directly. When the output is piped, or with --list, it prints a table.",
-		Example: "  bat sessions\n  bat sessions --all\n  bat sessions 3f9a\n  bat sessions --list",
+		Example: "  bat sessions\n  bat sessions --all\n  bat sessions 3f9a\n  bat sessions --list\n  bat sessions archive 3f9a\n  bat sessions --archived\n  bat sessions rm 3f9a",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -278,15 +306,7 @@ func sessionsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			name := ""
-			if !all {
-				sb, err := resolveSandbox(ctx, c, sandboxFlag)
-				if err != nil {
-					return err
-				}
-				name = sb.Name
-			}
-			sessions, err := listSessions(ctx, c, name, all)
+			sessions, err := sessionsIn(ctx, c, sandboxFlag, all)
 			if err != nil {
 				return err
 			}
@@ -297,17 +317,24 @@ func sessionsCmd() *cobra.Command {
 				}
 				return openSession(ctx, c, s, claudeRequest{})
 			}
+			empty := "no Claude sessions yet: start one with " + cyan("bat claude")
+			if archived {
+				sessions = archivedSessions(sessions)
+				empty = "no archived sessions"
+			} else {
+				sessions = activeSessions(sessions)
+			}
 			interactive := isTTY(os.Stdin) && isTTY(os.Stdout) && !wantJSON()
 			if interactive && !listOnly {
 				if len(sessions) == 0 {
-					info("no Claude sessions yet: start one with %s", cyan("bat claude"))
+					info("%s", empty)
 					return nil
 				}
 				return chooseAndOpen(ctx, c, sessions, all, claudeRequest{})
 			}
 			return output(sessions, func() {
 				if len(sessions) == 0 {
-					info("no Claude sessions yet: start one with %s", cyan("bat claude"))
+					info("%s", empty)
 					return
 				}
 				header := []string{"id", "status", "title", "folder", "updated"}
@@ -329,6 +356,75 @@ func sessionsCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.BoolVarP(&all, "all", "a", false, "sessions from every running sandbox")
 	f.BoolVarP(&listOnly, "list", "l", false, "print the sessions instead of picking one")
+	f.BoolVar(&archived, "archived", false, "list archived sessions instead")
 	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
+	cmd.AddCommand(
+		sessionActionCmd("archive <session-id>...", nil, "Stop sessions and hide them from the list", "archived %s", (*client.Client).ArchiveSession),
+		sessionActionCmd("restore <session-id>...", []string{"unarchive"}, "Bring archived sessions back into the list", "restored %s", (*client.Client).RestoreSession),
+		sessionActionCmd("rm <session-id>...", []string{"delete"}, "Stop sessions and delete their transcripts for good", "deleted %s", (*client.Client).DeleteSession),
+	)
+	return cmd
+}
+
+func sessionsIn(ctx context.Context, c *client.Client, sandboxFlag string, all bool) ([]api.ClaudeSession, error) {
+	name := ""
+	if !all {
+		sb, err := resolveSandbox(ctx, c, sandboxFlag)
+		if err != nil {
+			return nil, err
+		}
+		name = sb.Name
+	}
+	return listSessions(ctx, c, name, all)
+}
+
+func sessionActionCmd(use string, aliases []string, short, done string, act func(*client.Client, context.Context, string, string) error) *cobra.Command {
+	var sandboxFlag string
+	var yes bool
+	deleting := strings.HasPrefix(use, "rm ")
+	cmd := &cobra.Command{
+		Use:     use,
+		Aliases: aliases,
+		Short:   short,
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			sessions, err := sessionsIn(ctx, c, sandboxFlag, false)
+			if err != nil {
+				return err
+			}
+			targets := make([]api.ClaudeSession, len(args))
+			for i, prefix := range args {
+				if targets[i], err = findSession(sessions, prefix); err != nil {
+					return err
+				}
+			}
+			if deleting && !yes && !confirm(fmt.Sprintf("Delete %d session(s) and their transcripts? This can't be undone.", len(targets))) {
+				return fmt.Errorf("aborted (pass --yes to skip the confirmation)")
+			}
+			var ids []string
+			for _, s := range targets {
+				if err := act(c, ctx, firstNonEmpty(s.SandboxName, s.SandboxID), s.ID); err != nil {
+					return err
+				}
+				ids = append(ids, s.ID)
+				if !wantJSON() {
+					success(done, bold(s.ID[:8]))
+				}
+			}
+			if wantJSON() {
+				return output(ids, func() {})
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
+	if deleting {
+		cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation")
+	}
 	return cmd
 }

@@ -195,7 +195,7 @@ const (
 	exitSessionRunning = 6
 )
 
-func sessionResumeScript(sid string) string {
+func sessionResumeScript(sid, prompt string) string {
 	return fmt.Sprintf(`state="$HOME/.cache/bat/sessions"
 f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
 [ -n "$f" ] || exit %[2]d
@@ -219,16 +219,21 @@ PY
 )
 [ -d "$dir" ] || dir="$HOME"
 mkdir -p "$state" || exit 1
+rm -f "$HOME/%[7]s/%[1]s"
+printf %%s '%[6]s' | base64 -d > "$state/%[1]s.prompt" || exit 1
 touch "$state/%[1]s.starting" || exit 1
 %[4]s
 cat > "$state/%[1]s.sh" <<'SH'
 state="$HOME/.cache/bat/sessions"
 rm -f "$state/%[1]s.sh"
 (sleep 90; rm -f "$state/%[1]s.starting") &
+prompt=$(cat "$state/%[1]s.prompt")
+rm -f "$state/%[1]s.prompt"
+[ -n "$prompt" ] && exec claude --resume %[1]s "$prompt"
 exec claude --resume %[1]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8])
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir)
 }
 
 func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {
@@ -238,7 +243,11 @@ func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), sessionStartTimeout)
 	defer cancel()
-	code, err := s.runInSandbox(ctx, rec.ID, sessionResumeScript(sid), io.Discard)
+	s.resumeSession(ctx, w, rec.ID, sid, "")
+}
+
+func (s *Server) resumeSession(ctx context.Context, w http.ResponseWriter, sandboxID, sid, prompt string) {
+	code, err := s.runInSandbox(ctx, sandboxID, sessionResumeScript(sid, prompt), io.Discard)
 	switch {
 	case code == exitSessionMissing:
 		writeError(w, http.StatusNotFound, "session transcript not found")

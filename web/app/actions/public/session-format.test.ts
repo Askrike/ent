@@ -19,15 +19,24 @@ import {
   sessionTitle,
   toolLabel,
   toolSummary,
+  timeBucket,
 } from './session-format.ts'
 import type { SessionEvent } from './types.ts'
 
 describe('session formatting', () => {
   it('derives the session state', () => {
     assert.equal(sessionState({ running: true, working: true }), 'working')
-    assert.equal(sessionState({ running: true, working: false }), 'idle')
+    assert.equal(sessionState({ running: true, working: false }), 'ready')
     assert.equal(sessionState({ running: true, working: false, waiting: true }), 'waiting')
-    assert.equal(sessionState({ running: false, working: true }), 'ended')
+    assert.equal(sessionState({ running: false, working: true }), 'ready')
+  })
+
+  it('buckets sessions by day like a history list', () => {
+    let now = new Date(2026, 11, 7, 15, 0).getTime()
+    assert.equal(timeBucket(new Date(2026, 11, 7, 0, 5).toISOString(), now), 'today')
+    assert.equal(timeBucket(new Date(2026, 11, 6, 23, 59).toISOString(), now), 'yesterday')
+    assert.equal(timeBucket(new Date(2026, 11, 2, 12, 0).toISOString(), now), 'week')
+    assert.equal(timeBucket(new Date(2026, 10, 20).toISOString(), now), 'older')
   })
 
   it('falls back to the first prompt for the title', () => {

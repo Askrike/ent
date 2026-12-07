@@ -182,6 +182,22 @@ func (c *Client) ListAllSessions(ctx context.Context) ([]api.ClaudeSession, erro
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/sessions", nil, &out)
 }
 
+func (c *Client) sessionPath(sandbox, id string) string {
+	return "/api/v1/sandboxes/" + url.PathEscape(sandbox) + "/sessions/" + url.PathEscape(id)
+}
+
+func (c *Client) ArchiveSession(ctx context.Context, sandbox, id string) error {
+	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/archive", nil, nil)
+}
+
+func (c *Client) RestoreSession(ctx context.Context, sandbox, id string) error {
+	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/restore", nil, nil)
+}
+
+func (c *Client) DeleteSession(ctx context.Context, sandbox, id string) error {
+	return c.Do(ctx, http.MethodDelete, c.sessionPath(sandbox, id), nil, nil)
+}
+
 func (c *Client) CreateSandbox(ctx context.Context, req api.CreateSandboxRequest) (api.Sandbox, error) {
 	var out api.Sandbox
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/sandboxes", req, &out)
