@@ -1,0 +1,164 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/store"
+)
+
+func (s *Server) provision(id string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	for {
+		rec, err := s.store.Sandbox(ctx, id)
+		if err != nil || rec.State != api.SandboxRunning {
+			return
+		}
+		err = s.configure(ctx, rec)
+		if err == nil {
+			if !rec.Provisioned {
+				s.store.SetSandboxProvisioned(ctx, id)
+			}
+			s.log.Info("sandbox configured", "sandbox", rec.Name)
+			return
+		}
+		s.log.Warn("configure failed, retrying", "sandbox", rec.Name, "err", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(3 * time.Second):
+		}
+	}
+}
+
+func (s *Server) configure(ctx context.Context, rec store.SandboxRecord) error {
+	cfg, err := s.buildConfigure(ctx, rec)
+	if err != nil {
+		return err
+	}
+	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	conn, err := s.hub.DialAgent(dctx, rec.ID, agentproto.Request{Op: agentproto.OpConfigure, Configure: cfg})
+	if err != nil {
+		return err
+	}
+	conn.Close()
+	return nil
+}
+
+func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*agentproto.Configure, error) {
+	env := map[string]string{}
+	vars, err := s.store.EnvVars(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range vars {
+		env[v.Key] = v.Value
+	}
+	for k, v := range rec.Env {
+		env[k] = v
+	}
+	env["BAT_SANDBOX_ID"] = rec.ID
+	env["BAT_SANDBOX_NAME"] = rec.Name
+	env["BAT_URL"] = s.cfg.BaseURL
+	env["BAT_PREVIEW_DOMAIN"] = s.cfg.PreviewDomain
+	env["DISPLAY"] = ":1"
+
+	var claude claudeSecret
+	if found, _ := s.store.SettingJSON(ctx, "claude", &claude); found && claude.Token != "" {
+		env["CLAUDE_CODE_OAUTH_TOKEN"] = claude.Token
+	}
+
+	cfg := &agentproto.Configure{Env: env}
+
+	claudeJSON, _ := json.Marshal(map[string]any{
+		"hasCompletedOnboarding":        true,
+		"bypassPermissionsModeAccepted": true,
+		"autoUpdates":                   false,
+		"projects": map[string]any{
+			"/home/user": map[string]any{
+				"hasTrustDialogAccepted":        true,
+				"hasCompletedProjectOnboarding": true,
+			},
+		},
+		"mcpServers": map[string]any{
+			"browser": map[string]any{
+				"type":    "stdio",
+				"command": "/usr/local/bin/bat-browser-mcp",
+				"args":    []string{},
+			},
+		},
+	})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude.json", Mode: 0o600, Owner: "user", Content: claudeJSON, MergeJSON: true})
+
+	settingsJSON, _ := json.Marshal(map[string]any{
+		"permissions": map[string]any{
+			"defaultMode": "bypassPermissions",
+		},
+		"env": map[string]string{
+			"DISABLE_AUTOUPDATER": "1",
+		},
+	})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
+
+	var ident api.GitIdentity
+	s.store.SettingJSON(ctx, "git", &ident)
+	var gh githubApp
+	ghFound, _ := s.store.SettingJSON(ctx, "github", &gh)
+	if ident.Name == "" && ghFound && gh.Account != "" {
+		ident.Name = gh.Account
+		if gh.AccountID != 0 {
+			ident.Email = fmt.Sprintf("%d+%s@users.noreply.github.com", gh.AccountID, gh.Account)
+		}
+	}
+	var gitconfig strings.Builder
+	if ident.Name != "" || ident.Email != "" {
+		gitconfig.WriteString("[user]\n")
+		if ident.Name != "" {
+			fmt.Fprintf(&gitconfig, "\tname = %s\n", ident.Name)
+		}
+		if ident.Email != "" {
+			fmt.Fprintf(&gitconfig, "\temail = %s\n", ident.Email)
+		}
+	}
+	gitconfig.WriteString("[init]\n\tdefaultBranch = main\n[pull]\n\trebase = false\n[safe]\n\tdirectory = *\n")
+	if ghFound && gh.InstallationID != 0 {
+		gitconfig.WriteString("[credential \"https://github.com\"]\n\thelper = \n\thelper = /usr/local/bin/bat-agent git-credential\n\tuseHttpPath = false\n")
+	}
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/gitconfig", Mode: 0o644, Content: []byte(gitconfig.String())})
+
+	if !rec.Provisioned {
+		for _, repo := range rec.Repos {
+			name := repo[strings.LastIndex(repo, "/")+1:]
+			cfg.Commands = append(cfg.Commands, fmt.Sprintf("[ -d /home/user/%s ] || sudo -u user -H git clone https://github.com/%s.git /home/user/%s", shellQuote(name), shellQuote(repo), shellQuote(name)))
+		}
+	}
+	return cfg, nil
+}
+
+func shellQuote(v string) string {
+	return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
+}
+
+func (s *Server) reconfigureAll() {
+	ctx := context.Background()
+	recs, err := s.store.ListSandboxes(ctx, "")
+	if err != nil {
+		return
+	}
+	for _, rec := range recs {
+		if rec.State == api.SandboxRunning {
+			go func(rec store.SandboxRecord) {
+				if err := s.configure(ctx, rec); err != nil {
+					s.log.Warn("reconfigure failed", "sandbox", rec.Name, "err", err)
+				}
+			}(rec)
+		}
+	}
+}

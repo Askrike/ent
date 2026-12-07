@@ -1,0 +1,95 @@
+package server
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+)
+
+type Broker struct {
+	mu   sync.Mutex
+	subs map[chan api.Event]struct{}
+}
+
+func NewBroker() *Broker {
+	return &Broker{subs: map[chan api.Event]struct{}{}}
+}
+
+func (b *Broker) Subscribe() chan api.Event {
+	ch := make(chan api.Event, 64)
+	b.mu.Lock()
+	b.subs[ch] = struct{}{}
+	b.mu.Unlock()
+	return ch
+}
+
+func (b *Broker) Unsubscribe(ch chan api.Event) {
+	b.mu.Lock()
+	delete(b.subs, ch)
+	b.mu.Unlock()
+}
+
+func (b *Broker) Publish(e api.Event) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for ch := range b.subs {
+		select {
+		case ch <- e:
+		default:
+		}
+	}
+}
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "streaming unsupported")
+		return
+	}
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprint(w, ": connected\n\n")
+	flusher.Flush()
+	ch := s.events.Subscribe()
+	defer s.events.Unsubscribe(ch)
+	tick := time.NewTicker(20 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-r.Context().Done():
+			return
+		case <-tick.C:
+			fmt.Fprint(w, ": ping\n\n")
+			flusher.Flush()
+		case e := <-ch:
+			b, _ := json.Marshal(e)
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, b)
+			flusher.Flush()
+		}
+	}
+}
+
+func (s *Server) publishSandbox(id string) {
+	rec, err := s.store.Sandbox(contextBackground(), id)
+	if err != nil {
+		s.events.Publish(api.Event{Type: "sandbox.deleted", Deleted: id})
+		return
+	}
+	sb := s.sandboxView(rec)
+	s.events.Publish(api.Event{Type: "sandbox", Sandbox: &sb})
+}
+
+func (s *Server) publishNode(id string) {
+	n, err := s.nodeView(contextBackground(), id)
+	if err != nil {
+		s.events.Publish(api.Event{Type: "node.deleted", Deleted: id})
+		return
+	}
+	s.events.Publish(api.Event{Type: "node", Node: &n})
+}

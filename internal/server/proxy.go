@@ -1,0 +1,154 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/agentproto"
+)
+
+const previewCookie = "bat_preview"
+
+var previewHostRe = regexp.MustCompile(`^(sb[a-z0-9]+)-([0-9]{1,5})\.`)
+
+func (s *Server) previewTarget(host string) (string, int, bool) {
+	host = strings.ToLower(host)
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	if !strings.HasSuffix(host, "."+s.cfg.PreviewDomain) {
+		return "", 0, false
+	}
+	m := previewHostRe.FindStringSubmatch(host)
+	if m == nil || len(host) != len(m[0])+len(s.cfg.PreviewDomain) {
+		return "", 0, false
+	}
+	port, err := strconv.Atoi(m[2])
+	if err != nil || port < 1 || port > 65535 {
+		return "", 0, false
+	}
+	return m[1], port, true
+}
+
+func (s *Server) withPreview(next http.Handler) http.Handler {
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, portStr, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			port, _ := strconv.Atoi(portStr)
+			id := strings.TrimSuffix(host, ".sandbox")
+			c, err := s.hub.DialAgent(ctx, id, agentproto.Request{Op: agentproto.OpTCP, Port: port})
+			if err != nil {
+				return nil, err
+			}
+			return c, nil
+		},
+		MaxIdleConnsPerHost:   8,
+		IdleConnTimeout:       60 * time.Second,
+		ResponseHeaderTimeout: 5 * time.Minute,
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id, port, ok := s.previewTarget(r.Host)
+		if !ok {
+			next.ServeHTTP(w, r)
+			return
+		}
+		s.servePreview(w, r, transport, id, port)
+	})
+}
+
+func (s *Server) validPreviewToken(token, id string, port int) bool {
+	exp, sig, ok := strings.Cut(token, ".")
+	if !ok {
+		return false
+	}
+	n, err := strconv.ParseInt(exp, 10, 64)
+	if err != nil || time.Now().Unix() > n {
+		return false
+	}
+	return sig == s.sign("preview", id, strconv.Itoa(port), exp)
+}
+
+func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport http.RoundTripper, id string, port int) {
+	rec, err := s.store.Sandbox(r.Context(), id)
+	if err != nil || rec.ID != id {
+		previewError(w, http.StatusNotFound, "No such sandbox", "This preview URL does not belong to any sandbox.")
+		return
+	}
+	if token := r.URL.Query().Get("_bat"); token != "" {
+		if !s.validPreviewToken(token, id, port) {
+			previewError(w, http.StatusForbidden, "Link expired", "Ask for a fresh link with 'bat host "+rec.Name+" "+strconv.Itoa(port)+"' or from the dashboard.")
+			return
+		}
+		exp, _, _ := strings.Cut(token, ".")
+		n, _ := strconv.ParseInt(exp, 10, 64)
+		http.SetCookie(w, &http.Cookie{
+			Name:     previewCookie,
+			Value:    token,
+			Path:     "/",
+			HttpOnly: true,
+			Secure:   s.base.Scheme == "https",
+			SameSite: http.SameSiteLaxMode,
+			Expires:  time.Unix(n, 0),
+		})
+		q := r.URL.Query()
+		q.Del("_bat")
+		u := *r.URL
+		u.RawQuery = q.Encode()
+		http.Redirect(w, r, u.RequestURI(), http.StatusFound)
+		return
+	}
+	public, _ := s.store.PortPublic(r.Context(), id, port)
+	if !public {
+		c, err := r.Cookie(previewCookie)
+		if err != nil || !s.validPreviewToken(c.Value, id, port) {
+			previewError(w, http.StatusUnauthorized, "Private preview", "This port is private. Open it from the båt dashboard, or run 'bat host "+rec.Name+" "+strconv.Itoa(port)+"' to get a signed link.")
+			return
+		}
+	}
+	proxy := &httputil.ReverseProxy{
+		Transport: transport,
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.Out.URL.Scheme = "http"
+			pr.Out.URL.Host = fmt.Sprintf("%s.sandbox:%d", id, port)
+			pr.Out.Host = r.Host
+			pr.SetXForwarded()
+			stripCookie(pr.Out, previewCookie)
+			stripCookie(pr.Out, sessionCookie)
+		},
+		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
+			previewError(w, http.StatusBadGateway, "Nothing is listening", fmt.Sprintf("Sandbox %s is not serving anything on port %d yet (%v).", rec.Name, port, err))
+		},
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+func stripCookie(r *http.Request, name string) {
+	cookies := r.Cookies()
+	r.Header.Del("Cookie")
+	for _, c := range cookies {
+		if c.Name != name {
+			r.AddCookie(c)
+		}
+	}
+}
+
+func previewError(w http.ResponseWriter, status int, title, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · båt</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d10;color:#e6e8eb;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}main{max-width:440px;padding:32px}h1{font-size:20px;margin:0 0 8px}p{color:#9aa3ad;margin:0}.k{display:inline-block;margin-bottom:20px;font-weight:600;letter-spacing:.02em;color:#7dd3fc}</style></head><body><main><div class="k">båt</div><h1>%s</h1><p>%s</p></main></body></html>`, htmlEscape(title), htmlEscape(title), htmlEscape(msg))
+}
+
+func htmlEscape(s string) string {
+	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;")
+	return r.Replace(s)
+}

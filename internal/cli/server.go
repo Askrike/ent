@@ -1,0 +1,52 @@
+package cli
+
+import (
+	"os"
+
+	"github.com/spf13/cobra"
+
+	"github.com/anforsm/bat.dev/internal/server"
+)
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func serverCmd() *cobra.Command {
+	var cfg server.Config
+	cmd := &cobra.Command{
+		Use:     "server",
+		GroupID: "admin",
+		Short:   "Run the båt control plane (API, dashboard, worker gateway)",
+		Example: "  bat server --url https://bat.example.com --data /var/lib/bat\n  bat server --url https://bat.example.com --acme-email you@example.com",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if cfg.WebDir != "" && cfg.WebUpstream == "" {
+				cfg.WebUpstream = "http://127.0.0.1:44200"
+			}
+			cfg.AdminPassword = os.Getenv("BAT_ADMIN_PASSWORD")
+			s, err := server.New(cfg)
+			if err != nil {
+				return err
+			}
+			defer s.Close()
+			if err := s.StartWeb(cmd.Context()); err != nil {
+				return err
+			}
+			return s.Run(cmd.Context())
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&cfg.Addr, "addr", envOr("BAT_ADDR", ":8080"), "listen address (env BAT_ADDR)")
+	f.StringVar(&cfg.DataDir, "data", envOr("BAT_DATA_DIR", "./bat-data"), "data directory for the database and certificates (env BAT_DATA_DIR)")
+	f.StringVar(&cfg.BaseURL, "url", os.Getenv("BAT_PUBLIC_URL"), "public URL of this server, e.g. https://bat.example.com (env BAT_PUBLIC_URL)")
+	f.StringVar(&cfg.PreviewDomain, "preview-domain", os.Getenv("BAT_PREVIEW_DOMAIN"), "domain for preview URLs like <sandbox>-<port>.<domain>; defaults to the URL's host (env BAT_PREVIEW_DOMAIN)")
+	f.StringVar(&cfg.WebDir, "web-dir", os.Getenv("BAT_WEB_DIR"), "directory of the dashboard app to run with Node (env BAT_WEB_DIR)")
+	f.StringVar(&cfg.WebUpstream, "web-upstream", os.Getenv("BAT_WEB_UPSTREAM"), "URL of an already running dashboard (env BAT_WEB_UPSTREAM)")
+	f.StringVar(&cfg.DistDir, "dist-dir", os.Getenv("BAT_DIST_DIR"), "directory with bat and bat-agent binaries served to workers (env BAT_DIST_DIR)")
+	f.StringVar(&cfg.ACMEEmail, "acme-email", os.Getenv("BAT_ACME_EMAIL"), "enable automatic HTTPS with Let's Encrypt using this email (env BAT_ACME_EMAIL)")
+	f.StringVar(&cfg.ACMEAddr, "acme-http-addr", envOr("BAT_ACME_HTTP_ADDR", ":80"), "HTTP listener used for redirects and ACME challenges")
+	return cmd
+}

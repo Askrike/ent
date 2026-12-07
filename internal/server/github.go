@@ -1,0 +1,347 @@
+package server
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/json"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/anforsm/bat.dev/internal/api"
+)
+
+type githubApp struct {
+	AppID          int64  `json:"appId"`
+	Slug           string `json:"slug"`
+	HTMLURL        string `json:"htmlUrl"`
+	ClientID       string `json:"clientId"`
+	ClientSecret   string `json:"clientSecret"`
+	PEM            string `json:"pem"`
+	InstallationID int64  `json:"installationId"`
+	Account        string `json:"account"`
+	AccountID      int64  `json:"accountId"`
+}
+
+type cachedToken struct {
+	token   string
+	expires time.Time
+}
+
+var (
+	ghTokenMu    sync.Mutex
+	ghTokenCache cachedToken
+	ghHTTP       = &http.Client{Timeout: 30 * time.Second}
+)
+
+const githubAPI = "https://api.github.com"
+
+func (s *Server) githubApp(ctx context.Context) (githubApp, bool) {
+	var app githubApp
+	found, err := s.store.SettingJSON(ctx, "github", &app)
+	return app, found && err == nil && app.AppID != 0
+}
+
+func (s *Server) githubIntegration(ctx context.Context) api.GitHubIntegration {
+	app, ok := s.githubApp(ctx)
+	if !ok {
+		return api.GitHubIntegration{}
+	}
+	out := api.GitHubIntegration{
+		Configured:     true,
+		Installed:      app.InstallationID != 0,
+		AppID:          app.AppID,
+		AppSlug:        app.Slug,
+		AppURL:         app.HTMLURL,
+		InstallURL:     "https://github.com/apps/" + app.Slug + "/installations/new",
+		InstallationID: app.InstallationID,
+		Account:        app.Account,
+	}
+	return out
+}
+
+func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Org  string `json:"org"`
+		Name string `json:"name"`
+	}
+	readJSON(r, &req)
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = "bat-" + randomID(6)
+	}
+	exp := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)
+	state := exp + "." + s.sign("github-manifest", exp)
+	manifest := map[string]any{
+		"name":            name,
+		"url":             s.cfg.BaseURL,
+		"redirect_url":    s.cfg.BaseURL + "/api/v1/integrations/github/callback",
+		"setup_url":       s.cfg.BaseURL + "/api/v1/integrations/github/setup",
+		"setup_on_update": true,
+		"public":          false,
+		"hook_attributes": map[string]any{"url": s.cfg.BaseURL + "/api/v1/integrations/github/webhook", "active": false},
+		"default_permissions": map[string]string{
+			"contents":      "write",
+			"pull_requests": "write",
+			"issues":        "write",
+			"workflows":     "write",
+			"actions":       "read",
+			"checks":        "read",
+			"metadata":      "read",
+		},
+		"default_events": []string{},
+	}
+	action := "https://github.com/settings/apps/new?state=" + url.QueryEscape(state)
+	if org := strings.TrimSpace(req.Org); org != "" {
+		action = "https://github.com/organizations/" + url.PathEscape(org) + "/settings/apps/new?state=" + url.QueryEscape(state)
+	}
+	b, _ := json.Marshal(manifest)
+	writeJSON(w, http.StatusOK, map[string]string{"action": action, "manifest": string(b)})
+}
+
+func (s *Server) validState(state, purpose string) bool {
+	exp, sig, ok := strings.Cut(state, ".")
+	if !ok {
+		return false
+	}
+	n, err := strconv.ParseInt(exp, 10, 64)
+	if err != nil || time.Now().Unix() > n {
+		return false
+	}
+	return sig == s.sign(purpose, exp)
+}
+
+func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
+	if !s.validState(r.URL.Query().Get("state"), "github-manifest") {
+		http.Error(w, "invalid or expired state; start again from the dashboard", http.StatusBadRequest)
+		return
+	}
+	code := r.URL.Query().Get("code")
+	if code == "" {
+		http.Error(w, "missing code", http.StatusBadRequest)
+		return
+	}
+	req, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, githubAPI+"/app-manifests/"+url.PathEscape(code)+"/conversions", nil)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	resp, err := ghHTTP.Do(req)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		body, _ := io.ReadAll(resp.Body)
+		http.Error(w, "GitHub rejected the manifest conversion: "+string(body), http.StatusBadGateway)
+		return
+	}
+	var conv struct {
+		ID           int64  `json:"id"`
+		Slug         string `json:"slug"`
+		HTMLURL      string `json:"html_url"`
+		ClientID     string `json:"client_id"`
+		ClientSecret string `json:"client_secret"`
+		PEM          string `json:"pem"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&conv); err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	app := githubApp{AppID: conv.ID, Slug: conv.Slug, HTMLURL: conv.HTMLURL, ClientID: conv.ClientID, ClientSecret: conv.ClientSecret, PEM: conv.PEM}
+	if err := s.store.SetSettingJSON(r.Context(), "github", app); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	resetGitHubToken()
+	http.Redirect(w, r, "https://github.com/apps/"+conv.Slug+"/installations/new", http.StatusFound)
+}
+
+func (s *Server) handleGitHubSetup(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.URL.Query().Get("installation_id"), 10, 64)
+	if id != 0 {
+		if err := s.adoptInstallation(r.Context(), id); err != nil {
+			http.Redirect(w, r, s.cfg.BaseURL+"/settings?github=error&message="+url.QueryEscape(err.Error()), http.StatusFound)
+			return
+		}
+	}
+	http.Redirect(w, r, s.cfg.BaseURL+"/settings?github=connected", http.StatusFound)
+}
+
+func (s *Server) adoptInstallation(ctx context.Context, id int64) error {
+	app, ok := s.githubApp(ctx)
+	if !ok {
+		return errors.New("no GitHub App configured")
+	}
+	var inst struct {
+		ID      int64 `json:"id"`
+		Account struct {
+			Login string `json:"login"`
+			ID    int64  `json:"id"`
+		} `json:"account"`
+	}
+	if err := s.githubAppRequest(ctx, app, http.MethodGet, fmt.Sprintf("/app/installations/%d", id), &inst); err != nil {
+		return err
+	}
+	app.InstallationID = inst.ID
+	app.Account = inst.Account.Login
+	app.AccountID = inst.Account.ID
+	if err := s.store.SetSettingJSON(ctx, "github", app); err != nil {
+		return err
+	}
+	resetGitHubToken()
+	go s.reconfigureAll()
+	return nil
+}
+
+func (s *Server) handleGitHubSync(w http.ResponseWriter, r *http.Request) {
+	app, ok := s.githubApp(r.Context())
+	if !ok {
+		writeError(w, http.StatusConflict, "no GitHub App configured")
+		return
+	}
+	var installs []struct {
+		ID int64 `json:"id"`
+	}
+	if err := s.githubAppRequest(r.Context(), app, http.MethodGet, "/app/installations", &installs); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if len(installs) == 0 {
+		writeError(w, http.StatusConflict, "the GitHub App is not installed on any account yet")
+		return
+	}
+	if err := s.adoptInstallation(r.Context(), installs[0].ID); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.githubIntegration(r.Context()))
+}
+
+func (s *Server) handleDeleteGitHub(w http.ResponseWriter, r *http.Request) {
+	s.store.DeleteSetting(r.Context(), "github")
+	resetGitHubToken()
+	go s.reconfigureAll()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func resetGitHubToken() {
+	ghTokenMu.Lock()
+	ghTokenCache = cachedToken{}
+	ghTokenMu.Unlock()
+}
+
+func (s *Server) appJWT(app githubApp) (string, error) {
+	block, _ := pem.Decode([]byte(app.PEM))
+	if block == nil {
+		return "", errors.New("invalid GitHub App private key")
+	}
+	var key any
+	key, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+	if err != nil {
+		if key, err = x509.ParsePKCS8PrivateKey(block.Bytes); err != nil {
+			return "", err
+		}
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
+		"iat": time.Now().Add(-time.Minute).Unix(),
+		"exp": time.Now().Add(9 * time.Minute).Unix(),
+		"iss": strconv.FormatInt(app.AppID, 10),
+	}).SignedString(key)
+}
+
+func (s *Server) githubAppRequest(ctx context.Context, app githubApp, method, path string, out any) error {
+	token, err := s.appJWT(app)
+	if err != nil {
+		return err
+	}
+	return githubDo(ctx, method, path, "Bearer "+token, out)
+}
+
+func githubDo(ctx context.Context, method, path, auth string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, method, githubAPI+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Authorization", auth)
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	resp, err := ghHTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		return fmt.Errorf("GitHub API %s %s: %s: %s", method, path, resp.Status, strings.TrimSpace(string(body)))
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func (s *Server) githubToken(ctx context.Context) (string, time.Time, error) {
+	ghTokenMu.Lock()
+	defer ghTokenMu.Unlock()
+	if ghTokenCache.token != "" && time.Until(ghTokenCache.expires) > 10*time.Minute {
+		return ghTokenCache.token, ghTokenCache.expires, nil
+	}
+	app, ok := s.githubApp(ctx)
+	if !ok || app.InstallationID == 0 {
+		return "", time.Time{}, errors.New("GitHub is not connected")
+	}
+	var out struct {
+		Token     string    `json:"token"`
+		ExpiresAt time.Time `json:"expires_at"`
+	}
+	if err := s.githubAppRequest(ctx, app, http.MethodPost, fmt.Sprintf("/app/installations/%d/access_tokens", app.InstallationID), &out); err != nil {
+		return "", time.Time{}, err
+	}
+	ghTokenCache = cachedToken{token: out.Token, expires: out.ExpiresAt}
+	return out.Token, out.ExpiresAt, nil
+}
+
+func (s *Server) handleGitHubRepos(w http.ResponseWriter, r *http.Request) {
+	token, _, err := s.githubToken(r.Context())
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	repos := []map[string]any{}
+	for page := 1; page <= 10; page++ {
+		var out struct {
+			Repositories []struct {
+				FullName      string    `json:"full_name"`
+				Private       bool      `json:"private"`
+				DefaultBranch string    `json:"default_branch"`
+				PushedAt      time.Time `json:"pushed_at"`
+				Description   string    `json:"description"`
+			} `json:"repositories"`
+		}
+		if err := githubDo(r.Context(), http.MethodGet, fmt.Sprintf("/installation/repositories?per_page=100&page=%d", page), "token "+token, &out); err != nil {
+			writeError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		for _, repo := range out.Repositories {
+			repos = append(repos, map[string]any{
+				"fullName":      repo.FullName,
+				"private":       repo.Private,
+				"defaultBranch": repo.DefaultBranch,
+				"pushedAt":      repo.PushedAt,
+				"description":   repo.Description,
+			})
+		}
+		if len(out.Repositories) < 100 {
+			break
+		}
+	}
+	writeJSON(w, http.StatusOK, repos)
+}

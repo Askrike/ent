@@ -1,0 +1,287 @@
+package api
+
+import "time"
+
+type SandboxState string
+
+const (
+	SandboxPending  SandboxState = "pending"
+	SandboxCreating SandboxState = "creating"
+	SandboxStarting SandboxState = "starting"
+	SandboxRunning  SandboxState = "running"
+	SandboxStopping SandboxState = "stopping"
+	SandboxStopped  SandboxState = "stopped"
+	SandboxDeleting SandboxState = "deleting"
+	SandboxError    SandboxState = "error"
+)
+
+type Size struct {
+	Name     string `json:"name"`
+	CPUs     int    `json:"cpus"`
+	MemoryMB int    `json:"memoryMB"`
+	DiskGB   int    `json:"diskGB"`
+}
+
+var Sizes = []Size{
+	{Name: "small", CPUs: 2, MemoryMB: 4096, DiskGB: 30},
+	{Name: "medium", CPUs: 4, MemoryMB: 8192, DiskGB: 50},
+	{Name: "large", CPUs: 8, MemoryMB: 16384, DiskGB: 100},
+}
+
+const DefaultSize = "medium"
+
+func SizeByName(name string) (Size, bool) {
+	for _, s := range Sizes {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return Size{}, false
+}
+
+type Port struct {
+	Port   int    `json:"port"`
+	Public bool   `json:"public"`
+	URL    string `json:"url"`
+}
+
+type Sandbox struct {
+	ID        string       `json:"id"`
+	Name      string       `json:"name"`
+	NodeID    string       `json:"nodeId"`
+	NodeName  string       `json:"nodeName"`
+	State     SandboxState `json:"state"`
+	Size      string       `json:"size"`
+	CPUs      int          `json:"cpus"`
+	MemoryMB  int          `json:"memoryMB"`
+	DiskGB    int          `json:"diskGB"`
+	IP        string       `json:"ip,omitempty"`
+	Repos     []string     `json:"repos"`
+	Ports     []Port       `json:"ports"`
+	Error     string       `json:"error,omitempty"`
+	CreatedAt time.Time    `json:"createdAt"`
+	UpdatedAt time.Time    `json:"updatedAt"`
+	StartedAt *time.Time   `json:"startedAt,omitempty"`
+}
+
+type CreateSandboxRequest struct {
+	Name     string            `json:"name,omitempty"`
+	Size     string            `json:"size,omitempty"`
+	CPUs     int               `json:"cpus,omitempty"`
+	MemoryMB int               `json:"memoryMB,omitempty"`
+	DiskGB   int               `json:"diskGB,omitempty"`
+	Node     string            `json:"node,omitempty"`
+	Repos    []string          `json:"repos,omitempty"`
+	Env      map[string]string `json:"env,omitempty"`
+}
+
+type UpdateSandboxRequest struct {
+	Name *string `json:"name,omitempty"`
+}
+
+type ExecRequest struct {
+	Command string            `json:"command"`
+	Cwd     string            `json:"cwd,omitempty"`
+	Env     map[string]string `json:"env,omitempty"`
+	User    string            `json:"user,omitempty"`
+	Timeout int               `json:"timeout,omitempty"`
+}
+
+type ExecResult struct {
+	ExitCode int    `json:"exitCode"`
+	Stdout   string `json:"stdout"`
+	Stderr   string `json:"stderr"`
+	TimedOut bool   `json:"timedOut,omitempty"`
+}
+
+type HostPortRequest struct {
+	Port   int  `json:"port"`
+	Public bool `json:"public"`
+}
+
+type AccessURL struct {
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+type NodeState string
+
+const (
+	NodeOnline   NodeState = "online"
+	NodeDraining NodeState = "draining"
+	NodeOffline  NodeState = "offline"
+)
+
+type ImageState string
+
+const (
+	ImageMissing  ImageState = "missing"
+	ImageBuilding ImageState = "building"
+	ImageReady    ImageState = "ready"
+	ImageError    ImageState = "error"
+)
+
+type ImageStatus struct {
+	State    ImageState `json:"state"`
+	Step     string     `json:"step,omitempty"`
+	Progress int        `json:"progress"`
+	Error    string     `json:"error,omitempty"`
+	BuiltAt  *time.Time `json:"builtAt,omitempty"`
+	Version  string     `json:"version,omitempty"`
+}
+
+type NodeInfo struct {
+	Hostname   string `json:"hostname"`
+	OS         string `json:"os"`
+	Kernel     string `json:"kernel"`
+	Arch       string `json:"arch"`
+	CPUModel   string `json:"cpuModel"`
+	CPUs       int    `json:"cpus"`
+	MemoryMB   int    `json:"memoryMB"`
+	DiskGB     int    `json:"diskGB"`
+	KVM        bool   `json:"kvm"`
+	Hypervisor string `json:"hypervisor"`
+	Version    string `json:"version"`
+}
+
+type NodeStats struct {
+	CPUPercent float64 `json:"cpuPercent"`
+	Load1      float64 `json:"load1"`
+	MemUsedMB  int     `json:"memUsedMB"`
+	DiskFreeGB int     `json:"diskFreeGB"`
+}
+
+type Node struct {
+	ID          string      `json:"id"`
+	Name        string      `json:"name"`
+	State       NodeState   `json:"state"`
+	Connected   bool        `json:"connected"`
+	Address     string      `json:"address,omitempty"`
+	Info        NodeInfo    `json:"info"`
+	Stats       NodeStats   `json:"stats"`
+	Image       ImageStatus `json:"image"`
+	Sandboxes   int         `json:"sandboxes"`
+	Running     int         `json:"running"`
+	AllocCPUs   int         `json:"allocCPUs"`
+	AllocMemMB  int         `json:"allocMemoryMB"`
+	LastSeenAt  *time.Time  `json:"lastSeenAt,omitempty"`
+	CreatedAt   time.Time   `json:"createdAt"`
+	Schedulable bool        `json:"schedulable"`
+}
+
+type UpdateNodeRequest struct {
+	Name  *string    `json:"name,omitempty"`
+	State *NodeState `json:"state,omitempty"`
+}
+
+type JoinToken struct {
+	ID        string     `json:"id"`
+	Token     string     `json:"token,omitempty"`
+	Command   string     `json:"command,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+	ExpiresAt time.Time  `json:"expiresAt"`
+	UsedAt    *time.Time `json:"usedAt,omitempty"`
+	NodeID    string     `json:"nodeId,omitempty"`
+}
+
+type APIToken struct {
+	ID         string     `json:"id"`
+	Name       string     `json:"name"`
+	Prefix     string     `json:"prefix"`
+	Token      string     `json:"token,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+}
+
+type CreateAPITokenRequest struct {
+	Name string `json:"name"`
+}
+
+type Status struct {
+	Version       string `json:"version"`
+	SetupRequired bool   `json:"setupRequired"`
+	Authenticated bool   `json:"authenticated"`
+	BaseURL       string `json:"baseUrl"`
+	PreviewDomain string `json:"previewDomain"`
+}
+
+type SetupRequest struct {
+	Password string `json:"password"`
+}
+
+type LoginRequest struct {
+	Password string `json:"password"`
+}
+
+type DeviceCode struct {
+	Code       string    `json:"code"`
+	UserCode   string    `json:"userCode"`
+	VerifyURL  string    `json:"verifyUrl"`
+	ExpiresAt  time.Time `json:"expiresAt"`
+	IntervalMS int       `json:"intervalMs"`
+}
+
+type DevicePoll struct {
+	Status string `json:"status"`
+	Token  string `json:"token,omitempty"`
+}
+
+type DeviceApproveRequest struct {
+	UserCode string `json:"userCode"`
+}
+
+type GitHubIntegration struct {
+	Configured     bool     `json:"configured"`
+	Installed      bool     `json:"installed"`
+	AppID          int64    `json:"appId,omitempty"`
+	AppSlug        string   `json:"appSlug,omitempty"`
+	AppURL         string   `json:"appUrl,omitempty"`
+	InstallURL     string   `json:"installUrl,omitempty"`
+	InstallationID int64    `json:"installationId,omitempty"`
+	Account        string   `json:"account,omitempty"`
+	Repositories   []string `json:"repositories,omitempty"`
+}
+
+type ClaudeIntegration struct {
+	Configured bool       `json:"configured"`
+	Kind       string     `json:"kind,omitempty"`
+	Hint       string     `json:"hint,omitempty"`
+	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+}
+
+type SetClaudeRequest struct {
+	Token string `json:"token"`
+}
+
+type GitIdentity struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+type Integrations struct {
+	GitHub GitHubIntegration `json:"github"`
+	Claude ClaudeIntegration `json:"claude"`
+	Git    GitIdentity       `json:"git"`
+}
+
+type EnvVar struct {
+	Key    string `json:"key"`
+	Value  string `json:"value,omitempty"`
+	Secret bool   `json:"secret"`
+}
+
+type SetEnvRequest struct {
+	Vars map[string]string `json:"vars"`
+}
+
+type Event struct {
+	Type    string   `json:"type"`
+	Sandbox *Sandbox `json:"sandbox,omitempty"`
+	Node    *Node    `json:"node,omitempty"`
+	Deleted string   `json:"deleted,omitempty"`
+}
+
+type Error struct {
+	Error string `json:"error"`
+	Code  string `json:"code,omitempty"`
+}

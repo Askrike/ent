@@ -1,0 +1,8 @@
+/dist/
+/bin/
+node_modules/
+.DS_Store
+*.sqlite
+*.sqlite-*
+.claude/settings.local.json
+.playwright-mcp/

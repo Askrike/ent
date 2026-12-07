@@ -1,0 +1,322 @@
+package client
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/tunnel"
+)
+
+type Config struct {
+	URL   string `json:"url"`
+	Token string `json:"token"`
+}
+
+func ConfigPath() string {
+	if p := os.Getenv("BAT_CONFIG"); p != "" {
+		return p
+	}
+	dir := os.Getenv("XDG_CONFIG_HOME")
+	if dir == "" {
+		home, _ := os.UserHomeDir()
+		dir = filepath.Join(home, ".config")
+	}
+	return filepath.Join(dir, "bat", "config.json")
+}
+
+func LoadConfig() (Config, error) {
+	var cfg Config
+	b, err := os.ReadFile(ConfigPath())
+	if err == nil {
+		json.Unmarshal(b, &cfg)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return cfg, err
+	}
+	if v := os.Getenv("BAT_URL"); v != "" && os.Getenv("BAT_SANDBOX_ID") == "" {
+		cfg.URL = v
+	}
+	if v := os.Getenv("BAT_TOKEN"); v != "" {
+		cfg.Token = v
+	}
+	cfg.URL = strings.TrimRight(cfg.URL, "/")
+	return cfg, nil
+}
+
+func SaveConfig(cfg Config) error {
+	p := ConfigPath()
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(cfg, "", "  ")
+	return os.WriteFile(p, b, 0o600)
+}
+
+type Client struct {
+	URL   string
+	Token string
+	HTTP  *http.Client
+}
+
+var ErrNotLoggedIn = errors.New("not logged in: run 'bat login <url>' first")
+
+func New(cfg Config) (*Client, error) {
+	if cfg.URL == "" || cfg.Token == "" {
+		return nil, ErrNotLoggedIn
+	}
+	return &Client{URL: cfg.URL, Token: cfg.Token, HTTP: &http.Client{Timeout: 0}}, nil
+}
+
+func FromEnv() (*Client, error) {
+	cfg, err := LoadConfig()
+	if err != nil {
+		return nil, err
+	}
+	return New(cfg)
+}
+
+type APIError struct {
+	Status  int
+	Message string
+}
+
+func (e *APIError) Error() string {
+	return e.Message
+}
+
+func IsNotFound(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusNotFound
+}
+
+func (c *Client) Do(ctx context.Context, method, path string, body, out any) error {
+	var rdr io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		rdr = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.URL+path, rdr)
+	if err != nil {
+		return err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		var e api.Error
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		if json.Unmarshal(raw, &e) != nil || e.Error == "" {
+			e.Error = strings.TrimSpace(string(raw))
+			if e.Error == "" {
+				e.Error = resp.Status
+			}
+		}
+		if resp.StatusCode == http.StatusUnauthorized {
+			e.Error = "unauthorized: your token is invalid or was revoked; run 'bat login' again"
+		}
+		return &APIError{Status: resp.StatusCode, Message: e.Error}
+	}
+	if out == nil || resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func Public(ctx context.Context, baseURL, method, path string, body, out any) error {
+	c := &Client{URL: strings.TrimRight(baseURL, "/"), HTTP: &http.Client{Timeout: 30 * time.Second}}
+	return c.Do(ctx, method, path, body, out)
+}
+
+func (c *Client) Status(ctx context.Context) (api.Status, error) {
+	var s api.Status
+	return s, c.Do(ctx, http.MethodGet, "/api/v1/status", nil, &s)
+}
+
+func (c *Client) ListSandboxes(ctx context.Context) ([]api.Sandbox, error) {
+	var out []api.Sandbox
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/sandboxes", nil, &out)
+}
+
+func (c *Client) GetSandbox(ctx context.Context, id string) (api.Sandbox, error) {
+	var out api.Sandbox
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/sandboxes/"+url.PathEscape(id), nil, &out)
+}
+
+func (c *Client) CreateSandbox(ctx context.Context, req api.CreateSandboxRequest) (api.Sandbox, error) {
+	var out api.Sandbox
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/sandboxes", req, &out)
+}
+
+func (c *Client) RenameSandbox(ctx context.Context, id, name string) (api.Sandbox, error) {
+	var out api.Sandbox
+	return out, c.Do(ctx, http.MethodPatch, "/api/v1/sandboxes/"+url.PathEscape(id), api.UpdateSandboxRequest{Name: &name}, &out)
+}
+
+func (c *Client) SandboxAction(ctx context.Context, id, action string, force bool) (api.Sandbox, error) {
+	var out api.Sandbox
+	path := "/api/v1/sandboxes/" + url.PathEscape(id) + "/" + action
+	if force {
+		path += "?force=true"
+	}
+	return out, c.Do(ctx, http.MethodPost, path, nil, &out)
+}
+
+func (c *Client) DeleteSandbox(ctx context.Context, id string, force bool) error {
+	path := "/api/v1/sandboxes/" + url.PathEscape(id)
+	if force {
+		path += "?force=true"
+	}
+	return c.Do(ctx, http.MethodDelete, path, nil, nil)
+}
+
+func (c *Client) Exec(ctx context.Context, id string, req api.ExecRequest) (api.ExecResult, error) {
+	var out api.ExecResult
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/sandboxes/"+url.PathEscape(id)+"/exec", req, &out)
+}
+
+func (c *Client) HostPort(ctx context.Context, id string, port int, public bool) (api.Port, error) {
+	var out api.Port
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/sandboxes/"+url.PathEscape(id)+"/ports", api.HostPortRequest{Port: port, Public: public}, &out)
+}
+
+func (c *Client) UnhostPort(ctx context.Context, id string, port int) error {
+	return c.Do(ctx, http.MethodDelete, fmt.Sprintf("/api/v1/sandboxes/%s/ports/%d", url.PathEscape(id), port), nil, nil)
+}
+
+func (c *Client) PortURL(ctx context.Context, id string, port int) (api.AccessURL, error) {
+	var out api.AccessURL
+	return out, c.Do(ctx, http.MethodPost, fmt.Sprintf("/api/v1/sandboxes/%s/ports/%d/url", url.PathEscape(id), port), nil, &out)
+}
+
+func (c *Client) ListNodes(ctx context.Context) ([]api.Node, error) {
+	var out []api.Node
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/nodes", nil, &out)
+}
+
+func (c *Client) UpdateNode(ctx context.Context, id string, req api.UpdateNodeRequest) (api.Node, error) {
+	var out api.Node
+	return out, c.Do(ctx, http.MethodPatch, "/api/v1/nodes/"+url.PathEscape(id), req, &out)
+}
+
+func (c *Client) DeleteNode(ctx context.Context, id string, force bool) error {
+	path := "/api/v1/nodes/" + url.PathEscape(id)
+	if force {
+		path += "?force=true"
+	}
+	return c.Do(ctx, http.MethodDelete, path, nil, nil)
+}
+
+func (c *Client) RebuildImage(ctx context.Context, id string) error {
+	return c.Do(ctx, http.MethodPost, "/api/v1/nodes/"+url.PathEscape(id)+"/image/rebuild", nil, nil)
+}
+
+func (c *Client) CreateJoinToken(ctx context.Context) (api.JoinToken, error) {
+	var out api.JoinToken
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/join-tokens", nil, &out)
+}
+
+func (c *Client) Integrations(ctx context.Context) (api.Integrations, error) {
+	var out api.Integrations
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/integrations", nil, &out)
+}
+
+func (c *Client) SetClaudeToken(ctx context.Context, token string) error {
+	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/claude", api.SetClaudeRequest{Token: token}, nil)
+}
+
+func (c *Client) SetGitIdentity(ctx context.Context, ident api.GitIdentity) error {
+	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/git", ident, nil)
+}
+
+func (c *Client) ListEnv(ctx context.Context) ([]api.EnvVar, error) {
+	var out []api.EnvVar
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/env", nil, &out)
+}
+
+func (c *Client) SetEnv(ctx context.Context, vars map[string]string, secret bool) error {
+	return c.Do(ctx, http.MethodPut, "/api/v1/env", map[string]any{"vars": vars, "secret": secret}, nil)
+}
+
+func (c *Client) DeleteEnv(ctx context.Context, key string) error {
+	return c.Do(ctx, http.MethodDelete, "/api/v1/env/"+url.PathEscape(key), nil, nil)
+}
+
+func (c *Client) GitHubRepos(ctx context.Context) ([]map[string]any, error) {
+	var out []map[string]any
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/github/repos", nil, &out)
+}
+
+func (c *Client) WaitForState(ctx context.Context, id string, want api.SandboxState, onChange func(api.Sandbox)) (api.Sandbox, error) {
+	var last api.SandboxState
+	for {
+		sb, err := c.GetSandbox(ctx, id)
+		if err != nil {
+			return sb, err
+		}
+		if sb.State != last {
+			last = sb.State
+			if onChange != nil {
+				onChange(sb)
+			}
+		}
+		if sb.State == want {
+			return sb, nil
+		}
+		if sb.State == api.SandboxError {
+			return sb, fmt.Errorf("sandbox %s failed: %s", sb.Name, sb.Error)
+		}
+		select {
+		case <-ctx.Done():
+			return sb, ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+}
+
+func (c *Client) wsURL(path string) string {
+	u := c.URL + path
+	if strings.HasPrefix(u, "https://") {
+		return "wss://" + strings.TrimPrefix(u, "https://")
+	}
+	return "ws://" + strings.TrimPrefix(u, "http://")
+}
+
+func (c *Client) Connect(ctx context.Context, id string) (net.Conn, error) {
+	ws, resp, err := websocket.Dial(ctx, c.wsURL("/api/v1/sandboxes/"+url.PathEscape(id)+"/connect"), &websocket.DialOptions{
+		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + c.Token}},
+	})
+	if err != nil {
+		if resp != nil && resp.Body != nil {
+			var e api.Error
+			if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error != "" {
+				return nil, errors.New(e.Error)
+			}
+		}
+		return nil, err
+	}
+	return tunnel.WSConn(context.Background(), ws), nil
+}

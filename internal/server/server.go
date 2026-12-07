@@ -1,0 +1,253 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/store"
+)
+
+type Config struct {
+	Addr          string
+	DataDir       string
+	BaseURL       string
+	PreviewDomain string
+	WebUpstream   string
+	WebDir        string
+	DistDir       string
+	AdminPassword string
+	ACMEEmail     string
+	ACMEAddr      string
+	TrustProxy    bool
+}
+
+type Server struct {
+	cfg    Config
+	store  *store.Store
+	hub    *Hub
+	events *Broker
+	secret []byte
+	log    *slog.Logger
+	base   *url.URL
+	web    http.Handler
+}
+
+func New(cfg Config) (*Server, error) {
+	if cfg.BaseURL == "" {
+		return nil, errors.New("base URL is required (e.g. https://bat.example.com)")
+	}
+	base, err := url.Parse(strings.TrimRight(cfg.BaseURL, "/"))
+	if err != nil || base.Host == "" {
+		return nil, fmt.Errorf("invalid base URL %q", cfg.BaseURL)
+	}
+	cfg.BaseURL = base.String()
+	if cfg.PreviewDomain == "" {
+		cfg.PreviewDomain = base.Hostname()
+	}
+	st, err := store.Open(cfg.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	s := &Server{
+		cfg:    cfg,
+		store:  st,
+		events: NewBroker(),
+		log:    slog.Default(),
+		base:   base,
+	}
+	s.hub = NewHub(s)
+	ctx := context.Background()
+	secret, err := st.Setting(ctx, "secret")
+	if err != nil {
+		return nil, err
+	}
+	if secret == "" {
+		secret = randomHex(32)
+		if err := st.SetSetting(ctx, "secret", secret); err != nil {
+			return nil, err
+		}
+	}
+	s.secret, _ = hex.DecodeString(secret)
+	if cfg.AdminPassword != "" {
+		if err := s.setPassword(ctx, cfg.AdminPassword); err != nil {
+			return nil, err
+		}
+	}
+	s.web = s.webHandler()
+	return s, nil
+}
+
+func (s *Server) Close() error {
+	return s.store.Close()
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	s.routes(mux)
+	return s.withPreview(mux)
+}
+
+func (s *Server) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/status", s.handleStatus)
+	mux.HandleFunc("POST /api/v1/auth/setup", s.handleSetup)
+	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
+	mux.HandleFunc("POST /api/v1/auth/device", s.handleDeviceStart)
+	mux.HandleFunc("POST /api/v1/auth/device/poll", s.handleDevicePoll)
+	mux.HandleFunc("POST /api/v1/auth/device/approve", s.auth(s.handleDeviceApprove))
+	mux.HandleFunc("POST /api/v1/auth/password", s.auth(s.handleChangePassword))
+
+	mux.HandleFunc("GET /api/v1/tokens", s.auth(s.handleListTokens))
+	mux.HandleFunc("POST /api/v1/tokens", s.auth(s.handleCreateToken))
+	mux.HandleFunc("DELETE /api/v1/tokens/{id}", s.auth(s.handleDeleteToken))
+
+	mux.HandleFunc("GET /api/v1/events", s.auth(s.handleEvents))
+	mux.HandleFunc("GET /api/v1/sizes", s.auth(s.handleSizes))
+
+	mux.HandleFunc("GET /api/v1/sandboxes", s.auth(s.handleListSandboxes))
+	mux.HandleFunc("POST /api/v1/sandboxes", s.auth(s.handleCreateSandbox))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}", s.auth(s.handleGetSandbox))
+	mux.HandleFunc("PATCH /api/v1/sandboxes/{id}", s.auth(s.handleUpdateSandbox))
+	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}", s.auth(s.handleDeleteSandbox))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/start", s.auth(s.handleStartSandbox))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/stop", s.auth(s.handleStopSandbox))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/restart", s.auth(s.handleRestartSandbox))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/exec", s.auth(s.handleExec))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/connect", s.auth(s.handleConnect))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/terminal", s.auth(s.handleTerminal))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/vnc", s.auth(s.handleVNC))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/stats", s.auth(s.handleSandboxStats))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/ports", s.auth(s.handleHostPort))
+	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/ports/{port}", s.auth(s.handleUnhostPort))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/ports/{port}/url", s.auth(s.handlePortURL))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/provision", s.auth(s.handleReprovision))
+
+	mux.HandleFunc("GET /api/v1/nodes", s.auth(s.handleListNodes))
+	mux.HandleFunc("GET /api/v1/nodes/{id}", s.auth(s.handleGetNode))
+	mux.HandleFunc("PATCH /api/v1/nodes/{id}", s.auth(s.handleUpdateNode))
+	mux.HandleFunc("DELETE /api/v1/nodes/{id}", s.auth(s.handleDeleteNode))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/image/rebuild", s.auth(s.handleRebuildImage))
+	mux.HandleFunc("GET /api/v1/join-tokens", s.auth(s.handleListJoinTokens))
+	mux.HandleFunc("POST /api/v1/join-tokens", s.auth(s.handleCreateJoinToken))
+	mux.HandleFunc("DELETE /api/v1/join-tokens/{id}", s.auth(s.handleDeleteJoinToken))
+
+	mux.HandleFunc("GET /api/v1/integrations", s.auth(s.handleIntegrations))
+	mux.HandleFunc("PUT /api/v1/integrations/claude", s.auth(s.handleSetClaude))
+	mux.HandleFunc("DELETE /api/v1/integrations/claude", s.auth(s.handleDeleteClaude))
+	mux.HandleFunc("PUT /api/v1/integrations/git", s.auth(s.handleSetGit))
+	mux.HandleFunc("POST /api/v1/integrations/github/manifest", s.auth(s.handleGitHubManifest))
+	mux.HandleFunc("GET /api/v1/integrations/github/callback", s.handleGitHubCallback)
+	mux.HandleFunc("GET /api/v1/integrations/github/setup", s.handleGitHubSetup)
+	mux.HandleFunc("POST /api/v1/integrations/github/sync", s.auth(s.handleGitHubSync))
+	mux.HandleFunc("DELETE /api/v1/integrations/github", s.auth(s.handleDeleteGitHub))
+	mux.HandleFunc("GET /api/v1/github/repos", s.auth(s.handleGitHubRepos))
+
+	mux.HandleFunc("GET /api/v1/env", s.auth(s.handleListEnv))
+	mux.HandleFunc("PUT /api/v1/env", s.auth(s.handleSetEnv))
+	mux.HandleFunc("DELETE /api/v1/env/{key}", s.auth(s.handleDeleteEnv))
+
+	mux.HandleFunc("POST /api/v1/workers/register", s.handleRegister)
+	mux.HandleFunc("GET /api/v1/workers/connect", s.handleWorkerConnect)
+	mux.HandleFunc("GET /api/v1/meta/github-token", s.meta(s.handleMetaGitHubToken))
+	mux.HandleFunc("GET /api/v1/meta/self", s.meta(s.handleMetaSelf))
+	mux.HandleFunc("POST /api/v1/meta/ports", s.meta(s.handleMetaHostPort))
+
+	mux.HandleFunc("GET /install.sh", s.handleInstallWorker)
+	mux.HandleFunc("GET /install-cli.sh", s.handleInstallCLI)
+	mux.HandleFunc("GET /download/{name}", s.handleDownload)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "not found")
+	})
+	mux.Handle("/", s.web)
+}
+
+func (s *Server) Run(ctx context.Context) error {
+	srv := &http.Server{
+		Addr:              s.cfg.Addr,
+		Handler:           s.Handler(),
+		ReadHeaderTimeout: 20 * time.Second,
+	}
+	if s.cfg.ACMEEmail != "" {
+		return s.runTLS(ctx, srv)
+	}
+	ln, err := net.Listen("tcp", s.cfg.Addr)
+	if err != nil {
+		return err
+	}
+	s.log.Info("bat server listening", "addr", ln.Addr().String(), "url", s.cfg.BaseURL)
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		srv.Shutdown(shutdownCtx)
+	}()
+	err = srv.Serve(ln)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
+	hash, _ := s.store.Setting(r.Context(), "password")
+	writeJSON(w, http.StatusOK, api.Status{
+		Version:       versionString(),
+		SetupRequired: hash == "",
+		Authenticated: s.authenticated(r),
+		BaseURL:       s.cfg.BaseURL,
+		PreviewDomain: s.cfg.PreviewDomain,
+	})
+}
+
+func (s *Server) handleSizes(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, api.Sizes)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(v)
+}
+
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, api.Error{Error: msg})
+}
+
+func readJSON(r *http.Request, v any) error {
+	r.Body = http.MaxBytesReader(nil, r.Body, 8<<20)
+	dec := json.NewDecoder(r.Body)
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("invalid JSON body: %w", err)
+	}
+	return nil
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+const idAlphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+
+func randomID(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	for i := range b {
+		b[i] = idAlphabet[int(b[i])%len(idAlphabet)]
+	}
+	return string(b)
+}
