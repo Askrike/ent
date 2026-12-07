@@ -1,12 +1,13 @@
 import { api } from './api.ts'
 import type { InputStep } from './session-format.ts'
+import type { SessionPrompt } from './types.ts'
 
 export interface SessionTarget {
   sandboxId: string
   sessionId: string
 }
 
-function endpoint(target: SessionTarget, action: 'input' | 'keys') {
+function endpoint(target: SessionTarget, action: 'input' | 'keys' | 'prompt') {
   return `/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}/${action}`
 }
 
@@ -16,6 +17,10 @@ export async function sendText(target: SessionTarget, text: string) {
 
 export async function sendKeys(target: SessionTarget, keys: string[]) {
   await api(endpoint(target, 'keys'), { method: 'POST', body: { keys } })
+}
+
+export async function fetchPrompt(target: SessionTarget) {
+  return (await api<SessionPrompt>(endpoint(target, 'prompt'))) ?? { options: [] }
 }
 
 export async function runSteps(target: SessionTarget, steps: InputStep[]) {

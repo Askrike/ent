@@ -62,6 +62,17 @@ type SessionKeys struct {
 	Keys []string `json:"keys"`
 }
 
+type SessionPromptOption struct {
+	Key      string `json:"key"`
+	Label    string `json:"label"`
+	Selected bool   `json:"selected,omitempty"`
+}
+
+type SessionPrompt struct {
+	Question string                `json:"question,omitempty"`
+	Options  []SessionPromptOption `json:"options"`
+}
+
 type NewSession struct {
 	Prompt string `json:"prompt"`
 	Cwd    string `json:"cwd,omitempty"`

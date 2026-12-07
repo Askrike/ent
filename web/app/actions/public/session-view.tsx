@@ -1,7 +1,7 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { ApiError, api, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { parseMarkdown, type Block } from './markdown.ts'
 import { Composer } from './session-composer.tsx'
@@ -112,6 +112,14 @@ export const SessionView = clientEntry(
         signal,
       )
       pollWhileVisible(5000, (pollSignal) => refreshSession(sandboxId, sessionId, signal, pollSignal), signal)
+    }
+
+    async function confirmRunning() {
+      let { sandboxId } = handle.props
+      let signal = connection?.signal
+      if (!signal) return false
+      await refreshSession(sandboxId, session.id, signal)
+      return session.running
     }
 
     async function refreshSession(sandboxId: string, sessionId: string, signal: AbortSignal, pollSignal?: AbortSignal) {
@@ -380,7 +388,7 @@ export const SessionView = clientEntry(
                 <span class="transcript-ended-hint">
                   Pick it back up with <code class="inline-code">claude --resume {session.id.slice(0, 8)}</code> in the sandbox.
                 </span>
-                <ResumeButton target={target} onResumed={() => refreshSoon(2500)} />
+                <ResumeButton target={target} isRunning={confirmRunning} />
                 <CopyButton value={`claude --resume ${session.id}`} label="Copy command" />
               </div>
             )}
@@ -391,34 +399,51 @@ export const SessionView = clientEntry(
   },
 )
 
-function ResumeButton(handle: Handle<{ target: SessionTarget; onResumed: () => void }>) {
+const resumeAttempts = 40
+
+function ResumeButton(handle: Handle<{ target: SessionTarget; isRunning: () => Promise<boolean> }>) {
   let busy = false
   let error = ''
 
+  async function resume() {
+    let { target, isRunning } = handle.props
+    busy = true
+    error = ''
+    handle.update()
+    try {
+      let url = `/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}/resume`
+      await api(url, { method: 'POST' }).catch((failure) => {
+        if (!(failure instanceof ApiError) || failure.status !== 409) throw failure
+      })
+      let running = false
+      for (let attempt = 0; attempt < resumeAttempts && !running && !handle.signal.aborted; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        running = await isRunning().catch(() => false)
+      }
+      if (!running && !handle.signal.aborted) error = 'Claude did not start. Try again.'
+    } catch (failure) {
+      error = failure instanceof Error ? failure.message : 'Could not resume the session.'
+    }
+    busy = false
+    if (!handle.signal.aborted) handle.update()
+  }
+
   return () => (
     <>
-      <button
-        type="button"
-        class="btn btn-sm btn-primary"
-        disabled={busy}
-        mix={on('click', async () => {
-          let { target, onResumed } = handle.props
-          busy = true
-          error = ''
-          handle.update()
-          try {
-            await api(`/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}/resume`, { method: 'POST' })
-            onResumed()
-          } catch (failure) {
-            error = failure instanceof Error ? failure.message : 'Could not resume the session.'
-          }
-          busy = false
-          handle.update()
-        })}
-      >
-        {busy ? 'Resuming…' : 'Resume session'}
+      <button type="button" class="btn btn-sm btn-primary" disabled={busy} mix={on('click', resume)}>
+        {busy ? (
+          <>
+            <Spinner size={13} /> Resuming…
+          </>
+        ) : (
+          'Resume session'
+        )}
       </button>
-      {error && <span class="error-text" role="alert">{error}</span>}
+      {error && (
+        <span class="error-text" role="alert">
+          {error}
+        </span>
+      )}
     </>
   )
 }

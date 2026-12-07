@@ -28,9 +28,9 @@ import {
   type ToolKind,
   type ToolStatus,
 } from './session-format.ts'
-import { runSteps, sendKeys, type SessionTarget } from './session-input.ts'
+import { fetchPrompt, runSteps, sendKeys, type SessionTarget } from './session-input.ts'
 import { toast } from './toast.ts'
-import type { SessionEvent } from './types.ts'
+import type { SessionEvent, SessionPrompt } from './types.ts'
 import { CopyButton, Spinner } from './ui.tsx'
 
 const maxRenderedOutput = 20_000
@@ -513,16 +513,31 @@ export function AnsweredCard(handle: Handle<{ event: SessionEvent; result?: Sess
   }
 }
 
-const promptKeys: { label: string; keys: string[]; title: string }[] = [
-  { label: '1', keys: ['1'], title: 'Choose option 1 (usually Yes)' },
+const fallbackKeys: { label: string; keys: string[]; title: string }[] = [
+  { label: '1', keys: ['1'], title: 'Choose option 1' },
   { label: '2', keys: ['2'], title: 'Choose option 2' },
-  { label: '3', keys: ['3'], title: 'Choose option 3 (usually No)' },
   { label: 'Enter', keys: ['Enter'], title: 'Confirm the highlighted choice' },
-  { label: 'Esc', keys: ['Escape'], title: 'Cancel' },
 ]
 
 export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent }>) {
   let sending = false
+  let prompt: SessionPrompt | undefined
+  let timer: ReturnType<typeof setInterval> | undefined
+
+  async function load() {
+    try {
+      let next = await fetchPrompt(handle.props.target)
+      if (JSON.stringify(next) === JSON.stringify(prompt)) return
+      prompt = next
+      handle.update()
+    } catch {}
+  }
+
+  handle.queueTask(() => {
+    load()
+    timer = setInterval(load, 2000)
+  })
+  handle.signal.addEventListener('abort', () => clearInterval(timer))
 
   async function press(keys: string[]) {
     if (sending) return
@@ -530,6 +545,7 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
     handle.update()
     try {
       await sendKeys(handle.props.target, keys)
+      await load()
     } catch (error) {
       toast.error('Could not send key', errorMessage(error))
     }
@@ -537,25 +553,47 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
     handle.update()
   }
 
-  return () => (
-    <div class="prompt-banner" role="status">
-      <div class="prompt-banner-text">
-        <Icon name="help" size={15} />
-        <div>
-          <div class="prompt-banner-title">{handle.props.tool ? `Approve: ${toolPhrase(handle.props.tool, 'running').toLowerCase()}?` : 'Claude is waiting for you'}</div>
-          {handle.props.tool && toolCommand(handle.props.tool.input) && <code class="prompt-banner-command">{toolCommand(handle.props.tool.input)}</code>}
-          <div class="prompt-banner-detail">
-            {handle.props.tool ? 'Pick a key to answer the prompt in the terminal.' : `${handle.props.detail || 'Input needed'}. Pick a key to answer it.`}
+  return () => {
+    let { tool, detail } = handle.props
+    let options = (prompt?.options ?? []).filter((option) => option.key.length === 1)
+    let command = tool ? toolCommand(tool.input) : ''
+    let title = tool ? `Approve: ${toolPhrase(tool, 'running').toLowerCase()}?` : prompt?.question || 'Claude is waiting for you'
+    return (
+      <div class="prompt-banner" role="status">
+        <div class="prompt-banner-text">
+          <Icon name="help" size={15} />
+          <div>
+            <div class="prompt-banner-title">{title}</div>
+            {command && <code class="prompt-banner-command">{command}</code>}
+            {!options.length && <div class="prompt-banner-detail">{`${detail || 'Input needed'}. Pick a key to answer it.`}</div>}
           </div>
         </div>
+        {options.length > 0 ? (
+          <div class="prompt-options">
+            {options.map((option) => (
+              <button key={option.key} type="button" class={option.selected ? 'prompt-option is-default' : 'prompt-option'} disabled={sending} mix={on('click', () => press([option.key]))}>
+                <kbd>{option.key}</kbd>
+                <span>{option.label}</span>
+              </button>
+            ))}
+            <button type="button" class="prompt-option prompt-option-cancel" disabled={sending} mix={on('click', () => press(['Escape']))}>
+              <kbd>Esc</kbd>
+              <span>Cancel</span>
+            </button>
+          </div>
+        ) : (
+          <div class="prompt-banner-keys">
+            {fallbackKeys.map((key) => (
+              <button key={key.label} type="button" class="quick-key" title={key.title} disabled={sending} mix={on('click', () => press(key.keys))}>
+                {key.label}
+              </button>
+            ))}
+            <button type="button" class="quick-key" title="Cancel" disabled={sending} mix={on('click', () => press(['Escape']))}>
+              Esc
+            </button>
+          </div>
+        )}
       </div>
-      <div class="prompt-banner-keys">
-        {promptKeys.map((key) => (
-          <button key={key.label} type="button" class="quick-key" title={key.title} disabled={sending} mix={on('click', () => press(key.keys))}>
-            {key.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  )
+    )
+  }
 }

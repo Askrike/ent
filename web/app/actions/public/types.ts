@@ -235,6 +235,17 @@ export interface SessionImage {
   size: number
 }
 
+export interface SessionPromptOption {
+  key: string
+  label: string
+  selected?: boolean
+}
+
+export interface SessionPrompt {
+  question?: string
+  options: SessionPromptOption[]
+}
+
 export interface SessionEvent {
   id: string
   time: string
