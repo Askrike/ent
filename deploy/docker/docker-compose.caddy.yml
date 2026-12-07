@@ -1,0 +1,22 @@
+services:
+  bat:
+    image: ghcr.io/anforsm/bat:latest
+    restart: unless-stopped
+    environment:
+      BAT_PUBLIC_URL: https://bat.example.com
+    volumes:
+      - bat-data:/data
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  bat-data:
+  caddy-data:

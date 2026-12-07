@@ -1,0 +1,16 @@
+services:
+  bat:
+    image: ghcr.io/anforsm/bat:latest
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      BAT_PUBLIC_URL: https://bat.example.com
+      BAT_ADDR: ":443"
+      BAT_TLS: "1"
+    volumes:
+      - bat-data:/data
+
+volumes:
+  bat-data:

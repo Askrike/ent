@@ -1,0 +1,8 @@
+.git
+bin
+dist
+web/node_modules
+web/.playwright-mcp
+.claude
+deploy/gcp-dev/.terraform
+*.sqlite

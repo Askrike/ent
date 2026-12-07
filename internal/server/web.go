@@ -97,17 +97,7 @@ func (s *Server) runTLS(ctx context.Context, srv *http.Server) error {
 		Prompt: autocert.AcceptTOS,
 		Email:  s.cfg.ACMEEmail,
 		Cache:  autocert.DirCache(filepath.Join(s.cfg.DataDir, "certs")),
-		HostPolicy: func(ctx context.Context, host string) error {
-			if host == s.base.Hostname() {
-				return nil
-			}
-			if id, _, ok := s.previewTarget(host); ok {
-				if _, err := s.store.Sandbox(ctx, id); err == nil {
-					return nil
-				}
-			}
-			return errors.New("host not allowed: " + host)
-		},
+		HostPolicy: s.allowedTLSHost,
 	}
 	httpAddr := s.cfg.ACMEAddr
 	if httpAddr == "" {
@@ -137,4 +127,24 @@ func (s *Server) runTLS(ctx context.Context, srv *http.Server) error {
 		return nil
 	}
 	return err
+}
+
+func (s *Server) allowedTLSHost(ctx context.Context, host string) error {
+	if host == s.base.Hostname() {
+		return nil
+	}
+	if id, _, ok := s.previewTarget(host); ok {
+		if _, err := s.store.Sandbox(ctx, id); err == nil {
+			return nil
+		}
+	}
+	return errors.New("host not allowed: " + host)
+}
+
+func (s *Server) handleTLSAsk(w http.ResponseWriter, r *http.Request) {
+	if err := s.allowedTLSHost(r.Context(), r.URL.Query().Get("domain")); err != nil {
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	w.Write([]byte("ok"))
 }

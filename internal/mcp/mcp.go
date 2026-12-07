@@ -1,0 +1,254 @@
+package mcp
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/anforsm/bat.dev/internal/version"
+)
+
+const instructions = `båt gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
+Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Sandboxes persist until deleted; stop them when idle.`
+
+type sandboxRef struct {
+	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
+}
+
+type createInput struct {
+	Name  string            `json:"name,omitempty" jsonschema:"optional name (lowercase letters, digits, dashes)"`
+	Size  string            `json:"size,omitempty" jsonschema:"small (2 vCPU/4 GB), medium (4/8, default) or large (8/16)"`
+	Repos []string          `json:"repos,omitempty" jsonschema:"GitHub repositories (owner/name) to clone into /home/user"`
+	Env   map[string]string `json:"env,omitempty" jsonschema:"extra environment variables"`
+}
+
+type execInput struct {
+	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Command string `json:"command" jsonschema:"bash command to run (login shell, as 'user' unless user=root)"`
+	Cwd     string `json:"cwd,omitempty" jsonschema:"working directory, relative to /home/user unless absolute"`
+	Timeout int    `json:"timeout,omitempty" jsonschema:"seconds before the command is killed (default 120, max 1800)"`
+	User    string `json:"user,omitempty" jsonschema:"'user' (default) or 'root'"`
+}
+
+type writeInput struct {
+	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Path    string `json:"path" jsonschema:"file path, relative to /home/user unless absolute"`
+	Content string `json:"content" jsonschema:"full file contents"`
+}
+
+type readInput struct {
+	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Path    string `json:"path" jsonschema:"file path, relative to /home/user unless absolute"`
+}
+
+type portInput struct {
+	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Port    int    `json:"port" jsonschema:"TCP port the app listens on inside the sandbox"`
+	Public  bool   `json:"public,omitempty" jsonschema:"true to allow access without a token"`
+}
+
+type promptInput struct {
+	Sandbox  string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Prompt   string `json:"prompt" jsonschema:"the task for Claude Code"`
+	Cwd      string `json:"cwd,omitempty" jsonschema:"directory to work in, relative to /home/user"`
+	Continue bool   `json:"continue,omitempty" jsonschema:"continue the previous conversation in that directory"`
+	Timeout  int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default 900, max 1800)"`
+}
+
+func text(v any) *sdk.CallToolResult {
+	var s string
+	switch t := v.(type) {
+	case string:
+		s = t
+	default:
+		b, _ := json.MarshalIndent(v, "", "  ")
+		s = string(b)
+	}
+	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: s}}}
+}
+
+func Serve(ctx context.Context) error {
+	c, err := client.FromEnv()
+	if err != nil {
+		return err
+	}
+	s := sdk.NewServer(&sdk.Implementation{Name: "bat", Title: "båt sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List all sandboxes with their state, size, worker and published ports."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+			list, err := c.ListSandboxes(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(list), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute)."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
+			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, Repos: in.Repos, Env: in.Env})
+			if err != nil {
+				return nil, nil, err
+			}
+			wctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+			defer cancel()
+			sb, err = c.WaitForState(wctx, sb.ID, api.SandboxRunning, nil)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(sb), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "get_sandbox", Description: "Get details about one sandbox."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in sandboxRef) (*sdk.CallToolResult, any, error) {
+			sb, err := c.GetSandbox(ctx, in.Sandbox)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(sb), nil, nil
+		})
+
+	for _, action := range []struct{ name, verb, desc string }{
+		{"start_sandbox", "start", "Start a stopped sandbox and wait until it is running."},
+		{"stop_sandbox", "stop", "Shut a sandbox down. Its disk is kept; start it again later."},
+	} {
+		action := action
+		sdk.AddTool(s, &sdk.Tool{Name: action.name, Description: action.desc},
+			func(ctx context.Context, _ *sdk.CallToolRequest, in sandboxRef) (*sdk.CallToolResult, any, error) {
+				sb, err := c.SandboxAction(ctx, in.Sandbox, action.verb, false)
+				if err != nil {
+					return nil, nil, err
+				}
+				want := api.SandboxRunning
+				if action.verb == "stop" {
+					want = api.SandboxStopped
+				}
+				wctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+				defer cancel()
+				sb, err = c.WaitForState(wctx, sb.ID, want, nil)
+				if err != nil {
+					return nil, nil, err
+				}
+				return text(sb), nil, nil
+			})
+	}
+
+	sdk.AddTool(s, &sdk.Tool{Name: "delete_sandbox", Description: "Permanently delete a sandbox and its disk."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in sandboxRef) (*sdk.CallToolResult, any, error) {
+			if err := c.DeleteSandbox(ctx, in.Sandbox, false); err != nil {
+				return nil, nil, err
+			}
+			return text("deleted " + in.Sandbox), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "exec", Description: "Run a bash command in a sandbox and return stdout, stderr and the exit code. For long-running servers, start them in the background (e.g. 'nohup npm run dev > dev.log 2>&1 &')."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in execInput) (*sdk.CallToolResult, any, error) {
+			if in.Timeout <= 0 {
+				in.Timeout = 120
+			}
+			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: in.Command, Cwd: in.Cwd, Timeout: in.Timeout, User: in.User})
+			if err != nil {
+				return nil, nil, err
+			}
+			var b strings.Builder
+			fmt.Fprintf(&b, "exit code: %d", res.ExitCode)
+			if res.TimedOut {
+				b.WriteString(" (timed out)")
+			}
+			if res.Stdout != "" {
+				b.WriteString("\n--- stdout ---\n" + res.Stdout)
+			}
+			if res.Stderr != "" {
+				b.WriteString("\n--- stderr ---\n" + res.Stderr)
+			}
+			out := text(b.String())
+			out.IsError = res.ExitCode != 0
+			return out, nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "write_file", Description: "Create or overwrite a file in a sandbox (parent directories are created)."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in writeInput) (*sdk.CallToolResult, any, error) {
+			enc := base64.StdEncoding.EncodeToString([]byte(in.Content))
+			q := shellQuote(in.Path)
+			cmd := fmt.Sprintf("mkdir -p \"$(dirname %s)\" && echo %s | base64 -d > %s", q, shellQuote(enc), q)
+			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: cmd, Timeout: 60})
+			if err != nil {
+				return nil, nil, err
+			}
+			if res.ExitCode != 0 {
+				return nil, nil, fmt.Errorf("write failed: %s", res.Stderr)
+			}
+			return text(fmt.Sprintf("wrote %d bytes to %s", len(in.Content), in.Path)), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "read_file", Description: "Read a text file from a sandbox (up to 1 MB)."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in readInput) (*sdk.CallToolResult, any, error) {
+			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: "head -c 1048576 " + shellQuote(in.Path), Timeout: 60})
+			if err != nil {
+				return nil, nil, err
+			}
+			if res.ExitCode != 0 {
+				return nil, nil, fmt.Errorf("read failed: %s", res.Stderr)
+			}
+			return text(res.Stdout), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "host_port", Description: "Publish a port of a sandbox at an HTTPS URL. Private URLs carry a signed token valid for 7 days."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in portInput) (*sdk.CallToolResult, any, error) {
+			p, err := c.HostPort(ctx, in.Sandbox, in.Port, in.Public)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(p), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "prompt_claude", Description: "Delegate a task to Claude Code running inside the sandbox (signed in with the owner's subscription, permissions bypassed). Returns Claude's final answer."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in promptInput) (*sdk.CallToolResult, any, error) {
+			if in.Timeout <= 0 {
+				in.Timeout = 900
+			}
+			cmd := "claude -p " + shellQuote(in.Prompt) + " --output-format json --dangerously-skip-permissions"
+			if in.Continue {
+				cmd += " --continue"
+			}
+			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: cmd, Cwd: in.Cwd, Timeout: in.Timeout})
+			if err != nil {
+				return nil, nil, err
+			}
+			var out struct {
+				Result   string  `json:"result"`
+				IsError  bool    `json:"is_error"`
+				NumTurns int     `json:"num_turns"`
+				Cost     float64 `json:"total_cost_usd"`
+			}
+			if json.Unmarshal([]byte(res.Stdout), &out) != nil {
+				r := text(fmt.Sprintf("exit code %d\n%s\n%s", res.ExitCode, res.Stdout, res.Stderr))
+				r.IsError = true
+				return r, nil, nil
+			}
+			r := text(out.Result)
+			r.IsError = out.IsError
+			return r, nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "list_workers", Description: "List the servers (workers) that run sandboxes, with capacity and health."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+			nodes, err := c.ListNodes(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(nodes), nil, nil
+		})
+
+	return s.Run(ctx, &sdk.StdioTransport{})
+}
+
+func shellQuote(v string) string {
+	return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
+}

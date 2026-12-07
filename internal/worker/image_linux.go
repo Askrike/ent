@@ -219,12 +219,15 @@ func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
 	return os.Rename(tmp, dst)
 }
 
-var stepRe = regexp.MustCompile(`BAT_STEP (\d+)/(\d+) (.+)`)
+var (
+	stepRe = regexp.MustCompile(`BAT_STEP (\d+)/(\d+) (.+)`)
+	ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]")
+)
 
 func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 	userData := "#cloud-config\nhostname: bat-image\nwrite_files:\n  - path: /var/lib/bat-build/provision.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
 		base64.StdEncoding.EncodeToString([]byte(provisionScript)) +
-		"\nruncmd:\n  - [bash, -c, \"/var/lib/bat-build/provision.sh > /dev/ttyS0 2>&1 && echo BAT_PROVISION_OK > /dev/ttyS0 || echo BAT_PROVISION_FAILED > /dev/ttyS0; sync; poweroff\"]\n"
+		"\nruncmd:\n  - [bash, -c, \"if /var/lib/bat-build/provision.sh > /var/log/bat-build.log 2>&1; then echo BAT_PROVISION_OK > /dev/ttyS0; else { echo BAT_LOG_BEGIN; tail -n 60 /var/log/bat-build.log; echo BAT_PROVISION_FAILED; } > /dev/ttyS0; fi; sync; poweroff\"]\n"
 	ip := b.net.Nth(b.net.Size() - 3)
 	mac := macAddress("builder")
 	network := fmt.Sprintf("version: 2\nethernets:\n  primary:\n    match:\n      macaddress: \"%s\"\n    set-name: eth0\n    addresses: [%s/%d]\n    routes:\n      - to: default\n        via: %s\n    nameservers:\n      addresses: [1.1.1.1, 8.8.8.8]\n", mac, ip, b.net.Prefix, b.net.Gateway)
@@ -271,7 +274,7 @@ func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 				line, err := r.ReadString('\n')
 				if len(line) > 0 && strings.HasSuffix(line, "\n") {
 					offset += int64(len(line))
-					line = strings.TrimRight(line, "\r\n")
+					line = ansiRe.ReplaceAllString(strings.TrimRight(line, "\r\n"), "")
 					tail = append(tail, line)
 					if len(tail) > 60 {
 						tail = tail[1:]
@@ -285,6 +288,9 @@ func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 					}
 					if strings.Contains(line, "BAT_PROVISION_OK") {
 						ok = true
+					}
+					if strings.Contains(line, "BAT_LOG_BEGIN") {
+						tail = nil
 					}
 					if strings.Contains(line, "BAT_PROVISION_FAILED") {
 						f.Close()

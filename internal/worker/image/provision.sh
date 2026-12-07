@@ -2,11 +2,14 @@
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_SUSPEND=1
+export NEEDRESTART_MODE=l
 TOTAL=12
 ARCH="$(dpkg --print-architecture)"
 
 step() {
   echo "BAT_STEP $1/$TOTAL $2"
+  echo "BAT_STEP $1/$TOTAL $2" > /dev/ttyS0 2>/dev/null || true
 }
 
 retry() {
@@ -22,10 +25,10 @@ retry() {
 
 step 1 "Updating base system"
 systemctl disable --now unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
-if command -v snap >/dev/null 2>&1; then
-  snap list 2>/dev/null | awk 'NR>1 {print $1}' | grep -v -E '^(core|core[0-9]+|snapd|bare)$' | xargs -r -n1 snap remove --purge || true
-  apt-get purge -y snapd || true
-fi
+systemctl disable snapd.service snapd.socket snapd.seeded.service 2>/dev/null || true
+echo 'APT::Get::Assume-Yes "true"; DPkg::Lock::Timeout "600";' > /etc/apt/apt.conf.d/90bat
+mkdir -p /etc/needrestart/conf.d
+echo "\$nrconf{restart} = 'l';" > /etc/needrestart/conf.d/90-bat.conf
 retry apt-get update -q
 retry apt-get -y -q -o Dpkg::Options::=--force-confold upgrade
 
