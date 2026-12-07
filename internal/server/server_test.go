@@ -130,3 +130,37 @@ func TestScheduleExplainsWhy(t *testing.T) {
 		t.Fatalf("expected offline reason, got %v", err)
 	}
 }
+
+func TestCookieRejectedFromPreviewOrigin(t *testing.T) {
+	s := newTestServer(t)
+	h := s.Handler()
+	req := httptest.NewRequest("POST", "/api/v1/auth/setup", strings.NewReader(`{"password":"correct horse battery"}`))
+	req.Host = "bat.example.com"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	cookies := rec.Result().Cookies()
+	for _, origin := range []string{"https://sbabc-3000.bat.example.com", "https://evil.com"} {
+		req := httptest.NewRequest("GET", "/api/v1/sandboxes", nil)
+		req.Host = "bat.example.com"
+		req.Header.Set("Origin", origin)
+		for _, c := range cookies {
+			req.AddCookie(c)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("origin %s: got %d, want 401", origin, rec.Code)
+		}
+	}
+	req = httptest.NewRequest("GET", "/api/v1/sandboxes", nil)
+	req.Host = "bat.example.com"
+	req.Header.Set("Origin", "https://bat.example.com")
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("same origin: got %d", rec.Code)
+	}
+}

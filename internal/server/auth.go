@@ -69,12 +69,10 @@ func (s *Server) authenticated(r *http.Request) bool {
 	if !ok {
 		return false
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
-		if origin := r.Header.Get("Origin"); origin != "" {
-			u, err := url.Parse(origin)
-			if err != nil || (u.Host != s.base.Host && u.Host != r.Host) {
-				return false
-			}
+	if origin := r.Header.Get("Origin"); origin != "" {
+		u, err := url.Parse(origin)
+		if err != nil || u.Host != s.base.Host {
+			return false
 		}
 	}
 	return true
