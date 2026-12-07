@@ -1,8 +1,9 @@
-import { clientEntry } from 'remix/component'
+import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
+import { NewSessionDialog } from './new-session-dialog.tsx'
 import { byUpdated } from './session-format.ts'
 import { SessionList, pollWhileVisible } from './session-parts.tsx'
 import type { ClaudeSession } from './types.ts'
@@ -11,6 +12,12 @@ import { CodeBlock } from './ui.tsx'
 export const SessionsView = clientEntry(import.meta.url, function SessionsView(handle: Handle<{ sessions: ClaudeSession[]; now: number }>) {
   let sessions = [...handle.props.sessions].sort(byUpdated)
   let now = handle.props.now
+  let newOpen = false
+
+  function openNew() {
+    newOpen = true
+    handle.update()
+  }
 
   handle.queueTask(() => {
     pollWhileVisible(
@@ -41,6 +48,10 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
                 : `${active.length} active${working ? `, ${working} working` : ''} across your sandboxes.`}
             </p>
           </div>
+          <button type="button" class="btn btn-primary" mix={on('click', openNew)}>
+            <Icon name="plus" size={15} />
+            New session
+          </button>
         </div>
 
         {sessions.length === 0 ? (
@@ -50,6 +61,10 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
             </div>
             <h2>No Claude sessions yet</h2>
             <p>Sessions show up here as soon as Claude Code runs in a sandbox. Follow along live and send prompts from your phone.</p>
+            <button type="button" class="btn btn-primary" mix={on('click', openNew)}>
+              <Icon name="plus" size={15} />
+              New session
+            </button>
             <CodeBlock code="bat claude my-sandbox" />
           </div>
         ) : (
@@ -72,6 +87,14 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
             )}
           </div>
         )}
+
+        <NewSessionDialog
+          open={newOpen}
+          onClose={() => {
+            newOpen = false
+            handle.update()
+          }}
+        />
       </div>
     )
   }

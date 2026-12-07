@@ -131,6 +131,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/exec", s.auth(s.handleExec))
 	mux.HandleFunc("GET /api/v1/sessions", s.auth(s.handleListAllSessions))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions", s.auth(s.handleListSandboxSessions))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions", s.auth(s.handleStartSession))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/folders", s.auth(s.handleSessionFolders))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/events", s.auth(s.handleSessionEvents))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/input", s.auth(s.handleSessionInput))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/connect", s.auth(s.handleConnect))

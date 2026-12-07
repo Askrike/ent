@@ -1,3 +1,4 @@
+import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api } from './api.ts'
@@ -5,6 +6,7 @@ import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { byUpdated, sessionHref, sessionState, sessionTitle, shortenPath, type SessionState } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
+import { NewSessionDialog } from './new-session-dialog.tsx'
 import { ErrorText } from './ui.tsx'
 
 const stateLabels: Record<SessionState, string> = {
@@ -106,6 +108,7 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
   let error: string | null = null
   let polling: AbortController | null = null
   let wasRunning = false
+  let newOpen = false
 
   function start() {
     polling?.abort()
@@ -144,6 +147,20 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
             Claude sessions
           </h2>
           {count > 0 && <span class="badge">{count}</span>}
+          <span class="spacer" />
+          {running && (
+            <button
+              type="button"
+              class="btn btn-sm"
+              mix={on('click', () => {
+                newOpen = true
+                handle.update()
+              })}
+            >
+              <Icon name="plus" size={14} />
+              New session
+            </button>
+          )}
         </div>
         {!running && !sessions ? (
           <div class="card-body">
@@ -161,12 +178,20 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
         ) : sessions.length === 0 ? (
           <div class="card-body">
             <p class="muted">
-              No Claude sessions yet. Start one with <code class="inline-code">bat claude {sandboxName}</code>.
+              No Claude sessions yet. Start one here or with <code class="inline-code">bat claude {sandboxName}</code>.
             </p>
           </div>
         ) : (
           <SessionList sessions={sessions} now={now} showSandbox={false} />
         )}
+        <NewSessionDialog
+          open={newOpen}
+          sandbox={{ id: handle.props.sandboxId, name: sandboxName }}
+          onClose={() => {
+            newOpen = false
+            handle.update()
+          }}
+        />
       </section>
     )
   }

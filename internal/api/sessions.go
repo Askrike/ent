@@ -44,3 +44,13 @@ type SessionEvent struct {
 type SessionInput struct {
 	Text string `json:"text"`
 }
+
+type NewSession struct {
+	Prompt string `json:"prompt"`
+	Cwd    string `json:"cwd,omitempty"`
+}
+
+type SessionFolders struct {
+	Home    string   `json:"home"`
+	Folders []string `json:"folders"`
+}

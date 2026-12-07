@@ -207,6 +207,11 @@ export interface ClaudeSession {
   size: number
 }
 
+export interface SessionFolders {
+  home: string
+  folders: string[]
+}
+
 export type SessionEventKind = 'user' | 'assistant' | 'tool_use' | 'tool_result' | 'notice'
 
 export interface SessionEvent {

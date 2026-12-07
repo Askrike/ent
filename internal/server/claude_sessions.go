@@ -459,7 +459,12 @@ func (s *Server) sessionTarget(w http.ResponseWriter, r *http.Request) (store.Sa
 }
 
 func sessionStreamScript(sid string, tail int) string {
-	return fmt.Sprintf(`f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
+	return fmt.Sprintf(`for attempt in $(seq 1 120); do
+  f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
+  [ -n "$f" ] && break
+  [ -e "$HOME/.cache/bat/sessions/%[1]s.starting" ] || break
+  sleep 0.5
+done
 [ -n "$f" ] || { echo "session not found" >&2; exit 3; }
 size=$(stat -c %%s -- "$f")
 head -c "$size" -- "$f" | grep -E '"type":"(user|assistant|system)"' | tail -n %[2]d
