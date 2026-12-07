@@ -1,0 +1,76 @@
+export function formatMemory(megabytes: number) {
+  if (megabytes >= 1024) {
+    let gigabytes = megabytes / 1024
+    return `${Number.isInteger(gigabytes) ? gigabytes : gigabytes.toFixed(1)} GB`
+  }
+  return `${megabytes} MB`
+}
+
+export function formatDisk(gigabytes: number) {
+  if (gigabytes >= 1000) return `${(gigabytes / 1000).toFixed(gigabytes % 1000 === 0 ? 0 : 1)} TB`
+  return `${Math.round(gigabytes)} GB`
+}
+
+export function formatDuration(seconds: number) {
+  if (seconds < 60) return `${Math.max(0, Math.floor(seconds))}s`
+  let minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m`
+  let hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}h ${minutes % 60}m`
+  let days = Math.floor(hours / 24)
+  return `${days}d ${hours % 24}h`
+}
+
+export function since(iso: string | undefined, now: number) {
+  if (!iso) return null
+  return formatDuration((now - Date.parse(iso)) / 1000)
+}
+
+export function timeAgo(iso: string | undefined, now: number) {
+  if (!iso) return 'never'
+  let seconds = (now - Date.parse(iso)) / 1000
+  if (seconds < 45) return 'just now'
+  return `${formatDuration(seconds).split(' ')[0]} ago`
+}
+
+export function formatDate(iso: string | undefined) {
+  if (!iso) return '—'
+  return new Date(iso).toLocaleString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  })
+}
+
+export function percent(value: number, max: number) {
+  if (!max) return 0
+  return Math.max(0, Math.min(100, (value / max) * 100))
+}
+
+export const transitionalStates = new Set(['pending', 'creating', 'starting', 'stopping', 'deleting'])
+
+export const stateLabels: Record<string, string> = {
+  pending: 'Pending',
+  creating: 'Creating',
+  starting: 'Starting',
+  running: 'Running',
+  stopping: 'Stopping',
+  stopped: 'Stopped',
+  deleting: 'Deleting',
+  error: 'Error',
+  online: 'Online',
+  draining: 'Draining',
+  offline: 'Offline',
+}
+
+export function sizeSummary(sandbox: { cpus: number; memoryMB: number; diskGB: number }) {
+  return `${sandbox.cpus} vCPU · ${formatMemory(sandbox.memoryMB)} · ${sandbox.diskGB} GB`
+}
+
+export function cliQuote(value: string) {
+  return /^[A-Za-z0-9_\-./=:@]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
+}

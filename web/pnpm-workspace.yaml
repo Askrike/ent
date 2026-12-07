@@ -1,0 +1,4 @@
+nodeVersion: 24.3.0
+
+onlyBuiltDependencies:
+  - esbuild

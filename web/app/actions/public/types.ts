@@ -1,0 +1,185 @@
+export type SandboxState =
+  | 'pending'
+  | 'creating'
+  | 'starting'
+  | 'running'
+  | 'stopping'
+  | 'stopped'
+  | 'deleting'
+  | 'error'
+
+export interface Size {
+  name: string
+  cpus: number
+  memoryMB: number
+  diskGB: number
+}
+
+export interface Port {
+  port: number
+  public: boolean
+  url: string
+}
+
+export interface Sandbox {
+  id: string
+  name: string
+  nodeId: string
+  nodeName: string
+  state: SandboxState
+  size: string
+  cpus: number
+  memoryMB: number
+  diskGB: number
+  ip?: string
+  repos: string[] | null
+  ports: Port[] | null
+  error?: string
+  createdAt: string
+  updatedAt: string
+  startedAt?: string
+}
+
+export interface SandboxStats {
+  uptime: number
+  load1: number
+  memTotalMB: number
+  memUsedMB: number
+  diskTotalGB: number
+  diskUsedGB: number
+  desktop: boolean
+}
+
+export type NodeState = 'online' | 'draining' | 'offline'
+
+export type ImageState = 'missing' | 'building' | 'ready' | 'error'
+
+export interface ImageStatus {
+  state: ImageState
+  step?: string
+  progress: number
+  error?: string
+  builtAt?: string
+  version?: string
+}
+
+export interface NodeInfo {
+  hostname: string
+  os: string
+  kernel: string
+  arch: string
+  cpuModel: string
+  cpus: number
+  memoryMB: number
+  diskGB: number
+  kvm: boolean
+  hypervisor: string
+  version: string
+}
+
+export interface NodeStats {
+  cpuPercent: number
+  load1: number
+  memUsedMB: number
+  diskFreeGB: number
+}
+
+export interface Worker {
+  id: string
+  name: string
+  state: NodeState
+  connected: boolean
+  address?: string
+  info: NodeInfo
+  stats: NodeStats
+  image: ImageStatus
+  sandboxes: number
+  running: number
+  allocCPUs: number
+  allocMemoryMB: number
+  lastSeenAt?: string
+  createdAt: string
+  schedulable: boolean
+}
+
+export interface JoinToken {
+  id: string
+  token?: string
+  command?: string
+  createdAt: string
+  expiresAt: string
+  usedAt?: string
+  nodeId?: string
+}
+
+export interface ApiToken {
+  id: string
+  name: string
+  prefix: string
+  token?: string
+  createdAt: string
+  lastUsedAt?: string
+}
+
+export interface Status {
+  version: string
+  setupRequired: boolean
+  authenticated: boolean
+  baseUrl: string
+  previewDomain: string
+}
+
+export interface GitHubIntegration {
+  configured: boolean
+  installed: boolean
+  appId?: number
+  appSlug?: string
+  appUrl?: string
+  installUrl?: string
+  installationId?: number
+  account?: string
+}
+
+export interface ClaudeIntegration {
+  configured: boolean
+  kind?: string
+  hint?: string
+  updatedAt?: string
+}
+
+export interface GitIdentity {
+  name: string
+  email: string
+}
+
+export interface Integrations {
+  github: GitHubIntegration
+  claude: ClaudeIntegration
+  git: GitIdentity
+}
+
+export interface EnvVar {
+  key: string
+  value?: string
+  secret: boolean
+}
+
+export interface Repo {
+  fullName: string
+  private: boolean
+  defaultBranch: string
+  pushedAt: string
+  description: string
+}
+
+export interface AccessUrl {
+  url: string
+  expiresAt: string
+}
+
+export type LiveEvent =
+  | { type: 'sandbox'; sandbox: Sandbox }
+  | { type: 'node'; node: Worker }
+  | { type: 'sandbox.deleted'; deleted: string }
+  | { type: 'node.deleted'; deleted: string }
+  | { type: 'resync' }

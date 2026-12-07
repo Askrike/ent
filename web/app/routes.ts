@@ -1,0 +1,15 @@
+import { get, route } from 'remix/routes'
+
+export const routes = route({
+  assets: get('/assets/*path'),
+  api: '/api/*path',
+  home: get('/'),
+  setup: get('/setup'),
+  login: get('/login'),
+  device: get('/device'),
+  sandboxes: get('/sandboxes'),
+  sandbox: get('/sandboxes/:sandboxId'),
+  workers: get('/workers'),
+  worker: get('/workers/:workerId'),
+  settings: get('/settings'),
+})
