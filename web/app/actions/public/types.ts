@@ -147,11 +147,39 @@ export interface GitHubIntegration {
 
 export interface ClaudeIntegration {
   configured: boolean
+  id?: string
+  label?: string
   kind?: string
   hint?: string
   account?: string
   updatedAt?: string
   expiresAt?: string
+}
+
+export interface ClaudeUsageWindow {
+  name: string
+  label: string
+  utilization: number
+  resetsAt?: string
+}
+
+export interface ClaudeUsage {
+  checkedAt: string
+  status?: string
+  windows?: ClaudeUsageWindow[]
+  error?: string
+}
+
+export interface ClaudeAccount {
+  id: string
+  label?: string
+  account?: string
+  hint: string
+  kind: string
+  active: boolean
+  updatedAt: string
+  expiresAt?: string
+  usage?: ClaudeUsage
 }
 
 export interface ClaudeLoginStart {

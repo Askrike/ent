@@ -70,8 +70,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	env["BAT_PREVIEW_DOMAIN"] = s.cfg.PreviewDomain
 	env["DISPLAY"] = ":1"
 
-	var claude claudeSecret
-	if found, _ := s.store.SettingJSON(ctx, "claude", &claude); found && claude.Token != "" {
+	if claude, ok := s.activeClaude(ctx); ok && claude.Token != "" {
 		env["CLAUDE_CODE_OAUTH_TOKEN"] = claude.Token
 	}
 

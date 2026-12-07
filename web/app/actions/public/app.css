@@ -2507,6 +2507,89 @@ button.chip:hover {
   letter-spacing: -0.02em;
 }
 
+.claude-accounts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.claude-account {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.claude-account[data-active] {
+  border-color: color-mix(in srgb, var(--success) 40%, var(--border));
+  background: color-mix(in srgb, var(--success) 4%, var(--panel));
+}
+
+.claude-account-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 28px;
+}
+
+.claude-account-index {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--panel-3);
+  color: var(--text-2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.claude-account-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.claude-account-name strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.claude-account-name .input-group {
+  width: 100%;
+  max-width: 420px;
+}
+
+.claude-account-name .input {
+  height: 28px;
+}
+
+.claude-account-actions {
+  flex: none;
+  gap: 4px;
+}
+
+.claude-usage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 20px;
+}
+
+.claude-usage-error {
+  color: var(--warn);
+}
+
+.claude-accounts-foot {
+  gap: 6px 10px;
+}
+
 .token-reveal {
   display: flex;
   flex-direction: column;

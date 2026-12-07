@@ -9,28 +9,11 @@ import (
 	"github.com/anforsm/bat.dev/internal/api"
 )
 
-type claudeSecret struct {
-	Token     string     `json:"token"`
-	Kind      string     `json:"kind"`
-	Account   string     `json:"account,omitempty"`
-	UpdatedAt time.Time  `json:"updatedAt"`
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-}
-
-func (c claudeSecret) integration() api.ClaudeIntegration {
-	if c.Token == "" {
-		return api.ClaudeIntegration{}
-	}
-	t := c.UpdatedAt
-	return api.ClaudeIntegration{Configured: true, Kind: c.Kind, Hint: tokenHint(c.Token), Account: c.Account, UpdatedAt: &t, ExpiresAt: c.ExpiresAt}
-}
-
 func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	out := api.Integrations{GitHub: s.githubIntegration(ctx)}
-	var c claudeSecret
-	if found, _ := s.store.SettingJSON(ctx, "claude", &c); found {
-		out.Claude = c.integration()
+	if active, ok := s.activeClaude(ctx); ok {
+		out.Claude = active.integration()
 	}
 	s.store.SettingJSON(ctx, "git", &out.Git)
 	out.Browser = api.BrowserSettings{Enabled: s.browserEnabled(ctx)}
@@ -63,16 +46,19 @@ func (s *Server) handleSetClaude(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "API keys are not supported here; use a subscription token from 'claude setup-token'")
 		return
 	}
-	if err := s.store.SetSettingJSON(r.Context(), "claude", claudeSecret{Token: token, Kind: kind, UpdatedAt: time.Now().UTC()}); err != nil {
+	saved, err := s.addClaudeAccount(r.Context(), claudeSecret{Token: token, Kind: kind, Label: strings.TrimSpace(req.Label), UpdatedAt: time.Now().UTC()}, req.Activate)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	go s.reconfigureAll()
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	writeJSON(w, http.StatusOK, saved.integration())
 }
 
 func (s *Server) handleDeleteClaude(w http.ResponseWriter, r *http.Request) {
-	s.store.DeleteSetting(r.Context(), "claude")
+	s.claudeMu.Lock()
+	s.store.DeleteSetting(r.Context(), claudeAccountsSetting)
+	s.store.DeleteSetting(r.Context(), legacyClaudeSetting)
+	s.claudeMu.Unlock()
 	go s.reconfigureAll()
 	w.WriteHeader(http.StatusNoContent)
 }
