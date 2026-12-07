@@ -91,12 +91,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 		"bypassPermissionsModeAccepted": nil,
 		"hasSeenAutoModeEntryWarning":   true,
 		"autoUpdates":                   false,
-		"projects": map[string]any{
-			"/home/user": map[string]any{
-				"hasTrustDialogAccepted":        true,
-				"hasCompletedProjectOnboarding": true,
-			},
-		},
+		"projects":                      trustedProjects(rec.Repos),
 		"mcpServers": map[string]any{
 			"browser": browserMCP,
 		},
@@ -109,7 +104,6 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 			"additionalDirectories": []string{"/"},
 		},
 		"skipAutoPermissionPrompt":          true,
-		"autoCompactWindow":                 "auto",
 		"skipDangerousModePermissionPrompt": nil,
 		"env": map[string]string{
 			"DISABLE_AUTOUPDATER": "1",
@@ -160,6 +154,15 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 		}
 	}
 	return cfg, nil
+}
+
+func trustedProjects(repos []string) map[string]any {
+	trusted := map[string]any{"hasTrustDialogAccepted": true, "hasCompletedProjectOnboarding": true}
+	projects := map[string]any{"/home/user": trusted}
+	for _, repo := range repos {
+		projects["/home/user/"+repo[strings.LastIndex(repo, "/")+1:]] = trusted
+	}
+	return projects
 }
 
 func shellQuote(v string) string {
