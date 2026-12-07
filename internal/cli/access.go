@@ -94,17 +94,24 @@ func exitWith(code int, err error) error {
 func sshCmd() *cobra.Command {
 	var stdio, root bool
 	cmd := &cobra.Command{
-		Use:               "ssh <sandbox> [command...]",
+		Use:               "ssh [sandbox] [command...]",
 		Aliases:           []string{"shell"},
 		GroupID:           "access",
 		Short:             "Open a shell in a sandbox",
-		Example:           "  bat ssh salty-sloop\n  bat ssh salty-sloop htop\n  ssh -o ProxyCommand='bat ssh --stdio %h' user@salty-sloop",
-		Args:              cobra.MinimumNArgs(1),
+		Example:           "  bat ssh\n  bat ssh salty-sloop\n  bat ssh salty-sloop htop\n  ssh -o ProxyCommand='bat ssh --stdio %h' user@salty-sloop",
+		Args:              cobra.ArbitraryArgs,
 		ValidArgsFunction: completeSandboxes,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
 				return err
+			}
+			if len(args) == 0 {
+				current, err := currentSandbox()
+				if err != nil {
+					return err
+				}
+				args = []string{current}
 			}
 			if stdio {
 				return stdioTunnel(cmd.Context(), c, args[0], 22)
@@ -149,17 +156,29 @@ func execCmd() *cobra.Command {
 	var env []string
 	var tty, root bool
 	cmd := &cobra.Command{
-		Use:               "exec <sandbox> -- <command...>",
-		Aliases:           []string{"x"},
-		GroupID:           "access",
-		Short:             "Run a command in a sandbox and stream its output",
-		Example:           "  bat exec salty-sloop -- npm test\n  bat exec salty-sloop -- 'npm test && npm run build'\n  bat exec salty-sloop -- bash -lc 'echo $HOME'\n  bat exec salty-sloop --cwd mumis -- git status\n  echo hi | bat exec salty-sloop -- cat",
-		Args:              cobra.MinimumNArgs(2),
+		Use:     "exec [sandbox] -- <command...>",
+		Aliases: []string{"x"},
+		GroupID: "access",
+		Short:   "Run a command in a sandbox and stream its output",
+		Example: "  bat exec -- npm test\n  bat exec salty-sloop -- npm test\n  bat exec salty-sloop -- 'npm test && npm run build'\n  bat exec salty-sloop -- bash -lc 'echo $HOME'\n  bat exec salty-sloop --cwd mumis -- git status\n  echo hi | bat exec salty-sloop -- cat",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if cmd.ArgsLenAtDash() == 0 {
+				return cobra.MinimumNArgs(1)(cmd, args)
+			}
+			return cobra.MinimumNArgs(2)(cmd, args)
+		},
 		ValidArgsFunction: completeSandboxes,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
 				return err
+			}
+			if cmd.ArgsLenAtDash() == 0 {
+				current, err := currentSandbox()
+				if err != nil {
+					return err
+				}
+				args = append([]string{current}, args...)
 			}
 			envMap, err := parseEnv(env)
 			if err != nil {

@@ -22,9 +22,8 @@ import (
 )
 
 type Config struct {
-	URL     string `json:"url"`
-	Token   string `json:"token"`
-	Sandbox string `json:"sandbox,omitempty"`
+	URL   string `json:"url"`
+	Token string `json:"token"`
 }
 
 func ConfigPath() string {

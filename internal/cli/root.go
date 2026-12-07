@@ -31,6 +31,7 @@ func Execute() int {
 		&cobra.Group{ID: "admin", Title: "Setup and administration:"},
 	)
 	addCommands(root)
+	acceptCurrent(root)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := root.ExecuteContext(ctx); err != nil {

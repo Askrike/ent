@@ -19,26 +19,22 @@ func useCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "use [sandbox]",
 		GroupID:           "sandbox",
-		Short:             "Select the sandbox that bat claude and bat sessions use by default",
+		Short:             "Make a sandbox current in this terminal",
+		Long:              "Every terminal has its own current sandbox. bat new makes the new sandbox current; bat use changes it.\nCommands accept current in place of a sandbox name, and bat ssh, bat exec and bat claude use it when no sandbox is given.",
 		Example:           "  bat use salty-sloop\n  bat use\n  bat use --clear",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeSandboxes,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if clearSelection {
+				if err := clearCurrentSandbox(); err != nil {
+					return err
+				}
+				success("no current sandbox in this terminal")
+				return nil
+			}
 			c, err := mustClient()
 			if err != nil {
 				return err
-			}
-			cfg, err := client.LoadConfig()
-			if err != nil {
-				return err
-			}
-			if clearSelection {
-				cfg.Sandbox = ""
-				if err := client.SaveConfig(cfg); err != nil {
-					return err
-				}
-				success("no sandbox selected")
-				return nil
 			}
 			var name string
 			switch {
@@ -49,28 +45,29 @@ func useCmd() *cobra.Command {
 				}
 				name = sb.Name
 			case isTTY(os.Stdin) && isTTY(os.Stdout):
-				sb, err := chooseSandbox(cmd.Context(), c, cfg.Sandbox)
+				current, _ := currentSandbox()
+				sb, err := chooseSandbox(cmd.Context(), c, current)
 				if err != nil {
 					return err
 				}
 				name = sb.Name
 			default:
-				if cfg.Sandbox == "" {
-					return errors.New("no sandbox selected: run bat use <sandbox>")
+				current, err := currentSandbox()
+				if err != nil {
+					return err
 				}
-				fmt.Println(cfg.Sandbox)
+				fmt.Println(current)
 				return nil
 			}
-			cfg.Sandbox = name
-			if err := client.SaveConfig(cfg); err != nil {
+			if err := setCurrentSandbox(name); err != nil {
 				return err
 			}
-			success("using %s", bold(name))
-			fmt.Printf("\n  %s    %s\n  %s  %s\n", cyan("bat claude"), dim("start a Claude Code session in it"), cyan("bat sessions"), dim("get back to a session"))
+			success("%s is current in this terminal", bold(name))
+			fmt.Printf("\n  %s       %s\n  %s    %s\n", cyan("bat ssh"), dim("open a shell in it"), cyan("bat claude"), dim("start a Claude Code session in it"))
 			return nil
 		},
 	}
-	cmd.Flags().BoolVar(&clearSelection, "clear", false, "forget the selected sandbox")
+	cmd.Flags().BoolVar(&clearSelection, "clear", false, "forget this terminal's current sandbox")
 	return cmd
 }
 
@@ -101,13 +98,15 @@ func chooseSandbox(ctx context.Context, c *client.Client, current string) (api.S
 
 func selectedName(explicit string) (string, error) {
 	if explicit != "" {
-		return explicit, nil
+		return resolveCurrent(explicit)
 	}
 	if name := os.Getenv(sandboxEnv); name != "" {
+		return resolveCurrent(name)
+	}
+	if name, err := currentSandbox(); err == nil {
 		return name, nil
 	}
-	cfg, err := client.LoadConfig()
-	return cfg.Sandbox, err
+	return "", nil
 }
 
 func resolveSandbox(ctx context.Context, c *client.Client, explicit string) (api.Sandbox, error) {
@@ -130,11 +129,11 @@ func resolveSandbox(ctx context.Context, c *client.Client, explicit string) (api
 	case isTTY(os.Stdin) && isTTY(os.Stderr):
 		sb, err := chooseSandbox(ctx, c, "")
 		if err == nil {
-			info("tip: run %s to stop being asked", cyan("bat use "+sb.Name))
+			info("tip: run %s to make it current in this terminal", cyan("bat use "+sb.Name))
 		}
 		return sb, err
 	}
-	return api.Sandbox{}, errors.New("no sandbox selected: run bat use <sandbox> or pass --sandbox")
+	return api.Sandbox{}, errors.New("no current sandbox: pass --sandbox or set $BAT_SANDBOX")
 }
 
 func ensureRunning(ctx context.Context, c *client.Client, sb api.Sandbox) (api.Sandbox, error) {

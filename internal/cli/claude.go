@@ -27,7 +27,7 @@ func claudeCmd() *cobra.Command {
 		Use:     "claude [claude options] [prompt]",
 		GroupID: "access",
 		Short:   "Claude Code in your selected sandbox, with Claude's own options",
-		Long: "Runs Claude Code inside the sandbox chosen with 'bat use' (or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
+		Long: "Runs Claude Code inside this terminal's current sandbox (set by bat new or bat use, or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
 			"Sessions run in tmux inside the sandbox, so they keep working when you detach (ctrl-b d) or lose your connection:\n" +
 			"  -c, --continue        attach to the most recent session, or resume it if it ended\n" +
 			"  -r, --resume [id]     pick a session, or open the one whose id starts with id\n" +

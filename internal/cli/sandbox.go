@@ -62,6 +62,7 @@ func newCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			setCurrentSandbox(sb.Name)
 			if !wantJSON() {
 				info("creating %s on %s (%d vCPU, %d GB RAM, %d GB disk)", bold(sb.Name), sb.NodeName, sb.CPUs, sb.MemoryMB/1024, sb.DiskGB)
 			}
@@ -80,9 +81,9 @@ func newCmd() *cobra.Command {
 			return output(sb, func() {
 				success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
 				fmt.Println()
-				fmt.Printf("  %s    %s\n", cyan("bat ssh "+sb.Name), dim("open a shell"))
-				fmt.Printf("  %s     %s\n", cyan("bat use "+sb.Name), dim("select it, then run bat claude"))
-				fmt.Printf("  %s %s\n", cyan("bat desktop "+sb.Name), dim("open the desktop in your browser"))
+				fmt.Printf("  %s     %s\n", cyan("bat ssh"), dim("open a shell in it (it is current in this terminal)"))
+				fmt.Printf("  %s  %s\n", cyan("bat claude"), dim("start Claude Code in it"))
+				fmt.Printf("  %s %s\n", cyan("bat desktop current"), dim("open the desktop in your browser"))
 			})
 		},
 	}
@@ -128,6 +129,7 @@ func listCmd() *cobra.Command {
 					fmt.Println(dim("No sandboxes yet. Create one with ") + cyan("bat new"))
 					return
 				}
+				current, _ := currentSandbox()
 				rows := [][]string{}
 				for _, s := range list {
 					uptime := "-"
@@ -138,7 +140,11 @@ func listCmd() *cobra.Command {
 					for _, p := range s.Ports {
 						ports = append(ports, fmt.Sprint(p.Port))
 					}
-					rows = append(rows, []string{bold(s.Name), stateColor(string(s.State)), s.NodeName, fmt.Sprintf("%d/%dG/%dG", s.CPUs, s.MemoryMB/1024, s.DiskGB), uptime, strings.Join(ports, ",")})
+					name := bold(s.Name)
+					if s.Name == current {
+						name += dim(" (current)")
+					}
+					rows = append(rows, []string{name, stateColor(string(s.State)), s.NodeName, fmt.Sprintf("%d/%dG/%dG", s.CPUs, s.MemoryMB/1024, s.DiskGB), uptime, strings.Join(ports, ",")})
 				}
 				table([]string{"name", "state", "worker", "cpu/mem/disk", "uptime", "ports"}, rows)
 			})
@@ -278,6 +284,7 @@ func rmCmd() *cobra.Command {
 					time.Sleep(time.Second)
 				}
 				cancel()
+				replaceCurrentSandbox(id, "")
 				if !wantJSON() {
 					success("deleted %s", bold(id))
 				}
@@ -309,6 +316,7 @@ func renameCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			replaceCurrentSandbox(args[0], sb.Name)
 			return output(sb, func() { success("renamed to %s", bold(sb.Name)) })
 		},
 	}

@@ -147,7 +147,9 @@ bat config browser on           # browser use for Claude Code (on by default)
 
 ```sh
 bat new --repo you/app          # create a sandbox with your repo cloned
-bat use salty-sloop             # make it the sandbox other commands default to
+bat ssh                         # no name needed: the last sandbox made in this terminal is "current"
+bat exec current -- npm test    # current works anywhere a sandbox name does
+bat use salty-sloop             # switch this terminal's current sandbox
 bat claude                      # Claude Code in it; takes claude's own options
 bat claude -c                   # get back to the latest session (-r to pick one)
 bat desktop salty-sloop         # watch the desktop in your browser
