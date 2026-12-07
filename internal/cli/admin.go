@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -372,16 +373,22 @@ func readSecret(prompt string) (string, error) {
 	return strings.TrimSpace(line), nil
 }
 
+func hasClaude() bool {
+	_, err := exec.LookPath("claude")
+	return err == nil
+}
+
 func configCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "config",
 		GroupID: "admin",
 		Short:   "Configure the credentials sandboxes receive",
 	}
+	var paste bool
 	claude := &cobra.Command{
 		Use:   "claude [token]",
 		Short: "Store your Claude subscription token (from 'claude setup-token')",
-		Long:  "Every sandbox gets this token as CLAUDE_CODE_OAUTH_TOKEN, so Claude Code is signed in to your Pro/Max subscription by default.\nCreate one on your own machine with: claude setup-token",
+		Long:  "Every sandbox gets this token as CLAUDE_CODE_OAUTH_TOKEN, so Claude Code is signed in to your Pro/Max subscription by default.\nWith Claude Code installed locally, this runs 'claude setup-token' for you and uploads the token it prints.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -389,9 +396,15 @@ func configCmd() *cobra.Command {
 				return err
 			}
 			token := ""
-			if len(args) == 1 {
+			switch {
+			case len(args) == 1:
 				token = args[0]
-			} else {
+			case isTTY(os.Stdin) && isTTY(os.Stdout) && hasClaude() && !paste:
+				info("running 'claude setup-token' (sign in with the account sandboxes should use)")
+				if token, err = runSetupToken(); err != nil {
+					return fmt.Errorf("%w; run it yourself and pass the token: bat config claude <token>", err)
+				}
+			default:
 				if token, err = readSecret("Paste the token from 'claude setup-token': "); err != nil {
 					return err
 				}
@@ -403,6 +416,7 @@ func configCmd() *cobra.Command {
 			return nil
 		},
 	}
+	claude.Flags().BoolVar(&paste, "paste", false, "paste a token instead of running claude setup-token")
 	var ident api.GitIdentity
 	git := &cobra.Command{
 		Use:   "git",

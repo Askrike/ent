@@ -53,7 +53,7 @@ Opened https://github.com/you/app/pull/42
 |---|---|
 | **Real VMs, not containers** | Each sandbox is a [Cloud Hypervisor](https://www.cloudhypervisor.org) microVM with its own kernel, systemd, Docker, sudo and a persistent disk. Agents can install anything, run `docker compose`, and reboot. |
 | **Self-registering workers** | `curl …/install.sh \| sudo sh -s -- --token …` turns any KVM-capable Linux box into a worker. Workers only make an outbound connection, so they work behind NAT, at home, or on a Hetzner box. |
-| **Claude Code, signed in** | Store a `claude setup-token` once. Every sandbox gets it, with onboarding prompts skipped and permissions bypassed inside the VM. |
+| **Claude Code, signed in** | Run `bat config claude` once: it runs `claude setup-token` and stores the token. Every sandbox gets it, with onboarding prompts skipped and permissions bypassed inside the VM. |
 | **GitHub, automatically** | One click creates a private GitHub App for your server. Sandboxes clone, push and open PRs with installation tokens that expire after an hour and are refreshed automatically. |
 | **Desktop + Chrome** | XFCE and Chrome in every VM, streamed into the dashboard over noVNC. Claude Code inside drives the visible Chrome through a preconfigured Playwright MCP, and Claude in Chrome is preinstalled. |
 | **Preview URLs** | `bat host salty-sloop 3000` gives you `https://<id>-3000.your.domain` with automatic HTTPS. Links are private by default (signed), or public if you choose. |
@@ -127,8 +127,7 @@ bat login bat.yourdomain.com
 ### 4. Connect Claude and GitHub
 
 ```sh
-claude setup-token              # on your own machine; prints sk-ant-oat…
-bat config claude               # paste it
+bat config claude               # runs `claude setup-token` for you and uploads the token
 bat config github               # opens Settings → "Create GitHub App", then pick repositories
 ```
 
