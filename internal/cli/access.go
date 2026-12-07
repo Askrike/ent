@@ -151,7 +151,7 @@ func execCmd() *cobra.Command {
 		Aliases:           []string{"x"},
 		GroupID:           "access",
 		Short:             "Run a command in a sandbox and stream its output",
-		Example:           "  bat exec salty-sloop -- npm test\n  bat exec salty-sloop --cwd mumis -- git status\n  echo hi | bat exec salty-sloop -- cat",
+		Example:           "  bat exec salty-sloop -- npm test\n  bat exec salty-sloop -- 'npm test && npm run build'\n  bat exec salty-sloop -- bash -lc 'echo $HOME'\n  bat exec salty-sloop --cwd mumis -- git status\n  echo hi | bat exec salty-sloop -- cat",
 		Args:              cobra.MinimumNArgs(2),
 		ValidArgsFunction: completeSandboxes,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -163,7 +163,7 @@ func execCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			ex := agentproto.Exec{Shell: strings.Join(args[1:], " "), Cwd: cwd, Env: envMap}
+			ex := agentproto.Exec{Shell: commandLine(args[1:]), Cwd: cwd, Env: envMap}
 			if root {
 				ex.User = "root"
 			}
@@ -856,4 +856,15 @@ func pushFile(ctx context.Context, c *client.Client, sandbox, local, remote stri
 		}
 	}
 	return exitWith(code, err)
+}
+
+func commandLine(args []string) string {
+	if len(args) == 1 {
+		return args[0]
+	}
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = shellQuote(a)
+	}
+	return strings.Join(quoted, " ")
 }
