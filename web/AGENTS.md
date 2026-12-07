@@ -51,9 +51,10 @@ Then run `pnpm dev` here and open http://localhost:8080, so cookies, `/api`, the
 - `app/routes.ts`: the URL contract. `app/router.ts`: middleware and controller mapping. `app/assets.ts`: asset server and document assets.
 - `app/bat-api.ts`: server-side client for the Go API.
 - `app/actions/controller.tsx`: every page action (session checks, initial data, rendering). `app/actions/document.tsx`: document shell and app sidebar.
-- `app/actions/public/`: browser-reachable code. One `clientEntry` per page (`sandboxes-view`, `sandbox-view`, `workers-view`, `worker-view`, `settings-view`, `auth-views`), shared UI in `ui.tsx`, the live event stream in `live.ts`, toasts in `toast.ts`, terminal and desktop sessions in `terminal-session.ts` and `desktop-session.ts`.
+- `app/actions/public/`: browser-reachable code. One `clientEntry` per page (`sandboxes-view`, `sandbox-view`, `sessions-view`, `session-view`, `workers-view`, `worker-view`, `settings-view`, `auth-views`), shared UI in `ui.tsx`, the live event stream in `live.ts`, toasts in `toast.ts`, terminal and desktop sessions in `terminal-session.ts` and `desktop-session.ts`.
+- `app/pwa.ts` and `app/service-worker.js`: the web app manifest and service worker, served at `/manifest.webmanifest` and `/sw.js`. The worker is registered only in production; it caches the app shell and assets and never touches `/api/*`. Icons live in `public/icons/` (PNGs rendered from the SVGs there with `rsvg-convert`).
 - `public/`: static files served as-is.
 
 ## URLs
 
-The CLI links into these, so keep them stable: `/sandboxes`, `/sandboxes/<id-or-name>?tab=overview|terminal|desktop|ports`, `/workers`, `/workers/<id-or-name>`, `/settings` (also `?github=connected|error&message=`), `/device?code=XXXX-XXXX`, `/login`, `/setup`.
+The CLI links into these, so keep them stable: `/sandboxes`, `/sandboxes/<id-or-name>?tab=overview|terminal|desktop|ports`, `/sessions`, `/sandboxes/<id-or-name>/sessions/<session-id>`, `/workers`, `/workers/<id-or-name>`, `/settings` (also `?github=connected|error&message=`), `/device?code=XXXX-XXXX`, `/login`, `/setup`.

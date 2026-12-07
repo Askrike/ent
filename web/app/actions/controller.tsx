@@ -6,6 +6,7 @@ import { createController } from 'remix/router'
 import { assets, documentAssets } from '../assets.ts'
 import { BatApiError, BatApiUnreachable, batApiUrl, createBatApi, type BatApi } from '../bat-api.ts'
 import type { AppContext } from '../router.ts'
+import { loadServiceWorker, manifest } from '../pwa.ts'
 import { routes } from '../routes.ts'
 import { AuthFrame, Document, Shell, type Flash, type Section } from './document.tsx'
 import { AuthForm, DeviceApproval } from './public/auth-views.tsx'
@@ -137,6 +138,16 @@ export default createController(routes, {
       let request = new Request(context.request)
       request.headers.delete('Origin')
       return devApiProxy(request)
+    },
+    manifest() {
+      return new Response(JSON.stringify(manifest), {
+        headers: { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'no-cache' },
+      })
+    },
+    async serviceWorker() {
+      return new Response(await loadServiceWorker(), {
+        headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' },
+      })
     },
     home() {
       return redirect(routes.sandboxes.href(), 302)

@@ -19,14 +19,20 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
     let { assets, title, children, flash } = handle.props
     let { href, importMap, preloads } = assets.scriptEntry
     return (
-      <html lang="en">
+      <html lang="en" data-service-worker={assets.serviceWorker ? 'on' : 'off'}>
         <head>
           <meta charSet="utf-8" />
-          <meta name="viewport" content="width=device-width, initial-scale=1" />
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
           <meta name="color-scheme" content="dark light" />
           <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
           <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
           <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+          <link rel="manifest" href="/manifest.webmanifest" />
+          <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+          <meta name="mobile-web-app-capable" content="yes" />
+          <meta name="apple-mobile-web-app-capable" content="yes" />
+          <meta name="apple-mobile-web-app-title" content="båt" />
+          <meta name="apple-mobile-web-app-status-bar-style" content="default" />
           <title>{title ? `${title} · båt` : 'båt'}</title>
           <link rel="preconnect" href="https://fonts.googleapis.com" />
           <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />

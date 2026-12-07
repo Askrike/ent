@@ -142,4 +142,27 @@ describe('dashboard routes', () => {
     assert.match(await missing.text(), /Session not found/)
   })
 
+  it('serves the web app manifest and service worker with the right content types', async () => {
+    let manifest = await get('/manifest.webmanifest')
+    assert.equal(manifest.status, 200)
+    assert.match(manifest.headers.get('Content-Type') ?? '', /application\/manifest\+json/)
+    let body = (await manifest.json()) as { start_url: string; display: string; icons: { sizes: string; purpose: string }[] }
+    assert.equal(body.start_url, '/sessions')
+    assert.equal(body.display, 'standalone')
+    assert.ok(body.icons.some((icon) => icon.purpose === 'maskable' && icon.sizes === '512x512'))
+    let worker = await get('/sw.js')
+    assert.equal(worker.status, 200)
+    assert.match(worker.headers.get('Content-Type') ?? '', /javascript/)
+    assert.equal(worker.headers.get('Cache-Control'), 'no-cache')
+    let icon = await get('/icons/icon-192.png')
+    assert.equal(icon.status, 200)
+    assert.match(icon.headers.get('Content-Type') ?? '', /image\/png/)
+  })
+
+  it('links the manifest and lets content extend under the notch', async () => {
+    let html = await (await get('/sessions')).text()
+    assert.match(html, /rel="manifest"/)
+    assert.match(html, /viewport-fit=cover/)
+    assert.match(html, /apple-touch-icon/)
+  })
 })
