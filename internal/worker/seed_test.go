@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -33,17 +34,15 @@ func TestWriteSeedISO(t *testing.T) {
 	if label := strings.TrimRight(fs.Label(), "\x00 "); label != "cidata" {
 		t.Fatalf("label = %q", label)
 	}
-	entries, err := fs.ReadDir("/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	names := map[string]bool{}
-	for _, e := range entries {
-		names[e.Name()] = true
-	}
 	for _, want := range []string{"meta-data", "network-config", "bat-agent"} {
-		if !names[want] {
-			t.Errorf("missing %s in %v", want, names)
+		f, err := fs.OpenFile("/"+want, os.O_RDONLY)
+		if err != nil {
+			t.Errorf("open %s: %v", want, err)
+			continue
+		}
+		b, _ := io.ReadAll(f)
+		if len(b) == 0 {
+			t.Errorf("%s is empty", want)
 		}
 	}
 }
