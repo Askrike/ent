@@ -436,6 +436,8 @@ func configCmd() *cobra.Command {
 	}
 	git.Flags().StringVar(&ident.Name, "name", "", "author name")
 	git.Flags().StringVar(&ident.Email, "email", "", "author email")
+	var ghToken string
+	var ghTokenStdin bool
 	github := &cobra.Command{
 		Use:   "github",
 		Short: "Connect GitHub (opens the dashboard; the GitHub App is created in one click)",
@@ -449,8 +451,22 @@ func configCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if ghToken != "" || ghTokenStdin {
+				token := ghToken
+				if ghTokenStdin {
+					if token, err = readSecret("GitHub personal access token: "); err != nil {
+						return err
+					}
+				}
+				g, err := c.SetGitHubToken(cmd.Context(), token)
+				if err != nil {
+					return err
+				}
+				success("sandboxes will use the token of %s", bold(g.Account))
+				return nil
+			}
 			if integ.GitHub.Installed {
-				success("GitHub App installed on %s", bold(integ.GitHub.Account))
+				success("GitHub connected (%s) as %s", integ.GitHub.Mode, bold(integ.GitHub.Account))
 				return nil
 			}
 			url := c.URL + "/settings"
@@ -459,6 +475,8 @@ func configCmd() *cobra.Command {
 			return nil
 		},
 	}
+	github.Flags().StringVar(&ghToken, "token", "", "use a personal access token instead of a GitHub App")
+	github.Flags().BoolVar(&ghTokenStdin, "token-stdin", false, "read a personal access token from stdin or a prompt")
 	cmd.AddCommand(claude, git, github)
 	return cmd
 }

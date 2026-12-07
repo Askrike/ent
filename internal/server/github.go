@@ -54,6 +54,10 @@ func (s *Server) githubApp(ctx context.Context) (githubApp, bool) {
 func (s *Server) githubIntegration(ctx context.Context) api.GitHubIntegration {
 	app, ok := s.githubApp(ctx)
 	if !ok {
+		var pat githubPAT
+		if found, _ := s.store.SettingJSON(ctx, "github_pat", &pat); found && pat.Token != "" {
+			return api.GitHubIntegration{Installed: true, Account: pat.Account, Mode: "token"}
+		}
 		return api.GitHubIntegration{}
 	}
 	out := api.GitHubIntegration{
@@ -65,6 +69,7 @@ func (s *Server) githubIntegration(ctx context.Context) api.GitHubIntegration {
 		InstallURL:     "https://github.com/apps/" + app.Slug + "/installations/new",
 		InstallationID: app.InstallationID,
 		Account:        app.Account,
+		Mode:           "app",
 	}
 	return out
 }
@@ -296,6 +301,10 @@ func (s *Server) githubToken(ctx context.Context) (string, time.Time, error) {
 	}
 	app, ok := s.githubApp(ctx)
 	if !ok || app.InstallationID == 0 {
+		var pat githubPAT
+		if found, _ := s.store.SettingJSON(ctx, "github_pat", &pat); found && pat.Token != "" {
+			return pat.Token, time.Now().Add(time.Hour), nil
+		}
 		return "", time.Time{}, errors.New("GitHub is not connected")
 	}
 	var out struct {
@@ -344,4 +353,43 @@ func (s *Server) handleGitHubRepos(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, repos)
+}
+
+type githubPAT struct {
+	Token   string `json:"token"`
+	Account string `json:"account"`
+	ID      int64  `json:"id"`
+}
+
+func (s *Server) handleSetGitHubToken(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Token string `json:"token"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	token := strings.TrimSpace(req.Token)
+	var user struct {
+		Login string `json:"login"`
+		ID    int64  `json:"id"`
+	}
+	if err := githubDo(r.Context(), http.MethodGet, "/user", "token "+token, &user); err != nil {
+		writeError(w, http.StatusBadRequest, "GitHub rejected the token: "+err.Error())
+		return
+	}
+	if err := s.store.SetSettingJSON(r.Context(), "github_pat", githubPAT{Token: token, Account: user.Login, ID: user.ID}); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	resetGitHubToken()
+	go s.reconfigureAll()
+	writeJSON(w, http.StatusOK, s.githubIntegration(r.Context()))
+}
+
+func (s *Server) handleDeleteGitHubToken(w http.ResponseWriter, r *http.Request) {
+	s.store.DeleteSetting(r.Context(), "github_pat")
+	resetGitHubToken()
+	go s.reconfigureAll()
+	w.WriteHeader(http.StatusNoContent)
 }

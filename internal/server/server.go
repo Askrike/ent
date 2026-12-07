@@ -154,6 +154,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/integrations/github/setup", s.handleGitHubSetup)
 	mux.HandleFunc("POST /api/v1/integrations/github/sync", s.auth(s.handleGitHubSync))
 	mux.HandleFunc("DELETE /api/v1/integrations/github", s.auth(s.handleDeleteGitHub))
+	mux.HandleFunc("PUT /api/v1/integrations/github/token", s.auth(s.handleSetGitHubToken))
+	mux.HandleFunc("DELETE /api/v1/integrations/github/token", s.auth(s.handleDeleteGitHubToken))
 	mux.HandleFunc("GET /api/v1/github/repos", s.auth(s.handleGitHubRepos))
 
 	mux.HandleFunc("GET /api/v1/env", s.auth(s.handleListEnv))

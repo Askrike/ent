@@ -248,6 +248,11 @@ func (c *Client) SetClaudeToken(ctx context.Context, token string) error {
 	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/claude", api.SetClaudeRequest{Token: token}, nil)
 }
 
+func (c *Client) SetGitHubToken(ctx context.Context, token string) (api.GitHubIntegration, error) {
+	var out api.GitHubIntegration
+	return out, c.Do(ctx, http.MethodPut, "/api/v1/integrations/github/token", map[string]string{"token": token}, &out)
+}
+
 func (c *Client) SetGitIdentity(ctx context.Context, ident api.GitIdentity) error {
 	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/git", ident, nil)
 }

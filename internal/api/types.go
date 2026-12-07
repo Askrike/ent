@@ -231,6 +231,7 @@ type DeviceApproveRequest struct {
 }
 
 type GitHubIntegration struct {
+	Mode           string `json:"mode,omitempty"`
 	Configured     bool   `json:"configured"`
 	Installed      bool   `json:"installed"`
 	AppID          int64  `json:"appId,omitempty"`

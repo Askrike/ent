@@ -111,6 +111,13 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	s.store.SettingJSON(ctx, "git", &ident)
 	var gh githubApp
 	ghFound, _ := s.store.SettingJSON(ctx, "github", &gh)
+	var pat githubPAT
+	if found, _ := s.store.SettingJSON(ctx, "github_pat", &pat); found && pat.Token != "" && (!ghFound || gh.InstallationID == 0) {
+		ghFound = true
+		gh.InstallationID = -1
+		gh.Account = pat.Account
+		gh.AccountID = pat.ID
+	}
 	if ident.Name == "" && ghFound && gh.Account != "" {
 		ident.Name = gh.Account
 		if gh.AccountID != 0 {
