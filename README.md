@@ -54,8 +54,8 @@ Opened https://github.com/you/app/pull/42
 | **Real VMs, not containers** | Each sandbox is a [Cloud Hypervisor](https://www.cloudhypervisor.org) microVM with its own kernel, systemd, Docker, sudo and a persistent disk. Agents can install anything, run `docker compose`, and reboot. |
 | **Self-registering workers** | `curl …/install.sh \| sudo sh -s -- --token …` turns any KVM-capable Linux box into a worker. Workers only make an outbound connection, so they work behind NAT, at home, or on a Hetzner box. |
 | **Claude Code, signed in** | Click **Sign in with Claude** in Settings (or run `bat config claude`) and approve access once. The server keeps a one-year subscription token. Every sandbox gets it, with onboarding prompts skipped and permissions bypassed inside the VM. |
-| **GitHub, automatically** | One click creates a private GitHub App for your server. Sandboxes clone, push and open PRs with installation tokens that expire after an hour and are refreshed automatically. |
-| **Desktop + Chrome** | XFCE and Chrome in every VM, streamed into the dashboard over noVNC. Claude Code inside drives the visible Chrome through a preconfigured Playwright MCP, and Claude in Chrome is preinstalled. |
+| **GitHub, automatically** | One click creates a private GitHub App for your server. Sandboxes clone, push and open PRs with installation tokens that expire after an hour and are refreshed automatically. Install the app on your organizations too (Settings → Add organization) and their repositories work the same way, including `git@github.com:` URLs. |
+| **Browser use** | XFCE and Chrome in every VM, streamed into the dashboard over noVNC. Claude Code inside drives that Chrome through a preconfigured Playwright MCP: it clicks, types, fills in forms and takes screenshots, so you can hand it browser QA and user simulations and watch them live. Turn it off with `bat config browser off` or in Settings. Claude in Chrome is preinstalled too. |
 | **Preview URLs** | `bat host salty-sloop 3000` gives you `https://<id>-3000.your.domain` with automatic HTTPS. Links are private by default (signed), or public if you choose. |
 | **Built for agents** | Every command emits JSON when piped. There is an MCP server with sandbox tools, plus skills that teach Claude Code to fan out work across sandboxes. |
 | **One binary** | `bat` is the CLI, the control plane (`bat server`) and the worker (`bat worker`). Go, SQLite, no Kubernetes. |
@@ -133,6 +133,7 @@ bat login bat.yourdomain.com
 ```sh
 bat config claude               # sign in with Claude in your browser, once
 bat config github               # opens Settings → "Create GitHub App", then pick repositories
+bat config browser on           # browser use for Claude Code (on by default)
 ```
 
 <p align="center">

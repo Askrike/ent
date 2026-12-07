@@ -77,6 +77,15 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 
 	cfg := &agentproto.Configure{Env: env}
 
+	browser := s.browserEnabled(ctx)
+	var browserMCP any
+	if browser {
+		browserMCP = map[string]any{
+			"type":    "stdio",
+			"command": "/usr/local/bin/bat-browser-mcp",
+			"args":    []string{},
+		}
+	}
 	claudeJSON, _ := json.Marshal(map[string]any{
 		"hasCompletedOnboarding":        true,
 		"bypassPermissionsModeAccepted": true,
@@ -88,11 +97,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 			},
 		},
 		"mcpServers": map[string]any{
-			"browser": map[string]any{
-				"type":    "stdio",
-				"command": "/usr/local/bin/bat-browser-mcp",
-				"args":    []string{},
-			},
+			"browser": browserMCP,
 		},
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude.json", Mode: 0o600, Owner: "user", Content: claudeJSON, MergeJSON: true})
@@ -107,7 +112,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
-	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory)})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser))})
 
 	var ident api.GitIdentity
 	s.store.SettingJSON(ctx, "git", &ident)

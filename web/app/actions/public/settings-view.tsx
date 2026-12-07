@@ -11,6 +11,7 @@ import { CodeBlock, ConfirmDialog, ErrorText, Spinner, Switch } from './ui.tsx'
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'github', label: 'GitHub', icon: 'github' },
   { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
+  { id: 'browser', label: 'Browser use', icon: 'globe' },
   { id: 'git', label: 'Git identity', icon: 'branch' },
   { id: 'env', label: 'Environment', icon: 'braces' },
   { id: 'tokens', label: 'API tokens', icon: 'key' },
@@ -452,6 +453,40 @@ export const SettingsView = clientEntry(
                       <ErrorText message={errors.claude} />
                     </div>
                   )}
+                </div>
+              </section>
+
+              <section id="browser" class="card settings-section">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <div class="integration-logo">
+                      <Icon name="globe" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <div class="integration-title">
+                        Browser use
+                        {integrations.browser.enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
+                      </div>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        Claude Code gets a browser tool that drives the Chrome window on the sandbox desktop. It can click through sites, fill in forms
+                        and take screenshots, so you can run browser QA and user simulations and watch them live from the Desktop tab.
+                      </p>
+                    </div>
+                    {busy.has('browser') && <Spinner />}
+                    <Switch
+                      checked={integrations.browser.enabled}
+                      label="Browser use"
+                      disabled={busy.has('browser')}
+                      onChange={(enabled) =>
+                        task('browser', async () => {
+                          await api('/api/v1/integrations/browser', { method: 'PUT', body: { enabled } })
+                          integrations = { ...integrations, browser: { enabled } }
+                          toast.success(enabled ? 'Browser use turned on' : 'Browser use turned off', 'Running sandboxes are being updated.')
+                        })
+                      }
+                    />
+                  </div>
+                  <ErrorText message={errors.browser} />
                 </div>
               </section>
 

@@ -160,3 +160,12 @@ func TestRepoOwner(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeJSONDeletesNull(t *testing.T) {
+	dst := map[string]any{"mcpServers": map[string]any{"browser": map[string]any{"command": "x"}, "mine": "keep"}}
+	got := mergeJSON(dst, map[string]any{"mcpServers": map[string]any{"browser": nil}})
+	servers := got["mcpServers"].(map[string]any)
+	if _, ok := servers["browser"]; ok || servers["mine"] != "keep" {
+		t.Fatalf("unexpected merge result %v", servers)
+	}
+}

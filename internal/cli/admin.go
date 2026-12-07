@@ -188,6 +188,11 @@ func statusCmd() *cobra.Command {
 					}
 				}
 				fmt.Printf("  %s claude code  %s\n", check(integ.Claude.Configured), cl)
+				browserState := "off (bat config browser on)"
+				if integ.Browser.Enabled {
+					browserState = "on, Claude Code can drive Chrome"
+				}
+				fmt.Printf("  %s browser use  %s\n", check(integ.Browser.Enabled), browserState)
 				fmt.Printf("  %s sandboxes    %d\n", check(true), len(sbs))
 			})
 		},
@@ -488,7 +493,29 @@ func configCmd() *cobra.Command {
 	}
 	github.Flags().StringVar(&ghToken, "token", "", "use a personal access token instead of a GitHub App")
 	github.Flags().BoolVar(&ghTokenStdin, "token-stdin", false, "read a personal access token from stdin or a prompt")
-	cmd.AddCommand(claude, git, github)
+	browser := &cobra.Command{
+		Use:       "browser <on|off>",
+		Short:     "Turn the pre-installed browser tool for Claude Code on or off",
+		Long:      "When on, Claude Code in every sandbox gets a 'browser' MCP server (Playwright) that drives the Chrome window on the sandbox desktop, so it can click through sites and web apps like a user. Running sandboxes are updated right away.",
+		Args:      cobra.ExactArgs(1),
+		ValidArgs: []string{"on", "off"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			on := args[0] == "on"
+			if !on && args[0] != "off" {
+				return errors.New("use 'on' or 'off'")
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if err := c.SetBrowser(cmd.Context(), on); err != nil {
+				return err
+			}
+			success("browser use is %s; running sandboxes are being updated", args[0])
+			return nil
+		},
+	}
+	cmd.AddCommand(claude, git, github, browser)
 	return cmd
 }
 

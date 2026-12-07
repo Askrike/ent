@@ -205,7 +205,7 @@ User=user
 Environment=DISPLAY=:1
 Environment=HOME=/home/user
 WorkingDirectory=/home/user
-ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -e /tmp/.X11-unix/X1 ] && exit 0; sleep 0.2; done'
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 50); do [ -e /tmp/.X11-unix/X1 ] && break; sleep 0.2; done; xset s off s noblank || true'
 ExecStart=/usr/bin/dbus-launch --exit-with-session /usr/bin/startxfce4
 Restart=always
 RestartSec=3
@@ -220,7 +220,7 @@ export DISPLAY="${DISPLAY:-:1}"
 DATA="$HOME/.config/bat-chrome"
 mkdir -p "$DATA" "$HOME/.config/google-chrome/NativeMessagingHosts"
 [ -e "$DATA/NativeMessagingHosts" ] || ln -s "$HOME/.config/google-chrome/NativeMessagingHosts" "$DATA/NativeMessagingHosts"
-exec /usr/local/bin/bat-chrome-binary --user-data-dir="$DATA" --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --no-first-run --no-default-browser-check --password-store=basic --disable-dev-shm-usage --start-maximized "$@"
+exec /usr/local/bin/bat-chrome-binary --user-data-dir="$DATA" --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --no-first-run --no-default-browser-check --password-store=basic --disable-dev-shm-usage --start-maximized --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion "$@"
 SH
 chmod 0755 /usr/local/bin/bat-chrome
 
@@ -234,9 +234,15 @@ if ! curl -fsS --max-time 1 http://127.0.0.1:9222/json/version >/dev/null 2>&1; 
     sleep 0.5
   done
 fi
-exec playwright-mcp --cdp-endpoint http://127.0.0.1:9222 "$@"
+exec playwright-mcp --cdp-endpoint http://127.0.0.1:9222 --timeout-action 15000 --caps vision,pdf --init-page /usr/local/lib/bat/browser-init-page.ts --output-dir "$HOME/.cache/bat-browser" "$@"
 SH
 chmod 0755 /usr/local/bin/bat-browser-mcp
+
+cat > /usr/local/lib/bat/browser-init-page.ts <<'TS'
+export default async ({ page }) => {
+  await page.bringToFront()
+}
+TS
 
 install -d -o user -g user /home/user/.config/autostart /home/user/Desktop
 cat > /home/user/.config/autostart/bat-chrome.desktop <<'DESKTOP'

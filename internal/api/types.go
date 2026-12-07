@@ -252,6 +252,10 @@ type ClaudeIntegration struct {
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
 }
 
+type BrowserSettings struct {
+	Enabled bool `json:"enabled"`
+}
+
 type ClaudeLoginStart struct {
 	URL   string `json:"url"`
 	State string `json:"state"`
@@ -272,9 +276,10 @@ type GitIdentity struct {
 }
 
 type Integrations struct {
-	GitHub GitHubIntegration `json:"github"`
-	Claude ClaudeIntegration `json:"claude"`
-	Git    GitIdentity       `json:"git"`
+	GitHub  GitHubIntegration `json:"github"`
+	Claude  ClaudeIntegration `json:"claude"`
+	Browser BrowserSettings   `json:"browser"`
+	Git     GitIdentity       `json:"git"`
 }
 
 type EnvVar struct {

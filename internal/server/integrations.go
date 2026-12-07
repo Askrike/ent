@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -32,6 +33,7 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 		out.Claude = c.integration()
 	}
 	s.store.SettingJSON(ctx, "git", &out.Git)
+	out.Browser = api.BrowserSettings{Enabled: s.browserEnabled(ctx)}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -137,4 +139,28 @@ func (s *Server) handleDeleteEnv(w http.ResponseWriter, r *http.Request) {
 	s.store.DeleteEnvVar(r.Context(), r.PathValue("key"))
 	go s.reconfigureAll()
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type browserSetting struct {
+	Disabled bool `json:"disabled"`
+}
+
+func (s *Server) browserEnabled(ctx context.Context) bool {
+	var b browserSetting
+	s.store.SettingJSON(ctx, "browser", &b)
+	return !b.Disabled
+}
+
+func (s *Server) handleSetBrowser(w http.ResponseWriter, r *http.Request) {
+	var req api.BrowserSettings
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.store.SetSettingJSON(r.Context(), "browser", browserSetting{Disabled: !req.Enabled}); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	go s.reconfigureAll()
+	writeJSON(w, http.StatusOK, req)
 }

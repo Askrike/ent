@@ -503,6 +503,10 @@ func mergeJSON(dst, src map[string]any) map[string]any {
 		dst = map[string]any{}
 	}
 	for k, v := range src {
+		if v == nil {
+			delete(dst, k)
+			continue
+		}
 		if sv, ok := v.(map[string]any); ok {
 			if dv, ok := dst[k].(map[string]any); ok {
 				dst[k] = mergeJSON(dv, sv)

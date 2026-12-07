@@ -160,9 +160,14 @@ export interface GitIdentity {
   email: string
 }
 
+export interface BrowserSettings {
+  enabled: boolean
+}
+
 export interface Integrations {
   github: GitHubIntegration
   claude: ClaudeIntegration
+  browser: BrowserSettings
   git: GitIdentity
 }
 

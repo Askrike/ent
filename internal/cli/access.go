@@ -425,10 +425,10 @@ func writeTar(w io.Writer, dir string, files []string) error {
 func pushCmd() *cobra.Command {
 	var all bool
 	cmd := &cobra.Command{
-		Use:               "push <sandbox> <local-dir> [remote-dir]",
+		Use:               "push <sandbox> <local-path> [remote-path]",
 		GroupID:           "access",
-		Short:             "Copy a local directory into a sandbox (git-tracked files by default)",
-		Example:           "  bat push salty-sloop .\n  bat push salty-sloop ./site www",
+		Short:             "Copy a local file or directory into a sandbox (git-tracked files by default)",
+		Example:           "  bat push salty-sloop .\n  bat push salty-sloop ./site www\n  bat push salty-sloop .env app/.env",
 		Args:              cobra.RangeArgs(2, 3),
 		ValidArgsFunction: completeSandboxes,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -441,12 +441,18 @@ func pushCmd() *cobra.Command {
 				return err
 			}
 			st, err := os.Stat(local)
-			if err != nil || !st.IsDir() {
-				return fmt.Errorf("%s is not a directory", args[1])
+			if err != nil {
+				return err
 			}
 			remote := filepath.Base(local)
 			if len(args) == 3 {
 				remote = args[2]
+			}
+			if st.Mode().IsRegular() {
+				return pushFile(cmd.Context(), c, args[0], local, remote, st.Mode().Perm())
+			}
+			if !st.IsDir() {
+				return fmt.Errorf("%s is not a file or directory", args[1])
 			}
 			files, isGit := gitFiles(local)
 			if all || !isGit {
@@ -827,4 +833,27 @@ func sshConfigCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&keyPath, "key", "", "public key to install (default: ~/.ssh/id_ed25519.pub)")
 	return cmd
+}
+
+func pushFile(ctx context.Context, c *client.Client, sandbox, local, remote string, mode os.FileMode) error {
+	f, err := os.Open(local)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	conn, err := c.Connect(ctx, sandbox)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	script := fmt.Sprintf("mkdir -p \"$(dirname %[1]s)\" && cat > %[1]s && chmod %[2]o %[1]s", shellQuote(remote), mode)
+	code, err := agentproto.RunExec(conn, agentproto.Exec{Shell: script}, agentproto.ExecIO{Stdin: f, Stdout: os.Stdout, Stderr: os.Stderr})
+	if err == nil && code == 0 {
+		if wantJSON() {
+			printJSON(map[string]any{"files": 1, "remote": remote})
+		} else {
+			success("pushed %s to %s:~/%s", filepath.Base(local), sandbox, strings.TrimPrefix(remote, "~/"))
+		}
+	}
+	return exitWith(code, err)
 }

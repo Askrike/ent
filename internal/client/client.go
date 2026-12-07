@@ -248,6 +248,10 @@ func (c *Client) SetClaudeToken(ctx context.Context, token string) error {
 	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/claude", api.SetClaudeRequest{Token: token}, nil)
 }
 
+func (c *Client) SetBrowser(ctx context.Context, enabled bool) error {
+	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/browser", api.BrowserSettings{Enabled: enabled}, nil)
+}
+
 func (c *Client) StartClaudeLogin(ctx context.Context) (api.ClaudeLoginStart, error) {
 	var out api.ClaudeLoginStart
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/integrations/claude/login", nil, &out)
