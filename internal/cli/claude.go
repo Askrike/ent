@@ -23,18 +23,15 @@ const (
 )
 
 func claudeCmd() *cobra.Command {
-	var cwd, sandboxFlag, sessionPrefix, model string
-	var fresh, all bool
+	var cwd, sandboxFlag, model string
 	cmd := &cobra.Command{
 		Use:     "claude [sandbox] [-- claude args...]",
 		GroupID: "access",
-		Short:   "Open Claude Code in your selected sandbox, or pick a running session",
-		Long: "Opens Claude Code inside a sandbox: the one chosen with 'bat use', or the one you name.\n" +
-			"Sessions run in tmux inside the sandbox, so they keep working when you detach (ctrl-b d) or lose your connection,\n" +
-			"and the ones started from the dashboard show up here too.\n\n" +
-			"With no arguments, bat claude lists the sessions in the sandbox and lets you attach to one or start a new one.\n" +
-			"Pass --new, or any Claude arguments, to skip the list and start a new session straight away.",
-		Example: "  bat use salty-sloop\n  bat claude\n  bat claude --new --cwd mumis\n  bat claude --session 3f9a\n  bat claude --all\n  bat claude --model sonnet\n  bat claude salty-sloop -- --verbose",
+		Short:   "Start a new Claude Code session in your selected sandbox",
+		Long: "Starts a new Claude Code session inside a sandbox: the one chosen with 'bat use', or the one you name.\n" +
+			"Sessions run in tmux inside the sandbox, so they keep working when you detach (ctrl-b d) or lose your connection.\n" +
+			"Use 'bat sessions' to get back to a session, or to resume one that ended.",
+		Example: "  bat use salty-sloop\n  bat claude\n  bat claude --cwd mumis\n  bat claude --model sonnet\n  bat claude salty-sloop -- --verbose",
 		Args:    cobra.ArbitraryArgs,
 		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
 			if len(args) > 0 {
@@ -56,13 +53,8 @@ func claudeCmd() *cobra.Command {
 					return err
 				}
 			}
-			interactive := isTTY(os.Stdin) && isTTY(os.Stdout)
-			startNew := fresh || len(args) > 0 || model != "" || (!interactive && sessionPrefix == "")
 			if model != "" {
 				args = append([]string{"--model", model}, args...)
-			}
-			if all && explicit == "" {
-				return attachAcross(ctx, c, sessionPrefix)
 			}
 			sb, err := resolveSandbox(ctx, c, explicit)
 			if err != nil {
@@ -71,34 +63,13 @@ func claudeCmd() *cobra.Command {
 			if sb, err = ensureRunning(ctx, c, sb); err != nil {
 				return err
 			}
-			if startNew {
-				return startSession(ctx, c, sb.Name, args, cwd)
-			}
-			sessions, err := listSessions(ctx, c, sb.Name, all)
-			if err != nil {
-				info("couldn't list sessions (%s), starting a new one", err)
-				return startSession(ctx, c, sb.Name, nil, cwd)
-			}
-			if sessionPrefix != "" {
-				s, err := findSession(sessions, sessionPrefix)
-				if err != nil {
-					return err
-				}
-				return openSession(ctx, c, s)
-			}
-			if len(sessions) == 0 {
-				return startSession(ctx, c, sb.Name, nil, cwd)
-			}
-			return chooseAndOpen(ctx, c, sb.Name, sessions, all, cwd)
+			return startSession(ctx, c, sb.Name, args, cwd)
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&cwd, "cwd", "", "directory to start a new session in (relative to /home/user)")
+	f.StringVar(&cwd, "cwd", "", "directory to start in (relative to /home/user)")
 	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
-	f.BoolVarP(&fresh, "new", "n", false, "start a new session without listing existing ones")
-	f.StringVar(&sessionPrefix, "session", "", "attach to the session whose id starts with this")
-	f.StringVarP(&model, "model", "m", "", "model for a new session (default: the one set in the dashboard)")
-	f.BoolVarP(&all, "all", "a", false, "list sessions from every running sandbox")
+	f.StringVarP(&model, "model", "m", "", "model to use (default: the one set in the dashboard)")
 	cmd.Flags().SetInterspersed(false)
 	return cmd
 }
@@ -112,39 +83,13 @@ func listSessions(ctx context.Context, c *client.Client, sandbox string, all boo
 	return c.ListSessions(ctx, sandbox)
 }
 
-func attachAcross(ctx context.Context, c *client.Client, prefix string) error {
-	sessions, err := listSessions(ctx, c, "", true)
-	if err != nil {
-		return err
-	}
-	if prefix != "" {
-		s, err := findSession(sessions, prefix)
-		if err != nil {
-			return err
-		}
-		return openSession(ctx, c, s)
-	}
-	if len(sessions) == 0 {
-		return errors.New("no Claude sessions in any running sandbox: run bat claude --new")
-	}
-	if !isTTY(os.Stdin) || !isTTY(os.Stdout) {
-		return errors.New("choosing a session needs a terminal: pass --session <id>")
-	}
-	return chooseAndOpen(ctx, c, "", sessions, true, "")
-}
-
-func chooseAndOpen(ctx context.Context, c *client.Client, sandbox string, sessions []api.ClaudeSession, all bool, cwd string) error {
+func chooseAndOpen(ctx context.Context, c *client.Client, sessions []api.ClaudeSession, all bool) error {
 	if len(sessions) > sessionPickLimit {
 		sessions = sessions[:sessionPickLimit]
 	}
-	var items []string
-	offset := 0
-	if sandbox != "" {
-		items = append(items, "+ New session in "+sandbox)
-		offset = 1
-	}
-	for _, s := range sessions {
-		items = append(items, sessionLabel(s, all))
+	items := make([]string, len(sessions))
+	for i, s := range sessions {
+		items[i] = sessionLabel(s, all)
 	}
 	i, err := pick("Claude sessions", items, 0)
 	if errors.Is(err, errPickCancelled) {
@@ -153,10 +98,7 @@ func chooseAndOpen(ctx context.Context, c *client.Client, sandbox string, sessio
 	if err != nil {
 		return err
 	}
-	if i < offset {
-		return startSession(ctx, c, sandbox, nil, cwd)
-	}
-	return openSession(ctx, c, sessions[i-offset])
+	return openSession(ctx, c, sessions[i])
 }
 
 func findSession(sessions []api.ClaudeSession, prefix string) (api.ClaudeSession, error) {
@@ -168,7 +110,7 @@ func findSession(sessions []api.ClaudeSession, prefix string) (api.ClaudeSession
 	}
 	switch len(match) {
 	case 0:
-		return api.ClaudeSession{}, fmt.Errorf("no session starts with %q: see bat sessions", prefix)
+		return api.ClaudeSession{}, fmt.Errorf("no session starts with %q: run bat sessions --list", prefix)
 	case 1:
 		return match[0], nil
 	}
@@ -232,7 +174,7 @@ func inTmux(id string, claudeArgs []string) []string {
 }
 
 func detachHint() {
-	info("detach with %s, reattach with %s", bold("ctrl-b d"), bold("bat claude"))
+	info("detach with %s, get back with %s", bold("ctrl-b d"), bold("bat sessions"))
 }
 
 func withDefaultModel(ctx context.Context, c *client.Client, claudeArgs []string) []string {
@@ -265,38 +207,32 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession) err
 	target := firstNonEmpty(s.Tmux, tmuxSessionName(s.ID))
 	code, err := runRemote(ctx, c, sandbox, agentproto.Exec{Cmd: []string{"tmux", "attach-session", "-t", target}}, true)
 	if err == nil && code != 0 {
-		info("that session isn't running in tmux, so it can't be attached from here; use the dashboard or start a new one with %s", cyan("bat claude --new"))
+		info("that session isn't running in tmux, so it can't be attached from here; use the dashboard or start a new one with %s", cyan("bat claude"))
 	}
 	return exitWith(code, err)
 }
 
 func sessionsCmd() *cobra.Command {
-	var all bool
+	var all, listOnly bool
 	var sandboxFlag string
 	cmd := &cobra.Command{
-		Use:               "sessions [sandbox]",
-		GroupID:           "access",
-		Short:             "List Claude Code sessions in a sandbox",
-		Example:           "  bat sessions\n  bat sessions --all\n  bat claude --session <id>",
-		Args:              cobra.MaximumNArgs(1),
-		ValidArgsFunction: completeSandboxes,
+		Use:     "sessions [session-id]",
+		GroupID: "access",
+		Short:   "Pick a Claude Code session to attach to or resume",
+		Long: "Lists the Claude Code sessions in your selected sandbox, including the ones started from the dashboard.\n" +
+			"In a terminal you pick one with the arrow keys: a running session is attached, an ended one is resumed.\n" +
+			"Give the start of a session id to open it directly. When the output is piped, or with --list, it prints a table.",
+		Example: "  bat sessions\n  bat sessions --all\n  bat sessions 3f9a\n  bat sessions --list",
+		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 			c, err := mustClient()
 			if err != nil {
 				return err
 			}
-			explicit := sandboxFlag
-			if len(args) == 1 {
-				explicit = args[0]
-			}
-			name, err := selectedName(explicit)
-			if err != nil {
-				return err
-			}
-			all = all || name == ""
+			name := ""
 			if !all {
-				sb, err := c.GetSandbox(ctx, name)
+				sb, err := resolveSandbox(ctx, c, sandboxFlag)
 				if err != nil {
 					return err
 				}
@@ -306,9 +242,24 @@ func sessionsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if len(args) == 1 {
+				s, err := findSession(sessions, args[0])
+				if err != nil {
+					return err
+				}
+				return openSession(ctx, c, s)
+			}
+			interactive := isTTY(os.Stdin) && isTTY(os.Stdout) && !wantJSON()
+			if interactive && !listOnly {
+				if len(sessions) == 0 {
+					info("no Claude sessions yet: start one with %s", cyan("bat claude"))
+					return nil
+				}
+				return chooseAndOpen(ctx, c, sessions, all)
+			}
 			return output(sessions, func() {
 				if len(sessions) == 0 {
-					info("no Claude sessions yet: run %s", cyan("bat claude"))
+					info("no Claude sessions yet: start one with %s", cyan("bat claude"))
 					return
 				}
 				header := []string{"id", "status", "title", "folder", "updated"}
@@ -327,7 +278,9 @@ func sessionsCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.Flags().BoolVarP(&all, "all", "a", false, "sessions from every running sandbox")
-	cmd.Flags().StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to list instead of the selected one")
+	f := cmd.Flags()
+	f.BoolVarP(&all, "all", "a", false, "sessions from every running sandbox")
+	f.BoolVarP(&listOnly, "list", "l", false, "print the sessions instead of picking one")
+	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
 	return cmd
 }

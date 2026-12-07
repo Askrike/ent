@@ -19,7 +19,7 @@ func useCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:               "use [sandbox]",
 		GroupID:           "sandbox",
-		Short:             "Select the sandbox that bat claude and friends use by default",
+		Short:             "Select the sandbox that bat claude and bat sessions use by default",
 		Example:           "  bat use salty-sloop\n  bat use\n  bat use --clear",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeSandboxes,
@@ -66,7 +66,7 @@ func useCmd() *cobra.Command {
 				return err
 			}
 			success("using %s", bold(name))
-			fmt.Printf("\n  %s  %s\n", cyan("bat claude"), dim("open Claude Code in it, or pick a running session"))
+			fmt.Printf("\n  %s    %s\n  %s  %s\n", cyan("bat claude"), dim("start a Claude Code session in it"), cyan("bat sessions"), dim("get back to a session"))
 			return nil
 		},
 	}

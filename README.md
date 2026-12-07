@@ -148,7 +148,8 @@ bat config browser on           # browser use for Claude Code (on by default)
 ```sh
 bat new --repo you/app          # create a sandbox with your repo cloned
 bat use salty-sloop             # make it the sandbox other commands default to
-bat claude                      # pick a Claude session in it, or start a new one
+bat claude                      # start a Claude session in it
+bat sessions                    # get back to a session later, or resume one that ended
 bat desktop salty-sloop         # watch the desktop in your browser
 ```
 
@@ -168,9 +169,9 @@ Sandboxes:
 Working inside a sandbox:
   ssh          Shell (or `bat ssh box -- htop`); --stdio for ssh ProxyCommand
   exec         Run a command and stream output; exit code is passed through
-  claude       Pick a Claude session to attach to or resume, or start one (--new, --model, --all);
-               sessions run in tmux, so detach with ctrl-b d and they keep working
-  sessions     List Claude sessions in the selected sandbox (--all for every sandbox)
+  claude       Start a Claude session (--model, --cwd); it runs in tmux, so detach with
+               ctrl-b d and it keeps working
+  sessions     Pick a session to attach to or resume (--all for every sandbox, --list to print)
   prompt       Give Claude a task and stream what it does (--continue, --raw)
   push / pull  Copy directories in (git-tracked files) and out
   host         HTTPS URL for a port (--public); `unhost` to stop
