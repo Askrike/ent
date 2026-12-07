@@ -3,8 +3,8 @@ import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
 import { Wordmark, Icon, type IconName } from './public/icons.tsx'
-import { SessionMenu, Toaster } from './public/shell-parts.tsx'
-import type { Status } from './public/types.ts'
+import { SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
+import type { ClaudeSession, Status } from './public/types.ts'
 
 export type DocumentAssets = Awaited<ReturnType<typeof documentAssets>>
 
@@ -66,9 +66,9 @@ const navItems: { section: Section; href: string; label: string; icon: IconName 
   { section: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },
 ]
 
-export function Shell(handle: Handle<{ status: Status; section?: Section; children?: RemixNode }>) {
+export function Shell(handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; children?: RemixNode }>) {
   return () => {
-    let { status, section, children } = handle.props
+    let { status, section, sessions = [], children } = handle.props
     return (
       <div class="app">
         <aside class="sidebar">
@@ -89,6 +89,7 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; childr
               </a>
             ))}
           </nav>
+          <WorkingSessions sessions={sessions} />
           <div class="sidebar-footer">
             <a class="nav-link" href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">
               <Icon name="book" />
