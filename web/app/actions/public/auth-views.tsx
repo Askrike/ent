@@ -71,7 +71,7 @@ export const AuthForm = clientEntry(import.meta.url, function AuthForm(handle: H
           </button>
         </form>
         <p class="auth-foot">
-          {setup ? 'You can change it later in Settings.' : <>Forgot it? Restart the server with <code>--admin-password</code>.</>}
+          {setup ? 'You can change it later in Settings.' : <>Forgot it? Restart the server with <code>BAT_ADMIN_PASSWORD</code> set.</>}
         </p>
       </div>
     )
