@@ -265,6 +265,10 @@ func (c *Client) SetClaudeToken(ctx context.Context, token string) error {
 	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/claude", api.SetClaudeRequest{Token: token}, nil)
 }
 
+func (c *Client) SetDesktop(ctx context.Context, enabled bool) error {
+	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/desktop", api.DesktopSettings{Enabled: enabled}, nil)
+}
+
 func (c *Client) SetBrowser(ctx context.Context, enabled bool) error {
 	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/browser", api.BrowserSettings{Enabled: enabled}, nil)
 }

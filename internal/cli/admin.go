@@ -193,6 +193,11 @@ func statusCmd() *cobra.Command {
 					browserState = "on, Claude Code can drive Chrome"
 				}
 				fmt.Printf("  %s browser use  %s\n", check(integ.Browser.Enabled), browserState)
+				desktopState := "off (bat config desktop on)"
+				if integ.Desktop.Enabled {
+					desktopState = "on, Claude Code can control any app"
+				}
+				fmt.Printf("  %s desktop use  %s\n", check(integ.Desktop.Enabled), desktopState)
 				accessState := "off (bat config sandbox-access on)"
 				if integ.SandboxAccess.Enabled {
 					accessState = "on, sandboxes can create and manage their own sandboxes"
@@ -542,7 +547,29 @@ func configCmd() *cobra.Command {
 			return nil
 		},
 	}
-	cmd.AddCommand(claude, git, github, browser, sandboxAccess)
+	desktop := &cobra.Command{
+		Use:       "desktop <on|off>",
+		Short:     "Turn the desktop control tool for Claude Code on or off",
+		Long:      "When on, Claude Code in every sandbox gets a 'desktop' MCP server that sees the whole desktop and drives it with mouse and keyboard, so it can use any GUI application, not only the browser. Running sandboxes are updated right away.",
+		Args:      cobra.ExactArgs(1),
+		ValidArgs: []string{"on", "off"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			on := args[0] == "on"
+			if !on && args[0] != "off" {
+				return errors.New("use 'on' or 'off'")
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if err := c.SetDesktop(cmd.Context(), on); err != nil {
+				return err
+			}
+			success("desktop use is %s; running sandboxes are being updated", args[0])
+			return nil
+		},
+	}
+	cmd.AddCommand(claude, git, github, browser, desktop, sandboxAccess)
 	return cmd
 }
 

@@ -34,6 +34,7 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	}
 	s.store.SettingJSON(ctx, "git", &out.Git)
 	out.Browser = api.BrowserSettings{Enabled: s.browserEnabled(ctx)}
+	out.Desktop = api.DesktopSettings{Enabled: s.desktopEnabled(ctx)}
 	out.SandboxAccess = api.SandboxAccessSettings{Enabled: s.sandboxAccessEnabled(ctx)}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -159,6 +160,30 @@ func (s *Server) handleSetBrowser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.store.SetSettingJSON(r.Context(), "browser", browserSetting{Disabled: !req.Enabled}); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	go s.reconfigureAll()
+	writeJSON(w, http.StatusOK, req)
+}
+
+type desktopSetting struct {
+	Disabled bool `json:"disabled"`
+}
+
+func (s *Server) desktopEnabled(ctx context.Context) bool {
+	var d desktopSetting
+	s.store.SettingJSON(ctx, "desktop", &d)
+	return !d.Disabled
+}
+
+func (s *Server) handleSetDesktop(w http.ResponseWriter, r *http.Request) {
+	var req api.DesktopSettings
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err := s.store.SetSettingJSON(r.Context(), "desktop", desktopSetting{Disabled: !req.Enabled}); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

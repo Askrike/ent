@@ -161,6 +161,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/integrations/claude", s.auth(s.handleDeleteClaude))
 	mux.HandleFunc("POST /api/v1/integrations/claude/login", s.auth(s.handleClaudeLoginStart))
 	mux.HandleFunc("PUT /api/v1/integrations/browser", s.auth(s.handleSetBrowser))
+	mux.HandleFunc("PUT /api/v1/integrations/desktop", s.auth(s.handleSetDesktop))
 	mux.HandleFunc("PUT /api/v1/integrations/sandbox-access", s.auth(s.handleSetSandboxAccess))
 	mux.HandleFunc("POST /api/v1/integrations/claude/login/complete", s.auth(s.handleClaudeLoginComplete))
 	mux.HandleFunc("PUT /api/v1/integrations/git", s.auth(s.handleSetGit))

@@ -165,10 +165,15 @@ export interface BrowserSettings {
   enabled: boolean
 }
 
+export interface DesktopSettings {
+  enabled: boolean
+}
+
 export interface Integrations {
   github: GitHubIntegration
   claude: ClaudeIntegration
   browser: BrowserSettings
+  desktop: DesktopSettings
   sandboxAccess: BrowserSettings
   git: GitIdentity
 }

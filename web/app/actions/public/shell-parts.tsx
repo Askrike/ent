@@ -4,7 +4,10 @@ import type { Handle } from 'remix/component'
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
 import { watchLiveState, type LiveState } from './live.ts'
+import { byUpdated, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
+import { pollWhileVisible } from './session-parts.tsx'
 import { dismissToast, toast, watchToasts, type Toast } from './toast.ts'
+import type { ClaudeSession } from './types.ts'
 
 export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string } }>) {
   let toasts: Toast[] = []
@@ -82,4 +85,55 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
       </button>
     </div>
   )
+})
+
+export const WorkingSessions = clientEntry(import.meta.url, function WorkingSessions(handle: Handle<{ sessions: ClaudeSession[] }>) {
+  let sessions = handle.props.sessions
+
+  handle.queueTask(() => {
+    pollWhileVisible(
+      5000,
+      async (signal) => {
+        let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
+        sessions = fresh ?? []
+        handle.update()
+      },
+      handle.signal,
+    )
+  })
+
+  return () => {
+    let working = sessions.filter((session) => session.running && session.working).sort(byUpdated)
+    if (working.length === 0) return null
+    let current = typeof location === 'undefined' ? '' : location.pathname
+    return (
+      <section class="working" aria-label="Working sessions">
+        <h2 class="working-title">
+          Working
+          <span class="badge">{working.length}</span>
+        </h2>
+        <ul class="working-list">
+          {working.map((session) => {
+            let href = sessionHref(session)
+            return (
+              <li key={`${session.sandboxId}/${session.id}`}>
+                <a class="working-row" href={href} aria-current={href === current ? 'page' : undefined} data-rmx-prefetch="intent">
+                  <span class="pill session-pill tone-working" data-transitional="">
+                    <span class="dot" />
+                  </span>
+                  <span class="working-body">
+                    <span class="working-name">{sessionTitle(session)}</span>
+                    <span class="working-meta">
+                      {session.sandboxName || session.sandboxId}
+                      {session.cwd ? ` · ${shortenPath(session.cwd)}` : ''}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            )
+          })}
+        </ul>
+      </section>
+    )
+  }
 })
