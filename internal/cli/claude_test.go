@@ -50,7 +50,7 @@ func TestSessionLabel(t *testing.T) {
 }
 
 func TestInTmuxQuotesClaudeArgs(t *testing.T) {
-	argv := inTmux("0123456789ab-cdef", []string{"--session-id", "x", "it's a prompt"})
+	argv := inTmux("0123456789ab-cdef", []string{"claude", "--permission-mode", "auto", "--session-id", "x", "it's a prompt"}, false)
 	if argv[0] != "tmux" || argv[4] != "bat-01234567" {
 		t.Fatalf("unexpected tmux argv: %v", argv)
 	}
@@ -58,6 +58,49 @@ func TestInTmuxQuotesClaudeArgs(t *testing.T) {
 	want := `bash -l -c 'exec '\''claude'\'' '\''--permission-mode'\'' '\''auto'\'' '\''--session-id'\'' '\''x'\'' '\''it'\''\'\'''\''s a prompt'\'''`
 	if script != want {
 		t.Fatalf("script\n got %s\nwant %s", script, want)
+	}
+}
+
+func TestInTmuxBackground(t *testing.T) {
+	argv := inTmux("0123456789ab-cdef", []string{"claude"}, true)
+	if argv[2] != "-d" || argv[4] != "bat-01234567" {
+		t.Fatalf("background session should start detached: %v", argv)
+	}
+}
+
+func TestParseClaudeArgs(t *testing.T) {
+	cases := []struct {
+		argv []string
+		want claudeRequest
+	}{
+		{nil, claudeRequest{mode: claudeNew}},
+		{[]string{"fix the tests"}, claudeRequest{mode: claudeNew, args: []string{"fix the tests"}}},
+		{[]string{"--model", "sonnet", "hi"}, claudeRequest{mode: claudeNew, args: []string{"--model", "sonnet", "hi"}}},
+		{[]string{"-c"}, claudeRequest{mode: claudeContinue}},
+		{[]string{"--continue", "go on"}, claudeRequest{mode: claudeContinue, args: []string{"go on"}}},
+		{[]string{"-r"}, claudeRequest{mode: claudeResume}},
+		{[]string{"-r", "3f9a", "--model", "opus"}, claudeRequest{mode: claudeResume, resumeID: "3f9a", args: []string{"--model", "opus"}}},
+		{[]string{"--resume=3f9a", "--fork-session"}, claudeRequest{mode: claudeResume, resumeID: "3f9a", fork: true}},
+		{[]string{"--bg", "--session-id", "abc", "task"}, claudeRequest{mode: claudeNew, background: true, sessionID: "abc", args: []string{"task"}}},
+		{[]string{"-p", "-c", "hi"}, claudeRequest{mode: claudePrint, args: []string{"-p", "-c", "hi"}}},
+		{[]string{"--model", "opus", "--help"}, claudeRequest{mode: claudeHelp}},
+		{[]string{"-v"}, claudeRequest{mode: claudeDirect, args: []string{"-v"}}},
+		{[]string{"mcp", "list"}, claudeRequest{mode: claudeDirect, args: []string{"mcp", "list"}}},
+		{[]string{"update the readme"}, claudeRequest{mode: claudeNew, args: []string{"update the readme"}}},
+	}
+	for _, tc := range cases {
+		if got := parseClaudeArgs(tc.argv); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q:\n got %+v\nwant %+v", tc.argv, got, tc.want)
+		}
+	}
+}
+
+func TestHasClaudeFlag(t *testing.T) {
+	if !hasClaudeFlag([]string{"x", "--model=opus"}, "--model") || !hasClaudeFlag([]string{"--dangerously-skip-permissions"}, "--permission-mode", "--dangerously-skip-permissions") {
+		t.Fatal("flag not found")
+	}
+	if hasClaudeFlag([]string{"--modelx"}, "--model") {
+		t.Fatal("prefix without = should not match")
 	}
 }
 

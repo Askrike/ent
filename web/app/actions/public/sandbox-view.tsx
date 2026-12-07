@@ -474,7 +474,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox: (sa
             </div>
             <div class="stack-sm">
               <span class="label">Claude Code</span>
-              <CodeBlock code={`bat claude ${name}`} />
+              <CodeBlock code={`bat use ${name}\nbat claude`} />
             </div>
             <div class="stack-sm">
               <span class="label">One-shot prompt</span>

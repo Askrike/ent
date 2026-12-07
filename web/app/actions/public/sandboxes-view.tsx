@@ -202,7 +202,7 @@ export const SandboxesView = clientEntry(
                     New sandbox
                   </button>
                 </div>
-                <CodeBlock code={'bat new\nbat claude salty-sloop'} />
+                <CodeBlock code={'bat new\nbat use salty-sloop\nbat claude'} />
                 {!canCreate && <p class="hint">Your workers are still getting ready. Sandboxes can start once a base image is built.</p>}
               </div>
             )

@@ -203,7 +203,7 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
         ) : sessions.length === 0 ? (
           <div class="card-body">
             <p class="muted">
-              No Claude sessions yet. Start one here or with <code class="inline-code">bat claude {sandboxName}</code>.
+              No Claude sessions yet. Start one here or with <code class="inline-code">bat use {sandboxName}</code> and <code class="inline-code">bat claude</code>.
             </p>
           </div>
         ) : (

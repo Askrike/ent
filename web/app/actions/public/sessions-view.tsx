@@ -108,7 +108,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
               <Icon name="plus" size={15} />
               New session
             </button>
-            <CodeBlock code="bat claude my-sandbox" />
+            <CodeBlock code={'bat use my-sandbox\nbat claude'} />
           </div>
         ) : (
           <>

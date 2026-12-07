@@ -23,55 +23,80 @@ const (
 )
 
 func claudeCmd() *cobra.Command {
-	var cwd, sandboxFlag, model string
 	cmd := &cobra.Command{
-		Use:     "claude [sandbox] [-- claude args...]",
+		Use:     "claude [claude options] [prompt]",
 		GroupID: "access",
-		Short:   "Start a new Claude Code session in your selected sandbox",
-		Long: "Starts a new Claude Code session inside a sandbox: the one chosen with 'bat use', or the one you name.\n" +
-			"Sessions run in tmux inside the sandbox, so they keep working when you detach (ctrl-b d) or lose your connection.\n" +
-			"Use 'bat sessions' to get back to a session, or to resume one that ended.",
-		Example: "  bat use salty-sloop\n  bat claude\n  bat claude --cwd mumis\n  bat claude --model sonnet\n  bat claude salty-sloop -- --verbose",
-		Args:    cobra.ArbitraryArgs,
-		ValidArgsFunction: func(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-			if len(args) > 0 {
-				return nil, cobra.ShellCompDirectiveNoFileComp
-			}
-			return completeSandboxes(cmd, args, toComplete)
-		},
+		Short:   "Claude Code in your selected sandbox, with Claude's own options",
+		Long: "Runs Claude Code inside the sandbox chosen with 'bat use' (or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
+			"Sessions run in tmux inside the sandbox, so they keep working when you detach (ctrl-b d) or lose your connection:\n" +
+			"  -c, --continue        attach to the most recent session, or resume it if it ended\n" +
+			"  -r, --resume [id]     pick a session, or open the one whose id starts with id\n" +
+			"  --bg                  start the session without attaching to it\n" +
+			"  -p, --print           run once and print the answer, without tmux\n" +
+			"Everything else, subcommands included, goes to claude unchanged.",
+		Example:            "  bat use salty-sloop\n  bat claude\n  bat claude \"fix the failing tests\"\n  bat claude -c\n  bat claude -r\n  bat claude --bg --model sonnet \"write the changelog\"\n  bat claude -p \"what does this repo do?\"\n  bat claude mcp list",
+		DisableFlagParsing: true,
+		ValidArgsFunction:  cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			req := parseClaudeArgs(args)
+			if req.mode == claudeHelp {
+				return claudeHelpText(cmd)
+			}
 			c, err := mustClient()
 			if err != nil {
 				return err
 			}
-			explicit := sandboxFlag
-			if explicit == "" && len(args) > 0 && cmd.ArgsLenAtDash() != 0 {
-				if _, err := c.GetSandbox(ctx, args[0]); err == nil {
-					explicit, args = args[0], args[1:]
-				} else if !client.IsNotFound(err) {
-					return err
-				}
-			}
-			if model != "" {
-				args = append([]string{"--model", model}, args...)
-			}
-			sb, err := resolveSandbox(ctx, c, explicit)
+			sb, err := resolveSandbox(ctx, c, "")
 			if err != nil {
 				return err
 			}
 			if sb, err = ensureRunning(ctx, c, sb); err != nil {
 				return err
 			}
-			return startSession(ctx, c, sb.Name, args, cwd)
+			switch req.mode {
+			case claudeDirect:
+				return exitWith(runRemote(ctx, c, sb.Name, agentproto.Exec{Cmd: append([]string{"claude"}, req.args...)}, true))
+			case claudePrint:
+				return exitWith(runRemote(ctx, c, sb.Name, agentproto.Exec{Cmd: append([]string{"claude"}, withClaudeDefaults(ctx, c, req.args)...)}, false))
+			case claudeContinue, claudeResume:
+				sessions, err := listSessions(ctx, c, sb.Name, false)
+				if err != nil {
+					return err
+				}
+				switch {
+				case len(sessions) == 0:
+					return errors.New("no Claude sessions in " + sb.Name + " yet: start one with bat claude")
+				case req.mode == claudeContinue:
+					return openSession(ctx, c, sessions[0], req)
+				case req.resumeID != "":
+					s, err := findSession(sessions, req.resumeID)
+					if err != nil {
+						return err
+					}
+					return openSession(ctx, c, s, req)
+				}
+				return chooseAndOpen(ctx, c, sessions, false, req)
+			}
+			return startSession(ctx, c, sb.Name, "", req)
 		},
 	}
-	f := cmd.Flags()
-	f.StringVar(&cwd, "cwd", "", "directory to start in (relative to /home/user)")
-	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
-	f.StringVarP(&model, "model", "m", "", "model to use (default: the one set in the dashboard)")
-	cmd.Flags().SetInterspersed(false)
 	return cmd
+}
+
+func claudeHelpText(cmd *cobra.Command) error {
+	fmt.Printf("%s\n\nUsage:\n  bat %s\n\nExamples:\n%s\n", cmd.Long, cmd.Use, cmd.Example)
+	name, err := selectedName("")
+	if err != nil || name == "" {
+		return nil
+	}
+	c, err := mustClient()
+	if err != nil {
+		return nil
+	}
+	fmt.Printf("\nClaude Code's options, from %s:\n\n", name)
+	_, err = runRemote(cmd.Context(), c, name, agentproto.Exec{Cmd: []string{"claude", "--help"}}, false)
+	return err
 }
 
 func listSessions(ctx context.Context, c *client.Client, sandbox string, all bool) ([]api.ClaudeSession, error) {
@@ -83,7 +108,7 @@ func listSessions(ctx context.Context, c *client.Client, sandbox string, all boo
 	return c.ListSessions(ctx, sandbox)
 }
 
-func chooseAndOpen(ctx context.Context, c *client.Client, sessions []api.ClaudeSession, all bool) error {
+func chooseAndOpen(ctx context.Context, c *client.Client, sessions []api.ClaudeSession, all bool, req claudeRequest) error {
 	if len(sessions) > sessionPickLimit {
 		sessions = sessions[:sessionPickLimit]
 	}
@@ -98,7 +123,7 @@ func chooseAndOpen(ctx context.Context, c *client.Client, sessions []api.ClaudeS
 	if err != nil {
 		return err
 	}
-	return openSession(ctx, c, sessions[i])
+	return openSession(ctx, c, sessions[i], req)
 }
 
 func findSession(sessions []api.ClaudeSession, prefix string) (api.ClaudeSession, error) {
@@ -160,54 +185,77 @@ func tmuxSessionName(id string) string {
 	return "bat-" + id[:8]
 }
 
-func inTmux(id string, claudeArgs []string) []string {
-	argv := append([]string{"claude", "--permission-mode", "auto"}, claudeArgs...)
+func inTmux(id string, argv []string, background bool) []string {
 	quoted := make([]string, len(argv))
 	for i, a := range argv {
 		quoted[i] = shellQuote(a)
 	}
 	name := tmuxSessionName(id)
-	return []string{
-		"tmux", "new-session", "-A", "-s", name, "bash -l -c " + shellQuote("exec "+strings.Join(quoted, " ")),
-		";", "set-option", "-t", name, "status", "off",
+	command := "bash -l -c " + shellQuote("exec "+strings.Join(quoted, " "))
+	start := []string{"tmux", "new-session", "-A", "-s", name, command}
+	if background {
+		start = []string{"tmux", "new-session", "-d", "-s", name, "-x", "160", "-y", "48", command}
 	}
+	return append(start, ";", "set-option", "-t", name, "status", "off")
 }
 
 func detachHint() {
-	info("detach with %s, get back with %s", bold("ctrl-b d"), bold("bat sessions"))
+	info("detach with %s, get back with %s", bold("ctrl-b d"), bold("bat claude -c"))
 }
 
-func withDefaultModel(ctx context.Context, c *client.Client, claudeArgs []string) []string {
-	for _, a := range claudeArgs {
-		if a == "--model" || strings.HasPrefix(a, "--model=") {
-			return claudeArgs
+func withClaudeDefaults(ctx context.Context, c *client.Client, args []string) []string {
+	if !hasClaudeFlag(args, "--model") {
+		if settings, err := c.Integrations(ctx); err == nil && settings.SessionModel.Model != "" {
+			args = append([]string{"--model", settings.SessionModel.Model}, args...)
 		}
 	}
-	settings, err := c.Integrations(ctx)
-	if err != nil || settings.SessionModel.Model == "" {
-		return claudeArgs
+	if !hasClaudeFlag(args, "--permission-mode", "--dangerously-skip-permissions") {
+		args = append([]string{"--permission-mode", "auto"}, args...)
 	}
-	return append([]string{"--model", settings.SessionModel.Model}, claudeArgs...)
+	return args
 }
 
-func startSession(ctx context.Context, c *client.Client, sandbox string, claudeArgs []string, cwd string) error {
-	id := newSessionID()
-	claudeArgs = withDefaultModel(ctx, c, claudeArgs)
-	detachHint()
-	return exitWith(runRemote(ctx, c, sandbox, agentproto.Exec{Cmd: inTmux(id, append([]string{"--session-id", id}, claudeArgs...)), Cwd: cwd}, true))
-}
-
-func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession) error {
-	sandbox := firstNonEmpty(s.SandboxName, s.SandboxID)
-	detachHint()
-	if !s.Running {
-		ex := agentproto.Exec{Cmd: inTmux(s.ID, []string{"--resume", s.ID}), Cwd: s.Cwd}
+func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, args []string, background bool) error {
+	argv := append([]string{"claude"}, withClaudeDefaults(ctx, c, args)...)
+	ex := agentproto.Exec{Cmd: inTmux(id, argv, background), Cwd: cwd}
+	if !background {
+		detachHint()
 		return exitWith(runRemote(ctx, c, sandbox, ex, true))
 	}
+	code, err := runRemote(ctx, c, sandbox, ex, false)
+	if err == nil && code == 0 {
+		success("session %s is running in %s", bold(id[:8]), bold(sandbox))
+		fmt.Printf("\n  %s  %s\n", cyan("bat claude -r "+id[:8]), dim("attach to it"))
+	}
+	return exitWith(code, err)
+}
+
+func startSession(ctx context.Context, c *client.Client, sandbox, cwd string, req claudeRequest) error {
+	id := firstNonEmpty(req.sessionID, newSessionID())
+	return runInTmux(ctx, c, sandbox, id, cwd, append([]string{"--session-id", id}, req.args...), req.background)
+}
+
+func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req claudeRequest) error {
+	sandbox := firstNonEmpty(s.SandboxName, s.SandboxID)
+	if req.fork {
+		req.args = append([]string{"--resume", s.ID, "--fork-session"}, req.args...)
+		return startSession(ctx, c, sandbox, s.Cwd, req)
+	}
+	if !s.Running {
+		return runInTmux(ctx, c, sandbox, s.ID, s.Cwd, append([]string{"--resume", s.ID}, req.args...), req.background)
+	}
+	if req.background {
+		success("session %s is already running in %s", bold(s.ID[:8]), bold(sandbox))
+		return nil
+	}
+	if len(req.args) > 0 {
+		info("that session is already running, so you're attached as it is; %s was not passed on", strings.Join(req.args, " "))
+	}
+	detachHint()
 	target := firstNonEmpty(s.Tmux, tmuxSessionName(s.ID))
 	code, err := runRemote(ctx, c, sandbox, agentproto.Exec{Cmd: []string{"tmux", "attach-session", "-t", target}}, true)
 	if err == nil && code != 0 {
-		info("that session isn't running in tmux, so it can't be attached from here; use the dashboard or start a new one with %s", cyan("bat claude"))
+		info("that session isn't running in tmux, so it can't be attached from here; open it in the dashboard instead")
 	}
 	return exitWith(code, err)
 }
@@ -247,7 +295,7 @@ func sessionsCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return openSession(ctx, c, s)
+				return openSession(ctx, c, s, claudeRequest{})
 			}
 			interactive := isTTY(os.Stdin) && isTTY(os.Stdout) && !wantJSON()
 			if interactive && !listOnly {
@@ -255,7 +303,7 @@ func sessionsCmd() *cobra.Command {
 					info("no Claude sessions yet: start one with %s", cyan("bat claude"))
 					return nil
 				}
-				return chooseAndOpen(ctx, c, sessions, all)
+				return chooseAndOpen(ctx, c, sessions, all, claudeRequest{})
 			}
 			return output(sessions, func() {
 				if len(sessions) == 0 {

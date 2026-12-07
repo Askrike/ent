@@ -81,7 +81,7 @@ func newCmd() *cobra.Command {
 				success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
 				fmt.Println()
 				fmt.Printf("  %s    %s\n", cyan("bat ssh "+sb.Name), dim("open a shell"))
-				fmt.Printf("  %s %s\n", cyan("bat claude "+sb.Name), dim("start Claude Code inside"))
+				fmt.Printf("  %s     %s\n", cyan("bat use "+sb.Name), dim("select it, then run bat claude"))
 				fmt.Printf("  %s %s\n", cyan("bat desktop "+sb.Name), dim("open the desktop in your browser"))
 			})
 		},
