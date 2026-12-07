@@ -33,6 +33,8 @@ type Config struct {
 	TrustProxy    bool
 }
 
+const internalAddr = "127.0.0.1:44201"
+
 type Server struct {
 	cfg    Config
 	store  *store.Store
@@ -183,6 +185,16 @@ func (s *Server) Run(ctx context.Context) error {
 		ReadHeaderTimeout: 20 * time.Second,
 	}
 	if s.cfg.AutoTLS {
+		internal := &http.Server{Addr: internalAddr, Handler: srv.Handler, ReadHeaderTimeout: 20 * time.Second}
+		go func() {
+			if err := internal.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				s.log.Error("internal listener failed", "addr", internalAddr, "err", err)
+			}
+		}()
+		go func() {
+			<-ctx.Done()
+			internal.Close()
+		}()
 		return s.runTLS(ctx, srv)
 	}
 	ln, err := net.Listen("tcp", s.cfg.Addr)

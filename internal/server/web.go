@@ -56,8 +56,12 @@ func (s *Server) StartWeb(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	apiURL := "http://127.0.0.1" + s.cfg.Addr
-	if host, port, err := net.SplitHostPort(s.cfg.Addr); err == nil {
+	apiURL := "http://" + internalAddr
+	if !s.cfg.AutoTLS {
+		host, port, err := net.SplitHostPort(s.cfg.Addr)
+		if err != nil {
+			return err
+		}
 		if host == "" || host == "0.0.0.0" || host == "::" {
 			host = "127.0.0.1"
 		}

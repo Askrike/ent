@@ -121,6 +121,7 @@ cat > /usr/local/lib/bat/load-agent <<'SH'
 #!/bin/sh
 set -e
 mkdir -p /run/bat/seed
+udevadm settle --timeout=10 2>/dev/null || true
 DEV="$(blkid -L cidata 2>/dev/null || blkid -L CIDATA 2>/dev/null || true)"
 if [ -n "$DEV" ]; then
   mount -o ro "$DEV" /run/bat/seed 2>/dev/null || true
@@ -138,8 +139,7 @@ chmod 0755 /usr/local/lib/bat/load-agent
 cat > /etc/systemd/system/bat-agent.service <<'UNIT'
 [Unit]
 Description=båt guest agent
-After=local-fs.target
-Before=cloud-init.service
+After=local-fs.target systemd-udevd.service
 
 [Service]
 ExecStartPre=/usr/local/lib/bat/load-agent
