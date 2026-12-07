@@ -113,6 +113,10 @@ curl -fsSL https://bat.yourdomain.com/install.sh | sudo sh -s -- --token batjoin
   <img src="docs/screenshots/dashboard-add-worker.png" alt="Add worker dialog" width="80%">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/dashboard-workers.png" alt="Workers" width="80%">
+</p>
+
 The script installs `qemu-utils`, `nftables` and the `bat` binary, downloads Cloud Hypervisor and its UEFI firmware, registers the server, and starts the `bat-worker` systemd service. The worker then **builds the sandbox image** from the official Ubuntu 24.04 cloud image, which takes about 10–15 minutes once per worker. You can watch the progress in the dashboard.
 
 ### 3. Install the CLI
@@ -224,6 +228,17 @@ Ask your local Claude *"spin up three sandboxes and have each one try a differen
 | Helpers | `expose <port>` prints a preview URL; GitHub tokens refresh automatically |
 
 Sandboxes have no TTL. Stopping one shuts the VM down cleanly and keeps the disk. Starting it again boots from the same disk in about ten seconds. If a worker reboots, the sandboxes that were running come back up.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard-terminal.png" alt="Terminal in the browser"></td>
+    <td width="50%"><img src="docs/screenshots/dashboard-desktop.png" alt="Desktop with Chrome"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A real shell in the VM, in your browser</sub></td>
+    <td align="center"><sub>The sandbox desktop: Chrome, driven by Claude through the browser MCP</sub></td>
+  </tr>
+</table>
 
 **Claude in Chrome.** The setup token is enough for Claude Code, but the Chrome extension needs a full claude.ai login. Open the desktop, sign in to the extension, then run `claude` → `/login` once in that sandbox. From then on `claude --chrome` works there. Agents that only need a browser can use the preconfigured `browser` MCP server without any login.
 
