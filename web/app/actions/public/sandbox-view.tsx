@@ -82,9 +82,6 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
         </nav>
         <div class="detail-header">
           <div class="detail-title">
-            <div class={running ? 'avatar' : 'avatar muted-avatar'}>
-              <Icon name="sandbox" size={20} />
-            </div>
             <div style={{ minWidth: 0 }}>
               <div class="row">
                 <h1 class="truncate">{sandbox.name}</h1>
@@ -267,7 +264,6 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
         <div class="stat-tiles">
           <div class="stat-tile">
             <span class="stat-label">
-              <Icon name="cpu" size={13} />
               vCPUs
             </span>
             <span class="stat-value">
@@ -277,14 +273,12 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
           </div>
           <div class="stat-tile">
             <span class="stat-label">
-              <Icon name="memory" size={13} />
               Memory
             </span>
             <span class="stat-value">{formatMemory(sandbox.memoryMB)}</span>
           </div>
           <div class="stat-tile">
             <span class="stat-label">
-              <Icon name="disk" size={13} />
               Disk
             </span>
             <span class="stat-value">
@@ -294,7 +288,6 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
           </div>
           <div class="stat-tile">
             <span class="stat-label">
-              <Icon name="activity" size={13} />
               Uptime
             </span>
             <span class="stat-value">{stats ? formatDuration(stats.uptime) : running ? (since(sandbox.startedAt, now) ?? '—') : '—'}</span>
@@ -305,7 +298,6 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
           <section class="card">
             <div class="card-header">
               <h2 class="card-title">
-                <Icon name="info" />
                 Details
               </h2>
             </div>
@@ -353,7 +345,6 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
           <section class="card">
             <div class="card-header">
               <h2 class="card-title">
-                <Icon name="activity" />
                 Live usage
               </h2>
               {running && !stats && !statsError && <Spinner />}
@@ -418,7 +409,6 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number }>) {
         <section class="card">
           <div class="card-header">
             <h2 class="card-title">
-              <Icon name="terminal" />
               Connect from your machine
             </h2>
             <a class="btn btn-ghost btn-sm" href="https://github.com/anforsm/bat.dev#cli" target="_blank" rel="noopener">
@@ -656,7 +646,6 @@ function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[]) => v
           <div class="card-header">
             <div>
               <h2 class="card-title">
-                <Icon name="link" />
                 Hosted ports
               </h2>
               <p class="hint" style={{ marginTop: '4px' }}>

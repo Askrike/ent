@@ -95,7 +95,7 @@ export const SandboxesView = clientEntry(
         },
         {
           done: integrations.claude.configured,
-          icon: 'sparkles' as const,
+          icon: 'asterisk' as const,
           title: 'Add Claude Code',
           text: 'Paste a token from claude setup-token to sign every sandbox in.',
           action: (
@@ -232,9 +232,6 @@ export const SandboxesView = clientEntry(
                       <tr key={sandbox.id}>
                         <td>
                           <div class="name-cell">
-                            <div class={running ? 'avatar' : 'avatar muted-avatar'}>
-                              <Icon name="sandbox" size={16} />
-                            </div>
                             <div style={{ minWidth: 0 }}>
                               <a class="name" href={sandboxHref(sandbox)}>
                                 {sandbox.name}

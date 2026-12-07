@@ -73,9 +73,6 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
         </nav>
         <div class="detail-header">
           <div class="detail-title">
-            <div class={worker.connected ? 'avatar' : 'avatar muted-avatar'}>
-              <Icon name="server" size={20} />
-            </div>
             <div style={{ minWidth: 0 }}>
               <div class="row">
                 <h1 class="truncate">{worker.name}</h1>
@@ -149,21 +146,18 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
         <div class="stat-tiles" style={{ marginBottom: '16px' }}>
           <div class="stat-tile">
             <span class="stat-label">
-              <Icon name="activity" size={13} />
               CPU usage
             </span>
             <span class="stat-value">{worker.connected ? `${stats.cpuPercent.toFixed(0)}%` : '—'}</span>
           </div>
           <div class="stat-tile">
             <span class="stat-label">
-              <Icon name="cpu" size={13} />
               Load (1 min)
             </span>
             <span class="stat-value">{worker.connected ? stats.load1.toFixed(2) : '—'}</span>
           </div>
           <div class="stat-tile">
             <span class="stat-label">
-              <Icon name="memory" size={13} />
               Host memory used
             </span>
             <span class="stat-value">
@@ -173,7 +167,6 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           </div>
           <div class="stat-tile">
             <span class="stat-label">
-              <Icon name="disk" size={13} />
               Disk free
             </span>
             <span class="stat-value">
@@ -187,7 +180,6 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           <section class="card">
             <div class="card-header">
               <h2 class="card-title">
-                <Icon name="activity" />
                 Capacity
               </h2>
               <span class="hint">
@@ -202,7 +194,6 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           <section class="card">
             <div class="card-header">
               <h2 class="card-title">
-                <Icon name="info" />
                 System
               </h2>
             </div>
@@ -258,9 +249,6 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
                   <tr key={sandbox.id}>
                     <td>
                       <div class="name-cell">
-                        <div class={sandbox.state === 'running' ? 'avatar' : 'avatar muted-avatar'}>
-                          <Icon name="sandbox" size={15} />
-                        </div>
                         <a class="name" href={sandboxHref(sandbox)}>
                           {sandbox.name}
                         </a>

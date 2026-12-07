@@ -44,7 +44,7 @@ const liveLabels: Record<LiveState, string> = {
   offline: 'Offline',
 }
 
-export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(handle: Handle) {
+export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(handle: Handle<{ version: string }>) {
   let state: LiveState = 'connecting'
   let signingOut = false
 
@@ -60,10 +60,13 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
       <span class="live" data-state={state} title="Live updates from the båt server">
         <span class="live-dot" />
         {liveLabels[state]}
+        <span class="live-version">{handle.props.version}</span>
       </span>
       <button
         type="button"
-        class="btn btn-ghost btn-sm"
+        class="icon-btn"
+        title="Sign out"
+        aria-label="Sign out"
         disabled={signingOut}
         mix={on('click', async () => {
           signingOut = true
@@ -74,8 +77,7 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
           location.href = '/login'
         })}
       >
-        <Icon name="logout" size={14} />
-        Sign out
+        <Icon name="logout" size={15} />
       </button>
     </div>
   )

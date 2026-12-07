@@ -34,8 +34,7 @@ const paths = {
   chevronDown: '<path d="m6 9 6 6 6-6"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
-  sparkles:
-    '<path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/>',
+  asterisk: '<path d="M12 3v18"/><path d="M4.2 7.5l15.6 9"/><path d="M4.2 16.5l15.6-9"/>',
   branch: '<path d="M6 3v12"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
   maximize:
     '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
@@ -79,7 +78,7 @@ export function Icon(handle: Handle<{ name: IconName; size?: number; class?: str
         viewBox="0 0 24 24"
         fill="none"
         stroke="currentColor"
-        stroke-width="2"
+        stroke-width="1.75"
         stroke-linecap="round"
         stroke-linejoin="round"
         aria-hidden="true"
@@ -91,21 +90,22 @@ export function Icon(handle: Handle<{ name: IconName; size?: number; class?: str
 
 export function Logo(handle: Handle<{ size?: number }>) {
   return () => {
-    let size = handle.props.size ?? 28
+    let size = handle.props.size ?? 20
     return (
-      <svg class="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
-        <defs>
-          <linearGradient id="bat-logo-sea" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stop-color="#22d3ee" />
-            <stop offset="1" stop-color="#3b82f6" />
-          </linearGradient>
-        </defs>
-        <rect width="32" height="32" rx="8" fill="url(#bat-logo-sea)" />
-        <path d="M15.5 6.5v13.5" stroke="#04111d" stroke-width="1.6" stroke-linecap="round" />
-        <path d="M16.8 7.5 23.5 18.5h-6.7Z" fill="#04111d" />
-        <path d="M14.2 10 9 18.5h5.2Z" fill="#04111d" opacity="0.72" />
-        <path d="M6.5 21h19l-2.2 3.2a1.6 1.6 0 0 1-1.32.7H10.02a1.6 1.6 0 0 1-1.32-.7Z" fill="#04111d" />
+      <svg class="logo" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12.6 2.2c3.7 3.5 6.1 8.1 6.6 13.6h-6.6Z" />
+        <path d="M11.2 6v9.8H5.1c.8-3.9 2.9-7.3 6.1-9.8Z" />
+        <path d="M2.8 17.6h18.4l-1.9 2.9a1.6 1.6 0 0 1-1.34.72H6.04a1.6 1.6 0 0 1-1.34-.72Z" />
       </svg>
     )
   }
+}
+
+export function Wordmark(handle: Handle<{ size?: number }>) {
+  return () => (
+    <span class="wordmark" style={{ fontSize: `${handle.props.size ?? 17}px` }}>
+      <Logo size={Math.round((handle.props.size ?? 17) * 1.15)} />
+      båt
+    </span>
+  )
 }

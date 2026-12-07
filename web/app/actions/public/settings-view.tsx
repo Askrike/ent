@@ -10,7 +10,7 @@ import { CodeBlock, ConfirmDialog, ErrorText, Spinner, Switch } from './ui.tsx'
 
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'github', label: 'GitHub', icon: 'github' },
-  { id: 'claude', label: 'Claude Code', icon: 'sparkles' },
+  { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
   { id: 'git', label: 'Git identity', icon: 'branch' },
   { id: 'env', label: 'Environment', icon: 'braces' },
   { id: 'tokens', label: 'API tokens', icon: 'key' },
@@ -260,7 +260,7 @@ export const SettingsView = clientEntry(
                 <div class="card-body stack">
                   <div class="integration-head">
                     <div class="integration-logo claude">
-                      <Icon name="sparkles" size={20} />
+                      <Icon name="asterisk" size={20} />
                     </div>
                     <div class="spacer">
                       <div class="integration-title">
@@ -375,7 +375,6 @@ export const SettingsView = clientEntry(
                   <div class="card-header">
                     <div>
                       <h2 class="card-title">
-                        <Icon name="branch" />
                         Git identity
                       </h2>
                       <p class="hint" style={{ marginTop: '4px' }}>
@@ -409,7 +408,6 @@ export const SettingsView = clientEntry(
                 <div class="card-header">
                   <div>
                     <h2 class="card-title">
-                      <Icon name="braces" />
                       Environment variables
                     </h2>
                     <p class="hint" style={{ marginTop: '4px' }}>
@@ -512,7 +510,6 @@ export const SettingsView = clientEntry(
                 <div class="card-header">
                   <div>
                     <h2 class="card-title">
-                      <Icon name="key" />
                       API tokens
                     </h2>
                     <p class="hint" style={{ marginTop: '4px' }}>
@@ -629,7 +626,6 @@ export const SettingsView = clientEntry(
                   <div class="card-header">
                     <div>
                       <h2 class="card-title">
-                        <Icon name="lock" />
                         Admin password
                       </h2>
                       <p class="hint" style={{ marginTop: '4px' }}>

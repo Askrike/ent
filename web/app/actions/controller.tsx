@@ -7,9 +7,9 @@ import { assets, documentAssets } from '../assets.ts'
 import { BatApiError, BatApiUnreachable, batApiUrl, createBatApi, type BatApi } from '../bat-api.ts'
 import type { AppContext } from '../router.ts'
 import { routes } from '../routes.ts'
-import { Document, Shell, type Flash, type Section } from './document.tsx'
+import { AuthFrame, Document, Shell, type Flash, type Section } from './document.tsx'
 import { AuthForm, DeviceApproval } from './public/auth-views.tsx'
-import { Icon, Logo } from './public/icons.tsx'
+import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
@@ -34,11 +34,8 @@ function unreachablePage(context: AppContext, error: unknown) {
   return renderDocument(
     context,
     'Server unreachable',
-    <div class="auth-page">
-      <div class="card auth-card">
-        <div class="brand">
-          <Logo size={40} />
-        </div>
+    <AuthFrame>
+      <div class="auth-card">
         <h1>Can’t reach the båt API</h1>
         <p class="auth-sub">The dashboard is running, but the control plane at <code>{batApiUrl}</code> is not answering.</p>
         <div class="error-text">
@@ -51,7 +48,7 @@ function unreachablePage(context: AppContext, error: unknown) {
           </a>
         </p>
       </div>
-    </div>,
+    </AuthFrame>,
     { status: 503 },
   )
 }
@@ -101,15 +98,13 @@ function notFound(context: AppContext, status: Status, section: Section, what: s
     section,
     'Not found',
     <div class="page">
-      <div class="card empty">
-        <div class="empty-icon">
-          <Icon name="search" size={24} />
-        </div>
+      <div class="empty not-found">
+        <span class="empty-code">404</span>
         <h2>{what} not found</h2>
-        <p>It may have been deleted, or the link is wrong.</p>
+        <p>It may have been deleted, renamed, or the link is wrong.</p>
         <a class="btn" href={back}>
           <Icon name="chevronLeft" size={14} />
-          Back
+          Back to {section}
         </a>
       </div>
     </div>,
@@ -118,7 +113,7 @@ function notFound(context: AppContext, status: Status, section: Section, what: s
 }
 
 function authPage(context: AppContext, title: string, body: RemixNode) {
-  return renderDocument(context, title, <div class="auth-page">{body}</div>)
+  return renderDocument(context, title, <AuthFrame>{body}</AuthFrame>)
 }
 
 export default createController(routes, {
