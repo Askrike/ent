@@ -4,7 +4,7 @@ import type { Handle, RemixNode } from 'remix/component'
 import { api, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { parseInline, parseMarkdown, type Block, type Inline } from './markdown.ts'
-import { EventLog, prettyToolInput, shortenPath, sessionState, sessionTitle, toolSummary } from './session-format.ts'
+import { EventLog, prettyToolInput, shortenPath, sessionState, sessionTitle, toolLabel, toolSummary } from './session-format.ts'
 import { SessionStatus, pollWhileVisible } from './session-parts.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { toast } from './toast.ts'
@@ -255,7 +255,7 @@ function TranscriptEvent(
         <div class="tool" data-status={status} data-open={open ? '' : undefined}>
           <button type="button" class="tool-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', onToggle)}>
             <Icon name="chevronRight" size={13} class="tool-chevron" />
-            <span class="tool-name">{event.tool || 'Tool'}</span>
+            <span class="tool-name">{toolLabel(event.tool)}</span>
             <span class="tool-summary">{summary}</span>
             <span class="tool-status">
               {status === 'error' ? (

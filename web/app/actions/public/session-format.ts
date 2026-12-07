@@ -21,6 +21,14 @@ export function byUpdated(a: { updatedAt: string }, b: { updatedAt: string }) {
   return Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
 }
 
+export function toolLabel(tool: string | undefined) {
+  if (!tool) return 'Tool'
+  let mcp = /^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/.exec(tool)
+  if (!mcp) return tool
+  let [, server, name] = mcp
+  return name.startsWith(server + '_') ? `${server} ${name.slice(server.length + 1)}` : `${server} ${name}`
+}
+
 export function shortenPath(path: string | undefined) {
   if (!path) return ''
   return path.replace(/^\/home\/[^/]+(?=\/|$)/, '~')

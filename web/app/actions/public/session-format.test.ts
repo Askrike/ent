@@ -2,7 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import { parseInline, parseMarkdown } from './markdown.ts'
-import { EventLog, sessionState, sessionTitle, toolSummary } from './session-format.ts'
+import { EventLog, sessionState, sessionTitle, toolLabel, toolSummary } from './session-format.ts'
 
 describe('session formatting', () => {
   it('derives the session state', () => {
@@ -14,6 +14,13 @@ describe('session formatting', () => {
   it('falls back to the first prompt for the title', () => {
     assert.equal(sessionTitle({ id: 'abc', title: '', firstPrompt: 'Fix it\nplease' }), 'Fix it')
     assert.equal(sessionTitle({ id: 'abcdef123456', title: '' }), 'Session abcdef12')
+  })
+
+  it('shortens MCP tool names', () => {
+    assert.equal(toolLabel('mcp__browser__browser_navigate'), 'browser navigate')
+    assert.equal(toolLabel('mcp__claude-artifacts__guide'), 'claude-artifacts guide')
+    assert.equal(toolLabel('Bash'), 'Bash')
+    assert.equal(toolLabel(undefined), 'Tool')
   })
 
   it('summarises tool input on one line', () => {

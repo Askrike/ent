@@ -1,0 +1,640 @@
+package server
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/store"
+)
+
+const (
+	recordSeparator       = "\x1e"
+	sessionListLimit      = 60
+	sessionPreviewLength  = 280
+	sessionTextLimit      = 20000
+	sessionToolLimit      = 4000
+	sessionDefaultTail    = 300
+	sessionMaxTail        = 2000
+	sessionMaxLineBytes   = 32 << 20
+	sessionListTimeout    = 20 * time.Second
+	sessionInputTimeout   = 15 * time.Second
+	sessionStreamKeepWarm = 20 * time.Second
+)
+
+var sessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
+
+var sessionListScript = `cd "$HOME/.claude/projects" 2>/dev/null && ls -t -- */*.jsonl 2>/dev/null | head -n ` + strconv.Itoa(sessionListLimit) + ` | while IFS= read -r f; do
+  printf '\036file %s %s\n' "$(stat -c '%s %Y' -- "$f")" "$f"
+  grep -m 4 '"type":"user"' -- "$f"
+  grep '"type":"ai-title"' -- "$f" | tail -n 1
+  grep '"type":"last-prompt"' -- "$f" | tail -n 1
+  grep '"type":"assistant"' -- "$f" | grep '"type":"text"' | tail -n 3
+done
+printf '\036live\n'
+for p in "$HOME"/.claude/sessions/*.json; do
+  [ -f "$p" ] || continue
+  pid=$(basename "$p" .json)
+  [ -d "/proc/$pid" ] && { tr -d '\n' < "$p"; echo; }
+done
+true`
+
+type transcriptLine struct {
+	Type             string          `json:"type"`
+	Subtype          string          `json:"subtype"`
+	UUID             string          `json:"uuid"`
+	Timestamp        time.Time       `json:"timestamp"`
+	Cwd              string          `json:"cwd"`
+	IsMeta           bool            `json:"isMeta"`
+	IsSidechain      bool            `json:"isSidechain"`
+	IsCompactSummary bool            `json:"isCompactSummary"`
+	AITitle          string          `json:"aiTitle"`
+	LastPrompt       string          `json:"lastPrompt"`
+	Content          json.RawMessage `json:"content"`
+	Message          struct {
+		Model   string          `json:"model"`
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+type contentBlock struct {
+	Type      string          `json:"type"`
+	Text      string          `json:"text"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	Input     json.RawMessage `json:"input"`
+	ToolUseID string          `json:"tool_use_id"`
+	Content   json.RawMessage `json:"content"`
+	IsError   bool            `json:"is_error"`
+}
+
+type liveSession struct {
+	PID       int    `json:"pid"`
+	SessionID string `json:"sessionId"`
+	Cwd       string `json:"cwd"`
+	Status    string `json:"status"`
+	Tmux      string `json:"tmux"`
+}
+
+func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
+	live := map[string]liveSession{}
+	var sessions []api.ClaudeSession
+	for _, record := range strings.Split(out, recordSeparator) {
+		header, body, _ := strings.Cut(record, "\n")
+		switch {
+		case header == "live":
+			for _, line := range strings.Split(body, "\n") {
+				var ls liveSession
+				if json.Unmarshal([]byte(line), &ls) == nil && ls.SessionID != "" {
+					live[ls.SessionID] = ls
+				}
+			}
+		case strings.HasPrefix(header, "file "):
+			if s, ok := parseSessionRecord(strings.TrimPrefix(header, "file "), body); ok {
+				s.SandboxID, s.SandboxName = sb.ID, sb.Name
+				sessions = append(sessions, s)
+			}
+		}
+	}
+	for i := range sessions {
+		if ls, ok := live[sessions[i].ID]; ok {
+			sessions[i].Running = true
+			sessions[i].Working = ls.Status == "busy"
+			if ls.Cwd != "" {
+				sessions[i].Cwd = ls.Cwd
+			}
+		}
+	}
+	return sessions
+}
+
+func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
+	fields := strings.SplitN(header, " ", 3)
+	if len(fields) != 3 {
+		return api.ClaudeSession{}, false
+	}
+	size, _ := strconv.ParseInt(fields[0], 10, 64)
+	mtime, _ := strconv.ParseInt(fields[1], 10, 64)
+	path := fields[2]
+	slash := strings.LastIndex(path, "/")
+	id := strings.TrimSuffix(path[slash+1:], ".jsonl")
+	if !sessionIDPattern.MatchString(id) {
+		return api.ClaudeSession{}, false
+	}
+	s := api.ClaudeSession{ID: id, Size: size, UpdatedAt: time.Unix(mtime, 0).UTC()}
+	for _, raw := range strings.Split(body, "\n") {
+		var line transcriptLine
+		if raw == "" || json.Unmarshal([]byte(raw), &line) != nil {
+			continue
+		}
+		switch line.Type {
+		case "user":
+			if s.StartedAt.IsZero() && !line.Timestamp.IsZero() {
+				s.StartedAt = line.Timestamp.UTC()
+			}
+			if s.Cwd == "" {
+				s.Cwd = line.Cwd
+			}
+			if s.FirstPrompt == "" && !line.IsMeta && !line.IsSidechain && !line.IsCompactSummary {
+				s.FirstPrompt = preview(promptText(line.Message.Content))
+			}
+		case "ai-title":
+			s.Title = line.AITitle
+		case "last-prompt":
+			s.LastPrompt = preview(line.LastPrompt)
+		case "assistant":
+			if line.IsSidechain {
+				continue
+			}
+			if line.Cwd != "" {
+				s.Cwd = line.Cwd
+			}
+			if line.Message.Model != "" && !strings.HasPrefix(line.Message.Model, "<") {
+				s.Model = line.Message.Model
+			}
+			if text := assistantText(line.Message.Content); text != "" {
+				s.LastMessage = preview(text)
+			}
+		}
+	}
+	if s.StartedAt.IsZero() {
+		s.StartedAt = s.UpdatedAt
+	}
+	return s, true
+}
+
+func promptText(content json.RawMessage) string {
+	var text string
+	if json.Unmarshal(content, &text) == nil {
+		if strings.HasPrefix(strings.TrimSpace(text), "<") {
+			return commandName(text)
+		}
+		return text
+	}
+	var blocks []contentBlock
+	json.Unmarshal(content, &blocks)
+	for _, b := range blocks {
+		if b.Type == "text" && !strings.HasPrefix(strings.TrimSpace(b.Text), "<") {
+			return b.Text
+		}
+	}
+	return ""
+}
+
+func assistantText(content json.RawMessage) string {
+	var blocks []contentBlock
+	json.Unmarshal(content, &blocks)
+	var parts []string
+	for _, b := range blocks {
+		if b.Type == "text" && strings.TrimSpace(b.Text) != "" {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+var commandNamePattern = regexp.MustCompile(`<command-name>([^<]*)</command-name>`)
+var commandArgsPattern = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
+
+func commandName(text string) string {
+	m := commandNamePattern.FindStringSubmatch(text)
+	if m == nil {
+		return ""
+	}
+	name := strings.TrimSpace(m[1])
+	if a := commandArgsPattern.FindStringSubmatch(text); a != nil && strings.TrimSpace(a[1]) != "" {
+		name += " " + strings.TrimSpace(a[1])
+	}
+	return name
+}
+
+func preview(text string) string {
+	text = strings.Join(strings.Fields(text), " ")
+	return clip(text, sessionPreviewLength)
+}
+
+func clip(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	cut := limit
+	for cut > 0 && !utf8Start(text[cut]) {
+		cut--
+	}
+	return text[:cut] + "…"
+}
+
+func utf8Start(b byte) bool {
+	return b&0xC0 != 0x80
+}
+
+func limitText(text string, limit int) (string, bool) {
+	if len(text) <= limit {
+		return text, false
+	}
+	return clip(text, limit), true
+}
+
+func transcriptEvents(raw []byte) []api.SessionEvent {
+	var line transcriptLine
+	if json.Unmarshal(raw, &line) != nil || line.IsSidechain {
+		return nil
+	}
+	base := line.UUID
+	if base == "" {
+		return nil
+	}
+	at := line.Timestamp.UTC()
+	var events []api.SessionEvent
+	add := func(e api.SessionEvent) {
+		e.ID = base + ":" + strconv.Itoa(len(events))
+		e.Time = at
+		events = append(events, e)
+	}
+	switch line.Type {
+	case "system":
+		if line.Subtype == "compact_boundary" {
+			add(api.SessionEvent{Kind: api.SessionNotice, Text: "Context compacted"})
+		}
+	case "user":
+		if line.IsMeta {
+			return nil
+		}
+		if line.IsCompactSummary {
+			return nil
+		}
+		var text string
+		if json.Unmarshal(line.Message.Content, &text) == nil {
+			if e, ok := userTextEvent(text); ok {
+				add(e)
+			}
+			return events
+		}
+		var blocks []contentBlock
+		json.Unmarshal(line.Message.Content, &blocks)
+		for _, b := range blocks {
+			switch b.Type {
+			case "text":
+				if e, ok := userTextEvent(b.Text); ok {
+					add(e)
+				}
+			case "image":
+				add(api.SessionEvent{Kind: api.SessionUser, Text: "[image]"})
+			case "tool_result":
+				out, truncated := limitText(toolResultText(b.Content), sessionToolLimit)
+				add(api.SessionEvent{Kind: api.SessionToolResult, Text: out, ToolUseID: b.ToolUseID, IsError: b.IsError, Truncated: truncated})
+			}
+		}
+	case "assistant":
+		var blocks []contentBlock
+		json.Unmarshal(line.Message.Content, &blocks)
+		for _, b := range blocks {
+			switch b.Type {
+			case "text":
+				if strings.TrimSpace(b.Text) == "" {
+					continue
+				}
+				text, truncated := limitText(b.Text, sessionTextLimit)
+				add(api.SessionEvent{Kind: api.SessionAssistant, Text: text, Truncated: truncated})
+			case "tool_use":
+				input, truncated := limitText(string(b.Input), sessionToolLimit)
+				add(api.SessionEvent{Kind: api.SessionToolUse, Tool: b.Name, Input: input, ToolUseID: b.ID, Truncated: truncated})
+			}
+		}
+	}
+	return events
+}
+
+func userTextEvent(text string) (api.SessionEvent, bool) {
+	trimmed := strings.TrimSpace(text)
+	switch {
+	case trimmed == "":
+		return api.SessionEvent{}, false
+	case strings.HasPrefix(trimmed, "[Request interrupted"):
+		return api.SessionEvent{Kind: api.SessionNotice, Text: "Interrupted"}, true
+	case strings.HasPrefix(trimmed, "<task-notification"):
+		return api.SessionEvent{Kind: api.SessionNotice, Text: "Background task finished"}, true
+	case strings.HasPrefix(trimmed, "<command-name>"):
+		return api.SessionEvent{Kind: api.SessionUser, Text: commandName(trimmed)}, true
+	case strings.HasPrefix(trimmed, "<"):
+		return api.SessionEvent{}, false
+	}
+	out, truncated := limitText(text, sessionTextLimit)
+	return api.SessionEvent{Kind: api.SessionUser, Text: out, Truncated: truncated}, true
+}
+
+func toolResultText(content json.RawMessage) string {
+	var text string
+	if json.Unmarshal(content, &text) == nil {
+		return text
+	}
+	var blocks []contentBlock
+	json.Unmarshal(content, &blocks)
+	var parts []string
+	for _, b := range blocks {
+		switch b.Type {
+		case "text":
+			parts = append(parts, b.Text)
+		case "image":
+			parts = append(parts, "[image]")
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func (s *Server) runInSandbox(ctx context.Context, sandboxID, script string, stdout io.Writer) (int, error) {
+	conn, err := s.hub.DialSandbox(ctx, sandboxID)
+	if err != nil {
+		return -1, err
+	}
+	defer conn.Close()
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
+	var stderr limitedBuffer
+	stderr.limit = 64 << 10
+	code, err := agentproto.RunExec(conn, agentproto.Exec{Shell: script}, agentproto.ExecIO{Stdout: stdout, Stderr: &stderr})
+	if err == nil && code != 0 {
+		err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(stderr.String()))
+	}
+	return code, err
+}
+
+func (s *Server) sandboxSessions(ctx context.Context, sb api.Sandbox) ([]api.ClaudeSession, error) {
+	ctx, cancel := context.WithTimeout(ctx, sessionListTimeout)
+	defer cancel()
+	var out limitedBuffer
+	out.limit = 16 << 20
+	if _, err := s.runInSandbox(ctx, sb.ID, sessionListScript, &out); err != nil {
+		return nil, err
+	}
+	return parseSessionListing(out.String(), sb), nil
+}
+
+func sortSessions(sessions []api.ClaudeSession) {
+	sort.SliceStable(sessions, func(i, j int) bool {
+		return sessions[i].UpdatedAt.After(sessions[j].UpdatedAt)
+	})
+}
+
+func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
+	recs, err := s.store.ListSandboxes(r.Context(), "")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	all := []api.ClaudeSession{}
+	for _, rec := range recs {
+		if rec.State != api.SandboxRunning {
+			continue
+		}
+		wg.Add(1)
+		go func(sb api.Sandbox) {
+			defer wg.Done()
+			sessions, err := s.sandboxSessions(r.Context(), sb)
+			if err != nil {
+				s.log.Debug("list claude sessions", "sandbox", sb.Name, "err", err)
+				return
+			}
+			mu.Lock()
+			all = append(all, sessions...)
+			mu.Unlock()
+		}(rec.Sandbox)
+	}
+	wg.Wait()
+	sortSessions(all)
+	writeJSON(w, http.StatusOK, all)
+}
+
+func (s *Server) handleListSandboxSessions(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	if rec.State != api.SandboxRunning {
+		writeJSON(w, http.StatusOK, []api.ClaudeSession{})
+		return
+	}
+	sessions, err := s.sandboxSessions(r.Context(), rec.Sandbox)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if sessions == nil {
+		sessions = []api.ClaudeSession{}
+	}
+	sortSessions(sessions)
+	writeJSON(w, http.StatusOK, sessions)
+}
+
+func (s *Server) sessionTarget(w http.ResponseWriter, r *http.Request) (store.SandboxRecord, string, bool) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return rec, "", false
+	}
+	sid := r.PathValue("sid")
+	if !sessionIDPattern.MatchString(sid) {
+		writeError(w, http.StatusBadRequest, "invalid session id")
+		return rec, "", false
+	}
+	if rec.State != api.SandboxRunning {
+		writeError(w, http.StatusConflict, "sandbox is not running")
+		return rec, "", false
+	}
+	return rec, sid, true
+}
+
+func sessionStreamScript(sid string, tail int) string {
+	return fmt.Sprintf(`f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
+[ -n "$f" ] || { echo "session not found" >&2; exit 3; }
+size=$(stat -c %%s -- "$f")
+head -c "$size" -- "$f" | grep -E '"type":"(user|assistant|system)"' | tail -n %[2]d
+exec tail -c +$((size + 1)) -F -- "$f"`, sid, tail)
+}
+
+func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
+	rec, sid, ok := s.sessionTarget(w, r)
+	if !ok {
+		return
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		writeError(w, http.StatusInternalServerError, "streaming unsupported")
+		return
+	}
+	tail := sessionDefaultTail
+	if v, err := strconv.Atoi(r.URL.Query().Get("tail")); err == nil && v >= 0 {
+		tail = min(v, sessionMaxTail)
+	}
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	pr, pw := io.Pipe()
+	execErr := make(chan error, 1)
+	go func() {
+		_, err := s.runInSandbox(ctx, rec.ID, sessionStreamScript(sid, tail), pw)
+		pw.CloseWithError(io.EOF)
+		execErr <- err
+	}()
+	lines := make(chan []byte, 256)
+	go func() {
+		defer close(lines)
+		reader := bufio.NewReaderSize(pr, 1<<20)
+		for {
+			line, err := readLongLine(reader)
+			if line != nil {
+				select {
+				case lines <- line:
+				case <-ctx.Done():
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("X-Accel-Buffering", "no")
+	w.WriteHeader(http.StatusOK)
+	fmt.Fprint(w, ": connected\n\n")
+	flusher.Flush()
+	keepWarm := time.NewTicker(sessionStreamKeepWarm)
+	defer keepWarm.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-keepWarm.C:
+			fmt.Fprint(w, ": ping\n\n")
+			flusher.Flush()
+		case line, open := <-lines:
+			if !open {
+				err := <-execErr
+				if err != nil && ctx.Err() == nil {
+					msg, _ := json.Marshal(map[string]string{"error": err.Error()})
+					fmt.Fprintf(w, "event: error\ndata: %s\n\n", msg)
+					flusher.Flush()
+				}
+				return
+			}
+			for _, e := range transcriptEvents(line) {
+				b, _ := json.Marshal(e)
+				fmt.Fprintf(w, "data: %s\n\n", b)
+			}
+			if len(lines) == 0 {
+				flusher.Flush()
+			}
+		}
+	}
+}
+
+func readLongLine(r *bufio.Reader) ([]byte, error) {
+	var buf []byte
+	for {
+		chunk, isPrefix, err := r.ReadLine()
+		if len(buf)+len(chunk) <= sessionMaxLineBytes {
+			buf = append(buf, chunk...)
+		}
+		if err != nil {
+			if len(buf) > 0 {
+				return buf, nil
+			}
+			return nil, err
+		}
+		if !isPrefix {
+			if len(buf) > sessionMaxLineBytes {
+				return []byte{}, nil
+			}
+			return bytes.Clone(buf), nil
+		}
+	}
+}
+
+var tmuxPanePattern = regexp.MustCompile(`^[A-Za-z0-9_.:@%$-]+$`)
+
+func (s *Server) handleSessionInput(w http.ResponseWriter, r *http.Request) {
+	rec, sid, ok := s.sessionTarget(w, r)
+	if !ok {
+		return
+	}
+	var in api.SessionInput
+	if err := readJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(in.Text) == "" {
+		writeError(w, http.StatusBadRequest, "text is required")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
+	defer cancel()
+	var out limitedBuffer
+	out.limit = 1 << 20
+	code, err := s.runInSandbox(ctx, rec.ID, findLiveSessionScript(sid), &out)
+	if code == 4 {
+		writeError(w, http.StatusConflict, "this session isn't running")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	var ls liveSession
+	json.Unmarshal(bytes.TrimSpace(out.Bytes()), &ls)
+	pane := tmuxPane(ls.Tmux)
+	if pane == "" {
+		writeError(w, http.StatusConflict, "this session isn't running inside tmux, so båt can't type into it")
+		return
+	}
+	if _, err := s.runInSandbox(ctx, rec.ID, tmuxPasteScript(pane, in.Text), io.Discard); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func findLiveSessionScript(sid string) string {
+	return fmt.Sprintf(`for p in "$HOME"/.claude/sessions/*.json; do
+  [ -f "$p" ] || continue
+  pid=$(basename "$p" .json)
+  [ -d "/proc/$pid" ] || continue
+  grep -q '"sessionId":"%s"' -- "$p" && { tr -d '\n' < "$p"; echo; exit 0; }
+done
+exit 4`, sid)
+}
+
+func tmuxPane(target string) string {
+	if target == "" {
+		return ""
+	}
+	if i := strings.LastIndex(target, "%"); i >= 0 {
+		target = target[i:]
+	}
+	if !tmuxPanePattern.MatchString(target) {
+		return ""
+	}
+	return target
+}
+
+func tmuxPasteScript(pane, text string) string {
+	encoded := base64.StdEncoding.EncodeToString([]byte(text))
+	return fmt.Sprintf(`printf %%s '%[2]s' | base64 -d | tmux load-buffer -b bat-input - &&
+tmux paste-buffer -p -d -b bat-input -t '%[1]s' &&
+sleep 0.4 &&
+tmux send-keys -t '%[1]s' Enter`, pane, encoded)
+}
