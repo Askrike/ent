@@ -282,6 +282,7 @@ func renderStream(r io.Reader, raw bool) {
 			DurationMS int     `json:"duration_ms"`
 			NumTurns   int     `json:"num_turns"`
 			IsError    bool    `json:"is_error"`
+			APIError   string  `json:"api_error"`
 			Model      string  `json:"model"`
 			Cwd        string  `json:"cwd"`
 		}
@@ -309,6 +310,12 @@ func renderStream(r io.Reader, raw bool) {
 			status := green("done")
 			if ev.IsError {
 				status = red("failed")
+				if ev.Result != "" {
+					fmt.Fprintln(os.Stderr, red(ev.Result))
+				}
+				if ev.APIError == "no_credential" || strings.Contains(ev.Result, "Not logged in") {
+					fmt.Fprintln(os.Stderr, yellow("› Claude has no credentials in this sandbox: run 'claude setup-token' locally, then 'bat config claude'"))
+				}
 			}
 			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› %s in %.1fs · %d turns", status, float64(ev.DurationMS)/1000, ev.NumTurns)))
 		}
