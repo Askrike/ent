@@ -1,0 +1,258 @@
+import type { RemixNode } from 'remix/component'
+import { createFetchProxy } from 'remix/fetch-proxy'
+import { redirect } from 'remix/response/redirect'
+import { createController } from 'remix/router'
+
+import { assets, documentAssets } from '../assets.ts'
+import { BatApiError, BatApiUnreachable, batApiUrl, createBatApi, type BatApi } from '../bat-api.ts'
+import type { AppContext } from '../router.ts'
+import { routes } from '../routes.ts'
+import { Document, Shell, type Flash, type Section } from './document.tsx'
+import { AuthForm, DeviceApproval } from './public/auth-views.tsx'
+import { Icon, Logo } from './public/icons.tsx'
+import { SandboxView } from './public/sandbox-view.tsx'
+import { SandboxesView } from './public/sandboxes-view.tsx'
+import { SettingsView } from './public/settings-view.tsx'
+import type { ApiToken, EnvVar, Integrations, Sandbox, Size, Status, Worker } from './public/types.ts'
+import { WorkerView } from './public/worker-view.tsx'
+import { WorkersView } from './public/workers-view.tsx'
+
+const isProduction = process.env.NODE_ENV === 'production'
+const devApiProxy = createFetchProxy(batApiUrl)
+
+async function renderDocument(context: AppContext, title: string, body: RemixNode, init?: { status?: number; flash?: Flash }) {
+  let documentAssetsValue = await documentAssets()
+  return context.render(
+    <Document assets={documentAssetsValue} title={title} flash={init?.flash}>
+      {body}
+    </Document>,
+    { status: init?.status ?? 200, headers: { 'Cache-Control': 'no-store' } },
+  )
+}
+
+function unreachablePage(context: AppContext, error: unknown) {
+  return renderDocument(
+    context,
+    'Server unreachable',
+    <div class="auth-page">
+      <div class="card auth-card">
+        <div class="brand">
+          <Logo size={40} />
+        </div>
+        <h1>Can’t reach the båt API</h1>
+        <p class="auth-sub">The dashboard is running, but the control plane at <code>{batApiUrl}</code> is not answering.</p>
+        <div class="error-text">
+          <Icon name="alert" size={14} />
+          <span>{error instanceof Error ? error.message : String(error)}</span>
+        </div>
+        <p class="auth-foot">
+          <a class="link" href="">
+            Try again
+          </a>
+        </p>
+      </div>
+    </div>,
+    { status: 503 },
+  )
+}
+
+type Session = { api: BatApi; status: Status }
+
+async function loadStatus(context: AppContext) {
+  let api = createBatApi(context.request)
+  return { api, status: await api<Status>('/api/v1/status') }
+}
+
+async function withSession(context: AppContext, handler: (session: Session) => Promise<Response>): Promise<Response> {
+  let session: Session
+  try {
+    session = await loadStatus(context)
+  } catch (error) {
+    return unreachablePage(context, error)
+  }
+  if (session.status.setupRequired) return redirect(routes.setup.href(), 303)
+  let next = context.url.pathname + context.url.search
+  let toLogin = redirect(`${routes.login.href()}?next=${encodeURIComponent(next)}`, 303)
+  if (!session.status.authenticated) return toLogin
+  try {
+    return await handler(session)
+  } catch (error) {
+    if (error instanceof BatApiError && error.status === 401) return toLogin
+    if (error instanceof BatApiUnreachable) return unreachablePage(context, error)
+    throw error
+  }
+}
+
+function page(context: AppContext, status: Status, section: Section | undefined, title: string, body: RemixNode, init?: { status?: number; flash?: Flash }) {
+  return renderDocument(
+    context,
+    title,
+    <Shell status={status} section={section}>
+      {body}
+    </Shell>,
+    init,
+  )
+}
+
+function notFound(context: AppContext, status: Status, section: Section, what: string, back: string) {
+  return page(
+    context,
+    status,
+    section,
+    'Not found',
+    <div class="page">
+      <div class="card empty">
+        <div class="empty-icon">
+          <Icon name="search" size={24} />
+        </div>
+        <h2>{what} not found</h2>
+        <p>It may have been deleted, or the link is wrong.</p>
+        <a class="btn" href={back}>
+          <Icon name="chevronLeft" size={14} />
+          Back
+        </a>
+      </div>
+    </div>,
+    { status: 404 },
+  )
+}
+
+function authPage(context: AppContext, title: string, body: RemixNode) {
+  return renderDocument(context, title, <div class="auth-page">{body}</div>)
+}
+
+export default createController(routes, {
+  actions: {
+    async assets(context) {
+      return (await assets.fetch(context.request)) ?? new Response('Not Found', { status: 404 })
+    },
+    api(context) {
+      if (isProduction) return Response.json({ error: 'not found' }, { status: 404 })
+      let request = new Request(context.request)
+      request.headers.delete('Origin')
+      return devApiProxy(request)
+    },
+    home() {
+      return redirect(routes.sandboxes.href(), 302)
+    },
+    async setup(context) {
+      try {
+        let { status } = await loadStatus(context)
+        if (!status.setupRequired) return redirect(status.authenticated ? routes.sandboxes.href() : routes.login.href(), 303)
+      } catch (error) {
+        return unreachablePage(context, error)
+      }
+      return authPage(context, 'Set up', <AuthForm mode="setup" />)
+    },
+    async login(context) {
+      let next = context.url.searchParams.get('next') ?? undefined
+      try {
+        let { status } = await loadStatus(context)
+        if (status.setupRequired) return redirect(routes.setup.href(), 303)
+        if (status.authenticated) return redirect(next && next.startsWith('/') && !next.startsWith('//') ? next : routes.sandboxes.href(), 303)
+      } catch (error) {
+        return unreachablePage(context, error)
+      }
+      return authPage(context, 'Sign in', <AuthForm mode="login" next={next} />)
+    },
+    device(context) {
+      return withSession(context, async () => authPage(context, 'Authorize CLI', <DeviceApproval code={context.url.searchParams.get('code') ?? ''} />))
+    },
+    sandboxes(context) {
+      return withSession(context, async ({ api, status }) => {
+        let [sandboxes, workers, sizes, integrations] = await Promise.all([
+          api<Sandbox[]>('/api/v1/sandboxes'),
+          api<Worker[]>('/api/v1/nodes'),
+          api<Size[]>('/api/v1/sizes'),
+          api<Integrations>('/api/v1/integrations'),
+        ])
+        return page(
+          context,
+          status,
+          'sandboxes',
+          'Sandboxes',
+          <SandboxesView
+            sandboxes={sandboxes ?? []}
+            workers={workers ?? []}
+            sizes={sizes ?? []}
+            integrations={integrations}
+            baseUrl={status.baseUrl}
+            now={Date.now()}
+          />,
+        )
+      })
+    },
+    sandbox(context) {
+      return withSession(context, async ({ api, status }) => {
+        let sandbox: Sandbox
+        try {
+          sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}`)
+        } catch (error) {
+          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sandboxes', 'Sandbox', routes.sandboxes.href())
+          throw error
+        }
+        let tab = context.url.searchParams.get('tab')
+        return page(
+          context,
+          status,
+          'sandboxes',
+          sandbox.name,
+          <SandboxView
+            sandbox={sandbox}
+            tab={tab === 'terminal' || tab === 'desktop' || tab === 'ports' ? tab : 'overview'}
+            now={Date.now()}
+          />,
+        )
+      })
+    },
+    workers(context) {
+      return withSession(context, async ({ api, status }) => {
+        let workers = await api<Worker[]>('/api/v1/nodes')
+        return page(context, status, 'workers', 'Workers', <WorkersView workers={workers ?? []} now={Date.now()} />)
+      })
+    },
+    worker(context) {
+      return withSession(context, async ({ api, status }) => {
+        let worker: Worker
+        try {
+          worker = await api<Worker>(`/api/v1/nodes/${encodeURIComponent(context.params.workerId)}`)
+        } catch (error) {
+          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'workers', 'Worker', routes.workers.href())
+          throw error
+        }
+        let sandboxes = (await api<Sandbox[]>('/api/v1/sandboxes')) ?? []
+        return page(
+          context,
+          status,
+          'workers',
+          worker.name,
+          <WorkerView worker={worker} sandboxes={sandboxes.filter((sandbox) => sandbox.nodeId === worker.id)} now={Date.now()} />,
+        )
+      })
+    },
+    settings(context) {
+      return withSession(context, async ({ api, status }) => {
+        let [integrations, env, tokens] = await Promise.all([
+          api<Integrations>('/api/v1/integrations'),
+          api<EnvVar[]>('/api/v1/env'),
+          api<ApiToken[]>('/api/v1/tokens'),
+        ])
+        let github = context.url.searchParams.get('github')
+        let flash: Flash | undefined =
+          github === 'connected'
+            ? { tone: 'success', title: 'GitHub connected', detail: 'Sandboxes can now clone and push to the repositories you granted.' }
+            : github === 'error'
+              ? { tone: 'error', title: 'GitHub connection failed', detail: context.url.searchParams.get('message') ?? undefined }
+              : undefined
+        return page(
+          context,
+          status,
+          'settings',
+          'Settings',
+          <SettingsView integrations={integrations} env={env ?? []} tokens={tokens ?? []} baseUrl={status.baseUrl} now={Date.now()} />,
+          { flash },
+        )
+      })
+    },
+  },
+})

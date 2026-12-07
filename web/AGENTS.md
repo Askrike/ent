@@ -1,0 +1,59 @@
+# båt dashboard agent guide
+
+The web dashboard for båt.dev, built with Remix 3 (the `remix` package, not React Router or Remix 2). The Go control plane (`bat server`, the rest of this repository) is the public entrypoint: it serves `/api/*`, `/install.sh` and `/download/*` itself and reverse-proxies every other path here.
+
+## Commands
+
+```sh
+pnpm install
+pnpm dev
+pnpm hmr
+pnpm start
+pnpm test
+pnpm typecheck
+```
+
+`pnpm dev` restarts the server on changes, `pnpm hmr` also hot-reloads the browser, `pnpm start` runs in production mode with no build step (this is what `bat server --web-dir web` runs as `node --import remix/node-tsx server.ts`). The dashboard listens on `PORT` (default 44200) and `HOST`.
+
+## Environment
+
+- `BAT_API_URL`: internal URL of the Go API (default `http://127.0.0.1:8080`). Server-side rendering calls it, forwarding the browser's `Cookie` header (the `bat_session` cookie set by the API).
+- `BAT_PUBLIC_URL`: public URL of the server, set by `bat server`.
+- Browser code calls `/api/...` on the same origin with `credentials: 'same-origin'`.
+
+## Running locally
+
+From the repository root, start the API and point it at the dashboard:
+
+```sh
+go run ./cmd/bat server --url http://localhost:8080 --addr 127.0.0.1:8080 --data /tmp/bat-dev --web-upstream http://127.0.0.1:44200
+```
+
+Then run `pnpm dev` here and open http://localhost:8080, so cookies, `/api`, the event stream and WebSockets all go through the Go server. Outside production the dashboard also proxies `/api/*` to `BAT_API_URL`, which helps when opening it directly, but WebSockets (terminal, desktop) only work through the Go server.
+
+## Tooling
+
+- Use **pnpm**, never npm or yarn. `pnpm install` downloads the Node 24 runtime declared in `package.json` `devEngines`, and every `pnpm <script>` / `pnpm exec` runs on it.
+- Remix docs for the installed version live in `node_modules/remix/INDEX.md` and `node_modules/remix/guides/`. Prefer them over memory or the web.
+- Agent skills live in `.agents/skills/` (source of truth): `remix` and `karpathy-guidelines`. They are mirrored to `.claude/skills/`; after editing `.agents/skills`, run `pnpm skills:sync`.
+- The `playwright` MCP server (`.mcp.json`) gives agents a browser. After UI changes, open the page, take a screenshot and check the console.
+
+## Conventions
+
+- Never write code comments of any kind: not in TypeScript, TSX, CSS, JSON or shell. Names and structure carry the meaning.
+- Remix components are not React: the setup function runs once and returns a render function, local variables hold state, `handle.update()` re-renders, events use `mix={on('click', ...)}`, `handle.queueTask` runs browser-only work after render.
+- One hand-written stylesheet, `app/actions/public/app.css`, with CSS variables for the theme. No Tailwind. Icons are inline SVG paths in `app/actions/public/icons.tsx`.
+- Browser dependencies (xterm.js, noVNC) are served by the Remix asset server; add new ones to `allowPackages` in `app/assets.ts`. Modules that touch the DOM at import time are loaded with dynamic `import()` from the component that needs them.
+
+## Layout
+
+- `server.ts`: Node entry. `hmr.ts`: dev server with hot reload.
+- `app/routes.ts`: the URL contract. `app/router.ts`: middleware and controller mapping. `app/assets.ts`: asset server and document assets.
+- `app/bat-api.ts`: server-side client for the Go API.
+- `app/actions/controller.tsx`: every page action (session checks, initial data, rendering). `app/actions/document.tsx`: document shell and app sidebar.
+- `app/actions/public/`: browser-reachable code. One `clientEntry` per page (`sandboxes-view`, `sandbox-view`, `workers-view`, `worker-view`, `settings-view`, `auth-views`), shared UI in `ui.tsx`, the live event stream in `live.ts`, toasts in `toast.ts`, terminal and desktop sessions in `terminal-session.ts` and `desktop-session.ts`.
+- `public/`: static files served as-is.
+
+## URLs
+
+The CLI links into these, so keep them stable: `/sandboxes`, `/sandboxes/<id-or-name>?tab=overview|terminal|desktop|ports`, `/workers`, `/workers/<id-or-name>`, `/settings` (also `?github=connected|error&message=`), `/device?code=XXXX-XXXX`, `/login`, `/setup`.

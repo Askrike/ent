@@ -1,0 +1,261 @@
+import { on, ref } from 'remix/component'
+import type { Handle, RemixNode } from 'remix/component'
+
+import { stateLabels, transitionalStates } from './format.ts'
+import { Icon, type IconName } from './icons.tsx'
+
+export function StatusPill(handle: Handle<{ state: string; label?: string }>) {
+  return () => {
+    let { state, label } = handle.props
+    return (
+      <span class={`pill tone-${state}`} data-transitional={transitionalStates.has(state) || state === 'building' ? '' : undefined}>
+        <span class="dot" />
+        {label ?? stateLabels[state] ?? state}
+      </span>
+    )
+  }
+}
+
+export function Spinner(handle: Handle<{ size?: number }>) {
+  return () => <Icon name="spinner" size={handle.props.size ?? 14} class="spin" />
+}
+
+export function Dialog(
+  handle: Handle<{
+    open: boolean
+    onClose: () => void
+    title: RemixNode
+    description?: RemixNode
+    icon?: IconName
+    tone?: 'danger'
+    wide?: boolean
+    children?: RemixNode
+    footer?: RemixNode
+  }>,
+) {
+  let element: HTMLDialogElement | undefined
+
+  function sync() {
+    if (!element) return
+    if (handle.props.open && !element.open) element.showModal()
+    if (!handle.props.open && element.open) element.close()
+  }
+
+  return () => {
+    handle.queueTask(sync)
+    let { open, title, description, icon, tone, wide, children, footer } = handle.props
+    return (
+      <dialog
+        class={wide ? 'dialog wide' : 'dialog'}
+        mix={[
+          ref((node) => {
+            element = node
+            sync()
+          }),
+          on('close', () => {
+            if (handle.props.open) handle.props.onClose()
+          }),
+          on('mousedown', (event) => {
+            if (event.target === element) handle.props.onClose()
+          }),
+        ]}
+      >
+        {open && (
+          <div class="dialog-inner">
+            <div class="dialog-header">
+              {icon && (
+                <div class={tone === 'danger' ? 'dialog-header-icon danger' : 'dialog-header-icon'}>
+                  <Icon name={icon} size={18} />
+                </div>
+              )}
+              <div class="spacer">
+                <h2 class="dialog-title">{title}</h2>
+                {description && <p class="dialog-description">{description}</p>}
+              </div>
+              <button type="button" class="icon-btn" aria-label="Close" mix={on('click', () => handle.props.onClose())}>
+                <Icon name="x" />
+              </button>
+            </div>
+            <div class="dialog-body">{children}</div>
+            {footer && <div class="dialog-footer">{footer}</div>}
+          </div>
+        )}
+      </dialog>
+    )
+  }
+}
+
+export function ConfirmDialog(
+  handle: Handle<{
+    open: boolean
+    title: string
+    body: RemixNode
+    confirmLabel: string
+    onConfirm: () => Promise<void> | void
+    onClose: () => void
+  }>,
+) {
+  let pending = false
+
+  return () => {
+    let { open, title, body, confirmLabel } = handle.props
+    return (
+      <Dialog
+        open={open}
+        onClose={() => {
+          if (!pending) handle.props.onClose()
+        }}
+        title={title}
+        icon="alert"
+        tone="danger"
+        footer={
+          <>
+            <button type="button" class="btn btn-ghost" mix={on('click', () => handle.props.onClose())}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger-solid"
+              disabled={pending}
+              autofocus
+              mix={on('click', async () => {
+                pending = true
+                handle.update()
+                try {
+                  await handle.props.onConfirm()
+                } finally {
+                  pending = false
+                  handle.update()
+                }
+              })}
+            >
+              {pending ? <Spinner /> : <Icon name="trash" size={14} />}
+              {confirmLabel}
+            </button>
+          </>
+        }
+      >
+        <div class="muted">{body}</div>
+      </Dialog>
+    )
+  }
+}
+
+async function writeClipboard(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    return
+  } catch {}
+  let textarea = document.createElement('textarea')
+  textarea.value = value
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  document.body.append(textarea)
+  textarea.select()
+  document.execCommand('copy')
+  textarea.remove()
+}
+
+export function CopyButton(handle: Handle<{ value: string; label?: string; class?: string }>) {
+  let copied = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  handle.signal.addEventListener('abort', () => clearTimeout(timer))
+
+  return () => (
+    <button
+      type="button"
+      class={handle.props.label ? `btn btn-sm ${handle.props.class ?? ''}` : `icon-btn copy ${handle.props.class ?? ''}`}
+      aria-label={handle.props.label ?? 'Copy to clipboard'}
+      title="Copy to clipboard"
+      mix={on('click', async () => {
+        await writeClipboard(handle.props.value)
+        copied = true
+        handle.update()
+        clearTimeout(timer)
+        timer = setTimeout(() => {
+          copied = false
+          handle.update()
+        }, 1600)
+      })}
+    >
+      <Icon name={copied ? 'check' : 'copy'} size={14} class={copied ? 'copied' : undefined} />
+      {handle.props.label && (copied ? 'Copied' : handle.props.label)}
+    </button>
+  )
+}
+
+export function CodeBlock(handle: Handle<{ code: string; prompt?: boolean; wrap?: boolean; hero?: boolean; copy?: boolean }>) {
+  return () => {
+    let { code, prompt = true, wrap, hero, copy = true } = handle.props
+    let classes = ['code', wrap ? 'wrap' : '', hero ? 'hero' : ''].filter(Boolean).join(' ')
+    return (
+      <div class={classes}>
+        <pre>
+          <code>
+            {code.split('\n').map((line, index) => (
+              <div key={index}>
+                {line.startsWith('#') ? (
+                  <span class="comment">{line}</span>
+                ) : (
+                  <>
+                    {prompt && <span class="prompt">$ </span>}
+                    {line}
+                  </>
+                )}
+              </div>
+            ))}
+          </code>
+        </pre>
+        {copy && <CopyButton value={code.split('\n').filter((line) => !line.startsWith('#')).join('\n')} />}
+      </div>
+    )
+  }
+}
+
+export function Meter(
+  handle: Handle<{ label: string; icon?: IconName; value: number; max: number; display: RemixNode; animated?: boolean }>,
+) {
+  return () => {
+    let { label, icon, value, max, display, animated } = handle.props
+    let pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
+    let tone = pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : undefined
+    return (
+      <div class="meter">
+        <div class="meter-head">
+          <span class="meter-label">
+            {icon && <Icon name={icon} size={13} />}
+            {label}
+          </span>
+          <span class="meter-value">{display}</span>
+        </div>
+        <div class="bar" data-tone={tone} data-animated={animated ? '' : undefined} role="meter" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
+          <span style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+    )
+  }
+}
+
+export function Switch(handle: Handle<{ checked: boolean; label: string; onChange: (checked: boolean) => void; disabled?: boolean }>) {
+  return () => (
+    <button
+      type="button"
+      role="switch"
+      class="switch"
+      aria-checked={handle.props.checked ? 'true' : 'false'}
+      aria-label={handle.props.label}
+      disabled={handle.props.disabled}
+      mix={on('click', () => handle.props.onChange(!handle.props.checked))}
+    />
+  )
+}
+
+export function ErrorText(handle: Handle<{ message: string | null | undefined }>) {
+  return () =>
+    handle.props.message ? (
+      <div class="error-text" role="alert">
+        <Icon name="alert" size={14} />
+        <span>{handle.props.message}</span>
+      </div>
+    ) : null
+}

@@ -1,0 +1,36 @@
+{
+  "name": "bat-dashboard",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.19.0",
+  "scripts": {
+    "dev": "cross-env NODE_ENV=development node --watch --import remix/node-tsx server.ts",
+    "hmr": "cross-env NODE_ENV=development node hmr.ts",
+    "start": "cross-env NODE_ENV=production node --import remix/node-tsx server.ts",
+    "test": "cross-env NODE_ENV=test remix test",
+    "typecheck": "tsc --noEmit",
+    "skills:sync": "node -e \"require('node:fs').cpSync('.agents/skills', '.claude/skills', { recursive: true })\""
+  },
+  "engines": {
+    "node": ">=24.3.0"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.3.0",
+      "onFail": "download"
+    }
+  },
+  "dependencies": {
+    "@novnc/novnc": "^1.7.0",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "cross-env": "^10.1.0",
+    "remix": "^3.3.0"
+  },
+  "devDependencies": {
+    "@playwright/mcp": "^0.0.86",
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2"
+  }
+}
