@@ -177,6 +177,17 @@ func (c *Client) CreateSandbox(ctx context.Context, req api.CreateSandboxRequest
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/sandboxes", req, &out)
 }
 
+func (c *Client) SetSandboxAdmin(ctx context.Context, id string, admin bool) (api.Sandbox, error) {
+	var out api.Sandbox
+	return out, c.Do(ctx, http.MethodPatch, "/api/v1/sandboxes/"+url.PathEscape(id), api.UpdateSandboxRequest{Admin: &admin}, &out)
+}
+
+func (c *Client) CreateLoginLink(ctx context.Context) (api.LoginLink, error) {
+	var link api.LoginLink
+	err := c.Do(ctx, http.MethodPost, "/api/v1/auth/login-link", nil, &link)
+	return link, err
+}
+
 func (c *Client) RenameSandbox(ctx context.Context, id, name string) (api.Sandbox, error) {
 	var out api.Sandbox
 	return out, c.Do(ctx, http.MethodPatch, "/api/v1/sandboxes/"+url.PathEscape(id), api.UpdateSandboxRequest{Name: &name}, &out)

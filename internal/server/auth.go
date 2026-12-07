@@ -52,10 +52,11 @@ func (s *Server) setPassword(ctx context.Context, password string) error {
 
 type principal struct {
 	sandboxID string
+	admin     bool
 }
 
 func (p principal) scoped() bool {
-	return p.sandboxID != ""
+	return p.sandboxID != "" && !p.admin
 }
 
 type principalKey struct{}
@@ -91,11 +92,11 @@ func (s *Server) authenticate(r *http.Request) (principal, bool) {
 }
 
 func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, bool) {
-	_, sandboxID, err := s.store.APITokenByHash(ctx, hashToken(token))
+	_, sandboxID, admin, err := s.store.APITokenByHash(ctx, hashToken(token))
 	if err != nil {
 		return principal{}, false
 	}
-	return principal{sandboxID: sandboxID}, true
+	return principal{sandboxID: sandboxID, admin: admin}, true
 }
 
 func (s *Server) authenticated(r *http.Request) bool {

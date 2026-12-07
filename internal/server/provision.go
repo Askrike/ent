@@ -113,7 +113,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
-	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser) + sandboxAccessMemory(mcpServers["bat"] != nil))})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin))})
 
 	var ident api.GitIdentity
 	s.store.SettingJSON(ctx, "git", &ident)

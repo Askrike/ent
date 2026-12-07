@@ -1,0 +1,79 @@
+package server
+
+import (
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+)
+
+const loginLinkTTL = time.Minute
+
+type loginLinks struct {
+	mu      sync.Mutex
+	expires map[string]time.Time
+}
+
+func (l *loginLinks) issue(codeHash string, now time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.expires == nil {
+		l.expires = map[string]time.Time{}
+	}
+	for h, exp := range l.expires {
+		if now.After(exp) {
+			delete(l.expires, h)
+		}
+	}
+	l.expires[codeHash] = now.Add(loginLinkTTL)
+}
+
+func (l *loginLinks) consume(codeHash string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	exp, ok := l.expires[codeHash]
+	delete(l.expires, codeHash)
+	return ok && now.Before(exp)
+}
+
+func (s *Server) bearerPrincipal(r *http.Request) (principal, bool) {
+	h := r.Header.Get("Authorization")
+	if !strings.HasPrefix(h, "Bearer ") {
+		return principal{}, false
+	}
+	return s.tokenPrincipal(r.Context(), strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")))
+}
+
+func (s *Server) handleCreateLoginLink(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.bearerPrincipal(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "an API token is required")
+		return
+	}
+	if p.scoped() {
+		writeError(w, http.StatusForbidden, "only an admin sandbox can sign in to the dashboard")
+		return
+	}
+	code := randomHex(24)
+	s.loginLinks.issue(hashToken(code), time.Now())
+	writeJSON(w, http.StatusCreated, api.LoginLink{
+		URL:       s.cfg.BaseURL + "/auth/link?code=" + code,
+		ExpiresAt: time.Now().Add(loginLinkTTL).UTC(),
+	})
+}
+
+func (s *Server) handleLoginLink(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	if !s.loginLinks.consume(hashToken(r.URL.Query().Get("code")), time.Now()) {
+		previewError(w, http.StatusUnauthorized, "Login link expired", "This sign-in link was already used or has expired. Request a new one.")
+		return
+	}
+	if err := s.startSession(w, r); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/store"
 )
@@ -104,5 +105,106 @@ func TestDisablingSandboxAccessRevokesTokens(t *testing.T) {
 	}
 	if got := call(s, "GET", "/api/v1/sandboxes", token).Code; got != http.StatusUnauthorized {
 		t.Fatalf("revoked token still works: %d", got)
+	}
+}
+
+func patchAdmin(s *Server, id, token string, admin bool) *httptest.ResponseRecorder {
+	body := `{"admin":false}`
+	if admin {
+		body = `{"admin":true}`
+	}
+	req := httptest.NewRequest("PATCH", "/api/v1/sandboxes/"+id, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAdminSandboxTokenHasFullAccess(t *testing.T) {
+	s := newTestServer(t)
+	ctx := context.Background()
+	admin := addSandbox(t, s, "sbadmin", "")
+	other := addSandbox(t, s, "sbother", "")
+	addSandbox(t, s, "sbstranger", "")
+
+	owner, err := s.newAPIToken(ctx, "owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopedToken, err := s.sandboxToken(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherToken, err := s.sandboxToken(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if res := call(s, "GET", "/api/v1/tokens", scopedToken); res.Code != http.StatusForbidden {
+		t.Fatalf("scoped token reached tokens: %d", res.Code)
+	}
+	if res := call(s, "POST", "/api/v1/auth/login-link", scopedToken); res.Code != http.StatusForbidden {
+		t.Fatalf("scoped token got a login link: %d", res.Code)
+	}
+
+	if res := patchAdmin(s, admin.ID, scopedToken, true); res.Code != http.StatusForbidden && res.Code != http.StatusNotFound {
+		t.Fatalf("sandbox promoted itself: %d", res.Code)
+	}
+	if res := patchAdmin(s, admin.ID, "", true); res.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous promotion: %d", res.Code)
+	}
+	res := patchAdmin(s, admin.ID, owner.Token, true)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"admin":true`) {
+		t.Fatalf("owner could not promote: %d %s", res.Code, res.Body)
+	}
+
+	var listed []api.Sandbox
+	json.Unmarshal(call(s, "GET", "/api/v1/sandboxes", scopedToken).Body.Bytes(), &listed)
+	if len(listed) != 3 {
+		t.Fatalf("admin sandbox sees %d sandboxes", len(listed))
+	}
+	if res := call(s, "GET", "/api/v1/tokens", scopedToken); res.Code != http.StatusOK {
+		t.Fatalf("admin sandbox cannot list tokens: %d", res.Code)
+	}
+	if res := call(s, "POST", "/api/v1/auth/login-link", scopedToken); res.Code != http.StatusCreated {
+		t.Fatalf("admin sandbox login link: %d", res.Code)
+	}
+	if res := call(s, "GET", "/api/v1/tokens", otherToken); res.Code != http.StatusForbidden {
+		t.Fatalf("other sandbox gained access: %d", res.Code)
+	}
+
+	if res := patchAdmin(s, admin.ID, owner.Token, false); res.Code != http.StatusOK {
+		t.Fatalf("demote: %d", res.Code)
+	}
+	if res := call(s, "GET", "/api/v1/tokens", scopedToken); res.Code == http.StatusOK {
+		t.Fatalf("demoted sandbox kept access: %d", res.Code)
+	}
+}
+
+func TestAdminSandboxKeepsTokenWhenSandboxAccessIsOff(t *testing.T) {
+	s := newTestServer(t)
+	ctx := context.Background()
+	rec := addSandbox(t, s, "sbadmin", "")
+	owner, _ := s.newAPIToken(ctx, "owner")
+
+	patchAdmin(s, rec.ID, owner.Token, true)
+	updated, _ := s.store.Sandbox(ctx, rec.ID)
+	if !updated.Admin {
+		t.Fatal("admin flag not stored")
+	}
+	cfg := &agentproto.Configure{Env: map[string]string{}}
+	if s.addSandboxAccess(ctx, updated, cfg) == nil || cfg.Env["BAT_SANDBOX_TOKEN"] == "" {
+		t.Fatal("admin sandbox was not given a token while sandbox access is off")
+	}
+	patchAdmin(s, rec.ID, owner.Token, false)
+	plain, _ := s.store.Sandbox(ctx, rec.ID)
+	cfg = &agentproto.Configure{Env: map[string]string{}}
+	if s.addSandboxAccess(ctx, plain, cfg) != nil {
+		t.Fatal("demoted sandbox still has båt access")
+	}
+	if _, err := s.store.SandboxTokenID(ctx, rec.ID); err == nil {
+		t.Fatal("token survived demotion with sandbox access off")
 	}
 }

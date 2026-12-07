@@ -71,7 +71,7 @@ rm -f /usr/local/bin/bat.download
 if [ -x /usr/local/bin/bat ]; then sudo -u user -H /usr/local/bin/bat skills install --force >/dev/null 2>&1 || true; fi`
 
 func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, cfg *agentproto.Configure) (mcp any) {
-	if !s.sandboxAccessEnabled(ctx) {
+	if !s.sandboxAccessEnabled(ctx) && !rec.Admin {
 		return nil
 	}
 	token, err := s.sandboxToken(ctx, rec)
@@ -94,9 +94,18 @@ const sandboxAccessNote = `
 You can create and manage more sandboxes. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that belongs to this sandbox. It can only see and manage sandboxes created from here (and the ones they create), so ` + "`bat ls`" + ` starts out empty. Use this to fan out work: ` + "`bat new`" + `, ` + "`bat exec`" + `, ` + "`bat prompt`" + `, and delete sandboxes you no longer need with ` + "`bat rm --yes`" + `.
 `
 
-func sandboxAccessMemory(enabled bool) string {
-	if !enabled {
-		return ""
+const adminSandboxNote = `
+## Admin sandbox
+
+This sandbox is an admin sandbox. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that has full access to the whole account: every sandbox, the settings, API tokens and workers. To use the dashboard in a browser, run ` + "`bat dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real instance.
+`
+
+func sandboxAccessMemory(enabled, admin bool) string {
+	switch {
+	case admin:
+		return adminSandboxNote
+	case enabled:
+		return sandboxAccessNote
 	}
-	return sandboxAccessNote
+	return ""
 }

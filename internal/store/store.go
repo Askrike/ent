@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS env_vars (
 var addedColumns = []string{
 	`ALTER TABLE api_tokens ADD COLUMN sandbox_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE sandboxes ADD COLUMN parent_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE sandboxes ADD COLUMN admin INTEGER NOT NULL DEFAULT 0`,
 }
 
 func Open(dir string) (*Store, error) {
@@ -206,15 +207,25 @@ func (s *Store) CreateAPIToken(ctx context.Context, t api.APIToken, hash string)
 	return err
 }
 
-func (s *Store) APITokenByHash(ctx context.Context, hash string) (id, sandboxID string, err error) {
-	err = s.db.QueryRowContext(ctx, `SELECT id, sandbox_id FROM api_tokens WHERE hash = ?`, hash).Scan(&id, &sandboxID)
+func (s *Store) APITokenByHash(ctx context.Context, hash string) (id, sandboxID string, admin bool, err error) {
+	var adminFlag int
+	err = s.db.QueryRowContext(ctx, `SELECT t.id, t.sandbox_id, COALESCE(s.admin, 0) FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ?`, hash).Scan(&id, &sandboxID, &adminFlag)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", ErrNotFound
+		return "", "", false, ErrNotFound
 	}
 	if err == nil {
 		s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().Unix(), id)
 	}
-	return id, sandboxID, err
+	return id, sandboxID, adminFlag == 1, err
+}
+
+func (s *Store) SetSandboxAdmin(ctx context.Context, sandboxID string, admin bool) error {
+	flag := 0
+	if admin {
+		flag = 1
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE sandboxes SET admin = ? WHERE id = ?`, flag, sandboxID)
+	return err
 }
 
 func (s *Store) CreateSandboxToken(ctx context.Context, t api.APIToken, hash, sandboxID string) error {
@@ -484,15 +495,15 @@ type SandboxRecord struct {
 	Provisioned bool
 }
 
-const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id`
+const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id, s.admin`
 
 func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var r SandboxRecord
 	var state, repos, env string
 	var created, updated int64
 	var started sql.NullInt64
-	var prov int
-	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID); err != nil {
+	var prov, admin int
+	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID, &admin); err != nil {
 		return r, err
 	}
 	r.State = api.SandboxState(state)
@@ -503,6 +514,7 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	r.UpdatedAt = time.Unix(updated, 0).UTC()
 	r.StartedAt = fromUnix(started)
 	r.Provisioned = prov == 1
+	r.Admin = admin == 1
 	r.Ports = []api.Port{}
 	return r, nil
 }

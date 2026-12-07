@@ -46,6 +46,7 @@ type Server struct {
 	web    http.Handler
 
 	claudeLogins claudeLogins
+	loginLinks   loginLinks
 }
 
 func New(cfg Config) (*Server, error) {
@@ -111,6 +112,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/device", s.handleDeviceStart)
 	mux.HandleFunc("POST /api/v1/auth/device/poll", s.handleDevicePoll)
 	mux.HandleFunc("POST /api/v1/auth/device/approve", s.auth(s.handleDeviceApprove))
+	mux.HandleFunc("POST /api/v1/auth/login-link", s.sandboxAuth(s.handleCreateLoginLink))
+	mux.HandleFunc("GET /auth/link", s.handleLoginLink)
 	mux.HandleFunc("POST /api/v1/auth/password", s.auth(s.handleChangePassword))
 
 	mux.HandleFunc("GET /api/v1/tokens", s.auth(s.handleListTokens))

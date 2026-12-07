@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -31,7 +32,7 @@ func parseEnv(pairs []string) (map[string]string, error) {
 }
 
 func sandboxCommands() []*cobra.Command {
-	return []*cobra.Command{newCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), rmCmd(), renameCmd()}
+	return []*cobra.Command{newCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), rmCmd(), renameCmd(), adminCmd()}
 }
 
 func newCmd() *cobra.Command {
@@ -309,6 +310,35 @@ func renameCmd() *cobra.Command {
 				return err
 			}
 			return output(sb, func() { success("renamed to %s", bold(sb.Name)) })
+		},
+	}
+}
+
+func adminCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:               "admin <sandbox> <on|off>",
+		GroupID:           "sandbox",
+		Short:             "Make a sandbox an admin sandbox",
+		Long:              "An admin sandbox gets a token with full account access instead of one limited to the sandboxes it created, so the agent inside can use the whole dashboard, settings included. Only turn it on for a sandbox you trust.",
+		Args:              cobra.ExactArgs(2),
+		ValidArgs:         []string{"on", "off"},
+		ValidArgsFunction: completeSandboxes,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			on := args[1] == "on"
+			if !on && args[1] != "off" {
+				return errors.New("use 'on' or 'off'")
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			sb, err := c.SetSandboxAdmin(cmd.Context(), args[0], on)
+			if err != nil {
+				return err
+			}
+			return output(sb, func() {
+				success("%s is %s an admin sandbox", bold(sb.Name), map[bool]string{true: "now", false: "no longer"}[sb.Admin])
+			})
 		},
 	}
 }
