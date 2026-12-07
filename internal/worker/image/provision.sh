@@ -234,7 +234,7 @@ if ! curl -fsS --max-time 1 http://127.0.0.1:9222/json/version >/dev/null 2>&1; 
     sleep 0.5
   done
 fi
-exec playwright-mcp --cdp-endpoint http://127.0.0.1:9222 --timeout-action 15000 --caps vision,pdf --init-page /usr/local/lib/bat/browser-init-page.ts --output-dir "$HOME/.cache/bat-browser" "$@"
+exec playwright-mcp --cdp-endpoint http://127.0.0.1:9222 --isolated --timeout-action 15000 --caps vision,pdf --init-page /usr/local/lib/bat/browser-init-page.ts --output-dir "$HOME/.cache/bat-browser" "$@"
 SH
 chmod 0755 /usr/local/bin/bat-browser-mcp
 
