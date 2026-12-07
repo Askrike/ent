@@ -22,8 +22,9 @@ import (
 )
 
 type Config struct {
-	URL   string `json:"url"`
-	Token string `json:"token"`
+	URL     string `json:"url"`
+	Token   string `json:"token"`
+	Sandbox string `json:"sandbox,omitempty"`
 }
 
 func ConfigPath() string {
@@ -170,6 +171,16 @@ func (c *Client) ListSandboxes(ctx context.Context) ([]api.Sandbox, error) {
 func (c *Client) GetSandbox(ctx context.Context, id string) (api.Sandbox, error) {
 	var out api.Sandbox
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/sandboxes/"+url.PathEscape(id), nil, &out)
+}
+
+func (c *Client) ListSessions(ctx context.Context, sandbox string) ([]api.ClaudeSession, error) {
+	var out []api.ClaudeSession
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/sandboxes/"+url.PathEscape(sandbox)+"/sessions", nil, &out)
+}
+
+func (c *Client) ListAllSessions(ctx context.Context) ([]api.ClaudeSession, error) {
+	var out []api.ClaudeSession
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/sessions", nil, &out)
 }
 
 func (c *Client) CreateSandbox(ctx context.Context, req api.CreateSandboxRequest) (api.Sandbox, error) {

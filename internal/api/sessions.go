@@ -18,6 +18,7 @@ type ClaudeSession struct {
 	Working     bool      `json:"working"`
 	Waiting     bool      `json:"waiting,omitempty"`
 	WaitingFor  string    `json:"waitingFor,omitempty"`
+	Tmux        string    `json:"tmux,omitempty"`
 	Size        int64     `json:"size"`
 }
 

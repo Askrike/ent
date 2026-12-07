@@ -31,7 +31,7 @@ import (
 )
 
 func accessCommands() []*cobra.Command {
-	return []*cobra.Command{sshCmd(), execCmd(), claudeCmd(), promptCmd(), pushCmd(), pullCmd(), hostCmd(), unhostCmd(), forwardCmd(), desktopCmd(), openCmd(), sshConfigCmd()}
+	return []*cobra.Command{sshCmd(), execCmd(), claudeCmd(), sessionsCmd(), promptCmd(), pushCmd(), pullCmd(), hostCmd(), unhostCmd(), forwardCmd(), desktopCmd(), openCmd(), sshConfigCmd()}
 }
 
 func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentproto.Exec, interactive bool) (int, error) {
@@ -176,28 +176,6 @@ func execCmd() *cobra.Command {
 	cmd.Flags().StringArrayVarP(&env, "env", "e", nil, "extra environment variable KEY=VALUE")
 	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "allocate a terminal")
 	cmd.Flags().BoolVar(&root, "root", false, "run as root")
-	return cmd
-}
-
-func claudeCmd() *cobra.Command {
-	var cwd string
-	cmd := &cobra.Command{
-		Use:               "claude <sandbox> [claude args...]",
-		GroupID:           "access",
-		Short:             "Start Claude Code interactively inside a sandbox",
-		Example:           "  bat claude salty-sloop\n  bat claude salty-sloop --cwd mumis\n  bat claude salty-sloop -- --resume",
-		Args:              cobra.MinimumNArgs(1),
-		ValidArgsFunction: completeSandboxes,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := mustClient()
-			if err != nil {
-				return err
-			}
-			argv := append([]string{"claude", "--permission-mode", "auto"}, args[1:]...)
-			return exitWith(runRemote(cmd.Context(), c, args[0], agentproto.Exec{Cmd: argv, Cwd: cwd}, true))
-		},
-	}
-	cmd.Flags().StringVar(&cwd, "cwd", "", "directory to start in (relative to /home/user)")
 	return cmd
 }
 

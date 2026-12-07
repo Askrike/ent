@@ -4,9 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
-	"text/tabwriter"
 	"time"
+	"unicode/utf8"
 
 	"golang.org/x/term"
 )
@@ -43,16 +44,39 @@ func printJSON(v any) {
 	enc.Encode(v)
 }
 
+var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;]*m`)
+
+func visibleWidth(s string) int {
+	return utf8.RuneCountInString(ansiEscape.ReplaceAllString(s, ""))
+}
+
 func table(header []string, rows [][]string) {
-	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 3, ' ', 0)
-	for i := range header {
-		header[i] = dim(strings.ToUpper(header[i]))
+	head := make([]string, len(header))
+	for i, h := range header {
+		head[i] = strings.ToUpper(h)
 	}
-	fmt.Fprintln(tw, strings.Join(header, "\t"))
+	widths := make([]int, len(head))
+	for _, r := range append([][]string{head}, rows...) {
+		for i, cell := range r {
+			if i < len(widths) {
+				widths[i] = max(widths[i], visibleWidth(cell))
+			}
+		}
+	}
+	line := func(cells []string) string {
+		var b strings.Builder
+		for i, cell := range cells {
+			b.WriteString(cell)
+			if i < len(cells)-1 {
+				b.WriteString(strings.Repeat(" ", widths[i]-visibleWidth(cell)+3))
+			}
+		}
+		return b.String()
+	}
+	fmt.Println(dim(line(head)))
 	for _, r := range rows {
-		fmt.Fprintln(tw, strings.Join(r, "\t"))
+		fmt.Println(line(r))
 	}
-	tw.Flush()
 }
 
 func stateColor(state string) string {

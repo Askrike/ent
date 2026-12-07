@@ -133,6 +133,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 			sessions[i].Running = true
 			sessions[i].Working = ls.Status == "busy"
 			sessions[i].Waiting = ls.Status == "waiting"
+			sessions[i].Tmux = tmuxPane(ls.Tmux)
 			if sessions[i].Waiting {
 				sessions[i].WaitingFor = ls.WaitingFor
 			}
