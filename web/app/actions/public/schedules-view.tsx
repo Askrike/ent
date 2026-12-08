@@ -4,7 +4,7 @@ import type { Handle } from 'remix/component'
 import { api } from './api.ts'
 import { timeAgo, timeUntil } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { pollWhileVisible } from './session-parts.tsx'
+import { pollWhileVisible } from './poll.ts'
 import type { Schedule, ScheduleKind } from './types.ts'
 import { CodeBlock, Spinner } from './ui.tsx'
 
