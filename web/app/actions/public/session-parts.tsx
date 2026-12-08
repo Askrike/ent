@@ -5,6 +5,7 @@ import { api, errorMessage } from './api.ts'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { plainText } from './markdown.ts'
+import { modelVersion } from './session-models.ts'
 import type { IconName } from './icons.tsx'
 import { byUpdated, sessionHref, sessionState, sessionTitle, shortenPath, type SessionState } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
@@ -47,14 +48,6 @@ export function SessionGlyph(handle: Handle<{ state: SessionState }>) {
       </span>
     )
   }
-}
-
-function modelLabel(model: string | undefined) {
-  if (!model) return ''
-  let match = model.match(/(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?/i)
-  if (!match) return model
-  let name = match[1]!
-  return `${name[0]!.toUpperCase()}${name.slice(1)} ${match[2]}${match[3] ? `.${match[3]}` : ''}`
 }
 
 export type SessionAction = 'stop' | 'archive' | 'restore' | 'delete'
@@ -136,7 +129,7 @@ export function SessionList(
             let state = sessionState(session)
             let key = `${session.sandboxId}/${session.id}`
             let preview = (state === 'waiting' && session.waitingFor?.trim()) || plainText(session.lastMessage ?? '') || session.lastPrompt?.trim()
-            let model = modelLabel(session.model)
+            let model = modelVersion(session.model)
             return (
               <li key={key} class="session-item" data-busy={busy.has(key) ? '' : undefined}>
                 <a

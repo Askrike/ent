@@ -22,3 +22,11 @@ export function modelFamily(model: string | undefined) {
   if (!model) return ''
   return modelOptions.find((option) => model.includes(option.value))?.value ?? ''
 }
+
+export function modelVersion(model: string | undefined) {
+  if (!model) return ''
+  let match = model.match(/(opus|sonnet|haiku|fable)-(\d{1,2})(?:-(\d{1,2})(?!\d))?/i)
+  if (!match) return model
+  let name = match[1]!
+  return `${name[0]!.toUpperCase()}${name.slice(1)} ${match[2]}${match[3] ? `.${match[3]}` : ''}`
+}

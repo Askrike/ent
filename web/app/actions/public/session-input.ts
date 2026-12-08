@@ -51,8 +51,5 @@ export async function runSteps(target: SessionTarget, steps: InputStep[]) {
 }
 
 export async function changeModel(target: SessionTarget, model: string) {
-  await api(`/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}/model`, {
-    method: 'POST',
-    body: { model },
-  })
+  await api(`${sessionPath(target)}/model`, { method: 'POST', body: { model } })
 }

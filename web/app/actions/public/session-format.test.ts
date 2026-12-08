@@ -1,6 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
+import { modelVersion } from './session-models.ts'
 import { parseInline, parseMarkdown, plainText } from './markdown.ts'
 import {
   EventLog,
@@ -261,5 +262,14 @@ describe('plainText', () => {
     assert.equal(plainText('**What yo'), 'What yo')
     assert.equal(plainText('| a | b |\n|---|---|\n| 1 | 2 |'), 'a · b 1 · 2')
     assert.equal(plainText(''), '')
+  })
+})
+
+describe('modelVersion', () => {
+  it('names the model family and version', () => {
+    assert.equal(modelVersion('claude-opus-4-5-20251101'), 'Opus 4.5')
+    assert.equal(modelVersion('claude-sonnet-4-20250514'), 'Sonnet 4')
+    assert.equal(modelVersion('custom-model'), 'custom-model')
+    assert.equal(modelVersion(undefined), '')
   })
 })
