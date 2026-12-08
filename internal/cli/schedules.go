@@ -62,6 +62,7 @@ func schedulesCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.BoolVarP(&all, "all", "a", false, "schedules from every running sandbox")
 	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
+	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
 	return cmd
 }
 

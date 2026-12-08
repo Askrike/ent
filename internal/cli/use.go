@@ -23,7 +23,7 @@ func useCmd() *cobra.Command {
 		Long:              "Every terminal has its own current sandbox. bat new makes the new sandbox current; bat use changes it.\nCommands accept current in place of a sandbox name, and bat ssh, bat exec and bat claude use it when no sandbox is given.",
 		Example:           "  bat use salty-sloop\n  bat use\n  bat use --clear",
 		Args:              cobra.MaximumNArgs(1),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if clearSelection {
 				if err := clearCurrentSandbox(); err != nil {

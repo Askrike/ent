@@ -100,7 +100,7 @@ func sshCmd() *cobra.Command {
 		Short:             "Open a shell in a sandbox",
 		Example:           "  bat ssh\n  bat ssh salty-sloop\n  bat ssh salty-sloop htop\n  ssh -o ProxyCommand='bat ssh --stdio %h' user@salty-sloop",
 		Args:              cobra.ArbitraryArgs,
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandboxThenFiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -167,7 +167,7 @@ func execCmd() *cobra.Command {
 			}
 			return cobra.MinimumNArgs(2)(cmd, args)
 		},
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandboxThenFiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -207,7 +207,7 @@ func promptCmd() *cobra.Command {
 		Short:             "Give Claude Code a task inside a sandbox and stream what it does",
 		Example:           "  bat prompt salty-sloop \"fix the failing tests in mumis and open a PR\"\n  bat prompt salty-sloop --continue \"now add a changelog entry\"",
 		Args:              cobra.MinimumNArgs(2),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -429,7 +429,7 @@ func pushCmd() *cobra.Command {
 		Short:             "Copy a local file or directory into a sandbox (git-tracked files by default)",
 		Example:           "  bat push salty-sloop .\n  bat push salty-sloop ./site www\n  bat push salty-sloop .env app/.env",
 		Args:              cobra.RangeArgs(2, 3),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandboxThenFiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -492,7 +492,7 @@ func pullCmd() *cobra.Command {
 		Short:             "Copy a file or directory out of a sandbox",
 		Example:           "  bat pull salty-sloop mumis/dist ./dist\n  bat pull salty-sloop /var/log/syslog .",
 		Args:              cobra.RangeArgs(2, 3),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandboxThenFiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -588,7 +588,7 @@ func hostCmd() *cobra.Command {
 		Short:             "Get an HTTPS URL for a port in a sandbox",
 		Example:           "  bat host salty-sloop 3000\n  bat host salty-sloop 8080 --public",
 		Args:              cobra.ExactArgs(2),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -622,7 +622,7 @@ func unhostCmd() *cobra.Command {
 		GroupID:           "access",
 		Short:             "Stop publishing a port",
 		Args:              cobra.ExactArgs(2),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -648,7 +648,7 @@ func forwardCmd() *cobra.Command {
 		Short:             "Forward a sandbox port to localhost",
 		Example:           "  bat forward salty-sloop 3000\n  bat forward salty-sloop 5432:15432\n  bat forward salty-sloop 5901   # then point a VNC viewer at localhost:5901",
 		Args:              cobra.ExactArgs(2),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -722,7 +722,7 @@ func desktopCmd() *cobra.Command {
 		Long:              "Without a subcommand, opens the sandbox's desktop (XFCE + Chrome) in your browser.\nThe subcommands screenshot, click, type, key, scroll, drag, launch, windows and focus drive any GUI application on that desktop.",
 		Example:           "  bat desktop salty-sloop\n  bat desktop launch salty-sloop zed\n  bat desktop screenshot salty-sloop -o shot.png\n  bat desktop click salty-sloop 960 540\n  bat desktop type salty-sloop 'hello'\n  bat desktop key salty-sloop ctrl+s",
 		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -772,7 +772,7 @@ func desktopAction(use, short string, args cobra.PositionalArgs, run func(ctx co
 		Use:               use,
 		Short:             short,
 		Args:              args,
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			d, err := remoteDesktop(cmd, args[0])
 			if err != nil {
@@ -793,7 +793,7 @@ func desktopScreenshotCmd() *cobra.Command {
 		Use:               "screenshot <sandbox>",
 		Short:             "Save a screenshot of the sandbox desktop as a PNG",
 		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			d, err := remoteDesktop(cmd, args[0])
 			if err != nil {
@@ -892,7 +892,7 @@ func desktopWindowsCmd() *cobra.Command {
 		Use:               "windows <sandbox>",
 		Short:             "List open windows",
 		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			d, err := remoteDesktop(cmd, args[0])
 			if err != nil {
@@ -917,7 +917,7 @@ func openCmd() *cobra.Command {
 		GroupID:           "access",
 		Short:             "Open the dashboard, a sandbox, or a sandbox port in your browser",
 		Args:              cobra.MaximumNArgs(2),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -958,7 +958,7 @@ func sshConfigCmd() *cobra.Command {
 		Short:             "Print an OpenSSH config entry (for VS Code / Cursor Remote-SSH) and install your public key",
 		Example:           "  bat ssh-config salty-sloop >> ~/.ssh/config\n  code --remote ssh-remote+bat-salty-sloop /home/user",
 		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {

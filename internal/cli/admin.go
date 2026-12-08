@@ -282,9 +282,10 @@ func workerCmd() *cobra.Command {
 	}
 	stateCmd := func(use, short string, state api.NodeState) *cobra.Command {
 		return &cobra.Command{
-			Use:   use + " <worker>",
-			Short: short,
-			Args:  cobra.ExactArgs(1),
+			Use:               use + " <worker>",
+			Short:             short,
+			Args:              cobra.ExactArgs(1),
+			ValidArgsFunction: completeWorker,
 			RunE: func(cmd *cobra.Command, args []string) error {
 				c, err := mustClient()
 				if err != nil {
@@ -300,9 +301,10 @@ func workerCmd() *cobra.Command {
 	}
 	var force bool
 	rmCmd := &cobra.Command{
-		Use:   "rm <worker>",
-		Short: "Remove a worker from the control plane",
-		Args:  cobra.ExactArgs(1),
+		Use:               "rm <worker>",
+		ValidArgsFunction: completeWorker,
+		Short:             "Remove a worker from the control plane",
+		Args:              cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -316,9 +318,10 @@ func workerCmd() *cobra.Command {
 	}
 	rmCmd.Flags().BoolVar(&force, "force", false, "also forget its sandboxes")
 	rebuildCmd := &cobra.Command{
-		Use:   "rebuild-image <worker>",
-		Short: "Rebuild the sandbox base image on a worker",
-		Args:  cobra.ExactArgs(1),
+		Use:               "rebuild-image <worker>",
+		ValidArgsFunction: completeWorker,
+		Short:             "Rebuild the sandbox base image on a worker",
+		Args:              cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {

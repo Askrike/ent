@@ -110,10 +110,11 @@ func usersCmd() *cobra.Command {
 	addQuota.register(addCmd, api.Quota{CPUs: 8, MemoryMB: 16384, DiskGB: 200})
 	var setQuota quotaFlags
 	quotaCmd := &cobra.Command{
-		Use:     "quota <github-username>",
-		Short:   "Change a user's quota",
-		Example: "  bat users quota octocat --cpus 16 --memory 32 --disk 400",
-		Args:    cobra.ExactArgs(1),
+		Use:               "quota <github-username>",
+		Short:             "Change a user's quota",
+		Example:           "  bat users quota octocat --cpus 16 --memory 32 --disk 400",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeUser,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -143,9 +144,10 @@ func usersCmd() *cobra.Command {
 	setQuota.register(quotaCmd, api.Quota{})
 	var yes bool
 	rmCmd := &cobra.Command{
-		Use:   "rm <github-username>",
-		Short: "Remove a user and delete all of their sandboxes",
-		Args:  cobra.ExactArgs(1),
+		Use:               "rm <github-username>",
+		Short:             "Remove a user and delete all of their sandboxes",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeUser,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {

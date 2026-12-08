@@ -377,6 +377,7 @@ func sessionsCmd() *cobra.Command {
 	f.BoolVarP(&listOnly, "list", "l", false, "print the sessions instead of picking one")
 	f.BoolVar(&archived, "archived", false, "list archived sessions instead")
 	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
+	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
 	cmd.AddCommand(
 		sessionActionCmd("archive <session-id>...", nil, "Stop sessions and hide them from the list", "archived %s", (*client.Client).ArchiveSession),
 		sessionActionCmd("restore <session-id>...", []string{"unarchive"}, "Bring archived sessions back into the list", "restored %s", (*client.Client).RestoreSession),
@@ -442,6 +443,7 @@ func sessionActionCmd(use string, aliases []string, short, done string, act func
 		},
 	}
 	cmd.Flags().StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
+	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
 	if deleting {
 		cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation")
 	}

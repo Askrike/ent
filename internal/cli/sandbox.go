@@ -140,7 +140,7 @@ func infoCmd() *cobra.Command {
 		GroupID:           "sandbox",
 		Short:             "Show details about a sandbox",
 		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -345,7 +345,7 @@ func renameCmd() *cobra.Command {
 		GroupID:           "sandbox",
 		Short:             "Rename a sandbox",
 		Args:              cobra.ExactArgs(2),
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -368,8 +368,7 @@ func adminCmd() *cobra.Command {
 		Short:             "Make a sandbox an admin sandbox",
 		Long:              "An admin sandbox gets a token with full account access instead of one limited to the sandboxes it created, so the agent inside can use the whole dashboard, settings included. Only turn it on for a sandbox you trust.",
 		Args:              cobra.ExactArgs(2),
-		ValidArgs:         []string{"on", "off"},
-		ValidArgsFunction: completeSandboxes,
+		ValidArgsFunction: completeSandboxThenOnOff,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			on := args[1] == "on"
 			if !on && args[1] != "off" {
@@ -388,22 +387,4 @@ func adminCmd() *cobra.Command {
 			})
 		},
 	}
-}
-
-func completeSandboxes(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
-	c, err := mustClient()
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-	list, err := c.ListSandboxes(ctx)
-	if err != nil {
-		return nil, cobra.ShellCompDirectiveNoFileComp
-	}
-	var out []string
-	for _, s := range list {
-		out = append(out, s.Name+"\t"+string(s.State))
-	}
-	return out, cobra.ShellCompDirectiveNoFileComp
 }
