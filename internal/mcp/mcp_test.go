@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -113,11 +114,17 @@ func TestReadFileScriptPagesThroughAFile(t *testing.T) {
 		err := cmd.Run()
 		return stdout.String(), stderr.String(), err
 	}
-	out, size, err := run(readFileScript(path, 3, 4))
-	if err != nil || out != "3456" || strings.TrimSpace(size) != "10" {
-		t.Fatalf("got %q size %q err %v", out, size, err)
+	out, _, err := run(readFileScript(path, 3, 4))
+	if err != nil || out != "10\n3456" {
+		t.Fatalf("got %q err %v", out, err)
 	}
-	_, stderr, err := run(readFileScript(filepath.Join(dir, "missing"), 0, 10))
+	big := filepath.Join(dir, "big.txt")
+	os.WriteFile(big, []byte(strings.Repeat("y", 3<<20)), 0o644)
+	out, stderr, err := run(readFileScript(big, 1<<20, 1<<20))
+	if err != nil || out != fmt.Sprintf("%d\n%s", 3<<20, strings.Repeat("y", 1<<20)) {
+		t.Fatalf("big file window: err %v stderr %q len %d", err, stderr, len(out))
+	}
+	_, stderr, err = run(readFileScript(filepath.Join(dir, "missing"), 0, 10))
 	if err == nil || readFileError(stderr) != "No such file or directory" {
 		t.Fatalf("missing file: %v %q", err, readFileError(stderr))
 	}

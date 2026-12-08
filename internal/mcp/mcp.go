@@ -295,9 +295,10 @@ func newServer(c *client.Client) *sdk.Server {
 			if res.ExitCode != 0 {
 				return nil, nil, fmt.Errorf("cannot read %s: %s", in.Path, readFileError(res.Stderr))
 			}
-			size, _ := strconv.Atoi(strings.TrimSpace(res.Stderr))
-			out := text(res.Stdout)
-			if end := offset + len(res.Stdout); end < size {
+			sizeLine, content, _ := strings.Cut(res.Stdout, "\n")
+			size, _ := strconv.Atoi(sizeLine)
+			out := text(content)
+			if end := min(offset+limit, size); end < size {
 				out.Content = append(out.Content, &sdk.TextContent{Text: fmt.Sprintf("[returned bytes %d to %d of %d; call again with offset %d for more]", offset, end, size, end)})
 			}
 			return out, nil, nil
@@ -468,7 +469,7 @@ const (
 
 func readFileScript(path string, offset, limit int) string {
 	q := shellQuote(path)
-	return fmt.Sprintf("set -o pipefail; stat -c %%s -- %s >&2 && tail -c +%d -- %s | head -c %d", q, offset+1, q, limit)
+	return fmt.Sprintf("stat -c %%s -- %s && dd if=%s iflag=skip_bytes,count_bytes skip=%d count=%d status=none", q, q, offset, limit)
 }
 
 func readFileError(stderr string) string {

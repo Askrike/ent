@@ -92,6 +92,9 @@ func (s *Server) validPreviewToken(token, id string, port int, secret string) bo
 }
 
 func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport http.RoundTripper, id string, port int) {
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	defer s.previewConns.track(id, port, cancel)()
 	rec, err := s.store.Sandbox(r.Context(), id)
 	if err != nil || rec.ID != id {
 		previewError(w, http.StatusNotFound, "No such sandbox", "This preview URL does not belong to any sandbox.")
@@ -161,9 +164,6 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 			previewError(w, http.StatusBadGateway, "Nothing is listening", fmt.Sprintf("Sandbox %s is not serving anything on port %d yet (%v).", rec.Name, port, err))
 		},
 	}
-	ctx, cancel := context.WithCancel(r.Context())
-	defer cancel()
-	defer s.previewConns.track(id, port, cancel)()
 	proxy.ServeHTTP(w, r.WithContext(ctx))
 }
 

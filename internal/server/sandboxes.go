@@ -473,13 +473,21 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
 		return
 	}
-	if !allocates(rec.State) {
-		release, err := s.reserveQuota(r.Context(), rec.UserID, rec.CPUs, rec.MemoryMB, 0)
-		if err != nil {
+	defer s.lockQuota(rec.UserID)()
+	current, err := s.store.Sandbox(r.Context(), rec.ID)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	if busy(current.State) {
+		writeError(w, http.StatusConflict, "sandbox is "+string(current.State))
+		return
+	}
+	if !allocates(current.State) {
+		if err := s.checkQuota(r.Context(), rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
 			writeQuotaOrError(w, err)
 			return
 		}
-		defer release()
 	}
 	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStopping, nil, "")
 	s.publishSandbox(rec.ID)

@@ -603,6 +603,11 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
     if (event.key !== 'Escape' || !event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
     event.preventDefault()
     event.stopPropagation()
+    if (fullscreen || maximized) {
+      collapse()
+      handle.queueTask(() => frame && focusOutOf(frame))
+      return
+    }
     if (frame) focusOutOf(frame)
   }
 
