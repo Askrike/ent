@@ -393,6 +393,10 @@ func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, s.sandboxView(rec))
 		return
 	}
+	if busy(rec.State) {
+		writeError(w, http.StatusConflict, "sandbox is "+string(rec.State))
+		return
+	}
 	if !s.hub.Connected(rec.NodeID) {
 		writeError(w, http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
 		return
@@ -408,6 +412,10 @@ func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.lookupSandbox(w, r)
 	if !ok {
+		return
+	}
+	if busy(rec.State) {
+		writeError(w, http.StatusConflict, "sandbox is "+string(rec.State))
 		return
 	}
 	if !s.hub.Connected(rec.NodeID) {
@@ -432,6 +440,10 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 	}()
 	updated, _ := s.store.Sandbox(r.Context(), rec.ID)
 	writeJSON(w, http.StatusAccepted, s.sandboxView(updated))
+}
+
+func busy(st api.SandboxState) bool {
+	return st == api.SandboxCreating || st == api.SandboxPending || st == api.SandboxDeleting
 }
 
 func (s *Server) handleDeleteSandbox(w http.ResponseWriter, r *http.Request) {

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"net"
+	"net/http"
 	"testing"
 	"time"
 
@@ -79,5 +80,23 @@ func TestDuplicateRepliesDoNotStallTheWorkerConnection(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("a second reply for the same request blocked the worker's message loop")
+	}
+}
+
+func TestStoppingOrRestartingADeletingSandboxIsRefused(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	connectWorker(t, s, "node1")
+	sb := runningSandbox(t, s, alice, "node1")
+	s.store.SetSandboxState(t.Context(), sb.ID, api.SandboxDeleting, nil, "")
+	for _, action := range []string{"stop", "restart"} {
+		if got := call(s, "POST", "/api/v1/sandboxes/"+sb.ID+"/"+action, token).Code; got != http.StatusConflict {
+			t.Fatalf("%s of a deleting sandbox: got %d, want 409", action, got)
+		}
+		rec, _ := s.store.Sandbox(t.Context(), sb.ID)
+		if rec.State != api.SandboxDeleting {
+			t.Fatalf("%s turned a deleting sandbox into %s", action, rec.State)
+		}
 	}
 }
