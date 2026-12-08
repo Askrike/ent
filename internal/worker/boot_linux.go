@@ -57,7 +57,7 @@ func copyFile(src, dst string) error {
 }
 
 func (m *Manager) kernelCmdline(v *VM) string {
-	return strings.Join([]string{
+	params := []string{
 		"root=/dev/vda1", "rw", "rootfstype=ext4",
 		"console=ttyS0", "quiet", "loglevel=4",
 		"net.ifnames=0", "cloud-init=disabled", "plymouth.enable=0",
@@ -65,7 +65,11 @@ func (m *Manager) kernelCmdline(v *VM) string {
 		"bat.gw=" + m.net.Gateway.String(),
 		"bat.dns=1.1.1.1,8.8.8.8",
 		"bat.hostname=" + v.Name,
-	}, " ")
+	}
+	if v.ForkOf != "" {
+		params = append(params, "bat.instance="+v.ID)
+	}
+	return strings.Join(params, " ")
 }
 
 func (m *Manager) agentISO() (string, error) {

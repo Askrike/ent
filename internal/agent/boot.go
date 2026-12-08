@@ -2,6 +2,8 @@ package agent
 
 import (
 	"bytes"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -19,7 +21,10 @@ type BootParams struct {
 	Gateway  string
 	DNS      []string
 	Hostname string
+	Instance string
 }
+
+const instanceFile = "/var/lib/bat/instance"
 
 func ParseBootParams(cmdline string) (BootParams, error) {
 	var p BootParams
@@ -37,6 +42,8 @@ func ParseBootParams(cmdline string) (BootParams, error) {
 			p.DNS = strings.Split(value, ",")
 		case "bat.hostname":
 			p.Hostname = value
+		case "bat.instance":
+			p.Instance = value
 		}
 	}
 	if p.Address == "" {
@@ -87,7 +94,33 @@ func Init() error {
 			return err
 		}
 	}
+	if p.Instance != "" {
+		return takeOverIdentity("/", p.Instance)
+	}
 	return nil
+}
+
+func takeOverIdentity(root, instance string) error {
+	file := filepath.Join(root, instanceFile)
+	if cur, _ := os.ReadFile(file); strings.TrimSpace(string(cur)) == instance {
+		return nil
+	}
+	keys, _ := filepath.Glob(filepath.Join(root, "etc/ssh/ssh_host_*"))
+	for _, k := range keys {
+		os.Remove(k)
+	}
+	os.Remove(filepath.Join(root, "var/lib/dbus/machine-id"))
+	id := make([]byte, 16)
+	if _, err := rand.Read(id); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(root, "etc/machine-id"), []byte(hex.EncodeToString(id)+"\n"), 0o444); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(file, []byte(instance+"\n"), 0o644)
 }
 
 func setHostname(name string) error {

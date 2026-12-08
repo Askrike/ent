@@ -3,6 +3,8 @@ package agent
 import (
 	"bytes"
 	"net"
+	"os"
+	"path/filepath"
 	"os/user"
 	"strings"
 	"testing"
@@ -167,5 +169,31 @@ func TestMergeJSONDeletesNull(t *testing.T) {
 	servers := got["mcpServers"].(map[string]any)
 	if _, ok := servers["browser"]; ok || servers["mine"] != "keep" {
 		t.Fatalf("unexpected merge result %v", servers)
+	}
+}
+
+func TestTakeOverIdentityResetsOnlyOnce(t *testing.T) {
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "etc/ssh"), 0o755)
+	os.WriteFile(filepath.Join(root, "etc/ssh/ssh_host_ed25519_key"), []byte("source key"), 0o600)
+	os.WriteFile(filepath.Join(root, "etc/machine-id"), []byte("source\n"), 0o444)
+	if err := takeOverIdentity(root, "sbfork"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "etc/ssh/ssh_host_ed25519_key")); !os.IsNotExist(err) {
+		t.Fatal("the source's host key survived")
+	}
+	first, _ := os.ReadFile(filepath.Join(root, "etc/machine-id"))
+	if len(first) != 33 || string(first) == "source\n" {
+		t.Fatalf("machine id %q", first)
+	}
+	os.WriteFile(filepath.Join(root, "etc/ssh/ssh_host_ed25519_key"), []byte("fork key"), 0o600)
+	if err := takeOverIdentity(root, "sbfork"); err != nil {
+		t.Fatal(err)
+	}
+	again, _ := os.ReadFile(filepath.Join(root, "etc/machine-id"))
+	key, _ := os.ReadFile(filepath.Join(root, "etc/ssh/ssh_host_ed25519_key"))
+	if string(again) != string(first) || string(key) != "fork key" {
+		t.Fatal("identity changed again on a later boot")
 	}
 }
