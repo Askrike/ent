@@ -128,6 +128,7 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		`DELETE FROM sessions WHERE user_id = ?`,
 		`DELETE FROM api_tokens WHERE user_id = ? AND sandbox_id = ''`,
 		`DELETE FROM user_env_vars WHERE user_id = ?`,
+		`DELETE FROM session_reads WHERE user_id = ?`,
 		`DELETE FROM users WHERE id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {

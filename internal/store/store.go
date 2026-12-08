@@ -655,14 +655,22 @@ func (s *Store) RenameSandbox(ctx context.Context, id, name string) error {
 }
 
 func (s *Store) DeleteSandbox(ctx context.Context, id string) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM ports WHERE sandbox_id = ?`, id); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	if err := s.DeleteSandboxTokens(ctx, id); err != nil {
-		return err
+	defer tx.Rollback()
+	for _, q := range []string{
+		`DELETE FROM ports WHERE sandbox_id = ?`,
+		`DELETE FROM api_tokens WHERE sandbox_id = ?`,
+		`DELETE FROM session_reads WHERE sandbox_id = ?`,
+		`DELETE FROM sandboxes WHERE id = ?`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, id); err != nil {
+			return err
+		}
 	}
-	_, err := s.db.ExecContext(ctx, `DELETE FROM sandboxes WHERE id = ?`, id)
-	return err
+	return tx.Commit()
 }
 
 func (s *Store) Ports(ctx context.Context, sandboxID string) ([]api.Port, error) {

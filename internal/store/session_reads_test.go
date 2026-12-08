@@ -35,3 +35,31 @@ func TestSessionReadsOnlyMoveForward(t *testing.T) {
 		t.Fatalf("reads survived delete: %v", reads)
 	}
 }
+
+func TestSessionReadsGoWithTheirSandboxAndUser(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	now := time.Now()
+	st.MarkSessionRead(ctx, "u1", SessionKey{SandboxID: "sb1", SessionID: "s1"}, now)
+	st.MarkSessionRead(ctx, "u1", SessionKey{SandboxID: "sb2", SessionID: "s2"}, now)
+	st.MarkSessionRead(ctx, "u2", SessionKey{SandboxID: "sb2", SessionID: "s2"}, now)
+	if err := st.DeleteSandbox(ctx, "sb1"); err != nil {
+		t.Fatal(err)
+	}
+	if reads, _ := st.SessionReads(ctx, "u1"); len(reads) != 1 {
+		t.Fatalf("reads of a deleted sandbox survived: %v", reads)
+	}
+	if err := st.DeleteUser(ctx, "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if reads, _ := st.SessionReads(ctx, "u1"); len(reads) != 0 {
+		t.Fatalf("reads of a deleted user survived: %v", reads)
+	}
+	if reads, _ := st.SessionReads(ctx, "u2"); len(reads) != 1 {
+		t.Fatalf("another user's reads were removed: %v", reads)
+	}
+}
