@@ -522,7 +522,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
   }
 }
 
-type Session = { reconnect(): void; focus(): void; dispose(): void }
+type Session = { reconnect(): void; restart?(): void; focus(): void; dispose(): void }
 
 function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: boolean; sandbox: Sandbox; onStart: () => void }>) {
   let state: ConsoleState = { kind: 'connecting' }
@@ -533,6 +533,7 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
   let wasRunning = false
   let wasActive = false
   let opening = false
+  let confirmingNewShell = false
 
   async function open() {
     if (!container || session || opening) return
@@ -614,12 +615,28 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
           {kind === 'desktop' && (
             <span class="hint hide-sm">1920×1080 XFCE with Chrome. Claude Code can drive this browser through its browser MCP.</span>
           )}
-          {kind === 'terminal' && <span class="hint hide-sm">Shell as the sandbox user in /home/user.</span>}
+          {kind === 'terminal' && <span class="hint hide-sm">Shell as the sandbox user in /home/user. It keeps running while you are away.</span>}
           <span class="spacer" />
           <button type="button" class="btn btn-sm" disabled={!running} mix={on('click', () => session?.reconnect() ?? open())}>
             <Icon name="restart" size={13} />
             Reconnect
           </button>
+          {kind === 'terminal' && (
+            <button
+              type="button"
+              class="btn btn-sm"
+              disabled={!running}
+              title="End this shell and everything running in it, and start a new one"
+              mix={on('click', () => {
+                if (document.fullscreenElement) document.exitFullscreen()
+                confirmingNewShell = true
+                handle.update()
+              })}
+            >
+              <Icon name="plus" size={13} />
+              New shell
+            </button>
+          )}
           <button
             type="button"
             class="btn btn-sm"
@@ -676,6 +693,24 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
             </div>
           ) : null}
         </div>
+        {kind === 'terminal' && (
+          <ConfirmDialog
+            open={confirmingNewShell}
+            title="Start a new shell?"
+            body="This ends the current shell and everything still running in it, such as dev servers or long commands, then opens a fresh one."
+            confirmLabel="End shell"
+            onClose={() => {
+              confirmingNewShell = false
+              handle.update()
+            }}
+            onConfirm={() => {
+              confirmingNewShell = false
+              handle.update()
+              if (session?.restart) session.restart()
+              else open()
+            }}
+          />
+        )}
       </div>
     )
   }

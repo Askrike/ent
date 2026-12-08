@@ -1,7 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 
-import { clipboardText } from './terminal-protocol.ts'
+import { clipboardText, terminalPath } from './terminal-protocol.ts'
 
 export type ConsoleState =
   | { kind: 'connecting' }
@@ -78,13 +78,13 @@ export function openTerminal(container: HTMLElement, sandboxId: string, onState:
   let observer = new ResizeObserver(() => safeFit())
   observer.observe(container)
 
-  function connect() {
+  function connect(fresh = false) {
     socket?.close()
     safeFit()
     onState({ kind: 'connecting' })
     let finished = false
     let opened = false
-    let ws = new WebSocket(websocketUrl(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/terminal?rows=${terminal.rows}&cols=${terminal.cols}`))
+    let ws = new WebSocket(websocketUrl(terminalPath(sandboxId, terminal.rows, terminal.cols, fresh)))
     ws.binaryType = 'arraybuffer'
     socket = ws
     ws.addEventListener('open', () => {
@@ -127,6 +127,10 @@ export function openTerminal(container: HTMLElement, sandboxId: string, onState:
     reconnect() {
       terminal.reset()
       connect()
+    },
+    restart() {
+      terminal.reset()
+      connect(true)
     },
     focus() {
       terminal.focus()
