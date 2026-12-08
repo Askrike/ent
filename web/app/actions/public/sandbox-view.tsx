@@ -10,7 +10,7 @@ import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type Power
 import type { ConsoleState } from './terminal-session.ts'
 import { toast } from './toast.ts'
 import type { AccessUrl, Port, Sandbox, SandboxStats } from './types.ts'
-import { CodeBlock, ConfirmDialog, ErrorText, Meter, RenameDialog, Spinner, StatusPill, Switch } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, Dialog, ErrorText, Meter, RenameDialog, Spinner, StatusPill, Switch, namePattern } from './ui.tsx'
 
 type Tab = 'overview' | 'terminal' | 'desktop' | 'ports'
 
@@ -25,10 +25,23 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   let sandbox = handle.props.sandbox
   let tab: Tab = handle.props.tab
   let visited = new Set<Tab>([tab])
+  let shown = handle.props.sandbox
+
+  function showProps() {
+    shown = handle.props.sandbox
+    sandbox = shown
+    tab = handle.props.tab
+    visited = new Set<Tab>([tab])
+    busy = null
+    confirmDelete = false
+    renameOpen = false
+    forkOpen = false
+  }
   let now = handle.props.now
   let busy: PowerAction | null = null
   let confirmDelete = false
   let renameOpen = false
+  let forkOpen = false
 
   handle.queueTask(() => {
     now = Date.now()
@@ -73,9 +86,10 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   }
 
   return () => {
+    if (handle.props.sandbox !== shown) showProps()
     let running = sandbox.state === 'running'
     return (
-      <div class="page">
+      <div class="page" key={sandbox.id}>
         <nav class="breadcrumb" aria-label="Breadcrumb">
           <a href="/sandboxes">Sandboxes</a>
           <Icon name="chevronRight" size={13} />
@@ -128,6 +142,19 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             <button type="button" class="btn" disabled={busy !== null || !running} mix={on('click', () => power('restart'))}>
               {busy === 'restart' ? <Spinner /> : <Icon name="restart" size={14} />}
               Restart
+            </button>
+            <button
+              type="button"
+              class="btn"
+              disabled={!canFork(sandbox)}
+              title="Copy this sandbox into a new one"
+              mix={on('click', () => {
+                forkOpen = true
+                handle.update()
+              })}
+            >
+              <Icon name="fork" size={14} />
+              Fork
             </button>
             <button
               type="button"
@@ -214,6 +241,14 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             renameOpen = false
             handle.update()
             updateUrl(sandboxHref(renamed, tab === 'overview' ? undefined : tab), { signal: handle.signal }).catch(() => {})
+          }}
+        />
+        <ForkDialog
+          open={forkOpen}
+          sandbox={sandbox}
+          onClose={() => {
+            forkOpen = false
+            handle.update()
           }}
         />
         <ConfirmDialog
@@ -872,6 +907,75 @@ function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[]) => v
           </div>
         </section>
       </div>
+    )
+  }
+}
+
+function canFork(sandbox: Sandbox) {
+  return sandbox.state === 'running' || sandbox.state === 'stopped'
+}
+
+function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void }>) {
+  let error: string | null = null
+  let pending = false
+  let wasOpen = false
+
+  function close() {
+    if (!pending) handle.props.onClose()
+  }
+
+  return () => {
+    let { open, sandbox } = handle.props
+    if (open && !wasOpen) error = null
+    wasOpen = open
+    return (
+      <Dialog
+        open={open}
+        onClose={close}
+        icon="fork"
+        title={`Fork ${sandbox.name}`}
+        description="Copies the disk into a new sandbox on the same worker. Files, packages and Claude history carry over; running processes don't. Writes to this sandbox pause while the copy is made."
+        footer={
+          <>
+            <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
+              Cancel
+            </button>
+            <button type="submit" form="fork-form" class="btn btn-primary" disabled={pending}>
+              {pending ? <Spinner /> : <Icon name="fork" size={14} />}
+              Fork sandbox
+            </button>
+          </>
+        }
+      >
+        <form
+          id="fork-form"
+          class="stack"
+          mix={on('submit', async (event) => {
+            event.preventDefault()
+            let name = String(new FormData(event.currentTarget).get('name') ?? '').trim()
+            error = null
+            pending = true
+            handle.update()
+            try {
+              let forked = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}/fork`, { method: 'POST', body: name ? { name } : {} })
+              toast.success(`Forking ${sandbox.name} into ${forked.name}`)
+              navigate(sandboxHref(forked))
+              return
+            } catch (caught) {
+              error = errorMessage(caught)
+            }
+            pending = false
+            handle.update()
+          })}
+        >
+          <label class="field">
+            <span class="label">Name</span>
+            <input class="input mono" name="name" placeholder="auto-generated" autocomplete="off" autofocus pattern={namePattern} />
+            <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
+          </label>
+          <ErrorText message={error} />
+        </form>
+      </Dialog>
     )
   }
 }
