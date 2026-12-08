@@ -32,7 +32,7 @@ func schedulesCmd() *cobra.Command {
 			} else {
 				sb, resolveErr := resolveSandbox(ctx, c, sandboxFlag)
 				if resolveErr != nil {
-					return resolveErr
+					return withSandboxHint(resolveErr, "pass --sandbox")
 				}
 				schedules, err = c.ListSchedules(ctx, sb.Name)
 			}

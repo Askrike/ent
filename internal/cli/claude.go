@@ -391,7 +391,7 @@ func sessionsIn(ctx context.Context, c *client.Client, sandboxFlag string, all b
 	if !all {
 		sb, err := resolveSandbox(ctx, c, sandboxFlag)
 		if err != nil {
-			return nil, err
+			return nil, withSandboxHint(err, "pass --sandbox")
 		}
 		name = sb.Name
 	}

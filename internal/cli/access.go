@@ -107,11 +107,11 @@ func sshCmd() *cobra.Command {
 				return err
 			}
 			if len(args) == 0 {
-				current, err := currentSandbox()
+				sb, err := resolveSandbox(cmd.Context(), c, "")
 				if err != nil {
-					return err
+					return withSandboxHint(err, "pass the sandbox name")
 				}
-				args = []string{current}
+				args = []string{sb.Name}
 			}
 			if stdio {
 				return stdioTunnel(cmd.Context(), c, args[0], 22)
@@ -174,11 +174,11 @@ func execCmd() *cobra.Command {
 				return err
 			}
 			if cmd.ArgsLenAtDash() == 0 {
-				current, err := currentSandbox()
+				sb, err := resolveSandbox(cmd.Context(), c, "")
 				if err != nil {
-					return err
+					return withSandboxHint(err, "pass the sandbox name before --")
 				}
-				args = append([]string{current}, args...)
+				args = append([]string{sb.Name}, args...)
 			}
 			envMap, err := parseEnv(env)
 			if err != nil {

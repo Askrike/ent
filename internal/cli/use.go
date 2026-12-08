@@ -14,6 +14,8 @@ import (
 
 const sandboxEnv = "BAT_SANDBOX"
 
+var errNoSandboxSelected = errors.New("no sandbox selected: run bat use <sandbox> in this terminal or set $" + sandboxEnv)
+
 func useCmd() *cobra.Command {
 	var clearSelection bool
 	cmd := &cobra.Command{
@@ -133,7 +135,14 @@ func resolveSandbox(ctx context.Context, c *client.Client, explicit string) (api
 		}
 		return sb, err
 	}
-	return api.Sandbox{}, errors.New("no current sandbox: pass --sandbox or set $BAT_SANDBOX")
+	return api.Sandbox{}, errNoSandboxSelected
+}
+
+func withSandboxHint(err error, hint string) error {
+	if errors.Is(err, errNoSandboxSelected) {
+		return fmt.Errorf("%w, or %s", err, hint)
+	}
+	return err
 }
 
 func ensureRunning(ctx context.Context, c *client.Client, sb api.Sandbox) (api.Sandbox, error) {
