@@ -32,7 +32,7 @@ func parseEnv(pairs []string) (map[string]string, error) {
 }
 
 func sandboxCommands() []*cobra.Command {
-	return []*cobra.Command{newCmd(), forkCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), useCmd(), rmCmd(), renameCmd(), adminCmd()}
+	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), useCmd(), rmCmd(), renameCmd(), adminCmd()}
 }
 
 func newCmd() *cobra.Command {
@@ -44,7 +44,8 @@ func newCmd() *cobra.Command {
 		Aliases: []string{"create"},
 		GroupID: "sandbox",
 		Short:   "Create a sandbox",
-		Example: "  bat new\n  bat new my-app --size large --repo anforsm/mumis\n  bat new -e DEBUG=1 --worker hetzner-1",
+		Long:    "Creates a sandbox from the base image, or with --from from a saved template: a copy of the template's disk on the template's worker, the same size unless you pass a size. When the template has a setup command, bat waits for it and shows its result.",
+		Example: "  bat new\n  bat new my-app --size large --repo anforsm/mumis\n  bat new -e DEBUG=1 --worker hetzner-1\n  bat create --from web-stack pr-42",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -64,7 +65,11 @@ func newCmd() *cobra.Command {
 			}
 			setCurrentSandbox(sb.Name)
 			if !wantJSON() {
-				info("creating %s on %s (%d vCPU, %s GB RAM, %d GB disk)", bold(sb.Name), sb.NodeName, sb.CPUs, gb(sb.MemoryMB), sb.DiskGB)
+				from := ""
+				if sb.Template != "" {
+					from = fmt.Sprintf(" from template %s v%d", sb.Template, sb.TemplateVersion)
+				}
+				info("creating %s%s on %s (%d vCPU, %s GB RAM, %d GB disk)", bold(sb.Name), from, sb.NodeName, sb.CPUs, gb(sb.MemoryMB), sb.DiskGB)
 				if sb.MemoryMB < api.DesktopMemoryMB {
 					info(yellow("%s"), api.DesktopMemoryHint)
 				}
@@ -80,6 +85,8 @@ func newCmd() *cobra.Command {
 	f.StringArrayVarP(&req.Repos, "repo", "r", nil, "GitHub repository to clone into the home directory (repeatable)")
 	f.StringArrayVarP(&env, "env", "e", nil, "environment variable KEY=VALUE (repeatable)")
 	f.StringVarP(&req.Node, "worker", "w", "", "place the sandbox on this worker")
+	f.StringVar(&req.From, "from", "", "start from this template instead of the base image")
+	cmd.RegisterFlagCompletionFunc("from", completeTemplateFlag)
 	cmd.RegisterFlagCompletionFunc("size", cobra.FixedCompletions([]cobra.Completion{"small", "medium", "large"}, cobra.ShellCompDirectiveNoFileComp))
 	cmd.RegisterFlagCompletionFunc("worker", completeWorker)
 	f.BoolVar(&noWait, "no-wait", false, "return immediately instead of waiting until it is running")
@@ -166,6 +173,15 @@ func infoCmd() *cobra.Command {
 					kv("ip", s.IP)
 				}
 				kv("created", s.CreatedAt.Local().Format("2006-01-02 15:04")+" "+dim("("+ago(s.CreatedAt)+")"))
+				if s.Template != "" {
+					kv("template", fmt.Sprintf("%s v%d", s.Template, s.TemplateVersion))
+				}
+				if s.Setup != nil {
+					kv("setup", string(s.Setup.State)+" "+dim(clip(s.Setup.Command, 60)))
+					if s.Setup.State == api.SetupFailed && s.Setup.Log != "" {
+						fmt.Println(indent(s.Setup.Log, "    "))
+					}
+				}
 				if len(s.Repos) > 0 {
 					kv("repos", strings.Join(s.Repos, ", "))
 				}
@@ -316,8 +332,26 @@ func waitUntilRunning(ctx context.Context, c *client.Client, sb api.Sandbox, noW
 	if err != nil {
 		return err
 	}
+	if sb.Setup != nil {
+		if !wantJSON() {
+			success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
+		}
+		if sb, err = waitForSetup(ctx, c, sb); err != nil {
+			return err
+		}
+		if err := setupFailed(sb); err != nil {
+			if wantJSON() {
+				printJSON(sb)
+			}
+			return err
+		}
+	}
 	return output(sb, func() {
-		success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
+		if sb.Setup != nil {
+			success("setup finished %s", dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
+		} else {
+			success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
+		}
 		fmt.Println()
 		fmt.Printf("  %s     %s\n", cyan("bat ssh"), dim("open a shell in it (it is current in this terminal)"))
 		fmt.Printf("  %s  %s\n", cyan("bat claude"), dim("start Claude Code in it"))
