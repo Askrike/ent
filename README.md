@@ -44,7 +44,7 @@ Opened https://github.com/you/app/pull/42
 ```
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-sandboxes.png" alt="The båt dashboard" width="100%">
+  <img src="docs/screenshots/dashboard-sandboxes.png" alt="The båt dashboard: sandboxes across two workers, with the session inbox in the sidebar" width="100%">
 </p>
 
 ## Features
@@ -61,10 +61,26 @@ Opened https://github.com/you/app/pull/42
 | **Sessions on your phone** | The Sessions page lists every Claude Code session in every running sandbox and streams each transcript live, tool calls included. Type into a running session from the page. The dashboard is an installable web app, so Add to Home Screen gives you a phone app for keeping an eye on your agents, and Settings → Notifications pings that phone when a session needs you or finishes. |
 | **Fork a sandbox** | `bat fork salty-sloop` copies a sandbox's disk into a new sandbox on the same worker. Set an environment up once (dependencies installed, database seeded, Claude briefed), then fork it for every agent you fan out, or fork before trying something risky. Forking a running sandbox pauses writes to its disk while the copy is made; nothing in it restarts. |
 | **Triggers** | A webhook URL that runs Claude in a fresh fork of a prepared sandbox whenever something POSTs to it, for example GitHub Actions on every push. Claude reports pass or fail, and the workflow's check turns green or red. See [Triggers](#triggers). |
+| **Schedules** | The Schedules page (or `bat schedules`) shows everything set to run later in your sandboxes on one timeline: Claude's cron jobs, crontab entries and systemd timers. It warns when a Claude job will not fire because the session that made it has ended. |
 | **Preview URLs** | `bat host salty-sloop 3000` gives you `https://<id>-3000.your.domain` with automatic HTTPS. Links are private by default (signed), or public if you choose. |
 | **Built for agents** | Every command emits JSON when piped. There is an MCP server with sandbox tools, plus skills that teach Claude Code to fan out work across sandboxes. |
 | **Teams, with quotas** | Everyone signs in with GitHub. The admin adds the GitHub usernames they trust on the Users page (or with `bat users add`) and gives each person a quota of vCPUs, memory and disk. Each user connects their own Claude subscription and installs the GitHub App on their own account, so their sandboxes carry only their credentials. The admin sees and manages every sandbox. |
 | **One binary** | `bat` is the CLI, the control plane (`bat server`) and the worker (`bat worker`). Go, SQLite, no Kubernetes. |
+
+<table>
+  <tr>
+    <td width="78%"><img src="docs/screenshots/dashboard-sessions.png" alt="Sessions page listing Claude Code sessions from several sandboxes, grouped into Needs input, Unread, Working and Today"></td>
+    <td width="22%"><img src="docs/screenshots/dashboard-phone-session.png" alt="A Claude Code session transcript on a phone, with the message composer and the bottom navigation bar"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Every Claude Code session in every sandbox, on one page</sub></td>
+    <td align="center"><sub>A session on your phone</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-schedules.png" alt="Schedules page with a 24-hour timeline of Claude cron jobs, crontab entries and systemd timers across sandboxes" width="80%">
+</p>
 
 ## Quickstart
 
@@ -116,11 +132,11 @@ curl -fsSL https://bat.yourdomain.com/install.sh | sudo sh -s -- --token batjoin
 ```
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-add-worker.png" alt="Add worker dialog" width="80%">
+  <img src="docs/screenshots/dashboard-add-worker.png" alt="Add worker dialog with the one-line install command" width="80%">
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-workers.png" alt="Workers" width="80%">
+  <img src="docs/screenshots/dashboard-workers.png" alt="Workers page with two online workers and their CPU, memory and disk allocation" width="80%">
 </p>
 
 The script installs `qemu-utils`, `nftables` and the `bat` binary, downloads Cloud Hypervisor and its UEFI firmware, registers the server, and starts the `bat-worker` systemd service. The worker then **builds the sandbox image** from the official Ubuntu 24.04 cloud image, which takes about 10–15 minutes once per worker. You can watch the progress in the dashboard.
@@ -143,7 +159,7 @@ bat config browser on           # browser use for Claude Code (on by default)
 ```
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-settings.png" alt="Settings" width="80%">
+  <img src="docs/screenshots/dashboard-settings.png" alt="Settings with GitHub connected and a Claude subscription in use, showing its usage limits" width="80%">
 </p>
 
 ### 5. Go
@@ -241,7 +257,7 @@ Ask your local Claude *"spin up three sandboxes and have each one try a differen
 ## Inside a sandbox
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-sandbox.png" alt="Sandbox detail" width="100%">
+  <img src="docs/screenshots/dashboard-sandbox.png" alt="Sandbox overview with size, live memory, disk and load, and the Stop, Restart, Fork and Delete actions" width="100%">
 </p>
 
 | | |
@@ -258,12 +274,20 @@ Sandboxes have no TTL. Stopping one shuts the VM down cleanly and keeps the disk
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/dashboard-terminal.png" alt="Terminal in the browser"></td>
-    <td width="50%"><img src="docs/screenshots/dashboard-desktop.png" alt="Desktop with Chrome"></td>
+    <td width="50%"><img src="docs/screenshots/dashboard-terminal.png" alt="Terminal tab showing git log and a passing test run inside the sandbox"></td>
+    <td width="50%"><img src="docs/screenshots/dashboard-desktop.png" alt="Desktop tab showing the sandbox's XFCE desktop with Chrome open on a checkout page"></td>
   </tr>
   <tr>
     <td align="center"><sub>A real shell in the VM, in your browser</sub></td>
     <td align="center"><sub>The sandbox desktop: Chrome, driven by Claude through the browser MCP</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard-session.png" alt="A Claude Code session transcript with grouped tool calls, a browser screenshot and the message composer"></td>
+    <td width="50%"><img src="docs/screenshots/dashboard-fork.png" alt="Fork dialog that copies salty-sloop into a new sandbox"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A Claude Code session, live, with a box to type into it</sub></td>
+    <td align="center"><sub>Fork a sandbox, disk and all, from its page or with <code>bat fork</code></sub></td>
   </tr>
 </table>
 
@@ -317,6 +341,17 @@ QA on every push, for example:
    ```
 
 The hook answers `202` with a run id and a `statusUrl` that the same secret URL authorizes, so the job can poll without a båt login. The job log and summary link to the Claude session, which also shows up on the Sessions page and in push notifications. `bat trigger run qa --data '{"sha":"abc123"}' --wait` does the same from a terminal and exits 0 on pass, 1 on fail and 2 when there is no verdict. The dashboard's Triggers page lists every run with its outcome.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard-triggers.png" alt="Triggers page listing three triggers with their target sandbox, last run and an on/off switch"></td>
+    <td width="50%"><img src="docs/screenshots/dashboard-trigger.png" alt="The qa trigger: a running run and earlier runs marked Pass or Fail with Claude's summaries, its settings, and the GitHub Actions setup card"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Every trigger and its last run</sub></td>
+    <td align="center"><sub>One trigger: runs with Claude's verdicts, and how to wire it to GitHub Actions</sub></td>
+  </tr>
+</table>
 
 ## How it works
 
