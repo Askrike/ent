@@ -118,6 +118,20 @@ function writeInbox(sessions: ClaudeSession[]) {
   } catch {}
 }
 
+let inboxCount = 0
+const inboxCountListeners = new Set<(count: number) => void>()
+const sessionChangeListeners = new Set<(session: ClaudeSession) => void>()
+
+function publishInboxCount(count: number) {
+  if (count === inboxCount) return
+  inboxCount = count
+  for (let listener of inboxCountListeners) listener(count)
+}
+
+export function reportSessionChange(session: ClaudeSession) {
+  for (let listener of sessionChangeListeners) listener(session)
+}
+
 function needsAttention(session: ClaudeSession) {
   return !session.archived && ((session.running && (session.working || session.waiting)) || session.unread)
 }
@@ -126,6 +140,16 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
   let sessions = handle.props.sessions
 
   handle.queueTask(() => {
+    let listener = (changed: ClaudeSession) => {
+      let known = sessions.some((session) => session.id === changed.id && session.sandboxId === changed.sandboxId)
+      sessions = known
+        ? sessions.map((session) => (session.id === changed.id && session.sandboxId === changed.sandboxId ? changed : session))
+        : [...sessions, changed]
+      handle.update()
+    }
+    sessionChangeListeners.add(listener)
+    handle.signal.addEventListener('abort', () => sessionChangeListeners.delete(listener))
+    window.addEventListener('popstate', () => handle.update(), { signal: handle.signal })
     let cached = readInbox()
     if (cached) {
       sessions = cached
@@ -151,7 +175,11 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
       .filter(needsAttention)
       .sort((a, b) => rank(a) - rank(b) || byUpdated(a, b))
     let attention = inbox.filter((session) => rank(session) < 2).length
-    if (typeof document !== 'undefined') handle.queueTask(() => setTitlePart('count', attention > 0 ? `(${attention})` : ''))
+    if (typeof document !== 'undefined')
+      handle.queueTask(() => {
+        setTitlePart('count', attention > 0 ? `(${attention})` : '')
+        publishInboxCount(attention)
+      })
     return (
       <section class="working" aria-label="Sessions that need you">
         <h2 class="working-title">
@@ -189,4 +217,25 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
       </section>
     )
   }
+})
+
+export const InboxBadge = clientEntry(import.meta.url, function InboxBadge(handle: Handle) {
+  let count = 0
+
+  handle.queueTask(() => {
+    let listener = (next: number) => {
+      count = next
+      handle.update()
+    }
+    inboxCountListeners.add(listener)
+    handle.signal.addEventListener('abort', () => inboxCountListeners.delete(listener))
+    listener(inboxCount)
+  })
+
+  return () =>
+    count > 0 ? (
+      <span class="nav-badge" aria-label={`${count} need${count === 1 ? 's' : ''} you`}>
+        {count > 9 ? '9+' : count}
+      </span>
+    ) : null
 })

@@ -3,7 +3,7 @@ import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
 import { Avatar, Wordmark, Icon, type IconName } from './public/icons.tsx'
-import { SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
+import { InboxBadge, SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
 import type { ClaudeSession, Status } from './public/types.ts'
 
 export type DocumentAssets = Awaited<ReturnType<typeof documentAssets>>
@@ -102,6 +102,7 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
               >
                 <Icon name={item.icon} />
                 {item.label}
+                {item.section === 'sessions' && <InboxBadge />}
               </a>
             ))}
           </nav>

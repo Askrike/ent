@@ -25,6 +25,7 @@ import { Markdown } from './session-markdown.tsx'
 import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
 import { pollWhileVisible } from './poll.ts'
 import { SessionStatus, runSessionAction, type SessionAction } from './session-parts.tsx'
+import { reportSessionChange } from './shell-parts.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import type { ClaudeSession, SessionEvent } from './types.ts'
@@ -151,6 +152,7 @@ export const SessionView = clientEntry(
     function changeLocally(change: Partial<ClaudeSession>) {
       freshFrom = Date.now()
       session = { ...session, ...change }
+      reportSessionChange(session)
     }
 
     async function refreshSession(sandboxId: string, sessionId: string, signal: AbortSignal, pollSignal?: AbortSignal) {
@@ -160,6 +162,7 @@ export const SessionView = clientEntry(
       if (!fresh || signal.aborted || startedAt < freshFrom) return
       freshFrom = startedAt
       session = fresh
+      reportSessionChange(fresh)
       if (resolvingSince && startedAt >= resolvingSince) resolvingSince = 0
       scheduleRender()
     }

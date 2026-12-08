@@ -236,6 +236,10 @@ pre,
   opacity: 1;
 }
 
+.nav-badge {
+  display: none;
+}
+
 .working {
   display: flex;
   flex-direction: column;
@@ -3008,6 +3012,10 @@ kbd {
   gap: 18px;
 }
 
+.needs-you-first {
+  display: none;
+}
+
 .session-group-head {
   display: flex;
   align-items: center;
@@ -3854,9 +3862,31 @@ kbd {
     color: var(--text-3);
     -webkit-tap-highlight-color: transparent;
   }
+  .nav .nav-link {
+    position: relative;
+  }
   .nav .nav-link .icon {
     width: 21px;
     height: 21px;
+  }
+  .nav-badge {
+    position: absolute;
+    top: 5px;
+    left: calc(50% + 5px);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    border: 2px solid var(--bg);
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
   }
   .nav .nav-link:hover,
   .nav .nav-link[aria-current='page'] {
@@ -3884,6 +3914,13 @@ kbd {
     flex: none;
   }
   .working {
+    display: none;
+  }
+  .needs-you-first {
+    display: flex;
+    margin-bottom: 20px;
+  }
+  .session-group[data-pinned] {
     display: none;
   }
   .sidebar-footer {

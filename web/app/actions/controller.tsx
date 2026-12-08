@@ -15,6 +15,7 @@ import { safeNext } from './public/github-app.ts'
 import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
+import { sessionTitle } from './public/session-format.ts'
 import { SessionView } from './public/session-view.tsx'
 import { SchedulesView } from './public/schedules-view.tsx'
 import { SessionsView } from './public/sessions-view.tsx'
@@ -303,7 +304,7 @@ export default createController(routes, {
           context,
           status,
           'sessions',
-          (session.title || session.firstPrompt || 'Session').slice(0, 80),
+          sessionTitle(session).slice(0, 80),
           <SessionView session={session} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
         )
       })

@@ -124,12 +124,41 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
     )
   })
 
+  function renderGroup(group: Group, hidden = false) {
+    let normalized = query.trim().toLowerCase()
+    let open = normalized !== '' || !collapsed.has(group.key)
+    return (
+      <section key={group.key} class="session-group" data-open={open ? 'true' : 'false'} data-pinned={hidden ? '' : undefined}>
+        <button type="button" class="session-group-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', () => toggleGroup(group.key))}>
+          <Icon name="chevronRight" size={13} class="session-group-chevron" />
+          {group.glyph && <SessionGlyph state={group.glyph} />}
+          {group.key === 'unread' && (
+            <span class="session-glyph session-unread">
+              <span class="session-unread-dot" />
+            </span>
+          )}
+          <span class="session-group-name">{group.label}</span>
+          <span class="session-group-count">{group.rows.length}</span>
+        </button>
+        {open && (
+          <SessionList
+            sessions={group.rows}
+            owners={handle.props.owners}
+            now={now}
+            onAction={(session, action) => changeLocally(applySessionAction(sessions, session, action))}
+          />
+        )}
+      </section>
+    )
+  }
+
   return () => {
     let counts = Object.fromEntries(filters.map((item) => [item.key, sessions.filter((session) => inFilter(session, item.key)).length])) as Record<Filter, number>
     let normalized = query.trim().toLowerCase()
     let visible = sessions.filter((session) => matches(session, normalized) && inFilter(session, filter))
     let filtered = normalized !== '' || (filter !== 'all' && filter !== 'archived')
     let groups = groupSessions(visible, now, filter === 'all')
+    let pinned = filter === 'all' && normalized === '' ? groups.filter((group) => group.key === 'waiting' || group.key === 'unread') : []
 
     return (
       <div class="page sessions-page">
@@ -139,6 +168,8 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
             <p class="page-subtitle">Claude Code across your sandboxes.</p>
           </div>
         </div>
+
+        {pinned.length > 0 && <div class="session-groups needs-you-first">{pinned.map((group) => renderGroup(group))}</div>}
 
         <NewSessionComposer sessions={sessions} inline />
 
@@ -229,32 +260,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
               </div>
             ) : (
               <div class="session-groups">
-                {groups.map((group) => {
-                  let open = normalized !== '' || !collapsed.has(group.key)
-                  return (
-                    <section key={group.key} class="session-group" data-open={open ? 'true' : 'false'}>
-                      <button type="button" class="session-group-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', () => toggleGroup(group.key))}>
-                        <Icon name="chevronRight" size={13} class="session-group-chevron" />
-                        {group.glyph && <SessionGlyph state={group.glyph} />}
-                        {group.key === 'unread' && (
-                          <span class="session-glyph session-unread">
-                            <span class="session-unread-dot" />
-                          </span>
-                        )}
-                        <span class="session-group-name">{group.label}</span>
-                        <span class="session-group-count">{group.rows.length}</span>
-                      </button>
-                      {open && (
-                        <SessionList
-                          sessions={group.rows}
-                          owners={handle.props.owners}
-                          now={now}
-                          onAction={(session, action) => changeLocally(applySessionAction(sessions, session, action))}
-                        />
-                      )}
-                    </section>
-                  )
-                })}
+                {groups.map((group) => renderGroup(group, pinned.includes(group)))}
               </div>
             )}
           </>
