@@ -40,9 +40,20 @@ export async function enablePush() {
   let reg = await registration()
   let existing = await reg.pushManager.getSubscription()
   if (existing && !sameKey(existing, publicKey)) await existing.unsubscribe()
-  let subscription = (existing && sameKey(existing, publicKey) ? existing : null) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(publicKey) }))
+  let subscription = (existing && sameKey(existing, publicKey) ? existing : null) ?? (await subscribe(reg, publicKey))
   await api('/api/v1/push/subscriptions', { method: 'POST', body: subscription.toJSON() })
   return subscription
+}
+
+async function subscribe(reg: ServiceWorkerRegistration, publicKey: string) {
+  try {
+    return await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: applicationServerKey(publicKey) })
+  } catch (caught) {
+    if (caught instanceof DOMException && caught.name === 'NotAllowedError') {
+      throw new Error('This browser window cannot receive push notifications. Private and incognito windows never can; try a normal window.')
+    }
+    throw caught
+  }
 }
 
 function sameKey(subscription: PushSubscription, publicKey: string) {
