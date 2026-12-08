@@ -120,7 +120,22 @@ function writeInbox(sessions: ClaudeSession[]) {
 
 let inboxCount = 0
 const inboxCountListeners = new Set<(count: number) => void>()
-const sessionChangeListeners = new Set<(session: ClaudeSession) => void>()
+const sessionChangeListeners = new Set<() => void>()
+const sessionChanges = new Map<string, { session: ClaudeSession; at: number }>()
+
+function sessionKey(session: Pick<ClaudeSession, 'sandboxId' | 'id'>) {
+  return `${session.sandboxId}/${session.id}`
+}
+
+function withSessionChanges(sessions: ClaudeSession[], since: number) {
+  let merged = sessions.map((session) => {
+    let change = sessionChanges.get(sessionKey(session))
+    return change && change.at > since ? change.session : session
+  })
+  let known = new Set(merged.map(sessionKey))
+  for (let [key, change] of sessionChanges) if (change.at > since && !known.has(key)) merged.push(change.session)
+  return merged
+}
 
 function publishInboxCount(count: number) {
   if (count === inboxCount) return
@@ -129,7 +144,8 @@ function publishInboxCount(count: number) {
 }
 
 export function reportSessionChange(session: ClaudeSession) {
-  for (let listener of sessionChangeListeners) listener(session)
+  sessionChanges.set(sessionKey(session), { session, at: Date.now() })
+  for (let listener of sessionChangeListeners) listener()
 }
 
 function needsAttention(session: ClaudeSession) {
@@ -138,13 +154,11 @@ function needsAttention(session: ClaudeSession) {
 
 export const WorkingSessions = clientEntry(import.meta.url, function WorkingSessions(handle: Handle<{ sessions: ClaudeSession[] }>) {
   let sessions = handle.props.sessions
+  let fetchedAt = 0
 
   handle.queueTask(() => {
-    let listener = (changed: ClaudeSession) => {
-      let known = sessions.some((session) => session.id === changed.id && session.sandboxId === changed.sandboxId)
-      sessions = known
-        ? sessions.map((session) => (session.id === changed.id && session.sandboxId === changed.sandboxId ? changed : session))
-        : [...sessions, changed]
+    let listener = () => {
+      writeInbox(withSessionChanges(sessions, fetchedAt).filter(needsAttention))
       handle.update()
     }
     sessionChangeListeners.add(listener)
@@ -158,9 +172,11 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     pollWhileVisible(
       5000,
       async (signal) => {
+        let startedAt = Date.now()
         let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
         sessions = fresh ?? []
-        writeInbox(sessions.filter(needsAttention))
+        fetchedAt = startedAt
+        writeInbox(withSessionChanges(sessions, fetchedAt).filter(needsAttention))
         handle.update()
       },
       handle.signal,
@@ -170,7 +186,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
   return () => {
     let current = typeof location === 'undefined' ? '' : location.pathname
     let rank = (session: ClaudeSession) => (session.waiting && !session.working ? 0 : session.working ? 2 : 1)
-    let inbox = sessions
+    let inbox = withSessionChanges(sessions, fetchedAt)
       .map((session) => (sessionHref(session) === current ? { ...session, unread: false } : session))
       .filter(needsAttention)
       .sort((a, b) => rank(a) - rank(b) || byUpdated(a, b))

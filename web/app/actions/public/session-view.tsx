@@ -203,7 +203,12 @@ export const SessionView = clientEntry(
         let latestEvent = log.events.length > 0 ? log.events[log.events.length - 1]!.time : undefined
         let newest = Math.max(...[latestEvent, session.lastReplyAt].map((time) => (time ? Date.parse(time) : NaN)).filter((time) => !Number.isNaN(time)), 0)
         let through = newest > 0 ? new Date(newest).toISOString() : undefined
-        markRead({ sandboxId: handle.props.sandboxId, sessionId: session.id }, through).catch(() => {})
+        markRead({ sandboxId: handle.props.sandboxId, sessionId: session.id }, through)
+          .then(() => {
+            session = { ...session, unread: false }
+            reportSessionChange(session)
+          })
+          .catch(() => {})
       }, 800)
     }
 
