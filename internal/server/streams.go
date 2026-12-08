@@ -57,6 +57,8 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	defer ws.Close(websocket.StatusNormalClosure, "")
+	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	defer stop()
 
 	rows, _ := strconv.Atoi(r.URL.Query().Get("rows"))
 	cols, _ := strconv.Atoi(r.URL.Query().Get("cols"))
