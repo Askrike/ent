@@ -34,18 +34,41 @@ func (s *Server) applyReads(ctx context.Context, sessions []api.ClaudeSession) {
 		return
 	}
 	now := time.Now()
+	tracking := trackingSince(reads)
 	for i := range sessions {
 		session := &sessions[i]
 		key := store.SessionKey{SandboxID: session.SandboxID, SessionID: session.ID}
 		readAt, known := reads[key]
+		if !known {
+			readAt = baselineRead(*session, tracking, now)
+		}
+		if session.Attached {
+			readAt = latest(now, session.LastReplyAt)
+		}
 		if !known || session.Attached {
-			if err := s.store.MarkSessionRead(ctx, userID, key, latest(now, session.LastReplyAt)); err != nil {
+			if err := s.store.MarkSessionRead(ctx, userID, key, readAt); err != nil {
 				s.log.Warn("mark session read", "err", err)
 			}
-			continue
 		}
 		session.Unread = sessionUnread(*session, readAt)
 	}
+}
+
+func trackingSince(reads map[store.SessionKey]time.Time) time.Time {
+	var first time.Time
+	for _, at := range reads {
+		if first.IsZero() || at.Before(first) {
+			first = at
+		}
+	}
+	return first
+}
+
+func baselineRead(session api.ClaudeSession, tracking, now time.Time) time.Time {
+	if !tracking.IsZero() && session.StartedAt.After(tracking) {
+		return session.StartedAt
+	}
+	return latest(now, session.LastReplyAt)
 }
 
 func (s *Server) handleMarkSessionRead(w http.ResponseWriter, r *http.Request) {

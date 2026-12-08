@@ -49,3 +49,19 @@ func TestListingMarksAttachedSessionsAndReplyTimes(t *testing.T) {
 		t.Fatalf("last reply at %v", sessions[0].LastReplyAt)
 	}
 }
+
+func TestBaselineRead(t *testing.T) {
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	tracking := now.Add(-time.Hour)
+	old := api.ClaudeSession{StartedAt: tracking.Add(-24 * time.Hour), LastReplyAt: tracking.Add(-23 * time.Hour)}
+	if got := baselineRead(old, tracking, now); sessionUnread(old, got) {
+		t.Fatal("a session from before tracking began came up unread")
+	}
+	fresh := api.ClaudeSession{StartedAt: now.Add(-2 * time.Minute), LastReplyAt: now.Add(-time.Minute)}
+	if got := baselineRead(fresh, tracking, now); !sessionUnread(fresh, got) {
+		t.Fatal("a session started after tracking began hid its first reply")
+	}
+	if got := baselineRead(fresh, time.Time{}, now); sessionUnread(fresh, got) {
+		t.Fatal("everything should start out read the first time a user is tracked")
+	}
+}
