@@ -7,6 +7,7 @@ import { Avatar, Icon, type IconName } from './icons.tsx'
 import { accountDefaultModel, modelOptions } from './session-models.ts'
 import { toast } from './toast.ts'
 import { createGitHubApp, githubSignInHref } from './github-app.ts'
+import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
@@ -17,6 +18,7 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
   { id: 'browser', label: 'Browser use', icon: 'globe' },
   { id: 'desktop', label: 'Desktop use', icon: 'monitor' },
+  { id: 'notifications', label: 'Notifications', icon: 'bell' },
   { id: 'session-model', label: 'Session model', icon: 'asterisk' },
   { id: 'sandbox-access', label: 'båt in sandboxes', icon: 'sandbox' },
   { id: 'git', label: 'Git identity', icon: 'branch' },
@@ -792,6 +794,8 @@ export const SettingsView = clientEntry(
                 Claude Code gets a desktop tool that sees the whole screen and uses the mouse and keyboard. It can open and operate any app on the
                 sandbox desktop, such as editors, terminals and installers, not only the browser, and you can watch it live from the Desktop tab.
               </ToggleCard>
+
+              <NotificationsCard id="notifications" />
 
               <section id="session-model" class="card settings-section">
                 <div class="card-body stack">

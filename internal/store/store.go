@@ -118,6 +118,13 @@ CREATE TABLE IF NOT EXISTS session_reads (
 	read_at_ms INTEGER NOT NULL,
 	PRIMARY KEY (user_id, sandbox_id, session_id)
 );
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+	endpoint TEXT PRIMARY KEY,
+	user_id TEXT NOT NULL,
+	p256dh TEXT NOT NULL,
+	auth TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS user_env_vars (
 	user_id TEXT NOT NULL,
 	key TEXT NOT NULL,

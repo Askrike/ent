@@ -42,14 +42,16 @@ const (
 
 var sessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
 
-var sessionListScript = `cd "$HOME/.claude/projects" 2>/dev/null && ls -t -- */*.jsonl 2>/dev/null | head -n ` + strconv.Itoa(sessionListLimit) + ` | while IFS= read -r f; do
-  printf '\036file %s %s\n' "$(stat -c '%s %Y' -- "$f")" "$f"
+const sessionFileRecord = `  printf '\036file %s %s\n' "$(stat -c '%s %Y' -- "$f")" "$f"
   grep -m 4 '"type":"user"' -- "$f"
   grep '"type":"user"' -- "$f" | grep -v '"type":"tool_result"' | grep -v '"isMeta":true' | tail -n 1
   grep '"type":"ai-title"' -- "$f" | tail -n 1
   grep '"type":"last-prompt"' -- "$f" | tail -n 1
   grep '"type":"assistant"' -- "$f" | grep '"type":"text"' | tail -n 3
-done
+`
+
+var sessionListScript = `cd "$HOME/.claude/projects" 2>/dev/null && ls -t -- */*.jsonl 2>/dev/null | head -n ` + strconv.Itoa(sessionListLimit) + ` | while IFS= read -r f; do
+` + sessionFileRecord + `done
 printf '\036live\n'
 for p in "$HOME"/.claude/sessions/*.json; do
   [ -f "$p" ] || continue

@@ -143,3 +143,43 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(staleWhileRevalidate(event, fontCache, true))
   }
 })
+
+self.addEventListener('push', (event) => {
+  let message = {}
+  try {
+    message = event.data ? event.data.json() : {}
+  } catch {
+    message = { title: 'båt', body: event.data ? event.data.text() : '' }
+  }
+  event.waitUntil(
+    (async () => {
+      let windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      let watching = windows.some((client) => client.focused && message.url && new URL(client.url).pathname === message.url)
+      if (watching) return
+      await self.registration.showNotification(message.title || 'båt', {
+        body: message.body || '',
+        tag: message.tag || undefined,
+        renotify: Boolean(message.tag),
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        data: { url: message.url || '/sessions' },
+      })
+    })(),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  let target = new URL((event.notification.data && event.notification.data.url) || '/sessions', self.location.origin).href
+  event.waitUntil(
+    (async () => {
+      let windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      let open = windows.find((client) => client.url === target) || windows.find((client) => new URL(client.url).origin === self.location.origin)
+      if (open) {
+        if (open.url !== target && 'navigate' in open) await open.navigate(target)
+        return open.focus()
+      }
+      return self.clients.openWindow(target)
+    })(),
+  )
+})

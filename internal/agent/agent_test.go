@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"net"
 	"os"
-	"path/filepath"
 	"os/user"
+	"path/filepath"
 	"strings"
 	"testing"
 

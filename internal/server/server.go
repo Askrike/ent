@@ -50,6 +50,7 @@ type Server struct {
 	claudeMu     sync.Mutex
 	claudeUsage  claudeUsageCache
 	loginLinks   loginLinks
+	push         pushWatch
 }
 
 func New(cfg Config) (*Server, error) {
@@ -127,6 +128,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/tokens/{id}", s.auth(s.handleDeleteToken))
 
 	mux.HandleFunc("GET /api/v1/events", s.auth(s.handleEvents))
+	mux.HandleFunc("GET /api/v1/push/key", s.auth(s.handlePushKey))
+	mux.HandleFunc("POST /api/v1/push/subscriptions", s.auth(s.handleSavePushSubscription))
+	mux.HandleFunc("DELETE /api/v1/push/subscriptions", s.auth(s.handleDeletePushSubscription))
+	mux.HandleFunc("POST /api/v1/push/test", s.auth(s.handleTestPush))
 	mux.HandleFunc("GET /api/v1/sizes", s.sandboxAuth(s.handleSizes))
 
 	mux.HandleFunc("GET /api/v1/sandboxes", s.sandboxAuth(s.handleListSandboxes))
@@ -221,6 +226,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 func (s *Server) Run(ctx context.Context) error {
 	go s.stopIdleSessionsLoop(ctx)
+	go s.watchSessionsForPushLoop(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),
