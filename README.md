@@ -60,7 +60,8 @@ Opened https://github.com/you/app/pull/42
 | **Admin sandbox** | Switch **Admin sandbox** on in a sandbox's Overview tab (or run `bat admin <sandbox> on`) and its token gets full account access instead of being limited to the sandboxes it created. Inside it, `bat dashboard-link` prints a one-time URL, valid for one minute, that signs a browser in to the dashboard without a password, so Claude Code can browse and change Settings itself. Only one you trust should be an admin. |
 | **Sessions on your phone** | The Sessions page lists every Claude Code session in every running sandbox and streams each transcript live, tool calls included. Type into a running session from the page. The dashboard is an installable web app, so Add to Home Screen gives you a phone app for keeping an eye on your agents, and Settings → Notifications pings that phone when a session needs you or finishes. |
 | **Fork a sandbox** | `bat fork salty-sloop` copies a sandbox's disk into a new sandbox on the same worker. Set an environment up once (dependencies installed, database seeded, Claude briefed), then fork it for every agent you fan out, or fork before trying something risky. Forking a running sandbox pauses writes to its disk while the copy is made; nothing in it restarts. |
-| **Triggers** | A webhook URL that runs Claude in a fresh fork of a prepared sandbox whenever something POSTs to it, for example GitHub Actions on every push. Claude reports pass or fail, and the workflow's check turns green or red. See [Triggers](#triggers). |
+| **Templates** | `bat template save salty-sloop web-stack` freezes a sandbox's disk as a named template, and `bat new --from web-stack` starts new sandboxes from it. Changing the sandbox afterwards never changes the template; saving again makes the next version, and sandboxes made from older versions keep their own copy. An optional `--setup` command (say `cd ~/app && git pull && npm ci`) runs once in every new sandbox after its first boot. The copy never boots, so it needs disk but no memory. |
+| **Triggers** | A webhook URL that runs Claude in a fresh sandbox made from a template whenever something POSTs to it, for example GitHub Actions on every push. Claude reports pass or fail, and the workflow's check turns green or red. See [Triggers](#triggers). |
 | **Preview URLs** | `bat host salty-sloop 3000` gives you `https://<id>-3000.your.domain` with automatic HTTPS. Links are private by default (signed), or public if you choose. |
 | **Built for agents** | Every command emits JSON when piped. There is an MCP server with sandbox tools, plus skills that teach Claude Code to fan out work across sandboxes. |
 | **Teams, with quotas** | Everyone signs in with GitHub. The admin adds the GitHub usernames they trust on the Users page (or with `bat users add`) and gives each person a quota of vCPUs, memory and disk. Each user connects their own Claude subscription and installs the GitHub App on their own account, so their sandboxes carry only their credentials. The admin sees and manages every sandbox. |
@@ -163,9 +164,11 @@ bat fork salty-sloop            # copy it, disk and all, to try something risky 
 
 ```text
 Sandboxes:
-  new          Create a sandbox (--size, --repo, -e KEY=VALUE, --worker)
+  new          Create a sandbox (--size, --repo, -e KEY=VALUE, --worker), or --from a template
   fork         Copy a sandbox, disk and all: files, packages, checkouts and Claude
                history carry over, the copy boots fresh. Running sandboxes keep running
+  template     save · ls · rm: freeze a sandbox's disk as a versioned template that new
+               sandboxes and trigger runs start from, with an optional --setup command
   ls           List sandboxes
   info         Show details about a sandbox
   start/stop   Start or shut down (disks persist)
@@ -184,7 +187,8 @@ Working inside a sandbox:
   sessions     Pick a session to open (--all for every sandbox, --list to print); archive,
                restore and rm manage them. Claude that sits idle for 30 minutes with nothing
                running or scheduled is stopped, and the next message resumes it
-  trigger      Webhooks that run Claude in a fork or sandbox: create · ls · run (--wait) · runs ·
+  trigger      Webhooks that run Claude in a sandbox from a template, a fork or a sandbox:
+               create · ls · run (--wait) · runs ·
                rotate · enable · disable · rm, and `report pass|fail` for Claude inside a run
   schedules    Everything set to run later: Claude's CronCreate jobs, crontab entries and
                systemd timers (--all for every sandbox). Also on the dashboard's Schedules page
@@ -225,7 +229,7 @@ bat mcp install       # claude mcp add --scope user bat -- bat mcp
 bat skills install    # writes the skills to ~/.claude/skills
 ```
 
-The **MCP server** gives any MCP client these tools: `create_sandbox`, `fork_sandbox`, `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `exec`, `write_file`, `read_file`, `host_port`, `prompt_claude`, `list_workers`, `list_triggers`, `create_trigger` and `run_trigger`, plus `desktop_screenshot`, `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_launch`, `desktop_windows` and `desktop_focus` for the sandbox desktop.
+The **MCP server** gives any MCP client these tools: `create_sandbox` (with `from` to start from a template), `fork_sandbox`, `save_template`, `list_templates`, `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `exec`, `write_file`, `read_file`, `host_port`, `prompt_claude`, `list_workers`, `list_triggers`, `create_trigger` and `run_trigger`, plus `desktop_screenshot`, `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_launch`, `desktop_windows` and `desktop_focus` for the sandbox desktop.
 
 The **skills** teach Claude Code how to use båt well:
 
@@ -275,11 +279,15 @@ A trigger is *when* (a webhook), *where* (a sandbox) and *what* (a Claude prompt
 
 QA on every push, for example:
 
-1. Prepare a golden sandbox once: clone the repository, install dependencies, seed a database and sign in to the app in the sandbox's Chrome. Forks copy the disk but boot fresh, so the prompt says how to start the app. Stop the golden sandbox when it is ready.
-2. Make the trigger. Every push gets a fresh fork of the golden sandbox, which is stopped again when Claude is done (`--cleanup delete` removes it instead, `keep` leaves it running):
+1. Prepare a sandbox once: clone the repository, install dependencies, seed a database and sign in to the app in the sandbox's Chrome. Then save it as a template. The template is a frozen copy, so you can keep working in the sandbox without changing what CI gets; save again when you want CI to pick up your changes, and each save becomes the next version. New sandboxes copy the disk but boot fresh, so the prompt says how to start the app. The optional setup command runs before Claude starts, and a failed setup fails the run with its output as the summary:
 
    ```sh
-   bat trigger create qa --fork golden --cwd ~/app --prompt 'Fetch and check out {{sha}} ({{ref}}, pushed by {{pusher}}). Start the app, use the browser to test sign-up, login and checkout like a real user, and fix nothing: report what works and what breaks, with screenshots.'
+   bat template save web web-stack --setup 'cd ~/app && git pull && npm ci'
+   ```
+2. Make the trigger. Every push gets a fresh sandbox from the template's current version, which is stopped again when Claude is done (`--cleanup delete` removes it instead, `keep` leaves it running). The run list shows which template version each run used. `--fork <sandbox>` forks a sandbox as it is at that moment instead, and `--sandbox <sandbox>` runs Claude in the sandbox itself:
+
+   ```sh
+   bat trigger create qa --template web-stack --cwd ~/app --prompt 'Fetch and check out {{sha}} ({{ref}}, pushed by {{pusher}}). Start the app, use the browser to test sign-up, login and checkout like a real user, and fix nothing: report what works and what breaks, with screenshots.'
    ```
 
    `{{path.to.field}}` placeholders are filled from the event's JSON. The payload itself is always appended to the prompt as untrusted data, so text in a commit message is never taken as instructions, and Claude is asked to finish with `bat trigger report pass|fail "<summary>"`. While a run is active, further events are skipped unless the trigger was made with `--parallel`.

@@ -44,7 +44,7 @@ func (s *Server) handleForkSandbox(w http.ResponseWriter, r *http.Request) {
 
 func forkable(src store.SandboxRecord) error {
 	if src.State != api.SandboxRunning && src.State != api.SandboxStopped {
-		return failWith(http.StatusConflict, fmt.Sprintf("%s is %s; only running or stopped sandboxes can be forked", src.Name, src.State))
+		return failWith(http.StatusConflict, fmt.Sprintf("%s is %s; only running or stopped sandboxes can be forked or saved as templates", src.Name, src.State))
 	}
 	return nil
 }

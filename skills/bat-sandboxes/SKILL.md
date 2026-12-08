@@ -21,6 +21,9 @@ The CLI is `bat`. When stdout is not a terminal, every command prints JSON. Add 
 
 ```sh
 bat new [name] [--size small|medium|large] [--repo owner/name]... [-e KEY=VALUE]...   # waits until running
+bat new [name] --from <template>         # start from a saved template; waits for its setup command too
+bat template save <sandbox> <name> [--setup '...']   # freeze a sandbox's disk as a template (again = next version)
+bat template ls | bat template rm <name>
 bat ls                                   # list sandboxes
 bat info <sandbox>
 bat exec <sandbox> [--cwd dir] -- <command...>   # streams output, returns the exit code
@@ -33,7 +36,7 @@ bat forward <sandbox> <port>[:local]     # tunnel a port to localhost
 bat prompt <sandbox> "task"              # run Claude Code inside, stream progress
 bat stop|start|restart <sandbox>
 bat rm <sandbox> --yes
-bat trigger create <name> --fork <sandbox> --prompt "..."   # webhook URL that runs Claude in a fresh fork per event
+bat trigger create <name> --template <template> --prompt "..."   # webhook URL that runs Claude in a fresh sandbox from the template per event
 ```
 
 Sandboxes are addressed by name (for example `salty-sloop`) or id (`sb...`).
@@ -46,5 +49,6 @@ Sandboxes are addressed by name (for example `salty-sloop`) or id (`sb...`).
 - Long-running processes must be backgrounded or they block exec. Use `nohup cmd > log 2>&1 &`, or a tmux session: `tmux new -d -s dev 'npm run dev'`.
 - Commit and push from inside the sandbox with normal `git` and open pull requests with `gh pr create`. Credentials are already configured. Never ask the user for a token.
 - Stop sandboxes that are idle (`bat stop`). Delete them only when the user agrees, because deletion destroys the disk.
-- For work that should happen on every push or other event, make a trigger (`bat trigger create`, see `bat trigger --help`) on a prepared sandbox and call its URL from GitHub Actions. If your prompt says you are in a triggered run, finish with `bat trigger report pass|fail "<summary>"`.
+- To reuse a prepared environment (dependencies installed, database seeded, apps signed in), save it with `bat template save <sandbox> <name>` and create new sandboxes with `bat new --from <name>`. A template is frozen: later changes to the sandbox only reach it when you save again, which makes the next version. Use `--setup` for steps every new sandbox needs, like `cd ~/app && git pull && npm ci`; it runs once as `user` after the first boot, and `bat new` shows its output if it fails.
+- For work that should happen on every push or other event, make a trigger (`bat trigger create --template <name>`, see `bat trigger --help`) from a template and call its URL from GitHub Actions. If your prompt says you are in a triggered run, finish with `bat trigger report pass|fail "<summary>"`.
 - If `bat` reports `not logged in`, ask the user to run `bat login <their-server-url>`.
