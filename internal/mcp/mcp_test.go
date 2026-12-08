@@ -133,3 +133,20 @@ func TestClipOutputKeepsHeadAndTail(t *testing.T) {
 		t.Fatalf("clipped badly: len %d", len(got))
 	}
 }
+
+func TestStaleVersionNote(t *testing.T) {
+	for _, tc := range []struct {
+		mine, server string
+		stale        bool
+	}{
+		{"abc1234", "abc1234", false},
+		{"dev", "abc1234", false},
+		{"abc1234", "dev", false},
+		{"abc1234", "", false},
+		{"abc1234", "def5678", true},
+	} {
+		if got := staleVersionNote(tc.mine, tc.server) != ""; got != tc.stale {
+			t.Errorf("%s vs %s: stale %v", tc.mine, tc.server, got)
+		}
+	}
+}

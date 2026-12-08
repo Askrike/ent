@@ -7,6 +7,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -118,7 +119,39 @@ func Serve(ctx context.Context) error {
 	return newServer(c).Run(ctx, &sdk.StdioTransport{})
 }
 
+type versionWatch struct {
+	c       *client.Client
+	mu      sync.Mutex
+	checked time.Time
+	note    string
+}
+
+func (v *versionWatch) staleNote(ctx context.Context) string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if time.Since(v.checked) < 10*time.Minute {
+		return v.note
+	}
+	v.checked = time.Now()
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	st, err := v.c.Status(ctx)
+	if err != nil {
+		return v.note
+	}
+	v.note = staleVersionNote(version.Version, st.Version)
+	return v.note
+}
+
+func staleVersionNote(mine, server string) string {
+	if mine == "dev" || server == "" || server == "dev" || mine == server {
+		return ""
+	}
+	return fmt.Sprintf("note: this bat MCP server is version %s but the båt server runs %s, so some tools may be missing or behave differently; run `bat update` and restart Claude Code", mine, server)
+}
+
 func newServer(c *client.Client) *sdk.Server {
+	versions := &versionWatch{c: c}
 	s := sdk.NewServer(&sdk.Implementation{Name: "bat", Title: "båt sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List all sandboxes with their state, size, worker and published ports."},
@@ -127,7 +160,11 @@ func newServer(c *client.Client) *sdk.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			return text(list), nil, nil
+			out := text(list)
+			if note := versions.staleNote(ctx); note != "" {
+				out.Content = append(out.Content, &sdk.TextContent{Text: note})
+			}
+			return out, nil, nil
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute). Pick a named size or a custom one that fits a worker's free memory (see list_workers)."},
