@@ -9,6 +9,7 @@ import { parseMarkdown } from './markdown.ts'
 import {
   answerComplete,
   answerPlan,
+  answerSummary,
   diffLines,
   groupSummary,
   maxQuestionOptions,
@@ -17,6 +18,7 @@ import {
   parseQuestions,
   parseTodos,
   prettyToolInput,
+  promptSignature,
   toolCommand,
   toolKind,
   toolPath,
@@ -31,7 +33,7 @@ import {
 import { pollWhileVisible } from './poll.ts'
 import { fetchPrompt, runSteps, sendKeys, type SessionTarget } from './session-input.ts'
 import { toast } from './toast.ts'
-import type { SessionEvent, SessionPrompt } from './types.ts'
+import type { SessionEvent, SessionPrompt, SessionPromptOption } from './types.ts'
 import { CopyButton, Spinner } from './ui.tsx'
 
 const maxRenderedOutput = 20_000
@@ -395,6 +397,7 @@ export function QuestionCard(handle: Handle<{ target: SessionTarget; questions: 
 
   return () => {
     let { questions } = handle.props
+    if (submitting) return <SendingAnswers pairs={answerSummary(questions, answers)} />
     let ready = questions.every((question, index) => answerComplete(question, answers[index]))
     let lone = questions.length === 1 && !questions[0].multiSelect
     return (
@@ -514,35 +517,91 @@ export function AnsweredCard(handle: Handle<{ event: SessionEvent; result?: Sess
   }
 }
 
+function SendingAnswers(handle: Handle<{ pairs: { question: string; answer: string }[] }>) {
+  return () => (
+    <div class="ask-done is-sending" role="status">
+      <div class="ask-done-head">
+        <Spinner size={12} />
+        <span>Sending your answer…</span>
+      </div>
+      <dl class="ask-pairs">
+        {handle.props.pairs.map((pair, index) => (
+          <div key={index}>
+            <dt>{pair.question}</dt>
+            <dd>{pair.answer}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  )
+}
+
 const fallbackKeys: { label: string; keys: string[]; title: string }[] = [
   { label: '1', keys: ['1'], title: 'Choose option 1' },
   { label: '2', keys: ['2'], title: 'Choose option 2' },
   { label: 'Enter', keys: ['Enter'], title: 'Confirm the highlighted choice' },
 ]
 
-export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent }>) {
+const answerGraceMs = 5000
+
+function optionKeys(option: SessionPromptOption) {
+  return option.keys ?? (option.key && option.key.length === 1 ? [option.key] : [])
+}
+
+export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; onSettled?: () => void }>) {
   let sending = false
+  let loaded = false
   let prompt: SessionPrompt | undefined
+  let answered: { label: string; signature: string; at: number } | undefined
+  let closed = false
+  let closesAt = 0
+  let closeTimer: ReturnType<typeof setTimeout> | undefined
+  let countdown: ReturnType<typeof setInterval> | undefined
+  handle.signal.addEventListener('abort', () => {
+    clearTimeout(closeTimer)
+    clearInterval(countdown)
+  })
+
+  function trackCountdown(next: SessionPrompt) {
+    clearTimeout(closeTimer)
+    clearInterval(countdown)
+    closesAt = next.closesIn ? Date.now() + next.closesIn * 1000 : 0
+    if (!next.closesIn) return
+    closeTimer = setTimeout(load, next.closesIn * 1000 + 600)
+    countdown = setInterval(() => handle.update(), 1000)
+  }
 
   async function load() {
     try {
       let next = await fetchPrompt(handle.props.target)
-      if (handle.signal.aborted || JSON.stringify(next) === JSON.stringify(prompt)) return
+      if (handle.signal.aborted) return
+      let signature = promptSignature(next)
+      if (!signature && promptSignature(prompt)) {
+        closed = true
+        handle.props.onSettled?.()
+      }
+      if (signature) closed = false
+      if (answered && ((signature && signature !== answered.signature) || Date.now() - answered.at > answerGraceMs)) answered = undefined
+      trackCountdown(next)
       prompt = next
-      handle.update()
     } catch {}
+    loaded = true
+    handle.update()
   }
 
-  handle.queueTask(() => pollWhileVisible(2000, load, handle.signal))
+  handle.queueTask(() => pollWhileVisible(1500, load, handle.signal))
 
-  async function press(keys: string[]) {
-    if (sending) return
+  async function press(keys: string[], label: string) {
+    if (sending || answered) return
     sending = true
+    answered = { label, signature: promptSignature(prompt), at: Date.now() }
     handle.update()
     try {
       await sendKeys(handle.props.target, keys)
+      handle.props.onSettled?.()
       await load()
     } catch (error) {
+      answered = undefined
       toast.error('Could not send key', errorMessage(error))
     }
     sending = false
@@ -551,40 +610,84 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
 
   return () => {
     let { tool, detail } = handle.props
-    let options = (prompt?.options ?? []).filter((option) => option.key.length === 1)
+    if (answered || closed) {
+      return (
+        <div class="prompt-banner is-settled" role="status">
+          <div class="prompt-banner-text">
+            <Icon name={answered ? 'check' : 'help'} size={15} />
+            <div class="prompt-banner-detail">
+              {answered ? (
+                <>
+                  You chose <strong>{answered.label}</strong>
+                </>
+              ) : (
+                'The dialog closed'
+              )}
+            </div>
+          </div>
+          <Spinner size={13} />
+        </div>
+      )
+    }
+    if (!loaded) {
+      return (
+        <div class="prompt-banner is-settled" role="status">
+          <div class="prompt-banner-text">
+            <Icon name="help" size={15} />
+            <div class="prompt-banner-detail">Reading what Claude is asking…</div>
+          </div>
+          <Spinner size={13} />
+        </div>
+      )
+    }
+    let options = (prompt?.options ?? []).filter((option) => optionKeys(option).length > 0)
     let command = tool ? toolCommand(tool.input) : ''
-    let title = tool ? `Approve: ${toolPhrase(tool, 'running').toLowerCase()}?` : prompt?.question || 'Claude is waiting for you'
+    let heading = tool ? `Approve: ${toolPhrase(tool, 'running').toLowerCase()}?` : prompt?.title || prompt?.question || 'Claude is waiting for you'
+    let paragraphs = tool ? [] : [...(prompt?.body ?? []), ...(prompt?.title && prompt.question ? [prompt.question] : [])]
+    let secondsLeft = closesAt ? Math.max(0, Math.ceil((closesAt - Date.now()) / 1000)) : 0
     return (
       <div class="prompt-banner" role="status">
         <div class="prompt-banner-text">
           <Icon name="help" size={15} />
           <div>
-            <div class="prompt-banner-title">{title}</div>
+            <div class="prompt-banner-title">{heading}</div>
             {command && <code class="prompt-banner-command">{command}</code>}
+            {paragraphs.map((text, index) => (
+              <p key={index} class="prompt-banner-body">
+                {text}
+              </p>
+            ))}
             {!options.length && <div class="prompt-banner-detail">{`${detail || 'Input needed'}. Pick a key to answer it.`}</div>}
           </div>
         </div>
         {options.length > 0 ? (
           <div class="prompt-options">
-            {options.map((option) => (
-              <button key={option.key} type="button" class={option.selected ? 'prompt-option is-default' : 'prompt-option'} disabled={sending} mix={on('click', () => press([option.key]))}>
-                <kbd>{option.key}</kbd>
+            {options.map((option, index) => (
+              <button
+                key={`${index}:${option.label}`}
+                type="button"
+                class={option.selected ? 'prompt-option is-default' : 'prompt-option'}
+                disabled={sending}
+                mix={on('click', () => press(optionKeys(option), option.label))}
+              >
+                {option.key ? <kbd>{option.key}</kbd> : <span class="prompt-option-mark" aria-hidden="true" />}
                 <span>{option.label}</span>
               </button>
             ))}
-            <button type="button" class="prompt-option prompt-option-cancel" disabled={sending} mix={on('click', () => press(['Escape']))}>
+            <button type="button" class="prompt-option prompt-option-cancel" disabled={sending} mix={on('click', () => press(['Escape'], 'Cancel'))}>
               <kbd>Esc</kbd>
               <span>Cancel</span>
             </button>
+            {secondsLeft > 0 && <div class="prompt-banner-countdown">{`Closes on its own in ${secondsLeft}s`}</div>}
           </div>
         ) : (
           <div class="prompt-banner-keys">
             {fallbackKeys.map((key) => (
-              <button key={key.label} type="button" class="quick-key" title={key.title} disabled={sending} mix={on('click', () => press(key.keys))}>
+              <button key={key.label} type="button" class="quick-key" title={key.title} disabled={sending} mix={on('click', () => press(key.keys, key.label))}>
                 {key.label}
               </button>
             ))}
-            <button type="button" class="quick-key" title="Cancel" disabled={sending} mix={on('click', () => press(['Escape']))}>
+            <button type="button" class="quick-key" title="Cancel" disabled={sending} mix={on('click', () => press(['Escape'], 'Esc'))}>
               Esc
             </button>
           </div>

@@ -8,6 +8,7 @@ import {
   diffLines,
   answerComplete,
   answerPlan,
+  answerSummary,
   formatElapsed,
   groupSummary,
   groupTranscript,
@@ -16,6 +17,7 @@ import {
   parseQuestions,
   parseTodos,
   pendingQuestion,
+  promptSignature,
   sessionState,
   sessionTitle,
   toolLabel,
@@ -190,6 +192,24 @@ describe('answer plans', () => {
     assert.equal(answerComplete(single, { selected: [], other: '  ' }), false)
     assert.equal(answerComplete(single, { selected: [], other: 'x' }), true)
     assert.equal(answerComplete(multi, { selected: [0], other: '' }), true)
+  })
+
+  it('summarises the answers that were sent', () => {
+    assert.deepEqual(answerSummary([single, multi], [{ selected: [1], other: '' }, { selected: [1, 0], other: '' }]), [
+      { question: 'Pet?', answer: 'Dog' },
+      { question: 'Toppings?', answer: 'Cheese, Ham' },
+    ])
+    assert.deepEqual(answerSummary([single], [{ selected: [], other: ' hamster ' }]), [{ question: 'Pet?', answer: 'hamster' }])
+  })
+})
+
+describe('prompt signatures', () => {
+  it('ignores the countdown and tells dialogs apart by their text', () => {
+    let notice = { title: 'Notice', question: 'Apply?', closesIn: 16, options: [{ label: 'Apply' }, { label: 'Keep' }] }
+    assert.equal(promptSignature(notice), promptSignature({ ...notice, closesIn: 12 }))
+    assert.notEqual(promptSignature(notice), promptSignature({ ...notice, question: 'Proceed?' }))
+    assert.equal(promptSignature({ options: [] }), '')
+    assert.equal(promptSignature(undefined), '')
   })
 })
 

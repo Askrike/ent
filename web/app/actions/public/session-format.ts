@@ -1,4 +1,4 @@
-import type { ClaudeSession, SessionEvent } from './types.ts'
+import type { ClaudeSession, SessionEvent, SessionPrompt } from './types.ts'
 
 export type SessionState = 'working' | 'waiting' | 'ready'
 
@@ -472,6 +472,20 @@ export function answerPlan(questions: Question[], answers: QuestionAnswer[]): In
   })
   if (questions.length > 1 || questions.some((question) => question.multiSelect)) pushKeys(['1'])
   return steps
+}
+
+export function answerSummary(questions: Question[], answers: QuestionAnswer[]) {
+  return questions.map((question, index) => {
+    let answer = answers[index] ?? { selected: [], other: '' }
+    let other = answer.other.trim()
+    let chosen = [...answer.selected].sort((a, b) => a - b).map((option) => question.options[option]?.label ?? '')
+    return { question: question.question, answer: !question.multiSelect && other ? other : chosen.filter(Boolean).join(', ') }
+  })
+}
+
+export function promptSignature(prompt: SessionPrompt | undefined) {
+  if (!prompt || prompt.options.length === 0) return ''
+  return [prompt.title ?? '', prompt.question ?? '', ...prompt.options.map((option) => option.label)].join('\n')
 }
 
 export function answerComplete(question: Question, answer: QuestionAnswer | undefined) {

@@ -4511,6 +4511,10 @@ kbd {
   color: var(--success);
 }
 
+.ask-done.is-sending .ask-done-head {
+  color: var(--text-2);
+}
+
 .ask-done-detail {
   color: var(--text-3);
   overflow-wrap: anywhere;
@@ -4794,6 +4798,49 @@ kbd {
 .prompt-banner-detail {
   font-size: 12.5px;
   color: var(--text-2);
+}
+
+.prompt-banner-title,
+.prompt-banner-body {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.prompt-banner-body {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.prompt-banner.is-settled {
+  flex-wrap: nowrap;
+  border-color: var(--border);
+  background: var(--bg-subtle);
+}
+
+.prompt-banner.is-settled .prompt-banner-text {
+  align-items: center;
+  color: var(--text-3);
+}
+
+.prompt-banner-countdown {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.prompt-option-mark {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px;
+  border: 1.5px solid var(--text-3);
+  border-radius: 50%;
+}
+
+.prompt-option.is-default .prompt-option-mark {
+  border-color: var(--text);
+  background: var(--text);
 }
 
 .prompt-banner:has(.prompt-options) {

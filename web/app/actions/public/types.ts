@@ -313,13 +313,17 @@ export interface SessionImage {
 }
 
 export interface SessionPromptOption {
-  key: string
+  key?: string
   label: string
+  keys?: string[]
   selected?: boolean
 }
 
 export interface SessionPrompt {
+  title?: string
+  body?: string[]
   question?: string
+  closesIn?: number
   options: SessionPromptOption[]
 }
 
