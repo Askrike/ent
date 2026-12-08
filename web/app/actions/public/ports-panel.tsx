@@ -1,0 +1,400 @@
+import { on } from 'remix/component'
+import type { Handle } from 'remix/component'
+
+import { api, ApiError, errorMessage } from './api.ts'
+import { Icon } from './icons.tsx'
+import { snippetPort, suggestedPort } from './ports.ts'
+import { toast } from './toast.ts'
+import type { AccessUrl, ListeningPort, Port, Sandbox } from './types.ts'
+import { CodeBlock, ErrorText, Spinner, Switch, writeClipboard } from './ui.tsx'
+
+const detectInterval = 5_000
+
+async function copyFresh(load: () => Promise<string>) {
+  if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+    let link = load()
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': link.then((url) => new Blob([url], { type: 'text/plain' })) })])
+      return
+    } catch {
+      await writeClipboard(await link)
+      return
+    }
+  }
+  await writeClipboard(await load())
+}
+
+function baseUrl(port: Port) {
+  return port.url.split('?')[0].replace(/\/$/, '')
+}
+
+function HomeWarning() {
+  return () => (
+    <span class="badge warn" title="Anyone with the link can read every file in your home folder, including ~/.claude with your Claude login. Serve a project folder instead, for example python3 -m http.server -d dist.">
+      <Icon name="alert" size={11} />
+      Serves your home folder
+    </span>
+  )
+}
+
+export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[]) => void }>) {
+  let error: string | null = null
+  let pending = false
+  let makePublic = false
+  let typedPort: string | null = null
+  let working = new Set<number>()
+  let listening: ListeningPort[] | null = null
+  let detectUnavailable: string | null = null
+  let signedLinks = new Map<number, string>()
+  let copied: number | null = null
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined
+
+  async function detect() {
+    if (detectUnavailable || handle.props.sandbox.state !== 'running' || document.hidden) return
+    try {
+      listening = (await api<ListeningPort[]>(`/api/v1/sandboxes/${handle.props.sandbox.id}/listening`, { signal: handle.signal })) ?? []
+    } catch (caught) {
+      if (handle.signal.aborted) return
+      if (caught instanceof ApiError && caught.status === 501) detectUnavailable = caught.message
+      listening = null
+    }
+    handle.update()
+  }
+
+  async function freshLink(port: number) {
+    let access = await api<AccessUrl>(`/api/v1/sandboxes/${handle.props.sandbox.id}/ports/${port}/url`, { method: 'POST' })
+    signedLinks.set(port, access.url)
+    handle.update()
+    return access.url
+  }
+
+  async function loadLinks() {
+    for (let port of handle.props.sandbox.ports ?? []) {
+      if (port.public || signedLinks.has(port.port)) continue
+      try {
+        await freshLink(port.port)
+      } catch {}
+    }
+  }
+
+  function linkFor(port: Port) {
+    return port.public ? port.url : signedLinks.get(port.port)
+  }
+
+  handle.queueTask(() => {
+    detect()
+    loadLinks()
+    let timer = setInterval(detect, detectInterval)
+    let onVisible = () => {
+      if (!document.hidden) detect()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    handle.signal.addEventListener('abort', () => {
+      clearInterval(timer)
+      clearTimeout(copiedTimer)
+      document.removeEventListener('visibilitychange', onVisible)
+    })
+  })
+
+  async function host(port: number, isPublic: boolean) {
+    let result = await api<Port>(`/api/v1/sandboxes/${handle.props.sandbox.id}/ports`, { method: 'POST', body: { port, public: isPublic } })
+    if (!isPublic) signedLinks.set(port, result.url)
+    let others = (handle.props.sandbox.ports ?? []).filter((existing) => existing.port !== port)
+    handle.props.onChange([...others, result].sort((a, b) => a.port - b.port))
+    return result
+  }
+
+  async function share(port: number) {
+    working.add(port)
+    handle.update()
+    try {
+      await host(port, false)
+      toast.success(`Sharing port ${port}`, 'Only people with the signed link can open it. Copy it from the table.')
+    } catch (caught) {
+      toast.error(`Could not share port ${port}`, errorMessage(caught))
+    }
+    working.delete(port)
+    handle.update()
+  }
+
+  async function openPort(port: Port) {
+    let popup = window.open('about:blank', '_blank')
+    try {
+      let url = await freshLink(port.port)
+      if (popup) popup.location.href = url
+      else window.open(url, '_blank', 'noopener')
+    } catch (caught) {
+      popup?.close()
+      toast.error(`Could not open port ${port.port}`, errorMessage(caught))
+    }
+  }
+
+  async function copyLink(port: Port) {
+    try {
+      await copyFresh(() => (port.public ? Promise.resolve(port.url) : freshLink(port.port)))
+      copied = port.port
+      clearTimeout(copiedTimer)
+      copiedTimer = setTimeout(() => {
+        copied = null
+        handle.update()
+      }, 1600)
+      handle.update()
+      if (!port.public) toast.success(`Copied the link to port ${port.port}`, 'It works for 7 days, until you stop hosting the port.')
+    } catch (caught) {
+      toast.error(`Could not copy the link to port ${port.port}`, errorMessage(caught))
+    }
+  }
+
+  return () => {
+    let { sandbox } = handle.props
+    let ports = [...(sandbox.ports ?? [])].sort((a, b) => a.port - b.port)
+    let hostedPorts = new Set(ports.map((port) => port.port))
+    let listeners = new Map((listening ?? []).map((candidate) => [candidate.port, candidate]))
+    let detected = (listening ?? []).filter((candidate) => !hostedPorts.has(candidate.port))
+    let suggested = suggestedPort(listening, ports)
+    let example = snippetPort(suggested, ports)
+    let inputValue = typedPort ?? (suggested ? String(suggested) : '')
+    return (
+      <div class="stack">
+        <section class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">Hosted ports</h2>
+              <p class="hint" style={{ marginTop: '4px' }}>
+                Serve a port from inside the sandbox on its own URL. Private links carry a signed token that works for 7 days; public URLs are open to anyone.
+              </p>
+            </div>
+          </div>
+          {ports.length === 0 ? (
+            <div class="card-body">
+              <p class="muted">
+                {detected.length > 0 ? 'No ports hosted yet. Share a detected port below, or add one by number.' : 'No ports hosted yet. Add one below, or run this inside the sandbox:'}
+              </p>
+              {detected.length === 0 && (
+                <div style={{ marginTop: '12px', maxWidth: '420px' }}>
+                  <CodeBlock code={`expose ${example} --public`} />
+                </div>
+              )}
+            </div>
+          ) : (
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Port</th>
+                  <th>Access</th>
+                  <th class="hide-sm">URL</th>
+                  <th class="actions" />
+                </tr>
+              </thead>
+              <tbody>
+                {ports.map((port) => {
+                  let listener = listeners.get(port.port)
+                  let link = linkFor(port)
+                  return (
+                    <tr key={port.port}>
+                      <td>
+                        <div class="port-cell">
+                          {listening && (
+                            <span
+                              class={listener ? 'port-dot live' : 'port-dot'}
+                              title={listener ? `Listening${listener.process ? ` (${listener.process})` : ''}` : `Nothing is listening on port ${port.port} yet`}
+                            />
+                          )}
+                          <span class="mono">{port.port}</span>
+                          {listener?.process && <span class="muted small">{listener.process}</span>}
+                          {listener?.servesHome && <HomeWarning />}
+                        </div>
+                      </td>
+                      <td>
+                        <div class="row">
+                          <Switch
+                            checked={port.public}
+                            label={`Make port ${port.port} public`}
+                            disabled={working.has(port.port)}
+                            onChange={async (checked) => {
+                              working.add(port.port)
+                              handle.update()
+                              try {
+                                await host(port.port, checked)
+                                toast.success(`Port ${port.port} is now ${checked ? 'public' : 'private'}`)
+                              } catch (caught) {
+                                toast.error('Could not change access', errorMessage(caught))
+                              }
+                              working.delete(port.port)
+                              handle.update()
+                            }}
+                          />
+                          <span class={port.public ? 'badge accent hide-sm' : 'badge hide-sm'}>
+                            <Icon name={port.public ? 'globe' : 'lock'} size={11} />
+                            {port.public ? 'Public' : 'Private'}
+                          </span>
+                        </div>
+                      </td>
+                      <td class="hide-sm url-cell">
+                        <div class="truncate">
+                          {link ? (
+                            <a href={link} target="_blank" rel="noopener" title={port.public ? link : 'Signed link, valid for 7 days'}>
+                              {baseUrl(port)}
+                            </a>
+                          ) : (
+                            <span class="mono small muted">{baseUrl(port)}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td class="actions">
+                        <div class="row-actions">
+                          <button
+                            type="button"
+                            class="btn btn-sm"
+                            title={port.public ? 'Copy the public URL' : 'Copy a signed link that works for 7 days'}
+                            aria-label={`Copy the link to port ${port.port}`}
+                            mix={on('click', () => copyLink(port))}
+                          >
+                            <Icon name={copied === port.port ? 'check' : 'copy'} size={13} />
+                            <span class="hide-sm">{copied === port.port ? 'Copied' : 'Copy link'}</span>
+                          </button>
+                          <a
+                            class="btn btn-sm"
+                            href={link ?? port.url}
+                            target="_blank"
+                            rel="noopener"
+                            mix={on('click', (event) => {
+                              if (link) return
+                              event.preventDefault()
+                              openPort(port)
+                            })}
+                          >
+                            <Icon name="external" size={13} />
+                            Open
+                          </a>
+                          <button
+                            type="button"
+                            class="icon-btn danger"
+                            aria-label={`Stop hosting port ${port.port}`}
+                            title={port.public ? 'Stop hosting' : 'Stop hosting and revoke its links'}
+                            disabled={working.has(port.port)}
+                            mix={on('click', async () => {
+                              working.add(port.port)
+                              handle.update()
+                              try {
+                                await api(`/api/v1/sandboxes/${sandbox.id}/ports/${port.port}`, { method: 'DELETE' })
+                                signedLinks.delete(port.port)
+                                handle.props.onChange((handle.props.sandbox.ports ?? []).filter((existing) => existing.port !== port.port))
+                                toast.success(`Stopped hosting port ${port.port}`)
+                              } catch (caught) {
+                                toast.error('Could not remove port', errorMessage(caught))
+                              }
+                              working.delete(port.port)
+                              handle.update()
+                            })}
+                          >
+                            <Icon name="trash" size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+          {detected.length > 0 && (
+            <div class="detected-ports">
+              <div class="detected-head">
+                <span class="label">Detected</span>
+                <span class="hint">Listening inside the sandbox, not shared yet</span>
+              </div>
+              <ul class="detected-list">
+                {detected.map((candidate) => (
+                  <li key={candidate.port}>
+                    <span class="port-dot live" />
+                    <span class="mono">{candidate.port}</span>
+                    {candidate.process && <span class="muted small">{candidate.process}</span>}
+                    {candidate.servesHome && <HomeWarning />}
+                    <button type="button" class="btn btn-sm" disabled={working.has(candidate.port)} mix={on('click', () => share(candidate.port))}>
+                      {working.has(candidate.port) ? <Spinner /> : <Icon name="lock" size={12} />}
+                      Share
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {detectUnavailable && (
+            <div class="card-body">
+              <p class="hint">{detectUnavailable}</p>
+            </div>
+          )}
+          <div class="card-footer" style={{ justifyContent: 'flex-start' }}>
+            <form
+              class="ports-form"
+              mix={on('submit', async (event) => {
+                event.preventDefault()
+                let port = Number(new FormData(event.currentTarget).get('port'))
+                error = null
+                pending = true
+                handle.update()
+                try {
+                  await host(port, makePublic)
+                  toast.success(`Hosting port ${port}`, makePublic ? 'Anyone with the URL can open it.' : 'Only people with the signed link can open it.')
+                  typedPort = null
+                  makePublic = false
+                } catch (caught) {
+                  error = errorMessage(caught)
+                }
+                pending = false
+                handle.update()
+              })}
+            >
+              <label class="field">
+                <span class="label">Port</span>
+                <input
+                  class="input mono"
+                  name="port"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  required
+                  placeholder={String(example)}
+                  value={inputValue}
+                  mix={on('input', (event) => {
+                    typedPort = event.currentTarget.value
+                    handle.update()
+                  })}
+                />
+              </label>
+              <label class="check" style={{ height: '36px' }}>
+                <Switch
+                  checked={makePublic}
+                  label="Public"
+                  onChange={(checked) => {
+                    makePublic = checked
+                    handle.update()
+                  }}
+                />
+                Public
+              </label>
+              <button type="submit" class="btn btn-primary" disabled={pending}>
+                {pending ? <Spinner /> : <Icon name="plus" size={14} />}
+                Host port
+              </button>
+            </form>
+          </div>
+        </section>
+        <ErrorText message={error} />
+        <section class="card">
+          <div class="card-body grid-2">
+            <div class="stack-sm">
+              <span class="label">From your machine</span>
+              <CodeBlock code={`bat host ${sandbox.name} ${example} --public`} />
+            </div>
+            <div class="stack-sm">
+              <span class="label">Inside the sandbox</span>
+              <CodeBlock code={`expose ${example} --public`} />
+            </div>
+          </div>
+        </section>
+      </div>
+    )
+  }
+}

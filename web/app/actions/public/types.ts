@@ -21,6 +21,14 @@ export interface Port {
   url: string
 }
 
+export interface ListeningPort {
+  port: number
+  address: string
+  process?: string
+  pid?: number
+  servesHome?: boolean
+}
+
 export interface Sandbox {
   id: string
   name: string

@@ -142,7 +142,7 @@ export function ConfirmDialog(
   }
 }
 
-async function writeClipboard(value: string) {
+export async function writeClipboard(value: string) {
   try {
     await navigator.clipboard.writeText(value)
     return
