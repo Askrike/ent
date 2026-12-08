@@ -218,10 +218,12 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	owner := principalFrom(ctx).user
-	if err := s.checkQuota(ctx, owner.ID, size.CPUs, size.MemoryMB, size.DiskGB); err != nil {
+	release, err := s.reserveQuota(ctx, owner.ID, size.CPUs, size.MemoryMB, size.DiskGB)
+	if err != nil {
 		writeQuotaOrError(w, err)
 		return
 	}
+	defer release()
 	node, err := s.schedule(ctx, size, req.Node)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
@@ -410,6 +412,10 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 	if !s.hub.Connected(rec.NodeID) {
 		return rec, false, failWith(http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
 	}
+	defer s.lockQuota(rec.UserID)()
+	if current, err := s.store.Sandbox(ctx, rec.ID); err != nil || current.State != rec.State {
+		return current, false, err
+	}
 	if err := s.checkQuota(ctx, rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
 		return rec, false, err
 	}
@@ -468,10 +474,12 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !allocates(rec.State) {
-		if err := s.checkQuota(r.Context(), rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
+		release, err := s.reserveQuota(r.Context(), rec.UserID, rec.CPUs, rec.MemoryMB, 0)
+		if err != nil {
 			writeQuotaOrError(w, err)
 			return
 		}
+		defer release()
 	}
 	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStopping, nil, "")
 	s.publishSandbox(rec.ID)

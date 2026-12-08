@@ -363,6 +363,22 @@ type quotaError struct{ msg string }
 
 func (e quotaError) Error() string { return e.msg }
 
+func (s *Server) lockQuota(userID string) (unlock func()) {
+	held, _ := s.quotaLocks.LoadOrStore(userID, &sync.Mutex{})
+	mu := held.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
+func (s *Server) reserveQuota(ctx context.Context, userID string, cpus, memoryMB, diskGB int) (release func(), err error) {
+	unlock := s.lockQuota(userID)
+	if err := s.checkQuota(ctx, userID, cpus, memoryMB, diskGB); err != nil {
+		unlock()
+		return nil, err
+	}
+	return unlock, nil
+}
+
 func (s *Server) checkQuota(ctx context.Context, userID string, cpus, memoryMB, diskGB int) error {
 	user, err := s.store.User(ctx, userID)
 	if err != nil {

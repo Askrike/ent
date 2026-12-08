@@ -410,3 +410,37 @@ func TestUnlinkedAdminKeepsTheInstallationsTrustedBeforeUsers(t *testing.T) {
 		t.Error("a member without GitHub access got the admin's installation")
 	}
 }
+
+func TestConcurrentReservationsCannotBothFitTheQuota(t *testing.T) {
+	s := newTestServer(t)
+	ctx := t.Context()
+	bob := addUser(t, s, "bob", false)
+	if err := s.store.SetUserQuota(ctx, bob.ID, api.Quota{CPUs: 4, MemoryMB: 8192, DiskGB: 100}); err != nil {
+		t.Fatal(err)
+	}
+	release, err := s.reserveQuota(ctx, bob.ID, 4, 8192, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := make(chan error, 1)
+	go func() {
+		release, err := s.reserveQuota(ctx, bob.ID, 4, 8192, 20)
+		if err == nil {
+			release()
+		}
+		second <- err
+	}()
+	select {
+	case err := <-second:
+		t.Fatalf("second reservation did not wait for the first: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	first := store.SandboxRecord{Sandbox: api.Sandbox{ID: "sbfirst", Name: "first", NodeID: "node", State: api.SandboxCreating, CPUs: 4, MemoryMB: 8192, DiskGB: 20, CreatedAt: time.Now(), UserID: bob.ID}}
+	if err := s.store.CreateSandbox(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if err := <-second; err == nil || !strings.Contains(err.Error(), "over quota") {
+		t.Fatalf("second reservation fit next to the first: %v", err)
+	}
+}

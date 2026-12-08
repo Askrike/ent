@@ -63,9 +63,11 @@ func (s *Server) forkSandbox(ctx context.Context, src store.SandboxRecord, name 
 	if !node.Info.Supports(api.FeatureFork) {
 		return store.SandboxRecord{}, failWith(http.StatusConflict, fmt.Sprintf("worker %s runs an older bat that cannot fork sandboxes; restart its bat-worker service to update it", node.Name))
 	}
-	if err := s.checkQuota(ctx, owner.ID, src.CPUs, src.MemoryMB, src.DiskGB); err != nil {
+	release, err := s.reserveQuota(ctx, owner.ID, src.CPUs, src.MemoryMB, src.DiskGB)
+	if err != nil {
 		return store.SandboxRecord{}, err
 	}
+	defer release()
 	if _, err := s.schedule(ctx, api.Size{CPUs: src.CPUs, MemoryMB: src.MemoryMB, DiskGB: src.DiskGB}, src.NodeID); err != nil {
 		return store.SandboxRecord{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a fork runs on the same worker as %s and needs %s of memory: %v", src.Name, formatMemory(src.MemoryMB), err))
 	}
