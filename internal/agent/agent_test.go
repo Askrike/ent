@@ -177,8 +177,13 @@ func TestTakeOverIdentityResetsOnlyOnce(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, "etc/ssh"), 0o755)
 	os.WriteFile(filepath.Join(root, "etc/ssh/ssh_host_ed25519_key"), []byte("source key"), 0o600)
 	os.WriteFile(filepath.Join(root, "etc/machine-id"), []byte("source\n"), 0o444)
+	os.MkdirAll(filepath.Join(root, "home/user/.config/bat-chrome"), 0o755)
+	os.Symlink("night-a-837", filepath.Join(root, "home/user/.config/bat-chrome/SingletonLock"))
 	if err := takeOverIdentity(root, "sbfork"); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "home/user/.config/bat-chrome/SingletonLock")); !os.IsNotExist(err) {
+		t.Fatal("the source's Chrome profile lock survived")
 	}
 	if _, err := os.Stat(filepath.Join(root, "etc/ssh/ssh_host_ed25519_key")); !os.IsNotExist(err) {
 		t.Fatal("the source's host key survived")
