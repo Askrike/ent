@@ -55,6 +55,7 @@ type SandboxSpec struct {
 	MemoryMB int    `json:"memoryMB"`
 	DiskGB   int    `json:"diskGB"`
 	From     string `json:"from,omitempty"`
+	NoBoot   bool   `json:"noBoot,omitempty"`
 }
 
 type SandboxRef struct {

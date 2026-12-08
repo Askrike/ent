@@ -5,8 +5,9 @@ import "time"
 const (
 	TriggerSourceWebhook = "webhook"
 
-	TriggerTargetFork    = "fork"
-	TriggerTargetSandbox = "sandbox"
+	TriggerTargetFork     = "fork"
+	TriggerTargetSandbox  = "sandbox"
+	TriggerTargetTemplate = "template"
 
 	TriggerCleanupStop   = "stop"
 	TriggerCleanupDelete = "delete"
@@ -46,6 +47,8 @@ type Trigger struct {
 	Target         string      `json:"target"`
 	SandboxID      string      `json:"sandboxId"`
 	SandboxName    string      `json:"sandboxName"`
+	TemplateID     string      `json:"templateId,omitempty"`
+	TemplateName   string      `json:"templateName,omitempty"`
 	Prompt         string      `json:"prompt"`
 	Cwd            string      `json:"cwd,omitempty"`
 	Model          string      `json:"model,omitempty"`
@@ -65,6 +68,7 @@ type CreateTriggerRequest struct {
 	Name        string `json:"name"`
 	Target      string `json:"target"`
 	Sandbox     string `json:"sandbox"`
+	Template    string `json:"template,omitempty"`
 	Prompt      string `json:"prompt"`
 	Cwd         string `json:"cwd,omitempty"`
 	Model       string `json:"model,omitempty"`
@@ -83,20 +87,21 @@ type UpdateTriggerRequest struct {
 }
 
 type TriggerRun struct {
-	ID          string           `json:"id"`
-	TriggerID   string           `json:"triggerId"`
-	TriggerName string           `json:"triggerName,omitempty"`
-	SandboxID   string           `json:"sandboxId,omitempty"`
-	SandboxName string           `json:"sandboxName,omitempty"`
-	SessionID   string           `json:"sessionId,omitempty"`
-	SessionURL  string           `json:"sessionUrl,omitempty"`
-	Status      TriggerRunStatus `json:"status"`
-	Outcome     TriggerOutcome   `json:"outcome"`
-	Summary     string           `json:"summary,omitempty"`
-	Error       string           `json:"error,omitempty"`
-	Event       string           `json:"event,omitempty"`
-	CreatedAt   time.Time        `json:"createdAt"`
-	FinishedAt  *time.Time       `json:"finishedAt,omitempty"`
+	ID              string           `json:"id"`
+	TriggerID       string           `json:"triggerId"`
+	TriggerName     string           `json:"triggerName,omitempty"`
+	SandboxID       string           `json:"sandboxId,omitempty"`
+	SandboxName     string           `json:"sandboxName,omitempty"`
+	TemplateVersion int              `json:"templateVersion,omitempty"`
+	SessionID       string           `json:"sessionId,omitempty"`
+	SessionURL      string           `json:"sessionUrl,omitempty"`
+	Status          TriggerRunStatus `json:"status"`
+	Outcome         TriggerOutcome   `json:"outcome"`
+	Summary         string           `json:"summary,omitempty"`
+	Error           string           `json:"error,omitempty"`
+	Event           string           `json:"event,omitempty"`
+	CreatedAt       time.Time        `json:"createdAt"`
+	FinishedAt      *time.Time       `json:"finishedAt,omitempty"`
 }
 
 type TriggerFired struct {

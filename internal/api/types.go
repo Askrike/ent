@@ -90,6 +90,30 @@ type Sandbox struct {
 	Admin     bool         `json:"admin"`
 	UserID    string       `json:"userId,omitempty"`
 	Owner     string       `json:"owner,omitempty"`
+
+	Template        string        `json:"template,omitempty"`
+	TemplateID      string        `json:"templateId,omitempty"`
+	TemplateVersion int           `json:"templateVersion,omitempty"`
+	Setup           *SandboxSetup `json:"setup,omitempty"`
+}
+
+type SetupState string
+
+const (
+	SetupPending SetupState = "pending"
+	SetupRunning SetupState = "running"
+	SetupDone    SetupState = "done"
+	SetupFailed  SetupState = "failed"
+)
+
+func (s SetupState) Finished() bool {
+	return s == SetupDone || s == SetupFailed
+}
+
+type SandboxSetup struct {
+	Command string     `json:"command"`
+	State   SetupState `json:"state"`
+	Log     string     `json:"log,omitempty"`
 }
 
 type CreateSandboxRequest struct {
@@ -101,6 +125,7 @@ type CreateSandboxRequest struct {
 	Node     string            `json:"node,omitempty"`
 	Repos    []string          `json:"repos,omitempty"`
 	Env      map[string]string `json:"env,omitempty"`
+	From     string            `json:"from,omitempty"`
 }
 
 type ForkSandboxRequest struct {
@@ -178,7 +203,10 @@ type NodeInfo struct {
 	Features   []string `json:"features,omitempty"`
 }
 
-const FeatureFork = "fork"
+const (
+	FeatureFork     = "fork"
+	FeatureTemplate = "template"
+)
 
 func (i NodeInfo) Supports(feature string) bool {
 	return slices.Contains(i.Features, feature)
@@ -428,11 +456,47 @@ type SetEnvRequest struct {
 	Vars map[string]string `json:"vars"`
 }
 
+type TemplateState string
+
+const (
+	TemplateSaving TemplateState = "saving"
+	TemplateReady  TemplateState = "ready"
+	TemplateFailed TemplateState = "failed"
+)
+
+type Template struct {
+	ID         string        `json:"id"`
+	Name       string        `json:"name"`
+	Version    int           `json:"version"`
+	State      TemplateState `json:"state"`
+	Error      string        `json:"error,omitempty"`
+	SourceID   string        `json:"sourceId,omitempty"`
+	SourceName string        `json:"sourceName,omitempty"`
+	Setup      string        `json:"setup,omitempty"`
+	NodeID     string        `json:"nodeId,omitempty"`
+	NodeName   string        `json:"nodeName,omitempty"`
+	Size       string        `json:"size,omitempty"`
+	CPUs       int           `json:"cpus,omitempty"`
+	MemoryMB   int           `json:"memoryMB,omitempty"`
+	DiskGB     int           `json:"diskGB,omitempty"`
+	UserID     string        `json:"userId"`
+	Owner      string        `json:"owner,omitempty"`
+	CreatedAt  time.Time     `json:"createdAt"`
+	UpdatedAt  time.Time     `json:"updatedAt"`
+}
+
+type SaveTemplateRequest struct {
+	Name    string  `json:"name"`
+	Sandbox string  `json:"sandbox"`
+	Setup   *string `json:"setup,omitempty"`
+}
+
 type Event struct {
 	Type       string      `json:"type"`
 	Sandbox    *Sandbox    `json:"sandbox,omitempty"`
 	Node       *Node       `json:"node,omitempty"`
 	TriggerRun *TriggerRun `json:"triggerRun,omitempty"`
+	Template   *Template   `json:"template,omitempty"`
 	UserID     string      `json:"-"`
 	Deleted    string      `json:"deleted,omitempty"`
 }
