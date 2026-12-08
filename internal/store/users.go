@@ -130,6 +130,8 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		`DELETE FROM user_env_vars WHERE user_id = ?`,
 		`DELETE FROM session_reads WHERE user_id = ?`,
 		`DELETE FROM push_subscriptions WHERE user_id = ?`,
+		`DELETE FROM trigger_runs WHERE trigger_id IN (SELECT id FROM triggers WHERE user_id = ?)`,
+		`DELETE FROM triggers WHERE user_id = ?`,
 		`DELETE FROM users WHERE id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {

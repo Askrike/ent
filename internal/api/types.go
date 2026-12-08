@@ -416,10 +416,12 @@ type SetEnvRequest struct {
 }
 
 type Event struct {
-	Type    string   `json:"type"`
-	Sandbox *Sandbox `json:"sandbox,omitempty"`
-	Node    *Node    `json:"node,omitempty"`
-	Deleted string   `json:"deleted,omitempty"`
+	Type       string      `json:"type"`
+	Sandbox    *Sandbox    `json:"sandbox,omitempty"`
+	Node       *Node       `json:"node,omitempty"`
+	TriggerRun *TriggerRun `json:"triggerRun,omitempty"`
+	UserID     string      `json:"-"`
+	Deleted    string      `json:"deleted,omitempty"`
 }
 
 type Error struct {

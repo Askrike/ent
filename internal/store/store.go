@@ -154,8 +154,10 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
-		return nil, fmt.Errorf("migrate: %w", err)
+	for _, ddl := range []string{schema, triggersSchema} {
+		if _, err := db.Exec(ddl); err != nil {
+			return nil, fmt.Errorf("migrate: %w", err)
+		}
 	}
 	for _, column := range addedColumns {
 		if _, err := db.Exec(column); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
