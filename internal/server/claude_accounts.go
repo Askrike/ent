@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"slices"
@@ -76,7 +78,9 @@ func (set *claudeAccountSet) add(secret claudeSecret, activate bool) claudeSecre
 		}
 		set.Accounts[i] = secret
 	} else {
-		secret.ID = randomURLSafe(6)
+		if secret.ID == "" {
+			secret.ID = randomURLSafe(6)
+		}
 		set.Accounts = append(set.Accounts, secret)
 	}
 	if activate || set.Active == "" || set.index(set.Active) < 0 {
@@ -110,8 +114,14 @@ func (s *Server) claudeAccounts(ctx context.Context) (claudeAccountSet, error) {
 	if found, err := s.store.SettingJSON(ctx, legacyClaudeSetting, &legacy); err != nil || !found || legacy.Token == "" {
 		return set, err
 	}
+	legacy.ID = stableClaudeID(legacy.Token)
 	set.add(legacy, true)
 	return set, nil
+}
+
+func stableClaudeID(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return base64.RawURLEncoding.EncodeToString(sum[:6])
 }
 
 func (s *Server) saveClaudeAccounts(ctx context.Context, set claudeAccountSet) error {

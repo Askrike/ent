@@ -117,6 +117,16 @@ func TestClaudeAccountsMigrateLegacySetting(t *testing.T) {
 	if !ok || active.Account != "me@example.com" || active.ID == "" {
 		t.Fatalf("legacy account not migrated: %+v", active)
 	}
+	if again, _ := s.activeClaude(ctx); again.ID != active.ID {
+		t.Fatalf("a migrated account needs the same id on every read, got %q then %q", active.ID, again.ID)
+	}
+	req := httptest.NewRequest("POST", "/", nil)
+	req.SetPathValue("id", active.ID)
+	rec := httptest.NewRecorder()
+	s.handleActivateClaudeAccount(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("activating a migrated account by id: %d %s", rec.Code, rec.Body.String())
+	}
 	putClaudeToken(t, s, `{"token":"sk-ant-oat01-another-token-value"}`)
 	if found, _ := s.store.SettingJSON(ctx, legacyClaudeSetting, &map[string]any{}); found {
 		t.Fatal("the legacy setting should be gone once accounts are saved")
