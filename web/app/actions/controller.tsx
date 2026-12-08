@@ -9,7 +9,9 @@ import type { AppContext } from '../router.ts'
 import { loadServiceWorker, manifest } from '../pwa.ts'
 import { routes } from '../routes.ts'
 import { AuthFrame, Document, Shell, type Flash, type Section } from './document.tsx'
+import { errorMessage } from './public/api.ts'
 import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
+import { safeNext } from './public/github-app.ts'
 import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
@@ -45,7 +47,7 @@ function unreachablePage(context: AppContext, error: unknown) {
         <p class="auth-sub">The dashboard is running, but the control plane at <code>{batApiUrl}</code> is not answering.</p>
         <div class="error-text">
           <Icon name="alert" size={14} />
-          <span>{error instanceof Error ? error.message : String(error)}</span>
+          <span>{errorMessage(error)}</span>
         </div>
         <p class="auth-foot">
           <a class="link" href="">
@@ -62,10 +64,6 @@ type Session = { api: BatApi; status: Status }
 
 function isAdmin(status: Status) {
   return Boolean(status.user?.admin)
-}
-
-function safeNext(next: string | null | undefined) {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : routes.sandboxes.href()
 }
 
 async function loadStatus(context: AppContext) {
