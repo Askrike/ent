@@ -300,10 +300,10 @@ func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 		mem = total / 1024 / 2
 	}
 	v := &VM{ID: "builder", Name: "bat-image", CPUs: cpus, MemoryMB: mem, IP: ip.String(), MAC: mac, Tap: tapName("builder")}
-	if err := createTap(v.Tap); err != nil {
+	if err := createTap(v.Tap, v.IP); err != nil {
 		return err
 	}
-	defer deleteTap(v.Tap)
+	defer deleteTap(v.Tap, v.IP)
 	pid, err := launchHypervisor(b.paths, dir, v, "")
 	if err != nil {
 		return err

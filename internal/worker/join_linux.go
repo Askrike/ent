@@ -190,6 +190,7 @@ func Leave(ctx context.Context, root string, purge bool) error {
 	exec.Command("ip", "link", "del", BridgeName).Run()
 	exec.Command("nft", "delete", "table", "inet", "bat").Run()
 	exec.Command("nft", "delete", "table", "ip", "batnat").Run()
+	exec.Command("nft", "delete", "table", "bridge", "bat_guard").Run()
 	if purge {
 		return os.RemoveAll(root)
 	}

@@ -99,7 +99,18 @@ func (n Network) Setup() error {
 func (n Network) firewall() error {
 	exec.Command("nft", "delete", "table", "inet", "bat").Run()
 	exec.Command("nft", "delete", "table", "ip", "batnat").Run()
-	rules := fmt.Sprintf(`table inet bat {
+	exec.Command("nft", "delete", "table", "bridge", "bat_guard").Run()
+	rules := fmt.Sprintf(`table bridge bat_guard {
+	set addrs {
+		type ifname . ipv4_addr
+	}
+	chain prerouting {
+		type filter hook prerouting priority -300; policy accept;
+		iifname "bt*" ether type ip iifname . ip saddr != @addrs drop
+		iifname "bt*" ether type arp iifname . arp saddr ip != @addrs drop
+	}
+}
+table inet bat {
 	chain input {
 		type filter hook input priority -10; policy accept;
 		iifname "%[1]s" ct state established,related accept
@@ -152,7 +163,7 @@ func macAddress(id string) string {
 	return fmt.Sprintf("52:54:%02x:%02x:%02x:%02x", sum[0], sum[1], sum[2], sum[3])
 }
 
-func createTap(name string) error {
+func createTap(name, ip string) error {
 	if linkExists(name) {
 		exec.Command("ip", "link", "del", name).Run()
 	}
@@ -163,10 +174,22 @@ func createTap(name string) error {
 		return err
 	}
 	exec.Command("bridge", "link", "set", "dev", name, "isolated", "on").Run()
+	if err := guardTap(name, ip); err != nil {
+		return err
+	}
 	return run("ip", "link", "set", name, "up")
 }
 
-func deleteTap(name string) {
+func tapAddress(name, ip string) string {
+	return fmt.Sprintf(`{ "%s" . %s }`, name, ip)
+}
+
+func guardTap(name, ip string) error {
+	return run("nft", "add", "element", "bridge", "bat_guard", "addrs", tapAddress(name, ip))
+}
+
+func deleteTap(name, ip string) {
+	exec.Command("nft", "delete", "element", "bridge", "bat_guard", "addrs", tapAddress(name, ip)).Run()
 	if linkExists(name) {
 		exec.Command("ip", "link", "del", name).Run()
 	}
