@@ -163,11 +163,19 @@ func (h *Hub) DialAgent(ctx context.Context, sandboxID string, req agentproto.Re
 	return c, nil
 }
 
-func (s *Server) handleWorkerConnect(w http.ResponseWriter, r *http.Request) {
+func (s *Server) workerNode(w http.ResponseWriter, r *http.Request) (api.Node, bool) {
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	node, err := s.store.NodeByTokenHash(r.Context(), hashToken(token))
 	if err != nil || token == "" {
 		writeError(w, http.StatusUnauthorized, "unknown worker")
+		return api.Node{}, false
+	}
+	return node, true
+}
+
+func (s *Server) handleWorkerConnect(w http.ResponseWriter, r *http.Request) {
+	node, ok := s.workerNode(w, r)
+	if !ok {
 		return
 	}
 	ws, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})

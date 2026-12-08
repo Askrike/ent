@@ -59,22 +59,36 @@ func (s *Server) legacyAdminInstallations(ctx context.Context) ([]githubInstalla
 	if !ok {
 		return nil, errors.New("no GitHub App configured")
 	}
-	var trusted []githubInstallation
-	for page := 1; page <= 10; page++ {
+	all, err := githubPages(func(page int) ([]githubInstallation, error) {
 		var batch []githubInstallation
-		if err := s.githubAppRequest(ctx, app, http.MethodGet, fmt.Sprintf("/app/installations?per_page=100&page=%d", page), &batch); err != nil {
+		err := s.githubAppRequest(ctx, app, http.MethodGet, fmt.Sprintf("/app/installations?per_page=100&page=%d", page), &batch)
+		return batch, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var trusted []githubInstallation
+	for _, inst := range all {
+		if app.trustedBeforeUsers(inst) {
+			trusted = append(trusted, inst)
+		}
+	}
+	return trusted, nil
+}
+
+func githubPages[T any](fetch func(page int) ([]T, error)) ([]T, error) {
+	var all []T
+	for page := 1; page <= 10; page++ {
+		batch, err := fetch(page)
+		if err != nil {
 			return nil, err
 		}
-		for _, inst := range batch {
-			if app.trustedBeforeUsers(inst) {
-				trusted = append(trusted, inst)
-			}
-		}
+		all = append(all, batch...)
 		if len(batch) < 100 {
 			break
 		}
 	}
-	return trusted, nil
+	return all, nil
 }
 
 func (app githubApp) settingsURL() string {
@@ -154,10 +168,16 @@ func githubAppIsPublic(ctx context.Context, slug string) (bool, bool) {
 	return public, true
 }
 
-func (s *Server) githubIntegration(ctx context.Context, user api.User) api.GitHubIntegration {
+const githubPATSetting = "github_pat"
+
+func (s *Server) savedGitHubPAT(ctx context.Context, userID string) (githubPAT, bool) {
 	var pat githubPAT
-	hasPAT, _ := s.store.SettingJSON(ctx, store.UserSettingKey(user.ID, "github_pat"), &pat)
-	hasPAT = hasPAT && pat.Token != ""
+	found, _ := s.store.SettingJSON(ctx, store.UserSettingKey(userID, githubPATSetting), &pat)
+	return pat, found && pat.Token != ""
+}
+
+func (s *Server) githubIntegration(ctx context.Context, user api.User) api.GitHubIntegration {
+	pat, hasPAT := s.savedGitHubPAT(ctx, user.ID)
 	app, ok := s.githubAppWithOwner(ctx)
 	if !ok {
 		if hasPAT {
@@ -242,16 +262,17 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"action": action, "manifest": string(b)})
 }
 
+func unexpired(exp string) bool {
+	n, err := strconv.ParseInt(exp, 10, 64)
+	return err == nil && time.Now().Unix() <= n
+}
+
 func (s *Server) validState(state, purpose string) bool {
 	exp, sig, ok := strings.Cut(state, ".")
 	if !ok {
 		return false
 	}
-	n, err := strconv.ParseInt(exp, 10, 64)
-	if err != nil || time.Now().Unix() > n {
-		return false
-	}
-	return sig == s.sign(purpose, exp)
+	return unexpired(exp) && sig == s.sign(purpose, exp)
 }
 
 func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
@@ -472,29 +493,20 @@ func (s *Server) userInstallations(ctx context.Context, user api.User, fresh boo
 	}
 	var all []githubInstallation
 	token, err := s.githubUserAccess(ctx, user.ID)
-	if err != nil && unlinkedAdmin(user) {
-		if all, err = s.legacyAdminInstallations(ctx); err != nil {
-			return nil, err
-		}
-		ghUserMu.Lock()
-		ghUserCache[user.ID] = userGitHubCache{installs: all, repos: map[int64][]githubRepo{}, loaded: time.Now()}
-		ghUserMu.Unlock()
-		return all, nil
+	switch {
+	case err != nil && unlinkedAdmin(user):
+		all, err = s.legacyAdminInstallations(ctx)
+	case err == nil:
+		all, err = githubPages(func(page int) ([]githubInstallation, error) {
+			var batch struct {
+				Installations []githubInstallation `json:"installations"`
+			}
+			err := githubDo(ctx, http.MethodGet, fmt.Sprintf("/user/installations?per_page=100&page=%d", page), "Bearer "+token, &batch)
+			return batch.Installations, err
+		})
 	}
 	if err != nil {
 		return nil, err
-	}
-	for page := 1; page <= 10; page++ {
-		var batch struct {
-			Installations []githubInstallation `json:"installations"`
-		}
-		if err := githubDo(ctx, http.MethodGet, fmt.Sprintf("/user/installations?per_page=100&page=%d", page), "Bearer "+token, &batch); err != nil {
-			return nil, err
-		}
-		all = append(all, batch.Installations...)
-		if len(batch.Installations) < 100 {
-			break
-		}
 	}
 	ghUserMu.Lock()
 	ghUserCache[user.ID] = userGitHubCache{installs: all, repos: map[int64][]githubRepo{}, loaded: time.Now()}
@@ -514,18 +526,9 @@ func (s *Server) userInstallationRepos(ctx context.Context, user api.User, inst 
 	if err != nil {
 		return nil, err
 	}
-	var all []githubRepo
-	for page := 1; page <= 10; page++ {
-		var batch struct {
-			Repositories []githubRepo `json:"repositories"`
-		}
-		if err := githubDo(ctx, http.MethodGet, fmt.Sprintf("/user/installations/%d/repositories?per_page=100&page=%d", inst.ID, page), "Bearer "+token, &batch); err != nil {
-			return nil, err
-		}
-		all = append(all, batch.Repositories...)
-		if len(batch.Repositories) < 100 {
-			break
-		}
+	all, err := listInstallationRepos(ctx, fmt.Sprintf("/user/installations/%d/repositories", inst.ID), "Bearer "+token)
+	if err != nil {
+		return nil, err
 	}
 	ghUserMu.Lock()
 	if c, ok := ghUserCache[user.ID]; ok {
@@ -556,9 +559,7 @@ func pickInstallation(installs []githubInstallation, user api.User, owner string
 }
 
 func (s *Server) githubToken(ctx context.Context, user api.User, owner string) (token string, expires time.Time, account string, err error) {
-	var pat githubPAT
-	hasPAT, _ := s.store.SettingJSON(ctx, store.UserSettingKey(user.ID, "github_pat"), &pat)
-	hasPAT = hasPAT && pat.Token != ""
+	pat, hasPAT := s.savedGitHubPAT(ctx, user.ID)
 	app, ok := s.githubApp(ctx)
 	if !ok {
 		if hasPAT {
@@ -638,35 +639,25 @@ func (s *Server) reposFor(ctx context.Context, user api.User, inst githubInstall
 	if err != nil {
 		return nil, err
 	}
-	var all []githubRepo
-	for page := 1; page <= 10; page++ {
+	return listInstallationRepos(ctx, "/installation/repositories", "token "+token)
+}
+
+func listInstallationRepos(ctx context.Context, path, auth string) ([]githubRepo, error) {
+	return githubPages(func(page int) ([]githubRepo, error) {
 		var batch struct {
 			Repositories []githubRepo `json:"repositories"`
 		}
-		if err := githubDo(ctx, http.MethodGet, fmt.Sprintf("/installation/repositories?per_page=100&page=%d", page), "token "+token, &batch); err != nil {
-			return nil, err
-		}
-		all = append(all, batch.Repositories...)
-		if len(batch.Repositories) < 100 {
-			break
-		}
-	}
-	return all, nil
+		err := githubDo(ctx, http.MethodGet, fmt.Sprintf("%s?per_page=100&page=%d", path, page), auth, &batch)
+		return batch.Repositories, err
+	})
 }
 
 func listPATRepos(ctx context.Context, token string) ([]githubRepo, error) {
-	var all []githubRepo
-	for page := 1; page <= 10; page++ {
+	return githubPages(func(page int) ([]githubRepo, error) {
 		var batch []githubRepo
-		if err := githubDo(ctx, http.MethodGet, fmt.Sprintf("/user/repos?per_page=100&sort=pushed&page=%d", page), "token "+token, &batch); err != nil {
-			return nil, err
-		}
-		all = append(all, batch...)
-		if len(batch) < 100 {
-			break
-		}
-	}
-	return all, nil
+		err := githubDo(ctx, http.MethodGet, fmt.Sprintf("/user/repos?per_page=100&sort=pushed&page=%d", page), "token "+token, &batch)
+		return batch, err
+	})
 }
 
 func (s *Server) handleGitHubRepos(w http.ResponseWriter, r *http.Request) {
@@ -684,8 +675,8 @@ func (s *Server) handleGitHubRepos(w http.ResponseWriter, r *http.Request) {
 			repos = append(repos, batch...)
 		}
 	} else {
-		var pat githubPAT
-		if found, _ := s.store.SettingJSON(ctx, store.UserSettingKey(user.ID, "github_pat"), &pat); !found || pat.Token == "" {
+		pat, found := s.savedGitHubPAT(ctx, user.ID)
+		if !found {
 			msg := "GitHub is not connected"
 			if err != nil {
 				msg = err.Error()
@@ -736,7 +727,7 @@ func (s *Server) handleSetGitHubToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	me := principalFrom(r.Context()).user
-	if err := s.store.SetSettingJSON(r.Context(), store.UserSettingKey(me.ID, "github_pat"), githubPAT{Token: token, Account: user.Login, ID: user.ID}); err != nil {
+	if err := s.store.SetSettingJSON(r.Context(), store.UserSettingKey(me.ID, githubPATSetting), githubPAT{Token: token, Account: user.Login, ID: user.ID}); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -747,7 +738,7 @@ func (s *Server) handleSetGitHubToken(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleDeleteGitHubToken(w http.ResponseWriter, r *http.Request) {
 	me := principalFrom(r.Context()).user
-	s.store.DeleteSetting(r.Context(), store.UserSettingKey(me.ID, "github_pat"))
+	s.store.DeleteSetting(r.Context(), store.UserSettingKey(me.ID, githubPATSetting))
 	s.forgetUserInstallations(me.ID)
 	go s.reconfigureUser(me.ID)
 	w.WriteHeader(http.StatusNoContent)

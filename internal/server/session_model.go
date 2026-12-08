@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -70,9 +69,5 @@ func (s *Server) handleSessionModel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := s.runInSandbox(ctx, rec.ID, tmuxPasteScript(pane, "/model "+in.Model), io.Discard); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	s.sendToPane(ctx, w, rec.ID, tmuxPasteScript(pane, "/model "+in.Model))
 }

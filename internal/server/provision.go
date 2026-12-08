@@ -138,7 +138,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	s.userSetting(ctx, owner.ID, "git", &ident)
 	_, appFound := s.githubApp(ctx)
 	var pat githubPAT
-	patFound := s.userSetting(ctx, owner.ID, "github_pat", &pat) && pat.Token != ""
+	patFound := s.userSetting(ctx, owner.ID, githubPATSetting, &pat) && pat.Token != ""
 	account, accountID := owner.Login, owner.GitHubID
 	if accountID == 0 && patFound {
 		account, accountID = pat.Account, pat.ID

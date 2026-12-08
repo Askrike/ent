@@ -832,7 +832,11 @@ func (s *Server) handleSessionInput(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, notInTmux)
 		return
 	}
-	if _, err := s.runInSandbox(ctx, rec.ID, tmuxPasteScript(pane, in.Text), io.Discard); err != nil {
+	s.sendToPane(ctx, w, rec.ID, tmuxPasteScript(pane, in.Text))
+}
+
+func (s *Server) sendToPane(ctx context.Context, w http.ResponseWriter, sandboxID, script string) {
+	if _, err := s.runInSandbox(ctx, sandboxID, script, io.Discard); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
@@ -912,11 +916,7 @@ func (s *Server) handleSessionKeys(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := s.runInSandbox(ctx, rec.ID, tmuxKeysScript(pane, in.Keys), io.Discard); err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	s.sendToPane(ctx, w, rec.ID, tmuxKeysScript(pane, in.Keys))
 }
 
 func tmuxKeysScript(pane string, keys []string) string {

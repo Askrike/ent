@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"net/http"
-	"strings"
 
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/store"
@@ -13,10 +12,8 @@ type metaKey struct{}
 
 func (s *Server) meta(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		node, err := s.store.NodeByTokenHash(r.Context(), hashToken(token))
-		if err != nil || token == "" {
-			writeError(w, http.StatusUnauthorized, "unknown worker")
+		node, ok := s.workerNode(w, r)
+		if !ok {
 			return
 		}
 		rec, err := s.store.Sandbox(r.Context(), r.Header.Get(api.HeaderSandbox))
@@ -51,15 +48,5 @@ func (s *Server) handleMetaSelf(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleMetaHostPort(w http.ResponseWriter, r *http.Request) {
-	var req api.HostPortRequest
-	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	port, err := s.hostPort(r.Context(), metaSandbox(r), req)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, port)
+	s.serveHostPort(w, r, metaSandbox(r))
 }

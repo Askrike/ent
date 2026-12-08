@@ -666,6 +666,10 @@ func (s *Server) handleHostPort(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.serveHostPort(w, r, rec)
+}
+
+func (s *Server) serveHostPort(w http.ResponseWriter, r *http.Request, rec store.SandboxRecord) {
 	var req api.HostPortRequest
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

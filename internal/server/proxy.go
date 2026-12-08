@@ -88,11 +88,7 @@ func (s *Server) validPreviewToken(token, id string, port int, secret string) bo
 	if !ok {
 		return false
 	}
-	n, err := strconv.ParseInt(exp, 10, 64)
-	if err != nil || time.Now().Unix() > n {
-		return false
-	}
-	return hmac.Equal([]byte(sig), []byte(s.previewSignature(id, port, secret, exp)))
+	return unexpired(exp) && hmac.Equal([]byte(sig), []byte(s.previewSignature(id, port, secret, exp)))
 }
 
 func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport http.RoundTripper, id string, port int) {

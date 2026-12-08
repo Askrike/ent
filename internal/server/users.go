@@ -25,8 +25,6 @@ const (
 
 var githubLoginURL = "https://github.com"
 
-var DefaultQuota = api.Quota{CPUs: 8, MemoryMB: 16384, DiskGB: 200}
-
 func (s *Server) githubCallbackURL() string {
 	return s.cfg.BaseURL + "/auth/github/callback"
 }
@@ -86,8 +84,7 @@ func (s *Server) parseOAuthCookie(value string) (nonce, next string, ok bool) {
 	if len(parts) != 4 || parts[3] != s.sign("github-signin", parts[0], parts[1], parts[2]) {
 		return "", "", false
 	}
-	exp, err := strconv.ParseInt(parts[2], 10, 64)
-	if err != nil || time.Now().Unix() > exp {
+	if !unexpired(parts[2]) {
 		return "", "", false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[1])

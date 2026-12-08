@@ -129,18 +129,13 @@ func (s *Server) authenticated(r *http.Request) bool {
 }
 
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		p, ok := s.authenticate(r)
-		if !ok {
-			writeError(w, http.StatusUnauthorized, "unauthorized")
-			return
-		}
-		if p.scoped() {
+	return s.sandboxAuth(func(w http.ResponseWriter, r *http.Request) {
+		if principalFrom(r.Context()).scoped() {
 			writeError(w, http.StatusForbidden, "sandbox tokens can only manage the sandboxes they created")
 			return
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
-	}
+		next(w, r)
+	})
 }
 
 func (s *Server) adminAuth(next http.HandlerFunc) http.HandlerFunc {
