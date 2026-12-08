@@ -34,6 +34,7 @@ func TestParseSchedules(t *testing.T) {
 			{"id": "k1", "cron": "0 1 * * *", "prompt": "lost", "recurring": true, "createdAt": ms(created)},
 		}},
 		map[string]any{"type": "cron-daemon", "active": true},
+		map[string]any{"type": "cron-runs", "runs": []map[string]any{{"owner": "user", "command": "/home/user/backup.sh --full", "at": ms(now.Add(-24 * time.Hour))}}},
 		map[string]any{"type": "crontab", "owner": "user", "source": "crontab -l", "text": "SHELL=/bin/bash\n# comment\n0 1 * * * /home/user/backup.sh --full\n@reboot /home/user/start.sh\nbad line\n"},
 		map[string]any{"type": "crontab", "source": "/etc/cron.d/custom", "text": "*/30 * * * * root /usr/local/bin/sync\n", "userField": true},
 		map[string]any{"type": "timer", "scope": "system", "unit": "backup.timer", "source": "/etc/systemd/system/backup.timer", "description": "Nightly backup", "expression": "*-*-* 01:00:00", "next": ms(now.Add(time.Hour)), "last": ms(now.Add(-23 * time.Hour)), "active": true, "command": "/usr/bin/backup"},
@@ -63,7 +64,7 @@ func TestParseSchedules(t *testing.T) {
 	if lost := byCommand["lost"]; lost.State != api.ScheduleOrphaned || lost.NextRunAt != nil || len(lost.Upcoming) != 0 {
 		t.Errorf("lost: %+v", lost)
 	}
-	if backup := byCommand["/home/user/backup.sh --full"]; backup.Owner != "user" || backup.Expression != "0 1 * * *" {
+	if backup := byCommand["/home/user/backup.sh --full"]; backup.Owner != "user" || backup.Expression != "0 1 * * *" || backup.LastRunAt == nil {
 		t.Errorf("backup: %+v", backup)
 	}
 	if boot := byCommand["/home/user/start.sh"]; boot.Summary != "At every boot" || boot.NextRunAt != nil {

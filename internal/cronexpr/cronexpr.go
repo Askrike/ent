@@ -276,14 +276,18 @@ func (s Schedule) describeDays() string {
 		parts = append(parts, "on "+listJoin(names))
 	case dowAll:
 		doms := members(s.dom, domField)
-		if len(doms) > 3 {
+		switch {
+		case contiguous(doms) && len(doms) > 3:
+			parts = append(parts, fmt.Sprintf("on days %d–%d", doms[0], doms[len(doms)-1]))
+		case len(doms) <= 3:
+			names := make([]string, len(doms))
+			for i, d := range doms {
+				names[i] = ordinal(d)
+			}
+			parts = append(parts, "on the "+listJoin(names))
+		default:
 			return ""
 		}
-		names := make([]string, len(doms))
-		for i, d := range doms {
-			names[i] = ordinal(d)
-		}
-		parts = append(parts, "on the "+listJoin(names))
 	default:
 		return ""
 	}
@@ -302,6 +306,15 @@ func (s Schedule) describeDays() string {
 		return "every day"
 	}
 	return strings.Join(parts, " ")
+}
+
+func contiguous(values []int) bool {
+	for i := 1; i < len(values); i++ {
+		if values[i] != values[i-1]+1 {
+			return false
+		}
+	}
+	return len(values) > 0
 }
 
 func ordinal(n int) string {

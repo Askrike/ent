@@ -66,6 +66,8 @@ func TestDescribe(t *testing.T) {
 		"17 3 31 12 *":      "On the 31st in December at 03:17",
 		"*/10 * * * 6,0":    "Every 10 minutes, weekends",
 		"1,2,3,5,8 * * * *": "",
+		"15 11 1-24 12 *":   "On days 1–24 in December at 11:15",
+		"0 0 1,5,9,20 * *":  "",
 	}
 	for expr, want := range cases {
 		s, err := Parse(expr)

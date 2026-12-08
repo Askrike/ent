@@ -156,9 +156,23 @@ def package_owned(path):
     return subprocess.run(["dpkg", "-S", path], capture_output=True).returncode == 0
 
 
+def cron_runs():
+    journal = run(["sudo", "-n", "journalctl", "-u", "cron", "--since", "-8d", "-o", "short-unix", "--no-pager", "-q"])
+    if not journal:
+        return
+    pattern = re.compile(r"^(\d+)(?:\.\d+)? \S+ CRON\[\d+\]: \((\S+)\) CMD \((.*)\)$")
+    latest = {}
+    for line in journal.splitlines():
+        match = pattern.match(line)
+        if match:
+            latest[(match.group(2), match.group(3))] = int(match.group(1)) * 1000
+    emit({"type": "cron-runs", "runs": [{"owner": owner, "command": command, "at": at} for (owner, command), at in latest.items()]})
+
+
 def crontabs():
     active = subprocess.run(["systemctl", "is-active", "--quiet", "cron"]).returncode == 0
     emit({"type": "cron-daemon", "active": active})
+    cron_runs()
     user = os.environ.get("USER") or run(["id", "-un"]) or "user"
     user = user.strip()
     mine = run(["crontab", "-l"])

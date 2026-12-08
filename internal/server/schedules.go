@@ -49,6 +49,13 @@ type scanRecord struct {
 	Next             int64         `json:"next"`
 	Last             int64         `json:"last"`
 	Command          string        `json:"command"`
+	Runs             []cronRun     `json:"runs"`
+}
+
+type cronRun struct {
+	Owner   string `json:"owner"`
+	Command string `json:"command"`
+	At      int64  `json:"at"`
 }
 
 type scannedCron struct {
@@ -69,11 +76,12 @@ type scheduleParser struct {
 	loc        *time.Location
 	zone       string
 	cronActive bool
+	cronRuns   map[string]time.Time
 	schedules  []api.Schedule
 }
 
 func parseSchedules(out string, sb api.Sandbox, now time.Time) []api.Schedule {
-	p := &scheduleParser{sb: sb, now: now, loc: time.UTC, zone: "UTC", cronActive: true}
+	p := &scheduleParser{sb: sb, now: now, loc: time.UTC, zone: "UTC", cronActive: true, cronRuns: map[string]time.Time{}}
 	for _, line := range strings.Split(out, "\n") {
 		var rec scanRecord
 		if json.Unmarshal([]byte(line), &rec) != nil {
@@ -86,6 +94,10 @@ func parseSchedules(out string, sb api.Sandbox, now time.Time) []api.Schedule {
 			}
 		case "cron-daemon":
 			p.cronActive = rec.Active
+		case "cron-runs":
+			for _, run := range rec.Runs {
+				p.cronRuns[run.Owner+"\x00"+run.Command] = msTime(run.At)
+			}
 		case "claude":
 			p.addClaude(rec)
 		case "crontab":
@@ -225,6 +237,7 @@ func (p *scheduleParser) addCrontab(rec scanRecord) {
 		s.Owner = owner
 		s.Source = rec.Source
 		s.Recurring = true
+		s.LastRunAt = timePtr(p.cronRuns[owner+"\x00"+s.Command])
 		if strings.EqualFold(expr, "@reboot") {
 			s.Expression = expr
 			s.Summary = "At every boot"
