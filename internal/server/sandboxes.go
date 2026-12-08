@@ -248,7 +248,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		rec.Repos = []string{}
 	}
 	if err := s.store.CreateSandbox(ctx, rec); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeFailure(w, nameTakenOr(err, rec.Name))
 		return
 	}
 	s.publishSandbox(rec.ID)
@@ -804,4 +804,11 @@ func (s *Server) handleReprovision(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func nameTakenOr(err error, name string) error {
+	if errors.Is(err, store.ErrNameTaken) {
+		return failWith(http.StatusConflict, "a sandbox named "+name+" already exists")
+	}
+	return err
 }

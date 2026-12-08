@@ -320,10 +320,10 @@ func cleanupAction(t api.Trigger, run api.TriggerRun) string {
 	if t.Target != api.TriggerTargetFork || run.SandboxID == "" || run.SandboxID == t.SandboxID {
 		return ""
 	}
-	switch t.Cleanup {
-	case api.TriggerCleanupKeep:
+	switch {
+	case t.Cleanup == api.TriggerCleanupKeep:
 		return ""
-	case api.TriggerCleanupDelete:
+	case t.Cleanup == api.TriggerCleanupDelete, run.Status == api.TriggerRunFailed && run.SessionID == "":
 		return api.TriggerCleanupDelete
 	}
 	return api.TriggerCleanupStop

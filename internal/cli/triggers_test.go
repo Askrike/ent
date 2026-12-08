@@ -61,4 +61,3 @@ func TestReadPayload(t *testing.T) {
 		t.Fatal("accepted both --data and --data-file")
 	}
 }
-

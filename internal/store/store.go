@@ -18,6 +18,8 @@ import (
 
 var ErrNotFound = errors.New("not found")
 
+var ErrNameTaken = errors.New("name taken")
+
 type Store struct {
 	db *sql.DB
 }
@@ -577,6 +579,9 @@ func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	env, _ := json.Marshal(r.Env)
 	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID)
+	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: sandboxes.name") {
+		return ErrNameTaken
+	}
 	return err
 }
 

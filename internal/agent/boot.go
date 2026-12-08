@@ -107,7 +107,7 @@ func takeOverIdentity(root, instance string) error {
 	if cur, _ := os.ReadFile(file); strings.TrimSpace(string(cur)) == instance {
 		return nil
 	}
-	for _, pattern := range []string{"etc/ssh/ssh_host_*", "home/*/.config/*/Singleton*"} {
+	for _, pattern := range []string{"etc/ssh/ssh_host_*", "home/*/.config/*/Singleton*", "home/*/.claude/sessions/*.json"} {
 		stale, _ := filepath.Glob(filepath.Join(root, pattern))
 		for _, f := range stale {
 			os.Remove(f)

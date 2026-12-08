@@ -428,6 +428,13 @@ func TestCleanupAction(t *testing.T) {
 			t.Errorf("fork cleanup %q: got %q, want %q", cleanup, got, want)
 		}
 	}
+	fork.Cleanup = "stop"
+	if got := cleanupAction(fork, api.TriggerRun{SandboxID: "sbfork", Status: api.TriggerRunFailed}); got != "delete" {
+		t.Errorf("a fork that failed before Claude started would be %q, not deleted", got)
+	}
+	if got := cleanupAction(fork, api.TriggerRun{SandboxID: "sbfork", Status: api.TriggerRunFailed, SessionID: "s1"}); got != "stop" {
+		t.Errorf("a fork where Claude ran would be %q, not stopped", got)
+	}
 	fork.Cleanup = "delete"
 	if got := cleanupAction(fork, api.TriggerRun{SandboxID: "sbgolden"}); got != "" {
 		t.Errorf("the golden sandbox would be %s", got)

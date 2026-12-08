@@ -90,7 +90,7 @@ func (s *Server) forkSandbox(ctx context.Context, src store.SandboxRecord, name 
 		rec.Repos = []string{}
 	}
 	if err := s.store.CreateSandbox(ctx, rec); err != nil {
-		return store.SandboxRecord{}, err
+		return store.SandboxRecord{}, nameTakenOr(err, rec.Name)
 	}
 	s.store.SetSandboxProvisioned(ctx, rec.ID)
 	s.publishSandbox(rec.ID)
