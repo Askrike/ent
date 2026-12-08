@@ -2779,7 +2779,8 @@ kbd {
   --tone: var(--warn);
 }
 
-.tone-ready {
+.session-pill.tone-ready,
+.session-glyph.tone-ready {
   --tone: var(--neutral);
 }
 
