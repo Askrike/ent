@@ -80,7 +80,7 @@ func (s *Server) visibleSandboxes(ctx context.Context) ([]store.SandboxRecord, e
 		return nil, err
 	}
 	p := principalFrom(ctx)
-	if !p.scoped() {
+	if p.admin() {
 		return recs, nil
 	}
 	visible := recs[:0]
@@ -226,6 +226,11 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	owner := principalFrom(ctx).user
+	if err := s.checkQuota(ctx, owner.ID, size.CPUs, size.MemoryMB, size.DiskGB); err != nil {
+		writeQuotaOrError(w, err)
+		return
+	}
 	node, err := s.schedule(ctx, size, req.Node)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
@@ -244,6 +249,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 			Repos:     req.Repos,
 			CreatedAt: time.Now().UTC(),
 			ParentID:  principalFrom(r.Context()).sandboxID,
+			UserID:    owner.ID,
 		},
 		Env: req.Env,
 	}
@@ -328,7 +334,7 @@ func (s *Server) setSandboxAdmin(ctx context.Context, rec store.SandboxRecord, a
 	if err := s.store.SetSandboxAdmin(ctx, rec.ID, admin); err != nil {
 		return err
 	}
-	if !admin && !s.sandboxAccessEnabled(ctx) {
+	if !admin && !s.sandboxAccessEnabled(ctx, rec.UserID) {
 		if err := s.store.DeleteSandboxTokens(ctx, rec.ID); err != nil {
 			return err
 		}
@@ -359,6 +365,10 @@ func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.hub.Connected(rec.NodeID) {
 		writeError(w, http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
+		return
+	}
+	if err := s.checkQuota(r.Context(), rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
+		writeQuotaOrError(w, err)
 		return
 	}
 	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStarting, nil, "")
@@ -398,6 +408,12 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
 		return
 	}
+	if !allocates(rec.State) {
+		if err := s.checkQuota(r.Context(), rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
+			writeQuotaOrError(w, err)
+			return
+		}
+	}
 	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStopping, nil, "")
 	s.publishSandbox(rec.ID)
 	go func() {
@@ -417,17 +433,23 @@ func (s *Server) handleDeleteSandbox(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	force := r.URL.Query().Get("force") == "true"
-	if _, err := s.store.Node(r.Context(), rec.NodeID); errors.Is(err, store.ErrNotFound) || force && !s.hub.Connected(rec.NodeID) {
-		s.store.DeleteSandbox(r.Context(), rec.ID)
-		s.publishSandbox(rec.ID)
+	if s.removeSandbox(r.Context(), rec, r.URL.Query().Get("force") == "true") {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxDeleting, nil, "")
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) removeSandbox(ctx context.Context, rec store.SandboxRecord, force bool) (gone bool) {
+	if _, err := s.store.Node(ctx, rec.NodeID); errors.Is(err, store.ErrNotFound) || force && !s.hub.Connected(rec.NodeID) {
+		s.store.DeleteSandbox(ctx, rec.ID)
+		s.publishSandbox(rec.ID)
+		return true
+	}
+	s.store.SetSandboxState(ctx, rec.ID, api.SandboxDeleting, nil, "")
 	s.publishSandbox(rec.ID)
 	go s.finishDelete(rec.ID)
-	w.WriteHeader(http.StatusAccepted)
+	return false
 }
 
 func (s *Server) finishDelete(id string) {

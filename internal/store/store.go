@@ -98,12 +98,35 @@ CREATE TABLE IF NOT EXISTS env_vars (
 	value TEXT NOT NULL,
 	secret INTEGER NOT NULL DEFAULT 1
 );
+CREATE TABLE IF NOT EXISTS users (
+	id TEXT PRIMARY KEY,
+	github_id INTEGER UNIQUE,
+	login TEXT NOT NULL DEFAULT '',
+	name TEXT NOT NULL DEFAULT '',
+	avatar_url TEXT NOT NULL DEFAULT '',
+	admin INTEGER NOT NULL DEFAULT 0,
+	quota_cpus INTEGER NOT NULL DEFAULT 0,
+	quota_memory_mb INTEGER NOT NULL DEFAULT 0,
+	quota_disk_gb INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	last_login_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS user_env_vars (
+	user_id TEXT NOT NULL,
+	key TEXT NOT NULL,
+	value TEXT NOT NULL,
+	secret INTEGER NOT NULL DEFAULT 1,
+	PRIMARY KEY (user_id, key)
+);
 `
 
 var addedColumns = []string{
 	`ALTER TABLE api_tokens ADD COLUMN sandbox_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE sandboxes ADD COLUMN parent_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE sandboxes ADD COLUMN admin INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE sandboxes ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE api_tokens ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE sessions ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
 }
 
 func Open(dir string) (*Store, error) {
@@ -179,22 +202,20 @@ func (s *Store) SetSettingJSON(ctx context.Context, key string, v any) error {
 	return s.SetSetting(ctx, key, string(b))
 }
 
-func (s *Store) CreateSession(ctx context.Context, idHash string, ttl time.Duration) error {
+func (s *Store) CreateSession(ctx context.Context, idHash, userID string, ttl time.Duration) error {
 	now := time.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (id, created_at, expires_at) VALUES (?, ?, ?)`, idHash, unix(now), unix(now.Add(ttl)))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)`, idHash, userID, unix(now), unix(now.Add(ttl)))
 	return err
 }
 
-func (s *Store) ValidSession(ctx context.Context, idHash string) (bool, error) {
+func (s *Store) SessionUser(ctx context.Context, idHash string) (string, error) {
 	var exp int64
-	err := s.db.QueryRowContext(ctx, `SELECT expires_at FROM sessions WHERE id = ?`, idHash).Scan(&exp)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+	var userID string
+	err := s.db.QueryRowContext(ctx, `SELECT user_id, expires_at FROM sessions WHERE id = ?`, idHash).Scan(&userID, &exp)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && (time.Now().Unix() >= exp || userID == "") {
+		return "", ErrNotFound
 	}
-	if err != nil {
-		return false, err
-	}
-	return time.Now().Unix() < exp, nil
+	return userID, err
 }
 
 func (s *Store) DeleteSession(ctx context.Context, idHash string) error {
@@ -202,21 +223,34 @@ func (s *Store) DeleteSession(ctx context.Context, idHash string) error {
 	return err
 }
 
-func (s *Store) CreateAPIToken(ctx context.Context, t api.APIToken, hash string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at) VALUES (?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt))
+func (s *Store) CreateAPIToken(ctx context.Context, t api.APIToken, hash, userID string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, user_id) VALUES (?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), userID)
 	return err
 }
 
-func (s *Store) APITokenByHash(ctx context.Context, hash string) (id, sandboxID string, admin bool, err error) {
+type TokenOwner struct {
+	TokenID      string
+	UserID       string
+	SandboxID    string
+	SandboxAdmin bool
+}
+
+func (s *Store) APITokenByHash(ctx context.Context, hash string) (TokenOwner, error) {
+	var o TokenOwner
 	var adminFlag int
-	err = s.db.QueryRowContext(ctx, `SELECT t.id, t.sandbox_id, COALESCE(s.admin, 0) FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ?`, hash).Scan(&id, &sandboxID, &adminFlag)
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0) FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ?`, hash).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", "", false, ErrNotFound
+		return o, ErrNotFound
 	}
-	if err == nil {
-		s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().Unix(), id)
+	if err != nil {
+		return o, err
 	}
-	return id, sandboxID, adminFlag == 1, err
+	if o.UserID == "" {
+		return o, ErrNotFound
+	}
+	o.SandboxAdmin = adminFlag == 1
+	s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().Unix(), o.TokenID)
+	return o, nil
 }
 
 func (s *Store) SetSandboxAdmin(ctx context.Context, sandboxID string, admin bool) error {
@@ -242,8 +276,8 @@ func (s *Store) SandboxTokenID(ctx context.Context, sandboxID string) (string, e
 	return id, err
 }
 
-func (s *Store) DeleteAllSandboxTokens(ctx context.Context) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE sandbox_id != ''`)
+func (s *Store) DeleteUserSandboxTokens(ctx context.Context, userID string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE sandbox_id IN (SELECT id FROM sandboxes WHERE user_id = ? AND admin = 0)`, userID)
 	return err
 }
 
@@ -252,8 +286,8 @@ func (s *Store) DeleteSandboxTokens(ctx context.Context, sandboxID string) error
 	return err
 }
 
-func (s *Store) ListAPITokens(ctx context.Context) ([]api.APIToken, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, prefix, created_at, last_used_at FROM api_tokens WHERE sandbox_id = '' ORDER BY created_at DESC`)
+func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToken, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, prefix, created_at, last_used_at FROM api_tokens WHERE sandbox_id = '' AND user_id = ? ORDER BY created_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -273,8 +307,8 @@ func (s *Store) ListAPITokens(ctx context.Context) ([]api.APIToken, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteAPIToken(ctx context.Context, id string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE id = ?`, id)
+func (s *Store) DeleteAPIToken(ctx context.Context, id, userID string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE id = ? AND user_id = ? AND sandbox_id = ''`, id, userID)
 	if err != nil {
 		return err
 	}
@@ -495,7 +529,9 @@ type SandboxRecord struct {
 	Provisioned bool
 }
 
-const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id, s.admin`
+const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id, s.admin, s.user_id, COALESCE(u.login, '')`
+
+const sandboxFrom = ` FROM sandboxes s LEFT JOIN nodes n ON n.id = s.node_id LEFT JOIN users u ON u.id = s.user_id`
 
 func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var r SandboxRecord
@@ -503,7 +539,7 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var created, updated int64
 	var started sql.NullInt64
 	var prov, admin int
-	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID, &admin); err != nil {
+	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID, &admin, &r.UserID, &r.Owner); err != nil {
 		return r, err
 	}
 	r.State = api.SandboxState(state)
@@ -522,13 +558,13 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	repos, _ := json.Marshal(r.Repos)
 	env, _ := json.Marshal(r.Env)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID)
 	return err
 }
 
 func (s *Store) Sandbox(ctx context.Context, idOrName string) (SandboxRecord, error) {
-	r, err := scanSandbox(s.db.QueryRowContext(ctx, `SELECT `+sandboxCols+` FROM sandboxes s LEFT JOIN nodes n ON n.id = s.node_id WHERE s.id = ? OR s.name = ?`, idOrName, idOrName))
+	r, err := scanSandbox(s.db.QueryRowContext(ctx, `SELECT `+sandboxCols+sandboxFrom+` WHERE s.id = ? OR s.name = ?`, idOrName, idOrName))
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -540,7 +576,7 @@ func (s *Store) Sandbox(ctx context.Context, idOrName string) (SandboxRecord, er
 }
 
 func (s *Store) ListSandboxes(ctx context.Context, nodeID string) ([]SandboxRecord, error) {
-	q := `SELECT ` + sandboxCols + ` FROM sandboxes s LEFT JOIN nodes n ON n.id = s.node_id`
+	q := `SELECT ` + sandboxCols + sandboxFrom
 	args := []any{}
 	if nodeID != "" {
 		q += ` WHERE s.node_id = ?`
@@ -683,8 +719,8 @@ func (s *Store) PortPublic(ctx context.Context, sandboxID string, port int) (boo
 	return pub == 1, err
 }
 
-func (s *Store) EnvVars(ctx context.Context) ([]api.EnvVar, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT key, value, secret FROM env_vars ORDER BY key`)
+func (s *Store) EnvVars(ctx context.Context, userID string) ([]api.EnvVar, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT key, value, secret FROM user_env_vars WHERE user_id = ? ORDER BY key`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -702,16 +738,16 @@ func (s *Store) EnvVars(ctx context.Context) ([]api.EnvVar, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) SetEnvVar(ctx context.Context, key, value string, secret bool) error {
+func (s *Store) SetEnvVar(ctx context.Context, userID, key, value string, secret bool) error {
 	sec := 0
 	if secret {
 		sec = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO env_vars (key, value, secret) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, secret = excluded.secret`, key, value, sec)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO user_env_vars (user_id, key, value, secret) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, secret = excluded.secret`, userID, key, value, sec)
 	return err
 }
 
-func (s *Store) DeleteEnvVar(ctx context.Context, key string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM env_vars WHERE key = ?`, key)
+func (s *Store) DeleteEnvVar(ctx context.Context, userID, key string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM user_env_vars WHERE user_id = ? AND key = ?`, userID, key)
 	return err
 }

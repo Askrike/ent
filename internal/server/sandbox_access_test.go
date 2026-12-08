@@ -15,8 +15,8 @@ import (
 	"github.com/anforsm/bat.dev/internal/store"
 )
 
-func addSandbox(t *testing.T, s *Server, id, parent string) store.SandboxRecord {
-	rec := store.SandboxRecord{Sandbox: api.Sandbox{ID: id, Name: "n" + id, NodeID: "node", State: api.SandboxStopped, Size: "small", CreatedAt: time.Now(), ParentID: parent}}
+func addSandbox(t *testing.T, s *Server, userID, id, parent string) store.SandboxRecord {
+	rec := store.SandboxRecord{Sandbox: api.Sandbox{ID: id, Name: "n" + id, NodeID: "node", State: api.SandboxStopped, Size: "small", CreatedAt: time.Now(), ParentID: parent, UserID: userID}}
 	if err := s.store.CreateSandbox(context.Background(), rec); err != nil {
 		t.Fatal(err)
 	}
@@ -34,10 +34,11 @@ func call(s *Server, method, path, token string) *httptest.ResponseRecorder {
 func TestSandboxTokensOnlyReachTheirDescendants(t *testing.T) {
 	s := newTestServer(t)
 	ctx := context.Background()
-	parent := addSandbox(t, s, "sbparent", "")
-	addSandbox(t, s, "sbchild", "sbparent")
-	addSandbox(t, s, "sbgrandchild", "sbchild")
-	addSandbox(t, s, "sbstranger", "")
+	admin := addUser(t, s, "admin", true)
+	parent := addSandbox(t, s, admin.ID, "sbparent", "")
+	addSandbox(t, s, admin.ID, "sbchild", "sbparent")
+	addSandbox(t, s, admin.ID, "sbgrandchild", "sbchild")
+	addSandbox(t, s, admin.ID, "sbstranger", "")
 
 	token, err := s.sandboxToken(ctx, parent)
 	if err != nil {
@@ -80,7 +81,7 @@ func TestSandboxTokensOnlyReachTheirDescendants(t *testing.T) {
 		t.Errorf("exec stranger: got %d", got)
 	}
 
-	tokens, _ := s.store.ListAPITokens(ctx)
+	tokens, _ := s.store.ListAPITokens(ctx, admin.ID)
 	if len(tokens) != 0 {
 		t.Fatalf("sandbox tokens leak into the token list: %v", tokens)
 	}
@@ -96,11 +97,12 @@ func TestSandboxTokensOnlyReachTheirDescendants(t *testing.T) {
 func TestDisablingSandboxAccessRevokesTokens(t *testing.T) {
 	s := newTestServer(t)
 	ctx := context.Background()
-	token, err := s.sandboxToken(ctx, addSandbox(t, s, "sbone", ""))
+	admin := addUser(t, s, "admin", true)
+	token, err := s.sandboxToken(ctx, addSandbox(t, s, admin.ID, "sbone", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.store.DeleteAllSandboxTokens(ctx); err != nil {
+	if err := s.store.DeleteUserSandboxTokens(ctx, admin.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := call(s, "GET", "/api/v1/sandboxes", token).Code; got != http.StatusUnauthorized {
@@ -125,11 +127,12 @@ func patchAdmin(s *Server, id, token string, admin bool) *httptest.ResponseRecor
 func TestAdminSandboxTokenHasFullAccess(t *testing.T) {
 	s := newTestServer(t)
 	ctx := context.Background()
-	admin := addSandbox(t, s, "sbadmin", "")
-	other := addSandbox(t, s, "sbother", "")
-	addSandbox(t, s, "sbstranger", "")
+	user := addUser(t, s, "admin", true)
+	admin := addSandbox(t, s, user.ID, "sbadmin", "")
+	other := addSandbox(t, s, user.ID, "sbother", "")
+	addSandbox(t, s, user.ID, "sbstranger", "")
 
-	owner, err := s.newAPIToken(ctx, "owner")
+	owner, err := s.newAPIToken(ctx, user.ID, "owner")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,8 +189,9 @@ func TestAdminSandboxTokenHasFullAccess(t *testing.T) {
 func TestAdminSandboxKeepsTokenWhenSandboxAccessIsOff(t *testing.T) {
 	s := newTestServer(t)
 	ctx := context.Background()
-	rec := addSandbox(t, s, "sbadmin", "")
-	owner, _ := s.newAPIToken(ctx, "owner")
+	admin := addUser(t, s, "admin", true)
+	rec := addSandbox(t, s, admin.ID, "sbadmin", "")
+	owner, _ := s.newAPIToken(ctx, admin.ID, "owner")
 
 	patchAdmin(s, rec.ID, owner.Token, true)
 	updated, _ := s.store.Sandbox(ctx, rec.ID)

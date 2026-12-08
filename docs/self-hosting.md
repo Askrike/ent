@@ -45,11 +45,21 @@ The control plane and a worker can share one machine. Run the server as above, t
 
 ### Backups
 
-Everything is in `--data`. Back up `bat.sqlite` with `sqlite3 bat.sqlite ".backup backup.sqlite"`. The database holds the admin password hash, API token hashes, the GitHub App private key and the Claude token, so keep backups private.
+Everything is in `--data`. Back up `bat.sqlite` with `sqlite3 bat.sqlite ".backup backup.sqlite"`. The database holds API token hashes, the GitHub App private key, and every user's Claude and GitHub tokens, so keep backups private.
 
-### Resetting the admin password
+### Users and the admin
 
-Restart the server once with `BAT_ADMIN_PASSWORD=new-password` set.
+Everyone signs in with GitHub through the server's GitHub App. On a fresh server the first account to sign in becomes the admin; set `BAT_ADMIN_GITHUB=<username>` (or `--admin-github`) so only that account can. The admin adds other GitHub usernames on the **Users** page or with `bat users add <username> --cpus 8 --memory 16 --disk 200`, and changes quotas with `bat users quota`. A quota of 0 means no limit, and the admin has none.
+
+If the admin loses access to their GitHub account, restart the server with `BAT_ADMIN_GITHUB` set to another username. The admin role moves to that account on its next sign-in.
+
+### Upgrading a server that used a password
+
+Servers set up before GitHub sign-in keep the admin password until the admin links GitHub, and all existing sandboxes, tokens and settings become the admin's.
+
+1. Sign in with the password.
+2. If the GitHub App was created before this change, open its settings on GitHub (Settings shows the link) and add the callback URL that Settings shows, `https://<your-server>/auth/github/callback`, under **Callback URL**. Without a GitHub App, create one from Settings first.
+3. Click **Link GitHub** in Settings. From then on, sign-in is GitHub only and the password is deleted.
 
 ## Workers
 
@@ -88,11 +98,13 @@ curl -fsSL https://bat.example.com/install.sh | sudo sh
 
 ## GitHub App
 
-**Settings → GitHub → Create GitHub App** uses GitHub's [app manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest). Your control plane creates a private app on your account (or organization) that only your server knows the key for:
+The setup page (or, later, **Settings → GitHub → Create GitHub App**) uses GitHub's [app manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest). Your control plane creates an app on your account (or organization) that only your server knows the key for. The same app signs users in and gives sandboxes access to repositories:
 
 1. You confirm the app on github.com.
 2. GitHub redirects back, and the server stores the app's private key.
 3. You are sent on to install the app. Pick all repositories or a selection.
+
+Every user installs the app on their own account (and on organizations they manage) from their own Settings. A user's sandboxes only get tokens for installations that user can reach on GitHub, and for an organization only for the repositories they can push to. The app has to be public for other people to install it.
 
 Permissions requested: contents, pull requests, issues and workflows (read & write), actions and checks (read), metadata (read).
 

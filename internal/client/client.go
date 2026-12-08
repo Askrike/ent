@@ -282,6 +282,25 @@ func (c *Client) CreateJoinToken(ctx context.Context) (api.JoinToken, error) {
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/join-tokens", nil, &out)
 }
 
+func (c *Client) ListUsers(ctx context.Context) ([]api.User, error) {
+	var out []api.User
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/users", nil, &out)
+}
+
+func (c *Client) AddUser(ctx context.Context, req api.AddUserRequest) (api.User, error) {
+	var out api.User
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/users", req, &out)
+}
+
+func (c *Client) UpdateUser(ctx context.Context, id string, req api.UpdateUserRequest) (api.User, error) {
+	var out api.User
+	return out, c.Do(ctx, http.MethodPatch, "/api/v1/users/"+url.PathEscape(id), req, &out)
+}
+
+func (c *Client) DeleteUser(ctx context.Context, id string) error {
+	return c.Do(ctx, http.MethodDelete, "/api/v1/users/"+url.PathEscape(id), nil, nil)
+}
+
 func (c *Client) Integrations(ctx context.Context) (api.Integrations, error) {
 	var out api.Integrations
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/integrations", nil, &out)

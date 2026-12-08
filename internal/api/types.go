@@ -283,6 +283,7 @@ type GitHubIntegration struct {
 	Private        bool     `json:"private,omitempty"`
 	VisibilityURL  string   `json:"visibilityUrl,omitempty"`
 	CallbackURL    string   `json:"callbackUrl,omitempty"`
+	SettingsURL    string   `json:"settingsUrl,omitempty"`
 	SignInNeeded   bool     `json:"signInNeeded,omitempty"`
 }
 

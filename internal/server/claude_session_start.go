@@ -123,7 +123,7 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 	}
 	model := strings.TrimSpace(req.Model)
 	if model == "" {
-		model = s.defaultSessionModel(r.Context())
+		model = s.defaultSessionModel(r.Context(), rec.UserID)
 	}
 	if !validModel(model) {
 		writeError(w, http.StatusBadRequest, "invalid model")

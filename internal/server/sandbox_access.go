@@ -17,9 +17,9 @@ type sandboxAccessSetting struct {
 	Enabled bool `json:"enabled"`
 }
 
-func (s *Server) sandboxAccessEnabled(ctx context.Context) bool {
+func (s *Server) sandboxAccessEnabled(ctx context.Context, userID string) bool {
 	var setting sandboxAccessSetting
-	s.store.SettingJSON(ctx, sandboxAccessKey, &setting)
+	s.userSetting(ctx, userID, sandboxAccessKey, &setting)
 	return setting.Enabled
 }
 
@@ -29,17 +29,18 @@ func (s *Server) handleSetSandboxAccess(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.store.SetSettingJSON(r.Context(), sandboxAccessKey, sandboxAccessSetting{Enabled: req.Enabled}); err != nil {
+	userID := currentUserID(r)
+	if err := s.setUserSetting(r.Context(), userID, sandboxAccessKey, sandboxAccessSetting{Enabled: req.Enabled}); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if !req.Enabled {
-		if err := s.store.DeleteAllSandboxTokens(r.Context()); err != nil {
+		if err := s.store.DeleteUserSandboxTokens(r.Context(), userID); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
 	}
-	go s.reconfigureAll()
+	go s.reconfigureUser(userID)
 	writeJSON(w, http.StatusOK, req)
 }
 
@@ -71,7 +72,7 @@ rm -f /usr/local/bin/bat.download
 if [ -x /usr/local/bin/bat ]; then sudo -u user -H /usr/local/bin/bat skills install --force >/dev/null 2>&1 || true; fi`
 
 func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, cfg *agentproto.Configure) (mcp any) {
-	if !s.sandboxAccessEnabled(ctx) && !rec.Admin {
+	if !s.sandboxAccessEnabled(ctx, rec.UserID) && !rec.Admin {
 		return nil
 	}
 	token, err := s.sandboxToken(ctx, rec)
@@ -97,13 +98,21 @@ You can create and manage more sandboxes. The ` + "`bat`" + ` CLI, the ` + "`bat
 const adminSandboxNote = `
 ## Admin sandbox
 
-This sandbox is an admin sandbox. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that has full access to the whole account: every sandbox, the settings, API tokens and workers. To use the dashboard in a browser, run ` + "`bat dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real instance.
+This sandbox is an admin sandbox. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that has full access to the whole account: every sandbox, the settings, API tokens, users and workers. To use the dashboard in a browser, run ` + "`bat dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real instance.
 `
 
-func sandboxAccessMemory(enabled, admin bool) string {
+const memberAdminSandboxNote = `
+## Admin sandbox
+
+This sandbox is an admin sandbox. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that has full access to the user's båt account: all of their sandboxes, their settings and API tokens. To use the dashboard in a browser, run ` + "`bat dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real sandboxes.
+`
+
+func sandboxAccessMemory(enabled, admin, ownerIsAdmin bool) string {
 	switch {
-	case admin:
+	case admin && ownerIsAdmin:
 		return adminSandboxNote
+	case admin:
+		return memberAdminSandboxNote
 	case enabled:
 		return sandboxAccessNote
 	}

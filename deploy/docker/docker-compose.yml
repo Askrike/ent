@@ -9,6 +9,7 @@ services:
       BAT_PUBLIC_URL: https://bat.example.com
       BAT_ADDR: ":443"
       BAT_TLS: "1"
+      BAT_ADMIN_GITHUB: ""
     volumes:
       - bat-data:/data
 

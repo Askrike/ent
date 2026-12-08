@@ -26,7 +26,6 @@ func serverCmd() *cobra.Command {
 			if cfg.WebDir != "" && cfg.WebUpstream == "" {
 				cfg.WebUpstream = "http://127.0.0.1:44200"
 			}
-			cfg.AdminPassword = os.Getenv("BAT_ADMIN_PASSWORD")
 			s, err := server.New(cfg)
 			if err != nil {
 				return err
@@ -41,6 +40,7 @@ func serverCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVar(&cfg.Addr, "addr", envOr("BAT_ADDR", ":8080"), "listen address (env BAT_ADDR)")
 	f.StringVar(&cfg.DataDir, "data", envOr("BAT_DATA_DIR", "./bat-data"), "data directory for the database and certificates (env BAT_DATA_DIR)")
+	f.StringVar(&cfg.AdminGitHub, "admin-github", os.Getenv("BAT_ADMIN_GITHUB"), "GitHub username of the admin; only that account can claim or keep the admin role (env BAT_ADMIN_GITHUB)")
 	f.StringVar(&cfg.BaseURL, "url", os.Getenv("BAT_PUBLIC_URL"), "public URL of this server, e.g. https://bat.example.com (env BAT_PUBLIC_URL)")
 	f.StringVar(&cfg.PreviewDomain, "preview-domain", os.Getenv("BAT_PREVIEW_DOMAIN"), "domain for preview URLs like <sandbox>-<port>.<domain>; defaults to the URL's host (env BAT_PREVIEW_DOMAIN)")
 	f.StringVar(&cfg.WebDir, "web-dir", os.Getenv("BAT_WEB_DIR"), "directory of the dashboard app to run with Node (env BAT_WEB_DIR)")

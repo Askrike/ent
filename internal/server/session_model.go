@@ -22,9 +22,9 @@ func validModel(model string) bool {
 	return model == "" || modelPattern.MatchString(model)
 }
 
-func (s *Server) defaultSessionModel(ctx context.Context) string {
+func (s *Server) defaultSessionModel(ctx context.Context, userID string) string {
 	var setting sessionModelSetting
-	s.store.SettingJSON(ctx, "sessionModel", &setting)
+	s.userSetting(ctx, userID, "sessionModel", &setting)
 	if setting.Model == nil {
 		return fallbackSessionModel
 	}
@@ -42,7 +42,7 @@ func (s *Server) handleSetSessionModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid model")
 		return
 	}
-	if err := s.store.SetSettingJSON(r.Context(), "sessionModel", sessionModelSetting{Model: &req.Model}); err != nil {
+	if err := s.setUserSetting(r.Context(), currentUserID(r), "sessionModel", sessionModelSetting{Model: &req.Model}); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

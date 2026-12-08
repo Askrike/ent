@@ -25,7 +25,7 @@ func apiExec(script string) api.ExecRequest {
 }
 
 func adminCommands() []*cobra.Command {
-	return []*cobra.Command{loginCmd(), dashboardLinkCmd(), logoutCmd(), statusCmd(), workerCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
+	return []*cobra.Command{loginCmd(), dashboardLinkCmd(), logoutCmd(), statusCmd(), workerCmd(), usersCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
 }
 
 func normalizeURL(u string) string {
@@ -58,7 +58,7 @@ func loginCmd() *cobra.Command {
 				return fmt.Errorf("could not reach %s: %w", cfg.URL, err)
 			}
 			if status.SetupRequired {
-				return fmt.Errorf("%s is not set up yet: open it in a browser and choose an admin password first", cfg.URL)
+				return fmt.Errorf("%s is not set up yet: open it in a browser, create the GitHub App and sign in first", cfg.URL)
 			}
 			if token == "" {
 				host, _ := os.Hostname()

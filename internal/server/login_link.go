@@ -11,31 +11,36 @@ import (
 
 const loginLinkTTL = time.Minute
 
-type loginLinks struct {
-	mu      sync.Mutex
-	expires map[string]time.Time
+type loginLink struct {
+	userID  string
+	expires time.Time
 }
 
-func (l *loginLinks) issue(codeHash string, now time.Time) {
+type loginLinks struct {
+	mu    sync.Mutex
+	links map[string]loginLink
+}
+
+func (l *loginLinks) issue(codeHash, userID string, now time.Time) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.expires == nil {
-		l.expires = map[string]time.Time{}
+	if l.links == nil {
+		l.links = map[string]loginLink{}
 	}
-	for h, exp := range l.expires {
-		if now.After(exp) {
-			delete(l.expires, h)
+	for h, link := range l.links {
+		if now.After(link.expires) {
+			delete(l.links, h)
 		}
 	}
-	l.expires[codeHash] = now.Add(loginLinkTTL)
+	l.links[codeHash] = loginLink{userID: userID, expires: now.Add(loginLinkTTL)}
 }
 
-func (l *loginLinks) consume(codeHash string, now time.Time) bool {
+func (l *loginLinks) consume(codeHash string, now time.Time) (string, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	exp, ok := l.expires[codeHash]
-	delete(l.expires, codeHash)
-	return ok && now.Before(exp)
+	link, ok := l.links[codeHash]
+	delete(l.links, codeHash)
+	return link.userID, ok && now.Before(link.expires)
 }
 
 func (s *Server) bearerPrincipal(r *http.Request) (principal, bool) {
@@ -57,7 +62,7 @@ func (s *Server) handleCreateLoginLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := randomHex(24)
-	s.loginLinks.issue(hashToken(code), time.Now())
+	s.loginLinks.issue(hashToken(code), p.user.ID, time.Now())
 	writeJSON(w, http.StatusCreated, api.LoginLink{
 		URL:       s.cfg.BaseURL + "/auth/link?code=" + code,
 		ExpiresAt: time.Now().Add(loginLinkTTL).UTC(),
@@ -67,11 +72,12 @@ func (s *Server) handleCreateLoginLink(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleLoginLink(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	if !s.loginLinks.consume(hashToken(r.URL.Query().Get("code")), time.Now()) {
+	userID, ok := s.loginLinks.consume(hashToken(r.URL.Query().Get("code")), time.Now())
+	if !ok {
 		previewError(w, http.StatusUnauthorized, "Login link expired", "This sign-in link was already used or has expired. Request a new one.")
 		return
 	}
-	if err := s.startSession(w, r); err != nil {
+	if err := s.startSession(w, r, userID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

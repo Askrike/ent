@@ -61,6 +61,7 @@ Opened https://github.com/you/app/pull/42
 | **Sessions on your phone** | The Sessions page lists every Claude Code session in every running sandbox and streams each transcript live, tool calls included. Type into a running session from the page. The dashboard is an installable web app, so Add to Home Screen gives you a phone app for keeping an eye on your agents. |
 | **Preview URLs** | `bat host salty-sloop 3000` gives you `https://<id>-3000.your.domain` with automatic HTTPS. Links are private by default (signed), or public if you choose. |
 | **Built for agents** | Every command emits JSON when piped. There is an MCP server with sandbox tools, plus skills that teach Claude Code to fan out work across sandboxes. |
+| **Teams, with quotas** | Everyone signs in with GitHub. The admin adds the GitHub usernames they trust on the Users page (or with `bat users add`) and gives each person a quota of vCPUs, memory and disk. Each user connects their own Claude subscription and installs the GitHub App on their own account, so their sandboxes carry only their credentials. The admin sees and manages every sandbox. |
 | **One binary** | `bat` is the CLI, the control plane (`bat server`) and the worker (`bat worker`). Go, SQLite, no Kubernetes. |
 
 ## Quickstart
@@ -80,7 +81,7 @@ sed -i 's/bat.example.com/bat.yourdomain.com/' docker-compose.yml
 docker compose up -d
 ```
 
-The container gets Let's Encrypt certificates for the dashboard and for every preview subdomain automatically. Open `https://bat.yourdomain.com` and choose an admin password.
+The container gets Let's Encrypt certificates for the dashboard and for every preview subdomain automatically. Open `https://bat.yourdomain.com`, create the GitHub App it asks for, and sign in with GitHub. The first account to sign in becomes the admin. To be sure nobody else claims it first, set `BAT_ADMIN_GITHUB=<your-username>` in `docker-compose.yml`.
 
 <details>
 <summary>Without Docker</summary>
@@ -187,6 +188,7 @@ Setup and administration:
   login        Device-flow login to your server
   status       Server, workers and integrations at a glance
   worker       add · ls · drain · resume · rm · rebuild-image · join · run · leave
+  users        ls · add · quota · rm (admin only)
   config       claude · github · git
   env          Environment variables injected into every sandbox
   mcp          MCP server over stdio (`bat mcp install` registers it with Claude Code)
@@ -307,7 +309,7 @@ flowchart LR
 | `--preview-domain` (`BAT_PREVIEW_DOMAIN`) | URL host | Domain for `<id>-<port>.<domain>` previews |
 | `--web-dir` (`BAT_WEB_DIR`) | | Dashboard directory to run with Node 24 |
 | `--dist-dir` (`BAT_DIST_DIR`) | | Directory with `bat-*` and `bat-agent-*` binaries served to workers |
-| `BAT_ADMIN_PASSWORD` | | Sets or resets the admin password at startup |
+| `--admin-github` (`BAT_ADMIN_GITHUB`) | | GitHub username of the admin. Only that account can claim the admin role on a fresh server; setting it later moves the admin role to that account |
 
 `bat worker join` flags: `--url`, `--token`, `--name`, `--subnet` (default `10.77.0.0/16`) and `--data` (default `/var/lib/bat`).
 
@@ -315,7 +317,9 @@ Default sandbox sizes are `small` (2 vCPU, 4 GB RAM, 30 GB disk), `medium` (4 vC
 
 ## Security model
 
-- båt is **single-tenant**: there is one admin, and the people you share it with are trusted. Sandboxes are isolated from each other and from the host by hardware virtualization, but all of them carry *your* GitHub and Claude credentials. Don't run untrusted third-party code in a sandbox that has those credentials.
+- Sign-in is GitHub only, and only GitHub accounts the admin added can sign in. There is one admin, who manages workers, users and quotas and can see and manage every sandbox, so users have to trust the admin. Users cannot see each other's sandboxes, sessions or settings.
+- Sandboxes are isolated from each other and from the host by hardware virtualization. Each sandbox carries its owner's Claude token and GitHub access. For organization repositories, the GitHub token a sandbox gets only covers the repositories its owner can push to. Don't run untrusted third-party code in a sandbox that has those credentials.
+- Quotas cap the vCPUs and memory of a user's running sandboxes and the disk of all their sandboxes. They are checked when a sandbox is created or started.
 - Workers authenticate with per-node secrets, CLI and API clients with revocable API tokens, and the dashboard with a session cookie.
 - Inside a sandbox, inter-VM traffic, access to the worker host, and the cloud metadata service (`169.254.169.254`) are all blocked.
 - Preview URLs are private by default. Access needs an HMAC-signed link, which the proxy turns into a cookie scoped to that one host. Your dashboard session cookie is never forwarded to sandbox apps.

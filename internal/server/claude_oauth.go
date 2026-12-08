@@ -32,6 +32,7 @@ const (
 
 type claudeLogin struct {
 	verifier string
+	userID   string
 	created  time.Time
 }
 
@@ -40,7 +41,7 @@ type claudeLogins struct {
 	pending map[string]claudeLogin
 }
 
-func (l *claudeLogins) start() (state, verifier string) {
+func (l *claudeLogins) start(userID string) (state, verifier string) {
 	state = randomURLSafe(32)
 	verifier = randomURLSafe(32)
 	l.mu.Lock()
@@ -53,16 +54,16 @@ func (l *claudeLogins) start() (state, verifier string) {
 			delete(l.pending, k)
 		}
 	}
-	l.pending[state] = claudeLogin{verifier: verifier, created: time.Now()}
+	l.pending[state] = claudeLogin{verifier: verifier, userID: userID, created: time.Now()}
 	return state, verifier
 }
 
-func (l *claudeLogins) take(state string) (string, bool) {
+func (l *claudeLogins) take(state, userID string) (string, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	login, ok := l.pending[state]
 	delete(l.pending, state)
-	if !ok || time.Since(login.created) > claudeLoginTTL {
+	if !ok || login.userID != userID || time.Since(login.created) > claudeLoginTTL {
 		return "", false
 	}
 	return login.verifier, true
@@ -164,7 +165,7 @@ func exchangeClaudeCode(ctx context.Context, code, state, verifier string) (clau
 }
 
 func (s *Server) handleClaudeLoginStart(w http.ResponseWriter, r *http.Request) {
-	state, verifier := s.claudeLogins.start()
+	state, verifier := s.claudeLogins.start(currentUserID(r))
 	writeJSON(w, http.StatusOK, api.ClaudeLoginStart{URL: claudeAuthorizeLink(state, verifier), State: state})
 }
 
@@ -179,7 +180,7 @@ func (s *Server) handleClaudeLoginComplete(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusBadRequest, "paste the whole code Claude showed you")
 		return
 	}
-	verifier, ok := s.claudeLogins.take(state)
+	verifier, ok := s.claudeLogins.take(state, currentUserID(r))
 	if !ok {
 		writeError(w, http.StatusBadRequest, "this sign-in expired or was already used; start again")
 		return
@@ -195,10 +196,10 @@ func (s *Server) handleClaudeLoginComplete(w http.ResponseWriter, r *http.Reques
 		exp := now.Add(time.Duration(tok.ExpiresIn) * time.Second)
 		secret.ExpiresAt = &exp
 	}
-	if err := s.store.SetSettingJSON(r.Context(), "claude", secret); err != nil {
+	if err := s.setUserSetting(r.Context(), currentUserID(r), "claude", secret); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	go s.reconfigureAll()
+	go s.reconfigureUser(currentUserID(r))
 	writeJSON(w, http.StatusOK, secret.integration())
 }

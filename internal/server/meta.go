@@ -33,7 +33,12 @@ func metaSandbox(r *http.Request) store.SandboxRecord {
 }
 
 func (s *Server) handleMetaGitHubToken(w http.ResponseWriter, r *http.Request) {
-	token, exp, account, err := s.githubToken(r.Context(), r.URL.Query().Get("owner"))
+	owner, err := s.store.User(r.Context(), metaSandbox(r).UserID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "this sandbox has no owner")
+		return
+	}
+	token, exp, account, err := s.githubToken(r.Context(), owner, r.URL.Query().Get("owner"))
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return

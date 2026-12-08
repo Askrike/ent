@@ -11,18 +11,18 @@ import (
 func TestLoginLinksAreSingleUseAndExpire(t *testing.T) {
 	var l loginLinks
 	now := time.Now()
-	l.issue("a", now)
-	if !l.consume("a", now.Add(time.Second)) {
+	l.issue("a", "u1", now)
+	if user, ok := l.consume("a", now.Add(time.Second)); !ok || user != "u1" {
 		t.Fatal("fresh link rejected")
 	}
-	if l.consume("a", now.Add(time.Second)) {
+	if _, ok := l.consume("a", now.Add(time.Second)); ok {
 		t.Fatal("link accepted twice")
 	}
-	l.issue("b", now)
-	if l.consume("b", now.Add(loginLinkTTL+time.Second)) {
+	l.issue("b", "u1", now)
+	if _, ok := l.consume("b", now.Add(loginLinkTTL+time.Second)); ok {
 		t.Fatal("expired link accepted")
 	}
-	if l.consume("never-issued", now) {
+	if _, ok := l.consume("never-issued", now); ok {
 		t.Fatal("unknown link accepted")
 	}
 }
@@ -37,7 +37,8 @@ func TestLoginLinkFlow(t *testing.T) {
 		t.Fatalf("anonymous request got %d", anonymous.Code)
 	}
 
-	tok, err := s.newAPIToken(t.Context(), "test")
+	admin := addUser(t, s, "admin", true)
+	tok, err := s.newAPIToken(t.Context(), admin.ID, "test")
 	if err != nil {
 		t.Fatal(err)
 	}

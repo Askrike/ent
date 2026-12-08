@@ -83,41 +83,6 @@ func TestStateValidation(t *testing.T) {
 	}
 }
 
-func TestAuthFlow(t *testing.T) {
-	s := newTestServer(t)
-	h := s.Handler()
-	do := func(method, path, body string, cookies []*http.Cookie) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, path, strings.NewReader(body))
-		req.Host = "bat.example.com"
-		for _, c := range cookies {
-			req.AddCookie(c)
-		}
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		return rec
-	}
-	if rec := do("GET", "/api/v1/sandboxes", "", nil); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated list: %d", rec.Code)
-	}
-	if rec := do("POST", "/api/v1/auth/setup", `{"password":"short"}`, nil); rec.Code != http.StatusBadRequest {
-		t.Fatalf("short password accepted: %d", rec.Code)
-	}
-	rec := do("POST", "/api/v1/auth/setup", `{"password":"correct horse battery"}`, nil)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("setup: %d %s", rec.Code, rec.Body)
-	}
-	cookies := rec.Result().Cookies()
-	if rec := do("POST", "/api/v1/auth/setup", `{"password":"another password"}`, nil); rec.Code != http.StatusConflict {
-		t.Fatalf("second setup allowed: %d", rec.Code)
-	}
-	if rec := do("GET", "/api/v1/sandboxes", "", cookies); rec.Code != http.StatusOK {
-		t.Fatalf("authenticated list: %d", rec.Code)
-	}
-	if rec := do("POST", "/api/v1/auth/login", `{"password":"wrong password"}`, nil); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("wrong password: %d", rec.Code)
-	}
-}
-
 func TestScheduleExplainsWhy(t *testing.T) {
 	s := newTestServer(t)
 	ctx := context.Background()
@@ -134,31 +99,23 @@ func TestScheduleExplainsWhy(t *testing.T) {
 func TestCookieRejectedFromPreviewOrigin(t *testing.T) {
 	s := newTestServer(t)
 	h := s.Handler()
-	req := httptest.NewRequest("POST", "/api/v1/auth/setup", strings.NewReader(`{"password":"correct horse battery"}`))
-	req.Host = "bat.example.com"
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	cookies := rec.Result().Cookies()
+	cookie := sessionFor(t, s, addUser(t, s, "admin", true))
 	for _, origin := range []string{"https://sbabc-3000.bat.example.com", "https://evil.com"} {
 		req := httptest.NewRequest("GET", "/api/v1/sandboxes", nil)
 		req.Host = "bat.example.com"
 		req.Header.Set("Origin", origin)
-		for _, c := range cookies {
-			req.AddCookie(c)
-		}
+		req.AddCookie(cookie)
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("origin %s: got %d, want 401", origin, rec.Code)
 		}
 	}
-	req = httptest.NewRequest("GET", "/api/v1/sandboxes", nil)
+	req := httptest.NewRequest("GET", "/api/v1/sandboxes", nil)
 	req.Host = "bat.example.com"
 	req.Header.Set("Origin", "https://bat.example.com")
-	for _, c := range cookies {
-		req.AddCookie(c)
-	}
-	rec = httptest.NewRecorder()
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("same origin: got %d", rec.Code)

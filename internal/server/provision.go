@@ -53,8 +53,12 @@ func (s *Server) configure(ctx context.Context, rec store.SandboxRecord) error {
 }
 
 func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*agentproto.Configure, error) {
+	owner, err := s.store.User(ctx, rec.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox owner: %w", err)
+	}
 	env := map[string]string{}
-	vars, err := s.store.EnvVars(ctx)
+	vars, err := s.store.EnvVars(ctx, owner.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -71,14 +75,14 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	env["DISPLAY"] = ":1"
 
 	var claude claudeSecret
-	if found, _ := s.store.SettingJSON(ctx, "claude", &claude); found && claude.Token != "" {
+	if s.userSetting(ctx, owner.ID, "claude", &claude) && claude.Token != "" {
 		env["CLAUDE_CODE_OAUTH_TOKEN"] = claude.Token
 	}
 
 	cfg := &agentproto.Configure{Env: env}
 
-	browser := s.browserEnabled(ctx)
-	desktop := s.desktopEnabled(ctx)
+	browser := s.browserEnabled(ctx, owner.ID)
+	desktop := s.desktopEnabled(ctx, owner.ID)
 	var browserMCP, desktopMCP any
 	if desktop {
 		desktopMCP = map[string]any{
@@ -121,23 +125,21 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
-	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser, desktop) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin))})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser, desktop) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin, owner.Admin))})
 
 	var ident api.GitIdentity
-	s.store.SettingJSON(ctx, "git", &ident)
-	var gh githubApp
-	ghFound, _ := s.store.SettingJSON(ctx, "github", &gh)
+	s.userSetting(ctx, owner.ID, "git", &ident)
+	_, appFound := s.githubApp(ctx)
 	var pat githubPAT
-	if found, _ := s.store.SettingJSON(ctx, "github_pat", &pat); found && pat.Token != "" && (!ghFound || gh.InstallationID == 0) {
-		ghFound = true
-		gh.InstallationID = -1
-		gh.Account = pat.Account
-		gh.AccountID = pat.ID
+	patFound := s.userSetting(ctx, owner.ID, "github_pat", &pat) && pat.Token != ""
+	account, accountID := owner.Login, owner.GitHubID
+	if accountID == 0 && patFound {
+		account, accountID = pat.Account, pat.ID
 	}
-	if ident.Name == "" && ghFound && gh.Account != "" {
-		ident.Name = gh.Account
-		if gh.AccountID != 0 {
-			ident.Email = fmt.Sprintf("%d+%s@users.noreply.github.com", gh.AccountID, gh.Account)
+	if ident.Name == "" && account != "" {
+		ident.Name = account
+		if accountID != 0 {
+			ident.Email = fmt.Sprintf("%d+%s@users.noreply.github.com", accountID, account)
 		}
 	}
 	var gitconfig strings.Builder
@@ -151,7 +153,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 		}
 	}
 	gitconfig.WriteString("[init]\n\tdefaultBranch = main\n[pull]\n\trebase = false\n[safe]\n\tdirectory = *\n")
-	if ghFound && gh.InstallationID != 0 {
+	if appFound || patFound {
 		gitconfig.WriteString("[credential \"https://github.com\"]\n\thelper = \n\thelper = /usr/local/bin/bat-agent git-credential\n\tuseHttpPath = true\n")
 		gitconfig.WriteString("[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n\tinsteadOf = ssh://git@github.com/\n")
 	}
@@ -180,10 +182,20 @@ func shellQuote(v string) string {
 }
 
 func (s *Server) reconfigureAll() {
+	s.reconfigureUser("")
+}
+
+func (s *Server) reconfigureUser(userID string) {
 	ctx := context.Background()
 	recs, err := s.store.ListSandboxes(ctx, "")
 	if err != nil {
 		return
+	}
+	if userID != "" {
+		recs, err = s.store.ListUserSandboxes(ctx, userID)
+		if err != nil {
+			return
+		}
 	}
 	for _, rec := range recs {
 		if rec.State == api.SandboxRunning {

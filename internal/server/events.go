@@ -56,6 +56,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	fmt.Fprint(w, ": connected\n\n")
 	flusher.Flush()
+	p := principalFrom(r.Context())
 	ch := s.events.Subscribe()
 	defer s.events.Unsubscribe(ch)
 	tick := time.NewTicker(20 * time.Second)
@@ -68,6 +69,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, ": ping\n\n")
 			flusher.Flush()
 		case e := <-ch:
+			if e.Sandbox != nil && !p.admin() && e.Sandbox.UserID != p.user.ID {
+				continue
+			}
 			b, _ := json.Marshal(e)
 			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, b)
 			flusher.Flush()

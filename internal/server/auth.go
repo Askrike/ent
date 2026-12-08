@@ -39,24 +39,23 @@ func (s *Server) sign(parts ...string) string {
 	return hex.EncodeToString(mac.Sum(nil))[:40]
 }
 
-func (s *Server) setPassword(ctx context.Context, password string) error {
-	if len(password) < 8 {
-		return errors.New("password must be at least 8 characters")
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
-	if err != nil {
-		return err
-	}
-	return s.store.SetSetting(ctx, "password", string(hash))
+func (s *Server) passwordSet(ctx context.Context) bool {
+	hash, _ := s.store.Setting(ctx, "password")
+	return hash != ""
 }
 
 type principal struct {
-	sandboxID string
-	admin     bool
+	user       api.User
+	sandboxID  string
+	fullAccess bool
 }
 
 func (p principal) scoped() bool {
-	return p.sandboxID != "" && !p.admin
+	return p.sandboxID != "" && !p.fullAccess
+}
+
+func (p principal) admin() bool {
+	return p.user.Admin && !p.scoped()
 }
 
 type principalKey struct{}
@@ -74,11 +73,7 @@ func (s *Server) authenticate(r *http.Request) (principal, bool) {
 	if token := r.URL.Query().Get("access_token"); token != "" && strings.HasPrefix(token, "bat_") {
 		return s.tokenPrincipal(ctx, token)
 	}
-	c, err := r.Cookie(sessionCookie)
-	if err != nil || c.Value == "" {
-		return principal{}, false
-	}
-	ok, _ := s.store.ValidSession(ctx, hashToken(c.Value))
+	userID, ok := s.sessionUserID(r)
 	if !ok {
 		return principal{}, false
 	}
@@ -88,15 +83,32 @@ func (s *Server) authenticate(r *http.Request) (principal, bool) {
 			return principal{}, false
 		}
 	}
-	return principal{}, true
-}
-
-func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, bool) {
-	_, sandboxID, admin, err := s.store.APITokenByHash(ctx, hashToken(token))
+	user, err := s.store.User(ctx, userID)
 	if err != nil {
 		return principal{}, false
 	}
-	return principal{sandboxID: sandboxID, admin: admin}, true
+	return principal{user: user}, true
+}
+
+func (s *Server) sessionUserID(r *http.Request) (string, bool) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil || c.Value == "" {
+		return "", false
+	}
+	userID, err := s.store.SessionUser(r.Context(), hashToken(c.Value))
+	return userID, err == nil
+}
+
+func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, bool) {
+	owner, err := s.store.APITokenByHash(ctx, hashToken(token))
+	if err != nil {
+		return principal{}, false
+	}
+	user, err := s.store.User(ctx, owner.UserID)
+	if err != nil {
+		return principal{}, false
+	}
+	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin}, true
 }
 
 func (s *Server) authenticated(r *http.Request) bool {
@@ -119,6 +131,16 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func (s *Server) adminAuth(next http.HandlerFunc) http.HandlerFunc {
+	return s.auth(func(w http.ResponseWriter, r *http.Request) {
+		if !principalFrom(r.Context()).admin() {
+			writeError(w, http.StatusForbidden, "only the admin can do this")
+			return
+		}
+		next(w, r)
+	})
+}
+
 func (s *Server) sandboxAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.authenticate(r)
@@ -131,6 +153,12 @@ func (s *Server) sandboxAuth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) manages(ctx context.Context, p principal, rec store.SandboxRecord) bool {
+	if p.admin() {
+		return true
+	}
+	if rec.UserID != p.user.ID {
+		return false
+	}
 	if !p.scoped() {
 		return true
 	}
@@ -148,9 +176,9 @@ func (s *Server) manages(ctx context.Context, p principal, rec store.SandboxReco
 	return false
 }
 
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID string) error {
 	id := randomHex(32)
-	if err := s.store.CreateSession(r.Context(), hashToken(id), sessionTTL); err != nil {
+	if err := s.store.CreateSession(r.Context(), hashToken(id), userID, sessionTTL); err != nil {
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{
@@ -165,32 +193,6 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (s *Server) handleSetup(w http.ResponseWriter, r *http.Request) {
-	existing, err := s.store.Setting(r.Context(), "password")
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if existing != "" {
-		writeError(w, http.StatusConflict, "already set up")
-		return
-	}
-	var req api.SetupRequest
-	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := s.setPassword(r.Context(), req.Password); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := s.startSession(w, r); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var req api.LoginRequest
 	if err := readJSON(r, &req); err != nil {
@@ -199,7 +201,12 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := s.store.Setting(r.Context(), "password")
 	if err != nil || hash == "" {
-		writeError(w, http.StatusConflict, "setup required")
+		writeError(w, http.StatusConflict, "password sign-in is turned off; sign in with GitHub")
+		return
+	}
+	admin, err := s.store.AdminUser(r.Context())
+	if err != nil {
+		writeError(w, http.StatusConflict, "password sign-in is turned off; sign in with GitHub")
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)) != nil {
@@ -207,7 +214,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "wrong password")
 		return
 	}
-	if err := s.startSession(w, r); err != nil {
+	if err := s.startSession(w, r, admin.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -222,20 +229,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
-	var req api.SetupRequest
-	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := s.setPassword(r.Context(), req.Password); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
-}
-
-func (s *Server) newAPIToken(ctx context.Context, name string) (api.APIToken, error) {
+func (s *Server) newAPIToken(ctx context.Context, userID, name string) (api.APIToken, error) {
 	raw := "bat_" + randomHex(24)
 	t := api.APIToken{
 		ID:        randomID(10),
@@ -244,14 +238,14 @@ func (s *Server) newAPIToken(ctx context.Context, name string) (api.APIToken, er
 		Token:     raw,
 		CreatedAt: time.Now().UTC(),
 	}
-	if err := s.store.CreateAPIToken(ctx, t, hashToken(raw)); err != nil {
+	if err := s.store.CreateAPIToken(ctx, t, hashToken(raw), userID); err != nil {
 		return t, err
 	}
 	return t, nil
 }
 
 func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request) {
-	tokens, err := s.store.ListAPITokens(r.Context())
+	tokens, err := s.store.ListAPITokens(r.Context(), principalFrom(r.Context()).user.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -268,7 +262,7 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.Name) == "" {
 		req.Name = "token"
 	}
-	t, err := s.newAPIToken(r.Context(), req.Name)
+	t, err := s.newAPIToken(r.Context(), principalFrom(r.Context()).user.ID, req.Name)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -277,7 +271,7 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
-	if err := s.store.DeleteAPIToken(r.Context(), r.PathValue("id")); err != nil {
+	if err := s.store.DeleteAPIToken(r.Context(), r.PathValue("id"), principalFrom(r.Context()).user.ID); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			writeError(w, http.StatusNotFound, "token not found")
 			return
@@ -352,13 +346,13 @@ func (s *Server) handleDeviceApprove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "code not found or expired")
 		return
 	}
-	t, err := s.newAPIToken(r.Context(), name)
+	t, err := s.newAPIToken(r.Context(), principalFrom(r.Context()).user.ID, name)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	if err := s.store.ApproveDeviceCode(r.Context(), uc, t.Token); err != nil {
-		s.store.DeleteAPIToken(r.Context(), t.ID)
+		s.store.DeleteAPIToken(r.Context(), t.ID, principalFrom(r.Context()).user.ID)
 		writeError(w, http.StatusNotFound, "code not found or expired")
 		return
 	}

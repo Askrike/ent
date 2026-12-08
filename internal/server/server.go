@@ -26,7 +26,7 @@ type Config struct {
 	WebUpstream   string
 	WebDir        string
 	DistDir       string
-	AdminPassword string
+	AdminGitHub   string
 	AutoTLS       bool
 	ACMEEmail     string
 	ACMEAddr      string
@@ -85,10 +85,8 @@ func New(cfg Config) (*Server, error) {
 		}
 	}
 	s.secret, _ = hex.DecodeString(secret)
-	if cfg.AdminPassword != "" {
-		if err := s.setPassword(ctx, cfg.AdminPassword); err != nil {
-			return nil, err
-		}
+	if err := s.ensureAdmin(ctx); err != nil {
+		return nil, fmt.Errorf("users: %w", err)
 	}
 	s.web = s.webHandler()
 	return s, nil
@@ -106,7 +104,8 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/status", s.handleStatus)
-	mux.HandleFunc("POST /api/v1/auth/setup", s.handleSetup)
+	mux.HandleFunc("GET /auth/github", s.handleGitHubSignIn)
+	mux.HandleFunc("GET /auth/github/callback", s.handleGitHubSignInCallback)
 	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
 	mux.HandleFunc("POST /api/v1/auth/device", s.handleDeviceStart)
@@ -114,7 +113,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/device/approve", s.auth(s.handleDeviceApprove))
 	mux.HandleFunc("POST /api/v1/auth/login-link", s.sandboxAuth(s.handleCreateLoginLink))
 	mux.HandleFunc("GET /auth/link", s.handleLoginLink)
-	mux.HandleFunc("POST /api/v1/auth/password", s.auth(s.handleChangePassword))
+	mux.HandleFunc("GET /api/v1/me", s.auth(s.handleMe))
+	mux.HandleFunc("GET /api/v1/users", s.adminAuth(s.handleListUsers))
+	mux.HandleFunc("POST /api/v1/users", s.adminAuth(s.handleAddUser))
+	mux.HandleFunc("PATCH /api/v1/users/{id}", s.adminAuth(s.handleUpdateUser))
+	mux.HandleFunc("DELETE /api/v1/users/{id}", s.adminAuth(s.handleDeleteUser))
 
 	mux.HandleFunc("GET /api/v1/tokens", s.auth(s.handleListTokens))
 	mux.HandleFunc("POST /api/v1/tokens", s.auth(s.handleCreateToken))
@@ -156,13 +159,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/provision", s.sandboxAuth(s.handleReprovision))
 
 	mux.HandleFunc("GET /api/v1/nodes", s.sandboxAuth(s.handleListNodes))
-	mux.HandleFunc("GET /api/v1/nodes/{id}", s.auth(s.handleGetNode))
-	mux.HandleFunc("PATCH /api/v1/nodes/{id}", s.auth(s.handleUpdateNode))
-	mux.HandleFunc("DELETE /api/v1/nodes/{id}", s.auth(s.handleDeleteNode))
-	mux.HandleFunc("POST /api/v1/nodes/{id}/image/rebuild", s.auth(s.handleRebuildImage))
-	mux.HandleFunc("GET /api/v1/join-tokens", s.auth(s.handleListJoinTokens))
-	mux.HandleFunc("POST /api/v1/join-tokens", s.auth(s.handleCreateJoinToken))
-	mux.HandleFunc("DELETE /api/v1/join-tokens/{id}", s.auth(s.handleDeleteJoinToken))
+	mux.HandleFunc("GET /api/v1/nodes/{id}", s.adminAuth(s.handleGetNode))
+	mux.HandleFunc("PATCH /api/v1/nodes/{id}", s.adminAuth(s.handleUpdateNode))
+	mux.HandleFunc("DELETE /api/v1/nodes/{id}", s.adminAuth(s.handleDeleteNode))
+	mux.HandleFunc("POST /api/v1/nodes/{id}/image/rebuild", s.adminAuth(s.handleRebuildImage))
+	mux.HandleFunc("GET /api/v1/join-tokens", s.adminAuth(s.handleListJoinTokens))
+	mux.HandleFunc("POST /api/v1/join-tokens", s.adminAuth(s.handleCreateJoinToken))
+	mux.HandleFunc("DELETE /api/v1/join-tokens/{id}", s.adminAuth(s.handleDeleteJoinToken))
 
 	mux.HandleFunc("GET /api/v1/integrations", s.auth(s.handleIntegrations))
 	mux.HandleFunc("PUT /api/v1/integrations/claude", s.auth(s.handleSetClaude))
@@ -174,11 +177,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/integrations/sandbox-access", s.auth(s.handleSetSandboxAccess))
 	mux.HandleFunc("POST /api/v1/integrations/claude/login/complete", s.auth(s.handleClaudeLoginComplete))
 	mux.HandleFunc("PUT /api/v1/integrations/git", s.auth(s.handleSetGit))
-	mux.HandleFunc("POST /api/v1/integrations/github/manifest", s.auth(s.handleGitHubManifest))
+	mux.HandleFunc("POST /api/v1/integrations/github/manifest", s.setupOrAdmin(s.handleGitHubManifest))
 	mux.HandleFunc("GET /api/v1/integrations/github/callback", s.handleGitHubCallback)
 	mux.HandleFunc("GET /api/v1/integrations/github/setup", s.handleGitHubSetup)
 	mux.HandleFunc("POST /api/v1/integrations/github/sync", s.auth(s.handleGitHubSync))
-	mux.HandleFunc("DELETE /api/v1/integrations/github", s.auth(s.handleDeleteGitHub))
+	mux.HandleFunc("DELETE /api/v1/integrations/github", s.adminAuth(s.handleDeleteGitHub))
 	mux.HandleFunc("PUT /api/v1/integrations/github/token", s.auth(s.handleSetGitHubToken))
 	mux.HandleFunc("DELETE /api/v1/integrations/github/token", s.auth(s.handleDeleteGitHubToken))
 	mux.HandleFunc("GET /api/v1/github/repos", s.auth(s.handleGitHubRepos))
@@ -243,14 +246,31 @@ func (s *Server) Run(ctx context.Context) error {
 }
 
 func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
-	hash, _ := s.store.Setting(r.Context(), "password")
-	writeJSON(w, http.StatusOK, api.Status{
+	ctx := r.Context()
+	status := api.Status{
 		Version:       versionString(),
-		SetupRequired: hash == "",
-		Authenticated: s.authenticated(r),
+		SetupRequired: s.setupRequired(ctx),
+		PasswordLogin: s.passwordSet(ctx),
 		BaseURL:       s.cfg.BaseURL,
 		PreviewDomain: s.cfg.PreviewDomain,
-	})
+	}
+	if p, ok := s.authenticate(r); ok {
+		status.Authenticated = true
+		user := s.userView(ctx, p.user)
+		status.User = &user
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (s *Server) setupOrAdmin(next http.HandlerFunc) http.HandlerFunc {
+	admin := s.adminAuth(next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.setupRequired(r.Context()) {
+			next(w, r)
+			return
+		}
+		admin(w, r)
+	}
 }
 
 func (s *Server) handleSizes(w http.ResponseWriter, r *http.Request) {
