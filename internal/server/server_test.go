@@ -48,22 +48,22 @@ func TestPreviewTarget(t *testing.T) {
 
 func TestSignedPreviewTokens(t *testing.T) {
 	s := newTestServer(t)
-	u, err := url.Parse(s.signedPreviewURL("sbabc", 3000, time.Hour))
+	u, err := url.Parse(s.signedPreviewURL("sbabc", 3000, "secret", time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
 	token := u.Query().Get("_bat")
-	if !s.validPreviewToken(token, "sbabc", 3000) {
+	if !s.validPreviewToken(token, "sbabc", 3000, "secret") {
 		t.Fatal("fresh token rejected")
 	}
-	if s.validPreviewToken(token, "sbabc", 3001) {
+	if s.validPreviewToken(token, "sbabc", 3001, "secret") {
 		t.Fatal("token accepted for another port")
 	}
-	if s.validPreviewToken(token, "sbother", 3000) {
+	if s.validPreviewToken(token, "sbother", 3000, "secret") {
 		t.Fatal("token accepted for another sandbox")
 	}
-	expired := strings.Replace(s.signedPreviewURL("sbabc", 3000, -time.Minute), s.previewURL("sbabc", 3000)+"/?_bat=", "", 1)
-	if s.validPreviewToken(expired, "sbabc", 3000) {
+	expired := strings.Replace(s.signedPreviewURL("sbabc", 3000, "secret", -time.Minute), s.previewURL("sbabc", 3000)+"/?_bat=", "", 1)
+	if s.validPreviewToken(expired, "sbabc", 3000, "secret") {
 		t.Fatal("expired token accepted")
 	}
 }

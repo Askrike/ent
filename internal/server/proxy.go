@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/store"
 )
 
 const previewCookie = "bat_preview"
@@ -67,7 +69,7 @@ func (s *Server) withPreview(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) validPreviewToken(token, id string, port int) bool {
+func (s *Server) validPreviewToken(token, id string, port int, secret string) bool {
 	exp, sig, ok := strings.Cut(token, ".")
 	if !ok {
 		return false
@@ -76,7 +78,7 @@ func (s *Server) validPreviewToken(token, id string, port int) bool {
 	if err != nil || time.Now().Unix() > n {
 		return false
 	}
-	return sig == s.sign("preview", id, strconv.Itoa(port), exp)
+	return sig == s.previewSignature(id, port, secret, exp)
 }
 
 func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport http.RoundTripper, id string, port int) {
@@ -85,9 +87,19 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		previewError(w, http.StatusNotFound, "No such sandbox", "This preview URL does not belong to any sandbox.")
 		return
 	}
+	hostHint := "'bat host " + rec.Name + " " + strconv.Itoa(port) + "'"
+	access, err := s.store.PortAccess(r.Context(), id, port)
+	if errors.Is(err, store.ErrNotFound) {
+		previewError(w, http.StatusNotFound, "Port not shared", "Port "+strconv.Itoa(port)+" of "+rec.Name+" is not shared. Share it from the båt dashboard or with "+hostHint+".")
+		return
+	}
+	if err != nil {
+		previewError(w, http.StatusInternalServerError, "Preview unavailable", err.Error())
+		return
+	}
 	if token := r.URL.Query().Get("_bat"); token != "" {
-		if !s.validPreviewToken(token, id, port) {
-			previewError(w, http.StatusForbidden, "Link expired", "Ask for a fresh link with 'bat host "+rec.Name+" "+strconv.Itoa(port)+"' or from the dashboard.")
+		if !s.validPreviewToken(token, id, port, access.Secret) {
+			previewError(w, http.StatusForbidden, "Link expired", "Ask for a fresh link with "+hostHint+" or from the dashboard.")
 			return
 		}
 		exp, _, _ := strings.Cut(token, ".")
@@ -108,11 +120,10 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		http.Redirect(w, r, u.RequestURI(), http.StatusFound)
 		return
 	}
-	public, _ := s.store.PortPublic(r.Context(), id, port)
-	if !public {
+	if !access.Public {
 		c, err := r.Cookie(previewCookie)
-		if err != nil || !s.validPreviewToken(c.Value, id, port) {
-			previewError(w, http.StatusUnauthorized, "Private preview", "This port is private. Open it from the båt dashboard, or run 'bat host "+rec.Name+" "+strconv.Itoa(port)+"' to get a signed link.")
+		if err != nil || !s.validPreviewToken(c.Value, id, port, access.Secret) {
+			previewError(w, http.StatusUnauthorized, "Private preview", "This port is private. Open it from the båt dashboard, or run "+hostHint+" to get a signed link.")
 			return
 		}
 	}

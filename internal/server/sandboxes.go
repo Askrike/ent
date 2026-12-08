@@ -586,13 +586,17 @@ func (s *Server) hostPort(ctx context.Context, rec store.SandboxRecord, req api.
 	if req.Port < 1 || req.Port > 65535 {
 		return api.Port{}, errors.New("port must be between 1 and 65535")
 	}
-	if err := s.store.SetPort(ctx, rec.ID, req.Port, req.Public); err != nil {
+	if err := s.store.SetPort(ctx, rec.ID, req.Port, req.Public, randomHex(16)); err != nil {
 		return api.Port{}, err
 	}
 	s.publishSandbox(rec.ID)
 	p := api.Port{Port: req.Port, Public: req.Public, URL: s.previewURL(rec.ID, req.Port)}
 	if !req.Public {
-		p.URL = s.signedPreviewURL(rec.ID, req.Port, 7*24*time.Hour)
+		access, err := s.store.PortAccess(ctx, rec.ID, req.Port)
+		if err != nil {
+			return api.Port{}, err
+		}
+		p.URL = s.signedPreviewURL(rec.ID, req.Port, access.Secret, previewLinkTTL)
 	}
 	return p, nil
 }
@@ -603,7 +607,10 @@ func (s *Server) handleUnhostPort(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	port, _ := strconv.Atoi(r.PathValue("port"))
-	s.store.DeletePort(r.Context(), rec.ID, port)
+	if err := s.store.DeletePort(r.Context(), rec.ID, port); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	s.publishSandbox(rec.ID)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -618,13 +625,35 @@ func (s *Server) handlePortURL(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid port")
 		return
 	}
-	ttl := 7 * 24 * time.Hour
-	writeJSON(w, http.StatusOK, api.AccessURL{URL: s.signedPreviewURL(rec.ID, port, ttl), ExpiresAt: time.Now().Add(ttl).UTC()})
+	added, err := s.store.AddPrivatePort(r.Context(), rec.ID, port, randomHex(16))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if added {
+		s.publishSandbox(rec.ID)
+	}
+	access, err := s.store.PortAccess(r.Context(), rec.ID, port)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, api.AccessURL{URL: s.signedPreviewURL(rec.ID, port, access.Secret, previewLinkTTL), ExpiresAt: time.Now().Add(previewLinkTTL).UTC()})
 }
 
-func (s *Server) signedPreviewURL(id string, port int, ttl time.Duration) string {
+const previewLinkTTL = 7 * 24 * time.Hour
+
+func (s *Server) previewSignature(id string, port int, secret, exp string) string {
+	parts := []string{"preview", id, strconv.Itoa(port), exp}
+	if secret != "" {
+		parts = append(parts, secret)
+	}
+	return s.sign(parts...)
+}
+
+func (s *Server) signedPreviewURL(id string, port int, secret string, ttl time.Duration) string {
 	exp := strconv.FormatInt(time.Now().Add(ttl).Unix(), 10)
-	return s.previewURL(id, port) + "/?_bat=" + exp + "." + s.sign("preview", id, strconv.Itoa(port), exp)
+	return s.previewURL(id, port) + "/?_bat=" + exp + "." + s.previewSignature(id, port, secret, exp)
 }
 
 func (s *Server) handleReprovision(w http.ResponseWriter, r *http.Request) {

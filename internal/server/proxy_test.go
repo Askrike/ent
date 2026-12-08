@@ -2,17 +2,136 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/anforsm/bat.dev/internal/api"
 )
+
+func hostPrivatePort(t *testing.T, s *Server, token, id string, port int) string {
+	t.Helper()
+	req := httptest.NewRequest("POST", "/api/v1/sandboxes/"+id+"/ports", strings.NewReader(`{"port":`+strconv.Itoa(port)+`}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("host port: %d %s", rec.Code, rec.Body)
+	}
+	var p api.Port
+	json.NewDecoder(rec.Body).Decode(&p)
+	return p.URL
+}
+
+func portURL(t *testing.T, s *Server, token, id string, port int) string {
+	t.Helper()
+	rec := call(s, "POST", "/api/v1/sandboxes/"+id+"/ports/"+strconv.Itoa(port)+"/url", token)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("port url: %d %s", rec.Code, rec.Body)
+	}
+	var au api.AccessURL
+	json.NewDecoder(rec.Body).Decode(&au)
+	return au.URL
+}
+
+func openPreview(t *testing.T, s *Server, link string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	u, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", u.RequestURI(), nil)
+	req.Host = u.Host
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
+func previewCookieFrom(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
+	t.Helper()
+	for _, c := range rec.Result().Cookies() {
+		if c.Name == previewCookie {
+			return c
+		}
+	}
+	t.Fatal("no preview cookie was set")
+	return nil
+}
+
+func TestUnhostingAPortRevokesItsSignedLinks(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	sb := runningSandbox(t, s, alice, "node1")
+
+	link := hostPrivatePort(t, s, token, sb.ID, 8000)
+	first := openPreview(t, s, link)
+	if first.Code != http.StatusFound {
+		t.Fatalf("fresh signed link: got %d", first.Code)
+	}
+	cookie := previewCookieFrom(t, first)
+
+	if rec := call(s, "DELETE", "/api/v1/sandboxes/"+sb.ID+"/ports/8000", token); rec.Code != http.StatusNoContent {
+		t.Fatalf("unhost: %d", rec.Code)
+	}
+	if got := openPreview(t, s, link).Code; got != http.StatusNotFound {
+		t.Fatalf("signed link after unhost: got %d, want 404", got)
+	}
+	if got := openPreview(t, s, s.previewURL(sb.ID, 8000)+"/", cookie).Code; got != http.StatusNotFound {
+		t.Fatalf("preview cookie after unhost: got %d, want 404", got)
+	}
+
+	hostPrivatePort(t, s, token, sb.ID, 8000)
+	if got := openPreview(t, s, link).Code; got != http.StatusForbidden {
+		t.Fatalf("old signed link after hosting again: got %d, want 403", got)
+	}
+	if got := openPreview(t, s, s.previewURL(sb.ID, 8000)+"/", cookie).Code; got != http.StatusUnauthorized {
+		t.Fatalf("old preview cookie after hosting again: got %d, want 401", got)
+	}
+}
+
+func TestOpeningAPortSharesItPrivatelyUntilUnhosted(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	sb := runningSandbox(t, s, alice, "node1")
+
+	if got := openPreview(t, s, s.previewURL(sb.ID, 9000)+"/").Code; got != http.StatusNotFound {
+		t.Fatalf("unshared port: got %d, want 404", got)
+	}
+	link := portURL(t, s, token, sb.ID, 9000)
+	if got := openPreview(t, s, link).Code; got != http.StatusFound {
+		t.Fatalf("link from port-url: got %d", got)
+	}
+	rec, err := s.store.Sandbox(t.Context(), sb.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.Ports) != 1 || rec.Ports[0].Port != 9000 || rec.Ports[0].Public {
+		t.Fatalf("opened port should be listed as private, got %+v", rec.Ports)
+	}
+	if got := openPreview(t, s, s.previewURL(sb.ID, 9000)+"/").Code; got != http.StatusUnauthorized {
+		t.Fatalf("private port without a link: got %d, want 401", got)
+	}
+	call(s, "DELETE", "/api/v1/sandboxes/"+sb.ID+"/ports/9000", token)
+	if got := openPreview(t, s, link).Code; got != http.StatusNotFound {
+		t.Fatalf("port-url link after unhost: got %d, want 404", got)
+	}
+}
 
 func TestPreviewPresentsSameOriginRequestsAsLocal(t *testing.T) {
 	s := newTestServer(t)
 	owner := addUser(t, s, "owner", false)
 	addSandbox(t, s, owner.ID, "sbdev", "")
-	if err := s.store.SetPort(context.Background(), "sbdev", 3000, true); err != nil {
+	if err := s.store.SetPort(context.Background(), "sbdev", 3000, true, ""); err != nil {
 		t.Fatal(err)
 	}
 	var seen http.Header

@@ -134,6 +134,7 @@ var addedColumns = []string{
 	`ALTER TABLE sandboxes ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE api_tokens ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE sessions ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE ports ADD COLUMN secret TEXT NOT NULL DEFAULT ''`,
 }
 
 func Open(dir string) (*Store, error) {
@@ -703,13 +704,22 @@ func (s *Store) allPorts(ctx context.Context) (map[string][]api.Port, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) SetPort(ctx context.Context, sandboxID string, port int, public bool) error {
+func (s *Store) SetPort(ctx context.Context, sandboxID string, port int, public bool, secret string) error {
 	pub := 0
 	if public {
 		pub = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public) VALUES (?, ?, ?) ON CONFLICT(sandbox_id, port) DO UPDATE SET public = excluded.public`, sandboxID, port, pub)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, ?, ?) ON CONFLICT(sandbox_id, port) DO UPDATE SET public = excluded.public`, sandboxID, port, pub, secret)
 	return err
+}
+
+func (s *Store) AddPrivatePort(ctx context.Context, sandboxID string, port int, secret string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, 0, ?) ON CONFLICT(sandbox_id, port) DO NOTHING`, sandboxID, port, secret)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 func (s *Store) DeletePort(ctx context.Context, sandboxID string, port int) error {
@@ -717,13 +727,20 @@ func (s *Store) DeletePort(ctx context.Context, sandboxID string, port int) erro
 	return err
 }
 
-func (s *Store) PortPublic(ctx context.Context, sandboxID string, port int) (bool, error) {
+type PortAccess struct {
+	Public bool
+	Secret string
+}
+
+func (s *Store) PortAccess(ctx context.Context, sandboxID string, port int) (PortAccess, error) {
+	var access PortAccess
 	var pub int
-	err := s.db.QueryRowContext(ctx, `SELECT public FROM ports WHERE sandbox_id = ? AND port = ?`, sandboxID, port).Scan(&pub)
+	err := s.db.QueryRowContext(ctx, `SELECT public, secret FROM ports WHERE sandbox_id = ? AND port = ?`, sandboxID, port).Scan(&pub, &access.Secret)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return access, ErrNotFound
 	}
-	return pub == 1, err
+	access.Public = pub == 1
+	return access, err
 }
 
 func (s *Store) EnvVars(ctx context.Context, userID string) ([]api.EnvVar, error) {
