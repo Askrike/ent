@@ -153,9 +153,10 @@ func infoCmd() *cobra.Command {
 				return err
 			}
 			return output(s, func() {
-				kv := func(k, v string) { fmt.Printf("  %-10s %s\n", dim(k), v) }
+				kv := func(k, v string) { fmt.Printf("  %s %s\n", dim(fmt.Sprintf("%-10s", k)), v) }
 				fmt.Println(bold(s.Name) + "  " + stateColor(string(s.State)))
 				kv("id", s.ID)
+				kv("dashboard", c.URL+"/sandboxes/"+s.ID)
 				kv("worker", s.NodeName)
 				kv("size", fmt.Sprintf("%s · %d vCPU · %s GB RAM · %d GB disk", s.Size, s.CPUs, gb(s.MemoryMB), s.DiskGB))
 				if s.IP != "" {

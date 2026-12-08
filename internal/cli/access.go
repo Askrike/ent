@@ -536,6 +536,8 @@ func openCmd() *cobra.Command {
 		Use:               "open [sandbox] [port]",
 		GroupID:           "access",
 		Short:             "Open the dashboard, a sandbox, or a sandbox port in your browser",
+		Long:              "Without arguments, opens the dashboard. With a sandbox, opens its page. With a sandbox and a port, opens that port through a fresh private link valid for 7 days, without publishing the port (bat host does that).\nWhen the output is piped it prints the URL as JSON instead.",
+		Example:           "  bat open\n  bat open salty-sloop\n  bat open salty-sloop 3000",
 		Args:              cobra.MaximumNArgs(2),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
