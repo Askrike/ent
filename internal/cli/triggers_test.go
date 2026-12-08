@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/anforsm/bat.dev/internal/api"
