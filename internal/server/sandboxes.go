@@ -576,14 +576,13 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 	stdout.limit, stderr.limit = 4<<20, 4<<20
 	code, err := agentproto.RunExec(conn, agentproto.Exec{Shell: req.Command, Cwd: req.Cwd, Env: req.Env, User: req.User}, agentproto.ExecIO{Stdout: &stdout, Stderr: &stderr})
 	res := api.ExecResult{ExitCode: code, Stdout: stdout.String(), Stderr: stderr.String()}
-	if err != nil {
-		if ctx.Err() != nil {
-			res.TimedOut = true
-			res.ExitCode = 124
-		} else {
-			writeError(w, http.StatusBadGateway, err.Error())
-			return
-		}
+	switch {
+	case ctx.Err() != nil:
+		res.TimedOut = true
+		res.ExitCode = 124
+	case err != nil:
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
 	}
 	writeJSON(w, http.StatusOK, res)
 }

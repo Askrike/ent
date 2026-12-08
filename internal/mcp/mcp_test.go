@@ -101,3 +101,35 @@ func TestWriteFileScriptHandlesLargeFiles(t *testing.T) {
 		t.Fatalf("wrote %d bytes, %v", len(b), err)
 	}
 }
+
+func TestReadFileScriptPagesThroughAFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "it's.txt")
+	os.WriteFile(path, []byte("0123456789"), 0o644)
+	run := func(script string) (string, string, error) {
+		var stdout, stderr strings.Builder
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		err := cmd.Run()
+		return stdout.String(), stderr.String(), err
+	}
+	out, size, err := run(readFileScript(path, 3, 4))
+	if err != nil || out != "3456" || strings.TrimSpace(size) != "10" {
+		t.Fatalf("got %q size %q err %v", out, size, err)
+	}
+	_, stderr, err := run(readFileScript(filepath.Join(dir, "missing"), 0, 10))
+	if err == nil || readFileError(stderr) != "No such file or directory" {
+		t.Fatalf("missing file: %v %q", err, readFileError(stderr))
+	}
+}
+
+func TestClipOutputKeepsHeadAndTail(t *testing.T) {
+	if got := clipOutput("short"); got != "short" {
+		t.Fatalf("short output changed: %q", got)
+	}
+	long := "HEAD" + strings.Repeat("x", 3*execOutputMax) + "TAIL"
+	got := clipOutput(long)
+	if !strings.HasPrefix(got, "HEAD") || !strings.HasSuffix(got, "TAIL") || !strings.Contains(got, "bytes omitted") || len(got) > execOutputMax+200 {
+		t.Fatalf("clipped badly: len %d", len(got))
+	}
+}

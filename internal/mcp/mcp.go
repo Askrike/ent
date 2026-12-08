@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,11 +26,14 @@ type sandboxRef struct {
 }
 
 type createInput struct {
-	Name   string            `json:"name,omitempty" jsonschema:"optional name (lowercase letters, digits, dashes)"`
-	Size   string            `json:"size,omitempty" jsonschema:"small (2 vCPU/4 GB), medium (4/8, default) or large (8/16)"`
-	Repos  []string          `json:"repos,omitempty" jsonschema:"GitHub repositories (owner/name) to clone into /home/user"`
-	Env    map[string]string `json:"env,omitempty" jsonschema:"extra environment variables"`
-	Worker string            `json:"worker,omitempty" jsonschema:"optional worker to place the sandbox on (see list_workers)"`
+	Name     string            `json:"name,omitempty" jsonschema:"optional name (lowercase letters, digits, dashes)"`
+	Size     string            `json:"size,omitempty" jsonschema:"small (2 vCPU/4 GB), medium (4/8, default) or large (8/16); or leave it out and give cpus, memoryMB and diskGB"`
+	CPUs     int               `json:"cpus,omitempty" jsonschema:"custom size: vCPUs (at least 1)"`
+	MemoryMB int               `json:"memoryMB,omitempty" jsonschema:"custom size: memory in MB (at least 1024; the desktop and Chrome need 2048)"`
+	DiskGB   int               `json:"diskGB,omitempty" jsonschema:"custom size: disk in GB (at least 20)"`
+	Repos    []string          `json:"repos,omitempty" jsonschema:"GitHub repositories (owner/name) to clone into /home/user"`
+	Env      map[string]string `json:"env,omitempty" jsonschema:"extra environment variables"`
+	Worker   string            `json:"worker,omitempty" jsonschema:"optional worker to place the sandbox on (see list_workers)"`
 }
 
 type forkInput struct {
@@ -54,6 +58,8 @@ type writeInput struct {
 type readInput struct {
 	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
 	Path    string `json:"path" jsonschema:"file path, relative to /home/user unless absolute"`
+	Offset  int    `json:"offset,omitempty" jsonschema:"byte to start reading at (default 0)"`
+	Limit   int    `json:"limit,omitempty" jsonschema:"most bytes to return (default and max 1048576)"`
 }
 
 type portInput struct {
@@ -119,9 +125,9 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(list), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute)."},
+	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute). Pick a named size or a custom one that fits a worker's free memory (see list_workers)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
-			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, Repos: in.Repos, Env: in.Env, Node: in.Worker})
+			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker})
 			if err != nil {
 				return nil, nil, err
 			}
@@ -131,7 +137,11 @@ func newServer(c *client.Client) *sdk.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			return text(sb), nil, nil
+			out := text(sb)
+			if sb.MemoryMB < api.DesktopMemoryMB {
+				out.Content = append(out.Content, &sdk.TextContent{Text: fmt.Sprintf("note: with %d MB of memory the desktop and Chrome leave little room for anything else; use %d MB or more for browser work", sb.MemoryMB, api.DesktopMemoryMB)})
+			}
+			return out, nil, nil
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "fork_sandbox", Description: "Copy a sandbox, disk and all, into a new sandbox and wait until the copy is running. Files, installed packages, git checkouts and Claude Code history carry over; running processes do not. Use it to set an environment up once and fan out several agents from it, or to try something risky on a copy."},
@@ -183,10 +193,15 @@ func newServer(c *client.Client) *sdk.Server {
 			})
 	}
 
-	sdk.AddTool(s, &sdk.Tool{Name: "delete_sandbox", Description: "Permanently delete a sandbox and its disk."},
+	sdk.AddTool(s, &sdk.Tool{Name: "delete_sandbox", Description: "Permanently delete a sandbox and its disk, and wait until it is gone."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in sandboxRef) (*sdk.CallToolResult, any, error) {
 			if err := c.DeleteSandbox(ctx, in.Sandbox, false); err != nil {
 				return nil, nil, err
+			}
+			wctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+			defer cancel()
+			if err := waitUntilGone(wctx, c, in.Sandbox); err != nil {
+				return text(fmt.Sprintf("deleting %s; it is still being removed in the background", in.Sandbox)), nil, nil
 			}
 			return text("deleted " + in.Sandbox), nil, nil
 		})
@@ -206,10 +221,10 @@ func newServer(c *client.Client) *sdk.Server {
 				b.WriteString(" (timed out)")
 			}
 			if res.Stdout != "" {
-				b.WriteString("\n--- stdout ---\n" + res.Stdout)
+				b.WriteString("\n--- stdout ---\n" + clipOutput(res.Stdout))
 			}
 			if res.Stderr != "" {
-				b.WriteString("\n--- stderr ---\n" + res.Stderr)
+				b.WriteString("\n--- stderr ---\n" + clipOutput(res.Stderr))
 			}
 			out := text(b.String())
 			out.IsError = res.ExitCode != 0
@@ -224,16 +239,26 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(fmt.Sprintf("wrote %d bytes to %s", len(in.Content), in.Path)), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "read_file", Description: "Read a text file from a sandbox. Only the first 1 MB is returned."},
+	sdk.AddTool(s, &sdk.Tool{Name: "read_file", Description: "Read a text file from a sandbox, up to 1 MB at a time; use offset to read further."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in readInput) (*sdk.CallToolResult, any, error) {
-			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: "head -c 1048576 " + shellQuote(in.Path), Timeout: 60})
+			limit := in.Limit
+			if limit <= 0 || limit > readFileMax {
+				limit = readFileMax
+			}
+			offset := max(in.Offset, 0)
+			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: readFileScript(in.Path, offset, limit), Timeout: 60})
 			if err != nil {
 				return nil, nil, err
 			}
 			if res.ExitCode != 0 {
-				return nil, nil, fmt.Errorf("read failed: %s", res.Stderr)
+				return nil, nil, fmt.Errorf("cannot read %s: %s", in.Path, readFileError(res.Stderr))
 			}
-			return text(res.Stdout), nil, nil
+			size, _ := strconv.Atoi(strings.TrimSpace(res.Stderr))
+			out := text(res.Stdout)
+			if end := offset + len(res.Stdout); end < size {
+				out.Content = append(out.Content, &sdk.TextContent{Text: fmt.Sprintf("[returned bytes %d to %d of %d; call again with offset %d for more]", offset, end, size, end)})
+			}
+			return out, nil, nil
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "host_port", Description: "Publish a port of a sandbox at an HTTPS URL. Private URLs carry a signed token valid for 7 days."},
@@ -242,7 +267,11 @@ func newServer(c *client.Client) *sdk.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			return text(p), nil, nil
+			out := text(p)
+			if !p.Public {
+				out.Content = append(out.Content, &sdk.TextContent{Text: "The private URL signs you in with a cookie and then redirects. Browsers handle this; with curl keep the cookie: curl -sL -c jar.txt -b jar.txt '<url>'"})
+			}
+			return out, nil, nil
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "prompt_claude", Description: "Delegate a task to Claude Code running inside the sandbox (signed in with the owner's subscription, auto permission mode). Returns Claude's final answer."},
@@ -259,10 +288,11 @@ func newServer(c *client.Client) *sdk.Server {
 				return nil, nil, err
 			}
 			var out struct {
-				Result   string  `json:"result"`
-				IsError  bool    `json:"is_error"`
-				NumTurns int     `json:"num_turns"`
-				Cost     float64 `json:"total_cost_usd"`
+				Result    string  `json:"result"`
+				IsError   bool    `json:"is_error"`
+				NumTurns  int     `json:"num_turns"`
+				Cost      float64 `json:"total_cost_usd"`
+				SessionID string  `json:"session_id"`
 			}
 			if json.Unmarshal([]byte(res.Stdout), &out) != nil {
 				r := text(fmt.Sprintf("exit code %d\n%s\n%s", res.ExitCode, res.Stdout, res.Stderr))
@@ -270,6 +300,7 @@ func newServer(c *client.Client) *sdk.Server {
 				return r, nil, nil
 			}
 			r := text(out.Result)
+			r.Content = append(r.Content, &sdk.TextContent{Text: fmt.Sprintf("session %s, %d turns, $%.2f; continue it with continue=true in the same cwd", out.SessionID, out.NumTurns, out.Cost)})
 			r.IsError = out.IsError
 			return r, nil, nil
 		})
@@ -280,7 +311,15 @@ func newServer(c *client.Client) *sdk.Server {
 			if err != nil {
 				return nil, nil, err
 			}
-			return text(nodes), nil, nil
+			type workerView struct {
+				api.Node
+				FreeMemoryMB int `json:"freeMemoryMB"`
+			}
+			views := make([]workerView, len(nodes))
+			for i, n := range nodes {
+				views[i] = workerView{Node: n, FreeMemoryMB: max(n.FreeMemoryMB(), 0)}
+			}
+			return text(views), nil, nil
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "list_triggers", Description: "List triggers: webhooks that run a Claude prompt in a fork of a sandbox (or in a sandbox) when an event arrives, with each one's last run."},
@@ -370,6 +409,45 @@ func writeFile(ctx context.Context, c *client.Client, sandbox, path, content str
 		return fmt.Errorf("write failed: %s", strings.TrimSpace(stderr.String()))
 	}
 	return nil
+}
+
+const (
+	readFileMax   = 1 << 20
+	execOutputMax = 64 << 10
+)
+
+func readFileScript(path string, offset, limit int) string {
+	q := shellQuote(path)
+	return fmt.Sprintf("set -o pipefail; stat -c %%s -- %s >&2 && tail -c +%d -- %s | head -c %d", q, offset+1, q, limit)
+}
+
+func readFileError(stderr string) string {
+	msg := strings.TrimSpace(stderr)
+	if _, after, found := strings.Cut(msg, "': "); found {
+		return after
+	}
+	return msg
+}
+
+func clipOutput(out string) string {
+	if len(out) <= execOutputMax {
+		return out
+	}
+	keep := execOutputMax / 2
+	return strings.ToValidUTF8(out[:keep], "") + fmt.Sprintf("\n[... %d bytes omitted; redirect to a file and use read_file for all of it ...]\n", len(out)-2*keep) + strings.ToValidUTF8(out[len(out)-keep:], "")
+}
+
+func waitUntilGone(ctx context.Context, c *client.Client, sandbox string) error {
+	for {
+		if _, err := c.GetSandbox(ctx, sandbox); client.IsNotFound(err) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 func shellQuote(v string) string {
