@@ -711,6 +711,11 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
                 ))}
               </>
             )}
+            {current.problem && (
+              <p class="prompt-problem" role="alert">
+                {current.problem}
+              </p>
+            )}
             {others.map((link) => (
               <a key={link} class="prompt-link" href={link} target="_blank" rel="noopener noreferrer">
                 {link}

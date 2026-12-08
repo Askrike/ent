@@ -50,6 +50,7 @@ export function Composer(
     cwd?: string
     fill?: { text: string; at: number }
     onSubmit: (text: string) => () => void
+    onSent?: (text: string) => void
     onStopped: () => void
   }>,
 ) {
@@ -121,6 +122,7 @@ export function Composer(
     setText('')
     try {
       await sendText(handle.props.target, prompt)
+      handle.props.onSent?.(prompt)
     } catch (error) {
       rollback()
       if (!text) setText(prompt)

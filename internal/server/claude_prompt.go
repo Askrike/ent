@@ -21,17 +21,19 @@ const (
 	promptMaxScreenLines  = 40
 	promptDraftMaxLines   = 60
 	promptLinkMaxSegments = 12
+	promptProblemReach    = 2
 )
 
 var (
-	promptOptionPattern = regexp.MustCompile(`^\s*(❯\s*)?(\d{1,2})\.\s+(\S.*?)\s*$`)
-	promptChoicePattern = regexp.MustCompile(`^(\s*)(❯\s+)?(\S.*?)\s*$`)
-	promptClosesPattern = regexp.MustCompile(`Closes in (\d+)s`)
-	promptFooterPattern = regexp.MustCompile(`\b(Enter|Esc) to [a-z]`)
-	promptFieldPattern  = regexp.MustCompile(`^\s*>(\s|$)`)
-	promptLinkPattern   = regexp.MustCompile(`https?://\S+`)
-	promptRuleRunes     = "─╌━-═ "
-	promptTabRunes      = "←☐☒✔"
+	promptOptionPattern  = regexp.MustCompile(`^\s*(❯\s*)?(\d{1,2})\.\s+(\S.*?)\s*$`)
+	promptChoicePattern  = regexp.MustCompile(`^(\s*)(❯\s+)?(\S.*?)\s*$`)
+	promptClosesPattern  = regexp.MustCompile(`Closes in (\d+)s`)
+	promptFooterPattern  = regexp.MustCompile(`\b(Enter|Esc) to [a-z]`)
+	promptFieldPattern   = regexp.MustCompile(`^\s*>(\s|$)`)
+	promptLinkPattern    = regexp.MustCompile(`https?://\S+`)
+	promptProblemPattern = regexp.MustCompile(`^(✘|✗|⚠|×|Error\b)`)
+	promptRuleRunes      = "─╌━-═ "
+	promptTabRunes       = "←☐☒✔"
 )
 
 func parsePrompt(pane string) api.SessionPrompt {
@@ -63,8 +65,9 @@ func parsePrompt(pane string) api.SessionPrompt {
 		describePrompt(&prompt, lines[:start])
 		return prompt
 	}
-	if field := inputField(body); field >= 0 {
+	if field, problem := inputField(body); field >= 0 {
 		prompt.Input = true
+		prompt.Problem = problem
 		links, linkLines := paneLinks(body[:field])
 		prompt.Links = links
 		describePrompt(&prompt, withoutLines(body[:field], linkLines))
@@ -169,15 +172,21 @@ func groupedChoices(lines []string) ([]api.SessionPromptOption, int) {
 	return options, groups[len(groups)-1].first
 }
 
-func inputField(lines []string) int {
-	last := len(lines) - 1
-	for last >= 0 && strings.TrimSpace(lines[last]) == "" {
-		last--
+func inputField(lines []string) (int, string) {
+	var problems []string
+	for index := len(lines) - 1; index >= 0; index-- {
+		text := strings.TrimSpace(lines[index])
+		switch {
+		case text == "":
+		case promptFieldPattern.MatchString(lines[index]):
+			return index, strings.Join(problems, " ")
+		case len(problems) < promptProblemReach && promptProblemPattern.MatchString(text):
+			problems = append([]string{strings.TrimSpace(strings.TrimLeft(text, "✘✗⚠×! "))}, problems...)
+		default:
+			return -1, ""
+		}
 	}
-	if last < 0 || !promptFieldPattern.MatchString(lines[last]) {
-		return -1
-	}
-	return last
+	return -1, ""
 }
 
 func paneLinks(lines []string) ([]string, map[int]bool) {

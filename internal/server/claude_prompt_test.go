@@ -252,6 +252,26 @@ func TestParsePromptReadsTheMCPSignInWithItsWrappedLink(t *testing.T) {
 	}
 }
 
+func TestARejectedSignInAddressKeepsTheSignInSteps(t *testing.T) {
+	got := readPane(t, "mcp-auth-rejected")
+	if !got.Input || len(got.Links) != 1 || got.Title != "Authenticate with linear" {
+		t.Fatalf("got %#v", got)
+	}
+	if !strings.HasPrefix(got.Problem, "That isn't this sign-in's redirect URL") {
+		t.Fatalf("problem %q", got.Problem)
+	}
+	if clean := readPane(t, "mcp-auth"); clean.Problem != "" {
+		t.Fatalf("no problem expected, got %q", clean.Problem)
+	}
+}
+
+func TestTextBelowAnInputFieldThatIsNotAnErrorIsNotAField(t *testing.T) {
+	got := parsePrompt("  Name\n  >\n  some other text\n\n  Enter to submit · Esc to go back\n")
+	if got.Input {
+		t.Fatalf("got %#v", got)
+	}
+}
+
 func TestParsePromptReadsWhatIsTypedInClaudesInputBox(t *testing.T) {
 	if got := readPane(t, "draft"); got.Draft != "a draft line" || len(got.Options) != 0 || got.Screen != nil {
 		t.Fatalf("got %#v", got)

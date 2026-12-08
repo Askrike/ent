@@ -5418,6 +5418,16 @@ kbd {
   font-size: 12px;
 }
 
+.prompt-problem {
+  margin: 10px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
 .prompt-steps {
   display: flex;
   flex-direction: column;

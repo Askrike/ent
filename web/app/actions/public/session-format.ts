@@ -500,7 +500,7 @@ export function answerSummary(questions: Question[], answers: QuestionAnswer[]) 
 export function promptSignature(prompt: SessionPrompt | undefined) {
   if (!prompt) return ''
   if (prompt.options.length > 0) return [prompt.title ?? '', prompt.question ?? '', ...prompt.options.map((option) => option.label)].join('\n')
-  if (prompt.input) return ['input', prompt.title ?? '', prompt.question ?? ''].join('\n')
+  if (prompt.input) return ['input', prompt.title ?? '', prompt.question ?? '', prompt.problem ?? ''].join('\n')
   if (prompt.screen?.length) return ['screen', ...prompt.screen].join('\n')
   return ''
 }

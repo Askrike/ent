@@ -20,7 +20,7 @@ import {
   workingSince,
 } from './session-format.ts'
 import { changeModel, fetchPrompt, markRead } from './session-input.ts'
-import { sessionMoved } from './slash-commands.ts'
+import { sessionMoved, slashQuery } from './slash-commands.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
 import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
@@ -563,6 +563,11 @@ export const SessionView = clientEntry(
               cwd={session.cwd}
               fill={restored}
               onStopped={() => refreshSoon(1200)}
+              onSent={(text) => {
+                if (!slashQuery(text.split(/\s/)[0] ?? '')) return
+                pending = pending.filter((message) => message.text !== text)
+                scheduleRender()
+              }}
               onSubmit={(text) => {
                 let starting = !session.running
                 refreshSoon(starting ? 4000 : 2500)

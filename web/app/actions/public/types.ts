@@ -366,6 +366,7 @@ export interface SessionPrompt {
   links?: string[]
   screen?: string[]
   draft?: string
+  problem?: string
 }
 
 export interface SlashCommand {
