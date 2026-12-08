@@ -1044,7 +1044,9 @@ function TemplateOrigin(handle: Handle<{ sandbox: Sandbox }>) {
               <div class="field">
                 <span class="label">Setup command</span>
                 <pre class="trigger-prompt-text">{setup.command}</pre>
-                <span class="hint">Runs once as user, in the home folder, after the first boot.</span>
+                <span class="hint">
+                  Runs once as user <code>user</code> in the home folder after the first boot.
+                </span>
               </div>
               {log && setup.state === 'failed' && (
                 <div class="field">
