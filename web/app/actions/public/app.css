@@ -3110,9 +3110,31 @@ kbd {
 }
 
 @media (pointer: coarse) {
-  .session-row-actions {
+  .session-item {
+    display: flex;
+    align-items: center;
+  }
+  .session-item > .session-row {
+    flex: 1;
+    min-width: 0;
+  }
+  .session-item .session-row-actions {
     position: static;
-    display: none;
+    padding-left: 0;
+    background: none;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .session-item:hover .session-row-time,
+  .session-item:focus-within .session-row-time {
+    visibility: visible;
+  }
+  .session-row-action {
+    width: 36px;
+    height: 36px;
+    background: transparent;
+    color: var(--text-3);
   }
 }
 
