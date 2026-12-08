@@ -114,20 +114,15 @@ func (s *Session) Write(p []byte) (int, error) {
 
 func (s *Session) Close() error {
 	s.mu.Lock()
-	if s.localClosed {
-		s.mu.Unlock()
-		return nil
+	if !s.localClosed {
+		s.localClosed = true
+		s.discardInbound()
+		s.cond.Broadcast()
 	}
-	s.localClosed = true
-	s.discardInbound()
-	attached := s.transport != nil
-	s.cond.Broadcast()
 	s.mu.Unlock()
-	if attached {
-		select {
-		case <-s.done:
-		case <-time.After(closeGrace):
-		}
+	select {
+	case <-s.done:
+	case <-time.After(closeGrace):
 	}
 	return nil
 }
