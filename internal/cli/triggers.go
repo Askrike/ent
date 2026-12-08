@@ -1,0 +1,522 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/anforsm/bat.dev/internal/metadata"
+)
+
+const (
+	exitRunFailed    exitError = 1
+	exitRunUndecided exitError = 2
+	runPollInterval            = 3 * time.Second
+)
+
+const githubActionSnippet = `name: båt QA
+on: push
+jobs:
+  qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Run the båt trigger and wait for Claude's verdict
+        env:
+          BAT_TRIGGER_URL: ${{ secrets.BAT_TRIGGER_URL }}
+          EVENT: ${{ toJSON(github.event) }}
+        run: |
+          payload=$(jq -n --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" --arg repository "$GITHUB_REPOSITORY" --arg pusher "$GITHUB_ACTOR" --argjson event "$EVENT" '{sha: $sha, ref: $ref, repository: $repository, pusher: $pusher, compare: $event.compare}')
+          fired=$(curl -fsS -X POST -H 'Content-Type: application/json' --data "$payload" "$BAT_TRIGGER_URL")
+          status_url=$(echo "$fired" | jq -r '.statusUrl // empty')
+          [ -n "$status_url" ] || { echo "båt skipped this push: another run is still active"; exit 0; }
+          while sleep 15; do
+            run=$(curl -fsS "$status_url") || continue
+            status=$(echo "$run" | jq -r .status)
+            case "$status" in finished|failed) break ;; esac
+          done
+          outcome=$(echo "$run" | jq -r .outcome)
+          session=$(echo "$run" | jq -r '.sessionUrl // empty')
+          summary=$(echo "$run" | jq -r '.summary // .error // empty')
+          echo "Claude session: $session"
+          echo "$summary"
+          { echo "### båt: $outcome"; echo; echo "$summary"; echo; [ -n "$session" ] && echo "[Open the Claude session]($session)"; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$outcome" = pass ]
+`
+
+func curlSnippet(url string) string {
+	return fmt.Sprintf(`curl -X POST -H 'Content-Type: application/json' --data '{"sha":"HEAD","ref":"refs/heads/main"}' %s`, url)
+}
+
+func triggerCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "trigger",
+		Aliases: []string{"triggers"},
+		GroupID: "access",
+		Short:   "Run Claude in a sandbox when a webhook fires (for example from GitHub Actions)",
+		Long: "A trigger runs a Claude prompt in a sandbox whenever its webhook URL receives a POST.\n" +
+			"With --fork, every event gets a fresh fork of a prepared sandbox that is stopped again afterwards; with --sandbox, Claude works in that sandbox itself.\n" +
+			"{{field}} placeholders in the prompt are filled from the JSON the webhook receives, and the payload is always appended as untrusted data.\n" +
+			"Claude finishes by reporting pass or fail, which 'bat trigger run --wait' and the GitHub Actions example turn into an exit code.",
+		Example: "  bat trigger create qa --fork golden --prompt 'Check out {{sha}}, run the app and test the login flow in the browser'\n" +
+			"  bat trigger run qa --data '{\"sha\":\"abc123\"}' --wait\n" +
+			"  bat trigger runs qa",
+	}
+	cmd.AddCommand(triggerListCmd(), triggerCreateCmd(), triggerRunCmd(), triggerRunsCmd(), triggerRemoveCmd(), triggerRotateCmd(),
+		triggerToggleCmd("enable", "Let a trigger's webhook start runs again", true), triggerToggleCmd("disable", "Refuse webhook events without deleting the trigger", false), triggerReportCmd())
+	return cmd
+}
+
+func triggerTarget(t api.Trigger) string {
+	if t.Target == api.TriggerTargetFork {
+		return "fork of " + t.SandboxName
+	}
+	return "in " + t.SandboxName
+}
+
+func runStatusColor(status api.TriggerRunStatus) string {
+	switch status {
+	case api.TriggerRunFinished:
+		return green(string(status))
+	case api.TriggerRunFailed:
+		return red(string(status))
+	case api.TriggerRunSkipped:
+		return dim(string(status))
+	}
+	return yellow(string(status))
+}
+
+func outcomeColor(outcome api.TriggerOutcome) string {
+	switch outcome {
+	case api.TriggerOutcomePass:
+		return green(string(outcome))
+	case api.TriggerOutcomeFail:
+		return red(string(outcome))
+	}
+	return dim(string(outcome))
+}
+
+func triggerListCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   "List your triggers",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			triggers, err := c.ListTriggers(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(triggers, func() {
+				if len(triggers) == 0 {
+					info("no triggers yet; make one with %s", cyan("bat trigger create <name> --fork <sandbox> --prompt '...'"))
+					return
+				}
+				rows := make([][]string, len(triggers))
+				for i, t := range triggers {
+					state := green("enabled")
+					if !t.Enabled {
+						state = dim("disabled")
+					}
+					last := "-"
+					if t.LastRun != nil {
+						last = runStatusColor(t.LastRun.Status) + " " + outcomeColor(t.LastRun.Outcome) + " " + dim(ago(t.LastRun.CreatedAt))
+					}
+					rows[i] = []string{t.Name, state, triggerTarget(t), last, clip(t.Prompt, 50)}
+				}
+				table([]string{"name", "state", "target", "last run", "prompt"}, rows)
+			})
+		},
+	}
+}
+
+func readPrompt(prompt, file string) (string, error) {
+	if file == "" {
+		return prompt, nil
+	}
+	if prompt != "" {
+		return "", errors.New("pass either --prompt or --prompt-file, not both")
+	}
+	var b []byte
+	var err error
+	if file == "-" {
+		b, err = io.ReadAll(os.Stdin)
+	} else {
+		b, err = os.ReadFile(file)
+	}
+	return string(b), err
+}
+
+func printHookURL(t api.Trigger) {
+	fmt.Println(t.URL)
+	if !isTTY(os.Stdout) {
+		return
+	}
+	info("this URL is the trigger's only credential and is shown once; %s makes a new one", cyan("bat trigger rotate "+t.Name))
+	fmt.Fprintln(os.Stderr)
+	fmt.Fprintln(os.Stderr, bold("Try it:"))
+	fmt.Fprintln(os.Stderr, "  "+curlSnippet(t.URL))
+	fmt.Fprintln(os.Stderr)
+	fmt.Fprintln(os.Stderr, bold("Run it on every push with GitHub Actions")+dim(" (store the URL as the repository secret BAT_TRIGGER_URL, save as .github/workflows/bat-qa.yml):"))
+	fmt.Fprint(os.Stderr, githubActionSnippet)
+}
+
+func triggerCreateCmd() *cobra.Command {
+	var req api.CreateTriggerRequest
+	var fork, sandbox, promptFile string
+	var parallel bool
+	cmd := &cobra.Command{
+		Use:   "create <name> (--fork <sandbox> | --sandbox <sandbox>) --prompt <text>",
+		Short: "Make a trigger and print its webhook URL",
+		Long: "Makes a trigger and prints its webhook URL once, with a curl line and a GitHub Actions workflow to paste.\n" +
+			"--fork gives every event a fresh fork of the sandbox (prepare it first: clone the repo, install dependencies, sign in to the app in the browser), and the fork is stopped when Claude is done (--cleanup).\n" +
+			"--sandbox runs Claude in that sandbox itself, starting it if it is stopped.\n" +
+			"Placeholders like {{sha}} or {{head_commit.message}} are filled from the event's JSON.",
+		Example: "  bat trigger create qa --fork golden --prompt 'git fetch && git checkout {{sha}}, start the app, test sign-up and checkout in the browser'\n" +
+			"  bat trigger create triage --sandbox work --prompt-file triage.md --parallel\n" +
+			"  bat trigger create nightly --fork golden --cleanup delete --cwd ~/app --prompt 'Run the full test suite'",
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			switch {
+			case fork != "" && sandbox != "":
+				return errors.New("pass either --fork or --sandbox, not both")
+			case fork != "":
+				req.Target, req.Sandbox = api.TriggerTargetFork, fork
+			case sandbox != "":
+				req.Target, req.Sandbox = api.TriggerTargetSandbox, sandbox
+			default:
+				return errors.New("say where Claude runs: --fork <sandbox> for a fresh fork per event, or --sandbox <sandbox>")
+			}
+			prompt, err := readPrompt(req.Prompt, promptFile)
+			if err != nil {
+				return err
+			}
+			req.Prompt, req.Name = prompt, args[0]
+			if parallel {
+				req.Concurrency = api.TriggerConcurrencyParallel
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			t, err := c.CreateTrigger(cmd.Context(), req)
+			if err != nil {
+				return err
+			}
+			if wantJSON() {
+				printJSON(t)
+				return nil
+			}
+			success("made trigger %s (%s)", bold(t.Name), triggerTarget(t))
+			printHookURL(t)
+			return nil
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&fork, "fork", "", "fork this sandbox for every event")
+	f.StringVar(&sandbox, "sandbox", "", "run Claude in this sandbox itself")
+	f.StringVarP(&req.Prompt, "prompt", "p", "", "what Claude should do; {{path.to.field}} is filled from the event")
+	f.StringVar(&promptFile, "prompt-file", "", "read the prompt from a file (- for stdin)")
+	f.StringVar(&req.Cleanup, "cleanup", "", "what happens to a fork when Claude is done: stop (default), delete or keep")
+	f.BoolVar(&parallel, "parallel", false, "start a run for every event, even while one is active (default: skip)")
+	f.StringVar(&req.Cwd, "cwd", "", "folder Claude starts in (default: home)")
+	f.StringVar(&req.Model, "model", "", "Claude model (default: your session model setting)")
+	cmd.RegisterFlagCompletionFunc("fork", completeSandboxFlag)
+	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
+	return cmd
+}
+
+func readPayload(data, file string) (json.RawMessage, error) {
+	if data != "" && file != "" {
+		return nil, errors.New("pass either --data or --data-file, not both")
+	}
+	raw := []byte(data)
+	if file != "" {
+		var err error
+		if file == "-" {
+			raw, err = io.ReadAll(os.Stdin)
+		} else {
+			raw, err = os.ReadFile(file)
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(strings.TrimSpace(string(raw))) == 0 {
+		return nil, nil
+	}
+	if !json.Valid(raw) {
+		return nil, errors.New("the event data must be JSON")
+	}
+	return raw, nil
+}
+
+func triggerRunCmd() *cobra.Command {
+	var data, dataFile string
+	var wait bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "run <trigger>",
+		Short: "Fire a trigger now, optionally with event JSON, and wait for Claude's verdict",
+		Long: "Fires a trigger as if its webhook received the given JSON.\n" +
+			"With --wait it follows the run and exits 0 when Claude reports pass, 1 on fail and 2 when the run fails, times out or ends without a verdict.",
+		Example: "  bat trigger run qa\n  bat trigger run qa --data '{\"sha\":\"abc123\"}' --wait\n  bat trigger run qa --data-file event.json --wait --timeout 45m",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			payload, err := readPayload(data, dataFile)
+			if err != nil {
+				return err
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			t, err := c.GetTrigger(ctx, args[0])
+			if err != nil {
+				return err
+			}
+			run, err := c.RunTrigger(ctx, t.ID, payload)
+			if err != nil {
+				return err
+			}
+			if run.Status == api.TriggerRunSkipped {
+				info("skipped: a run of %s is still active (use --parallel on the trigger to allow overlapping runs)", t.Name)
+				if wantJSON() {
+					printJSON(run)
+				}
+				return exitRunUndecided
+			}
+			if !wait {
+				return output(run, func() {
+					success("started run %s of %s", run.ID, t.Name)
+					info("follow it with %s", cyan("bat trigger runs "+t.Name))
+				})
+			}
+			return waitForRun(ctx, c, t, run, timeout)
+		},
+	}
+	f := cmd.Flags()
+	f.StringVarP(&data, "data", "d", "", "event JSON")
+	f.StringVar(&dataFile, "data-file", "", "read the event JSON from a file (- for stdin)")
+	f.BoolVarP(&wait, "wait", "w", false, "wait for the run to finish and exit with its outcome")
+	f.DurationVar(&timeout, "timeout", 30*time.Minute, "how long --wait waits")
+	return cmd
+}
+
+func runProgress(before, now api.TriggerRun, target string) []string {
+	var lines []string
+	if now.SandboxName != "" && before.SandboxName == "" {
+		if target == api.TriggerTargetFork {
+			lines = append(lines, "forked "+now.SandboxName)
+		} else {
+			lines = append(lines, "starting in "+now.SandboxName)
+		}
+	}
+	if now.SessionID != "" && before.SessionID == "" {
+		lines = append(lines, "Claude session started: "+now.SessionURL)
+	}
+	if now.Outcome != before.Outcome && now.Outcome != api.TriggerOutcomeUnknown {
+		lines = append(lines, "Claude reported "+string(now.Outcome))
+	}
+	if now.Status.Done() && !before.Status.Done() {
+		lines = append(lines, "run "+string(now.Status))
+	}
+	return lines
+}
+
+func runExit(run api.TriggerRun) error {
+	switch {
+	case run.Status == api.TriggerRunFinished && run.Outcome == api.TriggerOutcomePass:
+		return nil
+	case run.Status == api.TriggerRunFinished && run.Outcome == api.TriggerOutcomeFail:
+		return exitRunFailed
+	}
+	return exitRunUndecided
+}
+
+func waitForRun(ctx context.Context, c *client.Client, t api.Trigger, run api.TriggerRun, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	info("run %s of %s started; waiting up to %s", run.ID, t.Name, timeout)
+	run, err := c.WaitForTriggerRun(ctx, t.ID, run, runPollInterval, func(before, now api.TriggerRun) {
+		for _, line := range runProgress(before, now, t.Target) {
+			info("%s", line)
+		}
+	})
+	if errors.Is(err, context.DeadlineExceeded) {
+		fmt.Fprintln(os.Stderr, red("timed out")+" after "+timeout.String()+"; the run goes on: "+cyan("bat trigger runs "+t.Name))
+		if wantJSON() {
+			printJSON(run)
+		}
+		return exitRunUndecided
+	}
+	if err != nil {
+		return err
+	}
+	if wantJSON() {
+		printJSON(run)
+	} else {
+		fmt.Println(bold("outcome: ") + outcomeColor(run.Outcome))
+		if text := firstNonEmpty(run.Summary, run.Error); text != "" {
+			fmt.Println(text)
+		}
+		if run.SessionURL != "" {
+			fmt.Println(dim("session: ") + run.SessionURL)
+		}
+	}
+	return runExit(run)
+}
+
+func triggerRunsCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "runs <trigger>",
+		Short: "Show a trigger's recent runs, newest first",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			runs, err := c.TriggerRuns(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			return output(runs, func() {
+				if len(runs) == 0 {
+					info("no runs yet; fire one with %s", cyan("bat trigger run "+args[0]))
+					return
+				}
+				rows := make([][]string, len(runs))
+				for i, r := range runs {
+					rows[i] = []string{r.ID, runStatusColor(r.Status), outcomeColor(r.Outcome), ago(r.CreatedAt), runDuration(r), firstNonEmpty(r.SandboxName, "-"), clip(firstNonEmpty(r.Summary, r.Error, r.Event), 60)}
+				}
+				table([]string{"run", "status", "outcome", "started", "took", "sandbox", "summary"}, rows)
+			})
+		},
+	}
+}
+
+func runDuration(r api.TriggerRun) string {
+	if r.FinishedAt == nil {
+		return "-"
+	}
+	return r.FinishedAt.Sub(r.CreatedAt).Round(time.Second).String()
+}
+
+func triggerRemoveCmd() *cobra.Command {
+	var yes bool
+	cmd := &cobra.Command{
+		Use:     "rm <trigger>",
+		Aliases: []string{"delete"},
+		Short:   "Delete a trigger and its run history",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			t, err := c.GetTrigger(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			if err := confirm(yes, fmt.Sprintf("Delete trigger %s? Its webhook URL stops working.", t.Name)); err != nil {
+				return err
+			}
+			if err := c.DeleteTrigger(cmd.Context(), t.ID); err != nil {
+				return err
+			}
+			success("deleted trigger %s", t.Name)
+			return nil
+		},
+	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
+	return cmd
+}
+
+func triggerRotateCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "rotate <trigger>",
+		Short: "Make a new webhook URL; the old one stops working",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			t, err := c.RotateTrigger(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			if wantJSON() {
+				printJSON(t)
+				return nil
+			}
+			success("new webhook URL for %s; update the BAT_TRIGGER_URL secret wherever the old one was used", bold(t.Name))
+			printHookURL(t)
+			return nil
+		},
+	}
+}
+
+func triggerToggleCmd(use, short string, enabled bool) *cobra.Command {
+	return &cobra.Command{
+		Use:   use + " <trigger>",
+		Short: short,
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			t, err := c.UpdateTrigger(cmd.Context(), args[0], api.UpdateTriggerRequest{Enabled: &enabled})
+			if err != nil {
+				return err
+			}
+			return output(t, func() { success("%sd trigger %s", use, t.Name) })
+		},
+	}
+}
+
+func triggerReportCmd() *cobra.Command {
+	var run string
+	cmd := &cobra.Command{
+		Use:   "report (pass|fail) <summary>",
+		Short: "From inside a triggered run's sandbox, report whether the task passed",
+		Long: "Claude runs this at the end of a triggered run. It only works inside the sandbox the run uses,\n" +
+			"which identifies itself through the sandbox metadata service, so it needs no login.",
+		Example: "  bat trigger report pass \"Sign-up, login and checkout all work on abc123.\"\n" +
+			"  bat trigger report --run runabc123 fail \"Checkout returns a 500 after adding a coupon.\"",
+		Args: cobra.MinimumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			outcome := api.TriggerOutcome(strings.ToLower(args[0]))
+			if outcome != api.TriggerOutcomePass && outcome != api.TriggerOutcomeFail {
+				return errors.New("the first argument must be pass or fail")
+			}
+			var reported api.TriggerRun
+			req := api.TriggerReport{Run: run, Outcome: outcome, Summary: strings.Join(args[1:], " ")}
+			if err := metadata.Request(http.MethodPost, "/v1/trigger-report", req, &reported); err != nil {
+				return fmt.Errorf("could not report: %w (this only works inside the sandbox of a triggered run)", err)
+			}
+			return output(reported, func() {
+				success("reported %s for run %s of %s", outcomeColor(outcome), reported.ID, reported.TriggerName)
+			})
+		},
+	}
+	cmd.Flags().StringVar(&run, "run", "", "the run to report on (default: the newest active run in this sandbox)")
+	return cmd
+}
