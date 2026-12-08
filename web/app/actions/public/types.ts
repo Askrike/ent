@@ -346,6 +346,7 @@ export interface Schedule {
   sandboxName: string
   expression: string
   summary?: string
+  name?: string
   command: string
   owner?: string
   source?: string

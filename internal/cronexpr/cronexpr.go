@@ -222,35 +222,60 @@ func (s Schedule) Describe() string {
 	minutes := members(s.minute, minuteField)
 	hours := members(s.hour, hourField)
 	days := s.describeDays()
-	if days == "" {
-		return ""
-	}
 	everyHour := full(s.hour, hourField)
+	minuteStep := evenStep(minutes, minuteField)
+	hourStep := evenStep(hours, hourField)
 	switch {
 	case full(s.minute, minuteField) && everyHour:
 		return join("Every minute", days)
-	case everyHour && evenStep(minutes, minuteField) > 0:
-		return join(fmt.Sprintf("Every %d minutes", evenStep(minutes, minuteField)), days)
+	case everyHour && minuteStep > 0:
+		return join(fmt.Sprintf("Every %d minutes", minuteStep), days)
 	case everyHour && len(minutes) == 1:
 		return join(fmt.Sprintf("Every hour at :%02d", minutes[0]), days)
-	case len(minutes) == 1 && evenStep(hours, hourField) > 0:
-		return join(fmt.Sprintf("Every %d hours at :%02d", evenStep(hours, hourField), minutes[0]), days)
+	case len(minutes) == 1 && hourStep > 0:
+		return join(fmt.Sprintf("Every %d hours at :%02d", hourStep, minutes[0]), days)
 	case len(minutes) == 1 && len(hours) <= 4:
 		times := make([]string, len(hours))
 		for i, h := range hours {
 			times[i] = fmt.Sprintf("%02d:%02d", h, minutes[0])
 		}
-		prefix := "Every day"
-		if days != "" && days != "every day" {
-			prefix = strings.ToUpper(days[:1]) + days[1:]
+		if days == "" {
+			return "Every day at " + listJoin(times)
 		}
-		return prefix + " at " + listJoin(times)
+		return capitalize(days) + " at " + listJoin(times)
+	case len(minutes) == 1 && contiguous(hours):
+		return join(fmt.Sprintf("Every hour from %02d:%02d to %02d:%02d", hours[0], minutes[0], hours[len(hours)-1], minutes[0]), days)
 	}
-	return ""
+	var phrase string
+	switch {
+	case full(s.minute, minuteField):
+		phrase = "Every minute"
+	case minuteStep > 0:
+		phrase = fmt.Sprintf("Every %d minutes", minuteStep)
+	default:
+		phrase = "At minute " + numberList(minutes)
+	}
+	switch {
+	case everyHour:
+	case hourStep > 0:
+		phrase += fmt.Sprintf(" of every %d hours", hourStep)
+	case contiguous(hours) && len(hours) > 1:
+		phrase += fmt.Sprintf(" from %02d:00 to %02d:59", hours[0], hours[len(hours)-1])
+	default:
+		phrase += " past hour " + numberList(hours)
+	}
+	return join(phrase, days)
+}
+
+func capitalize(text string) string {
+	if text == "" {
+		return text
+	}
+	return strings.ToUpper(text[:1]) + text[1:]
 }
 
 func join(base, days string) string {
-	if days == "every day" {
+	if days == "" {
 		return base
 	}
 	return base + ", " + days
@@ -258,54 +283,105 @@ func join(base, days string) string {
 
 func (s Schedule) describeDays() string {
 	domAll := full(s.dom, domField)
-	monthAll := full(s.month, monthField)
 	dows := members(s.dow&0x7f, field{min: 0, max: 6})
 	dowAll := len(dows) == 7
 	var parts []string
+	weekdays := describeWeekdays(dows)
+	monthDays := describeMonthDays(members(s.dom, domField))
 	switch {
 	case domAll && dowAll:
-	case domAll && len(dows) == 5 && !has(s.dow, 0) && !has(s.dow, 6):
-		parts = append(parts, "weekdays")
-	case domAll && len(dows) == 2 && has(s.dow, 0) && has(s.dow, 6):
-		parts = append(parts, "weekends")
 	case domAll:
-		names := make([]string, len(dows))
-		for i, d := range dows {
-			names[i] = weekdayNames[d] + "s"
-		}
-		parts = append(parts, "on "+listJoin(names))
+		parts = append(parts, weekdays)
 	case dowAll:
-		doms := members(s.dom, domField)
-		switch {
-		case contiguous(doms) && len(doms) > 3:
-			parts = append(parts, fmt.Sprintf("on days %d–%d", doms[0], doms[len(doms)-1]))
-		case len(doms) <= 3:
-			names := make([]string, len(doms))
-			for i, d := range doms {
-				names[i] = ordinal(d)
-			}
-			parts = append(parts, "on the "+listJoin(names))
-		default:
-			return ""
-		}
+		parts = append(parts, monthDays)
 	default:
-		return ""
+		parts = append(parts, monthDays+" or "+weekdays)
 	}
-	if !monthAll {
-		months := members(s.month, monthField)
-		if len(months) > 3 {
-			return ""
-		}
-		names := make([]string, len(months))
-		for i, m := range months {
-			names[i] = monthNames[m]
-		}
-		parts = append(parts, "in "+listJoin(names))
-	}
-	if len(parts) == 0 {
-		return "every day"
+	if !full(s.month, monthField) {
+		parts = append(parts, "in "+monthList(members(s.month, monthField)))
 	}
 	return strings.Join(parts, " ")
+}
+
+func describeWeekdays(dows []int) string {
+	switch {
+	case len(dows) == 5 && !slicesContain(dows, 0) && !slicesContain(dows, 6):
+		return "weekdays"
+	case len(dows) == 2 && dows[0] == 0 && dows[1] == 6:
+		return "weekends"
+	case contiguous(dows) && len(dows) > 2:
+		return "from " + weekdayNames[dows[0]] + " to " + weekdayNames[dows[len(dows)-1]]
+	}
+	names := make([]string, len(dows))
+	for i, d := range dows {
+		names[i] = weekdayNames[d] + "s"
+	}
+	return "on " + listJoin(names)
+}
+
+func describeMonthDays(doms []int) string {
+	switch {
+	case contiguous(doms) && len(doms) > 3:
+		return fmt.Sprintf("on days %d–%d", doms[0], doms[len(doms)-1])
+	case len(doms) <= 3:
+		names := make([]string, len(doms))
+		for i, d := range doms {
+			names[i] = ordinal(d)
+		}
+		return "on the " + listJoin(names)
+	}
+	return "on days " + numberList(doms)
+}
+
+func slicesContain(values []int, want int) bool {
+	for _, v := range values {
+		if v == want {
+			return true
+		}
+	}
+	return false
+}
+
+func runs(values []int) [][2]int {
+	var out [][2]int
+	for _, v := range values {
+		if n := len(out); n > 0 && out[n-1][1] == v-1 {
+			out[n-1][1] = v
+			continue
+		}
+		out = append(out, [2]int{v, v})
+	}
+	return out
+}
+
+func numberList(values []int) string {
+	var items []string
+	for _, r := range runs(values) {
+		switch {
+		case r[1]-r[0] >= 2:
+			items = append(items, fmt.Sprintf("%d–%d", r[0], r[1]))
+		case r[1] > r[0]:
+			items = append(items, strconv.Itoa(r[0]), strconv.Itoa(r[1]))
+		default:
+			items = append(items, strconv.Itoa(r[0]))
+		}
+	}
+	return listJoin(items)
+}
+
+func monthList(months []int) string {
+	var items []string
+	for _, r := range runs(months) {
+		switch {
+		case r[1]-r[0] >= 2:
+			items = append(items, monthNames[r[0]]+"–"+monthNames[r[1]])
+		case r[1] > r[0]:
+			items = append(items, monthNames[r[0]], monthNames[r[1]])
+		default:
+			items = append(items, monthNames[r[0]])
+		}
+	}
+	return listJoin(items)
 }
 
 func contiguous(values []int) bool {

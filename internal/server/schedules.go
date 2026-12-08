@@ -280,9 +280,12 @@ func splitCronLine(line string) (string, string, bool) {
 func (p *scheduleParser) addTimer(rec scanRecord) {
 	s := p.base(api.ScheduleTimer, rec.Scope+":"+rec.Unit)
 	s.Expression = rec.Expression
-	s.Summary = rec.Description
-	if s.Summary == rec.Unit {
-		s.Summary = ""
+	s.Summary = cronexpr.DescribeCalendar(rec.Expression)
+	if rec.Description != rec.Unit {
+		s.Name = rec.Description
+	}
+	if s.Summary == "" {
+		s.Summary, s.Name = s.Name, ""
 	}
 	s.Command = rec.Command
 	s.Owner = rec.Scope

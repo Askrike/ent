@@ -65,9 +65,14 @@ func TestDescribe(t *testing.T) {
 		"0 0 1 * *":         "On the 1st at 00:00",
 		"17 3 31 12 *":      "On the 31st in December at 03:17",
 		"*/10 * * * 6,0":    "Every 10 minutes, weekends",
-		"1,2,3,5,8 * * * *": "",
+		"1,2,3,5,8 * * * *": "At minute 1–3, 5 and 8",
 		"15 11 1-24 12 *":   "On days 1–24 in December at 11:15",
-		"0 0 1,5,9,20 * *":  "",
+		"0 0 1,5,9,20 * *":  "On days 1, 5, 9 and 20 at 00:00",
+		"0 9-17 * * 1-5":    "Every hour from 09:00 to 17:00, weekdays",
+		"*/5 9-17 * * *":    "Every 5 minutes from 09:00 to 17:59",
+		"0 0 1 * 1":         "On the 1st or on Mondays at 00:00",
+		"0 0 * 3-6 *":       "In March–June at 00:00",
+		"15 2 * * 1,3,5":    "On Mondays, Wednesdays and Fridays at 02:15",
 	}
 	for expr, want := range cases {
 		s, err := Parse(expr)
@@ -76,6 +81,28 @@ func TestDescribe(t *testing.T) {
 		}
 		if got := s.Describe(); got != want {
 			t.Errorf("%s: %q, want %q", expr, got, want)
+		}
+	}
+}
+
+func TestDescribeCalendar(t *testing.T) {
+	cases := map[string]string{
+		"*-*-* 03:15:00":           "Every day at 03:15",
+		"Mon *-*-* 09:00:00":       "On Mondays at 09:00",
+		"Mon..Fri *-*-* 08:30":     "Weekdays at 08:30",
+		"daily":                    "Every day at 00:00",
+		"weekly":                   "On Mondays at 00:00",
+		"*:0/15":                   "Every 15 minutes",
+		"*-*-01 04:00:00":          "On the 1st at 04:00",
+		"*-12-01..24 11:15:00":     "On days 1–24 in December at 11:15",
+		"*-*-* 06:00; *-*-* 18:00": "Every day at 06:00; and every day at 18:00",
+		"2027-01-01 00:00:00":      "",
+		"*-*-* *:*:*":              "",
+		"*-*-* 03:15:00 UTC":       "",
+	}
+	for expr, want := range cases {
+		if got := DescribeCalendar(expr); got != want {
+			t.Errorf("%q: %q, want %q", expr, got, want)
 		}
 	}
 }

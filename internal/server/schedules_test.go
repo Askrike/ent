@@ -73,7 +73,7 @@ func TestParseSchedules(t *testing.T) {
 	if sync := byCommand["/usr/local/bin/sync"]; sync.Owner != "root" || sync.Summary != "Every 30 minutes" {
 		t.Errorf("sync: %+v", sync)
 	}
-	if timer := byCommand["/usr/bin/backup"]; timer.Summary != "Nightly backup" || timer.LastRunAt == nil || len(timer.Upcoming) != 1 {
+	if timer := byCommand["/usr/bin/backup"]; timer.Summary != "Every day at 01:00" || timer.Name != "Nightly backup" || timer.LastRunAt == nil || len(timer.Upcoming) != 1 {
 		t.Errorf("timer: %+v", timer)
 	}
 }

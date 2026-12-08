@@ -168,6 +168,7 @@ function ScheduleRow(handle: Handle<{ schedule: Schedule; now: number }>) {
           </div>
           <div class="schedule-meta">
             <span>{kindLabels[schedule.kind]}</span>
+            {schedule.name && <span class="schedule-name">{schedule.name}</span>}
             <a href={`/sandboxes/${encodeURIComponent(schedule.sandboxName || schedule.sandboxId)}`}>
               <Icon name="sandbox" size={12} />
               {schedule.sandboxName}

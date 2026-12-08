@@ -25,6 +25,7 @@ type Schedule struct {
 	SandboxName  string        `json:"sandboxName"`
 	Expression   string        `json:"expression"`
 	Summary      string        `json:"summary,omitempty"`
+	Name         string        `json:"name,omitempty"`
 	Command      string        `json:"command"`
 	Owner        string        `json:"owner,omitempty"`
 	Source       string        `json:"source,omitempty"`
