@@ -91,15 +91,42 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
   )
 })
 
+const inboxKey = 'bat-inbox'
+
+function readInbox() {
+  try {
+    let cached = JSON.parse(sessionStorage.getItem(inboxKey) ?? 'null') as ClaudeSession[] | null
+    return Array.isArray(cached) ? cached : null
+  } catch {
+    return null
+  }
+}
+
+function writeInbox(sessions: ClaudeSession[]) {
+  try {
+    sessionStorage.setItem(inboxKey, JSON.stringify(sessions))
+  } catch {}
+}
+
+function needsAttention(session: ClaudeSession) {
+  return !session.archived && ((session.running && (session.working || session.waiting)) || session.unread)
+}
+
 export const WorkingSessions = clientEntry(import.meta.url, function WorkingSessions(handle: Handle<{ sessions: ClaudeSession[] }>) {
   let sessions = handle.props.sessions
 
   handle.queueTask(() => {
+    let cached = readInbox()
+    if (cached) {
+      sessions = cached
+      handle.update()
+    }
     pollWhileVisible(
       5000,
       async (signal) => {
         let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
         sessions = fresh ?? []
+        writeInbox(sessions.filter(needsAttention))
         handle.update()
       },
       handle.signal,
@@ -110,19 +137,18 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     let current = typeof location === 'undefined' ? '' : location.pathname
     let rank = (session: ClaudeSession) => (session.waiting && !session.working ? 0 : session.working ? 2 : 1)
     let inbox = sessions
-      .filter((session) => !session.archived)
       .map((session) => (sessionHref(session) === current ? { ...session, unread: false } : session))
-      .filter((session) => (session.running && (session.working || session.waiting)) || session.unread)
+      .filter(needsAttention)
       .sort((a, b) => rank(a) - rank(b) || byUpdated(a, b))
     let attention = inbox.filter((session) => rank(session) < 2).length
     if (typeof document !== 'undefined') handle.queueTask(() => setTitlePart('count', attention > 0 ? `(${attention})` : ''))
-    if (inbox.length === 0) return null
     return (
       <section class="working" aria-label="Sessions that need you">
         <h2 class="working-title">
           Inbox
           {attention > 0 && <span class="badge accent">{attention}</span>}
         </h2>
+        {inbox.length === 0 && <p class="working-empty">Nothing needs you right now.</p>}
         <ul class="working-list">
           {inbox.map((session) => {
             let href = sessionHref(session)
