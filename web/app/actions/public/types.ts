@@ -345,6 +345,7 @@ export type LiveEvent =
   | { type: 'node'; node: Worker }
   | { type: 'sandbox.deleted'; deleted: string }
   | { type: 'node.deleted'; deleted: string }
+  | { type: 'trigger.run'; triggerRun: TriggerRun }
   | { type: 'resync' }
 
 export type ScheduleKind = 'claude' | 'crontab' | 'timer'
@@ -374,4 +375,52 @@ export interface Schedule {
   nextRunAt?: string
   upcoming: string[]
   moreUpcoming?: boolean
+}
+
+export type TriggerTarget = 'fork' | 'sandbox'
+
+export type TriggerCleanup = 'stop' | 'delete' | 'keep'
+
+export type TriggerConcurrency = 'skip' | 'parallel'
+
+export type TriggerRunStatus = 'queued' | 'starting' | 'running' | 'finished' | 'failed' | 'skipped'
+
+export type TriggerOutcome = 'pass' | 'fail' | 'unknown'
+
+export interface TriggerRun {
+  id: string
+  triggerId: string
+  triggerName?: string
+  sandboxId?: string
+  sandboxName?: string
+  sessionId?: string
+  sessionUrl?: string
+  status: TriggerRunStatus
+  outcome: TriggerOutcome
+  summary?: string
+  error?: string
+  event?: string
+  createdAt: string
+  finishedAt?: string
+}
+
+export interface Trigger {
+  id: string
+  name: string
+  source: string
+  target: TriggerTarget
+  sandboxId: string
+  sandboxName: string
+  prompt: string
+  cwd?: string
+  model?: string
+  cleanup: TriggerCleanup
+  concurrency: TriggerConcurrency
+  enabled: boolean
+  userId: string
+  owner?: string
+  createdAt: string
+  lastRunAt?: string
+  lastRun?: TriggerRun
+  url?: string
 }
