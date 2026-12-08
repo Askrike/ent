@@ -661,8 +661,11 @@ done
 [ -n "$f" ] || { echo "session not found" >&2; exit 3; }
 size=$(stat -c %%s -- "$f")
 head -c "$size" -- "$f" | grep -E '"type":"(user|assistant|system|queue-operation)"|"type":"queued_command"' | tail -n %[2]d
+echo '`+sessionBacklogEnd+`'
 exec tail -c +$((size + 1)) -F -- "$f"`, sid, tail)
 }
+
+const sessionBacklogEnd = "bat:backlog-end"
 
 func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	rec, sid, ok := s.sessionTarget(w, r)
@@ -729,6 +732,11 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 					flusher.Flush()
 				}
 				return
+			}
+			if string(bytes.TrimSpace(line)) == sessionBacklogEnd {
+				fmt.Fprint(w, "event: ready\ndata: {}\n\n")
+				flusher.Flush()
+				continue
 			}
 			for _, e := range transcriptEvents(line) {
 				b, _ := json.Marshal(e)

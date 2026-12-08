@@ -49,6 +49,7 @@ export const SessionView = clientEntry(
     let pending: PendingMessage[] = []
     let pendingId = 0
     let streamState: StreamState = 'connecting'
+    let backlogLoaded = false
     let stuck = true
     let unseen = 0
     let renderQueued = false
@@ -98,6 +99,7 @@ export const SessionView = clientEntry(
       pending = []
       unseen = 0
       stuck = true
+      backlogLoaded = false
       streamSessionEvents(
         sessionEventsUrl(sandboxId, sessionId),
         {
@@ -111,6 +113,10 @@ export const SessionView = clientEntry(
               refreshSoon(300)
             } else if (event.kind === 'assistant' || event.kind === 'notice' || event.kind === 'user') refreshSoon(900)
             if (event.kind === 'assistant') markSeen()
+            scheduleRender()
+          },
+          onReady() {
+            backlogLoaded = true
             scheduleRender()
           },
           onState(next) {
@@ -387,7 +393,7 @@ export const SessionView = clientEntry(
                   Starting Claude in {sandboxName || 'the sandbox'}…
                 </div>
               </>
-            ) : items.length === 0 && outgoing.length === 0 && streamState !== 'live' ? (
+            ) : items.length === 0 && outgoing.length === 0 && !backlogLoaded ? (
               <div class="transcript-loading">
                 <Spinner />
                 Loading transcript…

@@ -8,7 +8,7 @@ export function sessionEventsUrl(sandboxId: string, sessionId: string, tail = 20
 
 export function streamSessionEvents(
   url: string,
-  handlers: { onEvent: (event: SessionEvent) => void; onState: (state: StreamState) => void },
+  handlers: { onEvent: (event: SessionEvent) => void; onState: (state: StreamState) => void; onReady: () => void },
   signal: AbortSignal,
 ) {
   let source: EventSource | null = null
@@ -27,6 +27,7 @@ export function streamSessionEvents(
         handlers.onEvent(JSON.parse(message.data) as SessionEvent)
       } catch {}
     })
+    source.addEventListener('ready', () => handlers.onReady())
     source.addEventListener('error', () => {
       handlers.onState('reconnecting')
       if (source?.readyState !== EventSource.CLOSED) return
