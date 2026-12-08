@@ -77,6 +77,10 @@ func (s *Server) handleLoginLink(w http.ResponseWriter, r *http.Request) {
 		previewError(w, http.StatusUnauthorized, "Login link expired", "This sign-in link was already used or has expired. Request a new one.")
 		return
 	}
+	if current, signedIn := s.sessionUserID(r); signedIn && current != userID {
+		previewError(w, http.StatusConflict, "Already signed in", "This browser is signed in to båt as someone else. Sign out first, then open a new sign-in link.")
+		return
+	}
 	if err := s.startSession(w, r, userID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

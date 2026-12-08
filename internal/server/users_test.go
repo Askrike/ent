@@ -97,7 +97,7 @@ func signIn(t *testing.T, s *Server, login string, cookies ...*http.Cookie) (*ht
 	done := httptest.NewRecorder()
 	h.ServeHTTP(done, callback)
 	for _, c := range done.Result().Cookies() {
-		if c.Name == sessionCookie && c.Value != "" {
+		if c.Name == secureSessionCookie && c.Value != "" {
 			return c, done.Header().Get("Location")
 		}
 	}

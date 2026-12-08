@@ -58,7 +58,7 @@ func openPreview(t *testing.T, s *Server, link string, cookies ...*http.Cookie) 
 func previewCookieFrom(t *testing.T, rec *httptest.ResponseRecorder) *http.Cookie {
 	t.Helper()
 	for _, c := range rec.Result().Cookies() {
-		if c.Name == previewCookie {
+		if c.Name == securePreviewCookie {
 			return c
 		}
 	}

@@ -62,7 +62,7 @@ func TestLoginLinkFlow(t *testing.T) {
 		t.Fatalf("first use got %d", use.Code)
 	}
 	cookies := use.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != sessionCookie {
+	if len(cookies) == 0 || cookies[0].Name != secureSessionCookie {
 		t.Fatalf("expected a session cookie, got %v", cookies)
 	}
 
@@ -76,5 +76,20 @@ func TestLoginLinkFlow(t *testing.T) {
 	h.ServeHTTP(again, httptest.NewRequest(http.MethodGet, path, nil))
 	if again.Code != http.StatusUnauthorized {
 		t.Fatalf("reuse got %d", again.Code)
+	}
+}
+
+func TestLoginLinkDoesNotSwapAnotherUsersSession(t *testing.T) {
+	s := newTestServer(t)
+	victim := addUser(t, s, "victim", false)
+	attacker := addUser(t, s, "attacker", false)
+	code := "attackercode"
+	s.loginLinks.issue(hashToken(code), attacker.ID, time.Now())
+	req := httptest.NewRequest(http.MethodGet, "/auth/link?code="+code, nil)
+	req.AddCookie(sessionFor(t, s, victim))
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusConflict || len(rec.Result().Cookies()) != 0 {
+		t.Fatalf("a login link replaced a signed-in user's session: %d %v", rec.Code, rec.Result().Cookies())
 	}
 }

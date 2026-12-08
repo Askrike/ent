@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	sessionCookie = "bat_session"
-	sessionTTL    = 30 * 24 * time.Hour
-	deviceTTL     = 10 * time.Minute
+	sessionCookie       = "bat_session"
+	secureSessionCookie = "__Host-bat_session"
+	sessionTTL          = 30 * 24 * time.Hour
+	deviceTTL           = 10 * time.Minute
 )
 
 func versionString() string {
@@ -90,8 +91,19 @@ func (s *Server) authenticate(r *http.Request) (principal, bool) {
 	return principal{user: user}, true
 }
 
+func (s *Server) secureCookies() bool {
+	return s.base.Scheme == "https"
+}
+
+func (s *Server) sessionCookieName() string {
+	if s.secureCookies() {
+		return secureSessionCookie
+	}
+	return sessionCookie
+}
+
 func (s *Server) sessionUserID(r *http.Request) (string, bool) {
-	c, err := r.Cookie(sessionCookie)
+	c, err := r.Cookie(s.sessionCookieName())
 	if err != nil || c.Value == "" {
 		return "", false
 	}
@@ -182,14 +194,17 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID str
 		return err
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name:     sessionCookie,
+		Name:     s.sessionCookieName(),
 		Value:    id,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   s.base.Scheme == "https",
+		Secure:   s.secureCookies(),
 		SameSite: http.SameSiteLaxMode,
 		MaxAge:   int(sessionTTL.Seconds()),
 	})
+	if s.secureCookies() {
+		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
+	}
 	return nil
 }
 
@@ -222,10 +237,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	if c, err := r.Cookie(sessionCookie); err == nil {
+	if c, err := r.Cookie(s.sessionCookieName()); err == nil {
 		s.store.DeleteSession(r.Context(), hashToken(c.Value))
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{Name: s.sessionCookieName(), Value: "", Path: "/", MaxAge: -1, Secure: s.secureCookies()})
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

@@ -27,7 +27,7 @@ func sessionFor(t *testing.T, s *Server, u api.User) *http.Cookie {
 	if err := s.store.CreateSession(t.Context(), hashToken(id), u.ID, sessionTTL); err != nil {
 		t.Fatal(err)
 	}
-	return &http.Cookie{Name: sessionCookie, Value: id}
+	return &http.Cookie{Name: s.sessionCookieName(), Value: id}
 }
 
 func withUser(r *http.Request, u api.User) *http.Request {

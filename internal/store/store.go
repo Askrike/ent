@@ -731,7 +731,7 @@ func (s *Store) SetPort(ctx context.Context, sandboxID string, port int, public 
 	if public {
 		pub = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, ?, ?) ON CONFLICT(sandbox_id, port) DO UPDATE SET public = excluded.public`, sandboxID, port, pub, secret)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, ?, ?) ON CONFLICT(sandbox_id, port) DO UPDATE SET secret = CASE WHEN ports.public = excluded.public THEN ports.secret ELSE excluded.secret END, public = excluded.public`, sandboxID, port, pub, secret)
 	return err
 }
 

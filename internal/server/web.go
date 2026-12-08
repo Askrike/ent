@@ -137,8 +137,8 @@ func (s *Server) allowedTLSHost(ctx context.Context, host string) error {
 	if host == s.base.Hostname() {
 		return nil
 	}
-	if id, _, ok := s.previewTarget(host); ok {
-		if _, err := s.store.Sandbox(ctx, id); err == nil {
+	if id, port, ok := s.previewTarget(host); ok {
+		if _, err := s.store.PortAccess(ctx, id, port); err == nil {
 			return nil
 		}
 	}

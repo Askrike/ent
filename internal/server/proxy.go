@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/hmac"
 	"errors"
 	"fmt"
 	"net"
@@ -17,7 +18,19 @@ import (
 	"github.com/anforsm/bat.dev/internal/store"
 )
 
-const previewCookie = "bat_preview"
+const (
+	previewCookie       = "bat_preview"
+	securePreviewCookie = "__Host-bat_preview"
+)
+
+var reservedCookies = map[string]bool{previewCookie: true, securePreviewCookie: true, sessionCookie: true, secureSessionCookie: true}
+
+func (s *Server) previewCookieName() string {
+	if s.secureCookies() {
+		return securePreviewCookie
+	}
+	return previewCookie
+}
 
 var previewHostRe = regexp.MustCompile(`^(sb[a-z0-9]+)-([0-9]{1,5})\.`)
 
@@ -78,7 +91,7 @@ func (s *Server) validPreviewToken(token, id string, port int, secret string) bo
 	if err != nil || time.Now().Unix() > n {
 		return false
 	}
-	return sig == s.previewSignature(id, port, secret, exp)
+	return hmac.Equal([]byte(sig), []byte(s.previewSignature(id, port, secret, exp)))
 }
 
 func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport http.RoundTripper, id string, port int) {
@@ -105,25 +118,31 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		exp, _, _ := strings.Cut(token, ".")
 		n, _ := strconv.ParseInt(exp, 10, 64)
 		http.SetCookie(w, &http.Cookie{
-			Name:     previewCookie,
+			Name:     s.previewCookieName(),
 			Value:    token,
 			Path:     "/",
 			HttpOnly: true,
-			Secure:   s.base.Scheme == "https",
+			Secure:   s.secureCookies(),
 			SameSite: http.SameSiteLaxMode,
 			Expires:  time.Unix(n, 0),
 		})
 		q := r.URL.Query()
 		q.Del("_bat")
-		u := *r.URL
-		u.RawQuery = q.Encode()
-		http.Redirect(w, r, u.RequestURI(), http.StatusFound)
+		target := "/" + strings.TrimLeft(r.URL.EscapedPath(), `/\`)
+		if len(q) > 0 {
+			target += "?" + q.Encode()
+		}
+		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
 	if !access.Public {
-		c, err := r.Cookie(previewCookie)
+		c, err := r.Cookie(s.previewCookieName())
 		if err != nil || !s.validPreviewToken(c.Value, id, port, access.Secret) {
 			previewError(w, http.StatusUnauthorized, "Private preview", "This port is private. Open it from the båt dashboard, or run "+hostHint+" to get a signed link.")
+			return
+		}
+		if !s.requestFromOwnSandbox(r, id) {
+			previewError(w, http.StatusForbidden, "Blocked request", "A page from another site tried to use this private preview. Open it directly instead.")
 			return
 		}
 	}
@@ -135,8 +154,11 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 			pr.Out.Host = r.Host
 			pr.SetXForwarded()
 			presentSameOriginAsLocal(pr, port)
-			stripCookie(pr.Out, previewCookie)
-			stripCookie(pr.Out, sessionCookie)
+			stripReservedCookies(pr.Out)
+		},
+		ModifyResponse: func(res *http.Response) error {
+			keepCookiesOnThisHost(res.Header)
+			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			previewError(w, http.StatusBadGateway, "Nothing is listening", fmt.Sprintf("Sandbox %s is not serving anything on port %d yet (%v).", rec.Name, port, err))
@@ -162,13 +184,68 @@ func presentSameOriginAsLocal(pr *httputil.ProxyRequest, port int) {
 	}
 }
 
-func stripCookie(r *http.Request, name string) {
-	cookies := r.Cookies()
-	r.Header.Del("Cookie")
-	for _, c := range cookies {
-		if c.Name != name {
-			r.AddCookie(c)
+func (s *Server) requestFromOwnSandbox(r *http.Request, id string) bool {
+	websocket := strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
+	safe := r.Method == http.MethodGet || r.Method == http.MethodHead
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-site", "cross-site":
+		if r.Header.Get("Sec-Fetch-Mode") == "navigate" && safe && !websocket {
+			return true
 		}
+		return s.initiatorInSandbox(r, id)
+	}
+	if (websocket || !safe) && r.Header.Get("Origin") != "" {
+		return s.initiatorInSandbox(r, id)
+	}
+	return true
+}
+
+func (s *Server) initiatorInSandbox(r *http.Request, id string) bool {
+	for _, header := range []string{"Origin", "Referer"} {
+		u, err := url.Parse(r.Header.Get(header))
+		if err != nil || u.Host == "" {
+			continue
+		}
+		owner, _, ok := s.previewTarget(u.Host)
+		return ok && owner == id
+	}
+	return false
+}
+
+func stripReservedCookies(r *http.Request) {
+	var kept []string
+	for _, header := range r.Header.Values("Cookie") {
+		for _, part := range strings.Split(header, ";") {
+			name, _, _ := strings.Cut(strings.TrimSpace(part), "=")
+			if part = strings.TrimSpace(part); part != "" && !reservedCookies[strings.TrimSpace(name)] {
+				kept = append(kept, part)
+			}
+		}
+	}
+	r.Header.Del("Cookie")
+	if len(kept) > 0 {
+		r.Header.Set("Cookie", strings.Join(kept, "; "))
+	}
+}
+
+func keepCookiesOnThisHost(h http.Header) {
+	var kept []string
+	for _, cookie := range h.Values("Set-Cookie") {
+		name, _, _ := strings.Cut(cookie, "=")
+		if reservedCookies[strings.TrimSpace(name)] {
+			continue
+		}
+		var parts []string
+		for _, part := range strings.Split(cookie, ";") {
+			if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(part)), "domain=") {
+				parts = append(parts, part)
+			}
+		}
+		kept = append(kept, strings.Join(parts, ";"))
+	}
+	h.Del("Set-Cookie")
+	for _, cookie := range kept {
+		h.Add("Set-Cookie", cookie)
 	}
 }
 

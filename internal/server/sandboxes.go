@@ -765,7 +765,7 @@ func previewLinkAt(link, target string) string {
 		return link
 	}
 	dest, err := url.Parse(target)
-	if err != nil || !strings.HasPrefix(dest.Path, "/") || strings.HasPrefix(dest.Path, "//") || dest.Host != "" || dest.Scheme != "" {
+	if err != nil || !strings.HasPrefix(dest.Path, "/") || strings.HasPrefix(dest.Path, "//") || dest.Host != "" || dest.Scheme != "" || hasDotSegment(dest.Path) {
 		return link
 	}
 	query := dest.Query()
@@ -811,4 +811,13 @@ func nameTakenOr(err error, name string) error {
 		return failWith(http.StatusConflict, "a sandbox named "+name+" already exists")
 	}
 	return err
+}
+
+func hasDotSegment(p string) bool {
+	for _, segment := range strings.Split(p, "/") {
+		if segment == "." || segment == ".." {
+			return true
+		}
+	}
+	return false
 }
