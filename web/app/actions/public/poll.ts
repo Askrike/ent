@@ -1,4 +1,4 @@
-export function pollWhileVisible(intervalMs: number, poll: (signal: AbortSignal) => Promise<void>, signal: AbortSignal) {
+export function pollWhileVisible(intervalMs: number | (() => number), poll: (signal: AbortSignal) => Promise<void>, signal: AbortSignal) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let inFlight: AbortController | null = null
 
@@ -15,7 +15,7 @@ export function pollWhileVisible(intervalMs: number, poll: (signal: AbortSignal)
       signal.removeEventListener('abort', abortInFlight)
       inFlight = null
     }
-    if (!signal.aborted) timer = setTimeout(tick, intervalMs)
+    if (!signal.aborted) timer = setTimeout(tick, typeof intervalMs === 'number' ? intervalMs : intervalMs())
   }
 
   document.addEventListener(

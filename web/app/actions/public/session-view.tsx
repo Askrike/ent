@@ -32,6 +32,7 @@ import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 
 const bottomSlack = 96
+const resolvingMaxMs = 6000
 
 interface PendingMessage {
   id: number
@@ -55,6 +56,7 @@ export const SessionView = clientEntry(
     let connectedTo = ''
     let readTimer: ReturnType<typeof setTimeout> | undefined
     let scrolledPast = false
+    let resolvingSince = 0
 
     function isAtBottom() {
       return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - bottomSlack
@@ -102,7 +104,10 @@ export const SessionView = clientEntry(
             settlePending(event)
             let visible = event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use' || event.kind === 'notice'
             if (!stuck && visible) unseen++
-            if (event.kind === 'assistant' || event.kind === 'notice' || event.kind === 'user') refreshSoon(900)
+            if (event.kind === 'tool_result' && session.waiting) {
+              resolvingSince = Date.now()
+              refreshSoon(300)
+            } else if (event.kind === 'assistant' || event.kind === 'notice' || event.kind === 'user') refreshSoon(900)
             if (event.kind === 'assistant') markSeen()
             scheduleRender()
           },
@@ -114,7 +119,7 @@ export const SessionView = clientEntry(
         },
         signal,
       )
-      pollWhileVisible(5000, (pollSignal) => refreshSession(sandboxId, sessionId, signal, pollSignal), signal)
+      pollWhileVisible(() => (session.waiting ? 2000 : 5000), (pollSignal) => refreshSession(sandboxId, sessionId, signal, pollSignal), signal)
     }
 
     let acting: SessionAction | null = null
@@ -136,10 +141,12 @@ export const SessionView = clientEntry(
     }
 
     async function refreshSession(sandboxId: string, sessionId: string, signal: AbortSignal, pollSignal?: AbortSignal) {
+      let startedAt = Date.now()
       let sessions = await api<ClaudeSession[]>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, { signal: pollSignal })
       let fresh = (sessions ?? []).find((candidate) => candidate.id === sessionId)
       if (!fresh || signal.aborted) return
       session = fresh
+      if (resolvingSince && startedAt >= resolvingSince) resolvingSince = 0
       scheduleRender()
     }
 
@@ -220,8 +227,9 @@ export const SessionView = clientEntry(
       if (handle.props.session.id !== session.id) session = handle.props.session
       if (connectedTo && connectedTo !== `${sandboxId}/${session.id}`) handle.queueTask(connect)
       let state = sessionState(session)
-      let working = state === 'working'
-      let waiting = state === 'waiting'
+      let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
+      let working = state === 'working' || resolving
+      let waiting = state === 'waiting' && !resolving
       let items = groupTranscript(log.events.filter((event) => !log.isPairedResult(event)))
       let sandboxHref = `/sandboxes/${encodeURIComponent(sandboxName || sandboxId)}`
       let target = { sandboxId, sessionId: session.id }
@@ -427,7 +435,7 @@ export const SessionView = clientEntry(
                 Waiting for your answer
               </div>
             )}
-            {waiting && !question && <PromptBanner target={target} detail={session.waitingFor} tool={activity} />}
+            {waiting && !question && <PromptBanner target={target} detail={session.waitingFor} tool={activity} onSettled={() => refreshSoon(250)} />}
           </div>
 
           <div class="transcript-dock">
