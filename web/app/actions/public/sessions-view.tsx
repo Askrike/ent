@@ -75,11 +75,17 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
   let query = ''
   let collapsed = new Set<GroupKey>()
   let search: HTMLInputElement | null = null
+  let changedAt = 0
+
+  function changeLocally(next: ClaudeSession[]) {
+    sessions = next
+    changedAt = Date.now()
+    handle.update()
+  }
 
   async function markAllRead() {
     let unread = sessions.filter(isUnread)
-    sessions = sessions.map((session) => (isUnread(session) ? { ...session, unread: false } : session))
-    handle.update()
+    changeLocally(sessions.map((session) => (isUnread(session) ? { ...session, unread: false } : session)))
     await Promise.all(
       unread.map((session) => markRead({ sandboxId: session.sandboxId, sessionId: session.id }, session.lastReplyAt).catch(() => {})),
     )
@@ -107,7 +113,9 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
     pollWhileVisible(
       5000,
       async (signal) => {
+        let startedAt = Date.now()
         let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
+        if (startedAt <= changedAt) return
         sessions = (fresh ?? []).sort(byUpdated)
         now = Date.now()
         handle.update()
@@ -241,10 +249,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
                           sessions={group.rows}
                           owners={handle.props.owners}
                           now={now}
-                          onAction={(session, action) => {
-                            sessions = applySessionAction(sessions, session, action)
-                            handle.update()
-                          }}
+                          onAction={(session, action) => changeLocally(applySessionAction(sessions, session, action))}
                         />
                       )}
                     </section>
