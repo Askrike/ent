@@ -495,7 +495,9 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
           dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
         </ToggleCard>
 
-        <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={running} now={now} />
+        <div class="overview-sessions">
+          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={running} now={now} />
+        </div>
 
         <section class="card">
           <div class="card-header">

@@ -4026,6 +4026,9 @@ kbd {
     display: flex;
     margin-bottom: 20px;
   }
+  .overview-sessions {
+    order: -1;
+  }
   .session-group[data-pinned] {
     display: none;
   }
