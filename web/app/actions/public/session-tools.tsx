@@ -1,4 +1,4 @@
-import { on } from 'remix/component'
+import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { errorMessage } from './api.ts'
@@ -31,7 +31,7 @@ import {
   type ToolStatus,
 } from './session-format.ts'
 import { pollWhileVisible } from './poll.ts'
-import { fetchPrompt, runSteps, sendKeys, type SessionTarget } from './session-input.ts'
+import { fetchPrompt, runSteps, sendKeys, sendText, type SessionTarget } from './session-input.ts'
 import { toast } from './toast.ts'
 import type { SessionEvent, SessionPrompt, SessionPromptOption } from './types.ts'
 import { CopyButton, Spinner } from './ui.tsx'
@@ -548,6 +548,10 @@ function optionKeys(option: SessionPromptOption) {
   return option.keys ?? (option.key && option.key.length === 1 ? [option.key] : [])
 }
 
+export function isTypedOption(option: SessionPromptOption) {
+  return /^type something\b/i.test(option.label.trim())
+}
+
 export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; onSettled?: () => void; onResize?: () => void }>) {
   let sending = false
   let loaded = false
@@ -555,6 +559,9 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
   let answered: { label: string; signature: string; at: number } | undefined
   let closed = false
   let closesAt = 0
+  let typing = false
+  let typed = ''
+  let typedField: HTMLInputElement | null = null
   let closeTimer: ReturnType<typeof setTimeout> | undefined
   let countdown: ReturnType<typeof setInterval> | undefined
   handle.signal.addEventListener('abort', () => {
@@ -594,20 +601,41 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
   handle.queueTask(() => pollWhileVisible(1500, load, handle.signal))
 
   async function press(keys: string[], label: string) {
+    await answer(label, () => sendKeys(handle.props.target, keys))
+  }
+
+  async function answer(label: string, send: () => Promise<void>) {
     if (sending || answered) return
     sending = true
     answered = { label, signature: promptSignature(prompt), at: Date.now() }
     handle.update()
     try {
-      await sendKeys(handle.props.target, keys)
+      await send()
+      typing = false
+      typed = ''
       handle.props.onSettled?.()
       await load()
     } catch (error) {
       answered = undefined
-      toast.error('Could not send key', errorMessage(error))
+      toast.error('Could not send your answer', errorMessage(error))
     }
     sending = false
     handle.update()
+  }
+
+  function startTyping() {
+    typing = true
+    handle.update()
+    handle.queueTask(() => {
+      typedField?.focus()
+      handle.props.onResize?.()
+    })
+  }
+
+  function sendTyped() {
+    let text = typed.trim()
+    if (!text) return
+    answer(text, () => sendText(handle.props.target, text))
   }
 
   return () => {
@@ -664,18 +692,58 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
         </div>
         {options.length > 0 ? (
           <div class="prompt-options">
-            {options.map((option, index) => (
-              <button
-                key={`${index}:${option.label}`}
-                type="button"
-                class={option.selected ? 'prompt-option is-default' : 'prompt-option'}
-                disabled={sending}
-                mix={on('click', () => press(optionKeys(option), option.label))}
-              >
-                {option.key ? <kbd>{option.key}</kbd> : <span class="prompt-option-mark" aria-hidden="true" />}
-                <span>{option.label}</span>
-              </button>
-            ))}
+            {options.map((option, index) =>
+              isTypedOption(option) && typing ? (
+                <form
+                  key={`${index}:${option.label}`}
+                  class="prompt-typed"
+                  mix={on('submit', (event) => {
+                    event.preventDefault()
+                    sendTyped()
+                  })}
+                >
+                  {option.key ? <kbd>{option.key}</kbd> : <span class="prompt-option-mark" aria-hidden="true" />}
+                  <input
+                    class="prompt-typed-input"
+                    type="text"
+                    placeholder="Type your answer…"
+                    aria-label="Your answer"
+                    enterkeyhint="send"
+                    value={typed}
+                    disabled={sending}
+                    mix={[
+                      ref((node) => {
+                        typedField = node
+                      }),
+                      on('input', (event) => {
+                        typed = event.currentTarget.value
+                        handle.update()
+                      }),
+                      on('keydown', (event) => {
+                        if (event.key !== 'Escape') return
+                        typing = false
+                        handle.update()
+                      }),
+                    ]}
+                  />
+                  <button type="submit" class="btn btn-primary btn-sm" disabled={sending || !typed.trim()}>
+                    <Icon name="cornerDownLeft" size={13} />
+                    Send
+                  </button>
+                </form>
+              ) : (
+                <button
+                  key={`${index}:${option.label}`}
+                  type="button"
+                  class={option.selected ? 'prompt-option is-default' : 'prompt-option'}
+                  disabled={sending}
+                  mix={on('click', () => (isTypedOption(option) ? startTyping() : press(optionKeys(option), option.label)))}
+                >
+                  {option.key ? <kbd>{option.key}</kbd> : <span class="prompt-option-mark" aria-hidden="true" />}
+                  <span>{option.label}</span>
+                </button>
+              ),
+            )}
             <button type="button" class="prompt-option prompt-option-cancel" disabled={sending} mix={on('click', () => press(['Escape'], 'Cancel'))}>
               <kbd>Esc</kbd>
               <span>Cancel</span>

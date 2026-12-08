@@ -147,7 +147,7 @@ export function Composer(
     }
     let hasText = text.trim().length > 0
     let placeholder = waiting
-      ? 'Claude is waiting for you above…'
+      ? 'Answer Claude…'
       : working
       ? queued > 0
         ? `${queued} queued · add another…`

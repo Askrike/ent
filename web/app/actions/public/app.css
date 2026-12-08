@@ -4931,6 +4931,29 @@ kbd {
   background: var(--hover);
 }
 
+.prompt-typed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 5px 5px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.prompt-typed-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  outline: 0;
+}
+
 .prompt-option:disabled {
   opacity: 0.6;
   cursor: default;
@@ -4940,7 +4963,8 @@ kbd {
   border-color: var(--text-2);
 }
 
-.prompt-option kbd {
+.prompt-option kbd,
+.prompt-typed kbd {
   flex: none;
   min-width: 20px;
   padding: 1px 6px;
