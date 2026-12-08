@@ -73,13 +73,17 @@ type SessionKeys struct {
 }
 
 type SessionPromptOption struct {
-	Key      string `json:"key"`
-	Label    string `json:"label"`
-	Selected bool   `json:"selected,omitempty"`
+	Key      string   `json:"key,omitempty"`
+	Label    string   `json:"label"`
+	Keys     []string `json:"keys,omitempty"`
+	Selected bool     `json:"selected,omitempty"`
 }
 
 type SessionPrompt struct {
+	Title    string                `json:"title,omitempty"`
+	Body     []string              `json:"body,omitempty"`
 	Question string                `json:"question,omitempty"`
+	ClosesIn int                   `json:"closesIn,omitempty"`
 	Options  []SessionPromptOption `json:"options"`
 }
 
