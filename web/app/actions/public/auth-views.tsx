@@ -2,81 +2,128 @@ import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
+import { createGitHubApp, githubSignInHref, safeNext } from './github-app.ts'
 import { Icon } from './icons.tsx'
 import { ErrorText, Spinner } from './ui.tsx'
 
-function safeNext(next: string | undefined) {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/sandboxes'
-}
-
-export const AuthForm = clientEntry(import.meta.url, function AuthForm(handle: Handle<{ mode: 'setup' | 'login'; next?: string }>) {
+export const SetupView = clientEntry(import.meta.url, function SetupView(handle: Handle) {
   let error: string | null = null
   let pending = false
+  let org = ''
 
-  return () => {
-    let setup = handle.props.mode === 'setup'
-    return (
-      <div class="auth-card">
-        <h1>{setup ? 'Welcome aboard' : 'Sign in to båt'}</h1>
-        <p class="auth-sub">
-          {setup ? 'Choose an admin password for this control plane. You will use it to sign in here and to approve the CLI.' : 'Enter the admin password for this server.'}
-        </p>
-        <form
-          method="post"
-          mix={on('submit', async (event) => {
-            event.preventDefault()
-            let data = new FormData(event.currentTarget)
-            let password = String(data.get('password') ?? '')
-            if (setup && password !== String(data.get('confirm') ?? '')) {
-              error = 'The passwords do not match.'
-              handle.update()
-              return
-            }
-            error = null
-            pending = true
+  return () => (
+    <div class="auth-card">
+      <h1>Welcome aboard</h1>
+      <p class="auth-sub">
+        Everyone signs in to båt with GitHub. båt first creates a GitHub App for this server, which handles sign-in and gives sandboxes
+        short-lived tokens for the repositories each person grants.
+      </p>
+      <form
+        method="post"
+        mix={on('submit', async (event) => {
+          event.preventDefault()
+          error = null
+          pending = true
+          handle.update()
+          try {
+            await createGitHubApp(org)
+          } catch (caught) {
+            error = errorMessage(caught)
+            pending = false
             handle.update()
-            try {
-              await api(setup ? '/api/v1/auth/setup' : '/api/v1/auth/login', { method: 'POST', body: { password } })
-              location.href = safeNext(handle.props.next)
-            } catch (caught) {
-              error = errorMessage(caught)
-              pending = false
-              handle.update()
-            }
-          })}
-        >
-          <label class="field">
-            <span class="label">Password</span>
-            <input
-              class="input"
-              type="password"
-              name="password"
-              required
-              minLength={setup ? 8 : undefined}
-              autocomplete={setup ? 'new-password' : 'current-password'}
-              autofocus
-              placeholder={setup ? 'At least 8 characters' : '••••••••'}
-            />
-          </label>
-          {setup && (
-            <label class="field">
-              <span class="label">Confirm password</span>
-              <input class="input" type="password" name="confirm" required minLength={8} autocomplete="new-password" />
-            </label>
-          )}
-          <ErrorText message={error} />
-          <button type="submit" class="btn btn-primary btn-lg" disabled={pending}>
-            {pending && <Spinner />}
-            {setup ? 'Create password' : 'Continue'}
-          </button>
-        </form>
-        <p class="auth-foot">
-          {setup ? 'You can change it later in Settings.' : <>Forgot it? Restart the server with <code>BAT_ADMIN_PASSWORD</code> set.</>}
-        </p>
+          }
+        })}
+      >
+        <label class="field">
+          <span class="label">Organization (optional)</span>
+          <input
+            class="input"
+            name="org"
+            placeholder="Leave empty for your personal account"
+            autocomplete="off"
+            value={org}
+            mix={on('input', (event) => {
+              org = event.currentTarget.value
+            })}
+          />
+        </label>
+        <ErrorText message={error} />
+        <button type="submit" class="btn btn-primary btn-lg" disabled={pending}>
+          {pending ? <Spinner /> : <Icon name="github" size={15} />}
+          Create GitHub App
+        </button>
+      </form>
+      <div class="callout" style={{ marginTop: '20px' }}>
+        <Icon name="shield" />
+        <span>
+          <strong>The first person to sign in becomes the admin.</strong> The admin decides who else may sign in and how much CPU, memory and
+          disk each person gets.
+        </span>
       </div>
-    )
-  }
+      <p class="auth-foot">You confirm the app on GitHub, install it on the repositories you want, then sign in.</p>
+    </div>
+  )
 })
+
+export const LoginView = clientEntry(
+  import.meta.url,
+  function LoginView(handle: Handle<{ next?: string; error?: string; passwordLogin: boolean }>) {
+    let error: string | null = null
+    let pending = false
+
+    return () => {
+      let { next, passwordLogin } = handle.props
+      return (
+        <div class="auth-card">
+          <h1>Sign in to båt</h1>
+          <p class="auth-sub">Use the GitHub account your admin added to this server.</p>
+          <div class="stack">
+            <ErrorText message={handle.props.error} />
+            <a class="btn btn-primary btn-lg" href={githubSignInHref(next)} data-rmx-document="">
+              <Icon name="github" size={15} />
+              Sign in with GitHub
+            </a>
+          </div>
+          {passwordLogin && (
+            <form
+              method="post"
+              class="auth-legacy"
+              mix={on('submit', async (event) => {
+                event.preventDefault()
+                let password = String(new FormData(event.currentTarget).get('password') ?? '')
+                error = null
+                pending = true
+                handle.update()
+                try {
+                  await api('/api/v1/auth/login', { method: 'POST', body: { password } })
+                  location.href = safeNext(next)
+                } catch (caught) {
+                  error = errorMessage(caught)
+                  pending = false
+                  handle.update()
+                }
+              })}
+            >
+              <p class="hint">
+                Admin password sign-in still works on this server until the admin links a GitHub account in Settings. After that, it is turned off.
+              </p>
+              <label class="field">
+                <span class="label">Admin password</span>
+                <input class="input" type="password" name="password" required autocomplete="current-password" placeholder="••••••••" />
+              </label>
+              <ErrorText message={error} />
+              <button type="submit" class="btn" disabled={pending}>
+                {pending && <Spinner />}
+                Sign in with password
+              </button>
+            </form>
+          )}
+          <p class="auth-foot">Not added yet? Ask the admin of this server to add your GitHub username.</p>
+        </div>
+      )
+    }
+  },
+)
 
 export const DeviceApproval = clientEntry(import.meta.url, function DeviceApproval(handle: Handle<{ code: string }>) {
   let code = handle.props.code.toUpperCase()
@@ -160,7 +207,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
           <div class="stack">
             <div class="callout warn">
               <Icon name="alert" />
-              <span>This grants full access to your sandboxes and workers. Only approve if you started this sign-in yourself.</span>
+              <span>This grants full access to your båt account and sandboxes. Only approve if you started this sign-in yourself.</span>
             </div>
             <ErrorText message={error} />
             <button type="button" class="btn btn-primary btn-lg" disabled={pending} mix={on('click', approve)}>

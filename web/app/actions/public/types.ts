@@ -39,6 +39,8 @@ export interface Sandbox {
   updatedAt: string
   startedAt?: string
   admin: boolean
+  userId?: string
+  owner?: string
 }
 
 export interface SandboxStats {
@@ -125,9 +127,37 @@ export interface ApiToken {
 export interface Status {
   version: string
   setupRequired: boolean
+  passwordLogin: boolean
   authenticated: boolean
   baseUrl: string
   previewDomain: string
+  user?: User
+}
+
+export interface Quota {
+  cpus: number
+  memoryMB: number
+  diskGB: number
+}
+
+export interface Usage {
+  cpus: number
+  memoryMB: number
+  diskGB: number
+  sandboxes: number
+}
+
+export interface User {
+  id: string
+  login: string
+  githubId?: number
+  name?: string
+  avatarUrl?: string
+  admin: boolean
+  quota: Quota
+  usage: Usage
+  createdAt: string
+  lastLoginAt?: string
 }
 
 export interface GitHubIntegration {
@@ -143,6 +173,9 @@ export interface GitHubIntegration {
   owner?: string
   private?: boolean
   visibilityUrl?: string
+  callbackUrl?: string
+  settingsUrl?: string
+  signInNeeded?: boolean
 }
 
 export interface ClaudeIntegration {

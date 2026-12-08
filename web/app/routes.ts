@@ -15,5 +15,6 @@ export const routes = route({
   serviceWorker: get('/sw.js'),
   workers: get('/workers'),
   worker: get('/workers/:workerId'),
+  users: get('/users'),
   settings: get('/settings'),
 })

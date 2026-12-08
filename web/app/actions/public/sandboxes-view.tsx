@@ -8,13 +8,29 @@ import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { NewSandboxDialog } from './new-sandbox-dialog.tsx'
 import { byNewest, canStart, canStop, deleteSandbox, powerSandbox, sandboxHref } from './sandbox-actions.ts'
-import type { Integrations, Sandbox, Size, Worker } from './types.ts'
+import { QuotaMeters, hasQuota } from './quota.tsx'
+import type { Integrations, Sandbox, Size, User, Worker } from './types.ts'
 import { CodeBlock, ConfirmDialog, StatusPill } from './ui.tsx'
+
+function liveUsage(user: User, sandboxes: Sandbox[]) {
+  let usage = { cpus: 0, memoryMB: 0, diskGB: 0, sandboxes: 0 }
+  for (let sandbox of sandboxes) {
+    if (sandbox.userId && sandbox.userId !== user.id) continue
+    if (sandbox.state === 'deleting') continue
+    usage.sandboxes++
+    usage.diskGB += sandbox.diskGB
+    if (sandbox.state !== 'stopped' && sandbox.state !== 'error') {
+      usage.cpus += sandbox.cpus
+      usage.memoryMB += sandbox.memoryMB
+    }
+  }
+  return usage
+}
 
 export const SandboxesView = clientEntry(
   import.meta.url,
   function SandboxesView(
-    handle: Handle<{ sandboxes: Sandbox[]; workers: Worker[]; sizes: Size[]; integrations: Integrations; baseUrl: string; now: number }>,
+    handle: Handle<{ sandboxes: Sandbox[]; workers: Worker[]; sizes: Size[]; integrations: Integrations; baseUrl: string; user?: User; now: number }>,
   ) {
     let sandboxes = [...handle.props.sandboxes].sort(byNewest)
     let workers = handle.props.workers
@@ -61,9 +77,11 @@ export const SandboxesView = clientEntry(
     }
 
     return () => {
-      let { integrations, sizes } = handle.props
+      let { integrations, sizes, user } = handle.props
+      let admin = !user || user.admin
       let steps = [
         {
+          admin: true,
           done: workers.length > 0,
           icon: 'server' as const,
           title: 'Add a worker',
@@ -83,10 +101,11 @@ export const SandboxesView = clientEntry(
           ),
         },
         {
+          admin: false,
           done: integrations.github.installed,
           icon: 'github' as const,
           title: 'Connect GitHub',
-          text: 'One click creates a private GitHub App so sandboxes can clone and push.',
+          text: admin ? 'One click creates a GitHub App so sandboxes can clone and push.' : 'Install the båt GitHub App on your account so sandboxes can clone and push.',
           action: (
             <a class="btn btn-sm" href="/settings#github">
               Connect
@@ -96,6 +115,7 @@ export const SandboxesView = clientEntry(
         {
           done: integrations.claude.configured,
           icon: 'asterisk' as const,
+          admin: false,
           title: 'Sign in to Claude',
           text: 'Sign in with Claude once and every sandbox starts signed in.',
           action: (
@@ -104,7 +124,7 @@ export const SandboxesView = clientEntry(
             </a>
           ),
         },
-      ]
+      ].filter((step) => admin || !step.admin)
       let doneCount = steps.filter((step) => step.done).length
       let canCreate = workers.some((worker) => worker.schedulable)
 
@@ -129,6 +149,14 @@ export const SandboxesView = clientEntry(
               New sandbox
             </button>
           </div>
+
+          {user && !user.admin && hasQuota(user.quota) && (
+            <section class="card quota-card" aria-label="Your quota">
+              <div class="card-body">
+                <QuotaMeters quota={user.quota} usage={liveUsage(user, sandboxes)} />
+              </div>
+            </section>
+          )}
 
           {doneCount < steps.length && (
             <section class="card checklist" aria-label="Getting started">
@@ -159,7 +187,15 @@ export const SandboxesView = clientEntry(
           )}
 
           {sandboxes.length === 0 ? (
-            workers.length === 0 ? (
+            workers.length === 0 && !admin ? (
+              <div class="card empty">
+                <div class="empty-icon">
+                  <Icon name="server" size={24} />
+                </div>
+                <h2>No workers yet</h2>
+                <p>Sandboxes run on servers the admin of this båt server adds. Ask them to add a worker.</p>
+              </div>
+            ) : workers.length === 0 ? (
               <div class="card empty">
                 <div class="empty-icon">
                   <Icon name="server" size={24} />
@@ -236,6 +272,12 @@ export const SandboxesView = clientEntry(
                               <a class="name" href={sandboxHref(sandbox)}>
                                 {sandbox.name}
                               </a>
+                              {admin && user && sandbox.owner && sandbox.userId !== user.id && (
+                                <span class="owner-label" title={`Owned by ${sandbox.owner}`} style={{ marginLeft: '8px' }}>
+                                  <Icon name="user" size={11} />
+                                  {sandbox.owner}
+                                </span>
+                              )}
                               <div class="sub truncate" style={{ maxWidth: '240px' }}>
                                 {sandbox.state === 'error' && sandbox.error ? (
                                   <span style={{ color: 'var(--danger)' }}>{sandbox.error}</span>
@@ -252,9 +294,13 @@ export const SandboxesView = clientEntry(
                           <StatusPill state={sandbox.state} />
                         </td>
                         <td class="hide-sm nowrap">
-                          <a class="muted" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
-                            {sandbox.nodeName || '—'}
-                          </a>
+                          {admin ? (
+                            <a class="muted" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                              {sandbox.nodeName || '—'}
+                            </a>
+                          ) : (
+                            <span class="muted">{sandbox.nodeName || '—'}</span>
+                          )}
                         </td>
                         <td class="hide-md">
                           <div class="nowrap num">

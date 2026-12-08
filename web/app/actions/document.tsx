@@ -2,7 +2,7 @@ import type { Handle, RemixNode } from 'remix/component'
 import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
-import { Wordmark, Icon, type IconName } from './public/icons.tsx'
+import { Avatar, Wordmark, Icon, type IconName } from './public/icons.tsx'
 import { SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
 import type { ClaudeSession, Status } from './public/types.ts'
 
@@ -57,14 +57,28 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
   }
 }
 
-export type Section = 'sandboxes' | 'sessions' | 'workers' | 'settings'
+export type Section = 'sandboxes' | 'sessions' | 'workers' | 'users' | 'settings'
 
-const navItems: { section: Section; href: string; label: string; icon: IconName }[] = [
+const navItems: { section: Section; href: string; label: string; icon: IconName; adminOnly?: boolean }[] = [
   { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox' },
   { section: 'sessions', href: '/sessions', label: 'Sessions', icon: 'message' },
-  { section: 'workers', href: '/workers', label: 'Workers', icon: 'server' },
+  { section: 'workers', href: '/workers', label: 'Workers', icon: 'server', adminOnly: true },
+  { section: 'users', href: '/users', label: 'Users', icon: 'users', adminOnly: true },
   { section: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },
 ]
+
+function UserBadge(handle: Handle<{ login: string; avatarUrl?: string; admin: boolean }>) {
+  return () => {
+    let { login, avatarUrl, admin } = handle.props
+    return (
+      <a class="sidebar-user" href="/settings" title={`Signed in as ${login}`}>
+        <Avatar login={login} avatarUrl={avatarUrl} size={22} />
+        <span class="sidebar-user-login">{login}</span>
+        {admin && <span class="badge">Admin</span>}
+      </a>
+    )
+  }
+}
 
 export function Shell(handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; children?: RemixNode }>) {
   return () => {
@@ -76,7 +90,7 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
             <Wordmark size={17} />
           </a>
           <nav class="nav" aria-label="Main">
-            {navItems.map((item) => (
+            {navItems.filter((item) => !item.adminOnly || status.user?.admin).map((item) => (
               <a
                 key={item.section}
                 class="nav-link"
@@ -96,6 +110,7 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
               Docs
               <Icon name="external" size={12} class="nav-trail" />
             </a>
+            {status.user && <UserBadge login={status.user.login || 'admin'} avatarUrl={status.user.avatarUrl} admin={status.user.admin} />}
             <SessionMenu version={status.version || 'dev'} />
           </div>
         </aside>

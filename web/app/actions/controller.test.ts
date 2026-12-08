@@ -4,8 +4,35 @@ import type { AddressInfo } from 'node:net'
 import * as assert from 'remix/assert'
 import { after, before, describe, it } from 'remix/test'
 
+let adminUser = {
+  id: 'u1',
+  login: 'captain',
+  admin: true,
+  quota: { cpus: 0, memoryMB: 0, diskGB: 0 },
+  usage: { cpus: 4, memoryMB: 8192, diskGB: 50, sandboxes: 1 },
+  createdAt: new Date().toISOString(),
+  lastLoginAt: new Date().toISOString(),
+}
+
+let memberUser = {
+  id: 'u2',
+  login: 'deckhand',
+  admin: false,
+  quota: { cpus: 8, memoryMB: 16384, diskGB: 200 },
+  usage: { cpus: 4, memoryMB: 8192, diskGB: 50, sandboxes: 1 },
+  createdAt: new Date().toISOString(),
+}
+
 let fakeApi = {
-  status: { version: 'test', setupRequired: false, authenticated: true, baseUrl: 'http://localhost', previewDomain: 'localhost' },
+  status: {
+    version: 'test',
+    setupRequired: false,
+    passwordLogin: false,
+    authenticated: true,
+    baseUrl: 'http://localhost',
+    previewDomain: 'localhost',
+    user: adminUser as typeof adminUser | typeof memberUser,
+  },
   cookies: [] as string[],
 }
 
@@ -19,6 +46,8 @@ let sandbox = {
   cpus: 4,
   memoryMB: 8192,
   diskGB: 50,
+  userId: 'u2',
+  owner: 'deckhand',
   repos: ['acme/api'],
   ports: [],
   createdAt: new Date().toISOString(),
@@ -48,6 +77,7 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/sandboxes/salty-sloop' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
   else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
+  else if (request.url === '/api/v1/users') body = [adminUser, memberUser]
   else if (request.url === '/api/v1/sizes') body = [{ name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }]
   else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' } }
   else status = 404
@@ -164,5 +194,41 @@ describe('dashboard routes', () => {
     assert.match(html, /rel="manifest"/)
     assert.match(html, /viewport-fit=cover/)
     assert.match(html, /apple-touch-icon/)
+  })
+
+  it('offers GitHub sign-in and shows the legacy password form only while it still works', async () => {
+    fakeApi.status = { ...fakeApi.status, authenticated: false }
+    let html = await (await get('/login?next=%2Fsettings&error=Not%20invited')).text()
+    assert.match(html, /href="\/auth\/github\?next=%2Fsettings"/)
+    assert.match(html, /Not invited/)
+    assert.doesNotMatch(html, /Admin password/)
+    fakeApi.status = { ...fakeApi.status, passwordLogin: true }
+    assert.match(await (await get('/login')).text(), /Admin password/)
+    fakeApi.status = { ...fakeApi.status, authenticated: true, passwordLogin: false }
+  })
+
+  it('lists users for the admin and labels sandboxes owned by someone else', async () => {
+    let users = await get('/users')
+    assert.equal(users.status, 200)
+    let html = await users.text()
+    assert.match(html, /deckhand/)
+    assert.match(html, /Invited/)
+    let sandboxes = await (await get('/sandboxes')).text()
+    assert.match(sandboxes, /Owned by deckhand/)
+    assert.match(sandboxes, /href="\/users"/)
+  })
+
+  it('keeps members out of admin pages', async () => {
+    fakeApi.status = { ...fakeApi.status, user: memberUser }
+    for (let path of ['/users', '/workers', '/workers/n1']) {
+      let response = await get(path)
+      assert.equal(response.status, 303)
+      assert.equal(response.headers.get('Location'), '/sandboxes')
+    }
+    let html = await (await get('/sandboxes')).text()
+    assert.doesNotMatch(html, /href="\/users"/)
+    assert.doesNotMatch(html, /href="\/workers"/)
+    assert.doesNotMatch(html, /Owned by/)
+    fakeApi.status = { ...fakeApi.status, user: adminUser }
   })
 })

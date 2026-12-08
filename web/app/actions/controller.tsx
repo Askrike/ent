@@ -9,14 +9,15 @@ import type { AppContext } from '../router.ts'
 import { loadServiceWorker, manifest } from '../pwa.ts'
 import { routes } from '../routes.ts'
 import { AuthFrame, Document, Shell, type Flash, type Section } from './document.tsx'
-import { AuthForm, DeviceApproval } from './public/auth-views.tsx'
+import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
 import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
 import { SessionView } from './public/session-view.tsx'
 import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
-import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, Worker } from './public/types.ts'
+import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, User, Worker } from './public/types.ts'
+import { UsersView } from './public/users-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
 
@@ -58,9 +59,24 @@ function unreachablePage(context: AppContext, error: unknown) {
 
 type Session = { api: BatApi; status: Status }
 
+function isAdmin(status: Status) {
+  return Boolean(status.user?.admin)
+}
+
+function safeNext(next: string | null | undefined) {
+  return next && next.startsWith('/') && !next.startsWith('//') ? next : routes.sandboxes.href()
+}
+
 async function loadStatus(context: AppContext) {
   let api = createBatApi(context.request)
   return { api, status: await api<Status>('/api/v1/status') }
+}
+
+async function withAdmin(context: AppContext, handler: (session: Session) => Promise<Response>): Promise<Response> {
+  return withSession(context, async (session) => {
+    if (!isAdmin(session.status)) return redirect(routes.sandboxes.href(), 303)
+    return handler(session)
+  })
 }
 
 async function withSession(context: AppContext, handler: (session: Session) => Promise<Response>): Promise<Response> {
@@ -124,6 +140,21 @@ async function sessionsOrEmpty(api: BatApi, path: string) {
   }
 }
 
+async function otherOwners(api: BatApi, status: Status): Promise<Record<string, string>> {
+  if (!isAdmin(status)) return {}
+  try {
+    let sandboxes = (await api<Sandbox[]>('/api/v1/sandboxes')) ?? []
+    let owners: Record<string, string> = {}
+    for (let sandbox of sandboxes) {
+      if (sandbox.owner && sandbox.userId !== status.user?.id) owners[sandbox.id] = sandbox.owner
+    }
+    return owners
+  } catch (error) {
+    if (error instanceof BatApiError && error.status !== 401) return {}
+    throw error
+  }
+}
+
 function authPage(context: AppContext, title: string, body: RemixNode) {
   return renderDocument(context, title, <AuthFrame>{body}</AuthFrame>)
 }
@@ -159,18 +190,20 @@ export default createController(routes, {
       } catch (error) {
         return unreachablePage(context, error)
       }
-      return authPage(context, 'Set up', <AuthForm mode="setup" />)
+      return authPage(context, 'Set up', <SetupView />)
     },
     async login(context) {
       let next = context.url.searchParams.get('next') ?? undefined
+      let error = context.url.searchParams.get('error') ?? undefined
+      let status: Status
       try {
-        let { status } = await loadStatus(context)
+        status = (await loadStatus(context)).status
         if (status.setupRequired) return redirect(routes.setup.href(), 303)
-        if (status.authenticated) return redirect(next && next.startsWith('/') && !next.startsWith('//') ? next : routes.sandboxes.href(), 303)
-      } catch (error) {
-        return unreachablePage(context, error)
+        if (status.authenticated) return redirect(safeNext(next), 303)
+      } catch (caught) {
+        return unreachablePage(context, caught)
       }
-      return authPage(context, 'Sign in', <AuthForm mode="login" next={next} />)
+      return authPage(context, 'Sign in', <LoginView next={next} error={error} passwordLogin={status.passwordLogin} />)
     },
     device(context) {
       return withSession(context, async () => authPage(context, 'Authorize CLI', <DeviceApproval code={context.url.searchParams.get('code') ?? ''} />))
@@ -194,6 +227,7 @@ export default createController(routes, {
             sizes={sizes ?? []}
             integrations={integrations}
             baseUrl={status.baseUrl}
+            user={status.user}
             now={Date.now()}
           />,
         )
@@ -217,6 +251,7 @@ export default createController(routes, {
           <SandboxView
             sandbox={sandbox}
             tab={tab === 'terminal' || tab === 'desktop' || tab === 'ports' ? tab : 'overview'}
+            admin={isAdmin(status)}
             now={Date.now()}
           />,
         )
@@ -224,8 +259,8 @@ export default createController(routes, {
     },
     sessions(context) {
       return withSession(context, async ({ api, status }) => {
-        let sessions = await sessionsOrEmpty(api, '/api/v1/sessions')
-        return page(context, status, 'sessions', 'Sessions', <SessionsView sessions={sessions} now={Date.now()} />)
+        let [sessions, owners] = await Promise.all([sessionsOrEmpty(api, '/api/v1/sessions'), otherOwners(api, status)])
+        return page(context, status, 'sessions', 'Sessions', <SessionsView sessions={sessions} owners={owners} now={Date.now()} />)
       })
     },
     session(context) {
@@ -250,13 +285,13 @@ export default createController(routes, {
       })
     },
     workers(context) {
-      return withSession(context, async ({ api, status }) => {
+      return withAdmin(context, async ({ api, status }) => {
         let workers = await api<Worker[]>('/api/v1/nodes')
         return page(context, status, 'workers', 'Workers', <WorkersView workers={workers ?? []} now={Date.now()} />)
       })
     },
     worker(context) {
-      return withSession(context, async ({ api, status }) => {
+      return withAdmin(context, async ({ api, status }) => {
         let worker: Worker
         try {
           worker = await api<Worker>(`/api/v1/nodes/${encodeURIComponent(context.params.workerId)}`)
@@ -274,12 +309,19 @@ export default createController(routes, {
         )
       })
     },
+    users(context) {
+      return withAdmin(context, async ({ api, status }) => {
+        let users = (await api<User[]>('/api/v1/users')) ?? []
+        return page(context, status, 'users', 'Users', <UsersView users={users} currentUserId={status.user?.id ?? ''} now={Date.now()} />)
+      })
+    },
     settings(context) {
       return withSession(context, async ({ api, status }) => {
-        let [integrations, env, tokens] = await Promise.all([
+        let [integrations, env, tokens, me] = await Promise.all([
           api<Integrations>('/api/v1/integrations'),
           api<EnvVar[]>('/api/v1/env'),
           api<ApiToken[]>('/api/v1/tokens'),
+          api<User>('/api/v1/me').catch(() => status.user),
         ])
         let github = context.url.searchParams.get('github')
         let flash: Flash | undefined =
@@ -293,7 +335,15 @@ export default createController(routes, {
           status,
           'settings',
           'Settings',
-          <SettingsView integrations={integrations} env={env ?? []} tokens={tokens ?? []} baseUrl={status.baseUrl} now={Date.now()} />,
+          <SettingsView
+            integrations={integrations}
+            env={env ?? []}
+            tokens={tokens ?? []}
+            baseUrl={status.baseUrl}
+            user={me ?? status.user}
+            passwordLogin={status.passwordLogin}
+            now={Date.now()}
+          />,
           { flash },
         )
       })
