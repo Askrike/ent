@@ -1,6 +1,8 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 
+import { clipboardText } from './terminal-protocol.ts'
+
 export type ConsoleState =
   | { kind: 'connecting' }
   | { kind: 'connected' }
@@ -20,6 +22,7 @@ export function openTerminal(container: HTMLElement, sandboxId: string, onState:
     lineHeight: 1.25,
     scrollback: 10_000,
     allowProposedApi: true,
+    macOptionClickForcesSelection: true,
     theme: {
       background: '#0a0a0a',
       foreground: '#e4e4e4',
@@ -63,6 +66,11 @@ export function openTerminal(container: HTMLElement, sandboxId: string, onState:
     if (socket?.readyState === WebSocket.OPEN) socket.send(data)
   }
 
+  terminal.parser.registerOscHandler(52, (data) => {
+    let text = clipboardText(data)
+    if (text !== null) navigator.clipboard?.writeText(text).catch(() => {})
+    return true
+  })
   terminal.onData((data) => send(encoder.encode(data)))
   terminal.onBinary((data) => send(Uint8Array.from(data, (char) => char.charCodeAt(0))))
   terminal.onResize(({ rows, cols }) => send(JSON.stringify({ type: 'resize', rows, cols })))
