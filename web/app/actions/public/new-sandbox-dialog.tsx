@@ -2,7 +2,17 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { customSizeProblem, fitProblem, formatFreeMemory, freeMemoryMB, minimumSize, maximumCpus, newSandboxCommand } from './capacity.ts'
+import {
+  customSizeProblem,
+  fitProblem,
+  fittingCustomSize,
+  formatFreeMemory,
+  freeMemoryMB,
+  minimumSize,
+  maximumCpus,
+  newSandboxCommand,
+  preferredSize,
+} from './capacity.ts'
 import { formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
 import { toast } from './toast.ts'
@@ -43,8 +53,9 @@ export function NewSandboxDialog(
 
   function reset() {
     name = ''
-    size = handle.props.sizes.some((option) => option.name === 'medium') ? 'medium' : (handle.props.sizes[0]?.name ?? 'medium')
     node = ''
+    size = preferredSize(handle.props.sizes, targetWorkers())
+    if (size === 'custom') custom = fittingCustom()
     repos = []
     repoQuery = ''
     env = []
@@ -104,9 +115,18 @@ export function NewSandboxDialog(
     return fitProblem(chosenSize().memoryMB, targetWorkers())
   }
 
+  function fittingCustom() {
+    let suggestion = fittingCustomSize(targetWorkers())
+    return { cpus: String(suggestion.cpus), memoryGB: String(suggestion.memoryMB / 1024), diskGB: String(suggestion.diskGB) }
+  }
+
   function startCustom() {
     let base = chosenSize()
-    if (size !== 'custom' && base.cpus) custom = { cpus: String(base.cpus), memoryGB: String(base.memoryMB / 1024), diskGB: String(base.diskGB) }
+    if (size !== 'custom' && base.cpus) {
+      custom = fitProblem(base.memoryMB, targetWorkers())
+        ? fittingCustom()
+        : { cpus: String(base.cpus), memoryGB: String(base.memoryMB / 1024), diskGB: String(base.diskGB) }
+    }
     size = 'custom'
     handle.update()
   }

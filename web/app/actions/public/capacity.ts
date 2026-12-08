@@ -32,6 +32,23 @@ export function fitProblem(memoryMB: number, workers: Capacity[]) {
   return `Needs ${formatMemory(memoryMB)}, ${formatFreeMemory(free)} free`
 }
 
+export const defaultSizeName = 'medium'
+
+export function preferredSize(sizes: Pick<Size, 'name' | 'memoryMB'>[], workers: Capacity[]) {
+  let fallback = sizes.some((option) => option.name === defaultSizeName) ? defaultSizeName : (sizes[0]?.name ?? defaultSizeName)
+  if (workers.length === 0) return fallback
+  let fitting = sizes.filter((option) => !fitProblem(option.memoryMB, workers))
+  if (fitting.some((option) => option.name === fallback)) return fallback
+  if (fitting.length === 0) return 'custom'
+  return fitting.reduce((largest, option) => (option.memoryMB > largest.memoryMB ? option : largest)).name
+}
+
+export function fittingCustomSize(workers: Capacity[]) {
+  let free = workers.length === 0 ? Infinity : mostFreeMemoryMB(workers)
+  let memoryMB = Math.max(minimumSize.memoryMB, Math.min(2048, Math.floor(free / 512) * 512))
+  return { cpus: minimumSize.cpus, memoryMB, diskGB: minimumSize.diskGB }
+}
+
 export function customSizeProblem(size: { cpus: number; memoryMB: number; diskGB: number }) {
   if (!Number.isInteger(size.cpus) || size.cpus < minimumSize.cpus || size.cpus > maximumCpus) return `vCPUs must be a whole number from ${minimumSize.cpus} to ${maximumCpus}.`
   if (!Number.isFinite(size.memoryMB) || size.memoryMB < minimumSize.memoryMB) return 'Memory must be at least 1 GB.'

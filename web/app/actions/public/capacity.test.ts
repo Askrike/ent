@@ -1,7 +1,17 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { customSizeProblem, fitProblem, formatFreeMemory, freeMemoryMB, mostFreeMemoryMB, newSandboxCommand, overcommit } from './capacity.ts'
+import {
+  customSizeProblem,
+  fitProblem,
+  fittingCustomSize,
+  formatFreeMemory,
+  freeMemoryMB,
+  mostFreeMemoryMB,
+  newSandboxCommand,
+  overcommit,
+  preferredSize,
+} from './capacity.ts'
 
 function worker(memoryMB: number, allocMemoryMB: number) {
   return { info: { memoryMB } as never, allocMemoryMB }
@@ -72,5 +82,35 @@ describe('newSandboxCommand', () => {
   it('mirrors a custom size with the CLI flags', () => {
     let size = { name: 'custom' as const, cpus: 1, memoryMB: 1536, diskGB: 20 }
     assert.equal(newSandboxCommand({ name: '', size, node: 'gcp-n2', repos: [], env: [] }), 'bat new --cpus 1 --memory 1536 --disk 20 --node gcp-n2')
+  })
+})
+
+describe('preferredSize', () => {
+  let sizes = [
+    { name: 'small', memoryMB: 4096 },
+    { name: 'medium', memoryMB: 8192 },
+    { name: 'large', memoryMB: 16384 },
+  ]
+
+  it('keeps the default when it fits or nothing is known about workers', () => {
+    assert.equal(preferredSize(sizes, [worker(32768, 0)]), 'medium')
+    assert.equal(preferredSize(sizes, []), 'medium')
+  })
+
+  it('falls back to the largest preset that fits', () => {
+    assert.equal(preferredSize(sizes, [worker(8192, 2048)]), 'small')
+  })
+
+  it('picks a custom size when no preset fits', () => {
+    assert.equal(preferredSize(sizes, [worker(32768, 29184)]), 'custom')
+  })
+})
+
+describe('fittingCustomSize', () => {
+  it('suggests up to 2 GB of whatever memory is free', () => {
+    assert.deepEqual(fittingCustomSize([worker(32768, 29184)]), { cpus: 1, memoryMB: 2048, diskGB: 20 })
+    assert.deepEqual(fittingCustomSize([worker(32768, 30208)]), { cpus: 1, memoryMB: 1536, diskGB: 20 })
+    assert.deepEqual(fittingCustomSize([worker(8192, 8192)]), { cpus: 1, memoryMB: 1024, diskGB: 20 })
+    assert.deepEqual(fittingCustomSize([]), { cpus: 1, memoryMB: 2048, diskGB: 20 })
   })
 })
