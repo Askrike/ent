@@ -192,3 +192,54 @@ func TestResumeWithMessageRestoresAndPassesIt(t *testing.T) {
 		t.Fatal("sending a message did not restore the archived session")
 	}
 }
+
+func TestResumeKeepsPermissionModeAndModel(t *testing.T) {
+	for _, tool := range []string{"python3", "tmux"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " not installed")
+		}
+	}
+	home := fakeHome(t)
+	transcript := transcriptLines(
+		`{"type":"permission-mode","permissionMode":"default"}`,
+		`{"type":"user","cwd":"`+home+`","message":{"content":"hi"}}`,
+		`{"type":"assistant","message":{"model":"claude-sonnet-5-5","content":[]}}`,
+		`{"type":"permission-mode","permissionMode":"acceptEdits"}`,
+		`{"type":"assistant","message":{"model":"<synthetic>","content":[]}}`,
+		`{"type":"permission-mode","permissionMode":"auto; rm -rf ~"}`,
+	)
+	if err := os.WriteFile(filepath.Join(home, ".claude", "projects", "-work", sid+".jsonl"), []byte(transcript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(home, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(home, "marker")
+	stub := "#!/bin/sh\nprintf '%s|' \"$@\" > " + marker + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(stub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("TMUX", "")
+	t.Setenv("TMUX_TMPDIR", home)
+	t.Cleanup(func() { exec.Command("tmux", "kill-server").Run() })
+
+	if out, err := runScript(t, home, sessionResumeScript(sid, "")); err != nil {
+		t.Fatalf("resume failed: %v %s", err, out)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		got, err := os.ReadFile(marker)
+		if err == nil && len(got) > 0 {
+			if want := "--resume|" + sid + "|--permission-mode|acceptEdits|--model|claude-sonnet-5-5|"; string(got) != want {
+				t.Fatalf("got %q want %q", got, want)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("claude was never launched")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}

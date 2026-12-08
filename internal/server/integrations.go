@@ -10,22 +10,6 @@ import (
 	"github.com/anforsm/bat.dev/internal/store"
 )
 
-type claudeSecret struct {
-	Token     string     `json:"token"`
-	Kind      string     `json:"kind"`
-	Account   string     `json:"account,omitempty"`
-	UpdatedAt time.Time  `json:"updatedAt"`
-	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
-}
-
-func (c claudeSecret) integration() api.ClaudeIntegration {
-	if c.Token == "" {
-		return api.ClaudeIntegration{}
-	}
-	t := c.UpdatedAt
-	return api.ClaudeIntegration{Configured: true, Kind: c.Kind, Hint: tokenHint(c.Token), Account: c.Account, UpdatedAt: &t, ExpiresAt: c.ExpiresAt}
-}
-
 func (s *Server) userSetting(ctx context.Context, userID, key string, v any) bool {
 	found, err := s.store.SettingJSON(ctx, store.UserSettingKey(userID, key), v)
 	return found && err == nil
@@ -43,9 +27,8 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := principalFrom(ctx).user
 	out := api.Integrations{GitHub: s.githubIntegration(ctx, user)}
-	var c claudeSecret
-	if s.userSetting(ctx, user.ID, "claude", &c) {
-		out.Claude = c.integration()
+	if active, ok := s.activeClaude(ctx, user.ID); ok {
+		out.Claude = active.integration()
 	}
 	s.userSetting(ctx, user.ID, "git", &out.Git)
 	out.Browser = api.BrowserSettings{Enabled: s.browserEnabled(ctx, user.ID)}
@@ -78,17 +61,21 @@ func (s *Server) handleSetClaude(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "API keys are not supported here; use a subscription token from 'claude setup-token'")
 		return
 	}
-	if err := s.setUserSetting(r.Context(), currentUserID(r), "claude", claudeSecret{Token: token, Kind: kind, UpdatedAt: time.Now().UTC()}); err != nil {
+	saved, err := s.addClaudeAccount(r.Context(), currentUserID(r), claudeSecret{Token: token, Kind: kind, Label: strings.TrimSpace(req.Label), UpdatedAt: time.Now().UTC()}, req.Activate)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	go s.reconfigureUser(currentUserID(r))
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	writeJSON(w, http.StatusOK, saved.integration())
 }
 
 func (s *Server) handleDeleteClaude(w http.ResponseWriter, r *http.Request) {
-	s.store.DeleteSetting(r.Context(), store.UserSettingKey(currentUserID(r), "claude"))
-	go s.reconfigureUser(currentUserID(r))
+	userID := currentUserID(r)
+	s.claudeMu.Lock()
+	s.store.DeleteSetting(r.Context(), store.UserSettingKey(userID, claudeAccountsSetting))
+	s.store.DeleteSetting(r.Context(), store.UserSettingKey(userID, legacyClaudeSetting))
+	s.claudeMu.Unlock()
+	go s.reconfigureUser(userID)
 	w.WriteHeader(http.StatusNoContent)
 }
 

@@ -196,10 +196,10 @@ func (s *Server) handleClaudeLoginComplete(w http.ResponseWriter, r *http.Reques
 		exp := now.Add(time.Duration(tok.ExpiresIn) * time.Second)
 		secret.ExpiresAt = &exp
 	}
-	if err := s.setUserSetting(r.Context(), currentUserID(r), "claude", secret); err != nil {
+	saved, err := s.addClaudeAccount(r.Context(), currentUserID(r), secret, req.Activate)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	go s.reconfigureUser(currentUserID(r))
-	writeJSON(w, http.StatusOK, secret.integration())
+	writeJSON(w, http.StatusOK, saved.integration())
 }

@@ -108,6 +108,11 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &ae) && ae.Status == http.StatusNotFound
 }
 
+func IsConflict(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusConflict
+}
+
 func (c *Client) Do(ctx context.Context, method, path string, body, out any) error {
 	var rdr io.Reader
 	if body != nil {
@@ -184,6 +189,10 @@ func (c *Client) ListAllSessions(ctx context.Context) ([]api.ClaudeSession, erro
 
 func (c *Client) sessionPath(sandbox, id string) string {
 	return "/api/v1/sandboxes/" + url.PathEscape(sandbox) + "/sessions/" + url.PathEscape(id)
+}
+
+func (c *Client) ResumeSession(ctx context.Context, sandbox, id string) error {
+	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/resume", nil, nil)
 }
 
 func (c *Client) ArchiveSession(ctx context.Context, sandbox, id string) error {
@@ -306,8 +315,36 @@ func (c *Client) Integrations(ctx context.Context) (api.Integrations, error) {
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/integrations", nil, &out)
 }
 
-func (c *Client) SetClaudeToken(ctx context.Context, token string) error {
-	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/claude", api.SetClaudeRequest{Token: token}, nil)
+func (c *Client) SetClaudeToken(ctx context.Context, req api.SetClaudeRequest) (api.ClaudeIntegration, error) {
+	var out api.ClaudeIntegration
+	return out, c.Do(ctx, http.MethodPut, "/api/v1/integrations/claude", req, &out)
+}
+
+func (c *Client) ClaudeAccounts(ctx context.Context, usage, refresh bool) ([]api.ClaudeAccount, error) {
+	q := url.Values{}
+	if !usage {
+		q.Set("usage", "0")
+	}
+	if refresh {
+		q.Set("refresh", "1")
+	}
+	var out []api.ClaudeAccount
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/integrations/claude/accounts?"+q.Encode(), nil, &out)
+}
+
+func (c *Client) ActivateClaudeAccount(ctx context.Context, id string) ([]api.ClaudeAccount, error) {
+	var out []api.ClaudeAccount
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/integrations/claude/accounts/"+url.PathEscape(id)+"/activate", nil, &out)
+}
+
+func (c *Client) RenameClaudeAccount(ctx context.Context, id, label string) ([]api.ClaudeAccount, error) {
+	var out []api.ClaudeAccount
+	return out, c.Do(ctx, http.MethodPatch, "/api/v1/integrations/claude/accounts/"+url.PathEscape(id), api.ClaudeAccountUpdate{Label: &label}, &out)
+}
+
+func (c *Client) RemoveClaudeAccount(ctx context.Context, id string) ([]api.ClaudeAccount, error) {
+	var out []api.ClaudeAccount
+	return out, c.Do(ctx, http.MethodDelete, "/api/v1/integrations/claude/accounts/"+url.PathEscape(id), nil, &out)
 }
 
 func (c *Client) SetDesktop(ctx context.Context, enabled bool) error {
@@ -327,9 +364,9 @@ func (c *Client) StartClaudeLogin(ctx context.Context) (api.ClaudeLoginStart, er
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/integrations/claude/login", nil, &out)
 }
 
-func (c *Client) CompleteClaudeLogin(ctx context.Context, state, code string) (api.ClaudeIntegration, error) {
+func (c *Client) CompleteClaudeLogin(ctx context.Context, req api.ClaudeLoginComplete) (api.ClaudeIntegration, error) {
 	var out api.ClaudeIntegration
-	return out, c.Do(ctx, http.MethodPost, "/api/v1/integrations/claude/login/complete", api.ClaudeLoginComplete{State: state, Code: code}, &out)
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/integrations/claude/login/complete", req, &out)
 }
 
 func (c *Client) SetGitHubToken(ctx context.Context, token string) (api.GitHubIntegration, error) {

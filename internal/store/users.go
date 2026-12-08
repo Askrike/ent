@@ -9,7 +9,7 @@ import (
 	"github.com/anforsm/bat.dev/internal/api"
 )
 
-var LegacyUserSettings = []string{"claude", "git", "github_pat", "browser", "desktop", "sessionModel", "sandbox_access"}
+var LegacyUserSettings = []string{"claude", "claude_accounts", "git", "github_pat", "browser", "desktop", "sessionModel", "sandbox_access"}
 
 func UserSettingKey(userID, key string) string {
 	return "user/" + userID + "/" + key

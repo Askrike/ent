@@ -204,21 +204,39 @@ for p in "$HOME"/.claude/sessions/*.json; do
   [ -d "/proc/$(basename "$p" .json)" ] || continue
   grep -q '"sessionId":"%[1]s"' -- "$p" && exit %[3]d
 done
-dir=$(python3 - "$f" <<'PY'
-import json, sys
-with open(sys.argv[1]) as fh:
-    for line in fh:
+mkdir -p "$state" || exit 1
+dir=$(python3 - "$f" "$state/%[1]s.options" <<'PY'
+import json, re, sys
+cwd = mode = model = ""
+safe = re.compile(r"^[A-Za-z0-9.\[\]-]+$")
+with open(sys.argv[1], errors="replace") as fh:
+    for raw in fh:
+        if '"type":"api-request' in raw[:200]:
+            continue
+        if cwd and '"permission-mode"' not in raw and '"model":"claude-' not in raw:
+            continue
         try:
-            cwd = json.loads(line).get("cwd")
+            line = json.loads(raw)
         except ValueError:
             continue
-        if cwd:
-            print(cwd)
-            break
+        cwd = cwd or line.get("cwd") or ""
+        if line.get("type") == "permission-mode" and safe.match(line.get("permissionMode") or ""):
+            mode = line["permissionMode"]
+        if line.get("type") == "assistant" and not line.get("isSidechain"):
+            candidate = line.get("message", {}).get("model") or ""
+            if candidate.startswith("claude-") and safe.match(candidate):
+                model = candidate
+options = []
+if mode:
+    options += ["--permission-mode", mode]
+if model:
+    options += ["--model", model]
+with open(sys.argv[2], "w") as out:
+    out.write(" ".join(options))
+print(cwd)
 PY
 )
 [ -d "$dir" ] || dir="$HOME"
-mkdir -p "$state" || exit 1
 rm -f "$HOME/%[7]s/%[1]s"
 printf %%s '%[6]s' | base64 -d > "$state/%[1]s.prompt" || exit 1
 touch "$state/%[1]s.starting" || exit 1
@@ -228,9 +246,10 @@ state="$HOME/.cache/bat/sessions"
 rm -f "$state/%[1]s.sh"
 (sleep 90; rm -f "$state/%[1]s.starting") &
 prompt=$(cat "$state/%[1]s.prompt")
-rm -f "$state/%[1]s.prompt"
-[ -n "$prompt" ] && exec claude --resume %[1]s "$prompt"
-exec claude --resume %[1]s
+options=$(cat "$state/%[1]s.options" 2>/dev/null)
+rm -f "$state/%[1]s.prompt" "$state/%[1]s.options"
+[ -n "$prompt" ] && exec claude --resume %[1]s $options "$prompt"
+exec claude --resume %[1]s $options
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
 setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir)

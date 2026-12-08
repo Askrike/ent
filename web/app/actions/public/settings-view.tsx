@@ -2,14 +2,14 @@ import { clientEntry, on, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { formatDate, timeAgo } from './format.ts'
+import { formatDate, timeAgo, timeUntil } from './format.ts'
 import { Avatar, Icon, type IconName } from './icons.tsx'
 import { accountDefaultModel, modelOptions } from './session-models.ts'
 import { toast } from './toast.ts'
 import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { QuotaMeters, hasQuota } from './quota.tsx'
-import type { ApiToken, ClaudeIntegration, ClaudeLoginStart, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
-import { CodeBlock, ConfirmDialog, ErrorText, Spinner, Switch } from './ui.tsx'
+import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
+import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch } from './ui.tsx'
 
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
@@ -48,6 +48,9 @@ export const SettingsView = clientEntry(
     let claudeEditing = false
     let claudePasteToken = false
     let claudeLogin: ClaudeLoginStart | null = null
+    let claudeAccounts: ClaudeAccount[] | null = null
+    let claudeAccountsError: string | null = null
+    let claudeRenaming: string | null = null
     let newToken: ApiToken | null = null
     let envSecret = true
 
@@ -55,8 +58,199 @@ export const SettingsView = clientEntry(
       now = Date.now()
       if (location.search.includes('github=')) updateUrl('/settings' + location.hash, { signal: handle.signal }).catch(() => {})
       if (integrations.github.installed) loadRepos()
+      if (integrations.claude.configured) loadClaudeAccounts(false)
+      let usageTimer = setInterval(() => {
+        now = Date.now()
+        if (integrations.claude.configured && document.visibilityState === 'visible') loadClaudeAccounts(false)
+      }, 60_000)
+      handle.signal.addEventListener('abort', () => clearInterval(usageTimer))
       handle.update()
     })
+
+    async function loadClaudeAccounts(refresh: boolean) {
+      busy.add('claude-usage')
+      handle.update()
+      try {
+        claudeAccounts = (await api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts${refresh ? '?refresh=1' : ''}`, { signal: handle.signal })) ?? []
+        claudeAccountsError = null
+        now = Date.now()
+      } catch (error) {
+        if (handle.signal.aborted) return
+        claudeAccountsError = errorMessage(error)
+      }
+      busy.delete('claude-usage')
+      handle.update()
+    }
+
+    function mergeClaudeAccounts(next: ClaudeAccount[]) {
+      let usage = new Map((claudeAccounts ?? []).map((account) => [account.id, account.usage]))
+      claudeAccounts = next.map((account) => ({ ...account, usage: account.usage ?? usage.get(account.id) }))
+    }
+
+    function claudeAccountCount() {
+      return claudeAccounts?.length ?? (integrations.claude.configured ? 1 : 0)
+    }
+
+    function claudeCheckedAt() {
+      let times = (claudeAccounts ?? []).map((account) => account.usage?.checkedAt).filter((value): value is string => Boolean(value))
+      return times.sort()[0]
+    }
+
+    function claudeAccountName(account: { label?: string; account?: string; hint?: string }) {
+      return account.label || account.account || account.hint || 'Claude account'
+    }
+
+    function announceClaudeAccount(result: ClaudeIntegration) {
+      let name = claudeAccountName(result)
+      if (result.id && result.id === integrations.claude.id) {
+        toast.success('Claude Code signed in', `As ${name}. Running sandboxes are being updated.`)
+      } else {
+        toast.success('Claude account added', `${name} is ready. Press Use on it to switch sandboxes over.`)
+      }
+      loadClaudeAccounts(false)
+    }
+
+    function changeClaudeAccount(work: () => Promise<ClaudeAccount[]>, message?: string) {
+      return task('claude-account', async () => {
+        mergeClaudeAccounts(await work())
+        await refreshIntegrations()
+        if (message) toast.success(message, 'Running Claude sessions switch on their next message.')
+      })
+    }
+
+    function claudeTone(account: ClaudeAccount) {
+      let windows = account.usage?.windows ?? []
+      if (account.usage?.status === 'rejected' || windows.some((window) => window.utilization >= 100)) return 'limit'
+      if (account.usage?.status === 'allowed_warning' || windows.some((window) => window.utilization >= 80)) return 'low'
+      return 'ok'
+    }
+
+    function renderUsageWindow(window: ClaudeUsageWindow) {
+      let resets = timeUntil(window.resetsAt, now)
+      return (
+        <Meter
+          label={window.label}
+          value={window.utilization}
+          max={100}
+          display={
+            <>
+              {Math.round(window.utilization)}%{resets && <span> · resets {resets}</span>}
+            </>
+          }
+        />
+      )
+    }
+
+    function renderClaudeAccount(account: ClaudeAccount, index: number) {
+      let name = claudeAccountName(account)
+      let tone = claudeTone(account)
+      let windows = account.usage?.windows ?? []
+      return (
+        <div class="claude-account" data-active={account.active ? '' : undefined} key={account.id}>
+          <div class="claude-account-head">
+            <span class="claude-account-index">{index + 1}</span>
+            <div class="spacer claude-account-name">
+              {claudeRenaming === account.id ? (
+                <form
+                  class="input-group"
+                  mix={on('submit', (event) => {
+                    event.preventDefault()
+                    let label = String(new FormData(event.currentTarget).get('label') ?? '').trim()
+                    claudeRenaming = null
+                    changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'PATCH', body: { label } }))
+                  })}
+                >
+                  <input class="input" name="label" placeholder="Work, personal…" aria-label="Account label" />
+                  <button type="submit" class="btn btn-sm btn-primary">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost"
+                    mix={on('click', () => {
+                      claudeRenaming = null
+                      handle.update()
+                    })}
+                  >
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <strong>{name}</strong>
+                  {account.label && account.account && <span class="muted small">{account.account}</span>}
+                  {account.active && <span class="badge success">In use</span>}
+                  {tone === 'limit' && <span class="badge warn">Limit reached</span>}
+                  {tone === 'low' && <span class="badge warn">Running low</span>}
+                </>
+              )}
+            </div>
+            {claudeRenaming !== account.id && (
+              <div class="row claude-account-actions">
+                {!account.active && (
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-primary"
+                    disabled={busy.has('claude-account')}
+                    mix={on('click', () => changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}/activate`, { method: 'POST' }), `Sandboxes now use ${name}`))}
+                  >
+                    Use
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  aria-label={`Rename ${name}`}
+                  title="Rename"
+                  mix={on('click', () => {
+                    claudeRenaming = account.id
+                    handle.queueTask(() => {
+                      let input = document.querySelector<HTMLInputElement>('.claude-account-name input[name=label]')
+                      if (!input) return
+                      if (!input.value) input.value = account.label ?? ''
+                      input.focus()
+                      input.select()
+                    })
+                    handle.update()
+                  })}
+                >
+                  <Icon name="pencil" size={13} />
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost btn-danger"
+                  aria-label={`Remove ${name}`}
+                  title="Remove"
+                  mix={on('click', () => {
+                    let last = (claudeAccounts?.length ?? 1) <= 1
+                    confirm = {
+                      title: `Remove ${name}?`,
+                      body: last
+                        ? 'This is the only Claude account. New and restarted sandboxes will not be signed in to Claude Code until you add one.'
+                        : account.active
+                          ? 'Sandboxes will switch to the next account.'
+                          : 'The server forgets this account’s token.',
+                      label: 'Remove',
+                      action: async () => {
+                        mergeClaudeAccounts(await api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'DELETE' }))
+                        await refreshIntegrations()
+                        toast.success(`${name} removed`)
+                      },
+                    }
+                    handle.update()
+                  })}
+                >
+                  <Icon name="trash" size={13} />
+                </button>
+              </div>
+            )}
+          </div>
+          {windows.length > 0 && <div class="claude-usage">{windows.map((window) => renderUsageWindow(window))}</div>}
+          {account.usage?.error && <p class="hint claude-usage-error">{account.usage.error}</p>}
+          {!account.usage && <p class="hint">Usage not loaded yet</p>}
+        </div>
+      )
+    }
 
     async function loadRepos() {
       reposError = null
@@ -385,23 +579,48 @@ export const SettingsView = clientEntry(
                     <div class="spacer">
                       <div class="integration-title">
                         Claude Code
-                        {claude.configured ? <span class="badge success">Signed in</span> : <span class="badge">Not configured</span>}
+                        {claude.configured ? (
+                          <span class="badge success">{claudeAccountCount() > 1 ? `${claudeAccountCount()} accounts` : 'Signed in'}</span>
+                        ) : (
+                          <span class="badge">Not configured</span>
+                        )}
                       </div>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        Every sandbox starts with Claude Code signed in to your subscription. The token stays on this server and is handed to sandboxes when they boot.
+                        Add every Claude subscription you have. Sandboxes are signed in to the one in use; when it runs low, switch to another. Tokens stay on this server and are handed to sandboxes when they boot.
                       </p>
                     </div>
                   </div>
+                  {claude.configured && (
+                    <div class="claude-accounts">
+                      {claudeAccounts === null ? (
+                        claudeAccountsError ? (
+                          <ErrorText message={claudeAccountsError} />
+                        ) : (
+                          <div class="row muted small">
+                            <Spinner /> Checking usage…
+                          </div>
+                        )
+                      ) : (
+                        claudeAccounts.map((account, index) => renderClaudeAccount(account, index))
+                      )}
+                      {claudeAccounts !== null && (
+                        <div class="row-wrap claude-accounts-foot">
+                          <span class="hint">
+                            {claudeCheckedAt() ? `Usage checked ${timeAgo(claudeCheckedAt(), now)}` : 'Usage not checked yet'}
+                          </span>
+                          <button type="button" class="btn btn-sm btn-ghost" disabled={busy.has('claude-usage')} mix={on('click', () => loadClaudeAccounts(true))}>
+                            {busy.has('claude-usage') ? <Spinner /> : <Icon name="restart" size={13} />}
+                            Refresh
+                          </button>
+                          <span class="spacer" />
+                          <span class="hint">Running Claude sessions switch on their next message.</span>
+                        </div>
+                      )}
+                      <ErrorText message={errors['claude-account']} />
+                    </div>
+                  )}
                   {claude.configured && !claudeEditing ? (
                     <div class="row-wrap">
-                      <span class="chip">
-                        <Icon name="key" size={11} />
-                        {claude.account ?? claude.hint}
-                      </span>
-                      <span class="hint">
-                        {claude.expiresAt ? `Valid until ${formatDate(claude.expiresAt)}` : `Updated ${timeAgo(claude.updatedAt, now)}`}
-                      </span>
-                      <span class="spacer" />
                       <button
                         type="button"
                         class="btn btn-sm"
@@ -411,26 +630,8 @@ export const SettingsView = clientEntry(
                           handle.update()
                         })}
                       >
-                        Sign in again
-                      </button>
-                      <button
-                        type="button"
-                        class="btn btn-sm btn-ghost btn-danger"
-                        mix={on('click', () => {
-                          confirm = {
-                            title: 'Sign Claude Code out?',
-                            body: 'New and restarted sandboxes will not be signed in to Claude Code until you sign in again.',
-                            label: 'Sign out',
-                            action: async () => {
-                              await api('/api/v1/integrations/claude', { method: 'DELETE' })
-                              await refreshIntegrations()
-                              toast.success('Claude Code signed out')
-                            },
-                          }
-                          handle.update()
-                        })}
-                      >
-                        Sign out
+                        <Icon name="plus" size={13} />
+                        Add another account
                       </button>
                     </div>
                   ) : claudePasteToken ? (
@@ -441,11 +642,11 @@ export const SettingsView = clientEntry(
                         let form = event.currentTarget
                         let token = String(new FormData(form).get('token') ?? '').trim()
                         task('claude', async () => {
-                          await api('/api/v1/integrations/claude', { method: 'PUT', body: { token } })
+                          let result = await api<ClaudeIntegration>('/api/v1/integrations/claude', { method: 'PUT', body: { token } })
                           await refreshIntegrations()
                           claudeEditing = false
                           claudePasteToken = false
-                          toast.success('Claude Code connected', 'Running sandboxes are being updated.')
+                          announceClaudeAccount(result)
                         })
                       })}
                     >
@@ -482,7 +683,7 @@ export const SettingsView = clientEntry(
                           await refreshIntegrations()
                           claudeLogin = null
                           claudeEditing = false
-                          toast.success('Claude Code signed in', result.account ? `As ${result.account}. Running sandboxes are being updated.` : 'Running sandboxes are being updated.')
+                          announceClaudeAccount(result)
                         })
                       })}
                     >
@@ -542,7 +743,12 @@ export const SettingsView = clientEntry(
                           </button>
                         )}
                       </div>
-                      <span class="hint">Uses your Pro or Max subscription. You can also run <code>bat config claude</code>.</span>
+                      <span class="hint">
+                        {claude.configured
+                          ? 'Sign in with the other account in the Claude tab. If claude.ai opens signed in to the current account, switch accounts there first.'
+                          : 'Uses your Pro or Max subscription.'}{' '}
+                        You can also run <code>bat config claude</code>.
+                      </span>
                       <ErrorText message={errors.claude} />
                     </div>
                   )}

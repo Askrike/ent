@@ -289,6 +289,8 @@ type GitHubIntegration struct {
 
 type ClaudeIntegration struct {
 	Configured bool       `json:"configured"`
+	ID         string     `json:"id,omitempty"`
+	Label      string     `json:"label,omitempty"`
 	Kind       string     `json:"kind,omitempty"`
 	Hint       string     `json:"hint,omitempty"`
 	Account    string     `json:"account,omitempty"`
@@ -313,18 +315,51 @@ type SandboxAccessSettings struct {
 	Enabled bool `json:"enabled"`
 }
 
+type ClaudeAccount struct {
+	ID        string       `json:"id"`
+	Label     string       `json:"label,omitempty"`
+	Account   string       `json:"account,omitempty"`
+	Hint      string       `json:"hint"`
+	Kind      string       `json:"kind"`
+	Active    bool         `json:"active"`
+	UpdatedAt time.Time    `json:"updatedAt"`
+	ExpiresAt *time.Time   `json:"expiresAt,omitempty"`
+	Usage     *ClaudeUsage `json:"usage,omitempty"`
+}
+
+type ClaudeUsage struct {
+	CheckedAt time.Time           `json:"checkedAt"`
+	Status    string              `json:"status,omitempty"`
+	Windows   []ClaudeUsageWindow `json:"windows,omitempty"`
+	Error     string              `json:"error,omitempty"`
+}
+
+type ClaudeUsageWindow struct {
+	Name        string     `json:"name"`
+	Label       string     `json:"label"`
+	Utilization float64    `json:"utilization"`
+	ResetsAt    *time.Time `json:"resetsAt,omitempty"`
+}
+
+type ClaudeAccountUpdate struct {
+	Label *string `json:"label,omitempty"`
+}
+
 type ClaudeLoginStart struct {
 	URL   string `json:"url"`
 	State string `json:"state"`
 }
 
 type ClaudeLoginComplete struct {
-	Code  string `json:"code"`
-	State string `json:"state,omitempty"`
+	Code     string `json:"code"`
+	State    string `json:"state,omitempty"`
+	Activate bool   `json:"activate,omitempty"`
 }
 
 type SetClaudeRequest struct {
-	Token string `json:"token"`
+	Token    string `json:"token"`
+	Label    string `json:"label,omitempty"`
+	Activate bool   `json:"activate,omitempty"`
 }
 
 type GitIdentity struct {

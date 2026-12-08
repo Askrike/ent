@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"net/http"
 	"testing"
 	"time"
@@ -27,6 +28,10 @@ func sessionFor(t *testing.T, s *Server, u api.User) *http.Cookie {
 		t.Fatal(err)
 	}
 	return &http.Cookie{Name: sessionCookie, Value: id}
+}
+
+func withUser(r *http.Request, u api.User) *http.Request {
+	return r.WithContext(context.WithValue(r.Context(), principalKey{}, principal{user: u}))
 }
 
 func userToken(t *testing.T, s *Server, u api.User) string {
