@@ -172,7 +172,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
               </p>
               {detected.length === 0 && (
                 <div style={{ marginTop: '12px', maxWidth: '420px' }}>
-                  <CodeBlock code={`expose ${example} --public`} />
+                  <CodeBlock code={`expose ${example}${makePublic ? ' --public' : ''}`} />
                 </div>
               )}
             </div>
@@ -386,11 +386,11 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
           <div class="card-body grid-2">
             <div class="stack-sm">
               <span class="label">From your machine</span>
-              <CodeBlock code={`bat host ${sandbox.name} ${example} --public`} />
+              <CodeBlock code={`bat host ${sandbox.name} ${example}${makePublic ? ' --public' : ''}`} />
             </div>
             <div class="stack-sm">
               <span class="label">Inside the sandbox</span>
-              <CodeBlock code={`expose ${example} --public`} />
+              <CodeBlock code={`expose ${example}${makePublic ? ' --public' : ''}`} />
             </div>
           </div>
         </section>
