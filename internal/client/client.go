@@ -195,6 +195,10 @@ func (c *Client) ResumeSession(ctx context.Context, sandbox, id string) error {
 	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/resume", nil, nil)
 }
 
+func (c *Client) MarkSessionRead(ctx context.Context, sandbox, id string) error {
+	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/read", nil, nil)
+}
+
 func (c *Client) ArchiveSession(ctx context.Context, sandbox, id string) error {
 	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/archive", nil, nil)
 }

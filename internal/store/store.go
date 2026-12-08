@@ -111,6 +111,13 @@ CREATE TABLE IF NOT EXISTS users (
 	created_at INTEGER NOT NULL,
 	last_login_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS session_reads (
+	user_id TEXT NOT NULL,
+	sandbox_id TEXT NOT NULL,
+	session_id TEXT NOT NULL,
+	read_at_ms INTEGER NOT NULL,
+	PRIMARY KEY (user_id, sandbox_id, session_id)
+);
 CREATE TABLE IF NOT EXISTS user_env_vars (
 	user_id TEXT NOT NULL,
 	key TEXT NOT NULL,

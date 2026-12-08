@@ -60,6 +60,14 @@ printf '\036starting\n'
 for p in "$HOME"/.cache/bat/sessions/*.starting; do
   [ -s "$p" ] && { tr -d '\n' < "$p"; echo; }
 done
+printf '\036attached\n'
+for p in "$HOME"/.claude/sessions/*.json; do
+  [ -f "$p" ] || continue
+  [ -d "/proc/$(basename "$p" .json)" ] || continue
+  target=$(grep -o '"tmux":"[^"]*"' -- "$p" | cut -d'"' -f4)
+  [ -n "$target" ] || continue
+  tmux list-clients -t "${target%%:*}" 2>/dev/null | grep -q . && grep -o '"sessionId":"[^"]*"' -- "$p" | cut -d'"' -f4
+done
 printf '\036archived\n'
 ls -- "$HOME/` + archivedSessionsDir + `" 2>/dev/null
 true`
@@ -120,6 +128,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 	live := map[string]liveSession{}
 	var starting []api.ClaudeSession
 	archived := map[string]bool{}
+	attached := map[string]bool{}
 	var sessions []api.ClaudeSession
 	for _, record := range strings.Split(out, recordSeparator) {
 		header, body, _ := strings.Cut(record, "\n")
@@ -138,6 +147,10 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 					starting = append(starting, placeholder)
 				}
 			}
+		case header == "attached":
+			for _, id := range strings.Fields(body) {
+				attached[id] = true
+			}
 		case header == "archived":
 			for _, id := range strings.Fields(body) {
 				archived[id] = true
@@ -153,6 +166,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 		sessions[i].Archived = archived[sessions[i].ID]
 		if ls, ok := live[sessions[i].ID]; ok {
 			sessions[i].Archived = false
+			sessions[i].Attached = attached[sessions[i].ID]
 			sessions[i].Running = true
 			sessions[i].Working = ls.Status == "busy"
 			sessions[i].Waiting = ls.Status == "waiting"
@@ -246,6 +260,9 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 			}
 			if text := assistantText(line.Message.Content); text != "" {
 				s.LastMessage = preview(text)
+				if !line.Timestamp.IsZero() {
+					s.LastReplyAt = line.Timestamp.UTC()
+				}
 				noteMessage(line.Timestamp)
 			}
 		}
@@ -574,6 +591,7 @@ func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
 		}(rec.Sandbox)
 	}
 	wg.Wait()
+	s.applyReads(r.Context(), all)
 	sortSessions(all)
 	writeJSON(w, http.StatusOK, all)
 }
@@ -595,6 +613,7 @@ func (s *Server) handleListSandboxSessions(w http.ResponseWriter, r *http.Reques
 	if sessions == nil {
 		sessions = []api.ClaudeSession{}
 	}
+	s.applyReads(r.Context(), sessions)
 	sortSessions(sessions)
 	writeJSON(w, http.StatusOK, sessions)
 }

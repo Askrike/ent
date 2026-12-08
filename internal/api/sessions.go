@@ -21,6 +21,9 @@ type ClaudeSession struct {
 	Tmux        string    `json:"tmux,omitempty"`
 	Starting    bool      `json:"starting,omitempty"`
 	Archived    bool      `json:"archived,omitempty"`
+	Attached    bool      `json:"attached,omitempty"`
+	LastReplyAt time.Time `json:"lastReplyAt,omitzero"`
+	Unread      bool      `json:"unread,omitempty"`
 	Size        int64     `json:"size"`
 }
 
@@ -55,6 +58,10 @@ type SessionEvent struct {
 	IsError   bool             `json:"isError,omitempty"`
 	Truncated bool             `json:"truncated,omitempty"`
 	Images    []SessionImage   `json:"images,omitempty"`
+}
+
+type SessionRead struct {
+	Through time.Time `json:"through,omitzero"`
 }
 
 type SessionInput struct {

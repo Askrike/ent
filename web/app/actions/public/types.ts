@@ -284,6 +284,9 @@ export interface ClaudeSession {
   waitingFor?: string
   starting?: boolean
   archived?: boolean
+  attached?: boolean
+  lastReplyAt?: string
+  unread?: boolean
   size: number
 }
 

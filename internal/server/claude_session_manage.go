@@ -46,7 +46,7 @@ rm -f -- "$HOME"/.claude/todos/%[1]s-*.json
 true`, sid, archivedSessionsDir, exitSessionMissing)
 }
 
-func (s *Server) runSessionScript(w http.ResponseWriter, r *http.Request, script func(string) string) {
+func (s *Server) runSessionScript(w http.ResponseWriter, r *http.Request, script func(string) string, done func(sandboxID, sid string)) {
 	rec, sid, ok := s.sessionTarget(w, r)
 	if !ok {
 		return
@@ -60,18 +60,25 @@ func (s *Server) runSessionScript(w http.ResponseWriter, r *http.Request, script
 	case err != nil:
 		writeError(w, http.StatusBadGateway, err.Error())
 	default:
+		if done != nil {
+			done(rec.ID, sid)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 func (s *Server) handleArchiveSession(w http.ResponseWriter, r *http.Request) {
-	s.runSessionScript(w, r, archiveSessionScript)
+	s.runSessionScript(w, r, archiveSessionScript, nil)
 }
 
 func (s *Server) handleRestoreSession(w http.ResponseWriter, r *http.Request) {
-	s.runSessionScript(w, r, restoreSessionScript)
+	s.runSessionScript(w, r, restoreSessionScript, nil)
 }
 
 func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
-	s.runSessionScript(w, r, deleteSessionScript)
+	s.runSessionScript(w, r, deleteSessionScript, func(sandboxID, sid string) {
+		if err := s.store.DeleteSessionReads(r.Context(), sandboxID, sid); err != nil {
+			s.log.Warn("delete session reads", "err", err)
+		}
+	})
 }

@@ -19,7 +19,8 @@ import {
   toolPhrase,
   workingSince,
 } from './session-format.ts'
-import { changeModel } from './session-input.ts'
+import { changeModel, markRead } from './session-input.ts'
+import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
 import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
 import { SessionStatus, pollWhileVisible, runSessionAction, type SessionAction } from './session-parts.tsx'
@@ -51,8 +52,7 @@ export const SessionView = clientEntry(
     let renderQueued = false
     let connection: AbortController | null = null
     let connectedTo = ''
-    let baseTitle = ''
-    let appliedTitle = ''
+    let readTimer: ReturnType<typeof setTimeout> | undefined
     let scrolledPast = false
 
     function isAtBottom() {
@@ -102,10 +102,12 @@ export const SessionView = clientEntry(
             let visible = event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use' || event.kind === 'notice'
             if (!stuck && visible) unseen++
             if (event.kind === 'assistant' || event.kind === 'notice' || event.kind === 'user') refreshSoon(900)
+            if (event.kind === 'assistant') markSeen()
             scheduleRender()
           },
           onState(next) {
             streamState = next
+            if (next === 'live') markSeen()
             scheduleRender()
           },
         },
@@ -153,13 +155,31 @@ export const SessionView = clientEntry(
       }, delay)
     }
 
+    function markSeen() {
+      clearTimeout(readTimer)
+      readTimer = setTimeout(() => {
+        if (document.visibilityState !== 'visible') return
+        let latestEvent = log.events.length > 0 ? log.events[log.events.length - 1]!.time : undefined
+        let newest = Math.max(...[latestEvent, session.lastReplyAt].map((time) => (time ? Date.parse(time) : NaN)).filter((time) => !Number.isNaN(time)), 0)
+        let through = newest > 0 ? new Date(newest).toISOString() : undefined
+        markRead({ sandboxId: handle.props.sandboxId, sessionId: session.id }, through).catch(() => {})
+      }, 800)
+    }
+
     handle.signal.addEventListener('abort', () => {
       connection?.abort()
-      if (baseTitle && document.title === appliedTitle) document.title = baseTitle
+      clearTimeout(readTimer)
+      clearTitlePart('state')
     })
 
     handle.queueTask(() => {
-      baseTitle = document.title
+      document.addEventListener(
+        'visibilitychange',
+        () => {
+          if (document.visibilityState === 'visible') markSeen()
+        },
+        { signal: handle.signal },
+      )
       window.addEventListener(
         'scroll',
         () => {
@@ -190,10 +210,7 @@ export const SessionView = clientEntry(
     }
 
     function syncTitle(prefix: string) {
-      if (!baseTitle) return
-      let next = prefix ? `${prefix} ${baseTitle}` : baseTitle
-      if (document.title !== next) document.title = next
-      appliedTitle = next
+      setTitlePart('state', prefix)
     }
 
     return () => {

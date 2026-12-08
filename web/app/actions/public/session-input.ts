@@ -11,8 +11,12 @@ function sessionPath(target: SessionTarget) {
   return `/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}`
 }
 
-function endpoint(target: SessionTarget, action: 'input' | 'keys' | 'prompt' | 'archive' | 'restore') {
+function endpoint(target: SessionTarget, action: 'input' | 'keys' | 'prompt' | 'archive' | 'restore' | 'read') {
   return `${sessionPath(target)}/${action}`
+}
+
+export async function markRead(target: SessionTarget, through?: string) {
+  await api(endpoint(target, 'read'), { method: 'POST', body: through ? { through } : {} })
 }
 
 export async function archiveSession(target: SessionTarget) {

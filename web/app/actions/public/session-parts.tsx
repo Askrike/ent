@@ -137,8 +137,21 @@ export function SessionList(
             let model = modelLabel(session.model)
             return (
               <li key={key} class="session-item" data-busy={busy.has(key) ? '' : undefined}>
-                <a class="session-row" href={sessionHref(session)} data-state={state} data-archived={session.archived ? '' : undefined} data-rmx-prefetch="intent">
-                  <SessionGlyph state={state} />
+                <a
+                  class="session-row"
+                  href={sessionHref(session)}
+                  data-state={state}
+                  data-archived={session.archived ? '' : undefined}
+                  data-unread={session.unread && state !== 'working' ? '' : undefined}
+                  data-rmx-prefetch="intent"
+                >
+                  {session.unread && state === 'ready' ? (
+                    <span class="session-glyph session-unread" title="Unread">
+                      <span class="session-unread-dot" />
+                    </span>
+                  ) : (
+                    <SessionGlyph state={state} />
+                  )}
                   <span class="session-row-body">
                     <span class="session-row-title">{sessionTitle(session)}</span>
                     {preview && <span class="session-row-preview">{preview}</span>}

@@ -7,6 +7,7 @@ import { watchLiveState, type LiveState } from './live.ts'
 import { byUpdated, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
 import { pollWhileVisible } from './session-parts.tsx'
 import { dismissToast, toast, watchToasts, type Toast } from './toast.ts'
+import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
 
 export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string } }>) {
@@ -103,30 +104,40 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
   })
 
   return () => {
-    let working = sessions
-      .filter((session) => session.running && (session.working || session.waiting))
-      .sort((a, b) => Number(!!b.waiting && !b.working) - Number(!!a.waiting && !a.working) || byUpdated(a, b))
-    if (working.length === 0) return null
     let current = typeof location === 'undefined' ? '' : location.pathname
+    let rank = (session: ClaudeSession) => (session.waiting && !session.working ? 0 : session.working ? 2 : 1)
+    let inbox = sessions
+      .filter((session) => !session.archived)
+      .map((session) => (sessionHref(session) === current ? { ...session, unread: false } : session))
+      .filter((session) => (session.running && (session.working || session.waiting)) || session.unread)
+      .sort((a, b) => rank(a) - rank(b) || byUpdated(a, b))
+    let attention = inbox.filter((session) => rank(session) < 2).length
+    if (typeof document !== 'undefined') handle.queueTask(() => setTitlePart('count', attention > 0 ? `(${attention})` : ''))
+    if (inbox.length === 0) return null
     return (
-      <section class="working" aria-label="Working sessions">
+      <section class="working" aria-label="Sessions that need you">
         <h2 class="working-title">
-          Active
-          <span class="badge">{working.length}</span>
+          Inbox
+          {attention > 0 && <span class="badge accent">{attention}</span>}
         </h2>
         <ul class="working-list">
-          {working.map((session) => {
+          {inbox.map((session) => {
             let href = sessionHref(session)
+            let state = session.waiting && !session.working ? 'waiting' : session.working ? 'working' : 'unread'
             return (
               <li key={`${session.sandboxId}/${session.id}`}>
-                <a class="working-row" href={href} aria-current={href === current ? 'page' : undefined} data-rmx-prefetch="intent">
-                  <span class={`pill session-pill tone-${session.working ? 'working' : 'waiting'}`} data-transitional="">
-                    <span class="dot" />
-                  </span>
+                <a class="working-row" href={href} data-state={state} aria-current={href === current ? 'page' : undefined} data-rmx-prefetch="intent">
+                  {state === 'unread' ? (
+                    <span class="session-unread-dot" title="Unread" />
+                  ) : (
+                    <span class={`pill session-pill tone-${state}`} data-transitional="">
+                      <span class="dot" />
+                    </span>
+                  )}
                   <span class="working-body">
                     <span class="working-name">{sessionTitle(session)}</span>
                     <span class="working-meta">
-                      {!session.working && session.waiting ? 'Needs your input · ' : ''}
+                      {state === 'waiting' ? 'Needs your input · ' : state === 'unread' ? 'New reply · ' : ''}
                       {session.sandboxName || session.sandboxId}
                       {session.cwd ? ` · ${shortenPath(session.cwd)}` : ''}
                     </span>

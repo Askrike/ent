@@ -5025,3 +5025,33 @@ kbd {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.session-unread-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.session-row[data-unread] .session-row-title {
+  font-weight: 650;
+}
+
+.session-row[data-unread] .session-row-preview {
+  color: var(--text-2);
+}
+
+.session-mark-read {
+  margin-left: auto;
+  margin-bottom: 6px;
+}
+
+.working-row .session-unread-dot {
+  margin: 0 3px;
+}
+
+.working-row[data-state='unread'] .working-name {
+  font-weight: 600;
+}

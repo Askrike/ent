@@ -249,7 +249,9 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 	ex := agentproto.Exec{Cmd: inTmux(id, argv, background), Cwd: cwd}
 	if !background {
 		detachHint()
-		return exitWith(runRemote(ctx, c, sandbox, ex, true))
+		code, err := runRemote(ctx, c, sandbox, ex, true)
+		c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, id)
+		return exitWith(code, err)
 	}
 	code, err := runRemote(ctx, c, sandbox, ex, false)
 	if err == nil && code == 0 {
@@ -295,7 +297,9 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	}
 	detachHint()
 	target := firstNonEmpty(s.Tmux, tmuxSessionName(s.ID))
+	c.MarkSessionRead(ctx, sandbox, s.ID)
 	code, err := runRemote(ctx, c, sandbox, agentproto.Exec{Shell: attachScript(target)}, true)
+	c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, s.ID)
 	if err == nil && code != 0 {
 		info("that session isn't running in tmux, so it can't be attached from here; open it in the dashboard instead")
 	}

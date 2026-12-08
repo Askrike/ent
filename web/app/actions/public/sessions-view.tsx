@@ -5,20 +5,22 @@ import { api } from './api.ts'
 import { Icon } from './icons.tsx'
 import { NewSessionComposer } from './new-session-dialog.tsx'
 import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
+import { markRead } from './session-input.ts'
 import { SessionGlyph, SessionList, applySessionAction, pollWhileVisible } from './session-parts.tsx'
 import type { ClaudeSession } from './types.ts'
 import { CodeBlock } from './ui.tsx'
 
-type Filter = 'all' | 'waiting' | 'working' | 'archived'
+type Filter = 'all' | 'unread' | 'waiting' | 'working' | 'archived'
 
 const filters: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
+  { key: 'unread', label: 'Unread' },
   { key: 'waiting', label: 'Needs input' },
   { key: 'working', label: 'Working' },
   { key: 'archived', label: 'Archived' },
 ]
 
-type GroupKey = 'waiting' | 'working' | TimeBucket
+type GroupKey = 'waiting' | 'unread' | 'working' | TimeBucket
 
 interface Group {
   key: GroupKey
@@ -32,18 +34,25 @@ const buckets: TimeBucket[] = ['today', 'yesterday', 'week', 'older']
 function inFilter(session: ClaudeSession, filter: Filter) {
   if (filter === 'archived') return Boolean(session.archived)
   if (session.archived) return false
+  if (filter === 'unread') return isUnread(session)
   return filter === 'all' || sessionState(session) === filter
+}
+
+function isUnread(session: ClaudeSession) {
+  return Boolean(session.unread) && sessionState(session) === 'ready'
 }
 
 function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolean): Group[] {
   let groups: Group[] = []
   let rest = sessions
   if (pinActive) {
-    for (let state of ['waiting', 'working'] as const) {
-      let rows = sessions.filter((session) => sessionState(session) === state)
-      if (rows.length > 0) groups.push({ key: state, label: state === 'waiting' ? 'Needs input' : 'Working', glyph: state, rows })
-    }
-    rest = sessions.filter((session) => sessionState(session) === 'ready')
+    let waiting = sessions.filter((session) => sessionState(session) === 'waiting')
+    let unread = sessions.filter(isUnread)
+    let working = sessions.filter((session) => sessionState(session) === 'working')
+    if (waiting.length > 0) groups.push({ key: 'waiting', label: 'Needs input', glyph: 'waiting', rows: waiting })
+    if (unread.length > 0) groups.push({ key: 'unread', label: 'Unread', rows: unread })
+    if (working.length > 0) groups.push({ key: 'working', label: 'Working', glyph: 'working', rows: working })
+    rest = sessions.filter((session) => sessionState(session) === 'ready' && !isUnread(session))
   }
   for (let bucket of buckets) {
     let rows = rest.filter((session) => timeBucket(session.updatedAt, now) === bucket)
@@ -65,6 +74,15 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
   let query = ''
   let collapsed = new Set<GroupKey>()
   let search: HTMLInputElement | null = null
+
+  async function markAllRead() {
+    let unread = sessions.filter(isUnread)
+    sessions = sessions.map((session) => (isUnread(session) ? { ...session, unread: false } : session))
+    handle.update()
+    await Promise.all(
+      unread.map((session) => markRead({ sandboxId: session.sandboxId, sessionId: session.id }, session.lastReplyAt).catch(() => {})),
+    )
+  }
 
   function toggleGroup(key: GroupKey) {
     if (collapsed.has(key)) collapsed.delete(key)
@@ -149,6 +167,12 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
                   )
                 })}
               </div>
+              {counts.unread > 0 && (
+                <button type="button" class="btn btn-sm btn-ghost session-mark-read" mix={on('click', markAllRead)}>
+                  <Icon name="check" size={14} />
+                  Mark all read
+                </button>
+              )}
               <label class="session-search">
                 <Icon name="search" size={14} />
                 <input
@@ -203,6 +227,11 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
                       <button type="button" class="session-group-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', () => toggleGroup(group.key))}>
                         <Icon name="chevronRight" size={13} class="session-group-chevron" />
                         {group.glyph && <SessionGlyph state={group.glyph} />}
+                        {group.key === 'unread' && (
+                          <span class="session-glyph session-unread">
+                            <span class="session-unread-dot" />
+                          </span>
+                        )}
                         <span class="session-group-name">{group.label}</span>
                         <span class="session-group-count">{group.rows.length}</span>
                       </button>
