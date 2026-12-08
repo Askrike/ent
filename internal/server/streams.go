@@ -71,6 +71,8 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	ex := agentproto.Exec{TTY: true, Rows: rows, Cols: cols, Term: "xterm-256color", Cwd: "/home/user"}
 	if cmd := r.URL.Query().Get("cmd"); cmd != "" {
 		ex.Shell = cmd
+	} else {
+		ex.Shell = webTerminalScript(webTerminalSession(principalFrom(r.Context()).user.ID), r.URL.Query().Get("fresh") == "1")
 	}
 	ac, _, err := agentproto.Handshake(conn, agentproto.Request{Op: agentproto.OpExec, Exec: &ex})
 	if err != nil {

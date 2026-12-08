@@ -67,7 +67,7 @@ func runningSandbox(t *testing.T, s *Server, owner api.User, nodeID string) stor
 	return rec
 }
 
-func TestClosingTheTerminalEndsTheShell(t *testing.T) {
+func TestClosingTheTerminalHangsUpOnTheSandbox(t *testing.T) {
 	s := newTestServer(t)
 	alice := addUser(t, s, "alice", false)
 	fw := attachFakeWorker(t, s, "node1")
@@ -86,6 +86,9 @@ func TestClosingTheTerminalEndsTheShell(t *testing.T) {
 		if req.Op != agentproto.OpExec || req.Exec == nil || !req.Exec.TTY {
 			t.Fatalf("unexpected request %+v", req)
 		}
+		if want := "new-session -A -s 'web-" + alice.ID + "'"; !strings.Contains(req.Exec.Shell, want) {
+			t.Fatalf("the terminal should attach to tmux with %q, ran %q", want, req.Exec.Shell)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the terminal never reached the sandbox")
 	}
@@ -93,6 +96,6 @@ func TestClosingTheTerminalEndsTheShell(t *testing.T) {
 	select {
 	case <-fw.closed:
 	case <-time.After(5 * time.Second):
-		t.Fatal("the shell kept running after the browser closed the terminal")
+		t.Fatal("the terminal stayed connected to the sandbox after the browser closed it")
 	}
 }
