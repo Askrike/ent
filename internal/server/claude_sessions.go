@@ -727,9 +727,14 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 
 func readLongLine(r *bufio.Reader) ([]byte, error) {
 	var buf []byte
+	tooLong := false
 	for {
 		chunk, isPrefix, err := r.ReadLine()
-		if len(buf)+len(chunk) <= sessionMaxLineBytes {
+		if len(buf)+len(chunk) > sessionMaxLineBytes {
+			tooLong = true
+			buf = nil
+		}
+		if !tooLong {
 			buf = append(buf, chunk...)
 		}
 		if err != nil {
@@ -739,7 +744,7 @@ func readLongLine(r *bufio.Reader) ([]byte, error) {
 			return nil, err
 		}
 		if !isPrefix {
-			if len(buf) > sessionMaxLineBytes {
+			if tooLong {
 				return []byte{}, nil
 			}
 			return bytes.Clone(buf), nil

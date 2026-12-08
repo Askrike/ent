@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bufio"
 	"encoding/base64"
 	"os"
 	"os/exec"
@@ -379,5 +380,19 @@ func TestStartingSessionIsListedUntilItsTranscriptExists(t *testing.T) {
 	s := sessions[1]
 	if s.ID != other || !s.Starting || !s.Running || !s.Working || s.SandboxName != "home" || s.FirstPrompt != "fix it" || s.Cwd != "/home/user/app" {
 		t.Fatalf("unexpected placeholder %+v", s)
+	}
+}
+
+func TestOversizedTranscriptLineIsSkippedWhole(t *testing.T) {
+	huge := `{"type":"user","message":{"content":"` + strings.Repeat("x", sessionMaxLineBytes) + `"}}`
+	next := `{"type":"user","message":{"content":"after"}}`
+	r := bufio.NewReaderSize(strings.NewReader(huge+"\n"+next+"\n"), 1<<20)
+	first, err := readLongLine(r)
+	if err != nil || len(first) != 0 {
+		t.Fatalf("oversized line: got %d bytes, err %v; want it skipped", len(first), err)
+	}
+	second, err := readLongLine(r)
+	if err != nil || string(second) != next {
+		t.Fatalf("line after the oversized one: got %q, err %v", second, err)
 	}
 }
