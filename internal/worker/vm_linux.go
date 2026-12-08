@@ -35,6 +35,7 @@ type VM struct {
 	Disk     string           `json:"disk,omitempty"`
 	Base     string           `json:"base,omitempty"`
 	Boot     string           `json:"boot,omitempty"`
+	ForkOf   string           `json:"forkOf,omitempty"`
 	State    api.SandboxState `json:"state"`
 	Desired  string           `json:"desired"`
 	Error    string           `json:"error,omitempty"`
@@ -338,6 +339,9 @@ ethernets:
       addresses: [1.1.1.1, 8.8.8.8]
 `, v.MAC, v.IP, m.net.Prefix, m.net.Gateway)
 	userData := "#cloud-config\npreserve_hostname: false\nhostname: " + v.Name + "\nmanage_etc_hosts: true\n"
+	if v.ForkOf != "" {
+		userData += forkIdentityBootcmd
+	}
 	files := []SeedFile{
 		{Name: "meta-data", Content: []byte(meta)},
 		{Name: "network-config", Content: []byte(network)},

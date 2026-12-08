@@ -19,6 +19,10 @@ const (
 	freezeSignal       = "frozen"
 )
 
+const forkIdentityBootcmd = `bootcmd:
+  - [cloud-init-per, instance, bat-fork-identity, sh, -c, "rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id && od -An -N16 -tx1 /dev/urandom | tr -d ' \\n' > /etc/machine-id && ssh-keygen -A"]
+`
+
 func (m *Manager) copyDiskFrom(v *VM, sourceID string) error {
 	src, err := m.get(sourceID)
 	if err != nil {
@@ -46,7 +50,7 @@ func (m *Manager) copyDiskFrom(v *VM, sourceID string) error {
 	if err != nil {
 		return fmt.Errorf("copy disk: %v: %s", err, strings.TrimSpace(string(out)))
 	}
-	v.Disk, v.Base, v.Boot = src.Disk, src.Base, src.Boot
+	v.Disk, v.Base, v.Boot, v.ForkOf = src.Disk, src.Base, src.Boot, src.ID
 	v.DiskGB = max(v.DiskGB, src.DiskGB)
 	return nil
 }
