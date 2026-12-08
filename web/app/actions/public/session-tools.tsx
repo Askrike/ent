@@ -74,7 +74,7 @@ function ToolOutput(handle: Handle<{ label: string; text: string; error?: boolea
         <div class="tool-output-label">
           {label}
           {(truncated || clipped) && <span class="faint"> · truncated</span>}
-          <CopyButton value={text} class="tool-output-copy" />
+          <CopyButton value={text} name={`Copy ${label.toLowerCase()}`} class="tool-output-copy" />
         </div>
         <pre>{shown || ' '}</pre>
       </div>
@@ -135,7 +135,7 @@ function ToolBody(handle: Handle<{ event: SessionEvent; result?: SessionEvent; s
           <div class="tool-command">
             <span class="tool-prompt">$</span>
             <pre>{command}</pre>
-            <CopyButton value={command} />
+            <CopyButton value={command} name={`Copy command ${command.split('\n')[0]}`} />
           </div>
           {output}
         </div>

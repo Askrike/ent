@@ -19,6 +19,7 @@ export function openTerminal(
   sandboxId: string,
   onState: (state: ConsoleState) => void,
   onCtrl: (armed: boolean) => void = () => {},
+  describedBy?: string,
 ) {
   let terminal = new Terminal({
     cursorBlink: true,
@@ -55,6 +56,7 @@ export function openTerminal(
   let fit = new FitAddon()
   terminal.loadAddon(fit)
   terminal.open(container)
+  if (describedBy) terminal.textarea?.setAttribute('aria-describedby', describedBy)
   let encoder = new TextEncoder()
   let socket: WebSocket | null = null
   let disposed = false

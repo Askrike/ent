@@ -56,17 +56,17 @@ export function NotificationsCard(handle: Handle<{ id: string }>) {
   return () => {
     let unsupported = support && !support.supported ? support.reason : null
     return (
-      <section id={handle.props.id} class="card settings-section">
+      <section id={handle.props.id} class="card settings-section" aria-labelledby={`${handle.props.id}-title`}>
         <div class="card-body stack">
           <div class="integration-head">
             <div class="integration-logo">
               <Icon name="bell" size={20} />
             </div>
             <div class="spacer">
-              <div class="integration-title">
+              <h2 class="integration-title" id={`${handle.props.id}-title`}>
                 Notifications
                 {enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
-              </div>
+              </h2>
               <p class="muted small" style={{ marginTop: '4px' }}>
                 Get a notification on this device when a Claude session in one of your sandboxes needs you or finishes its turn, unless you are already
                 looking at it. Each phone or computer is turned on separately.

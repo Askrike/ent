@@ -81,7 +81,7 @@ export function Markdown(handle: Handle<{ blocks: Block[] }>) {
               <pre>
                 <code>{block.code}</code>
               </pre>
-              <CopyButton value={block.code} />
+              <CopyButton value={block.code} name={block.lang ? `Copy ${block.lang} code` : 'Copy code'} />
             </div>
           )
         }

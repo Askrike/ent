@@ -87,6 +87,9 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
     let { status, section, sessions = [], children } = handle.props
     return (
       <div class="app">
+        <a class="skip-link" href="#content">
+          Skip to content
+        </a>
         <aside class="sidebar">
           <a class="brand" href="/sandboxes" aria-label="båt home">
             <Wordmark size={17} />
@@ -117,7 +120,9 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
             <SessionMenu version={status.version || 'dev'} />
           </div>
         </aside>
-        <main class="main">{children}</main>
+        <main class="main" id="content" tabIndex={-1}>
+          {children}
+        </main>
       </div>
     )
   }
@@ -136,6 +141,9 @@ const seaLines = Array.from({ length: 8 }, (_, index) => {
 export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
   return () => (
     <div class="auth-page">
+      <a class="skip-link" href="#content">
+        Skip to content
+      </a>
       <header class="auth-top">
         <a href="/sandboxes" aria-label="båt home">
           <Wordmark size={17} />
@@ -144,7 +152,9 @@ export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
           Docs
         </a>
       </header>
-      <main class="auth-main">{handle.props.children}</main>
+      <main class="auth-main" id="content" tabIndex={-1}>
+        {handle.props.children}
+      </main>
       <svg class="sea" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
         <g transform="translate(1012 13)">
           <path class="sea-boat" d="M12.6 2.2c3.7 3.5 6.1 8.1 6.6 13.6h-6.6Z M11.2 6v9.8H5.1c.8-3.9 2.9-7.3 6.1-9.8Z M2.8 17.6h18.4l-1.9 2.9a1.6 1.6 0 0 1-1.34.72H6.04a1.6 1.6 0 0 1-1.34-.72Z" />

@@ -17,7 +17,7 @@ import { formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
 import { toast } from './toast.ts'
 import type { Repo, Sandbox, Size, Worker } from './types.ts'
-import { CodeBlock, Dialog, ErrorText, Spinner, namePattern } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, rovingIndex } from './ui.tsx'
 
 const sizeBlurbs: Record<string, string> = {
   small: 'Scripts and quick fixes',
@@ -46,6 +46,9 @@ export function NewSandboxDialog(
   let repoQuery = ''
   let repoList: Repo[] | null = null
   let repoError: string | null = null
+  let activeRepo = -1
+  let repoListId = `repo-list-${handle.id}`
+  let problemId = `size-problem-${handle.id}`
   let env: { id: number; key: string; value: string }[] = []
   let nextEnvId = 1
   let pending = false
@@ -59,6 +62,7 @@ export function NewSandboxDialog(
     if (size === 'custom') custom = fittingCustom()
     repos = []
     repoQuery = ''
+    activeRepo = -1
     env = []
     pending = false
     error = null
@@ -180,6 +184,8 @@ export function NewSandboxDialog(
     wasOpen = open
     let query = repoQuery.trim().toLowerCase()
     let visibleRepos = (repoList ?? []).filter((repo) => !query || repo.fullName.toLowerCase().includes(query)).slice(0, 100)
+    if (activeRepo >= visibleRepos.length) activeRepo = visibleRepos.length - 1
+    let activeRepoId = activeRepo >= 0 ? `${repoListId}-${activeRepo}` : undefined
     let schedulable = workers.filter((worker) => worker.schedulable)
     let targets = targetWorkers()
     let problem = sizeProblem()
@@ -197,8 +203,18 @@ export function NewSandboxDialog(
             <button type="button" class="btn btn-ghost" mix={on('click', () => handle.props.onClose())}>
               Cancel
             </button>
-            {problem && <span class="left hint warn-text">{problem}</span>}
-            <button type="submit" form="new-sandbox-form" class="btn btn-primary" disabled={pending || problem !== null}>
+            {problem && (
+              <span class="left hint warn-text" id={problemId}>
+                {problem}
+              </span>
+            )}
+            <button
+              type="submit"
+              form="new-sandbox-form"
+              class="btn btn-primary"
+              disabled={pending || problem !== null}
+              aria-describedby={problem ? problemId : undefined}
+            >
               {pending ? <Spinner /> : <Icon name="plus" size={15} />}
               Create sandbox
             </button>
@@ -253,7 +269,21 @@ export function NewSandboxDialog(
 
           <div class="field">
             <span class="label">Size</span>
-            <div class="size-options" role="radiogroup" aria-label="Size">
+            <div
+              class="size-options"
+              role="radiogroup"
+              aria-label="Size"
+              mix={on('keydown', (event) => {
+                let radio = moveRovingFocus(event, '[role="radio"]')
+                if (!radio) return
+                let value = radio.dataset.size ?? ''
+                if (value === 'custom') startCustom()
+                else {
+                  size = value
+                  handle.update()
+                }
+              })}
+            >
               {sizes.map((option) => {
                 let unfit = fitProblem(option.memoryMB, targets)
                 return (
@@ -263,6 +293,8 @@ export function NewSandboxDialog(
                   role="radio"
                   class="size-option"
                   aria-checked={size === option.name ? 'true' : 'false'}
+                  tabIndex={size === option.name ? 0 : -1}
+                  data-size={option.name}
                   data-unfit={unfit ? '' : undefined}
                   mix={on('click', () => {
                     size = option.name
@@ -291,7 +323,15 @@ export function NewSandboxDialog(
                 </button>
                 )
               })}
-              <button type="button" role="radio" class="size-option" aria-checked={size === 'custom' ? 'true' : 'false'} mix={on('click', startCustom)}>
+              <button
+                type="button"
+                role="radio"
+                class="size-option"
+                aria-checked={size === 'custom' ? 'true' : 'false'}
+                tabIndex={size === 'custom' ? 0 : -1}
+                data-size="custom"
+                mix={on('click', startCustom)}
+              >
                 <span class="size-check">
                   <Icon name="circleCheck" size={16} />
                 </span>
@@ -385,14 +425,41 @@ export function NewSandboxDialog(
                   placeholder={githubInstalled ? 'Search repositories or type owner/name' : 'owner/name, then press Enter'}
                   aria-label="Repository"
                   autocomplete="off"
+                  role={githubInstalled ? 'combobox' : undefined}
+                  aria-autocomplete={githubInstalled ? 'list' : undefined}
+                  aria-expanded={githubInstalled ? 'true' : undefined}
+                  aria-controls={githubInstalled ? repoListId : undefined}
+                  aria-activedescendant={activeRepoId}
                   mix={[
                     on('input', (event) => {
                       repoQuery = event.currentTarget.value
+                      activeRepo = -1
                       handle.update()
                     }),
                     on('keydown', (event) => {
+                      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                        let from = activeRepo >= 0 ? activeRepo : event.key === 'ArrowDown' ? visibleRepos.length - 1 : 0
+                        let next = rovingIndex(event.key, from, visibleRepos.length)
+                        if (next === null) return
+                        event.preventDefault()
+                        activeRepo = next
+                        handle.update()
+                        handle.queueTask(() => document.getElementById(`${repoListId}-${next}`)?.scrollIntoView({ block: 'nearest' }))
+                        return
+                      }
+                      if (event.key === 'Escape' && activeRepo >= 0) {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        activeRepo = -1
+                        handle.update()
+                        return
+                      }
                       if (event.key !== 'Enter') return
                       event.preventDefault()
+                      if (activeRepo >= 0 && visibleRepos[activeRepo]) {
+                        toggleRepo(visibleRepos[activeRepo].fullName)
+                        return
+                      }
                       let exact = visibleRepos.length === 1 ? visibleRepos[0].fullName : null
                       if (exact) {
                         toggleRepo(exact)
@@ -406,9 +473,19 @@ export function NewSandboxDialog(
                 />
               </div>
               {githubInstalled && (
-                <div class="picker-list">
+                <div
+                  class="picker-list"
+                  id={repoListId}
+                  role="listbox"
+                  aria-multiselectable="true"
+                  aria-label="Repositories"
+                  tabIndex={-1}
+                  aria-busy={repoList === null && !repoError ? 'true' : undefined}
+                >
                   {repoError ? (
-                    <div class="picker-empty">{repoError}</div>
+                    <div class="picker-empty" role="option" aria-selected="false" aria-disabled="true">
+                      {repoError}
+                    </div>
                   ) : repoList === null ? (
                     <div class="stack-sm" style={{ padding: '8px' }}>
                       <span class="skeleton" style={{ height: '14px', width: '60%' }} />
@@ -416,27 +493,41 @@ export function NewSandboxDialog(
                       <span class="skeleton" style={{ height: '14px', width: '52%' }} />
                     </div>
                   ) : visibleRepos.length === 0 ? (
-                    <div class="picker-empty">{query && repoPattern.test(repoQuery.trim()) ? `Press Enter to add ${repoQuery.trim()}` : 'No matching repositories'}</div>
+                    <div class="picker-empty" role="option" aria-selected="false" aria-disabled="true">
+                      {query && repoPattern.test(repoQuery.trim()) ? `Press Enter to add ${repoQuery.trim()}` : 'No matching repositories'}
+                    </div>
                   ) : (
-                    visibleRepos.map((repo) => (
-                      <button
+                    visibleRepos.map((repo, index) => (
+                      <div
                         key={repo.fullName}
-                        type="button"
-                        role="checkbox"
+                        id={`${repoListId}-${index}`}
+                        role="option"
                         class="picker-item"
-                        aria-checked={repos.includes(repo.fullName) ? 'true' : 'false'}
-                        mix={on('click', () => toggleRepo(repo.fullName))}
+                        aria-selected={repos.includes(repo.fullName) ? 'true' : 'false'}
+                        data-active={index === activeRepo ? '' : undefined}
+                        mix={[
+                          on('mousedown', (event) => event.preventDefault()),
+                          on('click', () => {
+                            activeRepo = index
+                            toggleRepo(repo.fullName)
+                          }),
+                        ]}
                       >
                         <span class="box">
                           <Icon name="check" size={11} />
                         </span>
                         <span class="repo-name">{repo.fullName}</span>
-                        {repo.private && <Icon name="lock" size={12} class="faint" />}
+                        {repo.private && (
+                          <>
+                            <Icon name="lock" size={12} class="faint" />
+                            <span class="sr-only">private</span>
+                          </>
+                        )}
                         <span class="spacer" />
                         <span class="hint truncate" style={{ maxWidth: '240px' }}>
                           {repo.description}
                         </span>
-                      </button>
+                      </div>
                     ))
                   )}
                 </div>

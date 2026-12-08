@@ -35,6 +35,8 @@ export function Dialog(
   }>,
 ) {
   let element: HTMLDialogElement | undefined
+  let titleId = `dialog-title-${handle.id}`
+  let descriptionId = `dialog-description-${handle.id}`
 
   function sync() {
     if (!element) return
@@ -48,6 +50,10 @@ export function Dialog(
     return (
       <dialog
         class={wide ? 'dialog wide' : 'dialog'}
+        role={tone === 'danger' ? 'alertdialog' : undefined}
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={description ? descriptionId : undefined}
         mix={[
           ref((node) => {
             element = node
@@ -70,8 +76,14 @@ export function Dialog(
                 </div>
               )}
               <div class="spacer">
-                <h2 class="dialog-title">{title}</h2>
-                {description && <p class="dialog-description">{description}</p>}
+                <h2 class="dialog-title" id={titleId}>
+                  {title}
+                </h2>
+                {description && (
+                  <p class="dialog-description" id={descriptionId}>
+                    {description}
+                  </p>
+                )}
               </div>
               <button type="button" class="icon-btn" aria-label="Close" mix={on('click', () => handle.props.onClose())}>
                 <Icon name="x" />
@@ -141,6 +153,44 @@ export function ConfirmDialog(
   }
 }
 
+export function rovingIndex(key: string, index: number, count: number) {
+  if (count === 0) return null
+  if (key === 'ArrowRight' || key === 'ArrowDown') return (index + 1) % count
+  if (key === 'ArrowLeft' || key === 'ArrowUp') return (index - 1 + count) % count
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  return null
+}
+
+export function moveRovingFocus(event: KeyboardEvent, selector: string) {
+  let group = event.currentTarget as HTMLElement
+  let items = Array.from(group.querySelectorAll<HTMLElement>(selector)).filter((item) => !item.matches(':disabled'))
+  let index = items.indexOf(document.activeElement as HTMLElement)
+  let next = rovingIndex(event.key, Math.max(index, 0), items.length)
+  if (next === null) return null
+  event.preventDefault()
+  items[next].focus()
+  return items[next]
+}
+
+const tabbableSelector =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+
+function isTabbable(element: HTMLElement) {
+  return element.tabIndex >= 0 && element.checkVisibility() && !element.closest('[inert]')
+}
+
+export function focusOutOf(container: HTMLElement) {
+  let outside = Array.from(document.querySelectorAll<HTMLElement>(tabbableSelector)).filter(
+    (element) => !container.contains(element) && isTabbable(element),
+  )
+  let next =
+    outside.find((element) => container.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) ??
+    outside.findLast((element) => container.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING)
+  if (next) next.focus()
+  else (document.activeElement as HTMLElement | null)?.blur()
+}
+
 export function revealSelectedTab(list: HTMLElement | null) {
   let selected = list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
   if (!list || !selected) return
@@ -165,7 +215,7 @@ export async function writeClipboard(value: string) {
   textarea.remove()
 }
 
-export function CopyButton(handle: Handle<{ value: string; label?: string; class?: string }>) {
+export function CopyButton(handle: Handle<{ value: string; label?: string; name?: string; class?: string }>) {
   let copied = false
   let timer: ReturnType<typeof setTimeout> | undefined
   handle.signal.addEventListener('abort', () => clearTimeout(timer))
@@ -174,7 +224,7 @@ export function CopyButton(handle: Handle<{ value: string; label?: string; class
     <button
       type="button"
       class={handle.props.label ? `btn btn-sm ${handle.props.class ?? ''}` : `icon-btn copy ${handle.props.class ?? ''}`}
-      aria-label={handle.props.label ?? 'Copy to clipboard'}
+      aria-label={handle.props.name ?? handle.props.label ?? 'Copy to clipboard'}
       title="Copy to clipboard"
       mix={on('click', async () => {
         await writeClipboard(handle.props.value)
@@ -191,6 +241,16 @@ export function CopyButton(handle: Handle<{ value: string; label?: string; class
       {handle.props.label && (copied ? 'Copied' : handle.props.label)}
     </button>
   )
+}
+
+function copyValue(code: string) {
+  return code.split('\n').filter((line) => !line.startsWith('#')).join('\n')
+}
+
+function copyName(value: string) {
+  let lines = value.split('\n')
+  if (lines.length === 1) return `Copy ${lines[0]}`
+  return `Copy ${lines[0]} and ${lines.length - 1} more ${lines.length === 2 ? 'line' : 'lines'}`
 }
 
 export function CodeBlock(handle: Handle<{ code: string; prompt?: boolean; wrap?: boolean; hero?: boolean; copy?: boolean }>) {
@@ -215,7 +275,7 @@ export function CodeBlock(handle: Handle<{ code: string; prompt?: boolean; wrap?
             ))}
           </code>
         </pre>
-        {copy && <CopyButton value={code.split('\n').filter((line) => !line.startsWith('#')).join('\n')} />}
+        {copy && <CopyButton value={copyValue(code)} name={copyName(copyValue(code))} />}
       </div>
     )
   }
@@ -367,18 +427,19 @@ export function ToggleCard(
 ) {
   return () => {
     let { id, icon, title, enabled, busy, error, onChange, children } = handle.props
+    let titleId = `${id ?? `toggle-card-${handle.id}`}-title`
     return (
-      <section id={id} class="card settings-section">
+      <section id={id} class="card settings-section" aria-labelledby={titleId}>
         <div class="card-body stack">
           <div class="integration-head">
             <div class="integration-logo">
               <Icon name={icon} size={20} />
             </div>
             <div class="spacer">
-              <div class="integration-title">
+              <h2 class="integration-title" id={titleId}>
                 {title}
                 {enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
-              </div>
+              </h2>
               <p class="muted small" style={{ marginTop: '4px' }}>
                 {children}
               </p>

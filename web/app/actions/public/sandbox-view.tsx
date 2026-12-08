@@ -17,12 +17,14 @@ import {
   ConfirmDialog,
   Dialog,
   ErrorText,
+  focusOutOf,
   Meter,
   RenameDialog,
   Spinner,
   StatTile,
   StatusPill,
   ToggleCard,
+  moveRovingFocus,
   namePattern,
   revealSelectedTab,
 } from './ui.tsx'
@@ -196,14 +198,22 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           </div>
         )}
 
-        <div class="tabs" role="tablist" mix={ref((node) => (tabList = node))}>
+        <div
+          class="tabs"
+          role="tablist"
+          aria-label="Sandbox views"
+          mix={[ref((node) => (tabList = node)), on('keydown', (event) => void moveRovingFocus(event, '[role="tab"]'))]}
+        >
           {tabs.map((item) => (
             <button
               key={item.key}
               type="button"
               role="tab"
               class="tab"
+              id={`sandbox-tab-${item.key}`}
+              aria-controls={`sandbox-panel-${item.key}`}
               aria-selected={tab === item.key ? 'true' : 'false'}
+              tabIndex={tab === item.key ? 0 : -1}
               mix={on('click', () => selectTab(item.key))}
             >
               <Icon name={item.icon} size={15} />
@@ -213,33 +223,39 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           ))}
         </div>
 
-        {tab === 'overview' && <Overview
-            sandbox={sandbox}
-            admin={handle.props.admin ?? true}
-            now={now}
-            onSandbox={(next) => {
-              sandbox = next
-              handle.update()
-            }}
-          />}
+        {tab === 'overview' && (
+          <div role="tabpanel" id="sandbox-panel-overview" aria-labelledby="sandbox-tab-overview">
+            <Overview
+              sandbox={sandbox}
+              admin={handle.props.admin ?? true}
+              now={now}
+              onSandbox={(next) => {
+                sandbox = next
+                handle.update()
+              }}
+            />
+          </div>
+        )}
         {visited.has('terminal') && (
-          <div hidden={tab !== 'terminal'}>
+          <div role="tabpanel" id="sandbox-panel-terminal" aria-labelledby="sandbox-tab-terminal" hidden={tab !== 'terminal'}>
             <ConsolePane kind="terminal" active={tab === 'terminal'} sandbox={sandbox} onStart={() => power('start')} />
           </div>
         )}
         {visited.has('desktop') && (
-          <div hidden={tab !== 'desktop'}>
+          <div role="tabpanel" id="sandbox-panel-desktop" aria-labelledby="sandbox-tab-desktop" hidden={tab !== 'desktop'}>
             <ConsolePane kind="desktop" active={tab === 'desktop'} sandbox={sandbox} onStart={() => power('start')} />
           </div>
         )}
         {tab === 'ports' && (
-          <Ports
-            sandbox={sandbox}
-            onChange={(ports) => {
-              sandbox = { ...sandbox, ports }
-              handle.update()
-            }}
-          />
+          <div role="tabpanel" id="sandbox-panel-ports" aria-labelledby="sandbox-tab-ports">
+            <Ports
+              sandbox={sandbox}
+              onChange={(ports) => {
+                sandbox = { ...sandbox, ports }
+                handle.update()
+              }}
+            />
+          </div>
         )}
 
         <RenameDialog
@@ -581,6 +597,14 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
   let wasActive = false
   let opening = false
   let confirmingNewShell = false
+  let hintId = `console-hint-${handle.id}`
+
+  function leaveOnShiftEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape' || !event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (frame) focusOutOf(frame)
+  }
 
   async function open() {
     if (!container || session || opening) return
@@ -595,13 +619,19 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
       if (handle.props.kind === 'terminal') {
         let { openTerminal } = await import('./terminal-session.ts')
         if (stillWanted())
-          session = openTerminal(target, handle.props.sandbox.id, onState, (armed) => {
-            ctrl = armed
-            handle.update()
-          })
+          session = openTerminal(
+            target,
+            handle.props.sandbox.id,
+            onState,
+            (armed) => {
+              ctrl = armed
+              handle.update()
+            },
+            hintId,
+          )
       } else {
         let { openDesktop } = await import('./desktop-session.ts')
-        if (stillWanted()) session = openDesktop(target, handle.props.sandbox.id, onState)
+        if (stillWanted()) session = openDesktop(target, handle.props.sandbox.id, onState, hintId)
       }
     } catch (error) {
       state = { kind: 'error', message: `Could not load the ${handle.props.kind} client: ${errorMessage(error)}` }
@@ -758,10 +788,13 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
           <div class="console-body">
             <div
               class={kind === 'desktop' ? 'console-screen vnc' : 'console-screen'}
-              mix={ref((node) => {
-                container = node
-                if (handle.props.sandbox.state === 'running') open()
-              })}
+              mix={[
+                ref((node) => {
+                  container = node
+                  if (handle.props.sandbox.state === 'running') open()
+                }),
+                on('keydown', (event) => leaveOnShiftEscape(event), true),
+              ]}
             />
           </div>
           {kind === 'terminal' && running && state.kind === 'connected' && (
@@ -830,6 +863,11 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
             </div>
           ) : null}
         </div>
+        {running && (
+          <p class="hint console-hint" id={hintId}>
+            <kbd>Shift</kbd>+<kbd>Esc</kbd> to leave the {label.toLowerCase()}
+          </p>
+        )}
         {kind === 'terminal' && (
           <ConfirmDialog
             open={confirmingNewShell}

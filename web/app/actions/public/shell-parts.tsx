@@ -210,6 +210,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
             return (
               <li key={`${session.sandboxId}/${session.id}`}>
                 <a class="working-row" href={href} data-state={state} aria-current={href === current ? 'page' : undefined} data-rmx-prefetch="intent">
+                  <span class="sr-only">{inboxStateLabels[state]}: </span>
                   {state === 'unread' ? (
                     <span class="session-unread-dot" title="Unread" />
                   ) : (
@@ -234,6 +235,8 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     )
   }
 })
+
+const inboxStateLabels: Record<string, string> = { waiting: 'Needs input', working: 'Working', unread: 'Unread' }
 
 export const InboxBadge = clientEntry(import.meta.url, function InboxBadge(handle: Handle) {
   let count = 0

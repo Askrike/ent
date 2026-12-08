@@ -6,7 +6,7 @@ import { timeAgo, timeUntil } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { pollWhileVisible } from './poll.ts'
 import type { Schedule, ScheduleKind } from './types.ts'
-import { CodeBlock, Spinner, StatTile } from './ui.tsx'
+import { CodeBlock, Spinner, StatTile, moveRovingFocus } from './ui.tsx'
 
 type Range = 'day' | 'week'
 
@@ -357,14 +357,29 @@ export const SchedulesView = clientEntry(import.meta.url, function SchedulesView
                   <Icon name="activity" size={15} />
                   Timeline
                 </span>
-                <div class="segmented" role="tablist">
+                <div
+                  class="segmented"
+                  role="tablist"
+                  aria-label="Timeline range"
+                  mix={on('keydown', (event) => {
+                    let next = moveRovingFocus(event, '[role="tab"]')
+                    let picked = ranges.find((item) => item.key === next?.dataset.range)
+                    if (!picked) return
+                    range = picked.key
+                    handle.update()
+                  })}
+                >
                   {ranges.map((item) => (
                     <button
                       key={item.key}
                       type="button"
                       role="tab"
                       class="segmented-option"
+                      id={`timeline-range-${item.key}`}
+                      aria-controls="timeline-panel"
                       aria-selected={range === item.key ? 'true' : 'false'}
+                      tabIndex={range === item.key ? 0 : -1}
+                      data-range={item.key}
                       mix={on('click', () => {
                         range = item.key
                         handle.update()
@@ -375,7 +390,7 @@ export const SchedulesView = clientEntry(import.meta.url, function SchedulesView
                   ))}
                 </div>
               </div>
-              <div class="card-body">
+              <div class="card-body" role="tabpanel" id="timeline-panel" aria-labelledby={`timeline-range-${range}`}>
                 <Timeline schedules={list} now={now} range={range} />
               </div>
             </section>

@@ -6,7 +6,7 @@ import { formatDuration, formatMemory } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { curlSnippet, placeholderExamples, secretCommand, triggerSecretName, workflowPath } from './trigger-snippets.ts'
 import type { Sandbox, Trigger, TriggerCleanup, TriggerConcurrency, TriggerOutcome, TriggerRun, TriggerRunStatus, TriggerTarget } from './types.ts'
-import { CodeBlock, CopyButton, Dialog, ErrorText, Spinner, namePattern } from './ui.tsx'
+import { CodeBlock, CopyButton, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern } from './ui.tsx'
 
 const desktopMemoryMB = 2048
 
@@ -236,7 +236,17 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
 
           <div class="field">
             <span class="label">Where Claude runs</span>
-            <div class="segmented" role="radiogroup" aria-label="Target">
+            <div
+              class="segmented"
+              role="radiogroup"
+              aria-label="Target"
+              mix={on('keydown', (event) => {
+                let radio = moveRovingFocus(event, '[role="radio"]')
+                if (!radio) return
+                target = radio.dataset.target === 'sandbox' ? 'sandbox' : 'fork'
+                handle.update()
+              })}
+            >
               {(['fork', 'sandbox'] as const).map((kind) => (
                 <button
                   key={kind}
@@ -244,7 +254,8 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
                   role="radio"
                   class="segmented-option"
                   aria-checked={target === kind ? 'true' : 'false'}
-                  aria-selected={target === kind ? 'true' : 'false'}
+                  tabIndex={target === kind ? 0 : -1}
+                  data-target={kind}
                   mix={on('click', () => {
                     target = kind
                     handle.update()

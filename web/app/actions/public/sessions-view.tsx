@@ -9,7 +9,7 @@ import { markRead } from './session-input.ts'
 import { pollWhileVisible } from './poll.ts'
 import { SessionGlyph, SessionList, applySessionAction } from './session-parts.tsx'
 import type { ClaudeSession } from './types.ts'
-import { CodeBlock, revealSelectedTab } from './ui.tsx'
+import { CodeBlock, moveRovingFocus, revealSelectedTab } from './ui.tsx'
 
 type Filter = 'all' | 'unread' | 'waiting' | 'working' | 'archived'
 
@@ -125,6 +125,12 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
     )
   })
 
+  function selectFilter(next: Filter) {
+    filter = next
+    handle.update()
+    handle.queueTask(() => revealSelectedTab(filterList))
+  }
+
   function renderGroup(group: Group, hidden = false) {
     let normalized = query.trim().toLowerCase()
     let open = normalized !== '' || !collapsed.has(group.key)
@@ -132,9 +138,9 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
       <section key={group.key} class="session-group" data-open={open ? 'true' : 'false'} data-pinned={hidden ? '' : undefined}>
         <button type="button" class="session-group-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', () => toggleGroup(group.key))}>
           <Icon name="chevronRight" size={13} class="session-group-chevron" />
-          {group.glyph && <SessionGlyph state={group.glyph} />}
+          {group.glyph && <SessionGlyph state={group.glyph} decorative />}
           {group.key === 'unread' && (
-            <span class="session-glyph session-unread">
+            <span class="session-glyph session-unread" aria-hidden="true">
               <span class="session-unread-dot" />
             </span>
           )}
@@ -186,7 +192,18 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
         ) : (
           <>
             <div class="session-toolbar">
-              <div class="session-filters" role="tablist" mix={ref((node) => (filterList = node))}>
+              <div
+                class="session-filters"
+                role="tablist"
+                aria-label="Filter sessions"
+                mix={[
+                  ref((node) => (filterList = node)),
+                  on('keydown', (event) => {
+                    let next = moveRovingFocus(event, '[role="tab"]')
+                    if (next) selectFilter(next.dataset.tone as Filter)
+                  }),
+                ]}
+              >
                 {filters.map((item) => {
                   let count = counts[item.key]
                   return (
@@ -195,13 +212,12 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
                       type="button"
                       role="tab"
                       class="session-filter"
+                      id={`session-filter-${item.key}`}
+                      aria-controls="session-filter-panel"
                       data-tone={item.key}
                       aria-selected={filter === item.key ? 'true' : 'false'}
-                      mix={on('click', () => {
-                        filter = item.key
-                        handle.update()
-                        handle.queueTask(() => revealSelectedTab(filterList))
-                      })}
+                      tabIndex={filter === item.key ? 0 : -1}
+                      mix={on('click', () => selectFilter(item.key))}
                     >
                       {item.label}
                       <span class="session-filter-count">{count}</span>
@@ -242,29 +258,31 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
               </label>
             </div>
 
-            {visible.length === 0 ? (
-              <div class="session-none">
-                <Icon name="search" size={18} />
-                <p>{filtered ? 'No sessions match.' : filter === 'archived' ? 'Nothing archived. Archiving a session stops its Claude and keeps it here.' : 'Nothing here.'}</p>
-                {filtered && (
-                  <button
-                    type="button"
-                    class="btn btn-sm"
-                    mix={on('click', () => {
-                      filter = 'all'
-                      query = ''
-                      handle.update()
-                    })}
-                  >
-                    Clear filters
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div class="session-groups">
-                {groups.map((group) => renderGroup(group, pinned.includes(group)))}
-              </div>
-            )}
+            <div role="tabpanel" id="session-filter-panel" aria-labelledby={`session-filter-${filter}`}>
+              {visible.length === 0 ? (
+                <div class="session-none">
+                  <Icon name="search" size={18} />
+                  <p>{filtered ? 'No sessions match.' : filter === 'archived' ? 'Nothing archived. Archiving a session stops its Claude and keeps it here.' : 'Nothing here.'}</p>
+                  {filtered && (
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      mix={on('click', () => {
+                        filter = 'all'
+                        query = ''
+                        handle.update()
+                      })}
+                    >
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div class="session-groups">
+                  {groups.map((group) => renderGroup(group, pinned.includes(group)))}
+                </div>
+              )}
+            </div>
           </>
         )}
       </div>

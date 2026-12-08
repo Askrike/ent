@@ -2,7 +2,7 @@ import RFB from '@novnc/novnc'
 
 import { websocketUrl, type ConsoleState } from './terminal-session.ts'
 
-export function openDesktop(container: HTMLElement, sandboxId: string, onState: (state: ConsoleState) => void) {
+export function openDesktop(container: HTMLElement, sandboxId: string, onState: (state: ConsoleState) => void, describedBy?: string) {
   let rfb: RFB | null = null
   let disposed = false
 
@@ -15,6 +15,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     client.scaleViewport = true
     client.resizeSession = false
     client.background = '#0a0a0a'
+    if (describedBy) container.querySelector('canvas')?.setAttribute('aria-describedby', describedBy)
     client.addEventListener('connect', () => {
       connected = true
       onState({ kind: 'connected' })

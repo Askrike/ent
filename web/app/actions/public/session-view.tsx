@@ -652,7 +652,7 @@ function AssistantMessage(handle: Handle<{ event: SessionEvent }>) {
           <Markdown blocks={blocks ?? []} />
         </div>
         <div class="msg-actions">
-          <CopyButton value={event.text ?? ''} />
+          <CopyButton value={event.text ?? ''} name="Copy Claude's reply" />
         </div>
       </div>
     )

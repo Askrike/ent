@@ -333,15 +333,15 @@ export const SettingsView = clientEntry(
               ))}
             </nav>
             <div class="stack" style={{ gap: '20px' }}>
-              <section id="account" class="card settings-section">
+              <section id="account" class="card settings-section" aria-labelledby="account-title">
                 <div class="card-body stack">
                   <div class="integration-head">
                     <Avatar login={user?.login ?? ''} avatarUrl={user?.avatarUrl} size={40} />
                     <div class="spacer">
-                      <div class="integration-title">
+                      <h2 class="integration-title" id="account-title">
                         {user?.login || 'Admin'}
                         {admin ? <span class="badge success">Admin</span> : <span class="badge">Member</span>}
-                      </div>
+                      </h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
                         {admin
                           ? 'You manage this server: its workers, the GitHub App and who may sign in. Your own sandboxes have no quota.'
@@ -388,14 +388,14 @@ export const SettingsView = clientEntry(
                 </div>
               </section>
 
-              <section id="github" class="card settings-section">
+              <section id="github" class="card settings-section" aria-labelledby="github-title">
                 <div class="card-body stack">
                   <div class="integration-head">
                     <div class="integration-logo">
                       <Icon name="github" size={20} />
                     </div>
                     <div class="spacer">
-                      <div class="integration-title">
+                      <h2 class="integration-title" id="github-title">
                         GitHub
                         {github.installed ? (
                           <span class="badge success">Connected</span>
@@ -404,7 +404,7 @@ export const SettingsView = clientEntry(
                         ) : (
                           <span class="badge">Not connected</span>
                         )}
-                      </div>
+                      </h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
                         This server has one GitHub App, used for sign-in and for repository access. Install it on your account or your organizations, and
                         your sandboxes get short-lived tokens to clone, push and open pull requests on repositories you can push to, and nothing else.
@@ -572,21 +572,21 @@ export const SettingsView = clientEntry(
                 </div>
               </section>
 
-              <section id="claude" class="card settings-section">
+              <section id="claude" class="card settings-section" aria-labelledby="claude-title">
                 <div class="card-body stack">
                   <div class="integration-head">
                     <div class="integration-logo claude">
                       <Icon name="asterisk" size={20} />
                     </div>
                     <div class="spacer">
-                      <div class="integration-title">
+                      <h2 class="integration-title" id="claude-title">
                         Claude Code
                         {claude.configured ? (
                           <span class="badge success">{claudeAccountCount() > 1 ? `${claudeAccountCount()} accounts` : 'Signed in'}</span>
                         ) : (
                           <span class="badge">Not configured</span>
                         )}
-                      </div>
+                      </h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
                         Add every Claude subscription you have. Sandboxes are signed in to the one in use; when it runs low, switch to another. Tokens stay on this server and are handed to sandboxes when they boot.
                       </p>
@@ -797,14 +797,14 @@ export const SettingsView = clientEntry(
 
               <NotificationsCard id="notifications" />
 
-              <section id="session-model" class="card settings-section">
+              <section id="session-model" class="card settings-section" aria-labelledby="session-model-title">
                 <div class="card-body stack">
                   <div class="integration-head">
                     <div class="integration-logo">
                       <Icon name="asterisk" size={20} />
                     </div>
                     <div class="spacer">
-                      <div class="integration-title">Session model</div>
+                      <h2 class="integration-title" id="session-model-title">Session model</h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
                         The model new Claude sessions start with. You can pick another one when starting a session, and change it from inside a running session.
                       </p>
@@ -859,7 +859,7 @@ export const SettingsView = clientEntry(
                 Turning this off revokes every sandbox token.
               </ToggleCard>
 
-              <section id="git" class="card settings-section">
+              <section id="git" class="card settings-section" aria-labelledby="git-title">
                 <form
                   mix={on('submit', (event) => {
                     event.preventDefault()
@@ -876,7 +876,7 @@ export const SettingsView = clientEntry(
                 >
                   <div class="card-header">
                     <div>
-                      <h2 class="card-title">
+                      <h2 class="card-title" id="git-title">
                         Git identity
                       </h2>
                       <p class="hint" style={{ marginTop: '4px' }}>
@@ -906,10 +906,10 @@ export const SettingsView = clientEntry(
                 </form>
               </section>
 
-              <section id="env" class="card settings-section">
+              <section id="env" class="card settings-section" aria-labelledby="env-title">
                 <div class="card-header">
                   <div>
-                    <h2 class="card-title">
+                    <h2 class="card-title" id="env-title">
                       Environment variables
                     </h2>
                     <p class="hint" style={{ marginTop: '4px' }}>
@@ -1008,10 +1008,10 @@ export const SettingsView = clientEntry(
                 </form>
               </section>
 
-              <section id="tokens" class="card settings-section">
+              <section id="tokens" class="card settings-section" aria-labelledby="tokens-title">
                 <div class="card-header">
                   <div>
-                    <h2 class="card-title">
+                    <h2 class="card-title" id="tokens-title">
                       API tokens
                     </h2>
                     <p class="hint" style={{ marginTop: '4px' }}>

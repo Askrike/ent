@@ -39,12 +39,13 @@ const stateGlyphs: Record<SessionState, IconName> = {
   ready: 'circle',
 }
 
-export function SessionGlyph(handle: Handle<{ state: SessionState }>) {
+export function SessionGlyph(handle: Handle<{ state: SessionState; decorative?: boolean }>) {
   return () => {
-    let { state } = handle.props
+    let { state, decorative } = handle.props
     return (
-      <span class={`session-glyph tone-${state}`} title={stateLabels[state]}>
+      <span class={`session-glyph tone-${state}`} title={stateLabels[state]} aria-hidden={decorative ? 'true' : undefined}>
         <Icon name={stateGlyphs[state]} size={16} class={state === 'working' ? 'spin' : undefined} />
+        {!decorative && <span class="sr-only">{stateLabels[state]}: </span>}
       </span>
     )
   }
@@ -143,6 +144,7 @@ export function SessionList(
                   {session.unread && state === 'ready' ? (
                     <span class="session-glyph session-unread" title="Unread">
                       <span class="session-unread-dot" />
+                      <span class="sr-only">Unread: </span>
                     </span>
                   ) : (
                     <SessionGlyph state={state} />
@@ -187,7 +189,7 @@ export function SessionList(
                           type="button"
                           class="session-row-action"
                           data-action={item.action}
-                          aria-label={item.label}
+                          aria-label={`${item.label} ${sessionTitle(session)}`}
                           title={item.label}
                           mix={on('click', () => {
                             if (item.action === 'delete') {
