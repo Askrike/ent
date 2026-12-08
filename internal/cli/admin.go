@@ -2,11 +2,14 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -335,8 +338,9 @@ func workerCmd() *cobra.Command {
 			if err := c.RebuildImage(cmd.Context(), args[0]); err != nil {
 				return err
 			}
-			success("image rebuild started on %s (follow it with bat worker ls)", args[0])
-			return nil
+			return output(map[string]string{"rebuilding": args[0]}, func() {
+				success("image rebuild started on %s (follow it with bat worker ls)", args[0])
+			})
 		},
 	}
 	var join worker.JoinOptions
@@ -372,8 +376,8 @@ func workerCmd() *cobra.Command {
 		Short: "Unregister this server, stop the service and delete its sandboxes",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if !yes && !confirm("This deletes every sandbox on this server. Continue?") {
-				return errors.New("aborted (pass --yes to skip the confirmation)")
+			if err := confirm(yes, "This deletes every sandbox on this server. Continue?"); err != nil {
+				return err
 			}
 			return worker.Leave(cmd.Context(), dataDir, purge)
 		},
@@ -417,15 +421,28 @@ func configCmd() *cobra.Command {
 		Short: "Set the git author name and email used in sandboxes",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if !cmd.Flags().Changed("name") && !cmd.Flags().Changed("email") {
+				return errors.New("pass --name, --email or both")
+			}
 			c, err := mustClient()
 			if err != nil {
 				return err
 			}
-			if err := c.SetGitIdentity(cmd.Context(), ident); err != nil {
+			integ, err := c.Integrations(cmd.Context())
+			if err != nil {
 				return err
 			}
-			success("git identity saved")
-			return nil
+			merged := integ.Git
+			if cmd.Flags().Changed("name") {
+				merged.Name = ident.Name
+			}
+			if cmd.Flags().Changed("email") {
+				merged.Email = ident.Email
+			}
+			if err := c.SetGitIdentity(cmd.Context(), merged); err != nil {
+				return err
+			}
+			return output(merged, func() { success("sandboxes commit as %s <%s>", merged.Name, merged.Email) })
 		},
 	}
 	git.Flags().StringVar(&ident.Name, "name", "", "author name")
@@ -471,74 +488,37 @@ func configCmd() *cobra.Command {
 	}
 	github.Flags().StringVar(&ghToken, "token", "", "use a personal access token instead of a GitHub App")
 	github.Flags().BoolVar(&ghTokenStdin, "token-stdin", false, "read a personal access token from stdin or a prompt")
-	browser := &cobra.Command{
-		Use:       "browser <on|off>",
-		Short:     "Turn the pre-installed browser tool for Claude Code on or off",
-		Long:      "When on, Claude Code in every sandbox gets a 'browser' MCP server (Playwright) that drives the Chrome window on the sandbox desktop, so it can click through sites and web apps like a user. Running sandboxes are updated right away.",
-		Args:      cobra.ExactArgs(1),
-		ValidArgs: []string{"on", "off"},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			on := args[0] == "on"
-			if !on && args[0] != "off" {
-				return errors.New("use 'on' or 'off'")
-			}
-			c, err := mustClient()
-			if err != nil {
-				return err
-			}
-			if err := c.SetBrowser(cmd.Context(), on); err != nil {
-				return err
-			}
-			success("browser use is %s; running sandboxes are being updated", args[0])
-			return nil
-		},
-	}
-	sandboxAccess := &cobra.Command{
-		Use:       "sandbox-access <on|off>",
-		Short:     "Let sandboxes use båt themselves (CLI, MCP server and skills)",
-		Long:      "When on, every sandbox gets the bat CLI, the båt MCP server and the båt skills, with a token of its own. That token can only see and manage the sandboxes this sandbox created (and theirs), never your other sandboxes or settings. Turning it off revokes every sandbox token. Running sandboxes are updated right away.",
-		Args:      cobra.ExactArgs(1),
-		ValidArgs: []string{"on", "off"},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			on := args[0] == "on"
-			if !on && args[0] != "off" {
-				return errors.New("use 'on' or 'off'")
-			}
-			c, err := mustClient()
-			if err != nil {
-				return err
-			}
-			if err := c.SetSandboxAccess(cmd.Context(), on); err != nil {
-				return err
-			}
-			success("sandbox access is %s; running sandboxes are being updated", args[0])
-			return nil
-		},
-	}
-	desktop := &cobra.Command{
-		Use:       "desktop <on|off>",
-		Short:     "Turn the desktop control tool for Claude Code on or off",
-		Long:      "When on, Claude Code in every sandbox gets a 'desktop' MCP server that sees the whole desktop and drives it with mouse and keyboard, so it can use any GUI application, not only the browser. Running sandboxes are updated right away.",
-		Args:      cobra.ExactArgs(1),
-		ValidArgs: []string{"on", "off"},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			on := args[0] == "on"
-			if !on && args[0] != "off" {
-				return errors.New("use 'on' or 'off'")
-			}
-			c, err := mustClient()
-			if err != nil {
-				return err
-			}
-			if err := c.SetDesktop(cmd.Context(), on); err != nil {
-				return err
-			}
-			success("desktop use is %s; running sandboxes are being updated", args[0])
-			return nil
-		},
-	}
+	browser := toggleCmd("browser", "Turn the pre-installed browser tool for Claude Code on or off", "When on, Claude Code in every sandbox gets a 'browser' MCP server (Playwright) that drives the Chrome window on the sandbox desktop, so it can click through sites and web apps like a user. Running sandboxes are updated right away.", "browser use", (*client.Client).SetBrowser)
+	sandboxAccess := toggleCmd("sandbox-access", "Let sandboxes use båt themselves (CLI, MCP server and skills)", "When on, every sandbox gets the bat CLI, the båt MCP server and the båt skills, with a token of its own. That token can only see and manage the sandboxes this sandbox created (and theirs), never your other sandboxes or settings. Turning it off revokes every sandbox token. Running sandboxes are updated right away.", "sandbox access", (*client.Client).SetSandboxAccess)
+	desktop := toggleCmd("desktop", "Turn the desktop control tool for Claude Code on or off", "When on, Claude Code in every sandbox gets a 'desktop' MCP server that sees the whole desktop and drives it with mouse and keyboard, so it can use any GUI application, not only the browser. Running sandboxes are updated right away.", "desktop use", (*client.Client).SetDesktop)
 	cmd.AddCommand(claude, git, github, browser, desktop, sandboxAccess)
 	return cmd
+}
+
+func toggleCmd(name, short, long, what string, set func(*client.Client, context.Context, bool) error) *cobra.Command {
+	return &cobra.Command{
+		Use:       name + " <on|off>",
+		Short:     short,
+		Long:      long,
+		Args:      cobra.ExactArgs(1),
+		ValidArgs: []string{"on", "off"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			on := args[0] == "on"
+			if !on && args[0] != "off" {
+				return errors.New("use 'on' or 'off'")
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if err := set(c, cmd.Context(), on); err != nil {
+				return err
+			}
+			return output(map[string]bool{"enabled": on}, func() {
+				success("%s is %s; running sandboxes are being updated", what, args[0])
+			})
+		},
+	}
 }
 
 func envCmd() *cobra.Command {
@@ -548,8 +528,10 @@ func envCmd() *cobra.Command {
 		Short:   "Manage environment variables given to every sandbox",
 	}
 	ls := &cobra.Command{
-		Use:  "ls",
-		Args: cobra.NoArgs,
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   "List the variables every sandbox gets",
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -560,6 +542,10 @@ func envCmd() *cobra.Command {
 				return err
 			}
 			return output(vars, func() {
+				if len(vars) == 0 {
+					fmt.Println(dim("No variables yet. Add one with ") + cyan("bat env set KEY=VALUE"))
+					return
+				}
 				rows := [][]string{}
 				for _, v := range vars {
 					val := v.Value
@@ -575,6 +561,7 @@ func envCmd() *cobra.Command {
 	var plain bool
 	set := &cobra.Command{
 		Use:     "set KEY=VALUE...",
+		Short:   "Add or change variables (secret unless --plain)",
 		Example: "  bat env set OPENAI_API_KEY=sk-...\n  bat env set --plain NODE_ENV=development",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -589,14 +576,16 @@ func envCmd() *cobra.Command {
 			if err := c.SetEnv(cmd.Context(), vars, !plain); err != nil {
 				return err
 			}
-			success("saved %d variable(s)", len(vars))
-			return nil
+			keys := slices.Sorted(maps.Keys(vars))
+			return output(map[string][]string{"saved": keys}, func() { success("saved %s", strings.Join(keys, ", ")) })
 		},
 	}
 	set.Flags().BoolVar(&plain, "plain", false, "store as a non-secret (value visible in the dashboard)")
 	rm := &cobra.Command{
-		Use:  "rm KEY...",
-		Args: cobra.MinimumNArgs(1),
+		Use:     "rm KEY...",
+		Aliases: []string{"unset"},
+		Short:   "Remove variables",
+		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
@@ -607,8 +596,7 @@ func envCmd() *cobra.Command {
 					return err
 				}
 			}
-			success("removed %d variable(s)", len(args))
-			return nil
+			return output(map[string][]string{"removed": args}, func() { success("removed %s", strings.Join(args, ", ")) })
 		},
 	}
 	cmd.AddCommand(ls, set, rm)

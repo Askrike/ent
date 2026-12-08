@@ -225,14 +225,20 @@ func lifecycleCmd(action, short string) *cobra.Command {
 	return cmd
 }
 
-func confirm(prompt string) bool {
+func confirm(yes bool, prompt string) error {
+	if yes {
+		return nil
+	}
 	if !isTTY(os.Stdin) {
-		return false
+		return errors.New("not confirmed: stdin is not a terminal, so pass --yes")
 	}
 	fmt.Fprint(os.Stderr, prompt+" [y/N] ")
 	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	line = strings.ToLower(strings.TrimSpace(line))
-	return line == "y" || line == "yes"
+	if line == "y" || line == "yes" {
+		return nil
+	}
+	return errors.New("aborted")
 }
 
 func rmCmd() *cobra.Command {
@@ -250,16 +256,24 @@ func rmCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !yes && !confirm(fmt.Sprintf("Delete %s? This destroys the disk.", strings.Join(args, ", "))) {
-				return fmt.Errorf("aborted (pass --yes to skip the confirmation)")
+			targets := make([]api.Sandbox, len(args))
+			names := make([]string, len(args))
+			for i, ref := range args {
+				if targets[i], err = c.GetSandbox(cmd.Context(), ref); err != nil {
+					return err
+				}
+				names[i] = targets[i].Name
 			}
-			for _, id := range args {
-				if err := c.DeleteSandbox(cmd.Context(), id, force); err != nil {
+			if err := confirm(yes, fmt.Sprintf("Delete %s? This destroys the disk.", strings.Join(names, ", "))); err != nil {
+				return err
+			}
+			for _, sb := range targets {
+				if err := c.DeleteSandbox(cmd.Context(), sb.ID, force); err != nil {
 					return err
 				}
 				ctx, cancel := context.WithTimeout(cmd.Context(), 3*time.Minute)
 				for {
-					if _, err := c.GetSandbox(ctx, id); client.IsNotFound(err) {
+					if _, err := c.GetSandbox(ctx, sb.ID); client.IsNotFound(err) {
 						break
 					} else if ctx.Err() != nil {
 						break
@@ -267,13 +281,13 @@ func rmCmd() *cobra.Command {
 					time.Sleep(time.Second)
 				}
 				cancel()
-				replaceCurrentSandbox(id, "")
+				replaceCurrentSandbox(sb.Name, "")
 				if !wantJSON() {
-					success("deleted %s", bold(id))
+					success("deleted %s", bold(sb.Name))
 				}
 			}
 			if wantJSON() {
-				printJSON(map[string]any{"deleted": args})
+				printJSON(map[string]any{"deleted": names})
 			}
 			return nil
 		},

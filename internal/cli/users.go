@@ -158,8 +158,8 @@ func usersCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !yes && !confirm(fmt.Sprintf("Remove %s and delete their %d sandboxes?", u.Login, u.Usage.Sandboxes)) {
-				return fmt.Errorf("aborted")
+			if err := confirm(yes, fmt.Sprintf("Remove %s and delete their %d sandboxes?", u.Login, u.Usage.Sandboxes)); err != nil {
+				return err
 			}
 			if err := c.DeleteUser(cmd.Context(), u.ID); err != nil {
 				return err

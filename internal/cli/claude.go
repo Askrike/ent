@@ -423,8 +423,8 @@ func sessionActionCmd(use string, aliases []string, short, done string, act func
 					return err
 				}
 			}
-			if deleting && !yes && !confirm(fmt.Sprintf("Delete %d session(s) and their transcripts? This can't be undone.", len(targets))) {
-				return fmt.Errorf("aborted (pass --yes to skip the confirmation)")
+			if err := confirm(!deleting || yes, fmt.Sprintf("Delete %d session(s) and their transcripts? This can't be undone.", len(targets))); err != nil {
+				return err
 			}
 			var ids []string
 			for _, s := range targets {

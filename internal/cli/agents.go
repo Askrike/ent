@@ -26,6 +26,9 @@ func mcpCmd() *cobra.Command {
 		Long:    "Exposes sandboxes as MCP tools: create, exec, read/write files, host ports, prompt Claude inside a sandbox.\nRegister it with: bat mcp install",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if isTTY(os.Stdin) {
+				info("bat mcp speaks MCP over stdin and stdout for an agent to use; register it with Claude Code with %s (ctrl-c to quit)", cyan("bat mcp install"))
+			}
 			return mcp.Serve(cmd.Context())
 		},
 	}
