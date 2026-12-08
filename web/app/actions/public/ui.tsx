@@ -2,7 +2,7 @@ import { on, ref } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 
 import { errorMessage } from './api.ts'
-import { stateLabels, transitionalStates } from './format.ts'
+import { percent, stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 
 export function StatusPill(handle: Handle<{ state: string; label?: string }>) {
@@ -218,7 +218,7 @@ export function Meter(
 ) {
   return () => {
     let { label, icon, value, max, display, animated, calm } = handle.props
-    let pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
+    let pct = percent(value, max)
     let tone = calm ? undefined : pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : undefined
     return (
       <div class="meter">

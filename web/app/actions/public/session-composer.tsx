@@ -135,7 +135,7 @@ export function Composer(
   })
 
   return () => {
-    let { working, waiting, queued, history, target } = handle.props
+    let { working, waiting, queued, target } = handle.props
     if (draftSession !== target.sessionId) {
       draftSession = target.sessionId
       text = readDraft(target.sessionId)

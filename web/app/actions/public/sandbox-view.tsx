@@ -2,7 +2,7 @@ import { clientEntry, navigate, on, ref, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { formatDate, formatDuration, formatMemory, since } from './format.ts'
+import { formatDate, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { SandboxSessions } from './session-parts.tsx'
@@ -115,7 +115,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                 <StatusPill state={sandbox.state} />
               </div>
               <div class="sub">
-                {sandbox.cpus} vCPU · {formatMemory(sandbox.memoryMB)} · {sandbox.diskGB} GB on{' '}
+                {sizeSummary(sandbox)} on{' '}
                 {handle.props.admin ?? true ? (
                   <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
                     {sandbox.nodeName || 'unknown worker'}

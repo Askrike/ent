@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { AddWorkerDialog } from './add-worker-dialog.tsx'
 import { api } from './api.ts'
-import { formatMemory, since } from './format.ts'
+import { since, sizeSummary } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { NewSandboxDialog } from './new-sandbox-dialog.tsx'
@@ -309,7 +309,7 @@ export const SandboxesView = clientEntry(
                             <span style={{ textTransform: 'capitalize' }}>{sandbox.size || 'custom'}</span>
                           </div>
                           <div class="sub num nowrap">
-                            {sandbox.cpus} vCPU · {formatMemory(sandbox.memoryMB)} · {sandbox.diskGB} GB
+                            {sizeSummary(sandbox)}
                           </div>
                         </td>
                         <td class="hide-sm num muted nowrap">{running ? since(sandbox.startedAt, now) ?? '—' : '—'}</td>

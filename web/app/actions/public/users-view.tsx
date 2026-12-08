@@ -2,7 +2,7 @@ import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { timeAgo } from './format.ts'
+import { percent, timeAgo } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { defaultQuota, resources, usageText } from './quota.tsx'
 import { toast } from './toast.ts'
@@ -46,7 +46,7 @@ function limitValue(value: number, scale = 1) {
 function QuotaCell(handle: Handle<{ used: number; limit: number; resource: (typeof resources)[number] }>) {
   return () => {
     let { used, limit, resource } = handle.props
-    let pct = limit > 0 ? Math.max(0, Math.min(100, (used / limit) * 100)) : 0
+    let pct = percent(used, limit)
     let tone = limit > 0 && used > limit ? 'danger' : pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : undefined
     return (
       <div class="quota-cell">

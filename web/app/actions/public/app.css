@@ -777,8 +777,7 @@ pre,
   color: var(--text-2);
 }
 
-.tone-error,
-.tone-danger {
+.tone-error {
   color: var(--danger);
 }
 
@@ -798,8 +797,7 @@ pre,
 
 .tone-stopping,
 .tone-deleting,
-.tone-draining,
-.tone-warn {
+.tone-draining {
   --tone: var(--warn);
 }
 
@@ -809,8 +807,7 @@ pre,
   --tone: var(--neutral);
 }
 
-.tone-error,
-.tone-danger {
+.tone-error {
   --tone: var(--danger);
 }
 

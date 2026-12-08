@@ -2,7 +2,7 @@ import { clientEntry, navigate, on, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { formatDate, formatDisk, formatMemory, since, timeAgo } from './format.ts'
+import { formatDate, formatDisk, formatMemory, since, sizeSummary, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { byNewest, sandboxHref } from './sandbox-actions.ts'
@@ -238,7 +238,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
                       <StatusPill state={sandbox.state} />
                     </td>
                     <td class="hide-sm muted num">
-                      {sandbox.cpus} vCPU · {formatMemory(sandbox.memoryMB)} · {sandbox.diskGB} GB
+                      {sizeSummary(sandbox)}
                     </td>
                     <td class="hide-sm muted num">{sandbox.state === 'running' ? (since(sandbox.startedAt, now) ?? '—') : '—'}</td>
                   </tr>
