@@ -214,6 +214,7 @@ func (s *Server) notifySessionChanges(ctx context.Context) {
 			var out limitedBuffer
 			out.limit = 1 << 20
 			if _, err := s.runInSandbox(sctx, sb.ID, liveSessionsScript, &out); err != nil {
+				s.log.Debug("push watch: read live sessions", "sandbox", sb.Name, "err", err)
 				return
 			}
 			for _, live := range parseLiveStatuses(out.String()) {
@@ -277,8 +278,10 @@ func (s *Server) notifySession(ctx context.Context, sb api.Sandbox, live liveSes
 	}
 	for _, sub := range subs {
 		if err := s.deliver(ctx, sub, msg); err != nil {
-			s.log.Debug("push failed", "user", sub.UserID, "err", err)
+			s.log.Warn("push notification failed", "sandbox", sb.Name, "session", live.SessionID, "err", err)
+			continue
 		}
+		s.log.Info("push notification sent", "sandbox", sb.Name, "session", live.SessionID, "what", what)
 	}
 }
 
