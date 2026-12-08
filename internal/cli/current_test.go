@@ -53,3 +53,15 @@ func TestArgumentErrorsNameWhatIsMissing(t *testing.T) {
 		t.Fatalf("argName(exec, 1) = %q", got)
 	}
 }
+
+func TestHostAcceptsAMissingPort(t *testing.T) {
+	host := commandTree(hostCmd())
+	for _, args := range [][]string{nil, {"8000"}, {"salty-sloop"}, {"salty-sloop", "8000"}} {
+		if err := host.Args(host, args); err != nil {
+			t.Fatalf("host %v: %v", args, err)
+		}
+	}
+	if err := host.Args(host, []string{"a", "b", "c"}); err == nil {
+		t.Fatal("host with three arguments was accepted")
+	}
+}

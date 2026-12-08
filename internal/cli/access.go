@@ -19,6 +19,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/client"
 	"github.com/anforsm/bat.dev/internal/desktop"
 	"github.com/anforsm/bat.dev/internal/tunnel"
@@ -199,38 +200,101 @@ func shellQuote(v string) string {
 func hostCmd() *cobra.Command {
 	var public bool
 	cmd := &cobra.Command{
-		Use:               "host <sandbox> <port>",
-		Aliases:           []string{"expose"},
-		GroupID:           "access",
-		Short:             "Get an HTTPS URL for a port in a sandbox",
-		Example:           "  bat host salty-sloop 3000\n  bat host salty-sloop 8080 --public",
-		Args:              cobra.ExactArgs(2),
+		Use:     "host <sandbox> [port]",
+		Aliases: []string{"expose"},
+		GroupID: "access",
+		Short:   "Get an HTTPS URL for a port in a sandbox",
+		Long: "Prints an HTTPS URL for a port in a sandbox. Without a port it lists the ports that something listens on\n" +
+			"inside the sandbox and, in a terminal, lets you pick one.",
+		Example:           "  bat host salty-sloop 3000\n  bat host salty-sloop 8080 --public\n  bat host salty-sloop",
+		Args:              cobra.RangeArgs(1, 2),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
 				return err
 			}
-			port, err := strconv.Atoi(args[1])
-			if err != nil {
-				return fmt.Errorf("invalid port %q", args[1])
-			}
-			p, err := c.HostPort(cmd.Context(), args[0], port, public)
-			if err != nil {
-				return err
-			}
-			return output(p, func() {
-				vis := "private link, valid 7 days"
-				if public {
-					vis = "public"
+			sandbox, portArg := args[0], ""
+			if len(args) == 2 {
+				portArg = args[1]
+			} else if _, err := strconv.Atoi(args[0]); err == nil {
+				portArg = args[0]
+				if sandbox, err = defaultSandbox(cmd, nil); err != nil {
+					return err
 				}
-				fmt.Println(p.URL)
-				fmt.Fprintln(os.Stderr, dim("› "+vis))
-			})
+			}
+			if portArg == "" {
+				return hostListening(cmd, c, sandbox, public)
+			}
+			port, err := strconv.Atoi(portArg)
+			if err != nil {
+				return fmt.Errorf("invalid port %q", portArg)
+			}
+			return hostAndPrint(cmd, c, sandbox, port, public)
 		},
 	}
 	cmd.Flags().BoolVar(&public, "public", false, "make the URL reachable by anyone, without a token")
 	return cmd
+}
+
+func hostAndPrint(cmd *cobra.Command, c *client.Client, sandbox string, port int, public bool) error {
+	p, err := c.HostPort(cmd.Context(), sandbox, port, public)
+	if err != nil {
+		return err
+	}
+	return output(p, func() {
+		vis := "private link, valid 7 days"
+		if public {
+			vis = "public"
+		}
+		fmt.Println(p.URL)
+		fmt.Fprintln(os.Stderr, dim("› "+vis))
+	})
+}
+
+func listeningLabel(p api.ListeningPort) string {
+	label := strconv.Itoa(p.Port)
+	if p.Process != "" {
+		label += "  " + p.Process
+	}
+	if p.ServesHome {
+		label += "  " + yellow("serves your home folder")
+	}
+	return label
+}
+
+func hostListening(cmd *cobra.Command, c *client.Client, sandbox string, public bool) error {
+	listening, err := c.ListeningPorts(cmd.Context(), sandbox)
+	if err != nil {
+		return err
+	}
+	if wantJSON() {
+		printJSON(listening)
+		return nil
+	}
+	if len(listening) == 0 {
+		return fmt.Errorf("nothing is listening in %s yet: start a server there, then run bat host %s <port>", sandbox, sandbox)
+	}
+	if !isTTY(os.Stdin) || !isTTY(os.Stderr) {
+		rows := make([][]string, len(listening))
+		for i, p := range listening {
+			rows[i] = []string{strconv.Itoa(p.Port), p.Process, p.Address}
+		}
+		table([]string{"PORT", "PROCESS", "ADDRESS"}, rows)
+		return nil
+	}
+	items := make([]string, len(listening))
+	for i, p := range listening {
+		items[i] = listeningLabel(p)
+	}
+	i, err := pick("Host which port of "+sandbox+"?", items, 0)
+	if err != nil {
+		return err
+	}
+	if listening[i].ServesHome {
+		fmt.Fprintln(os.Stderr, yellow("› this server shares your home folder, including ~/.claude with your Claude login"))
+	}
+	return hostAndPrint(cmd, c, sandbox, listening[i].Port, public)
 }
 
 func unhostCmd() *cobra.Command {

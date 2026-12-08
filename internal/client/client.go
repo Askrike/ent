@@ -301,6 +301,11 @@ func (c *Client) UnhostPort(ctx context.Context, id string, port int) error {
 	return c.Do(ctx, http.MethodDelete, fmt.Sprintf("%s/ports/%d", sandboxPath(id), port), nil, nil)
 }
 
+func (c *Client) ListeningPorts(ctx context.Context, id string) ([]api.ListeningPort, error) {
+	var out []api.ListeningPort
+	return out, c.Do(ctx, http.MethodGet, sandboxPath(id)+"/listening", nil, &out)
+}
+
 func (c *Client) PortURL(ctx context.Context, id string, port int) (api.AccessURL, error) {
 	var out api.AccessURL
 	return out, c.Do(ctx, http.MethodPost, fmt.Sprintf("%s/ports/%d/url", sandboxPath(id), port), nil, &out)

@@ -28,6 +28,7 @@ bat ssh <sandbox>                        # interactive shell
 bat push <sandbox> <local-dir> [remote-dir]      # copies git-tracked files to /home/user/<dir>
 bat pull <sandbox> <remote-path> [local-dir]
 bat host <sandbox> <port> [--public]     # HTTPS URL for a port
+bat host <sandbox>                       # list ports that something listens on
 bat forward <sandbox> <port>[:local]     # tunnel a port to localhost
 bat prompt <sandbox> "task"              # run Claude Code inside, stream progress
 bat stop|start|restart <sandbox>
