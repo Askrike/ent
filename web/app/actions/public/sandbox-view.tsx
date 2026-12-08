@@ -10,7 +10,7 @@ import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type Power
 import type { ConsoleState } from './terminal-session.ts'
 import { toast } from './toast.ts'
 import type { AccessUrl, Port, Sandbox, SandboxStats } from './types.ts'
-import { CodeBlock, ConfirmDialog, Dialog, ErrorText, Meter, RenameDialog, Spinner, StatTile, StatusPill, Switch, namePattern } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, Dialog, ErrorText, Meter, RenameDialog, Spinner, StatTile, StatusPill, Switch, ToggleCard, namePattern } from './ui.tsx'
 
 type Tab = 'overview' | 'terminal' | 'desktop' | 'ports'
 
@@ -472,28 +472,10 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
           </section>
         </div>
 
-        <section class="card">
-          <div class="card-body stack">
-            <div class="integration-head">
-              <div class="integration-logo">
-                <Icon name="key" size={20} />
-              </div>
-              <div class="spacer">
-                <div class="integration-title">
-                  Admin sandbox
-                  {sandbox.admin ? <span class="badge success">On</span> : <span class="badge">Off</span>}
-                </div>
-                <p class="muted small" style={{ marginTop: '4px' }}>
-                  Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the
-                  dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
-                </p>
-              </div>
-              {adminBusy && <Spinner />}
-              <Switch checked={sandbox.admin} label="Admin sandbox" disabled={adminBusy} onChange={(admin) => setAdmin(admin)} />
-            </div>
-            <ErrorText message={adminError} />
-          </div>
-        </section>
+        <ToggleCard icon="key" title="Admin sandbox" enabled={sandbox.admin} busy={adminBusy} error={adminError} onChange={(admin) => setAdmin(admin)}>
+          Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the
+          dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
+        </ToggleCard>
 
         <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={running} now={now} />
 

@@ -9,7 +9,7 @@ import { toast } from './toast.ts'
 import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
-import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
 
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
@@ -755,73 +755,43 @@ export const SettingsView = clientEntry(
                 </div>
               </section>
 
-              <section id="browser" class="card settings-section">
-                <div class="card-body stack">
-                  <div class="integration-head">
-                    <div class="integration-logo">
-                      <Icon name="globe" size={20} />
-                    </div>
-                    <div class="spacer">
-                      <div class="integration-title">
-                        Browser use
-                        {integrations.browser.enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
-                      </div>
-                      <p class="muted small" style={{ marginTop: '4px' }}>
-                        Claude Code gets a browser tool that drives the Chrome window on the sandbox desktop. It can click through sites, fill in forms
-                        and take screenshots, so you can run browser QA and user simulations and watch them live from the Desktop tab.
-                      </p>
-                    </div>
-                    {busy.has('browser') && <Spinner />}
-                    <Switch
-                      checked={integrations.browser.enabled}
-                      label="Browser use"
-                      disabled={busy.has('browser')}
-                      onChange={(enabled) =>
-                        task('browser', async () => {
-                          await api('/api/v1/integrations/browser', { method: 'PUT', body: { enabled } })
-                          integrations = { ...integrations, browser: { enabled } }
-                          toast.success(enabled ? 'Browser use turned on' : 'Browser use turned off', 'Running sandboxes are being updated.')
-                        })
-                      }
-                    />
-                  </div>
-                  <ErrorText message={errors.browser} />
-                </div>
-              </section>
+              <ToggleCard
+                id="browser"
+                icon="globe"
+                title="Browser use"
+                enabled={integrations.browser.enabled}
+                busy={busy.has('browser')}
+                error={errors.browser}
+                onChange={(enabled) =>
+                  task('browser', async () => {
+                    await api('/api/v1/integrations/browser', { method: 'PUT', body: { enabled } })
+                    integrations = { ...integrations, browser: { enabled } }
+                    toast.success(enabled ? 'Browser use turned on' : 'Browser use turned off', 'Running sandboxes are being updated.')
+                  })
+                }
+              >
+                Claude Code gets a browser tool that drives the Chrome window on the sandbox desktop. It can click through sites, fill in forms
+                and take screenshots, so you can run browser QA and user simulations and watch them live from the Desktop tab.
+              </ToggleCard>
 
-              <section id="desktop" class="card settings-section">
-                <div class="card-body stack">
-                  <div class="integration-head">
-                    <div class="integration-logo">
-                      <Icon name="monitor" size={20} />
-                    </div>
-                    <div class="spacer">
-                      <div class="integration-title">
-                        Desktop use
-                        {integrations.desktop.enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
-                      </div>
-                      <p class="muted small" style={{ marginTop: '4px' }}>
-                        Claude Code gets a desktop tool that sees the whole screen and uses the mouse and keyboard. It can open and operate any app on the
-                        sandbox desktop, such as editors, terminals and installers, not only the browser, and you can watch it live from the Desktop tab.
-                      </p>
-                    </div>
-                    {busy.has('desktop') && <Spinner />}
-                    <Switch
-                      checked={integrations.desktop.enabled}
-                      label="Desktop use"
-                      disabled={busy.has('desktop')}
-                      onChange={(enabled) =>
-                        task('desktop', async () => {
-                          await api('/api/v1/integrations/desktop', { method: 'PUT', body: { enabled } })
-                          integrations = { ...integrations, desktop: { enabled } }
-                          toast.success(enabled ? 'Desktop use turned on' : 'Desktop use turned off', 'Running sandboxes are being updated.')
-                        })
-                      }
-                    />
-                  </div>
-                  <ErrorText message={errors.desktop} />
-                </div>
-              </section>
+              <ToggleCard
+                id="desktop"
+                icon="monitor"
+                title="Desktop use"
+                enabled={integrations.desktop.enabled}
+                busy={busy.has('desktop')}
+                error={errors.desktop}
+                onChange={(enabled) =>
+                  task('desktop', async () => {
+                    await api('/api/v1/integrations/desktop', { method: 'PUT', body: { enabled } })
+                    integrations = { ...integrations, desktop: { enabled } }
+                    toast.success(enabled ? 'Desktop use turned on' : 'Desktop use turned off', 'Running sandboxes are being updated.')
+                  })
+                }
+              >
+                Claude Code gets a desktop tool that sees the whole screen and uses the mouse and keyboard. It can open and operate any app on the
+                sandbox desktop, such as editors, terminals and installers, not only the browser, and you can watch it live from the Desktop tab.
+              </ToggleCard>
 
               <section id="session-model" class="card settings-section">
                 <div class="card-body stack">
@@ -865,40 +835,25 @@ export const SettingsView = clientEntry(
                 </div>
               </section>
 
-              <section id="sandbox-access" class="card settings-section">
-                <div class="card-body stack">
-                  <div class="integration-head">
-                    <div class="integration-logo">
-                      <Icon name="sandbox" size={20} />
-                    </div>
-                    <div class="spacer">
-                      <div class="integration-title">
-                        båt in sandboxes
-                        {integrations.sandboxAccess?.enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
-                      </div>
-                      <p class="muted small" style={{ marginTop: '4px' }}>
-                        Sandboxes get the bat CLI, the båt MCP server and the båt skills, so Claude Code can spin up more sandboxes and fan out work.
-                        Each sandbox has its own token that only reaches the sandboxes it created, never your other sandboxes or these settings.
-                        Turning this off revokes every sandbox token.
-                      </p>
-                    </div>
-                    {busy.has('sandbox-access') && <Spinner />}
-                    <Switch
-                      checked={Boolean(integrations.sandboxAccess?.enabled)}
-                      label="båt in sandboxes"
-                      disabled={busy.has('sandbox-access')}
-                      onChange={(enabled) =>
-                        task('sandbox-access', async () => {
-                          await api('/api/v1/integrations/sandbox-access', { method: 'PUT', body: { enabled } })
-                          integrations = { ...integrations, sandboxAccess: { enabled } }
-                          toast.success(enabled ? 'Sandboxes can use båt' : 'Sandbox access turned off', enabled ? 'Running sandboxes are being updated.' : 'Every sandbox token was revoked.')
-                        })
-                      }
-                    />
-                  </div>
-                  <ErrorText message={errors['sandbox-access']} />
-                </div>
-              </section>
+              <ToggleCard
+                id="sandbox-access"
+                icon="sandbox"
+                title="båt in sandboxes"
+                enabled={Boolean(integrations.sandboxAccess?.enabled)}
+                busy={busy.has('sandbox-access')}
+                error={errors['sandbox-access']}
+                onChange={(enabled) =>
+                  task('sandbox-access', async () => {
+                    await api('/api/v1/integrations/sandbox-access', { method: 'PUT', body: { enabled } })
+                    integrations = { ...integrations, sandboxAccess: { enabled } }
+                    toast.success(enabled ? 'Sandboxes can use båt' : 'Sandbox access turned off', enabled ? 'Running sandboxes are being updated.' : 'Every sandbox token was revoked.')
+                  })
+                }
+              >
+                Sandboxes get the bat CLI, the båt MCP server and the båt skills, so Claude Code can spin up more sandboxes and fan out work.
+                Each sandbox has its own token that only reaches the sandboxes it created, never your other sandboxes or these settings.
+                Turning this off revokes every sandbox token.
+              </ToggleCard>
 
               <section id="git" class="card settings-section">
                 <form

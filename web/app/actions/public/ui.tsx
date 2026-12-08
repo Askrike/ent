@@ -344,3 +344,43 @@ export function StatTile(handle: Handle<{ label: string; children?: RemixNode }>
     </div>
   )
 }
+
+export function ToggleCard(
+  handle: Handle<{
+    id?: string
+    icon: IconName
+    title: string
+    enabled: boolean
+    busy: boolean
+    error?: string | null
+    onChange: (enabled: boolean) => void
+    children?: RemixNode
+  }>,
+) {
+  return () => {
+    let { id, icon, title, enabled, busy, error, onChange, children } = handle.props
+    return (
+      <section id={id} class="card settings-section">
+        <div class="card-body stack">
+          <div class="integration-head">
+            <div class="integration-logo">
+              <Icon name={icon} size={20} />
+            </div>
+            <div class="spacer">
+              <div class="integration-title">
+                {title}
+                {enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
+              </div>
+              <p class="muted small" style={{ marginTop: '4px' }}>
+                {children}
+              </p>
+            </div>
+            {busy && <Spinner />}
+            <Switch checked={enabled} label={title} disabled={busy} onChange={onChange} />
+          </div>
+          <ErrorText message={error} />
+        </div>
+      </section>
+    )
+  }
+}
