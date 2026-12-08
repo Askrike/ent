@@ -2155,6 +2155,7 @@ button.chip:hover {
 }
 
 .detail-title h1 {
+  min-width: 0;
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -0.035em;
@@ -3836,7 +3837,16 @@ kbd {
   }
   .detail-header {
     flex-direction: column;
-    align-items: flex-start;
+    align-items: stretch;
+  }
+  .integration-head {
+    flex-wrap: wrap;
+  }
+  .integration-head > .spacer {
+    min-width: 180px;
+  }
+  .integration-head > .select {
+    margin-left: 50px;
   }
   .size-options {
     grid-template-columns: minmax(0, 1fr);
