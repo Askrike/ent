@@ -15,6 +15,8 @@ import (
 
 var jsonOutput bool
 
+const interruptedExitCode = 130
+
 func Execute() int {
 	root := &cobra.Command{
 		Use:           "bat",
@@ -41,6 +43,9 @@ func Execute() int {
 		var ee exitError
 		if errors.As(err, &ee) {
 			return int(ee)
+		}
+		if ctx.Err() != nil {
+			return interruptedExitCode
 		}
 		hint := errorHint(err)
 		if jsonOutput {
