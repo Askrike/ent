@@ -2,7 +2,11 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -47,6 +51,15 @@ func newFakeGitHub(t *testing.T, profiles ...githubProfile) *fakeGitHub {
 			json.NewEncoder(w).Encode(p)
 		case r.URL.Path == "/user/installations":
 			json.NewEncoder(w).Encode(map[string]any{"installations": []any{}})
+		case r.URL.Path == "/app/installations":
+			json.NewEncoder(w).Encode([]githubInstallation{
+				{ID: 7, Account: githubAccount{Login: "alice", ID: 11, Type: "User"}},
+				{ID: 8, Account: githubAccount{Login: "acme", ID: 500, Type: "Organization"}},
+				{ID: 9, Account: githubAccount{Login: "stranger", ID: 900, Type: "User"}},
+			})
+		case strings.HasPrefix(r.URL.Path, "/app/installations/") && strings.HasSuffix(r.URL.Path, "/access_tokens"):
+			w.WriteHeader(http.StatusCreated)
+			json.NewEncoder(w).Encode(map[string]any{"token": "inst-" + strings.Split(r.URL.Path, "/")[3], "expires_at": time.Now().Add(time.Hour)})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -369,5 +382,31 @@ func TestQuotaLimitsCreatingAndStarting(t *testing.T) {
 	json.Unmarshal(call(s, "GET", "/api/v1/me", token).Body.Bytes(), &me)
 	if me.Usage.CPUs != 4 || me.Usage.DiskGB != 90 || me.Usage.Sandboxes != 2 {
 		t.Fatalf("usage: %+v", me.Usage)
+	}
+}
+
+func TestUnlinkedAdminKeepsTheInstallationsTrustedBeforeUsers(t *testing.T) {
+	s := newTestServer(t)
+	newFakeGitHub(t)
+	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	pemKey := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
+	s.store.SetSettingJSON(t.Context(), "github", githubApp{AppID: 1, Slug: "bat-test", ClientID: "cid", PEM: string(pemKey), OwnerID: 11, LegacyInstallationID: 7, LegacyTrusted: []int64{8}})
+	admin := addUser(t, s, "", true)
+	admin.GitHubID = 0
+	s.store.RebindUser(t.Context(), admin.ID, "")
+	admin, _ = s.store.User(t.Context(), admin.ID)
+
+	for owner, want := range map[string]string{"": "inst-7", "acme": "inst-8"} {
+		token, _, _, err := s.githubToken(t.Context(), admin, owner)
+		if err != nil || token != want {
+			t.Errorf("owner %q: %q %v", owner, token, err)
+		}
+	}
+	if _, _, _, err := s.githubToken(t.Context(), admin, "stranger"); err == nil {
+		t.Error("an untrusted installation was used")
+	}
+	member := addUser(t, s, "bob", false)
+	if _, _, _, err := s.githubToken(t.Context(), member, "acme"); err == nil {
+		t.Error("a member without GitHub access got the admin's installation")
 	}
 }

@@ -1,5 +1,5 @@
 export function formatMemory(megabytes: number) {
-  if (megabytes >= 1024) {
+  if (megabytes === 0 || megabytes >= 1024) {
     let gigabytes = megabytes / 1024
     return `${Number.isInteger(gigabytes) ? gigabytes : gigabytes.toFixed(1)} GB`
   }

@@ -33,6 +33,48 @@ type githubApp struct {
 	Owner        string `json:"owner"`
 	OwnerID      int64  `json:"ownerId"`
 	OwnerType    string `json:"ownerType"`
+
+	LegacyInstallationID int64   `json:"installationId,omitempty"`
+	LegacyTrusted        []int64 `json:"trusted,omitempty"`
+}
+
+func (app githubApp) trustedBeforeUsers(inst githubInstallation) bool {
+	if inst.ID == app.LegacyInstallationID || app.OwnerID != 0 && inst.Account.ID == app.OwnerID {
+		return true
+	}
+	for _, id := range app.LegacyTrusted {
+		if id == inst.ID {
+			return true
+		}
+	}
+	return false
+}
+
+func unlinkedAdmin(user api.User) bool {
+	return user.Admin && user.GitHubID == 0
+}
+
+func (s *Server) legacyAdminInstallations(ctx context.Context) ([]githubInstallation, error) {
+	app, ok := s.githubAppWithOwner(ctx)
+	if !ok {
+		return nil, errors.New("no GitHub App configured")
+	}
+	var trusted []githubInstallation
+	for page := 1; page <= 10; page++ {
+		var batch []githubInstallation
+		if err := s.githubAppRequest(ctx, app, http.MethodGet, fmt.Sprintf("/app/installations?per_page=100&page=%d", page), &batch); err != nil {
+			return nil, err
+		}
+		for _, inst := range batch {
+			if app.trustedBeforeUsers(inst) {
+				trusted = append(trusted, inst)
+			}
+		}
+		if len(batch) < 100 {
+			break
+		}
+	}
+	return trusted, nil
 }
 
 func (app githubApp) settingsURL() string {
@@ -428,11 +470,20 @@ func (s *Server) userInstallations(ctx context.Context, user api.User, fresh boo
 	if ok && !fresh && time.Since(c.loaded) < githubAccessTTL {
 		return c.installs, nil
 	}
+	var all []githubInstallation
 	token, err := s.githubUserAccess(ctx, user.ID)
+	if err != nil && unlinkedAdmin(user) {
+		if all, err = s.legacyAdminInstallations(ctx); err != nil {
+			return nil, err
+		}
+		ghUserMu.Lock()
+		ghUserCache[user.ID] = userGitHubCache{installs: all, repos: map[int64][]githubRepo{}, loaded: time.Now()}
+		ghUserMu.Unlock()
+		return all, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	var all []githubInstallation
 	for page := 1; page <= 10; page++ {
 		var batch struct {
 			Installations []githubInstallation `json:"installations"`
@@ -534,7 +585,7 @@ func (s *Server) githubToken(ctx context.Context, user api.User, owner string) (
 		return "", time.Time{}, "", fmt.Errorf("the GitHub App is not installed on %s, or you have no access to it there; use Add organization under GitHub in the båt dashboard settings", owner)
 	}
 	body := map[string]any{}
-	if inst.Account.ID != user.GitHubID {
+	if inst.Account.ID != user.GitHubID && !unlinkedAdmin(user) {
 		repos, err := s.userInstallationRepos(ctx, user, inst)
 		if err != nil {
 			return "", time.Time{}, "", err
@@ -579,6 +630,30 @@ type githubRepo struct {
 	} `json:"permissions"`
 }
 
+func (s *Server) reposFor(ctx context.Context, user api.User, inst githubInstallation) ([]githubRepo, error) {
+	if !unlinkedAdmin(user) {
+		return s.userInstallationRepos(ctx, user, inst)
+	}
+	token, _, _, err := s.githubToken(ctx, user, inst.Account.Login)
+	if err != nil {
+		return nil, err
+	}
+	var all []githubRepo
+	for page := 1; page <= 10; page++ {
+		var batch struct {
+			Repositories []githubRepo `json:"repositories"`
+		}
+		if err := githubDo(ctx, http.MethodGet, fmt.Sprintf("/installation/repositories?per_page=100&page=%d", page), "token "+token, &batch); err != nil {
+			return nil, err
+		}
+		all = append(all, batch.Repositories...)
+		if len(batch.Repositories) < 100 {
+			break
+		}
+	}
+	return all, nil
+}
+
 func listPATRepos(ctx context.Context, token string) ([]githubRepo, error) {
 	var all []githubRepo
 	for page := 1; page <= 10; page++ {
@@ -601,7 +676,7 @@ func (s *Server) handleGitHubRepos(w http.ResponseWriter, r *http.Request) {
 	installs, err := s.userInstallations(ctx, user, false)
 	if _, ok := s.githubApp(ctx); ok && err == nil && len(installs) > 0 {
 		for _, inst := range installs {
-			batch, err := s.userInstallationRepos(ctx, user, inst)
+			batch, err := s.reposFor(ctx, user, inst)
 			if err != nil {
 				writeError(w, http.StatusBadGateway, err.Error())
 				return

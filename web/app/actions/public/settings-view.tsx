@@ -632,6 +632,7 @@ export const SettingsView = clientEntry(
                     {busy.has('session-model') && <Spinner />}
                     <select
                       class="select"
+                      style={{ width: 'auto', flex: 'none' }}
                       aria-label="Session model"
                       value={integrations.sessionModel.model}
                       disabled={busy.has('session-model')}
