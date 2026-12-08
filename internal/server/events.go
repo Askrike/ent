@@ -87,6 +87,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 func (s *Server) publishSandbox(id string) {
 	rec, err := s.store.Sandbox(context.Background(), id)
 	if err != nil {
+		s.previewConns.closeSandbox(id)
 		owner, known := s.sandboxOwners.LoadAndDelete(id)
 		if !known {
 			owner = unknownOwner

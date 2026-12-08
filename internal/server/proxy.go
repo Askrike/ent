@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
@@ -164,7 +165,10 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 			previewError(w, http.StatusBadGateway, "Nothing is listening", fmt.Sprintf("Sandbox %s is not serving anything on port %d yet (%v).", rec.Name, port, err))
 		},
 	}
-	proxy.ServeHTTP(w, r)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	defer s.previewConns.track(id, port, cancel)()
+	proxy.ServeHTTP(w, r.WithContext(ctx))
 }
 
 func presentSameOriginAsLocal(pr *httputil.ProxyRequest, port int) {
@@ -258,4 +262,59 @@ func previewError(w http.ResponseWriter, status int, title, msg string) {
 func htmlEscape(s string) string {
 	r := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;")
 	return r.Replace(s)
+}
+
+type previewConns struct {
+	mu   sync.Mutex
+	next int
+	open map[string]map[int]context.CancelFunc
+}
+
+func previewKey(id string, port int) string {
+	return id + ":" + strconv.Itoa(port)
+}
+
+func (c *previewConns) track(id string, port int, cancel context.CancelFunc) (untrack func()) {
+	key := previewKey(id, port)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.open == nil {
+		c.open = map[string]map[int]context.CancelFunc{}
+	}
+	if c.open[key] == nil {
+		c.open[key] = map[int]context.CancelFunc{}
+	}
+	n := c.next
+	c.next++
+	c.open[key][n] = cancel
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		delete(c.open[key], n)
+		if len(c.open[key]) == 0 {
+			delete(c.open, key)
+		}
+	}
+}
+
+func (c *previewConns) closePort(id string, port int) {
+	c.close(func(key string) bool { return key == previewKey(id, port) })
+}
+
+func (c *previewConns) closeSandbox(id string) {
+	c.close(func(key string) bool { return strings.HasPrefix(key, id+":") })
+}
+
+func (c *previewConns) close(match func(key string) bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for key, conns := range c.open {
+		if !match(key) {
+			continue
+		}
+		for _, cancel := range conns {
+			cancel()
+		}
+		delete(c.open, key)
+	}
 }

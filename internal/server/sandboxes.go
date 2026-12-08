@@ -675,8 +675,12 @@ func (s *Server) hostPort(ctx context.Context, rec store.SandboxRecord, req api.
 	if req.Port < 1 || req.Port > 65535 {
 		return api.Port{}, errors.New("port must be between 1 and 65535")
 	}
+	before, err := s.store.PortAccess(ctx, rec.ID, req.Port)
 	if err := s.store.SetPort(ctx, rec.ID, req.Port, req.Public, randomHex(16)); err != nil {
 		return api.Port{}, err
+	}
+	if err == nil && before.Public != req.Public {
+		s.previewConns.closePort(rec.ID, req.Port)
 	}
 	s.publishSandbox(rec.ID)
 	p := api.Port{Port: req.Port, Public: req.Public, URL: s.previewURL(rec.ID, req.Port)}
@@ -700,6 +704,7 @@ func (s *Server) handleUnhostPort(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.previewConns.closePort(rec.ID, port)
 	s.publishSandbox(rec.ID)
 	w.WriteHeader(http.StatusNoContent)
 }

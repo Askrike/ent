@@ -40,6 +40,7 @@ const unknownOwner = "unknown owner"
 
 type Server struct {
 	sandboxOwners sync.Map
+	previewConns  previewConns
 	cfg           Config
 	store         *store.Store
 	hub           *Hub
