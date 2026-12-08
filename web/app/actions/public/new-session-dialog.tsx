@@ -158,8 +158,7 @@ export function NewSessionComposer(
     let candidates = running?.map((sandbox) => sandbox.id)
     let last = recall().sandboxId
     if (last && (!candidates || candidates.includes(last))) return last
-    let recent = recentSessions().find((session) => !candidates || candidates.includes(session.sandboxId))
-    return recent?.sandboxId ?? candidates?.[0] ?? ''
+    return candidates?.length === 1 ? candidates[0] : ''
   }
 
   function restore() {
@@ -210,7 +209,10 @@ export function NewSessionComposer(
 
   function sandboxChoices(): Choice[] {
     if (handle.props.sandbox) return [{ value: handle.props.sandbox.id, label: handle.props.sandbox.name }]
-    if (running) return running.map((sandbox) => ({ value: sandbox.id, label: sandbox.name }))
+    if (running) {
+      let choices = running.map((sandbox) => ({ value: sandbox.id, label: sandbox.name }))
+      return sandboxId ? choices : [{ value: '', label: 'Choose a sandbox' }, ...choices]
+    }
     let known = recentSessions().find((session) => session.sandboxId === sandboxId)
     return sandboxId ? [{ value: sandboxId, label: known?.sandboxName ?? 'Loading…' }] : []
   }
@@ -231,7 +233,7 @@ export function NewSessionComposer(
   async function submit() {
     if (pending) return
     if (!sandboxId) {
-      error = 'Start a sandbox first.'
+      error = running?.length ? 'Choose a sandbox for this session.' : 'Start a sandbox first.'
       handle.update()
       return
     }
@@ -262,14 +264,14 @@ export function NewSessionComposer(
     handle.update()
   }
 
-  sandboxId = handle.props.sandbox?.id ?? recentSessions()[0]?.sandboxId ?? ''
+  sandboxId = handle.props.sandbox?.id ?? ''
   folder = recentFolders(sandboxId)[0] ?? home
   handle.queueTask(restore)
 
   return () => {
     let { sandbox, inline } = handle.props
     let noSandboxes = !sandbox && running !== null && running.length === 0
-    let ready = !!sandboxId && prompt.trim() !== '' && !pending
+    let ready = prompt.trim() !== '' && !pending
 
     if (noSandboxes) {
       return (
@@ -356,6 +358,7 @@ export function NewSessionComposer(
               disabled={pending || !!sandbox}
               onChange={(next) => {
                 pickSandbox(next)
+                error = null
                 handle.update()
               }}
             />

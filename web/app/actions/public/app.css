@@ -1693,7 +1693,7 @@ button.chip:hover {
   text-align: center;
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 760px) {
   .ns-hint {
     display: none;
   }
