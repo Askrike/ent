@@ -77,6 +77,8 @@ func newCmd() *cobra.Command {
 	f.StringArrayVarP(&req.Repos, "repo", "r", nil, "GitHub repository to clone into the home directory (repeatable)")
 	f.StringArrayVarP(&env, "env", "e", nil, "environment variable KEY=VALUE (repeatable)")
 	f.StringVarP(&req.Node, "worker", "w", "", "place the sandbox on this worker")
+	cmd.RegisterFlagCompletionFunc("size", cobra.FixedCompletions([]cobra.Completion{"small", "medium", "large"}, cobra.ShellCompDirectiveNoFileComp))
+	cmd.RegisterFlagCompletionFunc("worker", completeWorker)
 	f.BoolVar(&noWait, "no-wait", false, "return immediately instead of waiting until it is running")
 	return cmd
 }

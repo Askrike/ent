@@ -171,7 +171,8 @@ Sandboxes:
   restart      Reboot
   rm           Delete a sandbox and its disk
   rename       Rename a sandbox
-  use          Select the sandbox that `bat claude` and `bat sessions` default to
+  use          Make a sandbox current in this terminal; commands use it when you leave the name out
+  admin        Give a sandbox's token full account access (on/off)
 
 Working inside a sandbox:
   ssh          Shell (or `bat ssh box -- htop`); --stdio for ssh ProxyCommand
@@ -184,8 +185,8 @@ Working inside a sandbox:
                running or scheduled is stopped, and the next message resumes it
   schedules    Everything set to run later: Claude's CronCreate jobs, crontab entries and
                systemd timers (--all for every sandbox). Also on the dashboard's Schedules page
-  prompt       Give Claude a task and stream what it does (--continue, --raw)
-  push / pull  Copy directories in (git-tracked files) and out
+  prompt       Give Claude a task and stream what it does (--continue, --raw); piped, one JSON result
+  push / pull  Copy files and directories in and out, like cp (push skips git-ignored files and .git)
   host         HTTPS URL for a port (--public); `unhost` to stop
   forward      Tunnel a sandbox port to localhost
   desktop      Open the desktop (XFCE + Chrome) in your browser
@@ -193,11 +194,12 @@ Working inside a sandbox:
   ssh-config   Emit an OpenSSH entry for VS Code / Cursor Remote-SSH
 
 Setup and administration:
-  login        Device-flow login to your server
+  login        Device-flow login to your server (logout forgets it)
+  dashboard-link  One-time URL that signs a browser in to the dashboard
   status       Server, workers and integrations at a glance
   worker       add · ls · drain · resume · rm · rebuild-image · join · run · leave
   users        ls · add · quota · rm (admin only)
-  config       claude · github · git
+  config       claude · github · git · browser · desktop · sandbox-access
   env          Environment variables injected into every sandbox
   mcp          MCP server over stdio (`bat mcp install` registers it with Claude Code)
   skills       Install the agent skills into ~/.claude/skills

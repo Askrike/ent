@@ -279,6 +279,9 @@ func forwardCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("invalid port %q", remoteStr)
 			}
+			if _, err := strconv.Atoi(localStr); err != nil {
+				return fmt.Errorf("invalid local port %q", localStr)
+			}
 			ln, err := net.Listen("tcp", "127.0.0.1:"+localStr)
 			if err != nil {
 				return err

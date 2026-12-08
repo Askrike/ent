@@ -39,7 +39,7 @@ func claudeConfigCmd() *cobra.Command {
 				token = args[0]
 			case setupToken:
 				if !hasClaude() {
-					return errors.New("Claude Code is not installed on this machine; run 'bat config claude' without --setup-token")
+					return errors.New("claude is not installed on this machine; run 'bat config claude' without --setup-token")
 				}
 				info("running 'claude setup-token' (sign in with the account to add)")
 				if token, err = runSetupToken(); err != nil {

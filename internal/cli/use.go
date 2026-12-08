@@ -64,9 +64,10 @@ func useCmd() *cobra.Command {
 			if err := setCurrentSandbox(name); err != nil {
 				return err
 			}
-			success("%s is current in this terminal", bold(name))
-			fmt.Printf("\n  %s       %s\n  %s    %s\n", cyan("bat ssh"), dim("open a shell in it"), cyan("bat claude"), dim("start a Claude Code session in it"))
-			return nil
+			return output(map[string]string{"current": name}, func() {
+				success("%s is current in this terminal", bold(name))
+				fmt.Printf("\n  %s       %s\n  %s    %s\n", cyan("bat ssh"), dim("open a shell in it"), cyan("bat claude"), dim("start a Claude Code session in it"))
+			})
 		},
 	}
 	cmd.Flags().BoolVar(&clearSelection, "clear", false, "forget this terminal's current sandbox")
