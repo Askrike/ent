@@ -923,7 +923,9 @@ export const SettingsView = clientEntry(
                       <tr>
                         <th>Key</th>
                         <th>Value</th>
-                        <th class="actions" />
+                        <th class="actions">
+                          <span class="sr-only">Actions</span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1039,7 +1041,9 @@ export const SettingsView = clientEntry(
                         <th>Token</th>
                         <th class="hide-sm">Created</th>
                         <th class="hide-sm">Last used</th>
-                        <th class="actions" />
+                        <th class="actions">
+                          <span class="sr-only">Actions</span>
+                        </th>
                       </tr>
                     </thead>
                     <tbody>

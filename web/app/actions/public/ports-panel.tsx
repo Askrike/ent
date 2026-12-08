@@ -183,7 +183,9 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                   <th>Port</th>
                   <th>Access</th>
                   <th class="hide-sm">URL</th>
-                  <th class="actions" />
+                  <th class="actions">
+                    <span class="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
