@@ -112,6 +112,13 @@ func (s *Server) installBatCLIInSandbox(ctx context.Context, sandboxID string) {
 }
 
 func (s *Server) sessionLiveState(ctx context.Context, sandboxID, sessionID string) (string, bool, error) {
+	rec, err := s.store.Sandbox(ctx, sandboxID)
+	if errors.Is(err, store.ErrNotFound) || err == nil && rec.State != api.SandboxRunning {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	found, err := s.liveStatuses(ctx, sandboxID)

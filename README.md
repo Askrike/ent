@@ -312,7 +312,7 @@ QA on every push, for example:
              summary=$(echo "$run" | jq -r '.summary // .error // empty')
              echo "Claude session: $session"
              echo "$summary"
-             { echo "### båt: $outcome"; echo; echo "$summary"; echo; echo "[Open the Claude session]($session)"; } >> "$GITHUB_STEP_SUMMARY"
+             { echo "### båt: $outcome"; echo; echo "$summary"; if [ -n "$session" ]; then echo; echo "[Open the Claude session]($session)"; fi; } >> "$GITHUB_STEP_SUMMARY"
              [ "$outcome" = pass ]
    ```
 

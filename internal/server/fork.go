@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -53,6 +54,9 @@ func (s *Server) forkSandbox(ctx context.Context, src store.SandboxRecord, name 
 		return store.SandboxRecord{}, err
 	}
 	node, err := s.store.Node(ctx, src.NodeID)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.SandboxRecord{}, failWith(http.StatusConflict, fmt.Sprintf("the worker that held %s is gone, so it cannot be forked", src.Name))
+	}
 	if err != nil {
 		return store.SandboxRecord{}, err
 	}
