@@ -33,6 +33,7 @@ bat forward <sandbox> <port>[:local]     # tunnel a port to localhost
 bat prompt <sandbox> "task"              # run Claude Code inside, stream progress
 bat stop|start|restart <sandbox>
 bat rm <sandbox> --yes
+bat trigger create <name> --fork <sandbox> --prompt "..."   # webhook URL that runs Claude in a fresh fork per event
 ```
 
 Sandboxes are addressed by name (for example `salty-sloop`) or id (`sb...`).
@@ -45,4 +46,5 @@ Sandboxes are addressed by name (for example `salty-sloop`) or id (`sb...`).
 - Long-running processes must be backgrounded or they block exec. Use `nohup cmd > log 2>&1 &`, or a tmux session: `tmux new -d -s dev 'npm run dev'`.
 - Commit and push from inside the sandbox with normal `git` and open pull requests with `gh pr create`. Credentials are already configured. Never ask the user for a token.
 - Stop sandboxes that are idle (`bat stop`). Delete them only when the user agrees, because deletion destroys the disk.
+- For work that should happen on every push or other event, make a trigger (`bat trigger create`, see `bat trigger --help`) on a prepared sandbox and call its URL from GitHub Actions. If your prompt says you are in a triggered run, finish with `bat trigger report pass|fail "<summary>"`.
 - If `bat` reports `not logged in`, ask the user to run `bat login <their-server-url>`.

@@ -60,6 +60,7 @@ Opened https://github.com/you/app/pull/42
 | **Admin sandbox** | Switch **Admin sandbox** on in a sandbox's Overview tab (or run `bat admin <sandbox> on`) and its token gets full account access instead of being limited to the sandboxes it created. Inside it, `bat dashboard-link` prints a one-time URL, valid for one minute, that signs a browser in to the dashboard without a password, so Claude Code can browse and change Settings itself. Only one you trust should be an admin. |
 | **Sessions on your phone** | The Sessions page lists every Claude Code session in every running sandbox and streams each transcript live, tool calls included. Type into a running session from the page. The dashboard is an installable web app, so Add to Home Screen gives you a phone app for keeping an eye on your agents, and Settings → Notifications pings that phone when a session needs you or finishes. |
 | **Fork a sandbox** | `bat fork salty-sloop` copies a sandbox's disk into a new sandbox on the same worker. Set an environment up once (dependencies installed, database seeded, Claude briefed), then fork it for every agent you fan out, or fork before trying something risky. Forking a running sandbox pauses writes to its disk while the copy is made; nothing in it restarts. |
+| **Triggers** | A webhook URL that runs Claude in a fresh fork of a prepared sandbox whenever something POSTs to it, for example GitHub Actions on every push. Claude reports pass or fail, and the workflow's check turns green or red. See [Triggers](#triggers). |
 | **Preview URLs** | `bat host salty-sloop 3000` gives you `https://<id>-3000.your.domain` with automatic HTTPS. Links are private by default (signed), or public if you choose. |
 | **Built for agents** | Every command emits JSON when piped. There is an MCP server with sandbox tools, plus skills that teach Claude Code to fan out work across sandboxes. |
 | **Teams, with quotas** | Everyone signs in with GitHub. The admin adds the GitHub usernames they trust on the Users page (or with `bat users add`) and gives each person a quota of vCPUs, memory and disk. Each user connects their own Claude subscription and installs the GitHub App on their own account, so their sandboxes carry only their credentials. The admin sees and manages every sandbox. |
@@ -183,6 +184,8 @@ Working inside a sandbox:
   sessions     Pick a session to open (--all for every sandbox, --list to print); archive,
                restore and rm manage them. Claude that sits idle for 30 minutes with nothing
                running or scheduled is stopped, and the next message resumes it
+  trigger      Webhooks that run Claude in a fork or sandbox: create · ls · run (--wait) · runs ·
+               rotate · enable · disable · rm, and `report pass|fail` for Claude inside a run
   schedules    Everything set to run later: Claude's CronCreate jobs, crontab entries and
                systemd timers (--all for every sandbox). Also on the dashboard's Schedules page
   prompt       Give Claude a task and stream what it does (--continue, --raw); piped, one JSON result
@@ -222,7 +225,7 @@ bat mcp install       # claude mcp add --scope user bat -- bat mcp
 bat skills install    # writes the skills to ~/.claude/skills
 ```
 
-The **MCP server** gives any MCP client these tools: `create_sandbox`, `fork_sandbox`, `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `exec`, `write_file`, `read_file`, `host_port`, `prompt_claude` and `list_workers`, plus `desktop_screenshot`, `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_launch`, `desktop_windows` and `desktop_focus` for the sandbox desktop.
+The **MCP server** gives any MCP client these tools: `create_sandbox`, `fork_sandbox`, `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `exec`, `write_file`, `read_file`, `host_port`, `prompt_claude`, `list_workers`, `list_triggers`, `create_trigger` and `run_trigger`, plus `desktop_screenshot`, `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_launch`, `desktop_windows` and `desktop_focus` for the sandbox desktop.
 
 The **skills** teach Claude Code how to use båt well:
 
@@ -265,6 +268,55 @@ Sandboxes have no TTL. Stopping one shuts the VM down cleanly and keeps the disk
 </table>
 
 **Claude in Chrome.** The setup token is enough for Claude Code, but the Chrome extension needs a full claude.ai login. Open the desktop, sign in to the extension, then run `claude` → `/login` once in that sandbox. From then on `claude --chrome` works there. Agents that only need a browser can use the preconfigured `browser` MCP server without any login.
+
+## Triggers
+
+A trigger is *when* (a webhook), *where* (a sandbox) and *what* (a Claude prompt). GitHub decides when: a workflow with `on: push`, `pull_request`, `paths`, `schedule` or `workflow_dispatch` POSTs to the trigger's URL, and the job's result becomes the commit's check. båt is where the work happens.
+
+QA on every push, for example:
+
+1. Prepare a golden sandbox once: clone the repository, install dependencies, seed a database and sign in to the app in the sandbox's Chrome. Forks copy the disk but boot fresh, so the prompt says how to start the app. Stop the golden sandbox when it is ready.
+2. Make the trigger. Every push gets a fresh fork of the golden sandbox, which is stopped again when Claude is done (`--cleanup delete` removes it instead, `keep` leaves it running):
+
+   ```sh
+   bat trigger create qa --fork golden --cwd ~/app --prompt 'Fetch and check out {{sha}} ({{ref}}, pushed by {{pusher}}). Start the app, use the browser to test sign-up, login and checkout like a real user, and fix nothing: report what works and what breaks, with screenshots.'
+   ```
+
+   `{{path.to.field}}` placeholders are filled from the event's JSON. The payload itself is always appended to the prompt as untrusted data, so text in a commit message is never taken as instructions, and Claude is asked to finish with `bat trigger report pass|fail "<summary>"`. While a run is active, further events are skipped unless the trigger was made with `--parallel`.
+3. The command prints the webhook URL once (`bat trigger rotate qa` makes a new one). Store it as the repository secret `BAT_TRIGGER_URL` and add `.github/workflows/bat-qa.yml`:
+
+   ```yaml
+   name: båt QA
+   on: push
+   jobs:
+     qa:
+       runs-on: ubuntu-latest
+       timeout-minutes: 130
+       steps:
+         - name: Run the båt trigger and wait for Claude's verdict
+           env:
+             BAT_TRIGGER_URL: ${{ secrets.BAT_TRIGGER_URL }}
+             EVENT: ${{ toJSON(github.event) }}
+           run: |
+             payload=$(jq -n --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" --arg repository "$GITHUB_REPOSITORY" --arg pusher "$GITHUB_ACTOR" --argjson event "$EVENT" '{sha: $sha, ref: $ref, repository: $repository, pusher: $pusher, compare: $event.compare}')
+             fired=$(curl -fsS -X POST -H 'Content-Type: application/json' --data "$payload" "$BAT_TRIGGER_URL")
+             status_url=$(echo "$fired" | jq -r '.statusUrl // empty')
+             [ -n "$status_url" ] || { echo "båt skipped this push: another run is still active"; exit 0; }
+             while sleep 15; do
+               run=$(curl -fsS "$status_url") || continue
+               status=$(echo "$run" | jq -r .status)
+               case "$status" in finished|failed) break ;; esac
+             done
+             outcome=$(echo "$run" | jq -r .outcome)
+             session=$(echo "$run" | jq -r '.sessionUrl // empty')
+             summary=$(echo "$run" | jq -r '.summary // .error // empty')
+             echo "Claude session: $session"
+             echo "$summary"
+             { echo "### båt: $outcome"; echo; echo "$summary"; echo; echo "[Open the Claude session]($session)"; } >> "$GITHUB_STEP_SUMMARY"
+             [ "$outcome" = pass ]
+   ```
+
+The hook answers `202` with a run id and a `statusUrl` that the same secret URL authorizes, so the job can poll without a båt login. The job log and summary link to the Claude session, which also shows up on the Sessions page and in push notifications. `bat trigger run qa --data '{"sha":"abc123"}' --wait` does the same from a terminal and exits 0 on pass, 1 on fail and 2 when there is no verdict. The dashboard's Triggers page lists every run with its outcome.
 
 ## How it works
 

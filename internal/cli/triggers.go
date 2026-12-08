@@ -29,7 +29,7 @@ on: push
 jobs:
   qa:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 130
     steps:
       - name: Run the båt trigger and wait for Claude's verdict
         env:
@@ -50,7 +50,7 @@ jobs:
           summary=$(echo "$run" | jq -r '.summary // .error // empty')
           echo "Claude session: $session"
           echo "$summary"
-          { echo "### båt: $outcome"; echo; echo "$summary"; echo; [ -n "$session" ] && echo "[Open the Claude session]($session)"; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### båt: $outcome"; echo; echo "$summary"; echo; echo "[Open the Claude session]($session)"; } >> "$GITHUB_STEP_SUMMARY"
           [ "$outcome" = pass ]
 `
 
