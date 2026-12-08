@@ -26,9 +26,9 @@ Each sandbox runs its own Claude Code. It is signed in with the user's subscript
    wait
    ```
 
-   `bat prompt` exits when Claude finishes. Its final message is printed last.
+   `bat prompt` exits when Claude finishes. Redirected to a file, it writes one JSON object whose `result` is Claude's final message (`jq -r .result auth.log`), with `sessionId`, `isError`, `numTurns` and `costUsd`. Long prompts can come from stdin: `bat prompt task-auth < task.md`.
 
-4. Check results with `tail` on the logs, `gh pr list` locally, or `bat exec <sandbox> --cwd app -- git log --oneline -5`.
+4. Check results with `jq -r .result` on the logs, `gh pr list` locally, or `bat exec <sandbox> --cwd app -- git log --oneline -5`.
 5. Follow up in the same conversation with `bat prompt <sandbox> --continue --cwd app "..."`.
 6. Stop the sandboxes when you are done (`bat stop task-auth task-docs`). Delete them only when the user agrees.
 
@@ -36,5 +36,5 @@ Each sandbox runs its own Claude Code. It is signed in with the user's subscript
 
 - When every task needs the same slow setup (dependencies, a seeded database, a build), do it once in one sandbox, then `bat fork <sandbox> task-auth` for each task instead of `bat new`. Forks copy the disk, so they start ready.
 - Use `--size large` for heavy builds. Check capacity with `bat worker ls`.
-- `bat prompt --raw` streams Claude's stream-json events if you need to parse tool calls.
+- `bat prompt --raw` streams Claude's stream-json events instead, if you need to follow tool calls while it works.
 - If two agents touch the same files, their PRs will conflict. Split tasks by area of the codebase.

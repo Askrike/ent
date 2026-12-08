@@ -1,12 +1,9 @@
 package cli
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -193,146 +190,6 @@ func execCmd() *cobra.Command {
 	cmd.Flags().BoolVarP(&tty, "tty", "t", false, "allocate a terminal")
 	cmd.Flags().BoolVar(&root, "root", false, "run as root")
 	return cmd
-}
-
-func promptCmd() *cobra.Command {
-	var cwd, model string
-	var cont, raw bool
-	cmd := &cobra.Command{
-		Use:               "prompt <sandbox> <prompt...>",
-		GroupID:           "access",
-		Short:             "Give Claude Code a task inside a sandbox and stream what it does",
-		Example:           "  bat prompt salty-sloop \"fix the failing tests in mumis and open a PR\"\n  bat prompt salty-sloop --continue \"now add a changelog entry\"",
-		Args:              cobra.MinimumNArgs(2),
-		ValidArgsFunction: completeSandbox,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := mustClient()
-			if err != nil {
-				return err
-			}
-			text := strings.Join(args[1:], " ")
-			if text == "-" {
-				b, err := io.ReadAll(os.Stdin)
-				if err != nil {
-					return err
-				}
-				text = string(b)
-			}
-			argv := []string{"claude", "-p", text, "--output-format", "stream-json", "--verbose", "--permission-mode", "auto"}
-			if cont {
-				argv = append(argv, "--continue")
-			}
-			if model != "" {
-				argv = append(argv, "--model", model)
-			}
-			conn, err := c.Connect(cmd.Context(), args[0])
-			if err != nil {
-				return err
-			}
-			defer conn.Close()
-			go func() {
-				<-cmd.Context().Done()
-				conn.Close()
-			}()
-			pr, pw := io.Pipe()
-			done := make(chan struct{})
-			go func() {
-				defer close(done)
-				renderStream(pr, raw || wantJSON())
-			}()
-			code, err := agentproto.RunExec(conn, agentproto.Exec{Cmd: argv, Cwd: cwd}, agentproto.ExecIO{Stdout: pw, Stderr: os.Stderr})
-			pw.Close()
-			<-done
-			return exitWith(code, err)
-		},
-	}
-	cmd.Flags().StringVar(&cwd, "cwd", "", "directory to run in (relative to /home/user)")
-	cmd.Flags().StringVar(&model, "model", "", "Claude model to use")
-	cmd.Flags().BoolVarP(&cont, "continue", "c", false, "continue the most recent conversation in that directory")
-	cmd.Flags().BoolVar(&raw, "raw", false, "print Claude's raw stream-json events")
-	return cmd
-}
-
-func renderStream(r io.Reader, raw bool) {
-	sc := bufio.NewScanner(r)
-	sc.Buffer(make([]byte, 1<<20), 16<<20)
-	for sc.Scan() {
-		line := sc.Bytes()
-		if raw {
-			os.Stdout.Write(append(line, '\n'))
-			continue
-		}
-		var ev struct {
-			Type    string `json:"type"`
-			Subtype string `json:"subtype"`
-			Message struct {
-				Content []struct {
-					Type  string          `json:"type"`
-					Text  string          `json:"text"`
-					Name  string          `json:"name"`
-					Input json.RawMessage `json:"input"`
-				} `json:"content"`
-			} `json:"message"`
-			Result     string  `json:"result"`
-			Cost       float64 `json:"total_cost_usd"`
-			DurationMS int     `json:"duration_ms"`
-			NumTurns   int     `json:"num_turns"`
-			IsError    bool    `json:"is_error"`
-			APIError   string  `json:"api_error"`
-			Model      string  `json:"model"`
-			Cwd        string  `json:"cwd"`
-		}
-		if json.Unmarshal(line, &ev) != nil {
-			fmt.Println(string(line))
-			continue
-		}
-		switch ev.Type {
-		case "system":
-			if ev.Subtype == "init" {
-				fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› claude · %s · %s", ev.Model, ev.Cwd)))
-			}
-		case "assistant":
-			for _, part := range ev.Message.Content {
-				switch part.Type {
-				case "text":
-					if strings.TrimSpace(part.Text) != "" {
-						fmt.Println(part.Text)
-					}
-				case "tool_use":
-					fmt.Println(cyan("⏺ ") + bold(part.Name) + dim("("+summarizeInput(part.Input)+")"))
-				}
-			}
-		case "result":
-			status := green("done")
-			if ev.IsError {
-				status = red("failed")
-				if ev.Result != "" {
-					fmt.Fprintln(os.Stderr, red(ev.Result))
-				}
-				if ev.APIError == "no_credential" || strings.Contains(ev.Result, "Not logged in") {
-					fmt.Fprintln(os.Stderr, yellow("› Claude has no credentials in this sandbox: run 'bat config claude' to sign sandboxes in"))
-				}
-			}
-			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› %s in %.1fs · %d turns", status, float64(ev.DurationMS)/1000, ev.NumTurns)))
-		}
-	}
-}
-
-func summarizeInput(raw json.RawMessage) string {
-	var m map[string]any
-	if json.Unmarshal(raw, &m) != nil {
-		return ""
-	}
-	for _, k := range []string{"command", "file_path", "path", "pattern", "url", "description", "prompt"} {
-		if v, ok := m[k].(string); ok {
-			v = strings.ReplaceAll(v, "\n", " ")
-			if len(v) > 80 {
-				v = v[:77] + "..."
-			}
-			return v
-		}
-	}
-	return ""
 }
 
 func shellQuote(v string) string {
