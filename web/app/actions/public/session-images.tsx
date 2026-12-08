@@ -90,7 +90,14 @@ function SessionImageThumb(handle: Handle<{ image: SessionImage; small?: boolean
 
 export function Lightbox(handle: Handle<{ image: SessionImage; onClose: () => void }>) {
   let element: HTMLDivElement | null = null
-  handle.queueTask(() => element?.focus())
+  let opener: Element | null = null
+  handle.queueTask(() => {
+    opener = document.activeElement
+    element?.focus()
+  })
+  handle.signal.addEventListener('abort', () => {
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+  })
 
   return () => (
     <div
