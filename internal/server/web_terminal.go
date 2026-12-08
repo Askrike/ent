@@ -30,7 +30,7 @@ func webTerminalScript(session string, fresh bool) string {
 	if fresh {
 		fmt.Fprintf(&script, "%s kill-session -t %s >/dev/null 2>&1\n", tmux, shellQuote("="+session))
 	}
-	fmt.Fprintf(&script, "exec %s start-server \\; set-option -s escape-time 10 \\; set-option -g history-limit %d \\; set-option -g mouse on \\; set-option -g status off \\; new-session -A -s %s",
+	fmt.Fprintf(&script, "exec %s start-server \\; set-option -s escape-time 10 \\; set-option -g history-limit %d \\; set-option -g mouse on \\; set-option -g status off \\; set-option -g prefix None \\; new-session -A -s %s",
 		tmux, webTerminalHistory, shellQuote(session))
 	return script.String()
 }
