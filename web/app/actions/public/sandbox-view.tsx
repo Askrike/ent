@@ -591,9 +591,13 @@ type Session = {
   fit?(): void
   pressKey?(key: ExtraKey): void
   toggleCtrl?(): void
+  paste?(text: string): void
 }
 
-const extraKeys: { key: ExtraKey | 'ctrl'; label: string; title: string }[] = [
+type ConsoleKey = ExtraKey | 'ctrl' | 'paste'
+
+const extraKeys: { key: ConsoleKey; label: string; title: string }[] = [
+  { key: 'paste', label: 'Paste', title: 'Paste from the clipboard' },
   { key: 'escape', label: 'Esc', title: 'Escape' },
   { key: 'tab', label: 'Tab', title: 'Tab' },
   { key: 'ctrl', label: 'Ctrl', title: 'Hold Ctrl for the next key' },
@@ -623,6 +627,7 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
   let wasActive = false
   let opening = false
   let confirmingNewShell = false
+  let pastingByHand = false
   let hintId = `console-hint-${handle.id}`
 
   function leaveOnShiftEscape(event: KeyboardEvent) {
@@ -712,8 +717,22 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
     handle.update()
   }
 
-  function pressExtraKey(key: ExtraKey | 'ctrl') {
-    if (key === 'ctrl') session?.toggleCtrl?.()
+  async function pasteFromClipboard() {
+    let text: string
+    try {
+      text = await navigator.clipboard.readText()
+    } catch {
+      pastingByHand = true
+      handle.update()
+      return
+    }
+    if (text) session?.paste?.(text)
+    else toast.error('The clipboard is empty', 'Copy some text first, then tap Paste.')
+  }
+
+  function pressExtraKey(key: ConsoleKey) {
+    if (key === 'paste') pasteFromClipboard()
+    else if (key === 'ctrl') session?.toggleCtrl?.()
     else session?.pressKey?.(key)
   }
 
@@ -900,6 +919,21 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
           </p>
         )}
         {kind === 'terminal' && (
+          <PasteDialog
+            open={pastingByHand}
+            onClose={() => {
+              pastingByHand = false
+              handle.update()
+              session?.focus()
+            }}
+            onPaste={(text) => {
+              pastingByHand = false
+              handle.update()
+              session?.paste?.(text)
+            }}
+          />
+        )}
+        {kind === 'terminal' && (
           <ConfirmDialog
             open={confirmingNewShell}
             title="Start a new shell?"
@@ -918,6 +952,60 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
           />
         )}
       </div>
+    )
+  }
+}
+
+function PasteDialog(handle: Handle<{ open: boolean; onClose: () => void; onPaste: (text: string) => void }>) {
+  let text = ''
+  let wasOpen = false
+  let formId = `paste-${handle.id}`
+
+  return () => {
+    let { open, onClose, onPaste } = handle.props
+    if (open && !wasOpen) text = ''
+    wasOpen = open
+    return (
+      <Dialog
+        open={open}
+        onClose={onClose}
+        icon="clipboard"
+        title="Paste into the terminal"
+        description="This browser does not let the page read your clipboard. Long-press the box, choose Paste, then send it."
+        footer={
+          <>
+            <button type="button" class="btn btn-ghost" mix={on('click', onClose)}>
+              Cancel
+            </button>
+            <button type="submit" form={formId} class="btn btn-primary" disabled={!text}>
+              Send to terminal
+            </button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            if (text) onPaste(text)
+          })}
+        >
+          <textarea
+            class="input textarea mono"
+            aria-label="Text to paste"
+            rows={5}
+            autofocus
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck={false}
+            value={text}
+            mix={on('input', (event) => {
+              text = event.currentTarget.value
+              handle.update()
+            })}
+          />
+        </form>
+      </Dialog>
     )
   }
 }

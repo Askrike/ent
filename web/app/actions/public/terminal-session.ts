@@ -270,6 +270,10 @@ export function openTerminal(
     toggleCtrl() {
       setCtrl(!ctrlArmed)
     },
+    paste(text: string) {
+      terminal.paste(text)
+      terminal.focus()
+    },
     dispose() {
       disposed = true
       stopTapLinks()
