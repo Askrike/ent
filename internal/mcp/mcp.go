@@ -68,6 +68,11 @@ type portInput struct {
 	Public  bool   `json:"public,omitempty" jsonschema:"true to allow access without a token"`
 }
 
+type unhostInput struct {
+	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Port    int    `json:"port" jsonschema:"published port to take down"`
+}
+
 type promptInput struct {
 	Sandbox  string `json:"sandbox" jsonschema:"sandbox name or id"`
 	Prompt   string `json:"prompt" jsonschema:"the task for Claude Code"`
@@ -272,6 +277,14 @@ func newServer(c *client.Client) *sdk.Server {
 				out.Content = append(out.Content, &sdk.TextContent{Text: "The private URL signs you in with a cookie and then redirects. Browsers handle this; with curl keep the cookie: curl -sL -c jar.txt -b jar.txt '<url>'"})
 			}
 			return out, nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "unhost_port", Description: "Stop publishing a port: its URL stops working at once, including open connections."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in unhostInput) (*sdk.CallToolResult, any, error) {
+			if err := c.UnhostPort(ctx, in.Sandbox, in.Port); err != nil {
+				return nil, nil, err
+			}
+			return text(fmt.Sprintf("port %d of %s is no longer published", in.Port, in.Sandbox)), nil, nil
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "prompt_claude", Description: "Delegate a task to Claude Code running inside the sandbox (signed in with the owner's subscription, auto permission mode). Returns Claude's final answer."},

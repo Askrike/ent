@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -140,8 +141,26 @@ func (d Desktop) Key(ctx context.Context, combos []string) error {
 	for i, c := range combos {
 		quoted[i] = ShellQuote(c)
 	}
-	_, err := d.run(ctx, "xdotool key --clearmodifiers -- "+strings.Join(quoted, " "))
-	return err
+	out, err := d.run(ctx, "xdotool key --clearmodifiers -- "+strings.Join(quoted, " ")+" 2>&1")
+	if err != nil {
+		return err
+	}
+	return unknownKeys(out)
+}
+
+func unknownKeys(xdotoolOutput string) error {
+	var names []string
+	for _, line := range strings.Split(xdotoolOutput, "\n") {
+		if _, rest, found := strings.Cut(line, "No such key name '"); found {
+			if name, _, _ := strings.Cut(rest, "'"); !slices.Contains(names, name) {
+				names = append(names, name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	return fmt.Errorf("unknown key %s; use xdotool key names such as Return, Escape, Tab, BackSpace, Up, F5, ctrl+s", strings.Join(names, ", "))
 }
 
 func (d Desktop) Launch(ctx context.Context, command string) error {

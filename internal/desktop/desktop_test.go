@@ -73,3 +73,13 @@ func TestParseWindows(t *testing.T) {
 		t.Fatalf("unexpected window %+v", w)
 	}
 }
+
+func TestUnknownKeysAreReported(t *testing.T) {
+	if err := unknownKeys(""); err != nil {
+		t.Fatalf("clean run reported %v", err)
+	}
+	err := unknownKeys("(symbol) No such key name 'notakey'. Ignoring it.\n(symbol) No such key name 'notakey'. Ignoring it.\n(symbol) No such key name 'zz'. Ignoring it.\n")
+	if err == nil || !strings.Contains(err.Error(), "notakey, zz") {
+		t.Fatalf("got %v", err)
+	}
+}
