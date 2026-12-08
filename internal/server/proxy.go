@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -122,6 +123,7 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 			pr.Out.URL.Host = fmt.Sprintf("%s.sandbox:%d", id, port)
 			pr.Out.Host = r.Host
 			pr.SetXForwarded()
+			presentSameOriginWebSocketAsLocal(pr, port)
 			stripCookie(pr.Out, previewCookie)
 			stripCookie(pr.Out, sessionCookie)
 		},
@@ -130,6 +132,19 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		},
 	}
 	proxy.ServeHTTP(w, r)
+}
+
+func presentSameOriginWebSocketAsLocal(pr *httputil.ProxyRequest, port int) {
+	if !strings.EqualFold(pr.In.Header.Get("Upgrade"), "websocket") {
+		return
+	}
+	origin, err := url.Parse(pr.In.Header.Get("Origin"))
+	if err != nil || !strings.EqualFold(origin.Host, pr.In.Host) {
+		return
+	}
+	local := fmt.Sprintf("localhost:%d", port)
+	pr.Out.Host = local
+	pr.Out.Header.Set("Origin", "http://"+local)
 }
 
 func stripCookie(r *http.Request, name string) {

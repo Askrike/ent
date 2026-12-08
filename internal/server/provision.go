@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -72,6 +73,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	env["BAT_SANDBOX_NAME"] = rec.Name
 	env["BAT_URL"] = s.cfg.BaseURL
 	env["BAT_PREVIEW_DOMAIN"] = s.cfg.PreviewDomain
+	maps.Copy(env, devServerHostEnv(s.cfg.PreviewDomain))
 	env["DISPLAY"] = ":1"
 
 	cfg := &agentproto.Configure{Env: env}
@@ -164,6 +166,17 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 		}
 	}
 	return cfg, nil
+}
+
+func devServerHostEnv(previewDomain string) map[string]string {
+	if previewDomain == "" {
+		return nil
+	}
+	hosts := "." + previewDomain
+	return map[string]string{
+		"__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS": hosts,
+		"RAILS_DEVELOPMENT_HOSTS":                hosts,
+	}
 }
 
 func trustedProjects(repos []string) map[string]any {
