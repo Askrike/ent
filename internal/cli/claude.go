@@ -111,7 +111,7 @@ func listSessions(ctx context.Context, c *client.Client, sandbox string, all boo
 }
 
 func activeSessions(sessions []api.ClaudeSession) []api.ClaudeSession {
-	var active []api.ClaudeSession
+	active := []api.ClaudeSession{}
 	for _, s := range sessions {
 		if !s.Archived {
 			active = append(active, s)
@@ -121,7 +121,7 @@ func activeSessions(sessions []api.ClaudeSession) []api.ClaudeSession {
 }
 
 func archivedSessions(sessions []api.ClaudeSession) []api.ClaudeSession {
-	var archived []api.ClaudeSession
+	archived := []api.ClaudeSession{}
 	for _, s := range sessions {
 		if s.Archived {
 			archived = append(archived, s)
