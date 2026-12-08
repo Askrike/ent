@@ -18,6 +18,7 @@ const (
 	OpTCP       = "tcp"
 	OpConfigure = "configure"
 	OpStats     = "stats"
+	OpResume    = "resume"
 )
 
 type Request struct {
@@ -26,13 +27,21 @@ type Request struct {
 	Port      int        `json:"port,omitempty"`
 	Host      string     `json:"host,omitempty"`
 	Configure *Configure `json:"configure,omitempty"`
+	Resume    *Resume    `json:"resume,omitempty"`
+}
+
+type Resume struct {
+	ID       string `json:"id,omitempty"`
+	Received uint64 `json:"received"`
 }
 
 type Response struct {
-	OK      bool   `json:"ok"`
-	Error   string `json:"error,omitempty"`
-	Version string `json:"version,omitempty"`
-	Stats   *Stats `json:"stats,omitempty"`
+	OK       bool   `json:"ok"`
+	Error    string `json:"error,omitempty"`
+	Version  string `json:"version,omitempty"`
+	Stats    *Stats `json:"stats,omitempty"`
+	Session  string `json:"session,omitempty"`
+	Received uint64 `json:"received,omitempty"`
 }
 
 type Exec struct {

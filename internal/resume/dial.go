@@ -1,0 +1,92 @@
+package resume
+
+import (
+	"context"
+	"net"
+	"strings"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/agentproto"
+)
+
+type Dialer func(ctx context.Context) (net.Conn, error)
+
+const (
+	reconnectFor    = 10 * time.Minute
+	attemptTimeout  = 20 * time.Second
+	maxRetryBackoff = 5 * time.Second
+)
+
+func Dial(ctx context.Context, dial Dialer) (net.Conn, error) {
+	conn, err := dial(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ac, resp, err := agentproto.Handshake(conn, agentproto.Request{Op: agentproto.OpResume, Resume: &agentproto.Resume{}})
+	if err != nil {
+		conn.Close()
+		if strings.Contains(err.Error(), "unknown op") {
+			return dial(ctx)
+		}
+		return nil, err
+	}
+	s := newSession()
+	c := &client{s: s, id: resp.Session, dial: dial}
+	s.onDetach = c.reconnect
+	if _, err := s.attach(ac, resp.Received); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+type client struct {
+	s    *Session
+	id   string
+	dial Dialer
+}
+
+func (c *client) reconnect() {
+	go func() {
+		giveUp := time.Now().Add(reconnectFor)
+		backoff := 250 * time.Millisecond
+		for {
+			select {
+			case <-c.s.Done():
+				return
+			default:
+			}
+			err := c.attempt()
+			if err == nil {
+				return
+			}
+			if err == ErrExpired || strings.Contains(err.Error(), ErrExpired.Error()) {
+				c.s.endAfterLostPeer(ErrExpired)
+				return
+			}
+			if time.Now().After(giveUp) {
+				c.s.endAfterLostPeer(err)
+				return
+			}
+			time.Sleep(backoff)
+			backoff = min(backoff*2, maxRetryBackoff)
+		}
+	}()
+}
+
+func (c *client) attempt() error {
+	ctx, cancel := context.WithTimeout(context.Background(), attemptTimeout)
+	defer cancel()
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return err
+	}
+	conn.SetDeadline(time.Now().Add(attemptTimeout))
+	ac, resp, err := agentproto.Handshake(conn, agentproto.Request{Op: agentproto.OpResume, Resume: &agentproto.Resume{ID: c.id, Received: c.s.takeover()}})
+	if err != nil {
+		conn.Close()
+		return err
+	}
+	conn.SetDeadline(time.Time{})
+	_, err = c.s.attach(ac, resp.Received)
+	return err
+}
