@@ -100,10 +100,10 @@ export function Lightbox(handle: Handle<{ image: SessionImage; onClose: () => vo
   let opener: Element | null = null
   handle.queueTask(() => {
     opener = document.activeElement
-    element?.focus()
+    element?.focus({ preventScroll: true })
   })
   handle.signal.addEventListener('abort', () => {
-    if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
   })
 
   return () => (

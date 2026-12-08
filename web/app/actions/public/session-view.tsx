@@ -480,7 +480,7 @@ export const SessionView = clientEntry(
                     ) : message.queued ? (
                       <>
                         <Icon name="clock" size={11} />
-                        Queued · Claude will read this when it finishes the current step
+                        Queued
                       </>
                     ) : (
                       <>
