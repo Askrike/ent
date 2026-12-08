@@ -169,9 +169,12 @@ func (m *Manager) alive(v *VM) bool {
 	return strings.Contains(string(cmdline), m.dir(v.ID))
 }
 
-func (m *Manager) allocateIP() (string, error) {
+func (m *Manager) reserve(spec api.SandboxSpec) (*VM, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if _, exists := m.vms[spec.ID]; exists {
+		return nil, fmt.Errorf("sandbox %s already exists", spec.ID)
+	}
 	used := map[string]bool{}
 	for _, v := range m.vms {
 		used[v.IP] = true
@@ -179,37 +182,37 @@ func (m *Manager) allocateIP() (string, error) {
 	size := m.net.Size()
 	for i := 10; i < size-10; i++ {
 		ip := m.net.Nth(i).String()
-		if !used[ip] {
-			return ip, nil
+		if used[ip] {
+			continue
 		}
+		v := &VM{
+			ID: spec.ID, Name: spec.Name, CPUs: spec.CPUs, MemoryMB: spec.MemoryMB, DiskGB: spec.DiskGB,
+			IP: ip, MAC: macAddress(spec.ID), Tap: tapName(spec.ID), State: api.SandboxCreating, Desired: "running", Created: time.Now().UTC(),
+		}
+		m.vms[v.ID] = v
+		return v, nil
 	}
-	return "", errors.New("no free IP addresses in the sandbox subnet")
+	return nil, errors.New("no free IP addresses in the sandbox subnet")
+}
+
+func (m *Manager) release(id string) {
+	m.mu.Lock()
+	delete(m.vms, id)
+	m.mu.Unlock()
 }
 
 func (m *Manager) Create(ctx context.Context, spec api.SandboxSpec) (api.WorkerSandbox, error) {
 	if _, err := os.Stat(m.paths.BaseImage()); err != nil {
 		return api.WorkerSandbox{}, errors.New("the base image is not built yet")
 	}
-	m.mu.Lock()
-	if _, exists := m.vms[spec.ID]; exists {
-		m.mu.Unlock()
-		return api.WorkerSandbox{}, fmt.Errorf("sandbox %s already exists", spec.ID)
-	}
-	m.mu.Unlock()
-	ip, err := m.allocateIP()
+	v, err := m.reserve(spec)
 	if err != nil {
 		return api.WorkerSandbox{}, err
 	}
-	v := &VM{
-		ID: spec.ID, Name: spec.Name, CPUs: spec.CPUs, MemoryMB: spec.MemoryMB, DiskGB: spec.DiskGB,
-		IP: ip, MAC: macAddress(spec.ID), Tap: tapName(spec.ID), State: api.SandboxCreating, Desired: "running", Created: time.Now().UTC(),
-	}
 	if err := os.MkdirAll(m.dir(v.ID), 0o700); err != nil {
+		m.release(v.ID)
 		return api.WorkerSandbox{}, err
 	}
-	m.mu.Lock()
-	m.vms[v.ID] = v
-	m.mu.Unlock()
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	m.setState(v, api.SandboxCreating, "")
