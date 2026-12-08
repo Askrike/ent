@@ -18,7 +18,7 @@ import (
 )
 
 const instructions = `båt gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
-Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle.`
+Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle. create_trigger turns a prepared sandbox into a webhook (for example for GitHub Actions on push) that runs Claude in a fresh fork per event.`
 
 type sandboxRef struct {
 	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
@@ -68,6 +68,23 @@ type promptInput struct {
 	Cwd      string `json:"cwd,omitempty" jsonschema:"directory to work in, relative to /home/user"`
 	Continue bool   `json:"continue,omitempty" jsonschema:"continue the previous conversation in that directory"`
 	Timeout  int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default 900, max 1800)"`
+}
+
+type createTriggerInput struct {
+	Name        string `json:"name" jsonschema:"trigger name (lowercase letters, digits, dashes)"`
+	Sandbox     string `json:"sandbox" jsonschema:"sandbox name or id the trigger forks (target fork) or runs in (target sandbox)"`
+	Target      string `json:"target,omitempty" jsonschema:"fork (default): a fresh fork per event, stopped afterwards; sandbox: run in the sandbox itself"`
+	Prompt      string `json:"prompt" jsonschema:"what Claude should do; {{path.to.field}} is filled from the event JSON"`
+	Cwd         string `json:"cwd,omitempty" jsonschema:"folder Claude starts in, relative to /home/user"`
+	Cleanup     string `json:"cleanup,omitempty" jsonschema:"for forks: stop (default), delete or keep"`
+	Concurrency string `json:"concurrency,omitempty" jsonschema:"skip (default): ignore events while a run is active; parallel: run every event"`
+}
+
+type runTriggerInput struct {
+	Trigger string `json:"trigger" jsonschema:"trigger name or id"`
+	Data    string `json:"data,omitempty" jsonschema:"optional event JSON"`
+	Wait    bool   `json:"wait,omitempty" jsonschema:"wait until the run is done and return its outcome and summary"`
+	Timeout int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default 1800, max 7200)"`
 }
 
 func text(v any) *sdk.CallToolResult {
@@ -264,6 +281,57 @@ func newServer(c *client.Client) *sdk.Server {
 				return nil, nil, err
 			}
 			return text(nodes), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "list_triggers", Description: "List triggers: webhooks that run a Claude prompt in a fork of a sandbox (or in a sandbox) when an event arrives, with each one's last run."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+			triggers, err := c.ListTriggers(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(triggers), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "create_trigger", Description: "Make a trigger and return it with its webhook URL (shown only this once). A POST of JSON to the URL, for example from a GitHub Actions workflow, forks the sandbox, runs Claude with the prompt and the event, and stops the fork when Claude is done. Claude reports pass or fail at the end."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in createTriggerInput) (*sdk.CallToolResult, any, error) {
+			t, err := c.CreateTrigger(ctx, api.CreateTriggerRequest{Name: in.Name, Target: in.Target, Sandbox: in.Sandbox, Prompt: in.Prompt, Cwd: in.Cwd, Cleanup: in.Cleanup, Concurrency: in.Concurrency})
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(t), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "run_trigger", Description: "Fire a trigger now with optional event JSON. With wait, returns the finished run with Claude's outcome (pass, fail or unknown), summary and session URL."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in runTriggerInput) (*sdk.CallToolResult, any, error) {
+			var payload json.RawMessage
+			if strings.TrimSpace(in.Data) != "" {
+				if !json.Valid([]byte(in.Data)) {
+					return nil, nil, fmt.Errorf("data must be JSON")
+				}
+				payload = json.RawMessage(in.Data)
+			}
+			t, err := c.GetTrigger(ctx, in.Trigger)
+			if err != nil {
+				return nil, nil, err
+			}
+			run, err := c.RunTrigger(ctx, t.ID, payload)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !in.Wait {
+				return text(run), nil, nil
+			}
+			timeout := time.Duration(in.Timeout) * time.Second
+			if timeout <= 0 {
+				timeout = 30 * time.Minute
+			}
+			wctx, cancel := context.WithTimeout(ctx, min(timeout, 2*time.Hour))
+			defer cancel()
+			run, err = c.WaitForTriggerRun(wctx, t.ID, run, 5*time.Second, nil)
+			if err != nil {
+				return nil, nil, fmt.Errorf("run %s is still %s: %w", run.ID, run.Status, err)
+			}
+			return text(run), nil, nil
 		})
 
 	desktop.Register(s, func(_ context.Context, sandbox string) (desktop.Desktop, error) {
