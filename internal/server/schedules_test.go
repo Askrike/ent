@@ -52,7 +52,7 @@ func TestParseSchedules(t *testing.T) {
 	if report.State != api.ScheduleActive || report.NextRunAt == nil || !report.NextRunAt.Equal(time.Date(2026, 12, 9, 1, 3, 0, 0, stockholm)) {
 		t.Errorf("report: %+v", report)
 	}
-	if report.Summary != "Every day at 01:03" || report.ExpiresAt == nil || report.SessionTitle != "Nightly report" || len(report.Upcoming) != 7 {
+	if report.Summary != "Every day at 01:03 CET" || report.ExpiresAt == nil || report.SessionTitle != "Nightly report" || len(report.Upcoming) != 7 {
 		t.Errorf("report details: %+v", report)
 	}
 	if sync := byCommand["/usr/local/bin/sync"]; len(sync.Upcoming) != 336 || sync.MoreUpcoming {
@@ -73,8 +73,19 @@ func TestParseSchedules(t *testing.T) {
 	if sync := byCommand["/usr/local/bin/sync"]; sync.Owner != "root" || sync.Summary != "Every 30 minutes" {
 		t.Errorf("sync: %+v", sync)
 	}
-	if timer := byCommand["/usr/bin/backup"]; timer.Summary != "Every day at 01:00" || timer.Name != "Nightly backup" || timer.LastRunAt == nil || len(timer.Upcoming) != 1 {
+	if timer := byCommand["/usr/bin/backup"]; timer.Summary != "Every day at 01:00 CET" || timer.Name != "Nightly backup" || timer.LastRunAt == nil || len(timer.Upcoming) != 1 {
 		t.Errorf("timer: %+v", timer)
+	}
+}
+
+func TestParseSchedulesUTCLabel(t *testing.T) {
+	out := scanLines(
+		map[string]any{"type": "timezone", "name": "Etc/UTC"},
+		map[string]any{"type": "crontab", "owner": "user", "source": "crontab -l", "text": "15 11 1-24 12 * /x\n*/5 * * * * /y\n"},
+	)
+	got := parseSchedules(out, api.Sandbox{ID: "sb1"}, time.Now())
+	if len(got) != 2 || got[0].Summary != "On days 1–24 in December at 11:15 UTC" || got[1].Summary != "Every 5 minutes" {
+		t.Fatalf("%+v", got)
 	}
 }
 

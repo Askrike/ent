@@ -5,6 +5,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,6 +27,8 @@ const (
 	claudeCronMaxAge      = 30 * 24 * time.Hour
 	claudeCronGrace       = 5 * time.Minute
 )
+
+var clockTimePattern = regexp.MustCompile(`\d\d:\d\d`)
 
 var schedulesScanScript = "python3 - <<'PY'\n" + schedulesScanSource + "PY\n"
 
@@ -135,13 +138,24 @@ func (p *scheduleParser) base(kind api.ScheduleKind, id string) api.Schedule {
 	}
 }
 
+func (p *scheduleParser) zoned(summary string) string {
+	if !clockTimePattern.MatchString(summary) {
+		return summary
+	}
+	abbreviation := p.now.In(p.loc).Format("MST")
+	if p.loc == time.UTC || strings.HasSuffix(p.zone, "UTC") {
+		abbreviation = "UTC"
+	}
+	return summary + " " + abbreviation
+}
+
 func (p *scheduleParser) applyCron(s *api.Schedule, expr string, until time.Time) bool {
 	parsed, err := cronexpr.Parse(expr)
 	if err != nil {
 		return false
 	}
 	s.Expression = expr
-	s.Summary = parsed.Describe()
+	s.Summary = p.zoned(parsed.Describe())
 	end := p.now.Add(scheduleWindow)
 	if !until.IsZero() && until.Before(end) {
 		end = until
@@ -280,7 +294,7 @@ func splitCronLine(line string) (string, string, bool) {
 func (p *scheduleParser) addTimer(rec scanRecord) {
 	s := p.base(api.ScheduleTimer, rec.Scope+":"+rec.Unit)
 	s.Expression = rec.Expression
-	s.Summary = cronexpr.DescribeCalendar(rec.Expression)
+	s.Summary = p.zoned(cronexpr.DescribeCalendar(rec.Expression))
 	if rec.Description != rec.Unit {
 		s.Name = rec.Description
 	}
