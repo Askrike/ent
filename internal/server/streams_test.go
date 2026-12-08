@@ -10,12 +10,10 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
-	"github.com/hashicorp/yamux"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/store"
-	"github.com/anforsm/bat.dev/internal/tunnel"
 )
 
 type fakeWorker struct {
@@ -25,23 +23,11 @@ type fakeWorker struct {
 
 func attachFakeWorker(t *testing.T, s *Server, nodeID string) *fakeWorker {
 	t.Helper()
-	serverSide, workerSide := net.Pipe()
-	sess, err := yamux.Client(serverSide, tunnel.YamuxConfig())
-	if err != nil {
-		t.Fatal(err)
-	}
-	workerSess, err := yamux.Server(workerSide, tunnel.YamuxConfig())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { sess.Close(); workerSess.Close() })
-	s.hub.mu.Lock()
-	s.hub.conns[nodeID] = &workerConn{nodeID: nodeID, sess: sess, pending: map[uint64]chan api.WorkerMessage{}}
-	s.hub.mu.Unlock()
+	_, worker, _ := connectWorker(t, s, nodeID)
 	fw := &fakeWorker{requests: make(chan agentproto.Request, 8), closed: make(chan struct{}, 8)}
 	go func() {
 		for {
-			stream, err := workerSess.Accept()
+			stream, err := worker.Accept()
 			if err != nil {
 				return
 			}

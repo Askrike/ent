@@ -24,9 +24,10 @@ import (
 var ErrNodeOffline = errors.New("worker is offline")
 
 type Hub struct {
-	s     *Server
-	mu    sync.Mutex
-	conns map[string]*workerConn
+	s      *Server
+	mu     sync.Mutex
+	conns  map[string]*workerConn
+	nextID atomic.Uint64
 }
 
 type workerConn struct {
@@ -34,7 +35,6 @@ type workerConn struct {
 	sess    *yamux.Session
 	ctrl    net.Conn
 	wmu     sync.Mutex
-	nextID  atomic.Uint64
 	pmu     sync.Mutex
 	pending map[uint64]chan api.WorkerMessage
 }
@@ -80,7 +80,7 @@ func (h *Hub) Request(ctx context.Context, nodeID, typ string, payload any) (jso
 	if err != nil {
 		return nil, err
 	}
-	id := c.nextID.Add(1)
+	id := h.nextID.Add(1)
 	ch := make(chan api.WorkerMessage, 1)
 	c.pmu.Lock()
 	c.pending[id] = ch
@@ -225,7 +225,10 @@ func (s *Server) handleWorkerMessage(c *workerConn, m api.WorkerMessage) {
 		ch, ok := c.pending[m.ID]
 		c.pmu.Unlock()
 		if ok {
-			ch <- m
+			select {
+			case ch <- m:
+			default:
+			}
 		}
 	case api.MsgStats:
 		var st api.NodeStats
