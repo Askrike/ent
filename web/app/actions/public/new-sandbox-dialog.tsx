@@ -15,8 +15,9 @@ import {
 } from './capacity.ts'
 import { formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
+import { templateSizeChoice, usableTemplates, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
-import type { Repo, Sandbox, Size, Worker } from './types.ts'
+import type { Repo, Sandbox, Size, Template, Worker } from './types.ts'
 import { CodeBlock, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, rovingIndex } from './ui.tsx'
 
 const sizeBlurbs: Record<string, string> = {
@@ -42,6 +43,8 @@ export function NewSandboxDialog(
   let size = 'medium'
   let custom = { cpus: '1', memoryGB: '2', diskGB: '20' }
   let node = ''
+  let from = ''
+  let templates: Template[] | null = null
   let repos: string[] = []
   let repoQuery = ''
   let repoList: Repo[] | null = null
@@ -58,6 +61,7 @@ export function NewSandboxDialog(
   function reset() {
     name = ''
     node = ''
+    from = ''
     size = preferredSize(handle.props.sizes, targetWorkers())
     if (size === 'custom') custom = fittingCustom()
     repos = []
@@ -80,6 +84,37 @@ export function NewSandboxDialog(
     handle.update()
   }
 
+  async function loadTemplates() {
+    try {
+      templates = usableTemplates((await api<Template[]>('/api/v1/templates', { signal: handle.signal })) ?? [])
+    } catch {
+      if (handle.signal.aborted) return
+      templates = []
+    }
+    handle.update()
+  }
+
+  function chosenTemplate() {
+    return from ? (templates ?? []).find((template) => template.name === from) : undefined
+  }
+
+  function startFrom(value: string) {
+    from = value
+    let template = chosenTemplate()
+    if (template) {
+      let choice = templateSizeChoice(template, handle.props.sizes)
+      if ('size' in choice) size = choice.size
+      else {
+        size = 'custom'
+        custom = choice.custom
+      }
+    } else {
+      size = preferredSize(handle.props.sizes, targetWorkers())
+      if (size === 'custom') custom = fittingCustom()
+    }
+    handle.update()
+  }
+
   function toggleRepo(fullName: string) {
     repos = repos.includes(fullName) ? repos.filter((repo) => repo !== fullName) : [...repos, fullName]
     handle.update()
@@ -95,7 +130,7 @@ export function NewSandboxDialog(
   }
 
   function cliCommand() {
-    return newSandboxCommand({ name, size: chosenSize(), node, repos, env })
+    return newSandboxCommand({ name, size: chosenSize(), node, repos, env, from: chosenTemplate()?.name })
   }
 
   function customSize() {
@@ -108,6 +143,8 @@ export function NewSandboxDialog(
   }
 
   function targetWorkers() {
+    let template = chosenTemplate()
+    if (template) return handle.props.workers.filter((worker) => worker.id === template.nodeId || worker.name === template.nodeName)
     let schedulable = handle.props.workers.filter((worker) => worker.schedulable)
     return node ? schedulable.filter((worker) => worker.name === node) : schedulable
   }
@@ -137,7 +174,8 @@ export function NewSandboxDialog(
   }
 
   async function submit() {
-    if (repoQuery.trim() && !addTypedRepo()) {
+    let template = chosenTemplate()
+    if (!template && repoQuery.trim() && !addTypedRepo()) {
       error = 'Repositories must look like owner/name.'
       handle.update()
       return
@@ -154,16 +192,19 @@ export function NewSandboxDialog(
     let chosen = chosenSize()
     let envVars: Record<string, string> = {}
     for (let row of env) if (row.key.trim()) envVars[row.key.trim()] = row.value
+    let sizing = chosen.name === 'custom' ? { cpus: chosen.cpus, memoryMB: chosen.memoryMB, diskGB: chosen.diskGB } : { size }
     try {
       let created = await api<Sandbox>('/api/v1/sandboxes', {
         method: 'POST',
-        body: {
-          name: name.trim() || undefined,
-          ...(chosen.name === 'custom' ? { cpus: chosen.cpus, memoryMB: chosen.memoryMB, diskGB: chosen.diskGB } : { size }),
-          node: node || undefined,
-          repos: repos.length ? repos : undefined,
-          env: Object.keys(envVars).length ? envVars : undefined,
-        },
+        body: template
+          ? { name: name.trim() || undefined, from: template.name, ...sizing }
+          : {
+              name: name.trim() || undefined,
+              ...sizing,
+              node: node || undefined,
+              repos: repos.length ? repos : undefined,
+              env: Object.keys(envVars).length ? envVars : undefined,
+            },
       })
       toast.success(`Creating ${created.name}`, `Scheduled on ${created.nodeName || 'a worker'}. It boots in a few seconds.`)
       handle.props.onCreated(created)
@@ -180,6 +221,7 @@ export function NewSandboxDialog(
     if (open && !wasOpen) {
       reset()
       handle.queueTask(loadRepos)
+      handle.queueTask(loadTemplates)
     }
     wasOpen = open
     let query = repoQuery.trim().toLowerCase()
@@ -189,6 +231,7 @@ export function NewSandboxDialog(
     let schedulable = workers.filter((worker) => worker.schedulable)
     let targets = targetWorkers()
     let problem = sizeProblem()
+    let template = chosenTemplate()
 
     return (
       <Dialog
@@ -229,6 +272,36 @@ export function NewSandboxDialog(
             submit()
           })}
         >
+          <label class="field">
+            <span class="label">Start from</span>
+            {templates === null ? (
+              <div class="row hint">
+                <Spinner /> Loading templates…
+              </div>
+            ) : (
+              <select
+                class="select"
+                name="from"
+                value={from}
+                mix={on('change', (event) => startFrom(event.currentTarget.value))}
+              >
+                <option value="">Blank image · Ubuntu 24.04 with Claude Code</option>
+                {templates.map((option) => (
+                  <option key={option.id} value={option.name}>
+                    Template {option.name} · {versionLabel(option.version)}
+                  </option>
+                ))}
+              </select>
+            )}
+            <span class="hint">
+              {template
+                ? `A copy of ${template.name} ${versionLabel(template.version)} on ${template.nodeName || 'its worker'}${template.setup ? ', then its setup command runs once after the first boot' : ''}.`
+                : templates && templates.length === 0
+                  ? 'Save a prepared sandbox as a template to start new ones from it.'
+                  : 'Pick a template to start from a prepared disk instead of a fresh image.'}
+            </span>
+          </label>
+
           <div class="grid-2">
             <label class="field">
               <span class="label">Name</span>
@@ -249,21 +322,32 @@ export function NewSandboxDialog(
             </label>
             <label class="field">
               <span class="label">Worker</span>
-              <select
-                class="select"
-                value={node}
-                mix={on('change', (event) => {
-                  node = event.currentTarget.value
-                  handle.update()
-                })}
-              >
-                <option value="">Automatic (best fit)</option>
-                {schedulable.map((worker) => (
-                  <option key={worker.id} value={worker.name}>
-                    {worker.name} · {formatFreeMemory(freeMemoryMB(worker))} memory free
-                  </option>
-                ))}
-              </select>
+              {template ? (
+                <select class="select" disabled value="" aria-describedby={`template-worker-${handle.id}`}>
+                  <option value="">{template.nodeName || 'The template’s worker'}</option>
+                </select>
+              ) : (
+                <select
+                  class="select"
+                  value={node}
+                  mix={on('change', (event) => {
+                    node = event.currentTarget.value
+                    handle.update()
+                  })}
+                >
+                  <option value="">Automatic (best fit)</option>
+                  {schedulable.map((worker) => (
+                    <option key={worker.id} value={worker.name}>
+                      {worker.name} · {formatFreeMemory(freeMemoryMB(worker))} memory free
+                    </option>
+                  ))}
+                </select>
+              )}
+              {template && (
+                <span class="hint" id={`template-worker-${handle.id}`}>
+                  Sandboxes from a template run on the worker that holds it.
+                </span>
+              )}
             </label>
           </div>
 
@@ -395,212 +479,225 @@ export function NewSandboxDialog(
                 </label>
               </div>
             )}
+            {template && Boolean(template.diskGB) && (
+              <p class="hint">Defaults to the template’s size. The disk is never smaller than the template’s {template.diskGB} GB.</p>
+            )}
             {size === 'custom' && Number(custom.memoryGB) > 0 && Number(custom.memoryGB) < desktopMemoryGB && (
               <p class="hint">Claude Code and the desktop browser together need at least {desktopMemoryGB} GB of memory; with less they run out and hang.</p>
             )}
           </div>
 
-          <div class="field">
-            <div class="row">
-              <span class="label">Repositories</span>
-              <span class="spacer" />
-              {repos.length > 0 && <span class="hint">{repos.length} selected</span>}
+          {template ? (
+            <div class="callout">
+              <Icon name="info" />
+              <span>Repositories, files and environment overrides come from the template, so they are not set here.</span>
             </div>
-            {repos.length > 0 && (
-              <div class="row-wrap">
-                {repos.map((repo) => (
-                  <button key={repo} type="button" class="chip" title="Remove" mix={on('click', () => toggleRepo(repo))}>
-                    <Icon name="github" size={12} />
-                    {repo}
-                    <Icon name="x" size={12} />
-                  </button>
-                ))}
-              </div>
-            )}
-            <div class="picker">
-              <div class="picker-search">
-                <Icon name="search" size={14} />
-                <input
-                  value={repoQuery}
-                  placeholder={githubInstalled ? 'Search repositories or type owner/name' : 'owner/name, then press Enter'}
-                  aria-label="Repository"
-                  autocomplete="off"
-                  role={githubInstalled ? 'combobox' : undefined}
-                  aria-autocomplete={githubInstalled ? 'list' : undefined}
-                  aria-expanded={githubInstalled ? 'true' : undefined}
-                  aria-controls={githubInstalled ? repoListId : undefined}
-                  aria-activedescendant={activeRepoId}
-                  mix={[
-                    on('input', (event) => {
-                      repoQuery = event.currentTarget.value
-                      activeRepo = -1
-                      handle.update()
-                    }),
-                    on('keydown', (event) => {
-                      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                        let from = activeRepo >= 0 ? activeRepo : event.key === 'ArrowDown' ? visibleRepos.length - 1 : 0
-                        let next = rovingIndex(event.key, from, visibleRepos.length)
-                        if (next === null) return
-                        event.preventDefault()
-                        activeRepo = next
-                        handle.update()
-                        handle.queueTask(() => document.getElementById(`${repoListId}-${next}`)?.scrollIntoView({ block: 'nearest' }))
-                        return
-                      }
-                      if (event.key === 'Escape' && activeRepo >= 0) {
-                        event.preventDefault()
-                        event.stopPropagation()
-                        activeRepo = -1
-                        handle.update()
-                        return
-                      }
-                      if (event.key !== 'Enter') return
-                      event.preventDefault()
-                      if (activeRepo >= 0 && visibleRepos[activeRepo]) {
-                        toggleRepo(visibleRepos[activeRepo].fullName)
-                        return
-                      }
-                      let exact = visibleRepos.length === 1 ? visibleRepos[0].fullName : null
-                      if (exact) {
-                        toggleRepo(exact)
-                        repoQuery = ''
-                        handle.update()
-                      } else {
-                        addTypedRepo()
-                      }
-                    }),
-                  ]}
-                />
-              </div>
-              {githubInstalled && (
-                <div
-                  class="picker-list"
-                  id={repoListId}
-                  role="listbox"
-                  aria-multiselectable="true"
-                  aria-label="Repositories"
-                  tabIndex={-1}
-                  aria-busy={repoList === null && !repoError ? 'true' : undefined}
-                >
-                  {repoError ? (
-                    <div class="picker-empty" role="option" aria-selected="false" aria-disabled="true">
-                      {repoError}
+          ) : (
+              <>
+              <div class="field">
+                <div class="row">
+                  <span class="label">Repositories</span>
+                  <span class="spacer" />
+                  {repos.length > 0 && <span class="hint">{repos.length} selected</span>}
+                </div>
+                {repos.length > 0 && (
+                  <div class="row-wrap">
+                    {repos.map((repo) => (
+                      <button key={repo} type="button" class="chip" title="Remove" mix={on('click', () => toggleRepo(repo))}>
+                        <Icon name="github" size={12} />
+                        {repo}
+                        <Icon name="x" size={12} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div class="picker">
+                  <div class="picker-search">
+                    <Icon name="search" size={14} />
+                    <input
+                      value={repoQuery}
+                      placeholder={githubInstalled ? 'Search repositories or type owner/name' : 'owner/name, then press Enter'}
+                      aria-label="Repository"
+                      autocomplete="off"
+                      role={githubInstalled ? 'combobox' : undefined}
+                      aria-autocomplete={githubInstalled ? 'list' : undefined}
+                      aria-expanded={githubInstalled ? 'true' : undefined}
+                      aria-controls={githubInstalled ? repoListId : undefined}
+                      aria-activedescendant={activeRepoId}
+                      mix={[
+                        on('input', (event) => {
+                          repoQuery = event.currentTarget.value
+                          activeRepo = -1
+                          handle.update()
+                        }),
+                        on('keydown', (event) => {
+                          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                            let from = activeRepo >= 0 ? activeRepo : event.key === 'ArrowDown' ? visibleRepos.length - 1 : 0
+                            let next = rovingIndex(event.key, from, visibleRepos.length)
+                            if (next === null) return
+                            event.preventDefault()
+                            activeRepo = next
+                            handle.update()
+                            handle.queueTask(() => document.getElementById(`${repoListId}-${next}`)?.scrollIntoView({ block: 'nearest' }))
+                            return
+                          }
+                          if (event.key === 'Escape' && activeRepo >= 0) {
+                            event.preventDefault()
+                            event.stopPropagation()
+                            activeRepo = -1
+                            handle.update()
+                            return
+                          }
+                          if (event.key !== 'Enter') return
+                          event.preventDefault()
+                          if (activeRepo >= 0 && visibleRepos[activeRepo]) {
+                            toggleRepo(visibleRepos[activeRepo].fullName)
+                            return
+                          }
+                          let exact = visibleRepos.length === 1 ? visibleRepos[0].fullName : null
+                          if (exact) {
+                            toggleRepo(exact)
+                            repoQuery = ''
+                            handle.update()
+                          } else {
+                            addTypedRepo()
+                          }
+                        }),
+                      ]}
+                    />
+                  </div>
+                  {githubInstalled && (
+                    <div
+                      class="picker-list"
+                      id={repoListId}
+                      role="listbox"
+                      aria-multiselectable="true"
+                      aria-label="Repositories"
+                      tabIndex={-1}
+                      aria-busy={repoList === null && !repoError ? 'true' : undefined}
+                    >
+                      {repoError ? (
+                        <div class="picker-empty" role="option" aria-selected="false" aria-disabled="true">
+                          {repoError}
+                        </div>
+                      ) : repoList === null ? (
+                        <div class="stack-sm" style={{ padding: '8px' }}>
+                          <span class="skeleton" style={{ height: '14px', width: '60%' }} />
+                          <span class="skeleton" style={{ height: '14px', width: '45%' }} />
+                          <span class="skeleton" style={{ height: '14px', width: '52%' }} />
+                        </div>
+                      ) : visibleRepos.length === 0 ? (
+                        <div class="picker-empty" role="option" aria-selected="false" aria-disabled="true">
+                          {query && repoPattern.test(repoQuery.trim()) ? `Press Enter to add ${repoQuery.trim()}` : 'No matching repositories'}
+                        </div>
+                      ) : (
+                        visibleRepos.map((repo, index) => (
+                          <div
+                            key={repo.fullName}
+                            id={`${repoListId}-${index}`}
+                            role="option"
+                            class="picker-item"
+                            aria-selected={repos.includes(repo.fullName) ? 'true' : 'false'}
+                            data-active={index === activeRepo ? '' : undefined}
+                            mix={[
+                              on('mousedown', (event) => event.preventDefault()),
+                              on('click', () => {
+                                activeRepo = index
+                                toggleRepo(repo.fullName)
+                              }),
+                            ]}
+                          >
+                            <span class="box">
+                              <Icon name="check" size={11} />
+                            </span>
+                            <span class="repo-name">{repo.fullName}</span>
+                            {repo.private && (
+                              <>
+                                <Icon name="lock" size={12} class="faint" />
+                                <span class="sr-only">private</span>
+                              </>
+                            )}
+                            <span class="spacer" />
+                            <span class="hint truncate" style={{ maxWidth: '240px' }}>
+                              {repo.description}
+                            </span>
+                          </div>
+                        ))
+                      )}
                     </div>
-                  ) : repoList === null ? (
-                    <div class="stack-sm" style={{ padding: '8px' }}>
-                      <span class="skeleton" style={{ height: '14px', width: '60%' }} />
-                      <span class="skeleton" style={{ height: '14px', width: '45%' }} />
-                      <span class="skeleton" style={{ height: '14px', width: '52%' }} />
-                    </div>
-                  ) : visibleRepos.length === 0 ? (
-                    <div class="picker-empty" role="option" aria-selected="false" aria-disabled="true">
-                      {query && repoPattern.test(repoQuery.trim()) ? `Press Enter to add ${repoQuery.trim()}` : 'No matching repositories'}
-                    </div>
-                  ) : (
-                    visibleRepos.map((repo, index) => (
-                      <div
-                        key={repo.fullName}
-                        id={`${repoListId}-${index}`}
-                        role="option"
-                        class="picker-item"
-                        aria-selected={repos.includes(repo.fullName) ? 'true' : 'false'}
-                        data-active={index === activeRepo ? '' : undefined}
-                        mix={[
-                          on('mousedown', (event) => event.preventDefault()),
-                          on('click', () => {
-                            activeRepo = index
-                            toggleRepo(repo.fullName)
-                          }),
-                        ]}
-                      >
-                        <span class="box">
-                          <Icon name="check" size={11} />
-                        </span>
-                        <span class="repo-name">{repo.fullName}</span>
-                        {repo.private && (
-                          <>
-                            <Icon name="lock" size={12} class="faint" />
-                            <span class="sr-only">private</span>
-                          </>
-                        )}
-                        <span class="spacer" />
-                        <span class="hint truncate" style={{ maxWidth: '240px' }}>
-                          {repo.description}
-                        </span>
-                      </div>
-                    ))
                   )}
                 </div>
-              )}
-            </div>
-            {!githubInstalled && (
-              <span class="hint">
-                Public repositories work without GitHub. <a class="link" href="/settings#github">Connect GitHub</a> to pick private ones and push.
-              </span>
-            )}
-          </div>
-
-          <div class="field">
-            <div class="row">
-              <span class="label">Environment overrides</span>
-              <span class="spacer" />
-              <button
-                type="button"
-                class="btn btn-ghost btn-sm"
-                mix={on('click', () => {
-                  env = [...env, { id: nextEnvId++, key: '', value: '' }]
-                  handle.update()
-                })}
-              >
-                <Icon name="plus" size={13} />
-                Add variable
-              </button>
-            </div>
-            {env.length === 0 ? (
-              <span class="hint">
-                Global variables from <a class="link" href="/settings#env">Settings</a> are always set. Add per-sandbox values here.
-              </span>
-            ) : (
-              <div class="env-rows">
-                {env.map((row) => (
-                  <div key={row.id} class="env-row">
-                    <input
-                      class="input mono"
-                      placeholder="KEY"
-                      value={row.key}
-                      aria-label="Variable name"
-                      mix={on('input', (event) => {
-                        row.key = event.currentTarget.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_')
-                        handle.update()
-                      })}
-                    />
-                    <input
-                      class="input mono"
-                      placeholder="value"
-                      value={row.value}
-                      aria-label="Variable value"
-                      mix={on('input', (event) => {
-                        row.value = event.currentTarget.value
-                        handle.update()
-                      })}
-                    />
-                    <button
-                      type="button"
-                      class="icon-btn danger"
-                      aria-label="Remove variable"
-                      style={{ height: '36px', width: '36px' }}
-                      mix={on('click', () => {
-                        env = env.filter((other) => other.id !== row.id)
-                        handle.update()
-                      })}
-                    >
-                      <Icon name="trash" size={14} />
-                    </button>
-                  </div>
-                ))}
+                {!githubInstalled && (
+                  <span class="hint">
+                    Public repositories work without GitHub. <a class="link" href="/settings#github">Connect GitHub</a> to pick private ones and push.
+                  </span>
+                )}
               </div>
-            )}
-          </div>
+
+              <div class="field">
+                <div class="row">
+                  <span class="label">Environment overrides</span>
+                  <span class="spacer" />
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    mix={on('click', () => {
+                      env = [...env, { id: nextEnvId++, key: '', value: '' }]
+                      handle.update()
+                    })}
+                  >
+                    <Icon name="plus" size={13} />
+                    Add variable
+                  </button>
+                </div>
+                {env.length === 0 ? (
+                  <span class="hint">
+                    Global variables from <a class="link" href="/settings#env">Settings</a> are always set. Add per-sandbox values here.
+                  </span>
+                ) : (
+                  <div class="env-rows">
+                    {env.map((row) => (
+                      <div key={row.id} class="env-row">
+                        <input
+                          class="input mono"
+                          placeholder="KEY"
+                          value={row.key}
+                          aria-label="Variable name"
+                          mix={on('input', (event) => {
+                            row.key = event.currentTarget.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_')
+                            handle.update()
+                          })}
+                        />
+                        <input
+                          class="input mono"
+                          placeholder="value"
+                          value={row.value}
+                          aria-label="Variable value"
+                          mix={on('input', (event) => {
+                            row.value = event.currentTarget.value
+                            handle.update()
+                          })}
+                        />
+                        <button
+                          type="button"
+                          class="icon-btn danger"
+                          aria-label="Remove variable"
+                          style={{ height: '36px', width: '36px' }}
+                          mix={on('click', () => {
+                            env = env.filter((other) => other.id !== row.id)
+                            handle.update()
+                          })}
+                        >
+                          <Icon name="trash" size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              </>
+          )}
 
           <ErrorText message={error} />
 
