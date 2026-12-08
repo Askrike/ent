@@ -5944,3 +5944,8 @@ kbd {
 .trigger-side {
   min-width: 0;
 }
+
+.github-setup .code pre {
+  max-height: 360px;
+  overflow: auto;
+}
