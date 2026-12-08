@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/client"
 	"github.com/anforsm/bat.dev/internal/version"
 )
@@ -57,6 +58,11 @@ func updateCmd() *cobra.Command {
 			if err := os.Rename(tmp.Name(), exe); err != nil {
 				os.Remove(tmp.Name())
 				return err
+			}
+			var status api.Status
+			if client.Public(cmd.Context(), cfg.URL, http.MethodGet, "/api/v1/status", nil, &status) == nil && status.Version != "" {
+				success("updated %s (%s → %s)", exe, version.Version, status.Version)
+				return nil
 			}
 			success("updated %s (was %s)", exe, version.Version)
 			return nil

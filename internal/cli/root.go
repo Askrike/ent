@@ -23,6 +23,9 @@ func Execute() int {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version.Version,
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			warnIfOutdated(cmd)
+		},
 	}
 	root.PersistentFlags().BoolVar(&jsonOutput, "json", false, "print machine-readable JSON")
 	root.AddGroup(

@@ -156,7 +156,7 @@ func statusCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			out := map[string]any{"server": st, "workers": nodes, "integrations": integ, "sandboxes": len(sbs)}
+			out := map[string]any{"server": st, "cli": version.Version, "workers": nodes, "integrations": integ, "sandboxes": len(sbs)}
 			return output(out, func() {
 				check := func(ok bool) string {
 					if ok {
@@ -165,6 +165,11 @@ func statusCmd() *cobra.Command {
 					return yellow("○")
 				}
 				fmt.Printf("%s %s %s\n\n", bold("båt"), c.URL, dim("v"+st.Version))
+				if outdated(st.Version) {
+					fmt.Printf("  %s cli          v%s, server runs v%s (bat update)\n", yellow("!"), version.Version, st.Version)
+				} else {
+					fmt.Printf("  %s cli          v%s\n", green("✓"), version.Version)
+				}
 				online := 0
 				for _, n := range nodes {
 					if n.Connected {
