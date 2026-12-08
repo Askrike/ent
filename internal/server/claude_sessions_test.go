@@ -46,6 +46,29 @@ func TestParseSessionListing(t *testing.T) {
 	}
 }
 
+func TestSessionIsUpdatedAtItsLastMessageNotItsFileTime(t *testing.T) {
+	out := strings.Join([]string{
+		"",
+		"file 10 1796660000 -home-user-app/" + sid + ".jsonl\n" +
+			`{"type":"user","timestamp":"2026-12-07T10:00:00Z","message":{"content":"first"}}` + "\n" +
+			`{"type":"assistant","timestamp":"2026-12-07T10:05:00Z","message":{"content":[{"type":"text","text":"done"}]}}` + "\n" +
+			`{"type":"user","timestamp":"2026-12-07T10:09:00Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}` + "\n" +
+			`{"type":"user","isMeta":true,"timestamp":"2026-12-07T10:10:00Z","message":{"content":"meta"}}` + "\n" +
+			`{"type":"user","timestamp":"2026-12-07T10:07:00Z","message":{"content":"second"}}` + "\n",
+		"file 10 1796650000 -home-user-app/" + strings.Replace(sid, "2", "3", 1) + ".jsonl\n",
+	}, recordSeparator)
+	sessions := parseSessionListing(out, api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 2 {
+		t.Fatalf("got %d sessions", len(sessions))
+	}
+	if got := sessions[0].UpdatedAt.Format(time.RFC3339); got != "2026-12-07T10:07:00Z" {
+		t.Fatalf("updated at %s", got)
+	}
+	if got := sessions[1].UpdatedAt.Unix(); got != 1796650000 {
+		t.Fatalf("session without messages updated at %d", got)
+	}
+}
+
 func TestWaitingSessionIsNotWorking(t *testing.T) {
 	out := strings.Join([]string{
 		"",

@@ -45,6 +45,7 @@ var sessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
 var sessionListScript = `cd "$HOME/.claude/projects" 2>/dev/null && ls -t -- */*.jsonl 2>/dev/null | head -n ` + strconv.Itoa(sessionListLimit) + ` | while IFS= read -r f; do
   printf '\036file %s %s\n' "$(stat -c '%s %Y' -- "$f")" "$f"
   grep -m 4 '"type":"user"' -- "$f"
+  grep '"type":"user"' -- "$f" | grep -v '"type":"tool_result"' | grep -v '"isMeta":true' | tail -n 1
   grep '"type":"ai-title"' -- "$f" | tail -n 1
   grep '"type":"last-prompt"' -- "$f" | tail -n 1
   grep '"type":"assistant"' -- "$f" | grep '"type":"text"' | tail -n 3
@@ -198,7 +199,13 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 	if !sessionIDPattern.MatchString(id) {
 		return api.ClaudeSession{}, false
 	}
-	s := api.ClaudeSession{ID: id, Size: size, UpdatedAt: time.Unix(mtime, 0).UTC()}
+	s := api.ClaudeSession{ID: id, Size: size}
+	var lastMessageAt time.Time
+	noteMessage := func(at time.Time) {
+		if at.After(lastMessageAt) {
+			lastMessageAt = at.UTC()
+		}
+	}
 	for _, raw := range strings.Split(body, "\n") {
 		var line transcriptLine
 		if raw == "" || json.Unmarshal([]byte(raw), &line) != nil {
@@ -212,8 +219,16 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 			if s.Cwd == "" {
 				s.Cwd = line.Cwd
 			}
-			if s.FirstPrompt == "" && !line.IsMeta && !line.IsSidechain && !line.IsCompactSummary {
-				s.FirstPrompt = preview(promptText(line.Message.Content))
+			if line.IsMeta || line.IsSidechain || line.IsCompactSummary {
+				continue
+			}
+			prompt := promptText(line.Message.Content)
+			if prompt == "" {
+				continue
+			}
+			noteMessage(line.Timestamp)
+			if s.FirstPrompt == "" {
+				s.FirstPrompt = preview(prompt)
 			}
 		case "ai-title":
 			s.Title = line.AITitle
@@ -231,8 +246,13 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 			}
 			if text := assistantText(line.Message.Content); text != "" {
 				s.LastMessage = preview(text)
+				noteMessage(line.Timestamp)
 			}
 		}
+	}
+	s.UpdatedAt = lastMessageAt
+	if s.UpdatedAt.IsZero() {
+		s.UpdatedAt = time.Unix(mtime, 0).UTC()
 	}
 	if s.StartedAt.IsZero() {
 		s.StartedAt = s.UpdatedAt
