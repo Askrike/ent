@@ -6,7 +6,14 @@ import type { SessionImage } from './types.ts'
 
 let imageBase = ''
 
+let sessionSandboxId = ''
+
+export function currentSessionSandbox() {
+  return sessionSandboxId
+}
+
 export function setImageBase(sandboxId: string, sessionId: string) {
+  sessionSandboxId = sandboxId
   imageBase = `/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions/${encodeURIComponent(sessionId)}/images/`
 }
 

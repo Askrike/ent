@@ -169,6 +169,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/ports", s.sandboxAuth(s.handleHostPort))
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/ports/{port}", s.sandboxAuth(s.handleUnhostPort))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/ports/{port}/url", s.sandboxAuth(s.handlePortURL))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/ports/{port}/open", s.sandboxAuth(s.handleOpenPort))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/provision", s.sandboxAuth(s.handleReprovision))
 
 	mux.HandleFunc("GET /api/v1/nodes", s.sandboxAuth(s.handleListNodes))

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -695,20 +696,66 @@ func (s *Server) handlePortURL(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid port")
 		return
 	}
-	added, err := s.store.AddPrivatePort(r.Context(), rec.ID, port, randomHex(16))
+	link, err := s.privatePortLink(r.Context(), rec.ID, port)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	writeJSON(w, http.StatusOK, api.AccessURL{URL: link, ExpiresAt: time.Now().Add(previewLinkTTL).UTC()})
+}
+
+func (s *Server) privatePortLink(ctx context.Context, sandboxID string, port int) (string, error) {
+	added, err := s.store.AddPrivatePort(ctx, sandboxID, port, randomHex(16))
+	if err != nil {
+		return "", err
 	}
 	if added {
-		s.publishSandbox(rec.ID)
+		s.publishSandbox(sandboxID)
 	}
-	access, err := s.store.PortAccess(r.Context(), rec.ID, port)
+	access, err := s.store.PortAccess(ctx, sandboxID, port)
+	if err != nil {
+		return "", err
+	}
+	return s.signedPreviewURL(sandboxID, port, access.Secret, previewLinkTTL), nil
+}
+
+func (s *Server) handleOpenPort(w http.ResponseWriter, r *http.Request) {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		writeError(w, http.StatusForbidden, "open ports from the båt dashboard")
+		return
+	}
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	port, err := strconv.Atoi(r.PathValue("port"))
+	if err != nil || port < 1 || port > 65535 {
+		writeError(w, http.StatusBadRequest, "invalid port")
+		return
+	}
+	link, err := s.privatePortLink(r.Context(), rec.ID, port)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, api.AccessURL{URL: s.signedPreviewURL(rec.ID, port, access.Secret, previewLinkTTL), ExpiresAt: time.Now().Add(previewLinkTTL).UTC()})
+	http.Redirect(w, r, previewLinkAt(link, r.URL.Query().Get("path")), http.StatusFound)
+}
+
+func previewLinkAt(link, target string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return link
+	}
+	dest, err := url.Parse(target)
+	if err != nil || !strings.HasPrefix(dest.Path, "/") || strings.HasPrefix(dest.Path, "//") || dest.Host != "" || dest.Scheme != "" {
+		return link
+	}
+	query := dest.Query()
+	query.Set("_bat", u.Query().Get("_bat"))
+	u.Path = dest.Path
+	u.RawQuery = query.Encode()
+	u.Fragment = dest.Fragment
+	return u.String()
 }
 
 const previewLinkTTL = 7 * 24 * time.Hour

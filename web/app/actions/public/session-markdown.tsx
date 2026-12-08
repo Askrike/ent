@@ -1,6 +1,8 @@
 import type { Handle, RemixNode } from 'remix/component'
 
+import { localPortLink } from './local-links.ts'
 import { parseInline, type Block, type Inline } from './markdown.ts'
+import { currentSessionSandbox } from './session-images.tsx'
 import { CopyButton } from './ui.tsx'
 
 function renderInline(nodes: Inline[]): RemixNode[] {
@@ -9,6 +11,14 @@ function renderInline(nodes: Inline[]): RemixNode[] {
     if (node.kind === 'code') return <code key={index}>{node.text}</code>
     if (node.kind === 'strong') return <strong key={index}>{renderInline(node.children)}</strong>
     if (node.kind === 'em') return <em key={index}>{renderInline(node.children)}</em>
+    let sandboxLink = localPortLink(node.href, currentSessionSandbox())
+    if (sandboxLink) {
+      return (
+        <a key={index} class="link" href={sandboxLink} target="_blank" rel="noopener" title="Opens this port of the sandbox through a private preview link">
+          {renderInline(node.children)}
+        </a>
+      )
+    }
     return (
       <a key={index} class="link" href={node.href} target="_blank" rel="noopener noreferrer">
         {renderInline(node.children)}
