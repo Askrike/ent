@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestPreviewPresentsSameOriginWebSocketsAsLocal(t *testing.T) {
+func TestPreviewPresentsSameOriginRequestsAsLocal(t *testing.T) {
 	s := newTestServer(t)
 	owner := addUser(t, s, "owner", false)
 	addSandbox(t, s, owner.ID, "sbdev", "")
@@ -25,8 +25,8 @@ func TestPreviewPresentsSameOriginWebSocketsAsLocal(t *testing.T) {
 		return net.Dial("tcp", backend.Listener.Addr().String())
 	}}
 	preview := "sbdev-3000.bat.example.com"
-	send := func(upgrade, origin string) {
-		req := httptest.NewRequest("GET", "https://"+preview+"/_next/hmr", nil)
+	send := func(method, upgrade, origin string) {
+		req := httptest.NewRequest(method, "https://"+preview+"/_next/hmr", nil)
 		if upgrade != "" {
 			req.Header.Set("Connection", "Upgrade")
 			req.Header.Set("Upgrade", upgrade)
@@ -37,19 +37,24 @@ func TestPreviewPresentsSameOriginWebSocketsAsLocal(t *testing.T) {
 		s.servePreview(httptest.NewRecorder(), req, transport, "sbdev", 3000)
 	}
 
-	send("websocket", "https://"+preview)
+	send("GET", "websocket", "https://"+preview)
 	if seenHost != "localhost:3000" || seen.Get("Origin") != "http://localhost:3000" || seen.Get("X-Forwarded-Host") != preview {
 		t.Fatalf("same-origin websocket: host %q origin %q forwarded %q", seenHost, seen.Get("Origin"), seen.Get("X-Forwarded-Host"))
 	}
 
-	send("websocket", "https://evil.example")
+	send("GET", "websocket", "https://evil.example")
 	if seenHost != preview || seen.Get("Origin") != "https://evil.example" {
 		t.Fatalf("cross-origin websocket was rewritten: host %q origin %q", seenHost, seen.Get("Origin"))
 	}
 
-	send("", "https://"+preview)
+	send("GET", "", "https://"+preview)
+	if seenHost != preview || seen.Get("Origin") != "http://localhost:3000" {
+		t.Fatalf("same-origin GET: host %q origin %q", seenHost, seen.Get("Origin"))
+	}
+
+	send("POST", "", "https://"+preview)
 	if seenHost != preview || seen.Get("Origin") != "https://"+preview {
-		t.Fatalf("plain request was rewritten: host %q origin %q", seenHost, seen.Get("Origin"))
+		t.Fatalf("POST must keep its origin for CSRF checks: host %q origin %q", seenHost, seen.Get("Origin"))
 	}
 }
 

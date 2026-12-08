@@ -123,7 +123,7 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 			pr.Out.URL.Host = fmt.Sprintf("%s.sandbox:%d", id, port)
 			pr.Out.Host = r.Host
 			pr.SetXForwarded()
-			presentSameOriginWebSocketAsLocal(pr, port)
+			presentSameOriginAsLocal(pr, port)
 			stripCookie(pr.Out, previewCookie)
 			stripCookie(pr.Out, sessionCookie)
 		},
@@ -134,8 +134,10 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 	proxy.ServeHTTP(w, r)
 }
 
-func presentSameOriginWebSocketAsLocal(pr *httputil.ProxyRequest, port int) {
-	if !strings.EqualFold(pr.In.Header.Get("Upgrade"), "websocket") {
+func presentSameOriginAsLocal(pr *httputil.ProxyRequest, port int) {
+	websocket := strings.EqualFold(pr.In.Header.Get("Upgrade"), "websocket")
+	safe := pr.In.Method == http.MethodGet || pr.In.Method == http.MethodHead || pr.In.Method == http.MethodOptions
+	if !websocket && !safe {
 		return
 	}
 	origin, err := url.Parse(pr.In.Header.Get("Origin"))
@@ -143,8 +145,10 @@ func presentSameOriginWebSocketAsLocal(pr *httputil.ProxyRequest, port int) {
 		return
 	}
 	local := fmt.Sprintf("localhost:%d", port)
-	pr.Out.Host = local
 	pr.Out.Header.Set("Origin", "http://"+local)
+	if websocket {
+		pr.Out.Host = local
+	}
 }
 
 func stripCookie(r *http.Request, name string) {
