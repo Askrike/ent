@@ -83,6 +83,14 @@ describe('newSandboxCommand', () => {
     let size = { name: 'custom' as const, cpus: 1, memoryMB: 1536, diskGB: 20 }
     assert.equal(newSandboxCommand({ name: '', size, node: 'gcp-n2', repos: [], env: [] }), 'bat new --cpus 1 --memory 1536 --disk 20 --node gcp-n2')
   })
+
+  it('starts from a template and leaves out the worker, repositories and environment', () => {
+    let size = { name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }
+    assert.equal(
+      newSandboxCommand({ name: 'qa', size, node: 'gcp-n2', repos: ['a/b'], env: [{ key: 'X', value: '1' }], from: 'web-stack' }),
+      'bat new qa --from web-stack --size medium',
+    )
+  })
 })
 
 describe('preferredSize', () => {

@@ -9,6 +9,7 @@ export const routes = route({
   device: get('/device'),
   sandboxes: get('/sandboxes'),
   sandbox: get('/sandboxes/:sandboxId'),
+  templates: get('/templates'),
   sessions: get('/sessions'),
   schedules: get('/schedules'),
   triggers: get('/triggers'),

@@ -57,10 +57,11 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
   }
 }
 
-export type Section = 'sandboxes' | 'sessions' | 'schedules' | 'triggers' | 'workers' | 'users' | 'settings'
+export type Section = 'sandboxes' | 'templates' | 'sessions' | 'schedules' | 'triggers' | 'workers' | 'users' | 'settings'
 
 const navItems: { section: Section; href: string; label: string; icon: IconName; adminOnly?: boolean }[] = [
   { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox' },
+  { section: 'templates', href: '/templates', label: 'Templates', icon: 'template' },
   { section: 'sessions', href: '/sessions', label: 'Sessions', icon: 'message' },
   { section: 'schedules', href: '/schedules', label: 'Schedules', icon: 'clock' },
   { section: 'triggers', href: '/triggers', label: 'Triggers', icon: 'zap' },

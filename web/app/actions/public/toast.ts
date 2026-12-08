@@ -5,6 +5,12 @@ export interface Toast {
   tone: ToastTone
   title: string
   detail?: string
+  link?: ToastLink
+}
+
+export interface ToastLink {
+  href: string
+  label: string
 }
 
 const listeners = new Set<(toasts: Toast[]) => void>()
@@ -20,17 +26,17 @@ export function dismissToast(id: number) {
   publish()
 }
 
-export function showToast(tone: ToastTone, title: string, detail?: string) {
-  let toast = { id: nextId++, tone, title, detail }
+export function showToast(tone: ToastTone, title: string, detail?: string, link?: ToastLink) {
+  let toast = { id: nextId++, tone, title, detail, link }
   toasts = [...toasts.slice(-3), toast]
   publish()
   setTimeout(() => dismissToast(toast.id), tone === 'error' ? 7000 : 4000)
 }
 
 export const toast = {
-  success: (title: string, detail?: string) => showToast('success', title, detail),
-  error: (title: string, detail?: string) => showToast('error', title, detail),
-  info: (title: string, detail?: string) => showToast('info', title, detail),
+  success: (title: string, detail?: string, link?: ToastLink) => showToast('success', title, detail, link),
+  error: (title: string, detail?: string, link?: ToastLink) => showToast('error', title, detail, link),
+  info: (title: string, detail?: string, link?: ToastLink) => showToast('info', title, detail, link),
 }
 
 export function watchToasts(listener: (toasts: Toast[]) => void, signal: AbortSignal) {

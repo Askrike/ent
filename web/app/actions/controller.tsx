@@ -20,9 +20,10 @@ import { SessionView } from './public/session-view.tsx'
 import { SchedulesView } from './public/schedules-view.tsx'
 import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
+import { TemplatesView } from './public/templates-view.tsx'
 import { TriggerView } from './public/trigger-view.tsx'
 import { TriggersView } from './public/triggers-view.tsx'
-import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, Trigger, TriggerRun, User, Worker } from './public/types.ts'
+import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, Template, Trigger, TriggerRun, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
@@ -257,6 +258,12 @@ export default createController(routes, {
             now={Date.now()}
           />,
         )
+      })
+    },
+    templates(context) {
+      return withSession(context, async ({ api, status }) => {
+        let templates = (await api<Template[]>('/api/v1/templates')) ?? []
+        return page(context, status, 'templates', 'Templates', <TemplatesView templates={templates} currentUserId={status.user?.id ?? ''} admin={isAdmin(status)} now={Date.now()} />)
       })
     },
     sessions(context) {
