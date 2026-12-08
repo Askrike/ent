@@ -111,14 +111,13 @@ export function ConfirmDialog(
         tone="danger"
         footer={
           <>
-            <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', () => handle.props.onClose())}>
+            <button type="button" class="btn btn-ghost" disabled={pending} autofocus mix={on('click', () => handle.props.onClose())}>
               Cancel
             </button>
             <button
               type="button"
               class="btn btn-danger-solid"
               disabled={pending}
-              autofocus
               mix={on('click', async () => {
                 pending = true
                 handle.update()
