@@ -149,9 +149,12 @@ func describeProcess(proc string, pid int) (string, bool) {
 		args = strings.Split(strings.TrimRight(string(b), "\x00"), "\x00")
 	}
 	name := ""
-	if len(args) > 0 && args[0] != "" {
-		name = filepath.Base(strings.Fields(args[0])[0])
-	} else if b, err := os.ReadFile(filepath.Join(dir, "comm")); err == nil {
+	if len(args) > 0 {
+		if argv0 := strings.Fields(args[0]); len(argv0) > 0 {
+			name = filepath.Base(argv0[0])
+		}
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "comm")); err == nil && name == "" {
 		name = strings.TrimSpace(string(b))
 	}
 	cwd, _ := os.Readlink(filepath.Join(dir, "cwd"))

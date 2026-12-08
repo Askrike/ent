@@ -91,13 +91,14 @@ func TestListeningPortsSkipsInfrastructureAndNamesProcesses(t *testing.T) {
 		{pid: 876, cmdline: []string{"python3", "-m", "http.server", "8000"}, comm: "python3", cwd: "/home/user", sockets: []string{"7528"}},
 		{pid: 878, cmdline: []string{"node", "-e", "server"}, comm: "MainThread", cwd: "/home/user/app", sockets: []string{"7550"}},
 		{pid: 880, cmdline: []string{"python3", "-m", "http.server", "5173", "--bind", "::1", "-d", "/tmp"}, comm: "python3", cwd: "/home/user", sockets: []string{"7523"}},
+		{pid: 882, cmdline: []string{" "}, comm: "kworker", cwd: "/", sockets: []string{"7531"}},
 	})
 	got := listeningPorts(proc)
 	want := []api.ListeningPort{
 		{Port: 3000, Address: "127.0.0.1", Process: "node", PID: 878},
 		{Port: 5173, Address: "::1", Process: "python3", PID: 880},
 		{Port: 8000, Address: "0.0.0.0", Process: "python3", PID: 876, ServesHome: true},
-		{Port: 8080, Address: "::"},
+		{Port: 8080, Address: "::", Process: "kworker", PID: 882},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
