@@ -70,6 +70,15 @@ for p in "$HOME"/.claude/sessions/*.json; do
   [ -n "$target" ] || continue
   tmux list-clients -t "${target%%:*}" 2>/dev/null | grep -q . && grep -o '"sessionId":"[^"]*"' -- "$p" | cut -d'"' -f4
 done
+printf '\036notices\n'
+for p in "$HOME"/.claude/sessions/*.json; do
+  [ -f "$p" ] || continue
+  [ -d "/proc/$(basename "$p" .json)" ] || continue
+  grep -q '"status":"waiting"' -- "$p" || continue
+  target=$(grep -o '"tmux":"[^"]*"' -- "$p" | cut -d'"' -f4)
+  case "$target" in *%*) pane="%${target##*%}" ;; *) continue ;; esac
+  tmux capture-pane -p -t "$pane" 2>/dev/null | grep -Eq 'Closes in [0-9]+s' && grep -o '"sessionId":"[^"]*"' -- "$p" | cut -d'"' -f4
+done
 printf '\036archived\n'
 ls -- "$HOME/` + archivedSessionsDir + `" 2>/dev/null
 true`
@@ -131,6 +140,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 	var starting []api.ClaudeSession
 	archived := map[string]bool{}
 	attached := map[string]bool{}
+	notices := map[string]bool{}
 	var sessions []api.ClaudeSession
 	for _, record := range strings.Split(out, recordSeparator) {
 		header, body, _ := strings.Cut(record, "\n")
@@ -153,6 +163,10 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 			for _, id := range strings.Fields(body) {
 				attached[id] = true
 			}
+		case header == "notices":
+			for _, id := range strings.Fields(body) {
+				notices[id] = true
+			}
 		case header == "archived":
 			for _, id := range strings.Fields(body) {
 				archived[id] = true
@@ -171,7 +185,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 			sessions[i].Attached = attached[sessions[i].ID]
 			sessions[i].Running = true
 			sessions[i].Working = ls.Status == "busy"
-			sessions[i].Waiting = ls.Status == "waiting"
+			sessions[i].Waiting = ls.Status == "waiting" && !notices[sessions[i].ID]
 			sessions[i].Tmux = tmuxPane(ls.Tmux)
 			if sessions[i].Waiting {
 				sessions[i].WaitingFor = ls.WaitingFor

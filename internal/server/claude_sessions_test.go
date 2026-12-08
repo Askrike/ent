@@ -396,3 +396,17 @@ func TestOversizedTranscriptLineIsSkippedWhole(t *testing.T) {
 		t.Fatalf("line after the oversized one: got %q, err %v", second, err)
 	}
 }
+
+func TestSelfClosingNoticeDoesNotNeedInput(t *testing.T) {
+	waiting := `{"pid":1953,"sessionId":"` + sid + `","status":"waiting","waitingFor":"dialog open","tmux":"bat-x:@0.%0"}`
+	listing := func(extra ...string) api.ClaudeSession {
+		parts := append([]string{"", "file 10 1796660000 -home-user/" + sid + ".jsonl\n", "live\n" + waiting + "\n"}, extra...)
+		return parseSessionListing(strings.Join(parts, recordSeparator), api.Sandbox{ID: "sb1", Name: "home"})[0]
+	}
+	if s := listing(); !s.Waiting {
+		t.Fatal("a real dialog should need input")
+	}
+	if s := listing("notices\n" + sid + "\n"); s.Waiting || s.Working || !s.Running {
+		t.Fatalf("a notice that closes on its own needs input: %+v", s)
+	}
+}
