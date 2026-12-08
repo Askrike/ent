@@ -220,7 +220,7 @@ bat mcp install       # claude mcp add --scope user bat -- bat mcp
 bat skills install    # writes the skills to ~/.claude/skills
 ```
 
-The **MCP server** gives any MCP client these tools: `create_sandbox`, `fork_sandbox`, `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `exec`, `write_file`, `read_file`, `host_port`, `prompt_claude` and `list_workers`.
+The **MCP server** gives any MCP client these tools: `create_sandbox`, `fork_sandbox`, `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `exec`, `write_file`, `read_file`, `host_port`, `prompt_claude` and `list_workers`, plus `desktop_screenshot`, `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_launch`, `desktop_windows` and `desktop_focus` for the sandbox desktop.
 
 The **skills** teach Claude Code how to use båt well:
 

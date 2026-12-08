@@ -2,14 +2,15 @@ package mcp
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/client"
 	"github.com/anforsm/bat.dev/internal/desktop"
@@ -24,10 +25,11 @@ type sandboxRef struct {
 }
 
 type createInput struct {
-	Name  string            `json:"name,omitempty" jsonschema:"optional name (lowercase letters, digits, dashes)"`
-	Size  string            `json:"size,omitempty" jsonschema:"small (2 vCPU/4 GB), medium (4/8, default) or large (8/16)"`
-	Repos []string          `json:"repos,omitempty" jsonschema:"GitHub repositories (owner/name) to clone into /home/user"`
-	Env   map[string]string `json:"env,omitempty" jsonschema:"extra environment variables"`
+	Name   string            `json:"name,omitempty" jsonschema:"optional name (lowercase letters, digits, dashes)"`
+	Size   string            `json:"size,omitempty" jsonschema:"small (2 vCPU/4 GB), medium (4/8, default) or large (8/16)"`
+	Repos  []string          `json:"repos,omitempty" jsonschema:"GitHub repositories (owner/name) to clone into /home/user"`
+	Env    map[string]string `json:"env,omitempty" jsonschema:"extra environment variables"`
+	Worker string            `json:"worker,omitempty" jsonschema:"optional worker to place the sandbox on (see list_workers)"`
 }
 
 type forkInput struct {
@@ -85,6 +87,10 @@ func Serve(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return newServer(c).Run(ctx, &sdk.StdioTransport{})
+}
+
+func newServer(c *client.Client) *sdk.Server {
 	s := sdk.NewServer(&sdk.Implementation{Name: "bat", Title: "båt sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List all sandboxes with their state, size, worker and published ports."},
@@ -98,7 +104,7 @@ func Serve(ctx context.Context) error {
 
 	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
-			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, Repos: in.Repos, Env: in.Env})
+			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, Repos: in.Repos, Env: in.Env, Node: in.Worker})
 			if err != nil {
 				return nil, nil, err
 			}
@@ -195,20 +201,13 @@ func Serve(ctx context.Context) error {
 
 	sdk.AddTool(s, &sdk.Tool{Name: "write_file", Description: "Create or overwrite a file in a sandbox (parent directories are created)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in writeInput) (*sdk.CallToolResult, any, error) {
-			enc := base64.StdEncoding.EncodeToString([]byte(in.Content))
-			q := shellQuote(in.Path)
-			cmd := fmt.Sprintf("mkdir -p \"$(dirname %s)\" && echo %s | base64 -d > %s", q, shellQuote(enc), q)
-			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: cmd, Timeout: 60})
-			if err != nil {
+			if err := writeFile(ctx, c, in.Sandbox, in.Path, in.Content); err != nil {
 				return nil, nil, err
-			}
-			if res.ExitCode != 0 {
-				return nil, nil, fmt.Errorf("write failed: %s", res.Stderr)
 			}
 			return text(fmt.Sprintf("wrote %d bytes to %s", len(in.Content), in.Path)), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "read_file", Description: "Read a text file from a sandbox (up to 1 MB)."},
+	sdk.AddTool(s, &sdk.Tool{Name: "read_file", Description: "Read a text file from a sandbox. Only the first 1 MB is returned."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in readInput) (*sdk.CallToolResult, any, error) {
 			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: "head -c 1048576 " + shellQuote(in.Path), Timeout: 60})
 			if err != nil {
@@ -274,7 +273,35 @@ func Serve(ctx context.Context) error {
 		return desktop.Desktop{Run: desktop.RemoteRunner(c, sandbox)}, nil
 	}, true)
 
-	return s.Run(ctx, &sdk.StdioTransport{})
+	return s
+}
+
+func writeFileScript(path string) string {
+	q := shellQuote(path)
+	return fmt.Sprintf("mkdir -p \"$(dirname %s)\" && cat > %s", q, q)
+}
+
+func writeFile(ctx context.Context, c *client.Client, sandbox, path, content string) error {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	conn, err := c.Connect(ctx, sandbox)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	go func() {
+		<-ctx.Done()
+		conn.Close()
+	}()
+	var stderr strings.Builder
+	code, err := agentproto.RunExec(conn, agentproto.Exec{Shell: writeFileScript(path)}, agentproto.ExecIO{Stdin: strings.NewReader(content), Stdout: io.Discard, Stderr: &stderr})
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("write failed: %s", strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 func shellQuote(v string) string {
