@@ -1054,7 +1054,7 @@ button.chip:hover {
   height: 18px;
   flex: none;
   border-radius: 999px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--text-3);
   background: var(--panel-3);
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease;
@@ -2721,7 +2721,8 @@ html[data-console-maximized] body {
   color: var(--text-3);
 }
 
-.settings-nav a:hover {
+.settings-nav a:hover,
+.settings-nav a[aria-current] {
   background: var(--hover);
   color: var(--text);
 }

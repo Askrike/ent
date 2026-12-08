@@ -55,9 +55,31 @@ export const SettingsView = clientEntry(
     let claudeRenaming: string | null = null
     let newToken: ApiToken | null = null
     let envSecret = true
+    let currentSection: string | null = null
+
+    function followVisibleSection() {
+      let visible = new Set<string>()
+      let observer = new IntersectionObserver(
+        (entries) => {
+          for (let entry of entries) {
+            if (entry.isIntersecting) visible.add(entry.target.id)
+            else visible.delete(entry.target.id)
+          }
+          let first = Array.from(document.querySelectorAll<HTMLElement>('.settings-section[id]')).find((section) => visible.has(section.id))
+          let next = first?.id ?? currentSection
+          if (next === currentSection) return
+          currentSection = next
+          handle.update()
+        },
+        { rootMargin: '-28px 0px -55% 0px' },
+      )
+      for (let section of document.querySelectorAll('.settings-section[id]')) observer.observe(section)
+      handle.signal.addEventListener('abort', () => observer.disconnect())
+    }
 
     handle.queueTask(() => {
       now = Date.now()
+      followVisibleSection()
       if (location.search.includes('github=')) updateUrl('/settings' + location.hash, { signal: handle.signal }).catch(() => {})
       if (integrations.github.installed) loadRepos()
       if (integrations.claude.configured) loadClaudeAccounts(false)
@@ -326,7 +348,12 @@ export const SettingsView = clientEntry(
           <div class="settings-layout">
             <nav class="settings-nav" aria-label="Settings sections">
               {sections.map((section) => (
-                <a key={section.id} href={`#${section.id}`} data-rmx-document="">
+                <a
+                  key={section.id}
+                  href={`#${section.id}`}
+                  data-rmx-document=""
+                  aria-current={section.id === currentSection ? 'location' : undefined}
+                >
                   <Icon name={section.icon} size={14} />
                   {section.label}
                 </a>
