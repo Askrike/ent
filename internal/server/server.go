@@ -36,15 +36,18 @@ type Config struct {
 
 const internalAddr = "127.0.0.1:44201"
 
+const unknownOwner = "unknown owner"
+
 type Server struct {
-	cfg    Config
-	store  *store.Store
-	hub    *Hub
-	events *Broker
-	secret []byte
-	log    *slog.Logger
-	base   *url.URL
-	web    http.Handler
+	sandboxOwners sync.Map
+	cfg           Config
+	store         *store.Store
+	hub           *Hub
+	events        *Broker
+	secret        []byte
+	log           *slog.Logger
+	base          *url.URL
+	web           http.Handler
 
 	claudeLogins claudeLogins
 	claudeMu     sync.Mutex

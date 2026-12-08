@@ -106,6 +106,7 @@ func (n Network) firewall() error {
 	}
 	chain prerouting {
 		type filter hook prerouting priority -300; policy accept;
+		iifname "bt*" ether type != { ip, arp, ip6 } drop
 		iifname "bt*" ether type ip iifname . ip saddr != @addrs drop
 		iifname "bt*" ether type arp iifname . arp saddr ip != @addrs drop
 	}

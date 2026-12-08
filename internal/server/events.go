@@ -87,9 +87,14 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 func (s *Server) publishSandbox(id string) {
 	rec, err := s.store.Sandbox(context.Background(), id)
 	if err != nil {
-		s.events.Publish(api.Event{Type: "sandbox.deleted", Deleted: id})
+		owner, known := s.sandboxOwners.LoadAndDelete(id)
+		if !known {
+			owner = unknownOwner
+		}
+		s.events.Publish(api.Event{Type: "sandbox.deleted", Deleted: id, UserID: owner.(string)})
 		return
 	}
+	s.sandboxOwners.Store(id, rec.UserID)
 	sb := s.sandboxView(rec)
 	s.events.Publish(api.Event{Type: "sandbox", Sandbox: &sb})
 }
