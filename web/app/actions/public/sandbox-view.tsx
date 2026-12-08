@@ -8,6 +8,7 @@ import { subscribe } from './live.ts'
 import { Ports } from './ports-panel.tsx'
 import { SandboxSessions } from './session-parts.tsx'
 import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type PowerAction } from './sandbox-actions.ts'
+import type { ExtraKey } from './terminal-protocol.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { toast } from './toast.ts'
 import type { Sandbox, SandboxStats } from './types.ts'
@@ -522,7 +523,33 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
   }
 }
 
-type Session = { reconnect(): void; restart?(): void; focus(): void; dispose(): void }
+type Session = {
+  reconnect(): void
+  restart?(): void
+  focus(): void
+  dispose(): void
+  fit?(): void
+  pressKey?(key: ExtraKey): void
+  toggleCtrl?(): void
+}
+
+const extraKeys: { key: ExtraKey | 'ctrl'; label: string; title: string }[] = [
+  { key: 'escape', label: 'Esc', title: 'Escape' },
+  { key: 'tab', label: 'Tab', title: 'Tab' },
+  { key: 'ctrl', label: 'Ctrl', title: 'Hold Ctrl for the next key' },
+  { key: 'left', label: '←', title: 'Left' },
+  { key: 'up', label: '↑', title: 'Up' },
+  { key: 'down', label: '↓', title: 'Down' },
+  { key: 'right', label: '→', title: 'Right' },
+  { key: 'pipe', label: '|', title: 'Pipe' },
+  { key: 'tilde', label: '~', title: 'Tilde' },
+  { key: 'dash', label: '-', title: 'Dash' },
+  { key: 'slash', label: '/', title: 'Slash' },
+]
+
+function canUseFullscreen(element: HTMLElement | null) {
+  return Boolean(element && document.fullscreenEnabled && typeof element.requestFullscreen === 'function')
+}
 
 function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: boolean; sandbox: Sandbox; onStart: () => void }>) {
   let state: ConsoleState = { kind: 'connecting' }
@@ -530,6 +557,8 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
   let container: HTMLElement | null = null
   let frame: HTMLElement | null = null
   let fullscreen = false
+  let maximized = false
+  let ctrl = false
   let wasRunning = false
   let wasActive = false
   let opening = false
@@ -547,7 +576,11 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
     try {
       if (handle.props.kind === 'terminal') {
         let { openTerminal } = await import('./terminal-session.ts')
-        if (stillWanted()) session = openTerminal(target, handle.props.sandbox.id, onState)
+        if (stillWanted())
+          session = openTerminal(target, handle.props.sandbox.id, onState, (armed) => {
+            ctrl = armed
+            handle.update()
+          })
       } else {
         let { openDesktop } = await import('./desktop-session.ts')
         if (stillWanted()) session = openDesktop(target, handle.props.sandbox.id, onState)
@@ -567,15 +600,58 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
 
   handle.signal.addEventListener('abort', close)
 
+  function trackKeyboard() {
+    let viewport = window.visualViewport
+    if (!frame) return
+    let covered = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
+    frame.style.setProperty('--keyboard-inset', `${Math.round(covered)}px`)
+  }
+
+  async function expand() {
+    if (canUseFullscreen(frame)) {
+      try {
+        await frame!.requestFullscreen()
+        session?.focus()
+        return
+      } catch {}
+    }
+    maximized = true
+    document.documentElement.dataset.consoleMaximized = ''
+    handle.update()
+    handle.queueTask(() => {
+      trackKeyboard()
+      session?.fit?.()
+      session?.focus()
+    })
+  }
+
+  function collapse() {
+    if (document.fullscreenElement) document.exitFullscreen()
+    if (!maximized) return
+    maximized = false
+    delete document.documentElement.dataset.consoleMaximized
+    handle.update()
+  }
+
+  function pressExtraKey(key: ExtraKey | 'ctrl') {
+    if (key === 'ctrl') session?.toggleCtrl?.()
+    else session?.pressKey?.(key)
+  }
+
+  handle.signal.addEventListener('abort', () => delete document.documentElement.dataset.consoleMaximized)
+
   handle.queueTask(() => {
     document.addEventListener(
       'fullscreenchange',
       () => {
         fullscreen = document.fullscreenElement === frame
         handle.update()
+        handle.queueTask(trackKeyboard)
       },
       { signal: handle.signal },
     )
+    window.visualViewport?.addEventListener('resize', trackKeyboard, { signal: handle.signal })
+    window.visualViewport?.addEventListener('scroll', trackKeyboard, { signal: handle.signal })
   })
 
   return () => {
@@ -617,47 +693,90 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
           )}
           {kind === 'terminal' && <span class="hint hide-sm">Shell as the sandbox user in /home/user. It keeps running while you are away.</span>}
           <span class="spacer" />
-          <button type="button" class="btn btn-sm" disabled={!running} mix={on('click', () => session?.reconnect() ?? open())}>
+          <button
+            type="button"
+            class="btn btn-sm console-action"
+            disabled={!running}
+            aria-label="Reconnect"
+            title="Reconnect"
+            mix={on('click', () => session?.reconnect() ?? open())}
+          >
             <Icon name="restart" size={13} />
-            Reconnect
+            <span class="console-action-label">Reconnect</span>
           </button>
           {kind === 'terminal' && (
             <button
               type="button"
-              class="btn btn-sm"
+              class="btn btn-sm console-action"
               disabled={!running}
+              aria-label="New shell"
               title="End this shell and everything running in it, and start a new one"
               mix={on('click', () => {
-                if (document.fullscreenElement) document.exitFullscreen()
+                collapse()
                 confirmingNewShell = true
                 handle.update()
               })}
             >
               <Icon name="plus" size={13} />
-              New shell
+              <span class="console-action-label">New shell</span>
             </button>
           )}
           <button
             type="button"
-            class="btn btn-sm"
+            class="btn btn-sm console-action"
             disabled={!running}
-            mix={on('click', () => {
-              if (document.fullscreenElement) document.exitFullscreen()
-              else frame?.requestFullscreen().then(() => session?.focus())
-            })}
+            aria-label="Fullscreen"
+            title="Fullscreen"
+            mix={on('click', () => (fullscreen || maximized ? collapse() : expand()))}
           >
             <Icon name="maximize" size={13} />
-            {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            <span class="console-action-label">Fullscreen</span>
           </button>
         </div>
-        <div class={fullscreen ? 'console fullscreen' : 'console'} mix={ref((node) => (frame = node))}>
-          <div
-            class={kind === 'desktop' ? 'console-screen vnc' : 'console-screen'}
-            mix={ref((node) => {
-              container = node
-              if (handle.props.sandbox.state === 'running') open()
-            })}
-          />
+        <div
+          class={['console', fullscreen && 'fullscreen', maximized && 'maximized'].filter(Boolean).join(' ')}
+          mix={ref((node) => (frame = node))}
+        >
+          <div class="console-body">
+            <div
+              class={kind === 'desktop' ? 'console-screen vnc' : 'console-screen'}
+              mix={ref((node) => {
+                container = node
+                if (handle.props.sandbox.state === 'running') open()
+              })}
+            />
+          </div>
+          {kind === 'terminal' && running && state.kind === 'connected' && (
+            <div class="console-keys" role="toolbar" aria-label="Extra keys">
+              {extraKeys.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  class="console-key"
+                  title={item.title}
+                  aria-pressed={item.key === 'ctrl' ? (ctrl ? 'true' : 'false') : undefined}
+                  mix={[
+                    on('pointerdown', (event) => event.preventDefault()),
+                    on('click', () => pressExtraKey(item.key)),
+                  ]}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {(fullscreen || maximized) && (
+            <button
+              type="button"
+              class="console-exit"
+              aria-label="Exit fullscreen"
+              title="Exit fullscreen"
+              mix={[on('pointerdown', (event) => event.preventDefault()), on('click', collapse)]}
+            >
+              <Icon name="minimize" size={14} />
+              <span>Exit</span>
+            </button>
+          )}
           {!running ? (
             <div class="console-overlay">
               <Icon name={kind === 'terminal' ? 'terminal' : 'monitor'} size={28} />

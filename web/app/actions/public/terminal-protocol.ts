@@ -13,3 +13,31 @@ export function clipboardText(osc52: string) {
     return null
   }
 }
+
+export type ExtraKey = 'escape' | 'tab' | 'up' | 'down' | 'left' | 'right' | 'pipe' | 'tilde' | 'slash' | 'dash'
+
+const extraKeyInput: Record<ExtraKey, string | ((applicationCursor: boolean) => string)> = {
+  escape: '\x1b',
+  tab: '\t',
+  up: (app) => (app ? '\x1bOA' : '\x1b[A'),
+  down: (app) => (app ? '\x1bOB' : '\x1b[B'),
+  right: (app) => (app ? '\x1bOC' : '\x1b[C'),
+  left: (app) => (app ? '\x1bOD' : '\x1b[D'),
+  pipe: '|',
+  tilde: '~',
+  slash: '/',
+  dash: '-',
+}
+
+export function extraKeyData(key: ExtraKey, applicationCursor: boolean) {
+  let input = extraKeyInput[key]
+  return typeof input === 'string' ? input : input(applicationCursor)
+}
+
+export function controlCharacter(data: string) {
+  if (data.length !== 1) return data
+  if (data === ' ') return '\x00'
+  if (data === '?') return '\x7f'
+  let code = data.toUpperCase().charCodeAt(0)
+  return code >= 64 && code <= 95 ? String.fromCharCode(code - 64) : data
+}

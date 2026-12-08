@@ -2203,6 +2203,8 @@ button.chip:hover {
 
 .console {
   position: relative;
+  display: flex;
+  flex-direction: column;
   height: calc(100vh - 270px);
   min-height: 420px;
   border: 1px solid var(--console-border);
@@ -2211,15 +2213,119 @@ button.chip:hover {
   overflow: hidden;
 }
 
-.console.fullscreen {
+.console.fullscreen,
+.console.maximized {
+  box-sizing: border-box;
+  padding-bottom: var(--keyboard-inset, 0px);
+  border: 0;
   border-radius: 0;
+}
+
+.console.maximized {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  height: auto;
+  min-height: 0;
+  padding-top: env(safe-area-inset-top);
+}
+
+html[data-console-maximized] body {
+  overflow: hidden;
+}
+
+.console-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.console-exit {
+  position: absolute;
+  top: calc(8px + env(safe-area-inset-top));
+  right: max(8px, env(safe-area-inset-right));
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 999px;
+  background: rgb(30 30 30 / 0.85);
+  color: #ededed;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.console-exit:hover {
+  background: rgb(50 50 50 / 0.95);
+}
+
+.console-keys {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .console-keys {
+    display: flex;
+    flex: none;
+    gap: 5px;
+    overflow-x: auto;
+    padding: 6px max(6px, env(safe-area-inset-right)) 6px max(6px, env(safe-area-inset-left));
+    border-top: 1px solid var(--console-border);
+    background: var(--console);
+    scrollbar-width: none;
+  }
+}
+
+.console-key {
+  flex: none;
+  min-width: 38px;
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-radius: 7px;
+  background: rgb(255 255 255 / 0.06);
+  color: #e4e4e4;
+  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-size: 13px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.console-key:active {
+  background: rgb(255 255 255 / 0.16);
+}
+
+.console-key[aria-pressed='true'] {
+  border-color: #ededed;
+  background: #ededed;
+  color: #0a0a0a;
 }
 
 .console-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 4px;
+}
+
+@media (max-width: 760px) {
+  .console-action {
+    width: 34px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+  .console-action-label {
+    display: none;
+  }
 }
 
 .console-status {

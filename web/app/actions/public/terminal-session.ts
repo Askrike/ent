@@ -1,7 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 
-import { clipboardText, terminalPath } from './terminal-protocol.ts'
+import { clipboardText, controlCharacter, extraKeyData, terminalPath, type ExtraKey } from './terminal-protocol.ts'
 
 export type ConsoleState =
   | { kind: 'connecting' }
@@ -14,7 +14,12 @@ export function websocketUrl(path: string) {
   return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${path}`
 }
 
-export function openTerminal(container: HTMLElement, sandboxId: string, onState: (state: ConsoleState) => void) {
+export function openTerminal(
+  container: HTMLElement,
+  sandboxId: string,
+  onState: (state: ConsoleState) => void,
+  onCtrl: (armed: boolean) => void = () => {},
+) {
   let terminal = new Terminal({
     cursorBlink: true,
     fontFamily: "'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace",
@@ -53,6 +58,13 @@ export function openTerminal(container: HTMLElement, sandboxId: string, onState:
   let encoder = new TextEncoder()
   let socket: WebSocket | null = null
   let disposed = false
+  let ctrlArmed = false
+
+  function setCtrl(armed: boolean) {
+    if (ctrlArmed === armed) return
+    ctrlArmed = armed
+    onCtrl(armed)
+  }
 
   function safeFit() {
     if (container.clientWidth > 0 && container.clientHeight > 0) {
@@ -71,7 +83,13 @@ export function openTerminal(container: HTMLElement, sandboxId: string, onState:
     if (text !== null) navigator.clipboard?.writeText(text).catch(() => {})
     return true
   })
-  terminal.onData((data) => send(encoder.encode(data)))
+  terminal.onData((data) => {
+    if (ctrlArmed) {
+      data = controlCharacter(data)
+      setCtrl(false)
+    }
+    send(encoder.encode(data))
+  })
   terminal.onBinary((data) => send(Uint8Array.from(data, (char) => char.charCodeAt(0))))
   terminal.onResize(({ rows, cols }) => send(JSON.stringify({ type: 'resize', rows, cols })))
 
@@ -134,6 +152,13 @@ export function openTerminal(container: HTMLElement, sandboxId: string, onState:
     },
     focus() {
       terminal.focus()
+    },
+    fit: safeFit,
+    pressKey(key: ExtraKey) {
+      terminal.input(extraKeyData(key, terminal.modes.applicationCursorKeysMode), true)
+    },
+    toggleCtrl() {
+      setCtrl(!ctrlArmed)
     },
     dispose() {
       disposed = true
