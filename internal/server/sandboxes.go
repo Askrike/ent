@@ -152,7 +152,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, nodeHint string) (
 			reasons = append(reasons, msg)
 			continue
 		}
-		free := n.Info.MemoryMB - 1024 - n.AllocMemMB
+		free := n.FreeMemoryMB()
 		if free < want.MemoryMB {
 			reasons = append(reasons, fmt.Sprintf("%s has %d MB memory free", n.Name, max(free, 0)))
 			continue

@@ -196,6 +196,12 @@ type Node struct {
 	Schedulable bool        `json:"schedulable"`
 }
 
+const NodeReservedMemoryMB = 1024
+
+func (n Node) FreeMemoryMB() int {
+	return n.Info.MemoryMB - NodeReservedMemoryMB - n.AllocMemMB
+}
+
 type UpdateNodeRequest struct {
 	Name  *string    `json:"name,omitempty"`
 	State *NodeState `json:"state,omitempty"`

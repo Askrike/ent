@@ -180,6 +180,15 @@ func statusCmd() *cobra.Command {
 					}
 				}
 				fmt.Printf("  %s workers      %d online of %d\n", check(online > 0), online, len(nodes))
+				if roomiest, ok := roomiestWorker(nodes); ok {
+					free := max(roomiest.FreeMemoryMB(), 0)
+					line := fmt.Sprintf("%s memory free on %s", gb(free)+" GB", roomiest.Name)
+					smallest := api.Sizes[0]
+					if free < smallest.MemoryMB {
+						line += fmt.Sprintf(" (a %s sandbox needs %s)", smallest.Name, gb(smallest.MemoryMB)+" GB")
+					}
+					fmt.Printf("  %s capacity     %s\n", check(free >= smallest.MemoryMB), line)
+				}
 				gh := "not connected (Settings → GitHub)"
 				if integ.GitHub.Installed {
 					gh = "app installed on " + integ.GitHub.Account
@@ -632,4 +641,18 @@ func dashboardLinkCmd() *cobra.Command {
 			return output(link, func() { fmt.Println(link.URL) })
 		},
 	}
+}
+
+func roomiestWorker(nodes []api.Node) (api.Node, bool) {
+	var best api.Node
+	found := false
+	for _, n := range nodes {
+		if !n.Connected || !n.Schedulable {
+			continue
+		}
+		if !found || n.FreeMemoryMB() > best.FreeMemoryMB() {
+			best, found = n, true
+		}
+	}
+	return best, found
 }

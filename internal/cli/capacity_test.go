@@ -1,0 +1,21 @@
+package cli
+
+import (
+	"testing"
+
+	"github.com/anforsm/bat.dev/internal/api"
+)
+
+func TestRoomiestWorkerSkipsUnschedulableOnes(t *testing.T) {
+	node := func(name string, total, alloc int, schedulable bool) api.Node {
+		return api.Node{Name: name, Connected: true, Schedulable: schedulable, Info: api.NodeInfo{MemoryMB: total}, AllocMemMB: alloc}
+	}
+	nodes := []api.Node{node("full", 32768, 30720, true), node("draining", 65536, 0, false), node("roomy", 16384, 4096, true)}
+	best, ok := roomiestWorker(nodes)
+	if !ok || best.Name != "roomy" || best.FreeMemoryMB() != 11264 {
+		t.Fatalf("roomiest = %s with %d MB free", best.Name, best.FreeMemoryMB())
+	}
+	if _, ok := roomiestWorker(nodes[1:2]); ok {
+		t.Fatal("a draining worker counted as capacity")
+	}
+}
