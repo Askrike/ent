@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
-import { watchLiveState, type LiveState } from './live.ts'
+import { watchLiveState, watchServerVersion, type LiveState } from './live.ts'
 import { byUpdated, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
 import { pollWhileVisible } from './poll.ts'
 import { dismissToast, toast, watchToasts, type Toast } from './toast.ts'
@@ -51,10 +51,15 @@ const liveLabels: Record<LiveState, string> = {
 export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(handle: Handle<{ version: string }>) {
   let state: LiveState = 'connecting'
   let signingOut = false
+  let updateAvailable = false
 
   handle.queueTask(() => {
     watchLiveState((next) => {
       state = next
+      handle.update()
+    }, handle.signal)
+    watchServerVersion((version) => {
+      updateAvailable = handle.props.version !== 'dev' && version !== handle.props.version
       handle.update()
     }, handle.signal)
   })
@@ -64,8 +69,13 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
       <span class="live" data-state={state} title="Live updates from the båt server">
         <span class="live-dot" />
         {liveLabels[state]}
-        <span class="live-version">{handle.props.version}</span>
+        {!updateAvailable && <span class="live-version">{handle.props.version}</span>}
       </span>
+      {updateAvailable && (
+        <button type="button" class="update-pill" title="A newer båt is running on the server" mix={on('click', () => location.reload())}>
+          Reload to update
+        </button>
+      )}
       <button
         type="button"
         class="icon-btn"

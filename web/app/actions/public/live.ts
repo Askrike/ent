@@ -4,6 +4,9 @@ export type LiveState = 'connecting' | 'live' | 'offline'
 
 const eventListeners = new Set<(event: LiveEvent) => void>()
 const stateListeners = new Set<(state: LiveState) => void>()
+const versionListeners = new Set<(version: string) => void>()
+let serverVersion = ''
+
 let source: EventSource | null = null
 let state: LiveState = 'connecting'
 let hadError = false
@@ -36,6 +39,14 @@ function open() {
       }, 3000)
     }
   })
+  source.addEventListener('hello', (message) => {
+    try {
+      let { version } = JSON.parse((message as MessageEvent<string>).data) as { version?: string }
+      if (!version || version === serverVersion) return
+      serverVersion = version
+      for (let listener of versionListeners) listener(version)
+    } catch {}
+  })
   for (let type of ['sandbox', 'node', 'sandbox.deleted', 'node.deleted'] as const) {
     source.addEventListener(type, (message) => {
       try {
@@ -46,7 +57,7 @@ function open() {
 }
 
 function closeIfUnused() {
-  if (eventListeners.size || stateListeners.size || !source) return
+  if (eventListeners.size || stateListeners.size || versionListeners.size || !source) return
   source.close()
   source = null
   state = 'connecting'
@@ -67,6 +78,16 @@ export function watchLiveState(listener: (state: LiveState) => void, signal: Abo
   listener(state)
   signal.addEventListener('abort', () => {
     stateListeners.delete(listener)
+    setTimeout(closeIfUnused, 1000)
+  })
+}
+
+export function watchServerVersion(listener: (version: string) => void, signal: AbortSignal) {
+  versionListeners.add(listener)
+  open()
+  if (serverVersion) listener(serverVersion)
+  signal.addEventListener('abort', () => {
+    versionListeners.delete(listener)
     setTimeout(closeIfUnused, 1000)
   })
 }
