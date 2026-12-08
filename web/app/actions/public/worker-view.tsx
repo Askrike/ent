@@ -8,7 +8,7 @@ import { subscribe, upsert } from './live.ts'
 import { byNewest, sandboxHref } from './sandbox-actions.ts'
 import { toast } from './toast.ts'
 import type { NodeState, Sandbox, Worker } from './types.ts'
-import { ConfirmDialog, Dialog, ErrorText, Spinner, StatusPill } from './ui.tsx'
+import { ConfirmDialog, ErrorText, RenameDialog, Spinner, StatusPill } from './ui.tsx'
 import { ImageStatusPanel, WorkerCapacity, workerHref, workerProblem } from './worker-parts.tsx'
 
 export const WorkerView = clientEntry(import.meta.url, function WorkerView(handle: Handle<{ worker: Worker; sandboxes: Sandbox[]; now: number }>) {
@@ -268,53 +268,27 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           </div>
         )}
 
-        <Dialog
+        <RenameDialog
           open={renameOpen}
+          title="Rename worker"
+          name={worker.name}
+          hint={
+            <>
+              Lowercase letters, digits and dashes. Used by <code>bat new --node</code>.
+            </>
+          }
           onClose={() => {
             renameOpen = false
             handle.update()
           }}
-          icon="pencil"
-          title="Rename worker"
-          footer={
-            <>
-              <button
-                type="button"
-                class="btn btn-ghost"
-                mix={on('click', () => {
-                  renameOpen = false
-                  handle.update()
-                })}
-              >
-                Cancel
-              </button>
-              <button type="submit" form="rename-worker-form" class="btn btn-primary" disabled={busy !== null}>
-                {busy === 'rename' && <Spinner />}
-                Rename
-              </button>
-            </>
-          }
-        >
-          <form
-            id="rename-worker-form"
-            mix={on('submit', (event) => {
-              event.preventDefault()
-              let name = String(new FormData(event.currentTarget).get('name') ?? '').trim()
-              run('rename', async () => {
-                worker = await api<Worker>(`/api/v1/nodes/${worker.id}`, { method: 'PATCH', body: { name } })
-                renameOpen = false
-                toast.success(`Renamed to ${worker.name}`)
-                updateUrl(workerHref(worker), { signal: handle.signal }).catch(() => {})
-              })
-            })}
-          >
-            <label class="field">
-              <span class="label">Name</span>
-              <input class="input mono" name="name" defaultValue={worker.name} required autofocus pattern="[a-z0-9]([a-z0-9\-]{0,38}[a-z0-9])?" />
-              <span class="hint">Lowercase letters, digits and dashes. Used by <code>bat new --node</code>.</span>
-            </label>
-          </form>
-        </Dialog>
+          onRename={async (name) => {
+            worker = await api<Worker>(`/api/v1/nodes/${worker.id}`, { method: 'PATCH', body: { name } })
+            renameOpen = false
+            toast.success(`Renamed to ${worker.name}`)
+            handle.update()
+            updateUrl(workerHref(worker), { signal: handle.signal }).catch(() => {})
+          }}
+        />
 
         <ConfirmDialog
           open={confirmDelete}

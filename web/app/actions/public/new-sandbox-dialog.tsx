@@ -6,7 +6,7 @@ import { cliQuote, formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
 import { toast } from './toast.ts'
 import type { Repo, Sandbox, Size, Worker } from './types.ts'
-import { CodeBlock, Dialog, ErrorText, Spinner } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, Spinner, namePattern } from './ui.tsx'
 
 const sizeBlurbs: Record<string, string> = {
   small: 'Scripts and quick fixes',
@@ -165,7 +165,7 @@ export function NewSandboxDialog(
                 name="name"
                 value={name}
                 placeholder="auto-generated, like salty-sloop"
-                pattern="[a-z0-9]([a-z0-9\-]{0,38}[a-z0-9])?"
+                pattern={namePattern}
                 title="Lowercase letters, digits and dashes"
                 autocomplete="off"
                 autofocus

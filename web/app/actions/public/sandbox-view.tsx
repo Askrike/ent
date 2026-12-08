@@ -10,7 +10,7 @@ import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type Power
 import type { ConsoleState } from './terminal-session.ts'
 import { toast } from './toast.ts'
 import type { AccessUrl, Port, Sandbox, SandboxStats } from './types.ts'
-import { CodeBlock, ConfirmDialog, Dialog, ErrorText, Meter, Spinner, StatusPill, Switch } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, ErrorText, Meter, RenameDialog, Spinner, StatusPill, Switch } from './ui.tsx'
 
 type Tab = 'overview' | 'terminal' | 'desktop' | 'ports'
 
@@ -199,12 +199,17 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
 
         <RenameDialog
           open={renameOpen}
-          sandbox={sandbox}
+          title="Rename sandbox"
+          description="CLI commands and links use the new name right away."
+          name={sandbox.name}
+          hint="Lowercase letters, digits and dashes, up to 40 characters."
           onClose={() => {
             renameOpen = false
             handle.update()
           }}
-          onRenamed={(renamed) => {
+          onRename={async (name) => {
+            let renamed = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}`, { method: 'PATCH', body: { name } })
+            toast.success(`Renamed to ${renamed.name}`)
             sandbox = renamed
             renameOpen = false
             handle.update()
@@ -869,58 +874,4 @@ function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[]) => v
       </div>
     )
   }
-}
-
-function RenameDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void; onRenamed: (sandbox: Sandbox) => void }>) {
-  let error: string | null = null
-  let pending = false
-
-  return () => (
-    <Dialog
-      open={handle.props.open}
-      onClose={handle.props.onClose}
-      icon="pencil"
-      title="Rename sandbox"
-      description="CLI commands and links use the new name right away."
-      footer={
-        <>
-          <button type="button" class="btn btn-ghost" mix={on('click', () => handle.props.onClose())}>
-            Cancel
-          </button>
-          <button type="submit" form="rename-form" class="btn btn-primary" disabled={pending}>
-            {pending && <Spinner />}
-            Rename
-          </button>
-        </>
-      }
-    >
-      <form
-        id="rename-form"
-        class="stack"
-        mix={on('submit', async (event) => {
-          event.preventDefault()
-          let name = String(new FormData(event.currentTarget).get('name') ?? '').trim()
-          error = null
-          pending = true
-          handle.update()
-          try {
-            let renamed = await api<Sandbox>(`/api/v1/sandboxes/${handle.props.sandbox.id}`, { method: 'PATCH', body: { name } })
-            toast.success(`Renamed to ${renamed.name}`)
-            handle.props.onRenamed(renamed)
-          } catch (caught) {
-            error = errorMessage(caught)
-          }
-          pending = false
-          handle.update()
-        })}
-      >
-        <label class="field">
-          <span class="label">Name</span>
-          <input class="input mono" name="name" defaultValue={handle.props.sandbox.name} required autofocus pattern="[a-z0-9]([a-z0-9\-]{0,38}[a-z0-9])?" />
-          <span class="hint">Lowercase letters, digits and dashes, up to 40 characters.</span>
-        </label>
-        <ErrorText message={error} />
-      </form>
-    </Dialog>
-  )
 }

@@ -1,6 +1,7 @@
 import { on, ref } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 
+import { errorMessage } from './api.ts'
 import { stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 
@@ -110,7 +111,7 @@ export function ConfirmDialog(
         tone="danger"
         footer={
           <>
-            <button type="button" class="btn btn-ghost" mix={on('click', () => handle.props.onClose())}>
+            <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', () => handle.props.onClose())}>
               Cancel
             </button>
             <button
@@ -258,4 +259,79 @@ export function ErrorText(handle: Handle<{ message: string | null | undefined }>
         <span>{handle.props.message}</span>
       </div>
     ) : null
+}
+
+export const namePattern = '[a-z0-9]([a-z0-9\\-]{0,38}[a-z0-9])?'
+
+export function RenameDialog(
+  handle: Handle<{
+    open: boolean
+    title: string
+    description?: string
+    name: string
+    hint: RemixNode
+    onClose: () => void
+    onRename: (name: string) => Promise<void>
+  }>,
+) {
+  let error: string | null = null
+  let pending = false
+  let wasOpen = false
+  let formId = `rename-${handle.id}`
+
+  function close() {
+    if (!pending) handle.props.onClose()
+  }
+
+  return () => {
+    let { open, title, description, name, hint } = handle.props
+    if (open && !wasOpen) error = null
+    wasOpen = open
+    return (
+      <Dialog
+        open={open}
+        onClose={close}
+        icon="pencil"
+        title={title}
+        description={description}
+        footer={
+          <>
+            <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
+              Cancel
+            </button>
+            <button type="submit" form={formId} class="btn btn-primary" disabled={pending}>
+              {pending && <Spinner />}
+              Rename
+            </button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          class="stack"
+          mix={on('submit', async (event) => {
+            event.preventDefault()
+            let next = String(new FormData(event.currentTarget).get('name') ?? '').trim()
+            error = null
+            pending = true
+            handle.update()
+            try {
+              await handle.props.onRename(next)
+            } catch (caught) {
+              error = errorMessage(caught)
+            }
+            pending = false
+            handle.update()
+          })}
+        >
+          <label class="field">
+            <span class="label">Name</span>
+            <input class="input mono" name="name" defaultValue={name} required autofocus pattern={namePattern} />
+            <span class="hint">{hint}</span>
+          </label>
+          <ErrorText message={error} />
+        </form>
+      </Dialog>
+    )
+  }
 }
