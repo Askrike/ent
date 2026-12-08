@@ -46,6 +46,9 @@ func (s *Server) decorateNode(n *api.Node, recs []store.SandboxRecord) {
 		if r.NodeID != n.ID {
 			continue
 		}
+		if r.TemplateCopy() {
+			continue
+		}
 		n.Sandboxes++
 		if r.State == api.SandboxRunning {
 			n.Running++

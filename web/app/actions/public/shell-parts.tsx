@@ -32,6 +32,11 @@ export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Han
           <div>
             <div class="toast-title">{item.title}</div>
             {item.detail && <div class="toast-detail">{item.detail}</div>}
+            {item.link && (
+              <a class="link toast-link" href={item.link.href}>
+                {item.link.label}
+              </a>
+            )}
           </div>
           <button type="button" class="icon-btn" aria-label="Dismiss" mix={on('click', () => dismissToast(item.id))}>
             <Icon name="x" size={14} />

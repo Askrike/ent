@@ -7,6 +7,7 @@ import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
+import { versionLabel } from './templates.ts'
 import { triggerSecretName } from './trigger-snippets.ts'
 import {
   GitHubSetup,
@@ -15,6 +16,7 @@ import {
   RunStatus,
   activeRun,
   cleanupLabels,
+  createsSandbox,
   concurrencyLabels,
   runDuration,
   sessionLink,
@@ -36,6 +38,12 @@ function RunRow(handle: Handle<{ run: TriggerRun; now: number }>) {
         <div class="run-head">
           <RunStatus status={run.status} />
           <OutcomeBadge outcome={run.outcome} status={run.status} />
+          {run.templateVersion !== undefined && run.templateVersion > 0 && (
+            <span class="badge" title={`Started from template version ${run.templateVersion}`}>
+              <Icon name="template" size={12} />
+              {versionLabel(run.templateVersion)}
+            </span>
+          )}
           <span class="run-event truncate" title={run.event}>
             {run.event || 'no payload'}
           </span>
@@ -248,10 +256,21 @@ export const TriggerView = clientEntry(import.meta.url, function TriggerView(han
                   <dd>Webhook</dd>
                   <dt>Runs</dt>
                   <dd>
-                    {trigger.target === 'fork' ? 'In a fresh fork of ' : 'In '}
-                    <a class="link mono" href={`/sandboxes/${encodeURIComponent(trigger.sandboxName || trigger.sandboxId)}`}>
-                      {trigger.sandboxName || trigger.sandboxId}
-                    </a>
+                    {trigger.target === 'template' ? (
+                      <>
+                        {'In a new sandbox from template '}
+                        <a class="link mono" href="/templates">
+                          {trigger.templateName || trigger.templateId}
+                        </a>
+                      </>
+                    ) : (
+                      <>
+                        {trigger.target === 'fork' ? 'In a fresh fork of ' : 'In '}
+                        <a class="link mono" href={`/sandboxes/${encodeURIComponent(trigger.sandboxName || trigger.sandboxId)}`}>
+                          {trigger.sandboxName || trigger.sandboxId}
+                        </a>
+                      </>
+                    )}
                   </dd>
                   {trigger.cwd && (
                     <>
@@ -265,7 +284,7 @@ export const TriggerView = clientEntry(import.meta.url, function TriggerView(han
                       <dd class="mono">{trigger.model}</dd>
                     </>
                   )}
-                  {trigger.target === 'fork' && (
+                  {createsSandbox(trigger.target) && (
                     <>
                       <dt>After a run</dt>
                       <dd>{cleanupLabels[trigger.cleanup]}</dd>

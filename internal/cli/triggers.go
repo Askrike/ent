@@ -35,10 +35,11 @@ func triggerCmd() *cobra.Command {
 		GroupID: "access",
 		Short:   "Run Claude in a sandbox when a webhook fires (for example from GitHub Actions)",
 		Long: "A trigger runs a Claude prompt in a sandbox whenever its webhook URL receives a POST.\n" +
-			"With --fork, every event gets a fresh fork of a prepared sandbox that is stopped again afterwards; with --sandbox, Claude works in that sandbox itself.\n" +
+			"With --template, every event gets a fresh sandbox made from a saved template's current version; with --fork, a fresh fork of a sandbox as it is right now; both are stopped again afterwards. With --sandbox, Claude works in that sandbox itself.\n" +
 			"{{field}} placeholders in the prompt are filled from the JSON the webhook receives, and the payload is always appended as untrusted data.\n" +
 			"Claude finishes by reporting pass or fail, which 'bat trigger run --wait' and the GitHub Actions example turn into an exit code.",
-		Example: "  bat trigger create qa --fork golden --prompt 'Check out {{sha}}, run the app and test the login flow in the browser'\n" +
+		Example: "  bat template save web web-stack --setup 'cd ~/app && git pull && npm ci'\n" +
+			"  bat trigger create qa --template web-stack --prompt 'Check out {{sha}}, run the app and test the login flow in the browser'\n" +
 			"  bat trigger run qa --data '{\"sha\":\"abc123\"}' --wait\n" +
 			"  bat trigger runs qa",
 	}
@@ -48,8 +49,11 @@ func triggerCmd() *cobra.Command {
 }
 
 func triggerTarget(t api.Trigger) string {
-	if t.Target == api.TriggerTargetFork {
+	switch t.Target {
+	case api.TriggerTargetFork:
 		return "fork of " + t.SandboxName
+	case api.TriggerTargetTemplate:
+		return "from template " + t.TemplateName
 	}
 	return "in " + t.SandboxName
 }
@@ -93,7 +97,7 @@ func triggerListCmd() *cobra.Command {
 			}
 			return output(triggers, func() {
 				if len(triggers) == 0 {
-					info("no triggers yet; make one with %s", cyan("bat trigger create <name> --fork <sandbox> --prompt '...'"))
+					info("no triggers yet; make one with %s", cyan("bat trigger create <name> --template <template> --prompt '...'"))
 					return
 				}
 				rows := make([][]string, len(triggers))
@@ -147,30 +151,24 @@ func printHookURL(t api.Trigger) {
 
 func triggerCreateCmd() *cobra.Command {
 	var req api.CreateTriggerRequest
-	var fork, sandbox, promptFile string
+	var fork, sandbox, template, promptFile string
 	var parallel bool
 	cmd := &cobra.Command{
-		Use:     "create <name> (--fork <sandbox> | --sandbox <sandbox>) --prompt <text>",
+		Use:     "create <name> (--template <template> | --fork <sandbox> | --sandbox <sandbox>) --prompt <text>",
 		Aliases: []string{"new"},
 		Short:   "Make a trigger and print its webhook URL",
 		Long: "Makes a trigger and prints its webhook URL once, with a curl line and a GitHub Actions workflow to paste.\n" +
-			"--fork gives every event a fresh fork of the sandbox (prepare it first: clone the repo, install dependencies, sign in to the app in the browser), and the fork is stopped when Claude is done (--cleanup).\n" +
+			"--template gives every event a fresh sandbox made from the template's current version (save one with 'bat template save'; prepare the sandbox first: clone the repo, install dependencies, sign in to the app in the browser). The template's setup command runs before Claude starts, and a failed setup fails the run. The sandbox is stopped when Claude is done (--cleanup).\n" +
+			"--fork does the same with a fork of a sandbox as it is at that moment, so later changes to it reach the next run.\n" +
 			"--sandbox runs Claude in that sandbox itself, starting it if it is stopped.\n" +
 			"Placeholders like {{sha}} or {{head_commit.message}} are filled from the event's JSON.",
-		Example: "  bat trigger create qa --fork golden --prompt 'git fetch && git checkout {{sha}}, start the app, test sign-up and checkout in the browser'\n" +
+		Example: "  bat trigger create qa --template web-stack --prompt 'git fetch && git checkout {{sha}}, start the app, test sign-up and checkout in the browser'\n" +
 			"  bat trigger create triage --sandbox work --prompt-file triage.md --parallel\n" +
-			"  bat trigger create nightly --fork golden --cleanup delete --cwd ~/app --prompt 'Run the full test suite'",
+			"  bat trigger create nightly --template web-stack --cleanup delete --cwd ~/app --prompt 'Run the full test suite'",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			switch {
-			case fork != "" && sandbox != "":
-				return errors.New("pass either --fork or --sandbox, not both")
-			case fork != "":
-				req.Target, req.Sandbox = api.TriggerTargetFork, fork
-			case sandbox != "":
-				req.Target, req.Sandbox = api.TriggerTargetSandbox, sandbox
-			default:
-				return errors.New("say where Claude runs: --fork <sandbox> for a fresh fork per event, or --sandbox <sandbox>")
+			if err := setTriggerTarget(&req, template, fork, sandbox); err != nil {
+				return err
 			}
 			prompt, err := readPrompt(req.Prompt, promptFile)
 			if err != nil {
@@ -198,14 +196,16 @@ func triggerCreateCmd() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
+	f.StringVar(&template, "template", "", "create a sandbox from this template for every event")
 	f.StringVar(&fork, "fork", "", "fork this sandbox for every event")
 	f.StringVar(&sandbox, "sandbox", "", "run Claude in this sandbox itself")
 	f.StringVarP(&req.Prompt, "prompt", "p", "", "what Claude should do; {{path.to.field}} is filled from the event")
 	f.StringVar(&promptFile, "prompt-file", "", "read the prompt from a file (- for stdin)")
-	f.StringVar(&req.Cleanup, "cleanup", "", "what happens to a fork when Claude is done: stop (default), delete or keep")
+	f.StringVar(&req.Cleanup, "cleanup", "", "what happens to a template sandbox or fork when Claude is done: stop (default), delete or keep")
 	f.BoolVar(&parallel, "parallel", false, "start a run for every event, even while one is active (default: skip)")
 	f.StringVar(&req.Cwd, "cwd", "", "folder Claude starts in (default: home)")
 	f.StringVar(&req.Model, "model", "", "Claude model (default: your session model setting)")
+	cmd.RegisterFlagCompletionFunc("template", completeTemplateFlag)
 	cmd.RegisterFlagCompletionFunc("fork", completeSandboxFlag)
 	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
 	return cmd
@@ -294,6 +294,8 @@ func runProgress(before, now api.TriggerRun, target string) []string {
 	if now.SandboxName != "" && before.SandboxName == "" {
 		if target == api.TriggerTargetFork {
 			lines = append(lines, "forked "+now.SandboxName)
+		} else if target == api.TriggerTargetTemplate {
+			lines = append(lines, fmt.Sprintf("created %s from template version %d", now.SandboxName, now.TemplateVersion))
 		} else {
 			lines = append(lines, "starting in "+now.SandboxName)
 		}
@@ -374,12 +376,41 @@ func triggerRunsCmd() *cobra.Command {
 				}
 				rows := make([][]string, len(runs))
 				for i, r := range runs {
-					rows[i] = []string{r.ID, runStatusColor(r.Status), outcomeColor(r.Outcome), ago(r.CreatedAt), runDuration(r), firstNonEmpty(r.SandboxName, "-"), clip(firstNonEmpty(r.Summary, r.Error, r.Event), 60)}
+					rows[i] = []string{r.ID, runStatusColor(r.Status), outcomeColor(r.Outcome), ago(r.CreatedAt), runDuration(r), firstNonEmpty(r.SandboxName, "-"), runVersion(r), clip(firstNonEmpty(r.Summary, r.Error, r.Event), 60)}
 				}
-				table([]string{"run", "status", "outcome", "started", "took", "sandbox", "summary"}, rows)
+				table([]string{"run", "status", "outcome", "started", "took", "sandbox", "template", "summary"}, rows)
 			})
 		},
 	}
+}
+
+func runVersion(r api.TriggerRun) string {
+	if r.TemplateVersion == 0 {
+		return "-"
+	}
+	return fmt.Sprintf("v%d", r.TemplateVersion)
+}
+
+func setTriggerTarget(req *api.CreateTriggerRequest, template, fork, sandbox string) error {
+	given := 0
+	for _, v := range []string{template, fork, sandbox} {
+		if v != "" {
+			given++
+		}
+	}
+	switch {
+	case given > 1:
+		return errors.New("pass only one of --template, --fork and --sandbox")
+	case template != "":
+		req.Target, req.Template = api.TriggerTargetTemplate, template
+	case fork != "":
+		req.Target, req.Sandbox = api.TriggerTargetFork, fork
+	case sandbox != "":
+		req.Target, req.Sandbox = api.TriggerTargetSandbox, sandbox
+	default:
+		return errors.New("say where Claude runs: --template <template> for a fresh sandbox from a template per event, --fork <sandbox> for a fresh fork, or --sandbox <sandbox>")
+	}
+	return nil
 }
 
 func runDuration(r api.TriggerRun) string {

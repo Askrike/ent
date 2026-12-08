@@ -68,6 +68,56 @@ let session = {
   size: 1024,
 }
 
+let templates: unknown[] = [
+  {
+    id: 'tp1',
+    name: 'web-stack',
+    version: 3,
+    state: 'ready',
+    error: 'copying the disk failed',
+    sourceId: 'sb1',
+    sourceName: 'salty-sloop',
+    setup: 'cd ~/app && git pull && npm ci',
+    nodeId: 'n1',
+    nodeName: 'hetzner-ax102',
+    size: 'medium',
+    cpus: 4,
+    memoryMB: 8192,
+    diskGB: 50,
+    userId: 'u1',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+]
+
+let trigger = {
+  id: 'tr1',
+  name: 'qa',
+  source: 'webhook',
+  target: 'template',
+  sandboxId: '',
+  sandboxName: '',
+  templateId: 'tp1',
+  templateName: 'web-stack',
+  prompt: 'Test {{sha}} and report',
+  cleanup: 'stop',
+  concurrency: 'skip',
+  enabled: true,
+  userId: 'u1',
+  createdAt: new Date().toISOString(),
+}
+
+let triggerRun = {
+  id: 'tr1run1',
+  triggerId: 'tr1',
+  sandboxName: 'qa-run-1',
+  templateVersion: 3,
+  status: 'finished',
+  outcome: 'pass',
+  createdAt: new Date().toISOString(),
+  finishedAt: new Date().toISOString(),
+}
+
 let apiServer = http.createServer((request, response) => {
   fakeApi.cookies.push(request.headers.cookie ?? '')
   let body: unknown = { error: 'not found' }
@@ -77,6 +127,10 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/sandboxes/salty-sloop' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
   else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
+  else if (request.url === '/api/v1/templates') body = templates
+  else if (request.url === '/api/v1/triggers') body = [{ ...trigger, lastRun: triggerRun }]
+  else if (request.url === '/api/v1/triggers/qa') body = trigger
+  else if (request.url === '/api/v1/triggers/qa/runs') body = [triggerRun]
   else if (request.url === '/api/v1/users') body = [adminUser, memberUser]
   else if (request.url === '/api/v1/sizes') body = [{ name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }]
   else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' } }
@@ -216,6 +270,52 @@ describe('dashboard routes', () => {
     let sandboxes = await (await get('/sandboxes')).text()
     assert.match(sandboxes, /Owned by deckhand/)
     assert.match(sandboxes, /href="\/users"/)
+  })
+
+  it('lists templates with their version, source, setup and a failed re-save', async () => {
+    let response = await get('/templates')
+    assert.equal(response.status, 200)
+    let html = await response.text()
+    assert.match(html, /web-stack/)
+    assert.match(html, />v3</)
+    assert.match(html, /href="\/sandboxes\/salty-sloop"/)
+    assert.match(html, /cd ~\/app &amp;&amp; git pull &amp;&amp; npm ci/)
+    assert.match(html, /Last save failed, v3 kept/)
+    assert.match(html, /href="\/templates"[^>]*aria-current="page"/)
+  })
+
+  it('explains templates when there are none yet', async () => {
+    let saved = templates
+    templates = []
+    let html = await (await get('/templates')).text()
+    assert.match(html, /No templates yet/)
+    assert.match(html, /bat template save salty-sloop web-stack/)
+    templates = saved
+  })
+
+  it('shows the template a sandbox came from and its failed setup output', async () => {
+    Object.assign(sandbox, {
+      template: 'web-stack',
+      templateId: 'tp1',
+      templateVersion: 3,
+      setup: { command: 'npm ci', state: 'failed', log: 'npm ERR! missing package.json' },
+    })
+    let html = await (await get('/sandboxes/salty-sloop')).text()
+    assert.match(html, /From template/)
+    assert.match(html, /web-stack/)
+    assert.match(html, />v3</)
+    assert.match(html, /npm ERR! missing package.json/)
+    assert.match(html, /Save as template/)
+    for (let key of ['template', 'templateId', 'templateVersion', 'setup']) delete (sandbox as Record<string, unknown>)[key]
+  })
+
+  it('shows triggers that start from a template and the template version of each run', async () => {
+    let list = await (await get('/triggers')).text()
+    assert.match(list, /from template web-stack/)
+    let detail = await (await get('/triggers/qa')).text()
+    assert.match(detail, /In a new sandbox from template/)
+    assert.match(detail, /web-stack/)
+    assert.match(detail, /Started from template version 3/)
   })
 
   it('keeps members out of admin pages', async () => {

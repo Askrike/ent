@@ -10,8 +10,9 @@ import { SandboxSessions } from './session-parts.tsx'
 import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type PowerAction } from './sandbox-actions.ts'
 import type { ExtraKey } from './terminal-protocol.ts'
 import type { ConsoleState } from './terminal-session.ts'
+import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
-import type { Sandbox, SandboxStats } from './types.ts'
+import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template } from './types.ts'
 import {
   CodeBlock,
   ConfirmDialog,
@@ -53,12 +54,14 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
     confirmDelete = false
     renameOpen = false
     forkOpen = false
+    templateOpen = false
   }
   let now = handle.props.now
   let busy: PowerAction | null = null
   let confirmDelete = false
   let renameOpen = false
   let forkOpen = false
+  let templateOpen = false
   let tabList: HTMLElement | null = null
 
   handle.queueTask(() => {
@@ -178,6 +181,19 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             </button>
             <button
               type="button"
+              class="btn"
+              disabled={!canFork(sandbox)}
+              title="Save this sandbox as a template new sandboxes can start from"
+              mix={on('click', () => {
+                templateOpen = true
+                handle.update()
+              })}
+            >
+              <Icon name="template" size={14} />
+              Save as template
+            </button>
+            <button
+              type="button"
               class="btn btn-danger"
               disabled={sandbox.state === 'deleting'}
               mix={on('click', () => {
@@ -282,6 +298,14 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           sandbox={sandbox}
           onClose={() => {
             forkOpen = false
+            handle.update()
+          }}
+        />
+        <SaveTemplateDialog
+          open={templateOpen}
+          sandbox={sandbox}
+          onClose={() => {
+            templateOpen = false
             handle.update()
           }}
         />
@@ -505,6 +529,8 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
             </div>
           </section>
         </div>
+
+        {sandbox.template && <TemplateOrigin sandbox={sandbox} />}
 
         <ToggleCard icon="key" title="Admin sandbox" enabled={sandbox.admin} busy={adminBusy} error={adminError} onChange={(admin) => setAdmin(admin)}>
           Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the
@@ -959,6 +985,237 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
             <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
           </label>
           <ErrorText message={error} />
+        </form>
+      </Dialog>
+    )
+  }
+}
+
+const setupLabels: Record<SetupState, string> = {
+  pending: 'Waiting for first boot',
+  running: 'Running',
+  done: 'Done',
+  failed: 'Failed',
+}
+
+const setupTones: Record<SetupState, string> = {
+  pending: 'pending',
+  running: 'starting',
+  done: 'success',
+  failed: 'error',
+}
+
+function SetupStatus(handle: Handle<{ setup: SandboxSetup }>) {
+  return () => {
+    let { setup } = handle.props
+    return (
+      <span class={`pill tone-${setupTones[setup.state]}`} data-transitional={setup.state === 'pending' || setup.state === 'running' ? '' : undefined}>
+        <span class="dot" />
+        {setupLabels[setup.state] ?? setup.state}
+      </span>
+    )
+  }
+}
+
+function TemplateOrigin(handle: Handle<{ sandbox: Sandbox }>) {
+  return () => {
+    let { sandbox } = handle.props
+    let setup = sandbox.setup
+    let log = logTail(setup?.log, 80)
+    let titleId = `template-origin-${handle.id}`
+    return (
+      <section class="card" aria-labelledby={titleId}>
+        <div class="card-header">
+          <h2 class="card-title" id={titleId}>
+            <Icon name="template" size={15} />
+            <span>
+              From template{' '}
+              <a class="link mono" href="/templates">
+                {sandbox.template}
+              </a>{' '}
+              <span class="muted">{versionLabel(sandbox.templateVersion)}</span>
+            </span>
+          </h2>
+          {setup && <SetupStatus setup={setup} />}
+        </div>
+        <div class="card-body stack">
+          {setup ? (
+            <>
+              <div class="field">
+                <span class="label">Setup command</span>
+                <pre class="trigger-prompt-text">{setup.command}</pre>
+                <span class="hint">
+                  Runs once as user <code>user</code> in the home folder after the first boot.
+                </span>
+              </div>
+              {log && setup.state === 'failed' && (
+                <div class="field">
+                  <span class="label">Output</span>
+                  <pre class="trigger-prompt-text setup-log">{log}</pre>
+                </div>
+              )}
+              {log && setup.state !== 'failed' && (
+                <details class="setup-details">
+                  <summary>Show output</summary>
+                  <pre class="trigger-prompt-text setup-log">{log}</pre>
+                </details>
+              )}
+            </>
+          ) : (
+            <p class="muted">The template has no setup command, so this sandbox started exactly as the template was saved.</p>
+          )}
+        </div>
+      </section>
+    )
+  }
+}
+
+function SaveTemplateDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void }>) {
+  let name = ''
+  let setup = ''
+  let setupEdited = false
+  let templates: Template[] = []
+  let error: string | null = null
+  let pending = false
+  let wasOpen = false
+  let formId = `save-template-${handle.id}`
+
+  function existing() {
+    return templates.find((template) => template.name === name.trim())
+  }
+
+  function prefillSetup() {
+    if (setupEdited) return
+    setup = existing()?.setup ?? ''
+  }
+
+  async function loadTemplates() {
+    try {
+      templates = (await api<Template[]>('/api/v1/templates', { signal: handle.signal })) ?? []
+      prefillSetup()
+      handle.update()
+    } catch {}
+  }
+
+  function close() {
+    if (!pending) handle.props.onClose()
+  }
+
+  async function submit() {
+    let { sandbox } = handle.props
+    error = null
+    pending = true
+    handle.update()
+    try {
+      let saved = await api<Template>('/api/v1/templates', { method: 'POST', body: { name: name.trim(), sandbox: sandbox.id, setup: setup.trim() } })
+      toast.success(
+        `Saving ${saved.name} ${versionLabel(saved.version + 1)}`,
+        `Copying the disk of ${sandbox.name}. The template is ready in a minute or two.`,
+        { href: '/templates', label: 'View templates' },
+      )
+      pending = false
+      handle.props.onClose()
+      return
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
+    pending = false
+    handle.update()
+  }
+
+  return () => {
+    let { open, sandbox } = handle.props
+    if (open && !wasOpen) {
+      error = null
+      name = sandbox.template ?? sandbox.name
+      setup = ''
+      setupEdited = false
+      handle.queueTask(loadTemplates)
+    }
+    wasOpen = open
+    let current = existing()
+    return (
+      <Dialog
+        open={open}
+        onClose={close}
+        wide
+        icon="template"
+        title={`Save ${sandbox.name} as a template`}
+        description="New sandboxes and trigger runs can start from a frozen copy of this disk, with your repositories, packages and logins already in place."
+        footer={
+          <>
+            <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
+              Cancel
+            </button>
+            <button type="submit" form={formId} class="btn btn-primary" disabled={pending}>
+              {pending ? <Spinner /> : <Icon name="template" size={14} />}
+              {current && current.version > 0 ? `Save as ${versionLabel(current.version + 1)}` : 'Save template'}
+            </button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          class="stack"
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            submit()
+          })}
+        >
+          <label class="field">
+            <span class="label">Template name</span>
+            <input
+              class="input mono"
+              name="name"
+              value={name}
+              required
+              autofocus
+              autocomplete="off"
+              pattern={namePattern}
+              title="Lowercase letters, digits and dashes, with at least one letter"
+              mix={on('input', (event) => {
+                name = event.currentTarget.value.toLowerCase()
+                prefillSetup()
+                handle.update()
+              })}
+            />
+            <span class="hint">
+              {current && current.version > 0
+                ? `${current.name} exists at ${versionLabel(current.version)}. Saving makes ${versionLabel(current.version + 1)}; sandboxes made from older versions are unaffected.`
+                : 'Saving under an existing template name creates a new version. Sandboxes made from older versions are unaffected.'}
+            </span>
+          </label>
+          <label class="field">
+            <span class="label">
+              Setup command <span class="faint">(optional)</span>
+            </span>
+            <textarea
+              class="textarea mono"
+              name="setup"
+              rows={3}
+              value={setup}
+              placeholder="cd ~/app && git pull && npm ci"
+              mix={on('input', (event) => {
+                setup = event.currentTarget.value
+                setupEdited = true
+                handle.update()
+              })}
+            />
+            <span class="hint">Runs once as user <code>user</code> after each new sandbox’s first boot, to bring the copy up to date.</span>
+          </label>
+          <div class="callout">
+            <Icon name="info" />
+            <span>
+              {sandbox.state === 'running'
+                ? `${sandbox.name} is paused for a moment while its disk is copied, then keeps running.`
+                : 'The disk is copied in the background; the template is ready when the copy finishes.'}
+            </span>
+          </div>
+          <ErrorText message={error} />
+          <div class="field">
+            <span class="label faint">Or from your terminal</span>
+            <CodeBlock code={saveTemplateCommand(sandbox.name, name, setup)} wrap />
+          </div>
         </form>
       </Dialog>
     )

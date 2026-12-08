@@ -1998,6 +1998,12 @@ button.chip:hover {
   overflow-wrap: anywhere;
 }
 
+.toast-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 13px;
+}
+
 .toast .icon-btn {
   width: 22px;
   height: 22px;
@@ -6019,4 +6025,29 @@ kbd {
 .github-setup .code pre {
   max-height: 360px;
   overflow: auto;
+}
+
+.template-setup {
+  display: block;
+  max-width: 240px;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.template-error {
+  max-width: 360px;
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.setup-log {
+  max-height: 320px;
+}
+
+.setup-details summary {
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
 }

@@ -149,6 +149,10 @@ func (m *Manager) Adopt(ctx context.Context) {
 			}()
 			continue
 		}
+		if v.State == api.SandboxCreating && v.Desired == "stopped" {
+			m.setState(v, api.SandboxError, "the worker restarted while it was copying this disk")
+			continue
+		}
 		if v.Desired == "running" {
 			go func() {
 				v.mu.Lock()
@@ -190,9 +194,13 @@ func (m *Manager) reserve(spec api.SandboxSpec) (*VM, error) {
 		if used[ip] {
 			continue
 		}
+		desired := "running"
+		if spec.NoBoot {
+			desired = "stopped"
+		}
 		v := &VM{
 			ID: spec.ID, Name: spec.Name, CPUs: spec.CPUs, MemoryMB: spec.MemoryMB, DiskGB: spec.DiskGB,
-			IP: ip, MAC: macAddress(spec.ID), Tap: tapName(spec.ID), State: api.SandboxCreating, Desired: "running", Created: time.Now().UTC(),
+			IP: ip, MAC: macAddress(spec.ID), Tap: tapName(spec.ID), State: api.SandboxCreating, Desired: desired, Created: time.Now().UTC(),
 		}
 		m.vms[v.ID] = v
 		return v, nil
@@ -230,6 +238,10 @@ func (m *Manager) Create(ctx context.Context, spec api.SandboxSpec) (api.WorkerS
 		return v.snapshot(), err
 	}
 	m.save(v)
+	if spec.NoBoot {
+		m.setState(v, api.SandboxStopped, "")
+		return v.snapshot(), nil
+	}
 	if err := m.start(ctx, v); err != nil {
 		m.setState(v, api.SandboxError, err.Error())
 		return v.snapshot(), err

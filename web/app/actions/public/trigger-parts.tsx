@@ -5,7 +5,8 @@ import { api, errorMessage } from './api.ts'
 import { formatDuration, formatMemory } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { curlSnippet, placeholderExamples, secretCommand, triggerSecretName, workflowPath } from './trigger-snippets.ts'
-import type { Sandbox, Trigger, TriggerCleanup, TriggerConcurrency, TriggerOutcome, TriggerRun, TriggerRunStatus, TriggerTarget } from './types.ts'
+import { usableTemplates, versionLabel } from './templates.ts'
+import type { Sandbox, Template, Trigger, TriggerCleanup, TriggerConcurrency, TriggerOutcome, TriggerRun, TriggerRunStatus, TriggerTarget } from './types.ts'
 import { CodeBlock, CopyButton, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern } from './ui.tsx'
 
 const desktopMemoryMB = 2048
@@ -26,9 +27,9 @@ const outcomeLabels: Record<TriggerOutcome, string> = {
 }
 
 export const cleanupLabels: Record<TriggerCleanup, string> = {
-  stop: 'Stop the fork',
-  delete: 'Delete the fork',
-  keep: 'Keep the fork running',
+  stop: 'Stop the sandbox',
+  delete: 'Delete the sandbox',
+  keep: 'Keep the sandbox running',
 }
 
 export const concurrencyLabels: Record<TriggerConcurrency, string> = {
@@ -56,9 +57,32 @@ export function triggerHref(trigger: Trigger) {
 }
 
 export function targetLabel(trigger: Trigger) {
+  if (trigger.target === 'template') return `from template ${trigger.templateName || trigger.templateId || ''}`.trim()
   let name = trigger.sandboxName || trigger.sandboxId
   return trigger.target === 'fork' ? `fork of ${name}` : `in ${name}`
 }
+
+export function createsSandbox(target: TriggerTarget) {
+  return target === 'fork' || target === 'template'
+}
+
+const targetChoices: { target: TriggerTarget; label: string; hint: string }[] = [
+  {
+    target: 'fork',
+    label: 'A fresh fork of a sandbox',
+    hint: 'Each run forks your sandbox, with your repo cloned and logins ready, so runs never disturb each other.',
+  },
+  {
+    target: 'template',
+    label: 'Start from a template',
+    hint: 'Each run creates a sandbox from the template’s current version and runs its setup command first.',
+  },
+  {
+    target: 'sandbox',
+    label: 'An existing sandbox',
+    hint: 'Runs go to this sandbox directly. It is started if it is stopped and never stopped or deleted afterwards.',
+  },
+]
 
 export function RunStatus(handle: Handle<{ status: TriggerRunStatus }>) {
   return () => {
@@ -133,6 +157,8 @@ export function HookUrlDialog(handle: Handle<{ trigger: Trigger | null; rotated?
 
 export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => void; onCreated: (trigger: Trigger) => void }>) {
   let sandboxes: Sandbox[] | null = null
+  let templates: Template[] | null = null
+  let template = ''
   let name = ''
   let target: TriggerTarget = 'fork'
   let sandbox = ''
@@ -154,6 +180,16 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
     handle.update()
   }
 
+  async function loadTemplates() {
+    try {
+      templates = usableTemplates((await api<Template[]>('/api/v1/templates')) ?? [])
+    } catch (caught) {
+      templates = []
+      error = errorMessage(caught)
+    }
+    handle.update()
+  }
+
   async function submit() {
     pending = true
     error = null
@@ -161,7 +197,10 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
     try {
       let created = await api<Trigger>('/api/v1/triggers', {
         method: 'POST',
-        body: { name, target, sandbox, prompt, cwd: cwd || undefined, cleanup, concurrency },
+        body:
+          target === 'template'
+            ? { name, target, template, prompt, cwd: cwd || undefined, cleanup, concurrency }
+            : { name, target, sandbox, prompt, cwd: cwd || undefined, cleanup, concurrency },
       })
       name = ''
       prompt = ''
@@ -183,10 +222,22 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
     if (open && !wasOpen) {
       error = null
       handle.queueTask(loadSandboxes)
+      handle.queueTask(loadTemplates)
     }
     wasOpen = open
     let choices = sandboxes ?? []
-    let chosen = choices.find((candidate) => candidate.name === sandbox)
+    let templateChoices = templates ?? []
+    let chosenTemplate = target === 'template' ? templateChoices.find((candidate) => candidate.name === template) : undefined
+    let chosen = target === 'template' ? undefined : choices.find((candidate) => candidate.name === sandbox)
+    let lowMemory = chosenTemplate
+      ? chosenTemplate.memoryMB !== undefined && chosenTemplate.memoryMB < desktopMemoryMB
+        ? { name: chosenTemplate.name, memoryMB: chosenTemplate.memoryMB }
+        : null
+      : chosen && chosen.memoryMB < desktopMemoryMB
+        ? chosen
+        : null
+    let nothingToPick = target === 'template' ? templateChoices.length === 0 : choices.length === 0
+    let targetHint = targetChoices.find((choice) => choice.target === target)?.hint
     return (
       <Dialog
         open={open}
@@ -200,7 +251,7 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
               Cancel
             </button>
-            <button type="submit" form="new-trigger-form" class="btn btn-primary" disabled={pending || choices.length === 0}>
+            <button type="submit" form="new-trigger-form" class="btn btn-primary" disabled={pending || nothingToPick}>
               {pending ? <Spinner /> : <Icon name="plus" size={15} />}
               Create trigger
             </button>
@@ -243,71 +294,106 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
               mix={on('keydown', (event) => {
                 let radio = moveRovingFocus(event, '[role="radio"]')
                 if (!radio) return
-                target = radio.dataset.target === 'sandbox' ? 'sandbox' : 'fork'
+                target = targetChoices.find((choice) => choice.target === radio.dataset.target)?.target ?? 'fork'
                 handle.update()
               })}
             >
-              {(['fork', 'sandbox'] as const).map((kind) => (
+              {targetChoices.map((choice) => (
                 <button
-                  key={kind}
+                  key={choice.target}
                   type="button"
                   role="radio"
                   class="segmented-option"
-                  aria-checked={target === kind ? 'true' : 'false'}
-                  tabIndex={target === kind ? 0 : -1}
-                  data-target={kind}
+                  aria-checked={target === choice.target ? 'true' : 'false'}
+                  tabIndex={target === choice.target ? 0 : -1}
+                  data-target={choice.target}
                   mix={on('click', () => {
-                    target = kind
+                    target = choice.target
                     handle.update()
                   })}
                 >
-                  {kind === 'fork' ? 'A fresh fork of a sandbox' : 'An existing sandbox'}
+                  {choice.label}
                 </button>
               ))}
             </div>
-            <span class="hint">
-              {target === 'fork'
-                ? 'Each run forks a golden sandbox with your repo cloned and logins ready, so runs never disturb each other.'
-                : 'Runs go to this sandbox directly. It is started if it is stopped and never stopped or deleted afterwards.'}
-            </span>
+            <span class="hint">{targetHint}</span>
           </div>
 
           <div class="grid-2">
-            <label class="field">
-              <span class="label">{target === 'fork' ? 'Sandbox to fork' : 'Sandbox'}</span>
-              {sandboxes === null ? (
-                <div class="row hint">
-                  <Spinner /> Loading sandboxes…
-                </div>
-              ) : choices.length === 0 ? (
-                <span class="hint">Create a sandbox first.</span>
-              ) : (
-                <select
-                  class="select"
-                  value={sandbox}
-                  required
-                  mix={on('change', (event) => {
-                    sandbox = event.currentTarget.value
-                    handle.update()
-                  })}
-                >
-                  <option value="" disabled>
-                    Choose a sandbox
-                  </option>
-                  {choices.map((candidate) => (
-                    <option key={candidate.id} value={candidate.name}>
-                      {candidate.name} · {formatMemory(candidate.memoryMB)}
+            {target === 'template' ? (
+              <label class="field">
+                <span class="label">Template</span>
+                {templates === null ? (
+                  <div class="row hint">
+                    <Spinner /> Loading templates…
+                  </div>
+                ) : templateChoices.length === 0 ? (
+                  <span class="hint">
+                    Save a sandbox as a template first, from its page or with <code>bat template save</code>.
+                  </span>
+                ) : (
+                  <select
+                    class="select"
+                    value={template}
+                    required
+                    mix={on('change', (event) => {
+                      template = event.currentTarget.value
+                      handle.update()
+                    })}
+                  >
+                    <option value="" disabled>
+                      Choose a template
                     </option>
-                  ))}
-                </select>
-              )}
-              {target === 'fork' && (
-                <span class="hint">Prepare it once: clone the repo, install dependencies and sign in to the app in its browser. Every fork starts from a copy of its disk.</span>
-              )}
-              {chosen && chosen.memoryMB < desktopMemoryMB && (
-                <span class="hint warn-text">{chosen.name} has {formatMemory(chosen.memoryMB)}; Claude Code and the browser together need at least 2 GB.</span>
-              )}
-            </label>
+                    {templateChoices.map((candidate) => (
+                      <option key={candidate.id} value={candidate.name}>
+                        {candidate.name} · {versionLabel(candidate.version)}
+                        {candidate.memoryMB ? ` · ${formatMemory(candidate.memoryMB)}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <span class="hint">Runs always use the newest version. Saving the template again changes what the next run starts from.</span>
+                {lowMemory && (
+                  <span class="hint warn-text">{lowMemory.name} has {formatMemory(lowMemory.memoryMB)}; Claude Code and the browser together need at least 2 GB.</span>
+                )}
+              </label>
+            ) : (
+              <label class="field">
+                <span class="label">{target === 'fork' ? 'Sandbox to fork' : 'Sandbox'}</span>
+                {sandboxes === null ? (
+                  <div class="row hint">
+                    <Spinner /> Loading sandboxes…
+                  </div>
+                ) : choices.length === 0 ? (
+                  <span class="hint">Create a sandbox first.</span>
+                ) : (
+                  <select
+                    class="select"
+                    value={sandbox}
+                    required
+                    mix={on('change', (event) => {
+                      sandbox = event.currentTarget.value
+                      handle.update()
+                    })}
+                  >
+                    <option value="" disabled>
+                      Choose a sandbox
+                    </option>
+                    {choices.map((candidate) => (
+                      <option key={candidate.id} value={candidate.name}>
+                        {candidate.name} · {formatMemory(candidate.memoryMB)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {target === 'fork' && (
+                  <span class="hint">Prepare it once: clone the repo, install dependencies and sign in to the app in its browser. Every fork starts from a copy of its disk.</span>
+                )}
+                {lowMemory && (
+                  <span class="hint warn-text">{lowMemory.name} has {formatMemory(lowMemory.memoryMB)}; Claude Code and the browser together need at least 2 GB.</span>
+                )}
+              </label>
+            )}
             <label class="field">
               <span class="label">
                 Folder <span class="faint">(optional)</span>
@@ -346,7 +432,7 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
           </label>
 
           <div class="grid-2">
-            {target === 'fork' && (
+            {createsSandbox(target) && (
               <label class="field">
                 <span class="label">After the run</span>
                 <select

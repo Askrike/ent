@@ -107,13 +107,13 @@ export const TriggersView = clientEntry(
               </div>
               <h2>No triggers yet</h2>
               <p>
-                A trigger gives you a webhook URL. A GitHub Action posts the push to it, båt forks your golden sandbox, runs Claude with your prompt, and the check turns green or red with Claude’s verdict.
+                A trigger gives you a webhook URL. A GitHub Action posts the push to it, båt starts a sandbox from your template, runs Claude with your prompt, and the check turns green or red with Claude’s verdict.
               </p>
               <button type="button" class="btn btn-primary" mix={on('click', openNew)}>
                 <Icon name="plus" size={15} />
                 New trigger
               </button>
-              <CodeBlock code={'bat trigger create qa --fork golden --prompt "Test {{sha}} and report"'} />
+              <CodeBlock code={'bat trigger create qa --template web-stack --prompt "Test {{sha}} and report"'} />
             </div>
           ) : (
             <div class="card table-card">
@@ -135,7 +135,7 @@ export const TriggersView = clientEntry(
                         <td>
                           <div class="name-cell">
                             <div class="trigger-icon">
-                              <Icon name={trigger.target === 'fork' ? 'fork' : 'sandbox'} size={15} />
+                              <Icon name={trigger.target === 'fork' ? 'fork' : trigger.target === 'template' ? 'template' : 'sandbox'} size={15} />
                             </div>
                             <div style={{ minWidth: 0 }}>
                               <a class="name mono" href={triggerHref(trigger)}>

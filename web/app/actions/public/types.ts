@@ -49,6 +49,41 @@ export interface Sandbox {
   admin: boolean
   userId?: string
   owner?: string
+  template?: string
+  templateId?: string
+  templateVersion?: number
+  setup?: SandboxSetup
+}
+
+export type SetupState = 'pending' | 'running' | 'done' | 'failed'
+
+export interface SandboxSetup {
+  command: string
+  state: SetupState
+  log?: string
+}
+
+export type TemplateState = 'saving' | 'ready' | 'failed'
+
+export interface Template {
+  id: string
+  name: string
+  version: number
+  state: TemplateState
+  error?: string
+  sourceId?: string
+  sourceName?: string
+  setup?: string
+  nodeId?: string
+  nodeName?: string
+  size?: string
+  cpus?: number
+  memoryMB?: number
+  diskGB?: number
+  userId: string
+  owner?: string
+  createdAt: string
+  updatedAt: string
 }
 
 export interface SandboxStats {
@@ -346,6 +381,8 @@ export type LiveEvent =
   | { type: 'sandbox.deleted'; deleted: string }
   | { type: 'node.deleted'; deleted: string }
   | { type: 'trigger.run'; triggerRun: TriggerRun }
+  | { type: 'template'; template: Template }
+  | { type: 'template.deleted'; deleted: string }
   | { type: 'resync' }
 
 export type ScheduleKind = 'claude' | 'crontab' | 'timer'
@@ -377,7 +414,7 @@ export interface Schedule {
   moreUpcoming?: boolean
 }
 
-export type TriggerTarget = 'fork' | 'sandbox'
+export type TriggerTarget = 'fork' | 'sandbox' | 'template'
 
 export type TriggerCleanup = 'stop' | 'delete' | 'keep'
 
@@ -393,6 +430,7 @@ export interface TriggerRun {
   triggerName?: string
   sandboxId?: string
   sandboxName?: string
+  templateVersion?: number
   sessionId?: string
   sessionUrl?: string
   status: TriggerRunStatus
@@ -411,6 +449,8 @@ export interface Trigger {
   target: TriggerTarget
   sandboxId: string
   sandboxName: string
+  templateId?: string
+  templateName?: string
   prompt: string
   cwd?: string
   model?: string

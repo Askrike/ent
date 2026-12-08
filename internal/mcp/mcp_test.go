@@ -61,9 +61,44 @@ func TestEveryToolIsDescribedAndRequiresItsSandbox(t *testing.T) {
 			Required   []string       `json:"required"`
 		}
 		json.Unmarshal(b, &schema)
-		if _, ok := schema.Properties["sandbox"]; ok && !slices.Contains(schema.Required, "sandbox") {
+		if _, ok := schema.Properties["sandbox"]; ok && tool.Name != "create_trigger" && !slices.Contains(schema.Required, "sandbox") {
 			t.Errorf("%s takes a sandbox but does not require it", tool.Name)
 		}
+	}
+}
+
+func TestTemplateTools(t *testing.T) {
+	session := connect(t)
+	tools, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	properties := map[string]map[string]any{}
+	for _, tool := range tools.Tools {
+		b, _ := json.Marshal(tool.InputSchema)
+		var schema struct {
+			Properties map[string]any `json:"properties"`
+		}
+		json.Unmarshal(b, &schema)
+		properties[tool.Name] = schema.Properties
+	}
+	for _, want := range []struct{ tool, property string }{
+		{"save_template", "sandbox"},
+		{"save_template", "setup"},
+		{"create_sandbox", "from"},
+		{"create_trigger", "template"},
+	} {
+		props, ok := properties[want.tool]
+		if !ok {
+			t.Errorf("no %s tool", want.tool)
+			continue
+		}
+		if _, ok := props[want.property]; !ok {
+			t.Errorf("%s has no %s", want.tool, want.property)
+		}
+	}
+	if _, ok := properties["list_templates"]; !ok {
+		t.Error("no list_templates tool")
 	}
 }
 

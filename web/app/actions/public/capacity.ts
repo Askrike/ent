@@ -62,13 +62,16 @@ export interface NewSandboxCommand {
   node: string
   repos: string[]
   env: { key: string; value: string }[]
+  from?: string
 }
 
 export function newSandboxCommand(command: NewSandboxCommand) {
   let parts = ['bat new']
   if (command.name.trim()) parts.push(cliQuote(command.name.trim()))
+  if (command.from) parts.push(`--from ${cliQuote(command.from)}`)
   if (command.size.name === 'custom') parts.push(`--cpus ${command.size.cpus} --memory ${command.size.memoryMB} --disk ${command.size.diskGB}`)
   else parts.push(`--size ${command.size.name}`)
+  if (command.from) return parts.join(' ')
   if (command.node) parts.push(`--node ${cliQuote(command.node)}`)
   for (let repo of command.repos) parts.push(`--repo ${repo}`)
   for (let row of command.env) if (row.key.trim()) parts.push(`--env ${cliQuote(`${row.key.trim()}=${row.value}`)}`)

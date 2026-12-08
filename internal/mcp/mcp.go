@@ -20,7 +20,7 @@ import (
 )
 
 const instructions = `båt gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
-Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle. create_trigger turns a prepared sandbox into a webhook (for example for GitHub Actions on push) that runs Claude in a fresh fork per event.`
+Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle. save_template freezes a prepared sandbox's disk as a named, versioned template; create_sandbox with from starts new sandboxes from it, and create_trigger with a template turns it into a webhook (for example for GitHub Actions on push) that runs Claude in a fresh sandbox per event.`
 
 type sandboxRef struct {
 	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
@@ -35,6 +35,13 @@ type createInput struct {
 	Repos    []string          `json:"repos,omitempty" jsonschema:"GitHub repositories (owner/name) to clone into /home/user"`
 	Env      map[string]string `json:"env,omitempty" jsonschema:"extra environment variables"`
 	Worker   string            `json:"worker,omitempty" jsonschema:"optional worker to place the sandbox on (see list_workers)"`
+	From     string            `json:"from,omitempty" jsonschema:"optional template name or id to start from (see list_templates); the sandbox gets the template's disk, worker and size, and repos and env must be left out"`
+}
+
+type saveTemplateInput struct {
+	Sandbox string  `json:"sandbox" jsonschema:"sandbox name or id whose disk becomes the template"`
+	Name    string  `json:"name" jsonschema:"template name (lowercase letters, digits, dashes); saving under an existing name makes its next version"`
+	Setup   *string `json:"setup,omitempty" jsonschema:"optional shell command run once as 'user' after each new sandbox's first boot, e.g. 'cd ~/app && git pull && npm ci'; leave it out to keep the previous version's, or give an empty string to remove it"`
 }
 
 type forkInput struct {
@@ -84,11 +91,12 @@ type promptInput struct {
 
 type createTriggerInput struct {
 	Name        string `json:"name" jsonschema:"trigger name (lowercase letters, digits, dashes)"`
-	Sandbox     string `json:"sandbox" jsonschema:"sandbox name or id the trigger forks (target fork) or runs in (target sandbox)"`
-	Target      string `json:"target,omitempty" jsonschema:"fork (default): a fresh fork per event, stopped afterwards; sandbox: run in the sandbox itself"`
+	Template    string `json:"template,omitempty" jsonschema:"template name or id each run starts from (target template)"`
+	Sandbox     string `json:"sandbox,omitempty" jsonschema:"sandbox name or id the trigger forks (target fork) or runs in (target sandbox)"`
+	Target      string `json:"target,omitempty" jsonschema:"template (default when template is given): a fresh sandbox from the template's current version per event, after its setup command; fork (default otherwise): a fresh fork of the sandbox per event; sandbox: run in the sandbox itself"`
 	Prompt      string `json:"prompt" jsonschema:"what Claude should do; {{path.to.field}} is filled from the event JSON"`
 	Cwd         string `json:"cwd,omitempty" jsonschema:"folder Claude starts in, relative to /home/user"`
-	Cleanup     string `json:"cleanup,omitempty" jsonschema:"for forks: stop (default), delete or keep"`
+	Cleanup     string `json:"cleanup,omitempty" jsonschema:"for template and fork targets: stop (default), delete or keep the run's sandbox"`
 	Concurrency string `json:"concurrency,omitempty" jsonschema:"skip (default): ignore events while a run is active; parallel: run every event"`
 }
 
@@ -169,7 +177,7 @@ func newServer(c *client.Client) *sdk.Server {
 
 	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute). Pick a named size or a custom one that fits a worker's free memory (see list_workers)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
-			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker})
+			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, From: in.From})
 			if err != nil {
 				return nil, nil, err
 			}
@@ -179,7 +187,16 @@ func newServer(c *client.Client) *sdk.Server {
 			if err != nil {
 				return nil, nil, err
 			}
+			sctx, scancel := context.WithTimeout(ctx, 35*time.Minute)
+			defer scancel()
+			sb, err = waitForSetup(sctx, c, sb)
+			if err != nil {
+				return nil, nil, err
+			}
 			out := text(sb)
+			if sb.Setup != nil && sb.Setup.State == api.SetupFailed {
+				out.Content = append(out.Content, &sdk.TextContent{Text: "note: the template's setup command failed; its output is in setup.log. The sandbox is running, so you can fix it with exec."})
+			}
 			if sb.MemoryMB < api.DesktopMemoryMB {
 				out.Content = append(out.Content, &sdk.TextContent{Text: fmt.Sprintf("note: with %d MB of memory the desktop and Chrome leave little room for anything else; use %d MB or more for browser work", sb.MemoryMB, api.DesktopMemoryMB)})
 			}
@@ -373,7 +390,35 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(views), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "list_triggers", Description: "List triggers: webhooks that run a Claude prompt in a fork of a sandbox (or in a sandbox) when an event arrives, with each one's last run."},
+	sdk.AddTool(s, &sdk.Tool{Name: "save_template", Description: "Save a sandbox's disk as a named template, or as the next version of an existing one, and wait until the copy is done. The copy never boots and changing the sandbox later never changes it; a running sandbox pauses disk writes for a moment while it is copied. If saving a new version fails, the previous version stays."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in saveTemplateInput) (*sdk.CallToolResult, any, error) {
+			tpl, err := c.SaveTemplate(ctx, api.SaveTemplateRequest{Sandbox: in.Sandbox, Name: in.Name, Setup: in.Setup})
+			if err != nil {
+				return nil, nil, err
+			}
+			before := tpl.Version
+			wctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+			defer cancel()
+			tpl, err = c.WaitForTemplate(wctx, tpl, 3*time.Second)
+			if err != nil {
+				return nil, nil, err
+			}
+			if tpl.Version == before {
+				return nil, nil, fmt.Errorf("saving template %s failed: %s", tpl.Name, tpl.Error)
+			}
+			return text(tpl), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "list_templates", Description: "List your templates: frozen, versioned sandbox disks that create_sandbox (from) and template triggers start from, with version, source sandbox, size, worker and setup command."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+			list, err := c.ListTemplates(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(list), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "list_triggers", Description: "List triggers: webhooks that run a Claude prompt in a fresh sandbox from a template, a fork of a sandbox, or a sandbox itself when an event arrives, with each one's last run."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
 			triggers, err := c.ListTriggers(ctx)
 			if err != nil {
@@ -382,9 +427,9 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(triggers), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "create_trigger", Description: "Make a trigger and return it with its webhook URL (shown only this once). A POST of JSON to the URL, for example from a GitHub Actions workflow, forks the sandbox, runs Claude with the prompt and the event, and stops the fork when Claude is done. Claude reports pass or fail at the end."},
+	sdk.AddTool(s, &sdk.Tool{Name: "create_trigger", Description: "Make a trigger and return it with its webhook URL (shown only this once). A POST of JSON to the URL, for example from a GitHub Actions workflow, creates a fresh sandbox from the template (or forks the sandbox), runs Claude with the prompt and the event, and stops that sandbox when Claude is done. Give either template or sandbox. Claude reports pass or fail at the end."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createTriggerInput) (*sdk.CallToolResult, any, error) {
-			t, err := c.CreateTrigger(ctx, api.CreateTriggerRequest{Name: in.Name, Target: in.Target, Sandbox: in.Sandbox, Prompt: in.Prompt, Cwd: in.Cwd, Cleanup: in.Cleanup, Concurrency: in.Concurrency})
+			t, err := c.CreateTrigger(ctx, api.CreateTriggerRequest{Name: in.Name, Target: in.Target, Sandbox: in.Sandbox, Template: in.Template, Prompt: in.Prompt, Cwd: in.Cwd, Cleanup: in.Cleanup, Concurrency: in.Concurrency})
 			if err != nil {
 				return nil, nil, err
 			}
@@ -432,6 +477,22 @@ func newServer(c *client.Client) *sdk.Server {
 	}, true)
 
 	return s
+}
+
+func waitForSetup(ctx context.Context, c *client.Client, sb api.Sandbox) (api.Sandbox, error) {
+	for sb.Setup != nil && !sb.Setup.State.Finished() {
+		select {
+		case <-ctx.Done():
+			return sb, fmt.Errorf("the template's setup command in %s is still %s: %w", sb.Name, sb.Setup.State, ctx.Err())
+		case <-time.After(3 * time.Second):
+		}
+		next, err := c.GetSandbox(ctx, sb.ID)
+		if err != nil {
+			return sb, err
+		}
+		sb = next
+	}
+	return sb, nil
 }
 
 func writeFileScript(path string) string {

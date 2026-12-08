@@ -34,7 +34,7 @@ Each sandbox runs its own Claude Code. It is signed in with the user's subscript
 
 ## Tips
 
-- When every task needs the same slow setup (dependencies, a seeded database, a build), do it once in one sandbox, then `bat fork <sandbox> task-auth` for each task instead of `bat new`. Forks copy the disk, so they start ready.
+- When every task needs the same slow setup (dependencies, a seeded database, a build), do it once in one sandbox, then `bat fork <sandbox> task-auth` for each task instead of `bat new`. Forks copy the disk, so they start ready. If you will fan out from that setup again later, save it once with `bat template save <sandbox> <name>` and use `bat new --from <name> task-auth`, so later changes to the sandbox do not leak into new tasks.
 - Use `--size large` for heavy builds. Check capacity with `bat worker ls`.
 - `bat prompt --raw` streams Claude's stream-json events instead, if you need to follow tool calls while it works.
 - If two agents touch the same files, their PRs will conflict. Split tasks by area of the codebase.
