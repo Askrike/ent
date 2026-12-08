@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { clipboardText, controlCharacter, extraKeyData, terminalPath } from './terminal-protocol.ts'
+import { clipboardText, controlCharacter, extraKeyData, linkAt, openableUrl, terminalPath, textLinks } from './terminal-protocol.ts'
 
 describe('terminalPath', () => {
   it('reattaches to the same shell at the browser terminal size', () => {
@@ -45,5 +45,52 @@ describe('extraKeyData', () => {
     assert.equal(extraKeyData('up', false), '\x1b[A')
     assert.equal(extraKeyData('up', true), '\x1bOA')
     assert.equal(extraKeyData('tab', true), '\t')
+  })
+})
+
+describe('textLinks', () => {
+  it('finds every http and https link with its position', () => {
+    let text = 'Local: http://localhost:3000/ and docs at https://example.com/a?b=1#c'
+    assert.deepEqual(textLinks(text), [
+      { start: 7, end: 29, url: 'http://localhost:3000/' },
+      { start: 42, end: 69, url: 'https://example.com/a?b=1#c' },
+    ])
+  })
+
+  it('leaves out punctuation and brackets that end the sentence around a link', () => {
+    assert.deepEqual(
+      textLinks('see (https://example.com/x), then https://example.com/y. Or "https://example.com/z"').map((link) => link.url),
+      ['https://example.com/x', 'https://example.com/y', 'https://example.com/z'],
+    )
+  })
+
+  it('keeps brackets that belong to the link', () => {
+    assert.deepEqual(
+      textLinks('https://en.wikipedia.org/wiki/Boat_(disambiguation)').map((link) => link.url),
+      ['https://en.wikipedia.org/wiki/Boat_(disambiguation)'],
+    )
+  })
+
+  it('ignores a scheme with nothing after it', () => {
+    assert.deepEqual(textLinks('use http:// or https://.'), [])
+  })
+})
+
+describe('linkAt', () => {
+  it('returns the link under a character and nothing beside it', () => {
+    let text = 'open https://example.com/x now'
+    assert.equal(linkAt(text, 5), 'https://example.com/x')
+    assert.equal(linkAt(text, 25), 'https://example.com/x')
+    assert.equal(linkAt(text, 26), null)
+    assert.equal(linkAt(text, 4), null)
+  })
+})
+
+describe('openableUrl', () => {
+  it('only lets web links through', () => {
+    assert.equal(openableUrl('https://example.com'), 'https://example.com/')
+    assert.equal(openableUrl('javascript:alert(1)'), null)
+    assert.equal(openableUrl('file:///etc/passwd'), null)
+    assert.equal(openableUrl('not a url'), null)
   })
 })

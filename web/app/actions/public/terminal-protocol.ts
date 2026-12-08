@@ -41,3 +41,48 @@ export function controlCharacter(data: string) {
   let code = data.toUpperCase().charCodeAt(0)
   return code >= 64 && code <= 95 ? String.fromCharCode(code - 64) : data
 }
+
+export interface TextLink {
+  start: number
+  end: number
+  url: string
+}
+
+const linkPattern = /https?:\/\/[^\s"'<>`]+/g
+const trailingPunctuation = /[.,;:!?*]+$/
+const closingBrackets: Record<string, string> = { ')': '(', ']': '[', '}': '{' }
+
+function trimLinkEnd(candidate: string) {
+  let url = candidate
+  while (true) {
+    let trimmed = url.replace(trailingPunctuation, '')
+    let last = trimmed.at(-1)
+    let opening = last ? closingBrackets[last] : undefined
+    if (opening && trimmed.split(opening).length < trimmed.split(last!).length) trimmed = trimmed.slice(0, -1)
+    if (trimmed === url) return url
+    url = trimmed
+  }
+}
+
+export function textLinks(text: string): TextLink[] {
+  let links: TextLink[] = []
+  for (let match of text.matchAll(linkPattern)) {
+    let url = trimLinkEnd(match[0])
+    if (!URL.canParse(url) || url.length <= url.indexOf('//') + 2) continue
+    links.push({ start: match.index, end: match.index + url.length, url })
+  }
+  return links
+}
+
+export function linkAt(text: string, index: number) {
+  return textLinks(text).find((link) => index >= link.start && index < link.end)?.url ?? null
+}
+
+export function openableUrl(uri: string) {
+  try {
+    let url = new URL(uri)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null
+  } catch {
+    return null
+  }
+}

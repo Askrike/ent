@@ -1,7 +1,7 @@
 import { FitAddon } from '@xterm/addon-fit'
-import { Terminal } from '@xterm/xterm'
+import { Terminal, type ILink } from '@xterm/xterm'
 
-import { clipboardText, controlCharacter, extraKeyData, terminalPath, type ExtraKey } from './terminal-protocol.ts'
+import { clipboardText, controlCharacter, extraKeyData, linkAt, openableUrl, terminalPath, textLinks, type ExtraKey } from './terminal-protocol.ts'
 
 export type ConsoleState =
   | { kind: 'connecting' }
@@ -12,6 +12,106 @@ export type ConsoleState =
 
 export function websocketUrl(path: string) {
   return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${path}`
+}
+
+const maxLinkRows = 16
+const tapSlop = 10
+const tapDuration = 600
+
+interface CellText {
+  text: string
+  cells: { x: number; y: number }[]
+}
+
+function openLink(url: string) {
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+function rowContinues(terminal: Terminal, y: number) {
+  let buffer = terminal.buffer.active
+  let line = buffer.getLine(y)
+  let next = buffer.getLine(y + 1)
+  if (!line || !next) return false
+  if (next.isWrapped) return true
+  let last = line.getCell(line.length - 1)
+  return Boolean(last?.getChars().trim()) && Boolean(next.getCell(0)?.getChars().trim())
+}
+
+function textAround(terminal: Terminal, row: number): CellText {
+  let buffer = terminal.buffer.active
+  let first = row
+  while (first > 0 && row - first < maxLinkRows && rowContinues(terminal, first - 1)) first--
+  let result: CellText = { text: '', cells: [] }
+  for (let y = first; y - first < maxLinkRows * 2; y++) {
+    let line = buffer.getLine(y)
+    if (!line) break
+    for (let x = 0; x < line.length; x++) {
+      let cell = line.getCell(x)
+      if (!cell || cell.getWidth() === 0) continue
+      let chars = cell.getChars() || ' '
+      result.text += chars
+      for (let unit = 0; unit < chars.length; unit++) result.cells.push({ x, y })
+    }
+    if (y >= row && !rowContinues(terminal, y)) break
+  }
+  return result
+}
+
+function linkProvider(terminal: Terminal) {
+  return {
+    provideLinks(bufferLineNumber: number, callback: (links: ILink[] | undefined) => void) {
+      let row = bufferLineNumber - 1
+      let around = textAround(terminal, row)
+      let links = textLinks(around.text)
+        .map((link) => ({ link, start: around.cells[link.start], end: around.cells[link.end - 1] }))
+        .filter(({ start, end }) => start && end && start.y <= row && end.y >= row)
+        .map(({ link, start, end }) => ({
+          range: { start: { x: start.x + 1, y: start.y + 1 }, end: { x: end.x + 1, y: end.y + 1 } },
+          text: link.url,
+          activate: () => openLink(link.url),
+        }))
+      callback(links.length ? links : undefined)
+    },
+  }
+}
+
+function linkAtPoint(terminal: Terminal, clientX: number, clientY: number) {
+  let screen = terminal.element?.querySelector('.xterm-screen')
+  if (!screen) return null
+  let rect = screen.getBoundingClientRect()
+  if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) return null
+  let x = Math.floor((clientX - rect.left) / (rect.width / terminal.cols))
+  let y = Math.floor((clientY - rect.top) / (rect.height / terminal.rows)) + terminal.buffer.active.viewportY
+  let around = textAround(terminal, y)
+  let index = around.cells.findIndex((cell) => cell.x === x && cell.y === y)
+  return index < 0 ? null : linkAt(around.text, index)
+}
+
+function openLinksOnTap(terminal: Terminal, container: HTMLElement) {
+  let start: { x: number; y: number; at: number } | null = null
+  let onStart = (event: TouchEvent) => {
+    let touch = event.touches[0]
+    start = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY, at: event.timeStamp } : null
+  }
+  let onEnd = (event: TouchEvent) => {
+    let touch = event.changedTouches[0]
+    let began = start
+    start = null
+    if (!began || !touch || event.touches.length > 0) return
+    if (Math.hypot(touch.clientX - began.x, touch.clientY - began.y) > tapSlop) return
+    if (event.timeStamp - began.at > tapDuration) return
+    if (terminal.hasSelection()) return
+    let url = linkAtPoint(terminal, touch.clientX, touch.clientY)
+    if (!url) return
+    event.preventDefault()
+    openLink(url)
+  }
+  container.addEventListener('touchstart', onStart, { passive: true })
+  container.addEventListener('touchend', onEnd, { passive: false })
+  return () => {
+    container.removeEventListener('touchstart', onStart)
+    container.removeEventListener('touchend', onEnd)
+  }
 }
 
 export function openTerminal(
@@ -29,6 +129,12 @@ export function openTerminal(
     scrollback: 10_000,
     allowProposedApi: true,
     macOptionClickForcesSelection: true,
+    linkHandler: {
+      activate: (_event, uri) => {
+        let url = openableUrl(uri)
+        if (url) openLink(url)
+      },
+    },
     theme: {
       background: '#0a0a0a',
       foreground: '#e4e4e4',
@@ -56,6 +162,8 @@ export function openTerminal(
   let fit = new FitAddon()
   terminal.loadAddon(fit)
   terminal.open(container)
+  terminal.registerLinkProvider(linkProvider(terminal))
+  let stopTapLinks = openLinksOnTap(terminal, container)
   if (describedBy) terminal.textarea?.setAttribute('aria-describedby', describedBy)
   let encoder = new TextEncoder()
   let socket: WebSocket | null = null
@@ -164,6 +272,7 @@ export function openTerminal(
     },
     dispose() {
       disposed = true
+      stopTapLinks()
       observer.disconnect()
       socket?.close()
       terminal.dispose()
