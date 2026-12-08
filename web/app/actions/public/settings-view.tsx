@@ -106,7 +106,7 @@ export const SettingsView = clientEntry(
       return task('claude-account', async () => {
         mergeClaudeAccounts(await work())
         await refreshIntegrations()
-        if (message) toast.success(message, 'New Claude sessions use it. Running sessions keep their account until they restart.')
+        if (message) toast.success(message, 'Running Claude sessions switch on their next message.')
       })
     }
 
@@ -541,7 +541,7 @@ export const SettingsView = clientEntry(
                             Refresh
                           </button>
                           <span class="spacer" />
-                          <span class="hint">Running Claude sessions keep their account until they restart.</span>
+                          <span class="hint">Running Claude sessions switch on their next message.</span>
                         </div>
                       )}
                       <ErrorText message={errors['claude-account']} />

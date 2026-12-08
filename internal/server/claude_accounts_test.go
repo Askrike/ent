@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -64,8 +67,21 @@ func TestClaudeAccountsAddSwitchRemove(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Env["CLAUDE_CODE_OAUTH_TOKEN"] != "sk-ant-oat01-second-account-token" {
-		t.Fatalf("sandboxes should get the active account's token, got %q", cfg.Env["CLAUDE_CODE_OAUTH_TOKEN"])
+	if _, pinned := cfg.Env["CLAUDE_CODE_OAUTH_TOKEN"]; pinned {
+		t.Fatal("the token must not be pinned in the environment, or running sessions cannot switch")
+	}
+	var creds claudeCredentialFile
+	var token string
+	for _, f := range cfg.Files {
+		switch f.Path {
+		case sandboxClaudeCredentials:
+			json.Unmarshal(f.Content, &creds)
+		case sandboxClaudeToken:
+			token = string(f.Content)
+		}
+	}
+	if creds.ClaudeAiOauth.AccessToken != "sk-ant-oat01-second-account-token" || token != creds.ClaudeAiOauth.AccessToken || creds.ClaudeAiOauth.ExpiresAt <= time.Now().UnixMilli() {
+		t.Fatalf("sandboxes should get the active account's credentials, got %+v and %q", creds, token)
 	}
 
 	req = httptest.NewRequest("PATCH", "/", strings.NewReader(`{"label":"Work Max"}`))
@@ -193,5 +209,77 @@ func TestClaudeUsageCache(t *testing.T) {
 	c.get(context.Background(), acct, false)
 	if calls != 2 {
 		t.Fatalf("a new token should be fetched again, got %d calls", calls)
+	}
+}
+
+func TestClaudeCredentialSyncScript(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("needs root to hand the credentials file to another user")
+	}
+	owner := os.Getenv("BAT_TEST_SANDBOX_USER")
+	if owner == "" {
+		t.Skip("set BAT_TEST_SANDBOX_USER to an unprivileged user to run")
+	}
+	dir := t.TempDir()
+	paths := claudeSyncPaths{
+		Credentials: filepath.Join(dir, "etc", "credentials.json"),
+		Token:       filepath.Join(dir, "etc", "token"),
+		Applied:     filepath.Join(dir, "etc", "token.applied"),
+		Home:        filepath.Join(dir, "home"),
+		Owner:       owner,
+	}
+	os.MkdirAll(filepath.Join(dir, "etc"), 0o700)
+	os.MkdirAll(paths.Home, 0o755)
+	dst := filepath.Join(paths.Home, ".claude", ".credentials.json")
+	activate := func(token string) {
+		os.WriteFile(paths.Credentials, []byte(`{"claudeAiOauth":{"accessToken":"`+token+`"}}`), 0o600)
+		os.WriteFile(paths.Token, []byte(token), 0o600)
+	}
+	sync := func() string {
+		out, err := exec.Command("/bin/bash", "-c", paths.script()).CombinedOutput()
+		if err != nil {
+			t.Fatalf("sync failed: %v\n%s", err, out)
+		}
+		b, _ := os.ReadFile(dst)
+		return string(b)
+	}
+
+	activate("tok-a")
+	if got := sync(); !strings.Contains(got, "tok-a") {
+		t.Fatalf("first sync should write the active account, got %q", got)
+	}
+	activate("tok-b")
+	if got := sync(); !strings.Contains(got, "tok-b") {
+		t.Fatalf("switching should rewrite the file, got %q", got)
+	}
+	os.WriteFile(dst, []byte(`{"claudeAiOauth":{"accessToken":"tok-b","subscriptionType":"max"}}`), 0o600)
+	activate("tok-c")
+	if got := sync(); !strings.Contains(got, "tok-c") {
+		t.Fatalf("a file Claude Code rewrote around our token is still ours to switch, got %q", got)
+	}
+	own := `{"claudeAiOauth":{"accessToken":"own-login","refreshToken":"r"}}`
+	os.WriteFile(dst, []byte(own), 0o600)
+	activate("tok-d")
+	if got := sync(); got != own {
+		t.Fatalf("a /login made inside the sandbox must be kept, got %q", got)
+	}
+	os.Remove(dst)
+	if got := sync(); !strings.Contains(got, "tok-d") {
+		t.Fatalf("after that login is gone the active account applies again, got %q", got)
+	}
+	os.Remove(paths.Credentials)
+	os.Remove(paths.Token)
+	if got := sync(); got != "" {
+		t.Fatalf("removing every account should sign the sandbox out, got %q", got)
+	}
+}
+
+func TestSandboxSignedOutWithoutClaudeAccount(t *testing.T) {
+	removed := map[string]bool{}
+	for _, f := range claudeCredentialFiles(claudeSecret{}) {
+		removed[f.Path] = f.Remove
+	}
+	if !removed[sandboxClaudeCredentials] || !removed[sandboxClaudeToken] {
+		t.Fatalf("without an account the credentials should be removed, got %v", removed)
 	}
 }

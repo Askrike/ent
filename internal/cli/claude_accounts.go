@@ -23,7 +23,7 @@ func claudeConfigCmd() *cobra.Command {
 		Use:   "claude [token]",
 		Short: "Sign sandboxes in to your Claude subscriptions and switch between them",
 		Long: "Opens claude.ai in your browser so you can approve access with a Claude account, then asks for the code Claude shows you.\n" +
-			"The server keeps a one-year token for every account you add. Sandboxes get the active account's token as CLAUDE_CODE_OAUTH_TOKEN, so Claude Code is signed in to that Pro/Max subscription.\n" +
+			"The server keeps a one-year token for every account you add. Sandboxes get the active account as their Claude Code login (~/.claude/.credentials.json), so Claude Code is signed in to that Pro/Max subscription.\n" +
 			"Add as many accounts as you like, see their usage with 'bat config claude ls' and switch with 'bat config claude use'.\n" +
 			"You can also pass a token from 'claude setup-token' directly.",
 		Example: "  bat config claude\n  bat config claude --label work --use\n  bat config claude --paste\n  bat config claude sk-ant-oat01-…\n  bat config claude ls\n  bat config claude use work",
@@ -103,7 +103,7 @@ func claudeUseCmd() *cobra.Command {
 		Use:     "use <account>",
 		Aliases: []string{"switch"},
 		Short:   "Switch sandboxes to another Claude account",
-		Long:    "Makes the account the one every sandbox is signed in to. Running sandboxes get the new token right away; Claude Code sessions that are already running keep their account until they restart.\nName the account by its number in 'bat config claude ls', its label, its email or its id.",
+		Long:    "Makes the account the one every sandbox is signed in to. Running sandboxes get it right away, and Claude Code sessions that are already running switch on their next message. A sandbox where you ran /login yourself keeps that login.\nName the account by its number in 'bat config claude ls', its label, its email or its id.",
 		Example: "  bat config claude use 2\n  bat config claude use work",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -119,7 +119,7 @@ func claudeUseCmd() *cobra.Command {
 				return err
 			}
 			success("sandboxes now use %s; running sandboxes are being updated", bold(claudeAccountName(acct)))
-			info("Claude Code sessions that are already running keep their account until they restart")
+			info("running Claude Code sessions switch on their next message")
 			return nil
 		},
 	}

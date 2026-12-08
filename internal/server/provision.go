@@ -70,11 +70,10 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	env["BAT_PREVIEW_DOMAIN"] = s.cfg.PreviewDomain
 	env["DISPLAY"] = ":1"
 
-	if claude, ok := s.activeClaude(ctx); ok && claude.Token != "" {
-		env["CLAUDE_CODE_OAUTH_TOKEN"] = claude.Token
-	}
-
 	cfg := &agentproto.Configure{Env: env}
+	claude, _ := s.activeClaude(ctx)
+	cfg.Files = append(cfg.Files, claudeCredentialFiles(claude)...)
+	cfg.Commands = append(cfg.Commands, sandboxClaudeSync.script())
 
 	browser := s.browserEnabled(ctx)
 	desktop := s.desktopEnabled(ctx)
