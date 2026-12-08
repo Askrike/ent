@@ -275,7 +275,7 @@ export function NewSessionComposer(
 
     if (noSandboxes) {
       return (
-        <div class="ns-empty">
+        <div class="ns-empty" data-inline={inline ? 'true' : undefined}>
           <Icon name="sandbox" size={18} />
           <p>No sandbox is running. Claude sessions run inside one.</p>
           <a class="btn btn-sm" href="/sandboxes">

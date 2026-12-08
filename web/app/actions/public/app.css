@@ -1534,7 +1534,8 @@ button.chip:hover {
   gap: 8px;
 }
 
-.ns-form[data-inline] {
+.ns-form[data-inline],
+.ns-empty[data-inline] {
   margin-bottom: 24px;
 }
 
