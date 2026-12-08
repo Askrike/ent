@@ -337,6 +337,8 @@ func assistantText(content json.RawMessage) string {
 
 var commandNamePattern = regexp.MustCompile(`<command-name>([^<]*)</command-name>`)
 var commandArgsPattern = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
+var localCommandOutputPattern = regexp.MustCompile(`(?s)^<local-command-std(?:out|err)>(.*)</local-command-std(?:out|err)>$`)
+var terminalEscapePattern = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 
 func commandName(text string) string {
 	m := commandNamePattern.FindStringSubmatch(text)
@@ -423,8 +425,13 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 			}
 		}
 	case "system":
-		if line.Subtype == "compact_boundary" {
+		switch line.Subtype {
+		case "compact_boundary":
 			add(api.SessionEvent{Kind: api.SessionNotice, Text: "Context compacted"})
+		case "local_command":
+			if e, ok := localCommandEvent(line.Content); ok {
+				add(e)
+			}
 		}
 	case "user":
 		if line.IsMeta {
@@ -498,6 +505,23 @@ func queueEvents(line transcriptLine) []api.SessionEvent {
 	text, _ = limitText(text, sessionTextLimit)
 	id := "q:" + strconv.FormatInt(at.UnixNano(), 10) + ":" + line.Operation
 	return []api.SessionEvent{{ID: id, Time: at, Kind: kind, Text: text}}
+}
+
+func localCommandEvent(content json.RawMessage) (api.SessionEvent, bool) {
+	var text string
+	if json.Unmarshal(content, &text) != nil {
+		return api.SessionEvent{}, false
+	}
+	trimmed := strings.TrimSpace(text)
+	if strings.HasPrefix(trimmed, "<command-name>") {
+		return api.SessionEvent{Kind: api.SessionUser, Text: commandName(trimmed)}, true
+	}
+	if m := localCommandOutputPattern.FindStringSubmatch(trimmed); m != nil {
+		if output := strings.TrimSpace(terminalEscapePattern.ReplaceAllString(m[1], "")); output != "" {
+			return api.SessionEvent{Kind: api.SessionNotice, Text: preview(output)}, true
+		}
+	}
+	return api.SessionEvent{}, false
 }
 
 func userTextEvent(text string) (api.SessionEvent, bool) {

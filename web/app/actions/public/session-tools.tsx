@@ -911,7 +911,8 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
                 >
                   {option.key ? <kbd>{option.key}</kbd> : <span class="prompt-option-mark" aria-hidden="true" />}
                   <span class="prompt-option-text">
-                    <span>{option.label}</span>
+                    <span>{option.label === '(current)' ? 'Now' : option.label}</span>
+                    {option.label === '(current)' && !option.detail && <span class="prompt-option-detail">Keep the conversation as it is</span>}
                     {option.detail && <span class="prompt-option-detail">{option.detail}</span>}
                   </span>
                 </button>
