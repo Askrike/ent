@@ -282,6 +282,9 @@ func TestHookForksRunsAndCleansUp(t *testing.T) {
 	if got := callBody(s, "POST", newHook, "", `{}`); got.Code != http.StatusConflict {
 		t.Fatalf("disabled hook: %d", got.Code)
 	}
+	if got := callBody(s, "POST", "/api/v1/triggers/qa/run", token, `{}`); got.Code == http.StatusConflict {
+		t.Fatalf("a manual run of a disabled trigger was refused")
+	}
 }
 
 func TestSandboxTargetIsStartedAndNeverCleanedUp(t *testing.T) {
@@ -419,5 +422,31 @@ func TestCleanupAction(t *testing.T) {
 	target := api.Trigger{Target: api.TriggerTargetSandbox, SandboxID: "sbwork", Cleanup: "delete"}
 	if got := cleanupAction(target, api.TriggerRun{SandboxID: "sbwork"}); got != "" {
 		t.Errorf("a sandbox target would be %s", got)
+	}
+}
+
+func TestDeletingATriggerEndsItsActiveRuns(t *testing.T) {
+	s, f := newTriggerWorld(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	addSandbox(t, s, alice.ID, "sbgolden", "")
+	createTrigger(t, s, token, `{"name":"qa","sandbox":"sbgolden","prompt":"go","cleanup":"delete"}`)
+	fired := decode[api.TriggerRun](t, callBody(s, "POST", "/api/v1/triggers/qa/run", token, `{}`))
+	s.triggers.wg.Wait()
+	run := runOf(t, s, fired.ID)
+	if got := callBody(s, "DELETE", "/api/v1/triggers/qa", token, ""); got.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", got.Code)
+	}
+	if len(f.removed) != 1 || f.removed[0] != run.SandboxID {
+		t.Fatalf("the active run's fork was left behind: removed %v", f.removed)
+	}
+}
+
+func TestUnreportedRunsSayWhy(t *testing.T) {
+	if got := unreportedReason(api.TriggerRun{Outcome: api.TriggerOutcomePass}, false); got != "" {
+		t.Fatalf("a reported run got %q", got)
+	}
+	if unreportedReason(api.TriggerRun{Outcome: api.TriggerOutcomeUnknown}, true) == unreportedReason(api.TriggerRun{}, false) {
+		t.Fatal("an idle session and a vanished one read the same")
 	}
 }

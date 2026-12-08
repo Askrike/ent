@@ -179,7 +179,7 @@ func (s *Server) saveRun(ctx context.Context, run api.TriggerRun) {
 var errTriggerDisabled = failWith(http.StatusConflict, "this trigger is disabled")
 
 func (s *Server) fireTrigger(ctx context.Context, t api.Trigger, body []byte, origin string) (api.TriggerRun, error) {
-	if !t.Enabled {
+	if !t.Enabled && origin == "" {
 		return api.TriggerRun{}, errTriggerDisabled
 	}
 	ev := parseTriggerEvent(body)
@@ -347,6 +347,28 @@ func judgeRun(run api.TriggerRun, status string, live, sawBusy bool, sessionStar
 	return runContinues
 }
 
+func (s *Server) endActiveRuns(ctx context.Context, t api.Trigger) {
+	runs, err := s.store.ActiveTriggerRuns(ctx)
+	if err != nil {
+		return
+	}
+	for _, rec := range runs {
+		if rec.TriggerID == t.ID {
+			s.finishRun(ctx, t, rec.TriggerRun, api.TriggerRunFailed, "the trigger was deleted")
+		}
+	}
+}
+
+func unreportedReason(run api.TriggerRun, live bool) string {
+	if run.Outcome == api.TriggerOutcomePass || run.Outcome == api.TriggerOutcomeFail {
+		return ""
+	}
+	if live {
+		return "Claude finished without reporting pass or fail"
+	}
+	return "the Claude session or its sandbox went away before Claude reported pass or fail"
+}
+
 func (s *Server) checkTriggerRuns(ctx context.Context) {
 	runs, err := s.store.ActiveTriggerRuns(ctx)
 	if err != nil {
@@ -384,7 +406,7 @@ func (s *Server) checkTriggerRuns(ctx context.Context) {
 		}
 		switch verdict {
 		case runFinished:
-			s.finishRun(ctx, t, run, api.TriggerRunFinished, "")
+			s.finishRun(ctx, t, run, api.TriggerRunFinished, unreportedReason(run, live))
 		case runTimedOut:
 			s.finishRun(ctx, t, run, api.TriggerRunFailed, "timed out after "+triggerRunTimeout.String())
 		case runLost:

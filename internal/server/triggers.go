@@ -39,9 +39,16 @@ func (s *Server) triggerRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) triggerView(ctx context.Context, t api.Trigger) api.Trigger {
-	if runs, err := s.store.TriggerRuns(ctx, t.ID, 1); err == nil && len(runs) > 0 {
-		last := s.runView(runs[0])
-		t.LastRun = &last
+	runs, err := s.store.TriggerRuns(ctx, t.ID, 20)
+	if err != nil {
+		return t
+	}
+	for _, run := range runs {
+		if run.Status != api.TriggerRunSkipped {
+			last := s.runView(run)
+			t.LastRun = &last
+			break
+		}
 	}
 	return t
 }
@@ -260,6 +267,7 @@ func (s *Server) handleDeleteTrigger(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.endActiveRuns(r.Context(), t)
 	if err := s.store.DeleteTrigger(r.Context(), t.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

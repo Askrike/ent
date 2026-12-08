@@ -44,7 +44,7 @@ export const TriggersView = clientEntry(
         if (event.type === 'trigger.run') {
           let run = event.triggerRun
           triggers = triggers.map((trigger) =>
-            trigger.id === run.triggerId && (!trigger.lastRun || trigger.lastRun.id === run.id || Date.parse(run.createdAt) >= Date.parse(trigger.lastRun.createdAt))
+            trigger.id === run.triggerId && run.status !== 'skipped' && (!trigger.lastRun || trigger.lastRun.id === run.id || Date.parse(run.createdAt) >= Date.parse(trigger.lastRun.createdAt))
               ? { ...trigger, lastRun: run, lastRunAt: run.createdAt }
               : trigger,
           )
