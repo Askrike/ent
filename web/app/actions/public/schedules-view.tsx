@@ -1,7 +1,7 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api } from './api.ts'
+import { api, errorMessage } from './api.ts'
 import { timeAgo, timeUntil } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { pollWhileVisible } from './poll.ts'
@@ -215,8 +215,31 @@ function ScheduleRow(handle: Handle<{ schedule: Schedule; now: number }>) {
   }
 }
 
+const cacheKey = 'bat-schedules'
+
+interface ScanCache {
+  scannedAt: number
+  schedules: Schedule[]
+}
+
+function readCache(): ScanCache | null {
+  try {
+    let cached = JSON.parse(sessionStorage.getItem(cacheKey) ?? 'null') as ScanCache | null
+    return cached && Array.isArray(cached.schedules) && typeof cached.scannedAt === 'number' ? cached : null
+  } catch {
+    return null
+  }
+}
+
+function writeCache(cache: ScanCache) {
+  try {
+    sessionStorage.setItem(cacheKey, JSON.stringify(cache))
+  } catch {}
+}
+
 export const SchedulesView = clientEntry(import.meta.url, function SchedulesView(handle: Handle<{ now: number }>) {
   let schedules: Schedule[] | null = null
+  let scannedAt: number | null = null
   let error = ''
   let now = handle.props.now
   let range: Range = 'day'
@@ -227,10 +250,12 @@ export const SchedulesView = clientEntry(import.meta.url, function SchedulesView
     handle.update()
     try {
       schedules = (await api<Schedule[]>('/api/v1/schedules', { signal })) ?? []
+      scannedAt = Date.now()
+      writeCache({ scannedAt, schedules })
       error = ''
     } catch (failure) {
       if (signal?.aborted) return
-      error = failure instanceof Error ? failure.message : String(failure)
+      error = errorMessage(failure)
     }
     refreshing = false
     now = Date.now()
@@ -239,6 +264,11 @@ export const SchedulesView = clientEntry(import.meta.url, function SchedulesView
 
   handle.queueTask(() => {
     now = Date.now()
+    let cached = readCache()
+    if (cached) {
+      schedules = cached.schedules
+      scannedAt = cached.scannedAt
+    }
     pollWhileVisible(60_000, load, handle.signal)
   })
 
@@ -257,10 +287,13 @@ export const SchedulesView = clientEntry(import.meta.url, function SchedulesView
             <h1 class="page-title">Schedules</h1>
             <p class="page-subtitle">Work set to run later in your sandboxes: Claude’s cron jobs, crontab entries and systemd timers.</p>
           </div>
-          <button type="button" class="btn" disabled={refreshing} mix={on('click', () => load())}>
-            {refreshing ? <Spinner size={14} /> : <Icon name="restart" size={14} />}
-            Refresh
-          </button>
+          <div class="row">
+            {schedules !== null && <span class="hint">{refreshing ? 'Scanning sandboxes…' : scannedAt ? `Scanned ${timeAgo(new Date(scannedAt).toISOString(), now)}` : ''}</span>}
+            <button type="button" class="btn" disabled={refreshing} mix={on('click', () => load())}>
+              {refreshing ? <Spinner size={14} /> : <Icon name="restart" size={14} />}
+              Refresh
+            </button>
+          </div>
         </div>
 
         {error && (

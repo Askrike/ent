@@ -78,6 +78,9 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
           try {
             await api('/api/v1/auth/logout', { method: 'POST' })
           } catch {}
+          try {
+            sessionStorage.clear()
+          } catch {}
           navigator.serviceWorker?.controller?.postMessage('clear-pages')
           location.href = '/login'
         })}
