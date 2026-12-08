@@ -297,6 +297,9 @@ func (s *Server) applyWorkerSandbox(nodeID string, ws api.WorkerSandbox) {
 	if ws.State == api.SandboxRunning && prev != api.SandboxRunning {
 		go s.provision(ws.ID)
 	}
+	if rec.TemplateCopy() {
+		s.settleTemplateCopy(ctx, ws.ID)
+	}
 }
 
 func (s *Server) reconcile(nodeID string, reported []api.WorkerSandbox) {

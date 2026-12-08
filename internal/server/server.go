@@ -97,6 +97,9 @@ func New(cfg Config) (*Server, error) {
 		}
 	}
 	s.secret, _ = hex.DecodeString(secret)
+	if err := st.FailInterruptedSetups(ctx, "the båt server restarted while the setup command was running"); err != nil {
+		return nil, err
+	}
 	if err := s.ensureAdmin(ctx); err != nil {
 		return nil, fmt.Errorf("users: %w", err)
 	}
@@ -229,6 +232,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	s.triggerRoutes(mux)
+	s.templateRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")

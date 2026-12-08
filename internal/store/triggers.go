@@ -49,16 +49,16 @@ CREATE INDEX IF NOT EXISTS trigger_runs_by_trigger ON trigger_runs (trigger_id, 
 
 const TriggerPayloadLimit = 64 << 10
 
-const triggerCols = `t.id, t.user_id, COALESCE(u.login, ''), t.name, t.source, t.target, t.sandbox_id, COALESCE(s.name, ''), t.prompt, t.cwd, t.model, t.cleanup, t.concurrency, t.enabled, t.created_at, t.last_run_at`
+const triggerCols = `t.id, t.user_id, COALESCE(u.login, ''), t.name, t.source, t.target, t.sandbox_id, COALESCE(s.name, ''), t.template_id, COALESCE(tp.name, ''), t.prompt, t.cwd, t.model, t.cleanup, t.concurrency, t.enabled, t.created_at, t.last_run_at`
 
-const triggerFrom = ` FROM triggers t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN sandboxes s ON s.id = t.sandbox_id`
+const triggerFrom = ` FROM triggers t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN sandboxes s ON s.id = t.sandbox_id LEFT JOIN templates tp ON tp.id = t.template_id`
 
 func scanTrigger(row interface{ Scan(...any) error }) (api.Trigger, error) {
 	var t api.Trigger
 	var enabled int
 	var created int64
 	var last sql.NullInt64
-	err := row.Scan(&t.ID, &t.UserID, &t.Owner, &t.Name, &t.Source, &t.Target, &t.SandboxID, &t.SandboxName, &t.Prompt, &t.Cwd, &t.Model, &t.Cleanup, &t.Concurrency, &enabled, &created, &last)
+	err := row.Scan(&t.ID, &t.UserID, &t.Owner, &t.Name, &t.Source, &t.Target, &t.SandboxID, &t.SandboxName, &t.TemplateID, &t.TemplateName, &t.Prompt, &t.Cwd, &t.Model, &t.Cleanup, &t.Concurrency, &enabled, &created, &last)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -76,8 +76,8 @@ func flag(b bool) int {
 }
 
 func (s *Store) CreateTrigger(ctx context.Context, t api.Trigger, tokenHash string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO triggers (id, user_id, name, source, token_hash, target, sandbox_id, prompt, cwd, model, cleanup, concurrency, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.ID, t.UserID, t.Name, t.Source, tokenHash, t.Target, t.SandboxID, t.Prompt, t.Cwd, t.Model, t.Cleanup, t.Concurrency, flag(t.Enabled), unix(t.CreatedAt))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO triggers (id, user_id, name, source, token_hash, target, sandbox_id, template_id, prompt, cwd, model, cleanup, concurrency, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.UserID, t.Name, t.Source, tokenHash, t.Target, t.SandboxID, t.TemplateID, t.Prompt, t.Cwd, t.Model, t.Cleanup, t.Concurrency, flag(t.Enabled), unix(t.CreatedAt))
 	return err
 }
 
@@ -165,7 +165,7 @@ type TriggerRunRecord struct {
 	Payload string
 }
 
-const runCols = `r.id, r.trigger_id, COALESCE(t.name, ''), COALESCE(t.user_id, ''), r.sandbox_id, r.sandbox_name, r.session_id, r.status, r.outcome, r.summary, r.error, r.event, r.payload, r.created_at, r.finished_at`
+const runCols = `r.id, r.trigger_id, COALESCE(t.name, ''), COALESCE(t.user_id, ''), r.sandbox_id, r.sandbox_name, r.template_version, r.session_id, r.status, r.outcome, r.summary, r.error, r.event, r.payload, r.created_at, r.finished_at`
 
 const runFrom = ` FROM trigger_runs r LEFT JOIN triggers t ON t.id = r.trigger_id`
 
@@ -174,7 +174,7 @@ func scanRun(row interface{ Scan(...any) error }) (TriggerRunRecord, error) {
 	var status, outcome string
 	var created int64
 	var finished sql.NullInt64
-	err := row.Scan(&r.ID, &r.TriggerID, &r.TriggerName, &r.UserID, &r.SandboxID, &r.SandboxName, &r.SessionID, &status, &outcome, &r.Summary, &r.Error, &r.Event, &r.Payload, &created, &finished)
+	err := row.Scan(&r.ID, &r.TriggerID, &r.TriggerName, &r.UserID, &r.SandboxID, &r.SandboxName, &r.TemplateVersion, &r.SessionID, &status, &outcome, &r.Summary, &r.Error, &r.Event, &r.Payload, &created, &finished)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -220,8 +220,8 @@ func (s *Store) PruneTriggerRuns(ctx context.Context, triggerID string, keep int
 }
 
 func (s *Store) UpdateTriggerRun(ctx context.Context, r api.TriggerRun) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE trigger_runs SET sandbox_id = ?, sandbox_name = ?, session_id = ?, status = ?, error = ?, finished_at = ? WHERE id = ?`,
-		r.SandboxID, r.SandboxName, r.SessionID, string(r.Status), r.Error, nullableTime(r.FinishedAt), r.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE trigger_runs SET sandbox_id = ?, sandbox_name = ?, template_version = ?, session_id = ?, status = ?, error = ?, finished_at = ? WHERE id = ?`,
+		r.SandboxID, r.SandboxName, r.TemplateVersion, r.SessionID, string(r.Status), r.Error, nullableTime(r.FinishedAt), r.ID)
 	return affected(res, err)
 }
 

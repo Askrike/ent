@@ -96,6 +96,10 @@ func (s *Server) publishSandbox(id string) {
 		return
 	}
 	s.sandboxOwners.Store(id, rec.UserID)
+	if rec.TemplateCopy() {
+		s.publishTemplate(rec.BackingFor)
+		return
+	}
 	sb := s.sandboxView(rec)
 	s.events.Publish(api.Event{Type: "sandbox", Sandbox: &sb})
 }

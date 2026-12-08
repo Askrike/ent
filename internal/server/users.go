@@ -347,8 +347,11 @@ func usageOf(recs []store.SandboxRecord) api.Usage {
 		if r.State == api.SandboxDeleting {
 			continue
 		}
-		u.Sandboxes++
 		u.DiskGB += r.DiskGB
+		if r.TemplateCopy() {
+			continue
+		}
+		u.Sandboxes++
 		if allocates(r.State) {
 			u.CPUs += r.CPUs
 			u.MemoryMB += r.MemoryMB

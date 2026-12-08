@@ -16,7 +16,9 @@ import (
 func (s *Server) provision(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	s.configureWhileRunning(ctx, id)
+	if s.configureWhileRunning(ctx, id) == nil {
+		s.startSetup(id)
+	}
 }
 
 func (s *Server) configureWhileRunning(ctx context.Context, id string) error {

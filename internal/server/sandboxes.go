@@ -68,7 +68,7 @@ func (s *Server) lookupSandbox(w http.ResponseWriter, r *http.Request) (store.Sa
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return rec, false
 	}
-	if !s.manages(r.Context(), principalFrom(r.Context()), rec) {
+	if rec.TemplateCopy() || !s.manages(r.Context(), principalFrom(r.Context()), rec) {
 		writeError(w, http.StatusNotFound, "sandbox not found")
 		return rec, false
 	}
@@ -81,12 +81,9 @@ func (s *Server) visibleSandboxes(ctx context.Context) ([]store.SandboxRecord, e
 		return nil, err
 	}
 	p := principalFrom(ctx)
-	if p.admin() {
-		return recs, nil
-	}
 	visible := recs[:0]
 	for _, rec := range recs {
-		if s.manages(ctx, p, rec) {
+		if !rec.TemplateCopy() && s.manages(ctx, p, rec) {
 			visible = append(visible, rec)
 		}
 	}
@@ -154,7 +151,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, nodeHint string) (
 			continue
 		}
 		free := n.FreeMemoryMB()
-		if free < want.MemoryMB {
+		if want.MemoryMB > 0 && free < want.MemoryMB {
 			reasons = append(reasons, fmt.Sprintf("%s has %d MB memory free", n.Name, max(free, 0)))
 			continue
 		}
@@ -177,6 +174,10 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if strings.TrimSpace(req.From) != "" {
+		s.createFromTemplate(w, r, req)
+		return
+	}
 	if req.Size == "" {
 		req.Size = api.DefaultSize
 	}
@@ -313,6 +314,7 @@ func (s *Server) workerCall(sandboxID, nodeID, typ string, payload any, timeout 
 		if rec, gerr := s.store.Sandbox(context.Background(), sandboxID); gerr == nil && rec.State != api.SandboxDeleting {
 			s.store.SetSandboxState(context.Background(), sandboxID, api.SandboxError, nil, err.Error())
 			s.publishSandbox(sandboxID)
+			s.settleTemplateCopy(context.Background(), sandboxID)
 		}
 		return err
 	}

@@ -144,6 +144,14 @@ var addedColumns = []string{
 	`ALTER TABLE api_tokens ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE sessions ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE ports ADD COLUMN secret TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE sandboxes ADD COLUMN template_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE sandboxes ADD COLUMN from_template_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE sandboxes ADD COLUMN from_template_version INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE sandboxes ADD COLUMN setup TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE sandboxes ADD COLUMN setup_state TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE sandboxes ADD COLUMN setup_log TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE triggers ADD COLUMN template_id TEXT NOT NULL DEFAULT ''`,
+	`ALTER TABLE trigger_runs ADD COLUMN template_version INTEGER NOT NULL DEFAULT 0`,
 }
 
 func Open(dir string) (*Store, error) {
@@ -156,7 +164,7 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	for _, ddl := range []string{schema, triggersSchema} {
+	for _, ddl := range []string{schema, triggersSchema, templatesSchema} {
 		if _, err := db.Exec(ddl); err != nil {
 			return nil, fmt.Errorf("migrate: %w", err)
 		}
@@ -546,11 +554,16 @@ type SandboxRecord struct {
 	api.Sandbox
 	Env         map[string]string
 	Provisioned bool
+	BackingFor  string
 }
 
-const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id, s.admin, s.user_id, COALESCE(u.login, '')`
+func (r SandboxRecord) TemplateCopy() bool {
+	return r.BackingFor != ""
+}
 
-const sandboxFrom = ` FROM sandboxes s LEFT JOIN nodes n ON n.id = s.node_id LEFT JOIN users u ON u.id = s.user_id`
+const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id, s.admin, s.user_id, COALESCE(u.login, ''), s.template_id, s.from_template_id, COALESCE(tp.name, ''), s.from_template_version, s.setup, s.setup_state, s.setup_log`
+
+const sandboxFrom = ` FROM sandboxes s LEFT JOIN nodes n ON n.id = s.node_id LEFT JOIN users u ON u.id = s.user_id LEFT JOIN templates tp ON tp.id = s.from_template_id`
 
 func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var r SandboxRecord
@@ -558,8 +571,12 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var created, updated int64
 	var started sql.NullInt64
 	var prov, admin int
-	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID, &admin, &r.UserID, &r.Owner); err != nil {
+	var setup, setupState, setupLog string
+	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID, &admin, &r.UserID, &r.Owner, &r.BackingFor, &r.TemplateID, &r.Template, &r.TemplateVersion, &setup, &setupState, &setupLog); err != nil {
 		return r, err
+	}
+	if setupState != "" {
+		r.Setup = &api.SandboxSetup{Command: setup, State: api.SetupState(setupState), Log: setupLog}
 	}
 	r.State = api.SandboxState(state)
 	r.Repos = []string{}
@@ -577,8 +594,12 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	repos, _ := json.Marshal(r.Repos)
 	env, _ := json.Marshal(r.Env)
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id, user_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID)
+	var setup, setupState string
+	if r.Setup != nil {
+		setup, setupState = r.Setup.Command, string(r.Setup.State)
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id, user_id, template_id, from_template_id, from_template_version, setup, setup_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID, r.BackingFor, r.TemplateID, r.TemplateVersion, setup, setupState)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: sandboxes.name") {
 		return ErrNameTaken
 	}

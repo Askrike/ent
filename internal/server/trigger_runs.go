@@ -29,6 +29,8 @@ const (
 
 type triggerDeps struct {
 	fork         func(ctx context.Context, src store.SandboxRecord, name string, owner api.User) (store.SandboxRecord, error)
+	fromTemplate func(ctx context.Context, tpl store.TemplateRecord, name string, owner api.User) (store.SandboxRecord, error)
+	waitSetup    func(ctx context.Context, id string) (store.SandboxRecord, error)
 	start        func(ctx context.Context, rec store.SandboxRecord) error
 	waitReady    func(ctx context.Context, id string) (store.SandboxRecord, error)
 	startSession func(ctx context.Context, rec store.SandboxRecord, req api.NewSession) (api.ClaudeSession, error)
@@ -59,6 +61,10 @@ func (s *Server) defaultTriggerDeps() triggerDeps {
 		fork: func(ctx context.Context, src store.SandboxRecord, name string, owner api.User) (store.SandboxRecord, error) {
 			return s.forkSandbox(ctx, src, name, owner, "")
 		},
+		fromTemplate: func(ctx context.Context, tpl store.TemplateRecord, name string, owner api.User) (store.SandboxRecord, error) {
+			return s.sandboxFromTemplate(ctx, tpl, api.CreateSandboxRequest{}, name, owner, "")
+		},
+		waitSetup: s.awaitSetup,
 		start: func(ctx context.Context, rec store.SandboxRecord) error {
 			_, _, err := s.startSandbox(ctx, rec)
 			return err
@@ -275,10 +281,28 @@ func (s *Server) executeRun(t api.Trigger, run api.TriggerRun, prompt string) {
 			return
 		}
 	}
+	var failed setupFailure
+	if errors.As(err, &failed) {
+		if err := s.store.SetTriggerRunOutcome(ctx, run.ID, api.TriggerOutcomeFail, clipText(failed.log, triggerSummaryLimit)); err != nil {
+			s.log.Warn("could not record the setup failure", "run", run.ID, "err", err)
+		}
+	}
 	s.finishRun(context.Background(), t, run, api.TriggerRunFailed, err.Error())
 }
 
+type setupFailure struct {
+	sandbox string
+	log     string
+}
+
+func (e setupFailure) Error() string {
+	return "the template's setup command failed in " + e.sandbox
+}
+
 func (s *Server) prepareRunSandbox(ctx context.Context, t api.Trigger, run *api.TriggerRun) (store.SandboxRecord, error) {
+	if t.Target == api.TriggerTargetTemplate {
+		return s.prepareTemplateRun(ctx, t, run)
+	}
 	target, err := s.store.Sandbox(ctx, t.SandboxID)
 	if errors.Is(err, store.ErrNotFound) {
 		return target, errors.New("the target sandbox no longer exists")
@@ -316,8 +340,46 @@ func (s *Server) prepareRunSandbox(ctx context.Context, t api.Trigger, run *api.
 	return s.triggers.deps.waitReady(ctx, fork.ID)
 }
 
+func (s *Server) prepareTemplateRun(ctx context.Context, t api.Trigger, run *api.TriggerRun) (store.SandboxRecord, error) {
+	tpl, err := s.store.Template(ctx, t.TemplateID)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.SandboxRecord{}, errors.New("the template no longer exists")
+	}
+	if err != nil {
+		return store.SandboxRecord{}, err
+	}
+	owner, err := s.store.User(ctx, t.UserID)
+	if err != nil {
+		return store.SandboxRecord{}, fmt.Errorf("trigger owner: %w", err)
+	}
+	if tpl.UserID != owner.ID && !owner.Admin {
+		return store.SandboxRecord{}, errors.New("the trigger's owner can no longer use template " + tpl.Name)
+	}
+	name := triggerForkName(t.Name, run.ID)
+	if taken, _ := s.store.SandboxNameTaken(ctx, name); taken {
+		name = s.generateName(ctx)
+	}
+	created, err := s.triggers.deps.fromTemplate(ctx, tpl, name, owner)
+	if err != nil {
+		return created, err
+	}
+	run.SandboxID, run.SandboxName, run.TemplateVersion = created.ID, created.Name, created.TemplateVersion
+	s.saveRun(ctx, *run)
+	if _, err := s.triggers.deps.waitReady(ctx, created.ID); err != nil {
+		return created, err
+	}
+	rec, err := s.triggers.deps.waitSetup(ctx, created.ID)
+	if err != nil {
+		return rec, err
+	}
+	if rec.Setup != nil && rec.Setup.State == api.SetupFailed {
+		return rec, setupFailure{sandbox: rec.Name, log: rec.Setup.Log}
+	}
+	return rec, nil
+}
+
 func cleanupAction(t api.Trigger, run api.TriggerRun) string {
-	if t.Target != api.TriggerTargetFork || run.SandboxID == "" || run.SandboxID == t.SandboxID {
+	if t.Target != api.TriggerTargetFork && t.Target != api.TriggerTargetTemplate || run.SandboxID == "" || run.SandboxID == t.SandboxID {
 		return ""
 	}
 	switch {

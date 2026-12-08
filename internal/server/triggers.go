@@ -19,7 +19,7 @@ const (
 	triggerNameRule         = "trigger names may contain lowercase letters, digits and dashes (max 40) and need at least one letter"
 	triggerRunNotFound      = "run not found"
 	triggerCleanupChoices   = "cleanup must be stop, delete or keep"
-	triggerTargetChoices    = "target must be fork or sandbox"
+	triggerTargetChoices    = "target must be fork, sandbox or template"
 	triggerConcurrencyRules = "concurrency must be skip or parallel"
 )
 
@@ -169,24 +169,19 @@ func (s *Server) createTrigger(ctx context.Context, req api.CreateTriggerRequest
 	if err != nil {
 		return api.Trigger{}, err
 	}
-	target, err := oneOf(req.Target, api.TriggerTargetFork, triggerTargetChoices, api.TriggerTargetFork, api.TriggerTargetSandbox)
+	fallback := api.TriggerTargetFork
+	if strings.TrimSpace(req.Template) != "" {
+		fallback = api.TriggerTargetTemplate
+	}
+	target, err := oneOf(req.Target, fallback, triggerTargetChoices, api.TriggerTargetFork, api.TriggerTargetSandbox, api.TriggerTargetTemplate)
 	if err != nil {
 		return api.Trigger{}, err
-	}
-	if strings.TrimSpace(req.Sandbox) == "" {
-		return api.Trigger{}, failWith(http.StatusBadRequest, "choose the sandbox the trigger runs in")
-	}
-	sb, err := s.store.Sandbox(ctx, strings.TrimSpace(req.Sandbox))
-	if err != nil || !s.manages(ctx, p, sb) {
-		return api.Trigger{}, failWith(http.StatusNotFound, "sandbox "+req.Sandbox+" not found")
 	}
 	t := api.Trigger{
 		ID:          "tr" + randomID(10),
 		Name:        name,
 		Source:      api.TriggerSourceWebhook,
 		Target:      target,
-		SandboxID:   sb.ID,
-		SandboxName: sb.Name,
 		Prompt:      req.Prompt,
 		Cwd:         req.Cwd,
 		Model:       req.Model,
@@ -197,6 +192,9 @@ func (s *Server) createTrigger(ctx context.Context, req api.CreateTriggerRequest
 		Owner:       p.user.Login,
 		CreatedAt:   time.Now().UTC(),
 	}
+	if err := s.resolveTriggerTarget(ctx, &t, req); err != nil {
+		return api.Trigger{}, err
+	}
 	if err := validateTriggerSettings(&t); err != nil {
 		return api.Trigger{}, err
 	}
@@ -206,6 +204,31 @@ func (s *Server) createTrigger(ctx context.Context, req api.CreateTriggerRequest
 	}
 	t.URL = s.hookURL(token)
 	return t, nil
+}
+
+func (s *Server) resolveTriggerTarget(ctx context.Context, t *api.Trigger, req api.CreateTriggerRequest) error {
+	if t.Target == api.TriggerTargetTemplate {
+		ref := strings.TrimSpace(req.Template)
+		if ref == "" {
+			return failWith(http.StatusBadRequest, "choose the template each run starts from")
+		}
+		tpl, err := s.findTemplate(ctx, ref)
+		if err != nil {
+			return err
+		}
+		t.TemplateID, t.TemplateName = tpl.ID, tpl.Name
+		return nil
+	}
+	ref := strings.TrimSpace(req.Sandbox)
+	if ref == "" {
+		return failWith(http.StatusBadRequest, "choose the sandbox the trigger runs in")
+	}
+	sb, err := s.store.Sandbox(ctx, ref)
+	if err != nil || sb.TemplateCopy() || !s.manages(ctx, principalFrom(ctx), sb) {
+		return failWith(http.StatusNotFound, "sandbox "+req.Sandbox+" not found")
+	}
+	t.SandboxID, t.SandboxName = sb.ID, sb.Name
+	return nil
 }
 
 func (s *Server) handleCreateTrigger(w http.ResponseWriter, r *http.Request) {
