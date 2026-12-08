@@ -110,6 +110,7 @@ func takeOverIdentity(root, instance string) error {
 		os.Remove(k)
 	}
 	os.Remove(filepath.Join(root, "var/lib/dbus/machine-id"))
+	os.Remove(filepath.Join(root, "etc/machine-id"))
 	id := make([]byte, 16)
 	if _, err := rand.Read(id); err != nil {
 		return err
