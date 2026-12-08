@@ -57,6 +57,7 @@ export const SessionView = clientEntry(
     let readTimer: ReturnType<typeof setTimeout> | undefined
     let scrolledPast = false
     let resolvingSince = 0
+    let lastToggle: Element | null = null
 
     function isAtBottom() {
       return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - bottomSlack
@@ -203,6 +204,13 @@ export const SessionView = clientEntry(
         { signal: handle.signal, passive: true },
       )
       document.addEventListener(
+        'click',
+        (event) => {
+          lastToggle = event.target instanceof Element ? event.target.closest('.tool-head, .tool-group-head') : null
+        },
+        { signal: handle.signal, capture: true },
+      )
+      document.addEventListener(
         'load',
         (event) => {
           if (stuck && event.target instanceof HTMLImageElement) scrollToBottom()
@@ -215,7 +223,15 @@ export const SessionView = clientEntry(
     function toggle(id: string) {
       if (expanded.has(id)) expanded.delete(id)
       else expanded.add(id)
+      let anchor = lastToggle?.isConnected ? lastToggle : null
+      let before = anchor?.getBoundingClientRect().top
       handle.update()
+      if (!anchor || before === undefined) return
+      handle.queueTask(() => {
+        if (!anchor.isConnected) return
+        window.scrollBy({ top: anchor.getBoundingClientRect().top - before, behavior: 'instant' })
+        stuck = isAtBottom()
+      })
     }
 
     function syncTitle(prefix: string) {
