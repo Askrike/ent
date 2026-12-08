@@ -42,12 +42,23 @@ const (
 
 var sessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
 
-const sessionFileRecord = `  printf '\036file %s %s\n' "$(stat -c '%s %Y' -- "$f")" "$f"
-  grep -m 4 '"type":"user"' -- "$f"
-  grep '"type":"user"' -- "$f" | grep -v '"type":"tool_result"' | grep -v '"isMeta":true' | tail -n 1
-  grep '"type":"ai-title"' -- "$f" | tail -n 1
-  grep '"type":"last-prompt"' -- "$f" | tail -n 1
-  grep '"type":"assistant"' -- "$f" | grep '"type":"text"' | tail -n 3
+const sessionFileLines = `grep -m 4 '"type":"user"' -- "$f"
+    grep '"type":"user"' -- "$f" | grep -v '"type":"tool_result"' | grep -v '"isMeta":true' | tail -n 1
+    grep '"type":"ai-title"' -- "$f" | tail -n 1
+    grep '"type":"last-prompt"' -- "$f" | tail -n 1
+    grep '"type":"assistant"' -- "$f" | grep '"type":"text"' | tail -n 3`
+
+const sessionFileRecord = `  meta=$(stat -c '%s %Y' -- "$f")
+  printf '\036file %s %s\n' "$meta" "$f"
+  lines="$HOME/.cache/bat/session-lines/$(printf '%s' "$f" | tr '/ ' '__').$(printf '%s' "$meta" | tr ' ' .)"
+  if [ ! -f "$lines" ] && mkdir -p "${lines%/*}" 2>/dev/null; then
+    rm -f "${lines%.*.*}".*
+    { ` + sessionFileLines + `
+    } > "$lines.$$" 2>/dev/null && mv -f "$lines.$$" "$lines"
+  fi
+  cat -- "$lines" 2>/dev/null || {
+    ` + sessionFileLines + `
+  }
 `
 
 var sessionListScript = `cd "$HOME/.claude/projects" 2>/dev/null && ls -t -- */*.jsonl 2>/dev/null | head -n ` + strconv.Itoa(sessionListLimit) + ` | while IFS= read -r f; do
