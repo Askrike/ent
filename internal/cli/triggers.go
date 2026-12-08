@@ -180,8 +180,9 @@ func triggerCreateCmd() *cobra.Command {
 	var fork, sandbox, promptFile string
 	var parallel bool
 	cmd := &cobra.Command{
-		Use:   "create <name> (--fork <sandbox> | --sandbox <sandbox>) --prompt <text>",
-		Short: "Make a trigger and print its webhook URL",
+		Use:     "create <name> (--fork <sandbox> | --sandbox <sandbox>) --prompt <text>",
+		Aliases: []string{"new"},
+		Short:   "Make a trigger and print its webhook URL",
 		Long: "Makes a trigger and prints its webhook URL once, with a curl line and a GitHub Actions workflow to paste.\n" +
 			"--fork gives every event a fresh fork of the sandbox (prepare it first: clone the repo, install dependencies, sign in to the app in the browser), and the fork is stopped when Claude is done (--cleanup).\n" +
 			"--sandbox runs Claude in that sandbox itself, starting it if it is stopped.\n" +
