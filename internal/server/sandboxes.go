@@ -576,6 +576,39 @@ func (s *Server) handleSandboxStats(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp.Stats)
 }
 
+func (s *Server) handleListeningPorts(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	if rec.State != api.SandboxRunning {
+		writeError(w, http.StatusConflict, "sandbox is not running")
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	conn, err := s.hub.DialSandbox(ctx, rec.ID)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	_, resp, err := agentproto.Handshake(conn, agentproto.Request{Op: agentproto.OpListening})
+	if err != nil {
+		if strings.Contains(resp.Error, "unknown op") {
+			writeError(w, http.StatusNotImplemented, "the sandbox agent is too old to detect ports: restart the sandbox to update it")
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if resp.Listening == nil {
+		resp.Listening = []api.ListeningPort{}
+	}
+	writeJSON(w, http.StatusOK, resp.Listening)
+}
+
 func (s *Server) handleHostPort(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.lookupSandbox(w, r)
 	if !ok {

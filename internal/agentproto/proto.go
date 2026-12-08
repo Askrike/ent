@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"sync"
+
+	"github.com/anforsm/bat.dev/internal/api"
 )
 
 const VsockPort = 1024
@@ -19,6 +21,7 @@ const (
 	OpConfigure = "configure"
 	OpStats     = "stats"
 	OpResume    = "resume"
+	OpListening = "listening"
 )
 
 type Request struct {
@@ -36,12 +39,13 @@ type Resume struct {
 }
 
 type Response struct {
-	OK       bool   `json:"ok"`
-	Error    string `json:"error,omitempty"`
-	Version  string `json:"version,omitempty"`
-	Stats    *Stats `json:"stats,omitempty"`
-	Session  string `json:"session,omitempty"`
-	Received uint64 `json:"received,omitempty"`
+	OK        bool                `json:"ok"`
+	Error     string              `json:"error,omitempty"`
+	Version   string              `json:"version,omitempty"`
+	Stats     *Stats              `json:"stats,omitempty"`
+	Session   string              `json:"session,omitempty"`
+	Received  uint64              `json:"received,omitempty"`
+	Listening []api.ListeningPort `json:"listening,omitempty"`
 }
 
 type Exec struct {

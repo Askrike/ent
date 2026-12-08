@@ -48,6 +48,14 @@ type Port struct {
 	URL    string `json:"url"`
 }
 
+type ListeningPort struct {
+	Port       int    `json:"port"`
+	Address    string `json:"address"`
+	Process    string `json:"process,omitempty"`
+	PID        int    `json:"pid,omitempty"`
+	ServesHome bool   `json:"servesHome,omitempty"`
+}
+
 type Sandbox struct {
 	ID        string       `json:"id"`
 	Name      string       `json:"name"`

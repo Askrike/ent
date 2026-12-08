@@ -74,6 +74,8 @@ func (a *Agent) handle(c net.Conn) {
 	case agentproto.OpStats:
 		st := collectStats()
 		agentproto.WriteJSONLine(c, agentproto.Response{OK: true, Version: version.Version, Stats: &st})
+	case agentproto.OpListening:
+		agentproto.WriteJSONLine(c, agentproto.Response{OK: true, Version: version.Version, Listening: listeningPorts("/proc")})
 	case agentproto.OpTCP:
 		a.handleTCP(conn, req)
 	case agentproto.OpResume:
