@@ -261,7 +261,7 @@ export function ErrorText(handle: Handle<{ message: string | null | undefined }>
     ) : null
 }
 
-export const namePattern = '[a-z0-9]([a-z0-9\\-]{0,38}[a-z0-9])?'
+export const namePattern = '(?=.*[a-z])[a-z0-9]([a-z0-9\\-]{0,38}[a-z0-9])?'
 
 export function RenameDialog(
   handle: Handle<{

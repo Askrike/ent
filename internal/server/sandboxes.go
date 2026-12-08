@@ -259,13 +259,19 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, s.sandboxView(created))
 }
 
+const sandboxNameRule = "names may contain lowercase letters, digits and dashes (max 40) and need at least one letter, so they never look like a port number"
+
+func validSandboxName(name string) bool {
+	return nameRe.MatchString(name) && strings.ContainsFunc(name, func(r rune) bool { return r >= 'a' && r <= 'z' })
+}
+
 func (s *Server) claimSandboxName(ctx context.Context, w http.ResponseWriter, requested string, generate func(context.Context) string) (string, bool) {
 	name := strings.ToLower(strings.TrimSpace(requested))
 	if name == "" {
 		return generate(ctx), true
 	}
-	if !nameRe.MatchString(name) {
-		writeError(w, http.StatusBadRequest, "names may contain lowercase letters, digits and dashes (max 40)")
+	if !validSandboxName(name) {
+		writeError(w, http.StatusBadRequest, sandboxNameRule)
 		return "", false
 	}
 	if taken, _ := s.store.SandboxNameTaken(ctx, name); taken {
@@ -306,8 +312,8 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Name != nil {
 		name := strings.ToLower(strings.TrimSpace(*req.Name))
-		if !nameRe.MatchString(name) {
-			writeError(w, http.StatusBadRequest, "names may contain lowercase letters, digits and dashes (max 40)")
+		if !validSandboxName(name) {
+			writeError(w, http.StatusBadRequest, sandboxNameRule)
 			return
 		}
 		if name != rec.Name {

@@ -50,3 +50,11 @@ func TestForkNames(t *testing.T) {
 		t.Fatalf("invalid name %q", got)
 	}
 }
+
+func TestSandboxNamesNeedALetter(t *testing.T) {
+	for name, want := range map[string]bool{"web-3": true, "8000": false, "2024-01": false, "a": true, "-x": false, "x-": false} {
+		if got := validSandboxName(name); got != want {
+			t.Errorf("validSandboxName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}
