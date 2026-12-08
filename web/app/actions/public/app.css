@@ -1062,7 +1062,7 @@ button.chip:hover {
   font-size: 13px;
 }
 
-.callout .icon {
+.callout > .icon {
   margin-top: 2px;
   color: var(--text-2);
 }
@@ -1077,7 +1077,7 @@ button.chip:hover {
   border-color: color-mix(in srgb, var(--warn) 25%, transparent);
 }
 
-.callout.warn .icon {
+.callout.warn > .icon {
   color: var(--warn);
 }
 
@@ -4797,5 +4797,126 @@ kbd {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+.auth-legacy {
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+.avatar-fallback {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sidebar-user:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.sidebar-user-login {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 160px;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 860px) {
+  .sidebar-user {
+    padding: 0 4px;
+  }
+  .sidebar-user-login,
+  .sidebar-user .badge {
+    display: none;
+  }
+}
+
+.quota-meters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 24px;
+}
+
+.quota-card {
+  margin-bottom: 20px;
+}
+
+.quota-card .card-body {
+  display: grid;
+  gap: 14px;
+}
+
+.quota-cell {
+  display: grid;
+  gap: 5px;
+  min-width: 120px;
+}
+
+.quota-cell .bar {
+  height: 4px;
+}
+
+.quota-cell-text {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.user-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.quota-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 760px) {
+  .quota-meters,
+  .quota-fields {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -3,13 +3,16 @@ import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
 import { formatDate, timeAgo } from './format.ts'
-import { Icon, type IconName } from './icons.tsx'
+import { Avatar, Icon, type IconName } from './icons.tsx'
 import { accountDefaultModel, modelOptions } from './session-models.ts'
 import { toast } from './toast.ts'
-import type { ApiToken, ClaudeIntegration, ClaudeLoginStart, EnvVar, GitHubIntegration, Integrations, Repo } from './types.ts'
+import { createGitHubApp, githubSignInHref } from './github-app.ts'
+import { QuotaMeters, hasQuota } from './quota.tsx'
+import type { ApiToken, ClaudeIntegration, ClaudeLoginStart, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
 import { CodeBlock, ConfirmDialog, ErrorText, Spinner, Switch } from './ui.tsx'
 
 const sections: { id: string; label: string; icon: IconName }[] = [
+  { id: 'account', label: 'Account', icon: 'user' },
   { id: 'github', label: 'GitHub', icon: 'github' },
   { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
   { id: 'browser', label: 'Browser use', icon: 'globe' },
@@ -19,14 +22,19 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'git', label: 'Git identity', icon: 'branch' },
   { id: 'env', label: 'Environment', icon: 'braces' },
   { id: 'tokens', label: 'API tokens', icon: 'key' },
-  { id: 'password', label: 'Password', icon: 'lock' },
 ]
+
+function appSettingsUrl(github: GitHubIntegration) {
+  return github.settingsUrl || github.visibilityUrl?.replace(/\/advanced$/, '') || github.appUrl
+}
 
 type Confirm = { title: string; body: string; label: string; action: () => Promise<void> }
 
 export const SettingsView = clientEntry(
   import.meta.url,
-  function SettingsView(handle: Handle<{ integrations: Integrations; env: EnvVar[]; tokens: ApiToken[]; baseUrl: string; now: number }>) {
+  function SettingsView(
+    handle: Handle<{ integrations: Integrations; env: EnvVar[]; tokens: ApiToken[]; baseUrl: string; user?: User; passwordLogin: boolean; now: number }>,
+  ) {
     let integrations = handle.props.integrations
     let env = handle.props.env
     let tokens = handle.props.tokens
@@ -79,23 +87,7 @@ export const SettingsView = clientEntry(
     }
 
     function connectGitHub() {
-      return task('github', async () => {
-        let { action, manifest } = await api<{ action: string; manifest: string }>('/api/v1/integrations/github/manifest', {
-          method: 'POST',
-          body: { org: githubOrg.trim() || undefined },
-        })
-        let form = document.createElement('form')
-        form.method = 'post'
-        form.action = action
-        let input = document.createElement('input')
-        input.type = 'hidden'
-        input.name = 'manifest'
-        input.value = manifest
-        form.append(input)
-        form.setAttribute('data-rmx-document', '')
-        document.body.append(form)
-        form.submit()
-      })
+      return task('github', () => createGitHubApp(githubOrg))
     }
 
     function signInClaude() {
@@ -125,12 +117,14 @@ export const SettingsView = clientEntry(
 
     return () => {
       let { github, claude, git } = integrations
+      let { user, passwordLogin } = handle.props
+      let admin = !user || user.admin
       return (
         <div class="page">
           <div class="page-header">
             <div>
               <h1 class="page-title">Settings</h1>
-              <p class="page-subtitle">Integrations and defaults applied to every sandbox on this server.</p>
+              <p class="page-subtitle">Your integrations and defaults, applied to every sandbox you create.</p>
             </div>
           </div>
           <div class="settings-layout">
@@ -143,6 +137,61 @@ export const SettingsView = clientEntry(
               ))}
             </nav>
             <div class="stack" style={{ gap: '20px' }}>
+              <section id="account" class="card settings-section">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <Avatar login={user?.login ?? ''} avatarUrl={user?.avatarUrl} size={40} />
+                    <div class="spacer">
+                      <div class="integration-title">
+                        {user?.login || 'Admin'}
+                        {admin ? <span class="badge success">Admin</span> : <span class="badge">Member</span>}
+                      </div>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        {admin
+                          ? 'You manage this server: its workers, the GitHub App and who may sign in. Your own sandboxes have no quota.'
+                          : 'You sign in with GitHub. The admin of this server sets how much CPU, memory and disk your sandboxes may use.'}
+                      </p>
+                    </div>
+                  </div>
+                  {user && !admin && (hasQuota(user.quota) ? <QuotaMeters quota={user.quota} usage={user.usage} /> : <span class="hint">Your account has no quota.</span>)}
+                  {admin && passwordLogin && (
+                    <div class="callout warn">
+                      <Icon name="alert" />
+                      <div class="stack-sm">
+                        <span>
+                          <strong>Link your GitHub account.</strong> This server still signs you in with a password. Linking makes your GitHub account the
+                          admin and turns password sign-in off.
+                        </span>
+                        {github.configured ? (
+                          <>
+                            <span>
+                              First add this as a Callback URL in{' '}
+                              {github.appUrl ? (
+                                <a class="link" href={appSettingsUrl(github)} target="_blank" rel="noopener">
+                                  the GitHub App settings
+                                </a>
+                              ) : (
+                                'the GitHub App settings'
+                              )}
+                              , then save:
+                            </span>
+                            {github.callbackUrl && <CodeBlock code={github.callbackUrl} prompt={false} />}
+                            <div>
+                              <a class="btn btn-primary btn-sm" href={githubSignInHref('/settings')} data-rmx-document="">
+                                <Icon name="github" size={14} />
+                                Link GitHub
+                              </a>
+                            </div>
+                          </>
+                        ) : (
+                          <span>Create the GitHub App below first, then sign in with GitHub to link it.</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+
               <section id="github" class="card settings-section">
                 <div class="card-body stack">
                   <div class="integration-head">
@@ -161,13 +210,35 @@ export const SettingsView = clientEntry(
                         )}
                       </div>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        båt creates a GitHub App owned by you. Sandboxes get short-lived tokens to clone, push and open pull requests on the
-                        repositories you grant, and nothing else.
+                        This server has one GitHub App, used for sign-in and for repository access. Install it on your account or your organizations, and
+                        your sandboxes get short-lived tokens to clone, push and open pull requests on repositories you can push to, and nothing else.
                       </p>
                     </div>
                   </div>
 
-                  {!github.configured && (
+                  {!github.configured && !admin && (
+                    <div class="callout">
+                      <Icon name="info" />
+                      <span>The admin of this server has not set up the GitHub App yet.</span>
+                    </div>
+                  )}
+
+                  {github.configured && github.signInNeeded && (
+                    <div class="callout warn">
+                      <Icon name="alert" />
+                      <div class="stack-sm">
+                        <span>Sign in with GitHub again so båt can see which repositories your sandboxes may use.</span>
+                        <div>
+                          <a class="btn btn-sm" href={githubSignInHref('/settings#github')} data-rmx-document="">
+                            <Icon name="github" size={14} />
+                            Sign in with GitHub
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {!github.configured && admin && (
                     <div class="stack-sm">
                       <div class="input-group" style={{ maxWidth: '560px' }}>
                         <input
@@ -193,7 +264,7 @@ export const SettingsView = clientEntry(
                     <div class="row-wrap">
                       <a class="btn btn-primary" href={github.installUrl} data-rmx-document="">
                         <Icon name="plug" size={14} />
-                        Install the app
+                        Install on your account
                       </a>
                       <button type="button" class="btn" disabled={busy.has('github')} mix={on('click', syncGitHub)}>
                         {busy.has('github') ? <Spinner /> : <Icon name="restart" size={14} />}
@@ -250,13 +321,14 @@ export const SettingsView = clientEntry(
                         <div class="callout warn">
                           <Icon name="alert" />
                           <span>
-                            The GitHub App is private, so GitHub only lets you install it on {github.owner || github.account}. To add an organization, make it
-                            public under Advanced in the app settings, then press Refresh. Only installations you start from this page are connected.
+                            {admin
+                              ? `The GitHub App is private, so GitHub only lets ${github.owner || 'its owner'} install it, and other people cannot sign in or add their accounts. Make it public under Advanced in the app settings, then press Refresh.`
+                              : `The GitHub App is private, so only ${github.owner || 'its owner'} can install it. Ask the admin to make it public.`}
                           </span>
                         </div>
                       )}
                       <div class="row-wrap">
-                        {github.private && github.visibilityUrl && (
+                        {admin && github.private && github.visibilityUrl && (
                           <a class="btn btn-primary" href={github.visibilityUrl} target="_blank" rel="noopener">
                             <Icon name="external" size={14} />
                             Make the app public
@@ -277,14 +349,14 @@ export const SettingsView = clientEntry(
                           Refresh
                         </button>
                         <span class="spacer" />
-                        <button
+                        {admin && <button
                           type="button"
                           class="btn btn-ghost btn-danger"
                           mix={on('click', () => {
                             confirm = {
-                              title: 'Disconnect GitHub?',
-                              body: 'Sandboxes lose access to your repositories. The GitHub App stays on GitHub; delete it there if you no longer need it.',
-                              label: 'Disconnect',
+                              title: 'Remove the GitHub App from båt?',
+                              body: 'Nobody can sign in with GitHub any more, and every sandbox loses repository access, until you create a new app. The app stays on GitHub; delete it there if you no longer need it.',
+                              label: 'Remove app',
                               action: async () => {
                                 await api('/api/v1/integrations/github', { method: 'DELETE' })
                                 await refreshIntegrations()
@@ -295,8 +367,8 @@ export const SettingsView = clientEntry(
                             handle.update()
                           })}
                         >
-                          Disconnect
-                        </button>
+                          Remove app
+                        </button>}
                       </div>
                     </>
                   )}
@@ -862,57 +934,6 @@ export const SettingsView = clientEntry(
                       <ErrorText message={errors.tokens} />
                     </div>
                   )}
-                </form>
-              </section>
-
-              <section id="password" class="card settings-section">
-                <form
-                  mix={on('submit', (event) => {
-                    event.preventDefault()
-                    let form = event.currentTarget
-                    let data = new FormData(form)
-                    let password = String(data.get('password') ?? '')
-                    if (password !== String(data.get('confirm') ?? '')) {
-                      errors.password = 'The passwords do not match.'
-                      handle.update()
-                      return
-                    }
-                    task('password', async () => {
-                      await api('/api/v1/auth/password', { method: 'POST', body: { password } })
-                      form.reset()
-                      toast.success('Password changed')
-                    })
-                  })}
-                >
-                  <div class="card-header">
-                    <div>
-                      <h2 class="card-title">
-                        Admin password
-                      </h2>
-                      <p class="hint" style={{ marginTop: '4px' }}>
-                        Used to sign in to this dashboard and to approve CLI logins.
-                      </p>
-                    </div>
-                  </div>
-                  <div class="card-body stack">
-                    <div class="grid-2">
-                      <label class="field">
-                        <span class="label">New password</span>
-                        <input class="input" name="password" type="password" minLength={8} required autocomplete="new-password" />
-                      </label>
-                      <label class="field">
-                        <span class="label">Confirm</span>
-                        <input class="input" name="confirm" type="password" minLength={8} required autocomplete="new-password" />
-                      </label>
-                    </div>
-                    <ErrorText message={errors.password} />
-                  </div>
-                  <div class="card-footer">
-                    <button type="submit" class="btn btn-primary" disabled={busy.has('password')}>
-                      {busy.has('password') && <Spinner />}
-                      Change password
-                    </button>
-                  </div>
                 </form>
               </section>
             </div>

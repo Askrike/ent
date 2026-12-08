@@ -58,7 +58,7 @@ function matches(session: ClaudeSession, query: string) {
   return query.split(/\s+/).every((word) => haystack.includes(word))
 }
 
-export const SessionsView = clientEntry(import.meta.url, function SessionsView(handle: Handle<{ sessions: ClaudeSession[]; now: number }>) {
+export const SessionsView = clientEntry(import.meta.url, function SessionsView(handle: Handle<{ sessions: ClaudeSession[]; owners?: Record<string, string>; now: number }>) {
   let sessions = [...handle.props.sessions].sort(byUpdated)
   let now = handle.props.now
   let filter: Filter = 'all'
@@ -209,6 +209,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
                       {open && (
                         <SessionList
                           sessions={group.rows}
+                          owners={handle.props.owners}
                           now={now}
                           onAction={(session, action) => {
                             sessions = applySessionAction(sessions, session, action)

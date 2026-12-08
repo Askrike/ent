@@ -103,7 +103,13 @@ function rowActions(session: ClaudeSession): { action: SessionAction; icon: Icon
 }
 
 export function SessionList(
-  handle: Handle<{ sessions: ClaudeSession[]; now: number; showSandbox?: boolean; onAction?: (session: ClaudeSession, action: SessionAction) => void }>,
+  handle: Handle<{
+    sessions: ClaudeSession[]
+    now: number
+    showSandbox?: boolean
+    owners?: Record<string, string>
+    onAction?: (session: ClaudeSession, action: SessionAction) => void
+  }>,
 ) {
   let busy = new Set<string>()
   let confirming: ClaudeSession | null = null
@@ -120,7 +126,7 @@ export function SessionList(
   }
 
   return () => {
-    let { sessions, now, showSandbox = true, onAction } = handle.props
+    let { sessions, now, showSandbox = true, owners = {}, onAction } = handle.props
     return (
       <>
         <ul class="session-list">
@@ -142,6 +148,12 @@ export function SessionList(
                       <span class="session-chip" title="Sandbox">
                         <Icon name="sandbox" size={12} />
                         {session.sandboxName || session.sandboxId}
+                      </span>
+                    )}
+                    {owners[session.sandboxId] && (
+                      <span class="session-chip" title="Owner">
+                        <Icon name="user" size={12} />
+                        {owners[session.sandboxId]}
                       </span>
                     )}
                     {session.cwd && (

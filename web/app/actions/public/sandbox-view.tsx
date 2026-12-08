@@ -21,7 +21,7 @@ const tabs: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'ports', label: 'Ports', icon: 'link' },
 ]
 
-export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number }>) {
+export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; admin?: boolean }>) {
   let sandbox = handle.props.sandbox
   let tab: Tab = handle.props.tab
   let visited = new Set<Tab>([tab])
@@ -102,9 +102,13 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
               </div>
               <div class="sub">
                 {sandbox.cpus} vCPU · {formatMemory(sandbox.memoryMB)} · {sandbox.diskGB} GB on{' '}
-                <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
-                  {sandbox.nodeName || 'unknown worker'}
-                </a>
+                {handle.props.admin ?? true ? (
+                  <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                    {sandbox.nodeName || 'unknown worker'}
+                  </a>
+                ) : (
+                  sandbox.nodeName || 'unknown worker'
+                )}
                 {running && sandbox.startedAt ? ` · up ${since(sandbox.startedAt, now)}` : ''}
               </div>
             </div>
@@ -166,6 +170,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
 
         {tab === 'overview' && <Overview
             sandbox={sandbox}
+            admin={handle.props.admin ?? true}
             now={now}
             onSandbox={(next) => {
               sandbox = next
@@ -227,7 +232,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   }
 })
 
-function Overview(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox: (sandbox: Sandbox) => void }>) {
+function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
   let adminBusy = false
   let adminError: string | null = null
 
@@ -339,10 +344,24 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox: (sa
                 <dd style={{ textTransform: 'capitalize' }}>{sandbox.size || 'custom'}</dd>
                 <dt>Worker</dt>
                 <dd>
-                  <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
-                    {sandbox.nodeName || sandbox.nodeId}
-                  </a>
+                  {handle.props.admin ? (
+                    <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                      {sandbox.nodeName || sandbox.nodeId}
+                    </a>
+                  ) : (
+                    sandbox.nodeName || sandbox.nodeId
+                  )}
                 </dd>
+                {sandbox.owner && (
+                  <>
+                    <dt>Owner</dt>
+                    <dd>
+                      <a class="link" href={`https://github.com/${encodeURIComponent(sandbox.owner)}`} target="_blank" rel="noopener">
+                        {sandbox.owner}
+                      </a>
+                    </dd>
+                  </>
+                )}
                 <dt>IP address</dt>
                 <dd class="mono">{sandbox.ip || '—'}</dd>
                 <dt>Repositories</dt>
@@ -444,8 +463,8 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox: (sa
                   {sandbox.admin ? <span class="badge success">On</span> : <span class="badge">Off</span>}
                 </div>
                 <p class="muted small" style={{ marginTop: '4px' }}>
-                  Gives this sandbox full access to your whole account instead of only the sandboxes it created. Claude Code inside can sign in to the
-                  dashboard, change settings and manage every sandbox and worker. Only turn this on for a sandbox you trust.
+                  Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the
+                  dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
                 </p>
               </div>
               {adminBusy && <Spinner />}
