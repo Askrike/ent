@@ -1,5 +1,6 @@
 import type { Handle } from 'remix/component'
 
+import { formatFreeMemory, freeMemoryMB, nearlyFullMemoryMB, overcommit } from './capacity.ts'
 import { formatDisk, formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
 import type { Worker } from './types.ts'
@@ -17,6 +18,7 @@ export function WorkerCapacity(handle: Handle<{ worker: Worker }>) {
   return () => {
     let { worker } = handle.props
     let diskUsed = Math.max(0, worker.info.diskGB - worker.stats.diskFreeGB)
+    let ratio = overcommit(worker.allocCPUs, worker.info.cpus)
     return (
       <>
         <Meter
@@ -24,10 +26,17 @@ export function WorkerCapacity(handle: Handle<{ worker: Worker }>) {
           icon="cpu"
           value={worker.allocCPUs}
           max={worker.info.cpus}
+          calm
           display={
-            <>
-              {worker.allocCPUs} <span>/ {worker.info.cpus} vCPU</span>
-            </>
+            ratio ? (
+              <>
+                {worker.allocCPUs} vCPU <span title="Sandboxes share CPU threads. Memory is what limits how many fit.">on {worker.info.cpus} threads ({ratio}× overcommit)</span>
+              </>
+            ) : (
+              <>
+                {worker.allocCPUs} <span>/ {worker.info.cpus} vCPU</span>
+              </>
+            )
           }
         />
         <Meter
@@ -89,3 +98,19 @@ export function workerProblem(worker: Worker) {
   return null
 }
 
+
+export function SchedulingBadge(handle: Handle<{ worker: Worker }>) {
+  return () => {
+    let { worker } = handle.props
+    if (!worker.schedulable) return null
+    let free = freeMemoryMB(worker)
+    if (free < nearlyFullMemoryMB) {
+      return (
+        <span class="badge warn" title="Smaller sandboxes may still fit. Memory is what limits how many sandboxes a worker takes.">
+          Nearly full · {formatFreeMemory(free)} free
+        </span>
+      )
+    }
+    return <span class="badge success">Accepting sandboxes</span>
+  }
+}

@@ -9,7 +9,7 @@ import { byNewest, sandboxHref } from './sandbox-actions.ts'
 import { toast } from './toast.ts'
 import type { NodeState, Sandbox, Worker } from './types.ts'
 import { ConfirmDialog, ErrorText, RenameDialog, Spinner, StatusPill } from './ui.tsx'
-import { ImageStatusPanel, WorkerCapacity, workerHref, workerProblem } from './worker-parts.tsx'
+import { ImageStatusPanel, SchedulingBadge, WorkerCapacity, workerHref, workerProblem } from './worker-parts.tsx'
 
 export const WorkerView = clientEntry(import.meta.url, function WorkerView(handle: Handle<{ worker: Worker; sandboxes: Sandbox[]; now: number }>) {
   let worker = handle.props.worker
@@ -89,7 +89,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
                   <Icon name="pencil" size={14} />
                 </button>
                 <StatusPill state={worker.state} />
-                {worker.schedulable && <span class="badge success">Accepting sandboxes</span>}
+                <SchedulingBadge worker={worker} />
               </div>
               <div class="sub">
                 {info.hostname} · {worker.address || 'no address'} · joined {timeAgo(worker.createdAt, now)}

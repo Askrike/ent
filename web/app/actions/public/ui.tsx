@@ -214,12 +214,12 @@ export function CodeBlock(handle: Handle<{ code: string; prompt?: boolean; wrap?
 }
 
 export function Meter(
-  handle: Handle<{ label: string; icon?: IconName; value: number; max: number; display: RemixNode; animated?: boolean }>,
+  handle: Handle<{ label: string; icon?: IconName; value: number; max: number; display: RemixNode; animated?: boolean; calm?: boolean }>,
 ) {
   return () => {
-    let { label, icon, value, max, display, animated } = handle.props
+    let { label, icon, value, max, display, animated, calm } = handle.props
     let pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0
-    let tone = pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : undefined
+    let tone = calm ? undefined : pct >= 90 ? 'danger' : pct >= 75 ? 'warn' : undefined
     return (
       <div class="meter">
         <div class="meter-head">
