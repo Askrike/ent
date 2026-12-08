@@ -9,7 +9,7 @@ import { markRead } from './session-input.ts'
 import { pollWhileVisible } from './poll.ts'
 import { SessionGlyph, SessionList, applySessionAction } from './session-parts.tsx'
 import type { ClaudeSession } from './types.ts'
-import { CodeBlock } from './ui.tsx'
+import { CodeBlock, revealSelectedTab } from './ui.tsx'
 
 type Filter = 'all' | 'unread' | 'waiting' | 'working' | 'archived'
 
@@ -75,6 +75,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
   let query = ''
   let collapsed = new Set<GroupKey>()
   let search: HTMLInputElement | null = null
+  let filterList: HTMLElement | null = null
   let changedAt = 0
 
   function changeLocally(next: ClaudeSession[]) {
@@ -185,7 +186,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
         ) : (
           <>
             <div class="session-toolbar">
-              <div class="session-filters" role="tablist">
+              <div class="session-filters" role="tablist" mix={ref((node) => (filterList = node))}>
                 {filters.map((item) => {
                   let count = counts[item.key]
                   return (
@@ -199,6 +200,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
                       mix={on('click', () => {
                         filter = item.key
                         handle.update()
+                        handle.queueTask(() => revealSelectedTab(filterList))
                       })}
                     >
                       {item.label}

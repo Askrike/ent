@@ -141,6 +141,15 @@ export function ConfirmDialog(
   }
 }
 
+export function revealSelectedTab(list: HTMLElement | null) {
+  let selected = list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+  if (!list || !selected) return
+  let listBox = list.getBoundingClientRect()
+  let tabBox = selected.getBoundingClientRect()
+  if (tabBox.left >= listBox.left && tabBox.right <= listBox.right) return
+  list.scrollLeft += tabBox.left - listBox.left - (listBox.width - tabBox.width) / 2
+}
+
 export async function writeClipboard(value: string) {
   try {
     await navigator.clipboard.writeText(value)

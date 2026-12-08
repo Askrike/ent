@@ -12,7 +12,20 @@ import type { ExtraKey } from './terminal-protocol.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { toast } from './toast.ts'
 import type { Sandbox, SandboxStats } from './types.ts'
-import { CodeBlock, ConfirmDialog, Dialog, ErrorText, Meter, RenameDialog, Spinner, StatTile, StatusPill, ToggleCard, namePattern } from './ui.tsx'
+import {
+  CodeBlock,
+  ConfirmDialog,
+  Dialog,
+  ErrorText,
+  Meter,
+  RenameDialog,
+  Spinner,
+  StatTile,
+  StatusPill,
+  ToggleCard,
+  namePattern,
+  revealSelectedTab,
+} from './ui.tsx'
 
 type Tab = 'overview' | 'terminal' | 'desktop' | 'ports'
 
@@ -44,8 +57,10 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   let confirmDelete = false
   let renameOpen = false
   let forkOpen = false
+  let tabList: HTMLElement | null = null
 
   handle.queueTask(() => {
+    revealSelectedTab(tabList)
     now = Date.now()
     let timer = setInterval(() => {
       now = Date.now()
@@ -75,6 +90,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
     tab = next
     visited.add(next)
     handle.update()
+    handle.queueTask(() => revealSelectedTab(tabList))
     updateUrl(sandboxHref(sandbox, next === 'overview' ? undefined : next), { signal: handle.signal }).catch(() => {})
   }
 
@@ -180,7 +196,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           </div>
         )}
 
-        <div class="tabs" role="tablist">
+        <div class="tabs" role="tablist" mix={ref((node) => (tabList = node))}>
           {tabs.map((item) => (
             <button
               key={item.key}
