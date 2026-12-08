@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { parseInline, parseMarkdown } from './markdown.ts'
+import { parseInline, parseMarkdown, plainText } from './markdown.ts'
 import {
   EventLog,
   diffLines,
@@ -248,5 +248,18 @@ describe('markdown tables', () => {
     assert.deepEqual(table.align, ['left', 'right'])
     assert.deepEqual(table.rows, [['1', '2'], ['3', '']])
     assert.equal(parseMarkdown('| not a table')[0].kind, 'pre')
+  })
+})
+
+describe('plainText', () => {
+  it('drops markdown syntax for one-line previews', () => {
+    assert.equal(plainText('**What you asked** is done.\n\n- Fixed `parser`\n- See [docs](https://example.com)'), 'What you asked is done. Fixed parser See docs')
+    assert.equal(plainText('## Summary\n> quoted\n1. first\n```ts\nlet x = 1\n```'), 'Summary quoted first let x = 1')
+  })
+
+  it('cleans up markers cut off by truncation and tables', () => {
+    assert.equal(plainText('**What yo'), 'What yo')
+    assert.equal(plainText('| a | b |\n|---|---|\n| 1 | 2 |'), 'a · b 1 · 2')
+    assert.equal(plainText(''), '')
   })
 })

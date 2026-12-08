@@ -176,3 +176,20 @@ export function parseInline(source: string): Inline[] {
   if (last < source.length) result.push({ kind: 'text', text: source.slice(last) })
   return result
 }
+
+function inlineText(nodes: Inline[]): string {
+  return nodes.map((node) => (node.kind === 'text' || node.kind === 'code' ? node.text : inlineText(node.children))).join('')
+}
+
+const tableSeparator = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?$/
+
+export function plainText(source: string) {
+  return source
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .filter((line) => !fencePattern.test(line) && !rulePattern.test(line) && !tableSeparator.test(line))
+    .map((line) => line.replace(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+(\[[ xX]\]\s+)?|\d{1,9}[.)]\s+)/, '').replace(/^\s*\|(.*)\|\s*$/, '$1').replace(/\s*\|\s*/g, ' · '))
+    .map((line) => inlineText(parseInline(line)).replace(/\*\*|__|`/g, '').trim())
+    .filter(Boolean)
+    .join(' ')
+}

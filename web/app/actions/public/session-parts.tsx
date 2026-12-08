@@ -4,6 +4,7 @@ import type { Handle } from 'remix/component'
 import { api, errorMessage } from './api.ts'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
+import { plainText } from './markdown.ts'
 import type { IconName } from './icons.tsx'
 import { byUpdated, sessionHref, sessionState, sessionTitle, shortenPath, type SessionState } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
@@ -134,7 +135,7 @@ export function SessionList(
           {sessions.map((session) => {
             let state = sessionState(session)
             let key = `${session.sandboxId}/${session.id}`
-            let preview = (state === 'waiting' && session.waitingFor?.trim()) || session.lastMessage?.trim() || session.lastPrompt?.trim()
+            let preview = (state === 'waiting' && session.waitingFor?.trim()) || plainText(session.lastMessage ?? '') || session.lastPrompt?.trim()
             let model = modelLabel(session.model)
             return (
               <li key={key} class="session-item" data-busy={busy.has(key) ? '' : undefined}>
