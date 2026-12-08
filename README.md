@@ -59,6 +59,7 @@ Opened https://github.com/you/app/pull/42
 | **Desktop use** | Beyond the browser, agents can use any GUI app on the sandbox desktop. The `desktop` MCP server inside the VM, and `desktop_*` tools plus `bat desktop screenshot\|click\|type\|key\|scroll\|drag\|launch\|windows\|focus` from outside, take screenshots and drive the mouse and keyboard. Turn it off with `bat config desktop off` or in Settings. |
 | **Admin sandbox** | Switch **Admin sandbox** on in a sandbox's Overview tab (or run `bat admin <sandbox> on`) and its token gets full account access instead of being limited to the sandboxes it created. Inside it, `bat dashboard-link` prints a one-time URL, valid for one minute, that signs a browser in to the dashboard without a password, so Claude Code can browse and change Settings itself. Only one you trust should be an admin. |
 | **Sessions on your phone** | The Sessions page lists every Claude Code session in every running sandbox and streams each transcript live, tool calls included. Type into a running session from the page. The dashboard is an installable web app, so Add to Home Screen gives you a phone app for keeping an eye on your agents. |
+| **Fork a sandbox** | `bat fork salty-sloop` copies a sandbox's disk into a new sandbox on the same worker. Set an environment up once (dependencies installed, database seeded, Claude briefed), then fork it for every agent you fan out, or fork before trying something risky. Forking a running sandbox pauses writes to its disk while the copy is made; nothing in it restarts. |
 | **Preview URLs** | `bat host salty-sloop 3000` gives you `https://<id>-3000.your.domain` with automatic HTTPS. Links are private by default (signed), or public if you choose. |
 | **Built for agents** | Every command emits JSON when piped. There is an MCP server with sandbox tools, plus skills that teach Claude Code to fan out work across sandboxes. |
 | **Teams, with quotas** | Everyone signs in with GitHub. The admin adds the GitHub usernames they trust on the Users page (or with `bat users add`) and gives each person a quota of vCPUs, memory and disk. Each user connects their own Claude subscription and installs the GitHub App on their own account, so their sandboxes carry only their credentials. The admin sees and manages every sandbox. |
@@ -154,6 +155,7 @@ bat use salty-sloop             # switch this terminal's current sandbox
 bat claude                      # Claude Code in it; takes claude's own options
 bat claude -c                   # get back to the latest session (-r to pick one)
 bat desktop salty-sloop         # watch the desktop in your browser
+bat fork salty-sloop            # copy it, disk and all, to try something risky or fan out agents
 ```
 
 ## The CLI
@@ -161,6 +163,8 @@ bat desktop salty-sloop         # watch the desktop in your browser
 ```text
 Sandboxes:
   new          Create a sandbox (--size, --repo, -e KEY=VALUE, --worker)
+  fork         Copy a sandbox, disk and all: files, packages, checkouts and Claude
+               history carry over, the copy boots fresh. Running sandboxes keep running
   ls           List sandboxes
   info         Show details about a sandbox
   start/stop   Start or shut down (disks persist)
@@ -216,7 +220,7 @@ bat mcp install       # claude mcp add --scope user bat -- bat mcp
 bat skills install    # writes the skills to ~/.claude/skills
 ```
 
-The **MCP server** gives any MCP client these tools: `create_sandbox`, `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `exec`, `write_file`, `read_file`, `host_port`, `prompt_claude` and `list_workers`.
+The **MCP server** gives any MCP client these tools: `create_sandbox`, `fork_sandbox`, `list_sandboxes`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `exec`, `write_file`, `read_file`, `host_port`, `prompt_claude` and `list_workers`.
 
 The **skills** teach Claude Code how to use båt well:
 

@@ -32,7 +32,7 @@ func parseEnv(pairs []string) (map[string]string, error) {
 }
 
 func sandboxCommands() []*cobra.Command {
-	return []*cobra.Command{newCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), useCmd(), rmCmd(), renameCmd(), adminCmd()}
+	return []*cobra.Command{newCmd(), forkCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), useCmd(), rmCmd(), renameCmd(), adminCmd()}
 }
 
 func newCmd() *cobra.Command {
@@ -66,25 +66,7 @@ func newCmd() *cobra.Command {
 			if !wantJSON() {
 				info("creating %s on %s (%d vCPU, %d GB RAM, %d GB disk)", bold(sb.Name), sb.NodeName, sb.CPUs, sb.MemoryMB/1024, sb.DiskGB)
 			}
-			if noWait {
-				return output(sb, func() {})
-			}
-			start := time.Now()
-			sb, err = c.WaitForState(ctx, sb.ID, api.SandboxRunning, func(s api.Sandbox) {
-				if !wantJSON() && s.State != api.SandboxRunning {
-					info("%s", s.State)
-				}
-			})
-			if err != nil {
-				return err
-			}
-			return output(sb, func() {
-				success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
-				fmt.Println()
-				fmt.Printf("  %s     %s\n", cyan("bat ssh"), dim("open a shell in it (it is current in this terminal)"))
-				fmt.Printf("  %s  %s\n", cyan("bat claude"), dim("start Claude Code in it"))
-				fmt.Printf("  %s %s\n", cyan("bat desktop current"), dim("open the desktop in your browser"))
-			})
+			return waitUntilRunning(ctx, c, sb, noWait)
 		},
 	}
 	f := cmd.Flags()
@@ -297,6 +279,63 @@ func rmCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.Flags().BoolVar(&force, "force", false, "remove the record even if the worker is unreachable")
+	return cmd
+}
+
+func waitUntilRunning(ctx context.Context, c *client.Client, sb api.Sandbox, noWait bool) error {
+	if noWait {
+		return output(sb, func() {})
+	}
+	start := time.Now()
+	sb, err := c.WaitForState(ctx, sb.ID, api.SandboxRunning, func(s api.Sandbox) {
+		if !wantJSON() && s.State != api.SandboxRunning {
+			info("%s", s.State)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	return output(sb, func() {
+		success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
+		fmt.Println()
+		fmt.Printf("  %s     %s\n", cyan("bat ssh"), dim("open a shell in it (it is current in this terminal)"))
+		fmt.Printf("  %s  %s\n", cyan("bat claude"), dim("start Claude Code in it"))
+		fmt.Printf("  %s %s\n", cyan("bat desktop current"), dim("open the desktop in your browser"))
+	})
+}
+
+func forkCmd() *cobra.Command {
+	var noWait bool
+	cmd := &cobra.Command{
+		Use:               "fork <sandbox> [name]",
+		GroupID:           "sandbox",
+		Short:             "Create a copy of a sandbox, disk and all",
+		Long:              "Copies a sandbox's disk into a new sandbox on the same worker, with the same size, repositories and environment variables. The copy boots fresh: files, installed packages, git checkouts and Claude Code history carry over, running processes do not.\nForking a running sandbox briefly pauses writes to its disk while it is copied; nothing in it is restarted.",
+		Example:           "  bat fork my-app\n  bat fork my-app try-postgres-17\n  for i in 1 2 3; do bat fork my-app --no-wait; done",
+		Args:              cobra.RangeArgs(1, 2),
+		ValidArgsFunction: completeSandboxes,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			var req api.ForkSandboxRequest
+			if len(args) == 2 {
+				req.Name = args[1]
+			}
+			ctx := cmd.Context()
+			sb, err := c.ForkSandbox(ctx, args[0], req)
+			if err != nil {
+				return err
+			}
+			setCurrentSandbox(sb.Name)
+			if !wantJSON() {
+				info("forking %s into %s on %s", bold(args[0]), bold(sb.Name), sb.NodeName)
+			}
+			return waitUntilRunning(ctx, c, sb, noWait)
+		},
+	}
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, "return immediately instead of waiting until it is running")
 	return cmd
 }
 

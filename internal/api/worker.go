@@ -54,6 +54,7 @@ type SandboxSpec struct {
 	CPUs     int    `json:"cpus"`
 	MemoryMB int    `json:"memoryMB"`
 	DiskGB   int    `json:"diskGB"`
+	From     string `json:"from,omitempty"`
 }
 
 type SandboxRef struct {

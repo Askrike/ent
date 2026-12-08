@@ -213,7 +213,11 @@ func (m *Manager) Create(ctx context.Context, spec api.SandboxSpec) (api.WorkerS
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	m.setState(v, api.SandboxCreating, "")
-	if err := m.createDisk(v); err != nil {
+	makeDisk := m.createDisk
+	if spec.From != "" {
+		makeDisk = func(v *VM) error { return m.copyDiskFrom(v, spec.From) }
+	}
+	if err := makeDisk(v); err != nil {
 		m.setState(v, api.SandboxError, err.Error())
 		return v.snapshot(), err
 	}

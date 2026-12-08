@@ -227,6 +227,11 @@ func (c *Client) CreateSandbox(ctx context.Context, req api.CreateSandboxRequest
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/sandboxes", req, &out)
 }
 
+func (c *Client) ForkSandbox(ctx context.Context, id string, req api.ForkSandboxRequest) (api.Sandbox, error) {
+	var out api.Sandbox
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/sandboxes/"+url.PathEscape(id)+"/fork", req, &out)
+}
+
 func (c *Client) SetSandboxAdmin(ctx context.Context, id string, admin bool) (api.Sandbox, error) {
 	var out api.Sandbox
 	return out, c.Do(ctx, http.MethodPatch, "/api/v1/sandboxes/"+url.PathEscape(id), api.UpdateSandboxRequest{Admin: &admin}, &out)

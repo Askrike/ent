@@ -17,7 +17,7 @@ import (
 )
 
 const instructions = `båt gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
-Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle.`
+Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle.`
 
 type sandboxRef struct {
 	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
@@ -28,6 +28,11 @@ type createInput struct {
 	Size  string            `json:"size,omitempty" jsonschema:"small (2 vCPU/4 GB), medium (4/8, default) or large (8/16)"`
 	Repos []string          `json:"repos,omitempty" jsonschema:"GitHub repositories (owner/name) to clone into /home/user"`
 	Env   map[string]string `json:"env,omitempty" jsonschema:"extra environment variables"`
+}
+
+type forkInput struct {
+	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id to copy"`
+	Name    string `json:"name,omitempty" jsonschema:"optional name for the copy (default <sandbox>-fork)"`
 }
 
 type execInput struct {
@@ -98,6 +103,21 @@ func Serve(ctx context.Context) error {
 				return nil, nil, err
 			}
 			wctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+			defer cancel()
+			sb, err = c.WaitForState(wctx, sb.ID, api.SandboxRunning, nil)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(sb), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "fork_sandbox", Description: "Copy a sandbox, disk and all, into a new sandbox and wait until the copy is running. Files, installed packages, git checkouts and Claude Code history carry over; running processes do not. Use it to set an environment up once and fan out several agents from it, or to try something risky on a copy."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in forkInput) (*sdk.CallToolResult, any, error) {
+			sb, err := c.ForkSandbox(ctx, in.Sandbox, api.ForkSandboxRequest{Name: in.Name})
+			if err != nil {
+				return nil, nil, err
+			}
+			wctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 			defer cancel()
 			sb, err = c.WaitForState(wctx, sb.ID, api.SandboxRunning, nil)
 			if err != nil {

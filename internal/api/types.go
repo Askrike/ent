@@ -1,6 +1,9 @@
 package api
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 type SandboxState string
 
@@ -79,6 +82,10 @@ type CreateSandboxRequest struct {
 	Env      map[string]string `json:"env,omitempty"`
 }
 
+type ForkSandboxRequest struct {
+	Name string `json:"name,omitempty"`
+}
+
 type UpdateSandboxRequest struct {
 	Name  *string `json:"name,omitempty"`
 	Admin *bool   `json:"admin,omitempty"`
@@ -136,17 +143,24 @@ type ImageStatus struct {
 }
 
 type NodeInfo struct {
-	Hostname   string `json:"hostname"`
-	OS         string `json:"os"`
-	Kernel     string `json:"kernel"`
-	Arch       string `json:"arch"`
-	CPUModel   string `json:"cpuModel"`
-	CPUs       int    `json:"cpus"`
-	MemoryMB   int    `json:"memoryMB"`
-	DiskGB     int    `json:"diskGB"`
-	KVM        bool   `json:"kvm"`
-	Hypervisor string `json:"hypervisor"`
-	Version    string `json:"version"`
+	Hostname   string   `json:"hostname"`
+	OS         string   `json:"os"`
+	Kernel     string   `json:"kernel"`
+	Arch       string   `json:"arch"`
+	CPUModel   string   `json:"cpuModel"`
+	CPUs       int      `json:"cpus"`
+	MemoryMB   int      `json:"memoryMB"`
+	DiskGB     int      `json:"diskGB"`
+	KVM        bool     `json:"kvm"`
+	Hypervisor string   `json:"hypervisor"`
+	Version    string   `json:"version"`
+	Features   []string `json:"features,omitempty"`
+}
+
+const FeatureFork = "fork"
+
+func (i NodeInfo) Supports(feature string) bool {
+	return slices.Contains(i.Features, feature)
 }
 
 type NodeStats struct {

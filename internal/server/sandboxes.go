@@ -212,19 +212,9 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		name = s.generateName(ctx)
-	} else {
-		name = strings.ToLower(name)
-		if !nameRe.MatchString(name) {
-			writeError(w, http.StatusBadRequest, "names may contain lowercase letters, digits and dashes (max 40)")
-			return
-		}
-		if taken, _ := s.store.SandboxNameTaken(ctx, name); taken {
-			writeError(w, http.StatusConflict, "a sandbox named "+name+" already exists")
-			return
-		}
+	name, ok := s.claimSandboxName(ctx, w, req.Name, s.generateName)
+	if !ok {
+		return
 	}
 	owner := principalFrom(ctx).user
 	if err := s.checkQuota(ctx, owner.ID, size.CPUs, size.MemoryMB, size.DiskGB); err != nil {
@@ -267,6 +257,22 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}, 15*time.Minute)
 	created, _ := s.store.Sandbox(ctx, rec.ID)
 	writeJSON(w, http.StatusCreated, s.sandboxView(created))
+}
+
+func (s *Server) claimSandboxName(ctx context.Context, w http.ResponseWriter, requested string, generate func(context.Context) string) (string, bool) {
+	name := strings.ToLower(strings.TrimSpace(requested))
+	if name == "" {
+		return generate(ctx), true
+	}
+	if !nameRe.MatchString(name) {
+		writeError(w, http.StatusBadRequest, "names may contain lowercase letters, digits and dashes (max 40)")
+		return "", false
+	}
+	if taken, _ := s.store.SandboxNameTaken(ctx, name); taken {
+		writeError(w, http.StatusConflict, "a sandbox named "+name+" already exists")
+		return "", false
+	}
+	return name, true
 }
 
 func (s *Server) workerCall(sandboxID, nodeID, typ string, payload any, timeout time.Duration) error {
