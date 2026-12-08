@@ -3,8 +3,10 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +39,8 @@ type fakeTriggerWorld struct {
 	mu       sync.Mutex
 	s        *Server
 	forkErr  error
+	stopErrs []error
+	ready    chan struct{}
 	sessions map[string]string
 	stopped  []string
 	removed  []string
@@ -64,6 +68,9 @@ func (f *fakeTriggerWorld) install(t *testing.T) {
 			return nil
 		},
 		waitReady: func(ctx context.Context, id string) (store.SandboxRecord, error) {
+			if f.ready != nil {
+				<-f.ready
+			}
 			return f.s.store.Sandbox(ctx, id)
 		},
 		startSession: func(ctx context.Context, rec store.SandboxRecord, req api.NewSession) (api.ClaudeSession, error) {
@@ -80,8 +87,13 @@ func (f *fakeTriggerWorld) install(t *testing.T) {
 		},
 		stop: func(ctx context.Context, id string) error {
 			f.mu.Lock()
+			defer f.mu.Unlock()
 			f.stopped = append(f.stopped, id)
-			f.mu.Unlock()
+			if len(f.stopErrs) > 0 {
+				err := f.stopErrs[0]
+				f.stopErrs = f.stopErrs[1:]
+				return err
+			}
 			return nil
 		},
 		remove: func(ctx context.Context, id string) error {
@@ -370,6 +382,10 @@ func TestMetaReportComesFromTheRunsSandbox(t *testing.T) {
 	if got := runOf(t, s, run.ID); got.Outcome != api.TriggerOutcomePass || got.Summary != "all flows work" {
 		t.Fatalf("run %+v", got.TriggerRun)
 	}
+	s.finishRun(t.Context(), api.Trigger{}, runOf(t, s, run.ID).TriggerRun, api.TriggerRunFailed, "timed out")
+	if got := report(run.SandboxID, `{"run":"`+run.ID+`","outcome":"pass","summary":"late"}`); got != http.StatusConflict {
+		t.Fatalf("report on an ended run: %d", got)
+	}
 }
 
 func TestJudgeRun(t *testing.T) {
@@ -448,5 +464,88 @@ func TestUnreportedRunsSayWhy(t *testing.T) {
 	}
 	if unreportedReason(api.TriggerRun{Outcome: api.TriggerOutcomeUnknown}, true) == unreportedReason(api.TriggerRun{}, false) {
 		t.Fatal("an idle session and a vanished one read the same")
+	}
+}
+
+func TestDeletingATriggerMidSetupCleansUpTheFork(t *testing.T) {
+	s, f := newTriggerWorld(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	addSandbox(t, s, alice.ID, "sbgolden", "")
+	createTrigger(t, s, token, `{"name":"qa","sandbox":"sbgolden","prompt":"go","cleanup":"delete"}`)
+	f.ready = make(chan struct{})
+	fired := decode[api.TriggerRun](t, callBody(s, "POST", "/api/v1/triggers/qa/run", token, `{}`))
+	deadline := time.Now().Add(5 * time.Second)
+	for runOf(t, s, fired.ID).SandboxID == "" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	fork := runOf(t, s, fired.ID).SandboxID
+	if got := callBody(s, "DELETE", "/api/v1/triggers/qa", token, ""); got.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", got.Code)
+	}
+	close(f.ready)
+	s.triggers.wg.Wait()
+	if len(f.prompts) != 0 {
+		t.Fatal("Claude started in a fork whose trigger was deleted")
+	}
+	if !slices.Contains(f.removed, fork) {
+		t.Fatalf("fork %s left behind; removed %v", fork, f.removed)
+	}
+}
+
+func TestFailedCleanupIsRetried(t *testing.T) {
+	s, f := newTriggerWorld(t)
+	f.stopErrs = []error{errors.New("sandbox is creating")}
+	tr := api.Trigger{ID: "trg", Target: api.TriggerTargetFork, SandboxID: "sbgolden", Cleanup: api.TriggerCleanupStop}
+	s.cleanupRun(t.Context(), tr, api.TriggerRun{ID: "run1", SandboxID: "sbfork"})
+	if len(s.triggers.cleanups) != 1 {
+		t.Fatalf("a failed stop was not queued: %v", s.triggers.cleanups)
+	}
+	s.retryCleanups(t.Context())
+	if len(s.triggers.cleanups) != 0 || len(f.stopped) != 2 {
+		t.Fatalf("retry: pending %v, stopped %v", s.triggers.cleanups, f.stopped)
+	}
+}
+
+func TestParallelRunsAreCapped(t *testing.T) {
+	s, _ := newTriggerWorld(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	addSandbox(t, s, alice.ID, "sbgolden", "")
+	tr := createTrigger(t, s, token, `{"name":"qa","sandbox":"sbgolden","prompt":"go","concurrency":"parallel"}`)
+	hook := "/hooks/" + hookToken(t, s, tr.URL)
+	for i := range triggerParallelLimit {
+		if got := callBody(s, "POST", hook, "", `{}`); got.Code != http.StatusAccepted {
+			t.Fatalf("run %d: %d %s", i, got.Code, got.Body.String())
+		}
+	}
+	s.triggers.wg.Wait()
+	if got := callBody(s, "POST", hook, "", `{}`); got.Code != http.StatusTooManyRequests {
+		t.Fatalf("run over the cap: %d %s", got.Code, got.Body.String())
+	}
+}
+
+func TestHookStatusShowsOnlyTheVerdict(t *testing.T) {
+	s, _ := newTriggerWorld(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	addSandbox(t, s, alice.ID, "sbgolden", "")
+	tr := createTrigger(t, s, token, `{"name":"qa","sandbox":"sbgolden","prompt":"go"}`)
+	hook := "/hooks/" + hookToken(t, s, tr.URL)
+	fired := decode[api.TriggerFired](t, callBody(s, "POST", hook, "", `{"sha":"abc"}`))
+	s.triggers.wg.Wait()
+	public := callBody(s, "GET", hook+"/runs/"+fired.Run, "", "")
+	if public.Code != http.StatusOK {
+		t.Fatalf("status: %d", public.Code)
+	}
+	var fields map[string]any
+	json.Unmarshal(public.Body.Bytes(), &fields)
+	for _, hidden := range []string{"sandboxId", "sandboxName", "sessionId", "triggerId", "triggerName", "event"} {
+		if value, ok := fields[hidden]; ok && value != "" {
+			t.Errorf("the public status shows %s", hidden)
+		}
+	}
+	if fields["status"] != "running" || fields["sessionUrl"] == nil {
+		t.Fatalf("public status %s", public.Body.String())
 	}
 }

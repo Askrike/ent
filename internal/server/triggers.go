@@ -340,13 +340,21 @@ func (s *Server) handleListTriggerRuns(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, runs)
 }
 
-func (s *Server) writeRunOf(w http.ResponseWriter, r *http.Request, t api.Trigger) {
+func (s *Server) writeRunOf(w http.ResponseWriter, r *http.Request, t api.Trigger, view func(api.TriggerRun) api.TriggerRun) {
 	rec, err := s.store.TriggerRun(r.Context(), r.PathValue("run"))
 	if err != nil || rec.TriggerID != t.ID {
 		writeError(w, http.StatusNotFound, triggerRunNotFound)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.runView(rec))
+	writeJSON(w, http.StatusOK, view(s.runView(rec)))
+}
+
+func fullRunView(run api.TriggerRun) api.TriggerRun {
+	return run
+}
+
+func publicRunView(run api.TriggerRun) api.TriggerRun {
+	return api.TriggerRun{ID: run.ID, Status: run.Status, Outcome: run.Outcome, Summary: run.Summary, Error: run.Error, SessionURL: run.SessionURL, CreatedAt: run.CreatedAt, FinishedAt: run.FinishedAt}
 }
 
 func (s *Server) handleGetTriggerRun(w http.ResponseWriter, r *http.Request) {
@@ -354,7 +362,7 @@ func (s *Server) handleGetTriggerRun(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeRunOf(w, r, t)
+	s.writeRunOf(w, r, t, fullRunView)
 }
 
 func (s *Server) hookTrigger(w http.ResponseWriter, r *http.Request) (api.Trigger, bool) {
@@ -392,7 +400,7 @@ func (s *Server) handleHookRun(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.writeRunOf(w, r, t)
+	s.writeRunOf(w, r, t, publicRunView)
 }
 
 func (s *Server) handleMetaTriggerReport(w http.ResponseWriter, r *http.Request) {

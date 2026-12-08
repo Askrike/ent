@@ -401,7 +401,7 @@ export function GitHubSetup(handle: Handle<{ workflow: string; lostUrl?: boolean
           </div>
           <CodeBlock code={workflow} prompt={false} />
           <span class="hint">
-            Runs on every branch push, one at a time, waits for Claude and fails the check unless Claude reports pass. The session link lands in the job log and summary.
+            Runs on every branch push, one at a time, waits for Claude and fails the check unless Claude reports pass. Claude’s summary and the session link land in the job log, which is public on a public repository.
           </span>
         </div>
       </div>

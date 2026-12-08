@@ -22,6 +22,9 @@ const (
 	triggerSummaryLimit   = 4000
 	triggerRunHistory     = 50
 	triggerForkSuffixSize = 6
+	triggerParallelLimit  = 5
+	triggerRunsKept       = 200
+	triggerCleanupRetry   = 2 * time.Hour
 )
 
 type triggerDeps struct {
@@ -35,12 +38,20 @@ type triggerDeps struct {
 }
 
 type triggerEngine struct {
-	deps    triggerDeps
-	fireMu  sync.Mutex
-	mu      sync.Mutex
-	busy    map[string]bool
-	started map[string]time.Time
-	wg      sync.WaitGroup
+	deps     triggerDeps
+	fireMu   sync.Mutex
+	mu       sync.Mutex
+	busy     map[string]bool
+	started  map[string]time.Time
+	cleanups map[string]pendingCleanup
+	wg       sync.WaitGroup
+}
+
+type pendingCleanup struct {
+	action  string
+	runID   string
+	sandbox string
+	since   time.Time
 }
 
 func (s *Server) defaultTriggerDeps() triggerDeps {
@@ -183,26 +194,35 @@ func (s *Server) fireTrigger(ctx context.Context, t api.Trigger, body []byte, or
 		return api.TriggerRun{}, errTriggerDisabled
 	}
 	ev := parseTriggerEvent(body)
+	runID := "run" + randomID(10)
+	prompt := triggerPrompt(t.Prompt, ev, runID)
+	if len(prompt) > sessionPromptLimit {
+		return api.TriggerRun{}, failWith(http.StatusRequestEntityTooLarge, fmt.Sprintf("the prompt with this payload is %d KB; the limit is %d KB", len(prompt)>>10, sessionPromptLimit>>10))
+	}
 	event := eventSummary(ev)
 	if origin != "" {
 		event = strings.TrimSuffix(origin+" · "+event, " · ")
 	}
 	run := store.TriggerRunRecord{
-		TriggerRun: api.TriggerRun{ID: "run" + randomID(10), TriggerID: t.ID, TriggerName: t.Name, Status: api.TriggerRunQueued, Outcome: api.TriggerOutcomeUnknown, Event: event, CreatedAt: time.Now().UTC()},
+		TriggerRun: api.TriggerRun{ID: runID, TriggerID: t.ID, TriggerName: t.Name, Status: api.TriggerRunQueued, Outcome: api.TriggerOutcomeUnknown, Event: event, CreatedAt: time.Now().UTC()},
 		UserID:     t.UserID,
 		Payload:    string(ev.raw),
 	}
 	s.triggers.fireMu.Lock()
 	defer s.triggers.fireMu.Unlock()
+	active, err := s.store.CountActiveTriggerRuns(ctx, t.ID)
+	if err != nil {
+		return api.TriggerRun{}, err
+	}
+	if t.Concurrency == api.TriggerConcurrencyParallel && active >= triggerParallelLimit {
+		return api.TriggerRun{}, failWith(http.StatusTooManyRequests, fmt.Sprintf("this trigger already has %d active runs; try again when one finishes", active))
+	}
 	if t.Concurrency != api.TriggerConcurrencyParallel {
-		active, err := s.store.CountActiveTriggerRuns(ctx, t.ID)
-		if err != nil {
-			return api.TriggerRun{}, err
-		}
 		if active > 0 {
 			now := time.Now().UTC()
 			run.Status, run.FinishedAt = api.TriggerRunSkipped, &now
 			run.Error = "skipped: a run of this trigger is still active"
+			run.Payload = ""
 			if err := s.store.CreateTriggerRun(ctx, run); err != nil {
 				return api.TriggerRun{}, err
 			}
@@ -213,11 +233,14 @@ func (s *Server) fireTrigger(ctx context.Context, t api.Trigger, body []byte, or
 	if err := s.store.CreateTriggerRun(ctx, run); err != nil {
 		return api.TriggerRun{}, err
 	}
+	if err := s.store.PruneTriggerRuns(ctx, t.ID, triggerRunsKept); err != nil {
+		s.log.Warn("could not prune trigger runs", "trigger", t.Name, "err", err)
+	}
 	s.publishRun(ctx, run.ID)
 	s.triggers.wg.Add(1)
 	go func() {
 		defer s.triggers.wg.Done()
-		s.executeRun(t, run.TriggerRun, triggerPrompt(t.Prompt, ev, run.ID))
+		s.executeRun(t, run.TriggerRun, prompt)
 	}()
 	return run.TriggerRun, nil
 }
@@ -228,9 +251,17 @@ func (s *Server) executeRun(t api.Trigger, run api.TriggerRun, prompt string) {
 	run.Status = api.TriggerRunStarting
 	s.saveRun(ctx, run)
 	rec, err := s.prepareRunSandbox(ctx, t, &run)
+	if err == nil && !s.runActive(ctx, run.ID) {
+		s.cleanupRun(ctx, t, run)
+		return
+	}
 	if err == nil {
 		var session api.ClaudeSession
 		session, err = s.triggers.deps.startSession(ctx, rec, api.NewSession{Prompt: prompt, Cwd: t.Cwd, Model: t.Model})
+		if err == nil && !s.runActive(ctx, run.ID) {
+			s.cleanupRun(ctx, t, run)
+			return
+		}
 		if err == nil {
 			s.triggers.mu.Lock()
 			if s.triggers.started == nil {
@@ -306,15 +337,63 @@ func (s *Server) finishRun(ctx context.Context, t api.Trigger, run api.TriggerRu
 	delete(s.triggers.busy, run.ID)
 	delete(s.triggers.started, run.ID)
 	s.triggers.mu.Unlock()
-	var err error
-	switch cleanupAction(t, run) {
-	case api.TriggerCleanupStop:
-		err = s.triggers.deps.stop(ctx, run.SandboxID)
-	case api.TriggerCleanupDelete:
-		err = s.triggers.deps.remove(ctx, run.SandboxID)
+	s.cleanupRun(ctx, t, run)
+}
+
+func (s *Server) runActive(ctx context.Context, runID string) bool {
+	rec, err := s.store.TriggerRun(ctx, runID)
+	return err == nil && !rec.Status.Done()
+}
+
+func (s *Server) cleanupRun(ctx context.Context, t api.Trigger, run api.TriggerRun) {
+	action := cleanupAction(t, run)
+	if action == "" {
+		return
 	}
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		s.log.Warn("trigger cleanup failed", "run", run.ID, "sandbox", run.SandboxName, "err", err)
+	job := pendingCleanup{action: action, runID: run.ID, sandbox: run.SandboxID, since: time.Now()}
+	if err := s.applyCleanup(ctx, job); err != nil {
+		s.log.Warn("trigger cleanup failed; retrying", "run", run.ID, "sandbox", run.SandboxName, "err", err)
+		s.triggers.mu.Lock()
+		if s.triggers.cleanups == nil {
+			s.triggers.cleanups = map[string]pendingCleanup{}
+		}
+		s.triggers.cleanups[job.sandbox] = job
+		s.triggers.mu.Unlock()
+	}
+}
+
+func (s *Server) applyCleanup(ctx context.Context, job pendingCleanup) error {
+	var err error
+	switch job.action {
+	case api.TriggerCleanupStop:
+		err = s.triggers.deps.stop(ctx, job.sandbox)
+	case api.TriggerCleanupDelete:
+		err = s.triggers.deps.remove(ctx, job.sandbox)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	return err
+}
+
+func (s *Server) retryCleanups(ctx context.Context) {
+	s.triggers.mu.Lock()
+	jobs := make([]pendingCleanup, 0, len(s.triggers.cleanups))
+	for _, job := range s.triggers.cleanups {
+		jobs = append(jobs, job)
+	}
+	s.triggers.mu.Unlock()
+	for _, job := range jobs {
+		err := s.applyCleanup(ctx, job)
+		if err != nil && time.Since(job.since) < triggerCleanupRetry {
+			continue
+		}
+		if err != nil {
+			s.log.Error("gave up cleaning up after a trigger run", "run", job.runID, "sandbox", job.sandbox, "err", err)
+		}
+		s.triggers.mu.Lock()
+		delete(s.triggers.cleanups, job.sandbox)
+		s.triggers.mu.Unlock()
 	}
 }
 
@@ -370,6 +449,7 @@ func unreportedReason(run api.TriggerRun, live bool) string {
 }
 
 func (s *Server) checkTriggerRuns(ctx context.Context) {
+	s.retryCleanups(ctx)
 	runs, err := s.store.ActiveTriggerRuns(ctx)
 	if err != nil {
 		return
@@ -402,7 +482,7 @@ func (s *Server) checkTriggerRuns(ctx context.Context) {
 		}
 		t, err := s.store.Trigger(ctx, run.TriggerID)
 		if err != nil {
-			t = api.Trigger{ID: run.TriggerID}
+			continue
 		}
 		switch verdict {
 		case runFinished:
@@ -428,6 +508,9 @@ func (s *Server) reportTriggerRun(ctx context.Context, sandboxID string, req api
 	}
 	if err != nil || rec.SandboxID != sandboxID || rec.Status == api.TriggerRunSkipped {
 		return api.TriggerRun{}, failWith(http.StatusNotFound, "no triggered run in this sandbox matches")
+	}
+	if rec.Status.Done() {
+		return api.TriggerRun{}, failWith(http.StatusConflict, "this run has already ended, so its result can no longer change")
 	}
 	summary := clipText(strings.TrimSpace(req.Summary), triggerSummaryLimit)
 	if err := s.store.SetTriggerRunOutcome(ctx, rec.ID, req.Outcome, summary); err != nil {

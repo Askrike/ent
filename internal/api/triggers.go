@@ -156,5 +156,5 @@ jobs:
           echo "Claude session: $session"
           echo "$summary"
           { echo "### båt: $outcome"; echo; echo "$summary"; if [ -n "$session" ]; then echo; echo "[Open the Claude session]($session)"; fi; } >> "$GITHUB_STEP_SUMMARY"
-          [ "$outcome" = pass ]
+          [ "$status" = finished ] && [ "$outcome" = pass ]
 `

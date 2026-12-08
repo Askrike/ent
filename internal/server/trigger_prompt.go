@@ -14,6 +14,7 @@ import (
 const (
 	triggerPayloadPromptLimit = 8 << 10
 	triggerEventSummaryLimit  = 120
+	triggerPlaceholderLimit   = 500
 )
 
 var placeholderPattern = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_\-]+(?:(?:\.[A-Za-z0-9_\-]+)|(?:\[\d+\]))*)\s*\}\}`)
@@ -86,8 +87,20 @@ func renderTemplate(template string, ev triggerEvent) string {
 		if !ok {
 			return ""
 		}
-		return placeholderText(value)
+		if text, isText := value.(string); isText {
+			return placeholderValue(text)
+		}
+		return clipText(placeholderText(value), triggerPlaceholderLimit)
 	})
+}
+
+var plainPlaceholder = regexp.MustCompile(`^[A-Za-z0-9._/:@+=#-]*$`)
+
+func placeholderValue(text string) string {
+	if plainPlaceholder.MatchString(text) && len(text) <= triggerPlaceholderLimit {
+		return text
+	}
+	return strconv.Quote(clipText(strings.Join(strings.Fields(text), " "), triggerPlaceholderLimit))
 }
 
 func truncateUTF8(s string, limit int) (string, bool) {

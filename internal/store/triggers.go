@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
@@ -186,7 +187,7 @@ func scanRun(row interface{ Scan(...any) error }) (TriggerRunRecord, error) {
 
 func (s *Store) CreateTriggerRun(ctx context.Context, r TriggerRunRecord) error {
 	if len(r.Payload) > TriggerPayloadLimit {
-		r.Payload = r.Payload[:TriggerPayloadLimit]
+		r.Payload = strings.ToValidUTF8(r.Payload[:TriggerPayloadLimit], "")
 	}
 	if r.Outcome == "" {
 		r.Outcome = api.TriggerOutcomeUnknown
@@ -211,6 +212,11 @@ func nullableTime(t *time.Time) any {
 		return nil
 	}
 	return unix(*t)
+}
+
+func (s *Store) PruneTriggerRuns(ctx context.Context, triggerID string, keep int) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM trigger_runs WHERE trigger_id = ? AND finished_at IS NOT NULL AND id NOT IN (SELECT id FROM trigger_runs WHERE trigger_id = ? ORDER BY created_at DESC LIMIT ?)`, triggerID, triggerID, keep)
+	return err
 }
 
 func (s *Store) UpdateTriggerRun(ctx context.Context, r api.TriggerRun) error {
