@@ -66,9 +66,11 @@ func (s *Server) sandboxToken(ctx context.Context, rec store.SandboxRecord) (str
 }
 
 const installBatCLIBinary = `case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
-curl -fsSL --retry 2 -z /usr/local/bin/bat -o /usr/local/bin/bat.download "$BAT_URL/download/bat-linux-$arch" || true
-if [ -s /usr/local/bin/bat.download ]; then install -m 0755 /usr/local/bin/bat.download /usr/local/bin/bat; fi
-rm -f /usr/local/bin/bat.download`
+download=$(mktemp /usr/local/bin/.bat.XXXXXX)
+curl -fsSL --retry 3 --retry-all-errors -z /usr/local/bin/bat -o "$download" "$BAT_URL/download/bat-linux-$arch" || true
+if [ -s "$download" ]; then install -m 0755 "$download" /usr/local/bin/bat; fi
+rm -f "$download"
+test -x /usr/local/bin/bat`
 
 const installBatCLI = installBatCLIBinary + `
 if [ -x /usr/local/bin/bat ]; then sudo -u user -H /usr/local/bin/bat skills install --force >/dev/null 2>&1 || true; fi`
