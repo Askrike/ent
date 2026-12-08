@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -217,15 +218,21 @@ func (s *Server) notifySessionChanges(ctx context.Context) {
 			}
 			for _, live := range parseLiveStatuses(out) {
 				key := sb.ID + "/" + live.SessionID
-				mu.Lock()
-				statuses[key] = live.Status
-				mu.Unlock()
 				s.push.mu.Lock()
 				before, known := s.push.status[key]
 				s.push.mu.Unlock()
-				if what, ok := pushTransition(before, live.Status); ok && known && !live.attached {
-					s.notifySession(ctx, sb, live.liveSession, what, subs)
+				status := live.Status
+				if what, ok := pushTransition(before, status); ok && known && !live.attached {
+					dialog := s.openDialog(sctx, sb, live.liveSession, what)
+					if dialog.ClosesIn > 0 {
+						status = before
+					} else {
+						s.notifySession(ctx, sb, live.liveSession, what, dialog, subs)
+					}
 				}
+				mu.Lock()
+				statuses[key] = status
+				mu.Unlock()
 			}
 		}(rec.Sandbox, byUser[rec.UserID])
 	}
@@ -253,7 +260,7 @@ true`
 	return api.ClaudeSession{}, false
 }
 
-func (s *Server) notifySession(ctx context.Context, sb api.Sandbox, live liveSession, what string, subs []store.PushSubscription) {
+func (s *Server) notifySession(ctx context.Context, sb api.Sandbox, live liveSession, what string, dialog api.SessionPrompt, subs []store.PushSubscription) {
 	title := "Claude in " + sb.Name
 	body := ""
 	if summary, ok := s.sessionSummary(ctx, sb, live.SessionID); ok {
@@ -265,7 +272,7 @@ func (s *Server) notifySession(ctx context.Context, sb api.Sandbox, live liveSes
 		}
 	}
 	if what == "needs you" {
-		body = s.waitingDetail(ctx, sb, live)
+		body = cmp.Or(promptSummary(dialog), live.WaitingFor)
 	}
 	msg := pushMessage{
 		Title: title,
@@ -282,15 +289,16 @@ func (s *Server) notifySession(ctx context.Context, sb api.Sandbox, live liveSes
 	}
 }
 
-func (s *Server) waitingDetail(ctx context.Context, sb api.Sandbox, live liveSession) string {
-	if pane := tmuxPane(live.Tmux); pane != "" {
-		if screen, err := s.paneScreen(ctx, sb.ID, pane); err == nil {
-			if summary := promptSummary(parsePrompt(screen)); summary != "" {
-				return summary
-			}
-		}
+func (s *Server) openDialog(ctx context.Context, sb api.Sandbox, live liveSession, what string) api.SessionPrompt {
+	pane := tmuxPane(live.Tmux)
+	if what != "needs you" || pane == "" {
+		return api.SessionPrompt{}
 	}
-	return live.WaitingFor
+	screen, err := s.paneScreen(ctx, sb.ID, pane)
+	if err != nil {
+		return api.SessionPrompt{}
+	}
+	return parsePrompt(screen)
 }
 
 func promptSummary(p api.SessionPrompt) string {
