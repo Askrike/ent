@@ -65,10 +65,12 @@ func (s *Server) sandboxToken(ctx context.Context, rec store.SandboxRecord) (str
 	return raw, nil
 }
 
-const installBatCLI = `case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
+const installBatCLIBinary = `case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
 curl -fsSL --retry 2 -z /usr/local/bin/bat -o /usr/local/bin/bat.download "$BAT_URL/download/bat-linux-$arch" || true
 if [ -s /usr/local/bin/bat.download ]; then install -m 0755 /usr/local/bin/bat.download /usr/local/bin/bat; fi
-rm -f /usr/local/bin/bat.download
+rm -f /usr/local/bin/bat.download`
+
+const installBatCLI = installBatCLIBinary + `
 if [ -x /usr/local/bin/bat ]; then sudo -u user -H /usr/local/bin/bat skills install --force >/dev/null 2>&1 || true; fi`
 
 func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, cfg *agentproto.Configure) (mcp any) {

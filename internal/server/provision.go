@@ -16,10 +16,17 @@ import (
 func (s *Server) provision(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	s.configureWhileRunning(ctx, id)
+}
+
+func (s *Server) configureWhileRunning(ctx context.Context, id string) error {
 	for {
 		rec, err := s.store.Sandbox(ctx, id)
-		if err != nil || rec.State != api.SandboxRunning {
-			return
+		if err != nil {
+			return err
+		}
+		if rec.State != api.SandboxRunning {
+			return fmt.Errorf("%s is %s", rec.Name, rec.State)
 		}
 		err = s.configure(ctx, rec)
 		if err == nil {
@@ -27,12 +34,12 @@ func (s *Server) provision(id string) {
 				s.store.SetSandboxProvisioned(ctx, id)
 			}
 			s.log.Info("sandbox configured", "sandbox", rec.Name)
-			return
+			return nil
 		}
 		s.log.Warn("configure failed, retrying", "sandbox", rec.Name, "err", err)
 		select {
 		case <-ctx.Done():
-			return
+			return fmt.Errorf("could not configure %s: %w", rec.Name, err)
 		case <-time.After(3 * time.Second):
 		}
 	}

@@ -24,31 +24,46 @@ func (s *Server) handleForkSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if src.State != api.SandboxRunning && src.State != api.SandboxStopped {
-		writeError(w, http.StatusConflict, fmt.Sprintf("%s is %s; only running or stopped sandboxes can be forked", src.Name, src.State))
-		return
-	}
-	node, err := s.store.Node(ctx, src.NodeID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if !node.Info.Supports(api.FeatureFork) {
-		writeError(w, http.StatusConflict, fmt.Sprintf("worker %s runs an older bat that cannot fork sandboxes; restart its bat-worker service to update it", node.Name))
+	if err := forkable(src); err != nil {
+		writeFailure(w, err)
 		return
 	}
 	name, ok := s.claimSandboxName(ctx, w, req.Name, func(ctx context.Context) string { return s.forkName(ctx, src.Name) })
 	if !ok {
 		return
 	}
-	owner := principalFrom(ctx).user
-	if err := s.checkQuota(ctx, owner.ID, src.CPUs, src.MemoryMB, src.DiskGB); err != nil {
-		writeQuotaOrError(w, err)
+	p := principalFrom(ctx)
+	created, err := s.forkSandbox(ctx, src, name, p.user, p.sandboxID)
+	if err != nil {
+		writeFailure(w, err)
 		return
 	}
+	writeJSON(w, http.StatusCreated, s.sandboxView(created))
+}
+
+func forkable(src store.SandboxRecord) error {
+	if src.State != api.SandboxRunning && src.State != api.SandboxStopped {
+		return failWith(http.StatusConflict, fmt.Sprintf("%s is %s; only running or stopped sandboxes can be forked", src.Name, src.State))
+	}
+	return nil
+}
+
+func (s *Server) forkSandbox(ctx context.Context, src store.SandboxRecord, name string, owner api.User, parentID string) (store.SandboxRecord, error) {
+	if err := forkable(src); err != nil {
+		return store.SandboxRecord{}, err
+	}
+	node, err := s.store.Node(ctx, src.NodeID)
+	if err != nil {
+		return store.SandboxRecord{}, err
+	}
+	if !node.Info.Supports(api.FeatureFork) {
+		return store.SandboxRecord{}, failWith(http.StatusConflict, fmt.Sprintf("worker %s runs an older bat that cannot fork sandboxes; restart its bat-worker service to update it", node.Name))
+	}
+	if err := s.checkQuota(ctx, owner.ID, src.CPUs, src.MemoryMB, src.DiskGB); err != nil {
+		return store.SandboxRecord{}, err
+	}
 	if _, err := s.schedule(ctx, api.Size{CPUs: src.CPUs, MemoryMB: src.MemoryMB, DiskGB: src.DiskGB}, src.NodeID); err != nil {
-		writeError(w, http.StatusServiceUnavailable, fmt.Sprintf("a fork runs on the same worker as %s and needs %s of memory: %v", src.Name, formatMemory(src.MemoryMB), err))
-		return
+		return store.SandboxRecord{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a fork runs on the same worker as %s and needs %s of memory: %v", src.Name, formatMemory(src.MemoryMB), err))
 	}
 	rec := store.SandboxRecord{
 		Sandbox: api.Sandbox{
@@ -62,7 +77,7 @@ func (s *Server) handleForkSandbox(w http.ResponseWriter, r *http.Request) {
 			DiskGB:    src.DiskGB,
 			Repos:     slices.Clone(src.Repos),
 			CreatedAt: time.Now().UTC(),
-			ParentID:  principalFrom(ctx).sandboxID,
+			ParentID:  parentID,
 			UserID:    owner.ID,
 		},
 		Env: maps.Clone(src.Env),
@@ -71,8 +86,7 @@ func (s *Server) handleForkSandbox(w http.ResponseWriter, r *http.Request) {
 		rec.Repos = []string{}
 	}
 	if err := s.store.CreateSandbox(ctx, rec); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
+		return store.SandboxRecord{}, err
 	}
 	s.store.SetSandboxProvisioned(ctx, rec.ID)
 	s.publishSandbox(rec.ID)
@@ -80,8 +94,7 @@ func (s *Server) handleForkSandbox(w http.ResponseWriter, r *http.Request) {
 	go s.workerCall(rec.ID, rec.NodeID, api.MsgCreateSandbox, api.SandboxSpec{
 		ID: rec.ID, Name: rec.Name, CPUs: rec.CPUs, MemoryMB: rec.MemoryMB, DiskGB: rec.DiskGB, From: src.ID,
 	}, 30*time.Minute)
-	created, _ := s.store.Sandbox(ctx, rec.ID)
-	writeJSON(w, http.StatusCreated, s.sandboxView(created))
+	return s.store.Sandbox(ctx, rec.ID)
 }
 
 func (s *Server) forkName(ctx context.Context, source string) string {

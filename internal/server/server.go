@@ -51,6 +51,8 @@ type Server struct {
 	claudeUsage  claudeUsageCache
 	loginLinks   loginLinks
 	push         pushWatch
+	live         liveReads
+	triggers     triggerEngine
 }
 
 func New(cfg Config) (*Server, error) {
@@ -77,6 +79,7 @@ func New(cfg Config) (*Server, error) {
 		base:   base,
 	}
 	s.hub = NewHub(s)
+	s.triggers.deps = s.defaultTriggerDeps()
 	ctx := context.Background()
 	secret, err := st.Setting(ctx, "secret")
 	if err != nil {
@@ -220,6 +223,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/tls/ask", s.handleTLSAsk)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
+	s.triggerRoutes(mux)
+
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not found")
 	})
@@ -228,7 +233,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 func (s *Server) Run(ctx context.Context) error {
 	go s.stopIdleSessionsLoop(ctx)
-	go s.watchSessionsForPushLoop(ctx)
+	go s.watchSessionsLoop(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),
@@ -305,6 +310,26 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, api.Error{Error: msg})
+}
+
+type statusError struct {
+	code int
+	msg  string
+}
+
+func (e statusError) Error() string { return e.msg }
+
+func failWith(code int, msg string) error {
+	return statusError{code: code, msg: msg}
+}
+
+func writeFailure(w http.ResponseWriter, err error) {
+	var se statusError
+	if errors.As(err, &se) {
+		writeError(w, se.code, se.msg)
+		return
+	}
+	writeQuotaOrError(w, err)
 }
 
 func readJSON(r *http.Request, v any) error {

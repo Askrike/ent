@@ -74,6 +74,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if e.Sandbox != nil && !p.admin() && e.Sandbox.UserID != p.user.ID {
 				continue
 			}
+			if e.UserID != "" && !p.admin() && e.UserID != p.user.ID {
+				continue
+			}
 			b, _ := json.Marshal(e)
 			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, b)
 			flusher.Flush()

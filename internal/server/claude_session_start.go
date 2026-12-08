@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/store"
 )
 
 const (
@@ -106,27 +107,32 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	prompt := strings.TrimSpace(req.Prompt)
-	if prompt == "" {
-		writeError(w, http.StatusBadRequest, "write what Claude should do")
+	session, err := s.startClaudeSession(r.Context(), rec, req)
+	if err != nil {
+		writeFailure(w, err)
 		return
 	}
+	writeJSON(w, http.StatusCreated, session)
+}
+
+func (s *Server) startClaudeSession(ctx context.Context, rec store.SandboxRecord, req api.NewSession) (api.ClaudeSession, error) {
+	prompt := strings.TrimSpace(req.Prompt)
+	if prompt == "" {
+		return api.ClaudeSession{}, failWith(http.StatusBadRequest, "write what Claude should do")
+	}
 	if len(prompt) > sessionPromptLimit {
-		writeError(w, http.StatusBadRequest, "prompt is too long")
-		return
+		return api.ClaudeSession{}, failWith(http.StatusBadRequest, "prompt is too long")
 	}
 	cwd, err := sessionFolder(req.Cwd)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
+		return api.ClaudeSession{}, failWith(http.StatusBadRequest, err.Error())
 	}
 	model := strings.TrimSpace(req.Model)
 	if model == "" {
-		model = s.defaultSessionModel(r.Context(), rec.UserID)
+		model = s.defaultSessionModel(ctx, rec.UserID)
 	}
 	if !validModel(model) {
-		writeError(w, http.StatusBadRequest, "invalid model")
-		return
+		return api.ClaudeSession{}, failWith(http.StatusBadRequest, "invalid model")
 	}
 	now := time.Now().UTC()
 	session := api.ClaudeSession{
@@ -143,18 +149,16 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 		Starting:    true,
 	}
 	placeholder, _ := json.Marshal(session)
-	ctx, cancel := context.WithTimeout(r.Context(), sessionStartTimeout)
+	ctx, cancel := context.WithTimeout(ctx, sessionStartTimeout)
 	defer cancel()
 	code, err := s.runInSandbox(ctx, rec.ID, sessionStartScript(session.ID, cwd, model, prompt, placeholder), io.Discard)
 	if code == exitFolderMissing {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
-		return
+		return api.ClaudeSession{}, failWith(http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
 	}
 	if err != nil {
-		writeError(w, http.StatusBadGateway, err.Error())
-		return
+		return api.ClaudeSession{}, failWith(http.StatusBadGateway, err.Error())
 	}
-	writeJSON(w, http.StatusCreated, session)
+	return session, nil
 }
 
 const sessionFoldersScript = `cd "$HOME" || exit 0

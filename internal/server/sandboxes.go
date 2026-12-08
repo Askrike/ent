@@ -388,27 +388,36 @@ func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if rec.State == api.SandboxRunning || rec.State == api.SandboxStarting {
-		writeJSON(w, http.StatusOK, s.sandboxView(rec))
+	updated, started, err := s.startSandbox(r.Context(), rec)
+	if err != nil {
+		writeFailure(w, err)
 		return
+	}
+	status := http.StatusOK
+	if started {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, s.sandboxView(updated))
+}
+
+func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (store.SandboxRecord, bool, error) {
+	if rec.State == api.SandboxRunning || rec.State == api.SandboxStarting {
+		return rec, false, nil
 	}
 	if rec.State != api.SandboxStopped && rec.State != api.SandboxError {
-		writeError(w, http.StatusConflict, "sandbox is "+string(rec.State))
-		return
+		return rec, false, failWith(http.StatusConflict, "sandbox is "+string(rec.State))
 	}
 	if !s.hub.Connected(rec.NodeID) {
-		writeError(w, http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
-		return
+		return rec, false, failWith(http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
 	}
-	if err := s.checkQuota(r.Context(), rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
-		writeQuotaOrError(w, err)
-		return
+	if err := s.checkQuota(ctx, rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
+		return rec, false, err
 	}
-	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStarting, nil, "")
+	s.store.SetSandboxState(ctx, rec.ID, api.SandboxStarting, nil, "")
 	s.publishSandbox(rec.ID)
 	go s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID}, 10*time.Minute)
-	updated, _ := s.store.Sandbox(r.Context(), rec.ID)
-	writeJSON(w, http.StatusAccepted, s.sandboxView(updated))
+	updated, err := s.store.Sandbox(ctx, rec.ID)
+	return updated, true, err
 }
 
 func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
@@ -416,24 +425,33 @@ func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if rec.State == api.SandboxStopped {
-		writeJSON(w, http.StatusOK, s.sandboxView(rec))
+	updated, stopping, err := s.stopSandbox(r.Context(), rec, r.URL.Query().Get("force") == "true")
+	if err != nil {
+		writeFailure(w, err)
 		return
+	}
+	status := http.StatusOK
+	if stopping {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, s.sandboxView(updated))
+}
+
+func (s *Server) stopSandbox(ctx context.Context, rec store.SandboxRecord, force bool) (store.SandboxRecord, bool, error) {
+	if rec.State == api.SandboxStopped {
+		return rec, false, nil
 	}
 	if busy(rec.State) {
-		writeError(w, http.StatusConflict, "sandbox is "+string(rec.State))
-		return
+		return rec, false, failWith(http.StatusConflict, "sandbox is "+string(rec.State))
 	}
 	if !s.hub.Connected(rec.NodeID) {
-		writeError(w, http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
-		return
+		return rec, false, failWith(http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
 	}
-	force := r.URL.Query().Get("force") == "true"
-	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStopping, nil, "")
+	s.store.SetSandboxState(ctx, rec.ID, api.SandboxStopping, nil, "")
 	s.publishSandbox(rec.ID)
 	go s.workerCall(rec.ID, rec.NodeID, api.MsgStopSandbox, api.SandboxRef{ID: rec.ID, Force: force}, 3*time.Minute)
-	updated, _ := s.store.Sandbox(r.Context(), rec.ID)
-	writeJSON(w, http.StatusAccepted, s.sandboxView(updated))
+	updated, err := s.store.Sandbox(ctx, rec.ID)
+	return updated, true, err
 }
 
 func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {

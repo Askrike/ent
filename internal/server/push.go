@@ -64,6 +64,44 @@ func parseLiveStatuses(out string) []liveStatus {
 	return found
 }
 
+type liveReads struct {
+	mu   sync.Mutex
+	byID map[string]liveRead
+}
+
+type liveRead struct {
+	at       time.Time
+	statuses []liveStatus
+}
+
+const liveReadTTL = 5 * time.Second
+
+func (s *Server) liveStatuses(ctx context.Context, sandboxID string) ([]liveStatus, error) {
+	s.live.mu.Lock()
+	cached, ok := s.live.byID[sandboxID]
+	s.live.mu.Unlock()
+	if ok && time.Since(cached.at) < liveReadTTL {
+		return cached.statuses, nil
+	}
+	out, err := s.sandboxOutput(ctx, sandboxID, liveSessionsScript, 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	found := parseLiveStatuses(out)
+	s.live.mu.Lock()
+	if s.live.byID == nil {
+		s.live.byID = map[string]liveRead{}
+	}
+	for id, read := range s.live.byID {
+		if time.Since(read.at) >= liveReadTTL {
+			delete(s.live.byID, id)
+		}
+	}
+	s.live.byID[sandboxID] = liveRead{at: time.Now(), statuses: found}
+	s.live.mu.Unlock()
+	return found, nil
+}
+
 func pushTransition(before, now string) (string, bool) {
 	if before != "busy" {
 		return "", false
@@ -171,7 +209,7 @@ func (s *Server) deliver(ctx context.Context, sub store.PushSubscription, msg pu
 	return err
 }
 
-func (s *Server) watchSessionsForPushLoop(ctx context.Context) {
+func (s *Server) watchSessionsLoop(ctx context.Context) {
 	t := time.NewTicker(pushWatchInterval)
 	defer t.Stop()
 	for {
@@ -180,6 +218,7 @@ func (s *Server) watchSessionsForPushLoop(ctx context.Context) {
 			return
 		case <-t.C:
 			s.notifySessionChanges(ctx)
+			s.checkTriggerRuns(ctx)
 		}
 	}
 }
@@ -212,11 +251,11 @@ func (s *Server) notifySessionChanges(ctx context.Context) {
 			defer wg.Done()
 			sctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 			defer cancel()
-			out, err := s.sandboxOutput(sctx, sb.ID, liveSessionsScript, 1<<20)
+			found, err := s.liveStatuses(sctx, sb.ID)
 			if err != nil {
 				return
 			}
-			for _, live := range parseLiveStatuses(out) {
+			for _, live := range found {
 				key := sb.ID + "/" + live.SessionID
 				s.push.mu.Lock()
 				before, known := s.push.status[key]
