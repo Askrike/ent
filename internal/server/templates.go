@@ -140,7 +140,7 @@ func (s *Server) saveTemplate(ctx context.Context, req api.SaveTemplateRequest) 
 		backingFor: tpl.ID,
 	})
 	if err != nil {
-		s.store.FailTemplateSave(context.Background(), tpl.ID, copyID, err.Error())
+		s.store.FailTemplateSave(context.Background(), tpl.ID, copyID, tpl.Error)
 		discard()
 		return tpl, err
 	}
