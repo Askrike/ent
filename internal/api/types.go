@@ -2,6 +2,7 @@ package api
 
 import (
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -36,6 +37,14 @@ const DefaultSize = "medium"
 const DesktopMemoryMB = 2048
 
 const DesktopMemoryHint = "Claude Code and the desktop browser together need at least 2 GB of memory; with less they run out and hang."
+
+func SizeChoices() string {
+	names := make([]string, len(Sizes))
+	for i, s := range Sizes {
+		names[i] = s.Name
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}
 
 func SizeByName(name string) (Size, bool) {
 	for _, s := range Sizes {

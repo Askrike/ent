@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -16,7 +17,6 @@ const (
 	hookBodyLimit           = 256 << 10
 	triggerPromptLimit      = 32 << 10
 	triggerNameRule         = "trigger names may contain lowercase letters, digits and dashes (max 40) and need at least one letter"
-	triggerNotFound         = "trigger not found"
 	triggerRunNotFound      = "run not found"
 	triggerCleanupChoices   = "cleanup must be stop, delete or keep"
 	triggerTargetChoices    = "target must be fork or sandbox"
@@ -67,7 +67,7 @@ func (s *Server) lookupTrigger(w http.ResponseWriter, r *http.Request) (api.Trig
 	}
 	t, err = s.store.TriggerByName(ctx, p.user.ID, ref)
 	if err != nil {
-		writeError(w, http.StatusNotFound, triggerNotFound)
+		writeError(w, http.StatusNotFound, fmt.Sprintf("trigger %q not found", ref))
 		return t, false
 	}
 	return t, true

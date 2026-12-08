@@ -182,7 +182,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	size, ok := api.SizeByName(req.Size)
 	if !ok {
-		writeError(w, http.StatusBadRequest, "unknown size "+req.Size)
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown size %q; choose %s", req.Size, api.SizeChoices()))
 		return
 	}
 	if req.CPUs > 0 {
