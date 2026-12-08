@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -80,7 +81,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) publishSandbox(id string) {
-	rec, err := s.store.Sandbox(contextBackground(), id)
+	rec, err := s.store.Sandbox(context.Background(), id)
 	if err != nil {
 		s.events.Publish(api.Event{Type: "sandbox.deleted", Deleted: id})
 		return
@@ -90,7 +91,7 @@ func (s *Server) publishSandbox(id string) {
 }
 
 func (s *Server) publishNode(id string) {
-	n, err := s.nodeView(contextBackground(), id)
+	n, err := s.nodeView(context.Background(), id)
 	if err != nil {
 		s.events.Publish(api.Event{Type: "node.deleted", Deleted: id})
 		return

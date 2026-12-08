@@ -565,14 +565,24 @@ func sortSessions(sessions []api.ClaudeSession) {
 }
 
 func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
-	recs, err := s.visibleSandboxes(r.Context())
+	all, err := fromRunningSandboxes(r.Context(), s, "list claude sessions", s.sandboxSessions)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.applyReads(r.Context(), all)
+	sortSessions(all)
+	writeJSON(w, http.StatusOK, all)
+}
+
+func fromRunningSandboxes[T any](ctx context.Context, s *Server, what string, list func(context.Context, api.Sandbox) ([]T, error)) ([]T, error) {
+	recs, err := s.visibleSandboxes(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	all := []api.ClaudeSession{}
+	all := []T{}
 	for _, rec := range recs {
 		if rec.State != api.SandboxRunning {
 			continue
@@ -580,20 +590,18 @@ func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
 		wg.Add(1)
 		go func(sb api.Sandbox) {
 			defer wg.Done()
-			sessions, err := s.sandboxSessions(r.Context(), sb)
+			found, err := list(ctx, sb)
 			if err != nil {
-				s.log.Debug("list claude sessions", "sandbox", sb.Name, "err", err)
+				s.log.Debug(what, "sandbox", sb.Name, "err", err)
 				return
 			}
 			mu.Lock()
-			all = append(all, sessions...)
+			all = append(all, found...)
 			mu.Unlock()
 		}(rec.Sandbox)
 	}
 	wg.Wait()
-	s.applyReads(r.Context(), all)
-	sortSessions(all)
-	writeJSON(w, http.StatusOK, all)
+	return all, nil
 }
 
 func (s *Server) handleListSandboxSessions(w http.ResponseWriter, r *http.Request) {

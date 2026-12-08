@@ -146,47 +146,41 @@ func (s *Server) handleDeleteEnv(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-type browserSetting struct {
+type disabledSetting struct {
 	Disabled bool `json:"disabled"`
+}
+
+func (s *Server) featureEnabled(ctx context.Context, userID, key string) bool {
+	var setting disabledSetting
+	s.userSetting(ctx, userID, key, &setting)
+	return !setting.Disabled
 }
 
 func (s *Server) browserEnabled(ctx context.Context, userID string) bool {
-	var b browserSetting
-	s.userSetting(ctx, userID, "browser", &b)
-	return !b.Disabled
-}
-
-func (s *Server) handleSetBrowser(w http.ResponseWriter, r *http.Request) {
-	var req api.BrowserSettings
-	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := s.setUserSetting(r.Context(), currentUserID(r), "browser", browserSetting{Disabled: !req.Enabled}); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	go s.reconfigureUser(currentUserID(r))
-	writeJSON(w, http.StatusOK, req)
-}
-
-type desktopSetting struct {
-	Disabled bool `json:"disabled"`
+	return s.featureEnabled(ctx, userID, "browser")
 }
 
 func (s *Server) desktopEnabled(ctx context.Context, userID string) bool {
-	var d desktopSetting
-	s.userSetting(ctx, userID, "desktop", &d)
-	return !d.Disabled
+	return s.featureEnabled(ctx, userID, "desktop")
+}
+
+func (s *Server) handleSetBrowser(w http.ResponseWriter, r *http.Request) {
+	s.setFeature(w, r, "browser")
 }
 
 func (s *Server) handleSetDesktop(w http.ResponseWriter, r *http.Request) {
-	var req api.DesktopSettings
+	s.setFeature(w, r, "desktop")
+}
+
+func (s *Server) setFeature(w http.ResponseWriter, r *http.Request, key string) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.setUserSetting(r.Context(), currentUserID(r), "desktop", desktopSetting{Disabled: !req.Enabled}); err != nil {
+	if err := s.setUserSetting(r.Context(), currentUserID(r), key, disabledSetting{Disabled: !req.Enabled}); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

@@ -43,10 +43,6 @@ func NewHub(s *Server) *Hub {
 	return &Hub{s: s, conns: map[string]*workerConn{}}
 }
 
-func contextBackground() context.Context {
-	return context.Background()
-}
-
 func (h *Hub) Connected(nodeID string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()

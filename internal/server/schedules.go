@@ -9,7 +9,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	_ "time/tzdata"
 
@@ -351,32 +350,11 @@ func (s *Server) sandboxSchedules(ctx context.Context, sb api.Sandbox) ([]api.Sc
 }
 
 func (s *Server) handleListAllSchedules(w http.ResponseWriter, r *http.Request) {
-	recs, err := s.visibleSandboxes(r.Context())
+	all, err := fromRunningSandboxes(r.Context(), s, "list schedules", s.sandboxSchedules)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	var mu sync.Mutex
-	var wg sync.WaitGroup
-	all := []api.Schedule{}
-	for _, rec := range recs {
-		if rec.State != api.SandboxRunning {
-			continue
-		}
-		wg.Add(1)
-		go func(sb api.Sandbox) {
-			defer wg.Done()
-			schedules, err := s.sandboxSchedules(r.Context(), sb)
-			if err != nil {
-				s.log.Debug("list schedules", "sandbox", sb.Name, "err", err)
-				return
-			}
-			mu.Lock()
-			all = append(all, schedules...)
-			mu.Unlock()
-		}(rec.Sandbox)
-	}
-	wg.Wait()
 	sortSchedules(all)
 	writeJSON(w, http.StatusOK, all)
 }
