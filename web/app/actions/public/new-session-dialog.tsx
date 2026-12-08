@@ -56,6 +56,14 @@ function remember(sandboxId: string, folder: string, model: string) {
   } catch {}
 }
 
+function forgetSandbox(sandboxId: string) {
+  try {
+    let previous = recall()
+    let { [sandboxId]: _, ...folders } = previous.folders ?? {}
+    localStorage.setItem(memoryKey, JSON.stringify({ ...previous, sandboxId: previous.sandboxId === sandboxId ? undefined : previous.sandboxId, folders }))
+  } catch {}
+}
+
 interface Choice {
   value: string
   label: string
@@ -150,7 +158,7 @@ export function NewSessionComposer(
       folder = recall().folders?.[next] ?? recentFolders(next)[0] ?? home
       customFolder = false
     }
-    loadRepos(next)
+    if (handle.props.sandbox || running) loadRepos(next)
   }
 
   function initialSandbox() {
@@ -175,12 +183,15 @@ export function NewSessionComposer(
       let all = (await api<Sandbox[]>('/api/v1/sandboxes', { signal: handle.signal })) ?? []
       running = all.filter((sandbox) => sandbox.state === 'running')
       runningCache = running
+      let last = recall().sandboxId
+      if (last && !all.some((sandbox) => sandbox.id === last)) forgetSandbox(last)
     } catch (caught) {
       if (handle.signal.aborted) return
       if (!running) error = errorMessage(caught)
     }
     let next = initialSandbox()
     if (next !== sandboxId) pickSandbox(next)
+    else loadRepos(next)
     handle.update()
   }
 
