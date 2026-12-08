@@ -37,8 +37,9 @@ func fakeClaude(t *testing.T, home, sessionID string) *exec.Cmd {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
-	go cmd.Wait()
+	exited := make(chan struct{})
+	go func() { cmd.Wait(); close(exited) }()
+	t.Cleanup(func() { cmd.Process.Kill(); <-exited })
 	record := `{"pid":` + strconv.Itoa(cmd.Process.Pid) + `,"sessionId":"` + sessionID + `","status":"idle"}`
 	if err := os.WriteFile(filepath.Join(home, ".claude", "sessions", strconv.Itoa(cmd.Process.Pid)+".json"), []byte(record), 0o600); err != nil {
 		t.Fatal(err)
