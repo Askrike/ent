@@ -278,15 +278,17 @@ export const SandboxesView = clientEntry(
                                   {sandbox.owner}
                                 </span>
                               )}
-                              <div class="sub truncate" style={{ maxWidth: '240px' }}>
-                                {sandbox.state === 'error' && sandbox.error ? (
-                                  <span style={{ color: 'var(--danger)' }}>{sandbox.error}</span>
-                                ) : repos.length ? (
-                                  repos.join(', ')
-                                ) : (
-                                  <span class="mono">{sandbox.id}</span>
-                                )}
-                              </div>
+                              {sandbox.state === 'error' && sandbox.error ? (
+                                <div class="sub truncate" style={{ maxWidth: '240px', color: 'var(--danger)' }}>
+                                  {sandbox.error}
+                                </div>
+                              ) : (
+                                repos.length > 0 && (
+                                  <div class="sub truncate" style={{ maxWidth: '240px' }}>
+                                    {repos.join(', ')}
+                                  </div>
+                                )
+                              )}
                             </div>
                           </div>
                         </td>
@@ -326,7 +328,7 @@ export const SandboxesView = clientEntry(
                         <td class="actions">
                           <div class="row-actions">
                             <a
-                              class="icon-btn"
+                              class="icon-btn hide-sm"
                               href={sandboxHref(sandbox, 'terminal')}
                               title="Open terminal"
                               aria-label={`Open terminal for ${sandbox.name}`}
@@ -334,7 +336,7 @@ export const SandboxesView = clientEntry(
                             >
                               <Icon name="terminal" size={15} />
                             </a>
-                            <a class="icon-btn" href={sandboxHref(sandbox, 'desktop')} title="Open desktop" aria-label={`Open desktop for ${sandbox.name}`}>
+                            <a class="icon-btn hide-sm" href={sandboxHref(sandbox, 'desktop')} title="Open desktop" aria-label={`Open desktop for ${sandbox.name}`}>
                               <Icon name="monitor" size={15} />
                             </a>
                             {canStart(sandbox) ? (
@@ -362,7 +364,7 @@ export const SandboxesView = clientEntry(
                             )}
                             <button
                               type="button"
-                              class="icon-btn danger"
+                              class="icon-btn danger hide-sm"
                               title="Delete"
                               aria-label={`Delete ${sandbox.name}`}
                               disabled={sandbox.state === 'deleting'}
