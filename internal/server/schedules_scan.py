@@ -152,8 +152,14 @@ def claude_jobs():
         emit({"type": "claude", "sessionId": session_id, "title": found["title"], "cwd": found["cwd"], "live": session_id in live, "processStartedAt": live.get(session_id, 0), "jobs": found["jobs"]})
 
 
-def package_owned(path):
-    return subprocess.run(["dpkg", "-S", path], capture_output=True).returncode == 0
+def package_owned(paths):
+    if not paths:
+        return set()
+    try:
+        out = subprocess.run(["dpkg", "-S"] + paths, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    return {line.rsplit(": ", 1)[1] for line in out.splitlines() if ": " in line}
 
 
 def cron_runs():
@@ -181,8 +187,10 @@ def crontabs():
     root = run(["sudo", "-n", "crontab", "-l", "-u", "root"])
     if root:
         emit({"type": "crontab", "owner": "root", "source": "sudo crontab -l", "text": root, "userField": False})
-    for path in ["/etc/crontab"] + sorted(glob.glob("/etc/cron.d/*")):
-        if not os.path.isfile(path) or package_owned(path):
+    files = [path for path in ["/etc/crontab"] + sorted(glob.glob("/etc/cron.d/*")) if os.path.isfile(path)]
+    packaged = package_owned(files)
+    for path in files:
+        if path in packaged:
             continue
         try:
             with open(path, errors="replace") as fh:
@@ -206,24 +214,28 @@ def unix_ms(value):
         return 0
 
 
+def show_units(base, env, props, units):
+    if not units:
+        return []
+    out = run(base + ["show", "-p", props] + units, env) or ""
+    blocks = [dict(line.split("=", 1) for line in block.splitlines() if "=" in line) for block in out.split("\n\n")]
+    blocks = [block for block in blocks if block]
+    if len(blocks) != len(units):
+        blocks = [dict(line.split("=", 1) for line in (run(base + ["show", "-p", props, unit], env) or "").splitlines() if "=" in line) for unit in units]
+    return blocks
+
+
 def timers(scope, prefix_dirs):
     base = ["systemctl"]
     env = None
     if scope == "user":
         base.append("--user")
         env = dict(os.environ, XDG_RUNTIME_DIR="/run/user/%d" % os.getuid())
-    listing = run(base + ["list-unit-files", "--type=timer", "--no-legend", "--no-pager"], env)
-    if not listing:
-        return
-    for row in listing.splitlines():
-        parts = row.split()
-        if not parts:
-            continue
-        unit = parts[0]
-        props = run(base + ["show", "-p", "FragmentPath,TimersCalendar,TimersMonotonic,NextElapseUSecRealtime,LastTriggerUSec,ActiveState,LoadState,Description,Unit", unit], env)
-        if not props:
-            continue
-        info = dict(line.split("=", 1) for line in props.splitlines() if "=" in line)
+    units = sorted({os.path.basename(path) for d in prefix_dirs for path in glob.glob(os.path.join(d, "*.timer"))})
+    infos = show_units(base, env, "FragmentPath,TimersCalendar,TimersMonotonic,NextElapseUSecRealtime,LastTriggerUSec,ActiveState,LoadState,Description,Unit", units)
+    service_names = sorted({info["Unit"] for info in infos if info.get("Unit")})
+    services = dict(zip(service_names, show_units(base, env, "ExecStart", service_names)))
+    for unit, info in zip(units, infos):
         fragment = info.get("FragmentPath", "")
         if info.get("LoadState") != "loaded" or not any(fragment.startswith(d) for d in prefix_dirs):
             continue
@@ -233,8 +245,7 @@ def timers(scope, prefix_dirs):
         service = info.get("Unit", "")
         command = ""
         if service:
-            exec_props = run(base + ["show", "-p", "ExecStart", service], env) or ""
-            argv = re.search(r"argv\[\]=([^;]+?)\s*;", exec_props)
+            argv = re.search(r"argv\[\]=([^;]+?)\s*;", services.get(service, {}).get("ExecStart", ""))
             command = argv.group(1) if argv else service
         emit({
             "type": "timer",
