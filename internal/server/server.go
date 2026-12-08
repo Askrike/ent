@@ -213,6 +213,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 }
 
 func (s *Server) Run(ctx context.Context) error {
+	go s.stopIdleSessionsLoop(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),

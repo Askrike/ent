@@ -174,7 +174,9 @@ Working inside a sandbox:
   claude       Claude Code with claude's own options: -c attaches to the latest session,
                -r picks one, --bg starts one detached, -p prints. Sessions run in tmux,
                so detach with ctrl-b d and they keep working
-  sessions     Pick a session to attach to or resume (--all for every sandbox, --list to print)
+  sessions     Pick a session to open (--all for every sandbox, --list to print); archive,
+               restore and rm manage them. Claude that sits idle for 30 minutes with nothing
+               running or scheduled is stopped, and the next message resumes it
   prompt       Give Claude a task and stream what it does (--continue, --raw)
   push / pull  Copy directories in (git-tracked files) and out
   host         HTTPS URL for a port (--public); `unhost` to stop

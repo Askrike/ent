@@ -108,6 +108,11 @@ func IsNotFound(err error) bool {
 	return errors.As(err, &ae) && ae.Status == http.StatusNotFound
 }
 
+func IsConflict(err error) bool {
+	var ae *APIError
+	return errors.As(err, &ae) && ae.Status == http.StatusConflict
+}
+
 func (c *Client) Do(ctx context.Context, method, path string, body, out any) error {
 	var rdr io.Reader
 	if body != nil {
@@ -184,6 +189,10 @@ func (c *Client) ListAllSessions(ctx context.Context) ([]api.ClaudeSession, erro
 
 func (c *Client) sessionPath(sandbox, id string) string {
 	return "/api/v1/sandboxes/" + url.PathEscape(sandbox) + "/sessions/" + url.PathEscape(id)
+}
+
+func (c *Client) ResumeSession(ctx context.Context, sandbox, id string) error {
+	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/resume", nil, nil)
 }
 
 func (c *Client) ArchiveSession(ctx context.Context, sandbox, id string) error {

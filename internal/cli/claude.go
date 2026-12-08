@@ -221,6 +221,13 @@ func inTmux(id string, argv []string, background bool) []string {
 	return append(start, ";", "set-option", "-t", name, "status", "off")
 }
 
+func attachScript(target string) string {
+	quoted := shellQuote(target)
+	return "for attempt in $(seq 1 100); do tmux has-session -t " + quoted + " 2>/dev/null && break; sleep 0.1; done\n" +
+		"tmux set-option -t " + quoted + " status off >/dev/null 2>&1\n" +
+		"exec tmux attach-session -t " + quoted
+}
+
 func detachHint() {
 	info("detach with %s, get back with %s", bold("ctrl-b d"), bold("bat claude -c"))
 }
@@ -268,19 +275,27 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 			return err
 		}
 	}
-	if !s.Running {
+	if !s.Running && len(req.args) > 0 {
 		return runInTmux(ctx, c, sandbox, s.ID, s.Cwd, append([]string{"--resume", s.ID}, req.args...), req.background)
 	}
-	if req.background {
+	if !s.Running {
+		if err := c.ResumeSession(ctx, sandbox, s.ID); err != nil && !client.IsConflict(err) {
+			return err
+		}
+		s.Tmux = ""
+		if req.background {
+			success("session %s is running in %s again", bold(s.ID[:8]), bold(sandbox))
+			return nil
+		}
+	} else if req.background {
 		success("session %s is already running in %s", bold(s.ID[:8]), bold(sandbox))
 		return nil
-	}
-	if len(req.args) > 0 {
+	} else if len(req.args) > 0 {
 		info("that session is already running, so you're attached as it is; %s was not passed on", strings.Join(req.args, " "))
 	}
 	detachHint()
 	target := firstNonEmpty(s.Tmux, tmuxSessionName(s.ID))
-	code, err := runRemote(ctx, c, sandbox, agentproto.Exec{Cmd: []string{"tmux", "attach-session", "-t", target}}, true)
+	code, err := runRemote(ctx, c, sandbox, agentproto.Exec{Shell: attachScript(target)}, true)
 	if err == nil && code != 0 {
 		info("that session isn't running in tmux, so it can't be attached from here; open it in the dashboard instead")
 	}
