@@ -11,6 +11,8 @@ export const routes = route({
   sandbox: get('/sandboxes/:sandboxId'),
   sessions: get('/sessions'),
   schedules: get('/schedules'),
+  triggers: get('/triggers'),
+  trigger: get('/triggers/:triggerId'),
   session: get('/sandboxes/:sandboxId/sessions/:sessionId'),
   manifest: get('/manifest.webmanifest'),
   serviceWorker: get('/sw.js'),

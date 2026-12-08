@@ -19,7 +19,9 @@ import { SessionView } from './public/session-view.tsx'
 import { SchedulesView } from './public/schedules-view.tsx'
 import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
-import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, User, Worker } from './public/types.ts'
+import { TriggerView } from './public/trigger-view.tsx'
+import { TriggersView } from './public/triggers-view.tsx'
+import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, Trigger, TriggerRun, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
@@ -264,6 +266,26 @@ export default createController(routes, {
     },
     schedules(context) {
       return withSession(context, async ({ status }) => page(context, status, 'schedules', 'Schedules', <SchedulesView now={Date.now()} />))
+    },
+    triggers(context) {
+      return withSession(context, async ({ api, status }) => {
+        let triggers = (await api<Trigger[]>('/api/v1/triggers')) ?? []
+        return page(context, status, 'triggers', 'Triggers', <TriggersView triggers={triggers} currentUserId={status.user?.id ?? ''} now={Date.now()} />)
+      })
+    },
+    trigger(context) {
+      return withSession(context, async ({ api, status }) => {
+        let path = `/api/v1/triggers/${encodeURIComponent(context.params.triggerId)}`
+        let trigger: Trigger
+        try {
+          trigger = await api<Trigger>(path)
+        } catch (error) {
+          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'triggers', 'Trigger', routes.triggers.href())
+          throw error
+        }
+        let runs = (await api<TriggerRun[]>(`${path}/runs`)) ?? []
+        return page(context, status, 'triggers', trigger.name, <TriggerView trigger={trigger} runs={runs} now={Date.now()} />)
+      })
     },
     session(context) {
       return withSession(context, async ({ api, status }) => {

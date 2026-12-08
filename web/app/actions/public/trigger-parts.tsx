@@ -1,0 +1,377 @@
+import { on } from 'remix/component'
+import type { Handle } from 'remix/component'
+
+import { api, errorMessage } from './api.ts'
+import { formatDuration } from './format.ts'
+import { Icon, type IconName } from './icons.tsx'
+import { curlSnippet, githubActionSnippet, placeholderExamples, triggerSecretName } from './trigger-snippets.ts'
+import type { Sandbox, Trigger, TriggerCleanup, TriggerConcurrency, TriggerOutcome, TriggerRun, TriggerRunStatus, TriggerTarget } from './types.ts'
+import { CodeBlock, CopyButton, Dialog, ErrorText, Spinner, namePattern } from './ui.tsx'
+
+const runStatusLabels: Record<TriggerRunStatus, string> = {
+  queued: 'Queued',
+  starting: 'Starting',
+  running: 'Running',
+  finished: 'Finished',
+  failed: 'Failed',
+  skipped: 'Skipped',
+}
+
+const outcomeLabels: Record<TriggerOutcome, string> = {
+  pass: 'Pass',
+  fail: 'Fail',
+  unknown: 'No verdict',
+}
+
+export const cleanupLabels: Record<TriggerCleanup, string> = {
+  stop: 'Stop the fork',
+  delete: 'Delete the fork',
+  keep: 'Keep the fork running',
+}
+
+export const concurrencyLabels: Record<TriggerConcurrency, string> = {
+  skip: 'Skip events while a run is active',
+  parallel: 'Run every event in parallel',
+}
+
+export function activeRun(run: TriggerRun | undefined) {
+  return Boolean(run && (run.status === 'queued' || run.status === 'starting' || run.status === 'running'))
+}
+
+export function runDuration(run: TriggerRun, now: number) {
+  if (run.status === 'skipped') return '—'
+  let end = run.finishedAt ? Date.parse(run.finishedAt) : now
+  return formatDuration((end - Date.parse(run.createdAt)) / 1000)
+}
+
+export function sessionLink(run: TriggerRun) {
+  if (!run.sandboxName || !run.sessionId) return null
+  return `/sandboxes/${encodeURIComponent(run.sandboxName)}/sessions/${encodeURIComponent(run.sessionId)}`
+}
+
+export function triggerHref(trigger: Trigger) {
+  return `/triggers/${encodeURIComponent(trigger.name)}`
+}
+
+export function targetLabel(trigger: Trigger) {
+  let name = trigger.sandboxName || trigger.sandboxId
+  return trigger.target === 'fork' ? `fork of ${name}` : `in ${name}`
+}
+
+export function RunStatus(handle: Handle<{ status: TriggerRunStatus }>) {
+  return () => {
+    let { status } = handle.props
+    return (
+      <span class={`pill tone-run-${status}`} data-transitional={status === 'queued' || status === 'starting' || status === 'running' ? '' : undefined}>
+        <span class="dot" />
+        {runStatusLabels[status] ?? status}
+      </span>
+    )
+  }
+}
+
+export function OutcomeBadge(handle: Handle<{ outcome: TriggerOutcome; status?: TriggerRunStatus }>) {
+  return () => {
+    let { outcome, status } = handle.props
+    if (outcome === 'unknown' && status && status !== 'finished') return null
+    let tone = outcome === 'pass' ? 'badge success' : outcome === 'fail' ? 'badge danger' : 'badge'
+    let icon: IconName = outcome === 'pass' ? 'circleCheck' : outcome === 'fail' ? 'alert' : 'help'
+    return (
+      <span class={tone}>
+        <Icon name={icon} size={12} />
+        {outcomeLabels[outcome] ?? outcome}
+      </span>
+    )
+  }
+}
+
+export function HookUrlDialog(handle: Handle<{ trigger: Trigger | null; rotated?: boolean; onClose: () => void }>) {
+  return () => {
+    let { trigger, rotated } = handle.props
+    let url = trigger?.url ?? ''
+    return (
+      <Dialog
+        open={Boolean(trigger && url)}
+        onClose={handle.props.onClose}
+        wide
+        icon="zap"
+        title={rotated ? `New webhook URL for ${trigger?.name ?? ''}` : `${trigger?.name ?? ''} is ready`}
+        description="POST any JSON to this URL to run the trigger. GitHub Actions is the easiest caller: it filters events and turns Claude’s verdict into a check."
+        footer={
+          <button type="button" class="btn btn-primary" mix={on('click', () => handle.props.onClose())}>
+            I saved the URL
+          </button>
+        }
+      >
+        <div class="stack hook-url">
+          <div class="callout warn">
+            <Icon name="key" />
+            <span>
+              <strong>This URL is shown only once.</strong> Rotate creates a new one and the old URL stops working. Store it as the repository secret <code>{triggerSecretName}</code>.
+              {rotated && ' The previous URL no longer works.'}
+            </span>
+          </div>
+          <div class="field">
+            <span class="label">Webhook URL</span>
+            <div class="input-group">
+              <input class="input mono" readOnly value={url} aria-label="Webhook URL" mix={on('focus', (event) => event.currentTarget.select())} />
+              <CopyButton value={url} label="Copy" />
+            </div>
+          </div>
+          <div class="field">
+            <span class="label">Try it with curl</span>
+            <CodeBlock code={curlSnippet(url)} prompt={false} />
+          </div>
+          <div class="field">
+            <div class="row-wrap">
+              <span class="label">GitHub Actions workflow</span>
+              <span class="spacer" />
+              <span class="hint mono">.github/workflows/bat.yml</span>
+            </div>
+            <CodeBlock code={githubActionSnippet()} prompt={false} />
+            <span class="hint">
+              Runs on every push, waits for Claude and fails the check unless Claude reports pass. The session link lands in the job log and summary.
+            </span>
+          </div>
+        </div>
+      </Dialog>
+    )
+  }
+}
+
+export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => void; onCreated: (trigger: Trigger) => void }>) {
+  let sandboxes: Sandbox[] | null = null
+  let name = ''
+  let target: TriggerTarget = 'fork'
+  let sandbox = ''
+  let prompt = ''
+  let cwd = ''
+  let cleanup: TriggerCleanup = 'stop'
+  let concurrency: TriggerConcurrency = 'skip'
+  let pending = false
+  let error: string | null = null
+  let wasOpen = false
+
+  async function loadSandboxes() {
+    try {
+      sandboxes = (await api<Sandbox[]>('/api/v1/sandboxes')) ?? []
+      if (!sandbox && sandboxes.length > 0) sandbox = sandboxes[0].name
+    } catch (caught) {
+      sandboxes = []
+      error = errorMessage(caught)
+    }
+    handle.update()
+  }
+
+  async function submit() {
+    pending = true
+    error = null
+    handle.update()
+    try {
+      let created = await api<Trigger>('/api/v1/triggers', {
+        method: 'POST',
+        body: { name, target, sandbox, prompt, cwd: cwd || undefined, cleanup, concurrency },
+      })
+      name = ''
+      prompt = ''
+      cwd = ''
+      handle.props.onCreated(created)
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
+    pending = false
+    handle.update()
+  }
+
+  function close() {
+    if (!pending) handle.props.onClose()
+  }
+
+  return () => {
+    let { open } = handle.props
+    if (open && !wasOpen) {
+      error = null
+      handle.queueTask(loadSandboxes)
+    }
+    wasOpen = open
+    let choices = sandboxes ?? []
+    return (
+      <Dialog
+        open={open}
+        onClose={close}
+        wide
+        icon="zap"
+        title="New trigger"
+        description="When the webhook is called, båt runs Claude with your prompt in a sandbox and records the result."
+        footer={
+          <>
+            <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
+              Cancel
+            </button>
+            <button type="submit" form="new-trigger-form" class="btn btn-primary" disabled={pending || choices.length === 0}>
+              {pending ? <Spinner /> : <Icon name="plus" size={15} />}
+              Create trigger
+            </button>
+          </>
+        }
+      >
+        <form
+          id="new-trigger-form"
+          class="stack"
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            submit()
+          })}
+        >
+          <label class="field">
+            <span class="label">Name</span>
+            <input
+              class="input mono"
+              name="name"
+              value={name}
+              required
+              autofocus
+              placeholder="qa-on-push"
+              pattern={namePattern}
+              title="Lowercase letters, digits and dashes, with at least one letter"
+              autocomplete="off"
+              mix={on('input', (event) => {
+                name = event.currentTarget.value.toLowerCase()
+                handle.update()
+              })}
+            />
+          </label>
+
+          <div class="field">
+            <span class="label">Where Claude runs</span>
+            <div class="segmented" role="radiogroup" aria-label="Target">
+              {(['fork', 'sandbox'] as const).map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  role="radio"
+                  class="segmented-option"
+                  aria-checked={target === kind ? 'true' : 'false'}
+                  aria-selected={target === kind ? 'true' : 'false'}
+                  mix={on('click', () => {
+                    target = kind
+                    handle.update()
+                  })}
+                >
+                  {kind === 'fork' ? 'A fresh fork of a sandbox' : 'An existing sandbox'}
+                </button>
+              ))}
+            </div>
+            <span class="hint">
+              {target === 'fork'
+                ? 'Each run forks a golden sandbox with your repo cloned and logins ready, so runs never disturb each other.'
+                : 'Runs go to this sandbox directly. It is started if it is stopped and never stopped or deleted afterwards.'}
+            </span>
+          </div>
+
+          <div class="grid-2">
+            <label class="field">
+              <span class="label">{target === 'fork' ? 'Sandbox to fork' : 'Sandbox'}</span>
+              {sandboxes === null ? (
+                <div class="row hint">
+                  <Spinner /> Loading sandboxes…
+                </div>
+              ) : choices.length === 0 ? (
+                <span class="hint">Create a sandbox first.</span>
+              ) : (
+                <select
+                  class="select"
+                  value={sandbox}
+                  mix={on('change', (event) => {
+                    sandbox = event.currentTarget.value
+                    handle.update()
+                  })}
+                >
+                  {choices.map((candidate) => (
+                    <option key={candidate.id} value={candidate.name}>
+                      {candidate.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </label>
+            <label class="field">
+              <span class="label">
+                Folder <span class="faint">(optional)</span>
+              </span>
+              <input
+                class="input mono"
+                value={cwd}
+                placeholder="~/my-app"
+                autocomplete="off"
+                mix={on('input', (event) => {
+                  cwd = event.currentTarget.value
+                  handle.update()
+                })}
+              />
+            </label>
+          </div>
+
+          <label class="field">
+            <span class="label">Prompt</span>
+            <textarea
+              class="textarea trigger-prompt-input"
+              required
+              rows={6}
+              value={prompt}
+              placeholder={'Check out {{sha}} in ~/my-app, start the dev server and test sign-in and checkout with the browser. Report anything broken.'}
+              mix={on('input', (event) => {
+                prompt = event.currentTarget.value
+                handle.update()
+              })}
+            />
+            <span class="hint">
+              Placeholders like {placeholderExamples.flatMap((example, index) => [index > 0 ? ', ' : '', <code key={example}>{example}</code>])}{' '}
+              are filled from the JSON payload. The payload is always appended as untrusted data, and Claude is told to finish by reporting pass or fail.
+            </span>
+          </label>
+
+          <div class="grid-2">
+            {target === 'fork' && (
+              <label class="field">
+                <span class="label">After the run</span>
+                <select
+                  class="select"
+                  value={cleanup}
+                  mix={on('change', (event) => {
+                    cleanup = event.currentTarget.value as TriggerCleanup
+                    handle.update()
+                  })}
+                >
+                  {(Object.keys(cleanupLabels) as TriggerCleanup[]).map((key) => (
+                    <option key={key} value={key}>
+                      {cleanupLabels[key]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label class="field">
+              <span class="label">When events overlap</span>
+              <select
+                class="select"
+                value={concurrency}
+                mix={on('change', (event) => {
+                  concurrency = event.currentTarget.value as TriggerConcurrency
+                  handle.update()
+                })}
+              >
+                {(Object.keys(concurrencyLabels) as TriggerConcurrency[]).map((key) => (
+                  <option key={key} value={key}>
+                    {concurrencyLabels[key]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <ErrorText message={error} />
+        </form>
+      </Dialog>
+    )
+  }
+}
