@@ -458,7 +458,17 @@ export const SessionView = clientEntry(
                 Waiting for your answer
               </div>
             )}
-            {waiting && !question && <PromptBanner target={target} detail={session.waitingFor} tool={activity} onSettled={() => refreshSoon(250)} />}
+            {waiting && !question && (
+              <PromptBanner
+                target={target}
+                detail={session.waitingFor}
+                tool={activity}
+                onSettled={() => refreshSoon(250)}
+                onResize={() => {
+                  if (stuck) scrollToBottom()
+                }}
+              />
+            )}
           </div>
 
           <div class="transcript-dock">

@@ -548,7 +548,7 @@ function optionKeys(option: SessionPromptOption) {
   return option.keys ?? (option.key && option.key.length === 1 ? [option.key] : [])
 }
 
-export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; onSettled?: () => void }>) {
+export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; onSettled?: () => void; onResize?: () => void }>) {
   let sending = false
   let loaded = false
   let prompt: SessionPrompt | undefined
@@ -583,8 +583,10 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
       if (signature) closed = false
       if (answered && ((signature && signature !== answered.signature) || Date.now() - answered.at > answerGraceMs)) answered = undefined
       trackCountdown(next)
+      if (promptSignature(next) !== promptSignature(prompt)) handle.queueTask(() => handle.props.onResize?.())
       prompt = next
     } catch {}
+    if (!loaded) handle.queueTask(() => handle.props.onResize?.())
     loaded = true
     handle.update()
   }
