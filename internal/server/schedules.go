@@ -341,12 +341,11 @@ func sortSchedules(schedules []api.Schedule) {
 func (s *Server) sandboxSchedules(ctx context.Context, sb api.Sandbox) ([]api.Schedule, error) {
 	ctx, cancel := context.WithTimeout(ctx, scheduleScanTimeout)
 	defer cancel()
-	var out limitedBuffer
-	out.limit = 8 << 20
-	if _, err := s.runInSandbox(ctx, sb.ID, schedulesScanScript, &out); err != nil {
+	out, err := s.sandboxOutput(ctx, sb.ID, schedulesScanScript, 8<<20)
+	if err != nil {
 		return nil, err
 	}
-	return parseSchedules(out.String(), sb, time.Now()), nil
+	return parseSchedules(out, sb, time.Now()), nil
 }
 
 func (s *Server) handleListAllSchedules(w http.ResponseWriter, r *http.Request) {

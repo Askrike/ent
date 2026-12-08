@@ -240,14 +240,13 @@ func (s *Server) stopIdleSessions(ctx context.Context) {
 func (s *Server) stopIdleSessionsIn(ctx context.Context, sb api.Sandbox) {
 	ctx, cancel := context.WithTimeout(ctx, idleScanTimeout)
 	defer cancel()
-	var out limitedBuffer
-	out.limit = 1 << 20
-	if _, err := s.runInSandbox(ctx, sb.ID, idleScanScript(idleSessionTimeout), &out); err != nil {
+	out, err := s.sandboxOutput(ctx, sb.ID, idleScanScript(idleSessionTimeout), 1<<20)
+	if err != nil {
 		s.log.Debug("idle sessions: scan", "sandbox", sb.Name, "err", err)
 		return
 	}
 	now := time.Now()
-	for _, c := range parseIdleCandidates(out.String()) {
+	for _, c := range parseIdleCandidates(out) {
 		stop, reason := idleVerdict(c, now)
 		if !stop {
 			s.log.Debug("idle sessions: keeping", "sandbox", sb.Name, "session", c.SessionID, "reason", reason)

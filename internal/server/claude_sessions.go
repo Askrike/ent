@@ -549,15 +549,21 @@ func (s *Server) runInSandbox(ctx context.Context, sandboxID, script string, std
 	return code, err
 }
 
+func (s *Server) sandboxOutput(ctx context.Context, sandboxID, script string, limit int) (string, error) {
+	var out limitedBuffer
+	out.limit = limit
+	_, err := s.runInSandbox(ctx, sandboxID, script, &out)
+	return out.String(), err
+}
+
 func (s *Server) sandboxSessions(ctx context.Context, sb api.Sandbox) ([]api.ClaudeSession, error) {
 	ctx, cancel := context.WithTimeout(ctx, sessionListTimeout)
 	defer cancel()
-	var out limitedBuffer
-	out.limit = 16 << 20
-	if _, err := s.runInSandbox(ctx, sb.ID, sessionListScript, &out); err != nil {
+	out, err := s.sandboxOutput(ctx, sb.ID, sessionListScript, 16<<20)
+	if err != nil {
 		return nil, err
 	}
-	return parseSessionListing(out.String(), sb), nil
+	return parseSessionListing(out, sb), nil
 }
 
 func sortSessions(sessions []api.ClaudeSession) {

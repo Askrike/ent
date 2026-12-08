@@ -250,11 +250,14 @@ func (s *Server) handleSessionPrompt(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var out limitedBuffer
-	out.limit = 1 << 18
-	if _, err := s.runInSandbox(ctx, rec.ID, fmt.Sprintf("tmux capture-pane -p -t '%s'", pane), &out); err != nil {
+	screen, err := s.paneScreen(ctx, rec.ID, pane)
+	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, parsePrompt(out.String()))
+	writeJSON(w, http.StatusOK, parsePrompt(screen))
+}
+
+func (s *Server) paneScreen(ctx context.Context, sandboxID, pane string) (string, error) {
+	return s.sandboxOutput(ctx, sandboxID, fmt.Sprintf("tmux capture-pane -p -t '%s'", pane), 1<<18)
 }

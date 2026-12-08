@@ -211,13 +211,11 @@ func (s *Server) notifySessionChanges(ctx context.Context) {
 			defer wg.Done()
 			sctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 			defer cancel()
-			var out limitedBuffer
-			out.limit = 1 << 20
-			if _, err := s.runInSandbox(sctx, sb.ID, liveSessionsScript, &out); err != nil {
-				s.log.Debug("push watch: read live sessions", "sandbox", sb.Name, "err", err)
+			out, err := s.sandboxOutput(sctx, sb.ID, liveSessionsScript, 1<<20)
+			if err != nil {
 				return
 			}
-			for _, live := range parseLiveStatuses(out.String()) {
+			for _, live := range parseLiveStatuses(out) {
 				key := sb.ID + "/" + live.SessionID
 				mu.Lock()
 				statuses[key] = live.Status
@@ -243,12 +241,11 @@ for f in */` + sessionID + `.jsonl; do
   [ -f "$f" ] || continue
 ` + sessionFileRecord + `done
 true`
-	var out limitedBuffer
-	out.limit = 4 << 20
-	if _, err := s.runInSandbox(ctx, sb.ID, script, &out); err != nil {
+	out, err := s.sandboxOutput(ctx, sb.ID, script, 4<<20)
+	if err != nil {
 		return api.ClaudeSession{}, false
 	}
-	for _, session := range parseSessionListing(out.String(), sb) {
+	for _, session := range parseSessionListing(out, sb) {
 		if session.ID == sessionID {
 			return session, true
 		}
@@ -267,8 +264,8 @@ func (s *Server) notifySession(ctx context.Context, sb api.Sandbox, live liveSes
 			body = summary.LastMessage
 		}
 	}
-	if what == "needs you" && live.WaitingFor != "" {
-		body = live.WaitingFor
+	if what == "needs you" {
+		body = s.waitingDetail(ctx, sb, live)
 	}
 	msg := pushMessage{
 		Title: title,
@@ -283,6 +280,26 @@ func (s *Server) notifySession(ctx context.Context, sb api.Sandbox, live liveSes
 		}
 		s.log.Info("push notification sent", "sandbox", sb.Name, "session", live.SessionID, "what", what)
 	}
+}
+
+func (s *Server) waitingDetail(ctx context.Context, sb api.Sandbox, live liveSession) string {
+	if pane := tmuxPane(live.Tmux); pane != "" {
+		if screen, err := s.paneScreen(ctx, sb.ID, pane); err == nil {
+			if summary := promptSummary(parsePrompt(screen)); summary != "" {
+				return summary
+			}
+		}
+	}
+	return live.WaitingFor
+}
+
+func promptSummary(p api.SessionPrompt) string {
+	for _, text := range []string{p.Title, p.Question} {
+		if text = strings.TrimSpace(text); text != "" {
+			return text
+		}
+	}
+	return strings.Join(p.Body, " ")
 }
 
 func pushBody(what, sandbox, detail string) string {

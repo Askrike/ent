@@ -176,13 +176,12 @@ func (s *Server) handleSessionFolders(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	var out limitedBuffer
-	out.limit = 1 << 20
-	if _, err := s.runInSandbox(ctx, rec.ID, sessionFoldersScript, &out); err != nil {
+	out, err := s.sandboxOutput(ctx, rec.ID, sessionFoldersScript, 1<<20)
+	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	for _, line := range strings.Split(out.String(), "\n") {
+	for _, line := range strings.Split(out, "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			folders.Folders = append(folders.Folders, sandboxHome+"/"+line)
 		}

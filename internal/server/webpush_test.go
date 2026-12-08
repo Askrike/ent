@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -225,5 +226,23 @@ func TestOnlyBrowserPushServicesAreAccepted(t *testing.T) {
 		if got := knownPushService(endpoint); got != want {
 			t.Errorf("%s: got %v", endpoint, got)
 		}
+	}
+}
+
+func TestPromptSummaryNamesTheOpenDialog(t *testing.T) {
+	for file, want := range map[string]string{
+		"testdata/prompt-autocompact.txt": "Autocompact now defaults to 400k tokens",
+		"testdata/prompt-question.txt":    "What is your favourite colour?",
+	} {
+		pane, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := promptSummary(parsePrompt(string(pane))); got != want {
+			t.Errorf("%s: summary %q, want %q", file, got, want)
+		}
+	}
+	if got := promptSummary(parsePrompt("")); got != "" {
+		t.Errorf("an empty screen summarized as %q", got)
 	}
 }
