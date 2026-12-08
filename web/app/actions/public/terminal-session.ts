@@ -1,7 +1,22 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal, type ILink } from '@xterm/xterm'
 
-import { clipboardText, controlCharacter, extraKeyData, linkAt, openableUrl, terminalPath, textLinks, type ExtraKey } from './terminal-protocol.ts'
+import {
+  clampFontSize,
+  clipboardText,
+  controlCharacter,
+  extraKeyData,
+  fontSizes,
+  isTerminalReport,
+  linkAt,
+  openableUrl,
+  plainPunctuation,
+  showsScrollPosition,
+  terminalPath,
+  textLinks,
+  type ExtraKey,
+} from './terminal-protocol.ts'
+import { attachTouch } from './terminal-touch.ts'
 
 export type ConsoleState =
   | { kind: 'connecting' }
@@ -15,8 +30,7 @@ export function websocketUrl(path: string) {
 }
 
 const maxLinkRows = 16
-const tapSlop = 10
-const tapDuration = 600
+const fontSizeKey = 'bat:terminal-font-size'
 
 interface CellText {
   text: string
@@ -87,44 +101,35 @@ function linkAtPoint(terminal: Terminal, clientX: number, clientY: number) {
   return index < 0 ? null : linkAt(around.text, index)
 }
 
-function openLinksOnTap(terminal: Terminal, container: HTMLElement) {
-  let start: { x: number; y: number; at: number } | null = null
-  let onStart = (event: TouchEvent) => {
-    let touch = event.touches[0]
-    start = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY, at: event.timeStamp } : null
-  }
-  let onEnd = (event: TouchEvent) => {
-    let touch = event.changedTouches[0]
-    let began = start
-    start = null
-    if (!began || !touch || event.touches.length > 0) return
-    if (Math.hypot(touch.clientX - began.x, touch.clientY - began.y) > tapSlop) return
-    if (event.timeStamp - began.at > tapDuration) return
-    if (terminal.hasSelection()) return
-    let url = linkAtPoint(terminal, touch.clientX, touch.clientY)
-    if (!url) return
-    event.preventDefault()
-    openLink(url)
-  }
-  container.addEventListener('touchstart', onStart, { passive: true })
-  container.addEventListener('touchend', onEnd, { passive: false })
-  return () => {
-    container.removeEventListener('touchstart', onStart)
-    container.removeEventListener('touchend', onEnd)
-  }
+export interface TerminalOptions {
+  onState(state: ConsoleState): void
+  onCtrl(armed: boolean): void
+  onScrolledBack(scrolledBack: boolean): void
+  onLongPress(): void
+  describedBy?: string
+  touch: boolean
 }
 
-export function openTerminal(
-  container: HTMLElement,
-  sandboxId: string,
-  onState: (state: ConsoleState) => void,
-  onCtrl: (armed: boolean) => void = () => {},
-  describedBy?: string,
-) {
+function savedFontSize(touch: boolean) {
+  let saved = Number(localStorage.getItem(fontSizeKey))
+  return saved ? clampFontSize(saved) : touch ? fontSizes.phone : fontSizes.desktop
+}
+
+function scrolledBackIn(terminal: Terminal) {
+  let buffer = terminal.buffer.active
+  let line = buffer.getLine(buffer.viewportY)
+  if (!line) return false
+  let text = line.translateToString(true)
+  let last = line.getCell(Math.max(0, text.length - 1))
+  return showsScrollPosition(text, Boolean(last?.isBgPalette() && last.getBgColor() === 3))
+}
+
+export function openTerminal(container: HTMLElement, sandboxId: string, options: TerminalOptions) {
+  let { onState, onCtrl, onScrolledBack, describedBy } = options
   let terminal = new Terminal({
     cursorBlink: true,
     fontFamily: "'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace",
-    fontSize: 13,
+    fontSize: savedFontSize(options.touch),
     lineHeight: 1.25,
     scrollback: 10_000,
     allowProposedApi: true,
@@ -163,12 +168,36 @@ export function openTerminal(
   terminal.loadAddon(fit)
   terminal.open(container)
   terminal.registerLinkProvider(linkProvider(terminal))
-  let stopTapLinks = openLinksOnTap(terminal, container)
+  let stopTouch = attachTouch(terminal, container, {
+    linkAt: (x, y) => linkAtPoint(terminal, x, y),
+    openLink,
+    fontSize: () => terminal.options.fontSize ?? fontSizes.desktop,
+    setFontSize,
+    longPress: options.onLongPress,
+  })
+  let preventMenu = (event: Event) => event.preventDefault()
+  if (options.touch) container.addEventListener('contextmenu', preventMenu)
   if (describedBy) terminal.textarea?.setAttribute('aria-describedby', describedBy)
   let encoder = new TextEncoder()
   let socket: WebSocket | null = null
   let disposed = false
   let ctrlArmed = false
+  let scrolledBack = false
+  let lastBackspace = 0
+
+  function setFontSize(size: number) {
+    let next = clampFontSize(size)
+    if (next === terminal.options.fontSize) return
+    terminal.options.fontSize = next
+    localStorage.setItem(fontSizeKey, String(next))
+    safeFit()
+  }
+
+  function setScrolledBack(next: boolean) {
+    if (scrolledBack === next) return
+    scrolledBack = next
+    onScrolledBack(next)
+  }
 
   function setCtrl(armed: boolean) {
     if (ctrlArmed === armed) return
@@ -194,11 +223,30 @@ export function openTerminal(
     return true
   })
   terminal.onData((data) => {
+    if (isTerminalReport(data)) {
+      send(encoder.encode(data))
+      return
+    }
+    data = plainPunctuation(data)
     if (ctrlArmed) {
       data = controlCharacter(data)
       setCtrl(false)
     }
+    if (scrolledBack) {
+      send(encoder.encode('q'))
+      setScrolledBack(false)
+    }
     send(encoder.encode(data))
+  })
+  terminal.onRender(() => setScrolledBack(scrolledBackIn(terminal)))
+  terminal.attachCustomKeyEventHandler((event) => {
+    if (event.type === 'keydown' && event.key === 'Backspace') lastBackspace = performance.now()
+    return true
+  })
+  terminal.textarea?.addEventListener('beforeinput', (event) => {
+    if (event.inputType !== 'deleteContentBackward' || event.isComposing || performance.now() - lastBackspace < 150) return
+    event.preventDefault()
+    terminal.input('\x7f', true)
   })
   terminal.onBinary((data) => send(Uint8Array.from(data, (char) => char.charCodeAt(0))))
   terminal.onResize(({ rows, cols }) => send(JSON.stringify({ type: 'resize', rows, cols })))
@@ -270,13 +318,30 @@ export function openTerminal(
     toggleCtrl() {
       setCtrl(!ctrlArmed)
     },
+    fontSize() {
+      return terminal.options.fontSize ?? fontSizes.desktop
+    },
+    setFontSize,
+    hideKeyboard() {
+      terminal.blur()
+      terminal.textarea?.blur()
+    },
+    keyboardShown() {
+      return document.activeElement === terminal.textarea
+    },
+    jumpToLatest() {
+      if (!scrolledBack) return
+      send(encoder.encode('q'))
+      setScrolledBack(false)
+    },
     paste(text: string) {
       terminal.paste(text)
       terminal.focus()
     },
     dispose() {
       disposed = true
-      stopTapLinks()
+      stopTouch()
+      container.removeEventListener('contextmenu', preventMenu)
       observer.disconnect()
       socket?.close()
       terminal.dispose()

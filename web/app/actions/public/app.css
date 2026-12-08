@@ -2276,9 +2276,19 @@ button.chip:hover {
   outline-offset: 2px;
 }
 
-.console.fullscreen:has(.console-screen:focus-within),
-.console.maximized:has(.console-screen:focus-within) {
+.console.fullscreen:has(.console-screen:focus-within) {
   outline-offset: -2px;
+}
+
+.console.maximized:has(.console-screen:focus-within) {
+  outline: 0;
+}
+
+@media (pointer: coarse) and (max-width: 900px) {
+  .console:not(.maximized) {
+    height: min(48vh, 400px);
+    min-height: 260px;
+  }
 }
 
 .console-hint kbd {
@@ -2290,18 +2300,171 @@ button.chip:hover {
 .console.fullscreen,
 .console.maximized {
   box-sizing: border-box;
-  padding-bottom: var(--keyboard-inset, 0px);
   border: 0;
   border-radius: 0;
 }
 
+.console.fullscreen {
+  padding-bottom: var(--keyboard-inset, 0px);
+}
+
 .console.maximized {
   position: fixed;
-  inset: 0;
+  top: var(--viewport-top, 0px);
+  right: 0;
+  left: 0;
   z-index: 100;
-  height: auto;
+  height: var(--viewport-height, 100dvh);
   min-height: 0;
   padding-top: env(safe-area-inset-top);
+  overscroll-behavior: contain;
+}
+
+.console.maximized:not([data-keyboard]) .console-keys {
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
+}
+
+.console.maximized .console-screen {
+  padding: 6px 4px 4px 8px;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.console-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  height: 46px;
+  padding: 0 max(4px, env(safe-area-inset-right)) 0 max(4px, env(safe-area-inset-left));
+  border-bottom: 1px solid #1f1f1f;
+  color: #e4e4e4;
+}
+
+.console-bar-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #d4d4d4;
+  font: inherit;
+  font-weight: 500;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.console-bar-btn:active {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.console-bar-btn.text-size {
+  font-size: 17px;
+}
+
+.console-bar-btn.text-size.smaller {
+  font-size: 12px;
+}
+
+.console-bar-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #6b6b6b;
+}
+
+.console-bar-dot.live {
+  background: #4ccf86;
+}
+
+.console-bar-title {
+  min-width: 0;
+  margin-left: 8px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-latest {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  z-index: 2;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 999px;
+  background: rgb(36 36 36 / 0.92);
+  color: #ededed;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.console-open {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: rgb(10 10 10 / 0.35);
+  color: #ededed;
+  font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.console-open-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 999px;
+  background: rgb(36 36 36 / 0.92);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.terminal-text {
+  max-height: min(60vh, 560px);
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  border-radius: var(--radius);
+  background: var(--console);
+  color: #e4e4e4;
+  font-family: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.terminal-text.loading {
+  display: flex;
+  justify-content: center;
+  padding: 40px;
 }
 
 html[data-console-maximized] body {
@@ -2358,9 +2521,12 @@ html[data-console-maximized] body {
 }
 
 .console-key {
+  display: inline-flex;
   flex: none;
-  min-width: 38px;
-  height: 34px;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 38px;
   padding: 0 9px;
   border: 1px solid rgb(255 255 255 / 0.14);
   border-radius: 7px;
@@ -2370,6 +2536,12 @@ html[data-console-maximized] body {
   font-size: 13px;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+}
+
+@media (hover: none) {
+  .console-hint {
+    display: none;
+  }
 }
 
 .console-key:active {

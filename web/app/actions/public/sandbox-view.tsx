@@ -592,24 +592,40 @@ type Session = {
   pressKey?(key: ExtraKey): void
   toggleCtrl?(): void
   paste?(text: string): void
+  fontSize?(): number
+  setFontSize?(size: number): void
+  hideKeyboard?(): void
+  keyboardShown?(): boolean
+  jumpToLatest?(): void
 }
 
-type ConsoleKey = ExtraKey | 'ctrl' | 'paste'
+type ConsoleKey = ExtraKey | 'ctrl' | 'paste' | 'keyboard'
 
-const extraKeys: { key: ConsoleKey; label: string; title: string }[] = [
-  { key: 'paste', label: 'Paste', title: 'Paste from the clipboard' },
+const extraKeys: { key: ConsoleKey; label: string; title: string; repeat?: boolean; icon?: IconName }[] = [
+  { key: 'keyboard', label: 'Keyboard', title: 'Show or hide the keyboard', icon: 'keyboard' },
   { key: 'escape', label: 'Esc', title: 'Escape' },
   { key: 'tab', label: 'Tab', title: 'Tab' },
   { key: 'ctrl', label: 'Ctrl', title: 'Hold Ctrl for the next key' },
-  { key: 'left', label: '←', title: 'Left' },
-  { key: 'up', label: '↑', title: 'Up' },
-  { key: 'down', label: '↓', title: 'Down' },
-  { key: 'right', label: '→', title: 'Right' },
+  { key: 'interrupt', label: '^C', title: 'Ctrl-C, stop the running command' },
+  { key: 'left', label: '←', title: 'Left', repeat: true },
+  { key: 'up', label: '↑', title: 'Up', repeat: true },
+  { key: 'down', label: '↓', title: 'Down', repeat: true },
+  { key: 'right', label: '→', title: 'Right', repeat: true },
+  { key: 'paste', label: 'Paste', title: 'Paste from the clipboard' },
   { key: 'pipe', label: '|', title: 'Pipe' },
   { key: 'tilde', label: '~', title: 'Tilde' },
-  { key: 'dash', label: '-', title: 'Dash' },
   { key: 'slash', label: '/', title: 'Slash' },
+  { key: 'dash', label: '-', title: 'Dash' },
+  { key: 'backtick', label: '`', title: 'Backtick' },
+  { key: 'backslash', label: '\\', title: 'Backslash' },
 ]
+
+const keyRepeatDelay = 400
+const keyRepeatInterval = 70
+
+function isPhone() {
+  return window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches
+}
 
 function canUseFullscreen(element: HTMLElement | null) {
   return Boolean(element && document.fullscreenEnabled && typeof element.requestFullscreen === 'function')
@@ -628,6 +644,10 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
   let opening = false
   let confirmingNewShell = false
   let pastingByHand = false
+  let readingText = false
+  let scrolledBack = false
+  let phone = typeof window !== 'undefined' && isPhone()
+  let repeatTimer = 0
   let hintId = `console-hint-${handle.id}`
 
   function leaveOnShiftEscape(event: KeyboardEvent) {
@@ -655,16 +675,23 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
       if (handle.props.kind === 'terminal') {
         let { openTerminal } = await import('./terminal-session.ts')
         if (stillWanted())
-          session = openTerminal(
-            target,
-            handle.props.sandbox.id,
+          session = openTerminal(target, handle.props.sandbox.id, {
             onState,
-            (armed) => {
+            onCtrl: (armed) => {
               ctrl = armed
               handle.update()
             },
-            hintId,
-          )
+            onScrolledBack: (back) => {
+              scrolledBack = back
+              handle.update()
+            },
+            onLongPress: () => {
+              readingText = true
+              handle.update()
+            },
+            describedBy: hintId,
+            touch: phone,
+          })
       } else {
         let { openDesktop } = await import('./desktop-session.ts')
         if (stillWanted()) session = openDesktop(target, handle.props.sandbox.id, onState, hintId)
@@ -689,10 +716,13 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
     if (!frame) return
     let covered = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
     frame.style.setProperty('--keyboard-inset', `${Math.round(covered)}px`)
+    frame.style.setProperty('--viewport-top', `${Math.round(viewport?.offsetTop ?? 0)}px`)
+    frame.style.setProperty('--viewport-height', `${Math.round(viewport?.height ?? window.innerHeight)}px`)
+    frame.toggleAttribute('data-keyboard', covered > 80 || (viewport !== undefined && viewport !== null && viewport.height < window.screen.height * 0.6))
   }
 
   async function expand() {
-    if (canUseFullscreen(frame)) {
+    if (!phone && canUseFullscreen(frame)) {
       try {
         await frame!.requestFullscreen()
         session?.focus()
@@ -712,6 +742,7 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
   function collapse() {
     if (document.fullscreenElement) document.exitFullscreen()
     if (!maximized) return
+    if (phone) session?.hideKeyboard?.()
     maximized = false
     delete document.documentElement.dataset.consoleMaximized
     handle.update()
@@ -731,14 +762,42 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
   }
 
   function pressExtraKey(key: ConsoleKey) {
+    navigator.vibrate?.(8)
     if (key === 'paste') pasteFromClipboard()
-    else if (key === 'ctrl') session?.toggleCtrl?.()
+    else if (key === 'keyboard') {
+      if (session?.keyboardShown?.()) session.hideKeyboard?.()
+      else session?.focus()
+    } else if (key === 'ctrl') session?.toggleCtrl?.()
     else session?.pressKey?.(key)
   }
 
-  handle.signal.addEventListener('abort', () => delete document.documentElement.dataset.consoleMaximized)
+  function stopRepeat() {
+    clearTimeout(repeatTimer)
+    repeatTimer = 0
+  }
+
+  function startRepeat(key: ConsoleKey) {
+    stopRepeat()
+    pressExtraKey(key)
+    let tick = () => {
+      session?.pressKey?.(key as ExtraKey)
+      repeatTimer = window.setTimeout(tick, keyRepeatInterval)
+    }
+    repeatTimer = window.setTimeout(tick, keyRepeatDelay)
+  }
+
+  function changeFontSize(step: number) {
+    let current = session?.fontSize?.()
+    if (current) session?.setFontSize?.(current + step)
+  }
+
+  handle.signal.addEventListener('abort', () => {
+    stopRepeat()
+    delete document.documentElement.dataset.consoleMaximized
+  })
 
   handle.queueTask(() => {
+    phone = isPhone()
     document.addEventListener(
       'fullscreenchange',
       () => {
@@ -761,7 +820,11 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
       state = { kind: 'connecting' }
     }
     wasRunning = running
-    if (handle.props.active && !wasActive) handle.queueTask(() => session?.focus())
+    if (handle.props.active && !wasActive)
+      handle.queueTask(() => {
+        if (phone && kind === 'terminal' && handle.props.sandbox.state === 'running') expand()
+        else session?.focus()
+      })
     wasActive = handle.props.active
     let label = kind === 'terminal' ? 'Terminal' : 'Desktop'
     let statusText =
@@ -807,6 +870,22 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
               type="button"
               class="btn btn-sm console-action"
               disabled={!running}
+              aria-label="Select text"
+              title="Show the shell's output as plain text to select and copy"
+              mix={on('click', () => {
+                readingText = true
+                handle.update()
+              })}
+            >
+              <Icon name="copy" size={13} />
+              <span class="console-action-label">Select text</span>
+            </button>
+          )}
+          {kind === 'terminal' && (
+            <button
+              type="button"
+              class="btn btn-sm console-action"
+              disabled={!running}
               aria-label="New shell"
               title="End this shell and everything running in it, and start a new one"
               mix={on('click', () => {
@@ -835,6 +914,75 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
           class={['console', fullscreen && 'fullscreen', maximized && 'maximized'].filter(Boolean).join(' ')}
           mix={ref((node) => (frame = node))}
         >
+          {maximized && (
+            <div class="console-bar">
+              <button type="button" class="console-bar-btn" aria-label="Close full screen" title="Close full screen" mix={on('click', collapse)}>
+                <Icon name="minimize" size={16} />
+              </button>
+              <span class={state.kind === 'connected' ? 'console-bar-dot live' : 'console-bar-dot'} aria-hidden="true" />
+              <span class="console-bar-title" title={`${sandbox.name} · ${statusText}`}>
+                {sandbox.name}
+              </span>
+              <span class="spacer" />
+              {kind === 'terminal' && (
+                <>
+                  <button
+                    type="button"
+                    class="console-bar-btn text-size smaller"
+                    aria-label="Smaller text"
+                    title="Smaller text"
+                    mix={[on('pointerdown', (event) => event.preventDefault()), on('click', () => changeFontSize(-1))]}
+                  >
+                    A
+                  </button>
+                  <button
+                    type="button"
+                    class="console-bar-btn text-size"
+                    aria-label="Larger text"
+                    title="Larger text"
+                    mix={[on('pointerdown', (event) => event.preventDefault()), on('click', () => changeFontSize(1))]}
+                  >
+                    A
+                  </button>
+                  <button
+                    type="button"
+                    class="console-bar-btn"
+                    aria-label="Select text"
+                    title="Select text"
+                    mix={on('click', () => {
+                      readingText = true
+                      handle.update()
+                    })}
+                  >
+                    <Icon name="copy" size={16} />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                class="console-bar-btn"
+                aria-label="Reconnect"
+                title="Reconnect"
+                mix={on('click', () => session?.reconnect() ?? open())}
+              >
+                <Icon name="restart" size={16} />
+              </button>
+              {kind === 'terminal' && (
+                <button
+                  type="button"
+                  class="console-bar-btn"
+                  aria-label="New shell"
+                  title="New shell"
+                  mix={on('click', () => {
+                    confirmingNewShell = true
+                    handle.update()
+                  })}
+                >
+                  <Icon name="plus" size={16} />
+                </button>
+              )}
+            </div>
+          )}
           <div class="console-body">
             <div
               class={kind === 'desktop' ? 'console-screen vnc' : 'console-screen'}
@@ -846,27 +994,53 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
                 on('keydown', (event) => leaveOnShiftEscape(event), true),
               ]}
             />
+            {kind === 'terminal' && running && state.kind === 'connected' && scrolledBack && (
+              <button
+                type="button"
+                class="console-latest"
+                mix={[on('pointerdown', (event) => event.preventDefault()), on('click', () => session?.jumpToLatest?.())]}
+              >
+                ↓ Latest
+              </button>
+            )}
+            {phone && kind === 'terminal' && running && state.kind === 'connected' && !maximized && (
+              <button type="button" class="console-open" mix={on('click', () => expand())}>
+                <span class="console-open-pill">
+                  <Icon name="maximize" size={13} />
+                  Tap to open the terminal
+                </span>
+              </button>
+            )}
           </div>
-          {kind === 'terminal' && running && state.kind === 'connected' && (
+          {kind === 'terminal' && running && state.kind === 'connected' && (!phone || maximized) && (
             <div class="console-keys" role="toolbar" aria-label="Extra keys">
               {extraKeys.map((item) => (
                 <button
                   key={item.key}
                   type="button"
-                  class="console-key"
+                  class={item.icon ? 'console-key icon-key' : 'console-key'}
                   title={item.title}
+                  aria-label={item.icon ? item.label : undefined}
                   aria-pressed={item.key === 'ctrl' ? (ctrl ? 'true' : 'false') : undefined}
                   mix={[
-                    on('pointerdown', (event) => event.preventDefault()),
-                    on('click', () => pressExtraKey(item.key)),
+                    on('pointerdown', (event) => {
+                      event.preventDefault()
+                      if (item.repeat) startRepeat(item.key)
+                    }),
+                    on('pointerup', stopRepeat),
+                    on('pointercancel', stopRepeat),
+                    on('pointerleave', stopRepeat),
+                    on('click', (event) => {
+                      if (!item.repeat || event.detail === 0) pressExtraKey(item.key)
+                    }),
                   ]}
                 >
-                  {item.label}
+                  {item.icon ? <Icon name={item.icon} size={16} /> : item.label}
                 </button>
               ))}
             </div>
           )}
-          {(fullscreen || maximized) && (
+          {fullscreen && (
             <button
               type="button"
               class="console-exit"
@@ -919,6 +1093,16 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
           </p>
         )}
         {kind === 'terminal' && (
+          <TerminalTextDialog
+            open={readingText}
+            sandboxId={sandbox.id}
+            onClose={() => {
+              readingText = false
+              handle.update()
+            }}
+          />
+        )}
+        {kind === 'terminal' && (
           <PasteDialog
             open={pastingByHand}
             onClose={() => {
@@ -952,6 +1136,76 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
           />
         )}
       </div>
+    )
+  }
+}
+
+function TerminalTextDialog(handle: Handle<{ open: boolean; sandboxId: string; onClose: () => void }>) {
+  let text: string | null = null
+  let error: string | null = null
+  let wasOpen = false
+  let pre: HTMLElement | null = null
+
+  async function load() {
+    text = null
+    error = null
+    handle.update()
+    try {
+      let result = await api<{ text: string }>(`/api/v1/sandboxes/${encodeURIComponent(handle.props.sandboxId)}/terminal/text`, { signal: handle.signal })
+      text = result?.text ?? ''
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
+    handle.update()
+    handle.queueTask(() => pre?.scrollTo({ top: pre.scrollHeight }))
+  }
+
+  async function copyAll() {
+    if (!text) return
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success('Copied the terminal text')
+    } catch {
+      toast.error('Could not copy', 'Select the text and copy it from the menu instead.')
+    }
+  }
+
+  return () => {
+    let { open, onClose } = handle.props
+    if (open && !wasOpen) handle.queueTask(load)
+    wasOpen = open
+    return (
+      <Dialog
+        open={open}
+        onClose={onClose}
+        wide
+        icon="copy"
+        title="Terminal text"
+        description="The shell's recent output as plain text. Select any part of it, or copy it all."
+        footer={
+          <>
+            <button type="button" class="btn btn-ghost" mix={on('click', onClose)}>
+              Close
+            </button>
+            <button type="button" class="btn btn-primary" disabled={!text} mix={on('click', copyAll)}>
+              <Icon name="copy" size={14} />
+              Copy all
+            </button>
+          </>
+        }
+      >
+        {error ? (
+          <ErrorText message={error} />
+        ) : text === null ? (
+          <div class="terminal-text loading">
+            <Spinner />
+          </div>
+        ) : (
+          <pre class="terminal-text" tabIndex={0} mix={ref((node) => (pre = node))}>
+            {text || 'The terminal is empty.'}
+          </pre>
+        )}
+      </Dialog>
     )
   }
 }

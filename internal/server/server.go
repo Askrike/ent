@@ -174,6 +174,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/images/{ref}", s.sandboxAuth(s.handleSessionImage))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/connect", s.sandboxAuth(s.handleConnect))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/terminal", s.sandboxAuth(s.handleTerminal))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/terminal/text", s.sandboxAuth(s.handleTerminalText))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/vnc", s.sandboxAuth(s.handleVNC))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/stats", s.sandboxAuth(s.handleSandboxStats))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/listening", s.sandboxAuth(s.handleListeningPorts))

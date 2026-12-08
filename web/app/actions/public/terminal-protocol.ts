@@ -14,11 +14,12 @@ export function clipboardText(osc52: string) {
   }
 }
 
-export type ExtraKey = 'escape' | 'tab' | 'up' | 'down' | 'left' | 'right' | 'pipe' | 'tilde' | 'slash' | 'dash'
+export type ExtraKey = 'escape' | 'tab' | 'interrupt' | 'up' | 'down' | 'left' | 'right' | 'pipe' | 'tilde' | 'slash' | 'dash' | 'backtick' | 'backslash'
 
 const extraKeyInput: Record<ExtraKey, string | ((applicationCursor: boolean) => string)> = {
   escape: '\x1b',
   tab: '\t',
+  interrupt: '\x03',
   up: (app) => (app ? '\x1bOA' : '\x1b[A'),
   down: (app) => (app ? '\x1bOB' : '\x1b[B'),
   right: (app) => (app ? '\x1bOC' : '\x1b[C'),
@@ -27,6 +28,8 @@ const extraKeyInput: Record<ExtraKey, string | ((applicationCursor: boolean) => 
   tilde: '~',
   slash: '/',
   dash: '-',
+  backtick: '`',
+  backslash: '\\',
 }
 
 export function extraKeyData(key: ExtraKey, applicationCursor: boolean) {
@@ -85,4 +88,34 @@ export function openableUrl(uri: string) {
   } catch {
     return null
   }
+}
+
+const smartPunctuation: Record<string, string> = {
+  '\u201c': '"',
+  '\u201d': '"',
+  '\u201e': '"',
+  '\u2018': "'",
+  '\u2019': "'",
+  '\u2014': '-',
+  '\u2013': '-',
+}
+
+export function plainPunctuation(data: string) {
+  return data.length === 1 ? (smartPunctuation[data] ?? data) : data
+}
+
+export function isTerminalReport(data: string) {
+  return data.startsWith('\x1b[<') || data.startsWith('\x1b[M') || data === '\x1b[I' || data === '\x1b[O'
+}
+
+const scrollPosition = /\[\d+\/\d+\]$/
+
+export function showsScrollPosition(topRow: string, markerHighlighted: boolean) {
+  return markerHighlighted && scrollPosition.test(topRow.trimEnd())
+}
+
+export const fontSizes = { min: 9, max: 24, phone: 12, desktop: 13 }
+
+export function clampFontSize(size: number) {
+  return Math.min(fontSizes.max, Math.max(fontSizes.min, Math.round(size)))
 }

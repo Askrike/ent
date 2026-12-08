@@ -131,6 +131,20 @@ func TestWebTerminalKeepsItsShellAcrossConnections(t *testing.T) {
 		t.Fatalf("the shell's history is gone after the browser left (%v):\n%s", err, out)
 	}
 
+	capture := exec.Command("bash", "-c", webTerminalCaptureScript("web-test"))
+	capture.Env = env
+	out, err := capture.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := trimTerminalText(string(out))
+	if !strings.Contains(text, "scroll-line-1\n") || !strings.Contains(text, "scroll-line-60") {
+		t.Fatalf("the captured text lacks the shell's history:\n%s", text)
+	}
+	if strings.HasSuffix(text, "\n") || strings.Contains(text, " \n") {
+		t.Fatalf("the captured text keeps the blank padding of the screen:\n%q", text)
+	}
+
 	second := startWebTerminal(t, env, false)
 	second.waitFor("scroll-line-60")
 	second.tty.WriteString("echo marker-is-$MARKER\n")
@@ -141,4 +155,20 @@ func TestWebTerminalKeepsItsShellAcrossConnections(t *testing.T) {
 	third.tty.WriteString("echo marker-is-${MARKER:-gone}\n")
 	third.waitFor("marker-is-gone")
 	third.hangUp()
+}
+
+func TestWebTerminalCaptureJoinsWrappedLinesOfTheCallersSession(t *testing.T) {
+	script := webTerminalCaptureScript("web-u1")
+	for _, want := range []string{"tmux -L bat-web capture-pane -p -J -S -5000 -t '=web-u1:'", "|| true"} {
+		if !strings.Contains(script, want) {
+			t.Errorf("script lacks %q:\n%s", want, script)
+		}
+	}
+}
+
+func TestTrimTerminalTextDropsScreenPadding(t *testing.T) {
+	got := trimTerminalText("$ ls   \nfile  \n$ \n\n\n")
+	if got != "$ ls\nfile\n$" {
+		t.Errorf("trimTerminalText = %q", got)
+	}
 }

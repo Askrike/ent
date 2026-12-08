@@ -1,7 +1,19 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { clipboardText, controlCharacter, extraKeyData, linkAt, openableUrl, terminalPath, textLinks } from './terminal-protocol.ts'
+import {
+  clampFontSize,
+  clipboardText,
+  controlCharacter,
+  extraKeyData,
+  isTerminalReport,
+  linkAt,
+  openableUrl,
+  plainPunctuation,
+  showsScrollPosition,
+  terminalPath,
+  textLinks,
+} from './terminal-protocol.ts'
 
 describe('terminalPath', () => {
   it('reattaches to the same shell at the browser terminal size', () => {
@@ -92,5 +104,58 @@ describe('openableUrl', () => {
     assert.equal(openableUrl('javascript:alert(1)'), null)
     assert.equal(openableUrl('file:///etc/passwd'), null)
     assert.equal(openableUrl('not a url'), null)
+  })
+})
+
+describe('plainPunctuation', () => {
+  it('turns the quotes and dashes a phone keyboard swaps in back into what a shell expects', () => {
+    assert.equal(plainPunctuation('\u201c'), '"')
+    assert.equal(plainPunctuation('\u201d'), '"')
+    assert.equal(plainPunctuation('\u2019'), "'")
+    assert.equal(plainPunctuation('\u2014'), '-')
+  })
+
+  it('leaves everything else, and pasted text, alone', () => {
+    assert.equal(plainPunctuation('a'), 'a')
+    assert.equal(plainPunctuation('å'), 'å')
+    assert.equal(plainPunctuation('\u201chi\u201d'), '\u201chi\u201d')
+  })
+})
+
+describe('isTerminalReport', () => {
+  it('recognises mouse and focus reports, which are not typing', () => {
+    assert.equal(isTerminalReport('\x1b[<64;10;5M'), true)
+    assert.equal(isTerminalReport('\x1b[M`!!'), true)
+    assert.equal(isTerminalReport('\x1b[I'), true)
+    assert.equal(isTerminalReport('ls'), false)
+    assert.equal(isTerminalReport('\x1b[A'), false)
+  })
+})
+
+describe('showsScrollPosition', () => {
+  it('sees the highlighted position tmux draws while scrolled back', () => {
+    assert.equal(showsScrollPosition('285                       16:34:12 [5/284]   ', true), true)
+    assert.equal(showsScrollPosition('85                                   [0/84]', true), true)
+  })
+
+  it('ignores the same text when tmux did not draw it', () => {
+    assert.equal(showsScrollPosition('building [3/10]', false), false)
+    assert.equal(showsScrollPosition('user@box:~$', true), false)
+  })
+})
+
+describe('extra phone keys', () => {
+  it('sends Ctrl-C, a backtick and a backslash', () => {
+    assert.equal(extraKeyData('interrupt', false), '\x03')
+    assert.equal(extraKeyData('backtick', false), '`')
+    assert.equal(extraKeyData('backslash', false), '\\')
+  })
+})
+
+describe('clampFontSize', () => {
+  it('keeps pinch zoom within readable sizes', () => {
+    assert.equal(clampFontSize(3), 9)
+    assert.equal(clampFontSize(13.4), 13)
+    assert.equal(clampFontSize(80), 24)
   })
 })
