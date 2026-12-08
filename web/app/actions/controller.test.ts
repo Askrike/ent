@@ -262,6 +262,22 @@ describe('dashboard routes', () => {
     templates = saved
   })
 
+  it('shows the template a sandbox came from and its failed setup output', async () => {
+    Object.assign(sandbox, {
+      template: 'web-stack',
+      templateId: 'tp1',
+      templateVersion: 3,
+      setup: { command: 'npm ci', state: 'failed', log: 'npm ERR! missing package.json' },
+    })
+    let html = await (await get('/sandboxes/salty-sloop')).text()
+    assert.match(html, /From template/)
+    assert.match(html, /web-stack/)
+    assert.match(html, />v3</)
+    assert.match(html, /npm ERR! missing package.json/)
+    assert.match(html, /Save as template/)
+    for (let key of ['template', 'templateId', 'templateVersion', 'setup']) delete (sandbox as Record<string, unknown>)[key]
+  })
+
   it('keeps members out of admin pages', async () => {
     fakeApi.status = { ...fakeApi.status, user: memberUser }
     for (let path of ['/users', '/workers', '/workers/n1']) {

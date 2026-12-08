@@ -6040,3 +6040,14 @@ kbd {
   color: var(--danger);
   overflow-wrap: anywhere;
 }
+
+.setup-log {
+  max-height: 320px;
+}
+
+.setup-details summary {
+  margin-bottom: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  cursor: pointer;
+}
