@@ -5940,3 +5940,7 @@ kbd {
     padding: 4px 8px;
   }
 }
+
+.trigger-side {
+  min-width: 0;
+}

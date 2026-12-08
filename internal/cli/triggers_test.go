@@ -63,10 +63,3 @@ func TestReadPayload(t *testing.T) {
 	}
 }
 
-func TestGitHubActionSnippetFailsTheJobOnFail(t *testing.T) {
-	for _, want := range []string{"secrets.BAT_TRIGGER_URL", "GITHUB_STEP_SUMMARY", "sessionUrl", `[ "$outcome" = pass ]`, "compare: $event.compare"} {
-		if !strings.Contains(githubActionSnippet, want) {
-			t.Errorf("snippet lacks %q", want)
-		}
-	}
-}

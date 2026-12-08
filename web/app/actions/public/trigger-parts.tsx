@@ -2,11 +2,13 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { formatDuration } from './format.ts'
+import { formatDuration, formatMemory } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { curlSnippet, githubActionSnippet, placeholderExamples, triggerSecretName } from './trigger-snippets.ts'
+import { curlSnippet, placeholderExamples, secretCommand, triggerSecretName, workflowPath } from './trigger-snippets.ts'
 import type { Sandbox, Trigger, TriggerCleanup, TriggerConcurrency, TriggerOutcome, TriggerRun, TriggerRunStatus, TriggerTarget } from './types.ts'
 import { CodeBlock, CopyButton, Dialog, ErrorText, Spinner, namePattern } from './ui.tsx'
+
+const desktopMemoryMB = 2048
 
 const runStatusLabels: Record<TriggerRunStatus, string> = {
   queued: 'Queued',
@@ -122,17 +124,7 @@ export function HookUrlDialog(handle: Handle<{ trigger: Trigger | null; rotated?
             <span class="label">Try it with curl</span>
             <CodeBlock code={curlSnippet(url)} prompt={false} />
           </div>
-          <div class="field">
-            <div class="row-wrap">
-              <span class="label">GitHub Actions workflow</span>
-              <span class="spacer" />
-              <span class="hint mono">.github/workflows/bat.yml</span>
-            </div>
-            <CodeBlock code={githubActionSnippet()} prompt={false} />
-            <span class="hint">
-              Runs on every push, waits for Claude and fails the check unless Claude reports pass. The session link lands in the job log and summary.
-            </span>
-          </div>
+          <GitHubSetup workflow={trigger?.githubWorkflow ?? ''} />
         </div>
       </Dialog>
     )
@@ -155,7 +147,6 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
   async function loadSandboxes() {
     try {
       sandboxes = (await api<Sandbox[]>('/api/v1/sandboxes')) ?? []
-      if (!sandbox && sandboxes.length > 0) sandbox = sandboxes[0].name
     } catch (caught) {
       sandboxes = []
       error = errorMessage(caught)
@@ -195,6 +186,7 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
     }
     wasOpen = open
     let choices = sandboxes ?? []
+    let chosen = choices.find((candidate) => candidate.name === sandbox)
     return (
       <Dialog
         open={open}
@@ -282,17 +274,27 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
                 <select
                   class="select"
                   value={sandbox}
+                  required
                   mix={on('change', (event) => {
                     sandbox = event.currentTarget.value
                     handle.update()
                   })}
                 >
+                  <option value="" disabled>
+                    Choose a sandbox
+                  </option>
                   {choices.map((candidate) => (
                     <option key={candidate.id} value={candidate.name}>
-                      {candidate.name}
+                      {candidate.name} · {formatMemory(candidate.memoryMB)}
                     </option>
                   ))}
                 </select>
+              )}
+              {target === 'fork' && (
+                <span class="hint">Prepare it once: clone the repo, install dependencies and sign in to the app in its browser. Every fork starts from a copy of its disk.</span>
+              )}
+              {chosen && chosen.memoryMB < desktopMemoryMB && (
+                <span class="hint warn-text">{chosen.name} has {formatMemory(chosen.memoryMB)}; Claude Code and the browser together need at least 2 GB.</span>
               )}
             </label>
             <label class="field">
@@ -309,6 +311,7 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
                   handle.update()
                 })}
               />
+              <span class="hint">Where Claude starts, usually the repository. Defaults to the home folder.</span>
             </label>
           </div>
 
@@ -372,6 +375,36 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
           <ErrorText message={error} />
         </form>
       </Dialog>
+    )
+  }
+}
+
+export function GitHubSetup(handle: Handle<{ workflow: string; lostUrl?: boolean }>) {
+  return () => {
+    let { workflow, lostUrl } = handle.props
+    if (!workflow) return null
+    return (
+      <div class="stack github-setup">
+        <div class="field">
+          <span class="label">1. Store the webhook URL as a repository secret</span>
+          <CodeBlock code={secretCommand} />
+          <span class="hint">
+            Run it in your repository and paste the URL when asked, or add <code>{triggerSecretName}</code> under Settings › Secrets and variables › Actions.
+            {lostUrl && ' Lost the URL? Rotate URL makes a new one.'}
+          </span>
+        </div>
+        <div class="field">
+          <div class="row-wrap">
+            <span class="label">2. Commit this workflow</span>
+            <span class="spacer" />
+            <span class="hint mono">{workflowPath}</span>
+          </div>
+          <CodeBlock code={workflow} prompt={false} />
+          <span class="hint">
+            Runs on every branch push, one at a time, waits for Claude and fails the check unless Claude reports pass. The session link lands in the job log and summary.
+          </span>
+        </div>
+      </div>
     )
   }
 }

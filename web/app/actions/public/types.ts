@@ -423,4 +423,5 @@ export interface Trigger {
   lastRunAt?: string
   lastRun?: TriggerRun
   url?: string
+  githubWorkflow?: string
 }

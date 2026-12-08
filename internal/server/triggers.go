@@ -39,6 +39,7 @@ func (s *Server) triggerRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) triggerView(ctx context.Context, t api.Trigger) api.Trigger {
+	t.GitHubWorkflow = api.GitHubWorkflow
 	runs, err := s.store.TriggerRuns(ctx, t.ID, 20)
 	if err != nil {
 		return t
@@ -218,6 +219,7 @@ func (s *Server) handleCreateTrigger(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
+	t.GitHubWorkflow = api.GitHubWorkflow
 	writeJSON(w, http.StatusCreated, t)
 }
 

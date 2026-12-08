@@ -7,7 +7,9 @@ import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
+import { triggerSecretName } from './trigger-snippets.ts'
 import {
+  GitHubSetup,
   HookUrlDialog,
   OutcomeBadge,
   RunStatus,
@@ -232,66 +234,80 @@ export const TriggerView = clientEntry(import.meta.url, function TriggerView(han
             )}
           </section>
 
-          <section class="card">
-            <div class="card-header">
-              <span class="card-title">
-                <Icon name="settings" size={15} />
-                Settings
-              </span>
-            </div>
-            <div class="card-body">
-              <dl class="kv">
-                <dt>Source</dt>
-                <dd>Webhook</dd>
-                <dt>Runs</dt>
-                <dd>
-                  {trigger.target === 'fork' ? 'In a fresh fork of ' : 'In '}
-                  <a class="link mono" href={`/sandboxes/${encodeURIComponent(trigger.sandboxName || trigger.sandboxId)}`}>
-                    {trigger.sandboxName || trigger.sandboxId}
-                  </a>
-                </dd>
-                {trigger.cwd && (
-                  <>
-                    <dt>Folder</dt>
-                    <dd class="mono">{trigger.cwd}</dd>
-                  </>
-                )}
-                {trigger.model && (
-                  <>
-                    <dt>Model</dt>
-                    <dd class="mono">{trigger.model}</dd>
-                  </>
-                )}
-                {trigger.target === 'fork' && (
-                  <>
-                    <dt>After a run</dt>
-                    <dd>{cleanupLabels[trigger.cleanup]}</dd>
-                  </>
-                )}
-                <dt>Overlapping events</dt>
-                <dd>{concurrencyLabels[trigger.concurrency]}</dd>
-                <dt>Created</dt>
-                <dd>{formatDate(trigger.createdAt)}</dd>
-              </dl>
-              <div class="field trigger-prompt">
-                <div class="row">
-                  <span class="label">Prompt</span>
-                  <span class="spacer" />
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-sm"
-                    mix={on('click', () => {
-                      promptOpen = true
-                      handle.update()
-                    })}
-                  >
-                    Show full
-                  </button>
-                </div>
-                <pre class="trigger-prompt-text">{trigger.prompt}</pre>
+          <div class="stack trigger-side">
+            <section class="card">
+              <div class="card-header">
+                <span class="card-title">
+                  <Icon name="settings" size={15} />
+                  Settings
+                </span>
               </div>
-            </div>
-          </section>
+              <div class="card-body">
+                <dl class="kv">
+                  <dt>Source</dt>
+                  <dd>Webhook</dd>
+                  <dt>Runs</dt>
+                  <dd>
+                    {trigger.target === 'fork' ? 'In a fresh fork of ' : 'In '}
+                    <a class="link mono" href={`/sandboxes/${encodeURIComponent(trigger.sandboxName || trigger.sandboxId)}`}>
+                      {trigger.sandboxName || trigger.sandboxId}
+                    </a>
+                  </dd>
+                  {trigger.cwd && (
+                    <>
+                      <dt>Folder</dt>
+                      <dd class="mono">{trigger.cwd}</dd>
+                    </>
+                  )}
+                  {trigger.model && (
+                    <>
+                      <dt>Model</dt>
+                      <dd class="mono">{trigger.model}</dd>
+                    </>
+                  )}
+                  {trigger.target === 'fork' && (
+                    <>
+                      <dt>After a run</dt>
+                      <dd>{cleanupLabels[trigger.cleanup]}</dd>
+                    </>
+                  )}
+                  <dt>Overlapping events</dt>
+                  <dd>{concurrencyLabels[trigger.concurrency]}</dd>
+                  <dt>Created</dt>
+                  <dd>{formatDate(trigger.createdAt)}</dd>
+                </dl>
+                <div class="field trigger-prompt">
+                  <div class="row">
+                    <span class="label">Prompt</span>
+                    <span class="spacer" />
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-sm"
+                      mix={on('click', () => {
+                        promptOpen = true
+                        handle.update()
+                      })}
+                    >
+                      Show full
+                    </button>
+                  </div>
+                  <pre class="trigger-prompt-text">{trigger.prompt}</pre>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-header">
+                <span class="card-title">
+                  <Icon name="github" size={15} />
+                  Run on every push with GitHub Actions
+                </span>
+              </div>
+              <div class="card-body">
+                <GitHubSetup workflow={trigger.githubWorkflow ?? ''} lostUrl />
+              </div>
+            </section>
+          </div>
         </div>
 
         <Dialog
@@ -310,7 +326,7 @@ export const TriggerView = clientEntry(import.meta.url, function TriggerView(han
         <ConfirmDialog
           open={confirm === 'rotate'}
           title={`Rotate the URL of ${trigger.name}?`}
-          body="A new webhook URL is created and the current one stops working right away. Update the BAT_TRIGGER_URL secret wherever you use it."
+          body={`A new webhook URL is created and the current one stops working right away. Update the ${triggerSecretName} secret wherever you use it.`}
           confirmLabel="Rotate URL"
           onConfirm={rotate}
           onClose={() => {

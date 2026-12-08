@@ -24,36 +24,6 @@ const (
 	runPollInterval            = 3 * time.Second
 )
 
-const githubActionSnippet = `name: båt QA
-on: push
-jobs:
-  qa:
-    runs-on: ubuntu-latest
-    timeout-minutes: 130
-    steps:
-      - name: Run the båt trigger and wait for Claude's verdict
-        env:
-          BAT_TRIGGER_URL: ${{ secrets.BAT_TRIGGER_URL }}
-          EVENT: ${{ toJSON(github.event) }}
-        run: |
-          payload=$(jq -n --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" --arg repository "$GITHUB_REPOSITORY" --arg pusher "$GITHUB_ACTOR" --argjson event "$EVENT" '{sha: $sha, ref: $ref, repository: $repository, pusher: $pusher, compare: $event.compare}')
-          fired=$(curl -fsS -X POST -H 'Content-Type: application/json' --data "$payload" "$BAT_TRIGGER_URL")
-          status_url=$(echo "$fired" | jq -r '.statusUrl // empty')
-          [ -n "$status_url" ] || { echo "båt skipped this push: another run is still active"; exit 0; }
-          while sleep 15; do
-            run=$(curl -fsS "$status_url") || continue
-            status=$(echo "$run" | jq -r .status)
-            case "$status" in finished|failed) break ;; esac
-          done
-          outcome=$(echo "$run" | jq -r .outcome)
-          session=$(echo "$run" | jq -r '.sessionUrl // empty')
-          summary=$(echo "$run" | jq -r '.summary // .error // empty')
-          echo "Claude session: $session"
-          echo "$summary"
-          { echo "### båt: $outcome"; echo; echo "$summary"; if [ -n "$session" ]; then echo; echo "[Open the Claude session]($session)"; fi; } >> "$GITHUB_STEP_SUMMARY"
-          [ "$outcome" = pass ]
-`
-
 func curlSnippet(url string) string {
 	return fmt.Sprintf(`curl -X POST -H 'Content-Type: application/json' --data '{"sha":"HEAD","ref":"refs/heads/main"}' %s`, url)
 }
@@ -171,8 +141,8 @@ func printHookURL(t api.Trigger) {
 	fmt.Fprintln(os.Stderr, bold("Try it:"))
 	fmt.Fprintln(os.Stderr, "  "+curlSnippet(t.URL))
 	fmt.Fprintln(os.Stderr)
-	fmt.Fprintln(os.Stderr, bold("Run it on every push with GitHub Actions")+dim(" (store the URL as the repository secret BAT_TRIGGER_URL, save as .github/workflows/bat-qa.yml):"))
-	fmt.Fprint(os.Stderr, githubActionSnippet)
+	fmt.Fprintln(os.Stderr, bold("Run it on every push with GitHub Actions")+dim(" (store the URL as the repository secret "+api.TriggerSecretName+", save as .github/workflows/bat-qa.yml):"))
+	fmt.Fprint(os.Stderr, api.GitHubWorkflow)
 }
 
 func triggerCreateCmd() *cobra.Command {
@@ -467,7 +437,7 @@ func triggerRotateCmd() *cobra.Command {
 				printJSON(t)
 				return nil
 			}
-			success("new webhook URL for %s; update the BAT_TRIGGER_URL secret wherever the old one was used", bold(t.Name))
+			success("new webhook URL for %s; update the "+api.TriggerSecretName+" secret wherever the old one was used", bold(t.Name))
 			printHookURL(t)
 			return nil
 		},
