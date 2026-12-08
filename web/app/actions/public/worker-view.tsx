@@ -8,7 +8,7 @@ import { subscribe, upsert } from './live.ts'
 import { byNewest, sandboxHref } from './sandbox-actions.ts'
 import { toast } from './toast.ts'
 import type { NodeState, Sandbox, Worker } from './types.ts'
-import { ConfirmDialog, ErrorText, RenameDialog, Spinner, StatusPill } from './ui.tsx'
+import { ConfirmDialog, ErrorText, RenameDialog, Spinner, StatTile, StatusPill } from './ui.tsx'
 import { ImageStatusPanel, SchedulingBadge, WorkerCapacity, workerHref, workerProblem } from './worker-parts.tsx'
 
 export const WorkerView = clientEntry(import.meta.url, function WorkerView(handle: Handle<{ worker: Worker; sandboxes: Sandbox[]; now: number }>) {
@@ -144,36 +144,16 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
         )}
 
         <div class="stat-tiles" style={{ marginBottom: '16px' }}>
-          <div class="stat-tile">
-            <span class="stat-label">
-              CPU usage
-            </span>
-            <span class="stat-value">{worker.connected ? `${stats.cpuPercent.toFixed(0)}%` : '—'}</span>
-          </div>
-          <div class="stat-tile">
-            <span class="stat-label">
-              Load (1 min)
-            </span>
-            <span class="stat-value">{worker.connected ? stats.load1.toFixed(2) : '—'}</span>
-          </div>
-          <div class="stat-tile">
-            <span class="stat-label">
-              Host memory used
-            </span>
-            <span class="stat-value">
-              {worker.connected ? formatMemory(stats.memUsedMB) : '—'}
-              <span>/ {formatMemory(info.memoryMB)}</span>
-            </span>
-          </div>
-          <div class="stat-tile">
-            <span class="stat-label">
-              Disk free
-            </span>
-            <span class="stat-value">
-              {formatDisk(stats.diskFreeGB)}
-              <span>/ {formatDisk(info.diskGB)}</span>
-            </span>
-          </div>
+          <StatTile label="CPU usage">{worker.connected ? `${stats.cpuPercent.toFixed(0)}%` : '—'}</StatTile>
+          <StatTile label="Load (1 min)">{worker.connected ? stats.load1.toFixed(2) : '—'}</StatTile>
+          <StatTile label="Host memory used">
+            {worker.connected ? formatMemory(stats.memUsedMB) : '—'}
+            <span>/ {formatMemory(info.memoryMB)}</span>
+          </StatTile>
+          <StatTile label="Disk free">
+            {formatDisk(stats.diskFreeGB)}
+            <span>/ {formatDisk(info.diskGB)}</span>
+          </StatTile>
         </div>
 
         <div class="grid-2">

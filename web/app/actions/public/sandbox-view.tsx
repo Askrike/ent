@@ -10,7 +10,7 @@ import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type Power
 import type { ConsoleState } from './terminal-session.ts'
 import { toast } from './toast.ts'
 import type { AccessUrl, Port, Sandbox, SandboxStats } from './types.ts'
-import { CodeBlock, ConfirmDialog, Dialog, ErrorText, Meter, RenameDialog, Spinner, StatusPill, Switch, namePattern } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, Dialog, ErrorText, Meter, RenameDialog, Spinner, StatTile, StatusPill, Switch, namePattern } from './ui.tsx'
 
 type Tab = 'overview' | 'terminal' | 'desktop' | 'ports'
 
@@ -334,36 +334,16 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
     return (
       <div class="stack">
         <div class="stat-tiles">
-          <div class="stat-tile">
-            <span class="stat-label">
-              vCPUs
-            </span>
-            <span class="stat-value">
-              {sandbox.cpus}
-              {stats && <span>load {stats.load1.toFixed(2)}</span>}
-            </span>
-          </div>
-          <div class="stat-tile">
-            <span class="stat-label">
-              Memory
-            </span>
-            <span class="stat-value">{formatMemory(sandbox.memoryMB)}</span>
-          </div>
-          <div class="stat-tile">
-            <span class="stat-label">
-              Disk
-            </span>
-            <span class="stat-value">
-              {sandbox.diskGB}
-              <span>GB</span>
-            </span>
-          </div>
-          <div class="stat-tile">
-            <span class="stat-label">
-              Uptime
-            </span>
-            <span class="stat-value">{stats ? formatDuration(stats.uptime) : running ? (since(sandbox.startedAt, now) ?? '—') : '—'}</span>
-          </div>
+          <StatTile label="vCPUs">
+            {sandbox.cpus}
+            {stats && <span>load {stats.load1.toFixed(2)}</span>}
+          </StatTile>
+          <StatTile label="Memory">{formatMemory(sandbox.memoryMB)}</StatTile>
+          <StatTile label="Disk">
+            {sandbox.diskGB}
+            <span>GB</span>
+          </StatTile>
+          <StatTile label="Uptime">{stats ? formatDuration(stats.uptime) : running ? (since(sandbox.startedAt, now) ?? '—') : '—'}</StatTile>
         </div>
 
         <div class="grid-2">

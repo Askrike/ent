@@ -7,7 +7,7 @@ import { formatMemory, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import type { Worker } from './types.ts'
-import { StatusPill } from './ui.tsx'
+import { StatTile, StatusPill } from './ui.tsx'
 import { ImageStatusPanel, WorkerCapacity, byCreated, workerHref, workerProblem } from './worker-parts.tsx'
 
 export const WorkersView = clientEntry(import.meta.url, function WorkersView(handle: Handle<{ workers: Worker[]; now: number }>) {
@@ -68,36 +68,16 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
 
         {workers.length > 0 && (
           <div class="stat-tiles" style={{ marginBottom: '20px' }}>
-            <div class="stat-tile">
-              <span class="stat-label">
-                Workers online
-              </span>
-              <span class="stat-value">
-                {online}
-                <span>/ {workers.length}</span>
-              </span>
-            </div>
-            <div class="stat-tile">
-              <span class="stat-label">
-                vCPUs allocated
-              </span>
-              <span class="stat-value">
-                {allocCpus}
-                <span>/ {totalCpus}</span>
-              </span>
-            </div>
-            <div class="stat-tile">
-              <span class="stat-label">
-                Total memory
-              </span>
-              <span class="stat-value">{formatMemory(totalMemory)}</span>
-            </div>
-            <div class="stat-tile">
-              <span class="stat-label">
-                Sandboxes running
-              </span>
-              <span class="stat-value">{running}</span>
-            </div>
+            <StatTile label="Workers online">
+              {online}
+              <span>/ {workers.length}</span>
+            </StatTile>
+            <StatTile label="vCPUs allocated">
+              {allocCpus}
+              <span>/ {totalCpus}</span>
+            </StatTile>
+            <StatTile label="Total memory">{formatMemory(totalMemory)}</StatTile>
+            <StatTile label="Sandboxes running">{running}</StatTile>
           </div>
         )}
 

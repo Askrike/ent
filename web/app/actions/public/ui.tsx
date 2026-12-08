@@ -335,3 +335,12 @@ export function RenameDialog(
     )
   }
 }
+
+export function StatTile(handle: Handle<{ label: string; children?: RemixNode }>) {
+  return () => (
+    <div class="stat-tile">
+      <span class="stat-label">{handle.props.label}</span>
+      <span class="stat-value">{handle.props.children}</span>
+    </div>
+  )
+}

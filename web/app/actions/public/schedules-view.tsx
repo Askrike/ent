@@ -6,7 +6,7 @@ import { timeAgo, timeUntil } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { pollWhileVisible } from './poll.ts'
 import type { Schedule, ScheduleKind } from './types.ts'
-import { CodeBlock, Spinner } from './ui.tsx'
+import { CodeBlock, Spinner, StatTile } from './ui.tsx'
 
 type Range = 'day' | 'week'
 
@@ -322,21 +322,12 @@ export const SchedulesView = clientEntry(import.meta.url, function SchedulesView
         ) : (
           <>
             <div class="stat-tiles schedules-stats">
-              <div class="stat-tile">
-                <span class="stat-label">Active</span>
-                <span class="stat-value">
-                  {active.length}
-                  <span>in {sandboxes.size === 1 ? '1 sandbox' : `${sandboxes.size} sandboxes`}</span>
-                </span>
-              </div>
-              <div class="stat-tile">
-                <span class="stat-label">Next run</span>
-                <span class="stat-value">{nextRun ? timeUntil(nextRun, now) : '—'}</span>
-              </div>
-              <div class="stat-tile">
-                <span class="stat-label">Will not run</span>
-                <span class="stat-value">{orphaned.length}</span>
-              </div>
+              <StatTile label="Active">
+                {active.length}
+                <span>in {sandboxes.size === 1 ? '1 sandbox' : `${sandboxes.size} sandboxes`}</span>
+              </StatTile>
+              <StatTile label="Next run">{nextRun ? timeUntil(nextRun, now) : '—'}</StatTile>
+              <StatTile label="Will not run">{orphaned.length}</StatTile>
             </div>
 
             {orphaned.length > 0 && (
