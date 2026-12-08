@@ -57,6 +57,7 @@ export const SessionView = clientEntry(
     let readTimer: ReturnType<typeof setTimeout> | undefined
     let scrolledPast = false
     let resolvingSince = 0
+    let freshFrom = 0
     let lastToggle: Element | null = null
 
     function isAtBottom() {
@@ -136,16 +137,22 @@ export const SessionView = clientEntry(
         location.href = '/sessions'
         return
       }
-      if (ok) session = { ...session, archived: action === 'archive', ...(action === 'archive' ? { running: false, working: false, waiting: false } : {}) }
+      if (ok) changeLocally({ archived: action === 'archive', ...(action === 'archive' ? { running: false, working: false, waiting: false } : {}) })
       handle.update()
       refreshSoon(800)
+    }
+
+    function changeLocally(change: Partial<ClaudeSession>) {
+      freshFrom = Date.now()
+      session = { ...session, ...change }
     }
 
     async function refreshSession(sandboxId: string, sessionId: string, signal: AbortSignal, pollSignal?: AbortSignal) {
       let startedAt = Date.now()
       let sessions = await api<ClaudeSession[]>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, { signal: pollSignal })
       let fresh = (sessions ?? []).find((candidate) => candidate.id === sessionId)
-      if (!fresh || signal.aborted) return
+      if (!fresh || signal.aborted || startedAt < freshFrom) return
+      freshFrom = startedAt
       session = fresh
       if (resolvingSince && startedAt >= resolvingSince) resolvingSince = 0
       scheduleRender()
@@ -483,12 +490,12 @@ export const SessionView = clientEntry(
                 let message = { id: ++pendingId, text, starting }
                 let before = session
                 pending.push(message)
-                session = { ...session, working: true, archived: false }
+                changeLocally({ working: true, archived: false })
                 stuck = true
                 scheduleRender()
                 return () => {
                   pending = pending.filter((candidate) => candidate !== message)
-                  session = { ...session, working: before.working, archived: before.archived }
+                  changeLocally({ working: before.working, archived: before.archived })
                   scheduleRender()
                 }
               }}
