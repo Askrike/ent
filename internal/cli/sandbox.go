@@ -239,6 +239,7 @@ func rmCmd() *cobra.Command {
 	var yes, force bool
 	cmd := &cobra.Command{
 		Use:               "rm <sandbox>...",
+		Annotations:       map[string]string{explicitSandbox: "true"},
 		Aliases:           []string{"delete"},
 		GroupID:           "sandbox",
 		Short:             "Delete sandboxes and their disks",

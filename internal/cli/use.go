@@ -22,7 +22,7 @@ func useCmd() *cobra.Command {
 		Use:               "use [sandbox]",
 		GroupID:           "sandbox",
 		Short:             "Make a sandbox current in this terminal",
-		Long:              "Every terminal has its own current sandbox. bat new makes the new sandbox current; bat use changes it.\nCommands accept current in place of a sandbox name, and bat ssh, bat exec and bat claude use it when no sandbox is given.",
+		Long:              "Every terminal has its own current sandbox. bat new makes the new sandbox current; bat use changes it.\nCommands accept current in place of a sandbox name and use it when you leave the name out (bat rm always needs one).\nWithout a current sandbox they use $BAT_SANDBOX, your only sandbox, or let you pick one in a terminal.",
 		Example:           "  bat use salty-sloop\n  bat use\n  bat use --clear",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeSandbox,

@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -138,16 +139,40 @@ func sandboxArgPositions(cmd *cobra.Command) (first, all bool) {
 	return false, false
 }
 
+const explicitSandbox = "bat/explicit-sandbox"
+
 func acceptCurrent(cmd *cobra.Command) {
 	for _, sub := range cmd.Commands() {
 		acceptCurrent(sub)
 	}
+	explainArgErrors(cmd)
 	first, all := sandboxArgPositions(cmd)
 	if !first || cmd.RunE == nil {
 		return
 	}
+	validate := cmd.Args
+	omitted := func(cmd *cobra.Command, args []string) bool {
+		return validate != nil && cmd.Annotations[explicitSandbox] == "" &&
+			validate(cmd, args) != nil && validate(cmd, append([]string{currentRef}, args...)) == nil
+	}
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		if omitted(cmd, args) {
+			return nil
+		}
+		if validate == nil {
+			return nil
+		}
+		return validate(cmd, args)
+	}
 	run := cmd.RunE
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if omitted(cmd, args) {
+			name, err := defaultSandbox(cmd, args)
+			if err != nil {
+				return err
+			}
+			args = append([]string{name}, args...)
+		}
 		sandboxArgs := len(args)
 		if !all {
 			sandboxArgs = min(sandboxArgs, 1)
@@ -165,4 +190,64 @@ func acceptCurrent(cmd *cobra.Command) {
 		}
 		return run(cmd, resolved)
 	}
+}
+
+func defaultSandbox(cmd *cobra.Command, args []string) (string, error) {
+	c, err := mustClient()
+	if err != nil {
+		return "", err
+	}
+	if len(args) > 0 && args[0] != currentRef {
+		if _, err := c.GetSandbox(cmd.Context(), args[0]); err == nil {
+			return "", fmt.Errorf("missing %s\nusage: %s", argName(cmd, len(args)), cmd.UseLine())
+		}
+	}
+	sb, err := resolveSandbox(cmd.Context(), c, "")
+	if errors.Is(err, errNoSandboxSelected) {
+		return "", fmt.Errorf("missing sandbox name: pass it, run bat use <sandbox> in this terminal, or set $%s\nusage: %s", sandboxEnv, cmd.UseLine())
+	}
+	if err != nil {
+		return "", err
+	}
+	return sb.Name, nil
+}
+
+func explainArgErrors(cmd *cobra.Command) {
+	validate := cmd.Args
+	if validate == nil {
+		return
+	}
+	cmd.Args = func(cmd *cobra.Command, args []string) error {
+		err := validate(cmd, args)
+		if err == nil {
+			return nil
+		}
+		return fmt.Errorf("%s\nusage: %s", argProblem(cmd, args, validate, err), cmd.UseLine())
+	}
+}
+
+func argProblem(cmd *cobra.Command, args []string, validate cobra.PositionalArgs, err error) string {
+	switch {
+	case validate(cmd, append(append([]string(nil), args...), "x")) == nil || validate(cmd, append(append([]string(nil), args...), "x", "x")) == nil:
+		if name := argName(cmd, len(args)); name != "" {
+			return "missing " + name
+		}
+		return "missing an argument"
+	case len(args) > 0 && validate(cmd, args[:len(args)-1]) == nil:
+		return "too many arguments"
+	}
+	return err.Error()
+}
+
+func argName(cmd *cobra.Command, position int) string {
+	var names []string
+	for _, f := range strings.Fields(cmd.Use)[1:] {
+		if f != "--" {
+			names = append(names, f)
+		}
+	}
+	if position < len(names) {
+		return names[position]
+	}
+	return ""
 }
