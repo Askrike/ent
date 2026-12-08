@@ -128,7 +128,7 @@ func TestPushSkipsGitDirectoryUnlessAsked(t *testing.T) {
 	}
 	withGit, _ := gitFiles(dir, true)
 	if len(withGit) <= len(files) {
-		t.Fatalf("--git added nothing: %v", withGit)
+		t.Fatalf(".git was not included: %v", withGit)
 	}
 }
 

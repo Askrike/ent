@@ -140,14 +140,14 @@ func localStat(path string) (os.FileInfo, error) {
 }
 
 func pushCmd() *cobra.Command {
-	var all, withGit bool
+	var all, noGit bool
 	cmd := &cobra.Command{
 		Use:     "push <sandbox> <local-path> [remote-path]",
 		GroupID: "access",
 		Short:   "Copy a local file or directory into a sandbox",
 		Long: "Copies a file or a directory into the sandbox. Relative remote paths are relative to /home/user, and the default is the local name.\n" +
 			"A file pushed onto a directory, or onto a path ending in /, lands inside it, like cp.\n" +
-			"A directory's contents are copied into remote-path. In a git repository that means the files git does not ignore, tracked or not, without .git (add --git to include it). Elsewhere it is every file except node_modules, .venv and target. --all copies every file, .git included.",
+			"A directory's contents are copied into remote-path. In a git repository that means the files git does not ignore, tracked or not, plus .git so you can keep committing in the sandbox (--no-git leaves it out). Elsewhere it is every file except node_modules, .venv and target. --all copies every file, .git included.",
 		Example:           "  bat push salty-sloop .\n  bat push salty-sloop ./site www\n  bat push salty-sloop .env app/.env\n  bat push salty-sloop notes.txt /tmp/",
 		Args:              cobra.RangeArgs(2, 3),
 		ValidArgsFunction: completeSandboxThenFiles,
@@ -174,7 +174,7 @@ func pushCmd() *cobra.Command {
 			if !st.IsDir() {
 				return fmt.Errorf("%s is not a file or directory", args[1])
 			}
-			files, isGit := gitFiles(local, withGit)
+			files, isGit := gitFiles(local, !noGit)
 			switch {
 			case all:
 				files = walkAll(local)
@@ -204,7 +204,7 @@ func pushCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "copy every file, ignored ones and .git included")
-	cmd.Flags().BoolVar(&withGit, "git", false, "include the .git directory of a repository")
+	cmd.Flags().BoolVar(&noGit, "no-git", false, "leave out the .git directory of a repository")
 	return cmd
 }
 

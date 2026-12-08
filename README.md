@@ -186,7 +186,7 @@ Working inside a sandbox:
   schedules    Everything set to run later: Claude's CronCreate jobs, crontab entries and
                systemd timers (--all for every sandbox). Also on the dashboard's Schedules page
   prompt       Give Claude a task and stream what it does (--continue, --raw); piped, one JSON result
-  push / pull  Copy files and directories in and out, like cp (push skips git-ignored files and .git)
+  push / pull  Copy files and directories in and out, like cp (push skips git-ignored files)
   host         HTTPS URL for a port (--public); `unhost` to stop
   forward      Tunnel a sandbox port to localhost
   desktop      Open the desktop (XFCE + Chrome) in your browser
