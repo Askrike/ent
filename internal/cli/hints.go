@@ -1,0 +1,81 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/client"
+)
+
+var stoppedSandbox = regexp.MustCompile(`^sandbox (\S+) is stopped$`)
+
+func errorHint(err error) string {
+	if m := stoppedSandbox.FindStringSubmatch(err.Error()); m != nil {
+		return "start it with: bat start " + m[1]
+	}
+	var ae *client.APIError
+	if !errors.As(err, &ae) || ae.Sandbox == "" {
+		return ""
+	}
+	switch {
+	case ae.Status == http.StatusNotFound && ae.Message == fmt.Sprintf("sandbox %q not found", ae.Sandbox):
+		if name := closestSandbox(ae.Sandbox); name != "" {
+			return "did you mean " + name + "? (bat ls lists your sandboxes)"
+		}
+		return "bat ls lists your sandboxes"
+	case ae.Status == http.StatusConflict && ae.Message == "sandbox is not running":
+		return "start it with: bat start " + ae.Sandbox
+	}
+	return ""
+}
+
+func closestSandbox(name string) string {
+	c, err := mustClient()
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	list, err := c.ListSandboxes(ctx)
+	if err != nil {
+		return ""
+	}
+	return closestName(name, list)
+}
+
+func closestName(name string, list []api.Sandbox) string {
+	best, bestDistance := "", max(2, len([]rune(name))/3)+1
+	for _, s := range list {
+		d := editDistance(name, s.Name)
+		if d < bestDistance {
+			best, bestDistance = s.Name, d
+		}
+	}
+	return best
+}
+
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur := make([]int, len(rb)+1)
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(rb)]
+}

@@ -98,6 +98,7 @@ func FromEnv() (*Client, error) {
 type APIError struct {
 	Status  int
 	Message string
+	Sandbox string
 }
 
 func (e *APIError) Error() string {
@@ -111,16 +112,18 @@ func sandboxPath(id string) string {
 }
 
 func apiError(status int, message, path string) *APIError {
-	if status == http.StatusNotFound && message == "sandbox not found" {
-		if rest, ok := strings.CutPrefix(path, sandboxesPath+"/"); ok {
-			rest, _, _ = strings.Cut(rest, "?")
-			escaped, _, _ := strings.Cut(rest, "/")
-			if id, err := url.PathUnescape(escaped); err == nil && id != "" {
-				message = fmt.Sprintf("sandbox %q not found", id)
-			}
+	e := &APIError{Status: status, Message: message}
+	if rest, ok := strings.CutPrefix(path, sandboxesPath+"/"); ok {
+		rest, _, _ = strings.Cut(rest, "?")
+		escaped, _, _ := strings.Cut(rest, "/")
+		if id, err := url.PathUnescape(escaped); err == nil {
+			e.Sandbox = id
 		}
 	}
-	return &APIError{Status: status, Message: message}
+	if status == http.StatusNotFound && message == "sandbox not found" && e.Sandbox != "" {
+		e.Message = fmt.Sprintf("sandbox %q not found", e.Sandbox)
+	}
+	return e
 }
 
 func IsNotFound(err error) bool {

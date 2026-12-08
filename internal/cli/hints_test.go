@@ -1,0 +1,44 @@
+package cli
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/client"
+)
+
+func TestClosestNameSuggestsNearTypos(t *testing.T) {
+	list := []api.Sandbox{{Name: "ux-test-cli"}, {Name: "ratatosk-watch"}, {Name: "claude-home"}}
+	cases := map[string]string{
+		"ux-test-cl":    "ux-test-cli",
+		"ratatosk-wach": "ratatosk-watch",
+		"claude-hmoe":   "claude-home",
+		"zzzzzzzz":      "",
+		"ab":            "",
+	}
+	for typo, want := range cases {
+		if got := closestName(typo, list); got != want {
+			t.Errorf("closestName(%q) = %q, want %q", typo, got, want)
+		}
+	}
+}
+
+func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
+	loggedOut(t)
+	cases := []struct {
+		err  error
+		want string
+	}{
+		{errors.New("sandbox salty-sloop is stopped"), "start it with: bat start salty-sloop"},
+		{&client.APIError{Status: 409, Message: "sandbox is not running", Sandbox: "brave-ketch"}, "start it with: bat start brave-ketch"},
+		{&client.APIError{Status: 404, Message: `sandbox "nope" not found`, Sandbox: "nope"}, "bat ls lists your sandboxes"},
+		{&client.APIError{Status: 404, Message: "session not found", Sandbox: "nope"}, ""},
+		{errors.New("something else"), ""},
+	}
+	for _, c := range cases {
+		if got := errorHint(c.err); got != c.want {
+			t.Errorf("errorHint(%v) = %q, want %q", c.err, got, c.want)
+		}
+	}
+}

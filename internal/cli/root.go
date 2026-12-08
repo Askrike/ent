@@ -39,10 +39,18 @@ func Execute() int {
 		if errors.As(err, &ee) {
 			return int(ee)
 		}
+		hint := errorHint(err)
 		if jsonOutput {
-			printJSON(map[string]string{"error": err.Error()})
+			out := map[string]string{"error": err.Error()}
+			if hint != "" {
+				out["hint"] = hint
+			}
+			printJSON(out)
 		} else {
 			fmt.Fprintln(os.Stderr, red("error: ")+err.Error())
+			if hint != "" {
+				fmt.Fprintln(os.Stderr, dim("› "+hint))
+			}
 		}
 		return 1
 	}
