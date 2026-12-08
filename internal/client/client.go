@@ -18,6 +18,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/resume"
 	"github.com/anforsm/bat.dev/internal/tunnel"
 )
 
@@ -432,6 +433,12 @@ func (c *Client) wsURL(path string) string {
 }
 
 func (c *Client) Connect(ctx context.Context, id string) (net.Conn, error) {
+	return resume.Dial(ctx, func(ctx context.Context) (net.Conn, error) {
+		return c.connectOnce(ctx, id)
+	})
+}
+
+func (c *Client) connectOnce(ctx context.Context, id string) (net.Conn, error) {
 	ws, resp, err := websocket.Dial(ctx, c.wsURL("/api/v1/sandboxes/"+url.PathEscape(id)+"/connect"), &websocket.DialOptions{
 		HTTPHeader: http.Header{"Authorization": []string{"Bearer " + c.Token}},
 	})

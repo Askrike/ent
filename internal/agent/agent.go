@@ -23,6 +23,7 @@ import (
 	"github.com/creack/pty"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/resume"
 	"github.com/anforsm/bat.dev/internal/tunnel"
 	"github.com/anforsm/bat.dev/internal/version"
 )
@@ -35,13 +36,16 @@ const (
 	userPathPrefix = "%s/.local/bin:%s/.cargo/bin:%s/go/bin:%s/.bun/bin:/usr/local/go/bin:"
 )
 
+const sessionLinger = 15 * time.Minute
+
 type Agent struct {
-	log   *slog.Logger
-	envMu sync.RWMutex
+	log      *slog.Logger
+	envMu    sync.RWMutex
+	sessions *resume.Registry
 }
 
 func New() *Agent {
-	return &Agent{log: slog.Default()}
+	return &Agent{log: slog.Default(), sessions: resume.NewRegistry(sessionLinger)}
 }
 
 func (a *Agent) Serve(ln net.Listener) error {
@@ -72,6 +76,8 @@ func (a *Agent) handle(c net.Conn) {
 		agentproto.WriteJSONLine(c, agentproto.Response{OK: true, Version: version.Version, Stats: &st})
 	case agentproto.OpTCP:
 		a.handleTCP(conn, req)
+	case agentproto.OpResume:
+		a.handleResume(conn, req)
 	case agentproto.OpExec:
 		if req.Exec == nil {
 			fail(c, errors.New("missing exec"))
@@ -90,6 +96,25 @@ func (a *Agent) handle(c net.Conn) {
 		agentproto.WriteJSONLine(c, agentproto.Response{OK: true, Version: version.Version})
 	default:
 		fail(c, fmt.Errorf("unknown op %q", req.Op))
+	}
+}
+
+func (a *Agent) handleResume(c *agentproto.Conn, req agentproto.Request) {
+	if req.Resume == nil {
+		fail(c, errors.New("missing resume"))
+		return
+	}
+	id := req.Resume.ID
+	if id == "" {
+		var s *resume.Session
+		id, s = a.sessions.Open()
+		go a.handle(s)
+	}
+	err := a.sessions.Serve(id, req.Resume.Received, c, func(received uint64) error {
+		return agentproto.WriteJSONLine(c, agentproto.Response{OK: true, Version: version.Version, Session: id, Received: received})
+	})
+	if err == resume.ErrExpired {
+		fail(c, err)
 	}
 }
 
