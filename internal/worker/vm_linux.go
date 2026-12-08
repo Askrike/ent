@@ -623,15 +623,3 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	}
 	return err
 }
-
-func (m *Manager) Allocated() (cpus, memMB int) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, v := range m.vms {
-		if v.PID != 0 {
-			cpus += v.CPUs
-			memMB += v.MemoryMB
-		}
-	}
-	return
-}

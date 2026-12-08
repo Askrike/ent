@@ -43,10 +43,6 @@ func (c claudeSecret) integration() api.ClaudeIntegration {
 	return api.ClaudeIntegration{Configured: true, ID: c.ID, Label: c.Label, Kind: c.Kind, Hint: tokenHint(c.Token), Account: c.Account, UpdatedAt: &t, ExpiresAt: c.ExpiresAt}
 }
 
-func (c claudeSecret) displayName() string {
-	return firstNonEmpty(c.Label, c.Account, tokenHint(c.Token))
-}
-
 func (set claudeAccountSet) active() (claudeSecret, bool) {
 	for _, a := range set.Accounts {
 		if a.ID == set.Active {
