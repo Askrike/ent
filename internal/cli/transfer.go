@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -139,6 +140,39 @@ func localStat(path string) (os.FileInfo, error) {
 	return st, err
 }
 
+var scpRemote = regexp.MustCompile(`^([a-z0-9][a-z0-9-]*):(.*)$`)
+
+func pushArgsFromSCPForm(args []string) []string {
+	if len(args) != 2 {
+		return args
+	}
+	m := scpRemote.FindStringSubmatch(args[1])
+	if m == nil {
+		return args
+	}
+	if _, err := os.Lstat(args[0]); err != nil {
+		return args
+	}
+	if _, err := os.Lstat(args[1]); err == nil {
+		return args
+	}
+	if m[2] == "" {
+		return []string{m[1], args[0]}
+	}
+	return []string{m[1], args[0], m[2]}
+}
+
+func pullArgsFromSCPForm(args []string) []string {
+	if len(args) < 1 || len(args) > 2 {
+		return args
+	}
+	m := scpRemote.FindStringSubmatch(args[0])
+	if m == nil || m[2] == "" {
+		return args
+	}
+	return append([]string{m[1], m[2]}, args[1:]...)
+}
+
 func pushCmd() *cobra.Command {
 	var all, noGit bool
 	cmd := &cobra.Command{
@@ -148,10 +182,11 @@ func pushCmd() *cobra.Command {
 		Long: "Copies a file or a directory into the sandbox. Relative remote paths are relative to /home/user, and the default is the local name.\n" +
 			"A file pushed onto a directory, or onto a path ending in /, lands inside it, like cp.\n" +
 			"A directory's contents are copied into remote-path. In a git repository that means the files git does not ignore, tracked or not, plus .git so you can keep committing in the sandbox (--no-git leaves it out). Elsewhere it is every file except node_modules, .venv and target. --all copies every file, .git included.",
-		Example:           "  bat push salty-sloop .\n  bat push salty-sloop ./site www\n  bat push salty-sloop .env app/.env\n  bat push salty-sloop notes.txt /tmp/",
+		Example:           "  bat push salty-sloop .\n  bat push salty-sloop ./site www\n  bat push salty-sloop .env app/.env\n  bat push salty-sloop notes.txt /tmp/\n  bat push notes.txt salty-sloop:/tmp/",
 		Args:              cobra.RangeArgs(2, 3),
 		ValidArgsFunction: completeSandboxThenFiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			args = pushArgsFromSCPForm(args)
 			c, err := mustClient()
 			if err != nil {
 				return err
@@ -215,10 +250,13 @@ func pullCmd() *cobra.Command {
 		Short:   "Copy a file or directory out of a sandbox",
 		Long: "Copies a file or directory out of the sandbox, like cp: into local-path when it is a directory or ends in /, otherwise to local-path itself.\n" +
 			"Without local-path it lands in the current directory. Relative remote paths are relative to /home/user.",
-		Example:           "  bat pull salty-sloop mumis/dist ./dist\n  bat pull salty-sloop /var/log/syslog .\n  bat pull salty-sloop app/main.py ./old-main.py",
-		Args:              cobra.RangeArgs(2, 3),
+		Example: "  bat pull salty-sloop mumis/dist ./dist\n  bat pull salty-sloop /var/log/syslog .\n  bat pull salty-sloop app/main.py ./old-main.py\n  bat pull salty-sloop:app/main.py ./old-main.py",
+		Args: func(cmd *cobra.Command, args []string) error {
+			return cobra.RangeArgs(2, 3)(cmd, pullArgsFromSCPForm(args))
+		},
 		ValidArgsFunction: completeSandboxThenFiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			args = pullArgsFromSCPForm(args)
 			c, err := mustClient()
 			if err != nil {
 				return err
