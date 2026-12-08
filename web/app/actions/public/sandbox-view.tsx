@@ -932,7 +932,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
         >
           <label class="field">
             <span class="label">Name</span>
-            <input class="input mono" name="name" placeholder="auto-generated" autocomplete="off" autofocus pattern={namePattern} />
+            <input class="input mono" name="name" placeholder={`${sandbox.name}-fork`} autocomplete="off" autofocus pattern={namePattern} />
             <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
           </label>
           <ErrorText message={error} />

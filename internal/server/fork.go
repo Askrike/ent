@@ -47,7 +47,7 @@ func (s *Server) handleForkSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := s.schedule(ctx, api.Size{CPUs: src.CPUs, MemoryMB: src.MemoryMB, DiskGB: src.DiskGB}, src.NodeID); err != nil {
-		writeError(w, http.StatusServiceUnavailable, err.Error())
+		writeError(w, http.StatusServiceUnavailable, fmt.Sprintf("a fork runs on the same worker as %s and needs %s of memory: %v", src.Name, formatMemory(src.MemoryMB), err))
 		return
 	}
 	rec := store.SandboxRecord{
@@ -96,4 +96,11 @@ func (s *Server) forkName(ctx context.Context, source string) string {
 		}
 	}
 	return s.generateName(ctx)
+}
+
+func formatMemory(mb int) string {
+	if mb%1024 == 0 {
+		return fmt.Sprintf("%d GB", mb/1024)
+	}
+	return fmt.Sprintf("%.1f GB", float64(mb)/1024)
 }
