@@ -3,9 +3,6 @@ package agent
 import (
 	"bufio"
 	"bytes"
-	"encoding/hex"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -20,78 +17,8 @@ import (
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/metadata"
 )
-
-func Gateway() (string, error) {
-	f, err := os.Open("/proc/net/route")
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		fields := strings.Fields(sc.Text())
-		if len(fields) < 3 || fields[1] != "00000000" {
-			continue
-		}
-		b, err := hex.DecodeString(fields[2])
-		if err != nil || len(b) != 4 {
-			continue
-		}
-		ip := net.IPv4(b[3], b[2], b[1], b[0])
-		return ip.String(), nil
-	}
-	return "", errors.New("no default route")
-}
-
-func MetaURL() (string, error) {
-	if v := os.Getenv("BAT_META_URL"); v != "" {
-		return v, nil
-	}
-	gw, err := Gateway()
-	if err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("http://%s:%d", gw, api.MetadataPort), nil
-}
-
-var metaHTTP = &http.Client{Timeout: 20 * time.Second}
-
-func MetaRequest(method, path string, body, out any) error {
-	base, err := MetaURL()
-	if err != nil {
-		return err
-	}
-	var rdr io.Reader
-	if body != nil {
-		b, _ := json.Marshal(body)
-		rdr = bytes.NewReader(b)
-	}
-	req, err := http.NewRequest(method, base+path, rdr)
-	if err != nil {
-		return err
-	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := metaHTTP.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		var e api.Error
-		raw, _ := io.ReadAll(resp.Body)
-		if json.Unmarshal(raw, &e) != nil || e.Error == "" {
-			e.Error = resp.Status
-		}
-		return errors.New(e.Error)
-	}
-	if out == nil {
-		return nil
-	}
-	return json.NewDecoder(resp.Body).Decode(out)
-}
 
 type githubToken struct {
 	Token     string    `json:"token"`
@@ -122,7 +49,7 @@ func GitCredential(args []string, in io.Reader, out io.Writer) error {
 		path += "?owner=" + url.QueryEscape(owner)
 	}
 	var tok githubToken
-	if err := MetaRequest(http.MethodGet, path, nil, &tok); err != nil {
+	if err := metadata.Request(http.MethodGet, path, nil, &tok); err != nil {
 		fmt.Fprintf(os.Stderr, "båt: no GitHub credentials: %v\n", err)
 		return nil
 	}
@@ -132,7 +59,7 @@ func GitCredential(args []string, in io.Reader, out io.Writer) error {
 
 func Expose(port int, public bool) (api.Port, error) {
 	var p api.Port
-	err := MetaRequest(http.MethodPost, "/v1/ports", api.HostPortRequest{Port: port, Public: public}, &p)
+	err := metadata.Request(http.MethodPost, "/v1/ports", api.HostPortRequest{Port: port, Public: public}, &p)
 	return p, err
 }
 
@@ -148,7 +75,7 @@ func (a *Agent) RefreshGitHubLoop() {
 
 func refreshGitHub() error {
 	var tok githubToken
-	if err := MetaRequest(http.MethodGet, "/v1/github-token", nil, &tok); err != nil {
+	if err := metadata.Request(http.MethodGet, "/v1/github-token", nil, &tok); err != nil {
 		acc, aerr := lookupAccount(DefaultUser)
 		if aerr == nil {
 			p := filepath.Join(acc.home, ".config", "gh", "hosts.yml")

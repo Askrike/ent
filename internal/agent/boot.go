@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/anforsm/bat.dev/internal/metadata"
 )
 
 const networkUnit = "/run/systemd/network/10-bat.network"
@@ -176,7 +178,7 @@ func EnsureSSHHostKeys() {
 func WaitForNetwork(timeout time.Duration) bool {
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
-		if _, err := Gateway(); err == nil {
+		if _, err := metadata.Gateway(); err == nil {
 			if c, err := net.DialTimeout("tcp", "github.com:443", 3*time.Second); err == nil {
 				c.Close()
 				return true
