@@ -3,9 +3,11 @@ package server
 import (
 	"bufio"
 	"encoding/base64"
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -408,5 +410,93 @@ func TestSelfClosingNoticeDoesNotNeedInput(t *testing.T) {
 	}
 	if s := listing("notices\n" + sid + "\n"); s.Waiting || s.Working || !s.Running {
 		t.Fatalf("a notice that closes on its own needs input: %+v", s)
+	}
+}
+
+func replayBranches(t *testing.T, raw []string) (removedAt map[string][]string, visible []string) {
+	t.Helper()
+	branches := newBranchTracker()
+	removedAt = map[string][]string{}
+	shown := map[string]string{}
+	var order []string
+	for _, text := range raw {
+		var line transcriptLine
+		if err := json.Unmarshal([]byte(text), &line); err != nil {
+			t.Fatal(err)
+		}
+		events := lineEvents(line)
+		if removed := branches.observe(line, events); len(removed) > 0 {
+			removedAt[line.UUID] = removed
+			for _, id := range removed {
+				delete(shown, id)
+			}
+		}
+		for _, e := range events {
+			if e.Text != "" {
+				id := strings.SplitN(e.ID, ":", 2)[0]
+				if _, ok := shown[id]; !ok {
+					order = append(order, id)
+				}
+				shown[id] = e.Text
+			}
+		}
+	}
+	for _, id := range order {
+		if text, ok := shown[id]; ok {
+			visible = append(visible, text)
+		}
+	}
+	return removedAt, visible
+}
+
+func TestRewindDropsTheAbandonedBranchFromTheStream(t *testing.T) {
+	data, err := os.ReadFile("testdata/transcript-rewind.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	removedAt, visible := replayBranches(t, strings.Split(strings.TrimSpace(string(data)), "\n"))
+	if len(removedAt) != 1 {
+		t.Fatalf("expected exactly one rewind, got %v", removedAt)
+	}
+	for _, removed := range removedAt {
+		if len(removed) != 4 || !strings.HasPrefix(removed[0], "8332f3") {
+			t.Fatalf("the rewind should drop BRAVO and its reply, got %v", removed)
+		}
+	}
+	want := []string{"Reply with exactly: ALPHA", "ALPHA", "Reply with exactly: CHARLIE", "CHARLIE"}
+	if !reflect.DeepEqual(visible, want) {
+		t.Fatalf("visible %q", visible)
+	}
+}
+
+func TestParallelToolResultsAreNotARewind(t *testing.T) {
+	raw := []string{
+		`{"type":"user","uuid":"u1","parentUuid":null,"message":{"content":"look at both files"}}`,
+		`{"type":"assistant","uuid":"a1","parentUuid":"u1","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{}}]}}`,
+		`{"type":"assistant","uuid":"a2","parentUuid":"a1","message":{"content":[{"type":"tool_use","id":"t2","name":"Read","input":{}}]}}`,
+		`{"type":"user","uuid":"r1","parentUuid":"a1","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"one"}]}}`,
+		`{"type":"user","uuid":"r2","parentUuid":"a2","message":{"content":[{"type":"tool_result","tool_use_id":"t2","content":"two"}]}}`,
+		`{"type":"system","subtype":"away_summary","uuid":"s1","parentUuid":"a1"}`,
+		`{"type":"user","uuid":"m1","parentUuid":"a1","isMeta":true,"message":{"content":"<local-command-caveat>x</local-command-caveat>"}}`,
+		`{"type":"assistant","uuid":"a3","parentUuid":"r2","message":{"content":[{"type":"text","text":"both read"}]}}`,
+	}
+	removedAt, visible := replayBranches(t, raw)
+	if len(removedAt) != 0 {
+		t.Fatalf("no rewind happened, got %v", removedAt)
+	}
+	if !reflect.DeepEqual(visible, []string{"look at both files", "one", "two", "both read"}) {
+		t.Fatalf("visible %q", visible)
+	}
+}
+
+func TestClearingADraftDeletesEveryLineOfIt(t *testing.T) {
+	if keys := clearDraftKeys(""); keys != nil {
+		t.Fatalf("an empty box needs no keys: %v", keys)
+	}
+	if keys := clearDraftKeys("one"); !reflect.DeepEqual(keys, []string{"C-u"}) {
+		t.Fatalf("got %v", keys)
+	}
+	if keys := clearDraftKeys("one\ntwo\nthree"); !reflect.DeepEqual(keys, []string{"C-u", "BSpace", "C-u", "BSpace", "C-u"}) {
+		t.Fatalf("got %v", keys)
 	}
 }

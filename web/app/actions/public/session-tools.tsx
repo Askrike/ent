@@ -19,6 +19,7 @@ import {
   parseTodos,
   prettyToolInput,
   promptSignature,
+  signInLink,
   toolCommand,
   toolKind,
   toolPath,
@@ -544,6 +545,28 @@ const fallbackKeys: { label: string; keys: string[]; title: string }[] = [
 
 const answerGraceMs = 5000
 
+const screenKeys: { label: string; keys: string[]; title: string }[] = [
+  { label: '↑', keys: ['Up'], title: 'Up' },
+  { label: '↓', keys: ['Down'], title: 'Down' },
+  { label: '←', keys: ['Left'], title: 'Left' },
+  { label: '→', keys: ['Right'], title: 'Right' },
+  { label: 'Enter', keys: ['Enter'], title: 'Enter' },
+  { label: 'Space', keys: ['Space'], title: 'Space, to toggle a checkbox' },
+  { label: 'Tab', keys: ['Tab'], title: 'Tab' },
+]
+
+function ScreenLines(handle: Handle<{ lines: string[] }>) {
+  return () => (
+    <pre class="prompt-screen" aria-label="What Claude Code shows">
+      {handle.props.lines.map((line, index) => (
+        <span key={index} class={/^\s*❯/.test(line) ? 'prompt-screen-line is-current' : 'prompt-screen-line'}>
+          {line || ' '}
+        </span>
+      ))}
+    </pre>
+  )
+}
+
 function optionKeys(option: SessionPromptOption) {
   return option.keys ?? (option.key && option.key.length === 1 ? [option.key] : [])
 }
@@ -604,6 +627,27 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
     await answer(label, () => sendKeys(handle.props.target, keys))
   }
 
+  async function nudge(keys: string[]) {
+    if (sending) return
+    sending = true
+    handle.update()
+    try {
+      await sendKeys(handle.props.target, keys)
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      await load()
+    } catch (error) {
+      toast.error('Could not send the key', errorMessage(error))
+    }
+    sending = false
+    handle.update()
+  }
+
+  function sendField(label: string) {
+    let text = typed.trim()
+    if (!text) return
+    answer(label, () => sendText(handle.props.target, text))
+  }
+
   async function answer(label: string, send: () => Promise<void>) {
     if (sending || answered) return
     sending = true
@@ -638,6 +682,126 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
     answer(text, () => sendText(handle.props.target, text))
   }
 
+  function renderInput(current: SessionPrompt) {
+    let signIn = signInLink(current.links)
+    let others = (current.links ?? []).filter((link) => link !== signIn)
+    return (
+      <div class="prompt-banner prompt-banner-input" role="status">
+        <div class="prompt-banner-text">
+          <Icon name={signIn ? 'key' : 'help'} size={15} />
+          <div>
+            <div class="prompt-banner-title">{current.title || current.question || 'Claude Code is asking for input'}</div>
+            {signIn ? (
+              <ol class="prompt-steps">
+                <li>
+                  <a class="btn btn-primary btn-sm" href={signIn} target="_blank" rel="noopener noreferrer">
+                    <Icon name="external" size={13} />
+                    Open the sign-in page
+                  </a>
+                </li>
+                <li>Sign in and approve. Your browser then lands on a page that cannot load, because it points at the sandbox's localhost. That is expected.</li>
+                <li>Copy that page's full address from the address bar and paste it here.</li>
+              </ol>
+            ) : (
+              <>
+                {[...(current.body ?? []), ...(current.title && current.question ? [current.question] : [])].map((text, index) => (
+                  <p key={index} class="prompt-banner-body">
+                    {text}
+                  </p>
+                ))}
+              </>
+            )}
+            {others.map((link) => (
+              <a key={link} class="prompt-link" href={link} target="_blank" rel="noopener noreferrer">
+                {link}
+              </a>
+            ))}
+          </div>
+        </div>
+        <form
+          class="prompt-typed"
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            sendField(signIn ? 'Sent the sign-in address to Claude Code' : typed.trim())
+          })}
+        >
+          <input
+            class="prompt-typed-input"
+            type="text"
+            placeholder={signIn ? 'http://localhost:…/callback?code=…' : 'Type your answer…'}
+            aria-label={signIn ? 'Address of the page you landed on' : 'Your answer'}
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck={false}
+            enterkeyhint="send"
+            value={typed}
+            disabled={sending}
+            mix={on('input', (event) => {
+              typed = event.currentTarget.value
+              handle.update()
+            })}
+          />
+          <button type="submit" class="btn btn-primary btn-sm" disabled={sending || !typed.trim()}>
+            <Icon name="cornerDownLeft" size={13} />
+            Send
+          </button>
+        </form>
+        <div class="prompt-banner-keys">
+          <button type="button" class="quick-key" disabled={sending} mix={on('click', () => press(['Escape'], 'Back'))}>
+            Esc
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  function renderScreen(lines: string[]) {
+    return (
+      <div class="prompt-banner prompt-banner-screen" role="status">
+        <div class="prompt-banner-text">
+          <Icon name="terminal" size={15} />
+          <div class="prompt-banner-title">Claude Code is showing a menu</div>
+        </div>
+        <ScreenLines lines={lines} />
+        <div class="prompt-screen-keys" role="toolbar" aria-label="Keys">
+          {screenKeys.map((key) => (
+            <button key={key.label} type="button" class="quick-key" title={key.title} disabled={sending} mix={on('click', () => nudge(key.keys))}>
+              {key.label}
+            </button>
+          ))}
+          <button type="button" class="quick-key" title="Escape, to go back or close" disabled={sending} mix={on('click', () => nudge(['Escape']))}>
+            Esc
+          </button>
+        </div>
+        <form
+          class="prompt-typed"
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            sendField(typed.trim())
+          })}
+        >
+          <input
+            class="prompt-typed-input"
+            type="text"
+            placeholder="Type into the menu and press Enter…"
+            aria-label="Text to type into the menu"
+            autocomplete="off"
+            enterkeyhint="send"
+            value={typed}
+            disabled={sending}
+            mix={on('input', (event) => {
+              typed = event.currentTarget.value
+              handle.update()
+            })}
+          />
+          <button type="submit" class="btn btn-sm" disabled={sending || !typed.trim()}>
+            Send
+          </button>
+        </form>
+      </div>
+    )
+  }
+
   return () => {
     let { tool, detail } = handle.props
     if (answered || closed) {
@@ -647,9 +811,13 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
             <Icon name={answered ? 'check' : 'help'} size={15} />
             <div class="prompt-banner-detail">
               {answered ? (
-                <>
-                  You chose <strong>{answered.label}</strong>
-                </>
+                answered.label.startsWith('Sent ') ? (
+                  answered.label
+                ) : (
+                  <>
+                    You chose <strong>{answered.label}</strong>
+                  </>
+                )
               ) : (
                 'The dialog closed'
               )}
@@ -670,6 +838,8 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
         </div>
       )
     }
+    if (!tool && prompt?.input) return renderInput(prompt)
+    if (!tool && prompt && prompt.options.length === 0 && prompt.screen?.length) return renderScreen(prompt.screen)
     let options = (prompt?.options ?? []).filter((option) => optionKeys(option).length > 0)
     let command = tool ? toolCommand(tool.input) : ''
     let heading = tool ? `Approve: ${toolPhrase(tool, 'running').toLowerCase()}?` : prompt?.title || prompt?.question || 'Claude is waiting for you'
@@ -740,7 +910,10 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
                   mix={on('click', () => (isTypedOption(option) ? startTyping() : press(optionKeys(option), option.label)))}
                 >
                   {option.key ? <kbd>{option.key}</kbd> : <span class="prompt-option-mark" aria-hidden="true" />}
-                  <span>{option.label}</span>
+                  <span class="prompt-option-text">
+                    <span>{option.label}</span>
+                    {option.detail && <span class="prompt-option-detail">{option.detail}</span>}
+                  </span>
                 </button>
               ),
             )}

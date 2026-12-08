@@ -5400,6 +5400,146 @@ kbd {
   gap: 6px;
 }
 
+.prompt-banner-input,
+.prompt-banner-screen {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.prompt-option-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.prompt-option-detail {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.prompt-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--text-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.prompt-steps li::marker {
+  color: var(--text-3);
+}
+
+.prompt-link {
+  display: block;
+  margin-top: 6px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prompt-screen {
+  display: flex;
+  flex-direction: column;
+  max-height: min(50vh, 420px);
+  margin: 0;
+  padding: 10px 0;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.prompt-screen-line {
+  padding: 0 12px;
+  white-space: pre;
+}
+
+.prompt-screen-line.is-current {
+  background: var(--hover);
+  color: var(--text);
+  font-weight: 500;
+}
+
+.prompt-screen-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.slash-menu {
+  display: flex;
+  flex-direction: column;
+  max-height: min(42vh, 320px);
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel, var(--bg));
+  box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / 0.12));
+  overscroll-behavior: contain;
+}
+
+.slash-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 2px 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.slash-option[aria-selected='true'],
+.slash-option:hover {
+  background: var(--hover);
+}
+
+.slash-option-name {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.slash-option-source {
+  justify-self: start;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+
+.slash-option-description {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slash-menu-empty {
+  padding: 10px 12px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+
 .image-strip {
   display: flex;
   flex-wrap: wrap;

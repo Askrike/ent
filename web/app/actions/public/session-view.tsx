@@ -19,7 +19,8 @@ import {
   toolPhrase,
   workingSince,
 } from './session-format.ts'
-import { changeModel, markRead } from './session-input.ts'
+import { changeModel, fetchPrompt, markRead } from './session-input.ts'
+import { sessionMoved } from './slash-commands.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
 import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
@@ -63,6 +64,27 @@ export const SessionView = clientEntry(
     let resolvingSince = 0
     let freshFrom = 0
     let lastToggle: Element | null = null
+    let restored: { text: string; at: number } | undefined
+    let followed = ''
+
+    async function pickUpRestoredDraft() {
+      try {
+        let screen = await fetchPrompt({ sandboxId: handle.props.sandboxId, sessionId: session.id })
+        let draft = screen.draft?.trim()
+        if (!draft || !log.userPrompts().includes(draft)) return
+        restored = { text: draft, at: Date.now() }
+        toast.success('Your message is back in the box', 'Edit it and send it again, or clear it.')
+        scheduleRender()
+      } catch {}
+    }
+
+    function followMovedSession(fresh: ClaudeSession, sessions: ClaudeSession[]) {
+      let next = sessionMoved({ id: fresh.id, running: fresh.running, tmux: fresh.tmux || session.tmux }, sessions)
+      if (!next || next === followed) return
+      followed = next
+      toast.success('Claude moved to a new session', 'Following it here.')
+      location.assign(`/sandboxes/${encodeURIComponent(handle.props.sandboxName)}/sessions/${encodeURIComponent(next)}`)
+    }
 
     function isAtBottom() {
       return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - bottomSlack
@@ -163,6 +185,7 @@ export const SessionView = clientEntry(
       let sessions = await api<ClaudeSession[]>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, { signal: pollSignal })
       let fresh = (sessions ?? []).find((candidate) => candidate.id === sessionId)
       if (!fresh || signal.aborted || startedAt < freshFrom) return
+      followMovedSession(fresh, sessions ?? [])
       freshFrom = startedAt
       session = fresh
       reportSessionChange(fresh)
@@ -504,7 +527,10 @@ export const SessionView = clientEntry(
                 target={target}
                 detail={session.waitingFor}
                 tool={activity}
-                onSettled={() => refreshSoon(250)}
+                onSettled={() => {
+                  refreshSoon(250)
+                  setTimeout(pickUpRestoredDraft, 900)
+                }}
                 onResize={() => {
                   if (stuck) scrollToBottom()
                 }}
@@ -534,6 +560,8 @@ export const SessionView = clientEntry(
               waiting={waiting}
               queued={outgoing.length}
               history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
+              cwd={session.cwd}
+              fill={restored}
               onStopped={() => refreshSoon(1200)}
               onSubmit={(text) => {
                 let starting = !session.running

@@ -3,6 +3,7 @@ package server
 import (
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/anforsm/bat.dev/internal/api"
@@ -147,5 +148,126 @@ func TestParsePromptReadsALiveQuestionPane(t *testing.T) {
 	want := []string{"1:Red", "2:Green", "3:Blue", "4:Type something.", "5:Chat about this"}
 	if !reflect.DeepEqual(labels, want) {
 		t.Fatalf("got %v", labels)
+	}
+}
+
+func readPane(t *testing.T, name string) api.SessionPrompt {
+	t.Helper()
+	pane, err := os.ReadFile("testdata/prompt-" + name + ".txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsePrompt(string(pane))
+}
+
+func TestParsePromptReadsTheRewindPickerWithItsTwoLineEntries(t *testing.T) {
+	got := readPane(t, "rewind-list")
+	want := []api.SessionPromptOption{
+		{Label: "Reply with exactly: ALPHA", Detail: "No code changes", Keys: []string{"Up", "Enter"}},
+		{Label: "(current)", Keys: []string{"Enter"}, Selected: true},
+	}
+	if got.Title != "Rewind" || !reflect.DeepEqual(got.Options, want) {
+		t.Fatalf("got %#v", got)
+	}
+	if got.Screen != nil || got.Input {
+		t.Fatalf("a parsed menu needs no raw screen: %#v", got)
+	}
+}
+
+func TestParsePromptReadsLongerRewindPickers(t *testing.T) {
+	pane := "────────────────────────────────────────\n  Rewind\n\n  Restore the code and/or conversation to the point before…\n\n    Create a.txt\n    Code changes unknown\n\n    Append two\n    a.txt +1\n\n  ❯ (current)\n\n  ↑/↓ to navigate · Enter to continue · Esc to cancel\n"
+	got := parsePrompt(pane)
+	want := []api.SessionPromptOption{
+		{Label: "Create a.txt", Detail: "Code changes unknown", Keys: []string{"Up", "Up", "Enter"}},
+		{Label: "Append two", Detail: "a.txt +1", Keys: []string{"Up", "Enter"}},
+		{Label: "(current)", Keys: []string{"Enter"}, Selected: true},
+	}
+	if !reflect.DeepEqual(got.Options, want) || got.Question != "Restore the code and/or conversation to the point before…" {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestParsePromptReadsTheRewindConfirmationThatHasNoFooter(t *testing.T) {
+	got := readPane(t, "rewind-confirm")
+	labels := []string{}
+	for _, option := range got.Options {
+		labels = append(labels, option.Key+":"+option.Label)
+	}
+	want := []string{"1:Restore conversation", "2:Summarize from here", "3:Summarize up to here", "4:Never mind"}
+	if !reflect.DeepEqual(labels, want) || !got.Options[0].Selected {
+		t.Fatalf("got %#v", got)
+	}
+	if got.Title != "Rewind" {
+		t.Fatalf("title %q", got.Title)
+	}
+}
+
+func TestParsePromptOffersTheMCPServerActions(t *testing.T) {
+	got := readPane(t, "mcp-server")
+	if len(got.Options) != 3 || got.Options[0].Label != "Authenticate" || !reflect.DeepEqual(got.Options[2].Keys, []string{"Down", "Down", "Enter"}) {
+		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestParsePromptShowsTheRawScreenOfADialogItCannotRead(t *testing.T) {
+	got := readPane(t, "mcp-list")
+	if len(got.Options) != 0 {
+		t.Fatalf("the server list has headers between its entries and must not become buttons: %#v", got.Options)
+	}
+	screen := strings.Join(got.Screen, "\n")
+	for _, want := range []string{"MCP servers", "❯ ✔ bat", "⚠ linear", "Esc to close"} {
+		if !strings.Contains(screen, want) {
+			t.Fatalf("screen lacks %q:\n%s", want, screen)
+		}
+	}
+	if strings.Contains(screen, "Claude Code v") || strings.Contains(screen, "\n\n\n") {
+		t.Fatalf("screen should hold only the dialog, with blank runs collapsed:\n%s", screen)
+	}
+}
+
+func TestParsePromptReadsTheMCPSignInWithItsWrappedLink(t *testing.T) {
+	got := readPane(t, "mcp-auth")
+	if !got.Input || len(got.Options) != 0 {
+		t.Fatalf("got %#v", got)
+	}
+	if len(got.Links) != 1 {
+		t.Fatalf("links %#v", got.Links)
+	}
+	link := got.Links[0]
+	for _, want := range []string{"https://mcp.linear.app/authorize?response_type=code", "redirect_uri=http%3A%2F%2Flocalhost%3A54419%2Fcallback", "scope=read+write", "resource=https%3A%2F%2Fmcp.linear.app%2Fmcp"} {
+		if !strings.Contains(link, want) {
+			t.Fatalf("link lacks %q: %s", want, link)
+		}
+	}
+	if strings.Contains(link, " ") {
+		t.Fatalf("link has a space: %s", link)
+	}
+	if got.Title != "Authenticate with linear" || !strings.Contains(got.Question, "paste the URL from your browser") {
+		t.Fatalf("title %q question %q", got.Title, got.Question)
+	}
+	for _, paragraph := range append(got.Body, got.Question) {
+		if strings.Contains(paragraph, "mcp.linear.app/authorize") {
+			t.Fatalf("the link should not be repeated in the text: %q", paragraph)
+		}
+	}
+}
+
+func TestParsePromptReadsWhatIsTypedInClaudesInputBox(t *testing.T) {
+	if got := readPane(t, "draft"); got.Draft != "a draft line" || len(got.Options) != 0 || got.Screen != nil {
+		t.Fatalf("got %#v", got)
+	}
+	if got := readPane(t, "idle"); got.Draft != "" {
+		t.Fatalf("an empty box has no draft: %#v", got)
+	}
+	pane := "────────────────────────────────────────\n❯ first line\n  second line\n────────────────────────────────────────\n  ⏵⏵ auto mode on\n"
+	if got := parsePrompt(pane); got.Draft != "first line\nsecond line" {
+		t.Fatalf("got %q", got.Draft)
+	}
+}
+
+func TestParsePromptIgnoresFooterWordsFarFromTheBottom(t *testing.T) {
+	pane := "● Press Enter to continue when ready.\n" + strings.Repeat("output\n", 6) + "────────────────────────────────────────\n❯ \n────────────────────────────────────────\n  ⏵⏵ auto mode on\n"
+	if got := parsePrompt(pane); len(got.Options) != 0 || got.Screen != nil || got.Input {
+		t.Fatalf("got %#v", got)
 	}
 }

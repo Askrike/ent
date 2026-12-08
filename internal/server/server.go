@@ -42,6 +42,7 @@ type Server struct {
 	sandboxOwners sync.Map
 	quotaLocks    sync.Map
 	previewConns  previewConns
+	slashCommands commandCache
 	cfg           Config
 	store         *store.Store
 	hub           *Hub
@@ -157,6 +158,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/exec", s.sandboxAuth(s.handleExec))
 	mux.HandleFunc("GET /api/v1/sessions", s.sandboxAuth(s.handleListAllSessions))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions", s.sandboxAuth(s.handleListSandboxSessions))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/commands", s.sandboxAuth(s.handleSlashCommands))
 	mux.HandleFunc("GET /api/v1/schedules", s.sandboxAuth(s.handleListAllSchedules))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/schedules", s.sandboxAuth(s.handleListSandboxSchedules))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions", s.sandboxAuth(s.handleStartSession))

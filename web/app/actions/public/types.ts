@@ -321,6 +321,7 @@ export interface ClaudeSession {
   model?: string
   startedAt: string
   updatedAt: string
+  tmux?: string
   running: boolean
   working: boolean
   waiting?: boolean
@@ -338,7 +339,7 @@ export interface SessionFolders {
   folders: string[]
 }
 
-export type SessionEventKind = 'user' | 'assistant' | 'tool_use' | 'tool_result' | 'notice' | 'queued' | 'dequeued' | 'unqueued'
+export type SessionEventKind = 'user' | 'assistant' | 'tool_use' | 'tool_result' | 'notice' | 'queued' | 'dequeued' | 'unqueued' | 'rewound'
 
 export interface SessionImage {
   mediaType: string
@@ -352,6 +353,7 @@ export interface SessionPromptOption {
   label: string
   keys?: string[]
   selected?: boolean
+  detail?: string
 }
 
 export interface SessionPrompt {
@@ -360,6 +362,16 @@ export interface SessionPrompt {
   question?: string
   closesIn?: number
   options: SessionPromptOption[]
+  input?: boolean
+  links?: string[]
+  screen?: string[]
+  draft?: string
+}
+
+export interface SlashCommand {
+  name: string
+  description?: string
+  source: 'built-in' | 'skill' | 'command'
 }
 
 export interface SessionEvent {
@@ -373,6 +385,7 @@ export interface SessionEvent {
   isError?: boolean
   truncated?: boolean
   images?: SessionImage[]
+  removed?: string[]
 }
 
 export type LiveEvent =

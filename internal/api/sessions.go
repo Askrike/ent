@@ -38,6 +38,7 @@ const (
 	SessionQueued     SessionEventKind = "queued"
 	SessionDequeued   SessionEventKind = "dequeued"
 	SessionUnqueued   SessionEventKind = "unqueued"
+	SessionRewound    SessionEventKind = "rewound"
 )
 
 type SessionImage struct {
@@ -58,6 +59,7 @@ type SessionEvent struct {
 	IsError   bool             `json:"isError,omitempty"`
 	Truncated bool             `json:"truncated,omitempty"`
 	Images    []SessionImage   `json:"images,omitempty"`
+	Removed   []string         `json:"removed,omitempty"`
 }
 
 type SessionRead struct {
@@ -77,6 +79,7 @@ type SessionPromptOption struct {
 	Label    string   `json:"label"`
 	Keys     []string `json:"keys,omitempty"`
 	Selected bool     `json:"selected,omitempty"`
+	Detail   string   `json:"detail,omitempty"`
 }
 
 type SessionPrompt struct {
@@ -85,6 +88,10 @@ type SessionPrompt struct {
 	Question string                `json:"question,omitempty"`
 	ClosesIn int                   `json:"closesIn,omitempty"`
 	Options  []SessionPromptOption `json:"options"`
+	Input    bool                  `json:"input,omitempty"`
+	Links    []string              `json:"links,omitempty"`
+	Screen   []string              `json:"screen,omitempty"`
+	Draft    string                `json:"draft,omitempty"`
 }
 
 type NewSession struct {
@@ -112,4 +119,10 @@ type PushSubscription struct {
 		P256dh string `json:"p256dh"`
 		Auth   string `json:"auth"`
 	} `json:"keys"`
+}
+
+type SlashCommand struct {
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Source      string `json:"source"`
 }

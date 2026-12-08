@@ -122,11 +122,25 @@ export class EventLog {
       this.queue.splice(index >= 0 ? index : 0, 1)
       return true
     }
+    if (event.kind === 'rewound') {
+      this.drop(new Set(event.removed ?? []))
+      return true
+    }
     if (event.kind === 'notice' && event.text === 'Interrupted') this.queue = []
     if (event.kind === 'tool_result' && event.toolUseId) this.results.set(event.toolUseId, event)
     if (event.kind === 'tool_use' && event.toolUseId) this.toolUseIds.add(event.toolUseId)
     this.events.push(event)
     return true
+  }
+
+  private drop(lines: Set<string>) {
+    this.events = this.events.filter((event) => !lines.has(event.id.split(':')[0]))
+    this.results = new Map()
+    this.toolUseIds = new Set()
+    for (let event of this.events) {
+      if (event.kind === 'tool_result' && event.toolUseId) this.results.set(event.toolUseId, event)
+      if (event.kind === 'tool_use' && event.toolUseId) this.toolUseIds.add(event.toolUseId)
+    }
   }
 
   isPairedResult(event: SessionEvent) {
@@ -484,8 +498,15 @@ export function answerSummary(questions: Question[], answers: QuestionAnswer[]) 
 }
 
 export function promptSignature(prompt: SessionPrompt | undefined) {
-  if (!prompt || prompt.options.length === 0) return ''
-  return [prompt.title ?? '', prompt.question ?? '', ...prompt.options.map((option) => option.label)].join('\n')
+  if (!prompt) return ''
+  if (prompt.options.length > 0) return [prompt.title ?? '', prompt.question ?? '', ...prompt.options.map((option) => option.label)].join('\n')
+  if (prompt.input) return ['input', prompt.title ?? '', prompt.question ?? ''].join('\n')
+  if (prompt.screen?.length) return ['screen', ...prompt.screen].join('\n')
+  return ''
+}
+
+export function signInLink(links: string[] | undefined) {
+  return links?.find((link) => /[?&]redirect_uri=https?%3A%2F%2F(localhost|127\.0\.0\.1)/i.test(link)) ?? null
 }
 
 export function answerComplete(question: Question, answer: QuestionAnswer | undefined) {

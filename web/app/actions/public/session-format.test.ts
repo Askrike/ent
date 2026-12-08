@@ -72,6 +72,25 @@ describe('session formatting', () => {
     assert.equal(log.results.get('t1')?.text, 'ok')
     assert.equal(log.isPairedResult(result), true)
   })
+
+  it('drops the messages a rewind abandoned, with their tool calls', () => {
+    let log = new EventLog()
+    let at = '2026-01-01T00:00:00Z'
+    log.add({ id: 'u1:0', time: at, kind: 'user', text: 'ALPHA please' })
+    log.add({ id: 'a1:0', time: at, kind: 'assistant', text: 'ALPHA' })
+    log.add({ id: 'u2:0', time: at, kind: 'user', text: 'BRAVO please' })
+    log.add({ id: 'a2:0', time: at, kind: 'tool_use', tool: 'Bash', toolUseId: 't2' })
+    log.add({ id: 'r2:0', time: at, kind: 'tool_result', toolUseId: 't2', text: 'done' })
+    log.add({ id: 'rewound:x', time: at, kind: 'rewound', removed: ['u2', 'a2', 'r2'] })
+    log.add({ id: 'u3:0', time: at, kind: 'user', text: 'CHARLIE please' })
+    assert.deepEqual(
+      log.events.map((event) => event.text),
+      ['ALPHA please', 'ALPHA', 'CHARLIE please'],
+    )
+    assert.equal(log.results.size, 0)
+    assert.equal(log.toolUseIds.size, 0)
+    assert.deepEqual(log.userPrompts(), ['ALPHA please', 'CHARLIE please'])
+  })
 })
 
 describe('markdown', () => {

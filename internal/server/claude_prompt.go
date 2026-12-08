@@ -13,16 +13,23 @@ import (
 )
 
 const (
-	promptMaxChoices     = 9
-	promptMaxHeaderLines = 40
-	promptMinRuleWidth   = 20
+	promptMaxChoices      = 9
+	promptMaxGroups       = 40
+	promptMaxHeaderLines  = 40
+	promptMinRuleWidth    = 20
+	promptFooterReach     = 3
+	promptMaxScreenLines  = 40
+	promptDraftMaxLines   = 60
+	promptLinkMaxSegments = 12
 )
 
 var (
 	promptOptionPattern = regexp.MustCompile(`^\s*(❯\s*)?(\d{1,2})\.\s+(\S.*?)\s*$`)
 	promptChoicePattern = regexp.MustCompile(`^(\s*)(❯\s+)?(\S.*?)\s*$`)
 	promptClosesPattern = regexp.MustCompile(`Closes in (\d+)s`)
-	promptFooterMarkers = []string{"Esc to cancel", "Enter to select", "Enter to confirm", "Esc to exit", "Esc to close"}
+	promptFooterPattern = regexp.MustCompile(`\b(Enter|Esc) to [a-z]`)
+	promptFieldPattern  = regexp.MustCompile(`^\s*>(\s|$)`)
+	promptLinkPattern   = regexp.MustCompile(`https?://\S+`)
 	promptRuleRunes     = "─╌━-═ "
 	promptTabRunes      = "←☐☒✔"
 )
@@ -32,32 +39,246 @@ func parsePrompt(pane string) api.SessionPrompt {
 	prompt := api.SessionPrompt{Options: []api.SessionPromptOption{}}
 	footer := lastFooter(lines)
 	if footer < 0 {
+		footer = footerlessMenu(lines)
+	}
+	if footer < 0 {
+		prompt.Draft = inputDraft(lines)
 		return prompt
 	}
-	options, start := choiceOptions(lines[:footer])
+	body := lines[:footer]
+	options, start := choiceOptions(body)
 	if start < 0 {
-		options, start = numberedOptions(lines[:footer])
+		options, start = numberedOptions(body)
 	}
 	if start < 0 {
+		options, start = groupedChoices(body)
+	}
+	if start >= 0 {
+		prompt.Options = options
+		if footer < len(lines) {
+			if match := promptClosesPattern.FindStringSubmatch(lines[footer]); match != nil {
+				prompt.ClosesIn, _ = strconv.Atoi(match[1])
+			}
+		}
+		describePrompt(&prompt, lines[:start])
 		return prompt
 	}
-	prompt.Options = options
-	if match := promptClosesPattern.FindStringSubmatch(lines[footer]); match != nil {
-		prompt.ClosesIn, _ = strconv.Atoi(match[1])
+	if field := inputField(body); field >= 0 {
+		prompt.Input = true
+		links, linkLines := paneLinks(body[:field])
+		prompt.Links = links
+		describePrompt(&prompt, withoutLines(body[:field], linkLines))
+		return prompt
 	}
-	describePrompt(&prompt, lines[:start])
+	prompt.Screen = dialogScreen(lines, footer)
 	return prompt
 }
 
 func lastFooter(lines []string) int {
-	for index := len(lines) - 1; index >= 0; index-- {
-		for _, marker := range promptFooterMarkers {
-			if strings.Contains(lines[index], marker) {
-				return index
-			}
+	seen := 0
+	for index := len(lines) - 1; index >= 0 && seen < promptFooterReach; index-- {
+		if strings.TrimSpace(lines[index]) == "" {
+			continue
+		}
+		seen++
+		if promptFooterPattern.MatchString(lines[index]) {
+			return index
 		}
 	}
 	return -1
+}
+
+func footerlessMenu(lines []string) int {
+	last := len(lines) - 1
+	for last >= 0 && strings.TrimSpace(lines[last]) == "" {
+		last--
+	}
+	start, end := lastOptionRun(lines)
+	if start < 0 || end != last {
+		return -1
+	}
+	for index := start; index <= end; index++ {
+		if match := promptOptionPattern.FindStringSubmatch(lines[index]); match != nil && match[1] != "" {
+			return end + 1
+		}
+	}
+	return -1
+}
+
+type choiceGroup struct {
+	first  int
+	lines  []string
+	column int
+	marked bool
+}
+
+func groupedChoices(lines []string) ([]api.SessionPromptOption, int) {
+	var groups []choiceGroup
+	end := len(lines) - 1
+	for len(groups) < promptMaxGroups {
+		for end >= 0 && strings.TrimSpace(lines[end]) == "" {
+			end--
+		}
+		if end < 0 {
+			break
+		}
+		start := end
+		for start > 0 && strings.TrimSpace(lines[start-1]) != "" {
+			start--
+		}
+		match := promptChoicePattern.FindStringSubmatch(lines[start])
+		if isPromptRule(strings.TrimSpace(lines[start])) || promptOptionPattern.MatchString(lines[start]) {
+			break
+		}
+		column := utf8.RuneCountInString(match[1]) + utf8.RuneCountInString(match[2])
+		if len(groups) > 0 && column != groups[0].column {
+			break
+		}
+		groups = append(groups, choiceGroup{first: start, lines: lines[start : end+1], column: column, marked: match[2] != ""})
+		end = start - 1
+	}
+	if len(groups) < 2 {
+		return nil, -1
+	}
+	selected := -1
+	options := make([]api.SessionPromptOption, len(groups))
+	for index := range groups {
+		group := groups[len(groups)-1-index]
+		if group.marked {
+			if selected >= 0 {
+				return nil, -1
+			}
+			selected = index
+		}
+		var details []string
+		for _, line := range group.lines[1:] {
+			details = append(details, strings.TrimSpace(line))
+		}
+		options[index] = api.SessionPromptOption{
+			Label:    promptChoicePattern.FindStringSubmatch(group.lines[0])[3],
+			Detail:   strings.Join(details, " · "),
+			Selected: group.marked,
+		}
+	}
+	if selected < 0 {
+		return nil, -1
+	}
+	for index := range options {
+		options[index].Keys = arrowKeys(index - selected)
+	}
+	return options, groups[len(groups)-1].first
+}
+
+func inputField(lines []string) int {
+	last := len(lines) - 1
+	for last >= 0 && strings.TrimSpace(lines[last]) == "" {
+		last--
+	}
+	if last < 0 || !promptFieldPattern.MatchString(lines[last]) {
+		return -1
+	}
+	return last
+}
+
+func paneLinks(lines []string) ([]string, map[int]bool) {
+	var links []string
+	used := map[int]bool{}
+	for index := 0; index < len(lines); index++ {
+		line := strings.TrimRight(lines[index], " ")
+		location := promptLinkPattern.FindStringIndex(line)
+		if location == nil {
+			continue
+		}
+		link := line[location[0]:location[1]]
+		used[index] = true
+		if location[1] == len(line) {
+			for segment := 0; segment < promptLinkMaxSegments && index+1 < len(lines); segment++ {
+				next := strings.TrimRight(lines[index+1], " ")
+				if next == "" || strings.ContainsAny(next, " \t") {
+					break
+				}
+				link += next
+				index++
+				used[index] = true
+			}
+		}
+		links = append(links, link)
+	}
+	return links, used
+}
+
+func withoutLines(lines []string, drop map[int]bool) []string {
+	kept := make([]string, 0, len(lines))
+	for index, line := range lines {
+		if !drop[index] {
+			kept = append(kept, line)
+		}
+	}
+	return kept
+}
+
+func dialogScreen(lines []string, footer int) []string {
+	end := min(footer, len(lines)-1)
+	start := lastFullRule(lines[:max(footer, 0)]) + 1
+	var screen []string
+	blank := false
+	for _, line := range lines[start : end+1] {
+		line = strings.TrimRight(line, " \u00a0")
+		if strings.TrimSpace(line) == "" {
+			blank = len(screen) > 0
+			continue
+		}
+		if blank {
+			screen = append(screen, "")
+			blank = false
+		}
+		screen = append(screen, line)
+	}
+	if len(screen) > promptMaxScreenLines {
+		screen = screen[len(screen)-promptMaxScreenLines:]
+	}
+	return screen
+}
+
+func inputDraft(lines []string) string {
+	bottom := -1
+	for index := len(lines) - 1; index >= 0; index-- {
+		if isFullRule(lines[index]) {
+			bottom = index
+			break
+		}
+	}
+	if bottom < 1 {
+		return ""
+	}
+	top := -1
+	for index := bottom - 1; index >= 0 && bottom-index <= promptDraftMaxLines; index-- {
+		if isFullRule(lines[index]) {
+			top = index
+			break
+		}
+	}
+	if top < 0 {
+		return ""
+	}
+	box := lines[top+1 : bottom]
+	if len(box) == 0 {
+		return ""
+	}
+	first, found := strings.CutPrefix(strings.TrimLeft(box[0], " "), "❯")
+	if !found {
+		return ""
+	}
+	text := []string{strings.TrimSpace(first)}
+	for _, line := range box[1:] {
+		text = append(text, strings.TrimSpace(line))
+	}
+	return strings.TrimSpace(strings.Join(text, "\n"))
+}
+
+func isFullRule(line string) bool {
+	text := strings.TrimSpace(line)
+	return utf8.RuneCountInString(text) >= promptMinRuleWidth && strings.Trim(text, "─") == ""
 }
 
 func numberedOptions(lines []string) ([]api.SessionPromptOption, int) {
@@ -188,8 +409,7 @@ func describePrompt(prompt *api.SessionPrompt, lines []string) {
 
 func lastFullRule(lines []string) int {
 	for index := len(lines) - 1; index >= 0; index-- {
-		text := strings.TrimSpace(lines[index])
-		if utf8.RuneCountInString(text) >= promptMinRuleWidth && strings.Trim(text, "─") == "" {
+		if isFullRule(lines[index]) {
 			return index
 		}
 	}

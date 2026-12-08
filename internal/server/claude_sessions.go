@@ -98,6 +98,7 @@ type transcriptLine struct {
 	Type             string          `json:"type"`
 	Subtype          string          `json:"subtype"`
 	UUID             string          `json:"uuid"`
+	ParentUUID       string          `json:"parentUuid"`
 	Timestamp        time.Time       `json:"timestamp"`
 	Cwd              string          `json:"cwd"`
 	IsMeta           bool            `json:"isMeta"`
@@ -378,7 +379,14 @@ func limitText(text string, limit int) (string, bool) {
 
 func transcriptEvents(raw []byte) []api.SessionEvent {
 	var line transcriptLine
-	if json.Unmarshal(raw, &line) != nil || line.IsSidechain {
+	if json.Unmarshal(raw, &line) != nil {
+		return nil
+	}
+	return lineEvents(line)
+}
+
+func lineEvents(line transcriptLine) []api.SessionEvent {
+	if line.IsSidechain {
 		return nil
 	}
 	if line.Type == "queue-operation" {
@@ -740,6 +748,7 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	flusher.Flush()
 	keepWarm := time.NewTicker(sessionStreamKeepWarm)
 	defer keepWarm.Stop()
+	branches := newBranchTracker()
 	for {
 		select {
 		case <-ctx.Done():
@@ -762,7 +771,16 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 				flusher.Flush()
 				continue
 			}
-			for _, e := range transcriptEvents(line) {
+			var parsed transcriptLine
+			if json.Unmarshal(line, &parsed) != nil {
+				continue
+			}
+			events := lineEvents(parsed)
+			if removed := branches.observe(parsed, events); len(removed) > 0 {
+				b, _ := json.Marshal(api.SessionEvent{ID: "rewound:" + parsed.UUID, Time: parsed.Timestamp.UTC(), Kind: api.SessionRewound, Removed: removed})
+				fmt.Fprintf(w, "data: %s\n\n", b)
+			}
+			for _, e := range events {
 				b, _ := json.Marshal(e)
 				fmt.Fprintf(w, "data: %s\n\n", b)
 			}
@@ -832,7 +850,24 @@ func (s *Server) handleSessionInput(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, notInTmux)
 		return
 	}
-	s.sendToPane(ctx, w, rec.ID, tmuxPasteScript(pane, in.Text))
+	script := tmuxPasteScript(pane, in.Text)
+	if screen, err := s.paneScreen(ctx, rec.ID, pane); err == nil {
+		if keys := clearDraftKeys(parsePrompt(screen).Draft); len(keys) > 0 {
+			script = tmuxKeysScript(pane, keys) + script
+		}
+	}
+	s.sendToPane(ctx, w, rec.ID, script)
+}
+
+func clearDraftKeys(draft string) []string {
+	if draft == "" {
+		return nil
+	}
+	keys := []string{"C-u"}
+	for range strings.Count(draft, "\n") {
+		keys = append(keys, "BSpace", "C-u")
+	}
+	return keys
 }
 
 func (s *Server) sendToPane(ctx context.Context, w http.ResponseWriter, sandboxID, script string) {
@@ -1020,4 +1055,48 @@ func (s *Server) handleSessionImage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	w.Write(body)
+}
+
+type branchTracker struct {
+	order    []string
+	position map[string]int
+}
+
+func newBranchTracker() *branchTracker {
+	return &branchTracker{position: map[string]int{}}
+}
+
+func (b *branchTracker) observe(line transcriptLine, events []api.SessionEvent) []string {
+	if line.UUID == "" || line.IsSidechain {
+		return nil
+	}
+	var removed []string
+	if startsBranch(line, events) {
+		if at, seen := b.position[line.ParentUUID]; seen && at < len(b.order)-1 {
+			removed = append(removed, b.order[at+1:]...)
+			for _, id := range removed {
+				delete(b.position, id)
+			}
+			b.order = b.order[:at+1]
+		}
+	}
+	b.position[line.UUID] = len(b.order)
+	b.order = append(b.order, line.UUID)
+	return removed
+}
+
+func startsBranch(line transcriptLine, events []api.SessionEvent) bool {
+	if line.ParentUUID == "" {
+		return false
+	}
+	return (line.Type == "user" && typedPrompt(events)) || (line.Type == "system" && line.Subtype == "local_command")
+}
+
+func typedPrompt(events []api.SessionEvent) bool {
+	for _, e := range events {
+		if e.Kind == api.SessionUser {
+			return true
+		}
+	}
+	return false
 }

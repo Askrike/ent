@@ -1,10 +1,12 @@
 import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { errorMessage } from './api.ts'
+import { api, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
 import { sendKeys, sendText, type SessionTarget } from './session-input.ts'
+import { matchCommands, slashQuery } from './slash-commands.ts'
 import { toast } from './toast.ts'
+import type { SlashCommand } from './types.ts'
 import { Spinner } from './ui.tsx'
 
 const maxHeight = 220
@@ -45,6 +47,8 @@ export function Composer(
     waiting: boolean
     queued: number
     history: string[]
+    cwd?: string
+    fill?: { text: string; at: number }
     onSubmit: (text: string) => () => void
     onStopped: () => void
   }>,
@@ -56,6 +60,42 @@ export function Composer(
   let field: HTMLTextAreaElement | null = null
   let recall = -1
   let draftSession = handle.props.target.sessionId
+  let filledAt = handle.props.fill?.at ?? 0
+  let commands: SlashCommand[] | null = null
+  let loadingCommands = false
+  let menuIndex = 0
+  let menuDismissedFor: string | null = null
+  let menuId = `slash-menu-${handle.id}`
+
+  async function loadCommands() {
+    if (commands || loadingCommands) return
+    loadingCommands = true
+    let { target, cwd } = handle.props
+    try {
+      let query = cwd ? `?cwd=${encodeURIComponent(cwd)}` : ''
+      commands = (await api<SlashCommand[]>(`/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/commands${query}`, { signal: handle.signal })) ?? []
+    } catch {
+      commands = []
+    }
+    loadingCommands = false
+    handle.update()
+  }
+
+  function menuMatches() {
+    let query = slashQuery(text)
+    if (query === null || menuDismissedFor === text) return null
+    if (!commands) {
+      loadCommands()
+      return []
+    }
+    return matchCommands(commands, query)
+  }
+
+  function chooseCommand(command: SlashCommand) {
+    menuIndex = 0
+    setText(`/${command.name} `)
+    field?.focus()
+  }
 
   function resize() {
     if (!field) return
@@ -135,7 +175,17 @@ export function Composer(
   })
 
   return () => {
-    let { working, waiting, queued, target } = handle.props
+    let { working, waiting, queued, target, fill } = handle.props
+    if (fill && fill.at !== filledAt) {
+      filledAt = fill.at
+      if (!text.trim()) handle.queueTask(() => {
+        setText(fill.text)
+        field?.focus()
+      })
+    }
+    let matches = menuMatches()
+    let menuOpen = matches !== null
+    let active = matches && matches.length > 0 ? Math.min(menuIndex, matches.length - 1) : -1
     if (draftSession !== target.sessionId) {
       draftSession = target.sessionId
       text = readDraft(target.sessionId)
@@ -156,6 +206,29 @@ export function Composer(
 
     return (
       <div class="composer-wrap">
+        {menuOpen && (
+          <div class="slash-menu" id={menuId} role="listbox" aria-label="Commands">
+            {matches!.length === 0 ? (
+              <div class="slash-menu-empty">{commands ? 'No matching command. Send it anyway to let Claude Code decide.' : 'Loading commands…'}</div>
+            ) : (
+              matches!.map((command, index) => (
+                <button
+                  key={command.name}
+                  id={`${menuId}-${index}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === active ? 'true' : 'false'}
+                  class="slash-option"
+                  mix={[on('pointerdown', (event) => event.preventDefault()), on('click', () => chooseCommand(command))]}
+                >
+                  <span class="slash-option-name">/{command.name}</span>
+                  {command.source !== 'built-in' && <span class="slash-option-source">{command.source}</span>}
+                  {command.description && <span class="slash-option-description">{command.description}</span>}
+                </button>
+              ))
+            )}
+          </div>
+        )}
         {keysOpen && (
           <div class="quick-keys" role="toolbar" aria-label="Send a key to the terminal">
             <span class="quick-keys-label">Send key</span>
@@ -180,6 +253,10 @@ export function Composer(
             value={text}
             placeholder={placeholder}
             aria-label="Message Claude"
+            aria-autocomplete="list"
+            aria-controls={menuOpen ? menuId : undefined}
+            aria-expanded={menuOpen ? 'true' : 'false'}
+            aria-activedescendant={active >= 0 ? `${menuId}-${active}` : undefined}
             enterkeyhint="send"
             mix={[
               ref((node) => {
@@ -188,12 +265,37 @@ export function Composer(
               on('input', (event) => {
                 text = event.currentTarget.value
                 recall = -1
+                menuIndex = 0
                 writeDraft(handle.props.target.sessionId, text)
                 resize()
                 handle.update()
               }),
               on('keydown', (event) => {
                 if (event.isComposing) return
+                let matches = menuMatches()
+                if (matches && matches.length > 0) {
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault()
+                    menuIndex = (menuIndex + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length
+                    handle.update()
+                    handle.queueTask(() => document.getElementById(`${menuId}-${menuIndex}`)?.scrollIntoView({ block: 'nearest' }))
+                    return
+                  }
+                  if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+                    let chosen = matches[Math.min(menuIndex, matches.length - 1)]
+                    if (event.key === 'Tab' || `/${chosen.name}` !== text) {
+                      event.preventDefault()
+                      chooseCommand(chosen)
+                      return
+                    }
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault()
+                    menuDismissedFor = text
+                    handle.update()
+                    return
+                  }
+                }
                 if (event.key === 'Escape' && (handle.props.working || handle.props.waiting) && !text) {
                   event.preventDefault()
                   stop()
