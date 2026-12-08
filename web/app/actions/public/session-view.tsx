@@ -39,6 +39,7 @@ interface PendingMessage {
   id: number
   text: string
   starting: boolean
+  answering: boolean
 }
 
 export const SessionView = clientEntry(
@@ -81,6 +82,10 @@ export const SessionView = clientEntry(
     }
 
     function settlePending(event: SessionEvent) {
+      if (event.kind === 'tool_result') {
+        pending = pending.filter((message) => !message.answering)
+        return
+      }
       if ((event.kind !== 'user' && event.kind !== 'queued') || !event.text) return
       let text = event.text.trim()
       let index = pending.findIndex((message) => message.text === text)
@@ -269,8 +274,14 @@ export const SessionView = clientEntry(
       let activity = working || waiting ? currentActivity(log.events, log.results) : undefined
       let queue = log.visibleQueue()
       let outgoing = [
-        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false })),
-        ...pending.map((message) => ({ key: `p${message.id}`, text: message.text, queued: working && !message.starting, starting: message.starting })),
+        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false, answering: false })),
+        ...pending.map((message) => ({
+          key: `p${message.id}`,
+          text: message.text,
+          queued: working && !message.starting && !message.answering,
+          starting: message.starting,
+          answering: message.answering,
+        })),
       ]
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       syncTitle(question || waiting ? '❓' : working ? '●' : '')
@@ -445,6 +456,11 @@ export const SessionView = clientEntry(
                         <Spinner size={10} />
                         Starting Claude…
                       </>
+                    ) : message.answering ? (
+                      <>
+                        <Spinner size={10} />
+                        Answering Claude’s question…
+                      </>
                     ) : message.queued ? (
                       <>
                         <Icon name="clock" size={11} />
@@ -506,7 +522,7 @@ export const SessionView = clientEntry(
               onSubmit={(text) => {
                 let starting = !session.running
                 refreshSoon(starting ? 4000 : 2500)
-                let message = { id: ++pendingId, text, starting }
+                let message = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting }
                 let before = session
                 pending.push(message)
                 changeLocally({ working: true, archived: false })
