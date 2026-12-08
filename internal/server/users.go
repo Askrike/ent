@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/hmac"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -81,7 +82,7 @@ func (s *Server) oauthCookieValue(nonce, next string, exp int64) string {
 
 func (s *Server) parseOAuthCookie(value string) (nonce, next string, ok bool) {
 	parts := strings.Split(value, ".")
-	if len(parts) != 4 || parts[3] != s.sign("github-signin", parts[0], parts[1], parts[2]) {
+	if len(parts) != 4 || !hmac.Equal([]byte(parts[3]), []byte(s.sign("github-signin", parts[0], parts[1], parts[2]))) {
 		return "", "", false
 	}
 	if !unexpired(parts[2]) {

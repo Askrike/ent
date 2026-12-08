@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
@@ -272,7 +273,7 @@ func (s *Server) validState(state, purpose string) bool {
 	if !ok {
 		return false
 	}
-	return unexpired(exp) && sig == s.sign(purpose, exp)
+	return unexpired(exp) && hmac.Equal([]byte(sig), []byte(s.sign(purpose, exp)))
 }
 
 func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
