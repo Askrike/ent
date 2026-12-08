@@ -28,6 +28,7 @@ import {
   type ToolKind,
   type ToolStatus,
 } from './session-format.ts'
+import { pollWhileVisible } from './poll.ts'
 import { fetchPrompt, runSteps, sendKeys, type SessionTarget } from './session-input.ts'
 import { toast } from './toast.ts'
 import type { SessionEvent, SessionPrompt } from './types.ts'
@@ -522,22 +523,17 @@ const fallbackKeys: { label: string; keys: string[]; title: string }[] = [
 export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent }>) {
   let sending = false
   let prompt: SessionPrompt | undefined
-  let timer: ReturnType<typeof setInterval> | undefined
 
   async function load() {
     try {
       let next = await fetchPrompt(handle.props.target)
-      if (JSON.stringify(next) === JSON.stringify(prompt)) return
+      if (handle.signal.aborted || JSON.stringify(next) === JSON.stringify(prompt)) return
       prompt = next
       handle.update()
     } catch {}
   }
 
-  handle.queueTask(() => {
-    load()
-    timer = setInterval(load, 2000)
-  })
-  handle.signal.addEventListener('abort', () => clearInterval(timer))
+  handle.queueTask(() => pollWhileVisible(2000, load, handle.signal))
 
   async function press(keys: string[]) {
     if (sending) return

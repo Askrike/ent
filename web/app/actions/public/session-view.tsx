@@ -170,6 +170,7 @@ export const SessionView = clientEntry(
     handle.signal.addEventListener('abort', () => {
       connection?.abort()
       clearTimeout(readTimer)
+      clearTimeout(refreshTimer)
       clearTitlePart('state')
     })
 
@@ -270,13 +271,15 @@ export const SessionView = clientEntry(
                   title={session.model}
                   value={modelFamily(session.model)}
                   mix={on('change', async (event) => {
-                    let model = event.currentTarget.value
+                    let select = event.currentTarget
+                    let model = select.value
                     if (!model) return
                     try {
                       await changeModel(target, model)
                       toast.success(`Switching to ${modelLabel(model)}`, 'Applies from the next message.')
                       refreshSoon(2500)
                     } catch (caught) {
+                      select.value = modelFamily(session.model)
                       toast.error('Could not change the model', errorMessage(caught))
                     }
                     handle.update()

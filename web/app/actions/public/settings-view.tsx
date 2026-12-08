@@ -843,11 +843,14 @@ export const SettingsView = clientEntry(
                       value={integrations.sessionModel.model}
                       disabled={busy.has('session-model')}
                       mix={on('change', (event) => {
-                        let model = event.currentTarget.value
+                        let select = event.currentTarget
+                        let model = select.value
                         task('session-model', async () => {
                           await api('/api/v1/integrations/session-model', { method: 'PUT', body: { model } })
                           integrations = { ...integrations, sessionModel: { model } }
                           toast.success('Session model saved', 'New sessions will start with it.')
+                        }).then(() => {
+                          select.value = integrations.sessionModel.model
                         })
                       })}
                     >
