@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
@@ -28,7 +29,7 @@ func errorHint(err error) string {
 			return "did you mean " + name + "? (bat ls lists your sandboxes)"
 		}
 		return "bat ls lists your sandboxes"
-	case ae.Status == http.StatusConflict && ae.Message == "sandbox is not running":
+	case ae.Status == http.StatusConflict && (ae.Message == "sandbox is not running" || strings.HasSuffix(ae.Message, " is stopped; start it first")):
 		return "start it with: bat start " + ae.Sandbox
 	}
 	return ""

@@ -98,8 +98,7 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if rec.State != api.SandboxRunning {
-		writeError(w, http.StatusConflict, "sandbox is not running")
+	if !requireRunning(w, rec.Sandbox) {
 		return
 	}
 	var req api.NewSession

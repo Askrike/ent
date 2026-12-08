@@ -259,6 +259,26 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, s.sandboxView(created))
 }
 
+func requireRunning(w http.ResponseWriter, sb api.Sandbox) bool {
+	if sb.State == api.SandboxRunning {
+		return true
+	}
+	writeError(w, http.StatusConflict, notRunningMessage(sb))
+	return false
+}
+
+func notRunningMessage(sb api.Sandbox) string {
+	switch sb.State {
+	case api.SandboxStopped:
+		return sb.Name + " is stopped; start it first"
+	case api.SandboxCreating, api.SandboxStarting:
+		return sb.Name + " is still starting; try again in a few seconds"
+	case api.SandboxError:
+		return sb.Name + " is in an error state; restart it first"
+	}
+	return fmt.Sprintf("%s is %s", sb.Name, sb.State)
+}
+
 const sandboxNameRule = "names may contain lowercase letters, digits and dashes (max 40) and need at least one letter, so they never look like a port number"
 
 func validSandboxName(name string) bool {
@@ -587,8 +607,7 @@ func (s *Server) handleListeningPorts(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if rec.State != api.SandboxRunning {
-		writeError(w, http.StatusConflict, "sandbox is not running")
+	if !requireRunning(w, rec.Sandbox) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
@@ -712,8 +731,7 @@ func (s *Server) handleReprovision(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if rec.State != api.SandboxRunning {
-		writeError(w, http.StatusConflict, "sandbox is not running")
+	if !requireRunning(w, rec.Sandbox) {
 		return
 	}
 	if err := s.configure(r.Context(), rec); err != nil {

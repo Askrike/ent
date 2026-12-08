@@ -644,8 +644,7 @@ func (s *Server) sessionTarget(w http.ResponseWriter, r *http.Request) (store.Sa
 		writeError(w, http.StatusBadRequest, "invalid session id")
 		return rec, "", false
 	}
-	if rec.State != api.SandboxRunning {
-		writeError(w, http.StatusConflict, "sandbox is not running")
+	if !requireRunning(w, rec.Sandbox) {
 		return rec, "", false
 	}
 	return rec, sid, true
