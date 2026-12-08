@@ -290,6 +290,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
     if (!running && wasRunning) {
       polling?.abort()
       stats = null
+      statsError = null
     }
     wasRunning = running
     let repos = sandbox.repos ?? []
@@ -543,15 +544,14 @@ function ConsolePane(handle: Handle<{ kind: 'terminal' | 'desktop'; active: bool
       state = next
       handle.update()
     }
+    let stillWanted = () => !handle.signal.aborted && !session && handle.props.sandbox.state === 'running'
     try {
       if (handle.props.kind === 'terminal') {
         let { openTerminal } = await import('./terminal-session.ts')
-        if (handle.signal.aborted) return
-        session = openTerminal(target, handle.props.sandbox.id, onState)
+        if (stillWanted()) session = openTerminal(target, handle.props.sandbox.id, onState)
       } else {
         let { openDesktop } = await import('./desktop-session.ts')
-        if (handle.signal.aborted) return
-        session = openDesktop(target, handle.props.sandbox.id, onState)
+        if (stillWanted()) session = openDesktop(target, handle.props.sandbox.id, onState)
       }
     } catch (error) {
       state = { kind: 'error', message: `Could not load the ${handle.props.kind} client: ${errorMessage(error)}` }

@@ -286,7 +286,7 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
           error = null
         } catch (caught) {
           if (signal.aborted) return
-          error = caught instanceof Error ? caught.message : String(caught)
+          error = errorMessage(caught)
         }
         handle.update()
       },
@@ -299,7 +299,11 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
   return () => {
     let { running, now, sandboxName } = handle.props
     if (running && !wasRunning) handle.queueTask(start)
-    if (!running && wasRunning) polling?.abort()
+    if (!running && wasRunning) {
+      polling?.abort()
+      sessions = null
+      error = null
+    }
     wasRunning = running
     let active = sessions?.filter((session) => !session.archived) ?? null
     let count = active?.length ?? 0
