@@ -279,7 +279,7 @@ func workerCmd() *cobra.Command {
 					if n.Image.State == api.ImageBuilding {
 						image = fmt.Sprintf("building %d%%", n.Image.Progress)
 					}
-					rows = append(rows, []string{bold(n.Name), stateColor(string(n.State)), fmt.Sprintf("%d/%d", n.AllocCPUs, n.Info.CPUs), fmt.Sprintf("%.0f/%.0fG", float64(n.AllocMemMB)/1024, float64(n.Info.MemoryMB)/1024), fmt.Sprintf("%dG free", n.Stats.DiskFreeGB), fmt.Sprint(n.Sandboxes), image, n.Info.Version})
+					rows = append(rows, []string{bold(n.Name), stateColor(string(n.State)), fmt.Sprintf("%d/%d", n.AllocCPUs, n.Info.CPUs), fmt.Sprintf("%s/%sG", gb(n.AllocMemMB), gb(n.Info.MemoryMB)), fmt.Sprintf("%dG free", n.Stats.DiskFreeGB), fmt.Sprint(n.Sandboxes), image, n.Info.Version})
 				}
 				table([]string{"name", "state", "vcpu", "memory", "disk", "sandboxes", "image", "version"}, rows)
 			})

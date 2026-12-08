@@ -3,8 +3,10 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -77,6 +79,10 @@ func table(header []string, rows [][]string) {
 	for _, r := range rows {
 		fmt.Println(line(r))
 	}
+}
+
+func gb(mb int) string {
+	return strconv.FormatFloat(math.Round(float64(mb)/1024*10)/10, 'f', -1, 64)
 }
 
 func stateColor(state string) string {

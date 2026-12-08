@@ -64,13 +64,13 @@ func newCmd() *cobra.Command {
 			}
 			setCurrentSandbox(sb.Name)
 			if !wantJSON() {
-				info("creating %s on %s (%d vCPU, %d GB RAM, %d GB disk)", bold(sb.Name), sb.NodeName, sb.CPUs, sb.MemoryMB/1024, sb.DiskGB)
+				info("creating %s on %s (%d vCPU, %s GB RAM, %d GB disk)", bold(sb.Name), sb.NodeName, sb.CPUs, gb(sb.MemoryMB), sb.DiskGB)
 			}
 			return waitUntilRunning(ctx, c, sb, noWait)
 		},
 	}
 	f := cmd.Flags()
-	f.StringVarP(&req.Size, "size", "s", "", "size: small (2 vCPU/4 GB), medium (4/8), large (8/16)")
+	f.StringVarP(&req.Size, "size", "s", "", "small (2 vCPU/4 GB), medium (4/8) or large (8/16); default "+api.DefaultSize)
 	f.IntVar(&req.CPUs, "cpus", 0, "override vCPUs")
 	f.IntVar(&req.MemoryMB, "memory", 0, "override memory in MB")
 	f.IntVar(&req.DiskGB, "disk", 0, "override disk size in GB")
@@ -126,7 +126,7 @@ func listCmd() *cobra.Command {
 					if s.Name == current {
 						name += dim(" (current)")
 					}
-					rows = append(rows, []string{name, stateColor(string(s.State)), s.NodeName, fmt.Sprintf("%d/%dG/%dG", s.CPUs, s.MemoryMB/1024, s.DiskGB), uptime, strings.Join(ports, ",")})
+					rows = append(rows, []string{name, stateColor(string(s.State)), s.NodeName, fmt.Sprintf("%d/%sG/%dG", s.CPUs, gb(s.MemoryMB), s.DiskGB), uptime, strings.Join(ports, ",")})
 				}
 				table([]string{"name", "state", "worker", "cpu/mem/disk", "uptime", "ports"}, rows)
 			})
@@ -155,7 +155,7 @@ func infoCmd() *cobra.Command {
 				fmt.Println(bold(s.Name) + "  " + stateColor(string(s.State)))
 				kv("id", s.ID)
 				kv("worker", s.NodeName)
-				kv("size", fmt.Sprintf("%s · %d vCPU · %d GB RAM · %d GB disk", s.Size, s.CPUs, s.MemoryMB/1024, s.DiskGB))
+				kv("size", fmt.Sprintf("%s · %d vCPU · %s GB RAM · %d GB disk", s.Size, s.CPUs, gb(s.MemoryMB), s.DiskGB))
 				if s.IP != "" {
 					kv("ip", s.IP)
 				}

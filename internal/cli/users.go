@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -27,11 +28,11 @@ func (q quotaFlags) quota() api.Quota {
 	return api.Quota{CPUs: q.cpus, MemoryMB: q.memoryGB * 1024, DiskGB: q.diskGB}
 }
 
-func limit(used, quota int, unit string) string {
+func limit(used, quota int, show func(int) string, unit string) string {
 	if quota == 0 {
-		return fmt.Sprintf("%d%s", used, unit) + dim(" / no limit")
+		return show(used) + unit + dim(" / no limit")
 	}
-	return fmt.Sprintf("%d/%d%s", used, quota, unit)
+	return show(used) + "/" + show(quota) + unit
 }
 
 func findUser(ctx context.Context, c *client.Client, login string) (api.User, error) {
@@ -83,7 +84,7 @@ func usersCmd() *cobra.Command {
 					if u.LastLoginAt != nil {
 						last = ago(*u.LastLoginAt)
 					}
-					rows = append(rows, []string{bold(u.Login), role, limit(u.Usage.CPUs, u.Quota.CPUs, ""), limit(u.Usage.MemoryMB/1024, u.Quota.MemoryMB/1024, "G"), limit(u.Usage.DiskGB, u.Quota.DiskGB, "G"), fmt.Sprint(u.Usage.Sandboxes), last})
+					rows = append(rows, []string{bold(u.Login), role, limit(u.Usage.CPUs, u.Quota.CPUs, strconv.Itoa, ""), limit(u.Usage.MemoryMB, u.Quota.MemoryMB, gb, "G"), limit(u.Usage.DiskGB, u.Quota.DiskGB, strconv.Itoa, "G"), fmt.Sprint(u.Usage.Sandboxes), last})
 				}
 				table([]string{"user", "role", "vcpu", "memory", "disk", "sandboxes", "last sign-in"}, rows)
 			})
