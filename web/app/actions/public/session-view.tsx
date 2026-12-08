@@ -34,6 +34,7 @@ import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 
 const bottomSlack = 96
 const resolvingMaxMs = 6000
+const settleWindowMs = 15000
 
 interface PendingMessage {
   id: number
@@ -114,10 +115,7 @@ export const SessionView = clientEntry(
             settlePending(event)
             let visible = event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use' || event.kind === 'notice'
             if (!stuck && visible) unseen++
-            if (event.kind === 'tool_result' && session.waiting) {
-              resolvingSince = Date.now()
-              refreshSoon(300)
-            } else if (event.kind === 'assistant' || event.kind === 'notice' || event.kind === 'user') refreshSoon(900)
+            if (backlogLoaded) refreshAfter(event)
             if (event.kind === 'assistant') markSeen()
             scheduleRender()
           },
@@ -169,10 +167,23 @@ export const SessionView = clientEntry(
       session = fresh
       reportSessionChange(fresh)
       if (resolvingSince && startedAt >= resolvingSince) resolvingSince = 0
+      if (settling()) refreshSoon(1000)
       scheduleRender()
     }
 
     let refreshTimer: ReturnType<typeof setTimeout> | undefined
+
+    function refreshAfter(event: SessionEvent) {
+      if (event.kind === 'tool_result' && session.waiting) {
+        resolvingSince = Date.now()
+        refreshSoon(300)
+      } else if (event.kind === 'assistant' || event.kind === 'notice' || event.kind === 'user') refreshSoon(900)
+    }
+
+    function settling() {
+      let last = log.events[log.events.length - 1]
+      return session.working && last?.kind === 'assistant' && Date.now() - Date.parse(last.time) < settleWindowMs
+    }
 
     function refreshSoon(delay: number) {
       let { sandboxId } = handle.props
