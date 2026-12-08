@@ -65,6 +65,9 @@ func newCmd() *cobra.Command {
 			setCurrentSandbox(sb.Name)
 			if !wantJSON() {
 				info("creating %s on %s (%d vCPU, %s GB RAM, %d GB disk)", bold(sb.Name), sb.NodeName, sb.CPUs, gb(sb.MemoryMB), sb.DiskGB)
+				if sb.MemoryMB < api.DesktopMemoryMB {
+					info(yellow("%s"), api.DesktopMemoryHint)
+				}
 			}
 			return waitUntilRunning(ctx, c, sb, noWait)
 		},

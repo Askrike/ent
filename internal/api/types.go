@@ -33,6 +33,10 @@ var Sizes = []Size{
 
 const DefaultSize = "medium"
 
+const DesktopMemoryMB = 2048
+
+const DesktopMemoryHint = "Claude Code and the desktop browser together need at least 2 GB of memory; with less they run out and hang."
+
 func SizeByName(name string) (Size, bool) {
 	for _, s := range Sizes {
 		if s.Name == name {

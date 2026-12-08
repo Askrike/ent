@@ -26,6 +26,7 @@ const sizeBlurbs: Record<string, string> = {
 }
 
 const repoPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
+const desktopMemoryGB = 2
 
 export function NewSandboxDialog(
   handle: Handle<{
@@ -353,6 +354,9 @@ export function NewSandboxDialog(
                   />
                 </label>
               </div>
+            )}
+            {size === 'custom' && Number(custom.memoryGB) > 0 && Number(custom.memoryGB) < desktopMemoryGB && (
+              <p class="hint">Claude Code and the desktop browser together need at least {desktopMemoryGB} GB of memory; with less they run out and hang.</p>
             )}
           </div>
 
