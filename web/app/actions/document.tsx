@@ -59,16 +59,20 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
 
 export type Section = 'sandboxes' | 'templates' | 'sessions' | 'schedules' | 'triggers' | 'workers' | 'users' | 'settings'
 
-const navItems: { section: Section; href: string; label: string; icon: IconName; adminOnly?: boolean }[] = [
-  { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox' },
-  { section: 'templates', href: '/templates', label: 'Templates', icon: 'template' },
-  { section: 'sessions', href: '/sessions', label: 'Sessions', icon: 'message' },
+const navItems: { section: Section; href: string; label: string; icon: IconName; adminOnly?: boolean; tab?: boolean }[] = [
+  { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox', tab: true },
+  { section: 'templates', href: '/templates', label: 'Templates', icon: 'template', tab: true },
+  { section: 'sessions', href: '/sessions', label: 'Sessions', icon: 'message', tab: true },
   { section: 'schedules', href: '/schedules', label: 'Schedules', icon: 'clock' },
-  { section: 'triggers', href: '/triggers', label: 'Triggers', icon: 'zap' },
+  { section: 'triggers', href: '/triggers', label: 'Triggers', icon: 'zap', tab: true },
   { section: 'workers', href: '/workers', label: 'Workers', icon: 'server', adminOnly: true },
   { section: 'users', href: '/users', label: 'Users', icon: 'users', adminOnly: true },
   { section: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },
 ]
+
+function visibleNav(status: Status) {
+  return navItems.filter((item) => !item.adminOnly || status.user?.admin)
+}
 
 function UserBadge(handle: Handle<{ login: string; avatarUrl?: string; admin: boolean }>) {
   return () => {
@@ -96,10 +100,10 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
             <Wordmark size={17} />
           </a>
           <nav class="nav" aria-label="Main">
-            {navItems.filter((item) => !item.adminOnly || status.user?.admin).map((item) => (
+            {visibleNav(status).map((item) => (
               <a
                 key={item.section}
-                class="nav-link"
+                class={item.tab ? 'nav-link' : 'nav-link nav-extra'}
                 href={item.href}
                 aria-current={item.section === section ? 'page' : undefined}
                 data-rmx-prefetch="intent"
@@ -109,6 +113,22 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
                 {item.section === 'sessions' && <InboxBadge />}
               </a>
             ))}
+            <details class="nav-more">
+              <summary class={visibleNav(status).some((item) => !item.tab && item.section === section) ? 'nav-link current' : 'nav-link'}>
+                <Icon name="more" />
+                More
+              </summary>
+              <div class="nav-more-menu">
+                {visibleNav(status)
+                  .filter((item) => !item.tab)
+                  .map((item) => (
+                    <a key={item.section} class="nav-more-link" href={item.href} aria-current={item.section === section ? 'page' : undefined}>
+                      <Icon name={item.icon} size={16} />
+                      {item.label}
+                    </a>
+                  ))}
+              </div>
+            </details>
           </nav>
           <WorkingSessions sessions={sessions} />
           <div class="sidebar-footer">

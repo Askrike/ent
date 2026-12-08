@@ -229,6 +229,10 @@ pre,
   gap: 1px;
 }
 
+.nav-more {
+  display: none;
+}
+
 .nav-link {
   display: flex;
   align-items: center;
@@ -4051,6 +4055,50 @@ kbd {
     width: 21px;
     height: 21px;
   }
+  .nav .nav-extra {
+    display: none;
+  }
+  .nav-more {
+    display: block;
+  }
+  .nav-more > summary {
+    list-style: none;
+    cursor: pointer;
+  }
+  .nav-more > summary::-webkit-details-marker {
+    display: none;
+  }
+  .nav-more > summary.current,
+  .nav-more[open] > summary {
+    color: var(--text);
+  }
+  .nav-more-menu {
+    position: fixed;
+    right: max(8px, env(safe-area-inset-right));
+    bottom: calc(var(--tabbar-space) + 8px);
+    display: flex;
+    flex-direction: column;
+    min-width: 180px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--panel);
+    box-shadow: var(--shadow-pop);
+  }
+  .nav-more-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 10px;
+    border-radius: var(--radius);
+    color: var(--text-2);
+    font-size: 14px;
+  }
+  .nav-more-link[aria-current] {
+    background: var(--hover);
+    color: var(--text);
+  }
   .nav-badge {
     position: absolute;
     top: 5px;
@@ -6050,4 +6098,8 @@ kbd {
   color: var(--text-2);
   font-size: 13px;
   cursor: pointer;
+}
+
+.template-table .name {
+  white-space: nowrap;
 }
