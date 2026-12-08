@@ -1,0 +1,76 @@
+import * as assert from 'remix/assert'
+import { describe, it } from 'remix/test'
+
+import { customSizeProblem, fitProblem, formatFreeMemory, freeMemoryMB, mostFreeMemoryMB, newSandboxCommand, overcommit } from './capacity.ts'
+
+function worker(memoryMB: number, allocMemoryMB: number) {
+  return { info: { memoryMB } as never, allocMemoryMB }
+}
+
+describe('freeMemoryMB', () => {
+  it('keeps a gigabyte back for the worker and never goes below zero', () => {
+    assert.equal(freeMemoryMB(worker(32768, 8192)), 23552)
+    assert.equal(freeMemoryMB(worker(32052, 30208)), 820)
+    assert.equal(freeMemoryMB(worker(8192, 16384)), 0)
+  })
+
+  it('picks the roomiest worker', () => {
+    assert.equal(mostFreeMemoryMB([worker(8192, 4096), worker(16384, 4096)]), 11264)
+    assert.equal(mostFreeMemoryMB([]), 0)
+  })
+})
+
+describe('formatFreeMemory', () => {
+  it('shows gigabytes with one decimal', () => {
+    assert.equal(formatFreeMemory(820), '0.8 GB')
+    assert.equal(formatFreeMemory(23552), '23.0 GB')
+    assert.equal(formatFreeMemory(-5), '0.0 GB')
+  })
+})
+
+describe('fitProblem', () => {
+  it('explains when no worker has room', () => {
+    assert.equal(fitProblem(8192, [worker(32052, 30208)]), 'Needs 8 GB, 0.8 GB free')
+    assert.equal(fitProblem(1536, [worker(32052, 30208)]), 'Needs 1.5 GB, 0.8 GB free')
+  })
+
+  it('stays quiet when something fits or nothing is known', () => {
+    assert.equal(fitProblem(4096, [worker(32052, 30208), worker(16384, 0)]), null)
+    assert.equal(fitProblem(4096, []), null)
+  })
+})
+
+describe('customSizeProblem', () => {
+  it('accepts the smallest sandbox the server allows', () => {
+    assert.equal(customSizeProblem({ cpus: 1, memoryMB: 1024, diskGB: 20 }), null)
+  })
+
+  it('rejects sizes below the minimum or malformed numbers', () => {
+    assert.ok(customSizeProblem({ cpus: 0, memoryMB: 2048, diskGB: 20 }))
+    assert.ok(customSizeProblem({ cpus: 1.5, memoryMB: 2048, diskGB: 20 }))
+    assert.ok(customSizeProblem({ cpus: 65, memoryMB: 2048, diskGB: 20 }))
+    assert.ok(customSizeProblem({ cpus: 1, memoryMB: 512, diskGB: 20 }))
+    assert.ok(customSizeProblem({ cpus: 1, memoryMB: Number.NaN, diskGB: 20 }))
+    assert.ok(customSizeProblem({ cpus: 1, memoryMB: 2048, diskGB: 10 }))
+  })
+})
+
+describe('overcommit', () => {
+  it('reports the ratio only when vCPUs exceed threads', () => {
+    assert.equal(overcommit(15, 8), 1.9)
+    assert.equal(overcommit(8, 8), null)
+    assert.equal(overcommit(3, 0), null)
+  })
+})
+
+describe('newSandboxCommand', () => {
+  it('mirrors a preset', () => {
+    let size = { name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }
+    assert.equal(newSandboxCommand({ name: 'web', size, node: '', repos: ['a/b'], env: [{ key: 'X', value: 'a b' }] }), "bat new web --size medium --repo a/b --env 'X=a b'")
+  })
+
+  it('mirrors a custom size with the CLI flags', () => {
+    let size = { name: 'custom' as const, cpus: 1, memoryMB: 1536, diskGB: 20 }
+    assert.equal(newSandboxCommand({ name: '', size, node: 'gcp-n2', repos: [], env: [] }), 'bat new --cpus 1 --memory 1536 --disk 20 --node gcp-n2')
+  })
+})

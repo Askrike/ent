@@ -1,0 +1,59 @@
+import { cliQuote, formatMemory } from './format.ts'
+import type { Size, Worker } from './types.ts'
+
+export const reservedMemoryMB = 1024
+export const nearlyFullMemoryMB = 4096
+export const minimumSize = { cpus: 1, memoryMB: 1024, diskGB: 20 }
+export const maximumCpus = 64
+
+type Capacity = Pick<Worker, 'info' | 'allocMemoryMB'>
+
+export function freeMemoryMB(worker: Capacity) {
+  return Math.max(0, worker.info.memoryMB - reservedMemoryMB - worker.allocMemoryMB)
+}
+
+export function formatFreeMemory(megabytes: number) {
+  return `${(Math.max(0, megabytes) / 1024).toFixed(1)} GB`
+}
+
+export function mostFreeMemoryMB(workers: Capacity[]) {
+  return workers.reduce((most, worker) => Math.max(most, freeMemoryMB(worker)), 0)
+}
+
+export function overcommit(allocated: number, threads: number) {
+  if (threads <= 0 || allocated <= threads) return null
+  return Math.round((allocated / threads) * 10) / 10
+}
+
+export function fitProblem(memoryMB: number, workers: Capacity[]) {
+  if (workers.length === 0) return null
+  let free = mostFreeMemoryMB(workers)
+  if (free >= memoryMB) return null
+  return `Needs ${formatMemory(memoryMB)}, ${formatFreeMemory(free)} free`
+}
+
+export function customSizeProblem(size: { cpus: number; memoryMB: number; diskGB: number }) {
+  if (!Number.isInteger(size.cpus) || size.cpus < minimumSize.cpus || size.cpus > maximumCpus) return `vCPUs must be a whole number from ${minimumSize.cpus} to ${maximumCpus}.`
+  if (!Number.isFinite(size.memoryMB) || size.memoryMB < minimumSize.memoryMB) return 'Memory must be at least 1 GB.'
+  if (!Number.isInteger(size.diskGB) || size.diskGB < minimumSize.diskGB) return `Disk must be a whole number of at least ${minimumSize.diskGB} GB.`
+  return null
+}
+
+export interface NewSandboxCommand {
+  name: string
+  size: Size | { name: 'custom'; cpus: number; memoryMB: number; diskGB: number }
+  node: string
+  repos: string[]
+  env: { key: string; value: string }[]
+}
+
+export function newSandboxCommand(command: NewSandboxCommand) {
+  let parts = ['bat new']
+  if (command.name.trim()) parts.push(cliQuote(command.name.trim()))
+  if (command.size.name === 'custom') parts.push(`--cpus ${command.size.cpus} --memory ${command.size.memoryMB} --disk ${command.size.diskGB}`)
+  else parts.push(`--size ${command.size.name}`)
+  if (command.node) parts.push(`--node ${cliQuote(command.node)}`)
+  for (let repo of command.repos) parts.push(`--repo ${repo}`)
+  for (let row of command.env) if (row.key.trim()) parts.push(`--env ${cliQuote(`${row.key.trim()}=${row.value}`)}`)
+  return parts.join(' ')
+}

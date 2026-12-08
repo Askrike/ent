@@ -2,7 +2,8 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { cliQuote, formatMemory } from './format.ts'
+import { customSizeProblem, fitProblem, formatFreeMemory, freeMemoryMB, minimumSize, maximumCpus, newSandboxCommand } from './capacity.ts'
+import { formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
 import { toast } from './toast.ts'
 import type { Repo, Sandbox, Size, Worker } from './types.ts'
@@ -28,6 +29,7 @@ export function NewSandboxDialog(
 ) {
   let name = ''
   let size = 'medium'
+  let custom = { cpus: '1', memoryGB: '2', diskGB: '20' }
   let node = ''
   let repos: string[] = []
   let repoQuery = ''
@@ -77,13 +79,36 @@ export function NewSandboxDialog(
   }
 
   function cliCommand() {
-    let parts = ['bat new']
-    if (name.trim()) parts.push(cliQuote(name.trim()))
-    parts.push(`--size ${size}`)
-    if (node) parts.push(`--node ${cliQuote(node)}`)
-    for (let repo of repos) parts.push(`--repo ${repo}`)
-    for (let row of env) if (row.key.trim()) parts.push(`--env ${cliQuote(`${row.key.trim()}=${row.value}`)}`)
-    return parts.join(' ')
+    return newSandboxCommand({ name, size: chosenSize(), node, repos, env })
+  }
+
+  function customSize() {
+    return { name: 'custom' as const, cpus: Number(custom.cpus), memoryMB: Math.round(Number(custom.memoryGB) * 1024), diskGB: Number(custom.diskGB) }
+  }
+
+  function chosenSize() {
+    if (size === 'custom') return customSize()
+    return handle.props.sizes.find((option) => option.name === size) ?? { name: size, cpus: 0, memoryMB: 0, diskGB: 0 }
+  }
+
+  function targetWorkers() {
+    let schedulable = handle.props.workers.filter((worker) => worker.schedulable)
+    return node ? schedulable.filter((worker) => worker.name === node) : schedulable
+  }
+
+  function sizeProblem() {
+    if (size === 'custom') {
+      let invalid = customSizeProblem(customSize())
+      if (invalid) return invalid
+    }
+    return fitProblem(chosenSize().memoryMB, targetWorkers())
+  }
+
+  function startCustom() {
+    let base = chosenSize()
+    if (size !== 'custom' && base.cpus) custom = { cpus: String(base.cpus), memoryGB: String(base.memoryMB / 1024), diskGB: String(base.diskGB) }
+    size = 'custom'
+    handle.update()
   }
 
   async function submit() {
@@ -92,9 +117,16 @@ export function NewSandboxDialog(
       handle.update()
       return
     }
+    let problem = sizeProblem()
+    if (problem) {
+      error = problem
+      handle.update()
+      return
+    }
     error = null
     pending = true
     handle.update()
+    let chosen = chosenSize()
     let envVars: Record<string, string> = {}
     for (let row of env) if (row.key.trim()) envVars[row.key.trim()] = row.value
     try {
@@ -102,7 +134,7 @@ export function NewSandboxDialog(
         method: 'POST',
         body: {
           name: name.trim() || undefined,
-          size,
+          ...(chosen.name === 'custom' ? { cpus: chosen.cpus, memoryMB: chosen.memoryMB, diskGB: chosen.diskGB } : { size }),
           node: node || undefined,
           repos: repos.length ? repos : undefined,
           env: Object.keys(envVars).length ? envVars : undefined,
@@ -128,6 +160,8 @@ export function NewSandboxDialog(
     let query = repoQuery.trim().toLowerCase()
     let visibleRepos = (repoList ?? []).filter((repo) => !query || repo.fullName.toLowerCase().includes(query)).slice(0, 100)
     let schedulable = workers.filter((worker) => worker.schedulable)
+    let targets = targetWorkers()
+    let problem = sizeProblem()
 
     return (
       <Dialog
@@ -142,7 +176,8 @@ export function NewSandboxDialog(
             <button type="button" class="btn btn-ghost" mix={on('click', () => handle.props.onClose())}>
               Cancel
             </button>
-            <button type="submit" form="new-sandbox-form" class="btn btn-primary" disabled={pending}>
+            {problem && <span class="left hint warn-text">{problem}</span>}
+            <button type="submit" form="new-sandbox-form" class="btn btn-primary" disabled={pending || problem !== null}>
               {pending ? <Spinner /> : <Icon name="plus" size={15} />}
               Create sandbox
             </button>
@@ -188,7 +223,7 @@ export function NewSandboxDialog(
                 <option value="">Automatic (best fit)</option>
                 {schedulable.map((worker) => (
                   <option key={worker.id} value={worker.name}>
-                    {worker.name} · {worker.info.cpus - worker.allocCPUs} CPUs free
+                    {worker.name} · {formatFreeMemory(freeMemoryMB(worker))} memory free
                   </option>
                 ))}
               </select>
@@ -198,13 +233,16 @@ export function NewSandboxDialog(
           <div class="field">
             <span class="label">Size</span>
             <div class="size-options" role="radiogroup" aria-label="Size">
-              {sizes.map((option) => (
+              {sizes.map((option) => {
+                let unfit = fitProblem(option.memoryMB, targets)
+                return (
                 <button
                   key={option.name}
                   type="button"
                   role="radio"
                   class="size-option"
                   aria-checked={size === option.name ? 'true' : 'false'}
+                  data-unfit={unfit ? '' : undefined}
                   mix={on('click', () => {
                     size = option.name
                     handle.update()
@@ -228,10 +266,74 @@ export function NewSandboxDialog(
                       {option.diskGB} GB disk
                     </span>
                   </span>
-                  <span class="hint">{sizeBlurbs[option.name] ?? ''}</span>
+                  <span class={unfit ? 'hint warn-text' : 'hint'}>{unfit ?? sizeBlurbs[option.name] ?? ''}</span>
                 </button>
-              ))}
+                )
+              })}
+              <button type="button" role="radio" class="size-option" aria-checked={size === 'custom' ? 'true' : 'false'} mix={on('click', startCustom)}>
+                <span class="size-check">
+                  <Icon name="circleCheck" size={16} />
+                </span>
+                <span class="size-name">Custom</span>
+                <span class="size-specs">
+                  <span>
+                    <Icon name="settings" size={12} />
+                    Pick vCPU, memory and disk
+                  </span>
+                </span>
+                <span class="hint">From 1 vCPU, 1 GB memory and 20 GB disk</span>
+              </button>
             </div>
+            {size === 'custom' && (
+              <div class="custom-size">
+                <label class="field">
+                  <span class="label">vCPUs</span>
+                  <input
+                    class="input"
+                    type="number"
+                    min={minimumSize.cpus}
+                    max={maximumCpus}
+                    step={1}
+                    required
+                    value={custom.cpus}
+                    mix={on('input', (event) => {
+                      custom = { ...custom, cpus: event.currentTarget.value }
+                      handle.update()
+                    })}
+                  />
+                </label>
+                <label class="field">
+                  <span class="label">Memory (GB)</span>
+                  <input
+                    class="input"
+                    type="number"
+                    min={1}
+                    step={0.5}
+                    required
+                    value={custom.memoryGB}
+                    mix={on('input', (event) => {
+                      custom = { ...custom, memoryGB: event.currentTarget.value }
+                      handle.update()
+                    })}
+                  />
+                </label>
+                <label class="field">
+                  <span class="label">Disk (GB)</span>
+                  <input
+                    class="input"
+                    type="number"
+                    min={minimumSize.diskGB}
+                    step={1}
+                    required
+                    value={custom.diskGB}
+                    mix={on('input', (event) => {
+                      custom = { ...custom, diskGB: event.currentTarget.value }
+                      handle.update()
+                    })}
+                  />
+                </label>
+              </div>
+            )}
           </div>
 
           <div class="field">
