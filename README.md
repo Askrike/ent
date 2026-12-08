@@ -178,6 +178,8 @@ Working inside a sandbox:
   sessions     Pick a session to open (--all for every sandbox, --list to print); archive,
                restore and rm manage them. Claude that sits idle for 30 minutes with nothing
                running or scheduled is stopped, and the next message resumes it
+  schedules    Everything set to run later: Claude's CronCreate jobs, crontab entries and
+               systemd timers (--all for every sandbox). Also on the dashboard's Schedules page
   prompt       Give Claude a task and stream what it does (--continue, --raw)
   push / pull  Copy directories in (git-tracked files) and out
   host         HTTPS URL for a port (--public); `unhost` to stop

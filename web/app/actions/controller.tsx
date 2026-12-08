@@ -14,6 +14,7 @@ import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
 import { SessionView } from './public/session-view.tsx'
+import { SchedulesView } from './public/schedules-view.tsx'
 import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
 import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, User, Worker } from './public/types.ts'
@@ -262,6 +263,9 @@ export default createController(routes, {
         let [sessions, owners] = await Promise.all([sessionsOrEmpty(api, '/api/v1/sessions'), otherOwners(api, status)])
         return page(context, status, 'sessions', 'Sessions', <SessionsView sessions={sessions} owners={owners} now={Date.now()} />)
       })
+    },
+    schedules(context) {
+      return withSession(context, async ({ status }) => page(context, status, 'schedules', 'Schedules', <SchedulesView now={Date.now()} />))
     },
     session(context) {
       return withSession(context, async ({ api, status }) => {

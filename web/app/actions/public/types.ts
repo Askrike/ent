@@ -334,3 +334,31 @@ export type LiveEvent =
   | { type: 'sandbox.deleted'; deleted: string }
   | { type: 'node.deleted'; deleted: string }
   | { type: 'resync' }
+
+export type ScheduleKind = 'claude' | 'crontab' | 'timer'
+
+export type ScheduleState = 'active' | 'orphaned' | 'inactive'
+
+export interface Schedule {
+  id: string
+  kind: ScheduleKind
+  sandboxId: string
+  sandboxName: string
+  expression: string
+  summary?: string
+  command: string
+  owner?: string
+  source?: string
+  sessionId?: string
+  sessionTitle?: string
+  recurring: boolean
+  state: ScheduleState
+  stateReason?: string
+  timezone?: string
+  createdAt?: string
+  expiresAt?: string
+  lastRunAt?: string
+  nextRunAt?: string
+  upcoming: string[]
+  moreUpcoming?: boolean
+}
