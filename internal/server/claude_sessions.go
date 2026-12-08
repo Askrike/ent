@@ -552,7 +552,7 @@ func (s *Server) runInSandbox(ctx context.Context, sandboxID, script string, std
 		return -1, err
 	}
 	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	stop := context.AfterFunc(ctx, func() { abandon(conn) })
 	defer stop()
 	var stderr limitedBuffer
 	stderr.limit = 64 << 10

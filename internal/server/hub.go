@@ -102,6 +102,11 @@ func (h *Hub) Request(ctx context.Context, nodeID, typ string, payload any) (jso
 	}
 }
 
+func abandon(conn net.Conn) {
+	conn.SetDeadline(time.Now())
+	conn.Close()
+}
+
 func (h *Hub) DialSandbox(ctx context.Context, sandboxID string) (net.Conn, error) {
 	rec, err := h.s.store.Sandbox(ctx, sandboxID)
 	if err != nil {
@@ -114,15 +119,31 @@ func (h *Hub) DialSandbox(ctx context.Context, sandboxID string) (net.Conn, erro
 	if err != nil {
 		return nil, err
 	}
-	stream, err := c.sess.Open()
-	if err != nil {
-		return nil, err
+	type dialed struct {
+		stream net.Conn
+		err    error
 	}
-	if err := agentproto.WriteJSONLine(stream, api.StreamHeader{Sandbox: rec.ID}); err != nil {
-		stream.Close()
-		return nil, err
+	done := make(chan dialed, 1)
+	go func() {
+		stream, err := c.sess.Open()
+		if err == nil {
+			if err = agentproto.WriteJSONLine(stream, api.StreamHeader{Sandbox: rec.ID}); err != nil {
+				stream.Close()
+			}
+		}
+		done <- dialed{stream, err}
+	}()
+	select {
+	case d := <-done:
+		return d.stream, d.err
+	case <-ctx.Done():
+		go func() {
+			if d := <-done; d.err == nil {
+				abandon(d.stream)
+			}
+		}()
+		return nil, fmt.Errorf("sandbox %s did not answer: %w", rec.Name, ctx.Err())
 	}
-	return stream, nil
 }
 
 func (h *Hub) DialAgent(ctx context.Context, sandboxID string, req agentproto.Request) (*agentproto.Conn, error) {
