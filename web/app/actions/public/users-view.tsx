@@ -240,7 +240,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
           description={
             editing?.mode === 'edit'
               ? 'Limits apply to new and restarted sandboxes. Sandboxes that are already running keep running.'
-              : 'They sign in with this GitHub account. Leave a limit empty for no limit.'
+              : 'They sign in with this GitHub account. New users start with these limits. Clear a field for no limit.'
           }
           footer={
             <>
