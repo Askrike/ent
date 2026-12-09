@@ -111,6 +111,7 @@ func serve(args []string) {
 	go agent.GrowRootFS()
 	go agent.EnsureSSHHostKeys()
 	go a.RefreshGitHubLoop()
+	go a.RecordUsageLoop()
 	if agent.ManagesBootFiles() {
 		ensureBootFiles()
 	}

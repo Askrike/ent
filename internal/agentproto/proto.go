@@ -32,6 +32,7 @@ type Request struct {
 	Configure *Configure `json:"configure,omitempty"`
 	Resume    *Resume    `json:"resume,omitempty"`
 	Reattach  bool       `json:"reattach,omitempty"`
+	UsageFrom *int64     `json:"usageFrom,omitempty"`
 }
 
 type Resume struct {
@@ -79,13 +80,21 @@ type Configure struct {
 }
 
 type Stats struct {
-	Uptime      float64 `json:"uptime"`
-	Load1       float64 `json:"load1"`
-	MemTotalMB  int     `json:"memTotalMB"`
-	MemUsedMB   int     `json:"memUsedMB"`
-	DiskTotalGB float64 `json:"diskTotalGB"`
-	DiskUsedGB  float64 `json:"diskUsedGB"`
-	Desktop     bool    `json:"desktop"`
+	Uptime      float64       `json:"uptime"`
+	Load1       float64       `json:"load1"`
+	MemTotalMB  int           `json:"memTotalMB"`
+	MemUsedMB   int           `json:"memUsedMB"`
+	DiskTotalGB float64       `json:"diskTotalGB"`
+	DiskUsedGB  float64       `json:"diskUsedGB"`
+	Desktop     bool          `json:"desktop"`
+	CPU         *float64      `json:"cpu,omitempty"`
+	Usage       []UsageSample `json:"usage,omitempty"`
+}
+
+type UsageSample struct {
+	Time      int64   `json:"t"`
+	CPU       float64 `json:"cpu"`
+	MemUsedMB int     `json:"memUsedMB"`
 }
 
 type FrameType byte

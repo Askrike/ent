@@ -133,12 +133,13 @@ func TestDownloadServesETagAndNotModified(t *testing.T) {
 }
 
 type fakeAgent struct {
-	mu       sync.Mutex
-	version  string
-	uptime   float64
-	handover bool
-	execs    []agentproto.Exec
-	stdin    bytes.Buffer
+	mu        sync.Mutex
+	version   string
+	uptime    float64
+	handover  bool
+	execs     []agentproto.Exec
+	stdin     bytes.Buffer
+	usageFrom *int64
 }
 
 func (a *fakeAgent) serve(stream net.Conn) {
@@ -153,7 +154,12 @@ func (a *fakeAgent) serve(stream net.Conn) {
 	defer a.mu.Unlock()
 	switch req.Op {
 	case agentproto.OpStats:
-		agentproto.WriteJSONLine(stream, agentproto.Response{OK: true, Version: a.version, Handover: a.handover, Stats: &agentproto.Stats{Uptime: a.uptime}})
+		stats := &agentproto.Stats{Uptime: a.uptime}
+		a.usageFrom = req.UsageFrom
+		if req.UsageFrom != nil {
+			stats.Usage = []agentproto.UsageSample{{Time: *req.UsageFrom + 10, CPU: 12.5, MemUsedMB: 900}}
+		}
+		agentproto.WriteJSONLine(stream, agentproto.Response{OK: true, Version: a.version, Handover: a.handover, Stats: stats})
 	case agentproto.OpExec:
 		a.execs = append(a.execs, *req.Exec)
 		agentproto.WriteJSONLine(stream, agentproto.Response{OK: true})
@@ -357,5 +363,37 @@ func TestLegacyAgentWithOpenStreamsIsDeferred(t *testing.T) {
 	}
 	if strings.Contains(a.execs[0].Cmd[2], "--handover") {
 		t.Fatal("legacy agent was asked to hand over")
+	}
+}
+
+func TestSandboxStatsPassesUsageHistoryRange(t *testing.T) {
+	a := &fakeAgent{version: "v1", uptime: 600}
+	s := newTestServer(t)
+	if err := s.store.CreateNode(t.Context(), api.Node{ID: "node1", Name: "node1", Info: api.NodeInfo{Arch: "amd64"}, CreatedAt: time.Now()}, "hash"); err != nil {
+		t.Fatal(err)
+	}
+	attachFakeAgent(t, s, "node1", a)
+	alice := addUser(t, s, "alice", false)
+	rec := runningSandbox(t, s, alice, "node1")
+	token := userToken(t, s, alice)
+	res := callBody(s, "GET", "/api/v1/sandboxes/"+rec.ID+"/stats?usageFrom=1800000000", token, "")
+	if res.Code != http.StatusOK {
+		t.Fatalf("stats: %d %s", res.Code, res.Body.String())
+	}
+	got := decode[agentproto.Stats](t, res)
+	if len(got.Usage) != 1 || got.Usage[0].Time != 1800000010 || got.Usage[0].CPU != 12.5 {
+		t.Fatalf("usage %+v", got.Usage)
+	}
+	res = callBody(s, "GET", "/api/v1/sandboxes/"+rec.ID+"/stats", token, "")
+	if got := decode[agentproto.Stats](t, res); res.Code != http.StatusOK || got.Usage != nil {
+		t.Fatalf("plain stats: %d %+v", res.Code, got)
+	}
+	a.mu.Lock()
+	if a.usageFrom != nil {
+		t.Fatalf("plain stats asked for history from %d", *a.usageFrom)
+	}
+	a.mu.Unlock()
+	if res := callBody(s, "GET", "/api/v1/sandboxes/"+rec.ID+"/stats?usageFrom=yesterday", token, ""); res.Code != http.StatusBadRequest {
+		t.Fatalf("bad usageFrom: %d", res.Code)
 	}
 }

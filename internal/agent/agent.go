@@ -49,11 +49,12 @@ type Agent struct {
 	drainPath        string
 	background       context.Context
 	cancelBackground context.CancelFunc
+	usage            *usageRecorder
 }
 
 func New() *Agent {
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Agent{log: slog.Default(), sessions: resume.NewRegistry(sessionLinger), drain: defaultDrain, background: ctx, cancelBackground: cancel}
+	return &Agent{log: slog.Default(), sessions: resume.NewRegistry(sessionLinger), drain: defaultDrain, background: ctx, cancelBackground: cancel, usage: newUsageRecorder(UsageFile, time.Now())}
 }
 
 func (a *Agent) OpenStreams() int {
@@ -94,6 +95,10 @@ func (a *Agent) handle(raw net.Conn) {
 		agentproto.WriteJSONLine(c, a.status())
 	case agentproto.OpStats:
 		st := collectStats()
+		st.CPU = a.usage.latestCPU()
+		if req.UsageFrom != nil {
+			st.Usage = a.usage.since(*req.UsageFrom)
+		}
 		resp := a.status()
 		resp.Stats = &st
 		agentproto.WriteJSONLine(c, resp)

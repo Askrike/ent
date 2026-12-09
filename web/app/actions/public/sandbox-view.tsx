@@ -12,7 +12,9 @@ import type { ExtraKey } from './terminal-protocol.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
-import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template } from './types.ts'
+import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample } from './types.ts'
+import { UsageChart } from './usage-chart.tsx'
+import { mergeUsage, usageRanges, type UsageRangeKey } from './usage-data.ts'
 import {
   CodeBlock,
   ConfirmDialog,
@@ -412,6 +414,17 @@ function ToolsCard(handle: Handle<{ sandbox: Sandbox; onSandbox: (sandbox: Sandb
   }
 }
 
+const usageRangeKey = 'bat.usageRange'
+
+function readUsageRange(): UsageRangeKey {
+  try {
+    let stored = localStorage.getItem(usageRangeKey)
+    let match = usageRanges.find((range) => range.key === stored)
+    if (match) return match.key
+  } catch {}
+  return usageRanges[0].key
+}
+
 function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
   let adminBusy = false
   let adminError: string | null = null
@@ -434,15 +447,28 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
   let stats: SandboxStats | null = null
   let statsError: string | null = null
   let polling: AbortController | null = null
+  let usage: UsageSample[] = []
+  let usageRange: UsageRangeKey = readUsageRange()
+
+  function chooseUsageRange(range: UsageRangeKey) {
+    usageRange = range
+    try {
+      localStorage.setItem(usageRangeKey, range)
+    } catch {}
+    handle.update()
+  }
 
   function startPolling() {
     polling?.abort()
     polling = new AbortController()
+    usage = []
     let signal = polling.signal
     let poll = async () => {
       while (!signal.aborted) {
         try {
-          stats = await api<SandboxStats>(`/api/v1/sandboxes/${handle.props.sandbox.id}/stats`, { signal })
+          let from = usage.length ? usage[usage.length - 1].t : 0
+          stats = await api<SandboxStats>(`/api/v1/sandboxes/${handle.props.sandbox.id}/stats?usageFrom=${from}`, { signal })
+          usage = mergeUsage(usage, stats.usage ?? [], Date.now() / 1000)
           statsError = null
         } catch (error) {
           if (signal.aborted) return
@@ -468,6 +494,9 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
       statsError = null
     }
     wasRunning = running
+    let showUsageCharts = stats?.cpu !== undefined && usage.length > 0
+    let usageTo = usage.length ? usage[usage.length - 1].t : 0
+    let usageWindow = { from: usageTo - (usageRanges.find((range) => range.key === usageRange) ?? usageRanges[0]).seconds, to: usageTo }
     let repos = sandbox.repos ?? []
     let name = sandbox.name
 
@@ -551,10 +580,24 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
           <section class="card">
             <div class="card-header">
               <h2 class="card-title">
-                Live usage
+                Usage
               </h2>
               {running && !stats && !statsError && <Spinner />}
-              {stats && <span class="badge success">Live</span>}
+              {showUsageCharts && (
+                <div class="usage-ranges" role="radiogroup" aria-label="Usage history range">
+                  {usageRanges.map((range) => (
+                    <button
+                      type="button"
+                      role="radio"
+                      class="usage-range"
+                      aria-checked={range.key === usageRange ? 'true' : 'false'}
+                      mix={on('click', () => chooseUsageRange(range.key))}
+                    >
+                      {range.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div class="card-body stack">
               {!running ? (
@@ -563,17 +606,50 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
                 <ErrorText message={`Stats unavailable: ${statsError}`} />
               ) : stats ? (
                 <>
-                  <Meter
-                    label="Memory"
-                    icon="memory"
-                    value={stats.memUsedMB}
-                    max={stats.memTotalMB}
-                    display={
-                      <>
-                        {formatMemory(stats.memUsedMB)} <span>/ {formatMemory(stats.memTotalMB)}</span>
-                      </>
-                    }
-                  />
+                  {showUsageCharts && stats.cpu !== undefined ? (
+                    <>
+                      <UsageChart
+                        label="CPU"
+                        icon="cpu"
+                        points={usage.map((sample) => ({ t: sample.t, v: sample.cpu }))}
+                        from={usageWindow.from}
+                        to={usageWindow.to}
+                        max={100}
+                        format={(value) => `${Math.round(value)}%`}
+                        display={
+                          <>
+                            {Math.round(stats.cpu)}% <span>of {sandbox.cpus} vCPU</span>
+                          </>
+                        }
+                      />
+                      <UsageChart
+                        label="Memory"
+                        icon="memory"
+                        points={usage.map((sample) => ({ t: sample.t, v: sample.memUsedMB }))}
+                        from={usageWindow.from}
+                        to={usageWindow.to}
+                        max={stats.memTotalMB}
+                        format={formatMemory}
+                        display={
+                          <>
+                            {formatMemory(stats.memUsedMB)} <span>/ {formatMemory(stats.memTotalMB)}</span>
+                          </>
+                        }
+                      />
+                    </>
+                  ) : (
+                    <Meter
+                      label="Memory"
+                      icon="memory"
+                      value={stats.memUsedMB}
+                      max={stats.memTotalMB}
+                      display={
+                        <>
+                          {formatMemory(stats.memUsedMB)} <span>/ {formatMemory(stats.memTotalMB)}</span>
+                        </>
+                      }
+                    />
+                  )}
                   <Meter
                     label="Disk"
                     icon="disk"
@@ -585,17 +661,19 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
                       </>
                     }
                   />
-                  <Meter
-                    label="Load (1 min)"
-                    icon="cpu"
-                    value={stats.load1}
-                    max={sandbox.cpus}
-                    display={
-                      <>
-                        {stats.load1.toFixed(2)} <span>/ {sandbox.cpus}</span>
-                      </>
-                    }
-                  />
+                  {!showUsageCharts && (
+                    <Meter
+                      label="Load (1 min)"
+                      icon="cpu"
+                      value={stats.load1}
+                      max={sandbox.cpus}
+                      display={
+                        <>
+                          {stats.load1.toFixed(2)} <span>/ {sandbox.cpus}</span>
+                        </>
+                      }
+                    />
+                  )}
                   <div class="row small muted">
                     <Icon name="monitor" size={13} />
                     Desktop {stats.desktop ? 'running' : 'not running'}

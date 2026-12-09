@@ -95,6 +95,14 @@ export interface SandboxStats {
   diskTotalGB: number
   diskUsedGB: number
   desktop: boolean
+  cpu?: number
+  usage?: UsageSample[]
+}
+
+export interface UsageSample {
+  t: number
+  cpu: number
+  memUsedMB: number
 }
 
 export type NodeState = 'online' | 'draining' | 'offline'
