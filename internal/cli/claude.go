@@ -47,7 +47,7 @@ func claudeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			sb, err := resolveSandbox(ctx, c, "")
+			sb, err := sandboxForClaude(ctx, c)
 			if err != nil {
 				return err
 			}
@@ -251,6 +251,9 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 		detachHint()
 		code, err := runRemote(ctx, c, sandbox, ex, true)
 		c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, id)
+		if err == nil {
+			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id)
+		}
 		return exitWith(code, err)
 	}
 	code, err := runRemote(ctx, c, sandbox, ex, false)
@@ -302,6 +305,8 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, s.ID)
 	if err == nil && code != 0 {
 		info("that session isn't running in tmux, so it can't be attached from here; open it in the dashboard instead")
+	} else if err == nil {
+		afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, s.ID)
 	}
 	return exitWith(code, err)
 }
@@ -448,4 +453,46 @@ func sessionActionCmd(use string, aliases []string, short, done string, act func
 		cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip the confirmation")
 	}
 	return cmd
+}
+
+func sandboxForClaude(ctx context.Context, c *client.Client) (api.Sandbox, error) {
+	if name, err := selectedName(""); err != nil || name != "" {
+		return resolveSandbox(ctx, c, "")
+	}
+	list, err := c.ListSandboxes(ctx)
+	if err != nil || len(list) > 0 {
+		return resolveSandbox(ctx, c, "")
+	}
+	info("you have no sandbox yet, so båt is starting one for you…")
+	sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{})
+	if err != nil {
+		return sb, err
+	}
+	setCurrentSandbox(sb.Name)
+	sb, err = c.WaitForState(ctx, sb.ID, api.SandboxRunning, nil)
+	if err == nil {
+		success("%s is running", bold(sb.Name))
+	}
+	return sb, err
+}
+
+func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id string) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	link := c.URL + "/sandboxes/" + sandbox + "/sessions/" + id
+	sessions, err := c.ListSessions(ctx, sandbox)
+	if err != nil {
+		return
+	}
+	for _, s := range sessions {
+		if s.ID != id {
+			continue
+		}
+		if s.Running {
+			info("Claude keeps working in %s. Back in with %s, or watch it at %s", bold(sandbox), bold("bat claude -c"), cyan(link))
+		} else {
+			info("session ended. Pick it up again with %s, or read it at %s", bold("bat claude -c"), cyan(link))
+		}
+		return
+	}
 }

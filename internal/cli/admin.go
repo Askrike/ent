@@ -27,7 +27,7 @@ func apiExec(script string) api.ExecRequest {
 }
 
 func adminCommands() []*cobra.Command {
-	return []*cobra.Command{loginCmd(), dashboardLinkCmd(), logoutCmd(), statusCmd(), workerCmd(), usersCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
+	return []*cobra.Command{loginCmd(), setupCmd(), dashboardLinkCmd(), logoutCmd(), statusCmd(), workerCmd(), usersCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
 }
 
 func normalizeURL(u string) string {
@@ -39,7 +39,7 @@ func normalizeURL(u string) string {
 }
 
 func loginCmd() *cobra.Command {
-	var token string
+	var token, invite string
 	cmd := &cobra.Command{
 		Use:     "login [url]",
 		GroupID: "admin",
@@ -62,8 +62,15 @@ func loginCmd() *cobra.Command {
 			if status.SetupRequired {
 				return fmt.Errorf("%s is not set up yet: open it in a browser, create the GitHub App and sign in first", cfg.URL)
 			}
+			host, _ := os.Hostname()
+			if token == "" && invite != "" {
+				var redeemed api.RedeemedInvite
+				if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/invite", api.RedeemInviteRequest{Code: invite, Name: "CLI on " + host}, &redeemed); err != nil {
+					return err
+				}
+				token = redeemed.Token
+			}
 			if token == "" {
-				host, _ := os.Hostname()
 				var dc api.DeviceCode
 				if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/device", map[string]string{"name": "CLI on " + host}, &dc); err != nil {
 					return err
@@ -101,14 +108,20 @@ func loginCmd() *cobra.Command {
 			if _, err := c.ListNodes(ctx); err != nil {
 				return err
 			}
+			me, _ := c.Me(ctx)
 			if err := client.SaveConfig(cfg); err != nil {
 				return err
 			}
-			success("logged in to %s", bold(cfg.URL))
+			if me.Login != "" {
+				success("logged in to %s as %s", bold(cfg.URL), bold("@"+me.Login))
+			} else {
+				success("logged in to %s", bold(cfg.URL))
+			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&token, "token", "", "use an API token instead of the browser flow")
+	cmd.Flags().StringVar(&invite, "invite", "", "use an invite code from the admin of the server")
 	return cmd
 }
 

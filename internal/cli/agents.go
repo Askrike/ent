@@ -15,7 +15,7 @@ import (
 )
 
 func agentCommands() []*cobra.Command {
-	return []*cobra.Command{mcpCmd(), skillsCmd()}
+	return []*cobra.Command{mcpCmd(), skillsCmd(), agentsCmd()}
 }
 
 func mcpCmd() *cobra.Command {

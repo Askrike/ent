@@ -202,6 +202,14 @@ export interface User {
   usage: Usage
   createdAt: string
   lastLoginAt?: string
+  invite?: Invite
+}
+
+export interface Invite {
+  login: string
+  url: string
+  command: string
+  expiresAt: string
 }
 
 export interface GitHubIntegration {

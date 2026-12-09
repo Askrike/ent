@@ -490,7 +490,11 @@ func (s *Server) handleAddUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusCreated, s.userView(ctx, u))
+	view := s.userView(ctx, u)
+	if invite, err := s.issueInvite(ctx, u); err == nil {
+		view.Invite = &invite
+	}
+	writeJSON(w, http.StatusCreated, view)
 }
 
 func (s *Server) lookupGitHubUser(ctx context.Context, viewerID, login string) (githubProfile, error) {

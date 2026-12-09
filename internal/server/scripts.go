@@ -66,11 +66,12 @@ const installCLIScript = `#!/bin/sh
 set -eu
 
 BAT_URL="__BAT_URL__"
+BAT_INVITE="__BAT_INVITE__"
 
 case "$(uname -s)" in
   Linux) OS=linux ;;
   Darwin) OS=darwin ;;
-  *) echo "unsupported OS $(uname -s)" >&2; exit 1 ;;
+  *) echo "bat runs on Linux and macOS, not $(uname -s)" >&2; exit 1 ;;
 esac
 
 case "$(uname -m)" in
@@ -84,13 +85,42 @@ mkdir -p "$DIR"
 TMP="$(mktemp)"
 curl -fsSL "$BAT_URL/download/bat-$OS-$ARCH" -o "$TMP"
 chmod +x "$TMP"
-mv "$TMP" "$DIR/bat"
-echo "Installed bat to $DIR/bat"
+mv -f "$TMP" "$DIR/bat"
+printf '\033[32m✓\033[0m installed bat to %s\n' "$DIR/bat"
 
 case ":$PATH:" in
   *":$DIR:"*) ;;
-  *) echo "Add $DIR to your PATH, e.g.: export PATH=\"$DIR:\$PATH\"" ;;
+  *)
+    case "$(basename "${SHELL:-sh}")" in
+      zsh) RC="${ZDOTDIR:-$HOME}/.zshrc"; LINE="export PATH=\"$DIR:\$PATH\"" ;;
+      bash) if [ "$OS" = darwin ]; then RC="$HOME/.bash_profile"; else RC="$HOME/.bashrc"; fi; LINE="export PATH=\"$DIR:\$PATH\"" ;;
+      fish) RC="$HOME/.config/fish/config.fish"; LINE="fish_add_path $DIR" ;;
+      *) RC="$HOME/.profile"; LINE="export PATH=\"$DIR:\$PATH\"" ;;
+    esac
+    mkdir -p "$(dirname "$RC")"
+    if ! grep -qsF "$LINE" "$RC"; then
+      printf '\n%s\n' "$LINE" >> "$RC"
+    fi
+    printf '\033[32m✓\033[0m added %s to your PATH in %s\n' "$DIR" "$RC"
+    BAT_NEW_PATH="$DIR"
+    export BAT_NEW_PATH
+    ;;
 esac
 
-"$DIR/bat" login "$BAT_URL" || true
+if ! (: </dev/tty) 2>/dev/null; then
+  echo "Run this next: bat login $BAT_URL"
+  exit 0
+fi
+
+if [ -n "$BAT_INVITE" ]; then
+  "$DIR/bat" login "$BAT_URL" --invite "$BAT_INVITE" </dev/tty
+else
+  "$DIR/bat" login "$BAT_URL" </dev/tty
+fi
+exec "$DIR/bat" setup </dev/tty
+`
+
+const expiredInviteScript = `#!/bin/sh
+echo "This båt invite was already used or has expired. Ask the admin of the server for a new one." >&2
+exit 1
 `

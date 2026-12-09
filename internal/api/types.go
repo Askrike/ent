@@ -308,6 +308,7 @@ type User struct {
 	Usage       Usage      `json:"usage"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
+	Invite      *Invite    `json:"invite,omitempty"`
 }
 
 type AddUserRequest struct {
@@ -497,4 +498,21 @@ type Event struct {
 type Error struct {
 	Error string `json:"error"`
 	Code  string `json:"code,omitempty"`
+}
+
+type Invite struct {
+	Login     string    `json:"login"`
+	URL       string    `json:"url"`
+	Command   string    `json:"command"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+type RedeemInviteRequest struct {
+	Code string `json:"code"`
+	Name string `json:"name,omitempty"`
+}
+
+type RedeemedInvite struct {
+	Token string `json:"token"`
+	Login string `json:"login"`
 }

@@ -339,6 +339,10 @@ func (s *Server) handleGitHubSetup(w http.ResponseWriter, r *http.Request) {
 	}
 	s.forgetUserInstallations(p.user.ID)
 	go s.reconfigureUser(p.user.ID)
+	if r.URL.Query().Get("state") == "connect" {
+		http.Redirect(w, r, s.cfg.BaseURL+"/auth/github/connect", http.StatusFound)
+		return
+	}
 	http.Redirect(w, r, s.cfg.BaseURL+"/settings?github=connected", http.StatusFound)
 }
 

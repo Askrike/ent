@@ -175,7 +175,7 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	for _, ddl := range []string{schema, triggersSchema, templatesSchema} {
+	for _, ddl := range []string{schema, triggersSchema, templatesSchema, invitesSchema} {
 		if _, err := db.Exec(ddl); err != nil {
 			return nil, fmt.Errorf("migrate: %w", err)
 		}
