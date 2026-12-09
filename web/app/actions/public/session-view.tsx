@@ -40,6 +40,19 @@ import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 const bottomSlack = 96
 const resolvingMaxMs = 6000
 const settleWindowMs = 15000
+const recentTranscriptLimit = 8
+const recentTranscripts = new Map<string, EventLog>()
+
+function recentTranscript(key: string) {
+  let log = recentTranscripts.get(key) ?? new EventLog()
+  recentTranscripts.delete(key)
+  recentTranscripts.set(key, log)
+  for (let oldest of recentTranscripts.keys()) {
+    if (recentTranscripts.size <= recentTranscriptLimit) break
+    recentTranscripts.delete(oldest)
+  }
+  return log
+}
 
 interface PendingMessage {
   id: number
@@ -127,12 +140,12 @@ export const SessionView = clientEntry(
       let sessionId = session.id
       connectedTo = `${sandboxId}/${sessionId}`
       setImageBase(sandboxId, sessionId)
-      log = new EventLog()
+      log = recentTranscript(connectedTo)
       expanded = new Set()
       pending = []
       unseen = 0
       stuck = true
-      backlogLoaded = false
+      backlogLoaded = log.events.length > 0
       streamSessionEvents(
         sessionEventsUrl(sandboxId, sessionId),
         {

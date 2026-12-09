@@ -43,7 +43,8 @@ type Server struct {
 	quotaLocks    sync.Map
 	previewConns  previewConns
 	slashCommands commandCache
-	sessionCache  sessionCache
+	sessionCache  *listingCache[api.ClaudeSession]
+	scheduleCache *listingCache[api.Schedule]
 	cfg           Config
 	store         *store.Store
 	hub           *Hub
@@ -91,6 +92,8 @@ func New(cfg Config) (*Server, error) {
 		base:   base,
 	}
 	s.hub = NewHub(s)
+	s.sessionCache = newListingCache(s.sandboxSessions, sessionListingPolicy)
+	s.scheduleCache = newListingCache(s.sandboxSchedules, scheduleListingPolicy)
 	s.triggers.deps = s.defaultTriggerDeps()
 	ctx := context.Background()
 	secret, err := st.Setting(ctx, "secret")
@@ -261,7 +264,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 func (s *Server) Run(ctx context.Context) error {
 	go s.stopIdleSessionsLoop(ctx)
 	go s.watchSessionsLoop(ctx)
-	go s.keepSessionsWarmLoop(ctx)
+	go s.keepListingsWarmLoop(ctx)
 	go s.agentUpdateLoop(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,

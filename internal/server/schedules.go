@@ -349,7 +349,7 @@ func (s *Server) sandboxSchedules(ctx context.Context, sb api.Sandbox) ([]api.Sc
 }
 
 func (s *Server) handleListAllSchedules(w http.ResponseWriter, r *http.Request) {
-	all, err := fromRunningSandboxes(r.Context(), s, "list schedules", s.sandboxSchedules)
+	all, err := fromRunningSandboxes(r.Context(), s, "list schedules", s.cachedSandboxSchedules)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -365,7 +365,7 @@ func (s *Server) handleListSandboxSchedules(w http.ResponseWriter, r *http.Reque
 	}
 	schedules := []api.Schedule{}
 	if rec.State == api.SandboxRunning {
-		found, err := s.sandboxSchedules(r.Context(), rec.Sandbox)
+		found, err := s.cachedSandboxSchedules(r.Context(), rec.Sandbox)
 		if err != nil {
 			writeError(w, http.StatusBadGateway, err.Error())
 			return

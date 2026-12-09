@@ -1,0 +1,191 @@
+package server
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+)
+
+const (
+	listingCacheForgetAt = 24 * time.Hour
+	listingCacheColdWait = 250 * time.Millisecond
+	listingCacheTick     = time.Second
+)
+
+type listingPolicy struct {
+	freshFor   time.Duration
+	watchedFor time.Duration
+	timeout    time.Duration
+}
+
+var (
+	sessionListingPolicy  = listingPolicy{freshFor: 2 * time.Second, watchedFor: 30 * time.Second, timeout: sessionListTimeout}
+	scheduleListingPolicy = listingPolicy{freshFor: 30 * time.Second, watchedFor: 90 * time.Second, timeout: scheduleScanTimeout}
+)
+
+type sandboxListing[T any] func(context.Context, api.Sandbox) ([]T, error)
+
+type listingCache[T any] struct {
+	list    sandboxListing[T]
+	policy  listingPolicy
+	mu      sync.Mutex
+	entries map[string]*listingCacheEntry[T]
+}
+
+type listingCacheEntry[T any] struct {
+	sandbox    api.Sandbox
+	items      []T
+	err        error
+	generation uint64
+	loaded     uint64
+	loadedBoot time.Time
+	hasData    bool
+	fetchedAt  time.Time
+	readAt     time.Time
+	refreshing chan struct{}
+}
+
+func newListingCache[T any](list sandboxListing[T], policy listingPolicy) *listingCache[T] {
+	return &listingCache[T]{list: list, policy: policy, entries: map[string]*listingCacheEntry[T]{}}
+}
+
+func bootOf(sb api.Sandbox) time.Time {
+	if sb.StartedAt == nil {
+		return time.Time{}
+	}
+	return *sb.StartedAt
+}
+
+func (c *listingCache[T]) entry(sb api.Sandbox) *listingCacheEntry[T] {
+	e, ok := c.entries[sb.ID]
+	if !ok {
+		e = &listingCacheEntry[T]{generation: 1}
+		c.entries[sb.ID] = e
+	}
+	e.sandbox = sb
+	return e
+}
+
+func (c *listingCache[T]) get(ctx context.Context, sb api.Sandbox) ([]T, error) {
+	for {
+		c.mu.Lock()
+		e := c.entry(sb)
+		cold := time.Since(e.readAt) > c.policy.watchedFor
+		e.readAt = time.Now()
+		if e.loaded == e.generation && !e.loadedBoot.Equal(bootOf(sb)) {
+			e.generation++
+		}
+		if e.loaded == e.generation {
+			if time.Since(e.fetchedAt) <= c.policy.freshFor {
+				return c.snapshot(e)
+			}
+			done := c.refresh(e)
+			if !cold {
+				return c.snapshot(e)
+			}
+			c.mu.Unlock()
+			select {
+			case <-done:
+			case <-time.After(listingCacheColdWait):
+			case <-ctx.Done():
+			}
+			c.mu.Lock()
+			return c.snapshot(e)
+		}
+		done := c.refresh(e)
+		c.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func (c *listingCache[T]) snapshot(e *listingCacheEntry[T]) ([]T, error) {
+	defer c.mu.Unlock()
+	return slices.Clone(e.items), e.err
+}
+
+func (c *listingCache[T]) refresh(e *listingCacheEntry[T]) chan struct{} {
+	if e.refreshing != nil {
+		return e.refreshing
+	}
+	done := make(chan struct{})
+	e.refreshing = done
+	generation, sb := e.generation, e.sandbox
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), c.policy.timeout)
+		defer cancel()
+		items, err := c.list(ctx, sb)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		switch {
+		case err == nil:
+			e.items, e.err, e.hasData = items, nil, true
+		case !e.hasData:
+			e.items, e.err = nil, err
+		}
+		e.loaded = generation
+		e.loadedBoot = bootOf(sb)
+		e.fetchedAt = time.Now()
+		e.refreshing = nil
+		close(done)
+	}()
+	return done
+}
+
+func (c *listingCache[T]) invalidate(sandboxID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	e, ok := c.entries[sandboxID]
+	if !ok {
+		return
+	}
+	e.generation++
+	c.refresh(e)
+}
+
+func (c *listingCache[T]) keepWarm() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := time.Now()
+	for id, e := range c.entries {
+		idle := now.Sub(e.readAt)
+		switch {
+		case idle > listingCacheForgetAt && e.refreshing == nil:
+			delete(c.entries, id)
+		case idle < c.policy.watchedFor && now.Sub(e.fetchedAt) > c.policy.freshFor:
+			c.refresh(e)
+		}
+	}
+}
+
+func (s *Server) keepListingsWarmLoop(ctx context.Context) {
+	ticker := time.NewTicker(listingCacheTick)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			s.sessionCache.keepWarm()
+			s.scheduleCache.keepWarm()
+		}
+	}
+}
+
+func (s *Server) cachedSandboxSessions(ctx context.Context, sb api.Sandbox) ([]api.ClaudeSession, error) {
+	return s.sessionCache.get(ctx, sb)
+}
+
+func (s *Server) cachedSandboxSchedules(ctx context.Context, sb api.Sandbox) ([]api.Schedule, error) {
+	return s.scheduleCache.get(ctx, sb)
+}
+
+func (s *Server) sessionsChanged(sandboxID string) {
+	s.sessionCache.invalidate(sandboxID)
+}
