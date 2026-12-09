@@ -10,6 +10,23 @@ let serverVersion = ''
 let source: EventSource | null = null
 let state: LiveState = 'connecting'
 let hadError = false
+let watchingNetwork = false
+
+function watchNetwork() {
+  if (watchingNetwork) return
+  watchingNetwork = true
+  window.addEventListener('offline', () => {
+    hadError = true
+    source?.close()
+    source = null
+    setState('offline')
+  })
+  window.addEventListener('online', () => {
+    if (!eventListeners.size && !stateListeners.size && !versionListeners.size) return
+    setState('connecting')
+    open()
+  })
+}
 
 function setState(next: LiveState) {
   if (state === next) return
@@ -22,7 +39,13 @@ function emit(event: LiveEvent) {
 }
 
 function open() {
+  watchNetwork()
   if (source) return
+  if (!navigator.onLine) {
+    hadError = true
+    setState('offline')
+    return
+  }
   source = new EventSource('/api/v1/events', { withCredentials: true })
   source.addEventListener('open', () => {
     setState('live')

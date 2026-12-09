@@ -3,12 +3,14 @@ import type { Handle } from 'remix/component'
 
 import { api } from './api.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { trackSoftKeyboard } from './keyboard.ts'
 import { watchLiveState, watchServerVersion, type LiveState } from './live.ts'
 import { byUpdated, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
 import { pollWhileVisible } from './poll.ts'
 import { dismissToast, toast, watchToasts, type Toast } from './toast.ts'
 import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
+import { ConfirmDialog } from './ui.tsx'
 
 export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string } }>) {
   let toasts: Toast[] = []
@@ -55,10 +57,22 @@ const liveLabels: Record<LiveState, string> = {
 
 export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(handle: Handle<{ version: string }>) {
   let state: LiveState = 'connecting'
-  let signingOut = false
+  let confirmingSignOut = false
   let updateAvailable = false
 
+  async function signOut() {
+    try {
+      await api('/api/v1/auth/logout', { method: 'POST' })
+    } catch {}
+    try {
+      sessionStorage.clear()
+    } catch {}
+    navigator.serviceWorker?.controller?.postMessage('clear-pages')
+    location.href = '/login'
+  }
+
   handle.queueTask(() => {
+    trackSoftKeyboard(handle.signal)
     watchLiveState((next) => {
       state = next
       handle.update()
@@ -83,25 +97,28 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
       )}
       <button
         type="button"
-        class="icon-btn"
+        class="icon-btn sign-out"
         title="Sign out"
         aria-label="Sign out"
-        disabled={signingOut}
-        mix={on('click', async () => {
-          signingOut = true
+        mix={on('click', () => {
+          confirmingSignOut = true
           handle.update()
-          try {
-            await api('/api/v1/auth/logout', { method: 'POST' })
-          } catch {}
-          try {
-            sessionStorage.clear()
-          } catch {}
-          navigator.serviceWorker?.controller?.postMessage('clear-pages')
-          location.href = '/login'
         })}
       >
         <Icon name="logout" size={15} />
       </button>
+      <ConfirmDialog
+        open={confirmingSignOut}
+        title="Sign out?"
+        body="You will need to sign in with GitHub again to use the dashboard on this device."
+        confirmLabel="Sign out"
+        confirmIcon="logout"
+        onConfirm={signOut}
+        onClose={() => {
+          confirmingSignOut = false
+          handle.update()
+        }}
+      />
     </div>
   )
 })

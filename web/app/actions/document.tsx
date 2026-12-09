@@ -23,6 +23,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
         <head>
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+          <meta name="description" content="båt runs self-hosted cloud sandboxes for coding agents: start, watch and steer Claude sessions from any device." />
           <meta name="color-scheme" content="dark light" />
           <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
           <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />

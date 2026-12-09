@@ -12,15 +12,15 @@
   --border-hover: #c9c9c9;
   --text: #171717;
   --text-2: #5f5f5f;
-  --text-3: #8f8f8f;
+  --text-3: #6b6b6b;
   --ink: #171717;
   --ink-hover: #383838;
   --ink-text: #ffffff;
   --accent: #0b5cff;
   --accent-soft: rgb(11 92 255 / 0.1);
-  --success: #18934f;
+  --success: #147d44;
   --warn: #b86e00;
-  --danger: #d93036;
+  --danger: #cc2a30;
   --neutral: #a3a3a3;
   --sea: #a8a8a8;
   --sea-boat: #5f5f5f;
@@ -52,7 +52,7 @@
     --border-hover: #454545;
     --text: #ededed;
     --text-2: #a1a1a1;
-    --text-3: #6f6f6f;
+    --text-3: #8a8a8a;
     --ink: #ededed;
     --ink-hover: #ffffff;
     --ink-text: #0a0a0a;
@@ -4290,7 +4290,7 @@ kbd {
     padding: 0 4px;
     border: 2px solid var(--bg);
     border-radius: 999px;
-    background: var(--accent);
+    background: #0b5cff;
     color: #fff;
     font-size: 10px;
     font-weight: 600;
@@ -4306,6 +4306,12 @@ kbd {
   }
   .main {
     padding-bottom: var(--tabbar-space);
+  }
+  html[data-keyboard] {
+    --tabbar-space: 0px;
+  }
+  html[data-keyboard] .nav {
+    display: none;
   }
   .toasts {
     right: 12px;
@@ -6601,4 +6607,62 @@ kbd {
 
 .tool-row p {
   margin-top: 2px;
+}
+
+@media (max-width: 480px) {
+  .tabs {
+    gap: 0;
+  }
+  .tab {
+    flex: 1 1 auto;
+    justify-content: center;
+    gap: 5px;
+    padding: 0 6px;
+  }
+  .tab > .icon {
+    display: none;
+  }
+  .tab::after {
+    left: 4px;
+    right: 4px;
+  }
+}
+
+@media (pointer: coarse) {
+  .btn,
+  .btn-sm,
+  .btn-lg,
+  .input,
+  .select,
+  .ns-pick,
+  .brand {
+    min-height: 44px;
+  }
+  .icon-btn,
+  .sidebar-user,
+  .session-row-action {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .sidebar-user {
+    justify-content: center;
+  }
+  .tab {
+    height: 44px;
+  }
+  .nav-more-link {
+    height: 44px;
+  }
+  .session .sign-out {
+    margin-left: 10px;
+  }
+  .breadcrumb a {
+    padding: 12px 0;
+    margin: -12px 0;
+  }
+  .switch::before {
+    content: '';
+    position: absolute;
+    inset: -14px -8px;
+  }
 }

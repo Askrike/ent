@@ -144,6 +144,7 @@ export function ConfirmDialog(
     title: string
     body: RemixNode
     confirmLabel: string
+    confirmIcon?: IconName
     onConfirm: () => Promise<void> | void
     onClose: () => void
   }>,
@@ -181,7 +182,7 @@ export function ConfirmDialog(
                 }
               })}
             >
-              {pending ? <Spinner /> : <Icon name="trash" size={14} />}
+              {pending ? <Spinner /> : <Icon name={handle.props.confirmIcon ?? 'trash'} size={14} />}
               {confirmLabel}
             </button>
           </>

@@ -11,8 +11,11 @@ export const manifest = {
   scope: '/',
   display: 'standalone',
   orientation: 'any',
-  background_color: themeColors.dark,
-  theme_color: themeColors.dark,
+  background_color: themeColors.light,
+  theme_color: themeColors.light,
+  user_preferences: {
+    color_scheme_dark: { background_color: themeColors.dark, theme_color: themeColors.dark },
+  },
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
