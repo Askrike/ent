@@ -296,6 +296,10 @@ func waitFirstSandbox(ctx context.Context, c *client.Client, pending <-chan firs
 		return api.Sandbox{}, errSetupStopped
 	}
 	sb, err := pickSandbox(ctx, c, list)
+	if errors.Is(err, errPickCancelled) {
+		stepWarn("no sandbox picked; run %s again when you want to try it", cyan("bat setup"))
+		return sb, errSetupStopped
+	}
 	if err != nil {
 		return sb, err
 	}
