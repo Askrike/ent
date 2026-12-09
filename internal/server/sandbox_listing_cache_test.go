@@ -47,7 +47,7 @@ func TestListingCacheServesCachedListingWithoutWaiting(t *testing.T) {
 		t.Fatalf("first get = %v, %v", first, err)
 	}
 	fake.release = make(chan struct{})
-	cache.entries["sb1"].fetchedAt = time.Now().Add(-time.Minute)
+	cache.entries["sb1"].fetchedAt = time.Now().Add(-sessionListingPolicy.freshFor - time.Second)
 	started := time.Now()
 	stale, err := cache.get(context.Background(), sb)
 	if err != nil || stale[0].SandboxName != "b" {
@@ -148,34 +148,29 @@ func TestListingCacheKeepsWatchedEntriesWarmAndForgetsIdleOnes(t *testing.T) {
 	}
 }
 
-func TestListingCacheGivesAnUnwatchedListingAMomentToRefresh(t *testing.T) {
+func TestListingCacheNeverServesAListingOlderThanItsPolicyAllows(t *testing.T) {
 	fake := &fakeListing{}
 	cache := newListingCache(fake.list, sessionListingPolicy)
 	sb := api.Sandbox{ID: "sb1"}
 	if _, err := cache.get(context.Background(), sb); err != nil {
 		t.Fatal(err)
 	}
-	cache.mu.Lock()
-	cache.entries["sb1"].fetchedAt = time.Now().Add(-time.Hour)
-	cache.entries["sb1"].readAt = time.Now().Add(-time.Hour)
-	cache.mu.Unlock()
-	quick, err := cache.get(context.Background(), sb)
-	if err != nil || quick[0].SandboxName != "c" {
-		t.Fatalf("quick refresh got %v, %v, want the refreshed listing", quick, err)
-	}
-
 	fake.release = make(chan struct{})
-	defer close(fake.release)
 	cache.mu.Lock()
-	cache.entries["sb1"].fetchedAt = time.Now().Add(-time.Hour)
-	cache.entries["sb1"].readAt = time.Now().Add(-time.Hour)
+	cache.entries["sb1"].fetchedAt = time.Now().Add(-sessionListingPolicy.maxStale - time.Second)
 	cache.mu.Unlock()
-	started := time.Now()
-	slow, err := cache.get(context.Background(), sb)
-	if err != nil || slow[0].SandboxName != "c" {
-		t.Fatalf("slow refresh got %v, %v, want the cached listing", slow, err)
+	got := make(chan []api.ClaudeSession)
+	go func() {
+		sessions, _ := cache.get(context.Background(), sb)
+		got <- sessions
+	}()
+	select {
+	case sessions := <-got:
+		t.Fatalf("served %v without waiting for a fresh listing", sessions)
+	case <-time.After(50 * time.Millisecond):
 	}
-	if waited := time.Since(started); waited < listingCacheColdWait || waited > listingCacheColdWait+200*time.Millisecond {
-		t.Fatalf("waited %v for a slow refresh, want about %v", waited, listingCacheColdWait)
+	close(fake.release)
+	if sessions := <-got; sessions[0].SandboxName != "c" {
+		t.Fatalf("got listing %q, want the fresh one", sessions[0].SandboxName)
 	}
 }

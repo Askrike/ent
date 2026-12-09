@@ -11,19 +11,19 @@ import (
 
 const (
 	listingCacheForgetAt = 24 * time.Hour
-	listingCacheColdWait = 250 * time.Millisecond
 	listingCacheTick     = time.Second
 )
 
 type listingPolicy struct {
 	freshFor   time.Duration
 	watchedFor time.Duration
+	maxStale   time.Duration
 	timeout    time.Duration
 }
 
 var (
-	sessionListingPolicy  = listingPolicy{freshFor: 2 * time.Second, watchedFor: 30 * time.Second, timeout: sessionListTimeout}
-	scheduleListingPolicy = listingPolicy{freshFor: 30 * time.Second, watchedFor: 90 * time.Second, timeout: scheduleScanTimeout}
+	sessionListingPolicy  = listingPolicy{freshFor: 2 * time.Second, watchedFor: 30 * time.Second, maxStale: 30 * time.Second, timeout: sessionListTimeout}
+	scheduleListingPolicy = listingPolicy{freshFor: 30 * time.Second, watchedFor: 90 * time.Second, maxStale: 90 * time.Second, timeout: scheduleScanTimeout}
 )
 
 type sandboxListing[T any] func(context.Context, api.Sandbox) ([]T, error)
@@ -73,26 +73,14 @@ func (c *listingCache[T]) get(ctx context.Context, sb api.Sandbox) ([]T, error) 
 	for {
 		c.mu.Lock()
 		e := c.entry(sb)
-		cold := time.Since(e.readAt) > c.policy.watchedFor
 		e.readAt = time.Now()
-		if e.loaded == e.generation && !e.loadedBoot.Equal(bootOf(sb)) {
+		if e.loaded == e.generation && (!e.loadedBoot.Equal(bootOf(sb)) || time.Since(e.fetchedAt) > c.policy.maxStale) {
 			e.generation++
 		}
 		if e.loaded == e.generation {
-			if time.Since(e.fetchedAt) <= c.policy.freshFor {
-				return c.snapshot(e)
+			if time.Since(e.fetchedAt) > c.policy.freshFor {
+				c.refresh(e)
 			}
-			done := c.refresh(e)
-			if !cold {
-				return c.snapshot(e)
-			}
-			c.mu.Unlock()
-			select {
-			case <-done:
-			case <-time.After(listingCacheColdWait):
-			case <-ctx.Done():
-			}
-			c.mu.Lock()
 			return c.snapshot(e)
 		}
 		done := c.refresh(e)
