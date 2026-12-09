@@ -14,7 +14,7 @@ const otherFolder = '\u0000other'
 const recentFolderLimit = 5
 
 const repoCache = new Map<string, string[]>()
-let runningCache: Sandbox[] | null = null
+let runningCache: ComposerSandbox[] | null = null
 let defaultModelCache: string | null = null
 
 const memoryKey = 'bat-new-session'
@@ -62,6 +62,11 @@ function forgetSandbox(sandboxId: string) {
     let { [sandboxId]: _, ...folders } = previous.folders ?? {}
     localStorage.setItem(memoryKey, JSON.stringify({ ...previous, sandboxId: previous.sandboxId === sandboxId ? undefined : previous.sandboxId, folders }))
   } catch {}
+}
+
+export interface ComposerSandbox {
+  id: string
+  name: string
 }
 
 interface Choice {
@@ -120,15 +125,18 @@ export function NewSessionComposer(
   handle: Handle<{
     sandbox?: { id: string; name: string }
     sessions?: ClaudeSession[]
+    running?: ComposerSandbox[]
+    defaultModel?: string
     inline?: boolean
   }>,
 ) {
-  let running: Sandbox[] | null = runningCache
+  let running: ComposerSandbox[] | null = handle.props.running ?? runningCache
+  let defaultModel: string | null = handle.props.defaultModel ?? defaultModelCache
   let sandboxId = ''
   let folder = home
   let customFolder = false
   let folderTouched = false
-  let model = defaultModelCache ?? ''
+  let model = defaultModel ?? ''
   let modelTouched = false
   let prompt = ''
   let pending = false
@@ -171,7 +179,7 @@ export function NewSessionComposer(
 
   function restore() {
     prompt = prompt || readDraft()
-    if (!modelTouched) model = rememberedModel() ?? defaultModelCache ?? ''
+    if (!modelTouched) model = rememberedModel() ?? defaultModel ?? ''
     if (!folderTouched) pickSandbox(initialSandbox())
     if (!handle.props.sandbox) loadSandboxes()
     loadDefaultModel()
@@ -181,7 +189,7 @@ export function NewSessionComposer(
   async function loadSandboxes() {
     try {
       let all = (await api<Sandbox[]>('/api/v1/sandboxes', { signal: handle.signal })) ?? []
-      running = all.filter((sandbox) => sandbox.state === 'running')
+      running = all.filter((sandbox) => sandbox.state === 'running').map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
       runningCache = running
       let last = recall().sandboxId
       if (last && !all.some((sandbox) => sandbox.id === last)) forgetSandbox(last)
@@ -198,11 +206,12 @@ export function NewSessionComposer(
   async function loadDefaultModel() {
     try {
       let integrations = await api<Integrations>('/api/v1/integrations', { signal: handle.signal })
-      defaultModelCache = integrations?.sessionModel?.model ?? ''
+      defaultModel = integrations?.sessionModel?.model ?? ''
     } catch {
-      defaultModelCache = defaultModelCache ?? ''
+      defaultModel = defaultModel ?? ''
     }
-    if (!modelTouched) model = rememberedModel() ?? defaultModelCache
+    defaultModelCache = defaultModel
+    if (!modelTouched) model = rememberedModel() ?? defaultModel
     handle.update()
   }
 
@@ -235,9 +244,9 @@ export function NewSessionComposer(
   }
 
   function modelChoices(): Choice[] {
-    let defaultModel = defaultModelCache ?? ''
-    let choices = modelOptions.map((option) => ({ value: option.value, label: option.value === defaultModel ? `${option.label} (default)` : option.label }))
-    if (defaultModelCache !== null && !modelOptions.some((option) => option.value === defaultModel)) choices.push(accountDefaultModel)
+    let current = defaultModel ?? ''
+    let choices = modelOptions.map((option) => ({ value: option.value, label: option.value === current ? `${option.label} (default)` : option.label }))
+    if (defaultModel !== null && !modelOptions.some((option) => option.value === current)) choices.push(accountDefaultModel)
     return choices
   }
 
@@ -275,7 +284,7 @@ export function NewSessionComposer(
     handle.update()
   }
 
-  sandboxId = handle.props.sandbox?.id ?? ''
+  sandboxId = handle.props.sandbox?.id ?? (running?.length === 1 ? running[0]!.id : '')
   folder = recentFolders(sandboxId)[0] ?? home
   handle.queueTask(restore)
 

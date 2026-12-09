@@ -145,19 +145,31 @@ async function sessionsOrEmpty(api: BatApi, path: string) {
   }
 }
 
-async function otherOwners(api: BatApi, status: Status): Promise<Record<string, string>> {
-  if (!isAdmin(status)) return {}
+async function sandboxesOrNull(api: BatApi) {
   try {
-    let sandboxes = (await api<Sandbox[]>('/api/v1/sandboxes')) ?? []
-    let owners: Record<string, string> = {}
-    for (let sandbox of sandboxes) {
-      if (sandbox.owner && sandbox.userId !== status.user?.id) owners[sandbox.id] = sandbox.owner
-    }
-    return owners
+    return (await api<Sandbox[]>('/api/v1/sandboxes')) ?? []
   } catch (error) {
-    if (error instanceof BatApiError && error.status !== 401) return {}
+    if (error instanceof BatApiError && error.status !== 401) return null
     throw error
   }
+}
+
+async function sessionModelOrUndefined(api: BatApi) {
+  try {
+    return (await api<Integrations>('/api/v1/integrations'))?.sessionModel?.model ?? ''
+  } catch (error) {
+    if (error instanceof BatApiError && error.status !== 401) return undefined
+    throw error
+  }
+}
+
+function otherOwners(sandboxes: Sandbox[], status: Status) {
+  let owners: Record<string, string> = {}
+  if (!isAdmin(status)) return owners
+  for (let sandbox of sandboxes) {
+    if (sandbox.owner && sandbox.userId !== status.user?.id) owners[sandbox.id] = sandbox.owner
+  }
+  return owners
 }
 
 export async function pageNotFound(context: AppContext) {
@@ -311,8 +323,15 @@ export default createController(routes, {
     },
     sessions(context) {
       return withSession(context, async ({ api, status }) => {
-        let [sessions, owners] = await Promise.all([sessionsOrEmpty(api, '/api/v1/sessions'), otherOwners(api, status)])
-        return page(context, status, 'sessions', 'Sessions', <SessionsView sessions={sessions} owners={owners} now={Date.now()} />)
+        let [sessions, sandboxes, defaultModel] = await Promise.all([sessionsOrEmpty(api, '/api/v1/sessions'), sandboxesOrNull(api), sessionModelOrUndefined(api)])
+        let running = sandboxes?.filter((sandbox) => sandbox.state === 'running').map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
+        return page(
+          context,
+          status,
+          'sessions',
+          'Sessions',
+          <SessionsView sessions={sessions} owners={otherOwners(sandboxes ?? [], status)} running={running} defaultModel={defaultModel} now={Date.now()} />,
+        )
       })
     },
     schedules(context) {

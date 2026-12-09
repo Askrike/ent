@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
-import { NewSessionComposer } from './new-session-dialog.tsx'
+import { NewSessionComposer, type ComposerSandbox } from './new-session-dialog.tsx'
 import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
 import { markRead } from './session-input.ts'
 import { pollWhileVisible } from './poll.ts'
@@ -68,7 +68,9 @@ function matches(session: ClaudeSession, query: string) {
   return query.split(/\s+/).every((word) => haystack.includes(word))
 }
 
-export const SessionsView = clientEntry(import.meta.url, function SessionsView(handle: Handle<{ sessions: ClaudeSession[]; owners?: Record<string, string>; now: number }>) {
+export const SessionsView = clientEntry(import.meta.url, function SessionsView(
+  handle: Handle<{ sessions: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; defaultModel?: string; now: number }>,
+) {
   let sessions = [...handle.props.sessions].sort(byUpdated)
   let now = handle.props.now
   let filter: Filter = 'all'
@@ -178,7 +180,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(h
 
         {pinned.length > 0 && <div class="session-groups needs-you-first">{pinned.map((group) => renderGroup(group))}</div>}
 
-        <NewSessionComposer sessions={sessions} inline />
+        <NewSessionComposer sessions={sessions} running={handle.props.running} defaultModel={handle.props.defaultModel} inline />
 
         {sessions.length === 0 ? (
           <div class="card empty">
