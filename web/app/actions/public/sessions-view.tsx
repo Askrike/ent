@@ -32,6 +32,9 @@ interface Group {
 
 const buckets: TimeBucket[] = ['today', 'yesterday', 'week', 'older']
 
+const firstPaintRows = 20
+const rowsPerFrame = 25
+
 function inFilter(session: ClaudeSession, filter: Filter) {
   if (filter === 'archived') return Boolean(session.archived)
   if (session.archived) return false
@@ -79,6 +82,18 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   let search: HTMLInputElement | null = null
   let filterList: HTMLElement | null = null
   let changedAt = 0
+  let rowBudget = firstPaintRows
+
+  function afterNextPaint(task: () => void) {
+    requestAnimationFrame(() => setTimeout(task))
+  }
+
+  function revealMoreRows() {
+    if (handle.signal.aborted || rowBudget === Infinity) return
+    rowBudget = rowBudget + rowsPerFrame >= sessions.length ? Infinity : rowBudget + rowsPerFrame
+    handle.update()
+    afterNextPaint(revealMoreRows)
+  }
 
   function changeLocally(next: ClaudeSession[]) {
     sessions = next
@@ -101,6 +116,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   }
 
   handle.queueTask(() => {
+    afterNextPaint(revealMoreRows)
     document.addEventListener(
       'keydown',
       (event) => {
@@ -124,6 +140,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
         handle.update()
       },
       handle.signal,
+      { immediate: false },
     )
   })
 
@@ -133,9 +150,12 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     handle.queueTask(() => revealSelectedTab(filterList))
   }
 
-  function renderGroup(group: Group, hidden = false) {
-    let normalized = query.trim().toLowerCase()
-    let open = normalized !== '' || !collapsed.has(group.key)
+  function isOpen(group: Group) {
+    return query.trim() !== '' || !collapsed.has(group.key)
+  }
+
+  function renderGroup(group: Group, hidden = false, rows = group.rows) {
+    let open = isOpen(group)
     return (
       <section key={group.key} class="session-group" data-open={open ? 'true' : 'false'} data-pinned={hidden ? '' : undefined}>
         <button type="button" class="session-group-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', () => toggleGroup(group.key))}>
@@ -151,7 +171,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
         </button>
         {open && (
           <SessionList
-            sessions={group.rows}
+            sessions={rows}
             owners={handle.props.owners}
             now={now}
             onAction={(session, action) => changeLocally(applySessionAction(sessions, session, action))}
@@ -168,6 +188,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     let filtered = normalized !== '' || (filter !== 'all' && filter !== 'archived')
     let groups = groupSessions(visible, now, filter === 'all')
     let pinned = filter === 'all' && normalized === '' ? groups.filter((group) => group.key === 'waiting' || group.key === 'unread') : []
+    let remaining = rowBudget
 
     return (
       <div class="page sessions-page">
@@ -281,7 +302,11 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                 </div>
               ) : (
                 <div class="session-groups">
-                  {groups.map((group) => renderGroup(group, pinned.includes(group)))}
+                  {groups.map((group) => {
+                    let rows = isOpen(group) ? group.rows.slice(0, remaining) : []
+                    remaining = Math.max(0, remaining - rows.length)
+                    return renderGroup(group, pinned.includes(group), rows)
+                  })}
                 </div>
               )}
             </div>

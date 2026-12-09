@@ -2,7 +2,7 @@ import type { Handle, RemixNode } from 'remix/component'
 import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
-import { Avatar, Wordmark, Icon, type IconName } from './public/icons.tsx'
+import { Avatar, Wordmark, Icon, IconSprite, type IconName } from './public/icons.tsx'
 import { InboxBadge, NavMore, SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
 import type { ClaudeSession, Status } from './public/types.ts'
 
@@ -50,6 +50,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
           <script type="module" src={href}></script>
         </head>
         <body>
+          <IconSprite />
           {children}
           <Toaster flash={flash} />
         </body>

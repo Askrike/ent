@@ -113,17 +113,20 @@ export function Icon(handle: Handle<{ name: IconName; size?: number; class?: str
         class={handle.props.class ? `icon ${handle.props.class}` : 'icon'}
         width={size}
         height={size}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        stroke-linejoin="round"
         aria-hidden="true"
-        innerHTML={unsafeHTML(paths[handle.props.name])}
-      />
+      >
+        <use href={`#icon-${handle.props.name}`} />
+      </svg>
     )
   }
+}
+
+const sprite = Object.entries(paths)
+  .map(([name, shapes]) => `<symbol id="icon-${name}" viewBox="0 0 24 24">${shapes}</symbol>`)
+  .join('')
+
+export function IconSprite() {
+  return () => <svg class="icon-sprite" aria-hidden="true" focusable="false" innerHTML={unsafeHTML(sprite)} />
 }
 
 export function Logo(handle: Handle<{ size?: number }>) {
