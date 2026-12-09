@@ -127,6 +127,15 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 	auth TEXT NOT NULL,
 	created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS session_shares (
+	id TEXT PRIMARY KEY,
+	sandbox_id TEXT NOT NULL,
+	session_id TEXT NOT NULL,
+	user_id TEXT NOT NULL,
+	access TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	UNIQUE (sandbox_id, session_id)
+);
 CREATE TABLE IF NOT EXISTS user_env_vars (
 	user_id TEXT NOT NULL,
 	key TEXT NOT NULL,
@@ -699,6 +708,7 @@ func (s *Store) DeleteSandbox(ctx context.Context, id string) error {
 		`DELETE FROM ports WHERE sandbox_id = ?`,
 		`DELETE FROM api_tokens WHERE sandbox_id = ?`,
 		`DELETE FROM session_reads WHERE sandbox_id = ?`,
+		`DELETE FROM session_shares WHERE sandbox_id = ?`,
 		`DELETE FROM sandboxes WHERE id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {

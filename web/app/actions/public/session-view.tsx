@@ -27,6 +27,7 @@ import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
 import { pollWhileVisible } from './poll.ts'
 import { SessionStatus, runSessionAction, type SessionAction } from './session-parts.tsx'
 import { reportSessionChange } from './shell-parts.tsx'
+import { ShareDialog } from './session-share.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import type { ClaudeSession, SessionEvent } from './types.ts'
@@ -158,6 +159,7 @@ export const SessionView = clientEntry(
 
     let acting: SessionAction | null = null
     let confirmDelete = false
+    let sharing = false
 
     async function act(action: SessionAction) {
       if (acting) return
@@ -393,6 +395,18 @@ export const SessionView = clientEntry(
               )}
               <span class="spacer" />
               <CopyButton value={`claude --resume ${session.id}`} label="Resume command" class="btn-ghost hide-sm" />
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                title="Create a read-only link to this session"
+                mix={on('click', () => {
+                  sharing = true
+                  handle.update()
+                })}
+              >
+                <Icon name="link" size={14} />
+                Share
+              </button>
               {session.archived ? (
                 <>
                   <button type="button" class="btn btn-sm btn-ghost" disabled={acting !== null} mix={on('click', () => act('restore'))}>
@@ -585,6 +599,14 @@ export const SessionView = clientEntry(
               }}
             />
           </div>
+          <ShareDialog
+            open={sharing}
+            target={target}
+            onClose={() => {
+              sharing = false
+              handle.update()
+            }}
+          />
           <ConfirmDialog
             open={confirmDelete}
             title="Delete this session?"
@@ -605,7 +627,7 @@ export const SessionView = clientEntry(
   },
 )
 
-function WorkingIndicator(handle: Handle<{ since?: number; activity: string }>) {
+export function WorkingIndicator(handle: Handle<{ since?: number; activity: string }>) {
   let timer: ReturnType<typeof setInterval> | undefined
   handle.queueTask(() => {
     timer = setInterval(() => handle.update(), 1000)
@@ -692,7 +714,7 @@ function AssistantMessage(handle: Handle<{ event: SessionEvent }>) {
   }
 }
 
-function TranscriptEvent(handle: Handle<{ event: SessionEvent }>) {
+export function TranscriptEvent(handle: Handle<{ event: SessionEvent }>) {
   return () => {
     let { event } = handle.props
     if (event.kind === 'user') return <UserMessage event={event} />

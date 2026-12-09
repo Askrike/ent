@@ -6425,3 +6425,131 @@ kbd {
 .template-table .name {
   white-space: nowrap;
 }
+
+.share-loading {
+  display: grid;
+  place-items: center;
+  padding: 24px 0;
+}
+
+.share-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.share-link {
+  display: flex;
+  gap: 8px;
+}
+
+.share-link .input {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text-2);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.share-choice:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.share-choice[aria-checked='true'] {
+  border-color: var(--accent);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.share-choice:disabled {
+  cursor: default;
+}
+
+.share-choice-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.share-choice-label {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.share-choice-detail {
+  font-size: 12.5px;
+}
+
+.share-choice-go {
+  flex: none;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.share-note {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+
+.share-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.share-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.share-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.share-transcript {
+  min-height: calc(100dvh - 56px);
+}
+
+@media (max-width: 640px) {
+  .share-top {
+    padding: 0 16px;
+  }
+}

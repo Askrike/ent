@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"github.com/anforsm/bat.dev/internal/store"
 )
 
 const archivedSessionsDir = ".local/state/bat/archived-sessions"
@@ -79,6 +81,9 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 	s.runSessionScript(w, r, deleteSessionScript, func(sandboxID, sid string) {
 		if err := s.store.DeleteSessionReads(r.Context(), sandboxID, sid); err != nil {
 			s.log.Warn("delete session reads", "err", err)
+		}
+		if err := s.store.DeleteSessionShare(r.Context(), store.SessionKey{SandboxID: sandboxID, SessionID: sid}); err != nil {
+			s.log.Warn("delete session share", "err", err)
 		}
 	})
 }

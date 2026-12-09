@@ -728,6 +728,10 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.streamSessionEvents(w, r, rec.ID, sid)
+}
+
+func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, sandboxID, sid string) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		writeError(w, http.StatusInternalServerError, "streaming unsupported")
@@ -742,7 +746,7 @@ func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	pr, pw := io.Pipe()
 	execErr := make(chan error, 1)
 	go func() {
-		_, err := s.runInSandbox(ctx, rec.ID, sessionStreamScript(sid, tail), pw)
+		_, err := s.runInSandbox(ctx, sandboxID, sessionStreamScript(sid, tail), pw)
 		pw.CloseWithError(io.EOF)
 		execErr <- err
 	}()
@@ -1056,6 +1060,10 @@ func (s *Server) handleSessionImage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	s.serveSessionImage(w, r, rec.ID, sid)
+}
+
+func (s *Server) serveSessionImage(w http.ResponseWriter, r *http.Request, sandboxID, sid string) {
 	match := imageRefPattern.FindStringSubmatch(r.PathValue("ref"))
 	if match == nil {
 		writeError(w, http.StatusBadRequest, "invalid image reference")
@@ -1065,7 +1073,7 @@ func (s *Server) handleSessionImage(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	var out limitedBuffer
 	out.limit = sessionImageFetchMax
-	if _, err := s.runInSandbox(ctx, rec.ID, sessionImageScript(sid, match[1], match[2]), &out); err != nil {
+	if _, err := s.runInSandbox(ctx, sandboxID, sessionImageScript(sid, match[1], match[2]), &out); err != nil {
 		writeError(w, http.StatusNotFound, "image not found")
 		return
 	}

@@ -479,3 +479,20 @@ export interface Trigger {
   url?: string
   githubWorkflow?: string
 }
+
+export type SessionShareAccess = 'members' | 'public'
+
+export interface SessionShare {
+  id: string
+  url: string
+  access: SessionShareAccess
+  createdAt: string
+}
+
+export interface SharedSession {
+  access: SessionShareAccess
+  sharedBy?: string
+  sandboxName: string
+  available: boolean
+  session?: ClaudeSession
+}

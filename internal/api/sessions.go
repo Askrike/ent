@@ -127,3 +127,29 @@ type SlashCommand struct {
 	Description string `json:"description,omitempty"`
 	Source      string `json:"source"`
 }
+
+type SessionShareAccess string
+
+const (
+	ShareMembers SessionShareAccess = "members"
+	SharePublic  SessionShareAccess = "public"
+)
+
+type SessionShare struct {
+	ID        string             `json:"id"`
+	URL       string             `json:"url"`
+	Access    SessionShareAccess `json:"access"`
+	CreatedAt time.Time          `json:"createdAt"`
+}
+
+type ShareSessionRequest struct {
+	Access SessionShareAccess `json:"access"`
+}
+
+type SharedSession struct {
+	Access      SessionShareAccess `json:"access"`
+	SharedBy    string             `json:"sharedBy,omitempty"`
+	SandboxName string             `json:"sandboxName"`
+	Available   bool               `json:"available"`
+	Session     *ClaudeSession     `json:"session,omitempty"`
+}

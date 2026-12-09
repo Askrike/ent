@@ -480,9 +480,9 @@ export function QuestionCard(handle: Handle<{ target: SessionTarget; questions: 
   }
 }
 
-export function AnsweredCard(handle: Handle<{ event: SessionEvent; result?: SessionEvent; pending: boolean; target: SessionTarget }>) {
+export function AnsweredCard(handle: Handle<{ event: SessionEvent; result?: SessionEvent; pending: boolean; target: SessionTarget; readOnly?: boolean }>) {
   return () => {
-    let { event, result, pending, target } = handle.props
+    let { event, result, pending, target, readOnly } = handle.props
     let questions = parseQuestions(event.input) ?? []
     if (!result && pending && questions.length) return <QuestionCard target={target} questions={questions} />
     if (!result || result.isError) {
@@ -499,7 +499,7 @@ export function AnsweredCard(handle: Handle<{ event: SessionEvent; result?: Sess
       <div class="ask-done">
         <div class="ask-done-head">
           <Icon name="check" size={14} />
-          <span>You answered</span>
+          <span>{readOnly ? 'Answered' : 'You answered'}</span>
         </div>
         {answers.length > 0 ? (
           <dl class="ask-pairs">

@@ -15,6 +15,7 @@ export const routes = route({
   triggers: get('/triggers'),
   trigger: get('/triggers/:triggerId'),
   session: get('/sandboxes/:sandboxId/sessions/:sessionId'),
+  share: get('/share/:token'),
   manifest: get('/manifest.webmanifest'),
   serviceWorker: get('/sw.js'),
   workers: get('/workers'),

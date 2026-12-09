@@ -17,6 +17,10 @@ export function setImageBase(sandboxId: string, sessionId: string) {
   imageBase = `/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions/${encodeURIComponent(sessionId)}/images/`
 }
 
+export function setSharedImageBase(token: string) {
+  imageBase = `/api/v1/shared/${encodeURIComponent(token)}/images/`
+}
+
 export function imageSource(image: SessionImage) {
   if (image.data) return `data:${image.mediaType};base64,${image.data}`
   return `${imageBase}${encodeURIComponent(image.ref)}`

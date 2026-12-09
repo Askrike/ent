@@ -20,10 +20,11 @@ import { SessionView } from './public/session-view.tsx'
 import { SchedulesView } from './public/schedules-view.tsx'
 import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
+import { SharedSessionView } from './public/shared-session-view.tsx'
 import { TemplatesView } from './public/templates-view.tsx'
 import { TriggerView } from './public/trigger-view.tsx'
 import { TriggersView } from './public/triggers-view.tsx'
-import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, Size, Status, Template, Trigger, TriggerRun, User, Worker } from './public/types.ts'
+import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, SharedSession, Size, Status, Template, Trigger, TriggerRun, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
@@ -315,6 +316,39 @@ export default createController(routes, {
           <SessionView session={session} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
         )
       })
+    },
+    async share(context) {
+      let api = createBatApi(context.request)
+      let shared: SharedSession
+      let status: Status
+      try {
+        status = await api<Status>('/api/v1/status')
+        shared = await api<SharedSession>(`/api/v1/shared/${encodeURIComponent(context.params.token)}`)
+      } catch (error) {
+        if (error instanceof BatApiError && error.status === 401) {
+          return redirect(`${routes.login.href()}?next=${encodeURIComponent(context.url.pathname)}`, 303)
+        }
+        if (error instanceof BatApiError && error.status === 404) {
+          return renderDocument(
+            context,
+            'Link not found',
+            <AuthFrame>
+              <div class="auth-card">
+                <h1>This link doesn’t work</h1>
+                <p class="auth-sub">The session may have been unshared or deleted, or the link is incomplete.</p>
+              </div>
+            </AuthFrame>,
+            { status: 404 },
+          )
+        }
+        return unreachablePage(context, error)
+      }
+      let title = shared.session?.title || shared.session?.firstPrompt || 'Shared session'
+      return renderDocument(
+        context,
+        title.slice(0, 80),
+        <SharedSessionView token={context.params.token} shared={shared} signedIn={Boolean(status.authenticated)} />,
+      )
     },
     workers(context) {
       return withAdmin(context, async ({ api, status }) => {

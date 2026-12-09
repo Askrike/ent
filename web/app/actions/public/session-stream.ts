@@ -6,6 +6,10 @@ export function sessionEventsUrl(sandboxId: string, sessionId: string, tail = 20
   return `/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions/${encodeURIComponent(sessionId)}/events?tail=${tail}`
 }
 
+export function sharedSessionEventsUrl(token: string, tail = 2000) {
+  return `/api/v1/shared/${encodeURIComponent(token)}/events?tail=${tail}`
+}
+
 export function streamSessionEvents(
   url: string,
   handlers: { onEvent: (event: SessionEvent) => void; onState: (state: StreamState) => void; onReady: () => void },
