@@ -411,8 +411,9 @@ type ClaudeAccountUpdate struct {
 }
 
 type ClaudeLoginStart struct {
-	URL   string `json:"url"`
-	State string `json:"state"`
+	URL      string `json:"url"`
+	ShortURL string `json:"shortUrl,omitempty"`
+	State    string `json:"state"`
 }
 
 type ClaudeLoginComplete struct {

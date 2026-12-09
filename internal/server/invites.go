@@ -74,6 +74,7 @@ func (s *Server) handleRedeemInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.store.MarkSignedIn(ctx, u.ID)
 	s.log.Info("invite redeemed", "login", u.Login)
 	writeJSON(w, http.StatusOK, api.RedeemedInvite{Token: t.Token, Login: u.Login})
 }

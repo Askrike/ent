@@ -141,6 +141,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/invite", s.handleRedeemInvite)
 	mux.HandleFunc("GET /join/{code}", s.handleJoinScript)
 	mux.HandleFunc("GET /auth/github/connect", s.handleConnectGitHub)
+	mux.HandleFunc("GET /auth/claude/{state}", s.handleClaudeLoginRedirect)
 
 	mux.HandleFunc("GET /api/v1/tokens", s.auth(s.handleListTokens))
 	mux.HandleFunc("POST /api/v1/tokens", s.auth(s.handleCreateToken))

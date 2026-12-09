@@ -58,6 +58,16 @@ func (l *claudeLogins) start(userID string) (state, verifier string) {
 	return state, verifier
 }
 
+func (l *claudeLogins) verifier(state string) (string, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	login, ok := l.pending[state]
+	if !ok || time.Since(login.created) > claudeLoginTTL {
+		return "", false
+	}
+	return login.verifier, true
+}
+
 func (l *claudeLogins) take(state, userID string) (string, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -166,7 +176,18 @@ func exchangeClaudeCode(ctx context.Context, code, state, verifier string) (clau
 
 func (s *Server) handleClaudeLoginStart(w http.ResponseWriter, r *http.Request) {
 	state, verifier := s.claudeLogins.start(currentUserID(r))
-	writeJSON(w, http.StatusOK, api.ClaudeLoginStart{URL: claudeAuthorizeLink(state, verifier), State: state})
+	writeJSON(w, http.StatusOK, api.ClaudeLoginStart{URL: claudeAuthorizeLink(state, verifier), ShortURL: s.cfg.BaseURL + "/auth/claude/" + state, State: state})
+}
+
+func (s *Server) handleClaudeLoginRedirect(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	state := r.PathValue("state")
+	verifier, ok := s.claudeLogins.verifier(state)
+	if !ok {
+		previewError(w, http.StatusNotFound, "Sign-in link expired", "Start the Claude sign-in again from your terminal or the båt dashboard.")
+		return
+	}
+	http.Redirect(w, r, claudeAuthorizeLink(state, verifier), http.StatusFound)
 }
 
 func (s *Server) handleClaudeLoginComplete(w http.ResponseWriter, r *http.Request) {

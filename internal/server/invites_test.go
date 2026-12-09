@@ -43,8 +43,8 @@ func TestInviteSignsInOnceAndScriptCarriesIt(t *testing.T) {
 	if redeemed.Login != "alice" || !strings.HasPrefix(redeemed.Token, "bat_") {
 		t.Fatalf("redeemed %+v", redeemed)
 	}
-	if me := decode[api.User](t, callBody(s, "GET", "/api/v1/me", redeemed.Token, "")); me.ID != alice.ID {
-		t.Fatalf("the invite token belongs to %+v", me)
+	if me := decode[api.User](t, callBody(s, "GET", "/api/v1/me", redeemed.Token, "")); me.ID != alice.ID || me.LastLoginAt == nil {
+		t.Fatalf("the invite token belongs to %+v, or redeeming it did not count as signing in", me)
 	}
 
 	if rec := callBody(s, "POST", "/api/v1/auth/invite", "", `{"code":"`+code+`"}`); rec.Code != http.StatusNotFound {
@@ -72,5 +72,21 @@ func TestNewInviteReplacesTheOldOne(t *testing.T) {
 	}
 	if rec := callBody(s, "POST", "/api/v1/auth/invite", "", `{"code":"`+newCode+`"}`); rec.Code != http.StatusNotFound {
 		t.Fatalf("an invite outlived its user: %d", rec.Code)
+	}
+}
+
+func TestClaudeShortLinkRedirectsToTheAuthorizePage(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	start := decode[api.ClaudeLoginStart](t, callBody(s, "POST", "/api/v1/integrations/claude/login", userToken(t, s, alice), ""))
+	if start.ShortURL != "https://bat.example.com/auth/claude/"+start.State {
+		t.Fatalf("short url %q", start.ShortURL)
+	}
+	rec := callBody(s, "GET", "/auth/claude/"+start.State, "", "")
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != start.URL {
+		t.Fatalf("redirect %d to %q, want %q", rec.Code, rec.Header().Get("Location"), start.URL)
+	}
+	if rec := callBody(s, "GET", "/auth/claude/nope", "", ""); rec.Code != http.StatusNotFound {
+		t.Fatalf("an unknown state redirected: %d", rec.Code)
 	}
 }

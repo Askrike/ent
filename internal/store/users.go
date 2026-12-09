@@ -176,6 +176,11 @@ func (s *Store) AdoptUnownedData(ctx context.Context, userID string) error {
 	return tx.Commit()
 }
 
+func (s *Store) MarkSignedIn(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ?`, time.Now().Unix(), id)
+	return err
+}
+
 func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
 	return err

@@ -480,10 +480,7 @@ func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id string) 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	link := c.URL + "/sandboxes/" + sandbox + "/sessions/" + id
-	sessions, err := c.ListSessions(ctx, sandbox)
-	if err != nil {
-		return
-	}
+	sessions, _ := c.ListSessions(ctx, sandbox)
 	for _, s := range sessions {
 		if s.ID != id {
 			continue
@@ -495,4 +492,5 @@ func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id string) 
 		}
 		return
 	}
+	info("back in with %s; your sessions are also at %s", bold("bat claude -c"), cyan(c.URL+"/sessions"))
 }

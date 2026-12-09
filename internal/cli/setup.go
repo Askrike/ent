@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/sys/unix"
 
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/client"
@@ -19,18 +20,55 @@ const githubConnectTimeout = 15 * time.Minute
 
 var promptReader = bufio.NewReader(os.Stdin)
 
-func askEnter(prompt string) (skip bool, err error) {
-	fmt.Fprint(os.Stderr, prompt)
+func readAnswer() (string, error) {
 	line, err := promptReader.ReadString('\n')
 	if err != nil && line == "" {
-		return false, err
+		return "", err
 	}
-	answer := strings.ToLower(strings.TrimSpace(line))
-	return answer == "s" || answer == "skip" || answer == "n" || answer == "no", nil
+	return strings.ToLower(strings.TrimSpace(line)), nil
 }
 
-func stepTitle(n int, title string) {
-	fmt.Fprintf(os.Stderr, "\n%s %s\n", cyan(fmt.Sprintf("%d.", n)), bold(title))
+func isSkip(answer string) bool {
+	return answer == "s" || answer == "skip" || answer == "n" || answer == "no"
+}
+
+func askEnter(prompt string) (skip bool, err error) {
+	fmt.Fprint(os.Stderr, prompt)
+	answer, err := readAnswer()
+	return isSkip(answer), err
+}
+
+func lineTyped(wait time.Duration) bool {
+	if promptReader.Buffered() > 0 {
+		return true
+	}
+	fd := int(os.Stdin.Fd())
+	var set unix.FdSet
+	set.Zero()
+	set.Set(fd)
+	timeout := unix.NsecToTimeval(wait.Nanoseconds())
+	n, err := unix.Select(fd+1, &set, nil, nil, &timeout)
+	if err != nil {
+		time.Sleep(wait)
+		return false
+	}
+	return n > 0
+}
+
+func stepTitle(n, of int, title string) {
+	fmt.Fprintf(os.Stderr, "\n%s %s\n", cyan(fmt.Sprintf("[%d/%d]", n, of)), bold(title))
+}
+
+func stepText(format string, a ...any) {
+	fmt.Fprintf(os.Stderr, "      "+format+"\n", a...)
+}
+
+func stepDone(format string, a ...any) {
+	fmt.Fprintf(os.Stderr, "      "+green("✓ ")+format+"\n", a...)
+}
+
+func stepWarn(format string, a ...any) {
+	fmt.Fprintf(os.Stderr, "      "+yellow("! ")+format+"\n", a...)
 }
 
 type firstSandbox struct {
@@ -67,88 +105,148 @@ func anySchedulable(nodes []api.Node) bool {
 	return false
 }
 
-func setupGitHub(ctx context.Context, c *client.Client, me api.User) error {
+func githubAccounts(gh api.GitHubIntegration) string {
+	if len(gh.Accounts) > 0 {
+		return strings.Join(gh.Accounts, ", ")
+	}
+	return gh.Account
+}
+
+func setupGitHub(ctx context.Context, c *client.Client, me api.User) (bool, error) {
 	integ, err := c.Integrations(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	gh := integ.GitHub
 	switch {
 	case gh.Installed:
-		success("connected %s", dim("("+strings.Join(firstNonEmptyList(gh.Accounts, gh.Account), ", ")+")"))
-		return nil
+		stepDone("connected %s", dim("("+githubAccounts(gh)+")"))
+		return true, nil
 	case !gh.Configured:
-		info("the admin of this server has not set up GitHub yet, so sandboxes cannot clone private repositories")
-		return nil
+		stepWarn("the admin of this server has not set up GitHub yet")
+		return false, nil
 	case gh.Private && !strings.EqualFold(gh.Owner, me.Login):
-		fmt.Fprintf(os.Stderr, "%s the båt GitHub App is private, so only %s can install it. Ask them to make it public, then run %s\n", yellow("!"), gh.Owner, cyan("bat setup"))
-		return nil
+		stepWarn("the båt GitHub App is private, so only @%s can install it.", gh.Owner)
+		stepText("Ask them to make it public, then run %s", cyan("bat setup"))
+		return false, nil
 	}
-	fmt.Fprintln(os.Stderr, "   Lets your sandboxes clone, push and open pull requests on the repositories you pick.")
-	skip, err := askEnter(dim("   Press Enter to open GitHub in your browser, or s to skip: "))
+	stepText("So your sandboxes can clone, push and open pull requests")
+	stepText("on the repositories you choose.")
+	skip, err := askEnter("      " + bold("Press Enter") + " to connect GitHub in your browser " + dim("(s to skip) "))
 	if err != nil || skip {
-		return err
+		return false, err
 	}
 	link := c.URL + "/auth/github/connect"
-	if openBrowser(link) != nil {
-		fmt.Fprintf(os.Stderr, "   Open this link: %s\n", cyan(link))
-	} else {
-		fmt.Fprintf(os.Stderr, "   %s\n", dim("If no browser opened: "+link))
-	}
-	fmt.Fprintln(os.Stderr, dim("   Waiting for GitHub… (ctrl-c to stop; bat setup carries on where you left off)"))
+	openBrowser(link)
+	stepText("%s %s", dim("Browser didn't open? Go to"), cyan(link))
+	stepText(dim("Waiting for GitHub… press Enter to skip for now"))
 	deadline := time.Now().Add(githubConnectTimeout)
 	for time.Now().Before(deadline) {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		if lineTyped(2 * time.Second) {
+			readAnswer()
+			stepWarn("skipped; run %s later to connect GitHub", cyan("bat setup"))
+			return false, nil
 		}
 		integ, err := c.Integrations(ctx)
 		if err == nil && integ.GitHub.Installed {
-			success("connected %s", dim("("+strings.Join(firstNonEmptyList(integ.GitHub.Accounts, integ.GitHub.Account), ", ")+")"))
-			return nil
+			stepDone("connected %s", dim("("+githubAccounts(integ.GitHub)+")"))
+			return true, nil
 		}
 	}
-	return errors.New("GitHub was not connected in time; run bat setup to try again")
+	stepWarn("GitHub was not connected in time; run %s to try again", cyan("bat setup"))
+	return false, nil
 }
 
-func firstNonEmptyList(list []string, fallback string) []string {
-	if len(list) > 0 {
-		return list
-	}
-	return []string{fallback}
-}
-
-func setupClaude(ctx context.Context, c *client.Client) error {
+func setupClaude(ctx context.Context, c *client.Client) (bool, error) {
 	integ, err := c.Integrations(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if integ.Claude.Configured {
-		success("signed in as %s", bold(firstNonEmpty(integ.Claude.Label, integ.Claude.Account, integ.Claude.Hint)))
-		return nil
+		stepDone("signed in as %s", bold(firstNonEmpty(integ.Claude.Label, integ.Claude.Account, integ.Claude.Hint)))
+		return true, nil
 	}
-	fmt.Fprintln(os.Stderr, "   Sandboxes run Claude Code on your own Claude subscription. Sign in once and every sandbox starts signed in.")
-	skip, err := askEnter(dim("   Press Enter to sign in with Claude in your browser, or s to skip: "))
+	stepText("Sandboxes run Claude Code on your own Claude subscription.")
+	stepText("Sign in once and every sandbox starts signed in.")
+	skip, err := askEnter("      " + bold("Press Enter") + " to sign in to Claude in your browser " + dim("(s to skip) "))
 	if err != nil || skip {
-		return err
+		return false, err
 	}
-	return claudeBrowserLogin(ctx, c, true)
+	start, err := c.StartClaudeLogin(ctx)
+	if err != nil {
+		return false, err
+	}
+	link := firstNonEmpty(start.ShortURL, start.URL)
+	openBrowser(link)
+	stepText("%s %s", dim("Browser didn't open? Go to"), cyan(link))
+	for {
+		fmt.Fprint(os.Stderr, "      Paste the code Claude shows you "+dim("(Enter to skip) "))
+		code, err := readAnswerCase()
+		if err != nil {
+			return false, err
+		}
+		if code == "" {
+			stepWarn("skipped; run %s later to sign in", cyan("bat setup"))
+			return false, nil
+		}
+		added, err := c.CompleteClaudeLogin(ctx, api.ClaudeLoginComplete{State: start.State, Code: code, Activate: true})
+		if err != nil {
+			stepWarn("%v", err)
+			continue
+		}
+		stepDone("signed in as %s", bold(firstNonEmpty(added.Label, added.Account, added.Hint)))
+		return true, nil
+	}
+}
+
+func readAnswerCase() (string, error) {
+	line, err := promptReader.ReadString('\n')
+	if err != nil && line == "" {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
 }
 
 func setupAgents() {
-	fmt.Fprintln(os.Stderr, "   So the agents on this machine can start sandboxes and hand work to them.")
-	results, dirs, err := setUpAgents()
+	results, _, err := setUpAgents()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "%s %v\n", yellow("!"), err)
+		stepWarn("%v", err)
 		return
 	}
-	reportAgents(results, dirs)
+	if len(results) == 0 {
+		stepText(dim("No Claude Code, Cursor, Gemini CLI or Codex on this machine."))
+		stepText(dim("After you install one, run ") + cyan("bat agents"))
+		return
+	}
+	for _, r := range results {
+		if r.MCP {
+			stepDone("%s can now start sandboxes and hand work to them", r.Agent)
+		} else {
+			stepWarn("%s got the båt skills but not the MCP server: %s", r.Agent, r.Error)
+		}
+	}
+}
+
+func pickSandbox(ctx context.Context, c *client.Client, list []api.Sandbox) (api.Sandbox, error) {
+	if name, _ := selectedName(""); name != "" {
+		for _, s := range list {
+			if s.Name == name {
+				return s, nil
+			}
+		}
+	}
+	if len(list) == 1 {
+		return list[0], nil
+	}
+	return chooseSandbox(ctx, c, "")
 }
 
 func waitFirstSandbox(ctx context.Context, c *client.Client, pending <-chan firstSandbox, started bool) (api.Sandbox, error) {
 	if started {
-		info("starting your first sandbox…")
+		stepText(dim("starting it…"))
 		select {
 		case <-ctx.Done():
 			return api.Sandbox{}, ctx.Err()
@@ -157,7 +255,7 @@ func waitFirstSandbox(ctx context.Context, c *client.Client, pending <-chan firs
 				return api.Sandbox{}, got.err
 			}
 			setCurrentSandbox(got.sandbox.Name)
-			success("%s is running %s", bold(got.sandbox.Name), dim(fmt.Sprintf("(%d vCPU, %s GB RAM, a Linux VM on %s)", got.sandbox.CPUs, gb(got.sandbox.MemoryMB), got.sandbox.NodeName)))
+			stepDone("%s is running %s", bold(got.sandbox.Name), dim(fmt.Sprintf("(%d vCPU, %s GB RAM)", got.sandbox.CPUs, gb(got.sandbox.MemoryMB))))
 			return got.sandbox, nil
 		}
 	}
@@ -172,28 +270,30 @@ func waitFirstSandbox(ctx context.Context, c *client.Client, pending <-chan firs
 		}
 		return api.Sandbox{}, errors.New("the workers on this server are still getting ready; run bat setup again in a few minutes")
 	}
-	sb := list[0]
-	if name, _ := selectedName(""); name != "" {
-		for _, s := range list {
-			if s.Name == name {
-				sb = s
-			}
-		}
+	sb, err := pickSandbox(ctx, c, list)
+	if err != nil {
+		return sb, err
 	}
 	setCurrentSandbox(sb.Name)
-	success("%s %s", bold(sb.Name), dim("("+string(sb.State)+")"))
+	stepDone("%s %s", bold(sb.Name), dim("("+string(sb.State)+")"))
 	return sb, nil
 }
 
-func printCheatSheet(baseURL, sandbox string) {
-	key := func(k string) string { return cyan(fmt.Sprintf("%-15s", k)) }
-	fmt.Fprintf(os.Stderr, "\n%s\n\n", bold("You're set up. Here is everything you need:"))
-	fmt.Fprintf(os.Stderr, "  %s Claude Code, running in %s instead of on this machine\n", key("bat claude"), bold(sandbox))
-	fmt.Fprintf(os.Stderr, "  %s leave Claude working in the background (it keeps going when you close the laptop)\n", key("ctrl-b d"))
+func printCheatSheet(baseURL, sandbox string, github, claude bool) {
+	key := func(k string) string { return cyan(fmt.Sprintf("%-14s", k)) }
+	fmt.Fprintf(os.Stderr, "\n%s\n\n", bold("That's it. Use båt like you use Claude Code:"))
+	fmt.Fprintf(os.Stderr, "  %s Claude Code, but running in %s, not on this machine\n", key("bat claude"), bold(sandbox))
+	fmt.Fprintf(os.Stderr, "  %s leave it working in the background, even with your laptop shut\n", key("ctrl-b d"))
 	fmt.Fprintf(os.Stderr, "  %s jump back in\n", key("bat claude -c"))
-	fmt.Fprintf(os.Stderr, "  %s end the session, like in any Claude Code\n", key("/exit"))
-	fmt.Fprintf(os.Stderr, "\n  Watch and steer your sessions from any browser or your phone:\n  %s\n", cyan(baseURL+"/sessions"))
-	fmt.Fprintf(os.Stderr, "\n  Questions? Ask your coding agent, for example %s\n", bold("\"how do I run two sandboxes in parallel with båt?\""))
+	fmt.Fprintf(os.Stderr, "  %s end the session\n", key("/exit"))
+	fmt.Fprintf(os.Stderr, "\n  Watch and steer your sessions from a browser or your phone:\n  %s\n", cyan(baseURL+"/sessions"))
+	fmt.Fprintf(os.Stderr, "\n  Questions? Ask your coding agent, e.g. %s\n", bold("\"what can I do with båt?\""))
+	if !claude {
+		fmt.Fprintf(os.Stderr, "\n  %s Claude isn't signed in yet, so Claude Code will ask you to log in. %s fixes that.\n", yellow("!"), cyan("bat setup"))
+	}
+	if !github {
+		fmt.Fprintf(os.Stderr, "\n  %s GitHub isn't connected, so sandboxes can't reach your private repos. %s fixes that.\n", yellow("!"), cyan("bat setup"))
+	}
 	if dir := os.Getenv("BAT_NEW_PATH"); dir != "" {
 		fmt.Fprintf(os.Stderr, "\n  %s bat works in new terminals. In this one, run first: %s\n", yellow("!"), cyan(fmt.Sprintf("export PATH=\"%s:$PATH\"", dir)))
 	}
@@ -218,35 +318,36 @@ func setupCmd() *cobra.Command {
 				return errors.New("bat setup asks questions, so run it in a terminal")
 			}
 			me, _ := c.Me(ctx)
-			who := ""
+			hello := "Welcome to båt"
 			if me.Login != "" {
-				who = " as @" + me.Login
+				hello += ", @" + me.Login
 			}
-			fmt.Fprintf(os.Stderr, "\n%s %s\n", bold("Welcome to båt."), dim("Signed in to "+c.URL+who+"."))
-			fmt.Fprintln(os.Stderr, "Three quick steps and you can run Claude Code in a cloud sandbox with bat claude.")
+			fmt.Fprintf(os.Stderr, "\n%s\n", bold(hello+"!"))
+			fmt.Fprintln(os.Stderr, "Connect GitHub and Claude, and you can run Claude Code in a cloud sandbox.")
 			pending, started := startFirstSandbox(ctx, c)
 
-			stepTitle(1, "Connect GitHub")
-			if err := setupGitHub(ctx, c, me); err != nil {
+			stepTitle(1, 4, "GitHub")
+			github, err := setupGitHub(ctx, c, me)
+			if err != nil {
 				return err
 			}
-			stepTitle(2, "Sign in to Claude")
-			if err := setupClaude(ctx, c); err != nil {
+			stepTitle(2, 4, "Claude")
+			claude, err := setupClaude(ctx, c)
+			if err != nil {
 				return err
 			}
-			stepTitle(3, "Teach your coding agents about båt")
+			stepTitle(3, 4, "Your coding agents")
 			setupAgents()
-
-			stepTitle(4, "Your sandbox")
+			stepTitle(4, 4, "Your sandbox")
 			sb, err := waitFirstSandbox(ctx, c, pending, started)
 			if err != nil {
 				return err
 			}
-			printCheatSheet(c.URL, sb.Name)
+			printCheatSheet(c.URL, sb.Name, github, claude)
 			if noClaude {
 				return nil
 			}
-			skip, err := askEnter(bold("Press Enter to start Claude Code in "+sb.Name+" now") + dim(", or s to stop here: "))
+			skip, err := askEnter(bold("Press Enter") + " to try " + cyan("bat claude") + " now " + dim("(s to stop here) "))
 			if err != nil || skip {
 				return err
 			}
