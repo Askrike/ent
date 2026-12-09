@@ -6921,8 +6921,37 @@ kbd {
     margin-left: 10px;
   }
   .breadcrumb a {
-    padding: 12px 0;
-    margin: -12px 0;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: -13px 0;
+  }
+  .transcript-meta .btn-sm {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .tool-group-head {
+    min-height: 44px;
+  }
+  .image-thumb {
+    min-width: 44px;
+  }
+  .image-thumb img {
+    margin: 0 auto;
+  }
+  .segmented-option {
+    height: 44px;
+  }
+  .schedule-meta a {
+    min-height: 44px;
+    margin: -13px 0;
+  }
+  .kv dd a.link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: -11px 0;
+    vertical-align: middle;
   }
   .switch::before {
     content: '';
