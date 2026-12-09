@@ -351,11 +351,10 @@ export const SessionView = clientEntry(
             </nav>
             <h1 class="transcript-title">{sessionTitle(session)}</h1>
             <div class="transcript-meta">
-              <SessionStatus session={session} />
               {session.cwd && (
-                <span class="session-meta-item mono truncate">
-                  <Icon name="folder" size={12} />
-                  {shortenPath(session.cwd)}
+                <span class="session-meta-item mono" title={session.cwd}>
+                  <Icon name="folder" size={13} />
+                  <span class="truncate">{shortenPath(session.cwd)}</span>
                 </span>
               )}
               {session.running && session.model ? (
@@ -395,11 +394,18 @@ export const SessionView = clientEntry(
                   Archived
                 </span>
               )}
+              {streamState !== 'live' && (
+                <span class="live" data-state="connecting" title="Transcript stream">
+                  <span class="live-dot" />
+                  {streamState === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+                </span>
+              )}
               <span class="spacer" />
-              <CopyButton value={`claude --resume ${session.id}`} label="Resume command" class="btn-ghost hide-sm" />
+              <CopyButton value={`claude --resume ${session.id}`} label="Resume" class="btn-ghost hide-sm" />
               <button
                 type="button"
                 class="btn btn-sm btn-ghost"
+                aria-label="Share"
                 title="Create a read-only link to this session"
                 mix={on('click', () => {
                   sharing = true
@@ -407,17 +413,18 @@ export const SessionView = clientEntry(
                 })}
               >
                 <Icon name="link" size={14} />
-                Share
+                <span class="hide-sm">Share</span>
               </button>
               {session.archived ? (
                 <>
-                  <button type="button" class="btn btn-sm btn-ghost" disabled={acting !== null} mix={on('click', () => act('restore'))}>
+                  <button type="button" class="btn btn-sm btn-ghost" aria-label="Restore" disabled={acting !== null} mix={on('click', () => act('restore'))}>
                     {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
-                    Restore
+                    <span class="hide-sm">Restore</span>
                   </button>
                   <button
                     type="button"
                     class="btn btn-sm btn-ghost btn-danger"
+                    aria-label="Delete"
                     disabled={acting !== null}
                     mix={on('click', () => {
                       confirmDelete = true
@@ -425,25 +432,22 @@ export const SessionView = clientEntry(
                     })}
                   >
                     {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
-                    Delete
+                    <span class="hide-sm">Delete</span>
                   </button>
                 </>
               ) : (
                 <button
                   type="button"
                   class="btn btn-sm btn-ghost"
+                  aria-label="Archive"
                   title="Stop Claude and hide this session from the list. Sending a message brings it back."
                   disabled={acting !== null}
                   mix={on('click', () => act('archive'))}
                 >
                   {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
-                  Archive
+                  <span class="hide-sm">Archive</span>
                 </button>
               )}
-              <span class="live" data-state={streamState === 'live' ? 'live' : 'connecting'} title="Transcript stream">
-                <span class="live-dot" />
-                {streamState === 'live' ? 'Live' : streamState === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
-              </span>
             </div>
           </header>
 

@@ -153,9 +153,9 @@ export const SharedSessionView = clientEntry(
                   {shared.sandboxName}
                 </span>
                 {session?.cwd && (
-                  <span class="session-meta-item mono truncate hide-sm">
-                    <Icon name="folder" size={12} />
-                    {shortenPath(session.cwd)}
+                  <span class="session-meta-item mono hide-sm" title={session.cwd}>
+                    <Icon name="folder" size={13} />
+                    <span class="truncate">{shortenPath(session.cwd)}</span>
                   </span>
                 )}
                 {session?.model && <span class="session-meta-item mono hide-sm">{session.model}</span>}

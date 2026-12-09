@@ -3730,14 +3730,38 @@ kbd {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 14px;
-  margin-top: 8px;
+  gap: 6px 12px;
+  margin-top: 10px;
   font-size: 12.5px;
   color: var(--text-3);
 }
 
 .transcript-meta .pill {
   font-size: 12.5px;
+}
+
+.transcript-meta .btn-ghost {
+  color: var(--text-3);
+}
+
+.transcript-meta .spacer ~ .btn-ghost {
+  margin-left: -8px;
+}
+
+.transcript-meta .btn-ghost:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.session-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.session-meta-item > svg {
+  flex: none;
 }
 
 .transcript {
