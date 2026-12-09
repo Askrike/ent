@@ -6757,6 +6757,46 @@ kbd {
     position: absolute;
     inset: -14px -8px;
   }
+  .claude-account-actions .btn-sm {
+    min-width: 44px;
+  }
+  .name-cell a.name,
+  .worker-card-head .title {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin: -13px 0;
+    vertical-align: middle;
+  }
+  .users-table .user-col {
+    min-width: 96px;
+  }
+  .users-table .user-cell .name {
+    display: block;
+    min-width: 44px;
+    padding: 12px 0;
+    margin: -12px 0;
+  }
+  .session-group-head,
+  .session-filter,
+  .session-search input,
+  a.chip {
+    height: 44px;
+  }
+  .session-filter {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .ns-attach {
+    position: relative;
+  }
+  .ns-attach::after {
+    content: '';
+    position: absolute;
+    inset: -8px;
+    border-radius: 50%;
+  }
 }
 
 .attachments {
