@@ -260,10 +260,19 @@ function extensionOf(name: string) {
 }
 
 export function AttachmentStrip(handle: Handle<{ items: Attachment[]; onRemove: (id: number) => void; onRetry?: (id: number) => void }>) {
+  let preview: Attachment | null = null
+
+  function show(item: Attachment | null) {
+    preview = item
+    handle.update()
+  }
+
   return () => {
     let { items, onRemove, onRetry } = handle.props
+    if (preview && !items.includes(preview)) preview = null
     if (items.length === 0) return null
     return (
+      <>
       <ul class="attachments" aria-label="Attached files">
         {items.map((item) => {
           let label = item.status === 'failed' ? `${item.name}: ${item.error ?? 'upload failed'}` : item.status === 'uploading' ? `${item.name}, uploading` : item.name
@@ -277,7 +286,9 @@ export function AttachmentStrip(handle: Handle<{ items: Attachment[]; onRemove: 
               style={{ '--progress': `${Math.round(item.progress * 100)}%` }}
             >
               {item.preview ? (
-                <img class="attachment-thumb" src={item.preview} alt="" draggable={false} />
+                <button type="button" class="attachment-open" aria-label={`View ${item.name}`} mix={on('click', () => show(item))}>
+                  <img class="attachment-thumb" src={item.preview} alt="" draggable={false} />
+                </button>
               ) : (
                 <span class="attachment-file">
                   <span class="attachment-ext">{extensionOf(item.name)}</span>
@@ -307,6 +318,8 @@ export function AttachmentStrip(handle: Handle<{ items: Attachment[]; onRemove: 
           )
         })}
       </ul>
+      {preview?.preview && <Lightbox src={preview.preview} caption={preview.name} onClose={() => show(null)} />}
+      </>
     )
   }
 }
@@ -366,7 +379,7 @@ function SentChip(handle: Handle<{ name: string; href?: string }>) {
 }
 
 export function SentAttachments(handle: Handle<{ files: SentFile[] }>) {
-  let preview: string | null = null
+  let preview: { src: string; name: string } | null = null
   return () => {
     let { files } = handle.props
     let sandboxId = currentSessionSandbox()
@@ -381,7 +394,7 @@ export function SentAttachments(handle: Handle<{ files: SentFile[] }>) {
                 src={href}
                 name={file.name}
                 onOpen={() => {
-                  preview = href!
+                  preview = { src: href!, name: file.name }
                   handle.update()
                 }}
               />
@@ -391,7 +404,8 @@ export function SentAttachments(handle: Handle<{ files: SentFile[] }>) {
         })}
         {preview && (
           <Lightbox
-            src={preview}
+            src={preview.src}
+            caption={preview.name}
             onClose={() => {
               preview = null
               handle.update()

@@ -99,40 +99,71 @@ function SessionImageThumb(handle: Handle<{ image: SessionImage; small?: boolean
   }
 }
 
-export function Lightbox(handle: Handle<{ image?: SessionImage; src?: string; onClose: () => void }>) {
+export function Lightbox(handle: Handle<{ image?: SessionImage; src?: string; caption?: string; onClose: () => void }>) {
   let element: HTMLDivElement | null = null
   let opener: Element | null = null
+  let size = ''
   handle.queueTask(() => {
     opener = document.activeElement
+    try {
+      element?.showPopover()
+    } catch {}
     element?.focus({ preventScroll: true })
   })
   handle.signal.addEventListener('abort', () => {
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
   })
 
-  return () => (
-    <div
-      class="lightbox"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Image preview"
-      tabindex={-1}
-      mix={[
-        ref((node) => {
-          element = node
-        }),
-        on('click', () => handle.props.onClose()),
-        on('keydown', (event) => {
-          if (event.key === 'Escape') handle.props.onClose()
-        }),
-      ]}
-    >
-      <img src={handle.props.src ?? (handle.props.image ? imageSource(handle.props.image) : '')} alt="Full size preview" />
-      <button type="button" class="lightbox-close icon-btn" aria-label="Close preview" mix={on('click', () => handle.props.onClose())}>
-        <Icon name="x" size={18} />
-      </button>
-    </div>
-  )
+  return () => {
+    let { image, src, caption, onClose } = handle.props
+    let source = src ?? (image ? imageSource(image) : '')
+    return (
+      <div
+        class="lightbox"
+        popover="manual"
+        role="dialog"
+        aria-modal="true"
+        aria-label={caption ? `Preview of ${caption}` : 'Image preview'}
+        tabindex={-1}
+        mix={[
+          ref((node) => {
+            element = node
+          }),
+          on('click', (event) => {
+            event.stopPropagation()
+            onClose()
+          }),
+          on('keydown', (event) => {
+            if (event.key !== 'Escape') return
+            event.preventDefault()
+            event.stopPropagation()
+            onClose()
+          }),
+        ]}
+      >
+        <figure class="lightbox-figure">
+          <img
+            src={source}
+            alt={caption ? caption : 'Full size preview'}
+            mix={on('load', (event) => {
+              let { naturalWidth, naturalHeight } = event.currentTarget
+              size = `${naturalWidth} × ${naturalHeight}`
+              handle.update()
+            })}
+          />
+          {(caption || size) && (
+            <figcaption class="lightbox-caption">
+              {caption && <span class="lightbox-name">{caption}</span>}
+              {size && <span class="lightbox-size">{size}</span>}
+            </figcaption>
+          )}
+        </figure>
+        <button type="button" class="lightbox-close icon-btn" aria-label="Close preview" mix={on('click', onClose)}>
+          <Icon name="x" size={18} />
+        </button>
+      </div>
+    )
+  }
 }
 
 export function ImageStrip(handle: Handle<{ images: SessionImage[]; small?: boolean; limit?: number }>) {
