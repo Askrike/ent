@@ -33,13 +33,20 @@ import { WorkersView } from './public/workers-view.tsx'
 const isProduction = process.env.NODE_ENV === 'production'
 const devApiProxy = createFetchProxy(batApiUrl)
 
+const prefetchedPageCacheControl = 'private, max-age=5'
+
+function documentCacheControl(request: Request, status: number) {
+  return status === 200 && request.headers.get('X-Remix-Prefetch') === 'true' ? prefetchedPageCacheControl : 'no-store'
+}
+
 async function renderDocument(context: AppContext, title: string, body: RemixNode, init?: { status?: number; flash?: Flash }) {
   let documentAssetsValue = await documentAssets()
+  let status = init?.status ?? 200
   return context.render(
     <Document assets={documentAssetsValue} title={title} flash={init?.flash}>
       {body}
     </Document>,
-    { status: init?.status ?? 200, headers: { 'Cache-Control': 'no-store' } },
+    { status, headers: { 'Cache-Control': documentCacheControl(context.request, status) } },
   )
 }
 

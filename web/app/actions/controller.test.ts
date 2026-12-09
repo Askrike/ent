@@ -217,6 +217,15 @@ describe('dashboard routes', () => {
     assert.match(html, /href="\/sandboxes\/salty-sloop\/sessions\/cs1"/)
   })
 
+  it('lets the browser reuse a prefetched page for a moment but never stores a navigation', async () => {
+    let navigation = await get('/sessions')
+    assert.equal(navigation.headers.get('Cache-Control'), 'no-store')
+    let prefetch = await get('/sessions', { 'X-Remix-Frame': 'true', 'X-Remix-Prefetch': 'true' })
+    assert.equal(prefetch.headers.get('Cache-Control'), 'private, max-age=5')
+    let missing = await get('/sandboxes/nope', { 'X-Remix-Prefetch': 'true' })
+    assert.equal(missing.headers.get('Cache-Control'), 'no-store')
+  })
+
   it('renders a session transcript page and 404s unknown sessions', async () => {
     let response = await get('/sandboxes/salty-sloop/sessions/cs1')
     assert.equal(response.status, 200)
