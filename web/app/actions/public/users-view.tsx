@@ -140,7 +140,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
             <thead>
               <tr>
                 <th class="user-col">User</th>
-                <th>Role</th>
+                <th class="role-col">Role</th>
                 {resources.map((resource) => (
                   <th key={resource.key} class="hide-md">
                     {resource.label}
@@ -166,10 +166,11 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
                             {user.login || 'admin'}
                           </a>
                           {user.name && <div class="sub truncate">{user.name}</div>}
+                          <span class={role.tone ? `badge ${role.tone} user-role` : 'badge user-role'}>{role.label}</span>
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td class="role-col">
                       <span class={role.tone ? `badge ${role.tone}` : 'badge'}>{role.label}</span>
                     </td>
                     {resources.map((resource) => (
