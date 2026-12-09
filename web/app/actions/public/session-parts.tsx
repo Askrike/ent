@@ -7,7 +7,7 @@ import { Icon } from './icons.tsx'
 import { plainText } from './markdown.ts'
 import { modelVersion } from './session-models.ts'
 import type { IconName } from './icons.tsx'
-import { byUpdated, sessionHref, sessionState, sessionTitle, shortenPath, type SessionState } from './session-format.ts'
+import { byUpdated, promptSummary, sessionHref, sessionState, sessionTitle, shortenPath, type SessionState } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
 import { archiveSession, deleteSession, restoreSession, sendKeys } from './session-input.ts'
@@ -129,7 +129,7 @@ export function SessionList(
           {sessions.map((session) => {
             let state = sessionState(session)
             let key = `${session.sandboxId}/${session.id}`
-            let preview = (state === 'waiting' && session.waitingFor?.trim()) || plainText(session.lastMessage ?? '') || session.lastPrompt?.trim()
+            let preview = (state === 'waiting' && session.waitingFor?.trim()) || plainText(session.lastMessage ?? '') || promptSummary(session.lastPrompt ?? '').trim()
             let model = modelVersion(session.model)
             return (
               <li key={key} class="session-item" data-busy={busy.has(key) ? '' : undefined}>

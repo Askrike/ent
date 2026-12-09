@@ -2,6 +2,8 @@ import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
+import { AttachMenu } from './attach-menu.tsx'
+import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
@@ -142,6 +144,14 @@ export function NewSessionComposer(
   let pending = false
   let error: string | null = null
   let field: HTMLTextAreaElement | null = null
+  let attachments = new AttachmentList(() => handle.update())
+  let dragging = false
+
+  function attach(files: File[]) {
+    attachments.add(files, sandboxId || undefined)
+    if (error) error = null
+    field?.focus()
+  }
 
   function rememberedModel() {
     let stored = recall().model
@@ -257,7 +267,7 @@ export function NewSessionComposer(
       handle.update()
       return
     }
-    if (!prompt.trim()) {
+    if (!prompt.trim() && attachments.items.length === 0) {
       error = 'Write what Claude should do.'
       field?.focus()
       handle.update()
@@ -267,12 +277,14 @@ export function NewSessionComposer(
     pending = true
     handle.update()
     try {
+      let paths = await attachments.paths(sandboxId)
       let created = await api<ClaudeSession>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, {
         method: 'POST',
-        body: { prompt: prompt.trim(), cwd: folder.trim() || undefined, model: model || undefined },
+        body: { prompt: withAttachments(prompt, paths), cwd: folder.trim() || undefined, model: model || undefined },
       })
       prompt = ''
       writeDraft('')
+      attachments.clear()
       remember(sandboxId, folder.trim() || home, model)
       window.location.assign(sessionHref(created))
       return
@@ -291,7 +303,7 @@ export function NewSessionComposer(
   return () => {
     let { sandbox, inline } = handle.props
     let noSandboxes = !sandbox && running !== null && running.length === 0
-    let ready = prompt.trim() !== '' && !pending
+    let ready = (prompt.trim() !== '' || attachments.items.length > 0) && !pending
 
     if (noSandboxes) {
       return (
@@ -314,7 +326,15 @@ export function NewSessionComposer(
           submit()
         })}
       >
-        <div class="ns-box" data-pending={pending ? 'true' : undefined}>
+        <div
+          class="ns-box"
+          data-pending={pending ? 'true' : undefined}
+          data-dragging={dragging ? 'true' : undefined}
+          mix={dropZone((next) => {
+            dragging = next
+            handle.update()
+          }, attach)}
+        >
           <textarea
             class="ns-prompt"
             rows={inline ? 2 : 5}
@@ -333,6 +353,12 @@ export function NewSessionComposer(
                 if (error) error = null
                 handle.update()
               }),
+              on('paste', (event) => {
+                let files = clipboardFiles(event)
+                if (files.length === 0) return
+                event.preventDefault()
+                attach(files)
+              }),
               on('keydown', (event) => {
                 if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                   event.preventDefault()
@@ -340,6 +366,11 @@ export function NewSessionComposer(
                 }
               }),
             ]}
+          />
+          <AttachmentStrip
+            items={attachments.items}
+            onRemove={(id) => attachments.remove(id)}
+            onRetry={sandboxId ? (id) => attachments.retry(id, sandboxId) : undefined}
           />
           {customFolder && (
             <div class="ns-folder">
@@ -370,6 +401,7 @@ export function NewSessionComposer(
             </div>
           )}
           <div class="ns-bar">
+            <AttachMenu variant="new-session" onFiles={attach} disabled={pending} />
             <Picker
               icon="sandbox"
               label="Sandbox"

@@ -18,8 +18,10 @@ import {
   parseTodos,
   pendingQuestion,
   promptSignature,
+  promptSummary,
   sessionState,
   sessionTitle,
+  splitAttachments,
   toolLabel,
   toolSummary,
   timeBucket,
@@ -311,4 +313,20 @@ describe('modelVersion', () => {
     assert.equal(modelVersion('custom-model'), 'custom-model')
     assert.equal(modelVersion(undefined), '')
   })
+})
+
+describe('attachments in prompts', () => {
+  it('takes trailing upload paths off a prompt', () => {
+  let prompt = 'Look at these\n\n/home/user/.bat/uploads/20261209-135113-62bc28/team-photo.jpg\n/home/user/.bat/uploads/20261209-135113-1407db/results.csv'
+  assert.deepEqual(splitAttachments(prompt), {
+    text: 'Look at these',
+    files: [
+      { dir: '20261209-135113-62bc28', name: 'team-photo.jpg' },
+      { dir: '20261209-135113-1407db', name: 'results.csv' },
+    ],
+  })
+  assert.deepEqual(splitAttachments('cat /home/user/.bat/uploads/x/y.png please'), { text: 'cat /home/user/.bat/uploads/x/y.png please', files: [] })
+  assert.equal(promptSummary('/home/user/.bat/uploads/20261209-135113-62bc28/a.png'), '📎 a.png')
+  assert.equal(sessionTitle({ id: 'abc', title: '', firstPrompt: '/home/user/.bat/uploads/20261209-135113-62bc28/a.png' }), '📎 a.png')
+})
 })

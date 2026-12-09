@@ -6688,3 +6688,445 @@ kbd {
     inset: -14px -8px;
   }
 }
+
+.attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.composer .attachments {
+  order: -1;
+  flex-basis: 100%;
+  padding: 6px 4px 2px 0;
+}
+
+.ns-box .attachments {
+  padding: 12px 14px 0;
+}
+
+.attachment {
+  position: relative;
+  flex: none;
+  height: 56px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+  animation: attachment-in 160ms var(--ease);
+}
+
+.attachment[data-kind='image'] {
+  width: 56px;
+}
+
+.attachment[data-kind='file'] {
+  max-width: 220px;
+}
+
+.attachment-thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 11px;
+  object-fit: cover;
+}
+
+.attachment-file {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 0 14px 0 8px;
+}
+
+.attachment-ext {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.attachment-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.attachment-name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.attachment-size {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.attachment[data-status='uploading'] .attachment-thumb,
+.attachment[data-status='uploading'] .attachment-file {
+  opacity: 0.55;
+}
+
+.attachment-progress {
+  position: absolute;
+  right: 8px;
+  bottom: 6px;
+  left: 8px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.attachment-progress::after {
+  content: '';
+  display: block;
+  width: var(--progress, 0%);
+  min-width: 8%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 120ms linear;
+}
+
+.attachment[data-status='failed'] {
+  border-color: color-mix(in srgb, var(--danger) 55%, var(--border));
+}
+
+.attachment[data-status='failed'] .attachment-size {
+  color: var(--danger);
+}
+
+.attachment-failed {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.attachment[data-kind='file'] .attachment-failed {
+  inset: auto auto 50% 12px;
+  width: 30px;
+  height: 30px;
+  transform: translateY(50%);
+  background: var(--panel);
+}
+
+.attachment-failed:disabled {
+  cursor: default;
+}
+
+.attachment-remove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 2px solid var(--panel);
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--ink-text);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 100ms ease, transform 100ms ease;
+}
+
+.attachment:hover .attachment-remove,
+.attachment:focus-within .attachment-remove,
+.attachment[data-status='failed'] .attachment-remove {
+  opacity: 1;
+}
+
+.attachment-remove:hover {
+  transform: scale(1.08);
+}
+
+@media (hover: none) {
+  .attachment-remove {
+    opacity: 1;
+  }
+}
+
+@keyframes attachment-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+.composer[data-attachments] {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.composer[data-dragging],
+.ns-box[data-dragging] {
+  position: relative;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.composer[data-dragging]::after,
+.ns-box[data-dragging]::after {
+  content: 'Drop files to attach';
+  position: absolute;
+  inset: 5px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 70%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel) 90%, var(--accent));
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 550;
+  pointer-events: none;
+}
+
+.composer[data-dragging]::after {
+  border-radius: 15px;
+}
+
+.ns-attach {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg-subtle);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: border-color 100ms ease, color 100ms ease;
+}
+
+.ns-attach:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.ns-box[data-dragging]:has(.ns-prompt:focus-visible) {
+  outline: none;
+}
+
+.sent-attachments {
+  justify-content: flex-end;
+}
+
+.attachment.sent {
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: border-color 100ms ease, transform 100ms ease;
+}
+
+.attachment.sent[data-kind='image'] {
+  width: 96px;
+  height: 96px;
+}
+
+span.attachment.sent {
+  cursor: default;
+}
+
+a.attachment.sent:hover,
+button.attachment.sent:hover {
+  border-color: var(--border-hover);
+}
+
+.attachment.sent .attachment-file {
+  padding-right: 16px;
+}
+
+.attach {
+  position: relative;
+  display: inline-flex;
+}
+
+.attach-menu {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 176px;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-pop, 0 8px 24px rgb(0 0 0 / 0.12));
+  animation: attachment-in 120ms var(--ease);
+}
+
+.attach[data-variant='composer'] .attach-menu {
+  right: -4px;
+  bottom: calc(100% + 10px);
+  transform-origin: bottom right;
+}
+
+.attach[data-variant='new-session'] .attach-menu {
+  top: calc(100% + 8px);
+  left: -2px;
+  transform-origin: top left;
+}
+
+.attach-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.attach-option .icon {
+  color: var(--text-3);
+}
+
+.attach-option:hover,
+.attach-option:focus-visible {
+  outline: none;
+  background: var(--hover);
+}
+
+.camera-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  max-height: 60vh;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #0b0b0c;
+}
+
+.camera-view {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.camera-view[data-mirrored] {
+  transform: scaleX(-1);
+}
+
+.camera-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 320px;
+  padding: 24px;
+  color: #d4d4d8;
+  font-size: 13.5px;
+  text-align: center;
+}
+
+.camera-message p {
+  margin: 0;
+}
+
+.camera-message.overlay {
+  position: absolute;
+  inset: 0;
+  justify-content: center;
+  max-width: none;
+}
+
+.camera-controls {
+  position: absolute;
+  right: 0;
+  bottom: 16px;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.camera-shutter {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  border: 3px solid rgb(255 255 255 / 0.92);
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.15);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.camera-shutter span {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 90ms ease;
+}
+
+.camera-shutter:hover span {
+  transform: scale(0.94);
+}
+
+.camera-shutter:active span {
+  transform: scale(0.86);
+}
+
+.camera-shutter:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.camera-switch {
+  position: absolute;
+  right: 16px;
+  bottom: 11px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.45);
+  color: #fff;
+  cursor: pointer;
+  pointer-events: auto;
+}

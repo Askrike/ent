@@ -2,6 +2,8 @@ import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
+import { AttachMenu } from './attach-menu.tsx'
+import { AttachmentList, AttachmentStrip, clipboardFiles, watchPageDrops, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
 import { sendKeys, sendText, type SessionTarget } from './session-input.ts'
 import { matchCommands, slashQuery } from './slash-commands.ts'
@@ -67,6 +69,13 @@ export function Composer(
   let menuIndex = 0
   let menuDismissedFor: string | null = null
   let menuId = `slash-menu-${handle.id}`
+  let attachments = new AttachmentList(() => handle.update())
+  let dragging = false
+
+  function attach(files: File[]) {
+    attachments.add(files, handle.props.target.sandboxId)
+    field?.focus()
+  }
 
   async function loadCommands() {
     if (commands || loadingCommands) return
@@ -114,18 +123,34 @@ export function Composer(
   }
 
   async function send() {
-    let prompt = text.trim()
-    if (!prompt || sending) return
+    let typed = text.trim()
+    if ((!typed && attachments.items.length === 0) || sending) return
     sending = true
+    handle.update()
+    let prompt = typed
+    if (attachments.items.length > 0) {
+      try {
+        prompt = withAttachments(typed, await attachments.paths(handle.props.target.sandboxId))
+      } catch (error) {
+        sending = false
+        handle.update()
+        toast.error('Could not attach files', errorMessage(error))
+        return
+      }
+    }
+    let sentAttachments = attachments.items
     let rollback = handle.props.onSubmit(prompt)
     recall = -1
     setText('')
+    attachments.items = []
     try {
       await sendText(handle.props.target, prompt)
       handle.props.onSent?.(prompt)
+      for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
     } catch (error) {
       rollback()
-      if (!text) setText(prompt)
+      if (!text) setText(typed)
+      if (attachments.items.length === 0) attachments.items = sentAttachments
       toast.error('Could not send message', errorMessage(error))
     }
     sending = false
@@ -162,6 +187,14 @@ export function Composer(
   handle.queueTask(() => {
     resize()
     focusIfDesktop()
+    watchPageDrops(
+      handle.signal,
+      (next) => {
+        dragging = next
+        handle.update()
+      },
+      attach,
+    )
     document.addEventListener(
       'keydown',
       (event) => {
@@ -197,7 +230,7 @@ export function Composer(
         resize()
       })
     }
-    let hasText = text.trim().length > 0
+    let hasText = text.trim().length > 0 || attachments.items.length > 0
     let placeholder = waiting
       ? 'Answer Claude…'
       : working
@@ -244,11 +277,21 @@ export function Composer(
         <form
           class="composer"
           data-working={working ? '' : undefined}
+          data-dragging={dragging ? '' : undefined}
+          data-attachments={attachments.items.length > 0 ? '' : undefined}
           mix={on('submit', (event) => {
             event.preventDefault()
             send()
           })}
         >
+          <AttachmentStrip
+            items={attachments.items}
+            onRemove={(id) => {
+              attachments.remove(id)
+              field?.focus()
+            }}
+            onRetry={(id) => attachments.retry(id, handle.props.target.sandboxId)}
+          />
           <textarea
             class="composer-input"
             rows={1}
@@ -271,6 +314,12 @@ export function Composer(
                 writeDraft(handle.props.target.sessionId, text)
                 resize()
                 handle.update()
+              }),
+              on('paste', (event) => {
+                let files = clipboardFiles(event)
+                if (files.length === 0) return
+                event.preventDefault()
+                attach(files)
               }),
               on('keydown', (event) => {
                 if (event.isComposing) return
@@ -325,6 +374,7 @@ export function Composer(
             ]}
           />
           <div class="composer-actions">
+            <AttachMenu variant="composer" onFiles={attach} />
             <button
               type="button"
               class="composer-tool"

@@ -99,7 +99,7 @@ function SessionImageThumb(handle: Handle<{ image: SessionImage; small?: boolean
   }
 }
 
-export function Lightbox(handle: Handle<{ image: SessionImage; onClose: () => void }>) {
+export function Lightbox(handle: Handle<{ image?: SessionImage; src?: string; onClose: () => void }>) {
   let element: HTMLDivElement | null = null
   let opener: Element | null = null
   handle.queueTask(() => {
@@ -127,7 +127,7 @@ export function Lightbox(handle: Handle<{ image: SessionImage; onClose: () => vo
         }),
       ]}
     >
-      <img src={imageSource(handle.props.image)} alt="Full size preview" />
+      <img src={handle.props.src ?? (handle.props.image ? imageSource(handle.props.image) : '')} alt="Full size preview" />
       <button type="button" class="lightbox-close icon-btn" aria-label="Close preview" mix={on('click', () => handle.props.onClose())}>
         <Icon name="x" size={18} />
       </button>

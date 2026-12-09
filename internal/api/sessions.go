@@ -153,3 +153,8 @@ type SharedSession struct {
 	Available   bool               `json:"available"`
 	Session     *ClaudeSession     `json:"session,omitempty"`
 }
+
+type Upload struct {
+	Path string `json:"path"`
+	Size int    `json:"size"`
+}

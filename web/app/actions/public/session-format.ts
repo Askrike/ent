@@ -28,8 +28,33 @@ export function timeBucket(updatedAt: string, now: number): TimeBucket {
   return 'older'
 }
 
+const uploadedPathPattern = /^\/home\/user\/\.bat\/uploads\/([0-9]{8}-[0-9]{6}-[0-9a-f]{6})\/([A-Za-z0-9._-]+)$/
+
+export interface SentFile {
+  dir: string
+  name: string
+}
+
+export function splitAttachments(text: string) {
+  let lines = text.split('\n')
+  let files: SentFile[] = []
+  while (lines.length > 0) {
+    let match = uploadedPathPattern.exec(lines[lines.length - 1]!.trim())
+    if (!match) break
+    files.unshift({ dir: match[1]!, name: match[2]! })
+    lines.pop()
+  }
+  return { text: files.length ? lines.join('\n').trimEnd() : text, files }
+}
+
+export function promptSummary(text: string) {
+  let { text: typed, files } = splitAttachments(text.trim())
+  if (typed.trim() || files.length === 0) return typed
+  return `📎 ${files.map((file) => file.name).join(', ')}`
+}
+
 export function sessionTitle(session: Pick<ClaudeSession, 'title' | 'firstPrompt' | 'id'>) {
-  let title = session.title?.trim() || session.firstPrompt?.trim()
+  let title = session.title?.trim() || promptSummary(session.firstPrompt ?? '').trim()
   if (!title) return `Session ${session.id.slice(0, 8)}`
   return title.split('\n')[0]
 }

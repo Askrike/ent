@@ -3,6 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
 import { Icon } from './icons.tsx'
+import { SentAttachments } from './attachments.tsx'
 import { parseMarkdown, type Block } from './markdown.ts'
 import { Composer } from './session-composer.tsx'
 import { ImageStrip, setImageBase } from './session-images.tsx'
@@ -14,6 +15,7 @@ import {
   pendingQuestion,
   sessionState,
   sessionTitle,
+  splitAttachments,
   shortenPath,
   toolKind,
   toolPhrase,
@@ -451,7 +453,7 @@ export const SessionView = clientEntry(
                 {session.firstPrompt && (
                   <div class="msg-user outgoing">
                     <div class="msg-user-stack">
-                      <div class="msg-user-bubble">{session.firstPrompt}</div>
+                      <UserBubble text={session.firstPrompt} />
                     </div>
                   </div>
                 )}
@@ -502,7 +504,7 @@ export const SessionView = clientEntry(
             {outgoing.map((message) => (
               <div key={message.key} class="msg-user outgoing">
                 <div class="msg-user-stack">
-                  <div class="msg-user-bubble">{message.text}</div>
+                  <UserBubble text={message.text} />
                   <span class="msg-user-state">
                     {message.starting ? (
                       <>
@@ -658,17 +660,30 @@ function eventTime(event: SessionEvent) {
 
 const collapsedUserLines = 14
 
+function UserBubble(handle: Handle<{ text: string }>) {
+  return () => {
+    let { text, files } = splitAttachments(handle.props.text)
+    return (
+      <>
+        {files.length > 0 && <SentAttachments files={files} />}
+        {text && <div class="msg-user-bubble">{text}</div>}
+      </>
+    )
+  }
+}
+
 function UserMessage(handle: Handle<{ event: SessionEvent }>) {
   let showAll = false
   return () => {
     let { event } = handle.props
-    let text = event.text ?? ''
+    let { text, files } = splitAttachments(event.text ?? '')
     let long = text.split('\n').length > collapsedUserLines || text.length > 1200
     let clamped = long && !showAll
     return (
       <div class="msg-user" title={eventTime(event)}>
         <div class="msg-user-stack">
           {event.images?.length ? <ImageStrip images={event.images} /> : null}
+          {files.length > 0 && <SentAttachments files={files} />}
           {text && (
             <div class="msg-user-bubble" data-clamped={clamped ? '' : undefined}>
               {text}
