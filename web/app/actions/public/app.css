@@ -6946,6 +6946,12 @@ kbd {
     min-height: 44px;
     margin: -13px 0;
   }
+  .timeline-label a {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 44px;
+  }
   .kv dd a.link {
     display: inline-flex;
     align-items: center;
