@@ -251,6 +251,7 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 			"workflows":     "write",
 			"actions":       "read",
 			"checks":        "read",
+			"statuses":      "write",
 			"metadata":      "read",
 		},
 		"default_events": []string{},
