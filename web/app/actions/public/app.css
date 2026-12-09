@@ -6961,6 +6961,18 @@ kbd {
   }
 }
 
+@media (pointer: coarse) {
+  .attachments {
+    gap: 16px;
+  }
+  .attachment-remove::after {
+    content: '';
+    position: absolute;
+    inset: -14px;
+    border-radius: 50%;
+  }
+}
+
 @keyframes attachment-in {
   from {
     opacity: 0;

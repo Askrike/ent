@@ -103,14 +103,29 @@ export function Lightbox(handle: Handle<{ image?: SessionImage; src?: string; ca
   let element: HTMLDivElement | null = null
   let opener: Element | null = null
   let size = ''
+  let historyKey = `lightbox-${handle.id}`
+
+  function ownsHistoryEntry() {
+    return history.state?.batLightbox === historyKey
+  }
+
   handle.queueTask(() => {
     opener = document.activeElement
     try {
       element?.showPopover()
     } catch {}
     element?.focus({ preventScroll: true })
+    history.pushState({ ...history.state, batLightbox: historyKey }, '')
+    window.addEventListener(
+      'popstate',
+      () => {
+        if (!ownsHistoryEntry()) handle.props.onClose()
+      },
+      { signal: handle.signal },
+    )
   })
   handle.signal.addEventListener('abort', () => {
+    if (ownsHistoryEntry()) history.back()
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
   })
 
