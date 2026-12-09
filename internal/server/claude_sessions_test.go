@@ -519,3 +519,23 @@ func TestBuiltInSlashCommandsShowUpInTheTranscript(t *testing.T) {
 		}
 	}
 }
+
+func TestPastedTextShowsUpInTheTranscript(t *testing.T) {
+	pasted := "\n\n<pasted_content id=\"91bc\">\nwhat i want is <b>this</b>\nand more\n</pasted_content id=\"91bc\">\n"
+	raw, _ := json.Marshal(map[string]any{"type": "user", "uuid": "p1", "message": map[string]any{"role": "user", "content": pasted}})
+	events := transcriptEvents(raw)
+	if len(events) != 1 || events[0].Kind != api.SessionUser || events[0].Text != "what i want is <b>this</b>\nand more" {
+		t.Fatalf("pasted message: %+v", events)
+	}
+	mixed := "look at this <pasted_content id=\"a1\">\nlog line\n</pasted_content id=\"a1\"> please"
+	if got := unwrapPastedContent(mixed); got != "look at this log line please" {
+		t.Fatalf("mixed message: %q", got)
+	}
+	if got := promptText(json.RawMessage(`[{"type":"text","text":"<pasted_content id=\"x\">\nhi\n</pasted_content id=\"x\">"}]`)); got != "hi" {
+		t.Fatalf("prompt from pasted block: %q", got)
+	}
+	queued := transcriptEvents([]byte(`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-07T10:00:00Z","content":"<pasted_content id=\"q\">\nqueued paste\n</pasted_content id=\"q\">"}`))
+	if len(queued) != 1 || queued[0].Text != "queued paste" {
+		t.Fatalf("queued paste: %+v", queued)
+	}
+}

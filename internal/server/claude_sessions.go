@@ -308,6 +308,7 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 func promptText(content json.RawMessage) string {
 	var text string
 	if json.Unmarshal(content, &text) == nil {
+		text = unwrapPastedContent(text)
 		if strings.HasPrefix(strings.TrimSpace(text), "<") {
 			return commandName(text)
 		}
@@ -316,11 +317,23 @@ func promptText(content json.RawMessage) string {
 	var blocks []contentBlock
 	json.Unmarshal(content, &blocks)
 	for _, b := range blocks {
-		if b.Type == "text" && !strings.HasPrefix(strings.TrimSpace(b.Text), "<") {
-			return b.Text
+		if b.Type != "text" {
+			continue
+		}
+		if text := unwrapPastedContent(b.Text); !strings.HasPrefix(strings.TrimSpace(text), "<") {
+			return text
 		}
 	}
 	return ""
+}
+
+var pastedContentPattern = regexp.MustCompile(`(?s)<pasted_content(?:\s[^>]*)?>\n?(.*?)\n?</pasted_content(?:\s[^>]*)?>`)
+
+func unwrapPastedContent(text string) string {
+	if !strings.Contains(text, "<pasted_content") {
+		return text
+	}
+	return strings.TrimSpace(pastedContentPattern.ReplaceAllString(text, "$1"))
 }
 
 func assistantText(content json.RawMessage) string {
@@ -498,6 +511,7 @@ func queueEvents(line transcriptLine) []api.SessionEvent {
 	}
 	var text string
 	json.Unmarshal(line.Content, &text)
+	text = unwrapPastedContent(text)
 	if strings.HasPrefix(strings.TrimSpace(text), "<") {
 		text = ""
 	}
@@ -525,6 +539,7 @@ func localCommandEvent(content json.RawMessage) (api.SessionEvent, bool) {
 }
 
 func userTextEvent(text string) (api.SessionEvent, bool) {
+	text = unwrapPastedContent(text)
 	trimmed := strings.TrimSpace(text)
 	switch {
 	case trimmed == "":
