@@ -87,13 +87,33 @@ func startFirstSandbox(ctx context.Context, c *client.Client) (<-chan firstSandb
 	}
 	done := make(chan firstSandbox, 1)
 	go func() {
-		sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{})
+		sb, err := createFirstSandbox(ctx, c)
 		if err == nil {
 			sb, err = c.WaitForState(ctx, sb.ID, api.SandboxRunning, nil)
 		}
 		done <- firstSandbox{sb, err}
 	}()
 	return done, true
+}
+
+var errSetupStopped = exitError(1)
+
+var errServerFull = errors.New("no room for a sandbox: the workers are full. Ask the admin, or stop a sandbox you don't need")
+
+func createFirstSandbox(ctx context.Context, c *client.Client) (api.Sandbox, error) {
+	sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{})
+	if err == nil || !noRoom(err) {
+		return sb, err
+	}
+	sb, err = c.CreateSandbox(ctx, api.CreateSandboxRequest{Size: api.Sizes[0].Name})
+	if err != nil && noRoom(err) {
+		return sb, errServerFull
+	}
+	return sb, err
+}
+
+func noRoom(err error) bool {
+	return strings.Contains(err.Error(), "no worker can take this sandbox")
 }
 
 func anySchedulable(nodes []api.Node) bool {
@@ -138,7 +158,8 @@ func setupGitHub(ctx context.Context, c *client.Client, me api.User) (bool, erro
 	}
 	link := c.URL + "/auth/github/connect"
 	openBrowser(link)
-	stepText("%s %s", dim("Browser didn't open? Go to"), cyan(link))
+	stepText(dim("Browser didn't open? Go to"))
+	stepText(cyan(link))
 	stepText(dim("Waiting for GitHub… press Enter to skip for now"))
 	deadline := time.Now().Add(githubConnectTimeout)
 	for time.Now().Before(deadline) {
@@ -181,7 +202,8 @@ func setupClaude(ctx context.Context, c *client.Client) (bool, error) {
 	}
 	link := firstNonEmpty(start.ShortURL, start.URL)
 	openBrowser(link)
-	stepText("%s %s", dim("Browser didn't open? Go to"), cyan(link))
+	stepText(dim("Browser didn't open? Go to"))
+	stepText(cyan(link))
 	for {
 		fmt.Fprint(os.Stderr, "      Paste the code Claude shows you "+dim("(Enter to skip) "))
 		code, err := readAnswerCase()
@@ -252,7 +274,8 @@ func waitFirstSandbox(ctx context.Context, c *client.Client, pending <-chan firs
 			return api.Sandbox{}, ctx.Err()
 		case got := <-pending:
 			if got.err != nil {
-				return api.Sandbox{}, got.err
+				stepWarn("%v", got.err)
+				return api.Sandbox{}, errSetupStopped
 			}
 			setCurrentSandbox(got.sandbox.Name)
 			stepDone("%s is running %s", bold(got.sandbox.Name), dim(fmt.Sprintf("(%d vCPU, %s GB RAM)", got.sandbox.CPUs, gb(got.sandbox.MemoryMB))))
@@ -266,9 +289,11 @@ func waitFirstSandbox(ctx context.Context, c *client.Client, pending <-chan firs
 	if len(list) == 0 {
 		nodes, _ := c.ListNodes(ctx)
 		if len(nodes) == 0 {
-			return api.Sandbox{}, errors.New("this server has no workers yet, so there is nowhere to run a sandbox; ask the admin to add one")
+			stepWarn("this server has no workers yet, so there is nowhere to run a sandbox; ask the admin to add one")
+		} else {
+			stepWarn("the workers on this server are still getting ready; run %s again in a few minutes", cyan("bat setup"))
 		}
-		return api.Sandbox{}, errors.New("the workers on this server are still getting ready; run bat setup again in a few minutes")
+		return api.Sandbox{}, errSetupStopped
 	}
 	sb, err := pickSandbox(ctx, c, list)
 	if err != nil {

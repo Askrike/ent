@@ -464,7 +464,7 @@ func sandboxForClaude(ctx context.Context, c *client.Client) (api.Sandbox, error
 		return resolveSandbox(ctx, c, "")
 	}
 	info("you have no sandbox yet, so båt is starting one for you…")
-	sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{})
+	sb, err := createFirstSandbox(ctx, c)
 	if err != nil {
 		return sb, err
 	}
