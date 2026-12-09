@@ -10,6 +10,7 @@ import type { Sandbox, Template, Trigger, TriggerCleanup, TriggerConcurrency, Tr
 import { CodeBlock, CopyButton, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, prefersAutofocus } from './ui.tsx'
 
 const desktopMemoryMB = 2048
+const validName = new RegExp(`^(?:${namePattern})$`)
 
 const runStatusLabels: Record<TriggerRunStatus, string> = {
   queued: 'Queued',
@@ -276,12 +277,14 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
               autofocus={prefersAutofocus()}
               placeholder="qa-on-push"
               pattern={namePattern}
-              title="Lowercase letters, digits and dashes, with at least one letter"
               autocomplete="off"
               autocapitalize="off"
               spellcheck={false}
               mix={on('input', (event) => {
                 name = event.currentTarget.value.toLowerCase()
+                event.currentTarget.setCustomValidity(
+                  !name || validName.test(name) ? '' : 'Use lowercase letters, digits and dashes, with at least one letter.',
+                )
                 handle.update()
               })}
             />

@@ -6838,7 +6838,7 @@ kbd {
   height: 38px;
   border-radius: 8px;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: color-mix(in srgb, var(--accent) 80%, var(--text));
   font-size: 10px;
   font-weight: 650;
   letter-spacing: 0.02em;

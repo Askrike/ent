@@ -300,7 +300,6 @@ export function Composer(
             aria-label="Message Claude"
             aria-autocomplete="list"
             aria-controls={menuOpen ? menuId : undefined}
-            aria-expanded={menuOpen ? 'true' : 'false'}
             aria-activedescendant={active >= 0 ? `${menuId}-${active}` : undefined}
             enterkeyhint={usesTouchKeyboard() ? 'enter' : 'send'}
             mix={[

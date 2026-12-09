@@ -333,7 +333,7 @@ export const SessionView = clientEntry(
 
       return (
         <div class="page transcript-page">
-          <div class="transcript-bar" data-visible={scrolledPast ? '' : undefined} aria-hidden={scrolledPast ? 'false' : 'true'}>
+          <div class="transcript-bar" data-visible={scrolledPast ? '' : undefined} inert={!scrolledPast}>
             <SessionStatus session={session} compact />
             <span class="transcript-bar-title">{sessionTitle(session)}</span>
             <span class="live" data-state={streamState === 'live' ? 'live' : 'connecting'}>
