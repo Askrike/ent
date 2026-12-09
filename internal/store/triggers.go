@@ -49,7 +49,7 @@ CREATE INDEX IF NOT EXISTS trigger_runs_by_trigger ON trigger_runs (trigger_id, 
 
 const TriggerPayloadLimit = 64 << 10
 
-const triggerCols = `t.id, t.user_id, COALESCE(u.login, ''), t.name, t.source, t.target, t.sandbox_id, COALESCE(s.name, ''), t.template_id, COALESCE(tp.name, ''), t.prompt, t.cwd, t.model, t.cleanup, t.concurrency, t.enabled, t.created_at, t.last_run_at`
+const triggerCols = `t.id, t.user_id, COALESCE(u.login, ''), t.name, t.source, t.target, t.sandbox_id, COALESCE(s.name, ''), t.template_id, COALESCE(tp.name, ''), t.prompt, t.cwd, t.model, t.cleanup, t.concurrency, t.max_runs_per_day, t.enabled, t.created_at, t.last_run_at`
 
 const triggerFrom = ` FROM triggers t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN sandboxes s ON s.id = t.sandbox_id LEFT JOIN templates tp ON tp.id = t.template_id`
 
@@ -58,7 +58,7 @@ func scanTrigger(row interface{ Scan(...any) error }) (api.Trigger, error) {
 	var enabled int
 	var created int64
 	var last sql.NullInt64
-	err := row.Scan(&t.ID, &t.UserID, &t.Owner, &t.Name, &t.Source, &t.Target, &t.SandboxID, &t.SandboxName, &t.TemplateID, &t.TemplateName, &t.Prompt, &t.Cwd, &t.Model, &t.Cleanup, &t.Concurrency, &enabled, &created, &last)
+	err := row.Scan(&t.ID, &t.UserID, &t.Owner, &t.Name, &t.Source, &t.Target, &t.SandboxID, &t.SandboxName, &t.TemplateID, &t.TemplateName, &t.Prompt, &t.Cwd, &t.Model, &t.Cleanup, &t.Concurrency, &t.MaxRunsPerDay, &enabled, &created, &last)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -76,8 +76,8 @@ func flag(b bool) int {
 }
 
 func (s *Store) CreateTrigger(ctx context.Context, t api.Trigger, tokenHash string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO triggers (id, user_id, name, source, token_hash, target, sandbox_id, template_id, prompt, cwd, model, cleanup, concurrency, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.ID, t.UserID, t.Name, t.Source, tokenHash, t.Target, t.SandboxID, t.TemplateID, t.Prompt, t.Cwd, t.Model, t.Cleanup, t.Concurrency, flag(t.Enabled), unix(t.CreatedAt))
+	_, err := s.db.ExecContext(ctx, `INSERT INTO triggers (id, user_id, name, source, token_hash, target, sandbox_id, template_id, prompt, cwd, model, cleanup, concurrency, max_runs_per_day, enabled, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.UserID, t.Name, t.Source, tokenHash, t.Target, t.SandboxID, t.TemplateID, t.Prompt, t.Cwd, t.Model, t.Cleanup, t.Concurrency, t.MaxRunsPerDay, flag(t.Enabled), unix(t.CreatedAt))
 	return err
 }
 
@@ -123,8 +123,8 @@ func (s *Store) ListTriggers(ctx context.Context, userID string) ([]api.Trigger,
 }
 
 func (s *Store) UpdateTrigger(ctx context.Context, t api.Trigger) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE triggers SET name = ?, prompt = ?, cwd = ?, model = ?, cleanup = ?, concurrency = ?, enabled = ? WHERE id = ?`,
-		t.Name, t.Prompt, t.Cwd, t.Model, t.Cleanup, t.Concurrency, flag(t.Enabled), t.ID)
+	res, err := s.db.ExecContext(ctx, `UPDATE triggers SET name = ?, prompt = ?, cwd = ?, model = ?, cleanup = ?, concurrency = ?, max_runs_per_day = ?, enabled = ? WHERE id = ?`,
+		t.Name, t.Prompt, t.Cwd, t.Model, t.Cleanup, t.Concurrency, t.MaxRunsPerDay, flag(t.Enabled), t.ID)
 	return affected(res, err)
 }
 
@@ -263,4 +263,21 @@ func (s *Store) CountActiveTriggerRuns(ctx context.Context, triggerID string) (i
 	var n int
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM trigger_runs WHERE trigger_id = ? AND status IN ('queued', 'starting', 'running')`, triggerID).Scan(&n)
 	return n, err
+}
+
+func (s *Store) TriggerRunTimesSince(ctx context.Context, triggerID string, since time.Time) ([]time.Time, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT created_at FROM trigger_runs WHERE trigger_id = ? AND status != 'skipped' AND created_at >= ? ORDER BY created_at`, triggerID, unix(since))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []time.Time{}
+	for rows.Next() {
+		var created int64
+		if err := rows.Scan(&created); err != nil {
+			return nil, err
+		}
+		out = append(out, time.Unix(created, 0).UTC())
+	}
+	return out, rows.Err()
 }

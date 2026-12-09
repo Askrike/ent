@@ -226,7 +226,7 @@ Browser QA on every push:
    bat trigger create qa --template web-stack --cwd ~/app --prompt 'Check out {{sha}} ({{ref}}, pushed by {{pusher}}). Start the app, test sign-up, login and checkout in the browser like a real user, and fix nothing: report what works and what breaks, with screenshots.'
    ```
 
-   `{{path.to.field}}` placeholders are filled from the event's JSON. The payload is also appended to the prompt as untrusted data, so text in a commit message is never taken as an instruction. Each run gets its own sandbox, which is stopped when Claude is done (`--cleanup delete` removes it, `keep` leaves it running). While a run is active, new events are skipped unless the trigger has `--parallel`. A failed setup command fails the run with its output as the summary.
+   `{{path.to.field}}` placeholders are filled from the event's JSON. The payload is also appended to the prompt as untrusted data, so text in a commit message is never taken as an instruction. Each run gets its own sandbox, which is stopped when Claude is done (`--cleanup delete` removes it, `keep` leaves it running). While a run is active, new events are skipped unless the trigger has `--parallel`. `--max-runs-per-day 5` (or `bat trigger limit qa 5` later) also skips webhook events once 5 runs started in the last 24 hours, so a busy branch cannot run up a bill; manual runs always start. A failed setup command fails the run with its output as the summary.
 
 3. The command prints the webhook URL once (`bat trigger rotate qa` makes a new one) and the workflow below. Store the URL as the repository secret `BAT_TRIGGER_URL` and commit the workflow as `.github/workflows/bat-qa.yml`. The trigger's page in the dashboard shows the same steps.
 
@@ -285,6 +285,8 @@ jobs:
 The webhook answers `202` with a `statusUrl` that the same secret authorizes, so the job polls without a båt login. The job summary links to the Claude session, which also appears on the Sessions page. From a terminal, `bat trigger run qa --data '{"sha":"abc123"}' --wait` exits 0 on pass, 1 on fail and 2 without a verdict.
 
 Triggers can also fork a sandbox as it is at that moment (`--fork <sandbox>`) or run Claude inside an existing sandbox (`--sandbox <sandbox>`).
+
+båt tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common user flows, and a trigger capped at 5 runs a day walks through them on the live dashboard after every push to `main`.
 
 <table>
   <tr>
@@ -359,7 +361,7 @@ Working inside a sandbox:
   prompt       Give Claude a task and stream what it does; piped, prints one JSON result
   sessions     Pick a session to open (--all for every sandbox); archive, restore and rm
   schedules    Claude cron jobs, crontab entries and systemd timers (--all for every sandbox)
-  trigger      create · ls · run (--wait) · runs · rotate · enable · disable · rm,
+  trigger      create · ls · run (--wait) · runs · limit · rotate · enable · disable · rm,
                and `report pass|fail` for Claude inside a run
   push / pull  Copy files in and out, like cp (push skips git-ignored files)
   host         HTTPS URL for a port (--public); unhost to take it down

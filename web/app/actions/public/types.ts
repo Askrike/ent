@@ -465,6 +465,7 @@ export interface Trigger {
   model?: string
   cleanup: TriggerCleanup
   concurrency: TriggerConcurrency
+  maxRunsPerDay: number
   enabled: boolean
   userId: string
   owner?: string

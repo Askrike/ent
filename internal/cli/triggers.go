@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,7 +45,7 @@ func triggerCmd() *cobra.Command {
 			"  bat trigger runs qa",
 	}
 	cmd.AddCommand(triggerListCmd(), triggerCreateCmd(), triggerRunCmd(), triggerRunsCmd(), triggerRemoveCmd(), triggerRotateCmd(),
-		triggerToggleCmd("enable", "Let a trigger's webhook start runs again", true), triggerToggleCmd("disable", "Refuse webhook events without deleting the trigger", false), triggerReportCmd())
+		triggerToggleCmd("enable", "Let a trigger's webhook start runs again", true), triggerToggleCmd("disable", "Refuse webhook events without deleting the trigger", false), triggerLimitCmd(), triggerReportCmd())
 	return cmd
 }
 
@@ -110,9 +111,13 @@ func triggerListCmd() *cobra.Command {
 					if t.LastRun != nil {
 						last = runStatusColor(t.LastRun.Status) + " " + outcomeColor(t.LastRun.Outcome) + " " + dim(ago(t.LastRun.CreatedAt))
 					}
-					rows[i] = []string{t.Name, state, triggerTarget(t), last, clip(t.Prompt, 50)}
+					limit := "-"
+					if t.MaxRunsPerDay > 0 {
+						limit = strconv.Itoa(t.MaxRunsPerDay)
+					}
+					rows[i] = []string{t.Name, state, triggerTarget(t), limit, last, clip(t.Prompt, 50)}
 				}
-				table([]string{"name", "state", "target", "last run", "prompt"}, rows)
+				table([]string{"name", "state", "target", "runs/day", "last run", "prompt"}, rows)
 			})
 		},
 	}
@@ -203,6 +208,7 @@ func triggerCreateCmd() *cobra.Command {
 	f.StringVar(&promptFile, "prompt-file", "", "read the prompt from a file (- for stdin)")
 	f.StringVar(&req.Cleanup, "cleanup", "", "what happens to a template sandbox or fork when Claude is done: stop (default), delete or keep")
 	f.BoolVar(&parallel, "parallel", false, "start a run for every event, even while one is active (default: skip)")
+	f.IntVar(&req.MaxRunsPerDay, "max-runs-per-day", 0, "skip webhook events once this many runs started in the last 24 hours (default: no limit)")
 	f.StringVar(&req.Cwd, "cwd", "", "folder Claude starts in (default: home)")
 	f.StringVar(&req.Model, "model", "", "Claude model (default: your session model setting)")
 	cmd.RegisterFlagCompletionFunc("template", completeTemplateFlag)
@@ -490,6 +496,37 @@ func triggerToggleCmd(use, short string, enabled bool) *cobra.Command {
 				return err
 			}
 			return output(t, func() { success("%sd trigger %s", use, t.Name) })
+		},
+	}
+}
+
+func triggerLimitCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "limit <trigger> <runs-per-day>",
+		Short:   "Cap how many runs webhook events start in any 24 hours (0 removes the cap)",
+		Long:    "Webhook events over the cap are recorded as skipped runs. Manual runs with 'bat trigger run' always start, and they count toward the cap.",
+		Example: "  bat trigger limit flows 5\n  bat trigger limit flows 0",
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			limit, err := strconv.Atoi(args[1])
+			if err != nil {
+				return fmt.Errorf("runs per day must be a whole number, not %q", args[1])
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			t, err := c.UpdateTrigger(cmd.Context(), args[0], api.UpdateTriggerRequest{MaxRunsPerDay: &limit})
+			if err != nil {
+				return err
+			}
+			return output(t, func() {
+				if t.MaxRunsPerDay == 0 {
+					success("%s has no daily limit", t.Name)
+					return
+				}
+				success("%s starts at most %d runs from webhook events in any 24 hours", t.Name, t.MaxRunsPerDay)
+			})
 		},
 	}
 }

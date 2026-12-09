@@ -556,3 +556,64 @@ func TestHookStatusShowsOnlyTheVerdict(t *testing.T) {
 		t.Fatalf("public status %s", public.Body.String())
 	}
 }
+
+func TestDailyLimitSkipsHooksButNotManualRuns(t *testing.T) {
+	s, _ := newTriggerWorld(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	addSandbox(t, s, alice.ID, "sbgolden", "")
+	tr := createTrigger(t, s, token, `{"name":"flows","sandbox":"sbgolden","prompt":"go","concurrency":"parallel","maxRunsPerDay":2}`)
+	if tr.MaxRunsPerDay != 2 {
+		t.Fatalf("maxRunsPerDay = %d", tr.MaxRunsPerDay)
+	}
+	hook := "/hooks/" + hookToken(t, s, tr.URL)
+	for i := range 2 {
+		if got := callBody(s, "POST", hook, "", `{}`); got.Code != http.StatusAccepted {
+			t.Fatalf("run %d: %d %s", i, got.Code, got.Body.String())
+		}
+	}
+	over := callBody(s, "POST", hook, "", `{}`)
+	fired := decode[api.TriggerFired](t, over)
+	if over.Code != http.StatusOK || !fired.Skipped {
+		t.Fatalf("run over the daily limit: %d %s", over.Code, over.Body.String())
+	}
+	if reason := runOf(t, s, fired.Run).Error; !strings.Contains(reason, "already ran 2 runs in the last 24 hours") {
+		t.Fatalf("skip reason = %q", reason)
+	}
+	if got := callBody(s, "POST", "/api/v1/triggers/flows/run", token, `{}`); got.Code != http.StatusAccepted {
+		t.Fatalf("manual run over the limit: %d %s", got.Code, got.Body.String())
+	}
+	s.triggers.wg.Wait()
+	reason, err := s.dailyLimitReached(t.Context(), tr, time.Now().UTC())
+	if err != nil || !strings.Contains(reason, "already ran 3 runs") {
+		t.Fatalf("with a manual run counted: %q %v", reason, err)
+	}
+	if reason, err := s.dailyLimitReached(t.Context(), tr, time.Now().UTC().Add(triggerDailyWindow+time.Minute)); err != nil || reason != "" {
+		t.Fatalf("a day later: %q %v", reason, err)
+	}
+}
+
+func TestMaxRunsPerDayIsValidatedAndEditable(t *testing.T) {
+	s, _ := newTriggerWorld(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	addSandbox(t, s, alice.ID, "sbgolden", "")
+	for _, limit := range []string{"-1", "101"} {
+		res := callBody(s, "POST", "/api/v1/triggers", token, `{"name":"flows","sandbox":"sbgolden","prompt":"go","maxRunsPerDay":`+limit+`}`)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("maxRunsPerDay %s: %d %s", limit, res.Code, res.Body.String())
+		}
+	}
+	tr := createTrigger(t, s, token, `{"name":"flows","sandbox":"sbgolden","prompt":"go"}`)
+	if tr.MaxRunsPerDay != 0 {
+		t.Fatalf("default maxRunsPerDay = %d", tr.MaxRunsPerDay)
+	}
+	res := callBody(s, "PATCH", "/api/v1/triggers/flows", token, `{"maxRunsPerDay":5}`)
+	if res.Code != http.StatusOK || decode[api.Trigger](t, res).MaxRunsPerDay != 5 {
+		t.Fatalf("patch: %d %s", res.Code, res.Body.String())
+	}
+	got := callBody(s, "GET", "/api/v1/triggers/flows", token, "")
+	if decode[api.Trigger](t, got).MaxRunsPerDay != 5 {
+		t.Fatalf("stored maxRunsPerDay: %s", got.Body.String())
+	}
+}

@@ -163,6 +163,7 @@ var addedColumns = []string{
 	`ALTER TABLE triggers ADD COLUMN template_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE trigger_runs ADD COLUMN template_version INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE sandboxes ADD COLUMN disabled_tools TEXT NOT NULL DEFAULT '[]'`,
+	`ALTER TABLE triggers ADD COLUMN max_runs_per_day INTEGER NOT NULL DEFAULT 0`,
 }
 
 func Open(dir string) (*Store, error) {

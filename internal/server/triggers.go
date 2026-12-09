@@ -147,6 +147,9 @@ func validateTriggerSettings(t *api.Trigger) error {
 	if t.Concurrency, err = oneOf(t.Concurrency, api.TriggerConcurrencySkip, triggerConcurrencyRules, api.TriggerConcurrencySkip, api.TriggerConcurrencyParallel); err != nil {
 		return err
 	}
+	if t.MaxRunsPerDay < 0 || t.MaxRunsPerDay > api.TriggerMaxRunsPerDayLimit {
+		return failWith(http.StatusBadRequest, fmt.Sprintf("max runs per day must be between 0 (no limit) and %d", api.TriggerMaxRunsPerDayLimit))
+	}
 	return nil
 }
 
@@ -178,19 +181,20 @@ func (s *Server) createTrigger(ctx context.Context, req api.CreateTriggerRequest
 		return api.Trigger{}, err
 	}
 	t := api.Trigger{
-		ID:          "tr" + randomID(10),
-		Name:        name,
-		Source:      api.TriggerSourceWebhook,
-		Target:      target,
-		Prompt:      req.Prompt,
-		Cwd:         req.Cwd,
-		Model:       req.Model,
-		Cleanup:     req.Cleanup,
-		Concurrency: req.Concurrency,
-		Enabled:     true,
-		UserID:      p.user.ID,
-		Owner:       p.user.Login,
-		CreatedAt:   time.Now().UTC(),
+		ID:            "tr" + randomID(10),
+		Name:          name,
+		Source:        api.TriggerSourceWebhook,
+		Target:        target,
+		Prompt:        req.Prompt,
+		Cwd:           req.Cwd,
+		Model:         req.Model,
+		Cleanup:       req.Cleanup,
+		Concurrency:   req.Concurrency,
+		MaxRunsPerDay: req.MaxRunsPerDay,
+		Enabled:       true,
+		UserID:        p.user.ID,
+		Owner:         p.user.Login,
+		CreatedAt:     time.Now().UTC(),
 	}
 	if err := s.resolveTriggerTarget(ctx, &t, req); err != nil {
 		return api.Trigger{}, err
@@ -272,6 +276,9 @@ func (s *Server) handleUpdateTrigger(w http.ResponseWriter, r *http.Request) {
 		if field.value != nil {
 			*field.into = *field.value
 		}
+	}
+	if req.MaxRunsPerDay != nil {
+		t.MaxRunsPerDay = *req.MaxRunsPerDay
 	}
 	if req.Enabled != nil {
 		t.Enabled = *req.Enabled

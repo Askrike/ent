@@ -54,6 +54,7 @@ type Trigger struct {
 	Model          string      `json:"model,omitempty"`
 	Cleanup        string      `json:"cleanup"`
 	Concurrency    string      `json:"concurrency"`
+	MaxRunsPerDay  int         `json:"maxRunsPerDay"`
 	Enabled        bool        `json:"enabled"`
 	UserID         string      `json:"userId"`
 	Owner          string      `json:"owner,omitempty"`
@@ -65,25 +66,27 @@ type Trigger struct {
 }
 
 type CreateTriggerRequest struct {
-	Name        string `json:"name"`
-	Target      string `json:"target"`
-	Sandbox     string `json:"sandbox"`
-	Template    string `json:"template,omitempty"`
-	Prompt      string `json:"prompt"`
-	Cwd         string `json:"cwd,omitempty"`
-	Model       string `json:"model,omitempty"`
-	Cleanup     string `json:"cleanup,omitempty"`
-	Concurrency string `json:"concurrency,omitempty"`
+	Name          string `json:"name"`
+	Target        string `json:"target"`
+	Sandbox       string `json:"sandbox"`
+	Template      string `json:"template,omitempty"`
+	Prompt        string `json:"prompt"`
+	Cwd           string `json:"cwd,omitempty"`
+	Model         string `json:"model,omitempty"`
+	Cleanup       string `json:"cleanup,omitempty"`
+	Concurrency   string `json:"concurrency,omitempty"`
+	MaxRunsPerDay int    `json:"maxRunsPerDay,omitempty"`
 }
 
 type UpdateTriggerRequest struct {
-	Name        *string `json:"name,omitempty"`
-	Prompt      *string `json:"prompt,omitempty"`
-	Cwd         *string `json:"cwd,omitempty"`
-	Model       *string `json:"model,omitempty"`
-	Cleanup     *string `json:"cleanup,omitempty"`
-	Concurrency *string `json:"concurrency,omitempty"`
-	Enabled     *bool   `json:"enabled,omitempty"`
+	Name          *string `json:"name,omitempty"`
+	Prompt        *string `json:"prompt,omitempty"`
+	Cwd           *string `json:"cwd,omitempty"`
+	Model         *string `json:"model,omitempty"`
+	Cleanup       *string `json:"cleanup,omitempty"`
+	Concurrency   *string `json:"concurrency,omitempty"`
+	MaxRunsPerDay *int    `json:"maxRunsPerDay,omitempty"`
+	Enabled       *bool   `json:"enabled,omitempty"`
 }
 
 type TriggerRun struct {
@@ -115,6 +118,8 @@ type TriggerReport struct {
 	Outcome TriggerOutcome `json:"outcome"`
 	Summary string         `json:"summary"`
 }
+
+const TriggerMaxRunsPerDayLimit = 100
 
 const TriggerSecretName = "BAT_TRIGGER_URL"
 

@@ -33,6 +33,18 @@ export const cleanupLabels: Record<TriggerCleanup, string> = {
   keep: 'Keep the sandbox running',
 }
 
+export const maxRunsPerDayLimit = 100
+
+export function dailyLimitLabel(maxRunsPerDay: number) {
+  if (!maxRunsPerDay) return 'No limit'
+  return maxRunsPerDay === 1 ? '1 run in any 24 hours' : `${maxRunsPerDay} runs in any 24 hours`
+}
+
+export function parseRunsPerDay(value: string) {
+  let trimmed = value.trim()
+  return trimmed === '' ? 0 : Number(trimmed)
+}
+
 export const concurrencyLabels: Record<TriggerConcurrency, string> = {
   skip: 'Skip events while a run is active',
   parallel: 'Run every event in parallel',
@@ -167,6 +179,7 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
   let cwd = ''
   let cleanup: TriggerCleanup = 'stop'
   let concurrency: TriggerConcurrency = 'skip'
+  let runsPerDay = ''
   let pending = false
   let error: string | null = null
   let wasOpen = false
@@ -196,16 +209,18 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
     error = null
     handle.update()
     try {
+      let maxRunsPerDay = parseRunsPerDay(runsPerDay)
       let created = await api<Trigger>('/api/v1/triggers', {
         method: 'POST',
         body:
           target === 'template'
-            ? { name, target, template, prompt, cwd: cwd || undefined, cleanup, concurrency }
-            : { name, target, sandbox, prompt, cwd: cwd || undefined, cleanup, concurrency },
+            ? { name, target, template, prompt, cwd: cwd || undefined, cleanup, concurrency, maxRunsPerDay }
+            : { name, target, sandbox, prompt, cwd: cwd || undefined, cleanup, concurrency, maxRunsPerDay },
       })
       name = ''
       prompt = ''
       cwd = ''
+      runsPerDay = ''
       handle.props.onCreated(created)
     } catch (caught) {
       error = errorMessage(caught)
@@ -472,6 +487,24 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
                   </option>
                 ))}
               </select>
+            </label>
+            <label class="field">
+              <span class="label">Runs per day</span>
+              <input
+                class="input"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={maxRunsPerDayLimit}
+                step={1}
+                placeholder="No limit"
+                value={runsPerDay}
+                mix={on('input', (event) => {
+                  runsPerDay = event.currentTarget.value
+                  handle.update()
+                })}
+              />
+              <span class="hint">Webhook events over this many in any 24 hours are skipped. Manual runs always start.</span>
             </label>
           </div>
           <ErrorText message={error} />

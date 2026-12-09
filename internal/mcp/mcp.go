@@ -97,14 +97,15 @@ type promptInput struct {
 }
 
 type createTriggerInput struct {
-	Name        string `json:"name" jsonschema:"trigger name (lowercase letters, digits, dashes)"`
-	Template    string `json:"template,omitempty" jsonschema:"template name or id each run starts from (target template)"`
-	Sandbox     string `json:"sandbox,omitempty" jsonschema:"sandbox name or id the trigger forks (target fork) or runs in (target sandbox)"`
-	Target      string `json:"target,omitempty" jsonschema:"template (default when template is given): a fresh sandbox from the template's current version per event, after its setup command; fork (default otherwise): a fresh fork of the sandbox per event; sandbox: run in the sandbox itself"`
-	Prompt      string `json:"prompt" jsonschema:"what Claude should do; {{path.to.field}} is filled from the event JSON"`
-	Cwd         string `json:"cwd,omitempty" jsonschema:"folder Claude starts in, relative to /home/user"`
-	Cleanup     string `json:"cleanup,omitempty" jsonschema:"for template and fork targets: stop (default), delete or keep the run's sandbox"`
-	Concurrency string `json:"concurrency,omitempty" jsonschema:"skip (default): ignore events while a run is active; parallel: run every event"`
+	Name          string `json:"name" jsonschema:"trigger name (lowercase letters, digits, dashes)"`
+	Template      string `json:"template,omitempty" jsonschema:"template name or id each run starts from (target template)"`
+	Sandbox       string `json:"sandbox,omitempty" jsonschema:"sandbox name or id the trigger forks (target fork) or runs in (target sandbox)"`
+	Target        string `json:"target,omitempty" jsonschema:"template (default when template is given): a fresh sandbox from the template's current version per event, after its setup command; fork (default otherwise): a fresh fork of the sandbox per event; sandbox: run in the sandbox itself"`
+	Prompt        string `json:"prompt" jsonschema:"what Claude should do; {{path.to.field}} is filled from the event JSON"`
+	Cwd           string `json:"cwd,omitempty" jsonschema:"folder Claude starts in, relative to /home/user"`
+	Cleanup       string `json:"cleanup,omitempty" jsonschema:"for template and fork targets: stop (default), delete or keep the run's sandbox"`
+	Concurrency   string `json:"concurrency,omitempty" jsonschema:"skip (default): ignore events while a run is active; parallel: run every event"`
+	MaxRunsPerDay int    `json:"maxRunsPerDay,omitempty" jsonschema:"skip webhook events once this many runs started in the last 24 hours; 0 (default) means no limit; manual runs always start and count"`
 }
 
 type runTriggerInput struct {
@@ -445,7 +446,7 @@ func newServer(c *client.Client) *sdk.Server {
 
 	sdk.AddTool(s, &sdk.Tool{Name: "create_trigger", Description: "Make a trigger and return it with its webhook URL (shown only this once). A POST of JSON to the URL, for example from a GitHub Actions workflow, creates a fresh sandbox from the template (or forks the sandbox), runs Claude with the prompt and the event, and stops that sandbox when Claude is done. Give either template or sandbox. Claude reports pass or fail at the end."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createTriggerInput) (*sdk.CallToolResult, any, error) {
-			t, err := c.CreateTrigger(ctx, api.CreateTriggerRequest{Name: in.Name, Target: in.Target, Sandbox: in.Sandbox, Template: in.Template, Prompt: in.Prompt, Cwd: in.Cwd, Cleanup: in.Cleanup, Concurrency: in.Concurrency})
+			t, err := c.CreateTrigger(ctx, api.CreateTriggerRequest{Name: in.Name, Target: in.Target, Sandbox: in.Sandbox, Template: in.Template, Prompt: in.Prompt, Cwd: in.Cwd, Cleanup: in.Cleanup, Concurrency: in.Concurrency, MaxRunsPerDay: in.MaxRunsPerDay})
 			if err != nil {
 				return nil, nil, err
 			}

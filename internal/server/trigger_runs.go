@@ -25,6 +25,7 @@ const (
 	triggerParallelLimit  = 5
 	triggerRunsKept       = 200
 	triggerCleanupRetry   = 2 * time.Hour
+	triggerDailyWindow    = 24 * time.Hour
 )
 
 type triggerDeps struct {
@@ -223,17 +224,16 @@ func (s *Server) fireTrigger(ctx context.Context, t api.Trigger, body []byte, or
 	if t.Concurrency == api.TriggerConcurrencyParallel && active >= triggerParallelLimit {
 		return api.TriggerRun{}, failWith(http.StatusTooManyRequests, fmt.Sprintf("this trigger already has %d active runs; try again when one finishes", active))
 	}
-	if t.Concurrency != api.TriggerConcurrencyParallel {
-		if active > 0 {
-			now := time.Now().UTC()
-			run.Status, run.FinishedAt = api.TriggerRunSkipped, &now
-			run.Error = "skipped: a run of this trigger is still active"
-			run.Payload = ""
-			if err := s.store.CreateTriggerRun(ctx, run); err != nil {
-				return api.TriggerRun{}, err
-			}
-			s.publishRun(ctx, run.ID)
-			return run.TriggerRun, nil
+	if t.Concurrency != api.TriggerConcurrencyParallel && active > 0 {
+		return s.skipRun(ctx, run, "skipped: a run of this trigger is still active")
+	}
+	if origin == "" && t.MaxRunsPerDay > 0 {
+		reason, err := s.dailyLimitReached(ctx, t, run.CreatedAt)
+		if err != nil {
+			return api.TriggerRun{}, err
+		}
+		if reason != "" {
+			return s.skipRun(ctx, run, reason)
 		}
 	}
 	if err := s.store.CreateTriggerRun(ctx, run); err != nil {
@@ -249,6 +249,32 @@ func (s *Server) fireTrigger(ctx context.Context, t api.Trigger, body []byte, or
 		s.executeRun(t, run.TriggerRun, prompt)
 	}()
 	return run.TriggerRun, nil
+}
+
+func (s *Server) skipRun(ctx context.Context, run store.TriggerRunRecord, reason string) (api.TriggerRun, error) {
+	now := time.Now().UTC()
+	run.Status, run.FinishedAt = api.TriggerRunSkipped, &now
+	run.Error = reason
+	run.Payload = ""
+	if err := s.store.CreateTriggerRun(ctx, run); err != nil {
+		return api.TriggerRun{}, err
+	}
+	s.publishRun(ctx, run.ID)
+	return run.TriggerRun, nil
+}
+
+func (s *Server) dailyLimitReached(ctx context.Context, t api.Trigger, now time.Time) (string, error) {
+	started, err := s.store.TriggerRunTimesSince(ctx, t.ID, now.Add(-triggerDailyWindow))
+	if err != nil || len(started) < t.MaxRunsPerDay {
+		return "", err
+	}
+	used := len(started)
+	nextSlot := started[used-t.MaxRunsPerDay].Add(triggerDailyWindow)
+	runs := "runs"
+	if used == 1 {
+		runs = "run"
+	}
+	return fmt.Sprintf("skipped: this trigger already ran %d %s in the last 24 hours; the next run can start at %s UTC", used, runs, nextSlot.Format("2006-01-02 15:04")), nil
 }
 
 func (s *Server) executeRun(t api.Trigger, run api.TriggerRun, prompt string) {

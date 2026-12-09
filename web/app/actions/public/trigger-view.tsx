@@ -18,12 +18,15 @@ import {
   cleanupLabels,
   createsSandbox,
   concurrencyLabels,
+  dailyLimitLabel,
+  maxRunsPerDayLimit,
+  parseRunsPerDay,
   runDuration,
   sessionLink,
   targetLabel,
 } from './trigger-parts.tsx'
 import type { Trigger, TriggerRun } from './types.ts'
-import { ConfirmDialog, Dialog, Spinner, Switch } from './ui.tsx'
+import { ConfirmDialog, Dialog, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
 function newestFirst(a: TriggerRun, b: TriggerRun) {
   return Date.parse(b.createdAt) - Date.parse(a.createdAt)
@@ -92,6 +95,10 @@ export const TriggerView = clientEntry(import.meta.url, function TriggerView(han
   let confirm: 'rotate' | 'delete' | null = null
   let rotated: Trigger | null = null
   let promptOpen = false
+  let limitOpen = false
+  let limitDraft = ''
+  let savingLimit = false
+  let limitError: string | null = null
   let base = `/api/v1/triggers/${encodeURIComponent(trigger.id)}`
 
   async function loadRuns(signal?: AbortSignal) {
@@ -142,6 +149,33 @@ export const TriggerView = clientEntry(import.meta.url, function TriggerView(han
       toast.error(`Could not ${enabled ? 'enable' : 'disable'} ${trigger.name}`, errorMessage(caught))
     }
     toggling = false
+    handle.update()
+  }
+
+  function openLimit() {
+    limitDraft = trigger.maxRunsPerDay ? String(trigger.maxRunsPerDay) : ''
+    limitError = null
+    limitOpen = true
+    handle.update()
+  }
+
+  function closeLimit() {
+    if (savingLimit) return
+    limitOpen = false
+    handle.update()
+  }
+
+  async function saveLimit() {
+    savingLimit = true
+    limitError = null
+    handle.update()
+    try {
+      trigger = { ...trigger, ...(await api<Trigger>(base, { method: 'PATCH', body: { maxRunsPerDay: parseRunsPerDay(limitDraft) } })) }
+      limitOpen = false
+    } catch (caught) {
+      limitError = errorMessage(caught)
+    }
+    savingLimit = false
     handle.update()
   }
 
@@ -292,6 +326,13 @@ export const TriggerView = clientEntry(import.meta.url, function TriggerView(han
                   )}
                   <dt>Overlapping events</dt>
                   <dd>{concurrencyLabels[trigger.concurrency]}</dd>
+                  <dt>Daily limit</dt>
+                  <dd class="row trigger-limit">
+                    <span>{dailyLimitLabel(trigger.maxRunsPerDay)}</span>
+                    <button type="button" class="btn btn-ghost btn-sm" aria-label={`Change the daily limit of ${trigger.name}`} mix={on('click', openLimit)}>
+                      Change
+                    </button>
+                  </dd>
                   <dt>Created</dt>
                   <dd>{formatDate(trigger.createdAt)}</dd>
                 </dl>
@@ -341,6 +382,54 @@ export const TriggerView = clientEntry(import.meta.url, function TriggerView(han
           description="båt appends Claude’s reporting instructions and the event payload, fenced as untrusted data."
         >
           <pre class="trigger-prompt-text full">{trigger.prompt}</pre>
+        </Dialog>
+        <Dialog
+          open={limitOpen}
+          onClose={closeLimit}
+          icon="zap"
+          title={`Daily limit of ${trigger.name}`}
+          description="Webhook events over the limit in any 24 hours are recorded as skipped runs. Manual runs always start and count toward the limit."
+          footer={
+            <>
+              <button type="button" class="btn btn-ghost" disabled={savingLimit} mix={on('click', closeLimit)}>
+                Cancel
+              </button>
+              <button type="submit" form="trigger-limit-form" class="btn btn-primary" disabled={savingLimit}>
+                {savingLimit && <Spinner />}
+                Save
+              </button>
+            </>
+          }
+        >
+          <form
+            id="trigger-limit-form"
+            class="stack"
+            mix={on('submit', (event) => {
+              event.preventDefault()
+              saveLimit()
+            })}
+          >
+            <label class="field">
+              <span class="label">Runs per day</span>
+              <input
+                class="input"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={maxRunsPerDayLimit}
+                step={1}
+                placeholder="No limit"
+                autofocus={prefersAutofocus()}
+                value={limitDraft}
+                mix={on('input', (event) => {
+                  limitDraft = event.currentTarget.value
+                  handle.update()
+                })}
+              />
+              <span class="hint">Leave it empty or 0 for no limit.</span>
+            </label>
+            <ErrorText message={limitError} />
+          </form>
         </Dialog>
         <ConfirmDialog
           open={confirm === 'rotate'}
