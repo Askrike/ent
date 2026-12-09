@@ -236,6 +236,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/workers/register", s.handleRegister)
 	mux.HandleFunc("GET /api/v1/workers/connect", s.handleWorkerConnect)
 	mux.HandleFunc("GET /api/v1/meta/github-token", s.meta(s.handleMetaGitHubToken))
+	mux.HandleFunc("GET /api/v1/meta/github-user-token", s.meta(s.handleMetaGitHubUserToken))
 	mux.HandleFunc("GET /api/v1/meta/self", s.meta(s.handleMetaSelf))
 	mux.HandleFunc("POST /api/v1/meta/ports", s.meta(s.handleMetaHostPort))
 

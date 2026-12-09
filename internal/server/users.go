@@ -293,18 +293,23 @@ func (s *Server) saveGitHubUserToken(ctx context.Context, userID string, t githu
 var ghUserTokenMu sync.Mutex
 
 func (s *Server) githubUserAccess(ctx context.Context, userID string) (string, error) {
+	t, err := s.currentGitHubUserToken(ctx, userID)
+	return t.Token, err
+}
+
+func (s *Server) currentGitHubUserToken(ctx context.Context, userID string) (githubUserToken, error) {
 	ghUserTokenMu.Lock()
 	defer ghUserTokenMu.Unlock()
 	var t githubUserToken
 	if found, _ := s.store.SettingJSON(ctx, store.UserSettingKey(userID, "github_user"), &t); !found || t.Token == "" {
-		return "", errSignInAgain
+		return githubUserToken{}, errSignInAgain
 	}
-	if t.ExpiresAt.IsZero() || time.Until(t.ExpiresAt) > 5*time.Minute {
-		return t.Token, nil
+	if t.ExpiresAt.IsZero() || time.Until(t.ExpiresAt) > api.GitHubUserTokenRotationLead {
+		return t, nil
 	}
 	app, ok := s.githubApp(ctx)
 	if !ok || t.Refresh == "" || !t.RefreshExpires.IsZero() && time.Now().After(t.RefreshExpires) {
-		return "", errSignInAgain
+		return githubUserToken{}, errSignInAgain
 	}
 	resp, err := githubOAuthToken(ctx, url.Values{
 		"client_id":     {app.ClientID},
@@ -314,13 +319,13 @@ func (s *Server) githubUserAccess(ctx context.Context, userID string) (string, e
 	})
 	if err != nil {
 		s.log.Warn("refreshing a GitHub user token failed", "user", userID, "err", err)
-		return "", errSignInAgain
+		return githubUserToken{}, errSignInAgain
 	}
 	fresh := resp.userToken()
 	if err := s.saveGitHubUserToken(ctx, userID, fresh); err != nil {
-		return "", err
+		return githubUserToken{}, err
 	}
-	return fresh.Token, nil
+	return fresh, nil
 }
 
 var errSignInAgain = errors.New("GitHub access for this user has expired; sign in to the båt dashboard again")

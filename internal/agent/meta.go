@@ -63,19 +63,43 @@ func Expose(port int, public bool) (api.Port, error) {
 	return p, err
 }
 
+const (
+	githubRefreshInterval = 20 * time.Minute
+	githubRetryInterval   = 2 * time.Minute
+	rotationPickupDelay   = 15 * time.Second
+)
+
 func (a *Agent) RefreshGitHubLoop() {
 	for {
-		next := 20 * time.Minute
-		if err := refreshGitHub(); err != nil {
-			next = 2 * time.Minute
+		expires, err := refreshGitHub()
+		next := nextGitHubRefresh(expires, time.Now())
+		if err != nil {
+			next = githubRetryInterval
 		}
 		time.Sleep(next)
 	}
 }
 
-func refreshGitHub() error {
+func nextGitHubRefresh(expires, now time.Time) time.Duration {
+	if expires.IsZero() {
+		return githubRefreshInterval
+	}
+	untilRotation := expires.Add(-api.GitHubUserTokenRotationLead).Add(rotationPickupDelay).Sub(now)
+	return max(rotationPickupDelay, min(githubRefreshInterval, untilRotation))
+}
+
+func fetchCLIGitHubToken() (githubToken, error) {
 	var tok githubToken
-	if err := metadata.Request(http.MethodGet, "/v1/github-token", nil, &tok); err != nil {
+	if err := metadata.Request(http.MethodGet, "/v1/github-user-token", nil, &tok); err == nil {
+		return tok, nil
+	}
+	err := metadata.Request(http.MethodGet, "/v1/github-token", nil, &tok)
+	return tok, err
+}
+
+func refreshGitHub() (time.Time, error) {
+	tok, err := fetchCLIGitHubToken()
+	if err != nil {
 		acc, aerr := lookupAccount(DefaultUser)
 		if aerr == nil {
 			p := filepath.Join(acc.home, ".config", "gh", "hosts.yml")
@@ -83,11 +107,11 @@ func refreshGitHub() error {
 				os.Remove(p)
 			}
 		}
-		return err
+		return time.Time{}, err
 	}
 	acc, err := lookupAccount(DefaultUser)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	user := tok.Account
 	if user == "" {
@@ -96,11 +120,11 @@ func refreshGitHub() error {
 	hosts := fmt.Sprintf("# bat-managed\ngithub.com:\n    oauth_token: %s\n    user: %s\n    git_protocol: https\n", tok.Token, user)
 	dir := filepath.Join(acc.home, ".config", "gh")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
+		return time.Time{}, err
 	}
 	os.Chown(filepath.Join(acc.home, ".config"), int(acc.uid), int(acc.gid))
 	os.Chown(dir, int(acc.uid), int(acc.gid))
-	return writeAtomic(filepath.Join(dir, "hosts.yml"), []byte(hosts), 0o600, int(acc.uid), int(acc.gid))
+	return tok.ExpiresAt, writeAtomic(filepath.Join(dir, "hosts.yml"), []byte(hosts), 0o600, int(acc.uid), int(acc.gid))
 }
 
 func collectStats() agentproto.Stats {

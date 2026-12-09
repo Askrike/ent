@@ -43,6 +43,19 @@ func (s *Server) handleMetaGitHubToken(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expiresAt": exp, "account": account})
 }
 
+func (s *Server) handleMetaGitHubUserToken(w http.ResponseWriter, r *http.Request) {
+	owner, err := s.store.User(r.Context(), metaSandbox(r).UserID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "this sandbox has no owner")
+		return
+	}
+	if t, err := s.currentGitHubUserToken(r.Context(), owner.ID); err == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"token": t.Token, "expiresAt": t.ExpiresAt, "account": owner.Login})
+		return
+	}
+	s.handleMetaGitHubToken(w, r)
+}
+
 func (s *Server) handleMetaSelf(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.sandboxView(metaSandbox(r)))
 }

@@ -1,6 +1,9 @@
 package api
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"time"
+)
 
 const (
 	MsgHello         = "hello"
@@ -70,4 +73,6 @@ type StreamHeader struct {
 const (
 	HeaderSandbox = "X-Bat-Sandbox"
 	MetadataPort  = 7777
+
+	GitHubUserTokenRotationLead = 5 * time.Minute
 )
