@@ -2605,6 +2605,32 @@ html[data-console-maximized] body {
   }
 }
 
+@media (pointer: coarse) {
+  .console-action {
+    min-width: 44px;
+  }
+  .console-bar-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .console-key {
+    min-width: 44px;
+    height: 44px;
+  }
+  .detail-title .sub a {
+    display: inline-block;
+    padding: 13px 0;
+    margin: -13px 0;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 500px) {
+  .console-keys {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+}
+
 .console-status {
   display: inline-flex;
   align-items: center;
