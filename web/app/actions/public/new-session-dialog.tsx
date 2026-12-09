@@ -402,43 +402,45 @@ export function NewSessionComposer(
           )}
           <div class="ns-bar">
             <AttachMenu variant="new-session" onFiles={attach} disabled={pending} />
-            <Picker
-              icon="sandbox"
-              label="Sandbox"
-              value={sandboxId}
-              choices={sandboxChoices()}
-              disabled={pending || !!sandbox}
-              onChange={(next) => {
-                pickSandbox(next)
-                error = null
-                handle.update()
-              }}
-            />
-            <Picker
-              icon="folder"
-              label="Folder"
-              value={customFolder ? otherFolder : folder}
-              choices={customFolder ? [{ value: otherFolder, label: folder.trim() || 'Other folder…' }, ...folderChoices().filter((choice) => choice.value !== otherFolder)] : folderChoices()}
-              disabled={pending}
-              onChange={(next) => {
-                folderTouched = true
-                customFolder = next === otherFolder
-                if (!customFolder) folder = next
-                handle.update()
-              }}
-            />
-            <Picker
-              icon="sparkles"
-              label="Model"
-              value={model}
-              choices={modelChoices()}
-              disabled={pending}
-              onChange={(next) => {
-                modelTouched = true
-                model = next
-                handle.update()
-              }}
-            />
+            <div class="ns-picks">
+              <Picker
+                icon="sandbox"
+                label="Sandbox"
+                value={sandboxId}
+                choices={sandboxChoices()}
+                disabled={pending || !!sandbox}
+                onChange={(next) => {
+                  pickSandbox(next)
+                  error = null
+                  handle.update()
+                }}
+              />
+              <Picker
+                icon="folder"
+                label="Folder"
+                value={customFolder ? otherFolder : folder}
+                choices={customFolder ? [{ value: otherFolder, label: folder.trim() || 'Other folder…' }, ...folderChoices().filter((choice) => choice.value !== otherFolder)] : folderChoices()}
+                disabled={pending}
+                onChange={(next) => {
+                  folderTouched = true
+                  customFolder = next === otherFolder
+                  if (!customFolder) folder = next
+                  handle.update()
+                }}
+              />
+              <Picker
+                icon="sparkles"
+                label="Model"
+                value={model}
+                choices={modelChoices()}
+                disabled={pending}
+                onChange={(next) => {
+                  modelTouched = true
+                  model = next
+                  handle.update()
+                }}
+              />
+            </div>
             <span class="ns-hint">
               <kbd>{submitModifier()}</kbd>
               <kbd>↵</kbd>
