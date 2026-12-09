@@ -7,7 +7,7 @@ import { Icon, type IconName } from './icons.tsx'
 import { curlSnippet, placeholderExamples, secretCommand, triggerSecretName, workflowPath } from './trigger-snippets.ts'
 import { usableTemplates, versionLabel } from './templates.ts'
 import type { Sandbox, Template, Trigger, TriggerCleanup, TriggerConcurrency, TriggerOutcome, TriggerRun, TriggerRunStatus, TriggerTarget } from './types.ts'
-import { CodeBlock, CopyButton, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern } from './ui.tsx'
+import { CodeBlock, CopyButton, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, prefersAutofocus } from './ui.tsx'
 
 const desktopMemoryMB = 2048
 
@@ -273,11 +273,13 @@ export function NewTriggerDialog(handle: Handle<{ open: boolean; onClose: () => 
               name="name"
               value={name}
               required
-              autofocus
+              autofocus={prefersAutofocus()}
               placeholder="qa-on-push"
               pattern={namePattern}
               title="Lowercase letters, digits and dashes, with at least one letter"
               autocomplete="off"
+              autocapitalize="off"
+              spellcheck={false}
               mix={on('input', (event) => {
                 name = event.currentTarget.value.toLowerCase()
                 handle.update()

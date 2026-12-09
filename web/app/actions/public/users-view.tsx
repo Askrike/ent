@@ -7,7 +7,7 @@ import { Avatar, Icon } from './icons.tsx'
 import { defaultQuota, resources, usageText } from './quota.tsx'
 import { toast } from './toast.ts'
 import type { Quota, User } from './types.ts'
-import { ConfirmDialog, Dialog, ErrorText, Spinner } from './ui.tsx'
+import { ConfirmDialog, Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 type Editing = { mode: 'add' } | { mode: 'edit'; user: User }
 
@@ -246,7 +246,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
             {editing?.mode === 'add' && (
               <label class="field">
                 <span class="label">GitHub username</span>
-                <input class="input" name="login" required autofocus autocomplete="off" spellcheck={false} placeholder="octocat" />
+                <input class="input" name="login" required autofocus={prefersAutofocus()} autocomplete="off" autocapitalize="off" spellcheck={false} placeholder="octocat" />
               </label>
             )}
             <div class="quota-fields">
