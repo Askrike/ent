@@ -108,9 +108,7 @@ func usersCmd() *cobra.Command {
 			}
 			return output(u, func() {
 				success("%s can now sign in with GitHub", bold(u.Login))
-				if u.Invite != nil {
-					printInvite(*u.Invite)
-				}
+				printSetupCommand(c.URL, u.Login)
 			})
 		},
 	}
@@ -149,28 +147,6 @@ func usersCmd() *cobra.Command {
 		},
 	}
 	setQuota.register(quotaCmd, api.Quota{})
-	inviteCmd := &cobra.Command{
-		Use:               "invite <github-username>",
-		Short:             "Print a new one-line setup command for a user (the old one stops working)",
-		Example:           "  bat users invite octocat",
-		Args:              cobra.ExactArgs(1),
-		ValidArgsFunction: completeUser,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := mustClient()
-			if err != nil {
-				return err
-			}
-			u, err := findUser(cmd.Context(), c, args[0])
-			if err != nil {
-				return err
-			}
-			invite, err := c.CreateInvite(cmd.Context(), u.ID)
-			if err != nil {
-				return err
-			}
-			return output(invite, func() { printInvite(invite) })
-		},
-	}
 	var yes bool
 	rmCmd := &cobra.Command{
 		Use:               "rm <github-username>",
@@ -196,13 +172,12 @@ func usersCmd() *cobra.Command {
 		},
 	}
 	rmCmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
-	cmd.AddCommand(lsCmd, addCmd, inviteCmd, quotaCmd, rmCmd)
+	cmd.AddCommand(lsCmd, addCmd, quotaCmd, rmCmd)
 	return cmd
 }
 
-func printInvite(invite api.Invite) {
-	fmt.Fprintf(os.Stderr, "\nSend %s this command. It installs bat, signs them in and walks them through setup:\n\n", bold("@"+invite.Login))
-	fmt.Println("  " + cyan(invite.Command))
+func printSetupCommand(baseURL, login string) {
+	fmt.Fprintf(os.Stderr, "\nSend %s this command. It installs bat and walks them through signing in with GitHub:\n\n", bold("@"+login))
+	fmt.Println("  " + cyan("curl -fsSL "+baseURL+"/install-cli.sh | sh"))
 	fmt.Println()
-	fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› works once, until %s; bat users invite %s makes a new one", invite.ExpiresAt.Local().Format("2 Jan 15:04"), invite.Login)))
 }

@@ -133,7 +133,6 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		`DELETE FROM trigger_runs WHERE trigger_id IN (SELECT id FROM triggers WHERE user_id = ?)`,
 		`DELETE FROM triggers WHERE user_id = ?`,
 		`DELETE FROM templates WHERE user_id = ?`,
-		`DELETE FROM invites WHERE user_id = ?`,
 		`DELETE FROM users WHERE id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
@@ -174,11 +173,6 @@ func (s *Store) AdoptUnownedData(ctx context.Context, userID string) error {
 		}
 	}
 	return tx.Commit()
-}
-
-func (s *Store) MarkSignedIn(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ?`, time.Now().Unix(), id)
-	return err
 }
 
 func (s *Store) DeleteUserSessions(ctx context.Context, userID string) error {

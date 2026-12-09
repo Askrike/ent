@@ -66,7 +66,6 @@ const installCLIScript = `#!/bin/sh
 set -eu
 
 BAT_URL="__BAT_URL__"
-BAT_INVITE="__BAT_INVITE__"
 
 case "$(uname -s)" in
   Linux) OS=linux ;;
@@ -112,15 +111,6 @@ if ! (: </dev/tty) 2>/dev/null; then
   exit 0
 fi
 
-if [ -n "$BAT_INVITE" ]; then
-  "$DIR/bat" login "$BAT_URL" --invite "$BAT_INVITE" </dev/tty
-else
-  "$DIR/bat" login "$BAT_URL" </dev/tty
-fi
+"$DIR/bat" login "$BAT_URL" </dev/tty
 exec "$DIR/bat" setup </dev/tty
-`
-
-const expiredInviteScript = `#!/bin/sh
-echo "This båt invite was already used or has expired. Ask the admin of the server for a new one." >&2
-exit 1
 `

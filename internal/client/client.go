@@ -353,11 +353,6 @@ func (c *Client) AddUser(ctx context.Context, req api.AddUserRequest) (api.User,
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/users", req, &out)
 }
 
-func (c *Client) CreateInvite(ctx context.Context, userID string) (api.Invite, error) {
-	var out api.Invite
-	return out, c.Do(ctx, http.MethodPost, "/api/v1/users/"+url.PathEscape(userID)+"/invite", nil, &out)
-}
-
 func (c *Client) Me(ctx context.Context) (api.User, error) {
 	var out api.User
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/me", nil, &out)

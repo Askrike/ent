@@ -39,7 +39,7 @@ func normalizeURL(u string) string {
 }
 
 func loginCmd() *cobra.Command {
-	var token, invite string
+	var token string
 	cmd := &cobra.Command{
 		Use:     "login [url]",
 		GroupID: "admin",
@@ -62,20 +62,14 @@ func loginCmd() *cobra.Command {
 			if status.SetupRequired {
 				return fmt.Errorf("%s is not set up yet: open it in a browser, create the GitHub App and sign in first", cfg.URL)
 			}
-			host, _ := os.Hostname()
-			if token == "" && invite != "" {
-				var redeemed api.RedeemedInvite
-				if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/invite", api.RedeemInviteRequest{Code: invite, Name: "CLI on " + host}, &redeemed); err != nil {
-					return err
-				}
-				token = redeemed.Token
-			}
 			if token == "" {
+				host, _ := os.Hostname()
 				var dc api.DeviceCode
 				if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/device", map[string]string{"name": "CLI on " + host}, &dc); err != nil {
 					return err
 				}
-				fmt.Fprintf(os.Stderr, "Confirm the code %s in your browser:\n  %s\n", bold(dc.UserCode), cyan(dc.VerifyURL))
+				fmt.Fprintf(os.Stderr, "\n%s Sign in with GitHub in your browser, then approve the code %s\n", bold("›"), bold(dc.UserCode))
+				fmt.Fprintf(os.Stderr, "  %s\n  %s\n", dim("Browser didn't open? Go to"), cyan(dc.VerifyURL))
 				openBrowser(dc.VerifyURL)
 				deadline := time.Now().Add(10 * time.Minute)
 				for {
@@ -121,7 +115,6 @@ func loginCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&token, "token", "", "use an API token instead of the browser flow")
-	cmd.Flags().StringVar(&invite, "invite", "", "use an invite code from the admin of the server")
 	return cmd
 }
 

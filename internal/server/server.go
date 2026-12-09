@@ -137,9 +137,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/users", s.adminAuth(s.handleAddUser))
 	mux.HandleFunc("PATCH /api/v1/users/{id}", s.adminAuth(s.handleUpdateUser))
 	mux.HandleFunc("DELETE /api/v1/users/{id}", s.adminAuth(s.handleDeleteUser))
-	mux.HandleFunc("POST /api/v1/users/{id}/invite", s.adminAuth(s.handleCreateInvite))
-	mux.HandleFunc("POST /api/v1/auth/invite", s.handleRedeemInvite)
-	mux.HandleFunc("GET /join/{code}", s.handleJoinScript)
 	mux.HandleFunc("GET /auth/github/connect", s.handleConnectGitHub)
 	mux.HandleFunc("GET /auth/claude/{state}", s.handleClaudeLoginRedirect)
 

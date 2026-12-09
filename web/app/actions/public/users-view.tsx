@@ -6,7 +6,7 @@ import { percent, timeAgo } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { defaultQuota, resources, usageText } from './quota.tsx'
 import { toast } from './toast.ts'
-import type { Invite, Quota, User } from './types.ts'
+import type { Quota, User } from './types.ts'
 import { CodeBlock, ConfirmDialog, Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 type Editing = { mode: 'add' } | { mode: 'edit'; user: User }
@@ -66,8 +66,8 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
   let now = handle.props.now
   let editing: Editing | null = null
   let removing: User | null = null
-  let invite: Invite | null = null
-  let inviting: string | null = null
+  let welcoming: string | null = null
+  let setupCommand = ''
   let pending = false
   let error: string | null = null
 
@@ -102,8 +102,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
         if (!login) throw new Error('Enter a GitHub username.')
         let created = await api<User>('/api/v1/users', { method: 'POST', body: { login, quota } })
         users = [...users.filter((user) => user.id !== created.id), created].sort(byRole)
-        if (created.invite) invite = created.invite
-        else toast.success(`Added ${created.login}`, 'They can now sign in with GitHub.')
+        welcoming = created.login
       } else {
         let updated = await api<User>(`/api/v1/users/${encodeURIComponent(target.user.id)}`, { method: 'PATCH', body: { quota } })
         users = users.map((user) => (user.id === updated.id ? updated : user)).sort(byRole)
@@ -117,17 +116,9 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
     handle.update()
   }
 
-  async function newInvite(user: User) {
-    inviting = user.id
-    handle.update()
-    try {
-      invite = await api<Invite>(`/api/v1/users/${encodeURIComponent(user.id)}/invite`, { method: 'POST' })
-    } catch (caught) {
-      toast.error('Could not create a setup command', errorMessage(caught))
-    }
-    inviting = null
-    handle.update()
-  }
+  handle.queueTask(() => {
+    setupCommand = `curl -fsSL ${location.origin}/install-cli.sh | sh`
+  })
 
   return () => {
     let quota = editing?.mode === 'edit' ? editing.user.quota : defaultQuota
@@ -195,9 +186,11 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
                             type="button"
                             class="icon-btn"
                             title="Setup command"
-                            aria-label={`New setup command for ${user.login}`}
-                            disabled={inviting === user.id}
-                            mix={on('click', () => newInvite(user))}
+                            aria-label={`Setup command for ${user.login}`}
+                            mix={on('click', () => {
+                              welcoming = user.login
+                              handle.update()
+                            })}
                           >
                             <Icon name="link" size={14} />
                           </button>
@@ -234,7 +227,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
         </div>
         {users.length <= 1 && (
           <p class="hint" style={{ marginTop: '14px' }}>
-            Add someone by their GitHub username, then send them the one-line setup command båt gives you. It installs the bat CLI, signs them in and walks them through connecting GitHub and Claude.
+            Add someone by their GitHub username, then send them the one-line setup command båt shows you. It installs the bat CLI and walks them through signing in with GitHub and connecting Claude.
           </p>
         )}
 
@@ -294,20 +287,20 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
         </Dialog>
 
         <Dialog
-          open={invite !== null}
+          open={welcoming !== null}
           onClose={() => {
-            invite = null
+            welcoming = null
             handle.update()
           }}
           icon="link"
-          title={`Send this to ${invite?.login ?? ''}`}
-          description="They paste it into a terminal on their Mac or Linux machine. It installs the bat CLI, signs them in, connects GitHub and Claude, and starts their first sandbox."
+          title={`Send this to ${welcoming ?? ''}`}
+          description="They paste it into a terminal on their Mac or Linux machine. It installs the bat CLI, has them sign in with GitHub as this user, connects Claude and starts their first sandbox."
           footer={
             <button
               type="button"
               class="btn btn-primary"
               mix={on('click', () => {
-                invite = null
+                welcoming = null
                 handle.update()
               })}
             >
@@ -315,11 +308,11 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
             </button>
           }
         >
-          {invite && (
+          {welcoming && (
             <div class="stack">
-              <CodeBlock code={invite.command} hero wrap />
+              <CodeBlock code={setupCommand} hero wrap />
               <span class="hint">
-                It works once, for 7 days. Making a new one from the link button in the user list turns this one off.
+                The command is the same for everyone and holds no secret. Only GitHub accounts you added here can sign in.
               </span>
             </div>
           )}

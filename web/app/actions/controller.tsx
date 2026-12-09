@@ -263,7 +263,15 @@ export default createController(routes, {
       }
       return authPage(context, 'Sign in', <LoginView next={next} error={error} passwordLogin={status.passwordLogin} />)
     },
-    device(context) {
+    async device(context) {
+      try {
+        let { status } = await loadStatus(context)
+        if (!status.authenticated && !status.setupRequired && !status.passwordLogin) {
+          return redirect(`/auth/github?next=${encodeURIComponent(context.url.pathname + context.url.search)}`, 303)
+        }
+      } catch (error) {
+        return unreachablePage(context, error)
+      }
       return withSession(context, async () => authPage(context, 'Authorize CLI', <DeviceApproval code={context.url.searchParams.get('code') ?? ''} />))
     },
     sandboxes(context) {

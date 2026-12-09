@@ -308,5 +308,5 @@ func (s *Server) handleInstallWorker(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleInstallCLI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
-	w.Write([]byte(strings.NewReplacer("__BAT_URL__", s.cfg.BaseURL, "__BAT_INVITE__", "").Replace(installCLIScript)))
+	w.Write([]byte(strings.ReplaceAll(installCLIScript, "__BAT_URL__", s.cfg.BaseURL)))
 }
