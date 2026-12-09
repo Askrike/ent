@@ -9,6 +9,7 @@ import type { AppContext } from '../router.ts'
 import { loadServiceWorker, manifest } from '../pwa.ts'
 import { routes } from '../routes.ts'
 import { AuthFrame, Document, Shell, type Flash, type Section } from './document.tsx'
+import { loginErrorMessage } from './login-error.ts'
 import { errorMessage } from './public/api.ts'
 import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
 import { safeNext } from './public/github-app.ts'
@@ -159,6 +160,47 @@ async function otherOwners(api: BatApi, status: Status): Promise<Record<string, 
   }
 }
 
+export async function pageNotFound(context: AppContext) {
+  let status: Status | undefined
+  try {
+    status = (await loadStatus(context)).status
+  } catch {}
+  if (status?.authenticated && !status.setupRequired) {
+    return page(
+      context,
+      status,
+      undefined,
+      'Page not found',
+      <div class="page">
+        <div class="empty not-found">
+          <span class="empty-code">404</span>
+          <h2>Page not found</h2>
+          <p>The link may be wrong, or the page has moved.</p>
+          <a class="btn" href={routes.sandboxes.href()}>
+            <Icon name="chevronLeft" size={14} />
+            Back to sandboxes
+          </a>
+        </div>
+      </div>,
+      { status: 404 },
+    )
+  }
+  return renderDocument(
+    context,
+    'Page not found',
+    <AuthFrame>
+      <div class="auth-card">
+        <h1>Page not found</h1>
+        <p class="auth-sub">The link may be wrong, or the page has moved.</p>
+        <a class="btn btn-primary btn-lg" href={routes.login.href()}>
+          Sign in
+        </a>
+      </div>
+    </AuthFrame>,
+    { status: 404 },
+  )
+}
+
 function authPage(context: AppContext, title: string, body: RemixNode) {
   return renderDocument(context, title, <AuthFrame>{body}</AuthFrame>)
 }
@@ -198,7 +240,7 @@ export default createController(routes, {
     },
     async login(context) {
       let next = context.url.searchParams.get('next') ?? undefined
-      let error = context.url.searchParams.get('error') ?? undefined
+      let error = loginErrorMessage(context.url.searchParams.get('error'))
       let status: Status
       try {
         status = (await loadStatus(context)).status

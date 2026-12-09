@@ -1,8 +1,8 @@
-import { clientEntry, on } from 'remix/component'
+import { clientEntry, on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api } from './api.ts'
-import { Icon } from './icons.tsx'
+import { Icon, type IconName } from './icons.tsx'
 import { watchLiveState, watchServerVersion, type LiveState } from './live.ts'
 import { byUpdated, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
 import { pollWhileVisible } from './poll.ts'
@@ -262,4 +262,58 @@ export const InboxBadge = clientEntry(import.meta.url, function InboxBadge(handl
         {count > 9 ? '9+' : count}
       </span>
     ) : null
+})
+
+export interface NavMoreItem {
+  href: string
+  label: string
+  icon: IconName
+  current: boolean
+}
+
+export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Handle<{ items: NavMoreItem[] }>) {
+  let details: HTMLDetailsElement | null = null
+
+  function close() {
+    if (details) details.open = false
+  }
+
+  handle.queueTask(() => {
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (details?.open && !details.contains(event.target as Node)) close()
+      },
+      { signal: handle.signal },
+    )
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Escape' || !details?.open) return
+        close()
+        details.querySelector('summary')?.focus()
+      },
+      { signal: handle.signal },
+    )
+  })
+
+  return () => {
+    let { items } = handle.props
+    return (
+      <details class="nav-more" mix={ref((node) => (details = node as HTMLDetailsElement))}>
+        <summary class={items.some((item) => item.current) ? 'nav-link current' : 'nav-link'}>
+          <Icon name="more" />
+          More
+        </summary>
+        <div class="nav-more-menu">
+          {items.map((item) => (
+            <a key={item.href} class="nav-more-link" href={item.href} aria-current={item.current ? 'page' : undefined} mix={on('click', close)}>
+              <Icon name={item.icon} size={16} />
+              {item.label}
+            </a>
+          ))}
+        </div>
+      </details>
+    )
+  }
 })

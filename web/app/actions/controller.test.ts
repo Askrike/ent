@@ -250,6 +250,29 @@ describe('dashboard routes', () => {
     assert.match(html, /apple-touch-icon/)
   })
 
+  it('renders unknown paths as a styled 404 page, signed in and signed out', async () => {
+    let signedIn = await get('/nonexistent')
+    assert.equal(signedIn.status, 404)
+    let html = await signedIn.text()
+    assert.match(html, /<title>Page not found · båt<\/title>/)
+    assert.match(html, /width=device-width/)
+    assert.match(html, /href="\/sandboxes"/)
+    fakeApi.status = { ...fakeApi.status, authenticated: false }
+    let signedOut = await get('/nonexistent')
+    assert.equal(signedOut.status, 404)
+    assert.match(await signedOut.text(), /href="\/login"/)
+    fakeApi.status = { ...fakeApi.status, authenticated: true }
+  })
+
+  it('shows readable sign-in errors instead of raw codes', async () => {
+    fakeApi.status = { ...fakeApi.status, authenticated: false }
+    let cancelled = await (await get('/login?error=access_denied')).text()
+    assert.match(cancelled, /GitHub sign-in was cancelled/)
+    assert.doesNotMatch(cancelled, /access_denied/)
+    assert.match(await (await get('/login?error=whatever')).text(), /Sign-in failed\. Try again\./)
+    fakeApi.status = { ...fakeApi.status, authenticated: true }
+  })
+
   it('offers GitHub sign-in and shows the legacy password form only while it still works', async () => {
     fakeApi.status = { ...fakeApi.status, authenticated: false }
     let html = await (await get('/login?next=%2Fsettings&error=Not%20invited')).text()

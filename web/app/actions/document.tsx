@@ -3,7 +3,7 @@ import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
 import { Avatar, Wordmark, Icon, type IconName } from './public/icons.tsx'
-import { InboxBadge, SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
+import { InboxBadge, NavMore, SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
 import type { ClaudeSession, Status } from './public/types.ts'
 
 export type DocumentAssets = Awaited<ReturnType<typeof documentAssets>>
@@ -113,22 +113,11 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
                 {item.section === 'sessions' && <InboxBadge />}
               </a>
             ))}
-            <details class="nav-more">
-              <summary class={visibleNav(status).some((item) => !item.tab && item.section === section) ? 'nav-link current' : 'nav-link'}>
-                <Icon name="more" />
-                More
-              </summary>
-              <div class="nav-more-menu">
-                {visibleNav(status)
-                  .filter((item) => !item.tab)
-                  .map((item) => (
-                    <a key={item.section} class="nav-more-link" href={item.href} aria-current={item.section === section ? 'page' : undefined}>
-                      <Icon name={item.icon} size={16} />
-                      {item.label}
-                    </a>
-                  ))}
-              </div>
-            </details>
+            <NavMore
+              items={visibleNav(status)
+                .filter((item) => !item.tab)
+                .map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === section }))}
+            />
           </nav>
           <WorkingSessions sessions={sessions} />
           <div class="sidebar-footer">
