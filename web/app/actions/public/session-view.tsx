@@ -9,6 +9,7 @@ import { Composer } from './session-composer.tsx'
 import { ImageStrip, setImageBase } from './session-images.tsx'
 import {
   EventLog,
+  continuesFrom,
   currentActivity,
   formatElapsed,
   groupTranscript,
@@ -43,8 +44,7 @@ const settleWindowMs = 15000
 const recentTranscriptLimit = 8
 const recentTranscripts = new Map<string, EventLog>()
 
-function recentTranscript(key: string) {
-  let log = recentTranscripts.get(key) ?? new EventLog()
+function recentTranscript(key: string, log = recentTranscripts.get(key) ?? new EventLog()) {
   recentTranscripts.delete(key)
   recentTranscripts.set(key, log)
   for (let oldest of recentTranscripts.keys()) {
@@ -76,6 +76,7 @@ export const SessionView = clientEntry(
     let renderQueued = false
     let connection: AbortController | null = null
     let connectedTo = ''
+    let confirmingOverlap = false
     let readTimer: ReturnType<typeof setTimeout> | undefined
     let scrolledPast = false
     let resolvingSince = 0
@@ -150,6 +151,13 @@ export const SessionView = clientEntry(
         sessionEventsUrl(sandboxId, sessionId),
         {
           onEvent(event) {
+            if (confirmingOverlap) {
+              confirmingOverlap = false
+              if (!continuesFrom(log, event)) {
+                log = recentTranscript(connectedTo, new EventLog())
+                expanded = new Set()
+              }
+            }
             if (!log.add(event)) return
             settlePending(event)
             let visible = event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use' || event.kind === 'notice'
@@ -163,6 +171,7 @@ export const SessionView = clientEntry(
             scheduleRender()
           },
           onState(next) {
+            if (next === 'live') confirmingOverlap = true
             streamState = next
             if (next === 'live') markSeen()
             scheduleRender()

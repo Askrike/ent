@@ -124,12 +124,20 @@ export interface QueuedMessage {
   text: string
 }
 
+export function continuesFrom(log: EventLog, first: SessionEvent) {
+  return log.events.length === 0 || log.has(first.id)
+}
+
 export class EventLog {
   events: SessionEvent[] = []
   results = new Map<string, SessionEvent>()
   toolUseIds = new Set<string>()
   queue: QueuedMessage[] = []
   private seen = new Set<string>()
+
+  has(id: string) {
+    return this.seen.has(id)
+  }
 
   add(event: SessionEvent) {
     if (this.seen.has(event.id)) return false

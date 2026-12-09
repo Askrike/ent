@@ -5,6 +5,7 @@ import { modelVersion } from './session-models.ts'
 import { parseInline, parseMarkdown, plainText } from './markdown.ts'
 import {
   EventLog,
+  continuesFrom,
   diffLines,
   answerComplete,
   answerPlan,
@@ -73,6 +74,18 @@ describe('session formatting', () => {
     assert.equal(log.events.length, 2)
     assert.equal(log.results.get('t1')?.text, 'ok')
     assert.equal(log.isPairedResult(result), true)
+    assert.equal(log.has('2'), true)
+    assert.equal(log.has('3'), false)
+  })
+
+  it('keeps a remembered transcript only when the new stream overlaps it', () => {
+    let at = '2026-01-01T00:00:00Z'
+    let log = new EventLog()
+    let first = { id: 'a:0', time: at, kind: 'user' as const, text: 'hi' }
+    assert.equal(continuesFrom(log, first), true)
+    log.add(first)
+    assert.equal(continuesFrom(log, first), true)
+    assert.equal(continuesFrom(log, { id: 'z:0', time: at, kind: 'assistant' as const, text: 'later' }), false)
   })
 
   it('drops the messages a rewind abandoned, with their tool calls', () => {
