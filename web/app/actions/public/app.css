@@ -397,6 +397,7 @@ pre,
 }
 
 .update-pill {
+  position: relative;
   margin-left: 2px;
   padding: 2px 8px;
   border: 1px solid var(--accent-border, var(--border));
@@ -412,6 +413,28 @@ pre,
 
 .update-pill:hover {
   filter: brightness(0.97);
+}
+
+.update-pill-short {
+  display: none;
+}
+
+@media (max-width: 380px) {
+  .update-pill-full {
+    display: none;
+  }
+  .update-pill-short {
+    display: inline;
+  }
+  .live[data-update] .live-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .live-dot {
@@ -6776,6 +6799,11 @@ kbd {
     content: '';
     position: absolute;
     inset: -14px -8px;
+  }
+  .update-pill::before {
+    content: '';
+    position: absolute;
+    inset: -11px -4px;
   }
   .claude-account-actions .btn-sm {
     min-width: 44px;

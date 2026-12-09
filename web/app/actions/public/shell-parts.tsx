@@ -87,14 +87,21 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
 
   return () => (
     <div class="session">
-      <span class="live" data-state={state} title="Live updates from the båt server">
+      <span class="live" data-state={state} data-update={updateAvailable ? '' : undefined} title="Live updates from the båt server">
         <span class="live-dot" />
-        {liveLabels[state]}
+        <span class="live-label">{liveLabels[state]}</span>
         {!updateAvailable && <span class="live-version">{handle.props.version}</span>}
       </span>
       {updateAvailable && (
-        <button type="button" class="update-pill" title="A newer båt is running on the server" mix={on('click', () => location.reload())}>
-          Reload to update
+        <button
+          type="button"
+          class="update-pill"
+          title="A newer båt is running on the server"
+          aria-label="Reload to update"
+          mix={on('click', () => location.reload())}
+        >
+          <span class="update-pill-full">Reload to update</span>
+          <span class="update-pill-short">Update</span>
         </button>
       )}
       <button
