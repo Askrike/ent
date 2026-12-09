@@ -21,6 +21,10 @@ export function Spinner(handle: Handle<{ size?: number }>) {
   return () => <Icon name="spinner" size={handle.props.size ?? 14} class="spin" />
 }
 
+export function prefersAutofocus() {
+  return typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches
+}
+
 export function Dialog(
   handle: Handle<{
     open: boolean
@@ -38,11 +42,43 @@ export function Dialog(
   let titleId = `dialog-title-${handle.id}`
   let descriptionId = `dialog-description-${handle.id}`
 
+  let historyKey = `dialog-${handle.id}`
+
+  function ownsHistoryEntry() {
+    return history.state?.batDialog === historyKey
+  }
+
+  let pushedHistoryEntry = false
+
   function sync() {
     if (!element) return
-    if (handle.props.open && !element.open) element.showModal()
-    if (!handle.props.open && element.open) element.close()
+    if (handle.props.open) {
+      if (!element.open) element.showModal()
+      if (!pushedHistoryEntry) {
+        history.pushState({ ...history.state, batDialog: historyKey }, '')
+        pushedHistoryEntry = true
+      }
+      return
+    }
+    if (element.open) element.close()
+    if (pushedHistoryEntry) {
+      pushedHistoryEntry = false
+      if (ownsHistoryEntry()) history.back()
+    }
   }
+
+  handle.queueTask(() => {
+    window.addEventListener(
+      'popstate',
+      () => {
+        if (handle.props.open && !ownsHistoryEntry()) handle.props.onClose()
+      },
+      { signal: handle.signal },
+    )
+    handle.signal.addEventListener('abort', () => {
+      if (pushedHistoryEntry && ownsHistoryEntry()) history.back()
+    })
+  })
 
   return () => {
     handle.queueTask(sync)

@@ -18,7 +18,7 @@ import { Icon } from './icons.tsx'
 import { templateSizeChoice, usableTemplates, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
 import type { Repo, Sandbox, Size, Template, Worker } from './types.ts'
-import { CodeBlock, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, rovingIndex } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, prefersAutofocus, rovingIndex } from './ui.tsx'
 
 const sizeBlurbs: Record<string, string> = {
   small: 'Scripts and quick fixes',
@@ -313,7 +313,9 @@ export function NewSandboxDialog(
                 pattern={namePattern}
                 title="Lowercase letters, digits and dashes"
                 autocomplete="off"
-                autofocus
+                autocapitalize="off"
+                spellcheck={false}
+                autofocus={prefersAutofocus()}
                 mix={on('input', (event) => {
                   name = event.currentTarget.value.toLowerCase()
                   handle.update()

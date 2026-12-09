@@ -7,7 +7,7 @@ import type { IconName } from './icons.tsx'
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
 import { accountDefaultModel, modelOptions } from './session-models.ts'
 import type { ClaudeSession, Integrations, Sandbox, SessionFolders } from './types.ts'
-import { Dialog, ErrorText, Spinner } from './ui.tsx'
+import { Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 const home = '~'
 const otherFolder = '\u0000other'
@@ -312,7 +312,7 @@ export function NewSessionComposer(
             value={prompt}
             placeholder={inline ? 'Start a new session: what should Claude do?' : 'What should Claude do?'}
             aria-label="Prompt for a new session"
-            autofocus={!inline}
+            autofocus={!inline && prefersAutofocus()}
             disabled={pending}
             mix={[
               ref((node) => {
