@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -255,12 +256,38 @@ func TestEnsureUnitDropIn(t *testing.T) {
 	if changed, err := EnsureUnitDropIn(); err != nil || changed {
 		t.Fatalf("current drop-in rewritten: changed=%v err=%v", changed, err)
 	}
-	for _, want := range []string{"NotifyAccess=all", "ExecReload=/bin/kill -HUP $MAINPID"} {
+	for _, want := range []string{"NotifyAccess=all", "ExecReload=/usr/local/bin/bat-agent signal-handover $MAINPID"} {
 		if !strings.Contains(UnitDropIn, want) {
 			t.Fatalf("drop-in lacks %q", want)
 		}
 	}
 	if strings.Contains(UnitDropIn, "Type=") {
 		t.Fatal("the drop-in must keep Type=simple so older agents that never notify still start")
+	}
+}
+
+func TestHandoverIsSignalledOnlyToAnAgentThatMarkedItselfReady(t *testing.T) {
+	defer func(path string) { HandoverReadyPath = path }(HandoverReadyPath)
+	HandoverReadyPath = filepath.Join(t.TempDir(), "run", "agent-handover-ready")
+	if HandoverReady(os.Getpid()) {
+		t.Fatal("ready without a marker")
+	}
+	if err := SignalHandover([]string{strconv.Itoa(os.Getpid())}); err == nil {
+		t.Fatal("signalled an agent that never marked itself ready")
+	}
+	if err := MarkHandoverReady(os.Getpid() + 1); err != nil {
+		t.Fatal(err)
+	}
+	if HandoverReady(os.Getpid()) {
+		t.Fatal("another process's marker counted for this one")
+	}
+	if err := MarkHandoverReady(os.Getpid()); err != nil {
+		t.Fatal(err)
+	}
+	if !HandoverReady(os.Getpid()) {
+		t.Fatal("marked agent not ready")
+	}
+	if err := SignalHandover([]string{"x"}); err == nil {
+		t.Fatal("accepted a non-numeric pid")
 	}
 }

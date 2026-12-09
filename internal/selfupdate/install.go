@@ -77,7 +77,11 @@ func (in Install) Run(runningVersion string, log io.Writer) error {
 		fmt.Fprintf(log, "enabled graceful handover in %s\n", AgentUnit)
 	}
 	if in.Handover {
-		return in.handOver(log)
+		err := in.handOver(log)
+		if err == nil {
+			return nil
+		}
+		fmt.Fprintf(log, "handover failed, restarting instead: %v\n", err)
 	}
 	if err := AdoptStrays(AgentUnit, log); err != nil {
 		return fmt.Errorf("move processes out of %s: %w", AgentUnit, err)
@@ -96,6 +100,9 @@ func (in Install) Run(runningVersion string, log io.Writer) error {
 }
 
 func (in Install) install() error {
+	if sum, err := FileSum(AgentPath); err == nil && strings.EqualFold(sum, in.SHA256) {
+		return nil
+	}
 	if err := os.Chmod(in.Binary, 0o755); err != nil {
 		return err
 	}

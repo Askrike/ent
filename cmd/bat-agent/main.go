@@ -46,6 +46,11 @@ func main() {
 			fmt.Fprintln(os.Stderr, "bat-agent init:", err)
 			os.Exit(1)
 		}
+	case selfupdate.SignalHandoverCommand:
+		if err := selfupdate.SignalHandover(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent:", err)
+			os.Exit(1)
+		}
 	case "git-credential":
 		agent.GitCredential(args[1:], os.Stdin, os.Stdout)
 	case "expose":
@@ -149,6 +154,9 @@ func ensureBootFiles() {
 func handOverOnHangup(a *agent.Agent, ln *agent.Listener, handedOver chan struct{}) {
 	hup := make(chan os.Signal, 1)
 	signal.Notify(hup, syscall.SIGHUP)
+	if err := selfupdate.MarkHandoverReady(os.Getpid()); err != nil {
+		slog.Warn("could not mark this agent ready for handover", "err", err)
+	}
 	for range hup {
 		slog.Info("starting the new agent and handing over the listener")
 		pid, err := a.Handover(ln, os.Args[1:])

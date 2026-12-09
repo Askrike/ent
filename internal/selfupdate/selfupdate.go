@@ -9,26 +9,30 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 )
 
 const (
-	AgentPath          = "/usr/local/bin/bat-agent"
-	AgentUnit          = "bat-agent.service"
-	LoadAgentPath      = "/usr/local/lib/bat/load-agent"
-	SupersededSeedPath = "/var/lib/bat/superseded-seed-agent"
-	SessionSlice       = "bat-sessions.slice"
-	InstallCommand     = "install-update"
+	AgentPath             = "/usr/local/bin/bat-agent"
+	AgentUnit             = "bat-agent.service"
+	LoadAgentPath         = "/usr/local/lib/bat/load-agent"
+	SupersededSeedPath    = "/var/lib/bat/superseded-seed-agent"
+	SessionSlice          = "bat-sessions.slice"
+	SignalHandoverCommand = "signal-handover"
+	InstallCommand        = "install-update"
 )
 
 var (
-	UnitPath       = "/etc/systemd/system/" + AgentUnit
-	UnitDropInPath = "/etc/systemd/system/" + AgentUnit + ".d/10-handover.conf"
+	HandoverReadyPath = "/run/bat/agent-handover-ready"
+	UnitPath          = "/etc/systemd/system/" + AgentUnit
+	UnitDropInPath    = "/etc/systemd/system/" + AgentUnit + ".d/10-handover.conf"
 )
 
 const UnitDropIn = `[Service]
 NotifyAccess=all
-ExecReload=/bin/kill -HUP $MAINPID
+ExecReload=/usr/local/bin/bat-agent signal-handover $MAINPID
 `
 
 func EnsureUnitDropIn() (bool, error) {
@@ -145,4 +149,34 @@ chmod 0755 "$tmp"
 
 func shellQuote(v string) string {
 	return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
+}
+
+func MarkHandoverReady(pid int) error {
+	if err := os.MkdirAll(filepath.Dir(HandoverReadyPath), 0o755); err != nil {
+		return err
+	}
+	return writeFileAtomic(HandoverReadyPath, []byte(strconv.Itoa(pid)+"\n"), 0o644)
+}
+
+func HandoverReady(pid int) bool {
+	b, err := os.ReadFile(HandoverReadyPath)
+	if err != nil {
+		return false
+	}
+	marked, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	return err == nil && pid > 0 && marked == pid
+}
+
+func SignalHandover(args []string) error {
+	if len(args) != 1 {
+		return fmt.Errorf("usage: bat-agent %s <main-pid>", SignalHandoverCommand)
+	}
+	pid, err := strconv.Atoi(args[0])
+	if err != nil {
+		return fmt.Errorf("main pid %q: %w", args[0], err)
+	}
+	if !HandoverReady(pid) {
+		return fmt.Errorf("the running agent (pid %d) cannot hand over; restart it instead", pid)
+	}
+	return syscall.Kill(pid, syscall.SIGHUP)
 }
