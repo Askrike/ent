@@ -4651,13 +4651,16 @@ kbd {
 }
 
 .tool-group-title {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 500;
   color: var(--text);
 }
 
 .tool-group-failures {
   flex: none;
+  white-space: nowrap;
   padding: 0 6px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--danger) 12%, transparent);

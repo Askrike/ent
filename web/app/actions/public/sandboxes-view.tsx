@@ -38,6 +38,7 @@ export const SandboxesView = clientEntry(
     let newOpen = false
     let addWorkerOpen = false
     let deleting: Sandbox | null = null
+    let stopping: Sandbox | null = null
     let busy = new Set<string>()
 
     async function resync() {
@@ -357,7 +358,10 @@ export const SandboxesView = clientEntry(
                                 title="Stop"
                                 aria-label={`Stop ${sandbox.name}`}
                                 disabled={isBusy || !canStop(sandbox)}
-                                mix={on('click', () => power(sandbox, 'stop'))}
+                                mix={on('click', () => {
+                                  stopping = sandbox
+                                  handle.update()
+                                })}
                               >
                                 <Icon name="stop" size={15} />
                               </button>
@@ -405,6 +409,23 @@ export const SandboxesView = clientEntry(
             onClose={() => {
               addWorkerOpen = false
               handle.update()
+            }}
+          />
+          <ConfirmDialog
+            open={stopping !== null}
+            title={`Stop ${stopping?.name ?? 'sandbox'}?`}
+            body="This shuts down the VM and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept."
+            confirmLabel="Stop sandbox"
+            confirmIcon="stop"
+            onClose={() => {
+              stopping = null
+              handle.update()
+            }}
+            onConfirm={async () => {
+              if (!stopping) return
+              let target = stopping
+              stopping = null
+              await power(target, 'stop')
             }}
           />
           <ConfirmDialog
