@@ -53,7 +53,10 @@ export function Dialog(
   function sync() {
     if (!element) return
     if (handle.props.open) {
-      if (!element.open) element.showModal()
+      if (!element.open) {
+        element.showModal()
+        if (!element.querySelector('[autofocus]')) element.focus()
+      }
       if (!pushedHistoryEntry) {
         history.pushState({ ...history.state, batDialog: historyKey }, '')
         pushedHistoryEntry = true
@@ -86,6 +89,7 @@ export function Dialog(
     return (
       <dialog
         class={wide ? 'dialog wide' : 'dialog'}
+        tabIndex={-1}
         role={tone === 'danger' ? 'alertdialog' : undefined}
         aria-modal="true"
         aria-labelledby={titleId}
@@ -159,7 +163,7 @@ export function ConfirmDialog(
         tone="danger"
         footer={
           <>
-            <button type="button" class="btn btn-ghost" disabled={pending} autofocus mix={on('click', () => handle.props.onClose())}>
+            <button type="button" class="btn btn-ghost" disabled={pending} autofocus={prefersAutofocus()} mix={on('click', () => handle.props.onClose())}>
               Cancel
             </button>
             <button
