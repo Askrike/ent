@@ -530,7 +530,7 @@ export const SettingsView = clientEntry(
                               {repos.slice(0, 12).map((repo) => (
                                 <a key={repo.fullName} class="chip" href={`https://github.com/${repo.fullName}`} target="_blank" rel="noopener">
                                   <Icon name={repo.private ? 'lock' : 'github'} size={11} />
-                                  {repo.fullName}
+                                  <span class="truncate">{repo.fullName}</span>
                                 </a>
                               ))}
                               {repos.length > 12 && <span class="chip">+{repos.length - 12} more</span>}

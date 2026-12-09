@@ -898,6 +898,8 @@ pre,
   font-family: var(--mono);
   font-size: 11.5px;
   white-space: nowrap;
+  max-width: 100%;
+  min-width: 0;
   transition: border-color 100ms ease, color 100ms ease;
 }
 
@@ -909,6 +911,7 @@ button.chip:hover {
 }
 
 .chip .icon {
+  flex: none;
   color: var(--text-3);
 }
 
@@ -2097,7 +2100,7 @@ button.chip:hover {
 
 .workers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -3015,7 +3018,7 @@ html[data-console-maximized] body {
 
 .claude-usage {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 12px 20px;
 }
 
@@ -5774,6 +5777,33 @@ kbd {
   align-items: center;
   gap: 10px;
   min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .users-table .user-col {
+    width: 100%;
+    max-width: 0;
+  }
+
+  .users-table .user-cell .name {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .users-table th,
+  .users-table td {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+@media (pointer: coarse) {
+  .users-table .actions .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 .quota-fields {

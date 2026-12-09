@@ -130,10 +130,10 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
         </div>
 
         <div class="card table-card">
-          <table class="table">
+          <table class="table users-table">
             <thead>
               <tr>
-                <th>User</th>
+                <th class="user-col">User</th>
                 <th>Role</th>
                 {resources.map((resource) => (
                   <th key={resource.key} class="hide-md">
@@ -152,7 +152,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
                 let role = roleOf(user)
                 return (
                   <tr key={user.id}>
-                    <td>
+                    <td class="user-col">
                       <div class="user-cell">
                         <Avatar login={user.login} avatarUrl={user.avatarUrl} size={28} />
                         <div style={{ minWidth: 0 }}>
