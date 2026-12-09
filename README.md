@@ -286,7 +286,7 @@ The webhook answers `202` with a `statusUrl` that the same secret authorizes, so
 
 Triggers can also fork a sandbox as it is at that moment (`--fork <sandbox>`) or run Claude inside an existing sandbox (`--sandbox <sandbox>`).
 
-båt tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common user flows, and a trigger capped at 5 runs a day walks through them on the live dashboard after every push to `main`.
+båt tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common user flows, and a trigger fired every day walks through them on the live dashboard and pushes fixes for what it finds broken.
 
 <table>
   <tr>
