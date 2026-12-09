@@ -133,11 +133,12 @@ func TestDownloadServesETagAndNotModified(t *testing.T) {
 }
 
 type fakeAgent struct {
-	mu      sync.Mutex
-	version string
-	uptime  float64
-	execs   []agentproto.Exec
-	stdin   bytes.Buffer
+	mu       sync.Mutex
+	version  string
+	uptime   float64
+	handover bool
+	execs    []agentproto.Exec
+	stdin    bytes.Buffer
 }
 
 func (a *fakeAgent) serve(stream net.Conn) {
@@ -152,7 +153,7 @@ func (a *fakeAgent) serve(stream net.Conn) {
 	defer a.mu.Unlock()
 	switch req.Op {
 	case agentproto.OpStats:
-		agentproto.WriteJSONLine(stream, agentproto.Response{OK: true, Version: a.version, Stats: &agentproto.Stats{Uptime: a.uptime}})
+		agentproto.WriteJSONLine(stream, agentproto.Response{OK: true, Version: a.version, Handover: a.handover, Stats: &agentproto.Stats{Uptime: a.uptime}})
 	case agentproto.OpExec:
 		a.execs = append(a.execs, *req.Exec)
 		agentproto.WriteJSONLine(stream, agentproto.Response{OK: true})
@@ -234,5 +235,127 @@ func TestUpdateAgentLeavesCurrentAndFreshlyBootedAgentsAlone(t *testing.T) {
 		if err != nil || updated || len(a.execs) != 0 {
 			t.Fatalf("agent %s up %vs: updated=%v err=%v execs=%d", a.version, a.uptime, updated, err, len(a.execs))
 		}
+	}
+}
+
+func TestPlanAgentUpdate(t *testing.T) {
+	now := time.Now()
+	cases := []struct {
+		name           string
+		handover       bool
+		handoverFailed bool
+		streams        int
+		deferredSince  time.Time
+		want           agentUpdateMode
+	}{
+		{"handover ignores open streams", true, false, 5, time.Time{}, agentUpdateHandover},
+		{"legacy agent with no streams restarts", false, false, 0, time.Time{}, agentUpdateRestart},
+		{"legacy agent with streams waits", false, false, 2, now.Add(-time.Hour), agentUpdateDeferred},
+		{"legacy agent restarts after the deferral cap", false, false, 2, now.Add(-agentMaxDeferral), agentUpdateRestart},
+		{"failed handover falls back to an idle restart", true, true, 0, time.Time{}, agentUpdateRestart},
+		{"failed handover still waits for streams", true, true, 1, now, agentUpdateDeferred},
+	}
+	for _, c := range cases {
+		if got := planAgentUpdate(c.handover, c.handoverFailed, c.streams, c.deferredSince, now); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestFailedHandoverFallsBackToRestartAfterBackoff(t *testing.T) {
+	var u agentUpdates
+	now := time.Now()
+	u.claim("sb", "v2", now)
+	if u.plan("sb", "v2", true, 3, now) != agentUpdateHandover {
+		t.Fatal("first attempt should hand over")
+	}
+	u.release("sb", "v2", errors.New("child never became ready"), now)
+	later := now.Add(agentUpdateBackoff + time.Second)
+	if !u.claim("sb", "v2", later) {
+		t.Fatal("retry refused after the backoff")
+	}
+	if got := u.plan("sb", "v2", true, 0, later); got != agentUpdateRestart {
+		t.Fatalf("retry after a failed handover: got %v, want restart", got)
+	}
+}
+
+func TestDeferralStartsAtTheFirstBusyCheck(t *testing.T) {
+	var u agentUpdates
+	start := time.Now()
+	u.claim("sb", "v2", start)
+	if u.plan("sb", "v2", false, 1, start) != agentUpdateDeferred {
+		t.Fatal("busy legacy agent should be deferred")
+	}
+	u.release("sb", "v2", nil, start)
+	u.claim("sb", "v2", start.Add(time.Hour))
+	if u.plan("sb", "v2", false, 1, start.Add(time.Hour)) != agentUpdateDeferred {
+		t.Fatal("still busy an hour later should still defer")
+	}
+	u.release("sb", "v2", nil, start.Add(time.Hour))
+	u.claim("sb", "v2", start.Add(agentMaxDeferral))
+	if u.plan("sb", "v2", false, 1, start.Add(agentMaxDeferral)) != agentUpdateRestart {
+		t.Fatal("deferral cap not counted from the first busy check")
+	}
+}
+
+func TestHubCountsOpenStreamsExceptReattachableOnes(t *testing.T) {
+	var counts streamCounts
+	a, _ := net.Pipe()
+	b, _ := net.Pipe()
+	exec := counts.track("sb", a)
+	term := counts.track("sb", b)
+	if counts.open("sb") != 2 {
+		t.Fatalf("open = %d", counts.open("sb"))
+	}
+	markReattachable(&agentproto.Conn{Conn: term})
+	markReattachable(term)
+	if counts.open("sb") != 1 {
+		t.Fatalf("after marking the terminal reattachable: open = %d", counts.open("sb"))
+	}
+	term.Close()
+	exec.Close()
+	exec.Close()
+	if counts.open("sb") != 0 {
+		t.Fatalf("after closing: open = %d", counts.open("sb"))
+	}
+}
+
+func TestHandoverCapableAgentIsUpdatedDespiteOpenStreams(t *testing.T) {
+	a := &fakeAgent{version: "v1", uptime: 600, handover: true}
+	s, rec, _ := agentUpdateFixture(t, a)
+	busy, err := s.hub.DialSandbox(t.Context(), rec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	updated, err := s.updateAgent(t.Context(), rec, "v2")
+	if err != nil || !updated {
+		t.Fatalf("updated=%v err=%v", updated, err)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !strings.Contains(a.execs[0].Cmd[2], "--handover") {
+		t.Fatalf("handover-capable agent was not asked to hand over:\n%s", a.execs[0].Cmd[2])
+	}
+}
+
+func TestLegacyAgentWithOpenStreamsIsDeferred(t *testing.T) {
+	a := &fakeAgent{version: "v1", uptime: 600}
+	s, rec, _ := agentUpdateFixture(t, a)
+	busy, err := s.hub.DialSandbox(t.Context(), rec.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated, err := s.updateAgent(t.Context(), rec, "v2")
+	if err != nil || updated || len(a.execs) != 0 {
+		t.Fatalf("busy legacy agent: updated=%v err=%v execs=%d", updated, err, len(a.execs))
+	}
+	busy.Close()
+	updated, err = s.updateAgent(t.Context(), rec, "v2")
+	if err != nil || !updated {
+		t.Fatalf("idle legacy agent: updated=%v err=%v", updated, err)
+	}
+	if strings.Contains(a.execs[0].Cmd[2], "--handover") {
+		t.Fatal("legacy agent was asked to hand over")
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/client"
 	"github.com/anforsm/bat.dev/internal/desktop"
+	"github.com/anforsm/bat.dev/internal/resume"
 	"github.com/anforsm/bat.dev/internal/tunnel"
 )
 
@@ -74,6 +75,21 @@ func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentpr
 		conn.Close()
 	}()
 	return agentproto.RunExec(conn, ex, eio)
+}
+
+const maxReattaches = 5
+
+func runReattaching(ctx context.Context, c *client.Client, sandbox string, first, reattach agentproto.Exec) (int, error) {
+	code, err := runRemote(ctx, c, sandbox, first, true)
+	for attempt := 0; attempt < maxReattaches && streamLost(err) && ctx.Err() == nil; attempt++ {
+		info("the connection to %s was replaced, reattaching", sandbox)
+		code, err = runRemote(ctx, c, sandbox, reattach, true)
+	}
+	return code, err
+}
+
+func streamLost(err error) bool {
+	return err != nil && (errors.Is(err, resume.ErrExpired) || strings.Contains(err.Error(), resume.ErrExpired.Error()))
 }
 
 func exitWith(code int, err error) error {

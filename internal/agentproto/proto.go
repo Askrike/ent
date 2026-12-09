@@ -31,6 +31,7 @@ type Request struct {
 	Host      string     `json:"host,omitempty"`
 	Configure *Configure `json:"configure,omitempty"`
 	Resume    *Resume    `json:"resume,omitempty"`
+	Reattach  bool       `json:"reattach,omitempty"`
 }
 
 type Resume struct {
@@ -46,6 +47,8 @@ type Response struct {
 	Session   string              `json:"session,omitempty"`
 	Received  uint64              `json:"received,omitempty"`
 	Listening []api.ListeningPort `json:"listening,omitempty"`
+	Streams   *int                `json:"streams,omitempty"`
+	Handover  bool                `json:"handover,omitempty"`
 }
 
 type Exec struct {

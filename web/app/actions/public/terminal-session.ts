@@ -12,6 +12,7 @@ import {
   openableUrl,
   plainPunctuation,
   showsScrollPosition,
+  silentReconnectDelay,
   terminalPath,
   textLinks,
   type ExtraKey,
@@ -254,10 +255,29 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
   let observer = new ResizeObserver(() => safeFit())
   observer.observe(container)
 
-  function connect(fresh = false) {
+  let silentAttempts = 0
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+
+  function reconnectSilently() {
+    let delay = silentReconnectDelay(silentAttempts)
+    if (delay === null) return false
+    silentAttempts++
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined
+      if (!disposed) connect(false, true)
+    }, delay)
+    return true
+  }
+
+  function connect(fresh = false, silent = false) {
+    clearTimeout(retryTimer)
+    retryTimer = undefined
     socket?.close()
     safeFit()
-    onState({ kind: 'connecting' })
+    if (!silent) {
+      silentAttempts = 0
+      onState({ kind: 'connecting' })
+    }
     let finished = false
     let opened = false
     let ws = new WebSocket(websocketUrl(terminalPath(sandboxId, terminal.rows, terminal.cols, fresh)))
@@ -265,8 +285,9 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
     socket = ws
     ws.addEventListener('open', () => {
       opened = true
+      silentAttempts = 0
       onState({ kind: 'connected' })
-      terminal.focus()
+      if (!silent) terminal.focus()
     })
     ws.addEventListener('message', (event) => {
       if (typeof event.data === 'string') {
@@ -288,11 +309,13 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
     })
     ws.addEventListener('close', (event) => {
       if (disposed || socket !== ws || finished) return
+      if ((opened || silent) && reconnectSilently()) return
       onState({
         kind: 'closed',
-        reason: opened
-          ? event.reason || 'The connection to the sandbox was lost.'
-          : 'Could not open a terminal. The sandbox may not be running, or the worker is unreachable.',
+        reason:
+          opened || silent
+            ? 'The connection to the sandbox was lost.'
+            : 'Could not open a terminal. The sandbox may not be running, or the worker is unreachable.',
       })
     })
   }
@@ -340,6 +363,7 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
     },
     dispose() {
       disposed = true
+      clearTimeout(retryTimer)
       stopTouch()
       container.removeEventListener('contextmenu', preventMenu)
       observer.disconnect()

@@ -19,9 +19,10 @@ import (
 const cgroupRoot = "/sys/fs/cgroup"
 
 type Install struct {
-	Binary  string
-	Version string
-	SHA256  string
+	Binary   string
+	Version  string
+	SHA256   string
+	Handover bool
 }
 
 func ParseInstallArgs(args []string) (Install, error) {
@@ -30,11 +31,12 @@ func ParseInstallArgs(args []string) (Install, error) {
 	var in Install
 	fs.StringVar(&in.Version, "version", "", "")
 	fs.StringVar(&in.SHA256, "sha256", "", "")
+	fs.BoolVar(&in.Handover, "handover", false, "")
 	if err := fs.Parse(args); err != nil {
 		return in, err
 	}
 	if fs.NArg() != 1 || in.Version == "" || in.SHA256 == "" {
-		return in, fmt.Errorf("usage: bat-agent %s --version <version> --sha256 <sum> <binary>", InstallCommand)
+		return in, fmt.Errorf("usage: bat-agent %s --version <version> --sha256 <sum> [--handover] <binary>", InstallCommand)
 	}
 	in.Binary = fs.Arg(0)
 	return in, nil
@@ -69,13 +71,18 @@ func (in Install) Run(runningVersion string, log io.Writer) error {
 	} else if changed {
 		fmt.Fprintf(log, "updated %s\n", LoadAgentPath)
 	}
+	if changed, err := EnsureUnitDropIn(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("update %s: %w", AgentUnit, err)
+	} else if changed {
+		fmt.Fprintf(log, "enabled graceful handover in %s\n", AgentUnit)
+	}
+	if in.Handover {
+		return in.handOver(log)
+	}
 	if err := AdoptStrays(AgentUnit, log); err != nil {
 		return fmt.Errorf("move processes out of %s: %w", AgentUnit, err)
 	}
-	if err := os.Chmod(in.Binary, 0o755); err != nil {
-		return err
-	}
-	if err := os.Rename(in.Binary, AgentPath); err != nil {
+	if err := in.install(); err != nil {
 		return err
 	}
 	fmt.Fprintf(log, "installed bat-agent %s, restarting %s\n", in.Version, AgentUnit)
@@ -84,6 +91,24 @@ func (in Install) Run(runningVersion string, log io.Writer) error {
 	}
 	if out, err := exec.Command("systemctl", "restart", "--no-block", AgentUnit).CombinedOutput(); err != nil {
 		return fmt.Errorf("systemctl restart: %v: %s", err, bytes.TrimSpace(out))
+	}
+	return nil
+}
+
+func (in Install) install() error {
+	if err := os.Chmod(in.Binary, 0o755); err != nil {
+		return err
+	}
+	return os.Rename(in.Binary, AgentPath)
+}
+
+func (in Install) handOver(log io.Writer) error {
+	if err := in.install(); err != nil {
+		return err
+	}
+	fmt.Fprintf(log, "installed bat-agent %s, handing over through systemctl reload %s\n", in.Version, AgentUnit)
+	if out, err := exec.Command("systemctl", "reload", AgentUnit).CombinedOutput(); err != nil {
+		return fmt.Errorf("systemctl reload: %v: %s", err, bytes.TrimSpace(out))
 	}
 	return nil
 }

@@ -119,3 +119,9 @@ export const fontSizes = { min: 9, max: 24, phone: 12, desktop: 13 }
 export function clampFontSize(size: number) {
   return Math.min(fontSizes.max, Math.max(fontSizes.min, Math.round(size)))
 }
+
+export const silentReconnectDelays = [250, 500, 1000, 2000, 4000, 8000]
+
+export function silentReconnectDelay(attempt: number) {
+  return attempt < silentReconnectDelays.length ? silentReconnectDelays[attempt] : null
+}

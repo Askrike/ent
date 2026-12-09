@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -19,6 +20,35 @@ const (
 	SessionSlice       = "bat-sessions.slice"
 	InstallCommand     = "install-update"
 )
+
+var (
+	UnitPath       = "/etc/systemd/system/" + AgentUnit
+	UnitDropInPath = "/etc/systemd/system/" + AgentUnit + ".d/10-handover.conf"
+)
+
+const UnitDropIn = `[Service]
+NotifyAccess=all
+ExecReload=/bin/kill -HUP $MAINPID
+`
+
+func EnsureUnitDropIn() (bool, error) {
+	if _, err := os.Stat(UnitPath); err != nil {
+		return false, err
+	}
+	if current, err := os.ReadFile(UnitDropInPath); err == nil && bytes.Equal(current, []byte(UnitDropIn)) {
+		return false, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(UnitDropInPath), 0o755); err != nil {
+		return false, err
+	}
+	if err := writeFileAtomic(UnitDropInPath, []byte(UnitDropIn), 0o644); err != nil {
+		return false, err
+	}
+	if out, err := exec.Command("systemctl", "daemon-reload").CombinedOutput(); err != nil {
+		return true, fmt.Errorf("systemctl daemon-reload: %v: %s", err, bytes.TrimSpace(out))
+	}
+	return true, nil
+}
 
 func Wanted(agentVersion, serverVersion string) bool {
 	return serverVersion != "" && serverVersion != "dev" && agentVersion != serverVersion
@@ -62,6 +92,10 @@ func EnsureLoadAgent(path string) (bool, error) {
 }
 
 func writeExecutable(path string, data []byte) error {
+	return writeFileAtomic(path, data, 0o755)
+}
+
+func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return err
@@ -71,7 +105,7 @@ func writeExecutable(path string, data []byte) error {
 		tmp.Close()
 		return err
 	}
-	if err := tmp.Chmod(0o755); err != nil {
+	if err := tmp.Chmod(mode); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -94,15 +128,19 @@ func FileSum(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func InstallScript(version, sum string) string {
+func InstallScript(version, sum string, handover bool) string {
+	flag := ""
+	if handover {
+		flag = " --handover"
+	}
 	dir := filepath.Dir(AgentPath)
 	return fmt.Sprintf(`set -eu
 tmp="$(mktemp %s/.bat-agent-update.XXXXXX)"
 trap 'rm -f "$tmp"' EXIT
 cat > "$tmp"
 chmod 0755 "$tmp"
-"$tmp" %s --version %s --sha256 %s "$tmp"
-`, dir, InstallCommand, shellQuote(version), shellQuote(sum))
+"$tmp" %s --version %s --sha256 %s%s "$tmp"
+`, dir, InstallCommand, shellQuote(version), shellQuote(sum), flag)
 }
 
 func shellQuote(v string) string {

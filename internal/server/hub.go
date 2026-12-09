@@ -24,10 +24,11 @@ import (
 var ErrNodeOffline = errors.New("worker is offline")
 
 type Hub struct {
-	s      *Server
-	mu     sync.Mutex
-	conns  map[string]*workerConn
-	nextID atomic.Uint64
+	s       *Server
+	mu      sync.Mutex
+	conns   map[string]*workerConn
+	nextID  atomic.Uint64
+	streams streamCounts
 }
 
 type workerConn struct {
@@ -135,7 +136,10 @@ func (h *Hub) DialSandbox(ctx context.Context, sandboxID string) (net.Conn, erro
 	}()
 	select {
 	case d := <-done:
-		return d.stream, d.err
+		if d.err != nil {
+			return nil, d.err
+		}
+		return h.streams.track(rec.ID, d.stream), nil
 	case <-ctx.Done():
 		go func() {
 			if d := <-done; d.err == nil {
@@ -150,6 +154,9 @@ func (h *Hub) DialAgent(ctx context.Context, sandboxID string, req agentproto.Re
 	conn, err := h.DialSandbox(ctx, sandboxID)
 	if err != nil {
 		return nil, err
+	}
+	if req.Reattach {
+		markReattachable(conn)
 	}
 	if dl, ok := ctx.Deadline(); ok {
 		conn.SetDeadline(dl)

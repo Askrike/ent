@@ -5,12 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
-
-	"github.com/mdlayher/vsock"
+	"syscall"
 
 	"github.com/anforsm/bat.dev/internal/agent"
 	"github.com/anforsm/bat.dev/internal/agentproto"
@@ -21,6 +20,13 @@ import (
 )
 
 func main() {
+	if agent.IsHandoverLauncher() {
+		if err := agent.LaunchHandover(); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent: could not start the new agent:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	name := filepath.Base(os.Args[0])
 	args := os.Args[1:]
 	switch name {
@@ -75,30 +81,86 @@ func usage() {
 
 func serve(args []string) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	a := agent.New()
-	go agent.GrowRootFS()
-	go agent.EnsureSSHHostKeys()
-	go a.RefreshGitHubLoop()
-	if changed, err := selfupdate.EnsureLoadAgent(selfupdate.LoadAgentPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		slog.Warn("could not update the boot loader script", "path", selfupdate.LoadAgentPath, "err", err)
-	} else if changed {
-		slog.Info("updated the boot loader script", "path", selfupdate.LoadAgentPath)
+	if dir := os.Getenv("BAT_AGENT_DRAIN_DIR"); dir != "" {
+		agent.DrainDir = dir
 	}
-	var ln net.Listener
-	var err error
-	if len(args) == 2 && args[0] == "--tcp" {
-		ln, err = net.Listen("tcp", args[1])
-	} else {
-		ln, err = vsock.Listen(agentproto.VsockPort, nil)
+	a := agent.New()
+	inherited, err := agent.InheritListener()
+	if err != nil {
+		slog.Error("could not take over the listener", "err", err)
+		os.Exit(1)
+	}
+	var ln *agent.Listener
+	switch {
+	case inherited != nil:
+		ln = inherited.Listener
+	case len(args) == 2 && args[0] == "--tcp":
+		ln, err = agent.ListenTCP(args[1])
+	default:
+		ln, err = agent.ListenVsock(agentproto.VsockPort)
 	}
 	if err != nil {
 		slog.Error("listen failed", "err", err)
 		os.Exit(1)
 	}
-	slog.Info("bat-agent listening", "addr", ln.Addr().String(), "version", version.Version)
-	if err := a.Serve(ln); err != nil {
-		slog.Error("serve failed", "err", err)
-		os.Exit(1)
+	go agent.GrowRootFS()
+	go agent.EnsureSSHHostKeys()
+	go a.RefreshGitHubLoop()
+	if agent.ManagesBootFiles() {
+		ensureBootFiles()
+	}
+	handedOver := make(chan struct{})
+	go handOverOnHangup(a, ln, handedOver)
+	if inherited != nil {
+		if err := inherited.Ready(); err != nil {
+			slog.Error("could not take over from the previous agent", "err", err)
+			os.Exit(1)
+		}
+	} else {
+		agent.NotifyStarted()
+	}
+	slog.Info("bat-agent listening", "addr", ln.Addr().String(), "version", version.Version, "inherited", inherited != nil)
+	err = a.Serve(ln)
+	select {
+	case <-handedOver:
+		slog.Info("draining open streams before exiting", "streams", a.OpenStreams())
+		a.Drain()
+		slog.Info("drained, exiting")
+		os.Exit(0)
+	default:
+	}
+	slog.Error("serve failed", "err", err)
+	os.Exit(1)
+}
+
+func ensureBootFiles() {
+	if changed, err := selfupdate.EnsureLoadAgent(selfupdate.LoadAgentPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("could not update the boot loader script", "path", selfupdate.LoadAgentPath, "err", err)
+	} else if changed {
+		slog.Info("updated the boot loader script", "path", selfupdate.LoadAgentPath)
+	}
+	if changed, err := selfupdate.EnsureUnitDropIn(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("could not update the agent unit", "err", err)
+	} else if changed {
+		slog.Info("updated the agent unit for graceful handover")
+	}
+}
+
+func handOverOnHangup(a *agent.Agent, ln *agent.Listener, handedOver chan struct{}) {
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	for range hup {
+		slog.Info("starting the new agent and handing over the listener")
+		pid, err := a.Handover(ln, os.Args[1:])
+		if err != nil {
+			slog.Error("handover failed, keeping this agent", "err", err)
+			continue
+		}
+		slog.Info("the new agent took over", "pid", pid)
+		signal.Ignore(syscall.SIGHUP)
+		close(handedOver)
+		ln.Close()
+		return
 	}
 }
 

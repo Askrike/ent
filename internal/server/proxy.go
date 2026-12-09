@@ -63,7 +63,7 @@ func (s *Server) withPreview(next http.Handler) http.Handler {
 			}
 			port, _ := strconv.Atoi(portStr)
 			id := strings.TrimSuffix(host, ".sandbox")
-			c, err := s.hub.DialAgent(ctx, id, agentproto.Request{Op: agentproto.OpTCP, Port: port})
+			c, err := s.hub.DialAgent(ctx, id, agentproto.Request{Op: agentproto.OpTCP, Port: port, Reattach: true})
 			if err != nil {
 				return nil, err
 			}

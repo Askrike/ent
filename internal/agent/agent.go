@@ -3,6 +3,7 @@ package agent
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -39,13 +40,29 @@ const (
 const sessionLinger = 15 * time.Minute
 
 type Agent struct {
-	log      *slog.Logger
-	envMu    sync.RWMutex
-	sessions *resume.Registry
+	log              *slog.Logger
+	envMu            sync.RWMutex
+	sessions         *resume.Registry
+	streams          streamSet
+	drain            drainPolicy
+	drainListener    net.Listener
+	drainPath        string
+	background       context.Context
+	cancelBackground context.CancelFunc
 }
 
 func New() *Agent {
-	return &Agent{log: slog.Default(), sessions: resume.NewRegistry(sessionLinger)}
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Agent{log: slog.Default(), sessions: resume.NewRegistry(sessionLinger), drain: defaultDrain, background: ctx, cancelBackground: cancel}
+}
+
+func (a *Agent) OpenStreams() int {
+	return a.streams.open()
+}
+
+func (a *Agent) status() agentproto.Response {
+	open := a.streams.open()
+	return agentproto.Response{OK: true, Version: version.Version, Handover: true, Streams: &open}
 }
 
 func (a *Agent) Serve(ln net.Listener) error {
@@ -58,7 +75,10 @@ func (a *Agent) Serve(ln net.Listener) error {
 	}
 }
 
-func (a *Agent) handle(c net.Conn) {
+func (a *Agent) handle(raw net.Conn) {
+	tracked := a.streams.add(raw)
+	defer a.streams.remove(tracked)
+	var c net.Conn = tracked
 	defer c.Close()
 	r := bufio.NewReader(c)
 	c.SetReadDeadline(time.Now().Add(30 * time.Second))
@@ -67,13 +87,16 @@ func (a *Agent) handle(c net.Conn) {
 		return
 	}
 	c.SetReadDeadline(time.Time{})
+	tracked.classify(req)
 	conn := &agentproto.Conn{Conn: c, R: r}
 	switch req.Op {
 	case agentproto.OpPing:
-		agentproto.WriteJSONLine(c, agentproto.Response{OK: true, Version: version.Version})
+		agentproto.WriteJSONLine(c, a.status())
 	case agentproto.OpStats:
 		st := collectStats()
-		agentproto.WriteJSONLine(c, agentproto.Response{OK: true, Version: version.Version, Stats: &st})
+		resp := a.status()
+		resp.Stats = &st
+		agentproto.WriteJSONLine(c, resp)
 	case agentproto.OpListening:
 		agentproto.WriteJSONLine(c, agentproto.Response{OK: true, Version: version.Version, Listening: listeningPorts("/proc")})
 	case agentproto.OpTCP:
@@ -116,6 +139,9 @@ func (a *Agent) handleResume(c *agentproto.Conn, req agentproto.Request) {
 		return agentproto.WriteJSONLine(c, agentproto.Response{OK: true, Version: version.Version, Session: id, Received: received})
 	})
 	if err == resume.ErrExpired {
+		if req.Resume.ID != "" && a.forwardResume(c, req) {
+			return
+		}
 		fail(c, err)
 	}
 }

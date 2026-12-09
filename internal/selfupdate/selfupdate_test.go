@@ -41,6 +41,10 @@ func TestParseInstallArgs(t *testing.T) {
 	if in != want {
 		t.Fatalf("got %+v, want %+v", in, want)
 	}
+	in, err = ParseInstallArgs([]string{"--version", "abc", "--sha256", "f00", "--handover", "/x"})
+	if err != nil || !in.Handover || in.Binary != "/x" {
+		t.Fatalf("handover flag not parsed: %+v %v", in, err)
+	}
 	for _, bad := range [][]string{nil, {"/x"}, {"--version", "abc", "/x"}, {"--version", "a", "--sha256", "b"}, {"--bogus"}} {
 		if _, err := ParseInstallArgs(bad); err == nil {
 			t.Errorf("ParseInstallArgs(%q) accepted bad arguments", bad)
@@ -225,11 +229,38 @@ func TestLoadAgentNeverDowngradesSelfUpdatedAgent(t *testing.T) {
 }
 
 func TestInstallScriptQuotesArguments(t *testing.T) {
-	s := InstallScript("v1'x", "abc")
-	if !strings.Contains(s, `--version 'v1'\''x' --sha256 'abc'`) {
+	s := InstallScript("v1'x", "abc", false)
+	if !strings.Contains(s, `--version 'v1'\''x' --sha256 'abc' "$tmp"`) {
 		t.Fatalf("unexpected script:\n%s", s)
+	}
+	if h := InstallScript("v1", "abc", true); !strings.Contains(h, `--sha256 'abc' --handover "$tmp"`) {
+		t.Fatalf("handover flag missing:\n%s", h)
 	}
 	if !strings.Contains(s, "mktemp /usr/local/bin/.bat-agent-update.") {
 		t.Fatalf("temporary file is not next to the agent, so the rename would not be atomic:\n%s", s)
+	}
+}
+
+func TestEnsureUnitDropIn(t *testing.T) {
+	dir := t.TempDir()
+	defer func(unit, dropIn string) { UnitPath, UnitDropInPath = unit, dropIn }(UnitPath, UnitDropInPath)
+	UnitPath = filepath.Join(dir, "bat-agent.service")
+	UnitDropInPath = filepath.Join(dir, "bat-agent.service.d", "10-handover.conf")
+	if _, err := EnsureUnitDropIn(); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("without the unit: got %v, want ErrNotExist", err)
+	}
+	os.WriteFile(UnitPath, []byte("[Service]\n"), 0o644)
+	os.MkdirAll(filepath.Dir(UnitDropInPath), 0o755)
+	os.WriteFile(UnitDropInPath, []byte(UnitDropIn), 0o644)
+	if changed, err := EnsureUnitDropIn(); err != nil || changed {
+		t.Fatalf("current drop-in rewritten: changed=%v err=%v", changed, err)
+	}
+	for _, want := range []string{"NotifyAccess=all", "ExecReload=/bin/kill -HUP $MAINPID"} {
+		if !strings.Contains(UnitDropIn, want) {
+			t.Fatalf("drop-in lacks %q", want)
+		}
+	}
+	if strings.Contains(UnitDropIn, "Type=") {
+		t.Fatal("the drop-in must keep Type=simple so older agents that never notify still start")
 	}
 }

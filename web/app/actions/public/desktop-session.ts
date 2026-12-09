@@ -1,15 +1,34 @@
 import RFB from '@novnc/novnc'
 
+import { silentReconnectDelay } from './terminal-protocol.ts'
 import { websocketUrl, type ConsoleState } from './terminal-session.ts'
 
 export function openDesktop(container: HTMLElement, sandboxId: string, onState: (state: ConsoleState) => void, describedBy?: string) {
   let rfb: RFB | null = null
   let disposed = false
+  let silentAttempts = 0
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
 
-  function connect() {
+  function reconnectSilently() {
+    let delay = silentReconnectDelay(silentAttempts)
+    if (delay === null) return false
+    silentAttempts++
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined
+      if (!disposed) connect(true)
+    }, delay)
+    return true
+  }
+
+  function connect(silent = false) {
+    clearTimeout(retryTimer)
+    retryTimer = undefined
     rfb?.disconnect()
     container.replaceChildren()
-    onState({ kind: 'connecting' })
+    if (!silent) {
+      silentAttempts = 0
+      onState({ kind: 'connecting' })
+    }
     let connected = false
     let client = new RFB(container, websocketUrl(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/vnc`), { wsProtocols: ['binary'] })
     client.scaleViewport = true
@@ -18,12 +37,14 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     if (describedBy) container.querySelector('canvas')?.setAttribute('aria-describedby', describedBy)
     client.addEventListener('connect', () => {
       connected = true
+      silentAttempts = 0
       onState({ kind: 'connected' })
-      client.focus()
+      if (!silent) client.focus()
     })
     client.addEventListener('disconnect', (event) => {
       if (disposed || rfb !== client) return
       let clean = (event as CustomEvent<{ clean: boolean }>).detail?.clean
+      if ((connected || silent) && !clean && reconnectSilently()) return
       onState({
         kind: 'closed',
         reason: connected
@@ -43,12 +64,13 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
   connect()
 
   return {
-    reconnect: connect,
+    reconnect: () => connect(),
     focus() {
       rfb?.focus()
     },
     dispose() {
       disposed = true
+      clearTimeout(retryTimer)
       rfb?.disconnect()
       rfb = null
     },

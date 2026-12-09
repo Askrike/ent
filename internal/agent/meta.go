@@ -76,7 +76,11 @@ func (a *Agent) RefreshGitHubLoop() {
 		if err != nil {
 			next = githubRetryInterval
 		}
-		time.Sleep(next)
+		select {
+		case <-a.background.Done():
+			return
+		case <-time.After(next):
+		}
 	}
 }
 

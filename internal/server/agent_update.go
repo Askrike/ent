@@ -22,17 +22,62 @@ const (
 	agentUpdateParallel  = 4
 	agentUpdateTimeout   = 3 * time.Minute
 	agentRestartWait     = 45 * time.Second
+	agentMaxDeferral     = 24 * time.Hour
+)
+
+type agentUpdateMode int
+
+const (
+	agentUpdateDeferred agentUpdateMode = iota
+	agentUpdateHandover
+	agentUpdateRestart
 )
 
 type agentUpdates struct {
-	mu     sync.Mutex
-	busy   map[string]bool
-	failed map[string]agentUpdateFailure
+	mu        sync.Mutex
+	busy      map[string]agentUpdateMode
+	failed    map[string]agentUpdateFailure
+	deferred  map[string]time.Time
+	handovers map[string]string
 }
 
 type agentUpdateFailure struct {
 	version string
 	at      time.Time
+}
+
+func planAgentUpdate(handover, handoverFailed bool, openStreams int, deferredSince, now time.Time) agentUpdateMode {
+	if handover && !handoverFailed {
+		return agentUpdateHandover
+	}
+	if openStreams == 0 {
+		return agentUpdateRestart
+	}
+	if !deferredSince.IsZero() && now.Sub(deferredSince) >= agentMaxDeferral {
+		return agentUpdateRestart
+	}
+	return agentUpdateDeferred
+}
+
+func (u *agentUpdates) plan(id, target string, handover bool, openStreams int, now time.Time) agentUpdateMode {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	mode := planAgentUpdate(handover, u.handovers[id] == target, openStreams, u.deferred[id], now)
+	switch mode {
+	case agentUpdateDeferred:
+		if u.deferred == nil {
+			u.deferred = map[string]time.Time{}
+		}
+		if _, ok := u.deferred[id]; !ok {
+			u.deferred[id] = now
+		}
+	default:
+		if u.busy == nil {
+			u.busy = map[string]agentUpdateMode{}
+		}
+		u.busy[id] = mode
+	}
+	return mode
 }
 
 type fileSums struct {
@@ -73,31 +118,42 @@ func (f *fileSums) get(path string) (string, error) {
 func (u *agentUpdates) claim(id, target string, now time.Time) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.busy[id] {
+	if _, busy := u.busy[id]; busy {
 		return false
 	}
 	if f, ok := u.failed[id]; ok && f.version == target && now.Sub(f.at) < agentUpdateBackoff {
 		return false
 	}
 	if u.busy == nil {
-		u.busy = map[string]bool{}
+		u.busy = map[string]agentUpdateMode{}
 	}
-	u.busy[id] = true
+	u.busy[id] = agentUpdateDeferred
 	return true
 }
 
 func (u *agentUpdates) release(id, target string, err error, now time.Time) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	mode := u.busy[id]
 	delete(u.busy, id)
 	if err == nil {
-		delete(u.failed, id)
+		if mode != agentUpdateDeferred {
+			delete(u.failed, id)
+			delete(u.deferred, id)
+			delete(u.handovers, id)
+		}
 		return
 	}
 	if u.failed == nil {
 		u.failed = map[string]agentUpdateFailure{}
 	}
 	u.failed[id] = agentUpdateFailure{version: target, at: now}
+	if mode == agentUpdateHandover {
+		if u.handovers == nil {
+			u.handovers = map[string]string{}
+		}
+		u.handovers[id] = target
+	}
 }
 
 func agentUpdateCandidate(rec store.SandboxRecord, connected bool) bool {
@@ -181,6 +237,11 @@ func (s *Server) updateAgent(ctx context.Context, rec store.SandboxRecord, targe
 	if !agentReadyForUpdate(resp.Version, resp.Stats.Uptime, target) {
 		return false, nil
 	}
+	mode := s.agentUpdates.plan(rec.ID, target, resp.Handover, s.hub.OpenStreams(rec.ID), time.Now())
+	if mode == agentUpdateDeferred {
+		s.log.Debug("bat-agent update deferred until the sandbox has no open streams", "sandbox", rec.Name, "streams", s.hub.OpenStreams(rec.ID))
+		return false, nil
+	}
 	node, err := s.store.Node(ctx, rec.NodeID)
 	if err != nil || node.Info.Arch == "" {
 		return false, nil
@@ -211,7 +272,7 @@ func (s *Server) updateAgent(ctx context.Context, rec store.SandboxRecord, targe
 	code, runErr := agentproto.RunExec(conn, agentproto.Exec{
 		User: "root",
 		Cwd:  "/",
-		Cmd:  []string{"/bin/sh", "-c", selfupdate.InstallScript(target, sum)},
+		Cmd:  []string{"/bin/sh", "-c", selfupdate.InstallScript(target, sum, mode == agentUpdateHandover)},
 	}, agentproto.ExecIO{Stdin: binary, Stdout: &out, Stderr: &out})
 	if runErr == nil && code != 0 {
 		return false, errors.New(strings.TrimSpace(out.String()))

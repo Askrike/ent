@@ -11,6 +11,7 @@ import {
   openableUrl,
   plainPunctuation,
   showsScrollPosition,
+  silentReconnectDelay,
   terminalPath,
   textLinks,
 } from './terminal-protocol.ts'
@@ -157,5 +158,20 @@ describe('clampFontSize', () => {
     assert.equal(clampFontSize(3), 9)
     assert.equal(clampFontSize(13.4), 13)
     assert.equal(clampFontSize(80), 24)
+  })
+})
+
+describe('silentReconnectDelay', () => {
+  it('retries quickly at first and gives up after about fifteen seconds', () => {
+    let delays: number[] = []
+    for (let attempt = 0; ; attempt++) {
+      let delay = silentReconnectDelay(attempt)
+      if (delay === null) break
+      delays.push(delay)
+    }
+    assert.equal(delays[0], 250)
+    assert.ok(delays.every((delay, i) => i === 0 || delay >= delays[i - 1]))
+    let total = delays.reduce((sum, delay) => sum + delay, 0)
+    assert.ok(total >= 10_000 && total <= 20_000)
   })
 })
