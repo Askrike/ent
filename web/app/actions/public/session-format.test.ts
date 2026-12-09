@@ -134,6 +134,14 @@ describe('markdown', () => {
     )
     assert.ok(nodes.every((node) => node.kind !== 'link' || node.href.startsWith('https://')))
   })
+
+  it('keeps dashboard-relative links to sandboxes', () => {
+    let nodes = parseInline('see [the fix](/sandboxes/web/sessions/3f9a) or [root](/etc/passwd)')
+    assert.deepEqual(
+      nodes.filter((node) => node.kind === 'link').map((node) => node.href),
+      ['/sandboxes/web/sessions/3f9a'],
+    )
+  })
 })
 
 function event(id: string, kind: SessionEvent['kind'], extra: Partial<SessionEvent> = {}): SessionEvent {

@@ -3,7 +3,14 @@ import type { Handle, RemixNode } from 'remix/component'
 import { localPortLink } from './local-links.ts'
 import { parseInline, type Block, type Inline } from './markdown.ts'
 import { currentSessionSandbox } from './session-images.tsx'
+import { ThreadLink } from './thread-link.tsx'
+import { threadLink } from './thread-links.ts'
 import { CopyButton } from './ui.tsx'
+
+function isBareLink(node: Extract<Inline, { kind: 'link' }>) {
+  let [only] = node.children
+  return node.children.length === 1 && only.kind === 'text' && only.text === node.href
+}
 
 function renderInline(nodes: Inline[]): RemixNode[] {
   return nodes.map((node, index) => {
@@ -11,6 +18,8 @@ function renderInline(nodes: Inline[]): RemixNode[] {
     if (node.kind === 'code') return <code key={index}>{node.text}</code>
     if (node.kind === 'strong') return <strong key={index}>{renderInline(node.children)}</strong>
     if (node.kind === 'em') return <em key={index}>{renderInline(node.children)}</em>
+    let thread = typeof location === 'undefined' ? null : threadLink(node.href, location.origin)
+    if (thread) return <ThreadLink key={index} target={thread} label={isBareLink(node) ? null : renderInline(node.children)} />
     let sandboxLink = localPortLink(node.href, currentSessionSandbox())
     if (sandboxLink) {
       return (

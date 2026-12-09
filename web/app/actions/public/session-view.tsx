@@ -39,6 +39,7 @@ import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 
 const bottomSlack = 96
+const archiveHint = 'Stop Claude and hide this session from the list. Sending a message brings it back.'
 const resolvingMaxMs = 6000
 const settleWindowMs = 15000
 const recentTranscriptLimit = 8
@@ -186,6 +187,16 @@ export const SessionView = clientEntry(
     let confirmDelete = false
     let sharing = false
     let resuming = false
+
+    function openShare() {
+      sharing = true
+      handle.update()
+    }
+
+    function askDelete() {
+      confirmDelete = true
+      handle.update()
+    }
 
     async function act(action: SessionAction) {
       if (acting) return
@@ -361,6 +372,25 @@ export const SessionView = clientEntry(
             <span class="live" data-state={streamState === 'live' ? 'live' : 'connecting'}>
               <span class="live-dot" />
             </span>
+            <span class="transcript-bar-actions">
+              <button type="button" class="icon-btn" aria-label="Share" title="Create a read-only link to this session" mix={on('click', openShare)}>
+                <Icon name="link" size={14} />
+              </button>
+              {session.archived ? (
+                <>
+                  <button type="button" class="icon-btn" aria-label="Restore" title="Restore" disabled={acting !== null} mix={on('click', () => act('restore'))}>
+                    {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
+                  </button>
+                  <button type="button" class="icon-btn danger" aria-label="Delete" title="Delete" disabled={acting !== null} mix={on('click', askDelete)}>
+                    {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
+                  </button>
+                </>
+              ) : (
+                <button type="button" class="icon-btn" aria-label="Archive" title={archiveHint} disabled={acting !== null} mix={on('click', () => act('archive'))}>
+                  {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
+                </button>
+              )}
+            </span>
             <button type="button" class="icon-btn" aria-label="Scroll to top" mix={on('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }))}>
               <Icon name="arrowUp" size={14} />
             </button>
@@ -442,10 +472,7 @@ export const SessionView = clientEntry(
                 class="btn btn-sm btn-ghost"
                 aria-label="Share"
                 title="Create a read-only link to this session"
-                mix={on('click', () => {
-                  sharing = true
-                  handle.update()
-                })}
+                mix={on('click', openShare)}
               >
                 <Icon name="link" size={14} />
                 <span class="hide-sm">Share</span>
@@ -461,10 +488,7 @@ export const SessionView = clientEntry(
                     class="btn btn-sm btn-ghost btn-danger"
                     aria-label="Delete"
                     disabled={acting !== null}
-                    mix={on('click', () => {
-                      confirmDelete = true
-                      handle.update()
-                    })}
+                    mix={on('click', askDelete)}
                   >
                     {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
                     <span class="hide-sm">Delete</span>
@@ -475,7 +499,7 @@ export const SessionView = clientEntry(
                   type="button"
                   class="btn btn-sm btn-ghost"
                   aria-label="Archive"
-                  title="Stop Claude and hide this session from the list. Sending a message brings it back."
+                  title={archiveHint}
                   disabled={acting !== null}
                   mix={on('click', () => act('archive'))}
                 >

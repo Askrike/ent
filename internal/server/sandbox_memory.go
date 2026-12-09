@@ -50,6 +50,10 @@ const sandboxRest = `## Previews
 
 To show the user something running on a port, run ` + "`expose <port>`" + ` (add ` + "`--public`" + ` for a URL anyone can open). It prints an HTTPS preview URL.
 
+## Linking to sessions
+
+Every Claude Code session has a page in the båt dashboard at ` + "`$BAT_URL/sandboxes/<sandbox>/sessions/<session-id>`" + `. This one is ` + "`$BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/$CLAUDE_CODE_SESSION_ID`" + `, and the other sessions in this sandbox are the ` + "`<session-id>.jsonl`" + ` files under ` + "`~/.claude/projects/`" + `. When you mention a session, write its full URL, bare or as a Markdown link with a short label, never in a code span: the dashboard shows it as a chip with the session's title and status that opens the session in place.
+
 ## GitHub
 
 git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials.
