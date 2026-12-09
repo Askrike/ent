@@ -42,7 +42,7 @@ Then run `pnpm dev` here and open http://localhost:8080, so cookies, `/api`, the
 
 - Never write code comments of any kind: not in TypeScript, TSX, CSS, JSON or shell. Names and structure carry the meaning.
 - Remix components are not React: the setup function runs once and returns a render function, local variables hold state, `handle.update()` re-renders, events use `mix={on('click', ...)}`, `handle.queueTask` runs browser-only work after render.
-- One hand-written stylesheet, `app/actions/public/app.css`, with CSS variables for the theme. No Tailwind. Icons are inline SVG paths in `app/actions/public/icons.tsx`.
+- One hand-written stylesheet, `app/actions/public/app.css`, with CSS variables for the theme. No Tailwind. Icons are SVG paths in `app/actions/public/icons.tsx`, rendered once per document as a `<symbol>` sprite (`IconSprite` in `document.tsx`) and drawn with `<Icon>`, which emits a small `<svg><use>`; stroke styling comes from the `.icon` rule in `app.css`.
 - Browser dependencies (xterm.js, noVNC) are served by the Remix asset server; add new ones to `allowPackages` in `app/assets.ts`. Modules that touch the DOM at import time are loaded with dynamic `import()` from the component that needs them.
 
 ## Layout
@@ -50,6 +50,7 @@ Then run `pnpm dev` here and open http://localhost:8080, so cookies, `/api`, the
 - `server.ts`: Node entry. `hmr.ts`: dev server with hot reload.
 - `app/routes.ts`: the URL contract. `app/router.ts`: middleware and controller mapping. `app/assets.ts`: asset server and document assets.
 - `app/bat-api.ts`: server-side client for the Go API.
+- Page responses are `Cache-Control: no-store`, except replies to Remix prefetches (`X-Remix-Prefetch: true`), which the browser may keep privately for five seconds so a hovered link opens without another round trip.
 - `app/actions/controller.tsx`: every page action (session checks, initial data, rendering). `app/actions/document.tsx`: document shell and app sidebar.
 - `app/actions/public/`: browser-reachable code. One `clientEntry` per page (`sandboxes-view`, `sandbox-view`, `templates-view`, `sessions-view`, `session-view`, `schedules-view`, `triggers-view`, `trigger-view`, `workers-view`, `worker-view`, `settings-view`, `users-view`, `auth-views`), shared UI in `ui.tsx`, the live event stream in `live.ts`, toasts in `toast.ts`, terminal and desktop sessions in `terminal-session.ts` and `desktop-session.ts`.
 - `app/pwa.ts` and `app/service-worker.js`: the web app manifest and service worker, served at `/manifest.webmanifest` and `/sw.js`. The worker is registered only in production; it caches the app shell and assets and never touches `/api/*`. Icons live in `public/icons/` (PNGs rendered from the SVGs there with `rsvg-convert`).
