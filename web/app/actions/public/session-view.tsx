@@ -27,6 +27,7 @@ import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
 import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
 import { pollWhileVisible } from './poll.ts'
+import { ResumeDialog } from './resume-dialog.tsx'
 import { SessionStatus, runSessionAction, type SessionAction } from './session-parts.tsx'
 import { reportSessionChange } from './shell-parts.tsx'
 import { ShareDialog } from './session-share.tsx'
@@ -162,6 +163,7 @@ export const SessionView = clientEntry(
     let acting: SessionAction | null = null
     let confirmDelete = false
     let sharing = false
+    let resuming = false
 
     async function act(action: SessionAction) {
       if (acting) return
@@ -401,7 +403,18 @@ export const SessionView = clientEntry(
                 </span>
               )}
               <span class="spacer" />
-              <CopyButton value={`claude --resume ${session.id}`} label="Resume" class="btn-ghost hide-sm" />
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost hide-sm"
+                title="Open this session from your own terminal"
+                mix={on('click', () => {
+                  resuming = true
+                  handle.update()
+                })}
+              >
+                <Icon name="terminal" size={14} />
+                Resume in terminal
+              </button>
               <button
                 type="button"
                 class="btn btn-sm btn-ghost"
@@ -605,6 +618,15 @@ export const SessionView = clientEntry(
               }}
             />
           </div>
+          <ResumeDialog
+            open={resuming}
+            sandbox={sandboxName || sandboxId}
+            sessionId={session.id}
+            onClose={() => {
+              resuming = false
+              handle.update()
+            }}
+          />
           <ShareDialog
             open={sharing}
             target={target}
