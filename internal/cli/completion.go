@@ -66,6 +66,18 @@ var (
 		}
 		return nil, cobra.ShellCompDirectiveNoFileComp
 	})
+	completeSandboxThenTools = completeSandboxThen(func(_ *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+		if len(args) == 1 {
+			return []cobra.Completion{"on", "off"}, cobra.ShellCompDirectiveNoFileComp
+		}
+		var rest []cobra.Completion
+		for _, id := range api.ToolIDs() {
+			if !slices.Contains(args[2:], id) {
+				rest = append(rest, id)
+			}
+		}
+		return rest, cobra.ShellCompDirectiveNoFileComp
+	})
 )
 
 func completeSandboxes(_ *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {

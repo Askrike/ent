@@ -22,7 +22,7 @@ Other options:
 
 - `bat desktop <sandbox>` opens the desktop in the dashboard (noVNC in the browser).
 - `bat desktop screenshot|click|type|key|scroll|drag|launch|windows|focus <sandbox> ...` controls any app from outside, and the båt MCP server exposes the same as `desktop_*` tools that take a `sandbox` argument.
-- `bat config desktop on|off` (or Settings, Desktop use) controls whether new and running sandboxes get the `desktop` MCP server, like `bat config browser`.
+- `bat tools <sandbox> on|off desktop` (or the sandbox's Tools in the dashboard) controls whether that sandbox gets the `desktop` MCP server. The same works for `browser`, `devtools` and `android`; every tool is on in a new sandbox, and `bat new --without <tool>` leaves one out.
 - `bat forward <sandbox> 5901` exposes it to a native VNC viewer at `localhost:5901`.
 
 ## Claude in Chrome

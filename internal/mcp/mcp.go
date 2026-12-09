@@ -36,6 +36,13 @@ type createInput struct {
 	Env      map[string]string `json:"env,omitempty" jsonschema:"extra environment variables"`
 	Worker   string            `json:"worker,omitempty" jsonschema:"optional worker to place the sandbox on (see list_workers)"`
 	From     string            `json:"from,omitempty" jsonschema:"optional template name or id to start from (see list_templates); the sandbox gets the template's disk, worker and size, and repos and env must be left out"`
+	Without  []string          `json:"without,omitempty" jsonschema:"tools to leave out of Claude Code in the sandbox; every tool is on by default: browser, devtools, android, desktop"`
+}
+
+type toolsInput struct {
+	Sandbox string   `json:"sandbox" jsonschema:"sandbox name or id"`
+	On      []string `json:"on,omitempty" jsonschema:"tools to turn on: browser, devtools, android, desktop"`
+	Off     []string `json:"off,omitempty" jsonschema:"tools to turn off: browser, devtools, android, desktop"`
 }
 
 type saveTemplateInput struct {
@@ -177,7 +184,7 @@ func newServer(c *client.Client) *sdk.Server {
 
 	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute). Pick a named size or a custom one that fits a worker's free memory (see list_workers)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
-			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, From: in.From})
+			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, From: in.From, Tools: toolSwitches(nil, in.Without)})
 			if err != nil {
 				return nil, nil, err
 			}
@@ -201,6 +208,15 @@ func newServer(c *client.Client) *sdk.Server {
 				out.Content = append(out.Content, &sdk.TextContent{Text: fmt.Sprintf("note: with %d MB of memory the desktop and Chrome leave little room for anything else; use %d MB or more for browser work", sb.MemoryMB, api.DesktopMemoryMB)})
 			}
 			return out, nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "set_sandbox_tools", Description: "Turn the tools Claude Code gets inside a sandbox on or off. browser: Playwright MCP on the desktop Chrome plus agent-browser and playwright-cli with WebKit and Firefox. devtools: Chrome DevTools MCP. android: an Android 14 phone (bat-android, agent-device). desktop: the desktop MCP server. Every tool is on in a new sandbox; a running sandbox is updated right away, and Claude Code picks the change up in its next session."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in toolsInput) (*sdk.CallToolResult, any, error) {
+			sb, err := c.SetSandboxTools(ctx, in.Sandbox, toolSwitches(in.On, in.Off))
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(sb), nil, nil
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "fork_sandbox", Description: "Copy a sandbox, disk and all, into a new sandbox and wait until the copy is running. Files, installed packages, git checkouts and Claude Code history carry over; running processes do not. Use it to set an environment up once and fan out several agents from it, or to try something risky on a copy."},
@@ -564,4 +580,18 @@ func waitUntilGone(ctx context.Context, c *client.Client, sandbox string) error 
 
 func shellQuote(v string) string {
 	return "'" + strings.ReplaceAll(v, "'", `'\''`) + "'"
+}
+
+func toolSwitches(on, off []string) map[string]bool {
+	if len(on)+len(off) == 0 {
+		return nil
+	}
+	switches := map[string]bool{}
+	for _, tool := range on {
+		switches[tool] = true
+	}
+	for _, tool := range off {
+		switches[tool] = false
+	}
+	return switches
 }

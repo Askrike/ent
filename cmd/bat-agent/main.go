@@ -14,14 +14,18 @@ import (
 	"github.com/anforsm/bat.dev/internal/agent"
 	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/desktop"
+	"github.com/anforsm/bat.dev/internal/sandboxtools"
 	"github.com/anforsm/bat.dev/internal/version"
 )
 
 func main() {
 	name := filepath.Base(os.Args[0])
 	args := os.Args[1:]
-	if name == "expose" {
+	switch name {
+	case "expose":
 		args = append([]string{"expose"}, args...)
+	case "bat-android":
+		args = append([]string{"android"}, args...)
 	}
 	if len(args) == 0 {
 		usage()
@@ -43,6 +47,16 @@ func main() {
 			fmt.Fprintln(os.Stderr, "bat-agent desktop-mcp:", err)
 			os.Exit(1)
 		}
+	case "devtools-mcp":
+		if err := sandboxtools.ServeDevToolsMCP(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent devtools-mcp:", err)
+			os.Exit(1)
+		}
+	case "android":
+		if err := sandboxtools.Android(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-android:", err)
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(version.Version)
 	default:
@@ -51,7 +65,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | desktop-mcp | version")
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | desktop-mcp | devtools-mcp | android <command> | version")
 	os.Exit(2)
 }
 

@@ -77,6 +77,9 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := st.MoveAccountToolsToSandboxes(context.Background()); err != nil {
+		return nil, fmt.Errorf("move account tools to sandboxes: %w", err)
+	}
 	s := &Server{
 		cfg:    cfg,
 		store:  st,
@@ -209,8 +212,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/v1/integrations/claude/accounts/{id}", s.auth(s.handleUpdateClaudeAccount))
 	mux.HandleFunc("DELETE /api/v1/integrations/claude/accounts/{id}", s.auth(s.handleDeleteClaudeAccount))
 	mux.HandleFunc("POST /api/v1/integrations/claude/accounts/{id}/activate", s.auth(s.handleActivateClaudeAccount))
-	mux.HandleFunc("PUT /api/v1/integrations/browser", s.auth(s.handleSetBrowser))
-	mux.HandleFunc("PUT /api/v1/integrations/desktop", s.auth(s.handleSetDesktop))
 	mux.HandleFunc("PUT /api/v1/integrations/session-model", s.auth(s.handleSetSessionModel))
 	mux.HandleFunc("PUT /api/v1/integrations/sandbox-access", s.auth(s.handleSetSandboxAccess))
 	mux.HandleFunc("POST /api/v1/integrations/claude/login/complete", s.auth(s.handleClaudeLoginComplete))

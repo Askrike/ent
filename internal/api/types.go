@@ -70,26 +70,27 @@ type ListeningPort struct {
 }
 
 type Sandbox struct {
-	ID        string       `json:"id"`
-	Name      string       `json:"name"`
-	NodeID    string       `json:"nodeId"`
-	NodeName  string       `json:"nodeName"`
-	State     SandboxState `json:"state"`
-	Size      string       `json:"size"`
-	CPUs      int          `json:"cpus"`
-	MemoryMB  int          `json:"memoryMB"`
-	DiskGB    int          `json:"diskGB"`
-	IP        string       `json:"ip,omitempty"`
-	Repos     []string     `json:"repos"`
-	Ports     []Port       `json:"ports"`
-	Error     string       `json:"error,omitempty"`
-	CreatedAt time.Time    `json:"createdAt"`
-	UpdatedAt time.Time    `json:"updatedAt"`
-	StartedAt *time.Time   `json:"startedAt,omitempty"`
-	ParentID  string       `json:"parentId,omitempty"`
-	Admin     bool         `json:"admin"`
-	UserID    string       `json:"userId,omitempty"`
-	Owner     string       `json:"owner,omitempty"`
+	ID        string          `json:"id"`
+	Name      string          `json:"name"`
+	NodeID    string          `json:"nodeId"`
+	NodeName  string          `json:"nodeName"`
+	State     SandboxState    `json:"state"`
+	Size      string          `json:"size"`
+	CPUs      int             `json:"cpus"`
+	MemoryMB  int             `json:"memoryMB"`
+	DiskGB    int             `json:"diskGB"`
+	IP        string          `json:"ip,omitempty"`
+	Repos     []string        `json:"repos"`
+	Ports     []Port          `json:"ports"`
+	Error     string          `json:"error,omitempty"`
+	CreatedAt time.Time       `json:"createdAt"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+	StartedAt *time.Time      `json:"startedAt,omitempty"`
+	ParentID  string          `json:"parentId,omitempty"`
+	Admin     bool            `json:"admin"`
+	Tools     map[string]bool `json:"tools"`
+	UserID    string          `json:"userId,omitempty"`
+	Owner     string          `json:"owner,omitempty"`
 
 	Template        string        `json:"template,omitempty"`
 	TemplateID      string        `json:"templateId,omitempty"`
@@ -126,6 +127,7 @@ type CreateSandboxRequest struct {
 	Repos    []string          `json:"repos,omitempty"`
 	Env      map[string]string `json:"env,omitempty"`
 	From     string            `json:"from,omitempty"`
+	Tools    map[string]bool   `json:"tools,omitempty"`
 }
 
 type ForkSandboxRequest struct {
@@ -133,8 +135,9 @@ type ForkSandboxRequest struct {
 }
 
 type UpdateSandboxRequest struct {
-	Name  *string `json:"name,omitempty"`
-	Admin *bool   `json:"admin,omitempty"`
+	Name  *string         `json:"name,omitempty"`
+	Admin *bool           `json:"admin,omitempty"`
+	Tools map[string]bool `json:"tools,omitempty"`
 }
 
 type ExecRequest struct {
@@ -367,17 +370,9 @@ type ClaudeIntegration struct {
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
 }
 
-type BrowserSettings struct {
-	Enabled bool `json:"enabled"`
-}
-
 type LoginLink struct {
 	URL       string    `json:"url"`
 	ExpiresAt time.Time `json:"expiresAt"`
-}
-
-type DesktopSettings struct {
-	Enabled bool `json:"enabled"`
 }
 
 type SandboxAccessSettings struct {
@@ -439,8 +434,6 @@ type GitIdentity struct {
 type Integrations struct {
 	GitHub        GitHubIntegration     `json:"github"`
 	Claude        ClaudeIntegration     `json:"claude"`
-	Browser       BrowserSettings       `json:"browser"`
-	Desktop       DesktopSettings       `json:"desktop"`
 	SandboxAccess SandboxAccessSettings `json:"sandboxAccess"`
 	SessionModel  SessionModelSettings  `json:"sessionModel"`
 	Git           GitIdentity           `json:"git"`

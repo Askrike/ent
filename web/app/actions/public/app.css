@@ -6553,3 +6553,18 @@ kbd {
     padding: 0 16px;
   }
 }
+
+.tool-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.tool-row .tool-name {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tool-row p {
+  margin-top: 2px;
+}

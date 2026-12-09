@@ -10,6 +10,7 @@ import (
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/sandboxtools"
 	"github.com/anforsm/bat.dev/internal/store"
 )
 
@@ -90,24 +91,14 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	cfg.Files = append(cfg.Files, claudeCredentialFiles(claude)...)
 	cfg.Commands = append(cfg.Commands, sandboxClaudeSync.script())
 
-	browser := s.browserEnabled(ctx, owner.ID)
-	desktop := s.desktopEnabled(ctx, owner.ID)
-	var browserMCP, desktopMCP any
-	if desktop {
-		desktopMCP = map[string]any{
-			"type":    "stdio",
-			"command": "/usr/local/bin/bat-agent",
-			"args":    []string{"desktop-mcp"},
-		}
+	if rec.ToolEnabled(api.ToolAndroid) {
+		env["ANDROID_SERIAL"] = sandboxtools.AndroidSerial
+		env["AGENT_DEVICE_PLATFORM"] = "android"
 	}
-	if browser {
-		browserMCP = map[string]any{
-			"type":    "stdio",
-			"command": "/usr/local/bin/bat-browser-mcp",
-			"args":    []string{},
-		}
+	mcpServers := toolMCPServers(rec)
+	if command := missingToolsCommand(rec); command != "" {
+		cfg.Commands = append(cfg.Commands, command)
 	}
-	mcpServers := map[string]any{"browser": browserMCP, "desktop": desktopMCP}
 	if batMCP := s.addSandboxAccess(ctx, rec, cfg); batMCP != nil {
 		mcpServers["bat"] = batMCP
 	}
@@ -134,7 +125,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
-	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(browser, desktop) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin, owner.Admin))})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(rec) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin, owner.Admin))})
 
 	var ident api.GitIdentity
 	s.userSetting(ctx, owner.ID, "git", &ident)
@@ -175,6 +166,51 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 		}
 	}
 	return cfg, nil
+}
+
+func toolMCPServers(rec store.SandboxRecord) map[string]any {
+	servers := map[string]any{}
+	for tool, server := range map[string]map[string]any{
+		api.ToolBrowser:  stdioMCP("/usr/local/bin/bat-browser-mcp"),
+		api.ToolDevTools: stdioMCP("/usr/local/bin/bat-agent", "devtools-mcp"),
+		api.ToolDesktop:  stdioMCP("/usr/local/bin/bat-agent", "desktop-mcp"),
+	} {
+		if rec.ToolEnabled(tool) {
+			servers[tool] = server
+		} else {
+			servers[tool] = nil
+		}
+	}
+	return servers
+}
+
+var toolPackages = []struct {
+	tool, command, pkg string
+}{
+	{api.ToolBrowser, "agent-browser", "agent-browser@latest"},
+	{api.ToolBrowser, "playwright-cli", "@playwright/cli@latest"},
+	{api.ToolDevTools, "chrome-devtools-mcp", "chrome-devtools-mcp@latest"},
+	{api.ToolAndroid, "agent-device", "agent-device@latest"},
+}
+
+func missingToolsCommand(rec store.SandboxRecord) string {
+	var checks []string
+	for _, p := range toolPackages {
+		if rec.ToolEnabled(p.tool) {
+			checks = append(checks, fmt.Sprintf("command -v %s >/dev/null || npm install -g %s", p.command, p.pkg))
+		}
+	}
+	if len(checks) == 0 {
+		return ""
+	}
+	return "command -v npm >/dev/null && { " + strings.Join(checks, "; ") + "; } || true"
+}
+
+func stdioMCP(command string, args ...string) map[string]any {
+	if args == nil {
+		args = []string{}
+	}
+	return map[string]any{"type": "stdio", "command": command, "args": args}
 }
 
 func devServerHostEnv(previewDomain string) map[string]string {

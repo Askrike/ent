@@ -32,12 +32,12 @@ func parseEnv(pairs []string) (map[string]string, error) {
 }
 
 func sandboxCommands() []*cobra.Command {
-	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), useCmd(), rmCmd(), renameCmd(), adminCmd()}
+	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), useCmd(), rmCmd(), renameCmd(), adminCmd(), toolsCmd()}
 }
 
 func newCmd() *cobra.Command {
 	var req api.CreateSandboxRequest
-	var env []string
+	var env, without []string
 	var noWait bool
 	cmd := &cobra.Command{
 		Use:     "new [name]",
@@ -56,6 +56,9 @@ func newCmd() *cobra.Command {
 				req.Name = args[0]
 			}
 			if req.Env, err = parseEnv(env); err != nil {
+				return err
+			}
+			if req.Tools, err = toolChanges(without, false); err != nil {
 				return err
 			}
 			ctx := cmd.Context()
@@ -86,7 +89,9 @@ func newCmd() *cobra.Command {
 	f.StringArrayVarP(&env, "env", "e", nil, "environment variable KEY=VALUE (repeatable)")
 	f.StringVarP(&req.Node, "worker", "w", "", "place the sandbox on this worker")
 	f.StringVar(&req.From, "from", "", "start from this template instead of the base image")
+	f.StringArrayVar(&without, "without", nil, "leave out a tool: "+strings.Join(api.ToolIDs(), ", ")+" (repeatable)")
 	cmd.RegisterFlagCompletionFunc("from", completeTemplateFlag)
+	cmd.RegisterFlagCompletionFunc("without", cobra.FixedCompletions(api.ToolIDs(), cobra.ShellCompDirectiveNoFileComp))
 	cmd.RegisterFlagCompletionFunc("size", cobra.FixedCompletions([]cobra.Completion{"small", "medium", "large"}, cobra.ShellCompDirectiveNoFileComp))
 	cmd.RegisterFlagCompletionFunc("worker", completeWorker)
 	f.BoolVar(&noWait, "no-wait", false, "return immediately instead of waiting until it is running")
@@ -185,6 +190,7 @@ func infoCmd() *cobra.Command {
 				if len(s.Repos) > 0 {
 					kv("repos", strings.Join(s.Repos, ", "))
 				}
+				kv("tools", toolSummary(s.Tools))
 				for _, p := range s.Ports {
 					vis := "private"
 					if p.Public {
@@ -414,6 +420,92 @@ func renameCmd() *cobra.Command {
 			return output(sb, func() { success("renamed to %s", bold(sb.Name)) })
 		},
 	}
+}
+
+func toolsCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:               "tools <sandbox> [on|off <tool>...]",
+		GroupID:           "sandbox",
+		Short:             "Show or change the tools Claude Code gets in a sandbox",
+		Long:              "Every sandbox starts with every tool on. Turning one off removes its MCP server and its instructions from Claude Code in that sandbox; turning it on adds them back. Running sandboxes are updated right away, and forks and templates keep the tools of the sandbox they copy.\n\nTools:\n" + toolList(),
+		Example:           "  bat tools my-app\n  bat tools my-app off android desktop\n  bat tools on android",
+		ValidArgsFunction: completeSandboxThenTools,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 1 || (len(args) >= 3 && (args[1] == "on" || args[1] == "off")) {
+				return nil
+			}
+			return errors.New("use bat tools <sandbox>, or bat tools <sandbox> on|off <tool>...")
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			var sb api.Sandbox
+			if len(args) == 1 {
+				sb, err = c.GetSandbox(cmd.Context(), args[0])
+			} else {
+				var changes map[string]bool
+				if changes, err = toolChanges(args[2:], args[1] == "on"); err != nil {
+					return err
+				}
+				sb, err = c.SetSandboxTools(cmd.Context(), args[0], changes)
+			}
+			if err != nil {
+				return err
+			}
+			return output(sb, func() {
+				fmt.Println(bold(sb.Name) + " tools")
+				for _, t := range api.Tools {
+					fmt.Printf("  %s %-16s %s\n", check(sb.Tools[t.ID]), t.ID, dim(t.Name))
+				}
+			})
+		},
+	}
+}
+
+func toolChanges(ids []string, enabled bool) (map[string]bool, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	changes := map[string]bool{}
+	for _, id := range ids {
+		for _, part := range strings.Split(id, ",") {
+			part = strings.TrimSpace(part)
+			if !api.ValidTool(part) {
+				return nil, fmt.Errorf("unknown tool %q; tools are %s", part, strings.Join(api.ToolIDs(), ", "))
+			}
+			changes[part] = enabled
+		}
+	}
+	return changes, nil
+}
+
+func toolList() string {
+	var b strings.Builder
+	for _, t := range api.Tools {
+		fmt.Fprintf(&b, "  %-10s %s\n", t.ID, t.Description)
+	}
+	return b.String()
+}
+
+func toolSummary(tools map[string]bool) string {
+	var on, off []string
+	for _, t := range api.Tools {
+		if tools[t.ID] {
+			on = append(on, t.ID)
+		} else {
+			off = append(off, t.ID)
+		}
+	}
+	summary := strings.Join(on, ", ")
+	if len(on) == 0 {
+		summary = "none"
+	}
+	if len(off) > 0 {
+		summary += dim(" (off: " + strings.Join(off, ", ") + ")")
+	}
+	return summary
 }
 
 func adminCmd() *cobra.Command {

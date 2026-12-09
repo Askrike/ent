@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -174,6 +175,10 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if err := api.ValidateTools(req.Tools); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if strings.TrimSpace(req.From) != "" {
 		s.createFromTemplate(w, r, req)
 		return
@@ -245,7 +250,8 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 			ParentID:  principalFrom(r.Context()).sandboxID,
 			UserID:    owner.ID,
 		},
-		Env: req.Env,
+		Env:           req.Env,
+		DisabledTools: api.ApplyTools(nil, req.Tools),
 	}
 	if rec.Repos == nil {
 		rec.Repos = []string{}
@@ -352,6 +358,16 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if err := api.ValidateTools(req.Tools); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(req.Tools) > 0 {
+		if err := s.setSandboxTools(r.Context(), rec, api.ApplyTools(rec.DisabledTools, req.Tools)); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
 	if req.Admin != nil && *req.Admin != rec.Admin {
 		if principalFrom(r.Context()).scoped() {
 			writeError(w, http.StatusForbidden, "sandbox tokens cannot change admin access")
@@ -365,6 +381,24 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 	s.publishSandbox(rec.ID)
 	updated, _ := s.store.Sandbox(r.Context(), rec.ID)
 	writeJSON(w, http.StatusOK, s.sandboxView(updated))
+}
+
+func (s *Server) setSandboxTools(ctx context.Context, rec store.SandboxRecord, disabled []string) error {
+	if slices.Equal(disabled, rec.DisabledTools) {
+		return nil
+	}
+	if err := s.store.SetSandboxTools(ctx, rec.ID, disabled); err != nil {
+		return err
+	}
+	rec.DisabledTools = disabled
+	if rec.State == api.SandboxRunning {
+		go func() {
+			if err := s.configure(context.Background(), rec); err != nil {
+				s.log.Warn("reconfigure failed", "sandbox", rec.Name, "err", err)
+			}
+		}()
+	}
+	return nil
 }
 
 func (s *Server) setSandboxAdmin(ctx context.Context, rec store.SandboxRecord, admin bool) error {

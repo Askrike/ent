@@ -4,7 +4,7 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 export NEEDRESTART_SUSPEND=1
 export NEEDRESTART_MODE=l
-TOTAL=12
+TOTAL=13
 ARCH="$(dpkg --print-architecture)"
 
 step() {
@@ -115,7 +115,27 @@ cat > "$POLICY_DIR/bat.json" <<JSON
 JSON
 ln -sf "$CHROME" /usr/local/bin/bat-chrome-binary
 
-step 11 "Configuring båt services"
+step 11 "Installing browser and Android testing tools"
+retry npm install -g chrome-devtools-mcp@latest agent-browser@latest @playwright/cli@latest agent-device@latest
+export PLAYWRIGHT_BROWSERS_PATH=/opt/ms-playwright
+install -d -m 0755 "$PLAYWRIGHT_BROWSERS_PATH"
+PLAYWRIGHT_CORE="$(find "$(npm root -g)/@playwright/cli" -path '*/playwright-core/cli.js' | head -n1)"
+retry node "$PLAYWRIGHT_CORE" install-deps webkit firefox
+retry node "$PLAYWRIGHT_CORE" install webkit firefox
+chown -R user:user "$PLAYWRIGHT_BROWSERS_PATH"
+retry apt-get install -y -q --no-install-recommends scrcpy
+for release in $(ls /lib/modules); do
+  apt-get install -y -q --allow-change-held-packages "linux-modules-extra-$release" || echo "no extra kernel modules for $release"
+done
+retry curl -fsSL https://dl.google.com/android/repository/platform-tools-latest-linux.zip -o /tmp/platform-tools.zip
+rm -rf /opt/platform-tools
+unzip -q /tmp/platform-tools.zip -d /opt
+rm -f /tmp/platform-tools.zip
+ln -sf /opt/platform-tools/adb /usr/local/bin/adb
+systemctl start docker
+retry docker pull redroid/redroid:14.0.0-latest
+
+step 12 "Configuring båt services"
 install -d -m 0755 /usr/local/lib/bat /etc/bat
 cat > /usr/local/lib/bat/load-agent <<'SH'
 #!/bin/sh
@@ -280,6 +300,7 @@ case ":$PATH:" in
 esac
 export PATH
 export DISPLAY="${DISPLAY:-:1}"
+export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/ms-playwright}"
 SH
 grep -q 'profile.d/bat.sh' /etc/bash.bashrc || echo '[ -r /etc/profile.d/bat.sh ] && . /etc/profile.d/bat.sh' >> /etc/bash.bashrc
 
@@ -290,6 +311,7 @@ cat > /etc/motd <<'MOTD'
   · gh, git         authenticated with your GitHub App
   · expose <port>   get a preview URL for a port
   · desktop         XFCE + Chrome on display :1 (open it from the dashboard)
+  · bat-android     an Android 14 phone in this sandbox, mirrored on the desktop
 
 MOTD
 chmod -x /etc/update-motd.d/* 2>/dev/null || true
@@ -306,7 +328,7 @@ done
 apt-mark hold $(dpkg-query -W -f '${Package}\n' 'linux-image-*' 'linux-modules-*' 'linux-generic*' 'linux-virtual*' 'linux-headers-*' 2>/dev/null) >/dev/null 2>&1 || true
 systemctl set-default multi-user.target
 
-step 12 "Cleaning up"
+step 13 "Cleaning up"
 apt-get autoremove -y -q
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /root/.cache /home/user/.cache /home/user/.npm

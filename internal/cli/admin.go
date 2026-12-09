@@ -161,12 +161,6 @@ func statusCmd() *cobra.Command {
 			}
 			out := map[string]any{"server": st, "cli": version.Version, "workers": nodes, "integrations": integ, "sandboxes": len(sbs)}
 			return output(out, func() {
-				check := func(ok bool) string {
-					if ok {
-						return green("✓")
-					}
-					return yellow("○")
-				}
 				fmt.Printf("%s %s %s\n\n", bold("båt"), c.URL, dim("v"+st.Version))
 				if outdated(st.Version) {
 					fmt.Printf("  %s cli          v%s, server runs v%s (bat update)\n", yellow("!"), version.Version, st.Version)
@@ -204,16 +198,6 @@ func statusCmd() *cobra.Command {
 					}
 				}
 				fmt.Printf("  %s claude code  %s\n", check(integ.Claude.Configured), cl)
-				browserState := "off (bat config browser on)"
-				if integ.Browser.Enabled {
-					browserState = "on, Claude Code can drive Chrome"
-				}
-				fmt.Printf("  %s browser use  %s\n", check(integ.Browser.Enabled), browserState)
-				desktopState := "off (bat config desktop on)"
-				if integ.Desktop.Enabled {
-					desktopState = "on, Claude Code can control any app"
-				}
-				fmt.Printf("  %s desktop use  %s\n", check(integ.Desktop.Enabled), desktopState)
 				accessState := "off (bat config sandbox-access on)"
 				if integ.SandboxAccess.Enabled {
 					accessState = "on, sandboxes can create and manage their own sandboxes"
@@ -497,10 +481,8 @@ func configCmd() *cobra.Command {
 	}
 	github.Flags().StringVar(&ghToken, "token", "", "use a personal access token instead of a GitHub App")
 	github.Flags().BoolVar(&ghTokenStdin, "token-stdin", false, "read a personal access token from stdin or a prompt")
-	browser := toggleCmd("browser", "Turn the pre-installed browser tool for Claude Code on or off", "When on, Claude Code in every sandbox gets a 'browser' MCP server (Playwright) that drives the Chrome window on the sandbox desktop, so it can click through sites and web apps like a user. Running sandboxes are updated right away.", "browser use", (*client.Client).SetBrowser)
 	sandboxAccess := toggleCmd("sandbox-access", "Let sandboxes use båt themselves (CLI, MCP server and skills)", "When on, every sandbox gets the bat CLI, the båt MCP server and the båt skills, with a token of its own. That token can only see and manage the sandboxes this sandbox created (and theirs), never your other sandboxes or settings. Turning it off revokes every sandbox token. Running sandboxes are updated right away.", "sandbox access", (*client.Client).SetSandboxAccess)
-	desktop := toggleCmd("desktop", "Turn the desktop control tool for Claude Code on or off", "When on, Claude Code in every sandbox gets a 'desktop' MCP server that sees the whole desktop and drives it with mouse and keyboard, so it can use any GUI application, not only the browser. Running sandboxes are updated right away.", "desktop use", (*client.Client).SetDesktop)
-	cmd.AddCommand(claude, git, github, browser, desktop, sandboxAccess)
+	cmd.AddCommand(claude, git, github, sandboxAccess)
 	return cmd
 }
 
@@ -655,4 +637,11 @@ func roomiestWorker(nodes []api.Node) (api.Node, bool) {
 		}
 	}
 	return best, found
+}
+
+func check(ok bool) string {
+	if ok {
+		return green("✓")
+	}
+	return yellow("○")
 }

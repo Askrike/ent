@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -161,6 +162,7 @@ var addedColumns = []string{
 	`ALTER TABLE sandboxes ADD COLUMN setup_log TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE triggers ADD COLUMN template_id TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE trigger_runs ADD COLUMN template_version INTEGER NOT NULL DEFAULT 0`,
+	`ALTER TABLE sandboxes ADD COLUMN disabled_tools TEXT NOT NULL DEFAULT '[]'`,
 }
 
 func Open(dir string) (*Store, error) {
@@ -287,6 +289,19 @@ func (s *Store) APITokenByHash(ctx context.Context, hash string) (TokenOwner, er
 	o.SandboxAdmin = adminFlag == 1
 	s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().Unix(), o.TokenID)
 	return o, nil
+}
+
+func toolsJSON(disabled []string) string {
+	if disabled == nil {
+		disabled = []string{}
+	}
+	out, _ := json.Marshal(disabled)
+	return string(out)
+}
+
+func (s *Store) SetSandboxTools(ctx context.Context, sandboxID string, disabled []string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sandboxes SET disabled_tools = ?, updated_at = ? WHERE id = ?`, toolsJSON(disabled), time.Now().Unix(), sandboxID)
+	return err
 }
 
 func (s *Store) SetSandboxAdmin(ctx context.Context, sandboxID string, admin bool) error {
@@ -561,16 +576,21 @@ func (s *Store) DeleteNode(ctx context.Context, id string) error {
 
 type SandboxRecord struct {
 	api.Sandbox
-	Env         map[string]string
-	Provisioned bool
-	BackingFor  string
+	Env           map[string]string
+	Provisioned   bool
+	BackingFor    string
+	DisabledTools []string
+}
+
+func (r SandboxRecord) ToolEnabled(id string) bool {
+	return !slices.Contains(r.DisabledTools, id)
 }
 
 func (r SandboxRecord) TemplateCopy() bool {
 	return r.BackingFor != ""
 }
 
-const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id, s.admin, s.user_id, COALESCE(u.login, ''), s.template_id, s.from_template_id, COALESCE(tp.name, ''), s.from_template_version, s.setup, s.setup_state, s.setup_log`
+const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id, s.admin, s.user_id, COALESCE(u.login, ''), s.template_id, s.from_template_id, COALESCE(tp.name, ''), s.from_template_version, s.setup, s.setup_state, s.setup_log, s.disabled_tools`
 
 const sandboxFrom = ` FROM sandboxes s LEFT JOIN nodes n ON n.id = s.node_id LEFT JOIN users u ON u.id = s.user_id LEFT JOIN templates tp ON tp.id = s.from_template_id`
 
@@ -580,8 +600,8 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var created, updated int64
 	var started sql.NullInt64
 	var prov, admin int
-	var setup, setupState, setupLog string
-	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID, &admin, &r.UserID, &r.Owner, &r.BackingFor, &r.TemplateID, &r.Template, &r.TemplateVersion, &setup, &setupState, &setupLog); err != nil {
+	var setup, setupState, setupLog, disabledTools string
+	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID, &admin, &r.UserID, &r.Owner, &r.BackingFor, &r.TemplateID, &r.Template, &r.TemplateVersion, &setup, &setupState, &setupLog, &disabledTools); err != nil {
 		return r, err
 	}
 	if setupState != "" {
@@ -596,6 +616,9 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	r.StartedAt = fromUnix(started)
 	r.Provisioned = prov == 1
 	r.Admin = admin == 1
+	r.DisabledTools = []string{}
+	json.Unmarshal([]byte(disabledTools), &r.DisabledTools)
+	r.Tools = api.ToolStates(r.DisabledTools)
 	r.Ports = []api.Port{}
 	return r, nil
 }
@@ -603,12 +626,13 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	repos, _ := json.Marshal(r.Repos)
 	env, _ := json.Marshal(r.Env)
+	disabledTools := toolsJSON(r.DisabledTools)
 	var setup, setupState string
 	if r.Setup != nil {
 		setup, setupState = r.Setup.Command, string(r.Setup.State)
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id, user_id, template_id, from_template_id, from_template_version, setup, setup_state) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID, r.BackingFor, r.TemplateID, r.TemplateVersion, setup, setupState)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id, user_id, template_id, from_template_id, from_template_version, setup, setup_state, disabled_tools) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID, r.BackingFor, r.TemplateID, r.TemplateVersion, setup, setupState, disabledTools)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: sandboxes.name") {
 		return ErrNameTaken
 	}

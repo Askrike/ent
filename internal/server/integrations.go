@@ -31,8 +31,6 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 		out.Claude = active.integration()
 	}
 	s.userSetting(ctx, user.ID, "git", &out.Git)
-	out.Browser = api.BrowserSettings{Enabled: s.browserEnabled(ctx, user.ID)}
-	out.Desktop = api.DesktopSettings{Enabled: s.desktopEnabled(ctx, user.ID)}
 	out.SandboxAccess = api.SandboxAccessSettings{Enabled: s.sandboxAccessEnabled(ctx, user.ID)}
 	out.SessionModel = api.SessionModelSettings{Model: s.defaultSessionModel(ctx, user.ID)}
 	writeJSON(w, http.StatusOK, out)
@@ -144,46 +142,4 @@ func (s *Server) handleDeleteEnv(w http.ResponseWriter, r *http.Request) {
 	s.store.DeleteEnvVar(r.Context(), currentUserID(r), r.PathValue("key"))
 	go s.reconfigureUser(currentUserID(r))
 	w.WriteHeader(http.StatusNoContent)
-}
-
-type disabledSetting struct {
-	Disabled bool `json:"disabled"`
-}
-
-func (s *Server) featureEnabled(ctx context.Context, userID, key string) bool {
-	var setting disabledSetting
-	s.userSetting(ctx, userID, key, &setting)
-	return !setting.Disabled
-}
-
-func (s *Server) browserEnabled(ctx context.Context, userID string) bool {
-	return s.featureEnabled(ctx, userID, "browser")
-}
-
-func (s *Server) desktopEnabled(ctx context.Context, userID string) bool {
-	return s.featureEnabled(ctx, userID, "desktop")
-}
-
-func (s *Server) handleSetBrowser(w http.ResponseWriter, r *http.Request) {
-	s.setFeature(w, r, "browser")
-}
-
-func (s *Server) handleSetDesktop(w http.ResponseWriter, r *http.Request) {
-	s.setFeature(w, r, "desktop")
-}
-
-func (s *Server) setFeature(w http.ResponseWriter, r *http.Request, key string) {
-	var req struct {
-		Enabled bool `json:"enabled"`
-	}
-	if err := readJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := s.setUserSetting(r.Context(), currentUserID(r), key, disabledSetting{Disabled: !req.Enabled}); err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	go s.reconfigureUser(currentUserID(r))
-	writeJSON(w, http.StatusOK, req)
 }

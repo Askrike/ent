@@ -22,6 +22,7 @@ import {
   Meter,
   RenameDialog,
   Spinner,
+  Switch,
   StatTile,
   StatusPill,
   ToggleCard,
@@ -330,6 +331,86 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   }
 })
 
+const sandboxTools: { id: string; name: string; icon: IconName; description: string }[] = [
+  {
+    id: 'browser',
+    name: 'Browser',
+    icon: 'globe',
+    description: 'Playwright drives the Chrome window on the desktop. agent-browser and playwright-cli add WebKit and Firefox, for Safari and Firefox bugs.',
+  },
+  {
+    id: 'devtools',
+    name: 'Chrome DevTools',
+    icon: 'wrench',
+    description: 'Console with stack traces, network requests, performance traces, Lighthouse audits and device emulation on the same Chrome.',
+  },
+  {
+    id: 'android',
+    name: 'Android',
+    icon: 'phone',
+    description: 'An Android 14 phone inside the sandbox, started on demand and mirrored on the desktop. Claude drives it with agent-device.',
+  },
+  {
+    id: 'desktop',
+    name: 'Desktop',
+    icon: 'monitor',
+    description: 'Sees the whole screen and uses the mouse and keyboard, so Claude can operate any app, not only the browser.',
+  },
+]
+
+function ToolsCard(handle: Handle<{ sandbox: Sandbox; onSandbox: (sandbox: Sandbox) => void }>) {
+  let busy = new Set<string>()
+  let error: string | null = null
+
+  async function setTool(id: string, name: string, enabled: boolean) {
+    busy.add(id)
+    error = null
+    handle.update()
+    try {
+      let updated = await api<Sandbox>(`/api/v1/sandboxes/${handle.props.sandbox.id}`, { method: 'PATCH', body: { tools: { [id]: enabled } } })
+      handle.props.onSandbox(updated)
+      toast.success(`${name} turned ${enabled ? 'on' : 'off'}`, 'New Claude Code sessions in this sandbox pick it up.')
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
+    busy.delete(id)
+    handle.update()
+  }
+
+  return () => {
+    let tools = handle.props.sandbox.tools ?? {}
+    return (
+      <section class="card" aria-labelledby="sandbox-tools-title">
+        <div class="card-header">
+          <h2 class="card-title" id="sandbox-tools-title">
+            Tools
+          </h2>
+          <span class="muted small">What Claude Code gets in this sandbox</span>
+        </div>
+        <div class="card-body stack">
+          {sandboxTools.map((tool) => {
+            let enabled = tools[tool.id] ?? true
+            return (
+              <div class="tool-row" key={tool.id}>
+                <div class="integration-logo">
+                  <Icon name={tool.icon} size={18} />
+                </div>
+                <div class="spacer">
+                  <div class="tool-name">{tool.name}</div>
+                  <p class="muted small">{tool.description}</p>
+                </div>
+                {busy.has(tool.id) && <Spinner />}
+                <Switch checked={enabled} label={tool.name} disabled={busy.has(tool.id)} onChange={(next) => setTool(tool.id, tool.name, next)} />
+              </div>
+            )
+          })}
+          <ErrorText message={error} />
+        </div>
+      </section>
+    )
+  }
+}
+
 function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
   let adminBusy = false
   let adminError: string | null = null
@@ -531,6 +612,8 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
         </div>
 
         {sandbox.template && <TemplateOrigin sandbox={sandbox} />}
+
+        <ToolsCard sandbox={sandbox} onSandbox={handle.props.onSandbox} />
 
         <ToggleCard icon="key" title="Admin sandbox" enabled={sandbox.admin} busy={adminBusy} error={adminError} onChange={(admin) => setAdmin(admin)}>
           Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the

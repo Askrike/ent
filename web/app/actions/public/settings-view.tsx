@@ -16,8 +16,6 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
   { id: 'github', label: 'GitHub', icon: 'github' },
   { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
-  { id: 'browser', label: 'Browser use', icon: 'globe' },
-  { id: 'desktop', label: 'Desktop use', icon: 'monitor' },
   { id: 'notifications', label: 'Notifications', icon: 'bell' },
   { id: 'session-model', label: 'Session model', icon: 'asterisk' },
   { id: 'sandbox-access', label: 'båt in sandboxes', icon: 'sandbox' },
@@ -783,44 +781,6 @@ export const SettingsView = clientEntry(
                   )}
                 </div>
               </section>
-
-              <ToggleCard
-                id="browser"
-                icon="globe"
-                title="Browser use"
-                enabled={integrations.browser.enabled}
-                busy={busy.has('browser')}
-                error={errors.browser}
-                onChange={(enabled) =>
-                  task('browser', async () => {
-                    await api('/api/v1/integrations/browser', { method: 'PUT', body: { enabled } })
-                    integrations = { ...integrations, browser: { enabled } }
-                    toast.success(enabled ? 'Browser use turned on' : 'Browser use turned off', 'Running sandboxes are being updated.')
-                  })
-                }
-              >
-                Claude Code gets a browser tool that drives the Chrome window on the sandbox desktop. It can click through sites, fill in forms
-                and take screenshots, so you can run browser QA and user simulations and watch them live from the Desktop tab.
-              </ToggleCard>
-
-              <ToggleCard
-                id="desktop"
-                icon="monitor"
-                title="Desktop use"
-                enabled={integrations.desktop.enabled}
-                busy={busy.has('desktop')}
-                error={errors.desktop}
-                onChange={(enabled) =>
-                  task('desktop', async () => {
-                    await api('/api/v1/integrations/desktop', { method: 'PUT', body: { enabled } })
-                    integrations = { ...integrations, desktop: { enabled } }
-                    toast.success(enabled ? 'Desktop use turned on' : 'Desktop use turned off', 'Running sandboxes are being updated.')
-                  })
-                }
-              >
-                Claude Code gets a desktop tool that sees the whole screen and uses the mouse and keyboard. It can open and operate any app on the
-                sandbox desktop, such as editors, terminals and installers, not only the browser, and you can watch it live from the Desktop tab.
-              </ToggleCard>
 
               <NotificationsCard id="notifications" />
 

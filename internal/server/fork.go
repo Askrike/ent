@@ -63,6 +63,7 @@ type sandboxCopy struct {
 	noBoot     bool
 	backingFor string
 	template   *store.TemplateRecord
+	tools      map[string]bool
 }
 
 func sizeOf(rec store.SandboxRecord) api.Size {
@@ -131,8 +132,9 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 			ParentID:  c.parentID,
 			UserID:    c.owner.ID,
 		},
-		Env:        maps.Clone(src.Env),
-		BackingFor: c.backingFor,
+		Env:           maps.Clone(src.Env),
+		BackingFor:    c.backingFor,
+		DisabledTools: api.ApplyTools(src.DisabledTools, c.tools),
 	}
 	if rec.Repos == nil {
 		rec.Repos = []string{}

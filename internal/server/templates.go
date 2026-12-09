@@ -288,7 +288,7 @@ func (s *Server) sandboxFromTemplate(ctx context.Context, tpl store.TemplateReco
 	if err != nil {
 		return backing, err
 	}
-	return s.copySandbox(ctx, sandboxCopy{src: backing, name: name, owner: owner, parentID: parentID, size: size, template: &tpl})
+	return s.copySandbox(ctx, sandboxCopy{src: backing, name: name, owner: owner, parentID: parentID, size: size, template: &tpl, tools: req.Tools})
 }
 
 func (s *Server) createFromTemplate(w http.ResponseWriter, r *http.Request, req api.CreateSandboxRequest) {

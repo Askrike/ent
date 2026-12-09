@@ -3,25 +3,54 @@ package server
 import (
 	"strings"
 	"testing"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/store"
 )
 
-func TestSandboxMemorySections(t *testing.T) {
-	cases := []struct {
-		browser, desktop         bool
-		wantBrowser, wantDesktop bool
-	}{
-		{false, false, false, false},
-		{true, false, true, false},
-		{false, true, false, true},
-		{true, true, true, true},
+var toolHeadings = map[string]string{
+	api.ToolBrowser:  "## Browser",
+	api.ToolDevTools: "## Chrome DevTools",
+	api.ToolAndroid:  "## Android",
+	api.ToolDesktop:  "## Desktop",
+}
+
+func TestSandboxMemoryFollowsTools(t *testing.T) {
+	everything := sandboxMemory(store.SandboxRecord{})
+	for tool, heading := range toolHeadings {
+		if !strings.Contains(everything, heading) {
+			t.Errorf("a sandbox with every tool on lacks %q", heading)
+		}
+		without := sandboxMemory(store.SandboxRecord{DisabledTools: []string{tool}})
+		if strings.Contains(without, heading) {
+			t.Errorf("turning %s off kept %q", tool, heading)
+		}
+		for other, otherHeading := range toolHeadings {
+			if other != tool && !strings.Contains(without, otherHeading) {
+				t.Errorf("turning %s off also dropped %q", tool, otherHeading)
+			}
+		}
+		if !strings.Contains(without, "## Previews") {
+			t.Errorf("turning %s off dropped the previews section", tool)
+		}
 	}
-	for _, c := range cases {
-		got := sandboxMemory(c.browser, c.desktop)
-		if strings.Contains(got, "## Browser") != c.wantBrowser || strings.Contains(got, "## Desktop") != c.wantDesktop {
-			t.Errorf("browser=%v desktop=%v: unexpected sections", c.browser, c.desktop)
+}
+
+func TestToolMCPServers(t *testing.T) {
+	all := toolMCPServers(store.SandboxRecord{})
+	for _, tool := range []string{api.ToolBrowser, api.ToolDevTools, api.ToolDesktop} {
+		if all[tool] == nil {
+			t.Errorf("%s MCP server missing with every tool on", tool)
 		}
-		if !strings.Contains(got, "## Previews") {
-			t.Errorf("browser=%v desktop=%v: missing previews section", c.browser, c.desktop)
-		}
+	}
+	if _, ok := all[api.ToolAndroid]; ok {
+		t.Error("android has no MCP server of its own")
+	}
+	off := toolMCPServers(store.SandboxRecord{DisabledTools: []string{api.ToolDevTools}})
+	if value, ok := off[api.ToolDevTools]; !ok || value != nil {
+		t.Errorf("a turned-off server must be written as null so the merge removes it, got %v", value)
+	}
+	if off[api.ToolBrowser] == nil {
+		t.Error("turning devtools off removed the browser server")
 	}
 }

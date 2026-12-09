@@ -56,7 +56,7 @@ Opened https://github.com/you/app/pull/42
 **Agents**
 - **Claude Code, signed in.** Sign in with Claude once in Settings; every sandbox gets the login, onboarding skipped. Add several subscriptions and switch between them when one runs low.
 - **GitHub, automatically.** One click creates a private GitHub App for your server. Sandboxes clone, push and open PRs with installation tokens that expire after an hour, for your account and any organization you install the app on.
-- **Browser and desktop use.** XFCE and Chrome in every VM, streamed to the dashboard over noVNC. Claude drives Chrome through a preconfigured Playwright MCP, and any GUI app through the `desktop` MCP server.
+- **Browser, mobile and desktop testing.** XFCE and Chrome in every VM, streamed to the dashboard over noVNC. Claude drives Chrome through Playwright MCP and debugs it with Chrome DevTools MCP, checks Safari and Firefox engines with `playwright-cli`, tests on an Android 14 phone that runs inside the sandbox (`bat-android`, `agent-device`), and uses any GUI app through the `desktop` MCP server. Turn each tool on or off per sandbox with `bat tools`.
 - **Built for agents.** Every CLI command prints JSON when piped. An MCP server and agent skills let Claude Code create sandboxes and fan work out across them.
 
 **Automation**

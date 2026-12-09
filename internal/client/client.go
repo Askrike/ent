@@ -259,6 +259,11 @@ func (c *Client) SetSandboxAdmin(ctx context.Context, id string, admin bool) (ap
 	return out, c.Do(ctx, http.MethodPatch, sandboxPath(id), api.UpdateSandboxRequest{Admin: &admin}, &out)
 }
 
+func (c *Client) SetSandboxTools(ctx context.Context, id string, tools map[string]bool) (api.Sandbox, error) {
+	var out api.Sandbox
+	return out, c.Do(ctx, http.MethodPatch, sandboxPath(id), api.UpdateSandboxRequest{Tools: tools}, &out)
+}
+
 func (c *Client) CreateLoginLink(ctx context.Context) (api.LoginLink, error) {
 	var link api.LoginLink
 	err := c.Do(ctx, http.MethodPost, "/api/v1/auth/login-link", nil, &link)
@@ -392,14 +397,6 @@ func (c *Client) RenameClaudeAccount(ctx context.Context, id, label string) ([]a
 func (c *Client) RemoveClaudeAccount(ctx context.Context, id string) ([]api.ClaudeAccount, error) {
 	var out []api.ClaudeAccount
 	return out, c.Do(ctx, http.MethodDelete, "/api/v1/integrations/claude/accounts/"+url.PathEscape(id), nil, &out)
-}
-
-func (c *Client) SetDesktop(ctx context.Context, enabled bool) error {
-	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/desktop", api.DesktopSettings{Enabled: enabled}, nil)
-}
-
-func (c *Client) SetBrowser(ctx context.Context, enabled bool) error {
-	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/browser", api.BrowserSettings{Enabled: enabled}, nil)
 }
 
 func (c *Client) SetSandboxAccess(ctx context.Context, enabled bool) error {

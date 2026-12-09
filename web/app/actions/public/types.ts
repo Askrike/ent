@@ -47,6 +47,7 @@ export interface Sandbox {
   updatedAt: string
   startedAt?: string
   admin: boolean
+  tools?: Record<string, boolean>
   userId?: string
   owner?: string
   template?: string
@@ -268,11 +269,7 @@ export interface GitIdentity {
   email: string
 }
 
-export interface BrowserSettings {
-  enabled: boolean
-}
-
-export interface DesktopSettings {
+export interface SandboxAccessSettings {
   enabled: boolean
 }
 
@@ -283,9 +280,7 @@ export interface SessionModelSettings {
 export interface Integrations {
   github: GitHubIntegration
   claude: ClaudeIntegration
-  browser: BrowserSettings
-  desktop: DesktopSettings
-  sandboxAccess: BrowserSettings
+  sandboxAccess: SandboxAccessSettings
   sessionModel: SessionModelSettings
   git: GitIdentity
 }
