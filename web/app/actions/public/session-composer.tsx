@@ -181,7 +181,7 @@ export function Composer(
   }
 
   function focusIfDesktop() {
-    if (!window.matchMedia('(pointer: coarse)').matches) field?.focus()
+    if (!usesTouchKeyboard()) field?.focus()
   }
 
   handle.queueTask(() => {
@@ -302,7 +302,7 @@ export function Composer(
             aria-controls={menuOpen ? menuId : undefined}
             aria-expanded={menuOpen ? 'true' : 'false'}
             aria-activedescendant={active >= 0 ? `${menuId}-${active}` : undefined}
-            enterkeyhint="send"
+            enterkeyhint={usesTouchKeyboard() ? 'enter' : 'send'}
             mix={[
               ref((node) => {
                 field = node
@@ -367,7 +367,7 @@ export function Composer(
                   return
                 }
                 if (event.key !== 'Enter' || event.shiftKey) return
-                if (window.matchMedia('(pointer: coarse)').matches && !event.metaKey && !event.ctrlKey) return
+                if (usesTouchKeyboard() && !event.metaKey && !event.ctrlKey) return
                 event.preventDefault()
                 send()
               }),
@@ -428,4 +428,8 @@ export function Composer(
       </div>
     )
   }
+}
+
+function usesTouchKeyboard() {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 }
