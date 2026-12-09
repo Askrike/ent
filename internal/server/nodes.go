@@ -298,6 +298,9 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", "attachment; filename="+r.PathValue("name"))
+	if sum, err := s.downloadSums.get(path); err == nil {
+		w.Header().Set("ETag", `"`+sum+`"`)
+	}
 	http.ServeFile(w, r, path)
 }
 

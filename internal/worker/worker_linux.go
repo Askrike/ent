@@ -6,13 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"time"
@@ -98,27 +96,19 @@ func Run(ctx context.Context, root string) error {
 
 func (w *Worker) fetchAgent(ctx context.Context) error {
 	arch := nodeInfo(w.paths).Arch
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, w.cfg.URL+"/download/bat-agent-linux-"+arch, nil)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return err
+	changed, err := downloadAgent(ctx, http.DefaultClient, w.cfg.URL+"/download/bat-agent-linux-"+arch, w.paths.Agent())
+	if changed {
+		w.log.Info("downloaded bat-agent from the control plane")
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("download bat-agent: %s", resp.Status)
+	return err
+}
+
+func (w *Worker) refreshAgent(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+	defer cancel()
+	if err := w.fetchAgent(ctx); err != nil {
+		w.log.Warn("could not refresh bat-agent from the control plane", "err", err)
 	}
-	os.MkdirAll(w.paths.Bin(), 0o755)
-	tmp := w.paths.Agent() + ".tmp"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(f, resp.Body); err != nil {
-		f.Close()
-		return err
-	}
-	f.Close()
-	return os.Rename(tmp, w.paths.Agent())
 }
 
 func wsURL(base, path string) string {
@@ -167,6 +157,7 @@ func (w *Worker) connect(ctx context.Context) error {
 		return err
 	}
 	w.log.Info("connected to control plane", "url", w.cfg.URL, "node", w.cfg.Name)
+	go w.refreshAgent(connCtx)
 	go func() {
 		for {
 			stream, err := sess.Accept()

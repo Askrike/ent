@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/desktop"
 	"github.com/anforsm/bat.dev/internal/sandboxtools"
+	"github.com/anforsm/bat.dev/internal/selfupdate"
 	"github.com/anforsm/bat.dev/internal/version"
 )
 
@@ -59,13 +61,15 @@ func main() {
 		}
 	case "version":
 		fmt.Println(version.Version)
+	case selfupdate.InstallCommand:
+		installUpdate(args[1:])
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | desktop-mcp | devtools-mcp | android <command> | version")
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | desktop-mcp | devtools-mcp | android <command> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
 	os.Exit(2)
 }
 
@@ -75,6 +79,11 @@ func serve(args []string) {
 	go agent.GrowRootFS()
 	go agent.EnsureSSHHostKeys()
 	go a.RefreshGitHubLoop()
+	if changed, err := selfupdate.EnsureLoadAgent(selfupdate.LoadAgentPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("could not update the boot loader script", "path", selfupdate.LoadAgentPath, "err", err)
+	} else if changed {
+		slog.Info("updated the boot loader script", "path", selfupdate.LoadAgentPath)
+	}
 	var ln net.Listener
 	var err error
 	if len(args) == 2 && args[0] == "--tcp" {
@@ -115,4 +124,16 @@ func expose(args []string) {
 		os.Exit(1)
 	}
 	fmt.Println(p.URL)
+}
+
+func installUpdate(args []string) {
+	in, err := selfupdate.ParseInstallArgs(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	if err := in.Run(version.Version, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "bat-agent "+selfupdate.InstallCommand+":", err)
+		os.Exit(1)
+	}
 }

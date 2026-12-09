@@ -59,6 +59,8 @@ type Server struct {
 	push         pushWatch
 	live         liveReads
 	triggers     triggerEngine
+	agentUpdates agentUpdates
+	downloadSums fileSums
 }
 
 func New(cfg Config) (*Server, error) {
@@ -258,6 +260,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 func (s *Server) Run(ctx context.Context) error {
 	go s.stopIdleSessionsLoop(ctx)
 	go s.watchSessionsLoop(ctx)
+	go s.agentUpdateLoop(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),

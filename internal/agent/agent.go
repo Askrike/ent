@@ -256,7 +256,7 @@ func (a *Agent) command(ex agentproto.Exec) (*exec.Cmd, error) {
 	}
 	cmd.Dir = cwd
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if acc.uid != uint32(os.Getuid()) {
+	if !inSessionScope(cmd, acc) && acc.uid != uint32(os.Getuid()) {
 		cmd.SysProcAttr.Credential = &syscall.Credential{Uid: acc.uid, Gid: acc.gid, Groups: acc.gids}
 	}
 	return cmd, nil
@@ -557,6 +557,7 @@ func runCommands(cmds []string) {
 	for _, c := range cmds {
 		fmt.Fprintf(f, "\n$ %s\n", c)
 		cmd := exec.Command("/bin/bash", "-lc", c)
+		inSessionScope(cmd, account{name: "root", uid: uint32(os.Getuid())})
 		cmd.Stdout = f
 		cmd.Stderr = f
 		cmd.Env = append(os.Environ(), "HOME=/root", "PATH="+defaultPath)
