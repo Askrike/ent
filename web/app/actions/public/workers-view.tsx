@@ -1,6 +1,7 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
+import { SettingsTabs } from './settings-tabs.tsx'
 import { AddWorkerDialog } from './add-worker-dialog.tsx'
 import { api } from './api.ts'
 import { formatMemory, timeAgo } from './format.ts'
@@ -50,7 +51,7 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
       <div class="page">
         <div class="page-header">
           <div>
-            <h1 class="page-title">Workers</h1>
+            <h1 class="page-title">Settings</h1>
             <p class="page-subtitle">Servers that run your sandboxes. Add as many as you like; båt schedules across them.</p>
           </div>
           <button
@@ -65,6 +66,7 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
             Add worker
           </button>
         </div>
+        <SettingsTabs current="workers" />
 
         {workers.length > 0 && (
           <div class="stat-tiles" style={{ marginBottom: '20px' }}>

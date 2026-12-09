@@ -1472,16 +1472,23 @@ button.chip:hover {
   background: transparent;
 }
 
-.tab[aria-selected='true'] {
+.tab[aria-selected='true'],
+.tab[aria-current='page'] {
   color: var(--text);
 }
 
-.tab[aria-selected='true'] .icon {
+.tab[aria-selected='true'] .icon,
+.tab[aria-current='page'] .icon {
   color: var(--text);
 }
 
-.tab[aria-selected='true']::after {
+.tab[aria-selected='true']::after,
+.tab[aria-current='page']::after {
   background: var(--text);
+}
+
+a.tab {
+  text-decoration: none;
 }
 
 .tab .badge {

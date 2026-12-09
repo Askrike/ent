@@ -60,19 +60,19 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
 
 export type Section = 'sandboxes' | 'templates' | 'sessions' | 'schedules' | 'triggers' | 'workers' | 'users' | 'settings'
 
-const navItems: { section: Section; href: string; label: string; icon: IconName; adminOnly?: boolean; tab?: boolean }[] = [
+const navItems: { section: Section; href: string; label: string; icon: IconName; tab?: boolean }[] = [
   { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox', tab: true },
   { section: 'templates', href: '/templates', label: 'Templates', icon: 'template', tab: true },
   { section: 'sessions', href: '/sessions', label: 'Sessions', icon: 'message', tab: true },
   { section: 'schedules', href: '/schedules', label: 'Schedules', icon: 'clock' },
   { section: 'triggers', href: '/triggers', label: 'Triggers', icon: 'zap', tab: true },
-  { section: 'workers', href: '/workers', label: 'Workers', icon: 'server', adminOnly: true },
-  { section: 'users', href: '/users', label: 'Users', icon: 'users', adminOnly: true },
   { section: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },
 ]
 
-function visibleNav(status: Status) {
-  return navItems.filter((item) => !item.adminOnly || status.user?.admin)
+const settingsSections: Section[] = ['settings', 'workers', 'users']
+
+function navSection(section: Section | undefined) {
+  return section && settingsSections.includes(section) ? 'settings' : section
 }
 
 function UserBadge(handle: Handle<{ login: string; avatarUrl?: string; admin: boolean }>) {
@@ -91,6 +91,7 @@ function UserBadge(handle: Handle<{ login: string; avatarUrl?: string; admin: bo
 export function Shell(handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; children?: RemixNode }>) {
   return () => {
     let { status, section, sessions = [], children } = handle.props
+    let current = navSection(section)
     return (
       <div class="app">
         <a class="skip-link" href="#content">
@@ -101,12 +102,12 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
             <Wordmark size={17} />
           </a>
           <nav class="nav" aria-label="Main">
-            {visibleNav(status).map((item) => (
+            {navItems.map((item) => (
               <a
                 key={item.section}
                 class={item.tab ? 'nav-link' : 'nav-link nav-extra'}
                 href={item.href}
-                aria-current={item.section === section ? 'page' : undefined}
+                aria-current={item.section === current ? 'page' : undefined}
                 data-rmx-prefetch="intent"
               >
                 <Icon name={item.icon} />
@@ -115,9 +116,9 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
               </a>
             ))}
             <NavMore
-              items={visibleNav(status)
+              items={navItems
                 .filter((item) => !item.tab)
-                .map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === section }))}
+                .map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current }))}
             />
           </nav>
           <WorkingSessions sessions={sessions} />

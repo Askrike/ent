@@ -1,6 +1,7 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
+import { SettingsTabs } from './settings-tabs.tsx'
 import { api, errorMessage } from './api.ts'
 import { percent, timeAgo } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
@@ -126,7 +127,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
       <div class="page">
         <div class="page-header">
           <div>
-            <h1 class="page-title">Users</h1>
+            <h1 class="page-title">Settings</h1>
             <p class="page-subtitle">People who can sign in with GitHub, and how much of your workers each of them may use.</p>
           </div>
           <button type="button" class="btn btn-primary" mix={on('click', () => open({ mode: 'add' }))}>
@@ -134,6 +135,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
             Add user
           </button>
         </div>
+        <SettingsTabs current="users" />
 
         <div class="card table-card">
           <table class="table users-table">

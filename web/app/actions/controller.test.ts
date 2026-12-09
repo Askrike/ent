@@ -295,7 +295,10 @@ describe('dashboard routes', () => {
     assert.match(html, /<td class="role-col"><span class="badge warn">Invited<\/span><\/td>/)
     let sandboxes = await (await get('/sandboxes')).text()
     assert.match(sandboxes, /Owned by deckhand/)
-    assert.match(sandboxes, /href="\/users"/)
+    assert.doesNotMatch(sandboxes, /class="nav-link[^"]*" href="\/users"|href="\/users"[^>]*class="nav-link/)
+    assert.match(html, /aria-label="Settings pages"/)
+    assert.match(html, /<a href="\/users" aria-current="page"[^>]*class="tab"/)
+    assert.match(html, /<a href="\/settings" aria-current="page"[^>]*class="nav-link/)
   })
 
   it('lists templates with their version, source, setup and a failed re-save', async () => {

@@ -7,6 +7,7 @@ import { Avatar, Icon, type IconName } from './icons.tsx'
 import { accountDefaultModel, modelOptions } from './session-models.ts'
 import { toast } from './toast.ts'
 import { createGitHubApp, githubSignInHref } from './github-app.ts'
+import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
@@ -343,6 +344,7 @@ export const SettingsView = clientEntry(
               <p class="page-subtitle">Your integrations and defaults, applied to every sandbox you create.</p>
             </div>
           </div>
+          {admin && <SettingsTabs current="general" />}
           <div class="settings-layout">
             <nav class="settings-nav" aria-label="Settings sections">
               {sections.map((section) => (
