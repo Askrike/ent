@@ -374,8 +374,9 @@ export default createController(routes, {
           if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sessions', 'Sandbox', routes.sessions.href())
           throw error
         }
-        let sessions = await sessionsOrEmpty(api, `/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/sessions`)
-        let session = sessions.find((candidate) => candidate.id === context.params.sessionId)
+        let sessionsPath = `/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/sessions`
+        let findSession = (sessions: ClaudeSession[]) => sessions.find((candidate) => candidate.id === context.params.sessionId)
+        let session = findSession(await sessionsOrEmpty(api, sessionsPath)) ?? findSession(await sessionsOrEmpty(api, `${sessionsPath}?fresh=1`))
         if (!session) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
         return page(
           context,

@@ -65,6 +65,7 @@ func (s *Server) runSessionScript(w http.ResponseWriter, r *http.Request, script
 		if done != nil {
 			done(rec.ID, sid)
 		}
+		s.sessionsChanged(rec.ID)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

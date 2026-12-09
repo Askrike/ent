@@ -43,6 +43,7 @@ type Server struct {
 	quotaLocks    sync.Map
 	previewConns  previewConns
 	slashCommands commandCache
+	sessionCache  sessionCache
 	cfg           Config
 	store         *store.Store
 	hub           *Hub
@@ -260,6 +261,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 func (s *Server) Run(ctx context.Context) error {
 	go s.stopIdleSessionsLoop(ctx)
 	go s.watchSessionsLoop(ctx)
+	go s.keepSessionsWarmLoop(ctx)
 	go s.agentUpdateLoop(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,

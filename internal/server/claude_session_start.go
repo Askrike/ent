@@ -158,6 +158,7 @@ func (s *Server) startClaudeSession(ctx context.Context, rec store.SandboxRecord
 	if err != nil {
 		return api.ClaudeSession{}, failWith(http.StatusBadGateway, err.Error())
 	}
+	s.sessionsChanged(rec.ID)
 	return session, nil
 }
 
@@ -279,6 +280,7 @@ func (s *Server) resumeSession(ctx context.Context, w http.ResponseWriter, sandb
 	case code != 0:
 		writeError(w, http.StatusBadGateway, "could not start Claude in the sandbox")
 	default:
+		s.sessionsChanged(sandboxID)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
