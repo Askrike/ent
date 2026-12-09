@@ -1,10 +1,13 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 
@@ -44,19 +47,7 @@ func updateCmd() *cobra.Command {
 			if resp.StatusCode != http.StatusOK {
 				return fmt.Errorf("download %s: %s", url, resp.Status)
 			}
-			tmp, err := os.CreateTemp(filepath.Dir(exe), ".bat-update-*")
-			if err != nil {
-				return fmt.Errorf("cannot write next to %s: %w", exe, err)
-			}
-			if _, err := io.Copy(tmp, resp.Body); err != nil {
-				tmp.Close()
-				os.Remove(tmp.Name())
-				return err
-			}
-			tmp.Close()
-			os.Chmod(tmp.Name(), 0o755)
-			if err := os.Rename(tmp.Name(), exe); err != nil {
-				os.Remove(tmp.Name())
+			if err := replaceBinary(exe, resp.Body); err != nil {
 				return err
 			}
 			var status api.Status
@@ -68,4 +59,54 @@ func updateCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+func replaceBinary(exe string, body io.Reader) error {
+	tmp, err := os.CreateTemp(filepath.Dir(exe), ".bat-update-*")
+	if errors.Is(err, fs.ErrPermission) {
+		return replaceBinaryWithSudo(exe, body)
+	}
+	if err != nil {
+		return fmt.Errorf("cannot write next to %s: %w", exe, err)
+	}
+	if err := writeExecutable(tmp, body); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp.Name(), exe); err != nil {
+		os.Remove(tmp.Name())
+		return err
+	}
+	return nil
+}
+
+func replaceBinaryWithSudo(exe string, body io.Reader) error {
+	sudo, err := exec.LookPath("sudo")
+	if err != nil {
+		return fmt.Errorf("cannot write next to %s: run bat update as a user who can", exe)
+	}
+	tmp, err := os.CreateTemp("", "bat-update-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name())
+	if err := writeExecutable(tmp, body); err != nil {
+		return err
+	}
+	install := exec.Command(sudo, "-n", "install", "-m", "0755", tmp.Name(), exe)
+	if out, err := install.CombinedOutput(); err != nil {
+		return fmt.Errorf("cannot write %s, and sudo -n install failed: %s", exe, out)
+	}
+	return nil
+}
+
+func writeExecutable(tmp *os.File, body io.Reader) error {
+	_, err := io.Copy(tmp, body)
+	tmp.Close()
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o755)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
 }
