@@ -28,7 +28,7 @@ func (s *Server) webHandler() http.Handler {
 	if err != nil {
 		panic(err)
 	}
-	return &httputil.ReverseProxy{
+	return compressWeb(&httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.SetURL(target)
 			pr.Out.Host = pr.In.Host
@@ -38,7 +38,7 @@ func (s *Server) webHandler() http.Handler {
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			previewError(w, http.StatusBadGateway, "Dashboard is starting", "The dashboard process is not answering yet. Refresh in a moment.")
 		},
-	}
+	})
 }
 
 func (s *Server) StartWeb(ctx context.Context) error {
