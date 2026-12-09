@@ -1,6 +1,7 @@
 import { clientEntry, navigate, on, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
+import { SettingsTabs } from './settings-tabs.tsx'
 import { api, errorMessage } from './api.ts'
 import { formatDate, formatDisk, formatMemory, since, sizeSummary, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
@@ -66,13 +67,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
     let { info, stats } = worker
     return (
       <div class="page">
-        <nav class="breadcrumb" aria-label="Breadcrumb">
-          <a href="/settings">Settings</a>
-          <Icon name="chevronRight" size={13} />
-          <a href="/workers">Workers</a>
-          <Icon name="chevronRight" size={13} />
-          <span class="mono">{worker.name}</span>
-        </nav>
+        <SettingsTabs current="workers" />
         <div class="detail-header">
           <div class="detail-title">
             <div style={{ minWidth: 0 }}>
