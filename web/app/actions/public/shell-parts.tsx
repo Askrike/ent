@@ -4,6 +4,7 @@ import type { Handle } from 'remix/component'
 import { api } from './api.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { trackSoftKeyboard } from './keyboard.ts'
+import { hideTabbarOnScroll } from './tabbar.ts'
 import { watchLiveState, watchServerVersion, type LiveState } from './live.ts'
 import { byUpdated, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
 import { pollWhileVisible } from './poll.ts'
@@ -73,6 +74,7 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
 
   handle.queueTask(() => {
     trackSoftKeyboard(handle.signal)
+    hideTabbarOnScroll(handle.signal)
     watchLiveState((next) => {
       state = next
       handle.update()

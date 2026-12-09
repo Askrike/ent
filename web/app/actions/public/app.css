@@ -4314,6 +4314,24 @@ kbd {
   html[data-keyboard] .nav {
     display: none;
   }
+}
+
+@media (max-width: 860px) and (orientation: landscape) and (max-height: 500px) {
+  .nav {
+    transition: transform 0.2s ease;
+  }
+  html:not([data-keyboard]) .main {
+    padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom));
+  }
+  html[data-tabbar-hidden] {
+    --tabbar-space: 0px;
+  }
+  html[data-tabbar-hidden] .nav {
+    transform: translateY(100%);
+  }
+}
+
+@media (max-width: 860px) {
   .toasts {
     right: 12px;
     bottom: calc(var(--tabbar-space) + 12px);
