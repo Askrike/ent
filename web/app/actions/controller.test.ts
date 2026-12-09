@@ -222,6 +222,7 @@ describe('dashboard routes', () => {
     assert.equal(navigation.headers.get('Cache-Control'), 'no-store')
     let prefetch = await get('/sessions', { 'X-Remix-Frame': 'true', 'X-Remix-Prefetch': 'true' })
     assert.equal(prefetch.headers.get('Cache-Control'), 'private, max-age=5')
+    assert.equal(prefetch.headers.get('Vary'), 'X-Remix-Frame')
     let missing = await get('/sandboxes/nope', { 'X-Remix-Prefetch': 'true' })
     assert.equal(missing.headers.get('Cache-Control'), 'no-store')
   })
