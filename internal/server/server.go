@@ -245,6 +245,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/meta/github-user-token", s.meta(s.handleMetaGitHubUserToken))
 	mux.HandleFunc("GET /api/v1/meta/self", s.meta(s.handleMetaSelf))
 	mux.HandleFunc("POST /api/v1/meta/ports", s.meta(s.handleMetaHostPort))
+	mux.HandleFunc("POST /api/v1/meta/files", s.meta(s.handleMetaFileLink))
+	mux.HandleFunc("GET /api/v1/files/{token}", s.handleFileLinkInfo)
+	mux.HandleFunc("GET /files/{token}/{name}", s.handleFileLinkDownload)
 
 	mux.HandleFunc("GET /install.sh", s.handleInstallWorker)
 	mux.HandleFunc("GET /install-cli.sh", s.handleInstallCLI)

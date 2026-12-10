@@ -35,5 +35,6 @@ This file is the overview. The reference files hold the details; read the ones t
 - The dashboard sends push notifications to the user's devices when a session needs them or finishes, once they turn them on in Settings → Notifications. There are no texts or emails.
 - Sandboxes belong to one user; only that user and båt admins can reach them.
 - Credentials arrive on their own: Claude is signed in to the user's subscription, git and gh work through the user's GitHub App, and the user's environment variables from Settings are set. Never ask for these.
-- Running sandboxes cannot be resized, there are no automatic snapshots, and there is no download button for arbitrary files. Work from the features that exist.
+- To hand the user a file, run `share <file>` and give them the link it prints, bare on its own line. The dashboard shows it as a card with a preview and a Download button; in a browser it opens a page with a preview and a download button; from any terminal `curl -fLOJ <link>` saves it. No sign-in is needed, so anyone holding the link can download it for 7 days. Archive folders first (`tar czf name.tar.gz name`).
+- Running sandboxes cannot be resized and there are no automatic snapshots. Work from the features that exist.
 - When you need a fact that is not here, read båt's source (`reference/source.md`) instead of guessing, and never present a button, setting or command you have not seen in these files or the source.

@@ -12,6 +12,7 @@ import { AuthFrame, Document, Shell, type Flash, type Section } from './document
 import { loginErrorMessage } from './login-error.ts'
 import { errorMessage } from './public/api.ts'
 import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
+import { FileView } from './public/file-view.tsx'
 import { safeNext } from './public/github-app.ts'
 import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
@@ -25,7 +26,7 @@ import { SharedSessionView } from './public/shared-session-view.tsx'
 import { TemplatesView } from './public/templates-view.tsx'
 import { TriggerView } from './public/trigger-view.tsx'
 import { TriggersView } from './public/triggers-view.tsx'
-import type { ApiToken, ClaudeSession, EnvVar, Integrations, Sandbox, SharedSession, Size, Status, Template, Trigger, TriggerRun, User, Worker } from './public/types.ts'
+import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Sandbox, SharedSession, Size, Status, Template, Trigger, TriggerRun, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
@@ -424,6 +425,35 @@ export default createController(routes, {
         context,
         title.slice(0, 80),
         <SharedSessionView token={context.params.token} shared={shared} signedIn={Boolean(status.authenticated)} />,
+      )
+    },
+    async file(context) {
+      let api = createBatApi(context.request)
+      let file: FileLink
+      try {
+        file = await api<FileLink>(`/api/v1/files/${encodeURIComponent(context.params.token)}`)
+      } catch (error) {
+        if (error instanceof BatApiError && (error.status === 404 || error.status === 410)) {
+          return renderDocument(
+            context,
+            error.status === 410 ? 'Link expired' : 'Link not found',
+            <AuthFrame>
+              <div class="auth-card">
+                <h1>{error.status === 410 ? 'This link expired' : 'This link doesn’t work'}</h1>
+                <p class="auth-sub">{error.message}</p>
+              </div>
+            </AuthFrame>,
+            { status: error.status },
+          )
+        }
+        return unreachablePage(context, error)
+      }
+      return renderDocument(
+        context,
+        file.name.slice(0, 80),
+        <AuthFrame>
+          <FileView href={context.url.pathname} file={file} />
+        </AuthFrame>,
       )
     },
     workers(context) {

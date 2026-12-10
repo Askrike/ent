@@ -500,3 +500,16 @@ export interface SharedSession {
   available: boolean
   session?: ClaudeSession
 }
+
+export type FileLinkState = 'ready' | 'stopped' | 'missing'
+
+export interface FileLink {
+  url: string
+  name: string
+  state: FileLinkState
+  size: number
+  contentType?: string
+  modifiedAt?: string
+  expiresAt: string
+  sandboxName: string
+}

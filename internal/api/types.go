@@ -499,3 +499,26 @@ type Error struct {
 	Error string `json:"error"`
 	Code  string `json:"code,omitempty"`
 }
+
+type FileLinkRequest struct {
+	Path string `json:"path"`
+}
+
+type FileLinkState string
+
+const (
+	FileReady   FileLinkState = "ready"
+	FileStopped FileLinkState = "stopped"
+	FileMissing FileLinkState = "missing"
+)
+
+type FileLink struct {
+	URL         string        `json:"url"`
+	Name        string        `json:"name"`
+	State       FileLinkState `json:"state"`
+	Size        int64         `json:"size"`
+	ContentType string        `json:"contentType,omitempty"`
+	ModifiedAt  *time.Time    `json:"modifiedAt,omitempty"`
+	ExpiresAt   time.Time     `json:"expiresAt"`
+	SandboxName string        `json:"sandboxName"`
+}

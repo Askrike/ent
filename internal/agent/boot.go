@@ -85,7 +85,7 @@ func Init() error {
 	if err != nil {
 		return err
 	}
-	linkAgentCommands()
+	LinkAgentCommands()
 	if err := os.MkdirAll(filepath.Dir(networkUnit), 0o755); err != nil {
 		return err
 	}
@@ -105,9 +105,9 @@ func Init() error {
 
 const agentBinary = "/usr/local/bin/bat-agent"
 
-var agentCommands = []string{"/usr/local/bin/expose", "/usr/local/bin/bat-android"}
+var agentCommands = []string{"/usr/local/bin/expose", "/usr/local/bin/share", "/usr/local/bin/bat-android"}
 
-func linkAgentCommands() {
+func LinkAgentCommands() {
 	for _, link := range agentCommands {
 		if target, err := os.Readlink(link); err == nil && target == agentBinary {
 			continue

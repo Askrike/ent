@@ -22,10 +22,20 @@ The dashboard is at $BAT_URL. It works on phones and installs as an app (on iPho
 ## Sessions
 
 - **Starting one**: from the Sessions page or a sandbox, choose the sandbox, a folder and a model, write a prompt, and optionally attach files.
-- **The transcript** streams live, with tool calls and images. Links to `http://localhost:<port>` open that port through a private preview, and links to other sessions show as chips with their title and status.
+- **The transcript** streams live, with tool calls and images. Links to `http://localhost:<port>` open that port through a private preview, links to other sessions show as chips with their title and status, and file links from `share` show as cards with the name, size, a thumbnail for images and a Download button.
 - **The message box** sends to the running Claude at any time. It has a model picker and an attach button (paperclip): files and images can be picked, pasted or dropped, and phones can take a photo. Each file can be up to 50 MB and lands in `~/.bat/uploads/<folder>/<name>`; its path goes into the message.
 - **The header** has Terminal (a shell docked under the transcript, Ctrl+`), Desktop, Resume in terminal (`bat sessions -s <sandbox> <id>` from the user's computer), Share (a live read-only link that works without an account, revocable), Archive, and for archived sessions Restore and Delete.
 - Sessions keep running when nobody is watching, and stay listed until archived or deleted.
+
+## Files
+
+`share <file>` in the sandbox prints `$BAT_URL/files/<token>/<name>`. That one link works everywhere:
+
+- In a session transcript it becomes a file card. Clicking the card opens the file's page; the download button saves the file.
+- Opened in any browser, signed in or not, it shows a page with a preview (images, video, audio, and the first 64 KB of text files), a Download button, Copy link, and the `curl` command.
+- From a terminal on any computer, `curl -fLOJ <link>` saves the file under its own name, and `curl -C -` resumes. Without `-J` curl names it after the URL, so spaces show up as `%20`.
+
+The file is read from the sandbox each time someone downloads it, as the `user` account, so it must stay where it is, and later edits show up in the download. The link stops working after 7 days, when the sandbox is deleted, and while the sandbox is stopped (the page then says so). Anyone holding the link can download the file, so treat it like the file itself. Only regular files can be shared: archive a folder first with `tar czf name.tar.gz -C <parent> name`. There is no size limit, and there is no way to revoke a single link besides moving or deleting the file.
 
 ## Notifications
 
@@ -33,4 +43,4 @@ Settings → Notifications switches on push notifications for the device being u
 
 ## What the dashboard cannot do
 
-It cannot download arbitrary files from a sandbox, resize a sandbox, restore a snapshot, or let another user into someone's sandbox.
+It has no file browser (files leave the sandbox through `share` links), and it cannot resize a sandbox, restore a snapshot, or let another user into someone's sandbox.

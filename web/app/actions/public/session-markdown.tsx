@@ -1,5 +1,7 @@
 import type { Handle, RemixNode } from 'remix/component'
 
+import { FileLinkCard } from './file-link-card.tsx'
+import { fileLinkTarget } from './file-links.ts'
 import { localPortLink } from './local-links.ts'
 import { parseInline, type Block, type Inline } from './markdown.ts'
 import { currentSessionSandbox } from './session-images.tsx'
@@ -20,6 +22,8 @@ function renderInline(nodes: Inline[]): RemixNode[] {
     if (node.kind === 'em') return <em key={index}>{renderInline(node.children)}</em>
     let thread = typeof location === 'undefined' ? null : threadLink(node.href, location.origin)
     if (thread) return <ThreadLink key={index} target={thread} label={isBareLink(node) ? null : renderInline(node.children)} />
+    let file = typeof location === 'undefined' ? null : fileLinkTarget(node.href, location.origin)
+    if (file) return <FileLinkCard key={index} target={file} />
     let sandboxLink = localPortLink(node.href, currentSessionSandbox())
     if (sandboxLink) {
       return (

@@ -68,6 +68,7 @@ self.addEventListener('message', (event) => {
 function isNetworkOnly(url, request) {
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return true
   if (url.pathname === '/sw.js') return true
+  if (url.pathname.startsWith('/files/')) return true
   return (request.headers.get('Accept') || '').includes('text/event-stream')
 }
 

@@ -5,6 +5,7 @@
 | Command | What it does |
 |---|---|
 | `expose <port> [--public]` | share a port and print its preview URL (`previews.md`) |
+| `share <file>` | print a 7-day download link for a file (`dashboard.md`, Files) |
 | `bat-android start / open <url> / stop` | the Android phone, when that tool is on |
 | `bat-agent version` | the båt commit this sandbox's agent was built from |
 | `bat …` | only with båt in sandboxes or an admin sandbox (`automation.md`) |

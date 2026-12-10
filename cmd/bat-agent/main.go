@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 
 	"github.com/anforsm/bat.dev/internal/agent"
@@ -32,6 +33,8 @@ func main() {
 	switch name {
 	case "expose":
 		args = append([]string{"expose"}, args...)
+	case "share":
+		args = append([]string{"share"}, args...)
 	case "bat-android":
 		args = append([]string{"android"}, args...)
 	}
@@ -55,6 +58,8 @@ func main() {
 		agent.GitCredential(args[1:], os.Stdin, os.Stdout)
 	case "expose":
 		expose(args[1:])
+	case "share":
+		share(args[1:])
 	case "desktop-mcp":
 		if err := desktop.ServeLocal(context.Background()); err != nil {
 			fmt.Fprintln(os.Stderr, "bat-agent desktop-mcp:", err)
@@ -80,7 +85,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | desktop-mcp | devtools-mcp | android <command> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | devtools-mcp | android <command> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
 	os.Exit(2)
 }
 
@@ -114,6 +119,7 @@ func serve(args []string) {
 	go a.RecordUsageLoop()
 	if agent.ManagesBootFiles() {
 		ensureBootFiles()
+		agent.LinkAgentCommands()
 	}
 	handedOver := make(chan struct{})
 	go handOverOnHangup(a, ln, handedOver)
@@ -195,6 +201,24 @@ func expose(args []string) {
 		os.Exit(1)
 	}
 	fmt.Println(p.URL)
+}
+
+func share(args []string) {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		fmt.Fprintln(os.Stderr, "usage: share <file>\n\nPrints a link that downloads the file: open it in a browser for a preview and a Download button, or fetch it with curl -fLO <link>. Links last 7 days.")
+		os.Exit(2)
+	}
+	file, err := filepath.Abs(args[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	link, err := agent.ShareFile(file)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	fmt.Println(link.URL)
 }
 
 func installUpdate(args []string) {

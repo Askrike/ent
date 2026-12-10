@@ -65,6 +65,10 @@ The user talks to you from the båt dashboard at ` + "`$BAT_URL`" + ` or from Cl
 
 To show the user something running on a port, run ` + "`expose <port>`" + ` (add ` + "`--public`" + ` for a URL anyone can open). It prints an HTTPS preview URL.
 
+## Files
+
+To give the user a file, run ` + "`share <file>`" + ` and put the link it prints in your reply on its own line, not in a code span. The dashboard shows it as a card with a preview and a Download button, a browser opens a page with a preview and a Download button, and ` + "`curl -fLOJ <link>`" + ` saves it from any terminal. Mention the curl command when the user works in a terminal. Links work without signing in for 7 days, so anyone who has one can download the file. Archive folders first with ` + "`tar czf`" + `.
+
 ## Linking to sessions
 
 Every Claude Code session has a page in the båt dashboard at ` + "`$BAT_URL/sandboxes/<sandbox>/sessions/<session-id>`" + `. This one is ` + "`$BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/`" + ` followed by this session's ID: run ` + "`echo $CLAUDE_CODE_SESSION_ID`" + ` yourself and give the user the whole URL, and the other sessions in this sandbox are the ` + "`<session-id>.jsonl`" + ` files under ` + "`~/.claude/projects/`" + `. When you mention a session, write its full URL, bare or as a Markdown link with a short label, never in a code span: the dashboard shows it as a chip with the session's title and status that opens the session in place.

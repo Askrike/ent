@@ -7855,3 +7855,325 @@ button.attachment.sent:hover {
   box-shadow: 0 0 0 2px var(--panel);
   pointer-events: none;
 }
+
+.file-card {
+  display: inline-flex;
+  flex-direction: column;
+  width: 340px;
+  max-width: 100%;
+  margin: 4px 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  vertical-align: middle;
+  line-height: 1.4;
+  transition: border-color 100ms ease;
+}
+
+.file-card:hover {
+  border-color: var(--border-hover);
+}
+
+.file-card-image {
+  display: block;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+}
+
+.file-card-image img {
+  display: block;
+  width: 100%;
+  max-height: 220px;
+  object-fit: contain;
+}
+
+.file-card-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 8px 10px;
+}
+
+.file-card-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.file-card-icon {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius);
+  background: var(--panel-2);
+  color: var(--text-3);
+}
+
+.file-card-ext {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--ink-text);
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 600;
+  line-height: 12px;
+  letter-spacing: 0.02em;
+}
+
+.file-card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.file-card-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.file-card-meta {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.file-card[data-state='stopped'] .file-card-meta,
+.file-card[data-state='missing'] .file-card-meta,
+.file-card[data-state='gone'] .file-card-meta {
+  color: var(--warn);
+}
+
+.file-card-download {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+@media (pointer: coarse) {
+  .file-card-download {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+.file-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: min(720px, 100%);
+  margin-bottom: 64px;
+}
+
+.file-preview {
+  contain: inline-size;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.file-preview[data-kind='text'] {
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.file-media {
+  display: block;
+  max-width: 100%;
+  max-height: min(70vh, 640px);
+  object-fit: contain;
+}
+
+video.file-media {
+  width: 100%;
+  background: #000;
+}
+
+.file-audio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding-bottom: 24px;
+}
+
+.file-audio audio {
+  width: min(420px, calc(100% - 32px));
+}
+
+.file-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 200px;
+  color: var(--text-3);
+}
+
+.file-placeholder-icon {
+  position: relative;
+  display: inline-flex;
+}
+
+.file-placeholder-ext {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--ink-text);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.file-text {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+.file-text pre {
+  max-height: min(60vh, 560px);
+  margin: 0;
+  padding: 14px 16px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.file-text-more {
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.file-notice {
+  display: flex;
+  gap: 12px;
+  max-width: 440px;
+  padding: 24px;
+  color: var(--text-2);
+}
+
+.file-notice .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.file-notice strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.file-notice p {
+  margin-top: 4px;
+}
+
+.file-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.file-title {
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.file-title h1 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.file-meta {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+
+.file-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.file-actions .btn-sm {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.file-terminal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.file-terminal h2 {
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.file-foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.file-foot .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+@media (max-width: 520px) {
+  .file-actions {
+    width: 100%;
+  }
+
+  .file-actions > * {
+    flex: 1;
+  }
+}

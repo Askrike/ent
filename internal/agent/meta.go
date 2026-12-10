@@ -62,6 +62,12 @@ func Expose(port int, public bool) (api.Port, error) {
 	return p, err
 }
 
+func ShareFile(path string) (api.FileLink, error) {
+	var link api.FileLink
+	err := metadata.Request(http.MethodPost, "/v1/files", api.FileLinkRequest{Path: path}, &link)
+	return link, err
+}
+
 const (
 	githubRefreshInterval = 20 * time.Minute
 	githubRetryInterval   = 2 * time.Minute

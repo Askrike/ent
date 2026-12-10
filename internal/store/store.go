@@ -137,6 +137,14 @@ CREATE TABLE IF NOT EXISTS session_shares (
 	created_at INTEGER NOT NULL,
 	UNIQUE (sandbox_id, session_id)
 );
+CREATE TABLE IF NOT EXISTS file_links (
+	id TEXT PRIMARY KEY,
+	sandbox_id TEXT NOT NULL,
+	path TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS file_links_sandbox ON file_links (sandbox_id);
 CREATE TABLE IF NOT EXISTS user_env_vars (
 	user_id TEXT NOT NULL,
 	key TEXT NOT NULL,
@@ -734,6 +742,7 @@ func (s *Store) DeleteSandbox(ctx context.Context, id string) error {
 		`DELETE FROM api_tokens WHERE sandbox_id = ?`,
 		`DELETE FROM session_reads WHERE sandbox_id = ?`,
 		`DELETE FROM session_shares WHERE sandbox_id = ?`,
+		`DELETE FROM file_links WHERE sandbox_id = ?`,
 		`DELETE FROM sandboxes WHERE id = ?`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
