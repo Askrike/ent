@@ -373,6 +373,9 @@ export const SessionView = clientEntry(
               <span class="live-dot" />
             </span>
             <span class="transcript-bar-actions">
+              <a class="icon-btn" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
+                <Icon name="monitor" size={14} />
+              </a>
               <button type="button" class="icon-btn" aria-label="Share" title="Create a read-only link to this session" mix={on('click', openShare)}>
                 <Icon name="link" size={14} />
               </button>
@@ -455,6 +458,10 @@ export const SessionView = clientEntry(
                 </span>
               )}
               <span class="spacer" />
+              <a class="btn btn-sm btn-ghost" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
+                <Icon name="monitor" size={14} />
+                <span class="hide-sm">Desktop</span>
+              </a>
               <button
                 type="button"
                 class="btn btn-sm btn-ghost hide-sm"
