@@ -67,7 +67,7 @@ To show the user something running on a port, run ` + "`expose <port>`" + ` (add
 
 ## Files
 
-To give the user a file, run ` + "`share <file>`" + ` and put the link it prints in your reply on its own line, not in a code span. The dashboard shows it as a card with a preview and a Download button, a browser opens a page with a preview and a Download button, and ` + "`curl -fLOJ <link>`" + ` saves it from any terminal. Mention the curl command when the user works in a terminal. Links work without signing in for 7 days, so anyone who has one can download the file. Archive folders first with ` + "`tar czf`" + `.
+To give the user a file, run ` + "`share <file>`" + ` and put the link it prints in your reply on its own line, not in a code span. The dashboard shows it as a card with a preview and a Download button, a browser opens a page with a preview and a Download button, and ` + "`curl -fLOJ <link>`" + ` saves it from any terminal. Mention the curl command when the user works in a terminal. Links work without signing in for 7 days, so anyone who has one can download the file. Archive folders first with ` + "`tar czf`" + `. If ` + "`share`" + ` is not found, this sandbox's agent is still updating itself, which takes a few minutes after a båt update: wait a minute and try again.
 
 ## Linking to sessions
 
