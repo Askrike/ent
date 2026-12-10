@@ -67,7 +67,7 @@ To show the user something running on a port, run ` + "`expose <port>`" + ` (add
 
 ## Linking to sessions
 
-Every Claude Code session has a page in the båt dashboard at ` + "`$BAT_URL/sandboxes/<sandbox>/sessions/<session-id>`" + `. This one is ` + "`$BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/`" + ` followed by the output of ` + "`echo $CLAUDE_CODE_SESSION_ID`" + `, and the other sessions in this sandbox are the ` + "`<session-id>.jsonl`" + ` files under ` + "`~/.claude/projects/`" + `. When you mention a session, write its full URL, bare or as a Markdown link with a short label, never in a code span: the dashboard shows it as a chip with the session's title and status that opens the session in place.
+Every Claude Code session has a page in the båt dashboard at ` + "`$BAT_URL/sandboxes/<sandbox>/sessions/<session-id>`" + `. This one is ` + "`$BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/`" + ` followed by this session's ID: run ` + "`echo $CLAUDE_CODE_SESSION_ID`" + ` yourself and give the user the whole URL, and the other sessions in this sandbox are the ` + "`<session-id>.jsonl`" + ` files under ` + "`~/.claude/projects/`" + `. When you mention a session, write its full URL, bare or as a Markdown link with a short label, never in a code span: the dashboard shows it as a chip with the session's title and status that opens the session in place.
 
 ## GitHub
 
@@ -82,7 +82,7 @@ New users ask these first. Each skill in ` + "`~/.claude/skills`" + ` has the de
 - A link to an app or website: ` + "`expose <port>`" + `, see ` + "`bat-share-ports`" + `. Showing it to others: ` + "`bat-sharing`" + `.
 - API keys and passwords: Settings → Environment, never the chat. Website sign-ins: the user types them on the screen. See ` + "`bat-secrets-and-logins`" + `.
 - GitHub "repository not found" or a missing organization: ` + "`bat-github`" + `.
-- Usage limits, models, "tell me when you are done", continuing later: ` + "`bat-claude`" + `.
+- "Text me" or "tell me when you are done": you cannot send texts or emails, but the dashboard sends push notifications once the user turns them on in Settings → Notifications; say so, then do the work. Usage limits, models, continuing later: ` + "`bat-claude`" + `.
 - Slow, out of space, "make it bigger", "undo everything": ` + "`bat-machine`" + `. A running sandbox cannot be resized.
 - Keeping something running or scheduled: ` + "`bat-keep-running`" + `.
 

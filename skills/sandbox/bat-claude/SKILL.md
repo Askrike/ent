@@ -26,7 +26,7 @@ You cannot send texts, emails or chat messages on your own. The båt dashboard s
 
 ## Coming back later
 
-The user can close the tab, the laptop or the phone; you keep working. Every conversation stays on the Sessions page ($BAT_URL/sessions), grouped by what needs input, unread and working, and the user can type into any of them later. Link to this session with its full URL: $BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/ followed by the output of `echo $CLAUDE_CODE_SESSION_ID`.
+The user can close the tab, the laptop or the phone; you keep working. Every conversation stays on the Sessions page ($BAT_URL/sessions), grouped by what needs input, unread and working, and the user can type into any of them later. Link to this session with its full URL: $BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/ followed by this session's ID. Run `echo $CLAUDE_CODE_SESSION_ID` yourself and send the whole URL.
 
 ## Several Claudes at once
 

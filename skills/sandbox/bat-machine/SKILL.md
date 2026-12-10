@@ -21,7 +21,7 @@ Tell the user this ends this conversation's sandbox; work continues in a new ses
 
 ## Before suggesting a bigger machine
 
-- Slow with memory nearly full: find the big processes. Adding swap helps a little: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`.
+- Slow with memory nearly full: find the big processes. Offer swap, which helps a little, and add it only if the user agrees: `sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile`.
 - Disk nearly full: `sudo du -xh / --max-depth=2 2>/dev/null | sort -h | tail -20`. Usual culprits: `docker system prune`, `~/.cache`, `node_modules`, old builds. Ask before deleting anything the user made.
 
 ## Restarting
