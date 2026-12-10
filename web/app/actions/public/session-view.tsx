@@ -32,6 +32,7 @@ import { ResumeDialog } from './resume-dialog.tsx'
 import { SessionStatus, runSessionAction, type SessionAction } from './session-parts.tsx'
 import { reportSessionChange } from './shell-parts.tsx'
 import { ShareDialog } from './session-share.tsx'
+import { SessionTerminal } from './session-terminal.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import type { ClaudeSession, SessionEvent } from './types.ts'
@@ -187,6 +188,12 @@ export const SessionView = clientEntry(
     let confirmDelete = false
     let sharing = false
     let resuming = false
+    let terminalOpen = false
+
+    function toggleTerminal() {
+      terminalOpen = !terminalOpen
+      handle.update()
+    }
 
     function openShare() {
       sharing = true
@@ -283,6 +290,15 @@ export const SessionView = clientEntry(
 
     handle.queueTask(() => {
       document.addEventListener(
+        'keydown',
+        (event) => {
+          if (event.key !== '`' || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+          event.preventDefault()
+          toggleTerminal()
+        },
+        { signal: handle.signal },
+      )
+      document.addEventListener(
         'visibilitychange',
         () => {
           if (document.visibilityState === 'visible') markSeen()
@@ -373,6 +389,16 @@ export const SessionView = clientEntry(
               <span class="live-dot" />
             </span>
             <span class="transcript-bar-actions">
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Terminal"
+                aria-pressed={terminalOpen ? 'true' : 'false'}
+                title="Open a terminal in this sandbox (Ctrl+`)"
+                mix={on('click', toggleTerminal)}
+              >
+                <Icon name="terminal" size={14} />
+              </button>
               <a class="icon-btn" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
                 <Icon name="monitor" size={14} />
               </a>
@@ -458,6 +484,17 @@ export const SessionView = clientEntry(
                 </span>
               )}
               <span class="spacer" />
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                aria-label="Terminal"
+                aria-pressed={terminalOpen ? 'true' : 'false'}
+                title="Open a terminal in this sandbox (Ctrl+`)"
+                mix={on('click', toggleTerminal)}
+              >
+                <Icon name="terminal" size={14} />
+                <span class="hide-sm">Terminal</span>
+              </button>
               <a class="btn btn-sm btn-ghost" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
                 <Icon name="monitor" size={14} />
                 <span class="hide-sm">Desktop</span>
@@ -671,6 +708,16 @@ export const SessionView = clientEntry(
               }}
             />
           </div>
+          {terminalOpen && (
+            <SessionTerminal
+              key={sandboxId}
+              sandboxId={sandboxId}
+              onClose={() => {
+                terminalOpen = false
+                handle.update()
+              }}
+            />
+          )}
           <ResumeDialog
             open={resuming}
             sandbox={sandboxName || sandboxId}

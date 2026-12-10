@@ -1,0 +1,64 @@
+- generic [active] [ref=f2e1]:
+  - generic [ref=f2e2]:
+    - link "Skip to content" [ref=f2e3]:
+      - /url: "#content"
+    - complementary [ref=f2e4]:
+      - link "båt home" [ref=f2e5]:
+        - /url: /sandboxes
+        - generic [ref=f2e6]: båt
+      - navigation "Main" [ref=f2e11]:
+        - link "Sandboxes" [ref=f2e12]:
+          - /url: /sandboxes
+        - link "Templates" [ref=f2e15]:
+          - /url: /templates
+        - link "Sessions" [ref=f2e18]:
+          - /url: /sessions
+        - link "Triggers" [ref=f2e21]:
+          - /url: /triggers
+        - group [ref=f2e24]:
+          - generic "More" [ref=f2e25] [cursor=pointer]
+      - generic [ref=f2e28]:
+        - link "Signed in as anforsm" [ref=f2e29]:
+          - /url: /settings
+        - generic [ref=f2e30]:
+          - generic "Live updates from the båt server" [ref=f2e31]:
+            - generic [ref=f2e33]: Connecting…
+            - text: ·
+          - button "Sign out" [ref=f2e34] [cursor=pointer]
+    - main [ref=f2e37]:
+      - generic [ref=f2e38]:
+        - generic:
+          - generic "Ready"
+          - generic: Greeting and location query
+          - generic:
+            - button "Terminal"
+            - link "Desktop":
+              - /url: /sandboxes/silver-lugger?tab=desktop
+            - button "Share"
+            - button "Archive"
+          - button "Scroll to top"
+        - generic [ref=f2e39]:
+          - navigation "Breadcrumb" [ref=f2e40]:
+            - link "Sessions" [ref=f2e41]:
+              - /url: /sessions
+            - link "silver-lugger" [ref=f2e44]:
+              - /url: /sandboxes/silver-lugger
+          - heading "Greeting and location query" [level=1] [ref=f2e45]
+          - generic [ref=f2e46]:
+            - generic "/tmp/claude-1001/-home-user/e3f7fd4b-bead-4241-ab54-4e1db7c1caca/scratchpad" [ref=f2e47]
+            - generic "Transcript stream" [ref=f2e51]: Connecting…
+            - button "Terminal" [ref=f2e53] [cursor=pointer]
+            - link "Desktop" [ref=f2e56] [cursor=pointer]:
+              - /url: /sandboxes/silver-lugger?tab=desktop
+            - button "Share" [ref=f2e59] [cursor=pointer]
+            - button "Archive" [ref=f2e62] [cursor=pointer]
+        - log [ref=f2e65]:
+          - generic [ref=f2e66]: Loading transcript…
+        - generic [ref=f2e71]:
+          - textbox "Message Claude" [ref=f2e72]:
+            - /placeholder: Message Claude…
+          - generic [ref=f2e73]:
+            - button "Attach files" [ref=f2e75] [cursor=pointer]
+            - button "Send a key to the terminal" [ref=f2e78] [cursor=pointer]
+            - button "Send message" [disabled] [ref=f2e81]
+  - status

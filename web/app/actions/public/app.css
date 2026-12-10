@@ -3853,7 +3853,98 @@ kbd {
   flex-direction: column;
   max-width: 880px;
   min-height: calc(100dvh - var(--tabbar-space));
-  padding-bottom: 0;
+  padding-bottom: var(--terminal-dock-space, 0px);
+}
+
+html[data-terminal-docked] {
+  --terminal-dock-space: var(--terminal-dock-height, 40vh);
+}
+
+.terminal-dock {
+  position: fixed;
+  right: 0;
+  bottom: var(--tabbar-space);
+  left: 228px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  height: var(--terminal-dock-height, 40vh);
+  padding: 8px 12px 12px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.08);
+}
+
+.transcript-page [aria-label='Terminal'][aria-pressed='true'] {
+  background: var(--selected);
+  color: var(--text);
+}
+
+.terminal-dock-resize {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  left: 0;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.terminal-dock-resize:hover,
+.terminal-dock-resize:focus-visible {
+  outline: 0;
+  background: linear-gradient(to bottom, transparent 3px, var(--accent) 3px, var(--accent) 5px, transparent 5px);
+}
+
+.terminal-dock-loading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.console-docked {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.console-docked .console:not(.maximized):not(.fullscreen) {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.console-dock-title {
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+@media (max-width: 860px) {
+  .terminal-dock {
+    left: 0;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 900px) {
+  html[data-terminal-docked] {
+    --terminal-dock-space: 0px;
+  }
+  .terminal-dock {
+    inset: 0;
+    z-index: 99;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: var(--console);
+  }
+  .terminal-dock-loading {
+    color: #e4e4e4;
+  }
 }
 
 .transcript-header {
@@ -4243,7 +4334,7 @@ kbd {
 
 .transcript-dock {
   position: sticky;
-  bottom: var(--tabbar-space);
+  bottom: calc(var(--tabbar-space) + var(--terminal-dock-space, 0px));
   z-index: 10;
   display: flex;
   flex-direction: column;
