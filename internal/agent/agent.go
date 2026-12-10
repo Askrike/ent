@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"os"
 	"os/exec"
@@ -177,12 +178,14 @@ func (a *Agent) handleTCP(c *agentproto.Conn, req agentproto.Request) {
 
 const desktopPort = 5901
 
-var desktopClientAddress = &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}
+func freshLoopbackAddress() *net.TCPAddr {
+	return &net.TCPAddr{IP: net.IPv4(127, byte(1+rand.IntN(254)), byte(rand.IntN(256)), byte(2+rand.IntN(253)))}
+}
 
 func dialerFor(host string, port int) *net.Dialer {
 	d := &net.Dialer{Timeout: 5 * time.Second}
 	if host == "127.0.0.1" && port == desktopPort {
-		d.LocalAddr = desktopClientAddress
+		d.LocalAddr = freshLoopbackAddress()
 	}
 	return d
 }

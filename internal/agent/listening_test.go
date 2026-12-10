@@ -170,9 +170,17 @@ func TestPortListeningReadsSocketTablesWithoutConnecting(t *testing.T) {
 	}
 }
 
-func TestDesktopDialsFromAddressTheOldBlacklistNeverSaw(t *testing.T) {
-	if got := dialerFor("127.0.0.1", desktopPort).LocalAddr; got != desktopClientAddress {
-		t.Fatalf("desktop dial local address = %v", got)
+func TestDesktopDialsFromAFreshLoopbackAddressEachTime(t *testing.T) {
+	seen := map[string]bool{}
+	for range 20 {
+		addr := dialerFor("127.0.0.1", desktopPort).LocalAddr.(*net.TCPAddr)
+		if !addr.IP.IsLoopback() || addr.IP.Equal(net.IPv4(127, 0, 0, 1)) {
+			t.Fatalf("desktop dial local address = %v", addr)
+		}
+		seen[addr.IP.String()] = true
+	}
+	if len(seen) < 15 {
+		t.Fatalf("expected fresh addresses, got %d distinct of 20", len(seen))
 	}
 	if got := dialerFor("127.0.0.1", 3000).LocalAddr; got != nil {
 		t.Fatalf("other ports should not pin a local address, got %v", got)
