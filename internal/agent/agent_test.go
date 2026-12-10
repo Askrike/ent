@@ -207,3 +207,20 @@ func TestTakeOverIdentityResetsOnlyOnce(t *testing.T) {
 		t.Fatal("identity changed again on a later boot")
 	}
 }
+
+func TestMkdirAllOwnedCreatesEveryMissingFolder(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "a", "b", "c", "SKILL.md")
+	if err := mkdirAllOwned(filepath.Dir(file), os.Getuid(), os.Getgid()); err != nil {
+		t.Fatal(err)
+	}
+	for _, dir := range []string{"a", "a/b", "a/b/c"} {
+		info, err := os.Stat(filepath.Join(root, dir))
+		if err != nil || !info.IsDir() {
+			t.Fatalf("%s was not created: %v", dir, err)
+		}
+	}
+	if err := mkdirAllOwned(filepath.Dir(file), os.Getuid(), os.Getgid()); err != nil {
+		t.Fatalf("existing folders: %v", err)
+	}
+}

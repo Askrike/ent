@@ -524,6 +524,20 @@ func writeAtomic(path string, data []byte, mode os.FileMode, uid, gid int) error
 	return os.Rename(tmp, path)
 }
 
+func mkdirAllOwned(dir string, uid, gid int) error {
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err := mkdirAllOwned(filepath.Dir(dir), uid, gid); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	os.Chown(dir, uid, gid)
+	return nil
+}
+
 func applyFile(f agentproto.File) error {
 	uid, gid := 0, 0
 	if f.Owner != "" {
@@ -540,12 +554,8 @@ func applyFile(f agentproto.File) error {
 		}
 		return err
 	}
-	dir := filepath.Dir(f.Path)
-	if _, err := os.Stat(dir); errors.Is(err, os.ErrNotExist) {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
-		os.Chown(dir, uid, gid)
+	if err := mkdirAllOwned(filepath.Dir(f.Path), uid, gid); err != nil {
+		return err
 	}
 	data := f.Content
 	if f.MergeJSON {

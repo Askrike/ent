@@ -1,8 +1,13 @@
 package server
 
 import (
+	"io/fs"
+	"path"
+
+	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/store"
+	sandboxskills "github.com/anforsm/bat.dev/skills/sandbox"
 )
 
 const sandboxIntro = `# You are running inside a båt sandbox
@@ -66,6 +71,10 @@ Every Claude Code session has a page in the båt dashboard at ` + "`$BAT_URL/san
 ## GitHub
 
 git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials.
+
+## More about båt
+
+Skills in ` + "`~/.claude/skills`" + ` cover the rest: ` + "`bat-about`" + ` (what båt is, this machine, every dashboard page and feature), ` + "`bat-share-ports`" + ` (preview URLs, private and public), ` + "`bat-keep-running`" + ` (services that survive restarts, schedules) and ` + "`bat-source-code`" + `. båt is open source at https://github.com/anforsm/bat.dev, and ` + "`bat-agent version`" + ` prints the commit this sandbox runs. When a question about båt is not answered here, read the source rather than guessing.
 `
 
 var toolMemory = []struct {
@@ -86,4 +95,22 @@ func sandboxMemory(rec store.SandboxRecord) string {
 		}
 	}
 	return out + sandboxRest
+}
+
+const sandboxSkillsDir = "/home/user/.claude/skills"
+
+func sandboxSkillFiles() []agentproto.File {
+	var files []agentproto.File
+	fs.WalkDir(sandboxskills.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		content, err := sandboxskills.FS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		files = append(files, agentproto.File{Path: path.Join(sandboxSkillsDir, p), Mode: 0o644, Owner: "user", Content: content})
+		return nil
+	})
+	return files
 }

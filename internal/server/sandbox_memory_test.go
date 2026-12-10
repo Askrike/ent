@@ -1,6 +1,7 @@
 package server
 
 import (
+	"path"
 	"strings"
 	"testing"
 
@@ -52,5 +53,28 @@ func TestToolMCPServers(t *testing.T) {
 	}
 	if off[api.ToolBrowser] == nil {
 		t.Error("turning devtools off removed the browser server")
+	}
+}
+
+func TestEverySandboxGetsTheBatSkillsItsMemoryNames(t *testing.T) {
+	files := sandboxSkillFiles()
+	if len(files) == 0 {
+		t.Fatal("no sandbox skills embedded")
+	}
+	memory := sandboxMemory(store.SandboxRecord{})
+	for _, f := range files {
+		name := path.Base(path.Dir(f.Path))
+		if path.Dir(path.Dir(f.Path)) != sandboxSkillsDir || path.Base(f.Path) != "SKILL.md" {
+			t.Errorf("skill written to %s, want %s/<name>/SKILL.md", f.Path, sandboxSkillsDir)
+		}
+		if f.Owner != "user" {
+			t.Errorf("%s is owned by %q, want user so Claude can read and replace it", f.Path, f.Owner)
+		}
+		if !strings.HasPrefix(string(f.Content), "---\nname: "+name+"\ndescription: ") {
+			t.Errorf("%s does not start with frontmatter naming %s", f.Path, name)
+		}
+		if !strings.Contains(memory, "`"+name+"`") {
+			t.Errorf("the sandbox CLAUDE.md never mentions the %s skill", name)
+		}
 	}
 }
