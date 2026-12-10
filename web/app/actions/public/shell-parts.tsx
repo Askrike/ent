@@ -56,10 +56,18 @@ const liveLabels: Record<LiveState, string> = {
   offline: 'Offline',
 }
 
+const remixDocumentReload = 'remix-document-reload'
+
+function reloadWholeDocument() {
+  let navigation = (window as { navigation?: { reload(options: { info: unknown }): unknown } }).navigation
+  if (navigation) navigation.reload({ info: remixDocumentReload })
+  else location.reload()
+}
+
 export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(handle: Handle<{ version: string }>) {
   let state: LiveState = 'connecting'
   let confirmingSignOut = false
-  let updateAvailable = false
+  let serverVersion = ''
 
   async function signOut() {
     try {
@@ -80,56 +88,59 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
       handle.update()
     }, handle.signal)
     watchServerVersion((version) => {
-      updateAvailable = handle.props.version !== 'dev' && version !== handle.props.version
+      serverVersion = version
       handle.update()
     }, handle.signal)
   })
 
-  return () => (
-    <div class="session">
-      <span class="live" data-state={state} data-update={updateAvailable ? '' : undefined} title="Live updates from the båt server">
-        <span class="live-dot" />
-        <span class="live-label">{liveLabels[state]}</span>
-        {!updateAvailable && <span class="live-version">{handle.props.version}</span>}
-      </span>
-      {updateAvailable && (
+  return () => {
+    let updateAvailable = handle.props.version !== 'dev' && serverVersion !== '' && serverVersion !== handle.props.version
+    return (
+      <div class="session">
+        <span class="live" data-state={state} data-update={updateAvailable ? '' : undefined} title="Live updates from the båt server">
+          <span class="live-dot" />
+          <span class="live-label">{liveLabels[state]}</span>
+          {!updateAvailable && <span class="live-version">{handle.props.version}</span>}
+        </span>
+        {updateAvailable && (
+          <button
+            type="button"
+            class="update-pill"
+            title="A newer båt is running on the server"
+            aria-label="Reload to update"
+            mix={on('click', reloadWholeDocument)}
+          >
+            <span class="update-pill-full">Reload to update</span>
+            <span class="update-pill-short">Update</span>
+          </button>
+        )}
         <button
           type="button"
-          class="update-pill"
-          title="A newer båt is running on the server"
-          aria-label="Reload to update"
-          mix={on('click', () => location.reload())}
+          class="icon-btn sign-out"
+          title="Sign out"
+          aria-label="Sign out"
+          mix={on('click', () => {
+            confirmingSignOut = true
+            handle.update()
+          })}
         >
-          <span class="update-pill-full">Reload to update</span>
-          <span class="update-pill-short">Update</span>
+          <Icon name="logout" size={15} />
         </button>
-      )}
-      <button
-        type="button"
-        class="icon-btn sign-out"
-        title="Sign out"
-        aria-label="Sign out"
-        mix={on('click', () => {
-          confirmingSignOut = true
-          handle.update()
-        })}
-      >
-        <Icon name="logout" size={15} />
-      </button>
-      <ConfirmDialog
-        open={confirmingSignOut}
-        title="Sign out?"
-        body="You will need to sign in with GitHub again to use the dashboard on this device."
-        confirmLabel="Sign out"
-        confirmIcon="logout"
-        onConfirm={signOut}
-        onClose={() => {
-          confirmingSignOut = false
-          handle.update()
-        }}
-      />
-    </div>
-  )
+        <ConfirmDialog
+          open={confirmingSignOut}
+          title="Sign out?"
+          body="You will need to sign in with GitHub again to use the dashboard on this device."
+          confirmLabel="Sign out"
+          confirmIcon="logout"
+          onConfirm={signOut}
+          onClose={() => {
+            confirmingSignOut = false
+            handle.update()
+          }}
+        />
+      </div>
+    )
+  }
 })
 
 const inboxKey = 'bat-inbox'
