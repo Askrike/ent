@@ -160,7 +160,7 @@ func (a *Agent) handleTCP(c *agentproto.Conn, req agentproto.Request) {
 	if host == "" {
 		host = "127.0.0.1"
 	}
-	target, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(req.Port)), 5*time.Second)
+	target, err := dialerFor(host, req.Port).Dial("tcp", net.JoinHostPort(host, strconv.Itoa(req.Port)))
 	if err != nil && host == "127.0.0.1" {
 		target, err = net.DialTimeout("tcp", net.JoinHostPort("::1", strconv.Itoa(req.Port)), 5*time.Second)
 	}
@@ -173,6 +173,18 @@ func (a *Agent) handleTCP(c *agentproto.Conn, req agentproto.Request) {
 		return
 	}
 	tunnel.Pipe(c, target)
+}
+
+const desktopPort = 5901
+
+var desktopClientAddress = &net.TCPAddr{IP: net.IPv4(127, 0, 0, 2)}
+
+func dialerFor(host string, port int) *net.Dialer {
+	d := &net.Dialer{Timeout: 5 * time.Second}
+	if host == "127.0.0.1" && port == desktopPort {
+		d.LocalAddr = desktopClientAddress
+	}
+	return d
 }
 
 func ReadEnvFile() map[string]string {

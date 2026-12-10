@@ -17,7 +17,7 @@ import (
 
 const tcpListenState = "0A"
 
-var infrastructurePorts = map[int]bool{22: true, 53: true, 5037: true, 5555: true, 5901: true, 9222: true, 9223: true}
+var infrastructurePorts = map[int]bool{22: true, 53: true, 5037: true, 5555: true, desktopPort: true, 9222: true, 9223: true}
 
 var infrastructureProcesses = map[string]bool{"systemd": true, "systemd-resolve": true, "systemd-resolved": true, "sshd": true, "Xvnc": true, "bat-agent": true}
 
@@ -65,6 +65,21 @@ func decodeProcAddress(s string) (net.IP, bool) {
 		}
 	}
 	return ip, true
+}
+
+func portListening(proc string, port int) bool {
+	for _, name := range []string{"tcp", "tcp6"} {
+		f, err := os.Open(filepath.Join(proc, "net", name))
+		if err != nil {
+			continue
+		}
+		sockets := parseProcNetTCP(f)
+		f.Close()
+		if slices.ContainsFunc(sockets, func(s socketListener) bool { return s.port == port }) {
+			return true
+		}
+	}
+	return false
 }
 
 func reachableByPreview(ip net.IP) bool {

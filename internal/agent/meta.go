@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -154,10 +153,7 @@ func collectStats() agentproto.Stats {
 		st.DiskTotalGB = float64(fs.Blocks) * bs / (1 << 30)
 		st.DiskUsedGB = float64(fs.Blocks-fs.Bavail) * bs / (1 << 30)
 	}
-	if c, err := net.DialTimeout("tcp", "127.0.0.1:5901", 300*time.Millisecond); err == nil {
-		c.Close()
-		st.Desktop = true
-	}
+	st.Desktop = portListening("/proc", desktopPort)
 	return st
 }
 

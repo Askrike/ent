@@ -144,3 +144,37 @@ func TestListeningOp(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPortListeningReadsSocketTablesWithoutConnecting(t *testing.T) {
+	proc := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(proc, "net"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"tcp", "tcp6"} {
+		b, err := os.ReadFile(filepath.Join("testdata", "proc-net-"+name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(proc, "net", name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !portListening(proc, desktopPort) {
+		t.Fatal("desktop port should be listening")
+	}
+	if portListening(proc, 6000) {
+		t.Fatal("port 6000 should not be listening")
+	}
+	if portListening(t.TempDir(), desktopPort) {
+		t.Fatal("missing socket tables should mean nothing is listening")
+	}
+}
+
+func TestDesktopDialsFromAddressTheOldBlacklistNeverSaw(t *testing.T) {
+	if got := dialerFor("127.0.0.1", desktopPort).LocalAddr; got != desktopClientAddress {
+		t.Fatalf("desktop dial local address = %v", got)
+	}
+	if got := dialerFor("127.0.0.1", 3000).LocalAddr; got != nil {
+		t.Fatalf("other ports should not pin a local address, got %v", got)
+	}
+}

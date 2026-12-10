@@ -206,7 +206,7 @@ After=network.target
 
 [Service]
 User=user
-ExecStart=/usr/bin/Xvnc :1 -geometry 1920x1080 -depth 24 -SecurityTypes None -localhost yes -rfbport 5901 -AlwaysShared -AcceptSetDesktopSize=1 -desktop bat
+ExecStart=/usr/bin/Xvnc :1 -geometry 1920x1080 -depth 24 -SecurityTypes None -localhost yes -rfbport 5901 -AlwaysShared -AcceptSetDesktopSize=1 -UseBlacklist=0 -desktop bat
 Restart=always
 RestartSec=2
 
