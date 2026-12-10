@@ -1,11 +1,6 @@
----
-name: bat-source-code
-description: Find out how båt itself works by reading its source code, which is on GitHub at anforsm/bat.dev. Use when a question about båt, this sandbox, the dashboard, previews, triggers, templates or the bat CLI is not answered by the other båt skills, when something in båt behaves unexpectedly, or when the user wants to change or self-host båt.
----
-
 # båt's source code
 
-båt is open source: https://github.com/anforsm/bat.dev (MIT). When the other båt skills do not answer a question, read the code instead of guessing.
+båt is open source: https://github.com/anforsm/bat.dev (MIT). When these reference files do not answer a question, read the code instead of guessing. The code is the truth; these files are a summary of it.
 
 ## Get it
 
@@ -20,7 +15,7 @@ git -C "$src" checkout --quiet --detach "$(bat-agent version)" 2>/dev/null || gi
 
 `bat-agent version` prints the commit the sandbox agent was built from, which matches the control plane in normal deployments. For a quick look without cloning, `gh api repos/anforsm/bat.dev/contents/<path> --jq .content | base64 -d` reads one file.
 
-If the clone fails with "not found", the repository is not visible to the user's GitHub account. Say so and answer from the other båt skills.
+If the clone fails with "not found", the repository is not visible to the user's GitHub account. Say so and answer from these reference files.
 
 ## Where things are
 
@@ -39,7 +34,7 @@ If the clone fails with "not found", the repository is not visible to the user's
 | `internal/desktop`, `internal/sandboxtools` | desktop MCP, DevTools MCP, Android |
 | `internal/store` | SQLite schema and queries |
 | `web/` | the dashboard (Remix 3, TypeScript); `web/app/routes.ts` lists its pages |
-| `skills/` | skills for agents outside sandboxes; `skills/sandbox/` holds the ones in this sandbox |
+| `skills/` | skills for agents outside sandboxes; `skills/sandbox/bat` is this skill |
 | `qa/user-flows/` | step-by-step descriptions of what users do in the dashboard |
 
 Search with `rg`, for example `rg -n "Port not shared" ~/.cache/bat-source` to find where an error message comes from.

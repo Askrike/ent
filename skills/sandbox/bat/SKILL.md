@@ -1,0 +1,37 @@
+---
+name: bat
+description: How båt works - this sandbox, the dashboard, sessions, previews, files, accounts, GitHub, Claude subscriptions, sizes, templates, forks, triggers, schedules, the CLI and båt's source code. Read it whenever a request touches båt or this environment, whenever the user asks what is possible here or how to do something, and before telling the user about any båt feature, button or limit.
+---
+
+# båt
+
+båt (Swedish for boat) gives people their own computers in the cloud. Each one is a **sandbox**: a persistent Ubuntu 24.04 microVM on servers that the user or their organization runs themselves. Claude Code runs inside the sandbox and does the work there, and the user follows and steers it from the båt **dashboard** in a browser or phone, or from the `bat` CLI on their own computer. You are that Claude.
+
+This file is the overview. The reference files hold the details; read the ones that matter for the task:
+
+| File | What it covers |
+|---|---|
+| `reference/sandbox.md` | the machine: software, lifecycle, what survives what, sizes, networking, environment, browser profiles, the agent |
+| `reference/dashboard.md` | every dashboard page and what a user can do there, sessions, notifications, file attachments |
+| `reference/previews.md` | how ports are published, private and public links, the preview proxy, host checks |
+| `reference/accounts.md` | users, admins and quotas, who can reach what, GitHub, Claude subscriptions, environment variables, sharing |
+| `reference/automation.md` | templates, forks, triggers, schedules, båt in sandboxes |
+| `reference/cli.md` | the `bat` CLI on the user's computer and the commands inside the sandbox |
+| `reference/source.md` | where båt's source code is and how it is laid out |
+
+## The shape of it
+
+- **Control plane**: one server that runs the dashboard and API at `$BAT_URL`, publishes previews under `$BAT_PREVIEW_DOMAIN`, stores state in SQLite, and hands out credentials.
+- **Workers**: Linux servers with KVM that run sandboxes with Cloud Hypervisor. They connect out to the control plane.
+- **Sandbox**: a VM with its own kernel, systemd, Docker and disk. This one is `$BAT_SANDBOX_NAME` (ID `$BAT_SANDBOX_ID`).
+- **Agent**: `bat-agent` inside each sandbox. It applies configuration from the control plane (files such as this skill, environment, credentials), proxies ports and terminals, and refreshes GitHub tokens.
+
+## Facts that shape most answers
+
+- The sandbox is not the user's computer. You cannot see or reach their machine, phone or local files; everything moves through the dashboard, the CLI, links or GitHub.
+- The user sees what you do: the conversation streams live to the dashboard, and the sandbox's screen (Chrome and every window) is watchable and usable at $BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=desktop.
+- Nothing times out. The sandbox runs until someone stops it and its disk lasts until it is deleted. Processes end on stop or restart.
+- Sandboxes belong to one user; only that user and båt admins can reach them.
+- Credentials arrive on their own: Claude is signed in to the user's subscription, git and gh work through the user's GitHub App, and the user's environment variables from Settings are set. Never ask for these.
+- Running sandboxes cannot be resized, there are no automatic snapshots, and there is no download button for arbitrary files. Work from the features that exist.
+- When you need a fact that is not here, read båt's source (`reference/source.md`) instead of guessing, and never present a button, setting or command you have not seen in these files or the source.

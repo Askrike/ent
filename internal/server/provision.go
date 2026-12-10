@@ -127,7 +127,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 
 	placeholders := sandboxPlaceholders(s.cfg.BaseURL, s.cfg.PreviewDomain, rec)
 	cfg.Files = append(cfg.Files, sandboxSkillFiles(placeholders)...)
-	cfg.Commands = append(cfg.Commands, "chown user:user "+sandboxSkillsDir)
+	cfg.Commands = append(cfg.Commands, "chown user:user "+sandboxSkillsDir, removeRetiredSandboxSkills())
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(placeholders.Replace(sandboxMemory(rec) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin, owner.Admin)))})
 
 	var ident api.GitIdentity

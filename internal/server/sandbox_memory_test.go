@@ -2,6 +2,8 @@ package server
 
 import (
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -57,26 +59,38 @@ func TestToolMCPServers(t *testing.T) {
 	}
 }
 
-func TestEverySandboxGetsTheBatSkillsItsMemoryNames(t *testing.T) {
+func TestEverySandboxGetsTheBatSkillWithEveryReferenceItLists(t *testing.T) {
 	files := sandboxSkillFiles(sandboxPlaceholders("", "", store.SandboxRecord{}))
-	if len(files) == 0 {
-		t.Fatal("no sandbox skills embedded")
-	}
-	memory := sandboxMemory(store.SandboxRecord{})
+	byPath := map[string]string{}
 	for _, f := range files {
-		name := path.Base(path.Dir(f.Path))
-		if path.Dir(path.Dir(f.Path)) != sandboxSkillsDir || path.Base(f.Path) != "SKILL.md" {
-			t.Errorf("skill written to %s, want %s/<name>/SKILL.md", f.Path, sandboxSkillsDir)
-		}
 		if f.Owner != "user" {
 			t.Errorf("%s is owned by %q, want user so Claude can read and replace it", f.Path, f.Owner)
 		}
-		if !strings.HasPrefix(string(f.Content), "---\nname: "+name+"\ndescription: ") {
-			t.Errorf("%s does not start with frontmatter naming %s", f.Path, name)
+		byPath[f.Path] = string(f.Content)
+	}
+	skillDir := path.Join(sandboxSkillsDir, "bat")
+	skill, ok := byPath[path.Join(skillDir, "SKILL.md")]
+	if !ok {
+		t.Fatalf("no %s/SKILL.md among %d files", skillDir, len(files))
+	}
+	if !strings.HasPrefix(skill, "---\nname: bat\ndescription: ") {
+		t.Error("the bat skill does not start with frontmatter naming it")
+	}
+	for p := range byPath {
+		if strings.HasPrefix(p, skillDir+"/reference/") && !strings.Contains(skill, "`"+strings.TrimPrefix(p, skillDir+"/")+"`") {
+			t.Errorf("SKILL.md never points to %s", p)
 		}
-		if !strings.Contains(memory, "`"+name+"`") {
-			t.Errorf("the sandbox CLAUDE.md never mentions the %s skill", name)
+	}
+	for _, listed := range regexp.MustCompile("`(reference/[a-z-]+\\.md)`").FindAllStringSubmatch(skill, -1) {
+		if _, ok := byPath[path.Join(skillDir, listed[1])]; !ok {
+			t.Errorf("SKILL.md points to %s, which is not shipped", listed[1])
 		}
+	}
+	if !strings.Contains(sandboxMemory(store.SandboxRecord{}), "`~/.claude/skills/bat`") {
+		t.Error("the sandbox CLAUDE.md never points to the bat skill")
+	}
+	if slices.Contains(retiredSandboxSkills, "bat") {
+		t.Error("the bat skill is listed as retired, so every configure would delete it")
 	}
 }
 

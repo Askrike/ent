@@ -309,7 +309,7 @@ båt tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common 
 | Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome, `desktop` MCP for any GUI app |
 | Desktop | XFCE at 1920×1080, Google Chrome, Claude in Chrome extension |
 | Network | Private IP, outbound internet, cloud metadata blocked, sandboxes isolated from each other |
-| Helpers | `expose <port>` prints a preview URL; Claude gets båt skills in `~/.claude/skills` that answer what new users ask (files in and out, preview links, sharing, API keys and sign-ins, GitHub access, usage limits, machine size, undo) and point it at båt's source; with **båt in sandboxes** on (Settings), the `bat` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
+| Helpers | `expose <port>` prints a preview URL; Claude gets a `bat` skill describing how båt works (the machine, dashboard, previews, accounts, GitHub, Claude subscriptions, templates, triggers, the CLI) and where its source is, so it can help with anything båt offers; with **båt in sandboxes** on (Settings), the `bat` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
 
 Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boots the same disk in about three seconds. If a worker reboots, sandboxes that were running come back up.
 

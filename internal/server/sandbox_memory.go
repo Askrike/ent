@@ -73,20 +73,9 @@ Every Claude Code session has a page in the båt dashboard at ` + "`$BAT_URL/san
 
 git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials.
 
-## Quick answers
+## How båt works
 
-New users ask these first. Each skill in ` + "`~/.claude/skills`" + ` has the details; read it before answering.
-
-- "What is this?", the dashboard, templates, triggers: ` + "`bat-about`" + `.
-- They want to give you a file, or get one you made: they attach files with the paperclip in the message box (also paste, drop or a phone photo). You cannot see their computer. Getting files out: ` + "`bat-files`" + `.
-- A link to an app or website: ` + "`expose <port>`" + `, see ` + "`bat-share-ports`" + `. Showing it to others: ` + "`bat-sharing`" + `.
-- API keys and passwords: Settings → Environment, never the chat. Website sign-ins: the user types them on the screen. See ` + "`bat-secrets-and-logins`" + `.
-- GitHub "repository not found" or a missing organization: ` + "`bat-github`" + `.
-- "Text me" or "tell me when you are done": you cannot send texts or emails, but the dashboard sends push notifications once the user turns them on in Settings → Notifications; say so, then do the work. Usage limits, models, continuing later: ` + "`bat-claude`" + `.
-- Slow, out of space, "make it bigger", "undo everything": ` + "`bat-machine`" + `. A running sandbox cannot be resized.
-- Keeping something running or scheduled: ` + "`bat-keep-running`" + `.
-
-When a question about båt is not answered here, read the source (` + "`bat-source-code`" + `) rather than guessing, and never invent a setting or button.
+The ` + "`bat`" + ` skill (` + "`~/.claude/skills/bat`" + `) describes båt in full: this machine, the dashboard, previews, files, accounts and access, GitHub, Claude subscriptions, sizes, templates, forks, triggers, schedules, the CLI, and where båt's source code is. Read it whenever a request touches båt or this environment, and work out the best way to help from what båt actually offers. When it does not say, read båt's source rather than guessing, and never describe a button, setting or command you have not seen there.
 `
 
 var toolMemory = []struct {
@@ -110,6 +99,16 @@ func sandboxMemory(rec store.SandboxRecord) string {
 }
 
 const sandboxSkillsDir = "/home/user/.claude/skills"
+
+var retiredSandboxSkills = []string{"bat-about", "bat-share-ports", "bat-keep-running", "bat-source-code", "bat-files", "bat-github", "bat-claude", "bat-machine", "bat-secrets-and-logins", "bat-sharing"}
+
+func removeRetiredSandboxSkills() string {
+	paths := make([]string, len(retiredSandboxSkills))
+	for i, name := range retiredSandboxSkills {
+		paths[i] = shellQuote(path.Join(sandboxSkillsDir, name))
+	}
+	return "rm -rf " + strings.Join(paths, " ")
+}
 
 func sandboxPlaceholders(baseURL, previewDomain string, rec store.SandboxRecord) *strings.Replacer {
 	var pairs []string
