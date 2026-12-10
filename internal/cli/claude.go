@@ -28,7 +28,7 @@ func claudeCmd() *cobra.Command {
 		GroupID: "access",
 		Short:   "Claude Code in your selected sandbox, with Claude's own options",
 		Long: "Runs Claude Code inside this terminal's current sandbox (set by bat new or bat use, or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
-			"Sessions run in tmux inside the sandbox, so they keep working when you detach (ctrl-b d) or lose your connection:\n" +
+			"Sessions run in tmux inside the sandbox, so they keep working when you close the terminal, detach (ctrl-b d) or lose your connection:\n" +
 			"  -c, --continue        attach to the most recent session, or resume it if it ended\n" +
 			"  -r, --resume [id]     pick a session, or open the one whose id starts with id\n" +
 			"  --bg                  start the session without attaching to it\n" +
@@ -229,7 +229,7 @@ func attachScript(target string) string {
 }
 
 func detachHint() {
-	info("detach with %s, get back with %s", bold("ctrl-b d"), bold("bat claude -c"))
+	info("close this terminal whenever you like, Claude keeps working; %s brings you back", bold("bat claude -c"))
 }
 
 func withClaudeDefaults(ctx context.Context, c *client.Client, args []string) []string {

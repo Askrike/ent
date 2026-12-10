@@ -40,7 +40,7 @@ func Execute() int {
 	addCommands(root)
 	acceptCurrent(root)
 	rejectUnknownSubcommands(root)
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	if err := root.ExecuteContext(ctx); err != nil {
 		var ee exitError

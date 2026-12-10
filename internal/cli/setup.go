@@ -312,9 +312,9 @@ func printCheatSheet(baseURL, sandbox string, github, claude bool) {
 	key := func(k string) string { return cyan(fmt.Sprintf("%-14s", k)) }
 	fmt.Fprintf(os.Stderr, "\n%s\n\n", bold("That's it. Use båt like you use Claude Code:"))
 	fmt.Fprintf(os.Stderr, "  %s Claude Code, but running in %s, not on this machine\n", key("bat claude"), bold(sandbox))
-	fmt.Fprintf(os.Stderr, "  %s leave it working in the background, even with your laptop shut\n", key("ctrl-b d"))
-	fmt.Fprintf(os.Stderr, "  %s jump back in\n", key("bat claude -c"))
+	fmt.Fprintf(os.Stderr, "  %s jump back in, from any terminal\n", key("bat claude -c"))
 	fmt.Fprintf(os.Stderr, "  %s end the session\n", key("/exit"))
+	fmt.Fprintf(os.Stderr, "\n  Close the terminal whenever you like. Claude keeps working in %s,\n  even with your laptop shut.\n", bold(sandbox))
 	fmt.Fprintf(os.Stderr, "\n  Watch and steer your sessions from a browser or your phone:\n  %s\n", cyan(baseURL+"/sessions"))
 	fmt.Fprintf(os.Stderr, "\n  Questions? Ask your coding agent, e.g. %s\n", bold("\"what can I do with båt?\""))
 	if !claude {
