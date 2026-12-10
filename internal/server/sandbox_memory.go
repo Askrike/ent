@@ -3,6 +3,7 @@ package server
 import (
 	"io/fs"
 	"path"
+	"strings"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
@@ -66,15 +67,26 @@ To show the user something running on a port, run ` + "`expose <port>`" + ` (add
 
 ## Linking to sessions
 
-Every Claude Code session has a page in the båt dashboard at ` + "`$BAT_URL/sandboxes/<sandbox>/sessions/<session-id>`" + `. This one is ` + "`$BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/$CLAUDE_CODE_SESSION_ID`" + `, and the other sessions in this sandbox are the ` + "`<session-id>.jsonl`" + ` files under ` + "`~/.claude/projects/`" + `. When you mention a session, write its full URL, bare or as a Markdown link with a short label, never in a code span: the dashboard shows it as a chip with the session's title and status that opens the session in place.
+Every Claude Code session has a page in the båt dashboard at ` + "`$BAT_URL/sandboxes/<sandbox>/sessions/<session-id>`" + `. This one is ` + "`$BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/`" + ` followed by the output of ` + "`echo $CLAUDE_CODE_SESSION_ID`" + `, and the other sessions in this sandbox are the ` + "`<session-id>.jsonl`" + ` files under ` + "`~/.claude/projects/`" + `. When you mention a session, write its full URL, bare or as a Markdown link with a short label, never in a code span: the dashboard shows it as a chip with the session's title and status that opens the session in place.
 
 ## GitHub
 
 git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials.
 
-## More about båt
+## Quick answers
 
-Skills in ` + "`~/.claude/skills`" + ` cover the rest: ` + "`bat-about`" + ` (what båt is, this machine, every dashboard page and feature), ` + "`bat-share-ports`" + ` (preview URLs, private and public), ` + "`bat-keep-running`" + ` (services that survive restarts, schedules) and ` + "`bat-source-code`" + `. båt is open source at https://github.com/anforsm/bat.dev, and ` + "`bat-agent version`" + ` prints the commit this sandbox runs. When a question about båt is not answered here, read the source rather than guessing.
+New users ask these first. Each skill in ` + "`~/.claude/skills`" + ` has the details; read it before answering.
+
+- "What is this?", the dashboard, templates, triggers: ` + "`bat-about`" + `.
+- They want to give you a file, or get one you made: they attach files with the paperclip in the message box (also paste, drop or a phone photo). You cannot see their computer. Getting files out: ` + "`bat-files`" + `.
+- A link to an app or website: ` + "`expose <port>`" + `, see ` + "`bat-share-ports`" + `. Showing it to others: ` + "`bat-sharing`" + `.
+- API keys and passwords: Settings → Environment, never the chat. Website sign-ins: the user types them on the screen. See ` + "`bat-secrets-and-logins`" + `.
+- GitHub "repository not found" or a missing organization: ` + "`bat-github`" + `.
+- Usage limits, models, "tell me when you are done", continuing later: ` + "`bat-claude`" + `.
+- Slow, out of space, "make it bigger", "undo everything": ` + "`bat-machine`" + `. A running sandbox cannot be resized.
+- Keeping something running or scheduled: ` + "`bat-keep-running`" + `.
+
+When a question about båt is not answered here, read the source (` + "`bat-source-code`" + `) rather than guessing, and never invent a setting or button.
 `
 
 var toolMemory = []struct {
@@ -99,7 +111,22 @@ func sandboxMemory(rec store.SandboxRecord) string {
 
 const sandboxSkillsDir = "/home/user/.claude/skills"
 
-func sandboxSkillFiles() []agentproto.File {
+func sandboxPlaceholders(baseURL, previewDomain string, rec store.SandboxRecord) *strings.Replacer {
+	var pairs []string
+	for _, p := range [][2]string{
+		{"$BAT_URL", baseURL},
+		{"$BAT_SANDBOX_NAME", rec.Name},
+		{"$BAT_SANDBOX_ID", rec.ID},
+		{"$BAT_PREVIEW_DOMAIN", previewDomain},
+	} {
+		if p[1] != "" {
+			pairs = append(pairs, p[0], p[1])
+		}
+	}
+	return strings.NewReplacer(pairs...)
+}
+
+func sandboxSkillFiles(placeholders *strings.Replacer) []agentproto.File {
 	var files []agentproto.File
 	fs.WalkDir(sandboxskills.FS, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -109,7 +136,7 @@ func sandboxSkillFiles() []agentproto.File {
 		if err != nil {
 			return err
 		}
-		files = append(files, agentproto.File{Path: path.Join(sandboxSkillsDir, p), Mode: 0o644, Owner: "user", Content: content})
+		files = append(files, agentproto.File{Path: path.Join(sandboxSkillsDir, p), Mode: 0o644, Owner: "user", Content: []byte(placeholders.Replace(string(content)))})
 		return nil
 	})
 	return files

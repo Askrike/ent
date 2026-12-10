@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/store"
 )
@@ -57,7 +58,7 @@ func TestToolMCPServers(t *testing.T) {
 }
 
 func TestEverySandboxGetsTheBatSkillsItsMemoryNames(t *testing.T) {
-	files := sandboxSkillFiles()
+	files := sandboxSkillFiles(sandboxPlaceholders("", "", store.SandboxRecord{}))
 	if len(files) == 0 {
 		t.Fatal("no sandbox skills embedded")
 	}
@@ -75,6 +76,22 @@ func TestEverySandboxGetsTheBatSkillsItsMemoryNames(t *testing.T) {
 		}
 		if !strings.Contains(memory, "`"+name+"`") {
 			t.Errorf("the sandbox CLAUDE.md never mentions the %s skill", name)
+		}
+	}
+}
+
+func TestSandboxLinksAreWrittenOutForThisSandbox(t *testing.T) {
+	rec := store.SandboxRecord{Sandbox: api.Sandbox{ID: "sb123", Name: "salty-sloop"}}
+	placeholders := sandboxPlaceholders("https://bat.example.com", "bat.example.com", rec)
+	memory := placeholders.Replace(sandboxMemory(rec))
+	if !strings.Contains(memory, "https://bat.example.com/sandboxes/salty-sloop?tab=desktop") {
+		t.Error("the CLAUDE.md desktop link is not written out for this sandbox")
+	}
+	for _, f := range append(sandboxSkillFiles(placeholders), agentproto.File{Path: "CLAUDE.md", Content: []byte(memory)}) {
+		for _, variable := range []string{"$BAT_URL", "$BAT_SANDBOX_NAME", "$BAT_SANDBOX_ID", "$BAT_PREVIEW_DOMAIN"} {
+			if strings.Contains(string(f.Content), variable) {
+				t.Errorf("%s still says %s, which Claude tends to hand the user unexpanded", f.Path, variable)
+			}
 		}
 	}
 }

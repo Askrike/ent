@@ -35,7 +35,7 @@ Environment variables you can use:
 
 ## Dashboard map
 
-Build links from `$BAT_URL` and always give the user full URLs, never paths.
+Always give the user these full URLs, never paths or variables.
 
 | Page | URL | What it is for |
 |---|---|---|
@@ -61,8 +61,12 @@ The dashboard installs as an app on phones and sends notifications when a sessio
 - **Triggers**: a webhook URL plus a prompt. Each call starts a sandbox from a template and Claude ends with pass or fail. GitHub Actions is the usual caller, so a commit's check can be Claude testing the app.
 - **Tools**: Browser, Chrome DevTools, Android and Desktop can each be switched on or off per sandbox on the Overview page. If a tool's MCP server is missing here, it is probably switched off; tell the user where to turn it on.
 - **Environment variables** set in Settings reach every sandbox of the user. Prefer them over writing secrets into files.
-- **Shared sessions**: the session page can make a read-only link to this conversation.
+- **Shared sessions**: the session page can make a read-only link to this conversation (see `bat-sharing`).
+
+## Other båt skills
+
+`bat-files` (files in and out), `bat-share-ports` (preview links), `bat-sharing` (other people), `bat-secrets-and-logins` (API keys, website sign-ins), `bat-github` (repository access), `bat-claude` (usage limits, models, notifications), `bat-machine` (size, space, restarts, undo), `bat-keep-running` (services and schedules).
 
 ## When you do not know
 
-Look it up in båt's source rather than guessing. The `bat-source-code` skill says where it is and how to search it.
+Look it up in båt's source rather than guessing, and never invent a setting or button. The `bat-source-code` skill says where the source is and how to search it.

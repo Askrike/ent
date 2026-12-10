@@ -356,6 +356,8 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
+			rec.Name = name
+			s.reconfigureIfRunning(rec)
 		}
 	}
 	if err := api.ValidateTools(req.Tools); err != nil {
@@ -383,6 +385,17 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.sandboxView(updated))
 }
 
+func (s *Server) reconfigureIfRunning(rec store.SandboxRecord) {
+	if rec.State != api.SandboxRunning {
+		return
+	}
+	go func() {
+		if err := s.configure(context.Background(), rec); err != nil {
+			s.log.Warn("reconfigure failed", "sandbox", rec.Name, "err", err)
+		}
+	}()
+}
+
 func (s *Server) setSandboxTools(ctx context.Context, rec store.SandboxRecord, disabled []string) error {
 	if slices.Equal(disabled, rec.DisabledTools) {
 		return nil
@@ -391,13 +404,7 @@ func (s *Server) setSandboxTools(ctx context.Context, rec store.SandboxRecord, d
 		return err
 	}
 	rec.DisabledTools = disabled
-	if rec.State == api.SandboxRunning {
-		go func() {
-			if err := s.configure(context.Background(), rec); err != nil {
-				s.log.Warn("reconfigure failed", "sandbox", rec.Name, "err", err)
-			}
-		}()
-	}
+	s.reconfigureIfRunning(rec)
 	return nil
 }
 
@@ -411,13 +418,7 @@ func (s *Server) setSandboxAdmin(ctx context.Context, rec store.SandboxRecord, a
 		}
 	}
 	rec.Admin = admin
-	if rec.State == api.SandboxRunning {
-		go func() {
-			if err := s.configure(context.Background(), rec); err != nil {
-				s.log.Warn("reconfigure failed", "sandbox", rec.Name, "err", err)
-			}
-		}()
-	}
+	s.reconfigureIfRunning(rec)
 	return nil
 }
 

@@ -125,9 +125,10 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
-	cfg.Files = append(cfg.Files, sandboxSkillFiles()...)
+	placeholders := sandboxPlaceholders(s.cfg.BaseURL, s.cfg.PreviewDomain, rec)
+	cfg.Files = append(cfg.Files, sandboxSkillFiles(placeholders)...)
 	cfg.Commands = append(cfg.Commands, "chown user:user "+sandboxSkillsDir)
-	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(sandboxMemory(rec) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin, owner.Admin))})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(placeholders.Replace(sandboxMemory(rec) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin, owner.Admin)))})
 
 	var ident api.GitIdentity
 	s.userSetting(ctx, owner.ID, "git", &ident)
