@@ -51,7 +51,7 @@ There are no automatic snapshots or point-in-time restores. The ways back are gi
 
 ## Network
 
-Outbound internet works. Sandboxes cannot reach each other, the cloud metadata service, or the user's machine. Inbound traffic arrives only through the preview proxy for shared ports (`previews.md`), the dashboard terminal and desktop, and `bat ssh`.
+Outbound internet works. Sandboxes cannot reach each other, the cloud metadata service, or the user's machine. Inbound traffic arrives only through the preview proxy for shared ports (`previews.md`), download links for files made with `share` (`dashboard.md`), the dashboard terminal and desktop, and `bat ssh`.
 
 ## Environment
 
