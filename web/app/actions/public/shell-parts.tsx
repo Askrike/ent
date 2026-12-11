@@ -13,6 +13,7 @@ import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
 import { ConfirmDialog } from './ui.tsx'
 import { NewSessionDialog } from './new-session-dialog.tsx'
+import { altShortcutLabel, matchesAltShortcut, newSessionShortcut } from './shortcuts.ts'
 
 export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string } }>) {
   let toasts: Toast[] = []
@@ -358,6 +359,26 @@ export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Han
 
 export const NewSessionButton = clientEntry(import.meta.url, function NewSessionButton(handle: Handle) {
   let open = false
+  let shortcutLabel = ''
+
+  function show() {
+    open = true
+    handle.update()
+  }
+
+  handle.queueTask(() => {
+    shortcutLabel = altShortcutLabel(newSessionShortcut)
+    handle.update()
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (!matchesAltShortcut(event, newSessionShortcut) || event.repeat) return
+        event.preventDefault()
+        if (!open && !document.querySelector('dialog[open]')) show()
+      },
+      { signal: handle.signal },
+    )
+  })
 
   return () => (
     <>
@@ -365,14 +386,13 @@ export const NewSessionButton = clientEntry(import.meta.url, function NewSession
         type="button"
         class="sidebar-new-session"
         aria-label="New session"
-        title="New session"
-        mix={on('click', () => {
-          open = true
-          handle.update()
-        })}
+        aria-keyshortcuts={`Alt+${newSessionShortcut.key}`}
+        title={shortcutLabel ? `New session (${shortcutLabel})` : 'New session'}
+        mix={on('click', show)}
       >
         <Icon name="plus" size={15} />
         <span class="sidebar-new-session-label">New session</span>
+        {shortcutLabel && <kbd class="sidebar-new-session-key">{shortcutLabel}</kbd>}
       </button>
       <NewSessionDialog
         open={open}

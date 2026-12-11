@@ -6,6 +6,7 @@ import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
+import { altShortcutLabel, applePlatform, type Shortcut } from './shortcuts.ts'
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
 import { accountDefaultModel, modelOptions } from './session-models.ts'
 import type { ClaudeSession, Integrations, Sandbox, SessionFolders } from './types.ts'
@@ -93,11 +94,11 @@ function Picker(
     let current = choices.find((choice) => choice.value === value)
     let choosable = choices.length > 1 && !disabled
     return (
-      <label class="ns-pick" data-disabled={disabled ? 'true' : undefined} title={choosable ? `${label} (${shortcutLabel(shortcut)})` : undefined}>
+      <label class="ns-pick" data-disabled={disabled ? 'true' : undefined} title={choosable ? `${label} (${altShortcutLabel(shortcut)})` : undefined}>
         <Icon name={icon} size={13} />
         <span class="ns-pick-value">{current?.label ?? value}</span>
         {choices.length > 1 && <Icon name="chevronDown" size={12} class="ns-pick-caret" />}
-        {choosable && showShortcut && <kbd class="ns-key">{shortcutLabel(shortcut)}</kbd>}
+        {choosable && showShortcut && <kbd class="ns-key">{altShortcutLabel(shortcut)}</kbd>}
         {choices.length > 1 && (
           <select
             class="ns-pick-select"
@@ -120,18 +121,8 @@ function Picker(
   }
 }
 
-function applePlatform() {
-  let platform = typeof navigator === 'undefined' ? '' : navigator.platform
-  return /Mac|iPhone|iPad/.test(platform)
-}
-
 function submitModifier() {
   return applePlatform() ? '⌘' : 'Ctrl'
-}
-
-interface Shortcut {
-  key: string
-  code: string
 }
 
 const shortcuts = {
@@ -140,10 +131,6 @@ const shortcuts = {
   model: { key: 'M', code: 'KeyM' },
   attach: { key: 'A', code: 'KeyA' },
 } satisfies Record<string, Shortcut>
-
-function shortcutLabel(shortcut: Shortcut) {
-  return applePlatform() ? `⌥${shortcut.key}` : `Alt+${shortcut.key}`
-}
 
 function onlyAlt(event: KeyboardEvent) {
   return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
@@ -505,7 +492,7 @@ export function NewSessionComposer(
               variant="new-session"
               onFiles={attach}
               disabled={pending}
-              shortcut={shortcutLabel(shortcuts.attach)}
+              shortcut={altShortcutLabel(shortcuts.attach)}
               showShortcut={showShortcuts}
             />
             <div class="ns-picks">

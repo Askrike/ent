@@ -260,6 +260,18 @@ pre,
   background: var(--hover);
 }
 
+.sidebar-new-session-key {
+  margin-left: auto;
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+@media (hover: none), (max-width: 760px) {
+  .sidebar-new-session-key {
+    display: none;
+  }
+}
+
 .nav {
   display: flex;
   flex-direction: column;
