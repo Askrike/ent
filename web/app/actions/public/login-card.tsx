@@ -610,17 +610,15 @@ export function LoginToolCard(handle: Handle<{ event: SessionEvent; result?: Ses
         handle.update()
       }
     }, handle.signal)
-    pollWhileVisible(
-      () => (request ? 60_000 : 3_000),
-      async (signal) => {
-        if (request || handle.props.result) return
-        let requests = await api<SiteLoginRequest[]>(`/api/v1/sandboxes/${encodeURIComponent(handle.props.sandboxId)}/login-requests`, { signal })
-        request = findRequest(requests ?? [], handle.props.event, loginInput(handle.props.event.input).site)
-        searching = false
-        handle.update()
-      },
-      handle.signal,
-    )
+    let look = async (signal: AbortSignal) => {
+      if (request || handle.props.result) return
+      let requests = await api<SiteLoginRequest[]>(`/api/v1/sandboxes/${encodeURIComponent(handle.props.sandboxId)}/login-requests`, { signal })
+      request = findRequest(requests ?? [], handle.props.event, loginInput(handle.props.event.input).site)
+      searching = false
+      handle.update()
+    }
+    look(handle.signal)
+    pollWhileVisible(() => (request ? 60_000 : 3_000), look, handle.signal)
   })
 
   return () => {
