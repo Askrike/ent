@@ -346,10 +346,6 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
       })
     return (
       <section class="working" aria-label="Sessions that need you">
-        <h2 class="working-title">
-          Inbox
-          {attention > 0 && <span class="badge accent">{attention}</span>}
-        </h2>
         {entries.length === 0 && <p class="working-empty">Nothing needs you right now.</p>}
         <ul class="working-list">
           {entries.map(({ family, children }) => {
