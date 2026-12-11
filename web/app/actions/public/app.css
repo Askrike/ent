@@ -229,6 +229,7 @@ pre,
 
 .brand {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   height: 32px;
   padding: 0 10px;
@@ -237,6 +238,7 @@ pre,
 
 .sidebar-new-session {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
   height: 34px;
