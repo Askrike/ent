@@ -9,6 +9,7 @@ import { pollWhileVisible } from './poll.ts'
 import { SessionStatus } from './session-parts.tsx'
 import { sharedSessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, ResultCard, ToolGroup } from './session-tools.tsx'
+import { LoginToolCard } from './login-card.tsx'
 import { TranscriptEvent, WorkingIndicator } from './session-view.tsx'
 import { RoutineToolCard } from './session-mailbox.tsx'
 import { routineToolKind } from './routine-format.ts'
@@ -213,6 +214,9 @@ export const SharedSessionView = clientEntry(
                         readOnly
                       />
                     )
+                  }
+                  if (event.kind === 'tool_use' && toolKind(event.tool) === 'login') {
+                    return <LoginToolCard key={event.id} event={event} result={event.toolUseId ? log.results.get(event.toolUseId) : undefined} sandboxId="" readOnly />
                   }
                   if (event.kind === 'tool_use') {
                     return (

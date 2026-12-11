@@ -13,6 +13,8 @@ import { loginErrorMessage } from './login-error.ts'
 import { errorMessage } from './public/api.ts'
 import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
 import { FileView } from './public/file-view.tsx'
+import { SiteLoginView } from './public/login-view.tsx'
+import { LoginsView } from './public/logins-view.tsx'
 import { safeNext } from './public/github-app.ts'
 import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
@@ -26,7 +28,7 @@ import { SharedSessionView } from './public/shared-session-view.tsx'
 import { TemplatesView } from './public/templates-view.tsx'
 import { RoutineView } from './public/routine-view.tsx'
 import { RoutinesView } from './public/routines-view.tsx'
-import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Sandbox, SharedSession, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
+import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
@@ -414,6 +416,26 @@ export default createController(routes, {
           sessionTitle(session).slice(0, 80),
           <SessionView session={session} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
         )
+      })
+    },
+    siteLogin(context) {
+      return withSession(context, async ({ api, status }) => {
+        let request: SiteLoginRequest
+        try {
+          let sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}`)
+          request = await api<SiteLoginRequest>(`/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/login-requests/${encodeURIComponent(context.params.requestId)}`)
+        } catch (error) {
+          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sessions', 'Sign-in request', routes.sessions.href())
+          throw error
+        }
+        return page(context, status, 'sessions', `Sign in to ${request.site}`, <SiteLoginView request={request} />)
+      })
+    },
+    logins(context) {
+      return withSession(context, async ({ api, status }) => {
+        let [logins, sandboxes] = await Promise.all([api<SavedLogin[]>('/api/v1/logins'), sandboxesOrNull(api)])
+        let admin = Boolean(status.user?.admin ?? true)
+        return page(context, status, 'settings', 'Logins', <LoginsView logins={logins ?? []} sandboxes={sandboxes ?? []} admin={admin} now={Date.now()} />)
       })
     },
     async share(context) {

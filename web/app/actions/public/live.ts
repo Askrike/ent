@@ -70,7 +70,7 @@ function open() {
       for (let listener of versionListeners) listener(version)
     } catch {}
   })
-  for (let type of ['sandbox', 'node', 'sandbox.deleted', 'node.deleted', 'template', 'template.deleted', 'routine', 'routine.deleted', 'run', 'message'] as const) {
+  for (let type of ['sandbox', 'node', 'sandbox.deleted', 'node.deleted', 'template', 'template.deleted', 'routine', 'routine.deleted', 'run', 'message', 'login_request'] as const) {
     source.addEventListener(type, (message) => {
       try {
         emit(JSON.parse((message as MessageEvent<string>).data) as LiveEvent)

@@ -346,7 +346,7 @@ export const SettingsView = clientEntry(
               <p class="page-subtitle">Your integrations and defaults, applied to every sandbox you create.</p>
             </div>
           </div>
-          {admin && <SettingsTabs current="general" />}
+          <SettingsTabs current="general" admin={admin} />
           <div class="settings-layout">
             <nav class="settings-nav" aria-label="Settings sections">
               {sections.map((section) => (

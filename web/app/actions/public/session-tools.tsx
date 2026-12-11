@@ -49,6 +49,7 @@ const kindIcons: Record<ToolKind, IconName> = {
   search: 'search',
   todo: 'listChecks',
   question: 'help',
+  login: 'key',
   agent: 'bot',
   web: 'globe',
   other: 'wrench',

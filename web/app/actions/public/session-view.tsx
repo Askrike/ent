@@ -43,6 +43,7 @@ import { ShareDialog } from './session-share.tsx'
 import { SessionTerminal } from './session-terminal.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
+import { LoginToolCard } from './login-card.tsx'
 import type { ClaudeSession, Message, MessageMode, SessionEvent } from './types.ts'
 import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
@@ -478,7 +479,8 @@ export const SessionView = clientEntry(
       ]
       let mailboxWaiting = waitingMessages(messages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
-      syncTitle(question || waiting ? '❓' : working ? '●' : '')
+      let signingIn = activity !== undefined && toolKind(activity.tool) === 'login'
+      syncTitle(question || waiting || signingIn ? '❓' : working ? '●' : '')
 
       return (
         <div class="page transcript-page">
@@ -708,6 +710,9 @@ export const SessionView = clientEntry(
                     />
                   )
                 }
+                if (event.kind === 'tool_use' && toolKind(event.tool) === 'login') {
+                  return <LoginToolCard key={event.id} event={event} result={event.toolUseId ? log.results.get(event.toolUseId) : undefined} sandboxId={sandboxId} />
+                }
                 if (event.kind === 'tool_use') {
                   return (
                     <AnsweredCard
@@ -760,7 +765,7 @@ export const SessionView = clientEntry(
                 </div>
               </div>
             ))}
-            {working && !question && <WorkingIndicator since={workingSince(log.events)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
+            {working && !question && !signingIn && <WorkingIndicator since={workingSince(log.events)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
             {question && (
               <div class="transcript-waiting" role="status">
                 <Icon name="help" size={13} />

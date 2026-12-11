@@ -5,10 +5,11 @@ import { api } from './api.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { trackSoftKeyboard } from './keyboard.ts'
 import { hideTabbarOnScroll } from './tabbar.ts'
-import { watchLiveState, watchServerVersion, type LiveState } from './live.ts'
+import { subscribe, watchLiveState, watchServerVersion, type LiveState } from './live.ts'
+import { loginPageHref } from './login-card.tsx'
 import { byUpdated, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
 import { pollWhileVisible } from './poll.ts'
-import { dismissToast, toast, watchToasts, type Toast } from './toast.ts'
+import { dismissToast, showToast, toast, watchToasts, type Toast } from './toast.ts'
 import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
 import { ConfirmDialog } from './ui.tsx'
@@ -30,6 +31,16 @@ export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Han
     }, handle.signal)
     let flash = handle.props.flash
     if (flash) toast[flash.tone](flash.title, flash.detail)
+    let announced = new Set<string>()
+    subscribe((event) => {
+      if (event.type !== 'login_request' || event.loginRequest.state !== 'asking') return
+      let request = event.loginRequest
+      if (announced.has(request.id)) return
+      announced.add(request.id)
+      let sandboxPath = `/sandboxes/${encodeURIComponent(request.sandboxName || request.sandboxId)}/`
+      if (location.pathname.startsWith(sandboxPath + 'sessions/') || location.pathname === loginPageHref(request)) return
+      showToast('info', `Claude needs you to sign in to ${request.site}`, request.reason ? `${request.sandboxName}: ${request.reason}` : request.sandboxName, { href: loginPageHref(request), label: 'Sign in' }, 20_000)
+    }, handle.signal)
   })
 
   return () => (

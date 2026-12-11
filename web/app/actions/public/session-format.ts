@@ -202,10 +202,11 @@ export class EventLog {
   }
 }
 
-export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'agent' | 'web' | 'other'
+export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'login' | 'agent' | 'web' | 'other'
 
 export function toolKind(tool: string | undefined): ToolKind {
   if (tool && /screenshot/i.test(tool)) return 'screenshot'
+  if (tool && /__request_login$/.test(tool)) return 'login'
   switch (tool) {
     case 'Bash':
     case 'BashOutput':
@@ -402,6 +403,8 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
       return active ? 'Updating plan' : 'Updated plan'
     case 'question':
       return active ? 'Waiting for your answer' : 'Asked a question'
+    case 'login':
+      return active ? `Waiting for you to sign in to ${loginInput(event.input).site || 'a site'}` : `Asked you to sign in to ${loginInput(event.input).site || 'a site'}`
     case 'agent':
       return toolDescription(event.input) || (active ? 'Running subagent' : 'Ran subagent')
     case 'web':
@@ -421,7 +424,7 @@ export function groupTranscript(events: SessionEvent[]): TranscriptItem[] {
     if (event.kind === 'assistant' && !event.text?.trim()) continue
     let last = items[items.length - 1]
     let groupable =
-      (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo' && !routineToolKind(event.tool)) || event.kind === 'tool_result'
+      (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo' && !routineToolKind(event.tool) && toolKind(event.tool) !== 'login') || event.kind === 'tool_result'
     if (groupable) {
       if (last?.kind === 'tools') last.events.push(event)
       else items.push({ kind: 'tools', id: event.id, events: [event] })
@@ -548,4 +551,35 @@ export function answerComplete(question: Question, answer: QuestionAnswer | unde
   if (!answer) return false
   if (question.multiSelect) return answer.selected.length > 0
   return answer.selected.length > 0 || answer.other.trim().length > 0
+}
+
+export interface LoginInput {
+  site: string
+  reason: string
+  url: string
+}
+
+export function loginInput(input: string | undefined): LoginInput {
+  try {
+    let parsed = JSON.parse(input ?? '{}') as Partial<LoginInput>
+    return { site: String(parsed.site ?? ''), reason: String(parsed.reason ?? ''), url: String(parsed.url ?? '') }
+  } catch {
+    return { site: '', reason: '', url: '' }
+  }
+}
+
+export type LoginOutcome = 'signed_in' | 'credentials' | 'declined' | 'failed'
+
+export function loginOutcome(text: string | undefined, isError: boolean | undefined): LoginOutcome {
+  let value = (text ?? '').toLowerCase()
+  if (isError) return 'failed'
+  if (/declin|dismiss|cancel/.test(value)) return 'declined'
+  if (/fill_secret|saved login|login (is )?ready|credentials/.test(value)) return 'credentials'
+  if (/signed in|cookies/.test(value) && !/not signed in|could not|failed/.test(value)) return 'signed_in'
+  return 'failed'
+}
+
+export function siteName(site: string) {
+  let host = site.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]
+  return host || site
 }

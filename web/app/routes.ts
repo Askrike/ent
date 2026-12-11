@@ -14,6 +14,8 @@ export const routes = route({
   routines: get('/routines'),
   routine: get('/routines/:routineId'),
   session: get('/sandboxes/:sandboxId/sessions/:sessionId'),
+  siteLogin: get('/sandboxes/:sandboxId/logins/:requestId'),
+  logins: get('/settings/logins'),
   share: get('/share/:token'),
   file: get('/files/:token/*name'),
   manifest: get('/manifest.webmanifest'),

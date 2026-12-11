@@ -2,18 +2,19 @@ import type { Handle } from 'remix/component'
 
 import { Icon, type IconName } from './icons.tsx'
 
-export type SettingsTab = 'general' | 'workers' | 'users'
+export type SettingsTab = 'general' | 'logins' | 'workers' | 'users'
 
-const settingsTabs: { key: SettingsTab; href: string; label: string; icon: IconName }[] = [
+const settingsTabs: { key: SettingsTab; href: string; label: string; icon: IconName; admin?: boolean }[] = [
   { key: 'general', href: '/settings', label: 'General', icon: 'settings' },
-  { key: 'workers', href: '/workers', label: 'Workers', icon: 'server' },
-  { key: 'users', href: '/users', label: 'Users', icon: 'users' },
+  { key: 'logins', href: '/settings/logins', label: 'Logins', icon: 'key' },
+  { key: 'workers', href: '/workers', label: 'Workers', icon: 'server', admin: true },
+  { key: 'users', href: '/users', label: 'Users', icon: 'users', admin: true },
 ]
 
-export function SettingsTabs(handle: Handle<{ current: SettingsTab }>) {
+export function SettingsTabs(handle: Handle<{ current: SettingsTab; admin?: boolean }>) {
   return () => (
     <nav class="tabs" aria-label="Settings pages">
-      {settingsTabs.map((tab) => (
+      {settingsTabs.filter((tab) => !tab.admin || handle.props.admin !== false).map((tab) => (
         <a key={tab.key} class="tab" href={tab.href} aria-current={tab.key === handle.props.current ? 'page' : undefined} data-rmx-prefetch="intent">
           <Icon name={tab.icon} size={15} />
           {tab.label}

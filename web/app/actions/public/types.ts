@@ -430,7 +430,59 @@ export type LiveEvent =
   | { type: 'message'; message: Message }
   | { type: 'template'; template: Template }
   | { type: 'template.deleted'; deleted: string }
+  | { type: 'login_request'; loginRequest: SiteLoginRequest }
   | { type: 'resync' }
+
+export type SiteLoginState = 'asking' | 'signing_in' | 'importing' | 'verifying' | 'credentials' | 'signed_in' | 'declined' | 'failed'
+
+export type SiteLoginMethod = 'here' | 'import' | 'password'
+
+export interface ScreenRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface SiteLoginRequest {
+  id: string
+  sandboxId: string
+  sandboxName: string
+  toolUseId?: string
+  site: string
+  reason?: string
+  url?: string
+  domains: string[]
+  state: SiteLoginState
+  method?: SiteLoginMethod
+  browser?: string
+  detail?: string
+  loginId?: string
+  terminals: string[]
+  window?: ScreenRect
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SiteLoginAnswer {
+  action: SiteLoginMethod | 'done' | 'decline' | 'retry'
+  browser?: string
+  username?: string
+  password?: string
+  totp?: string
+  save?: boolean
+  loginId?: string
+}
+
+export interface SavedLogin {
+  id: string
+  site: string
+  username: string
+  hasTotp: boolean
+  sandboxes: string[]
+  createdAt: string
+  refreshedAt?: string
+}
 
 export type SessionShareAccess = 'members' | 'public'
 
