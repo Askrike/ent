@@ -32,5 +32,6 @@ export function matchesCommandShortcut(event: KeyboardEvent, shortcut: Shortcut)
 export const sessionSwitcherShortcut: Shortcut = { key: 'K', code: 'KeyK' }
 
 export const quickSwitchShortcut: Shortcut = { key: 'J', code: 'KeyJ' }
+export const quickSwitchUpShortcut: Shortcut = { key: 'K', code: 'KeyK' }
 
 export const newSessionShortcut: Shortcut = { key: 'C', code: 'KeyC' }

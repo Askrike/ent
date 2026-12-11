@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { recentSessions, refreshSessions } from './recent-sessions.ts'
 import { sessionHref, sessionTitle, shortenPath } from './session-format.ts'
-import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSwitchShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
+import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
 import type { ClaudeSession } from './types.ts'
 
 const numberedRows = 9
@@ -29,6 +29,11 @@ function otherDialogOpen(own: Element | null) {
 function digitIndex(event: KeyboardEvent) {
   let match = /^Digit([1-9])$/.exec(event.code)
   return match ? Number(match[1]) - 1 : -1
+}
+
+function quickSwitchStep(event: KeyboardEvent) {
+  let direction = event.code === quickSwitchShortcut.code ? 1 : event.code === quickSwitchUpShortcut.code ? -1 : 0
+  return event.shiftKey ? -direction : direction
 }
 
 function onlyAltWith(event: KeyboardEvent, allowShift: boolean) {
@@ -172,8 +177,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   function labelSessionsLink() {
     let link = document.querySelector<HTMLAnchorElement>('.nav-link[href="/sessions"]')
     if (!link) return
-    link.title = `Sessions · switch with ${commandModifierLabel()}${sessionSwitcherShortcut.key}, ${altLabel()}${quickSwitchShortcut.key} or ${altLabel()}1–9`
-    link.setAttribute('aria-keyshortcuts', `${commandModifierLabel() === '⌘' ? 'Meta' : 'Control'}+K Alt+J`)
+    link.title = `Sessions · switch with ${commandModifierLabel()}${sessionSwitcherShortcut.key}, ${altLabel()}${quickSwitchShortcut.key}/${quickSwitchUpShortcut.key} or ${altLabel()}1–9`
+    link.setAttribute('aria-keyshortcuts', `${commandModifierLabel() === '⌘' ? 'Meta' : 'Control'}+K Alt+J Alt+K`)
   }
 
   handle.queueTask(() => {
@@ -188,10 +193,11 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
             endCycle(false)
             return
           }
-          if (event.code === quickSwitchShortcut.code && onlyAltWith(event, true)) {
+          let step = onlyAltWith(event, true) ? quickSwitchStep(event) : 0
+          if (step !== 0) {
             event.preventDefault()
             event.stopPropagation()
-            stepCycle(event.shiftKey ? -1 : 1)
+            stepCycle(step)
             return
           }
           let digit = onlyAltWith(event, false) ? digitIndex(event) : -1
@@ -212,11 +218,12 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
           return
         }
         if (otherDialogOpen(paletteOpen ? dialog : null)) return
-        if (event.code === quickSwitchShortcut.code && onlyAltWith(event, true) && !event.repeat) {
+        let step = onlyAltWith(event, true) && !event.repeat ? quickSwitchStep(event) : 0
+        if (step !== 0) {
           event.preventDefault()
           event.stopPropagation()
           closePalette()
-          startCycle(event.shiftKey ? -1 : 1)
+          startCycle(step)
           return
         }
         let digit = onlyAltWith(event, false) ? digitIndex(event) : -1
@@ -362,8 +369,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
               ))}
             </ul>
             <p class="quick-switch-hint">
-              Release <kbd>{altLabel().replace('+', '')}</kbd> to open · <kbd>J</kbd> next · <kbd>Shift</kbd>
-              <kbd>J</kbd> back
+              Release <kbd>{altLabel().replace('+', '')}</kbd> to open · <kbd>J</kbd> down · <kbd>K</kbd> up
             </p>
           </div>
         )}
