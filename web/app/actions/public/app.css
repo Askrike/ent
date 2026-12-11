@@ -247,9 +247,10 @@ pre,
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  gap: 5px;
+  min-width: 22px;
   height: 22px;
-  padding: 0;
+  padding: 0 4px;
   border: 0;
   border-radius: 6px;
   background: none;
@@ -266,6 +267,17 @@ pre,
 
 .new-session-bar {
   display: none;
+}
+
+.new-session-key {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+@media (hover: none) {
+  .new-session-key {
+    display: none;
+  }
 }
 
 .nav {

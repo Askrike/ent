@@ -508,6 +508,7 @@ export const NewSessionButton = clientEntry(import.meta.url, function NewSession
         title={shortcutLabel ? `New session (${shortcutLabel})` : 'New session'}
         mix={[ref((node) => (button = node as HTMLButtonElement)), on('click', show)]}
       >
+        {shortcutLabel && handle.props.placement === 'nav' && <kbd class="new-session-key">{shortcutLabel}</kbd>}
         <Icon name="plus" size={handle.props.placement === 'nav' ? 14 : 18} />
       </button>
       <NewSessionDialog
