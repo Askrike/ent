@@ -12,6 +12,7 @@ import { dismissToast, toast, watchToasts, type Toast } from './toast.ts'
 import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
 import { ConfirmDialog } from './ui.tsx'
+import { NewSessionDialog } from './new-session-dialog.tsx'
 
 export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string } }>) {
   let toasts: Toast[] = []
@@ -353,4 +354,33 @@ export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Han
       </details>
     )
   }
+})
+
+export const NewSessionButton = clientEntry(import.meta.url, function NewSessionButton(handle: Handle) {
+  let open = false
+
+  return () => (
+    <>
+      <button
+        type="button"
+        class="sidebar-new-session"
+        aria-label="New session"
+        title="New session"
+        mix={on('click', () => {
+          open = true
+          handle.update()
+        })}
+      >
+        <Icon name="plus" size={15} />
+        <span class="sidebar-new-session-label">New session</span>
+      </button>
+      <NewSessionDialog
+        open={open}
+        onClose={() => {
+          open = false
+          handle.update()
+        }}
+      />
+    </>
+  )
 })

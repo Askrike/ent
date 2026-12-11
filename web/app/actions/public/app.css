@@ -235,6 +235,29 @@ pre,
   margin-bottom: 18px;
 }
 
+.sidebar-new-session {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  margin: -6px 0 14px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 1px 1px rgb(0 0 0 / 0.04);
+  transition: background 100ms ease, border-color 100ms ease;
+}
+
+.sidebar-new-session:hover {
+  background: var(--hover);
+}
+
 .nav {
   display: flex;
   flex-direction: column;
@@ -4453,6 +4476,16 @@ html[data-terminal-docked] {
     margin: 0;
     padding: 0 12px 0 4px;
   }
+  .sidebar-new-session {
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    margin: 0 0 0 auto;
+    padding: 0;
+  }
+  .sidebar-new-session-label {
+    display: none;
+  }
   .nav {
     position: fixed;
     right: 0;
@@ -4616,7 +4649,7 @@ html[data-terminal-docked] {
   .sidebar-footer {
     flex-direction: row;
     align-items: center;
-    margin: 0 0 0 auto;
+    margin: 0 0 0 8px;
   }
   .sidebar-footer > .nav-link,
   .live-version {
