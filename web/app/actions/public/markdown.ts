@@ -157,7 +157,7 @@ export function parseMarkdown(source: string): Block[] {
 }
 
 const inlinePattern =
-  /`([^`\n]+)`|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|\*(?=[^\s*])([^*\n]+?)\*|(?<![\w])_(?=[^\s_])([^_\n]+?)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|\/sandboxes\/[^\s)]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"`*_])/g
+  /`([^`\n]+)`|\*\*(?=\S)([\s\S]+?)\*\*|__(?=\S)([\s\S]+?)__|\*(?=[^\s*])([^*\n]+?)\*|(?<![\w])_(?=[^\s_])([^_\n]+?)_(?![\w])|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+|\/sandboxes\/[^\s)]+|#memory-[\w-]+)\)|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"`*_])/g
 
 export function parseInline(source: string): Inline[] {
   let result: Inline[] = []

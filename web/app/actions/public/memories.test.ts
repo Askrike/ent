@@ -1,6 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
+import { parseInline } from './markdown.ts'
 import { filterProjects, linkMemories, memoryAnchor, memoryLabel, memoryTitle, shortPath } from './memories.ts'
 import type { ClaudeMemory } from './types.ts'
 
@@ -19,6 +20,11 @@ describe('linkMemories', () => {
     let siblings = [budget, deploys, index]
     assert.equal(linkMemories(index, siblings), `- [Budget](#${memoryAnchor(budget.path)}) — cap\n- [Gone](gone.md)`)
     assert.equal(linkMemories(budget, siblings), `Cap is $100. See [deploys](#${memoryAnchor(deploys.path)}).`)
+  })
+
+  it('produces links the markdown renderer turns into anchors', () => {
+    let [link] = parseInline(linkMemories(memory({ content: '[[deploys]]' }), [deploys]))
+    assert.equal(link.kind === 'link' && link.href, `#${memoryAnchor(deploys.path)}`)
   })
 
   it('leaves links to memories that do not exist alone', () => {
