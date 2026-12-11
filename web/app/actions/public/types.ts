@@ -4,6 +4,7 @@ export type SandboxState =
   | 'starting'
   | 'running'
   | 'stopping'
+  | 'moving'
   | 'stopped'
   | 'deleting'
   | 'error'
@@ -34,6 +35,7 @@ export interface Sandbox {
   name: string
   nodeId: string
   nodeName: string
+  group?: string
   state: SandboxState
   size: string
   cpus: number
@@ -142,6 +144,7 @@ export interface NodeStats {
 export interface Worker {
   id: string
   name: string
+  group: string
   state: NodeState
   connected: boolean
   address?: string

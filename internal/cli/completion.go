@@ -108,6 +108,36 @@ func completeWorker(_ *cobra.Command, args []string, _ string) ([]cobra.Completi
 	return out, cobra.ShellCompDirectiveNoFileComp
 }
 
+func completeWorkerThenGroup(cmd *cobra.Command, args []string, prefix string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	if len(args) == 1 && cmd.Name() == "group" {
+		return completeGroup(cmd, args, prefix)
+	}
+	return completeWorker(cmd, args, prefix)
+}
+
+func completeGroup(_ *cobra.Command, _ []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
+	c, ctx, cancel, ok := completionClient()
+	if !ok {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	defer cancel()
+	nodes, err := c.ListNodes(ctx)
+	if err != nil {
+		return nil, cobra.ShellCompDirectiveNoFileComp
+	}
+	return workerGroups(nodes), cobra.ShellCompDirectiveNoFileComp
+}
+
+func workerGroups(nodes []api.Node) []string {
+	var groups []string
+	for _, n := range nodes {
+		if !slices.Contains(groups, n.Group) {
+			groups = append(groups, n.Group)
+		}
+	}
+	return groups
+}
+
 func completeUser(_ *cobra.Command, args []string, _ string) ([]cobra.Completion, cobra.ShellCompDirective) {
 	if len(args) > 0 {
 		return nil, cobra.ShellCompDirectiveNoFileComp

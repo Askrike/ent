@@ -213,7 +213,7 @@ func (w *Worker) sendMessage(m api.WorkerMessage) error {
 	return agentproto.WriteJSONLine(w.ctrl, m)
 }
 
-func (w *Worker) reply(id uint64, payload any, err error) {
+func resultMessage(id uint64, payload any, err error) api.WorkerMessage {
 	m := api.WorkerMessage{ID: id, Type: api.MsgResult}
 	if err != nil {
 		m.Error = err.Error()
@@ -221,7 +221,11 @@ func (w *Worker) reply(id uint64, payload any, err error) {
 	if payload != nil {
 		m.Payload, _ = json.Marshal(payload)
 	}
-	w.sendMessage(m)
+	return m
+}
+
+func (w *Worker) reply(id uint64, payload any, err error) {
+	w.sendMessage(resultMessage(id, payload, err))
 }
 
 func (w *Worker) handleRequest(ctx context.Context, m api.WorkerMessage) {
@@ -270,6 +274,17 @@ func (w *Worker) handleStream(stream net.Conn) {
 		return
 	}
 	stream.SetReadDeadline(time.Time{})
+	switch {
+	case hdr.Export != "":
+		if err := w.vms.Export(hdr.Export, stream); err != nil {
+			w.log.Warn("export failed", "sandbox", hdr.Export, "err", err)
+		}
+		return
+	case hdr.Import != nil:
+		w.log.Info("receiving sandbox", "id", hdr.Import.ID, "name", hdr.Import.Name)
+		w.vms.Import(*hdr.Import, r, stream)
+		return
+	}
 	agent, err := w.vms.DialAgent(hdr.Sandbox)
 	if err != nil {
 		agentproto.WriteJSONLine(stream, agentproto.Response{OK: false, Error: err.Error()})

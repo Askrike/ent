@@ -42,13 +42,7 @@ func (f *fakeCopier) fail(msg string) {
 
 func addWorker(t *testing.T, s *Server, nodeID string, memoryMB int, features ...string) *fakeCopier {
 	t.Helper()
-	ctx := t.Context()
-	if err := s.store.CreateNode(ctx, api.Node{ID: nodeID, Name: "worker-" + nodeID, Info: api.NodeInfo{KVM: true, MemoryMB: memoryMB, Features: features}, CreatedAt: time.Now()}, "hash-"+nodeID); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.store.UpdateNodeRuntime(ctx, nodeID, nil, nil, &api.ImageStatus{State: api.ImageReady}, ""); err != nil {
-		t.Fatal(err)
-	}
+	registerWorker(t, s, nodeID, "", memoryMB, features...)
 	c, _, ctrl := connectWorker(t, s, nodeID)
 	f := &fakeCopier{}
 	go func() {

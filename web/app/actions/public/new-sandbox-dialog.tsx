@@ -4,14 +4,17 @@ import type { Handle } from 'remix/component'
 import { api, errorMessage } from './api.ts'
 import {
   customSizeProblem,
+  defaultGroup,
   fitProblem,
   fittingCustomSize,
   formatFreeMemory,
   freeMemoryMB,
+  groupPrefix,
   minimumSize,
   maximumCpus,
   newSandboxCommand,
   preferredSize,
+  workerGroups,
 } from './capacity.ts'
 import { formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
@@ -42,7 +45,7 @@ export function NewSandboxDialog(
   let name = ''
   let size = 'medium'
   let custom = { cpus: '1', memoryGB: '2', diskGB: '20' }
-  let node = ''
+  let placement = ''
   let from = ''
   let templates: Template[] | null = null
   let repos: string[] = []
@@ -60,7 +63,7 @@ export function NewSandboxDialog(
 
   function reset() {
     name = ''
-    node = ''
+    placement = ''
     from = ''
     size = preferredSize(handle.props.sizes, targetWorkers())
     if (size === 'custom') custom = fittingCustom()
@@ -130,7 +133,7 @@ export function NewSandboxDialog(
   }
 
   function cliCommand() {
-    return newSandboxCommand({ name, size: chosenSize(), node, repos, env, from: chosenTemplate()?.name })
+    return newSandboxCommand({ name, size: chosenSize(), node: chosenNode(), group: chosenGroup(), repos, env, from: chosenTemplate()?.name })
   }
 
   function customSize() {
@@ -142,11 +145,25 @@ export function NewSandboxDialog(
     return handle.props.sizes.find((option) => option.name === size) ?? { name: size, cpus: 0, memoryMB: 0, diskGB: 0 }
   }
 
+  function chosenGroup() {
+    return placement.startsWith(groupPrefix) ? placement.slice(groupPrefix.length) : ''
+  }
+
+  function chosenNode() {
+    return placement.startsWith(groupPrefix) ? '' : placement
+  }
+
+  function templateGroup(template: Template) {
+    return handle.props.workers.find((worker) => worker.id === template.nodeId)?.group ?? defaultGroup
+  }
+
   function targetWorkers() {
     let template = chosenTemplate()
-    if (template) return handle.props.workers.filter((worker) => worker.id === template.nodeId || worker.name === template.nodeName)
     let schedulable = handle.props.workers.filter((worker) => worker.schedulable)
-    return node ? schedulable.filter((worker) => worker.name === node) : schedulable
+    if (template) return schedulable.filter((worker) => worker.group === templateGroup(template))
+    let node = chosenNode()
+    if (node) return schedulable.filter((worker) => worker.name === node)
+    return schedulable.filter((worker) => worker.group === (chosenGroup() || defaultGroup))
   }
 
   function sizeProblem() {
@@ -201,7 +218,8 @@ export function NewSandboxDialog(
           : {
               name: name.trim() || undefined,
               ...sizing,
-              node: node || undefined,
+              node: chosenNode() || undefined,
+              group: chosenGroup() || undefined,
               repos: repos.length ? repos : undefined,
               env: Object.keys(envVars).length ? envVars : undefined,
             },
@@ -229,6 +247,7 @@ export function NewSandboxDialog(
     if (activeRepo >= visibleRepos.length) activeRepo = visibleRepos.length - 1
     let activeRepoId = activeRepo >= 0 ? `${repoListId}-${activeRepo}` : undefined
     let schedulable = workers.filter((worker) => worker.schedulable)
+    let groups = workerGroups(workers)
     let targets = targetWorkers()
     let problem = sizeProblem()
     let template = chosenTemplate()
@@ -295,7 +314,7 @@ export function NewSandboxDialog(
             )}
             <span class="hint">
               {template
-                ? `A copy of ${template.name} ${versionLabel(template.version)} on ${template.nodeName || 'its worker'}${template.setup ? ', then its setup command runs once after the first boot' : ''}.`
+                ? `A copy of ${template.name} ${versionLabel(template.version)}${template.setup ? ', then its setup command runs once after the first boot' : ''}.`
                 : templates && templates.length === 0
                   ? 'Save a prepared sandbox as a template to start new ones from it.'
                   : 'Pick a template to start from a prepared disk instead of a fresh image.'}
@@ -331,23 +350,32 @@ export function NewSandboxDialog(
               ) : (
                 <select
                   class="select"
-                  value={node}
+                  value={placement}
                   mix={on('change', (event) => {
-                    node = event.currentTarget.value
+                    placement = event.currentTarget.value
                     handle.update()
                   })}
                 >
-                  <option value="">Automatic (best fit)</option>
+                  {groups.length > 1 ? (
+                    groups.map((group) => (
+                      <option key={group} value={group === defaultGroup ? '' : groupPrefix + group}>
+                        Automatic in {group}
+                      </option>
+                    ))
+                  ) : (
+                    <option value="">Automatic (best fit)</option>
+                  )}
                   {schedulable.map((worker) => (
                     <option key={worker.id} value={worker.name}>
-                      {worker.name} · {formatFreeMemory(freeMemoryMB(worker))} memory free
+                      {worker.name} · {groups.length > 1 ? `${worker.group} · ` : ''}
+                      {formatFreeMemory(freeMemoryMB(worker))} memory free
                     </option>
                   ))}
                 </select>
               )}
               {template && (
                 <span class="hint" id={`template-worker-${handle.id}`}>
-                  Sandboxes from a template run on the worker that holds it.
+                  Runs on {template.nodeName || 'the template’s worker'}, or on another worker in its {templateGroup(template)} group when that one is full.
                 </span>
               )}
             </label>

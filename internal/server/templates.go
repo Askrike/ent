@@ -281,14 +281,11 @@ func (s *Server) sandboxFromTemplate(ctx context.Context, tpl store.TemplateReco
 	if err != nil {
 		return backing, err
 	}
-	if node := strings.TrimSpace(req.Node); node != "" && node != backing.NodeID && node != backing.NodeName {
-		return backing, failWith(http.StatusBadRequest, "a sandbox made from template "+tpl.Name+" runs on the template's worker, "+backing.NodeName)
-	}
 	size, err := templateSize(backing, req)
 	if err != nil {
 		return backing, err
 	}
-	return s.copySandbox(ctx, sandboxCopy{src: backing, name: name, owner: owner, parentID: parentID, size: size, template: &tpl, tools: req.Tools})
+	return s.copySandbox(ctx, sandboxCopy{src: backing, name: name, owner: owner, parentID: parentID, size: size, template: &tpl, tools: req.Tools, node: strings.TrimSpace(req.Node)})
 }
 
 func (s *Server) createFromTemplate(w http.ResponseWriter, r *http.Request, req api.CreateSandboxRequest) {

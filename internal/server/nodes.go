@@ -58,12 +58,12 @@ func (s *Server) decorateNode(n *api.Node, recs []store.SandboxRecord) {
 			n.AllocMemMB += r.MemoryMB
 		}
 	}
-	n.Schedulable = n.Connected && n.State == api.NodeOnline && n.Info.KVM && n.Image.State == api.ImageReady
+	n.Schedulable = n.Unavailable() == ""
 }
 
 func allocates(st api.SandboxState) bool {
 	switch st {
-	case api.SandboxStopped, api.SandboxError, api.SandboxDeleting:
+	case api.SandboxStopped, api.SandboxError, api.SandboxDeleting, api.SandboxMoving:
 		return false
 	}
 	return true
@@ -121,11 +121,15 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "names may contain lowercase letters, digits and dashes")
 		return
 	}
+	if req.Group != nil && !nameRe.MatchString(*req.Group) {
+		writeError(w, http.StatusBadRequest, "group names may contain lowercase letters, digits and dashes")
+		return
+	}
 	if req.State != nil && *req.State != api.NodeDraining && *req.State != api.NodeOnline {
 		writeError(w, http.StatusBadRequest, "state must be online or draining")
 		return
 	}
-	if err := s.store.UpdateNode(r.Context(), n.ID, req.Name, req.State); err != nil {
+	if err := s.store.UpdateNode(r.Context(), n.ID, req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -237,7 +241,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		name = fmt.Sprintf("%s-%d", base, i)
 	}
 	nodeToken := "batnode_" + randomHex(32)
-	n := api.Node{ID: nodeID, Name: name, State: api.NodeOnline, Info: req.Info, CreatedAt: time.Now().UTC()}
+	n := api.Node{ID: nodeID, Name: name, Group: sanitizeName(req.Group), State: api.NodeOnline, Info: req.Info, CreatedAt: time.Now().UTC()}
 	if err := s.store.CreateNode(ctx, n, hashToken(nodeToken)); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

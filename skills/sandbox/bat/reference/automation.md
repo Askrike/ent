@@ -2,7 +2,7 @@
 
 ## Forks
 
-A fork copies a sandbox's disk as it is now into a new sandbox on the same worker, with the same size, repositories and environment variables. Files, packages, git checkouts and Claude history carry over; processes do not. Forking a running sandbox pauses writes for the copy but restarts nothing. Dashboard: Fork on the Overview; CLI: `bat fork <sandbox> [name]`. Useful before risky changes and for running several agents from the same state.
+A fork copies a sandbox's disk as it is now into a new sandbox on the same worker (or, for a stopped sandbox whose worker is full, another worker in its group), with the same size, repositories and environment variables. Files, packages, git checkouts and Claude history carry over; processes do not. Forking a running sandbox pauses writes for the copy but restarts nothing. Dashboard: Fork on the Overview; CLI: `bat fork <sandbox> [name]`. Useful before risky changes and for running several agents from the same state.
 
 ## Templates
 
@@ -10,7 +10,7 @@ A template is a frozen copy of a sandbox's disk, saved with Save as template (da
 
 New sandboxes start from a template in seconds (New sandbox → Start from, or `bat new --from <name>`), with any size at least as large as the template's disk. They get their own identity. The optional setup command runs once in each new sandbox after first boot, and its result shows on the sandbox's Overview. Everything on the disk carries over, including Chrome sign-ins and Claude history.
 
-Templates belong to the user who saved them and live on one worker; sandboxes made from a template run on that worker.
+Templates belong to the user who saved them and live on one worker; sandboxes made from a template run on that worker when it has room, and otherwise on another worker in its group, which takes a few minutes while the disk is copied.
 
 ## Triggers
 

@@ -2,6 +2,13 @@ import { cliQuote, formatMemory } from './format.ts'
 import type { Size, Worker } from './types.ts'
 
 export const reservedMemoryMB = 1024
+export const defaultGroup = 'default'
+export const groupPrefix = 'group:'
+
+export function workerGroups(workers: Pick<Worker, 'group'>[]) {
+  let groups = [...new Set(workers.map((worker) => worker.group))]
+  return groups.sort((a, b) => (a === defaultGroup ? -1 : b === defaultGroup ? 1 : a.localeCompare(b)))
+}
 export const nearlyFullMemoryMB = 4096
 export const minimumSize = { cpus: 1, memoryMB: 1024, diskGB: 20 }
 export const maximumCpus = 64
@@ -60,6 +67,7 @@ export interface NewSandboxCommand {
   name: string
   size: Size | { name: 'custom'; cpus: number; memoryMB: number; diskGB: number }
   node: string
+  group?: string
   repos: string[]
   env: { key: string; value: string }[]
   from?: string
@@ -72,7 +80,8 @@ export function newSandboxCommand(command: NewSandboxCommand) {
   if (command.size.name === 'custom') parts.push(`--cpus ${command.size.cpus} --memory ${command.size.memoryMB} --disk ${command.size.diskGB}`)
   else parts.push(`--size ${command.size.name}`)
   if (command.from) return parts.join(' ')
-  if (command.node) parts.push(`--node ${cliQuote(command.node)}`)
+  if (command.node) parts.push(`--worker ${cliQuote(command.node)}`)
+  if (command.group) parts.push(`--group ${cliQuote(command.group)}`)
   for (let repo of command.repos) parts.push(`--repo ${repo}`)
   for (let row of command.env) if (row.key.trim()) parts.push(`--env ${cliQuote(`${row.key.trim()}=${row.value}`)}`)
   return parts.join(' ')

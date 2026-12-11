@@ -876,6 +876,7 @@ pre,
 .tone-pending,
 .tone-creating,
 .tone-starting,
+.tone-moving,
 .tone-building {
   --tone: var(--accent);
 }

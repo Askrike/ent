@@ -10,6 +10,8 @@ import { Memories } from './memory-panel.tsx'
 import { Ports } from './ports-panel.tsx'
 import { SandboxSessions } from './session-parts.tsx'
 import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type PowerAction } from './sandbox-actions.ts'
+import { defaultGroup } from './capacity.ts'
+import { MoveDialog, canMove } from './move-dialog.tsx'
 import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
 import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample } from './types.ts'
@@ -211,7 +213,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           </div>
         </div>
 
-        {sandbox.state === 'error' && sandbox.error && (
+        {(sandbox.state === 'error' || sandbox.state === 'stopped') && sandbox.error && (
           <div class="error-text" style={{ marginBottom: '20px' }}>
             <Icon name="alert" size={14} />
             <span>{sandbox.error}</span>
@@ -432,6 +434,7 @@ function readUsageRange(): UsageRangeKey {
 }
 
 function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
+  let moveOpen = false
   let adminBusy = false
   let adminError: string | null = null
 
@@ -540,13 +543,39 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
                 <dd style={{ textTransform: 'capitalize' }}>{sandbox.size || 'custom'}</dd>
                 <dt>Worker</dt>
                 <dd>
-                  {handle.props.admin ? (
-                    <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
-                      {sandbox.nodeName || sandbox.nodeId}
-                    </a>
-                  ) : (
-                    sandbox.nodeName || sandbox.nodeId
-                  )}
+                  <div class="row-wrap">
+                    {handle.props.admin ? (
+                      <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                        {sandbox.nodeName || sandbox.nodeId}
+                      </a>
+                    ) : (
+                      sandbox.nodeName || sandbox.nodeId
+                    )}
+                    {sandbox.group && sandbox.group !== defaultGroup && <span class="badge">{sandbox.group}</span>}
+                    {canMove(sandbox) && (
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        title="Copy this stopped sandbox to another worker"
+                        mix={on('click', () => {
+                          moveOpen = true
+                          handle.update()
+                        })}
+                      >
+                        <Icon name="arrowRight" size={13} />
+                        Move
+                      </button>
+                    )}
+                  </div>
+                  <MoveDialog
+                    open={moveOpen}
+                    sandbox={sandbox}
+                    onClose={() => {
+                      moveOpen = false
+                      handle.update()
+                    }}
+                    onMoved={handle.props.onSandbox}
+                  />
                 </dd>
                 {sandbox.owner && (
                   <>
@@ -774,7 +803,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
         onClose={close}
         icon="fork"
         title={`Fork ${sandbox.name}`}
-        description="Copies the disk into a new sandbox on the same worker. Files, packages and Claude history carry over; running processes don't. Writes to this sandbox pause while the copy is made."
+        description="Copies the disk into a new sandbox on the same worker, or for a stopped sandbox on another worker in its group when that one is full. Files, packages and Claude history carry over; running processes don't. Writes to this sandbox pause while the copy is made."
         footer={
           <>
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>

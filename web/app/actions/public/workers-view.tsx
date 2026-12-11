@@ -4,6 +4,7 @@ import type { Handle } from 'remix/component'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { AddWorkerDialog } from './add-worker-dialog.tsx'
 import { api } from './api.ts'
+import { workerGroups } from './capacity.ts'
 import { formatMemory, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
@@ -46,13 +47,14 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
     let totalMemory = workers.reduce((sum, worker) => sum + worker.info.memoryMB, 0)
     let running = workers.reduce((sum, worker) => sum + worker.running, 0)
     let online = workers.filter((worker) => worker.connected).length
+    let grouped = workerGroups(workers).length > 1
 
     return (
       <div class="page">
         <div class="page-header">
           <div>
             <h1 class="page-title">Settings</h1>
-            <p class="page-subtitle">Servers that run your sandboxes. Add as many as you like; båt schedules across them.</p>
+            <p class="page-subtitle">Servers that run your sandboxes. Add as many as you like; båt places each sandbox on the roomiest worker in its group.</p>
           </div>
           <button
             type="button"
@@ -115,6 +117,7 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
                           {worker.name}
                         </a>
                         <StatusPill state={worker.state} />
+                        {grouped && <span class="badge">{worker.group}</span>}
                       </div>
                       <div class="sub truncate">
                         {worker.info.cpuModel || worker.info.hostname} · {worker.info.cpus} CPUs · {formatMemory(worker.info.memoryMB)}

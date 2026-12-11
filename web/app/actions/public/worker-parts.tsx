@@ -93,7 +93,7 @@ export function ImageStatusPanel(handle: Handle<{ worker: Worker }>) {
 export function workerProblem(worker: Worker) {
   if (!worker.connected) return 'Offline. The agent is not connected.'
   if (!worker.info.kvm) return 'KVM is not available on this server, so it cannot run sandboxes.'
-  if (worker.state === 'draining') return 'Draining. No new sandboxes are scheduled here.'
+  if (worker.state === 'draining') return 'Draining. No new sandboxes are scheduled here, and stopped ones move to another worker in the group when started.'
   if (worker.image.state !== 'ready') return 'Not ready until the base image is built.'
   return null
 }

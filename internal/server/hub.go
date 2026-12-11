@@ -116,7 +116,18 @@ func (h *Hub) DialSandbox(ctx context.Context, sandboxID string) (net.Conn, erro
 	if rec.State != api.SandboxRunning && rec.State != api.SandboxStarting {
 		return nil, fmt.Errorf("sandbox %s is %s", rec.Name, rec.State)
 	}
-	c, err := h.conn(rec.NodeID)
+	stream, err := h.OpenStream(ctx, rec.NodeID, api.StreamHeader{Sandbox: rec.ID})
+	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return nil, fmt.Errorf("sandbox %s did not answer: %w", rec.Name, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return h.streams.track(rec.ID, stream), nil
+}
+
+func (h *Hub) OpenStream(ctx context.Context, nodeID string, hdr api.StreamHeader) (net.Conn, error) {
+	c, err := h.conn(nodeID)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +139,7 @@ func (h *Hub) DialSandbox(ctx context.Context, sandboxID string) (net.Conn, erro
 	go func() {
 		stream, err := c.sess.Open()
 		if err == nil {
-			if err = agentproto.WriteJSONLine(stream, api.StreamHeader{Sandbox: rec.ID}); err != nil {
+			if err = agentproto.WriteJSONLine(stream, hdr); err != nil {
 				stream.Close()
 			}
 		}
@@ -136,17 +147,14 @@ func (h *Hub) DialSandbox(ctx context.Context, sandboxID string) (net.Conn, erro
 	}()
 	select {
 	case d := <-done:
-		if d.err != nil {
-			return nil, d.err
-		}
-		return h.streams.track(rec.ID, d.stream), nil
+		return d.stream, d.err
 	case <-ctx.Done():
 		go func() {
 			if d := <-done; d.err == nil {
 				abandon(d.stream)
 			}
 		}()
-		return nil, fmt.Errorf("sandbox %s did not answer: %w", rec.Name, ctx.Err())
+		return nil, ctx.Err()
 	}
 }
 

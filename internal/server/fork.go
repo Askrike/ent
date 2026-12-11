@@ -64,6 +64,7 @@ type sandboxCopy struct {
 	backingFor string
 	template   *store.TemplateRecord
 	tools      map[string]bool
+	node       string
 }
 
 func sizeOf(rec store.SandboxRecord) api.Size {
@@ -108,11 +109,9 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 		return store.SandboxRecord{}, err
 	}
 	defer release()
-	if _, err := s.schedule(ctx, api.Size{CPUs: c.cpus(), MemoryMB: c.memoryMB(), DiskGB: c.size.DiskGB}, src.NodeID); err != nil {
-		if c.noBoot {
-			return store.SandboxRecord{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a template is saved on the same worker as %s: %v", src.Name, err))
-		}
-		return store.SandboxRecord{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory: %v", s.copySubject(c), formatMemory(c.size.MemoryMB), err))
+	target, err := s.placeCopy(ctx, c)
+	if err != nil {
+		return store.SandboxRecord{}, err
 	}
 	if c.id == "" {
 		c.id = "sb" + randomID(10)
@@ -121,7 +120,7 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 		Sandbox: api.Sandbox{
 			ID:        c.id,
 			Name:      c.name,
-			NodeID:    src.NodeID,
+			NodeID:    target.ID,
 			State:     api.SandboxCreating,
 			Size:      c.size.Name,
 			CPUs:      c.size.CPUs,
@@ -151,10 +150,38 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 	s.store.SetSandboxProvisioned(ctx, rec.ID)
 	s.publishSandbox(rec.ID)
 	s.publishNode(rec.NodeID)
-	go s.workerCall(rec.ID, rec.NodeID, api.MsgCreateSandbox, api.SandboxSpec{
-		ID: rec.ID, Name: rec.Name, CPUs: rec.CPUs, MemoryMB: rec.MemoryMB, DiskGB: rec.DiskGB, From: src.ID, NoBoot: c.noBoot,
-	}, 30*time.Minute)
+	if target.ID != src.NodeID {
+		go s.cloneAcross(src, rec, !c.noBoot)
+	} else {
+		go s.workerCall(rec.ID, rec.NodeID, api.MsgCreateSandbox, api.SandboxSpec{
+			ID: rec.ID, Name: rec.Name, CPUs: rec.CPUs, MemoryMB: rec.MemoryMB, DiskGB: rec.DiskGB, From: src.ID, NoBoot: c.noBoot,
+		}, 30*time.Minute)
+	}
 	return s.store.Sandbox(ctx, rec.ID)
+}
+
+func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error) {
+	want := api.Size{CPUs: c.cpus(), MemoryMB: c.memoryMB(), DiskGB: c.size.DiskGB}
+	src := c.src
+	if c.node != "" && c.node != src.NodeID && c.node != src.NodeName {
+		if src.State != api.SandboxStopped {
+			return api.Node{}, failWith(http.StatusConflict, fmt.Sprintf("%s is running on %s; stop it to copy it to another worker", src.Name, src.NodeName))
+		}
+		return s.elsewhere(ctx, src, want, c.node)
+	}
+	target, err := s.schedule(ctx, want, onNode(src.NodeID))
+	if err == nil {
+		return target, nil
+	}
+	if c.node == "" && !c.noBoot && src.State == api.SandboxStopped {
+		if other, oerr := s.elsewhere(ctx, src, want, ""); oerr == nil {
+			return other, nil
+		}
+	}
+	if c.noBoot {
+		return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a template is saved on the same worker as %s: %v", src.Name, err))
+	}
+	return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory: %v", s.copySubject(c), formatMemory(c.size.MemoryMB), err))
 }
 
 func (s *Server) copySubject(c sandboxCopy) string {

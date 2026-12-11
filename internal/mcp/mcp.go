@@ -35,7 +35,8 @@ type createInput struct {
 	Repos    []string          `json:"repos,omitempty" jsonschema:"GitHub repositories (owner/name) to clone into /home/user"`
 	Env      map[string]string `json:"env,omitempty" jsonschema:"extra environment variables"`
 	Worker   string            `json:"worker,omitempty" jsonschema:"optional worker to place the sandbox on (see list_workers)"`
-	From     string            `json:"from,omitempty" jsonschema:"optional template name or id to start from (see list_templates); the sandbox gets the template's disk, worker and size, and repos and env must be left out"`
+	Group    string            `json:"group,omitempty" jsonschema:"optional worker group to place the sandbox in (default: default; see list_workers)"`
+	From     string            `json:"from,omitempty" jsonschema:"optional template name or id to start from (see list_templates); the sandbox gets the template's disk, worker group and size, and repos and env must be left out"`
 	Without  []string          `json:"without,omitempty" jsonschema:"tools to leave out of Claude Code in the sandbox; every tool is on by default: browser, devtools, android, desktop"`
 }
 
@@ -185,7 +186,7 @@ func newServer(c *client.Client) *sdk.Server {
 
 	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute). Pick a named size or a custom one that fits a worker's free memory (see list_workers)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
-			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, From: in.From, Tools: toolSwitches(nil, in.Without)})
+			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, Group: in.Group, From: in.From, Tools: toolSwitches(nil, in.Without)})
 			if err != nil {
 				return nil, nil, err
 			}
@@ -244,9 +245,12 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(sb), nil, nil
 		})
 
-	for _, action := range []struct{ name, verb, desc string }{
-		{"start_sandbox", "start", "Start a stopped sandbox and wait until it is running."},
-		{"stop_sandbox", "stop", "Shut a sandbox down. Its disk is kept; start it again later."},
+	for _, action := range []struct {
+		name, verb, desc string
+		wait             time.Duration
+	}{
+		{"start_sandbox", "start", "Start a stopped sandbox and wait until it is running. When its worker is full or draining, it first moves to another worker in its group, which takes a few minutes for a large disk.", time.Hour},
+		{"stop_sandbox", "stop", "Shut a sandbox down. Its disk is kept; start it again later.", 5 * time.Minute},
 	} {
 		action := action
 		sdk.AddTool(s, &sdk.Tool{Name: action.name, Description: action.desc},
@@ -259,7 +263,7 @@ func newServer(c *client.Client) *sdk.Server {
 				if action.verb == "stop" {
 					want = api.SandboxStopped
 				}
-				wctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
+				wctx, cancel := context.WithTimeout(ctx, action.wait)
 				defer cancel()
 				sb, err = c.WaitForState(wctx, sb.ID, want, nil)
 				if err != nil {
@@ -390,7 +394,7 @@ func newServer(c *client.Client) *sdk.Server {
 			return r, nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "list_workers", Description: "List the servers (workers) that run sandboxes, with capacity and health."},
+	sdk.AddTool(s, &sdk.Tool{Name: "list_workers", Description: "List the servers (workers) that run sandboxes, with their group, capacity and health. New sandboxes go to a worker in the default group unless create_sandbox names another group."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
 			nodes, err := c.ListNodes(ctx)
 			if err != nil {

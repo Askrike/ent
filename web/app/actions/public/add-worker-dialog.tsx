@@ -2,11 +2,12 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
+import { defaultGroup } from './capacity.ts'
 import { formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import type { JoinToken, Worker } from './types.ts'
-import { CodeBlock, Dialog, ErrorText, Meter, Spinner } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, Meter, Spinner, namePattern } from './ui.tsx'
 
 const requirements = [
   'Linux, x86_64 or arm64',
@@ -15,10 +16,15 @@ const requirements = [
   'Outbound HTTPS to this server',
 ]
 
+export function joinCommand(command: string, group: string) {
+  return group && group !== defaultGroup && /^[a-z0-9-]+$/.test(group) ? `${command} --group ${group}` : command
+}
+
 export function AddWorkerDialog(handle: Handle<{ open: boolean; onClose: () => void; knownWorkerIds: string[] }>) {
   let token: JoinToken | null = null
   let error: string | null = null
   let connected: Worker | null = null
+  let group = ''
   let wasOpen = false
   let session: AbortController | null = null
 
@@ -108,7 +114,7 @@ export function AddWorkerDialog(handle: Handle<{ open: boolean; onClose: () => v
             {error ? (
               <ErrorText message={error} />
             ) : token?.command ? (
-              <CodeBlock code={token.command} hero wrap />
+              <CodeBlock code={joinCommand(token.command, group)} hero wrap />
             ) : (
               <div class="code hero">
                 <span class="skeleton" style={{ height: '18px', width: '100%' }} />
@@ -117,6 +123,23 @@ export function AddWorkerDialog(handle: Handle<{ open: boolean; onClose: () => v
             <span class="hint">
               Installs the <code>bat-agent</code> service, registers the server, and starts building the base VM image.
             </span>
+            <label class="field">
+              <span class="label">Group</span>
+              <input
+                class="input mono"
+                value={group}
+                placeholder={defaultGroup}
+                pattern={namePattern}
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck={false}
+                mix={on('input', (event) => {
+                  group = event.currentTarget.value.toLowerCase().trim()
+                  handle.update()
+                })}
+              />
+              <span class="hint">Optional. Sandboxes go to a worker in the group they ask for; leave it empty for the default group.</span>
+            </label>
           </li>
           <li>
             <span class="step-title">Wait for it to connect</span>

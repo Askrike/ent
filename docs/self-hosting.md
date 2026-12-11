@@ -69,6 +69,14 @@ Requirements:
 - About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Sandbox disks are qcow2 overlays on the shared base image, so a new 50 GB sandbox takes a few MB until it writes data.
 - Outbound HTTPS to the control plane, GitHub, Ubuntu mirrors and the package registries. No inbound ports are needed.
 
+### Groups and placement
+
+Every worker belongs to a group, `default` unless you say otherwise. A new sandbox goes to the worker in its group with the most free memory that also has vCPUs to spare (up to 4 vCPUs per CPU thread) and at least 5 GB of free disk. `bat new` uses the default group unless you pass `--group`, and `--worker` picks one worker in any group. Use groups to keep different kinds of servers apart, for example `gpu` boxes or a region: a sandbox only lands in another group when you ask for it.
+
+Put a worker in a group when it joins (`--group gpu` on the install command, or the Group field in **Add worker**), or later with `bat worker group <worker> <group>` or the pencil next to Group on the worker's page.
+
+A sandbox's disk lives on its worker. When you start a stopped sandbox and its worker no longer has room, or is draining, båt moves it to another worker in the same group first: the old worker flattens the disk into a standalone qcow2 file, streams it through the control plane to the new worker, and deletes its copy once the new one is in place. `bat move <sandbox> [--worker <name>]`, or **Move** next to the worker on the sandbox's Overview, does the same for a stopped sandbox on demand. Expect a few minutes for a large disk. A fork or a sandbox from a template goes to another worker the same way when its source is stopped and its own worker is full. A sandbox whose worker is offline cannot move, because its disk is there.
+
 What the installer sets up:
 
 | Path | Purpose |
@@ -116,7 +124,9 @@ To change the repository selection later, use **Manage installation** in Setting
 |---|---|
 | Worker image shows `error` | Click **Rebuild image**. Its error shows the last lines of the build log. The full log is in `/var/lib/bat/images/build/serial.log` and inside the disk at `/var/log/bat-build.log`. |
 | Sandbox stuck in `starting`, then `error` | Look at `/var/lib/bat/vms/<id>/serial.log` and `hypervisor.log` on the worker. |
-| `no worker can take this sandbox` | The message lists the reason for each worker: offline, draining, image still building, or not enough memory. |
+| `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or under 5 GB of disk free. |
+| `no workers in group "…"` | No worker is in that group. Check the names with `bat worker ls`. |
+| A sandbox stays `stopped` with `could not move to …` | Moving its disk failed, for example because the new worker ran out of disk. It stays on its old worker; start it again or move it with `bat move`. |
 | Preview URL says "Nothing is listening" | The app has to listen inside the sandbox on that port, on `127.0.0.1` or `0.0.0.0`. |
 | Sandboxes have no internet on a host running Docker | Docker sets the `FORWARD` policy to `DROP`. The worker adds `DOCKER-USER` accept rules for `bat0` at startup, so restart `bat-worker` after installing Docker. Other firewalls such as ufw need `bat0` forwarding allowed. |
 | `/dev/kvm is missing` | Enable VT-x/AMD-V in the BIOS, or nested virtualization for VMs. |

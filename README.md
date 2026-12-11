@@ -187,7 +187,7 @@ bat new --from web-stack
 - The optional **setup** command runs once in each new sandbox after its first boot. Use it for quick catch-up steps; slow installs belong in the template.
 - A **fork** (`bat fork salty-sloop`) copies a sandbox as it is right now into a new sandbox on the same worker. Use it to try something risky or to fan agents out from the same state. Forking a running sandbox pauses writes to its disk for the copy; nothing in it restarts.
 
-Templates live on the worker they were saved on, and sandboxes made from them run there too.
+Templates live on the worker they were saved on. Sandboxes made from them run there when it has room, and otherwise on another worker in the same group: the stopped disk is copied over.
 
 <table>
   <tr>
@@ -344,10 +344,11 @@ Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boo
 
 ```text
 Sandboxes:
-  new          Create a sandbox (--size or --cpus/--memory/--disk, --repo, -e KEY=VALUE, --worker),
-               or --from a template
+  new          Create a sandbox (--size or --cpus/--memory/--disk, --repo, -e KEY=VALUE, --worker,
+               --group), or --from a template
   template     save · ls · rm: versioned templates that new sandboxes and trigger runs start from
   fork         Copy a sandbox, disk and all
+  move         Move a stopped sandbox to another worker
   ls / info    List sandboxes, or show one
   start / stop / restart / rm / rename
   use          Make a sandbox current in this terminal, so commands can leave the name out
@@ -374,7 +375,7 @@ Setup and administration:
   login / logout, status, dashboard-link, update
   config       claude · github · git · browser · desktop · sandbox-access
   env          Environment variables for every sandbox
-  worker       add · ls · drain · resume · rm · rebuild-image · join · run · leave
+  worker       add · ls · drain · resume · group · rm · rebuild-image · join · run · leave
   users        ls · add · quota · rm (admin only)
   mcp          MCP server over stdio (`bat mcp install` registers it with Claude Code)
   skills       Install the agent skills into ~/.claude/skills

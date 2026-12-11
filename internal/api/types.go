@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ const (
 	SandboxStarting SandboxState = "starting"
 	SandboxRunning  SandboxState = "running"
 	SandboxStopping SandboxState = "stopping"
+	SandboxMoving   SandboxState = "moving"
 	SandboxStopped  SandboxState = "stopped"
 	SandboxDeleting SandboxState = "deleting"
 	SandboxError    SandboxState = "error"
@@ -74,6 +76,7 @@ type Sandbox struct {
 	Name      string          `json:"name"`
 	NodeID    string          `json:"nodeId"`
 	NodeName  string          `json:"nodeName"`
+	Group     string          `json:"group,omitempty"`
 	State     SandboxState    `json:"state"`
 	Size      string          `json:"size"`
 	CPUs      int             `json:"cpus"`
@@ -124,10 +127,15 @@ type CreateSandboxRequest struct {
 	MemoryMB int               `json:"memoryMB,omitempty"`
 	DiskGB   int               `json:"diskGB,omitempty"`
 	Node     string            `json:"node,omitempty"`
+	Group    string            `json:"group,omitempty"`
 	Repos    []string          `json:"repos,omitempty"`
 	Env      map[string]string `json:"env,omitempty"`
 	From     string            `json:"from,omitempty"`
 	Tools    map[string]bool   `json:"tools,omitempty"`
+}
+
+type MoveSandboxRequest struct {
+	Node string `json:"node,omitempty"`
 }
 
 type ForkSandboxRequest struct {
@@ -209,6 +217,7 @@ type NodeInfo struct {
 const (
 	FeatureFork     = "fork"
 	FeatureTemplate = "template"
+	FeatureMove     = "move"
 )
 
 func (i NodeInfo) Supports(feature string) bool {
@@ -225,6 +234,7 @@ type NodeStats struct {
 type Node struct {
 	ID          string      `json:"id"`
 	Name        string      `json:"name"`
+	Group       string      `json:"group"`
 	State       NodeState   `json:"state"`
 	Connected   bool        `json:"connected"`
 	Address     string      `json:"address,omitempty"`
@@ -240,14 +250,58 @@ type Node struct {
 	Schedulable bool        `json:"schedulable"`
 }
 
-const NodeReservedMemoryMB = 1024
+const (
+	DefaultGroup         = "default"
+	NodeReservedMemoryMB = 1024
+	NodeReservedDiskGB   = 5
+	CPUOvercommit        = 4
+)
 
 func (n Node) FreeMemoryMB() int {
 	return n.Info.MemoryMB - NodeReservedMemoryMB - n.AllocMemMB
 }
 
+func (n Node) Unavailable() string {
+	switch {
+	case !n.Connected:
+		return n.Name + " is offline"
+	case n.State == NodeDraining:
+		return n.Name + " is draining"
+	case !n.Info.KVM:
+		return n.Name + " has no KVM"
+	case n.Image.State == ImageBuilding:
+		return fmt.Sprintf("%s is still preparing its sandbox image (%s, %d%%)", n.Name, n.Image.Step, n.Image.Progress)
+	case n.Image.State == ImageError:
+		return n.Name + " failed to build its image: " + n.Image.Error
+	case n.Image.State != ImageReady:
+		return n.Name + " is still preparing its sandbox image"
+	}
+	return ""
+}
+
+func (n Node) Shortfall(want Size) string {
+	if free := n.FreeMemoryMB(); want.MemoryMB > 0 && free < want.MemoryMB {
+		return fmt.Sprintf("%s has %d MB memory free", n.Name, max(free, 0))
+	}
+	if limit := n.Info.CPUs * CPUOvercommit; want.CPUs > 0 && limit > 0 && n.AllocCPUs+want.CPUs > limit {
+		return fmt.Sprintf("%s already has %d vCPUs allocated on %d threads", n.Name, n.AllocCPUs, n.Info.CPUs)
+	}
+	if want.DiskGB > 0 && n.Stats.DiskFreeGB < NodeReservedDiskGB {
+		return fmt.Sprintf("%s has %d GB disk free", n.Name, n.Stats.DiskFreeGB)
+	}
+	return ""
+}
+
+func GroupOrDefault(group string) string {
+	if group == "" {
+		return DefaultGroup
+	}
+	return group
+}
+
 type UpdateNodeRequest struct {
 	Name  *string    `json:"name,omitempty"`
+	Group *string    `json:"group,omitempty"`
 	State *NodeState `json:"state,omitempty"`
 }
 

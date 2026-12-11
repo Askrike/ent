@@ -92,6 +92,7 @@ type JoinOptions struct {
 	URL    string
 	Token  string
 	Name   string
+	Group  string
 	Root   string
 	Subnet string
 	NoUnit bool
@@ -117,7 +118,7 @@ func Join(ctx context.Context, opts JoinOptions) error {
 		return errors.New("/dev/kvm is not usable on this server; enable hardware virtualization first")
 	}
 	var resp api.RegisterResponse
-	if err := client.Public(ctx, opts.URL, http.MethodPost, "/api/v1/workers/register", api.RegisterRequest{Token: opts.Token, Name: opts.Name, Info: info}, &resp); err != nil {
+	if err := client.Public(ctx, opts.URL, http.MethodPost, "/api/v1/workers/register", api.RegisterRequest{Token: opts.Token, Name: opts.Name, Group: opts.Group, Info: info}, &resp); err != nil {
 		return fmt.Errorf("register with %s: %w", opts.URL, err)
 	}
 	subnet := opts.Subnet

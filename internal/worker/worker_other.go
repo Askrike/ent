@@ -13,6 +13,7 @@ type JoinOptions struct {
 	URL    string
 	Token  string
 	Name   string
+	Group  string
 	Root   string
 	Subnet string
 	NoUnit bool

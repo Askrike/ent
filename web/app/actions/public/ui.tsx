@@ -379,6 +379,8 @@ export function RenameDialog(
     description?: string
     name: string
     hint: RemixNode
+    label?: string
+    submitLabel?: string
     onClose: () => void
     onRename: (name: string) => Promise<void>
   }>,
@@ -393,7 +395,7 @@ export function RenameDialog(
   }
 
   return () => {
-    let { open, title, description, name, hint } = handle.props
+    let { open, title, description, name, hint, label = 'Name', submitLabel = 'Rename' } = handle.props
     if (open && !wasOpen) error = null
     wasOpen = open
     return (
@@ -410,7 +412,7 @@ export function RenameDialog(
             </button>
             <button type="submit" form={formId} class="btn btn-primary" disabled={pending}>
               {pending && <Spinner />}
-              Rename
+              {submitLabel}
             </button>
           </>
         }
@@ -434,7 +436,7 @@ export function RenameDialog(
           })}
         >
           <label class="field">
-            <span class="label">Name</span>
+            <span class="label">{label}</span>
             <input class="input mono" name="name" defaultValue={name} required autofocus pattern={namePattern} />
             <span class="hint">{hint}</span>
           </label>

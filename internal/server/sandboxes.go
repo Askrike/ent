@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -112,62 +111,6 @@ func (s *Server) handleGetSandbox(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.sandboxView(rec))
 }
 
-func (s *Server) schedule(ctx context.Context, want api.Size, nodeHint string) (api.Node, error) {
-	nodes, err := s.listNodeViews(ctx)
-	if err != nil {
-		return api.Node{}, err
-	}
-	if len(nodes) == 0 {
-		return api.Node{}, errors.New("no workers registered yet: add one from the Workers page or with 'bat worker add'")
-	}
-	var reasons []string
-	type candidate struct {
-		node api.Node
-		free int
-	}
-	var cands []candidate
-	for _, n := range nodes {
-		if nodeHint != "" && n.ID != nodeHint && n.Name != nodeHint {
-			continue
-		}
-		switch {
-		case !n.Connected:
-			reasons = append(reasons, n.Name+" is offline")
-			continue
-		case n.State == api.NodeDraining:
-			reasons = append(reasons, n.Name+" is draining")
-			continue
-		case !n.Info.KVM:
-			reasons = append(reasons, n.Name+" has no KVM")
-			continue
-		case n.Image.State != api.ImageReady:
-			msg := n.Name + " is still preparing its sandbox image"
-			if n.Image.State == api.ImageBuilding {
-				msg += fmt.Sprintf(" (%s, %d%%)", n.Image.Step, n.Image.Progress)
-			}
-			if n.Image.State == api.ImageError {
-				msg = n.Name + " failed to build its image: " + n.Image.Error
-			}
-			reasons = append(reasons, msg)
-			continue
-		}
-		free := n.FreeMemoryMB()
-		if want.MemoryMB > 0 && free < want.MemoryMB {
-			reasons = append(reasons, fmt.Sprintf("%s has %d MB memory free", n.Name, max(free, 0)))
-			continue
-		}
-		cands = append(cands, candidate{node: n, free: free})
-	}
-	if len(cands) == 0 {
-		if nodeHint != "" && len(reasons) == 0 {
-			return api.Node{}, fmt.Errorf("worker %q not found", nodeHint)
-		}
-		return api.Node{}, errors.New("no worker can take this sandbox: " + strings.Join(reasons, "; "))
-	}
-	sort.Slice(cands, func(i, j int) bool { return cands[i].free > cands[j].free })
-	return cands[0].node, nil
-}
-
 func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	var req api.CreateSandboxRequest
 	if err := readJSON(r, &req); err != nil {
@@ -230,7 +173,11 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
-	node, err := s.schedule(ctx, size, req.Node)
+	at := inGroup(req.Group)
+	if node := strings.TrimSpace(req.Node); node != "" {
+		at = onNode(node)
+	}
+	node, err := s.schedule(ctx, size, at)
 	if err != nil {
 		writeError(w, http.StatusServiceUnavailable, err.Error())
 		return
@@ -317,11 +264,7 @@ func (s *Server) workerCall(sandboxID, nodeID, typ string, payload any, timeout 
 	raw, err := s.hub.Request(ctx, nodeID, typ, payload)
 	if err != nil {
 		s.log.Warn("worker call failed", "type", typ, "sandbox", sandboxID, "err", err)
-		if rec, gerr := s.store.Sandbox(context.Background(), sandboxID); gerr == nil && rec.State != api.SandboxDeleting {
-			s.store.SetSandboxState(context.Background(), sandboxID, api.SandboxError, nil, err.Error())
-			s.publishSandbox(sandboxID)
-			s.settleTemplateCopy(context.Background(), sandboxID)
-		}
+		s.failSandbox(sandboxID, err)
 		return err
 	}
 	var ws api.WorkerSandbox
@@ -329,6 +272,15 @@ func (s *Server) workerCall(sandboxID, nodeID, typ string, payload any, timeout 
 		s.applyWorkerSandbox(nodeID, ws)
 	}
 	return nil
+}
+
+func (s *Server) failSandbox(sandboxID string, err error) {
+	ctx := context.Background()
+	if rec, gerr := s.store.Sandbox(ctx, sandboxID); gerr == nil && rec.State != api.SandboxDeleting {
+		s.store.SetSandboxState(ctx, sandboxID, api.SandboxError, nil, err.Error())
+		s.publishSandbox(sandboxID)
+		s.settleTemplateCopy(ctx, sandboxID)
+	}
 }
 
 func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
@@ -450,17 +402,40 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 		return rec, false, failWith(http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
 	}
 	defer s.lockQuota(rec.UserID)()
-	if current, err := s.store.Sandbox(ctx, rec.ID); err != nil || current.State != rec.State {
+	current, err := s.store.Sandbox(ctx, rec.ID)
+	if err != nil || current.State != rec.State {
 		return current, false, err
 	}
 	if err := s.checkQuota(ctx, rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
 		return rec, false, err
 	}
-	s.store.SetSandboxState(ctx, rec.ID, api.SandboxStarting, nil, "")
-	s.publishSandbox(rec.ID)
-	go s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID}, 10*time.Minute)
+	home, err := s.nodeView(ctx, rec.NodeID)
+	if err != nil {
+		return rec, false, err
+	}
+	shortfall := home.Shortfall(sizeOf(rec))
+	if shortfall != "" || home.State == api.NodeDraining {
+		target, err := s.elsewhere(ctx, rec, sizeOf(rec), "")
+		if err == nil {
+			if err := s.beginMove(ctx, rec, target, s.launch); err != nil {
+				return rec, false, err
+			}
+			updated, err := s.store.Sandbox(ctx, rec.ID)
+			return updated, true, err
+		}
+		if shortfall != "" {
+			return rec, false, failWith(http.StatusServiceUnavailable, fmt.Sprintf("%s cannot start because %s, and it cannot move: %v", rec.Name, shortfall, err))
+		}
+	}
+	s.launch(rec)
 	updated, err := s.store.Sandbox(ctx, rec.ID)
 	return updated, true, err
+}
+
+func (s *Server) launch(rec store.SandboxRecord) {
+	s.store.SetSandboxState(context.Background(), rec.ID, api.SandboxStarting, nil, "")
+	s.publishSandbox(rec.ID)
+	go s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID}, 10*time.Minute)
 }
 
 func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
@@ -502,6 +477,10 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !allocates(rec.State) {
+		s.handleStartSandbox(w, r)
+		return
+	}
 	if busy(rec.State) {
 		writeError(w, http.StatusConflict, "sandbox is "+string(rec.State))
 		return
@@ -520,12 +499,6 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "sandbox is "+string(current.State))
 		return
 	}
-	if !allocates(current.State) {
-		if err := s.checkQuota(r.Context(), rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
-			writeQuotaOrError(w, err)
-			return
-		}
-	}
 	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStopping, nil, "")
 	s.publishSandbox(rec.ID)
 	go func() {
@@ -541,12 +514,16 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func busy(st api.SandboxState) bool {
-	return st == api.SandboxCreating || st == api.SandboxPending || st == api.SandboxDeleting
+	return st == api.SandboxCreating || st == api.SandboxPending || st == api.SandboxDeleting || st == api.SandboxMoving
 }
 
 func (s *Server) handleDeleteSandbox(w http.ResponseWriter, r *http.Request) {
 	rec, ok := s.lookupSandbox(w, r)
 	if !ok {
+		return
+	}
+	if rec.State == api.SandboxMoving {
+		writeError(w, http.StatusConflict, rec.Name+" is moving to another worker; delete it once it has arrived")
 		return
 	}
 	if s.removeSandbox(r.Context(), rec, r.URL.Query().Get("force") == "true") {

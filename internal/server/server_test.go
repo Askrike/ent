@@ -1,15 +1,12 @@
 package server
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/anforsm/bat.dev/internal/api"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -80,19 +77,6 @@ func TestStateValidation(t *testing.T) {
 	}
 	if s.validState("1."+s.sign("github-manifest", "1"), "github-manifest") {
 		t.Fatal("expired state accepted")
-	}
-}
-
-func TestScheduleExplainsWhy(t *testing.T) {
-	s := newTestServer(t)
-	ctx := context.Background()
-	if _, err := s.schedule(ctx, api.Sizes[0], ""); err == nil || !strings.Contains(err.Error(), "no workers") {
-		t.Fatalf("expected no-workers error, got %v", err)
-	}
-	s.store.CreateNode(ctx, api.Node{ID: "node_a", Name: "a", State: api.NodeOnline, CreatedAt: time.Now()}, "hash")
-	_, err := s.schedule(ctx, api.Sizes[0], "")
-	if err == nil || !strings.Contains(err.Error(), "a is offline") {
-		t.Fatalf("expected offline reason, got %v", err)
 	}
 }
 

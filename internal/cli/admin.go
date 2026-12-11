@@ -281,31 +281,38 @@ func workerCmd() *cobra.Command {
 					if n.Image.State == api.ImageBuilding {
 						image = fmt.Sprintf("building %d%%", n.Image.Progress)
 					}
-					rows = append(rows, []string{bold(n.Name), stateColor(string(n.State)), fmt.Sprintf("%d/%d", n.AllocCPUs, n.Info.CPUs), fmt.Sprintf("%s/%sG", gb(n.AllocMemMB), gb(n.Info.MemoryMB)), fmt.Sprintf("%dG free", n.Stats.DiskFreeGB), fmt.Sprint(n.Sandboxes), image, n.Info.Version})
+					rows = append(rows, []string{bold(n.Name), n.Group, stateColor(string(n.State)), fmt.Sprintf("%d/%d", n.AllocCPUs, n.Info.CPUs), fmt.Sprintf("%s/%sG", gb(n.AllocMemMB), gb(n.Info.MemoryMB)), fmt.Sprintf("%dG free", n.Stats.DiskFreeGB), fmt.Sprint(n.Sandboxes), image, n.Info.Version})
 				}
-				table([]string{"name", "state", "vcpu", "memory", "disk", "sandboxes", "image", "version"}, rows)
+				table([]string{"name", "group", "state", "vcpu", "memory", "disk", "sandboxes", "image", "version"}, rows)
 			})
 		},
 	}
-	stateCmd := func(use, short string, state api.NodeState) *cobra.Command {
+	updateCmd := func(use, short string, update func(args []string) api.UpdateNodeRequest, done func(api.Node) string) *cobra.Command {
 		return &cobra.Command{
-			Use:               use + " <worker>",
+			Use:               use,
 			Short:             short,
-			Args:              cobra.ExactArgs(1),
-			ValidArgsFunction: completeWorker,
+			Args:              cobra.ExactArgs(strings.Count(use, "<")),
+			ValidArgsFunction: completeWorkerThenGroup,
 			RunE: func(cmd *cobra.Command, args []string) error {
 				c, err := mustClient()
 				if err != nil {
 					return err
 				}
-				n, err := c.UpdateNode(cmd.Context(), args[0], api.UpdateNodeRequest{State: &state})
+				n, err := c.UpdateNode(cmd.Context(), args[0], update(args))
 				if err != nil {
 					return err
 				}
-				return output(n, func() { success("%s is %s", bold(n.Name), n.State) })
+				return output(n, func() { success("%s", done(n)) })
 			},
 		}
 	}
+	stateCmd := func(verb, short string, state api.NodeState) *cobra.Command {
+		return updateCmd(verb+" <worker>", short, func([]string) api.UpdateNodeRequest { return api.UpdateNodeRequest{State: &state} },
+			func(n api.Node) string { return fmt.Sprintf("%s is %s", bold(n.Name), n.State) })
+	}
+	groupCmd := updateCmd("group <worker> <group>", "Put a worker in a group; new sandboxes in that group go to its workers",
+		func(args []string) api.UpdateNodeRequest { return api.UpdateNodeRequest{Group: &args[1]} },
+		func(n api.Node) string { return fmt.Sprintf("%s is in group %s", bold(n.Name), bold(n.Group)) })
 	var force bool
 	rmCmd := &cobra.Command{
 		Use:               "rm <worker>",
@@ -359,6 +366,7 @@ func workerCmd() *cobra.Command {
 	joinCmd.Flags().StringVar(&join.URL, "url", "", "URL of the båt server")
 	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token")
 	joinCmd.Flags().StringVar(&join.Name, "name", "", "worker name (defaults to the hostname)")
+	joinCmd.Flags().StringVar(&join.Group, "group", "", "worker group (default "+api.DefaultGroup+")")
 	joinCmd.Flags().StringVar(&join.Subnet, "subnet", "", "private IPv4 subnet for sandboxes (default "+worker.DefaultSubnet+")")
 	joinCmd.Flags().BoolVar(&join.NoUnit, "no-systemd", false, "do not install and start the systemd service")
 	runCmd := &cobra.Command{
@@ -384,7 +392,7 @@ func workerCmd() *cobra.Command {
 	leaveCmd.Flags().BoolVar(&purge, "purge", false, "also delete images and downloads in the data directory")
 	leaveCmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.PersistentFlags().StringVar(&dataDir, "data", worker.DefaultDataDir, "worker data directory")
-	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing new sandboxes on a worker", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), rmCmd, rebuildCmd, joinCmd, runCmd, leaveCmd)
+	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, rmCmd, rebuildCmd, joinCmd, runCmd, leaveCmd)
 	return cmd
 }
 

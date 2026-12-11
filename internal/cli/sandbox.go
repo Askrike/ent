@@ -32,7 +32,7 @@ func parseEnv(pairs []string) (map[string]string, error) {
 }
 
 func sandboxCommands() []*cobra.Command {
-	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), useCmd(), rmCmd(), renameCmd(), adminCmd(), toolsCmd()}
+	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), moveCmd(), useCmd(), rmCmd(), renameCmd(), adminCmd(), toolsCmd()}
 }
 
 func newCmd() *cobra.Command {
@@ -44,8 +44,8 @@ func newCmd() *cobra.Command {
 		Aliases: []string{"create"},
 		GroupID: "sandbox",
 		Short:   "Create a sandbox",
-		Long:    "Creates a sandbox from the base image, or with --from from a saved template: a copy of the template's disk on the template's worker, the same size unless you pass a size. When the template has a setup command, bat waits for it and shows its result.",
-		Example: "  bat new\n  bat new my-app --size large --repo anforsm/mumis\n  bat new -e DEBUG=1 --worker hetzner-1\n  bat create --from web-stack pr-42",
+		Long:    "Creates a sandbox from the base image, or with --from from a saved template: a copy of the template's disk, the same size unless you pass a size. It goes to the worker in its group with the most free memory: the default group, the group given with --group, or for a template the group of the template's worker. When the template has a setup command, bat waits for it and shows its result.",
+		Example: "  bat new\n  bat new my-app --size large --repo anforsm/mumis\n  bat new -e DEBUG=1 --worker hetzner-1\n  bat new trainer --group gpu\n  bat create --from web-stack pr-42",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -88,12 +88,14 @@ func newCmd() *cobra.Command {
 	f.StringArrayVarP(&req.Repos, "repo", "r", nil, "GitHub repository to clone into the home directory (repeatable)")
 	f.StringArrayVarP(&env, "env", "e", nil, "environment variable KEY=VALUE (repeatable)")
 	f.StringVarP(&req.Node, "worker", "w", "", "place the sandbox on this worker")
+	f.StringVarP(&req.Group, "group", "g", "", "place the sandbox on a worker in this group (default "+api.DefaultGroup+")")
 	f.StringVar(&req.From, "from", "", "start from this template instead of the base image")
 	f.StringArrayVar(&without, "without", nil, "leave out a tool: "+strings.Join(api.ToolIDs(), ", ")+" (repeatable)")
 	cmd.RegisterFlagCompletionFunc("from", completeTemplateFlag)
 	cmd.RegisterFlagCompletionFunc("without", cobra.FixedCompletions(api.ToolIDs(), cobra.ShellCompDirectiveNoFileComp))
 	cmd.RegisterFlagCompletionFunc("size", cobra.FixedCompletions([]cobra.Completion{"small", "medium", "large"}, cobra.ShellCompDirectiveNoFileComp))
 	cmd.RegisterFlagCompletionFunc("worker", completeWorker)
+	cmd.RegisterFlagCompletionFunc("group", completeGroup)
 	f.BoolVar(&noWait, "no-wait", false, "return immediately instead of waiting until it is running")
 	return cmd
 }
@@ -230,7 +232,7 @@ func lifecycleCmd(action, short string) *cobra.Command {
 					return err
 				}
 				if !noWait {
-					sb, err = c.WaitForState(cmd.Context(), sb.ID, want, nil)
+					sb, err = c.WaitForState(cmd.Context(), sb.ID, want, printTransition(want))
 					if err != nil {
 						return err
 					}
@@ -330,11 +332,7 @@ func waitUntilRunning(ctx context.Context, c *client.Client, sb api.Sandbox, noW
 		return output(sb, func() {})
 	}
 	start := time.Now()
-	sb, err := c.WaitForState(ctx, sb.ID, api.SandboxRunning, func(s api.Sandbox) {
-		if !wantJSON() && s.State != api.SandboxRunning {
-			info("%s", s.State)
-		}
-	})
+	sb, err := c.WaitForState(ctx, sb.ID, api.SandboxRunning, printTransition(api.SandboxRunning))
 	if err != nil {
 		return err
 	}
@@ -363,6 +361,63 @@ func waitUntilRunning(ctx context.Context, c *client.Client, sb api.Sandbox, noW
 		fmt.Printf("  %s  %s\n", cyan("bat claude"), dim("start Claude Code in it"))
 		fmt.Printf("  %s %s\n", cyan("bat desktop current"), dim("open the desktop in your browser"))
 	})
+}
+
+func printTransition(want api.SandboxState) func(api.Sandbox) {
+	return func(s api.Sandbox) {
+		if wantJSON() || s.State == want {
+			return
+		}
+		if s.State == api.SandboxMoving {
+			info("moving from %s to another worker", s.NodeName)
+			return
+		}
+		info("%s", s.State)
+	}
+}
+
+func moveCmd() *cobra.Command {
+	var req api.MoveSandboxRequest
+	var noWait bool
+	cmd := &cobra.Command{
+		Use:               "move <sandbox>",
+		GroupID:           "sandbox",
+		Short:             "Move a stopped sandbox to another worker",
+		Long:              "Copies a stopped sandbox's disk to another worker and removes it from the old one. Without --worker it goes to the worker in the same group with the most free memory. Starting a sandbox whose worker is full or draining moves it the same way.",
+		Example:           "  bat move my-app\n  bat move my-app --worker hetzner-2",
+		Args:              cobra.ExactArgs(1),
+		ValidArgsFunction: completeSandbox,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			sb, err := c.MoveSandbox(ctx, args[0], req)
+			if err != nil {
+				return err
+			}
+			if noWait {
+				return output(sb, func() { info("moving %s from %s", bold(sb.Name), sb.NodeName) })
+			}
+			from := sb.NodeName
+			if !wantJSON() {
+				info("moving %s from %s; large disks take a few minutes", bold(sb.Name), from)
+			}
+			sb, err = c.WaitForState(ctx, sb.ID, api.SandboxStopped, nil)
+			if err != nil {
+				return err
+			}
+			if sb.Error != "" {
+				return errors.New(sb.Error)
+			}
+			return output(sb, func() { success("%s moved from %s to %s", bold(sb.Name), from, sb.NodeName) })
+		},
+	}
+	cmd.Flags().StringVarP(&req.Node, "worker", "w", "", "move it to this worker")
+	cmd.RegisterFlagCompletionFunc("worker", completeWorker)
+	cmd.Flags().BoolVar(&noWait, "no-wait", false, "return immediately instead of waiting until it has moved")
+	return cmd
 }
 
 func forkCmd() *cobra.Command {

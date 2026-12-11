@@ -18,6 +18,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
   let busy: string | null = null
   let confirmDelete = false
   let renameOpen = false
+  let groupOpen = false
 
   handle.queueTask(() => {
     now = Date.now()
@@ -57,7 +58,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
   function setState(state: NodeState) {
     return run(state === 'draining' ? 'drain' : 'resume', async () => {
       worker = await api<Worker>(`/api/v1/nodes/${worker.id}`, { method: 'PATCH', body: { state } })
-      toast.success(state === 'draining' ? `Draining ${worker.name}` : `${worker.name} is accepting sandboxes`, state === 'draining' ? 'Running sandboxes keep running. New ones go elsewhere.' : undefined)
+      toast.success(state === 'draining' ? `Draining ${worker.name}` : `${worker.name} is accepting sandboxes`, state === 'draining' ? 'Running sandboxes keep running. New ones go elsewhere, and stopped ones move to another worker in the group when started.' : undefined)
     })
   }
 
@@ -94,7 +95,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
                 <SchedulingBadge worker={worker} />
               </div>
               <div class="sub">
-                {info.hostname} · {worker.address || 'no address'} · joined {timeAgo(worker.createdAt, now)}
+                group {worker.group} · {info.hostname} · {worker.address || 'no address'} · joined {timeAgo(worker.createdAt, now)}
               </div>
             </div>
           </div>
@@ -181,6 +182,24 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
             </div>
             <div class="card-body">
               <dl class="kv">
+                <dt>Group</dt>
+                <dd>
+                  <div class="row-wrap">
+                    <span class="mono">{worker.group}</span>
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      title="Change group"
+                      aria-label="Change group"
+                      mix={on('click', () => {
+                        groupOpen = true
+                        handle.update()
+                      })}
+                    >
+                      <Icon name="pencil" size={13} />
+                    </button>
+                  </div>
+                </dd>
                 <dt>CPU</dt>
                 <dd>
                   {info.cpuModel || '—'} <span class="faint">({info.cpus} threads)</span>
@@ -256,7 +275,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           name={worker.name}
           hint={
             <>
-              Lowercase letters, digits and dashes. Used by <code>bat new --node</code>.
+              Lowercase letters, digits and dashes. Used by <code>bat new --worker</code>.
             </>
           }
           onClose={() => {
@@ -269,6 +288,30 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
             toast.success(`Renamed to ${worker.name}`)
             handle.update()
             updateUrl(workerHref(worker), { signal: handle.signal }).catch(() => {})
+          }}
+        />
+
+        <RenameDialog
+          open={groupOpen}
+          title="Change group"
+          description="New sandboxes go to a worker in the group they ask for, the default group unless they name another. Sandboxes already on this worker stay here and join the new group."
+          name={worker.group}
+          label="Group"
+          submitLabel="Save"
+          hint={
+            <>
+              Lowercase letters, digits and dashes. Used by <code>bat new --group</code>.
+            </>
+          }
+          onClose={() => {
+            groupOpen = false
+            handle.update()
+          }}
+          onRename={async (group) => {
+            worker = await api<Worker>(`/api/v1/nodes/${worker.id}`, { method: 'PATCH', body: { group } })
+            groupOpen = false
+            toast.success(`${worker.name} is in group ${worker.group}`)
+            handle.update()
           }}
         />
 

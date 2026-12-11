@@ -58,7 +58,7 @@ export function percent(value: number, max: number) {
   return Math.max(0, Math.min(100, (value / max) * 100))
 }
 
-export const transitionalStates = new Set(['pending', 'creating', 'starting', 'stopping', 'deleting'])
+export const transitionalStates = new Set(['pending', 'creating', 'starting', 'stopping', 'moving', 'deleting'])
 
 export const stateLabels: Record<string, string> = {
   pending: 'Pending',
@@ -66,6 +66,7 @@ export const stateLabels: Record<string, string> = {
   starting: 'Starting',
   running: 'Running',
   stopping: 'Stopping',
+  moving: 'Moving',
   stopped: 'Stopped',
   deleting: 'Deleting',
   error: 'Error',

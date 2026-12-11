@@ -166,6 +166,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/stop", s.sandboxAuth(s.handleStopSandbox))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/restart", s.sandboxAuth(s.handleRestartSandbox))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/fork", s.sandboxAuth(s.handleForkSandbox))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/move", s.sandboxAuth(s.handleMoveSandbox))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/exec", s.sandboxAuth(s.handleExec))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/uploads", s.sandboxAuth(s.handleUpload))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/uploads/{dir}/{name}", s.sandboxAuth(s.handleGetUpload))
@@ -267,6 +268,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 }
 
 func (s *Server) Run(ctx context.Context) error {
+	s.recoverMoves(ctx)
 	go s.stopIdleSessionsLoop(ctx)
 	go s.watchSessionsLoop(ctx)
 	go s.keepListingsWarmLoop(ctx)

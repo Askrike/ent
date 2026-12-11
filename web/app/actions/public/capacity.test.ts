@@ -81,7 +81,8 @@ describe('newSandboxCommand', () => {
 
   it('mirrors a custom size with the CLI flags', () => {
     let size = { name: 'custom' as const, cpus: 1, memoryMB: 1536, diskGB: 20 }
-    assert.equal(newSandboxCommand({ name: '', size, node: 'gcp-n2', repos: [], env: [] }), 'bat new --cpus 1 --memory 1536 --disk 20 --node gcp-n2')
+    assert.equal(newSandboxCommand({ name: '', size, node: 'gcp-n2', repos: [], env: [] }), 'bat new --cpus 1 --memory 1536 --disk 20 --worker gcp-n2')
+    assert.equal(newSandboxCommand({ name: '', size, node: '', group: 'gpu', repos: [], env: [] }), 'bat new --cpus 1 --memory 1536 --disk 20 --group gpu')
   })
 
   it('starts from a template and leaves out the worker, repositories and environment', () => {

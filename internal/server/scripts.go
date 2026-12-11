@@ -6,11 +6,13 @@ set -eu
 BAT_URL="__BAT_URL__"
 TOKEN=""
 NAME=""
+GROUP=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --token) TOKEN="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
+    --group) GROUP="$2"; shift 2 ;;
     --url) BAT_URL="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 1 ;;
   esac
@@ -53,7 +55,7 @@ rm -f "$TMP"
 
 if [ -n "$TOKEN" ]; then
   say "Registering this server"
-  /usr/local/bin/bat worker join --url "$BAT_URL" --token "$TOKEN" ${NAME:+--name "$NAME"}
+  /usr/local/bin/bat worker join --url "$BAT_URL" --token "$TOKEN" ${NAME:+--name "$NAME"} ${GROUP:+--group "$GROUP"}
 else
   say "No --token given; updating the binary only"
   systemctl restart bat-worker 2>/dev/null || true

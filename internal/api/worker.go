@@ -28,6 +28,7 @@ type WorkerMessage struct {
 type RegisterRequest struct {
 	Token string   `json:"token"`
 	Name  string   `json:"name"`
+	Group string   `json:"group,omitempty"`
 	Info  NodeInfo `json:"info"`
 }
 
@@ -67,7 +68,9 @@ type SandboxRef struct {
 }
 
 type StreamHeader struct {
-	Sandbox string `json:"sandbox"`
+	Sandbox string       `json:"sandbox,omitempty"`
+	Export  string       `json:"export,omitempty"`
+	Import  *SandboxSpec `json:"import,omitempty"`
 }
 
 const (

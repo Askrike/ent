@@ -22,7 +22,7 @@ This file is the overview. The reference files hold the details; read the ones t
 ## The shape of it
 
 - **Control plane**: one server that runs the dashboard and API at `$BAT_URL`, publishes previews under `$BAT_PREVIEW_DOMAIN`, stores state in SQLite, and hands out credentials.
-- **Workers**: Linux servers with KVM that run sandboxes with Cloud Hypervisor. They connect out to the control plane.
+- **Workers**: Linux servers with KVM that run sandboxes with Cloud Hypervisor. They connect out to the control plane. Each is in a group (`default` unless an admin set one); a new sandbox goes to the roomiest worker in its group (`bat new --group gpu` picks another). A sandbox's disk lives on its worker; a stopped sandbox can move to another worker (`bat move`, or automatically when it is started and its worker is full or draining).
 - **Sandbox**: a VM with its own kernel, systemd, Docker and disk. This one is `$BAT_SANDBOX_NAME` (ID `$BAT_SANDBOX_ID`).
 - **Agent**: `bat-agent` inside each sandbox. It applies configuration from the control plane (files such as this skill, environment, credentials), proxies ports and terminals, and refreshes GitHub tokens.
 
