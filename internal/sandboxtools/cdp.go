@@ -1,0 +1,247 @@
+package sandboxtools
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/coder/websocket"
+)
+
+type cdpConn struct {
+	ws      *websocket.Conn
+	next    atomic.Int64
+	mu      sync.Mutex
+	pending map[int64]chan cdpReply
+	closed  chan struct{}
+}
+
+type cdpReply struct {
+	Result json.RawMessage `json:"result"`
+	Error  *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+}
+
+func chromeAddress() string {
+	if addr := os.Getenv("BAT_CHROME_CDP"); addr != "" {
+		return addr
+	}
+	return fmt.Sprintf("127.0.0.1:%d", ChromeDebugPort)
+}
+
+func dialBrowser(ctx context.Context) (*cdpConn, error) {
+	if os.Getenv("BAT_CHROME_CDP") == "" {
+		if err := ensureChrome(); err != nil {
+			return nil, err
+		}
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+chromeAddress()+"/json/version", nil)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("reach Chrome: %w", err)
+	}
+	defer res.Body.Close()
+	var info struct {
+		WS string `json:"webSocketDebuggerUrl"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&info); err != nil || info.WS == "" {
+		return nil, errors.New("Chrome did not report its debugger address")
+	}
+	ws, _, err := websocket.Dial(ctx, info.WS, nil)
+	if err != nil {
+		return nil, err
+	}
+	ws.SetReadLimit(64 << 20)
+	c := &cdpConn{ws: ws, pending: map[int64]chan cdpReply{}, closed: make(chan struct{})}
+	go c.read()
+	return c, nil
+}
+
+func (c *cdpConn) read() {
+	defer close(c.closed)
+	for {
+		_, data, err := c.ws.Read(context.Background())
+		if err != nil {
+			return
+		}
+		var msg struct {
+			ID int64 `json:"id"`
+			cdpReply
+		}
+		if json.Unmarshal(data, &msg) != nil || msg.ID == 0 {
+			continue
+		}
+		c.mu.Lock()
+		ch := c.pending[msg.ID]
+		delete(c.pending, msg.ID)
+		c.mu.Unlock()
+		if ch != nil {
+			ch <- msg.cdpReply
+		}
+	}
+}
+
+func (c *cdpConn) Close() {
+	c.ws.Close(websocket.StatusNormalClosure, "")
+}
+
+func (c *cdpConn) call(ctx context.Context, session, method string, params, out any) error {
+	id := c.next.Add(1)
+	msg := map[string]any{"id": id, "method": method}
+	if params != nil {
+		msg["params"] = params
+	}
+	if session != "" {
+		msg["sessionId"] = session
+	}
+	ch := make(chan cdpReply, 1)
+	c.mu.Lock()
+	c.pending[id] = ch
+	c.mu.Unlock()
+	b, _ := json.Marshal(msg)
+	if err := c.ws.Write(ctx, websocket.MessageText, b); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("%s: %w", method, ctx.Err())
+	case <-c.closed:
+		return errors.New("Chrome closed the debugging connection")
+	case r := <-ch:
+		if r.Error != nil {
+			return fmt.Errorf("%s: %s", method, r.Error.Message)
+		}
+		if out != nil {
+			return json.Unmarshal(r.Result, out)
+		}
+		return nil
+	}
+}
+
+type cdpTarget struct {
+	TargetID string `json:"targetId"`
+	Type     string `json:"type"`
+	URL      string `json:"url"`
+}
+
+func (c *cdpConn) pages(ctx context.Context) ([]cdpTarget, error) {
+	var out struct {
+		TargetInfos []cdpTarget `json:"targetInfos"`
+	}
+	if err := c.call(ctx, "", "Target.getTargets", nil, &out); err != nil {
+		return nil, err
+	}
+	var pages []cdpTarget
+	for _, t := range out.TargetInfos {
+		if t.Type == "page" {
+			pages = append(pages, t)
+		}
+	}
+	return pages, nil
+}
+
+func (c *cdpConn) attach(ctx context.Context, targetID string) (string, error) {
+	var out struct {
+		SessionID string `json:"sessionId"`
+	}
+	err := c.call(ctx, "", "Target.attachToTarget", map[string]any{"targetId": targetID, "flatten": true}, &out)
+	return out.SessionID, err
+}
+
+func (c *cdpConn) openWindow(ctx context.Context, url string, bounds windowBounds) (string, windowBounds, error) {
+	var created struct {
+		TargetID string `json:"targetId"`
+	}
+	if err := c.call(ctx, "", "Target.createTarget", map[string]any{"url": url, "newWindow": true}, &created); err != nil {
+		return "", windowBounds{}, err
+	}
+	placed, err := c.placeWindow(ctx, created.TargetID, bounds)
+	return created.TargetID, placed, err
+}
+
+type windowBounds struct {
+	Left   int `json:"left"`
+	Top    int `json:"top"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+func (c *cdpConn) placeWindow(ctx context.Context, targetID string, bounds windowBounds) (windowBounds, error) {
+	var win struct {
+		WindowID int          `json:"windowId"`
+		Bounds   windowBounds `json:"bounds"`
+	}
+	if err := c.call(ctx, "", "Browser.getWindowForTarget", map[string]any{"targetId": targetID}, &win); err != nil {
+		return windowBounds{}, err
+	}
+	c.call(ctx, "", "Browser.setWindowBounds", map[string]any{"windowId": win.WindowID, "bounds": map[string]any{"windowState": "normal"}}, nil)
+	if err := c.call(ctx, "", "Browser.setWindowBounds", map[string]any{"windowId": win.WindowID, "bounds": bounds}, nil); err != nil {
+		return windowBounds{}, err
+	}
+	time.Sleep(300 * time.Millisecond)
+	if err := c.call(ctx, "", "Browser.getWindowForTarget", map[string]any{"targetId": targetID}, &win); err != nil {
+		return windowBounds{}, err
+	}
+	c.call(ctx, "", "Target.activateTarget", map[string]any{"targetId": targetID}, nil)
+	return win.Bounds, nil
+}
+
+type cdpCookie struct {
+	Name   string  `json:"name"`
+	Value  string  `json:"value"`
+	Domain string  `json:"domain"`
+	Expiry float64 `json:"expires"`
+}
+
+func (c *cdpConn) cookies(ctx context.Context) ([]cdpCookie, error) {
+	var out struct {
+		Cookies []cdpCookie `json:"cookies"`
+	}
+	err := c.call(ctx, "", "Storage.getCookies", nil, &out)
+	return out.Cookies, err
+}
+
+func (c *cdpConn) setCookies(ctx context.Context, cookies any) error {
+	return c.call(ctx, "", "Storage.setCookies", map[string]any{"cookies": cookies}, nil)
+}
+
+func (c *cdpConn) reload(ctx context.Context, targetID string) error {
+	session, err := c.attach(ctx, targetID)
+	if err != nil {
+		return err
+	}
+	return c.call(ctx, session, "Page.reload", nil, nil)
+}
+
+func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text string) error {
+	session, err := c.attach(ctx, targetID)
+	if err != nil {
+		return err
+	}
+	c.call(ctx, "", "Target.activateTarget", map[string]any{"targetId": targetID}, nil)
+	if selector != "" {
+		sel, _ := json.Marshal(selector)
+		var res struct {
+			Result struct {
+				Value bool `json:"value"`
+			} `json:"result"`
+		}
+		expr := "(() => { const el = document.querySelector(" + string(sel) + "); if (!el) return false; el.focus(); if ('value' in el) el.value = ''; return true })()"
+		if err := c.call(ctx, session, "Runtime.evaluate", map[string]any{"expression": expr, "returnByValue": true}, &res); err != nil {
+			return err
+		}
+		if !res.Result.Value {
+			return fmt.Errorf("no element matches %s", selector)
+		}
+	}
+	return c.call(ctx, session, "Input.insertText", map[string]any{"text": text}, nil)
+}

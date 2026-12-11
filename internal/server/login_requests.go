@@ -17,7 +17,7 @@ import (
 
 const (
 	loginRequestTTL     = 24 * time.Hour
-	loginWaitLimit      = 50 * time.Second
+	loginWaitLimit      = 15 * time.Second
 	loginTerminalExpiry = 90 * time.Second
 	EventLoginRequest   = "login_request"
 )
@@ -284,6 +284,9 @@ func (s *Server) deliverCookies(rec store.SandboxRecord, id string, in api.Cooki
 		return s.updateLoginRequest(id, rec.ID, func(e *loginRequestEntry) error {
 			e.req.State, e.req.Method = api.LoginFailed, api.LoginMethodImport
 			e.req.Detail = "No " + e.req.Site + " cookies in " + cmpOr(in.Browser, "that browser") + ": sign in there first, or pick another way"
+			if in.Error != "" {
+				e.req.Detail = in.Error
+			}
 			return nil
 		})
 	}
@@ -451,6 +454,9 @@ func (s *Server) handleMetaLoginProgress(w http.ResponseWriter, r *http.Request)
 	}
 	rec := metaSandbox(r)
 	req, err := s.updateLoginRequest(r.PathValue("rid"), rec.ID, func(e *loginRequestEntry) error {
+		if e.req.Settled() && in.State != e.req.State && !(e.req.State == api.LoginFailed && in.State == api.LoginAsking) {
+			return failWith(http.StatusConflict, "this login request is already "+strings.ReplaceAll(e.req.State, "_", " "))
+		}
 		if in.State == api.LoginSignedIn && e.req.LoginID != "" {
 			s.markLoginRefreshed(context.WithoutCancel(r.Context()), e.userID, e.req.LoginID)
 		}

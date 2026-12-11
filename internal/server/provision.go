@@ -195,6 +195,10 @@ func toolMCPServers(rec store.SandboxRecord) map[string]any {
 			servers[tool] = nil
 		}
 	}
+	servers[api.ToolLogin] = nil
+	if rec.ToolEnabled(api.ToolBrowser) || rec.ToolEnabled(api.ToolDevTools) || rec.ToolEnabled(api.ToolDesktop) {
+		servers[api.ToolLogin] = stdioMCP("/usr/local/bin/bat-agent", "login-mcp")
+	}
 	return servers
 }
 

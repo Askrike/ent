@@ -254,7 +254,9 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 	ex := agentproto.Exec{Cmd: inTmux(id, argv, background), Cwd: cwd}
 	if !background {
 		detachHint()
+		stopWatching := watchLogins(ctx, c, sandbox)
 		code, err := runReattaching(ctx, c, sandbox, ex, agentproto.Exec{Shell: attachScript(tmuxSessionName(id))})
+		stopWatching()
 		c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, id)
 		if err == nil {
 			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id)
@@ -308,7 +310,9 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	target := firstNonEmpty(s.Tmux, tmuxSessionName(s.ID))
 	c.MarkSessionRead(ctx, sandbox, s.ID)
 	attach := agentproto.Exec{Shell: attachScript(target)}
+	stopWatching := watchLogins(ctx, c, sandbox)
 	code, err := runReattaching(ctx, c, sandbox, attach, attach)
+	stopWatching()
 	c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, s.ID)
 	if err == nil && code != 0 {
 		info("that session isn't running in tmux, so it can't be attached from here; open it in the dashboard instead")

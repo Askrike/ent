@@ -1,0 +1,147 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+)
+
+func doJSON(t *testing.T, s *Server, method, path string, headers map[string]string, body, out any) int {
+	t.Helper()
+	raw, _ := json.Marshal(body)
+	req := httptest.NewRequest(method, path, bytes.NewReader(raw))
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if out != nil && rec.Code < 300 {
+		if err := json.Unmarshal(rec.Body.Bytes(), out); err != nil {
+			t.Fatalf("%s %s: %v: %s", method, path, err, rec.Body)
+		}
+	}
+	return rec.Code
+}
+
+func metaHeaders(sandbox string) map[string]string {
+	return map[string]string{"Authorization": "Bearer nodetoken", api.HeaderSandbox: sandbox}
+}
+
+func TestLoginRequestFlowsFromSandboxToUserAndBack(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	bob := addUser(t, s, "bob", false)
+	addSandbox(t, s, alice.ID, "sbalice", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+
+	var created api.SiteLoginRequest
+	if code := doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "https://www.YouTube.com/watch?v=1", Reason: "bot check", ToolUseID: "toolu_1"}, &created); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	if created.Site != "youtube.com" || created.State != api.LoginAsking || !strings.Contains(created.URL, "accounts.google.com") || len(created.Domains) < 2 {
+		t.Fatalf("created %+v", created)
+	}
+
+	if code := doJSON(t, s, "GET", "/api/v1/login-requests/"+created.ID, map[string]string{"Authorization": "Bearer " + userToken(t, s, bob)}, nil, nil); code != http.StatusNotFound {
+		t.Fatalf("another user could see the request: %d", code)
+	}
+
+	var answered api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/sandboxes/sbalice/login-requests/"+created.ID+"/answer", user, api.SiteLoginAnswer{Action: "import", Browser: "Firefox"}, &answered)
+	if answered.State != api.LoginImporting || answered.Browser != "Firefox" {
+		t.Fatalf("answered %+v", answered)
+	}
+
+	waited := make(chan api.SiteLoginWait, 1)
+	go func() {
+		var w api.SiteLoginWait
+		doJSON(t, s, "GET", "/api/v1/meta/login-requests/"+created.ID+"?since=importing", metaHeaders("sbalice"), nil, &w)
+		waited <- w
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cookies := api.CookieImport{Browser: "Firefox", Cookies: []api.BrowserCookie{{Name: "SID", Value: "v", Domain: ".google.com", Path: "/"}}}
+	doJSON(t, s, "POST", "/api/v1/sandboxes/sbalice/login-requests/"+created.ID+"/cookies", user, cookies, nil)
+	select {
+	case w := <-waited:
+		if w.Import == nil || len(w.Import.Cookies) != 1 || w.Request.State != api.LoginVerifying {
+			t.Fatalf("wait got %+v", w)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the sandbox was not woken by the import")
+	}
+
+	var again api.SiteLoginWait
+	doJSON(t, s, "GET", "/api/v1/meta/login-requests/"+created.ID, metaHeaders("sbalice"), nil, &again)
+	if again.Import != nil {
+		t.Fatal("cookies were handed out twice")
+	}
+
+	var done api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests/"+created.ID, metaHeaders("sbalice"), api.SiteLoginProgress{State: api.LoginSignedIn, Detail: "Copied 1 cookie"}, &done)
+	if done.State != api.LoginSignedIn {
+		t.Fatalf("done %+v", done)
+	}
+	if code := doJSON(t, s, "POST", "/api/v1/meta/login-requests/"+created.ID, metaHeaders("sbalice"), api.SiteLoginProgress{State: api.LoginDeclined}, nil); code != http.StatusConflict {
+		t.Fatalf("a settled request changed: %d", code)
+	}
+}
+
+func TestSavedLoginSecretsAreSealedAndScopedToSandboxes(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sba", "")
+	addSandbox(t, s, alice.ID, "sbb", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+
+	var created api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sba"), api.SiteLoginCreate{Site: "example.test"}, &created)
+	var answered api.SiteLoginRequest
+	code := doJSON(t, s, "POST", "/api/v1/sandboxes/sba/login-requests/"+created.ID+"/answer", user, api.SiteLoginAnswer{Action: "password", Username: "probe@example.test", Password: "not-a-real-password", TOTP: "JBSWY3DPEHPK3PXP", Save: true}, &answered)
+	if code != 200 || answered.State != api.LoginCredentials || answered.LoginID == "" {
+		t.Fatalf("answer: %d %+v", code, answered)
+	}
+
+	for _, l := range s.storedLogins(t.Context(), alice.ID) {
+		if bytes.Contains(l.Sealed, []byte("not-a-real-password")) {
+			t.Fatal("the password is stored in the clear")
+		}
+	}
+
+	var secret api.SavedLoginSecret
+	if code := doJSON(t, s, "GET", "/api/v1/meta/logins/"+answered.LoginID+"/password", metaHeaders("sba"), nil, &secret); code != 200 || secret.Value != "not-a-real-password" {
+		t.Fatalf("password for the sandbox it was given to: %d", code)
+	}
+	var code2fa api.SavedLoginSecret
+	doJSON(t, s, "GET", "/api/v1/meta/logins/"+answered.LoginID+"/totp", metaHeaders("sba"), nil, &code2fa)
+	if len(code2fa.Value) != 6 {
+		t.Fatalf("totp code %q", code2fa.Value)
+	}
+	if code := doJSON(t, s, "GET", "/api/v1/meta/logins/"+answered.LoginID+"/password", metaHeaders("sbb"), nil, nil); code != http.StatusNotFound {
+		t.Fatalf("another sandbox read the password: %d", code)
+	}
+
+	var listed []api.SavedLogin
+	doJSON(t, s, "GET", "/api/v1/logins", user, nil, &listed)
+	if len(listed) != 1 || listed[0].Username != "probe@example.test" || len(listed[0].Sandboxes) != 1 {
+		t.Fatalf("listed %+v", listed)
+	}
+	doJSON(t, s, "DELETE", "/api/v1/logins/"+answered.LoginID+"/sandboxes/sba", user, nil, nil)
+	if code := doJSON(t, s, "GET", "/api/v1/meta/logins/"+answered.LoginID+"/password", metaHeaders("sba"), nil, nil); code != http.StatusNotFound {
+		t.Fatalf("a revoked sandbox still reads the password: %d", code)
+	}
+}
+
+func TestTOTPMatchesRFC6238(t *testing.T) {
+	code, err := totpCode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", time.Unix(59, 0))
+	if err != nil || code != "287082" {
+		t.Fatalf("got %q %v", code, err)
+	}
+}

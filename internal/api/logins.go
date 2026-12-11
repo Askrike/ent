@@ -95,6 +95,7 @@ type BrowserCookie struct {
 type CookieImport struct {
 	Browser string          `json:"browser"`
 	Cookies []BrowserCookie `json:"cookies"`
+	Error   string          `json:"error,omitempty"`
 }
 
 type SiteLoginWait struct {
