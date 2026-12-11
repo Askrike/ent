@@ -9048,23 +9048,6 @@ video.file-media {
   right: 52px;
 }
 
-.working-family[data-parent][data-open='false'] > .working-row,
-.session-item[data-parent]:not([data-open]) > .session-row {
-  margin-bottom: 8px;
-  background: var(--bg);
-  box-shadow:
-    0 0 0 1px var(--border),
-    0 4px 0 -2px var(--bg),
-    0 4px 0 -1px var(--border),
-    0 8px 0 -5px var(--bg),
-    0 8px 0 -4px var(--border);
-}
-
-.working-family[data-parent][data-open='false'] > .working-row:hover,
-.session-item[data-parent]:not([data-open]) > .session-row:hover {
-  background: color-mix(in srgb, var(--hover) 60%, var(--bg));
-}
-
 .session-family-members {
   margin: 0 0 6px 15px;
   padding-left: 6px;
