@@ -463,6 +463,9 @@ func (s *Server) handleMetaLoginProgress(w http.ResponseWriter, r *http.Request)
 			if in.Browser != "" {
 				e.req.Browser = in.Browser
 			}
+			if in.Window != nil {
+				e.req.Window = in.Window
+			}
 			return nil
 		}
 		return failWith(http.StatusBadRequest, "unknown state "+in.State)

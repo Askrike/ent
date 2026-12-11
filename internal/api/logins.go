@@ -22,22 +22,23 @@ const (
 const ToolLogin = "login"
 
 type SiteLoginRequest struct {
-	ID          string    `json:"id"`
-	SandboxID   string    `json:"sandboxId"`
-	SandboxName string    `json:"sandboxName"`
-	ToolUseID   string    `json:"toolUseId,omitempty"`
-	Site        string    `json:"site"`
-	Reason      string    `json:"reason,omitempty"`
-	URL         string    `json:"url,omitempty"`
-	Domains     []string  `json:"domains"`
-	State       string    `json:"state"`
-	Method      string    `json:"method,omitempty"`
-	Browser     string    `json:"browser,omitempty"`
-	Detail      string    `json:"detail,omitempty"`
-	LoginID     string    `json:"loginId,omitempty"`
-	Terminals   []string  `json:"terminals"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	ID          string      `json:"id"`
+	SandboxID   string      `json:"sandboxId"`
+	SandboxName string      `json:"sandboxName"`
+	ToolUseID   string      `json:"toolUseId,omitempty"`
+	Site        string      `json:"site"`
+	Reason      string      `json:"reason,omitempty"`
+	URL         string      `json:"url,omitempty"`
+	Domains     []string    `json:"domains"`
+	State       string      `json:"state"`
+	Method      string      `json:"method,omitempty"`
+	Browser     string      `json:"browser,omitempty"`
+	Detail      string      `json:"detail,omitempty"`
+	LoginID     string      `json:"loginId,omitempty"`
+	Terminals   []string    `json:"terminals"`
+	Window      *ScreenRect `json:"window,omitempty"`
+	CreatedAt   time.Time   `json:"createdAt"`
+	UpdatedAt   time.Time   `json:"updatedAt"`
 }
 
 func (r SiteLoginRequest) Settled() bool {
@@ -65,11 +66,19 @@ type SiteLoginAnswer struct {
 	LoginID  string `json:"loginId,omitempty"`
 }
 
+type ScreenRect struct {
+	X      int `json:"x"`
+	Y      int `json:"y"`
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
 type SiteLoginProgress struct {
-	State   string `json:"state"`
-	Detail  string `json:"detail,omitempty"`
-	Method  string `json:"method,omitempty"`
-	Browser string `json:"browser,omitempty"`
+	Window  *ScreenRect `json:"window,omitempty"`
+	State   string      `json:"state"`
+	Detail  string      `json:"detail,omitempty"`
+	Method  string      `json:"method,omitempty"`
+	Browser string      `json:"browser,omitempty"`
 }
 
 type BrowserCookie struct {
