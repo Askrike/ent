@@ -758,8 +758,8 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
               <CodeBlock code={`bat use ${name}\nbat claude`} />
             </div>
             <div class="stack-sm">
-              <span class="label">One-shot prompt</span>
-              <CodeBlock code={`bat prompt ${name} "fix the failing tests"`} />
+              <span class="label">Start a session</span>
+              <CodeBlock code={`bat sessions start -s ${name} "fix the failing tests"`} />
             </div>
             <div class="stack-sm">
               <span class="label">Run a command</span>

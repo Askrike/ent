@@ -96,7 +96,7 @@ func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, 
 const sandboxAccessNote = `
 ## båt
 
-You can create and manage more sandboxes. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that belongs to this sandbox. It can only see and manage sandboxes created from here (and the ones they create), so ` + "`bat ls`" + ` starts out empty. Use this to fan out work: ` + "`bat new`" + `, ` + "`bat exec`" + `, ` + "`bat prompt`" + `, and delete sandboxes you no longer need with ` + "`bat rm --yes`" + `.
+You can create and manage more sandboxes. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that belongs to this sandbox. It can only see and manage sandboxes created from here (and the ones they create), so ` + "`bat ls`" + ` starts out empty. Use this to fan out work: ` + "`bat new`" + `, ` + "`bat exec`" + `, ` + "`bat sessions start -s <sandbox> --wait`" + `, and delete sandboxes you no longer need with ` + "`bat rm --yes`" + `.
 `
 
 const adminSandboxNote = `

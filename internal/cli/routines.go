@@ -189,9 +189,9 @@ func runColor(status api.RunStatus) string {
 
 func routineCreateCmd() *cobra.Command {
 	var in struct {
-		prompt, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap string
-		webhook, consult                                                                            bool
-		maxPerDay                                                                                   int
+		prompt, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap, timeout string
+		webhook, consult                                                                                     bool
+		maxPerDay, pauseAfter                                                                                int
 	}
 	cmd := &cobra.Command{
 		Use:   "create [name]",
@@ -242,8 +242,8 @@ func routineCreateCmd() *cobra.Command {
 			if in.cwd != "" || in.model != "" {
 				req.SessionOpts = &api.SessionOpts{Cwd: in.cwd, Model: in.model}
 			}
-			if in.overlap != "" || in.maxPerDay != 0 {
-				req.Policy = &api.Policy{Overlap: in.overlap, MaxRunsPerDay: in.maxPerDay}
+			if in.overlap != "" || in.maxPerDay != 0 || in.timeout != "" || in.pauseAfter != 0 {
+				req.Policy = &api.Policy{Overlap: in.overlap, MaxRunsPerDay: in.maxPerDay, Timeout: in.timeout, PauseAfter: in.pauseAfter}
 			}
 			req.Triggers = []api.RoutineTriggerInput{}
 			if in.cron != "" {
@@ -288,6 +288,8 @@ func routineCreateCmd() *cobra.Command {
 	f.StringVar(&in.tz, "timezone", "", "IANA time zone, such as Europe/Stockholm")
 	f.StringVar(&in.overlap, "overlap", "", "when a run is still going: skip, queue or parallel")
 	f.IntVar(&in.maxPerDay, "max-runs-per-day", 0, "skip runs past this many a day")
+	f.StringVar(&in.timeout, "timeout", "", "stop a run after this long, such as 3h (default 60m)")
+	f.IntVar(&in.pauseAfter, "pause-after", 0, "pause after this many failed runs in a row (default 3)")
 	f.BoolVar(&in.consult, "consult", false, "ask before acting instead of deciding alone")
 	cmd.MarkFlagRequired("prompt")
 	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
