@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
+	"strconv"
 	"slices"
 	"strings"
 	"sync"
@@ -26,8 +28,6 @@ const (
 	loginWaitTimeout = 20 * time.Minute
 	signInWidth      = 480
 	signInHeight     = 860
-	windowShadow     = 22
-	windowShadowTop  = 19
 	stateSeparator   = "|"
 	toolUseMetaKey   = "claudecode/toolUseId"
 	capabilitiesKey  = "io.modelcontextprotocol/clientCapabilities"
@@ -135,7 +135,8 @@ func prepareSignIn(ctx context.Context, r api.SiteLoginRequest) {
 		return
 	}
 	signIns.Store(r.ID, signInSession{targetID: target, baseline: baseline})
-	visible := api.ScreenRect{X: bounds.Left + windowShadow, Y: bounds.Top + windowShadowTop, Width: bounds.Width - 2*windowShadow, Height: bounds.Height - windowShadowTop - windowShadow}
+	left, right, top, bottom := frameExtents()
+	visible := api.ScreenRect{X: bounds.Left + left, Y: bounds.Top + top, Width: bounds.Width - left - right, Height: bounds.Height - top - bottom}
 	reportLogin(r.ID, api.SiteLoginProgress{State: r.State, Window: &visible})
 }
 
@@ -479,4 +480,30 @@ func loginTarget(ctx context.Context, cdp *cdpConn) (string, error) {
 		return "", errors.New("Chrome has no open page")
 	}
 	return pages[0].TargetID, nil
+}
+
+func frameExtents() (left, right, top, bottom int) {
+	active, err := exec.Command("xprop", "-root", "_NET_ACTIVE_WINDOW").Output()
+	if err != nil {
+		return 0, 0, 0, 0
+	}
+	fields := strings.Fields(string(active))
+	if len(fields) == 0 {
+		return 0, 0, 0, 0
+	}
+	out, err := exec.Command("xprop", "-id", fields[len(fields)-1], "_GTK_FRAME_EXTENTS").Output()
+	if err != nil {
+		return 0, 0, 0, 0
+	}
+	_, values, ok := strings.Cut(string(out), "=")
+	if !ok {
+		return 0, 0, 0, 0
+	}
+	var n [4]int
+	for i, v := range strings.Split(values, ",") {
+		if i < 4 {
+			n[i], _ = strconv.Atoi(strings.TrimSpace(v))
+		}
+	}
+	return n[0], n[1], n[2], n[3]
 }
