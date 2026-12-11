@@ -102,7 +102,6 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
           <a class="brand" href="/sandboxes" aria-label="båt home">
             <Wordmark size={17} />
           </a>
-          <NewSessionButton />
           <nav class="nav" aria-label="Main">
             {navItems.map((item) => (
               <a
@@ -123,6 +122,7 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
                 .map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current }))}
             />
           </nav>
+          <NewSessionButton />
           <WorkingSessions sessions={sessions} />
           <div class="sidebar-footer">
             <a class="nav-link" href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">

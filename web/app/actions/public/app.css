@@ -240,7 +240,7 @@ pre,
   align-items: center;
   gap: 10px;
   height: 34px;
-  margin: -6px 0 14px;
+  margin: 12px 0 0;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
