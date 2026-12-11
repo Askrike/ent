@@ -16,6 +16,9 @@ func routinePath(id string) string {
 }
 
 func (c *Client) StartSession(ctx context.Context, sandbox string, req api.NewSession) (api.ClaudeSession, error) {
+	if parent, ok := SpawningSession(); ok && req.Parent == nil {
+		req.Parent = &parent
+	}
 	var out api.ClaudeSession
 	return out, c.Do(ctx, http.MethodPost, sandboxPath(sandbox)+"/sessions", req, &out)
 }

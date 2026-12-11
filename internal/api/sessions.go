@@ -3,32 +3,35 @@ package api
 import "time"
 
 type ClaudeSession struct {
-	ID          string    `json:"id"`
-	SandboxID   string    `json:"sandboxId"`
-	SandboxName string    `json:"sandboxName"`
-	Title       string    `json:"title"`
-	Cwd         string    `json:"cwd,omitempty"`
-	FirstPrompt string    `json:"firstPrompt,omitempty"`
-	LastPrompt  string    `json:"lastPrompt,omitempty"`
-	LastMessage string    `json:"lastMessage,omitempty"`
-	Model       string    `json:"model,omitempty"`
-	StartedAt   time.Time `json:"startedAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-	Running     bool      `json:"running"`
-	Working     bool      `json:"working"`
-	Waiting     bool      `json:"waiting,omitempty"`
-	WaitingFor  string    `json:"waitingFor,omitempty"`
-	Tmux        string    `json:"tmux,omitempty"`
-	Starting    bool      `json:"starting,omitempty"`
-	Archived    bool      `json:"archived,omitempty"`
-	Attached    bool      `json:"attached,omitempty"`
-	LastReplyAt time.Time `json:"lastReplyAt,omitzero"`
-	Unread      bool      `json:"unread,omitempty"`
-	Size        int64     `json:"size"`
-	Key         string    `json:"key,omitempty"`
-	Origin      *Origin   `json:"origin,omitempty"`
-	Pending     int       `json:"pending,omitempty"`
-	Channel     bool      `json:"channel,omitempty"`
+	ID              string    `json:"id"`
+	SandboxID       string    `json:"sandboxId"`
+	SandboxName     string    `json:"sandboxName"`
+	Title           string    `json:"title"`
+	ParentID        string    `json:"parentId,omitempty"`
+	ParentSandboxID string    `json:"parentSandboxId,omitempty"`
+	Cwd             string    `json:"cwd,omitempty"`
+	FirstPrompt     string    `json:"firstPrompt,omitempty"`
+	LastPrompt      string    `json:"lastPrompt,omitempty"`
+	LastMessage     string    `json:"lastMessage,omitempty"`
+	Model           string    `json:"model,omitempty"`
+	StartedAt       time.Time `json:"startedAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+	Running         bool      `json:"running"`
+	Working         bool      `json:"working"`
+	Waiting         bool      `json:"waiting,omitempty"`
+	WaitingFor      string    `json:"waitingFor,omitempty"`
+	Tmux            string    `json:"tmux,omitempty"`
+	Starting        bool      `json:"starting,omitempty"`
+	Archived        bool      `json:"archived,omitempty"`
+	Attached        bool      `json:"attached,omitempty"`
+	LastReplyAt     time.Time `json:"lastReplyAt,omitzero"`
+	Unread          bool      `json:"unread,omitempty"`
+	OpenedAt        time.Time `json:"openedAt,omitzero"`
+	Size            int64     `json:"size"`
+	Key             string    `json:"key,omitempty"`
+	Origin          *Origin   `json:"origin,omitempty"`
+	Pending         int       `json:"pending,omitempty"`
+	Channel         bool      `json:"channel,omitempty"`
 }
 
 type SessionEventKind string
@@ -76,6 +79,7 @@ type MessageFrom struct {
 
 type SessionRead struct {
 	Through time.Time `json:"through,omitzero"`
+	Opened  bool      `json:"opened,omitempty"`
 }
 
 type SessionInput struct {
@@ -108,11 +112,17 @@ type SessionPrompt struct {
 }
 
 type NewSession struct {
-	Prompt         string `json:"prompt"`
-	Cwd            string `json:"cwd,omitempty"`
-	Model          string `json:"model,omitempty"`
-	Wait           bool   `json:"wait,omitempty"`
-	TimeoutSeconds int    `json:"timeoutSeconds,omitempty"`
+	Prompt         string     `json:"prompt"`
+	Cwd            string     `json:"cwd,omitempty"`
+	Model          string     `json:"model,omitempty"`
+	Parent         *ParentRef `json:"parent,omitempty"`
+	Wait           bool       `json:"wait,omitempty"`
+	TimeoutSeconds int        `json:"timeoutSeconds,omitempty"`
+}
+
+type ParentRef struct {
+	SandboxID string `json:"sandboxId"`
+	SessionID string `json:"sessionId"`
 }
 
 type SessionModel struct {

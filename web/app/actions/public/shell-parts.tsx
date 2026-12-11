@@ -13,6 +13,11 @@ import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
 import { ConfirmDialog } from './ui.tsx'
 import { NewSessionDialog } from './new-session-dialog.tsx'
+import { publishSessions } from './recent-sessions.ts'
+import { altShortcutLabel, matchesAltShortcut, newSessionShortcut } from './shortcuts.ts'
+import { publishAllSessions } from './all-sessions.ts'
+import { sessionFamilies, sessionKey as familyKey } from './session-family.ts'
+import { clampSidebarWidth, defaultSidebarWidth, maxSidebarWidth, minSidebarWidth, saveSidebarWidth } from './sidebar-width.ts'
 
 export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string } }>) {
   let toasts: Toast[] = []
@@ -195,13 +200,67 @@ function needsAttention(session: ClaudeSession) {
   return !session.archived && ((session.running && (session.working || session.waiting)) || session.unread)
 }
 
+function inboxSnapshot(list: ClaudeSession[]) {
+  let { rootOf } = sessionFamilies(list)
+  let keep = new Set<ClaudeSession>()
+  for (let session of list) {
+    if (!needsAttention(session)) continue
+    keep.add(session)
+    keep.add(rootOf(session))
+  }
+  return list.filter((session) => keep.has(session))
+}
+
+const openFamiliesKey = 'bat-inbox-open'
+
+function readOpenFamilies() {
+  try {
+    let stored = JSON.parse(localStorage.getItem(openFamiliesKey) ?? '[]')
+    return new Set<string>(Array.isArray(stored) ? stored : [])
+  } catch {
+    return new Set<string>()
+  }
+}
+
+function writeOpenFamilies(open: Set<string>) {
+  try {
+    localStorage.setItem(openFamiliesKey, JSON.stringify([...open]))
+  } catch {}
+}
+
+type InboxState = 'waiting' | 'working' | 'unread' | 'idle'
+
+function inboxState(session: ClaudeSession): InboxState {
+  if (session.archived) return 'idle'
+  if (session.running && session.waiting && !session.working) return 'waiting'
+  if (session.running && session.working) return 'working'
+  return session.unread ? 'unread' : 'idle'
+}
+
+const stateRank: Record<InboxState, number> = { waiting: 0, unread: 1, working: 2, idle: 3 }
+
+function asksForYou(session: ClaudeSession, isChild: boolean) {
+  let state = inboxState(session)
+  return isChild ? state === 'waiting' : state === 'waiting' || state === 'unread'
+}
+
 export const WorkingSessions = clientEntry(import.meta.url, function WorkingSessions(handle: Handle<{ sessions: ClaudeSession[] }>) {
   let sessions = handle.props.sessions
+  publishSessions(sessions)
   let fetchedAt = 0
+  let openFamilies = new Set<string>()
+
+  function toggleFamily(key: string) {
+    if (openFamilies.has(key)) openFamilies.delete(key)
+    else openFamilies.add(key)
+    writeOpenFamilies(openFamilies)
+    handle.update()
+  }
 
   handle.queueTask(() => {
+    openFamilies = readOpenFamilies()
     let listener = () => {
-      writeInbox(withSessionChanges(sessions, fetchedAt).filter(needsAttention))
+      writeInbox(inboxSnapshot(withSessionChanges(sessions, fetchedAt)))
       handle.update()
     }
     sessionChangeListeners.add(listener)
@@ -218,22 +277,67 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
         let startedAt = Date.now()
         let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
         sessions = fresh ?? []
+        publishSessions(sessions)
         fetchedAt = startedAt
-        writeInbox(withSessionChanges(sessions, fetchedAt).filter(needsAttention))
+        publishAllSessions(sessions)
+        writeInbox(inboxSnapshot(withSessionChanges(sessions, fetchedAt)))
         handle.update()
       },
       handle.signal,
     )
   })
 
+  function renderRow(session: ClaudeSession, current: string, child: boolean) {
+    let href = sessionHref(session)
+    let state = inboxState(session)
+    return (
+      <a
+        class="working-row"
+        href={href}
+        data-state={state}
+        data-child={child ? '' : undefined}
+        aria-current={href === current ? 'page' : undefined}
+        data-rmx-prefetch="intent"
+      >
+        {state !== 'idle' && <span class="sr-only">{inboxStateLabels[state]}: </span>}
+        {state === 'unread' ? (
+          <span class="session-unread-dot" title="Unread" />
+        ) : (
+          <span class={`pill session-pill tone-${state === 'idle' ? 'ready' : state}`} data-transitional={state === 'idle' ? undefined : ''}>
+            <span class="dot" />
+          </span>
+        )}
+        <span class="working-body">
+          <span class="working-name">{sessionTitle(session)}</span>
+          <span class="working-meta">
+            {state === 'waiting' ? 'Needs your input · ' : state === 'unread' ? 'New reply · ' : ''}
+            {session.sandboxName || session.sandboxId}
+            {!child && session.cwd ? ` · ${shortenPath(session.cwd)}` : ''}
+          </span>
+        </span>
+      </a>
+    )
+  }
+
   return () => {
     let current = typeof location === 'undefined' ? '' : location.pathname
-    let rank = (session: ClaudeSession) => (session.waiting && !session.working ? 0 : session.working ? 2 : 1)
-    let inbox = withSessionChanges(sessions, fetchedAt)
+    let everything = withSessionChanges(sessions, fetchedAt)
+      .filter((session) => !session.archived)
       .map((session) => (sessionHref(session) === current ? { ...session, unread: false } : session))
-      .filter(needsAttention)
-      .sort((a, b) => rank(a) - rank(b) || byUpdated(a, b))
-    let attention = inbox.filter((session) => rank(session) < 2).length
+    let { families } = sessionFamilies(everything)
+    let entries = families
+      .map((family) => {
+        let rootShown = needsAttention(family.root)
+        let children = family.members.filter(needsAttention).sort((a, b) => stateRank[inboxState(a)] - stateRank[inboxState(b)] || byUpdated(a, b))
+        let shown = rootShown ? [family.root, ...children] : children
+        let urgency = Math.min(...shown.map((session) => stateRank[inboxState(session)]))
+        let latest = shown.map((session) => session.updatedAt).sort().at(-1) ?? family.root.updatedAt
+        let asking = (rootShown && asksForYou(family.root, false) ? 1 : 0) + children.filter((child) => asksForYou(child, true)).length
+        return { family, children, shown, urgency, latest, asking }
+      })
+      .filter((entry) => entry.shown.length > 0)
+      .sort((a, b) => a.urgency - b.urgency || byUpdated({ updatedAt: a.latest }, { updatedAt: b.latest }))
+    let attention = entries.reduce((sum, entry) => sum + entry.asking, 0)
     if (typeof document !== 'undefined')
       handle.queueTask(() => {
         setTitlePart('count', attention > 0 ? `(${attention})` : '')
@@ -245,31 +349,45 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
           Inbox
           {attention > 0 && <span class="badge accent">{attention}</span>}
         </h2>
-        {inbox.length === 0 && <p class="working-empty">Nothing needs you right now.</p>}
+        {entries.length === 0 && <p class="working-empty">Nothing needs you right now.</p>}
         <ul class="working-list">
-          {inbox.map((session) => {
-            let href = sessionHref(session)
-            let state = session.waiting && !session.working ? 'waiting' : session.working ? 'working' : 'unread'
+          {entries.map(({ family, children }) => {
+            let key = familyKey(family.root)
+            let holdsCurrent = children.some((child) => sessionHref(child) === current)
+            let open = openFamilies.has(key) || holdsCurrent
+            let urgent = children.length > 0 ? inboxState(children[0]!) : 'idle'
             return (
-              <li key={`${session.sandboxId}/${session.id}`}>
-                <a class="working-row" href={href} data-state={state} aria-current={href === current ? 'page' : undefined} data-rmx-prefetch="intent">
-                  <span class="sr-only">{inboxStateLabels[state]}: </span>
-                  {state === 'unread' ? (
-                    <span class="session-unread-dot" title="Unread" />
-                  ) : (
-                    <span class={`pill session-pill tone-${state}`} data-transitional="">
-                      <span class="dot" />
+              <li key={key} class="working-family" data-open={open ? 'true' : 'false'}>
+                {renderRow(family.root, current, false)}
+                {children.length > 0 && (
+                  <button
+                    type="button"
+                    class="working-family-toggle"
+                    aria-expanded={open ? 'true' : 'false'}
+                    data-state={urgent}
+                    title={open ? 'Hide the sessions this one started' : 'Show the sessions this one started'}
+                    mix={on('click', () => toggleFamily(key))}
+                  >
+                    <Icon name="chevronRight" size={12} class="working-family-chevron" />
+                    <span>
+                      {children.length} sub-session{children.length === 1 ? '' : 's'}
+                      {!open && urgent === 'waiting' ? ' · needs input' : ''}
                     </span>
-                  )}
-                  <span class="working-body">
-                    <span class="working-name">{sessionTitle(session)}</span>
-                    <span class="working-meta">
-                      {state === 'waiting' ? 'Needs your input · ' : state === 'unread' ? 'New reply · ' : ''}
-                      {session.sandboxName || session.sandboxId}
-                      {session.cwd ? ` · ${shortenPath(session.cwd)}` : ''}
-                    </span>
-                  </span>
-                </a>
+                    {!open && urgent === 'unread' && <span class="session-unread-dot" />}
+                    {!open && urgent === 'working' && (
+                      <span class="pill session-pill tone-working" data-transitional="">
+                        <span class="dot" />
+                      </span>
+                    )}
+                  </button>
+                )}
+                {open && children.length > 0 && (
+                  <ul class="working-children">
+                    {children.map((child) => (
+                      <li key={familyKey(child)}>{renderRow(child, current, true)}</li>
+                    ))}
+                  </ul>
+                )}
               </li>
             )
           })}
@@ -279,7 +397,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
   }
 })
 
-const inboxStateLabels: Record<string, string> = { waiting: 'Needs input', working: 'Working', unread: 'Unread' }
+const inboxStateLabels: Record<string, string> = { waiting: 'Needs input', working: 'Working', unread: 'Unread', idle: 'Idle' }
 
 export const InboxBadge = clientEntry(import.meta.url, function InboxBadge(handle: Handle) {
   let count = 0
@@ -356,23 +474,43 @@ export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Han
   }
 })
 
-export const NewSessionButton = clientEntry(import.meta.url, function NewSessionButton(handle: Handle) {
+export const NewSessionButton = clientEntry(import.meta.url, function NewSessionButton(handle: Handle<{ placement: 'nav' | 'bar' }>) {
   let open = false
+  let shortcutLabel = ''
+  let button: HTMLButtonElement | undefined
+
+  function show() {
+    open = true
+    handle.update()
+  }
+
+  handle.queueTask(() => {
+    shortcutLabel = altShortcutLabel(newSessionShortcut)
+    handle.update()
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (!matchesAltShortcut(event, newSessionShortcut) || event.repeat) return
+        if (!button || button.getClientRects().length === 0) return
+        event.preventDefault()
+        if (!open && !document.querySelector('dialog[open]')) show()
+      },
+      { signal: handle.signal },
+    )
+  })
 
   return () => (
     <>
       <button
         type="button"
-        class="sidebar-new-session"
+        class={`new-session-${handle.props.placement}`}
         aria-label="New session"
-        title="New session"
-        mix={on('click', () => {
-          open = true
-          handle.update()
-        })}
+        aria-keyshortcuts={`Alt+${newSessionShortcut.key}`}
+        title={shortcutLabel ? `New session (${shortcutLabel})` : 'New session'}
+        mix={[ref((node) => (button = node as HTMLButtonElement)), on('click', show)]}
       >
-        <Icon name="plus" size={15} />
-        <span class="sidebar-new-session-label">New session</span>
+        {shortcutLabel && handle.props.placement === 'nav' && <kbd class="new-session-key">{shortcutLabel}</kbd>}
+        <Icon name="plus" size={handle.props.placement === 'nav' ? 14 : 18} />
       </button>
       <NewSessionDialog
         open={open}
@@ -382,5 +520,77 @@ export const NewSessionButton = clientEntry(import.meta.url, function NewSession
         }}
       />
     </>
+  )
+})
+
+export const SidebarResizer = clientEntry(import.meta.url, function SidebarResizer(handle: Handle<{ width: number }>) {
+  let width = handle.props.width
+
+  function shell() {
+    return document.querySelector<HTMLElement>('.app')
+  }
+
+  function currentWidth() {
+    return clampSidebarWidth(document.querySelector('.sidebar')?.getBoundingClientRect().width ?? width)
+  }
+
+  function apply(next: number, save: boolean) {
+    width = clampSidebarWidth(next)
+    shell()?.style.setProperty('--sidebar-width', `${width}px`)
+    if (save) saveSidebarWidth(width)
+    handle.update()
+  }
+
+  function startResize(event: PointerEvent) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    let startX = event.clientX
+    let startWidth = currentWidth()
+    let root = document.documentElement
+    let drag = new AbortController()
+    root.dataset.sidebarResizing = ''
+    let end = () => {
+      drag.abort()
+      delete root.dataset.sidebarResizing
+      apply(width, true)
+    }
+    window.addEventListener('pointermove', (moveEvent) => apply(startWidth + moveEvent.clientX - startX, false), { signal: drag.signal })
+    window.addEventListener('pointerup', end, { signal: drag.signal })
+    window.addEventListener('pointercancel', end, { signal: drag.signal })
+    window.addEventListener('blur', end, { signal: drag.signal })
+    handle.signal.addEventListener('abort', () => drag.abort(), { signal: drag.signal })
+  }
+
+  const keyTargets: Record<string, () => number> = {
+    ArrowRight: () => currentWidth() + 16,
+    ArrowLeft: () => currentWidth() - 16,
+    Home: () => minSidebarWidth,
+    End: () => maxSidebarWidth,
+  }
+
+  function resizeByKey(event: KeyboardEvent) {
+    let target = keyTargets[event.key]
+    if (!target) return
+    event.preventDefault()
+    apply(target(), true)
+  }
+
+  return () => (
+    <div
+      class="sidebar-resize"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+      aria-valuenow={width}
+      aria-valuemin={minSidebarWidth}
+      aria-valuemax={maxSidebarWidth}
+      title="Drag to resize, double-click to reset"
+      tabIndex={0}
+      mix={[
+        on('pointerdown', (event) => startResize(event)),
+        on('dblclick', () => apply(defaultSidebarWidth, true)),
+        on('keydown', (event) => resizeByKey(event)),
+      ]}
+    />
   )
 })

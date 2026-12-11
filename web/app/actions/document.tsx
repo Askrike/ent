@@ -3,7 +3,9 @@ import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
 import { Avatar, Wordmark, Icon, IconSprite, type IconName } from './public/icons.tsx'
-import { InboxBadge, NavMore, NewSessionButton, SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
+import { SessionSwitcher } from './public/session-switcher.tsx'
+import { InboxBadge, NavMore, NewSessionButton, SessionMenu, SidebarResizer, Toaster, WorkingSessions } from './public/shell-parts.tsx'
+import { defaultSidebarWidth } from './public/sidebar-width.ts'
 import type { ClaudeSession, Status } from './public/types.ts'
 
 export type DocumentAssets = Awaited<ReturnType<typeof documentAssets>>
@@ -88,12 +90,18 @@ function UserBadge(handle: Handle<{ login: string; avatarUrl?: string; admin: bo
   }
 }
 
-export function Shell(handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; children?: RemixNode }>) {
+export function Shell(
+  handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; sidebarWidth?: number; children?: RemixNode }>,
+) {
   return () => {
-    let { status, section, sessions = [], children } = handle.props
+    let { status, section, sessions = [], sidebarWidth = defaultSidebarWidth, children } = handle.props
     let current = navSection(section)
     return (
-      <div class="app" data-timezone={status.user ? status.user.timezone || 'unset' : undefined}>
+      <div
+        class="app"
+        data-timezone={status.user ? status.user.timezone || 'unset' : undefined}
+        style={{ '--sidebar-width': `${sidebarWidth}px` }}
+      >
         <a class="skip-link" href="#content">
           Skip to content
         </a>
@@ -102,26 +110,35 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
             <Wordmark size={17} />
           </a>
           <nav class="nav" aria-label="Main">
-            {navItems.map((item) => (
-              <a
-                key={item.section}
-                class={item.tab ? 'nav-link' : 'nav-link nav-extra'}
-                href={item.href}
-                aria-current={item.section === current ? 'page' : undefined}
-                data-rmx-prefetch="intent"
-              >
-                <Icon name={item.icon} />
-                {item.label}
-                {item.section === 'sessions' && <InboxBadge />}
-              </a>
-            ))}
+            {navItems.map((item) => {
+              let link = (
+                <a
+                  key={item.section}
+                  class={item.tab ? 'nav-link' : 'nav-link nav-extra'}
+                  href={item.href}
+                  aria-current={item.section === current ? 'page' : undefined}
+                  data-rmx-prefetch="intent"
+                >
+                  <Icon name={item.icon} />
+                  {item.label}
+                  {item.section === 'sessions' && <InboxBadge />}
+                </a>
+              )
+              if (item.section !== 'sessions') return link
+              return (
+                <div key={item.section} class="nav-row">
+                  {link}
+                  <NewSessionButton placement="nav" />
+                </div>
+              )
+            })}
             <NavMore
               items={navItems
                 .filter((item) => !item.tab)
                 .map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current }))}
             />
           </nav>
-          <NewSessionButton />
+          <NewSessionButton placement="bar" />
           <WorkingSessions sessions={sessions} />
           <div class="sidebar-footer">
             <a class="nav-link" href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">
@@ -132,7 +149,9 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
             {status.user && <UserBadge login={status.user.login || 'admin'} avatarUrl={status.user.avatarUrl} admin={status.user.admin} />}
             <SessionMenu version={status.version || 'dev'} />
           </div>
+          <SidebarResizer width={sidebarWidth} />
         </aside>
+        <SessionSwitcher />
         <main class="main" id="content" tabIndex={-1}>
           {children}
         </main>

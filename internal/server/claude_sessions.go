@@ -90,6 +90,12 @@ for p in "$HOME"/.claude/sessions/*.json; do
   case "$target" in *%*) pane="%${target##*%}" ;; *) continue ;; esac
   tmux capture-pane -p -t "$pane" 2>/dev/null | grep -Eq 'Closes in [0-9]+s' && grep -o '"sessionId":"[^"]*"' -- "$p" | cut -d'"' -f4
 done
+printf '\036parents\n'
+for p in "$HOME"/.claude/sessions/*.json; do
+  [ -r "/proc/$(basename "$p" .json)/environ" ] || continue
+  parent=$(tr '\0' '\n' < "/proc/$(basename "$p" .json)/environ" 2>/dev/null | sed -n 's/^CLAUDE_CODE_SESSION_ID=//p')
+  [ -n "$parent" ] && printf '%s %s\n' "$(grep -o '"sessionId":"[^"]*"' -- "$p" | cut -d'"' -f4)" "$parent"
+done
 printf '\036archived\n'
 ls -- "$HOME/` + archivedSessionsDir + `" 2>/dev/null
 true`
@@ -153,6 +159,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 	archived := map[string]bool{}
 	attached := map[string]bool{}
 	notices := map[string]bool{}
+	spawnedBy := map[string]string{}
 	var sessions []api.ClaudeSession
 	for _, record := range strings.Split(out, recordSeparator) {
 		header, body, _ := strings.Cut(record, "\n")
@@ -179,6 +186,13 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 			for _, id := range strings.Fields(body) {
 				notices[id] = true
 			}
+		case header == "parents":
+			for _, line := range strings.Split(body, "\n") {
+				child, parent, ok := strings.Cut(strings.TrimSpace(line), " ")
+				if ok && child != parent && sessionIDPattern.MatchString(child) && sessionIDPattern.MatchString(parent) {
+					spawnedBy[child] = parent
+				}
+			}
 		case header == "archived":
 			for _, id := range strings.Fields(body) {
 				archived[id] = true
@@ -192,6 +206,12 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 	}
 	for i := range sessions {
 		sessions[i].Archived = archived[sessions[i].ID]
+		if parent, ok := spawnedBy[sessions[i].ID]; ok {
+			sessions[i].ParentID = parent
+		}
+		if sessions[i].ParentID != "" {
+			sessions[i].ParentSandboxID = sb.ID
+		}
 		if ls, ok := live[sessions[i].ID]; ok {
 			sessions[i].Archived = false
 			sessions[i].Attached = attached[sessions[i].ID]
@@ -260,6 +280,7 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 			}
 			if s.Cwd == "" {
 				s.Cwd = line.Cwd
+				s.ParentID = scratchpadOwner(line.Cwd, id)
 			}
 			if line.IsMeta || line.IsSidechain || line.IsCompactSummary {
 				continue
@@ -641,7 +662,9 @@ func (s *Server) sandboxSessions(ctx context.Context, sb api.Sandbox) ([]api.Cla
 	if err != nil {
 		return nil, err
 	}
-	return parseSessionListing(out, sb), nil
+	sessions := parseSessionListing(out, sb)
+	s.rememberInferredParents(ctx, sessions)
+	return sessions, nil
 }
 
 func sortSessions(sessions []api.ClaudeSession) {
@@ -658,6 +681,7 @@ func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	s.applyReads(r.Context(), all)
 	s.annotateSessions(r.Context(), all)
+	s.applyParents(r.Context(), all)
 	sortSessions(all)
 	writeJSON(w, http.StatusOK, all)
 }
@@ -713,6 +737,7 @@ func (s *Server) handleListSandboxSessions(w http.ResponseWriter, r *http.Reques
 	}
 	s.applyReads(r.Context(), sessions)
 	s.annotateSessions(r.Context(), sessions)
+	s.applyParents(r.Context(), sessions)
 	sortSessions(sessions)
 	writeJSON(w, http.StatusOK, sessions)
 }

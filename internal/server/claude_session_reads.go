@@ -33,6 +33,10 @@ func (s *Server) applyReads(ctx context.Context, sessions []api.ClaudeSession) {
 		s.log.Warn("session reads", "err", err)
 		return
 	}
+	opens, err := s.store.SessionOpens(ctx, userID)
+	if err != nil {
+		s.log.Warn("session opens", "err", err)
+	}
 	now := time.Now()
 	tracking := trackingSince(reads)
 	for i := range sessions {
@@ -51,6 +55,7 @@ func (s *Server) applyReads(ctx context.Context, sessions []api.ClaudeSession) {
 			}
 		}
 		session.Unread = sessionUnread(*session, readAt)
+		session.OpenedAt = opens[key]
 	}
 }
 
@@ -93,8 +98,15 @@ func (s *Server) handleMarkSessionRead(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	key := store.SessionKey{SandboxID: rec.ID, SessionID: sid}
+	if in.Opened {
+		if err := s.store.MarkSessionOpened(r.Context(), userID, key, time.Now()); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
 	at := latest(time.Now(), in.Through)
-	if err := s.store.MarkSessionRead(r.Context(), userID, store.SessionKey{SandboxID: rec.ID, SessionID: sid}, at); err != nil {
+	if err := s.store.MarkSessionRead(r.Context(), userID, key, at); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

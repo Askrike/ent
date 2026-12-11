@@ -28,6 +28,17 @@ var migrations = []migration{
 		jobsSchema,
 		`CREATE INDEX jobs_ready ON jobs(run_at)`,
 	),
+	execAll(
+		`CREATE TABLE session_parents (
+	sandbox_id TEXT NOT NULL,
+	session_id TEXT NOT NULL,
+	parent_sandbox_id TEXT NOT NULL,
+	parent_session_id TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (sandbox_id, session_id)
+)`,
+	),
+	execAll(`ALTER TABLE session_reads ADD COLUMN opened_at_ms INTEGER NOT NULL DEFAULT 0`),
 	execAll(append([]string{
 		`DROP TABLE IF EXISTS trigger_runs`,
 		`DROP TABLE IF EXISTS triggers`,

@@ -758,6 +758,7 @@ func (s *Store) DeleteSandbox(ctx context.Context, id string) error {
 		`DELETE FROM ports WHERE sandbox_id = ?`,
 		`DELETE FROM api_tokens WHERE sandbox_id = ?`,
 		`DELETE FROM session_reads WHERE sandbox_id = ?`,
+		`DELETE FROM session_parents WHERE sandbox_id = ?`,
 		`DELETE FROM session_shares WHERE sandbox_id = ?`,
 		`DELETE FROM file_links WHERE sandbox_id = ?`,
 		`DELETE FROM sandboxes WHERE id = ?`,

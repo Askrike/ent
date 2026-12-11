@@ -19,6 +19,10 @@ export async function markRead(target: SessionTarget, through?: string) {
   await api(endpoint(target, 'read'), { method: 'POST', body: through ? { through } : {} })
 }
 
+export async function markOpened(target: SessionTarget) {
+  await api(endpoint(target, 'read'), { method: 'POST', body: { opened: true } })
+}
+
 export async function archiveSession(target: SessionTarget) {
   await api(endpoint(target, 'archive'), { method: 'POST' })
 }

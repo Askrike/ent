@@ -128,7 +128,7 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	user := principalFrom(ctx).user
-	session, m, err := s.launchSession(ctx, rec, sessionLaunch{prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: requestSource(r)})
+	session, m, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: requestSource(r)})
 	if err != nil {
 		writeFailure(w, err)
 		return
@@ -142,6 +142,7 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 }
 
 type sessionLaunch struct {
+	parent      *api.ParentRef
 	prompt      string
 	cwd         string
 	opts        launchOptions
@@ -156,7 +157,7 @@ type sessionLaunch struct {
 
 func (s *Server) startClaudeSession(ctx context.Context, rec store.SandboxRecord, req api.NewSession) (api.ClaudeSession, error) {
 	user := principalFrom(ctx).user
-	session, _, err := s.launchSession(ctx, rec, sessionLaunch{prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: "dashboard"})
+	session, _, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: "dashboard"})
 	return session, err
 }
 
@@ -196,6 +197,13 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 		Running:     true,
 		Working:     true,
 		Starting:    true,
+	}
+	if l.parent != nil {
+		parent, err := s.recordSessionParent(ctx, rec, session.ID, *l.parent)
+		if err != nil {
+			return api.ClaudeSession{}, store.MessageRecord{}, err
+		}
+		session.ParentSandboxID, session.ParentID = parent.SandboxID, parent.SessionID
 	}
 	reg, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: newSessionKey(), ClaudeID: session.ID, UserID: rec.UserID, SandboxID: rec.ID, Cwd: cwd, Origin: cmpOr(l.origin, "dashboard"), OriginID: l.originID, OriginName: l.originName})
 	if err != nil {

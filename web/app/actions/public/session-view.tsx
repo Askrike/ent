@@ -9,11 +9,13 @@ import { Composer } from './session-composer.tsx'
 import { ImageStrip, setImageBase } from './session-images.tsx'
 import {
   EventLog,
+  byUpdated,
   continuesFrom,
   currentActivity,
   formatElapsed,
   groupTranscript,
   pendingQuestion,
+  sessionHref,
   sessionState,
   sessionTitle,
   splitAttachments,
@@ -22,7 +24,8 @@ import {
   toolPhrase,
   workingSince,
 } from './session-format.ts'
-import { changeModel, fetchPrompt, listMessages, markRead } from './session-input.ts'
+import { changeModel, fetchPrompt, listMessages, markOpened, markRead } from './session-input.ts'
+import { recordSessionOpen } from './recent-sessions.ts'
 import { subscribe } from './live.ts'
 import { fromLabel, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
 import { MessageQueue, RoutineToolCard } from './session-mailbox.tsx'
@@ -31,6 +34,8 @@ import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
 import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
 import { pollWhileVisible } from './poll.ts'
+import { watchAllSessions } from './all-sessions.ts'
+import { childrenOf, parentOf } from './session-family.ts'
 import { ResumeDialog } from './resume-dialog.tsx'
 import { SessionStatus, runSessionAction, type SessionAction } from './session-parts.tsx'
 import { reportSessionChange } from './shell-parts.tsx'
@@ -92,6 +97,7 @@ export const SessionView = clientEntry(
     let lastToggle: Element | null = null
     let restored: { text: string; at: number } | undefined
     let followed = ''
+    let allSessions: ClaudeSession[] = []
 
     async function pickUpRestoredDraft() {
       try {
@@ -319,6 +325,10 @@ export const SessionView = clientEntry(
     })
 
     handle.queueTask(() => {
+      watchAllSessions((sessions) => {
+        allSessions = sessions
+        scheduleRender()
+      }, handle.signal)
       document.addEventListener(
         'keydown',
         (event) => {
@@ -386,6 +396,16 @@ export const SessionView = clientEntry(
       })
     }
 
+    let openedKey = ''
+
+    function noteOpened() {
+      let key = `${handle.props.sandboxId}/${session.id}`
+      if (key === openedKey) return
+      openedKey = key
+      recordSessionOpen(session)
+      markOpened({ sandboxId: handle.props.sandboxId, sessionId: session.id }).catch(() => {})
+    }
+
     function syncTitle(prefix: string) {
       setTitlePart('state', prefix)
     }
@@ -393,6 +413,7 @@ export const SessionView = clientEntry(
     return () => {
       let { sandboxId, sandboxName } = handle.props
       if (handle.props.session.id !== session.id) session = handle.props.session
+      if (openedKey !== `${sandboxId}/${session.id}`) handle.queueTask(noteOpened)
       if (connectedTo && connectedTo !== `${sandboxId}/${session.id}`) handle.queueTask(connect)
       let state = sessionState(session)
       let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
@@ -472,6 +493,7 @@ export const SessionView = clientEntry(
               </a>
             </nav>
             <h1 class="transcript-title">{sessionTitle(session)}</h1>
+            <SessionRelatives session={session} sessions={allSessions} />
             <div class="transcript-meta">
               {session.cwd && (
                 <span class="session-meta-item mono" title={session.cwd}>
@@ -939,5 +961,62 @@ export function TranscriptEvent(handle: Handle<{ event: SessionEvent }>) {
     if (event.kind === 'assistant') return <AssistantMessage event={event} />
     if (event.kind === 'notice') return <div class="transcript-notice">{event.text}</div>
     return null
+  }
+}
+
+const shownRelatives = 4
+
+function SessionRelatives(handle: Handle<{ session: ClaudeSession; sessions: ClaudeSession[] }>) {
+  let showAll = false
+  return () => {
+    let { session, sessions } = handle.props
+    let parent = parentOf(session, sessions)
+    let children = childrenOf(session, sessions).sort(byUpdated)
+    if (!session.parentId && children.length === 0) return null
+    let parentHref = parent
+      ? sessionHref(parent)
+      : `/sandboxes/${encodeURIComponent(session.parentSandboxId || session.sandboxId)}/sessions/${encodeURIComponent(session.parentId ?? '')}`
+    let visible = showAll ? children : children.slice(0, shownRelatives)
+    return (
+      <div class="session-relatives">
+        {session.parentId && (
+          <span class="session-relative-line">
+            <Icon name="cornerDownLeft" size={13} class="session-relative-icon" />
+            Started by
+            <a class="session-relative" href={parentHref} data-rmx-prefetch="intent">
+              {parent ? sessionTitle(parent) : `session ${session.parentId.slice(0, 8)}`}
+            </a>
+          </span>
+        )}
+        {children.length > 0 && (
+          <span class="session-relative-line">
+            <Icon name="fork" size={13} class="session-relative-icon" />
+            Started {children.length} session{children.length === 1 ? '' : 's'}
+            {visible.map((child) => (
+              <a key={`${child.sandboxId}/${child.id}`} class="session-relative" href={sessionHref(child)} data-state={sessionState(child)} data-rmx-prefetch="intent">
+                {sessionState(child) !== 'ready' && (
+                  <span class={`pill session-pill tone-${sessionState(child)}`} data-transitional="">
+                    <span class="dot" />
+                  </span>
+                )}
+                {sessionTitle(child)}
+              </a>
+            ))}
+            {children.length > visible.length && (
+              <button
+                type="button"
+                class="session-relative session-relative-more"
+                mix={on('click', () => {
+                  showAll = true
+                  handle.update()
+                })}
+              >
+                {children.length - visible.length} more
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+    )
   }
 }
