@@ -5988,9 +5988,13 @@ html[data-terminal-docked] {
   display: grid;
   place-items: center;
   padding: 32px;
-  background: var(--backdrop);
+  background: rgb(0 0 0 / 0.85);
   outline: 0;
   cursor: zoom-out;
+}
+
+.lightbox:has(.lightbox-step) {
+  padding-inline: 72px;
 }
 
 .lightbox-figure {
@@ -6011,6 +6015,7 @@ html[data-terminal-docked] {
   max-height: calc(100dvh - 110px);
   object-fit: contain;
   border-radius: var(--radius);
+  outline: 1px solid rgb(255 255 255 / 0.18);
   box-shadow: var(--shadow-pop);
   background: var(--panel);
 }
@@ -6077,6 +6082,10 @@ html[data-terminal-docked] {
 }
 
 @media (pointer: coarse) {
+  .lightbox:has(.lightbox-step) {
+    padding-inline: 32px;
+  }
+
   .lightbox-step {
     top: auto;
     bottom: max(18px, env(safe-area-inset-bottom));
