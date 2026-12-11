@@ -2,7 +2,7 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { FamilyToggle, familyState } from './family-toggle.tsx'
+import { FamilyToggle, familyState, mostUrgent } from './family-toggle.tsx'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { plainText } from './markdown.ts'
@@ -171,6 +171,23 @@ export function SessionList(
                       <span class="session-chip" title="Sandbox">
                         <Icon name="sandbox" size={12} />
                         {session.sandboxName || session.sandboxId}
+                      </span>
+                    )}
+                    {members.length > 0 && (
+                      <span
+                        class="session-chip family-chip"
+                        aria-hidden="true"
+                        data-state={mostUrgent(members.map(familyState))}
+                        data-open={familyOpen ? '' : undefined}
+                        mix={on('click', (event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          toggleFamily(key)
+                        })}
+                      >
+                        <Icon name="fork" size={12} />
+                        {members.length}
+                        <Icon name="chevronDown" size={12} class="family-chip-chevron" />
                       </span>
                     )}
                     {owners[session.sandboxId] && (

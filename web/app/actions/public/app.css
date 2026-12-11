@@ -9010,9 +9010,11 @@ video.file-media {
   cursor: pointer;
 }
 
-.family-toggle:hover {
-  background: var(--hover);
-  color: var(--text);
+@media (hover: hover) {
+  .family-toggle:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
 }
 
 .family-toggle[aria-expanded='false'][data-state='unread'],
@@ -9067,25 +9069,44 @@ video.file-media {
   }
 }
 
+.family-chip {
+  display: none;
+  cursor: pointer;
+}
+
+.family-chip[data-state='waiting'] {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  color: var(--warn);
+}
+
+.family-chip[data-state='working'],
+.family-chip[data-state='unread'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.family-chip-chevron {
+  transition: transform 120ms ease;
+}
+
+.family-chip[data-open] .family-chip-chevron {
+  transform: rotate(180deg);
+}
+
 @media (max-width: 760px) {
+  .family-chip {
+    display: inline-flex;
+  }
+
   .session-item > .family-toggle {
     position: absolute;
-    top: auto;
-    right: 14px;
-    bottom: 8px;
-    min-width: 0;
-    height: 22px;
-    padding: 0 2px;
-    transform: none;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 
   .session-item[data-parent] > .session-row {
     padding-right: 8px;
-  }
-}
-
-@media (max-width: 760px) and (pointer: coarse) {
-  .session-item > .family-toggle {
-    right: 50px;
   }
 }
