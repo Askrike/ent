@@ -25,7 +25,7 @@ If the clone fails with "not found", the repository is not visible to the user's
 | `docs/self-hosting.md` | running the control plane and workers |
 | `cmd/bat` | the single `bat` binary: CLI, control plane (`bat server`) and worker |
 | `cmd/bat-agent` | the agent inside each sandbox, also `expose` and `bat-android` |
-| `internal/server` | control plane HTTP API, auth, previews (`proxy.go`), sandbox setup (`provision.go`), Claude sessions, triggers, templates, schedules |
+| `internal/server` | control plane HTTP API, auth, previews (`proxy.go`), sandbox setup (`provision.go`), Claude sessions, triggers, templates |
 | `internal/server/sandbox_memory.go` | the CLAUDE.md that every sandbox gets |
 | `internal/agent` | what the agent does in the VM: files, commands, ports, GitHub tokens |
 | `internal/worker` | worker nodes: Cloud Hypervisor VMs, networking, forks, the sandbox image (`image/provision.sh` lists what is installed) |

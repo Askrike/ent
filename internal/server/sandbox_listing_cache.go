@@ -22,8 +22,7 @@ type listingPolicy struct {
 }
 
 var (
-	sessionListingPolicy  = listingPolicy{freshFor: 2 * time.Second, watchedFor: 30 * time.Second, maxStale: 30 * time.Second, timeout: sessionListTimeout}
-	scheduleListingPolicy = listingPolicy{freshFor: 30 * time.Second, watchedFor: 90 * time.Second, maxStale: 90 * time.Second, timeout: scheduleScanTimeout}
+	sessionListingPolicy = listingPolicy{freshFor: 2 * time.Second, watchedFor: 30 * time.Second, maxStale: 30 * time.Second, timeout: sessionListTimeout}
 )
 
 type sandboxListing[T any] func(context.Context, api.Sandbox) ([]T, error)
@@ -161,17 +160,12 @@ func (s *Server) keepListingsWarmLoop(ctx context.Context) {
 			return
 		case <-ticker.C:
 			s.sessionCache.keepWarm()
-			s.scheduleCache.keepWarm()
 		}
 	}
 }
 
 func (s *Server) cachedSandboxSessions(ctx context.Context, sb api.Sandbox) ([]api.ClaudeSession, error) {
 	return s.sessionCache.get(ctx, sb)
-}
-
-func (s *Server) cachedSandboxSchedules(ctx context.Context, sb api.Sandbox) ([]api.Schedule, error) {
-	return s.scheduleCache.get(ctx, sb)
 }
 
 func (s *Server) sessionsChanged(sandboxID string) {

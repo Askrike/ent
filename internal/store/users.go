@@ -15,14 +15,14 @@ func UserSettingKey(userID, key string) string {
 	return "user/" + userID + "/" + key
 }
 
-const userCols = `id, COALESCE(github_id, 0), login, name, avatar_url, admin, quota_cpus, quota_memory_mb, quota_disk_gb, created_at, last_login_at`
+const userCols = `id, COALESCE(github_id, 0), login, name, avatar_url, admin, quota_cpus, quota_memory_mb, quota_disk_gb, created_at, last_login_at, timezone`
 
 func scanUser(row interface{ Scan(...any) error }) (api.User, error) {
 	var u api.User
 	var admin int
 	var created int64
 	var last sql.NullInt64
-	err := row.Scan(&u.ID, &u.GitHubID, &u.Login, &u.Name, &u.AvatarURL, &admin, &u.Quota.CPUs, &u.Quota.MemoryMB, &u.Quota.DiskGB, &created, &last)
+	err := row.Scan(&u.ID, &u.GitHubID, &u.Login, &u.Name, &u.AvatarURL, &admin, &u.Quota.CPUs, &u.Quota.MemoryMB, &u.Quota.DiskGB, &created, &last, &u.Timezone)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNotFound
 	}
@@ -192,4 +192,9 @@ func (s *Store) ListUserSandboxes(ctx context.Context, userID string) ([]Sandbox
 		}
 	}
 	return out, nil
+}
+
+func (s *Store) SetUserTimezone(ctx context.Context, id, tz string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET timezone = ? WHERE id = ?`, tz, id)
+	return err
 }

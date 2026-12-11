@@ -27,7 +27,7 @@ import (
 )
 
 func accessCommands() []*cobra.Command {
-	return []*cobra.Command{sshCmd(), execCmd(), claudeCmd(), sessionsCmd(), schedulesCmd(), triggerCmd(), promptCmd(), pushCmd(), pullCmd(), hostCmd(), unhostCmd(), forwardCmd(), desktopCmd(), openCmd(), sshConfigCmd()}
+	return []*cobra.Command{sshCmd(), execCmd(), claudeCmd(), sessionsCmd(), triggerCmd(), promptCmd(), pushCmd(), pullCmd(), hostCmd(), unhostCmd(), forwardCmd(), desktopCmd(), openCmd(), sshConfigCmd()}
 }
 
 func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentproto.Exec, interactive bool) (int, error) {

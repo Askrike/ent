@@ -44,7 +44,6 @@ type Server struct {
 	previewConns  previewConns
 	slashCommands commandCache
 	sessionCache  *listingCache[api.ClaudeSession]
-	scheduleCache *listingCache[api.Schedule]
 	cfg           Config
 	store         *store.Store
 	hub           *Hub
@@ -62,6 +61,7 @@ type Server struct {
 	live         liveReads
 	triggers     triggerEngine
 	agentUpdates agentUpdates
+	jobs         *jobRunner
 	downloadSums fileSums
 }
 
@@ -92,8 +92,11 @@ func New(cfg Config) (*Server, error) {
 		base:   base,
 	}
 	s.hub = NewHub(s)
+	s.jobs = newJobRunner(st)
+	s.jobs.onError = func(kind, key string, attempts int, err error) {
+		s.log.Warn("job failed", "kind", kind, "key", key, "attempts", attempts, "err", err)
+	}
 	s.sessionCache = newListingCache(s.sandboxSessions, sessionListingPolicy)
-	s.scheduleCache = newListingCache(s.sandboxSchedules, scheduleListingPolicy)
 	s.triggers.deps = s.defaultTriggerDeps()
 	ctx := context.Background()
 	secret, err := st.Setting(ctx, "secret")
@@ -139,6 +142,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/auth/login-link", s.sandboxAuth(s.handleCreateLoginLink))
 	mux.HandleFunc("GET /auth/link", s.handleLoginLink)
 	mux.HandleFunc("GET /api/v1/me", s.auth(s.handleMe))
+	mux.HandleFunc("PUT /api/v1/me/timezone", s.auth(s.handleSetTimezone))
 	mux.HandleFunc("GET /api/v1/users", s.adminAuth(s.handleListUsers))
 	mux.HandleFunc("POST /api/v1/users", s.adminAuth(s.handleAddUser))
 	mux.HandleFunc("PATCH /api/v1/users/{id}", s.adminAuth(s.handleUpdateUser))
@@ -173,8 +177,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/sessions", s.sandboxAuth(s.handleListAllSessions))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions", s.sandboxAuth(s.handleListSandboxSessions))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/commands", s.sandboxAuth(s.handleSlashCommands))
-	mux.HandleFunc("GET /api/v1/schedules", s.sandboxAuth(s.handleListAllSchedules))
-	mux.HandleFunc("GET /api/v1/sandboxes/{id}/schedules", s.sandboxAuth(s.handleListSandboxSchedules))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions", s.sandboxAuth(s.handleStartSession))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/folders", s.sandboxAuth(s.handleSessionFolders))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/events", s.sandboxAuth(s.handleSessionEvents))
@@ -273,6 +275,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.watchSessionsLoop(ctx)
 	go s.keepListingsWarmLoop(ctx)
 	go s.agentUpdateLoop(ctx)
+	go s.jobs.loop(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),

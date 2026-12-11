@@ -19,7 +19,6 @@ import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
 import { sessionTitle } from './public/session-format.ts'
 import { SessionView } from './public/session-view.tsx'
-import { SchedulesView } from './public/schedules-view.tsx'
 import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
 import { SharedSessionView } from './public/shared-session-view.tsx'
@@ -348,9 +347,6 @@ export default createController(routes, {
           <SessionsView sessions={sessions} owners={otherOwners(sandboxes ?? [], status)} running={running} defaultModel={defaultModel} now={Date.now()} />,
         )
       })
-    },
-    schedules(context) {
-      return withSession(context, async ({ status }) => page(context, status, 'schedules', 'Schedules', <SchedulesView now={Date.now()} />))
     },
     triggers(context) {
       return withSession(context, async ({ api, status }) => {

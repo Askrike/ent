@@ -79,7 +79,7 @@ git and gh are already authenticated with short-lived tokens for the repositorie
 
 ## How båt works
 
-The ` + "`bat`" + ` skill (` + "`~/.claude/skills/bat`" + `) describes båt in full: this machine, the dashboard, previews, files, accounts and access, GitHub, Claude subscriptions, sizes, templates, forks, triggers, schedules, the CLI, and where båt's source code is. Read it whenever a request touches båt or this environment, and work out the best way to help from what båt actually offers. When it does not say, read båt's source rather than guessing, and never describe a button, setting or command you have not seen there.
+The ` + "`bat`" + ` skill (` + "`~/.claude/skills/bat`" + `) describes båt in full: this machine, the dashboard, previews, files, accounts and access, GitHub, Claude subscriptions, sizes, templates, forks, triggers, the CLI, and where båt's source code is. Read it whenever a request touches båt or this environment, and work out the best way to help from what båt actually offers. When it does not say, read båt's source rather than guessing, and never describe a button, setting or command you have not seen there.
 `
 
 var toolMemory = []struct {

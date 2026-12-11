@@ -180,7 +180,7 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	path := filepath.Join(dir, "bat.sqlite")
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate")
 	if err != nil {
 		return nil, err
 	}
@@ -194,6 +194,9 @@ func Open(dir string) (*Store, error) {
 		if _, err := db.Exec(column); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
 			return nil, fmt.Errorf("migrate: %w", err)
 		}
+	}
+	if err := migrate(context.Background(), db, migrations); err != nil {
+		return nil, err
 	}
 	os.Chmod(path, 0o600)
 	return &Store{db: db}, nil

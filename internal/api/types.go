@@ -362,6 +362,7 @@ type User struct {
 	Usage       Usage      `json:"usage"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
+	Timezone    string     `json:"timezone,omitempty"`
 }
 
 type AddUserRequest struct {
@@ -575,4 +576,8 @@ type FileLink struct {
 	ModifiedAt  *time.Time    `json:"modifiedAt,omitempty"`
 	ExpiresAt   time.Time     `json:"expiresAt"`
 	SandboxName string        `json:"sandboxName"`
+}
+
+type TimezoneRequest struct {
+	Timezone string `json:"timezone"`
 }

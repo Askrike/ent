@@ -39,3 +39,22 @@ if (import.meta.hot) {
     }
   })
 }
+
+function saveBrowserTimezone() {
+  let app = document.querySelector<HTMLElement>('.app[data-timezone]')
+  let browser = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (!app || !browser || app.dataset.timezone !== 'unset') return
+  app.dataset.timezone = browser
+  fetch('/api/v1/me/timezone', {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ timezone: browser }),
+  }).catch(() => {})
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', saveBrowserTimezone, { once: true })
+} else {
+  saveBrowserTimezone()
+}

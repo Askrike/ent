@@ -59,13 +59,12 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
   }
 }
 
-export type Section = 'sandboxes' | 'templates' | 'sessions' | 'schedules' | 'triggers' | 'workers' | 'users' | 'settings'
+export type Section = 'sandboxes' | 'templates' | 'sessions' | 'triggers' | 'workers' | 'users' | 'settings'
 
 const navItems: { section: Section; href: string; label: string; icon: IconName; tab?: boolean }[] = [
   { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox', tab: true },
   { section: 'templates', href: '/templates', label: 'Templates', icon: 'template', tab: true },
   { section: 'sessions', href: '/sessions', label: 'Sessions', icon: 'message', tab: true },
-  { section: 'schedules', href: '/schedules', label: 'Schedules', icon: 'clock' },
   { section: 'triggers', href: '/triggers', label: 'Triggers', icon: 'zap', tab: true },
   { section: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },
 ]
@@ -94,7 +93,7 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
     let { status, section, sessions = [], children } = handle.props
     let current = navSection(section)
     return (
-      <div class="app">
+      <div class="app" data-timezone={status.user ? status.user.timezone || 'unset' : undefined}>
         <a class="skip-link" href="#content">
           Skip to content
         </a>

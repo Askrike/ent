@@ -213,6 +213,7 @@ export interface User {
   usage: Usage
   createdAt: string
   lastLoginAt?: string
+  timezone?: string
 }
 
 export interface GitHubIntegration {
@@ -404,35 +405,6 @@ export type LiveEvent =
   | { type: 'template'; template: Template }
   | { type: 'template.deleted'; deleted: string }
   | { type: 'resync' }
-
-export type ScheduleKind = 'claude' | 'crontab' | 'timer'
-
-export type ScheduleState = 'active' | 'orphaned' | 'inactive'
-
-export interface Schedule {
-  id: string
-  kind: ScheduleKind
-  sandboxId: string
-  sandboxName: string
-  expression: string
-  summary?: string
-  name?: string
-  command: string
-  owner?: string
-  source?: string
-  sessionId?: string
-  sessionTitle?: string
-  recurring: boolean
-  state: ScheduleState
-  stateReason?: string
-  timezone?: string
-  createdAt?: string
-  expiresAt?: string
-  lastRunAt?: string
-  nextRunAt?: string
-  upcoming: string[]
-  moreUpcoming?: boolean
-}
 
 export type TriggerTarget = 'fork' | 'sandbox' | 'template'
 

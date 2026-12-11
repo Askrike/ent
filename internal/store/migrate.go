@@ -1,0 +1,71 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strconv"
+)
+
+const schemaVersionKey = "schema_version"
+
+type migration func(context.Context, *sql.Tx) error
+
+func execAll(statements ...string) migration {
+	return func(ctx context.Context, tx *sql.Tx) error {
+		for _, stmt := range statements {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+}
+
+var migrations = []migration{
+	execAll(
+		`ALTER TABLE users ADD COLUMN timezone TEXT NOT NULL DEFAULT ''`,
+		jobsSchema,
+		`CREATE INDEX jobs_ready ON jobs(run_at)`,
+	),
+}
+
+func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {
+	var raw string
+	err := db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, schemaVersionKey).Scan(&raw)
+	if err == sql.ErrNoRows {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return strconv.Atoi(raw)
+}
+
+func migrate(ctx context.Context, db *sql.DB, steps []migration) error {
+	current, err := schemaVersion(ctx, db)
+	if err != nil {
+		return err
+	}
+	if current > len(steps) {
+		return fmt.Errorf("database schema version %d is newer than this build (%d)", current, len(steps))
+	}
+	for i := current; i < len(steps); i++ {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		if err := steps[i](ctx, tx); err != nil {
+			tx.Rollback()
+			return fmt.Errorf("migration %d: %w", i+1, err)
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, schemaVersionKey, strconv.Itoa(i+1)); err != nil {
+			tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}

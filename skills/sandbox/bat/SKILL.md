@@ -1,6 +1,6 @@
 ---
 name: bat
-description: How båt works - this sandbox, the dashboard, sessions, previews, files, accounts, GitHub, Claude subscriptions, sizes, templates, forks, triggers, schedules, the CLI and båt's source code. Read it whenever a request touches båt or this environment, whenever the user asks what is possible here or how to do something, and before telling the user about any båt feature, button or limit.
+description: How båt works - this sandbox, the dashboard, sessions, previews, files, accounts, GitHub, Claude subscriptions, sizes, templates, forks, triggers, the CLI and båt's source code. Read it whenever a request touches båt or this environment, whenever the user asks what is possible here or how to do something, and before telling the user about any båt feature, button or limit.
 ---
 
 # båt
@@ -15,7 +15,7 @@ This file is the overview. The reference files hold the details; read the ones t
 | `reference/dashboard.md` | every dashboard page and what a user can do there, sessions, notifications, file attachments |
 | `reference/previews.md` | how ports are published, private and public links, the preview proxy, host checks |
 | `reference/accounts.md` | users, admins and quotas, who can reach what, GitHub, Claude subscriptions, environment variables, sharing |
-| `reference/automation.md` | templates, forks, triggers, schedules, båt in sandboxes |
+| `reference/automation.md` | templates, forks, triggers, båt in sandboxes |
 | `reference/cli.md` | the `bat` CLI on the user's computer and the commands inside the sandbox |
 | `reference/source.md` | where båt's source code is and how it is laid out |
 

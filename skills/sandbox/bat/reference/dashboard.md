@@ -16,7 +16,6 @@ The dashboard is at $BAT_URL. It works on phones and installs as an app (on iPho
 | Sessions | $BAT_URL/sessions | every Claude session in every sandbox, grouped as needs input, unread, working, today; start a new session |
 | A session | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/<session-id> | the live transcript and a message box |
 | Templates | $BAT_URL/templates | saved templates and their versions |
-| Schedules | $BAT_URL/schedules | a timeline for the next 24 hours or 7 days of Claude cron jobs, crontab entries and systemd timers in every sandbox |
 | Triggers | $BAT_URL/triggers | webhooks that run Claude, their runs and verdicts |
 | Settings | $BAT_URL/settings | tabs Account, GitHub, Claude Code, Notifications, Session model, båt in sandboxes, Git identity, Environment, API tokens; admins also see Workers and Users |
 

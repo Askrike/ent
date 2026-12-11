@@ -442,6 +442,45 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.userView(r.Context(), principalFrom(r.Context()).user))
 }
 
+func validTimezone(name string) bool {
+	if name == "" || name == "Local" || len(name) > 64 {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
+func (s *Server) handleSetTimezone(w http.ResponseWriter, r *http.Request) {
+	var req api.TimezoneRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !validTimezone(req.Timezone) {
+		writeError(w, http.StatusBadRequest, "unknown time zone")
+		return
+	}
+	user := principalFrom(r.Context()).user
+	if user.ID == "" {
+		writeError(w, http.StatusBadRequest, "no user")
+		return
+	}
+	if err := s.store.SetUserTimezone(r.Context(), user.ID, req.Timezone); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) userLocation(ctx context.Context, userID string) *time.Location {
+	if u, err := s.store.User(ctx, userID); err == nil && validTimezone(u.Timezone) {
+		if loc, err := time.LoadLocation(u.Timezone); err == nil {
+			return loc
+		}
+	}
+	return time.UTC
+}
+
 func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 	users, err := s.store.Users(r.Context())
 	if err != nil {

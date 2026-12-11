@@ -1,4 +1,4 @@
-# Templates, forks, triggers, schedules and båt in sandboxes
+# Templates, forks, triggers and båt in sandboxes
 
 ## Forks
 
@@ -21,18 +21,6 @@ A trigger is a webhook URL plus a prompt. A POST of JSON to the URL starts a run
 - While a run is active new events are skipped unless `--parallel`. `--max-runs-per-day` caps webhook-started runs; manual runs always start.
 - After a run the template sandbox or fork is stopped by default (`--cleanup delete` or `keep`).
 - Manage on $BAT_URL/triggers or with `bat trigger create | ls | run | runs | limit | enable | disable | rotate | rm`.
-
-## Schedules
-
-$BAT_URL/schedules (or `bat schedules`) shows what will run in every sandbox over the next 24 hours or 7 days. It finds three kinds by scanning sandboxes; it does not create them:
-
-- **Claude cron**: scheduled tasks created inside Claude Code sessions. They are session-only: they stop when that session's process ends or restarts, and the page then marks them as orphaned.
-- **crontab**: user crontabs and `/etc/crontab`, `/etc/cron.d/*`.
-- **systemd timer**: timers on the system.
-
-The page also flags crontab entries when the cron service is not running and timers that are not started.
-
-So a schedule is made with the normal Linux or Claude Code tools in the sandbox, and appears on the page by itself. For work that must run while nobody has a session open, use cron or a systemd timer, or a trigger fired by an outside scheduler such as a GitHub Actions `schedule`.
 
 ## båt in sandboxes
 

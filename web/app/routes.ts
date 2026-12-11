@@ -11,7 +11,6 @@ export const routes = route({
   sandbox: get('/sandboxes/:sandboxId'),
   templates: get('/templates'),
   sessions: get('/sessions'),
-  schedules: get('/schedules'),
   triggers: get('/triggers'),
   trigger: get('/triggers/:triggerId'),
   session: get('/sandboxes/:sandboxId/sessions/:sessionId'),

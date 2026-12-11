@@ -61,7 +61,6 @@ Opened https://github.com/you/app/pull/42
 
 **Automation**
 - **Triggers.** A webhook URL that runs Claude in a fresh sandbox from a template, for example on every push from GitHub Actions. Claude reports pass or fail, and the commit's check turns green or red. See [Triggers](#triggers).
-- **Schedules.** One timeline of everything set to run later in your sandboxes: Claude's cron jobs, crontab entries and systemd timers, with a warning when a Claude job will not fire.
 
 **Keeping an eye on it**
 - **Sessions.** Every Claude Code session in every sandbox on one page, streamed live with tool calls. Type into a running session from the browser.
@@ -326,15 +325,12 @@ Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boo
     <td align="center"><sub>A shell in the VM, in your browser</sub></td>
     <td align="center"><sub>The desktop, with Chrome driven by Claude</sub></td>
   </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/dashboard-session.png" alt="A Claude Code session transcript with grouped tool calls, a browser screenshot and the message composer"></td>
-    <td width="50%"><img src="docs/screenshots/dashboard-schedules.png" alt="Schedules page with a timeline of Claude cron jobs, crontab entries and systemd timers across sandboxes"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>A live Claude Code session you can type into</sub></td>
-    <td align="center"><sub>Everything scheduled, on one timeline</sub></td>
-  </tr>
 </table>
+
+<p align="center">
+  <img src="docs/screenshots/dashboard-session.png" alt="A Claude Code session transcript with grouped tool calls, a browser screenshot and the message composer" width="80%"><br>
+  <sub>A live Claude Code session you can type into</sub>
+</p>
 
 **Admin sandbox.** Switch it on for one sandbox you trust (Overview tab, or `bat admin <sandbox> on`) and its token gets your full account access instead of only the sandboxes it created. Inside it, `bat dashboard-link` prints a one-time sign-in URL, so Claude Code can use the dashboard itself.
 
@@ -361,7 +357,6 @@ Working inside a sandbox:
                --bg starts one detached. Sessions run in tmux, so they keep working after you leave
   prompt       Give Claude a task and stream what it does; piped, prints one JSON result
   sessions     Pick a session to open (--all for every sandbox); archive, restore and rm
-  schedules    Claude cron jobs, crontab entries and systemd timers (--all for every sandbox)
   trigger      create · ls · run (--wait) · runs · limit · rotate · enable · disable · rm,
                and `report pass|fail` for Claude inside a run
   push / pull  Copy files in and out, like cp (push skips git-ignored files)
