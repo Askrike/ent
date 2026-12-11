@@ -7,7 +7,6 @@ import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSwitchShor
 import type { ClaudeSession } from './types.ts'
 
 const numberedRows = 9
-const quickRows = 9
 
 function sessionState(session: ClaudeSession) {
   if (session.waiting && !session.working) return 'waiting'
@@ -90,6 +89,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   let selected = 0
   let dialog: HTMLDialogElement | null = null
   let list: HTMLElement | null = null
+  let cycleList: HTMLElement | null = null
 
   let cycling = false
   let cycleSessions: ClaudeSession[] = []
@@ -153,16 +153,22 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   }
 
   function startCycle(step: number) {
-    cycleSessions = recentSessions().slice(0, quickRows)
+    cycleSessions = recentSessions()
     if (cycleSessions.length === 0) return
     cycling = true
     cycleIndex = step > 0 ? 0 : cycleSessions.length - 1
     handle.update()
+    revealCycleSelection()
   }
 
   function stepCycle(step: number) {
     cycleIndex = (cycleIndex + step + cycleSessions.length) % cycleSessions.length
     handle.update()
+    revealCycleSelection()
+  }
+
+  function revealCycleSelection() {
+    handle.queueTask(() => cycleList?.querySelector(`#switcher-row-${cycleIndex}`)?.scrollIntoView({ block: 'nearest' }))
   }
 
   function endCycle(commit: boolean) {
@@ -353,7 +359,14 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
         </dialog>
         {cycling && (
           <div class="quick-switch" role="dialog" aria-label="Quick switch session">
-            <ul class="switcher-list" role="listbox" aria-label="Recently opened sessions">
+            <ul
+              class="switcher-list"
+              role="listbox"
+              aria-label="Recently opened sessions"
+              mix={ref((node) => {
+                cycleList = node
+              })}
+            >
               {cycleSessions.map((session, index) => (
                 <SessionRow
                   key={`${session.sandboxId}/${session.id}`}

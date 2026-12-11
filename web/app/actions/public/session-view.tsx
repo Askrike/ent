@@ -48,6 +48,7 @@ import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 
 const bottomSlack = 96
+const navigationScrollSettleMs = 700
 const archiveHint = 'Stop Claude and hide this session from the list. Sending a message brings it back.'
 const resolvingMaxMs = 6000
 const settleWindowMs = 15000
@@ -92,6 +93,8 @@ export const SessionView = clientEntry(
     let confirmingOverlap = false
     let readTimer: ReturnType<typeof setTimeout> | undefined
     let scrolledPast = false
+    let lastScrollY = 0
+    let navigating = false
     let resolvingSince = 0
     let freshFrom = 0
     let lastToggle: Element | null = null
@@ -349,7 +352,9 @@ export const SessionView = clientEntry(
         'scroll',
         () => {
           let past = window.scrollY > 140
-          let next = isAtBottom()
+          let scrolledUp = window.scrollY < lastScrollY
+          lastScrollY = window.scrollY
+          let next = isAtBottom() || (stuck && (navigating || !scrolledUp))
           if (next === stuck && past === scrolledPast) return
           stuck = next
           scrolledPast = past
@@ -358,6 +363,41 @@ export const SessionView = clientEntry(
         },
         { signal: handle.signal, passive: true },
       )
+      let navigationSettleTimer: ReturnType<typeof setTimeout> | undefined
+      function holdBottomThroughNavigation() {
+        clearTimeout(navigationSettleTimer)
+        navigating = true
+      }
+      function stopHoldingBottom() {
+        if (!navigating) return
+        clearTimeout(navigationSettleTimer)
+        navigating = false
+        lastScrollY = window.scrollY
+      }
+      function releaseAfterNavigation() {
+        requestAnimationFrame(() => {
+          if (navigating && stuck) scrollToBottom()
+        })
+        navigationSettleTimer = setTimeout(() => {
+          if (navigating && stuck) scrollToBottom()
+          stopHoldingBottom()
+        }, navigationScrollSettleMs)
+      }
+      for (let type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+        window.addEventListener(type, stopHoldingBottom, { signal: handle.signal, capture: true, passive: true })
+      }
+      handle.signal.addEventListener('abort', () => clearTimeout(navigationSettleTimer))
+      if (typeof navigation !== 'undefined') {
+        navigation.addEventListener('navigate', holdBottomThroughNavigation, { signal: handle.signal })
+        navigation.addEventListener('navigatesuccess', releaseAfterNavigation, { signal: handle.signal })
+        navigation.addEventListener('navigateerror', releaseAfterNavigation, { signal: handle.signal })
+        if (navigation.transition) holdBottomThroughNavigation()
+      }
+      let contentResized = new ResizeObserver(() => {
+        if (stuck) scrollToBottom()
+      })
+      contentResized.observe(document.body)
+      handle.signal.addEventListener('abort', () => contentResized.disconnect())
       document.addEventListener(
         'click',
         (event) => {

@@ -9051,6 +9051,7 @@ video.file-media {
   margin: 0;
   padding: 6px;
   overflow-y: auto;
+  scroll-padding-block: 6px;
   list-style: none;
 }
 
@@ -9152,6 +9153,10 @@ video.file-media {
   background: var(--panel);
   box-shadow: var(--shadow-pop);
   transform: translateX(-50%);
+}
+
+.quick-switch .switcher-list {
+  max-height: min(476px, 60vh);
 }
 
 .quick-switch-hint {
