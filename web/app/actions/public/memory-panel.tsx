@@ -71,7 +71,7 @@ function MemoryItem(handle: Handle<{ memory: ClaudeMemory; siblings: ClaudeMemor
 function MemoryProject(handle: Handle<{ project: ClaudeMemoryProject; now: number; onDelete: (memory: ClaudeMemory) => void }>) {
   return () => {
     let { project, now } = handle.props
-    let memories = project.memories.filter((memory) => memory.scope === 'auto')
+    let memories = project.memories.filter((memory) => memory.scope === 'auto' && memory.type !== 'index')
     let instructions = project.memories.filter(isInstruction)
     return (
       <section class="card memory-card">
