@@ -27,7 +27,8 @@ const liveSessionsScript = `for p in "$HOME"/.claude/sessions/*.json; do
   [ -f "$p" ] || continue
   pid=$(basename "$p" .json)
   [ -d "/proc/$pid" ] || continue
-  tr -d '\n' < "$p"
+  line=$(bat-agent session status "$p" 2>/dev/null) || line=$(tr -d '\n' < "$p")
+  printf '%s' "$line"
   target=$(grep -o '"tmux":"[^"]*"' -- "$p" | cut -d'"' -f4)
   if [ -n "$target" ] && tmux list-clients -t "${target%%:*}" 2>/dev/null | grep -q .; then printf ' attached'; fi
   echo

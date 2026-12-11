@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -16,14 +17,30 @@ type turnRecord struct {
 	Operation   string    `json:"operation"`
 	IsSidechain bool      `json:"isSidechain"`
 	Timestamp   time.Time `json:"timestamp"`
+	Message     *struct {
+		Content json.RawMessage `json:"content"`
+	} `json:"message"`
+}
+
+const interruptedMarker = "[Request interrupted by user"
+
+func (r turnRecord) endsTurn() bool {
+	if r.IsSidechain {
+		return false
+	}
+	switch r.Type {
+	case "system":
+		return r.Subtype == "turn_duration"
+	case "user":
+		return r.Message != nil && strings.HasPrefix(strings.TrimSpace(messageText(r.Message.Content)), interruptedMarker)
+	}
+	return false
 }
 
 func (r turnRecord) startsOrContinuesTurn() bool {
 	switch r.Type {
 	case "user", "assistant", "progress", "attachment":
 		return !r.IsSidechain
-	case "queue-operation":
-		return r.Operation == "enqueue"
 	case "system":
 		return r.Subtype == "scheduled_task_fire"
 	}
@@ -32,12 +49,24 @@ func (r turnRecord) startsOrContinuesTurn() bool {
 
 func LastTurnEnd(tail []byte) (time.Time, bool) {
 	lines := bytes.Split(tail, []byte{'\n'})
+	takenFromQueue := 0
 	for i := len(lines) - 1; i >= 0; i-- {
 		var r turnRecord
 		if json.Unmarshal(lines[i], &r) != nil {
 			continue
 		}
-		if r.Type == "system" && r.Subtype == "turn_duration" && !r.IsSidechain {
+		if r.Type == "queue-operation" {
+			switch {
+			case r.Operation == "enqueue" && takenFromQueue == 0:
+				return time.Time{}, false
+			case r.Operation == "enqueue":
+				takenFromQueue--
+			case r.Operation == "dequeue" || r.Operation == "remove":
+				takenFromQueue++
+			}
+			continue
+		}
+		if r.endsTurn() {
 			return r.Timestamp, true
 		}
 		if r.startsOrContinuesTurn() {
@@ -84,4 +113,24 @@ func (e Env) AtPrompt(s Session) Session {
 	s.Status = "idle"
 	s.StatusUpdatedAt = ended.UnixMilli()
 	return s
+}
+
+func (e Env) SessionLine(path string) ([]byte, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var s Session
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	if seen := e.AtPrompt(s); seen.Status != s.Status {
+		fields["status"], _ = json.Marshal(seen.Status)
+		fields["statusUpdatedAt"], _ = json.Marshal(seen.StatusUpdatedAt)
+	}
+	return json.Marshal(fields)
 }

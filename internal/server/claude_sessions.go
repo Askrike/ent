@@ -67,7 +67,8 @@ printf '\036live\n'
 for p in "$HOME"/.claude/sessions/*.json; do
   [ -f "$p" ] || continue
   pid=$(basename "$p" .json)
-  [ -d "/proc/$pid" ] && { tr -d '\n' < "$p"; echo; }
+  [ -d "/proc/$pid" ] || continue
+  bat-agent session status "$p" 2>/dev/null || { tr -d '\n' < "$p"; echo; }
 done
 printf '\036starting\n'
 for p in "$HOME"/.cache/bat/sessions/*.starting; do

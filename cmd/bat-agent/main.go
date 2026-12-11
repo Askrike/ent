@@ -104,7 +104,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | devtools-mcp | android <command> | hook | channel | channel-flag | session deliver | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | devtools-mcp | android <command> | hook | channel | channel-flag | session deliver | session status <file> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
 	os.Exit(2)
 }
 
@@ -253,8 +253,17 @@ func installUpdate(args []string) {
 }
 
 func session(args []string) {
+	if len(args) == 2 && args[0] == "status" {
+		line, err := claudelive.DefaultEnv().SessionLine(args[1])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent session status:", err)
+			os.Exit(1)
+		}
+		fmt.Println(string(line))
+		return
+	}
 	if len(args) != 1 || args[0] != "deliver" {
-		fmt.Fprintln(os.Stderr, "usage: bat-agent session deliver < request.json")
+		fmt.Fprintln(os.Stderr, "usage: bat-agent session deliver < request.json | session status <session.json>")
 		os.Exit(2)
 	}
 	var req api.DeliverRequest

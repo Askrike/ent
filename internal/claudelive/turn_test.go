@@ -1,6 +1,7 @@
 package claudelive
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -65,5 +66,45 @@ func TestLastTurnEndIgnoresSidechainAndBookkeeping(t *testing.T) {
 	}
 	if _, ok := LastTurnEnd([]byte(tail + "\n" + `{"type":"queue-operation","operation":"enqueue"}`)); ok {
 		t.Fatal("an enqueued prompt counts as a turn in progress")
+	}
+}
+
+func TestSessionLineReportsAFinishedTurnAsIdleAndKeepsOtherFields(t *testing.T) {
+	h := newHarness(t, "busy")
+	ended := time.Now().Add(-30 * time.Second).Truncate(time.Millisecond)
+	turnEnded(h, ended)
+	line, err := h.m.env.SessionLine(h.m.env.SessionFile(claudePID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(line, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got["status"] != "idle" || int64(got["statusUpdatedAt"].(float64)) != ended.UnixMilli() || got["tmux"] != "bat-11111111:@0.%0" {
+		t.Fatalf("got %s", line)
+	}
+}
+
+func TestSessionLineLeavesARealTurnBusy(t *testing.T) {
+	h := newHarness(t, "busy")
+	line, err := h.m.env.SessionLine(h.m.env.SessionFile(claudePID))
+	if err != nil || !strings.Contains(string(line), `"status":"busy"`) {
+		t.Fatalf("got %s %v", line, err)
+	}
+}
+
+func TestLastTurnEndAfterAnInterrupt(t *testing.T) {
+	tail := strings.Join([]string{
+		`{"type":"assistant","timestamp":"2026-12-11T23:44:49Z","message":{"role":"assistant","content":[{"type":"tool_use"}]}}`,
+		`{"type":"user","timestamp":"2026-12-11T23:45:03Z","message":{"role":"user","content":[{"type":"tool_result","content":"The user doesn't want to proceed"}]}}`,
+		`{"type":"user","timestamp":"2026-12-11T23:45:03.15Z","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user for tool use]"}]}}`,
+		`{"type":"tools-used"}`,
+		`{"type":"queue-operation","operation":"enqueue","timestamp":"2026-12-11T23:49:19Z"}`,
+		`{"type":"queue-operation","operation":"remove","timestamp":"2026-12-11T23:49:24Z"}`,
+	}, "\n")
+	got, ok := LastTurnEnd([]byte(tail))
+	if !ok || !got.Equal(time.Date(2026, 12, 11, 23, 45, 3, 150e6, time.UTC)) {
+		t.Fatalf("got %v %v", got, ok)
 	}
 }
