@@ -1634,13 +1634,6 @@ a.tab {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.ns-box:has(.ns-prompt:focus-visible),
-.ns-pick:has(.ns-pick-select:focus-visible),
-.ns-folder:has(.ns-folder-input:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
 .ns-box[data-pending] {
   opacity: 0.7;
 }
@@ -1723,7 +1716,12 @@ a.tab {
 
 .ns-pick:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
   color: var(--text);
+}
+
+.ns-pick-select:focus-visible {
+  outline: none;
 }
 
 .ns-pick > .icon {
@@ -1768,6 +1766,7 @@ a.tab {
 
 .ns-folder:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .ns-folder-input {
@@ -2387,16 +2386,7 @@ a.tab {
 }
 
 .console:has(.console-screen:focus-within) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.console.fullscreen:has(.console-screen:focus-within) {
-  outline-offset: -2px;
-}
-
-.console.maximized:has(.console-screen:focus-within) {
-  outline: 0;
+  border-color: var(--accent);
 }
 
 @media (pointer: coarse) and (max-width: 900px) {
@@ -3486,11 +3476,6 @@ kbd {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
-.session-search input:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .session-search:focus-within .session-search-key {
@@ -7370,10 +7355,6 @@ html[data-terminal-docked] {
 .ns-attach:hover:not(:disabled) {
   border-color: var(--border-hover);
   color: var(--text);
-}
-
-.ns-box[data-dragging]:has(.ns-prompt:focus-visible) {
-  outline: none;
 }
 
 .sent-attachments {
