@@ -406,6 +406,9 @@ func (s *Server) runCleanupJob(ctx context.Context, payload []byte) (jobOutcome,
 	if cleanup == "keep" {
 		return jobDone(), nil
 	}
+	if run.FinishedAt != nil && time.Since(*run.FinishedAt) < cleanupIdleAfter {
+		return jobWait(run.FinishedAt.Add(cleanupIdleAfter), "leaving time to look at the result"), nil
+	}
 	if sb.State == api.SandboxRunning {
 		busy, err := s.sandboxInUse(ctx, sb)
 		if err != nil {

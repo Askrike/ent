@@ -158,3 +158,12 @@ func TestChannelEventsCarryTheSender(t *testing.T) {
 		t.Fatalf("%q %+v %v", body, from, ok)
 	}
 }
+
+func TestSlugNamesEndOnAWord(t *testing.T) {
+	if got := slugName("Scheduled reminder: the user asked for PELICAN"); got != "scheduled-reminder-the-user" {
+		t.Fatalf("got %q", got)
+	}
+	if got := slugName("!!!"); got != "routine" {
+		t.Fatalf("got %q", got)
+	}
+}

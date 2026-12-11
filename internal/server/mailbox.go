@@ -377,9 +377,9 @@ func (s *Server) onPromptSubmitted(ctx context.Context, sess store.SessionRecord
 	}
 	s.store.SetMessagePrompt(ctx, m.ID, ev.PromptID)
 	if m.Status == api.MessageDelivering || m.Status == api.MessagePending {
-		route := m.Route
-		if route == "" {
-			route = "argument"
+		route := "paste"
+		if channelMessageID(ev.Prompt) != "" {
+			route = "channel"
 		}
 		s.onDelivered(ctx, sess, m, route, ev.PromptID)
 		return

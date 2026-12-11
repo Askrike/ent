@@ -46,7 +46,11 @@ var nameJunk = regexp.MustCompile(`[^a-z0-9]+`)
 func slugName(text string) string {
 	slug := strings.Trim(nameJunk.ReplaceAllString(strings.ToLower(text), "-"), "-")
 	if len(slug) > 32 {
-		slug = strings.Trim(slug[:32], "-")
+		cut := slug[:33]
+		if i := strings.LastIndexByte(cut, '-'); i >= 12 {
+			cut = cut[:i]
+		}
+		slug = strings.Trim(cut[:min(len(cut), 32)], "-")
 	}
 	if !validSandboxName(slug) {
 		slug = "routine"
