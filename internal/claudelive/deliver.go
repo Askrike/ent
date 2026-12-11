@@ -85,7 +85,7 @@ func (d *Deliverer) waitIdle(ctx context.Context, s Session) Session {
 		if err != nil {
 			return s
 		}
-		s = next
+		s = d.Env.AtPrompt(next)
 		if s.Status == "idle" {
 			return s
 		}
@@ -104,7 +104,7 @@ func (d *Deliverer) settle(ctx context.Context, s Session) Session {
 	case <-time.After(remaining + 50*time.Millisecond):
 	}
 	if next, err := d.Env.Session(s.PID); err == nil {
-		return next
+		return d.Env.AtPrompt(next)
 	}
 	return s
 }
@@ -140,6 +140,7 @@ func (d *Deliverer) Deliver(ctx context.Context, req api.DeliverRequest) api.Del
 	if !ok {
 		return api.DeliverResult{Result: api.DeliverNotRunning}
 	}
+	s = d.Env.AtPrompt(s)
 	if r, done := settled(d.lookup(req, ""), "", s.PID); done {
 		return r
 	}
