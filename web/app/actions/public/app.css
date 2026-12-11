@@ -9154,6 +9154,10 @@ video.file-media {
   transform: translateX(-50%);
 }
 
+.quick-switch .switcher-list {
+  max-height: min(476px, 60vh);
+}
+
 .quick-switch-hint {
   margin: 0;
   padding: 7px 14px 9px;
