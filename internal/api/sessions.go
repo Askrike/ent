@@ -26,6 +26,7 @@ type ClaudeSession struct {
 	Attached        bool      `json:"attached,omitempty"`
 	LastReplyAt     time.Time `json:"lastReplyAt,omitzero"`
 	Unread          bool      `json:"unread,omitempty"`
+	OpenedAt        time.Time `json:"openedAt,omitzero"`
 	Size            int64     `json:"size"`
 }
 
@@ -66,6 +67,7 @@ type SessionEvent struct {
 
 type SessionRead struct {
 	Through time.Time `json:"through,omitzero"`
+	Opened  bool      `json:"opened,omitempty"`
 }
 
 type SessionInput struct {

@@ -340,6 +340,7 @@ export interface ClaudeSession {
   attached?: boolean
   lastReplyAt?: string
   unread?: boolean
+  openedAt?: string
   size: number
 }
 

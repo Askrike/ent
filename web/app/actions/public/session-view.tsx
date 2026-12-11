@@ -24,7 +24,8 @@ import {
   toolPhrase,
   workingSince,
 } from './session-format.ts'
-import { changeModel, fetchPrompt, markRead } from './session-input.ts'
+import { changeModel, fetchPrompt, markOpened, markRead } from './session-input.ts'
+import { recordSessionOpen } from './recent-sessions.ts'
 import { sessionMoved, slashQuery } from './slash-commands.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
@@ -294,6 +295,8 @@ export const SessionView = clientEntry(
     })
 
     handle.queueTask(() => {
+      recordSessionOpen(session)
+      markOpened({ sandboxId: handle.props.sandboxId, sessionId: session.id }).catch(() => {})
       watchAllSessions((sessions) => {
         allSessions = sessions
         scheduleRender()

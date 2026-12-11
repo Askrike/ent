@@ -6,6 +6,7 @@ import { Icon } from './icons.tsx'
 import { NewSessionComposer, type ComposerSandbox } from './new-session-dialog.tsx'
 import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
 import { markRead } from './session-input.ts'
+import { openedTime, sortByRecentlyOpened } from './recent-sessions.ts'
 import { pollWhileVisible } from './poll.ts'
 import { SessionGlyph, SessionList, applySessionAction } from './session-parts.tsx'
 import { sessionFamilies, sessionKey } from './session-family.ts'
@@ -22,7 +23,30 @@ const filters: { key: Filter; label: string }[] = [
   { key: 'archived', label: 'Archived' },
 ]
 
-type GroupKey = 'waiting' | 'unread' | 'working' | TimeBucket
+type GroupKey = 'waiting' | 'unread' | 'working' | 'never' | TimeBucket
+
+type Sort = 'updated' | 'opened'
+
+const sorts: { key: Sort; label: string }[] = [
+  { key: 'updated', label: 'Last updated' },
+  { key: 'opened', label: 'Recently opened' },
+]
+
+const sortKey = 'bat-sessions-sort'
+
+function readSort(): Sort {
+  try {
+    return localStorage.getItem(sortKey) === 'opened' ? 'opened' : 'updated'
+  } catch {
+    return 'updated'
+  }
+}
+
+function writeSort(sort: Sort) {
+  try {
+    localStorage.setItem(sortKey, sort)
+  } catch {}
+}
 
 interface Group {
   key: GroupKey
@@ -68,6 +92,20 @@ function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolea
   return groups
 }
 
+function groupByOpened(sessions: ClaudeSession[], now: number, membersOf: (session: ClaudeSession) => ClaudeSession[]): Group[] {
+  let groups: Group[] = []
+  let familyOpened = new Map(sessions.map((session) => [session, Math.max(...[session, ...membersOf(session)].map((member) => openedTime(member)))]))
+  let ordered = sortByRecentlyOpened(sessions).sort((a, b) => familyOpened.get(b)! - familyOpened.get(a)!)
+  let opened = ordered.filter((session) => familyOpened.get(session)! > 0)
+  for (let bucket of buckets) {
+    let rows = opened.filter((session) => timeBucket(new Date(familyOpened.get(session)!).toISOString(), now) === bucket)
+    if (rows.length > 0) groups.push({ key: bucket, label: `Opened ${timeBucketLabels[bucket].toLowerCase()}`, rows })
+  }
+  let never = ordered.filter((session) => familyOpened.get(session) === 0)
+  if (never.length > 0) groups.push({ key: 'never', label: 'Not opened yet', rows: never })
+  return groups
+}
+
 function matches(session: ClaudeSession, query: string) {
   if (!query) return true
   let haystack = [sessionTitle(session), session.sandboxName, session.cwd, session.lastMessage, session.lastPrompt, session.model].join(' ').toLowerCase()
@@ -80,6 +118,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   let sessions = [...handle.props.sessions].sort(byUpdated)
   let now = handle.props.now
   let filter: Filter = 'all'
+  let sort: Sort = 'updated'
   let query = ''
   let collapsed = new Set<GroupKey>()
   let search: HTMLInputElement | null = null
@@ -119,6 +158,11 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   }
 
   handle.queueTask(() => {
+    let remembered = readSort()
+    if (remembered !== sort) {
+      sort = remembered
+      handle.update()
+    }
     afterNextPaint(revealMoreRows)
     document.addEventListener(
       'keydown',
@@ -194,12 +238,8 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     let families = nested ? sessionFamilies(visible).families : visible.map((session) => ({ root: session, members: [] as ClaudeSession[] }))
     let membersByRoot = new Map(families.map((family) => [sessionKey(family.root), family.members]))
     let membersOf = (session: ClaudeSession) => membersByRoot.get(sessionKey(session)) ?? []
-    let groups = groupSessions(
-      families.map((family) => family.root),
-      now,
-      filter === 'all',
-      membersOf,
-    )
+    let roots = families.map((family) => family.root)
+    let groups = sort === 'opened' ? groupByOpened(roots, now, membersOf) : groupSessions(roots, now, filter === 'all', membersOf)
     let pinned = filter === 'all' && normalized === '' ? groups.filter((group) => group.key === 'waiting' || group.key === 'unread') : []
     let remaining = rowBudget
 
@@ -267,6 +307,26 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                   Mark all read
                 </button>
               )}
+              <label class="session-sort" title="Sort sessions">
+                <Icon name="sort" size={13} />
+                <span class="session-sort-value">{sorts.find((item) => item.key === sort)?.label}</span>
+                <Icon name="chevronDown" size={12} />
+                <select
+                  class="session-sort-select"
+                  aria-label="Sort sessions"
+                  mix={on('change', (event) => {
+                    sort = event.currentTarget.value === 'opened' ? 'opened' : 'updated'
+                    writeSort(sort)
+                    handle.update()
+                  })}
+                >
+                  {sorts.map((item) => (
+                    <option key={item.key} value={item.key} selected={item.key === sort}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label class="session-search">
                 <Icon name="search" size={14} />
                 <input

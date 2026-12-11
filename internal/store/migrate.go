@@ -38,6 +38,7 @@ var migrations = []migration{
 	PRIMARY KEY (sandbox_id, session_id)
 )`,
 	),
+	execAll(`ALTER TABLE session_reads ADD COLUMN opened_at_ms INTEGER NOT NULL DEFAULT 0`),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

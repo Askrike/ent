@@ -3,6 +3,7 @@ import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
 import { Avatar, Wordmark, Icon, IconSprite, type IconName } from './public/icons.tsx'
+import { SessionSwitcher } from './public/session-switcher.tsx'
 import { InboxBadge, NavMore, NewSessionButton, SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
 import type { ClaudeSession, Status } from './public/types.ts'
 
@@ -142,6 +143,7 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
             <SessionMenu version={status.version || 'dev'} />
           </div>
         </aside>
+        <SessionSwitcher />
         <main class="main" id="content" tabIndex={-1}>
           {children}
         </main>

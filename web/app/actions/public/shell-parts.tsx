@@ -13,6 +13,7 @@ import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
 import { ConfirmDialog } from './ui.tsx'
 import { NewSessionDialog } from './new-session-dialog.tsx'
+import { publishSessions } from './recent-sessions.ts'
 import { altShortcutLabel, matchesAltShortcut, newSessionShortcut } from './shortcuts.ts'
 import { publishAllSessions } from './all-sessions.ts'
 import { sessionFamilies, sessionKey as familyKey } from './session-family.ts'
@@ -244,6 +245,7 @@ function asksForYou(session: ClaudeSession, isChild: boolean) {
 
 export const WorkingSessions = clientEntry(import.meta.url, function WorkingSessions(handle: Handle<{ sessions: ClaudeSession[] }>) {
   let sessions = handle.props.sessions
+  publishSessions(sessions)
   let fetchedAt = 0
   let openFamilies = new Set<string>()
 
@@ -274,6 +276,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
         let startedAt = Date.now()
         let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
         sessions = fresh ?? []
+        publishSessions(sessions)
         fetchedAt = startedAt
         publishAllSessions(sessions)
         writeInbox(inboxSnapshot(withSessionChanges(sessions, fetchedAt)))
