@@ -287,7 +287,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     )
   })
 
-  function renderRow(session: ClaudeSession, current: string, child: boolean) {
+  function renderRow(session: ClaudeSession, current: string, child: boolean, folded?: { count: number; state: InboxState }) {
     let href = sessionHref(session)
     let state = inboxState(session)
     return (
@@ -308,7 +308,14 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
           </span>
         )}
         <span class="working-body">
-          <span class="working-name">{sessionTitle(session)}</span>
+          <span class="working-name">
+            <span class="working-name-text">{sessionTitle(session)}</span>
+            {folded && (
+              <span class="working-folded" data-state={folded.state} title={`${folded.count} session${folded.count === 1 ? '' : 's'} started from this one`}>
+                ({folded.count})
+              </span>
+            )}
+          </span>
           <span class="working-meta">
             {state === 'waiting' ? 'Needs your input · ' : state === 'unread' ? 'New reply · ' : ''}
             {session.sandboxName || session.sandboxId}
@@ -357,30 +364,19 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
             let open = openFamilies.has(key) || holdsCurrent
             let urgent = children.length > 0 ? inboxState(children[0]!) : 'idle'
             return (
-              <li key={key} class="working-family" data-open={open ? 'true' : 'false'}>
-                {renderRow(family.root, current, false)}
+              <li key={key} class="working-family" data-parent={children.length > 0 ? '' : undefined} data-open={open && children.length > 0 ? 'true' : 'false'}>
                 {children.length > 0 && (
                   <button
                     type="button"
                     class="working-family-toggle"
                     aria-expanded={open ? 'true' : 'false'}
-                    data-state={urgent}
-                    title={open ? 'Hide the sessions this one started' : 'Show the sessions this one started'}
+                    aria-label={`${open ? 'Hide' : 'Show'} ${children.length} session${children.length === 1 ? '' : 's'} started from ${sessionTitle(family.root)}`}
                     mix={on('click', () => toggleFamily(key))}
                   >
-                    <Icon name="chevronRight" size={12} class="working-family-chevron" />
-                    <span>
-                      {children.length} sub-session{children.length === 1 ? '' : 's'}
-                      {!open && urgent === 'waiting' ? ' · needs input' : ''}
-                    </span>
-                    {!open && urgent === 'unread' && <span class="session-unread-dot" />}
-                    {!open && urgent === 'working' && (
-                      <span class="pill session-pill tone-working" data-transitional="">
-                        <span class="dot" />
-                      </span>
-                    )}
+                    <Icon name="chevronRight" size={12} />
                   </button>
                 )}
+                {renderRow(family.root, current, false, children.length > 0 && !open ? { count: children.length, state: urgent } : undefined)}
                 {open && children.length > 0 && (
                   <ul class="working-children">
                     {children.map((child) => (

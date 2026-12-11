@@ -150,7 +150,18 @@ export function SessionList(
             let preview = (state === 'waiting' && session.waitingFor?.trim()) || plainText(session.lastMessage ?? '') || promptSummary(session.lastPrompt ?? '').trim()
             let model = modelVersion(session.model)
             return [
-              <li key={key} class="session-item" data-busy={busy.has(key) ? '' : undefined}>
+              <li key={key} class="session-item" data-busy={busy.has(key) ? '' : undefined} data-parent={members.length > 0 ? '' : undefined} data-open={familyOpen ? 'true' : undefined}>
+                {members.length > 0 && (
+                  <button
+                    type="button"
+                    class="session-family-toggle"
+                    aria-expanded={familyOpen ? 'true' : 'false'}
+                    aria-label={`${familyOpen ? 'Hide' : 'Show'} ${members.length} session${members.length === 1 ? '' : 's'} started from ${sessionTitle(session)}`}
+                    mix={on('click', () => toggleFamily(key))}
+                  >
+                    <Icon name="chevronRight" size={13} />
+                  </button>
+                )}
                 <a
                   class="session-row"
                   href={sessionHref(session)}
@@ -168,7 +179,14 @@ export function SessionList(
                     <SessionGlyph state={state} />
                   )}
                   <span class="session-row-body">
-                    <span class="session-row-title">{sessionTitle(session)}</span>
+                    <span class="session-row-title">
+                      {sessionTitle(session)}
+                      {members.length > 0 && !familyOpen && (
+                        <span class="session-folded" data-state={urgent} title={`${members.length} session${members.length === 1 ? '' : 's'} started from this one`}>
+                          {' '}({members.length})
+                        </span>
+                      )}
+                    </span>
                     {preview && <span class="session-row-preview">{preview}</span>}
                   </span>
                   <span class="session-row-meta">
@@ -231,23 +249,6 @@ export function SessionList(
                   </span>
                 )}
               </li>,
-              members.length > 0 && (
-                <li key={`${key}/toggle`} class="session-family-toggle-item">
-                  <button
-                    type="button"
-                    class="session-family-toggle"
-                    aria-expanded={familyOpen ? 'true' : 'false'}
-                    data-state={urgent}
-                    mix={on('click', () => toggleFamily(key))}
-                  >
-                    <Icon name="chevronRight" size={12} class="session-family-chevron" />
-                    {members.length} sub-session{members.length === 1 ? '' : 's'}
-                    {!familyOpen && urgent === 'waiting' && ' · needs input'}
-                    {!familyOpen && urgent === 'working' && ' · working'}
-                    {!familyOpen && urgent === 'unread' && <span class="session-unread-dot" />}
-                  </button>
-                </li>
-              ),
               members.length > 0 && familyOpen && (
                 <li key={`${key}/members`} class="session-family-members">
                   <SessionList sessions={members} now={now} showSandbox={showSandbox} owners={owners} onAction={onAction} />
