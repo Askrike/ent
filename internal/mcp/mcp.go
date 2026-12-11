@@ -118,20 +118,37 @@ type listSessionsInput struct {
 }
 
 type routineInput struct {
-	Name     string `json:"name,omitempty" jsonschema:"short name (lowercase letters, digits, dashes)"`
-	Prompt   string `json:"prompt" jsonschema:"what Claude does on each run, self-contained"`
-	Cron     string `json:"cron,omitempty" jsonschema:"five-field cron schedule in the routine's time zone, such as 0 9 * * 1-5"`
-	Every    string `json:"every,omitempty" jsonschema:"fixed interval such as 30m, 6h or 1d"`
-	At       string `json:"at,omitempty" jsonschema:"one time: 16:00, tomorrow 9:00, in 2h or ISO 8601"`
-	Webhook  bool   `json:"webhook,omitempty" jsonschema:"also run on POSTs to a webhook URL (returned once)"`
-	Sandbox  string `json:"sandbox,omitempty" jsonschema:"start a new session in this sandbox on each run"`
-	Fork     string `json:"fork,omitempty" jsonschema:"start each run in a fresh fork of this sandbox"`
-	Template string `json:"template,omitempty" jsonschema:"start each run in a fresh sandbox from this template"`
-	Cleanup  string `json:"cleanup,omitempty" jsonschema:"for fork and template: stop (default), delete or keep the run's sandbox"`
-	Session  string `json:"session,omitempty" jsonschema:"instead of a new session, message this existing Claude session (with sandbox)"`
-	Cwd      string `json:"cwd,omitempty" jsonschema:"folder new sessions start in"`
-	Timezone string `json:"timezone,omitempty" jsonschema:"IANA time zone; leave out for the user's own"`
-	Consult  bool   `json:"consult,omitempty" jsonschema:"only if the user asked to be asked first; otherwise runs decide on their own and explain"`
+	Name       string `json:"name,omitempty" jsonschema:"short name (lowercase letters, digits, dashes)"`
+	Prompt     string `json:"prompt" jsonschema:"what Claude does on each run, self-contained"`
+	Cron       string `json:"cron,omitempty" jsonschema:"five-field cron schedule in the routine's time zone, such as 0 9 * * 1-5"`
+	Every      string `json:"every,omitempty" jsonschema:"fixed interval such as 30m, 6h or 1d"`
+	At         string `json:"at,omitempty" jsonschema:"one time: 16:00, tomorrow 9:00, in 2h or ISO 8601"`
+	Webhook    bool   `json:"webhook,omitempty" jsonschema:"also run on POSTs to a webhook URL (returned once)"`
+	Sandbox    string `json:"sandbox,omitempty" jsonschema:"start a new session in this sandbox on each run"`
+	Fork       string `json:"fork,omitempty" jsonschema:"start each run in a fresh fork of this sandbox"`
+	Template   string `json:"template,omitempty" jsonschema:"start each run in a fresh sandbox from this template"`
+	Cleanup    string `json:"cleanup,omitempty" jsonschema:"for fork and template: stop (default), delete or keep the run's sandbox"`
+	Session    string `json:"session,omitempty" jsonschema:"instead of a new session, message this existing Claude session (with sandbox)"`
+	Cwd        string `json:"cwd,omitempty" jsonschema:"folder new sessions start in"`
+	Timezone   string `json:"timezone,omitempty" jsonschema:"IANA time zone; leave out for the user's own"`
+	Consult    bool   `json:"consult,omitempty" jsonschema:"only if the user asked to be asked first; otherwise runs decide on their own and explain"`
+	Tries      int    `json:"tries,omitempty" jsonschema:"attempts per firing: a failed run (fail verdict, error or time limit) is tried again until one succeeds; 1 means no retries (default 1, max 10)"`
+	RetryAfter string `json:"retryAfter,omitempty" jsonschema:"wait between attempts, such as 10m or 1h (default 10m, 1m to 24h)"`
+}
+
+type updateRoutineInput struct {
+	Routine    string `json:"routine" jsonschema:"routine name or id"`
+	Prompt     string `json:"prompt,omitempty" jsonschema:"new prompt; leave out to keep it"`
+	Timeout    string `json:"timeout,omitempty" jsonschema:"time limit per run, such as 2h"`
+	Tries      int    `json:"tries,omitempty" jsonschema:"attempts per firing: a failed run (fail verdict, error or time limit) is tried again until one succeeds; 1 means no retries (default 1, max 10)"`
+	RetryAfter string `json:"retryAfter,omitempty" jsonschema:"wait between attempts, such as 10m or 1h (default 10m, 1m to 24h)"`
+}
+
+func retryPolicy(tries int, after string) *api.Policy {
+	if tries == 0 && after == "" {
+		return nil
+	}
+	return &api.Policy{Tries: tries, RetryAfter: after}
 }
 
 type routineRefInput struct {
@@ -164,6 +181,7 @@ func routineRequest(in routineInput) (api.RoutineInput, error) {
 	if in.Cwd != "" {
 		out.SessionOpts = &api.SessionOpts{Cwd: in.Cwd}
 	}
+	out.Policy = retryPolicy(in.Tries, in.RetryAfter)
 	out.Triggers = []api.RoutineTriggerInput{}
 	if in.Cron != "" {
 		out.Triggers = append(out.Triggers, api.RoutineTriggerInput{Kind: api.TriggerCron, Cron: in.Cron})
@@ -523,7 +541,29 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(r), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "run_routine", Description: "Run a routine now. With wait, returns the finished run with its outcome and Claude's summary."},
+	sdk.AddTool(s, &sdk.Tool{Name: "update_routine", Description: "Change an existing routine's retries (tries, retryAfter), time limit or prompt. Fields left out stay as they are."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in updateRoutineInput) (*sdk.CallToolResult, any, error) {
+			req := api.RoutineInput{Policy: retryPolicy(in.Tries, in.RetryAfter)}
+			if in.Timeout != "" {
+				if req.Policy == nil {
+					req.Policy = &api.Policy{}
+				}
+				req.Policy.Timeout = in.Timeout
+			}
+			if in.Prompt != "" {
+				req.Prompt = &in.Prompt
+			}
+			if req.Policy == nil && req.Prompt == nil {
+				return nil, nil, fmt.Errorf("give tries, retryAfter, timeout or prompt")
+			}
+			r, err := c.UpdateRoutine(ctx, in.Routine, req)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(r), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "run_routine", Description: "Run a routine now. With wait, returns the finished run with its outcome and Claude's summary, following retries to the last attempt."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in routineRefInput) (*sdk.CallToolResult, any, error) {
 			run, err := c.RunRoutine(ctx, in.Routine)
 			if err != nil {
@@ -534,7 +574,13 @@ func newServer(c *client.Client) *sdk.Server {
 			}
 			wctx, cancel := context.WithTimeout(ctx, time.Duration(waitSeconds(in.Timeout, 1800, 7200))*time.Second)
 			defer cancel()
-			for run.FinishedAt == nil {
+			for run.FinishedAt == nil || run.RetryAt != nil || run.NextRunID != "" {
+				if run.NextRunID != "" {
+					if run, err = c.GetRun(wctx, run.NextRunID); err != nil {
+						return nil, nil, err
+					}
+					continue
+				}
 				select {
 				case <-wctx.Done():
 					return nil, nil, fmt.Errorf("run %s is still %s", run.ID, run.Status)

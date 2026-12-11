@@ -37,6 +37,7 @@ func (s *Server) registerRoutineJobs() {
 	s.jobs.handle(store.JobRunStart, 6, s.runStartJob)
 	s.jobs.handle(jobRunTimeout, 4, s.runTimeoutJob)
 	s.jobs.handle(store.JobRunCleanup, 4, s.runCleanupJob)
+	s.jobs.handle(store.JobRunRetry, 4, s.runRetryJob)
 }
 
 func runPrompt(r store.RoutineRecord, event string) string {
@@ -85,6 +86,7 @@ func (s *Server) finishRun(ctx context.Context, runID string, exit store.RunExit
 	}
 	if rec, err := s.store.Routine(ctx, run.RoutineID); err == nil {
 		exit.PauseAfter = rec.Policy.PauseAfter
+		exit.Tries, exit.RetryAfter = max(rec.Policy.Tries, 1), retryDelay(rec.Policy)
 	}
 	if exit.Now.IsZero() {
 		exit.Now = time.Now().UTC()
@@ -100,9 +102,54 @@ func (s *Server) finishRun(ctx context.Context, runID string, exit store.RunExit
 	}
 	s.publishRoutine(ctx, run.RoutineID)
 	s.jobs.wake()
+	if saved.RetryPending() {
+		s.log.Info("routine run: retry scheduled", "run", runID, "routine", run.RoutineID, "attempt", saved.Attempt+1, "at", saved.RetryAt)
+		return
+	}
 	if saved.Status == api.RunFailed || saved.Status == api.RunExpired {
 		s.notifyRunProblem(ctx, saved)
 	}
+}
+
+func (s *Server) runRetryJob(ctx context.Context, payload []byte) (jobOutcome, error) {
+	run, err := s.store.Run(ctx, readRunPayload(payload))
+	if errors.Is(err, store.ErrNotFound) {
+		return jobDone(), nil
+	}
+	if err != nil {
+		return jobDone(), err
+	}
+	if !run.RetryPending() {
+		return jobDone(), nil
+	}
+	if _, err := s.retryRun(ctx, run, false); err != nil {
+		var f statusError
+		if errors.As(err, &f) {
+			s.store.DropRetry(ctx, run.ID)
+			s.publishRun(ctx, run.ID)
+			return jobDone(), nil
+		}
+		return jobDone(), err
+	}
+	return jobDone(), nil
+}
+
+func (s *Server) retryRun(ctx context.Context, prev store.RunRecord, manual bool) (store.RunRecord, error) {
+	if _, err := s.store.Routine(ctx, prev.RoutineID); err != nil {
+		return store.RunRecord{}, failWith(http.StatusGone, "the routine was deleted")
+	}
+	now := time.Now().UTC()
+	attempt := max(prev.Attempt, 1) + 1
+	next := store.RunRecord{
+		ID: newRunID(), RoutineID: prev.RoutineID, TriggerID: prev.TriggerID, DedupKey: fmt.Sprintf("retry:%s:%d", prev.Firing(), attempt),
+		Prompt: prev.Prompt, Event: prev.Event, ScheduledFor: &now, Attempt: attempt, FirstRunID: prev.Firing(), PrevRunID: prev.ID,
+	}
+	run, _, err := s.admit(ctx, store.Admission{Run: next, Manual: manual, Now: now})
+	if err != nil {
+		return run, err
+	}
+	s.publishRun(ctx, prev.ID)
+	return run, nil
 }
 
 func (s *Server) notifyRunProblem(ctx context.Context, run store.RunRecord) {
@@ -161,11 +208,13 @@ func (s *Server) markRunStartedSandbox(ctx context.Context, runID, sandboxID str
 	s.store.UpdateRun(ctx, run)
 }
 
-func (s *Server) stopRun(ctx context.Context, run store.RunRecord, reason string) {
+func (s *Server) stopRun(ctx context.Context, run store.RunRecord, status api.RunStatus, reason string) {
 	if run.MessageID != "" {
 		if m, err := s.store.Message(ctx, run.MessageID); err == nil {
-			if m.Status == api.MessagePending || m.Status == api.MessageDelivering {
-				s.cancelMessage(ctx, m, reason)
+			if m.Status == api.MessagePending {
+				if ok, _ := s.store.FinishMessage(ctx, m.ID, api.MessageCancelled, reason, api.MessagePending); ok {
+					s.publishMessage(ctx, m.ID)
+				}
 			}
 			if m.Status == api.MessageDelivered {
 				s.interruptTurn(ctx, m)
@@ -174,7 +223,7 @@ func (s *Server) stopRun(ctx context.Context, run store.RunRecord, reason string
 			}
 		}
 	}
-	s.finishRun(ctx, run.ID, store.RunExit{Status: api.RunCancelled, Reason: reason})
+	s.finishRun(ctx, run.ID, store.RunExit{Status: status, Reason: reason})
 }
 
 func (s *Server) interruptTurn(ctx context.Context, m store.MessageRecord) {
@@ -379,7 +428,7 @@ func (s *Server) runTimeoutJob(ctx context.Context, payload []byte) (jobOutcome,
 	if rec, err := s.store.Routine(ctx, run.RoutineID); err == nil {
 		timeout, _ = parseDur(rec.Policy.Timeout, defaultRunTimeout)
 	}
-	s.stopRun(ctx, run, "timed out after "+schedule.FormatDuration(timeout))
+	s.stopRun(ctx, run, api.RunFailed, "timed out after "+schedule.FormatDuration(timeout))
 	return jobDone(), nil
 }
 

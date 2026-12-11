@@ -14,6 +14,7 @@ const (
 	parallelRunLimit = 5
 	JobRunStart      = "run.start"
 	JobRunCleanup    = "run.cleanup"
+	JobRunRetry      = "run.retry"
 )
 
 type RunRecord struct {
@@ -36,6 +37,12 @@ type RunRecord struct {
 	MessageID      string
 	StateDetail    string
 	AgentFailure   bool
+	Attempt        int
+	Tries          int
+	FirstRunID     string
+	PrevRunID      string
+	NextRunID      string
+	RetryAt        *time.Time
 	CreatedAt      time.Time
 	StartedAt      *time.Time
 	FinishedAt     *time.Time
@@ -59,23 +66,34 @@ func (r RunRecord) Final() bool {
 	return !r.Active() && r.Status != api.RunQueued
 }
 
-const runCols = `r.id, r.routine_id, r.trigger_id, r.dedup_key, r.body_hash, r.scheduled_for, r.status, r.reason, r.outcome, r.summary, r.prompt, r.event, r.sandbox_id, r.created_sandbox, r.started_sandbox, r.session_id, r.message_id, r.state_detail, r.agent_failure, r.created_at, r.started_at, r.finished_at, COALESCE(rt.name, ''), COALESCE(rt.user_id, ''), COALESCE(sb.name, ''), COALESCE(cs.claude_id, ''), COALESCE(csb.name, ''), COALESCE(tg.kind, '')`
+func (r RunRecord) RetryPending() bool {
+	return r.RetryAt != nil && r.NextRunID == ""
+}
+
+func (r RunRecord) Firing() string {
+	if r.FirstRunID != "" {
+		return r.FirstRunID
+	}
+	return r.ID
+}
+
+const runCols = `r.id, r.routine_id, r.trigger_id, r.dedup_key, r.body_hash, r.scheduled_for, r.status, r.reason, r.outcome, r.summary, r.prompt, r.event, r.sandbox_id, r.created_sandbox, r.started_sandbox, r.session_id, r.message_id, r.state_detail, r.agent_failure, r.attempt, r.tries, r.first_run_id, r.prev_run_id, r.next_run_id, r.retry_at, r.created_at, r.started_at, r.finished_at, COALESCE(rt.name, ''), COALESCE(rt.user_id, ''), COALESCE(sb.name, ''), COALESCE(cs.claude_id, ''), COALESCE(csb.name, ''), COALESCE(tg.kind, '')`
 
 const runFrom = ` FROM runs r LEFT JOIN routines rt ON rt.id = r.routine_id LEFT JOIN sandboxes sb ON sb.id = r.sandbox_id LEFT JOIN claude_sessions cs ON cs.id = r.session_id LEFT JOIN sandboxes csb ON csb.id = cs.sandbox_id LEFT JOIN routine_triggers tg ON tg.id = r.trigger_id`
 
 func scanRunRecord(row interface{ Scan(...any) error }) (RunRecord, error) {
 	var r RunRecord
 	var status string
-	var scheduled, started, finished sql.NullInt64
+	var scheduled, started, finished, retryAt sql.NullInt64
 	var created int64
 	var createdSandbox, startedSandbox, agentFailure int
-	err := row.Scan(&r.ID, &r.RoutineID, &r.TriggerID, &r.DedupKey, &r.BodyHash, &scheduled, &status, &r.Reason, &r.Outcome, &r.Summary, &r.Prompt, &r.Event, &r.SandboxID, &createdSandbox, &startedSandbox, &r.SessionID, &r.MessageID, &r.StateDetail, &agentFailure, &created, &started, &finished, &r.RoutineName, &r.UserID, &r.SandboxName, &r.ClaudeID, &r.SessionSandbox, &r.TriggerKind)
+	err := row.Scan(&r.ID, &r.RoutineID, &r.TriggerID, &r.DedupKey, &r.BodyHash, &scheduled, &status, &r.Reason, &r.Outcome, &r.Summary, &r.Prompt, &r.Event, &r.SandboxID, &createdSandbox, &startedSandbox, &r.SessionID, &r.MessageID, &r.StateDetail, &agentFailure, &r.Attempt, &r.Tries, &r.FirstRunID, &r.PrevRunID, &r.NextRunID, &retryAt, &created, &started, &finished, &r.RoutineName, &r.UserID, &r.SandboxName, &r.ClaudeID, &r.SessionSandbox, &r.TriggerKind)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
 	r.Status = api.RunStatus(status)
 	r.ScheduledFor = fromMilli(scheduled)
-	r.StartedAt, r.FinishedAt = fromUnix(started), fromUnix(finished)
+	r.StartedAt, r.FinishedAt, r.RetryAt = fromUnix(started), fromUnix(finished), fromUnix(retryAt)
 	r.CreatedAt = time.Unix(created, 0).UTC()
 	r.CreatedSandbox, r.StartedSandbox, r.AgentFailure = createdSandbox == 1, startedSandbox == 1, agentFailure == 1
 	return r, err
@@ -112,6 +130,10 @@ func (s *Store) LastRun(ctx context.Context, routineID string) (RunRecord, error
 
 func (s *Store) OpenRuns(ctx context.Context) ([]RunRecord, error) {
 	return queryRuns(ctx, s.db, `WHERE r.status IN ('queued','starting','delivering','running') ORDER BY r.created_at`)
+}
+
+func (s *Store) PendingRetries(ctx context.Context) ([]RunRecord, error) {
+	return queryRuns(ctx, s.db, `WHERE r.retry_at IS NOT NULL AND r.next_run_id = '' ORDER BY r.retry_at`)
 }
 
 func (s *Store) SessionOpenRuns(ctx context.Context, sessionID string) ([]RunRecord, error) {
@@ -175,6 +197,7 @@ type admissionRoutine struct {
 	userID   string
 	overlap  string
 	maxRuns  int
+	tries    int
 	paused   bool
 	actionOK bool
 }
@@ -194,7 +217,7 @@ func loadAdmissionRoutine(ctx context.Context, q queryer, routineID string) (adm
 	if err := jsonUnmarshal(policy, &p); err != nil {
 		return a, err
 	}
-	a.status, a.overlap, a.maxRuns, a.paused = api.RoutineStatus(status), p.Overlap, p.MaxRunsPerDay, paused.Int64 == 1
+	a.status, a.overlap, a.maxRuns, a.tries, a.paused = api.RoutineStatus(status), p.Overlap, p.MaxRunsPerDay, max(p.Tries, 1), paused.Int64 == 1
 	return a, nil
 }
 
@@ -254,9 +277,9 @@ func admissionVerdict(ctx context.Context, q queryer, a admissionRoutine, routin
 }
 
 func insertRun(ctx context.Context, tx execer, r RunRecord) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO runs (id, routine_id, trigger_id, dedup_key, body_hash, scheduled_for, status, reason, prompt, event, session_id, created_at, started_at, finished_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.RoutineID, r.TriggerID, r.DedupKey, r.BodyHash, nullableMilli(r.ScheduledFor), string(r.Status), r.Reason, r.Prompt, r.Event, r.SessionID, r.CreatedAt.Unix(), nullableTime(r.StartedAt), nullableTime(r.FinishedAt))
+	_, err := tx.ExecContext(ctx, `INSERT INTO runs (id, routine_id, trigger_id, dedup_key, body_hash, scheduled_for, status, reason, prompt, event, session_id, attempt, tries, first_run_id, prev_run_id, created_at, started_at, finished_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.ID, r.RoutineID, r.TriggerID, r.DedupKey, r.BodyHash, nullableMilli(r.ScheduledFor), string(r.Status), r.Reason, r.Prompt, r.Event, r.SessionID, max(r.Attempt, 1), max(r.Tries, 1), r.FirstRunID, r.PrevRunID, r.CreatedAt.Unix(), nullableTime(r.StartedAt), nullableTime(r.FinishedAt))
 	return err
 }
 
@@ -282,7 +305,7 @@ func (s *Store) AdmitRun(ctx context.Context, a Admission) (RunRecord, bool, err
 		return RunRecord{}, false, err
 	}
 	run := a.Run
-	run.Status, run.Reason, run.CreatedAt = status, reason, a.Now
+	run.Status, run.Reason, run.CreatedAt, run.Tries = status, reason, a.Now, max(routine.tries, run.Attempt, 1)
 	switch status {
 	case api.RunStarting:
 		now := a.Now
@@ -307,6 +330,16 @@ func (s *Store) AdmitRun(ctx context.Context, a Admission) (RunRecord, bool, err
 	if err := insertRun(ctx, tx, run); err != nil {
 		return RunRecord{}, false, err
 	}
+	if run.PrevRunID != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE runs SET next_run_id = ? WHERE id = ?`, run.ID, run.PrevRunID); err != nil {
+			return RunRecord{}, false, err
+		}
+		if status == api.RunSkipped {
+			if err := settleOneShot(ctx, tx, run.RoutineID); err != nil {
+				return RunRecord{}, false, err
+			}
+		}
+	}
 	if status == api.RunStarting {
 		if _, err := enqueueJob(ctx, tx, JobRunStart, JobRunStart+":"+run.ID, `{"run":"`+run.ID+`"}`, a.Now); err != nil {
 			return RunRecord{}, false, err
@@ -326,7 +359,13 @@ type RunExit struct {
 	Summary      string
 	AgentFailure bool
 	PauseAfter   int
+	Tries        int
+	RetryAfter   time.Duration
 	Now          time.Time
+}
+
+func (e RunExit) retries(run RunRecord) bool {
+	return e.Status == api.RunFailed && e.RetryAfter > 0 && max(run.Attempt, 1) < e.Tries
 }
 
 func (s *Store) LeaveActive(ctx context.Context, runID string, exit RunExit) (RunRecord, string, error) {
@@ -343,16 +382,26 @@ func (s *Store) LeaveActive(ctx context.Context, runID string, exit RunExit) (Ru
 		return run, "", nil
 	}
 	wasActive := run.Active()
-	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = ?, reason = ?, outcome = CASE WHEN ? <> '' THEN ? ELSE outcome END, summary = CASE WHEN ? <> '' THEN ? ELSE summary END, agent_failure = ?, state_detail = '', finished_at = ? WHERE id = ?`,
-		string(exit.Status), exit.Reason, exit.Outcome, exit.Outcome, exit.Summary, exit.Summary, flag(exit.AgentFailure), exit.Now.Unix(), runID); err != nil {
+	var retryAt *time.Time
+	if exit.retries(run) {
+		at := exit.Now.Add(exit.RetryAfter)
+		retryAt = &at
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = ?, reason = ?, outcome = CASE WHEN ? <> '' THEN ? ELSE outcome END, summary = CASE WHEN ? <> '' THEN ? ELSE summary END, agent_failure = ?, state_detail = '', finished_at = ?, retry_at = ? WHERE id = ?`,
+		string(exit.Status), exit.Reason, exit.Outcome, exit.Outcome, exit.Summary, exit.Summary, flag(exit.AgentFailure), exit.Now.Unix(), nullableTime(retryAt), runID); err != nil {
 		return run, "", err
+	}
+	if retryAt != nil {
+		if _, err := enqueueJob(ctx, tx, JobRunRetry, JobRunRetry+":"+run.ID, `{"run":"`+run.ID+`"}`, *retryAt); err != nil {
+			return run, "", err
+		}
 	}
 	if exit.Status == api.RunSucceeded {
 		if _, err := tx.ExecContext(ctx, `UPDATE routines SET failures = 0 WHERE id = ?`, run.RoutineID); err != nil {
 			return run, "", err
 		}
 	}
-	if exit.Status == api.RunFailed && exit.AgentFailure {
+	if exit.Status == api.RunFailed && exit.AgentFailure && retryAt == nil {
 		var failures int
 		if err := tx.QueryRowContext(ctx, `UPDATE routines SET failures = failures + 1 WHERE id = ? RETURNING failures`, run.RoutineID).Scan(&failures); err != nil {
 			return run, "", err
@@ -363,14 +412,8 @@ func (s *Store) LeaveActive(ctx context.Context, runID string, exit RunExit) (Ru
 			}
 		}
 	}
-	var oneShot int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) = 0 FROM routine_triggers WHERE routine_id = ? AND (kind <> 'once' OR next_fire_at IS NOT NULL)`, run.RoutineID).Scan(&oneShot); err != nil {
+	if err := settleOneShot(ctx, tx, run.RoutineID); err != nil {
 		return run, "", err
-	}
-	if oneShot == 1 {
-		if _, err := tx.ExecContext(ctx, `UPDATE routines SET status = 'done', status_reason = '' WHERE id = ? AND status = 'active' AND NOT EXISTS (SELECT 1 FROM runs WHERE routine_id = ? AND status IN ('queued','starting','delivering','running'))`, run.RoutineID, run.RoutineID); err != nil {
-			return run, "", err
-		}
 	}
 	if run.SandboxID != "" && (run.CreatedSandbox || run.StartedSandbox) {
 		if _, err := enqueueJob(ctx, tx, JobRunCleanup, JobRunCleanup+":"+run.ID, `{"run":"`+run.ID+`"}`, exit.Now); err != nil {
@@ -389,6 +432,39 @@ func (s *Store) LeaveActive(ctx context.Context, runID string, exit RunExit) (Ru
 	}
 	saved, err := s.Run(ctx, runID)
 	return saved, promoted, err
+}
+
+func settleOneShot(ctx context.Context, tx queryer, routineID string) error {
+	var oneShot int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) = 0 FROM routine_triggers WHERE routine_id = ? AND (kind <> 'once' OR next_fire_at IS NOT NULL)`, routineID).Scan(&oneShot); err != nil {
+		return err
+	}
+	if oneShot == 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `UPDATE routines SET status = 'done', status_reason = '' WHERE id = ? AND status = 'active' AND NOT EXISTS (SELECT 1 FROM runs WHERE routine_id = ? AND (status IN ('queued','starting','delivering','running') OR (retry_at IS NOT NULL AND next_run_id = '')))`, routineID, routineID)
+	return err
+}
+
+func (s *Store) DropRetry(ctx context.Context, runID string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var routineID string
+	if err := tx.QueryRowContext(ctx, `UPDATE runs SET retry_at = NULL WHERE id = ? AND next_run_id = '' RETURNING routine_id`, runID).Scan(&routineID); errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM jobs WHERE key = ?`, JobRunRetry+":"+runID); err != nil {
+		return err
+	}
+	if err := settleOneShot(ctx, tx, routineID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func promoteQueued(ctx context.Context, tx queryer, routineID string, now time.Time) (string, error) {

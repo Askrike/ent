@@ -44,6 +44,14 @@ var migrations = []migration{
 		`DROP TABLE IF EXISTS triggers`,
 		`ALTER TABLE users ADD COLUMN automation_paused INTEGER NOT NULL DEFAULT 0`,
 	}, routinesSchema...)...),
+	execAll(
+		`ALTER TABLE runs ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1`,
+		`ALTER TABLE runs ADD COLUMN tries INTEGER NOT NULL DEFAULT 1`,
+		`ALTER TABLE runs ADD COLUMN first_run_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE runs ADD COLUMN prev_run_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE runs ADD COLUMN next_run_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE runs ADD COLUMN retry_at INTEGER`,
+	),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

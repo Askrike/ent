@@ -27,6 +27,10 @@ const (
 	defaultRunTimeout      = 60 * time.Minute
 	defaultMaxRunsPerDay   = 48
 	defaultPauseAfter      = 3
+	defaultRetryAfter      = 10 * time.Minute
+	minRetryAfter          = time.Minute
+	maxRetryAfter          = 24 * time.Hour
+	maxTries               = 10
 	routineRunHistory      = 200
 	routineNameRule        = "routine names may contain lowercase letters, digits and dashes (max 40) and need at least one letter"
 )
@@ -213,10 +217,14 @@ func (s *Server) buildTriggers(inputs []api.RoutineTriggerInput, existing []stor
 }
 
 func defaultPolicy(action api.RoutineAction, p *api.Policy) api.Policy {
-	out := api.Policy{Overlap: "skip", Catchup: "once", CatchupWindow: "6h", MaxRunsPerDay: defaultMaxRunsPerDay, Timeout: "60m", PauseAfter: defaultPauseAfter}
+	out := api.Policy{Overlap: "skip", Catchup: "once", CatchupWindow: "6h", MaxRunsPerDay: defaultMaxRunsPerDay, Timeout: "60m", PauseAfter: defaultPauseAfter, Tries: 1}
 	if action == api.ActionMessage {
 		out.Overlap = "queue"
 	}
+	return mergePolicy(out, p)
+}
+
+func mergePolicy(out api.Policy, p *api.Policy) api.Policy {
 	if p == nil {
 		return out
 	}
@@ -238,8 +246,27 @@ func defaultPolicy(action api.RoutineAction, p *api.Policy) api.Policy {
 	if p.PauseAfter != 0 {
 		out.PauseAfter = p.PauseAfter
 	}
-	out.DeliverWithin, out.Notify = p.DeliverWithin, p.Notify
+	if p.DeliverWithin != "" {
+		out.DeliverWithin = p.DeliverWithin
+	}
+	if p.Notify != "" {
+		out.Notify = p.Notify
+	}
+	if p.Tries != 0 {
+		out.Tries = p.Tries
+	}
+	if p.RetryAfter != "" {
+		out.RetryAfter = p.RetryAfter
+	}
 	return out
+}
+
+func retryDelay(p api.Policy) time.Duration {
+	d, err := parseDur(p.RetryAfter, defaultRetryAfter)
+	if err != nil {
+		return defaultRetryAfter
+	}
+	return d
 }
 
 func validatePolicy(p api.Policy) error {
@@ -252,6 +279,17 @@ func validatePolicy(p api.Policy) error {
 		return failWith(http.StatusBadRequest, "maxRunsPerDay must be between 0 and 1000")
 	case p.PauseAfter < 0:
 		return failWith(http.StatusBadRequest, "pauseAfterFailures can't be negative")
+	case p.Tries < 0 || p.Tries > maxTries:
+		return failWith(http.StatusBadRequest, fmt.Sprintf("tries must be between 1 and %d", maxTries))
+	}
+	if p.RetryAfter != "" {
+		d, err := schedule.ParseEvery(p.RetryAfter)
+		if err != nil {
+			return failWith(http.StatusBadRequest, "retryAfter: "+err.Error())
+		}
+		if d < minRetryAfter || d > maxRetryAfter {
+			return failWith(http.StatusBadRequest, "retryAfter must be between 1m and 24h")
+		}
 	}
 	for _, d := range []string{p.CatchupWindow, p.Timeout} {
 		if _, err := parseDur(d, 0); err != nil {
@@ -423,8 +461,10 @@ func (s *Server) applyRoutineInput(ctx context.Context, p principal, r store.Rou
 	if in.Consult != nil {
 		r.Consult = *in.Consult
 	}
-	if in.Policy != nil || creating {
+	if creating {
 		r.Policy = defaultPolicy(r.Action, in.Policy)
+	} else if in.Policy != nil {
+		r.Policy = mergePolicy(r.Policy, in.Policy)
 	}
 	if err := validatePolicy(r.Policy); err != nil {
 		return routineDraft{}, err
@@ -575,6 +615,8 @@ func (s *Server) routineView(ctx context.Context, r store.RoutineRecord, tokens 
 	if r.Policy.DeliverWithin == "" {
 		view.Policy.DeliverWithin = schedule.FormatDuration(deliverWithin(r, triggers, now))
 	}
+	view.Policy.Tries = max(r.Policy.Tries, 1)
+	view.Policy.RetryAfter = schedule.FormatDuration(retryDelay(r.Policy))
 	view.Session = s.sessionRef(ctx, r.SessionID)
 	if r.Action == api.ActionStart {
 		place := r.Place
@@ -614,7 +656,10 @@ func (s *Server) runView(ctx context.Context, r store.RunRecord) api.Run {
 		Manual: strings.HasPrefix(r.DedupKey, "manual:"), ScheduledFor: r.ScheduledFor, Status: r.Status, Reason: r.Reason,
 		Outcome: r.Outcome, Summary: r.Summary, Prompt: displayText(r.Prompt), Event: r.Event, SandboxID: r.SandboxID, SandboxName: r.SandboxName,
 		MessageID: r.MessageID, StateDetail: r.StateDetail, CreatedAt: r.CreatedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
-		URL: s.cfg.BaseURL + "/api/v1/runs/" + r.ID,
+		URL: s.cfg.BaseURL + "/api/v1/runs/" + r.ID, Attempt: max(r.Attempt, 1), Tries: max(r.Tries, 1), FirstRunID: r.FirstRunID, PrevRunID: r.PrevRunID, NextRunID: r.NextRunID,
+	}
+	if r.RetryPending() {
+		view.RetryAt = r.RetryAt
 	}
 	if r.SessionID != "" && r.ClaudeID != "" {
 		view.Session = &api.SessionRef{Key: r.SessionID, SandboxID: r.SandboxID, SandboxName: cmpOr(r.SessionSandbox, r.SandboxName), ClaudeID: r.ClaudeID}
@@ -927,7 +972,7 @@ func (s *Server) handleCancelRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "this run is already "+string(run.Status))
 		return
 	}
-	s.stopRun(r.Context(), run, "cancelled by you")
+	s.stopRun(r.Context(), run, api.RunCancelled, "cancelled by you")
 	saved, _ := s.store.Run(r.Context(), run.ID)
 	writeJSON(w, http.StatusOK, s.runView(r.Context(), saved))
 }
@@ -940,6 +985,15 @@ func (s *Server) handleRetryRun(w http.ResponseWriter, r *http.Request) {
 	rec, err := s.store.Routine(r.Context(), run.RoutineID)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "routine not found")
+		return
+	}
+	if run.RetryPending() {
+		next, err := s.retryRun(r.Context(), run, true)
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, s.runView(r.Context(), next))
 		return
 	}
 	again, err := s.manualRun(r.Context(), rec, run.Event)
@@ -984,7 +1038,15 @@ func (s *Server) handleStopAutomation(w http.ResponseWriter, r *http.Request) {
 	runs, _ := s.store.OpenRuns(ctx)
 	for _, run := range runs {
 		if run.UserID == userID {
-			s.stopRun(ctx, run, "stopped by you")
+			s.stopRun(ctx, run, api.RunCancelled, "stopped by you")
+		}
+	}
+	retries, _ := s.store.PendingRetries(ctx)
+	for _, run := range retries {
+		if run.UserID == userID {
+			s.store.DropRetry(ctx, run.ID)
+			s.publishRun(ctx, run.ID)
+			s.publishRoutine(ctx, run.RoutineID)
 		}
 	}
 	s.handleRoutinesHealth(w, r)

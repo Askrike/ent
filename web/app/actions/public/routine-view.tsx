@@ -9,6 +9,7 @@ import { pollWhileVisible } from './poll.ts'
 import { draftFromRoutine, draftProblem, draftToInput, type RoutineDraft } from './routine-draft.ts'
 import {
   activeRun,
+  attemptLabel,
   describeWhen,
   describeWhere,
   formatInstant,
@@ -47,10 +48,13 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
     let at = run.scheduledFor ?? run.createdAt
     let duration = runDuration(run, now)
     let reasonIsNote = run.status === 'skipped' || run.status === 'missed' || run.status === 'expired' || run.status === 'cancelled'
+    let attempt = attemptLabel(run)
+    let number = run.attempt ?? 1
     return (
-      <article class="run-row" data-status={run.status}>
+      <article class="run-row" id={`run-${run.id}`} data-status={run.status}>
         <div class="run-head">
           <RunPill status={run.status} />
+          {attempt && <span class="badge run-attempt">{attempt}</span>}
           {run.manual && <span class="badge">Manual</span>}
           {run.outcome && run.outcome !== 'unknown' && <span class={run.outcome === 'pass' ? 'badge success' : run.outcome === 'fail' ? 'badge danger' : 'badge'}>{run.outcome}</span>}
           <span class="run-time nowrap">
@@ -66,7 +70,7 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
             retryable(run) && (
               <button type="button" class="btn btn-sm" disabled={busy} mix={on('click', onRetry)}>
                 {busy ? <Spinner size={12} /> : <Icon name="restart" size={12} />}
-                Run again
+                {run.retryAt ? 'Retry now' : 'Run again'}
               </button>
             )
           )}
@@ -79,8 +83,28 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
           </div>
         ) : <p class="run-note">{run.reason}</p>)}
         {run.summary && <p class="run-summary">{run.summary}</p>}
-        {(link || run.sandboxName || run.event) && (
+        {run.retryAt && (
+          <p class="run-note run-retry">
+            <Icon name="restart" size={12} />
+            <span>
+              Trying again <When iso={run.retryAt} zone={zone} now={now} /> as attempt {number + 1} of {Math.max(run.tries ?? 1, number + 1)}
+            </span>
+          </p>
+        )}
+        {(link || run.sandboxName || run.event || run.prevRunId || run.nextRunId) && (
           <div class="run-meta">
+            {run.prevRunId && (
+              <a href={`#run-${run.prevRunId}`}>
+                <Icon name="chevronLeft" size={12} />
+                Attempt {number - 1}
+              </a>
+            )}
+            {run.nextRunId && (
+              <a href={`#run-${run.nextRunId}`}>
+                Attempt {number + 1}
+                <Icon name="chevronRight" size={12} />
+              </a>
+            )}
             {link && (
               <a href={link}>
                 <Icon name="message" size={12} />

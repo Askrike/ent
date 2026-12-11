@@ -6564,6 +6564,18 @@ html[data-terminal-docked] {
   overflow-wrap: anywhere;
 }
 
+.run-retry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text);
+}
+
+.run-row:target {
+  background: var(--bg-subtle);
+  scroll-margin-top: 80px;
+}
+
 .run-meta {
   display: flex;
   flex-wrap: wrap;

@@ -124,6 +124,15 @@ func (s *Store) WaitJob(ctx context.Context, j Job, retryAt time.Time, reason st
 	return leaseChanged(s.db.ExecContext(ctx, `UPDATE jobs SET lease_until = NULL, waits = waits + 1, run_at = ?, last_error = ? WHERE id = ? AND lease_until = ?`, retryAt.UnixMilli(), reason, j.ID, j.LeaseUntil.UnixMilli()))
 }
 
+func (s *Store) JobRunAt(ctx context.Context, key string) (time.Time, error) {
+	var at int64
+	err := s.db.QueryRowContext(ctx, `SELECT run_at FROM jobs WHERE key = ?`, key).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, ErrNotFound
+	}
+	return time.UnixMilli(at).UTC(), err
+}
+
 func (s *Store) DeleteJob(ctx context.Context, key string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM jobs WHERE key = ?`, key)
 	return err

@@ -125,9 +125,10 @@ func routineCmd() *cobra.Command {
 			"Runs are unattended: Claude decides on its own and explains, unless --consult is set.",
 		Example: "  bat routine create nightly --cron '0 3 * * *' --sandbox web --prompt 'run the e2e suite and fix what broke'\n" +
 			"  bat routine create qa --webhook --template web-stack --prompt 'test {{sha}} in the browser'\n" +
+			"  bat routine edit nightly --tries 3 --retry-after 1h\n" +
 			"  bat routine run nightly\n  bat routine runs nightly",
 	}
-	cmd.AddCommand(routineListCmd(), routineCreateCmd(), routineShowCmd(), routineRunCmd(), routineRunsCmd(),
+	cmd.AddCommand(routineListCmd(), routineCreateCmd(), routineEditCmd(), routineShowCmd(), routineRunCmd(), routineRunsCmd(),
 		routineStatusCmd("pause", "Stop a routine from firing until you resume it", api.RoutinePaused),
 		routineStatusCmd("resume", "Let a paused routine fire again, or add a suggested one", api.RoutineActive),
 		routineRemoveCmd())
@@ -189,9 +190,9 @@ func runColor(status api.RunStatus) string {
 
 func routineCreateCmd() *cobra.Command {
 	var in struct {
-		prompt, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap, timeout string
-		webhook, consult                                                                                     bool
-		maxPerDay, pauseAfter                                                                                int
+		prompt, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap, timeout, retryAfter string
+		webhook, consult                                                                                                 bool
+		maxPerDay, pauseAfter, tries                                                                                     int
 	}
 	cmd := &cobra.Command{
 		Use:   "create [name]",
@@ -242,8 +243,8 @@ func routineCreateCmd() *cobra.Command {
 			if in.cwd != "" || in.model != "" {
 				req.SessionOpts = &api.SessionOpts{Cwd: in.cwd, Model: in.model}
 			}
-			if in.overlap != "" || in.maxPerDay != 0 || in.timeout != "" || in.pauseAfter != 0 {
-				req.Policy = &api.Policy{Overlap: in.overlap, MaxRunsPerDay: in.maxPerDay, Timeout: in.timeout, PauseAfter: in.pauseAfter}
+			if in.overlap != "" || in.maxPerDay != 0 || in.timeout != "" || in.pauseAfter != 0 || in.tries != 0 || in.retryAfter != "" {
+				req.Policy = &api.Policy{Overlap: in.overlap, MaxRunsPerDay: in.maxPerDay, Timeout: in.timeout, PauseAfter: in.pauseAfter, Tries: in.tries, RetryAfter: in.retryAfter}
 			}
 			req.Triggers = []api.RoutineTriggerInput{}
 			if in.cron != "" {
@@ -290,9 +291,79 @@ func routineCreateCmd() *cobra.Command {
 	f.IntVar(&in.maxPerDay, "max-runs-per-day", 0, "skip runs past this many a day")
 	f.StringVar(&in.timeout, "timeout", "", "stop a run after this long, such as 3h (default 60m)")
 	f.IntVar(&in.pauseAfter, "pause-after", 0, "pause after this many failed runs in a row (default 3)")
+	f.IntVar(&in.tries, "tries", 0, "attempts per firing: a failed run is tried again until one succeeds (default 1, no retries)")
+	f.StringVar(&in.retryAfter, "retry-after", "", "wait this long before trying a failed run again, such as 30m (default 10m)")
 	f.BoolVar(&in.consult, "consult", false, "ask before acting instead of deciding alone")
 	cmd.MarkFlagRequired("prompt")
 	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
+	return cmd
+}
+
+func retrySummary(p api.Policy) string {
+	if p.Tries <= 1 {
+		return "none (1 try)"
+	}
+	return fmt.Sprintf("up to %d tries, %s apart", p.Tries, p.RetryAfter)
+}
+
+func routineEditCmd() *cobra.Command {
+	var in struct {
+		prompt, overlap, timeout, retryAfter string
+		maxPerDay, pauseAfter, tries         int
+	}
+	cmd := &cobra.Command{
+		Use:     "edit <routine>",
+		Aliases: []string{"update", "set"},
+		Short:   "Change a routine's prompt or policy",
+		Long:    "Only the flags you give change; everything else stays as it is.",
+		Example: "  bat routine edit nightly --tries 3 --retry-after 1h\n  bat routine edit nightly --tries 1\n  bat routine edit nightly --timeout 2h --pause-after 5",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			f := cmd.Flags()
+			req := api.RoutineInput{}
+			if f.Changed("prompt") {
+				req.Prompt = &in.prompt
+			}
+			policy := api.Policy{Overlap: in.overlap, Timeout: in.timeout, RetryAfter: in.retryAfter}
+			if f.Changed("tries") {
+				if in.tries < 1 {
+					return fmt.Errorf("--tries must be at least 1")
+				}
+				policy.Tries = in.tries
+			}
+			if f.Changed("max-runs-per-day") {
+				policy.MaxRunsPerDay = in.maxPerDay
+			}
+			if f.Changed("pause-after") {
+				policy.PauseAfter = in.pauseAfter
+			}
+			if policy != (api.Policy{}) {
+				req.Policy = &policy
+			}
+			if req.Prompt == nil && req.Policy == nil {
+				return fmt.Errorf("nothing to change: give --tries, --retry-after, --timeout, --overlap, --max-runs-per-day, --pause-after or --prompt")
+			}
+			r, err := c.UpdateRoutine(cmd.Context(), args[0], req)
+			if err != nil {
+				return err
+			}
+			return output(r, func() {
+				success("updated %s: retries %s, timeout %s", bold(r.Name), retrySummary(r.Policy), r.Policy.Timeout)
+			})
+		},
+	}
+	f := cmd.Flags()
+	f.StringVarP(&in.prompt, "prompt", "p", "", "what Claude does on each run")
+	f.IntVar(&in.tries, "tries", 0, "attempts per firing; 1 turns retries off")
+	f.StringVar(&in.retryAfter, "retry-after", "", "wait this long before trying a failed run again, such as 30m or 1h")
+	f.StringVar(&in.overlap, "overlap", "", "when a run is still going: skip, queue or parallel")
+	f.IntVar(&in.maxPerDay, "max-runs-per-day", 0, "skip runs past this many a day")
+	f.StringVar(&in.timeout, "timeout", "", "stop a run after this long, such as 3h")
+	f.IntVar(&in.pauseAfter, "pause-after", 0, "pause after this many failed runs in a row")
 	return cmd
 }
 
@@ -315,7 +386,8 @@ func routineShowCmd() *cobra.Command {
 				fmt.Printf("status   %s %s\n", r.Status, dim(r.StatusReason))
 				fmt.Printf("when     %s\n", routineWhen(r))
 				fmt.Printf("where    %s\n", strings.TrimPrefix(r.Target, "→ "))
-				fmt.Printf("policy   overlap %s, catch-up %s, max %d runs a day, timeout %s\n", r.Policy.Overlap, r.Policy.Catchup, r.Policy.MaxRunsPerDay, r.Policy.Timeout)
+				fmt.Printf("policy   overlap %s, catch-up %s, max %d runs a day, timeout %s, pause after %d failures\n", r.Policy.Overlap, r.Policy.Catchup, r.Policy.MaxRunsPerDay, r.Policy.Timeout, r.Policy.PauseAfter)
+				fmt.Printf("retries  %s\n", retrySummary(r.Policy))
 				fmt.Printf("prompt   %s\n", r.Prompt)
 			})
 		},
@@ -367,7 +439,16 @@ func routineRunCmd() *cobra.Command {
 
 func waitRun(cmd *cobra.Command, c *client.Client, run api.Run, timeout time.Duration) (api.Run, error) {
 	deadline := time.Now().Add(timeout)
-	for run.FinishedAt == nil {
+	for run.FinishedAt == nil || run.RetryAt != nil || run.NextRunID != "" {
+		if run.NextRunID != "" {
+			info("attempt %d of %d %s, trying again", run.Attempt, run.Tries, run.Status)
+			next, err := c.GetRun(cmd.Context(), run.NextRunID)
+			if err != nil {
+				return run, err
+			}
+			run = next
+			continue
+		}
 		if time.Now().After(deadline) {
 			return run, fmt.Errorf("run %s is still %s", run.ID, run.Status)
 		}
@@ -407,14 +488,25 @@ func routineRunsCmd() *cobra.Command {
 					if r.Session != nil {
 						where = r.Session.SandboxName + "/" + r.Session.ClaudeID[:8]
 					}
-					rows = append(rows, []string{r.ID, runColor(r.Status), ago(r.CreatedAt), where, firstNonEmpty(r.Reason, clipLine(r.Summary, 60))})
+					rows = append(rows, []string{r.ID, runColor(r.Status), runAttempt(r), ago(r.CreatedAt), where, firstNonEmpty(r.Reason, clipLine(r.Summary, 60))})
 				}
-				table([]string{"RUN", "STATUS", "WHEN", "SESSION", "DETAIL"}, rows)
+				table([]string{"RUN", "STATUS", "TRY", "WHEN", "SESSION", "DETAIL"}, rows)
 			})
 		},
 	}
 	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "how many runs")
 	return cmd
+}
+
+func runAttempt(r api.Run) string {
+	if r.Tries <= 1 && r.Attempt <= 1 {
+		return ""
+	}
+	out := fmt.Sprintf("%d/%d", r.Attempt, r.Tries)
+	if r.RetryAt != nil {
+		out += dim(" retry " + r.RetryAt.Local().Format("15:04"))
+	}
+	return out
 }
 
 func clipLine(s string, n int) string {

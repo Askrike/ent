@@ -118,6 +118,8 @@ type Policy struct {
 	PauseAfter    int    `json:"pauseAfterFailures"`
 	DeliverWithin string `json:"deliverWithin,omitempty"`
 	Notify        string `json:"notify,omitempty"`
+	Tries         int    `json:"tries,omitempty"`
+	RetryAfter    string `json:"retryAfter,omitempty"`
 }
 
 type TriggerKind string
@@ -247,6 +249,12 @@ type Run struct {
 	MessageID    string      `json:"messageId,omitempty"`
 	StateDetail  string      `json:"stateDetail,omitempty"`
 	URL          string      `json:"url,omitempty"`
+	Attempt      int         `json:"attempt"`
+	Tries        int         `json:"tries"`
+	FirstRunID   string      `json:"firstRunId,omitempty"`
+	PrevRunID    string      `json:"prevRunId,omitempty"`
+	NextRunID    string      `json:"nextRunId,omitempty"`
+	RetryAt      *time.Time  `json:"retryAt,omitempty"`
 	CreatedAt    time.Time   `json:"createdAt"`
 	StartedAt    *time.Time  `json:"startedAt,omitempty"`
 	FinishedAt   *time.Time  `json:"finishedAt,omitempty"`

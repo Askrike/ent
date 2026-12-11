@@ -262,7 +262,18 @@ export function activeRun(run: Run | undefined) {
 }
 
 export function finishedBadly(run: Run | undefined) {
-  return Boolean(run && (run.status === 'failed' || run.status === 'missed' || run.status === 'expired'))
+  return Boolean(run && !run.retryAt && (run.status === 'failed' || run.status === 'missed' || run.status === 'expired'))
+}
+
+export function attemptLabel(run: Run) {
+  let attempt = run.attempt ?? 1
+  let tries = Math.max(run.tries ?? 1, attempt)
+  return tries > 1 ? `Attempt ${attempt} of ${tries}` : null
+}
+
+export function retrySummary(policy: Policy) {
+  let tries = policy.tries ?? 1
+  return tries > 1 ? `up to ${tries} tries, ${policy.retryAfter || '10m'} apart` : 'no retries'
 }
 
 export function runDuration(run: Run, now: number) {
@@ -289,6 +300,8 @@ export const defaultPolicy: Policy = {
   maxRunsPerDay: 48,
   timeout: '60m',
   pauseAfterFailures: 3,
+  tries: 1,
+  retryAfter: '10m',
 }
 
 export type RoutineToolKind = 'schedule' | 'suggest'

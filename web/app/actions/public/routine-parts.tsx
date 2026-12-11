@@ -4,7 +4,7 @@ import type { Handle } from 'remix/component'
 import { api, errorMessage } from './api.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { draftProblem, draftToInput, emptyDraft, newDraftTrigger, type DraftTrigger, type RoutineDraft } from './routine-draft.ts'
-import { catchupLabels, describeCron, describeEvery, formatInstant, formatWhen, overlapLabels, runStatusLabels, zoneName } from './routine-format.ts'
+import { catchupLabels, describeCron, describeEvery, formatInstant, formatWhen, overlapLabels, retrySummary, runStatusLabels, zoneName } from './routine-format.ts'
 import { sessionTitle } from './session-format.ts'
 import { modelOptions } from './session-models.ts'
 import { usableTemplates, versionLabel } from './templates.ts'
@@ -575,7 +575,7 @@ export function PoliciesEditor(handle: Handle<{ draft: RoutineDraft; onChange: (
           <Icon name="chevronRight" size={13} />
           Policies
           <span class="hint">
-            {policy.timeout || '60m'} per run · {policy.maxRunsPerDay ? `${policy.maxRunsPerDay} runs a day` : 'no daily cap'}
+            {policy.timeout || '60m'} per run · {policy.maxRunsPerDay ? `${policy.maxRunsPerDay} runs a day` : 'no daily cap'} · {retrySummary(policy)}
           </span>
         </summary>
         <div class="grid-2">
@@ -655,6 +655,36 @@ export function PoliciesEditor(handle: Handle<{ draft: RoutineDraft; onChange: (
                 onChange()
               })}
             />
+          </label>
+          <label class="field">
+            <span class="label">Tries per run</span>
+            <input
+              class="input"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={10}
+              value={String(policy.tries ?? 1)}
+              mix={on('input', (event) => {
+                policy.tries = Math.min(Math.max(Number(event.currentTarget.value) || 1, 1), 10)
+                onChange()
+              })}
+            />
+            <span class="hint">A failed run is tried again until one succeeds. 1 means no retries.</span>
+          </label>
+          <label class="field">
+            <span class="label">Wait between tries</span>
+            <input
+              class="input mono"
+              value={policy.retryAfter ?? ''}
+              placeholder="10m"
+              disabled={(policy.tries ?? 1) <= 1}
+              mix={on('input', (event) => {
+                policy.retryAfter = event.currentTarget.value.trim() || undefined
+                onChange()
+              })}
+            />
+            <span class="hint">Skipped, cancelled and expired runs are never retried.</span>
           </label>
           <label class="field">
             <span class="label">

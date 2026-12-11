@@ -219,7 +219,7 @@ Inside a session you can simply ask: "at 4pm, check CI and merge if it is green"
 
 The **Routines** page in the dashboard lists every routine with its next run, last run and an on/off switch, plus Pause all and Stop everything. A routine's page shows its triggers, where it runs, its policy, and every run with its status, Claude's summary and a link to the session.
 
-Policies keep runs in check. While a run is still going, a new one is skipped by default (`--overlap queue` or `parallel` instead). Runs missed while the server was down are caught up once, or skipped. `--max-runs-per-day` (48 by default) skips scheduled and webhook runs past the cap; manual runs always start. Each run has a time limit (60 minutes by default), and a routine pauses itself after 3 failed runs in a row.
+Policies keep runs in check. While a run is still going, a new one is skipped by default (`--overlap queue` or `parallel` instead). Runs missed while the server was down are caught up once, or skipped. `--max-runs-per-day` (48 by default) skips scheduled and webhook runs past the cap; manual runs always start. Each run has a time limit (60 minutes by default), and a routine pauses itself after 3 failed runs in a row. `--tries 3 --retry-after 1h` retries a failed run (Claude's fail verdict, an error, or the time limit) as a new attempt of the same firing until one succeeds or the tries run out; skipped, cancelled and expired runs are never retried, and only the last failed attempt counts toward pausing. Change it later with `bat routine edit <routine> --tries 3 --retry-after 1h`.
 
 Browser QA on every push:
 

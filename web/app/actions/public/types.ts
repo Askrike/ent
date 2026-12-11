@@ -564,6 +564,8 @@ export interface Policy {
   pauseAfterFailures: number
   deliverWithin?: string
   notify?: string
+  tries?: number
+  retryAfter?: string
 }
 
 export type TriggerKind = 'once' | 'cron' | 'interval' | 'webhook'
@@ -664,6 +666,12 @@ export interface Run {
   messageId?: string
   stateDetail?: string
   url?: string
+  attempt?: number
+  tries?: number
+  firstRunId?: string
+  prevRunId?: string
+  nextRunId?: string
+  retryAt?: string
   createdAt: string
   startedAt?: string
   finishedAt?: string
