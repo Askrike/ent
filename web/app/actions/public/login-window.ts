@@ -92,6 +92,13 @@ export function openLoginWindow(container: HTMLElement, sandboxId: string, initi
     rfb = client
   }
 
+  let takeKeyboard = () => {
+    if (document.activeElement instanceof HTMLElement && !container.contains(document.activeElement)) document.activeElement.blur()
+    rfb?.focus()
+  }
+  container.addEventListener('pointerdown', takeKeyboard, true)
+  container.addEventListener('mousedown', takeKeyboard, true)
+
   let observer = new ResizeObserver(() => fit())
   if (container.parentElement) observer.observe(container.parentElement)
   connect()
@@ -115,6 +122,8 @@ export function openLoginWindow(container: HTMLElement, sandboxId: string, initi
     },
     dispose() {
       disposed = true
+      container.removeEventListener('pointerdown', takeKeyboard, true)
+      container.removeEventListener('mousedown', takeKeyboard, true)
       observer.disconnect()
       clearTimeout(retryTimer)
       rfb?.disconnect()
