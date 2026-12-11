@@ -59,9 +59,9 @@ type Server struct {
 	loginLinks   loginLinks
 	push         pushWatch
 	live         liveReads
-	triggers     triggerEngine
 	agentUpdates agentUpdates
 	jobs         *jobRunner
+	clock        *routineClock
 	downloadSums fileSums
 }
 
@@ -93,11 +93,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.hub = NewHub(s)
 	s.jobs = newJobRunner(st)
+	s.clock = newRoutineClock()
+	s.registerRoutineJobs()
 	s.jobs.onError = func(kind, key string, attempts int, err error) {
 		s.log.Warn("job failed", "kind", kind, "key", key, "attempts", attempts, "err", err)
 	}
 	s.sessionCache = newListingCache(s.sandboxSessions, sessionListingPolicy)
-	s.triggers.deps = s.defaultTriggerDeps()
 	ctx := context.Background()
 	secret, err := st.Setting(ctx, "secret")
 	if err != nil {
@@ -185,7 +186,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/archive", s.sandboxAuth(s.handleArchiveSession))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/restore", s.sandboxAuth(s.handleRestoreSession))
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/sessions/{sid}", s.sandboxAuth(s.handleDeleteSession))
-	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/input", s.sandboxAuth(s.handleSessionInput))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/keys", s.sandboxAuth(s.handleSessionKeys))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/prompt", s.sandboxAuth(s.handleSessionPrompt))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/model", s.sandboxAuth(s.handleSessionModel))
@@ -260,7 +260,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/tls/ask", s.handleTLSAsk)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
-	s.triggerRoutes(mux)
+	s.routineRoutes(mux)
 	s.templateRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -276,6 +276,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.keepListingsWarmLoop(ctx)
 	go s.agentUpdateLoop(ctx)
 	go s.jobs.loop(ctx)
+	go s.runClock(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),

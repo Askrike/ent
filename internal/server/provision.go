@@ -10,19 +10,22 @@ import (
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/claudeplugin"
 	"github.com/anforsm/bat.dev/internal/sandboxtools"
 	"github.com/anforsm/bat.dev/internal/store"
 )
 
+const agentBinaryPath = "/usr/local/bin/bat-agent"
+
 func (s *Server) provision(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
-	if s.configureWhileRunning(ctx, id) == nil {
+	if s.configureWhileRunning(ctx, id, true) == nil {
 		s.startSetup(id)
 	}
 }
 
-func (s *Server) configureWhileRunning(ctx context.Context, id string) error {
+func (s *Server) configureWhileRunning(ctx context.Context, id string, boot bool) error {
 	for {
 		rec, err := s.store.Sandbox(ctx, id)
 		if err != nil {
@@ -31,7 +34,7 @@ func (s *Server) configureWhileRunning(ctx context.Context, id string) error {
 		if rec.State != api.SandboxRunning {
 			return fmt.Errorf("%s is %s", rec.Name, rec.State)
 		}
-		err = s.configure(ctx, rec)
+		err = s.configureSandbox(ctx, rec, boot)
 		if err == nil {
 			if !rec.Provisioned {
 				s.store.SetSandboxProvisioned(ctx, id)
@@ -49,9 +52,17 @@ func (s *Server) configureWhileRunning(ctx context.Context, id string) error {
 }
 
 func (s *Server) configure(ctx context.Context, rec store.SandboxRecord) error {
+	return s.configureSandbox(ctx, rec, false)
+}
+
+func (s *Server) configureSandbox(ctx context.Context, rec store.SandboxRecord, boot bool) error {
 	cfg, err := s.buildConfigure(ctx, rec)
 	if err != nil {
 		return err
+	}
+	if boot {
+		cfg.Files = append(cfg.Files, claudeplugin.Files(agentBinaryPath)...)
+		cfg.Commands = append(cfg.Commands, claudeplugin.InstallScript(agentBinaryPath))
 	}
 	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

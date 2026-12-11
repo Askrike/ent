@@ -20,7 +20,7 @@ import (
 )
 
 const instructions = `båt gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
-Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, prompt_claude to delegate a whole task to Claude Code running inside the sandbox. Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle. save_template freezes a prepared sandbox's disk as a named, versioned template; create_sandbox with from starts new sandboxes from it, and create_trigger with a template turns it into a webhook (for example for GitHub Actions on push) that runs Claude in a fresh sandbox per event.`
+Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, start_session to hand a task to Claude Code in the sandbox as a live session the user can watch and join, send_message to talk to a session (or schedule a message with at). Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle. save_template freezes a prepared sandbox's disk as a named, versioned template; create_sandbox with from starts new sandboxes from it, and create_routine runs a prompt on a schedule, once at a time, or on a webhook (for example from GitHub Actions), in a sandbox, a fresh fork, a fresh sandbox from a template, or an existing session.`
 
 type sandboxRef struct {
 	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
@@ -89,31 +89,102 @@ type unhostInput struct {
 	Port    int    `json:"port" jsonschema:"published port to take down"`
 }
 
-type promptInput struct {
-	Sandbox  string `json:"sandbox" jsonschema:"sandbox name or id"`
-	Prompt   string `json:"prompt" jsonschema:"the task for Claude Code"`
-	Cwd      string `json:"cwd,omitempty" jsonschema:"directory to work in, relative to /home/user"`
-	Continue bool   `json:"continue,omitempty" jsonschema:"continue the previous conversation in that directory"`
-	Timeout  int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default 900, max 1800)"`
+type startSessionInput struct {
+	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Prompt  string `json:"prompt" jsonschema:"what Claude should do"`
+	Cwd     string `json:"cwd,omitempty" jsonschema:"folder to start in, relative to /home/user"`
+	Model   string `json:"model,omitempty" jsonschema:"model alias such as opus or sonnet; leave out for the user's default"`
+	Wait    bool   `json:"wait,omitempty" jsonschema:"wait for Claude's answer to this first turn"`
+	Timeout int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default and max 1800)"`
 }
 
-type createTriggerInput struct {
-	Name          string `json:"name" jsonschema:"trigger name (lowercase letters, digits, dashes)"`
-	Template      string `json:"template,omitempty" jsonschema:"template name or id each run starts from (target template)"`
-	Sandbox       string `json:"sandbox,omitempty" jsonschema:"sandbox name or id the trigger forks (target fork) or runs in (target sandbox)"`
-	Target        string `json:"target,omitempty" jsonschema:"template (default when template is given): a fresh sandbox from the template's current version per event, after its setup command; fork (default otherwise): a fresh fork of the sandbox per event; sandbox: run in the sandbox itself"`
-	Prompt        string `json:"prompt" jsonschema:"what Claude should do; {{path.to.field}} is filled from the event JSON"`
-	Cwd           string `json:"cwd,omitempty" jsonschema:"folder Claude starts in, relative to /home/user"`
-	Cleanup       string `json:"cleanup,omitempty" jsonschema:"for template and fork targets: stop (default), delete or keep the run's sandbox"`
-	Concurrency   string `json:"concurrency,omitempty" jsonschema:"skip (default): ignore events while a run is active; parallel: run every event"`
-	MaxRunsPerDay int    `json:"maxRunsPerDay,omitempty" jsonschema:"skip webhook events once this many runs started in the last 24 hours; 0 (default) means no limit; manual runs always start and count"`
+type sendMessageInput struct {
+	Sandbox   string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Session   string `json:"session" jsonschema:"Claude session id"`
+	Text      string `json:"text" jsonschema:"the message"`
+	Interrupt bool   `json:"interrupt,omitempty" jsonschema:"stop the current turn first instead of waiting for it to end"`
+	At        string `json:"at,omitempty" jsonschema:"send it later instead: 16:00, tomorrow 9:00, in 2h or ISO 8601 (creates a one-shot routine)"`
+	Wait      bool   `json:"wait,omitempty" jsonschema:"wait for Claude's answer"`
+	Timeout   int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default and max 1800)"`
 }
 
-type runTriggerInput struct {
-	Trigger string `json:"trigger" jsonschema:"trigger name or id"`
-	Data    string `json:"data,omitempty" jsonschema:"optional event JSON"`
-	Wait    bool   `json:"wait,omitempty" jsonschema:"wait until the run is done and return its outcome and summary"`
+type sessionInput struct {
+	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Session string `json:"session" jsonschema:"Claude session id"`
+}
+
+type listSessionsInput struct {
+	Sandbox string `json:"sandbox,omitempty" jsonschema:"only this sandbox; leave out for all"`
+}
+
+type routineInput struct {
+	Name     string `json:"name,omitempty" jsonschema:"short name (lowercase letters, digits, dashes)"`
+	Prompt   string `json:"prompt" jsonschema:"what Claude does on each run, self-contained"`
+	Cron     string `json:"cron,omitempty" jsonschema:"five-field cron schedule in the routine's time zone, such as 0 9 * * 1-5"`
+	Every    string `json:"every,omitempty" jsonschema:"fixed interval such as 30m, 6h or 1d"`
+	At       string `json:"at,omitempty" jsonschema:"one time: 16:00, tomorrow 9:00, in 2h or ISO 8601"`
+	Webhook  bool   `json:"webhook,omitempty" jsonschema:"also run on POSTs to a webhook URL (returned once)"`
+	Sandbox  string `json:"sandbox,omitempty" jsonschema:"start a new session in this sandbox on each run"`
+	Fork     string `json:"fork,omitempty" jsonschema:"start each run in a fresh fork of this sandbox"`
+	Template string `json:"template,omitempty" jsonschema:"start each run in a fresh sandbox from this template"`
+	Cleanup  string `json:"cleanup,omitempty" jsonschema:"for fork and template: stop (default), delete or keep the run's sandbox"`
+	Session  string `json:"session,omitempty" jsonschema:"instead of a new session, message this existing Claude session (with sandbox)"`
+	Cwd      string `json:"cwd,omitempty" jsonschema:"folder new sessions start in"`
+	Timezone string `json:"timezone,omitempty" jsonschema:"IANA time zone; leave out for the user's own"`
+	Consult  bool   `json:"consult,omitempty" jsonschema:"only if the user asked to be asked first; otherwise runs decide on their own and explain"`
+}
+
+type routineRefInput struct {
+	Routine string `json:"routine" jsonschema:"routine name or id"`
+	Wait    bool   `json:"wait,omitempty" jsonschema:"for run_routine: wait until the run finishes"`
 	Timeout int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default 1800, max 7200)"`
+}
+
+func routineRequest(in routineInput) (api.RoutineInput, error) {
+	out := api.RoutineInput{Prompt: &in.Prompt, Consult: &in.Consult}
+	if in.Name != "" {
+		out.Name = &in.Name
+	}
+	if in.Timezone != "" {
+		out.Timezone = &in.Timezone
+	}
+	switch {
+	case in.Session != "":
+		out.Action = api.ActionMessage
+		out.Session = &api.SessionRef{SandboxName: in.Sandbox, ClaudeID: in.Session}
+	case in.Fork != "":
+		out.Action, out.Place = api.ActionStart, &api.Place{Kind: "fork", Sandbox: in.Fork, Cleanup: in.Cleanup}
+	case in.Template != "":
+		out.Action, out.Place = api.ActionStart, &api.Place{Kind: "template", Template: in.Template, Cleanup: in.Cleanup}
+	case in.Sandbox != "":
+		out.Action, out.Place = api.ActionStart, &api.Place{Kind: "sandbox", Sandbox: in.Sandbox}
+	default:
+		return out, fmt.Errorf("give sandbox, fork, template, or session with sandbox")
+	}
+	if in.Cwd != "" {
+		out.SessionOpts = &api.SessionOpts{Cwd: in.Cwd}
+	}
+	out.Triggers = []api.RoutineTriggerInput{}
+	if in.Cron != "" {
+		out.Triggers = append(out.Triggers, api.RoutineTriggerInput{Kind: api.TriggerCron, Cron: in.Cron})
+	}
+	if in.Every != "" {
+		out.Triggers = append(out.Triggers, api.RoutineTriggerInput{Kind: api.TriggerInterval, Every: in.Every})
+	}
+	if in.At != "" {
+		out.Triggers = append(out.Triggers, api.RoutineTriggerInput{Kind: api.TriggerOnce, At: in.At})
+	}
+	if in.Webhook {
+		out.Triggers = append(out.Triggers, api.RoutineTriggerInput{Kind: api.TriggerWebhook})
+	}
+	return out, nil
+}
+
+func waitSeconds(seconds, fallback, limit int) int {
+	if seconds <= 0 {
+		return fallback
+	}
+	return min(seconds, limit)
 }
 
 func text(v any) *sdk.CallToolResult {
@@ -363,35 +434,125 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(fmt.Sprintf("port %d of %s is no longer published", in.Port, in.Sandbox)), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "prompt_claude", Description: "Delegate a task to Claude Code running inside the sandbox (signed in with the owner's subscription, auto permission mode). Returns Claude's final answer."},
-		func(ctx context.Context, _ *sdk.CallToolRequest, in promptInput) (*sdk.CallToolResult, any, error) {
-			if in.Timeout <= 0 {
-				in.Timeout = 900
-			}
-			cmd := "claude -p " + shellQuote(in.Prompt) + " --output-format json --permission-mode auto"
-			if in.Continue {
-				cmd += " --continue"
-			}
-			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: cmd, Cwd: in.Cwd, Timeout: in.Timeout})
+	sdk.AddTool(s, &sdk.Tool{Name: "start_session", Description: "Start a Claude Code session in a sandbox with a first prompt. It runs as the interactive Claude Code in tmux, so the user can watch and join it live from the dashboard, a phone or bat claude. With wait, returns Claude's answer to that first turn."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in startSessionInput) (*sdk.CallToolResult, any, error) {
+			sess, err := c.StartSession(ctx, in.Sandbox, api.NewSession{Prompt: in.Prompt, Cwd: in.Cwd, Model: in.Model, Wait: in.Wait, TimeoutSeconds: waitSeconds(in.Timeout, 1800, 1800)})
 			if err != nil {
 				return nil, nil, err
 			}
-			var out struct {
-				Result    string  `json:"result"`
-				IsError   bool    `json:"is_error"`
-				NumTurns  int     `json:"num_turns"`
-				Cost      float64 `json:"total_cost_usd"`
-				SessionID string  `json:"session_id"`
+			return text(sess), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "send_message", Description: "Send a message to a Claude session. It is delivered when Claude is idle (as its own turn, never mixed into one in progress), starting the sandbox and resuming the session if needed. With at, it is sent later as a one-shot routine. With wait, returns Claude's reply."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in sendMessageInput) (*sdk.CallToolResult, any, error) {
+			req := api.SendMessage{Text: in.Text, At: in.At, Wait: in.Wait, TimeoutSeconds: waitSeconds(in.Timeout, 1800, 1800)}
+			if in.Interrupt {
+				req.Mode = api.DeliverInterrupt
 			}
-			if json.Unmarshal([]byte(res.Stdout), &out) != nil {
-				r := text(fmt.Sprintf("exit code %d\n%s\n%s", res.ExitCode, res.Stdout, res.Stderr))
-				r.IsError = true
-				return r, nil, nil
+			res, err := c.SendMessage(ctx, in.Sandbox, in.Session, req)
+			if err != nil {
+				return nil, nil, err
 			}
-			r := text(out.Result)
-			r.Content = append(r.Content, &sdk.TextContent{Text: fmt.Sprintf("session %s, %d turns, $%.2f; continue it with continue=true in the same cwd", out.SessionID, out.NumTurns, out.Cost)})
-			r.IsError = out.IsError
-			return r, nil, nil
+			return text(res), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "get_session", Description: "Show a Claude session's state and its recent messages: queued, delivered, answered (with Claude's reply), expired or failed."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in sessionInput) (*sdk.CallToolResult, any, error) {
+			sessions, err := c.ListSessions(ctx, in.Sandbox)
+			if err != nil {
+				return nil, nil, err
+			}
+			messages, err := c.ListMessages(ctx, in.Sandbox, in.Session)
+			if err != nil {
+				return nil, nil, err
+			}
+			out := struct {
+				Session  *api.ClaudeSession `json:"session,omitempty"`
+				Messages []api.Message      `json:"messages"`
+			}{Messages: messages}
+			for i := range sessions {
+				if sessions[i].ID == in.Session {
+					out.Session = &sessions[i]
+				}
+			}
+			return text(out), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "list_sessions", Description: "List Claude sessions, in one sandbox or all, with whether each is working, waiting for the user or idle."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in listSessionsInput) (*sdk.CallToolResult, any, error) {
+			var list []api.ClaudeSession
+			var err error
+			if in.Sandbox != "" {
+				list, err = c.ListSessions(ctx, in.Sandbox)
+			} else {
+				list, err = c.ListAllSessions(ctx)
+			}
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(list), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "stop_session", Description: "Stop a running Claude session. Its transcript stays, and a later message resumes it."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in sessionInput) (*sdk.CallToolResult, any, error) {
+			if err := c.StopSession(ctx, in.Sandbox, in.Session); err != nil {
+				return nil, nil, err
+			}
+			return text("stopped"), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "list_routines", Description: "List routines: prompts that run on a schedule, once at a time, or on a webhook, each either starting a new Claude session (in a sandbox, a fork or a template) or messaging an existing session. Includes suggested ones waiting for the user."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+			list, err := c.ListRoutines(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(list), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "create_routine", Description: "Create a routine. Give when (cron, every, at and/or webhook; none means run by hand only) and where (sandbox, fork or template for a new session per run, or session with sandbox to message an existing one). Runs are unattended: Claude decides on its own and explains, unless consult is set. A webhook URL is returned only this once."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in routineInput) (*sdk.CallToolResult, any, error) {
+			req, err := routineRequest(in)
+			if err != nil {
+				return nil, nil, err
+			}
+			r, err := c.CreateRoutine(ctx, req)
+			if err != nil {
+				return nil, nil, err
+			}
+			return text(r), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "run_routine", Description: "Run a routine now. With wait, returns the finished run with its outcome and Claude's summary."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in routineRefInput) (*sdk.CallToolResult, any, error) {
+			run, err := c.RunRoutine(ctx, in.Routine)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !in.Wait {
+				return text(run), nil, nil
+			}
+			wctx, cancel := context.WithTimeout(ctx, time.Duration(waitSeconds(in.Timeout, 1800, 7200))*time.Second)
+			defer cancel()
+			for run.FinishedAt == nil {
+				select {
+				case <-wctx.Done():
+					return nil, nil, fmt.Errorf("run %s is still %s", run.ID, run.Status)
+				case <-time.After(5 * time.Second):
+				}
+				if run, err = c.GetRun(wctx, run.ID); err != nil {
+					return nil, nil, err
+				}
+			}
+			return text(run), nil, nil
+		})
+
+	sdk.AddTool(s, &sdk.Tool{Name: "delete_routine", Description: "Delete a routine and cancel its queued runs and messages."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in routineRefInput) (*sdk.CallToolResult, any, error) {
+			if err := c.DeleteRoutine(ctx, in.Routine); err != nil {
+				return nil, nil, err
+			}
+			return text("deleted"), nil, nil
 		})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "list_workers", Description: "List the servers (workers) that run sandboxes, with their group, capacity and health. New sandboxes go to a worker in the default group unless create_sandbox names another group."},
@@ -430,64 +591,13 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(tpl), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "list_templates", Description: "List your templates: frozen, versioned sandbox disks that create_sandbox (from) and template triggers start from, with version, source sandbox, size, worker and setup command."},
+	sdk.AddTool(s, &sdk.Tool{Name: "list_templates", Description: "List your templates: frozen, versioned sandbox disks that create_sandbox (from) and routines start from, with version, source sandbox, size, worker and setup command."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
 			list, err := c.ListTemplates(ctx)
 			if err != nil {
 				return nil, nil, err
 			}
 			return text(list), nil, nil
-		})
-
-	sdk.AddTool(s, &sdk.Tool{Name: "list_triggers", Description: "List triggers: webhooks that run a Claude prompt in a fresh sandbox from a template, a fork of a sandbox, or a sandbox itself when an event arrives, with each one's last run."},
-		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
-			triggers, err := c.ListTriggers(ctx)
-			if err != nil {
-				return nil, nil, err
-			}
-			return text(triggers), nil, nil
-		})
-
-	sdk.AddTool(s, &sdk.Tool{Name: "create_trigger", Description: "Make a trigger and return it with its webhook URL (shown only this once). A POST of JSON to the URL, for example from a GitHub Actions workflow, creates a fresh sandbox from the template (or forks the sandbox), runs Claude with the prompt and the event, and stops that sandbox when Claude is done. Give either template or sandbox. Claude reports pass or fail at the end."},
-		func(ctx context.Context, _ *sdk.CallToolRequest, in createTriggerInput) (*sdk.CallToolResult, any, error) {
-			t, err := c.CreateTrigger(ctx, api.CreateTriggerRequest{Name: in.Name, Target: in.Target, Sandbox: in.Sandbox, Template: in.Template, Prompt: in.Prompt, Cwd: in.Cwd, Cleanup: in.Cleanup, Concurrency: in.Concurrency, MaxRunsPerDay: in.MaxRunsPerDay})
-			if err != nil {
-				return nil, nil, err
-			}
-			return text(t), nil, nil
-		})
-
-	sdk.AddTool(s, &sdk.Tool{Name: "run_trigger", Description: "Fire a trigger now with optional event JSON. With wait, returns the finished run with Claude's outcome (pass, fail or unknown), summary and session URL."},
-		func(ctx context.Context, _ *sdk.CallToolRequest, in runTriggerInput) (*sdk.CallToolResult, any, error) {
-			var payload json.RawMessage
-			if strings.TrimSpace(in.Data) != "" {
-				if !json.Valid([]byte(in.Data)) {
-					return nil, nil, fmt.Errorf("data must be JSON")
-				}
-				payload = json.RawMessage(in.Data)
-			}
-			t, err := c.GetTrigger(ctx, in.Trigger)
-			if err != nil {
-				return nil, nil, err
-			}
-			run, err := c.RunTrigger(ctx, t.ID, payload)
-			if err != nil {
-				return nil, nil, err
-			}
-			if !in.Wait {
-				return text(run), nil, nil
-			}
-			timeout := time.Duration(in.Timeout) * time.Second
-			if timeout <= 0 {
-				timeout = 30 * time.Minute
-			}
-			wctx, cancel := context.WithTimeout(ctx, min(timeout, 2*time.Hour))
-			defer cancel()
-			run, err = c.WaitForTriggerRun(wctx, t.ID, run, 5*time.Second, nil)
-			if err != nil {
-				return nil, nil, fmt.Errorf("run %s is still %s: %w", run.ID, run.Status, err)
-			}
-			return text(run), nil, nil
 		})
 
 	desktop.Register(s, func(_ context.Context, sandbox string) (desktop.Desktop, error) {

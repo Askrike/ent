@@ -1,0 +1,160 @@
+package server
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/store"
+)
+
+func callBody(s *Server, method, path, token, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
+func decode[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("decode %s: %v", rec.Body.String(), err)
+	}
+	return v
+}
+
+func TestRoutineCRUDAndValidation(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	addSizedSandbox(t, s, alice.ID, "sbwork", "node", api.SandboxStopped)
+
+	for body, want := range map[string]int{
+		`{"prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"},"triggers":[{"kind":"cron","cron":"* * * * *"}]}`:          http.StatusBadRequest,
+		`{"prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"nope"},"triggers":[{"kind":"cron","cron":"0 9 * * *"}]}`:            http.StatusBadRequest,
+		`{"prompt":"","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"}}`:                                                           http.StatusBadRequest,
+		`{"prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"},"triggers":[{"kind":"once","at":"2001-01-01T00:00:00Z"}]}`: http.StatusBadRequest,
+	} {
+		if got := callBody(s, "POST", "/api/v1/routines", token, body); got.Code != want {
+			t.Errorf("%s: %d %s", body, got.Code, got.Body.String())
+		}
+	}
+	res := callBody(s, "POST", "/api/v1/routines", token, `{"name":"nightly","prompt":"check CI","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"},"timezone":"Europe/Stockholm","triggers":[{"kind":"cron","cron":"0 9 * * 1-5"},{"kind":"webhook"}]}`)
+	if res.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", res.Code, res.Body.String())
+	}
+	r := decode[api.Routine](t, res)
+	if !strings.HasPrefix(r.ID, "rt_") || r.Status != api.RoutineActive || r.NextFireAt == nil || len(r.Triggers) != 2 || r.Triggers[1].URL == "" || r.Policy.Overlap != "skip" {
+		t.Fatalf("routine %+v", r)
+	}
+	if r.Describe != "Weekdays 09:00 CET and On webhook" && !strings.HasPrefix(r.Describe, "Weekdays 09:00") {
+		t.Fatalf("describe %q", r.Describe)
+	}
+	if dup := callBody(s, "POST", "/api/v1/routines", token, `{"name":"nightly","prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"}}`); dup.Code != http.StatusConflict {
+		t.Fatalf("duplicate name: %d", dup.Code)
+	}
+	bob := addUser(t, s, "bob", false)
+	if got := callBody(s, "GET", "/api/v1/routines/nightly", userToken(t, s, bob), ""); got.Code != http.StatusNotFound {
+		t.Fatalf("another user sees the routine: %d", got.Code)
+	}
+	paused := decode[api.Routine](t, callBody(s, "PATCH", "/api/v1/routines/nightly", token, `{"status":"paused"}`))
+	if paused.Status != api.RoutinePaused || paused.NextFireAt != nil || paused.Triggers[1].URL != "" {
+		t.Fatalf("paused %+v", paused)
+	}
+
+	hookURL := r.Triggers[1].URL
+	path := strings.TrimPrefix(hookURL, s.cfg.BaseURL)
+	skipped := decode[api.HookWebhookResponse](t, callBody(s, "POST", path, "", `{"ref":"main"}`))
+	if len(skipped.Runs) != 1 || skipped.Runs[0].Status != api.RunSkipped || !strings.Contains(skipped.Runs[0].Reason, "paused") {
+		t.Fatalf("webhook on a paused routine: %+v", skipped)
+	}
+	if got := callBody(s, "POST", "/hooks/r/whr_nope", "", "{}"); got.Code != http.StatusNotFound {
+		t.Fatalf("unknown webhook: %d", got.Code)
+	}
+	if got := callBody(s, "POST", "/hooks/oldtoken", "", "{}"); got.Code != http.StatusGone {
+		t.Fatalf("retired trigger URL: %d", got.Code)
+	}
+	if got := callBody(s, "DELETE", "/api/v1/routines/nightly", token, ""); got.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d", got.Code)
+	}
+}
+
+func TestWebhookIdempotency(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	addSizedSandbox(t, s, alice.ID, "sbwork", "node", api.SandboxStopped)
+	r := decode[api.Routine](t, callBody(s, "POST", "/api/v1/routines", token, `{"name":"hook","prompt":"look at {{ref}}","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"},"policy":{"overlap":"parallel"},"triggers":[{"kind":"webhook"}]}`))
+	path := strings.TrimPrefix(r.Triggers[0].URL, s.cfg.BaseURL)
+	send := func(body, key string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		req.Header.Set("Idempotency-Key", key)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	first := send(`{"ref":"main"}`, "k1")
+	again := send(`{"ref":"main"}`, "k1")
+	if first.Code != http.StatusAccepted || again.Code != http.StatusOK {
+		t.Fatalf("codes %d %d", first.Code, again.Code)
+	}
+	a, b := decode[api.HookWebhookResponse](t, first), decode[api.HookWebhookResponse](t, again)
+	if a.Runs[0].ID != b.Runs[0].ID {
+		t.Fatal("the same key started two runs")
+	}
+	if !strings.Contains(a.Runs[0].Prompt, "look at main") {
+		t.Fatalf("prompt %q", a.Runs[0].Prompt)
+	}
+	if got := send(`{"ref":"dev"}`, "k1"); got.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("reused key with another body: %d", got.Code)
+	}
+}
+
+func TestClockFiresDueCronSlotsOnceAndRecordsMissedRuns(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Minute)
+	due := now.Add(-3 * time.Hour)
+	rec := store.RoutineRecord{ID: "rt_clock", UserID: alice.ID, Name: "clock", Prompt: "tick", Status: api.RoutineActive, Action: api.ActionStart,
+		Place: api.Place{Kind: "sandbox", Sandbox: "sbnone"}, Policy: defaultPolicy(api.ActionStart, nil), Timezone: "UTC", CreatedBy: "user"}
+	trig := store.TriggerRecord{ID: "tgclock", Kind: api.TriggerInterval, Spec: store.TriggerSpec{Every: "1h"}, NextFireAt: &due, Enabled: true}
+	if err := s.store.CreateRoutine(ctx, rec, []store.TriggerRecord{trig}); err != nil {
+		t.Fatal(err)
+	}
+	s.clockTick(ctx, now)
+	s.clockTick(ctx, now)
+	runs, _ := s.store.RoutineRuns(ctx, rec.ID, 10)
+	var started, missed int
+	for _, r := range runs {
+		switch r.Status {
+		case api.RunMissed:
+			missed++
+		case api.RunStarting:
+			started++
+		}
+	}
+	if started != 1 || missed != 1 {
+		t.Fatalf("started %d missed %d: %+v", started, missed, runs)
+	}
+	next, _ := s.store.Trigger(ctx, "tgclock")
+	if next.NextFireAt == nil || !next.NextFireAt.After(now) {
+		t.Fatalf("next %v", next.NextFireAt)
+	}
+}
+
+func TestChannelEventsCarryTheSender(t *testing.T) {
+	text := "<channel source=\"plugin:bat:bat\" msg_id=\"msg1\" kind=\"person\" sender=\"alice\">\nhello\n</channel>"
+	body, from, ok := channelMessage(text)
+	if !ok || body != "hello" || from.Sender != "alice" || from.MessageID != "msg1" {
+		t.Fatalf("%q %+v %v", body, from, ok)
+	}
+}

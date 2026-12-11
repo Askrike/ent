@@ -216,13 +216,13 @@ func (s *Server) handleDeleteTemplate(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
-	triggers, err := s.store.TemplateTriggers(ctx, tpl.ID)
+	routines, err := s.store.TemplateRoutines(ctx, tpl.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if len(triggers) > 0 {
-		writeError(w, http.StatusConflict, fmt.Sprintf("template %s is used by the trigger %s; delete that trigger first", tpl.Name, strings.Join(triggers, ", ")))
+	if len(routines) > 0 {
+		writeError(w, http.StatusConflict, fmt.Sprintf("template %s is used by the routine %s; delete that routine first", tpl.Name, strings.Join(routines, ", ")))
 		return
 	}
 	if err := s.store.DeleteTemplate(ctx, tpl.ID); err != nil {

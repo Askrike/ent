@@ -168,10 +168,7 @@ var addedColumns = []string{
 	`ALTER TABLE sandboxes ADD COLUMN setup TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE sandboxes ADD COLUMN setup_state TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE sandboxes ADD COLUMN setup_log TEXT NOT NULL DEFAULT ''`,
-	`ALTER TABLE triggers ADD COLUMN template_id TEXT NOT NULL DEFAULT ''`,
-	`ALTER TABLE trigger_runs ADD COLUMN template_version INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE sandboxes ADD COLUMN disabled_tools TEXT NOT NULL DEFAULT '[]'`,
-	`ALTER TABLE triggers ADD COLUMN max_runs_per_day INTEGER NOT NULL DEFAULT 0`,
 	`ALTER TABLE nodes ADD COLUMN worker_group TEXT NOT NULL DEFAULT 'default'`,
 }
 
@@ -185,7 +182,7 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	for _, ddl := range []string{schema, triggersSchema, templatesSchema} {
+	for _, ddl := range []string{schema, templatesSchema} {
 		if _, err := db.Exec(ddl); err != nil {
 			return nil, fmt.Errorf("migrate: %w", err)
 		}

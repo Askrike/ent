@@ -100,7 +100,7 @@ func jsonFile(path string, v any) agentproto.File {
 }
 
 func Settings(agentBinary string) managedSettings {
-	hook := []hookMatcher{{Hooks: []hookCommand{{Type: "command", Command: agentBinary + " hook", Timeout: HookTimeoutSecs}}}}
+	hook := []hookMatcher{{Hooks: []hookCommand{{Type: "command", Command: agentBinary + " hook 2>/dev/null || true", Timeout: HookTimeoutSecs}}}}
 	hooks := map[string][]hookMatcher{}
 	for _, e := range hookEvents {
 		hooks[e] = hook

@@ -190,6 +190,7 @@ type Routine struct {
 }
 
 type RoutineTriggerInput struct {
+	ID    string      `json:"id,omitempty"`
 	Kind  TriggerKind `json:"kind"`
 	At    string      `json:"at,omitempty"`
 	Cron  string      `json:"cron,omitempty"`

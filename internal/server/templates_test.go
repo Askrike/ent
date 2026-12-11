@@ -371,7 +371,7 @@ func TestOlderWorkersCannotSaveTemplates(t *testing.T) {
 }
 
 func TestDeletingATemplate(t *testing.T) {
-	s, _ := newTriggerWorld(t)
+	s := newTestServer(t)
 	alice := addUser(t, s, "alice", false)
 	token := userToken(t, s, alice)
 	worker := addWorker(t, s, "node", 32768, api.FeatureFork, api.FeatureTemplate)
@@ -380,12 +380,15 @@ func TestDeletingATemplate(t *testing.T) {
 	waitTemplate(t, s, token, "base", 1)
 	backing := worker.creates()[0].ID
 
-	createTrigger(t, s, token, `{"name":"nightly","target":"template","template":"base","prompt":"go"}`)
+	created := callBody(s, "POST", "/api/v1/routines", token, `{"name":"nightly","prompt":"go","action":"start","place":{"kind":"template","template":"base"},"triggers":[{"kind":"cron","cron":"0 3 * * *"}]}`)
+	if created.Code != http.StatusCreated {
+		t.Fatalf("create routine: %d %s", created.Code, created.Body.String())
+	}
 	res := callBody(s, "DELETE", "/api/v1/templates/base", token, "")
 	if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "nightly") {
-		t.Fatalf("delete while a trigger uses it: %d %s", res.Code, res.Body.String())
+		t.Fatalf("delete while a routine uses it: %d %s", res.Code, res.Body.String())
 	}
-	callBody(s, "DELETE", "/api/v1/triggers/nightly", token, "")
+	callBody(s, "DELETE", "/api/v1/routines/nightly", token, "")
 	if got := callBody(s, "DELETE", "/api/v1/templates/base", token, ""); got.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", got.Code, got.Body.String())
 	}
@@ -395,19 +398,6 @@ func TestDeletingATemplate(t *testing.T) {
 	}
 	if _, err := s.store.Sandbox(t.Context(), "sbsrc"); err != nil {
 		t.Fatalf("the source sandbox went with the template: %v", err)
-	}
-}
-
-func installTemplateDeps(f *fakeTriggerWorld, setup *api.SandboxSetup) {
-	f.s.triggers.deps.fromTemplate = func(ctx context.Context, tpl store.TemplateRecord, name string, owner api.User) (store.SandboxRecord, error) {
-		rec := store.SandboxRecord{Sandbox: api.Sandbox{ID: "sb" + randomID(10), Name: name, NodeID: "node", State: api.SandboxCreating, Size: "small", UserID: owner.ID, CreatedAt: time.Now().UTC(), TemplateID: tpl.ID, TemplateVersion: tpl.Version, Setup: setup}}
-		return rec, f.s.store.CreateSandbox(ctx, rec)
-	}
-	f.s.triggers.deps.waitSetup = func(ctx context.Context, id string) (store.SandboxRecord, error) {
-		if setup != nil {
-			f.s.store.FinishSandboxSetup(ctx, id, setup.State, setup.Log)
-		}
-		return f.s.store.Sandbox(ctx, id)
 	}
 }
 
@@ -435,73 +425,4 @@ func readyTemplate(t *testing.T, s *Server, userID, name string, versions int) s
 		t.Fatal(err)
 	}
 	return tpl
-}
-
-func TestTemplateTriggerRunsFromTheCurrentVersion(t *testing.T) {
-	s, f := newTriggerWorld(t)
-	installTemplateDeps(f, &api.SandboxSetup{Command: "npm ci", State: api.SetupDone, Log: "added 12 packages"})
-	alice := addUser(t, s, "alice", false)
-	token := userToken(t, s, alice)
-	readyTemplate(t, s, alice.ID, "web", 3)
-
-	if got := callBody(s, "POST", "/api/v1/triggers", token, `{"name":"qa","target":"template","prompt":"x"}`); got.Code != http.StatusBadRequest {
-		t.Fatalf("template target without a template: %d", got.Code)
-	}
-	if got := callBody(s, "POST", "/api/v1/triggers", token, `{"name":"qa","target":"template","template":"missing","prompt":"x"}`); got.Code != http.StatusNotFound {
-		t.Fatalf("unknown template: %d", got.Code)
-	}
-	tr := createTrigger(t, s, token, `{"name":"qa","template":"web","prompt":"test {{sha}}","cleanup":"delete"}`)
-	if tr.Target != api.TriggerTargetTemplate || tr.TemplateName != "web" || tr.SandboxID != "" {
-		t.Fatalf("trigger %+v", tr)
-	}
-	fired := decode[api.TriggerRun](t, callBody(s, "POST", "/api/v1/triggers/qa/run", token, `{"sha":"abc"}`))
-	s.triggers.wg.Wait()
-	run := runOf(t, s, fired.ID)
-	if run.Status != api.TriggerRunRunning || run.TemplateVersion != 3 || !strings.HasPrefix(run.SandboxName, "qa-") || run.SessionID == "" {
-		t.Fatalf("run %+v", run.TriggerRun)
-	}
-	runs := decode[[]api.TriggerRun](t, callBody(s, "GET", "/api/v1/triggers/qa/runs", token, ""))
-	if len(runs) != 1 || runs[0].TemplateVersion != 3 {
-		t.Fatalf("run list %+v", runs)
-	}
-	f.setSession(run.SessionID, "busy")
-	s.checkTriggerRuns(t.Context())
-	f.setSession(run.SessionID, "idle")
-	s.checkTriggerRuns(t.Context())
-	if got := runOf(t, s, run.ID); got.Status != api.TriggerRunFinished {
-		t.Fatalf("run ended as %s", got.Status)
-	}
-	if len(f.removed) != 1 || f.removed[0] != run.SandboxID {
-		t.Fatalf("cleanup removed %v", f.removed)
-	}
-}
-
-func TestAFailedSetupFailsTheRun(t *testing.T) {
-	s, f := newTriggerWorld(t)
-	installTemplateDeps(f, &api.SandboxSetup{Command: "npm ci", State: api.SetupFailed, Log: "npm ERR! missing script\nsetup exited with 1"})
-	alice := addUser(t, s, "alice", false)
-	token := userToken(t, s, alice)
-	readyTemplate(t, s, alice.ID, "web", 1)
-	createTrigger(t, s, token, `{"name":"qa","target":"template","template":"web","prompt":"go","cleanup":"keep"}`)
-	fired := decode[api.TriggerRun](t, callBody(s, "POST", "/api/v1/triggers/qa/run", token, `{}`))
-	s.triggers.wg.Wait()
-	run := runOf(t, s, fired.ID)
-	if run.Status != api.TriggerRunFailed || run.Outcome != api.TriggerOutcomeFail || !strings.Contains(run.Summary, "missing script") || !strings.Contains(run.Error, "setup") || run.SessionID != "" {
-		t.Fatalf("run %+v", run.TriggerRun)
-	}
-	if len(f.prompts) != 0 {
-		t.Fatal("Claude started after the setup failed")
-	}
-	if len(f.removed)+len(f.stopped) != 0 {
-		t.Fatalf("keep cleanup touched the sandbox: %v %v", f.removed, f.stopped)
-	}
-}
-
-func TestSetupLogKeepsTheTail(t *testing.T) {
-	b := &tailBuffer{limit: 8}
-	b.Write([]byte("0123456789"))
-	b.Write([]byte("ab"))
-	if got := b.String(); got != "456789ab" {
-		t.Fatalf("tail %q", got)
-	}
 }

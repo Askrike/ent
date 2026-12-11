@@ -71,11 +71,30 @@ PY
 `, dir)
 }
 
-func sessionStartScript(sid, cwd, model, prompt string, placeholder []byte) string {
-	modelFlag := ""
-	if model != "" {
-		modelFlag = "--model " + model + " "
+const channelFlag = `$(bat-agent channel-flag 2>/dev/null)`
+
+type launchOptions struct {
+	model          string
+	permissionMode string
+	disallowed     []string
+}
+
+func (o launchOptions) flags() string {
+	var out strings.Builder
+	if o.model != "" {
+		out.WriteString("--model " + o.model + " ")
 	}
+	if o.permissionMode != "" {
+		out.WriteString("--permission-mode " + o.permissionMode + " ")
+	}
+	for _, tool := range o.disallowed {
+		out.WriteString("--disallowedTools " + tool + " ")
+	}
+	return out.String()
+}
+
+func sessionStartScript(sid, cwd, prompt string, opts launchOptions, placeholder []byte) string {
+	modelFlag := opts.flags()
 	encoded := base64.StdEncoding.EncodeToString([]byte(prompt))
 	dir := shellQuote(cwd)
 	return fmt.Sprintf(`[ -d %[2]s ] || { echo "folder %[2]s does not exist" >&2; exit %[4]d; }
@@ -88,10 +107,10 @@ state="$HOME/.cache/bat/sessions"
 prompt=$(cat "$state/%[1]s.prompt")
 rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
 (sleep 90; rm -f "$state/%[1]s.starting") &
-exec claude %[6]s--session-id %[1]s "$prompt"
+exec claude %[6]s--session-id %[1]s "$prompt" %[9]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder))
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag)
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -107,32 +126,62 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	session, err := s.startClaudeSession(r.Context(), rec, req)
+	ctx := r.Context()
+	user := principalFrom(ctx).user
+	session, m, err := s.launchSession(ctx, rec, sessionLaunch{prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: requestSource(r)})
 	if err != nil {
 		writeFailure(w, err)
 		return
 	}
+	if req.Wait {
+		settled := s.awaitMessage(ctx, m.ID, time.Duration(req.TimeoutSeconds)*time.Second)
+		session.LastMessage = settled.Reply
+		session.Working = !messageSettled(settled.Status)
+	}
 	writeJSON(w, http.StatusCreated, session)
 }
 
+type sessionLaunch struct {
+	prompt      string
+	cwd         string
+	opts        launchOptions
+	kind        api.MessageKind
+	author      string
+	runID       string
+	origin      string
+	originID    string
+	originName  string
+	messageText string
+}
+
 func (s *Server) startClaudeSession(ctx context.Context, rec store.SandboxRecord, req api.NewSession) (api.ClaudeSession, error) {
-	prompt := strings.TrimSpace(req.Prompt)
+	user := principalFrom(ctx).user
+	session, _, err := s.launchSession(ctx, rec, sessionLaunch{prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: "dashboard"})
+	return session, err
+}
+
+func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l sessionLaunch) (api.ClaudeSession, store.MessageRecord, error) {
+	prompt := strings.TrimSpace(l.prompt)
 	if prompt == "" {
-		return api.ClaudeSession{}, failWith(http.StatusBadRequest, "write what Claude should do")
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "write what Claude should do")
 	}
 	if len(prompt) > sessionPromptLimit {
-		return api.ClaudeSession{}, failWith(http.StatusBadRequest, "prompt is too long")
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "prompt is too long")
 	}
-	cwd, err := sessionFolder(req.Cwd)
+	cwd, err := sessionFolder(l.cwd)
 	if err != nil {
-		return api.ClaudeSession{}, failWith(http.StatusBadRequest, err.Error())
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, err.Error())
 	}
-	model := strings.TrimSpace(req.Model)
-	if model == "" {
-		model = s.defaultSessionModel(ctx, rec.UserID)
+	opts := l.opts
+	opts.model = strings.TrimSpace(opts.model)
+	if opts.model == "" {
+		opts.model = s.defaultSessionModel(ctx, rec.UserID)
 	}
-	if !validModel(model) {
-		return api.ClaudeSession{}, failWith(http.StatusBadRequest, "invalid model")
+	if !validModel(opts.model) {
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "invalid model")
+	}
+	if opts.permissionMode != "" && !validPermissionMode(opts.permissionMode) {
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "invalid permission mode")
 	}
 	now := time.Now().UTC()
 	session := api.ClaudeSession{
@@ -140,26 +189,57 @@ func (s *Server) startClaudeSession(ctx context.Context, rec store.SandboxRecord
 		SandboxID:   rec.ID,
 		SandboxName: rec.Name,
 		Cwd:         cwd,
-		FirstPrompt: preview(prompt),
-		Model:       model,
+		FirstPrompt: preview(displayText(prompt)),
+		Model:       opts.model,
 		StartedAt:   now,
 		UpdatedAt:   now,
 		Running:     true,
 		Working:     true,
 		Starting:    true,
 	}
+	reg, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: newSessionKey(), ClaudeID: session.ID, UserID: rec.UserID, SandboxID: rec.ID, Cwd: cwd, Origin: cmpOr(l.origin, "dashboard"), OriginID: l.originID, OriginName: l.originName})
+	if err != nil {
+		return api.ClaudeSession{}, store.MessageRecord{}, err
+	}
+	session.Key = reg.ID
+	if reg.Origin != "" && reg.Origin != "terminal" {
+		session.Origin = &api.Origin{Kind: reg.Origin, ID: reg.OriginID, Name: reg.OriginName}
+	}
+	delivered := now
+	m := store.MessageRecord{Message: api.Message{
+		ID: newMessageID(), SessionKey: reg.ID, ClaudeID: session.ID, Source: cmpOr(l.origin, "dashboard"), Kind: cmpKind(l.kind), Author: l.author,
+		Text: prompt, Mode: api.DeliverQueue, RunID: l.runID, Status: api.MessageDelivered, Route: "argument", CreatedAt: now, DeliveredAt: &delivered,
+	}, UserID: rec.UserID}
 	placeholder, _ := json.Marshal(session)
-	ctx, cancel := context.WithTimeout(ctx, sessionStartTimeout)
+	sctx, cancel := context.WithTimeout(ctx, sessionStartTimeout)
 	defer cancel()
-	code, err := s.runInSandbox(ctx, rec.ID, sessionStartScript(session.ID, cwd, model, prompt, placeholder), io.Discard)
+	code, err := s.runInSandbox(sctx, rec.ID, sessionStartScript(session.ID, cwd, prompt, opts, placeholder), io.Discard)
 	if code == exitFolderMissing {
-		return api.ClaudeSession{}, failWith(http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
 	}
 	if err != nil {
-		return api.ClaudeSession{}, failWith(http.StatusBadGateway, err.Error())
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadGateway, err.Error())
 	}
+	if l.runID != "" {
+		id, err := s.store.InsertMessageForRun(ctx, l.runID, m)
+		if err != nil {
+			return session, m, err
+		}
+		m.ID = id
+	} else if _, _, err := s.store.InsertMessage(ctx, m); err != nil {
+		return session, m, err
+	}
+	s.store.SetSessionTurn(ctx, reg.ID, "", string(m.Kind), m.ID)
+	s.publishMessage(ctx, m.ID)
 	s.sessionsChanged(rec.ID)
-	return session, nil
+	return session, m, nil
+}
+
+func cmpKind(k api.MessageKind) api.MessageKind {
+	if k == "" {
+		return api.KindPerson
+	}
+	return k
 }
 
 const sessionFoldersScript = `cd "$HOME" || exit 0
@@ -251,11 +331,11 @@ rm -f "$state/%[1]s.sh"
 prompt=$(cat "$state/%[1]s.prompt")
 options=$(cat "$state/%[1]s.options" 2>/dev/null)
 rm -f "$state/%[1]s.prompt" "$state/%[1]s.options"
-[ -n "$prompt" ] && exec claude --resume %[1]s $options "$prompt"
-exec claude --resume %[1]s $options
+[ -n "$prompt" ] && exec claude --resume %[1]s $options "$prompt" %[8]s
+exec claude --resume %[1]s $options %[8]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir)
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir, channelFlag)
 }
 
 func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {

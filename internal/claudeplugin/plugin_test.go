@@ -47,7 +47,7 @@ func TestFiles(t *testing.T) {
 	hooks := managed["hooks"].(map[string]any)
 	for _, e := range []string{"UserPromptSubmit", "Stop", "Notification"} {
 		h := hooks[e].([]any)[0].(map[string]any)["hooks"].([]any)[0].(map[string]any)
-		if h["command"] != "/usr/local/bin/bat-agent hook" || h["type"] != "command" || h["timeout"] != float64(HookTimeoutSecs) {
+		if h["command"] != "/usr/local/bin/bat-agent hook 2>/dev/null || true" || h["type"] != "command" || h["timeout"] != float64(HookTimeoutSecs) {
 			t.Fatalf("%s: %v", e, h)
 		}
 	}

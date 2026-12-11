@@ -137,33 +137,17 @@ func TestTemplateCopiesAreMarked(t *testing.T) {
 	}
 }
 
-func TestTriggersReferenceTemplates(t *testing.T) {
+func TestRoutinesReferenceTemplates(t *testing.T) {
 	st := openTestStore(t)
 	ctx := t.Context()
 	if err := st.CreateTemplate(ctx, TemplateRecord{Template: api.Template{ID: "tp1", UserID: "u1", Name: "base", CreatedAt: time.Now()}}); err != nil {
 		t.Fatal(err)
 	}
-	tr := testTrigger("tr1", "u1", "qa")
-	tr.Target, tr.SandboxID, tr.TemplateID = api.TriggerTargetTemplate, "", "tp1"
-	if err := st.CreateTrigger(ctx, tr, "hash"); err != nil {
+	r := RoutineRecord{ID: "rt1", UserID: "u1", Name: "qa", Prompt: "p", Status: api.RoutineActive, Action: api.ActionStart, Place: api.Place{Kind: "template", Template: "tp1"}, Timezone: "UTC", CreatedBy: "user"}
+	if err := st.CreateRoutine(ctx, r, nil); err != nil {
 		t.Fatal(err)
 	}
-	got, err := st.Trigger(ctx, "tr1")
-	if err != nil || got.TemplateID != "tp1" || got.TemplateName != "base" {
-		t.Fatalf("trigger %+v %v", got, err)
-	}
-	if names, err := st.TemplateTriggers(ctx, "tp1"); err != nil || len(names) != 1 || names[0] != "qa" {
-		t.Fatalf("triggers using the template: %v %v", names, err)
-	}
-	run := TriggerRunRecord{TriggerRun: api.TriggerRun{ID: "run1", TriggerID: "tr1", Status: api.TriggerRunStarting, CreatedAt: time.Now()}}
-	if err := st.CreateTriggerRun(ctx, run); err != nil {
-		t.Fatal(err)
-	}
-	run.TemplateVersion = 3
-	if err := st.UpdateTriggerRun(ctx, run.TriggerRun); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := st.TriggerRun(ctx, "run1"); got.TemplateVersion != 3 {
-		t.Fatalf("run version %d", got.TemplateVersion)
+	if names, err := st.TemplateRoutines(ctx, "tp1"); err != nil || len(names) != 1 || names[0] != "qa" {
+		t.Fatalf("routines using the template: %v %v", names, err)
 	}
 }

@@ -210,7 +210,6 @@ func (c *Client) ListAllSessions(ctx context.Context) ([]api.ClaudeSession, erro
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/sessions", nil, &out)
 }
 
-
 func (c *Client) sessionPath(sandbox, id string) string {
 	return sandboxPath(sandbox) + "/sessions/" + url.PathEscape(id)
 }

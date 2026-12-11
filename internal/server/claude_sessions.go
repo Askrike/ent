@@ -448,7 +448,13 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 		}
 	case "user":
 		if line.IsMeta {
-			return nil
+			var text string
+			if json.Unmarshal(line.Message.Content, &text) == nil {
+				if e, ok := channelEvent(text); ok {
+					add(e)
+				}
+			}
+			return events
 		}
 		if line.IsCompactSummary {
 			return nil
@@ -651,6 +657,7 @@ func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.applyReads(r.Context(), all)
+	s.annotateSessions(r.Context(), all)
 	sortSessions(all)
 	writeJSON(w, http.StatusOK, all)
 }
@@ -705,6 +712,7 @@ func (s *Server) handleListSandboxSessions(w http.ResponseWriter, r *http.Reques
 		sessions = []api.ClaudeSession{}
 	}
 	s.applyReads(r.Context(), sessions)
+	s.annotateSessions(r.Context(), sessions)
 	sortSessions(sessions)
 	writeJSON(w, http.StatusOK, sessions)
 }

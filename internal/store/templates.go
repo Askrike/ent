@@ -148,8 +148,8 @@ func (s *Store) DeleteTemplate(ctx context.Context, id string) error {
 	return affected(res, err)
 }
 
-func (s *Store) TemplateTriggers(ctx context.Context, templateID string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name FROM triggers WHERE template_id = ? ORDER BY name`, templateID)
+func (s *Store) TemplateRoutines(ctx context.Context, templateID string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT name FROM routines WHERE action = 'start' AND json_extract(place, '$.kind') = 'template' AND json_extract(place, '$.template') = ? ORDER BY name`, templateID)
 	if err != nil {
 		return nil, err
 	}

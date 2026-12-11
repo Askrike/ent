@@ -218,7 +218,6 @@ func (s *Server) watchSessionsLoop(ctx context.Context) {
 			return
 		case <-t.C:
 			s.notifySessionChanges(ctx)
-			s.checkTriggerRuns(ctx)
 		}
 	}
 }

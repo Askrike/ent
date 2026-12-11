@@ -28,6 +28,11 @@ var migrations = []migration{
 		jobsSchema,
 		`CREATE INDEX jobs_ready ON jobs(run_at)`,
 	),
+	execAll(append([]string{
+		`DROP TABLE IF EXISTS trigger_runs`,
+		`DROP TABLE IF EXISTS triggers`,
+		`ALTER TABLE users ADD COLUMN automation_paused INTEGER NOT NULL DEFAULT 0`,
+	}, routinesSchema...)...),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

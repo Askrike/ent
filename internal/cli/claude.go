@@ -213,12 +213,26 @@ func inTmux(id string, argv []string, background bool) []string {
 		quoted[i] = shellQuote(a)
 	}
 	name := tmuxSessionName(id)
-	command := "bash -l -c " + shellQuote("exec "+strings.Join(quoted, " "))
+	command := "bash -l -c " + shellQuote("exec "+withChannelFlag(quoted))
 	start := []string{"tmux", "new-session", "-A", "-s", name, command}
 	if background {
 		start = []string{"tmux", "new-session", "-d", "-s", name, "-x", "160", "-y", "48", command}
 	}
 	return append(start, ";", "set-option", "-t", name, "status", "off")
+}
+
+const channelFlag = "$(bat-agent channel-flag 2>/dev/null)"
+
+func withChannelFlag(quoted []string) string {
+	if len(quoted) == 0 || quoted[0] != shellQuote("claude") {
+		return strings.Join(quoted, " ")
+	}
+	for i, a := range quoted {
+		if a == shellQuote("--") {
+			return strings.Join(append(append(append([]string{}, quoted[:i]...), channelFlag), quoted[i:]...), " ")
+		}
+	}
+	return strings.Join(quoted, " ") + " " + channelFlag
 }
 
 func attachScript(target string) string {
@@ -317,6 +331,7 @@ func sessionsCmd() *cobra.Command {
 	var sandboxFlag string
 	cmd := &cobra.Command{
 		Use:     "sessions [session-id]",
+		Aliases: []string{"session"},
 		GroupID: "access",
 		Short:   "Pick a Claude Code session to open, or archive and delete them",
 		Long: "Lists the Claude Code sessions in your selected sandbox, including the ones started from the dashboard.\n" +
@@ -388,6 +403,10 @@ func sessionsCmd() *cobra.Command {
 		sessionActionCmd("archive <session-id>...", nil, "Stop sessions and hide them from the list", "archived %s", (*client.Client).ArchiveSession),
 		sessionActionCmd("restore <session-id>...", []string{"unarchive"}, "Bring archived sessions back into the list", "restored %s", (*client.Client).RestoreSession),
 		sessionActionCmd("rm <session-id>...", []string{"delete"}, "Stop sessions and delete their transcripts for good", "deleted %s", (*client.Client).DeleteSession),
+		sessionActionCmd("stop <session-id>...", nil, "Stop sessions' Claude; a later message resumes them", "stopped %s", (*client.Client).StopSession),
+		sessionActionCmd("interrupt <session-id>...", nil, "Interrupt the turn Claude is working on, like pressing Esc", "interrupted %s", (*client.Client).InterruptSession),
+		sessionStartCmd(),
+		sessionSendCmd(),
 	)
 	return cmd
 }

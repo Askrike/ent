@@ -846,7 +846,7 @@ func (s *Server) handleReprovision(w http.ResponseWriter, r *http.Request) {
 	if !requireRunning(w, rec.Sandbox) {
 		return
 	}
-	if err := s.configure(r.Context(), rec); err != nil {
+	if err := s.configureSandbox(r.Context(), rec, true); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}

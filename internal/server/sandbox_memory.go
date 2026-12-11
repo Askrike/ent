@@ -77,9 +77,13 @@ Every Claude Code session has a page in the båt dashboard at ` + "`$BAT_URL/san
 
 git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials.
 
+## Later and on a schedule
+
+When the user asks you to do something later or repeatedly ("at 4pm", "tomorrow morning", "every weekday"), use the båt plugin's tools: ` + "`schedule`" + ` for a one-time message back to this session and ` + "`create_routine`" + ` for recurring work, which the user then adds with one click. båt's control plane runs them even if this session or the sandbox stops. Never promise to do something later without scheduling it. If those tools are missing, this sandbox started before routines existed: tell the user to restart the sandbox to get them.
+
 ## How båt works
 
-The ` + "`bat`" + ` skill (` + "`~/.claude/skills/bat`" + `) describes båt in full: this machine, the dashboard, previews, files, accounts and access, GitHub, Claude subscriptions, sizes, templates, forks, triggers, the CLI, and where båt's source code is. Read it whenever a request touches båt or this environment, and work out the best way to help from what båt actually offers. When it does not say, read båt's source rather than guessing, and never describe a button, setting or command you have not seen there.
+The ` + "`bat`" + ` skill (` + "`~/.claude/skills/bat`" + `) describes båt in full: this machine, the dashboard, previews, files, accounts and access, GitHub, Claude subscriptions, sizes, templates, forks, routines, the CLI, and where båt's source code is. Read it whenever a request touches båt or this environment, and work out the best way to help from what båt actually offers. When it does not say, read båt's source rather than guessing, and never describe a button, setting or command you have not seen there.
 `
 
 var toolMemory = []struct {

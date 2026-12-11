@@ -25,13 +25,16 @@ func TestNewSessionID(t *testing.T) {
 }
 
 func TestSessionStartScriptModel(t *testing.T) {
-	with := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "opus", "hi", []byte("{}"))
+	with := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{model: "opus"}, []byte("{}"))
 	if !strings.Contains(with, "exec claude --model opus --session-id abcdef12") {
 		t.Fatal("model flag missing")
 	}
-	without := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "", "hi", []byte("{}"))
+	without := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{}, []byte("{}"))
 	if strings.Contains(without, "--model") {
 		t.Fatal("unexpected model flag")
+	}
+	if !strings.Contains(with, `"$prompt" $(bat-agent channel-flag 2>/dev/null)`) {
+		t.Fatal("the channel flag must come last, after the prompt")
 	}
 }
 

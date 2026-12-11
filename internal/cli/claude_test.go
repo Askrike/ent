@@ -59,9 +59,16 @@ func TestInTmuxQuotesClaudeArgs(t *testing.T) {
 		t.Fatalf("unexpected tmux argv: %v", argv)
 	}
 	script := argv[5]
-	want := `bash -l -c 'exec '\''claude'\'' '\''--permission-mode'\'' '\''auto'\'' '\''--session-id'\'' '\''x'\'' '\''it'\''\'\'''\''s a prompt'\'''`
+	want := `bash -l -c 'exec '\''claude'\'' '\''--permission-mode'\'' '\''auto'\'' '\''--session-id'\'' '\''x'\'' '\''it'\''\'\'''\''s a prompt'\'' $(bat-agent channel-flag 2>/dev/null)'`
 	if script != want {
 		t.Fatalf("script\n got %s\nwant %s", script, want)
+	}
+}
+
+func TestChannelFlagGoesBeforeADoubleDash(t *testing.T) {
+	got := withChannelFlag([]string{shellQuote("claude"), shellQuote("--"), shellQuote("-p")})
+	if got != "'claude' $(bat-agent channel-flag 2>/dev/null) '--' '-p'" {
+		t.Fatalf("got %s", got)
 	}
 }
 

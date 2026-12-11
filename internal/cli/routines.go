@@ -1,0 +1,463 @@
+package cli
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/client"
+)
+
+func sessionStartCmd() *cobra.Command {
+	var sandboxFlag, cwd, model string
+	var wait bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "start <prompt>",
+		Short: "Start a Claude session with a first prompt, without attaching to it",
+		Long: "Starts Claude Code in tmux in the sandbox, the same live session you get from bat claude or the dashboard.\n" +
+			"With --wait it prints Claude's answer to the first turn.",
+		Example: "  bat sessions start 'run the tests and fix what fails'\n  bat sessions start --wait --cwd app 'summarize the open TODOs'",
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			sb, err := resolveSandbox(ctx, c, sandboxFlag)
+			if err != nil {
+				return withSandboxHint(err, "pass --sandbox")
+			}
+			s, err := c.StartSession(ctx, sb.Name, api.NewSession{Prompt: strings.Join(args, " "), Cwd: cwd, Model: model, Wait: wait, TimeoutSeconds: int(timeout.Seconds())})
+			if err != nil {
+				return err
+			}
+			return output(s, func() {
+				if wait && s.LastMessage != "" {
+					fmt.Println(s.LastMessage)
+					return
+				}
+				success("started session %s in %s; open it with %s", bold(s.ID[:8]), bold(sb.Name), cyan("bat sessions "+s.ID[:8]))
+			})
+		},
+	}
+	f := cmd.Flags()
+	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
+	f.StringVar(&cwd, "cwd", "", "folder to start in, relative to /home/user")
+	f.StringVar(&model, "model", "", "model alias, such as opus or sonnet")
+	f.BoolVarP(&wait, "wait", "w", false, "wait for Claude's answer and print it")
+	f.DurationVar(&timeout, "timeout", 30*time.Minute, "how long --wait waits")
+	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
+	return cmd
+}
+
+func sessionSendCmd() *cobra.Command {
+	var sandboxFlag, at string
+	var wait, interrupt bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "send <session-id> <message>",
+		Short: "Send a message to a session, now or later",
+		Long: "The message is delivered when Claude is idle, as its own turn, starting the sandbox and resuming the session if needed.\n" +
+			"--interrupt stops the current turn first. --at sends it later instead (16:00, tomorrow 9:00, in 2h or ISO 8601) as a one-shot routine.",
+		Example: "  bat sessions send 3f9a 'also update the changelog'\n  bat sessions send 3f9a --at 16:00 'check whether CI is green and merge if it is'\n  bat sessions send 3f9a --wait 'what is left to do?'",
+		Args:    cobra.MinimumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			sessions, err := sessionsIn(ctx, c, sandboxFlag, false)
+			if err != nil {
+				return err
+			}
+			s, err := findSession(sessions, args[0])
+			if err != nil {
+				return err
+			}
+			req := api.SendMessage{Text: strings.Join(args[1:], " "), At: at, Wait: wait, TimeoutSeconds: int(timeout.Seconds())}
+			if interrupt {
+				req.Mode = api.DeliverInterrupt
+			}
+			res, err := c.SendMessage(ctx, firstNonEmpty(s.SandboxName, s.SandboxID), s.ID, req)
+			if err != nil {
+				return err
+			}
+			return output(res, func() {
+				switch {
+				case res.Routine != nil:
+					when := ""
+					if res.Routine.NextFireAt != nil {
+						when = res.Routine.NextFireAt.Local().Format("Mon 2 Jan 15:04")
+					}
+					success("scheduled for %s as routine %s; cancel it with %s", bold(when), bold(res.Routine.Name), cyan("bat routine rm "+res.Routine.Name))
+				case res.Message != nil && res.Message.Reply != "":
+					fmt.Println(res.Message.Reply)
+				case res.Message != nil:
+					success("message %s", string(res.Message.Status))
+				}
+			})
+		},
+	}
+	f := cmd.Flags()
+	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
+	f.StringVar(&at, "at", "", "send later: 16:00, tomorrow 9:00, in 2h or ISO 8601")
+	f.BoolVarP(&wait, "wait", "w", false, "wait for Claude's reply and print it")
+	f.BoolVar(&interrupt, "interrupt", false, "stop the current turn first")
+	f.DurationVar(&timeout, "timeout", 30*time.Minute, "how long --wait waits")
+	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
+	return cmd
+}
+
+func routineCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "routine",
+		Aliases: []string{"routines"},
+		GroupID: "access",
+		Short:   "Run Claude on a schedule, once at a time, or on a webhook",
+		Long: "A routine runs a prompt when one of its triggers fires: a cron schedule, a fixed interval, a one-time time, or a webhook POST.\n" +
+			"Each run either starts a new Claude session (in a sandbox, a fresh fork of one, or a fresh sandbox from a template) or messages an existing session.\n" +
+			"Runs are unattended: Claude decides on its own and explains, unless --consult is set.",
+		Example: "  bat routine create nightly --cron '0 3 * * *' --sandbox web --prompt 'run the e2e suite and fix what broke'\n" +
+			"  bat routine create qa --webhook --template web-stack --prompt 'test {{sha}} in the browser'\n" +
+			"  bat routine run nightly\n  bat routine runs nightly",
+	}
+	cmd.AddCommand(routineListCmd(), routineCreateCmd(), routineShowCmd(), routineRunCmd(), routineRunsCmd(),
+		routineStatusCmd("pause", "Stop a routine from firing until you resume it", api.RoutinePaused),
+		routineStatusCmd("resume", "Let a paused routine fire again, or add a suggested one", api.RoutineActive),
+		routineRemoveCmd())
+	return cmd
+}
+
+func routineWhen(r api.Routine) string {
+	if r.NextFireAt != nil && r.Status == api.RoutineActive {
+		return r.Describe + dim(" · next "+r.NextFireAt.Local().Format("Mon 15:04"))
+	}
+	return r.Describe
+}
+
+func routineListCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   "List your routines",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			list, err := c.ListRoutines(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(list, func() {
+				if len(list) == 0 {
+					info("no routines yet: create one with %s", cyan("bat routine create"))
+					return
+				}
+				rows := make([][]string, 0, len(list))
+				for _, r := range list {
+					last := ""
+					if r.LastRun != nil {
+						last = runColor(r.LastRun.Status) + " " + ago(r.LastRun.CreatedAt)
+					}
+					rows = append(rows, []string{bold(r.Name), string(r.Status), routineWhen(r), strings.TrimPrefix(r.Target, "→ "), last})
+				}
+				table([]string{"NAME", "STATUS", "WHEN", "WHERE", "LAST RUN"}, rows)
+			})
+		},
+	}
+}
+
+func runColor(status api.RunStatus) string {
+	switch status {
+	case api.RunSucceeded:
+		return green(string(status))
+	case api.RunFailed, api.RunExpired:
+		return red(string(status))
+	case api.RunSkipped, api.RunMissed, api.RunCancelled:
+		return dim(string(status))
+	}
+	return yellow(string(status))
+}
+
+func routineCreateCmd() *cobra.Command {
+	var in struct {
+		prompt, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap string
+		webhook, consult                                                                            bool
+		maxPerDay                                                                                   int
+	}
+	cmd := &cobra.Command{
+		Use:   "create [name]",
+		Short: "Create a routine",
+		Long: "Give when (--cron, --every, --at and/or --webhook; none means it runs only by hand) and where:\n" +
+			"--sandbox starts a new session in that sandbox, --fork in a fresh fork of it, --template in a fresh sandbox from a template,\n" +
+			"and --session (with --sandbox) messages an existing session instead.\n" +
+			"Times use your time zone (set in the dashboard's Settings) unless --timezone is given. A webhook URL is printed only once.",
+		Example: "  bat routine create standup --cron '0 9 * * 1-5' --sandbox web --prompt 'summarize yesterday’s commits'\n" +
+			"  bat routine create reminder --at 'tomorrow 9:00' --sandbox web --session 3f9a --prompt 'check the deploy'",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			req := api.RoutineInput{Prompt: &in.prompt, Consult: &in.consult}
+			if len(args) == 1 {
+				req.Name = &args[0]
+			}
+			if in.tz != "" {
+				req.Timezone = &in.tz
+			}
+			switch {
+			case in.session != "":
+				sessions, err := sessionsIn(ctx, c, in.sandbox, false)
+				if err != nil {
+					return err
+				}
+				s, err := findSession(sessions, in.session)
+				if err != nil {
+					return err
+				}
+				req.Action = api.ActionMessage
+				req.Session = &api.SessionRef{SandboxName: firstNonEmpty(s.SandboxName, s.SandboxID), ClaudeID: s.ID}
+			case in.fork != "":
+				req.Action, req.Place = api.ActionStart, &api.Place{Kind: "fork", Sandbox: in.fork, Cleanup: in.cleanup}
+			case in.template != "":
+				req.Action, req.Place = api.ActionStart, &api.Place{Kind: "template", Template: in.template, Cleanup: in.cleanup}
+			default:
+				sb, err := resolveSandbox(ctx, c, in.sandbox)
+				if err != nil {
+					return withSandboxHint(err, "pass --sandbox, --fork or --template")
+				}
+				req.Action, req.Place = api.ActionStart, &api.Place{Kind: "sandbox", Sandbox: sb.Name}
+			}
+			if in.cwd != "" || in.model != "" {
+				req.SessionOpts = &api.SessionOpts{Cwd: in.cwd, Model: in.model}
+			}
+			if in.overlap != "" || in.maxPerDay != 0 {
+				req.Policy = &api.Policy{Overlap: in.overlap, MaxRunsPerDay: in.maxPerDay}
+			}
+			req.Triggers = []api.RoutineTriggerInput{}
+			if in.cron != "" {
+				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerCron, Cron: in.cron})
+			}
+			if in.every != "" {
+				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerInterval, Every: in.every})
+			}
+			if in.at != "" {
+				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerOnce, At: in.at})
+			}
+			if in.webhook {
+				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerWebhook})
+			}
+			r, err := c.CreateRoutine(ctx, req)
+			if err != nil {
+				return err
+			}
+			return output(r, func() {
+				success("created routine %s: %s %s", bold(r.Name), routineWhen(r), r.Target)
+				for _, t := range r.Triggers {
+					if t.URL != "" {
+						fmt.Println("webhook URL (shown only now): " + t.URL)
+					}
+				}
+			})
+		},
+	}
+	f := cmd.Flags()
+	f.StringVarP(&in.prompt, "prompt", "p", "", "what Claude does on each run")
+	f.StringVar(&in.cron, "cron", "", "five-field cron schedule, such as '0 9 * * 1-5'")
+	f.StringVar(&in.every, "every", "", "fixed interval, such as 30m, 6h or 1d")
+	f.StringVar(&in.at, "at", "", "one time: 16:00, tomorrow 9:00, in 2h or ISO 8601")
+	f.BoolVar(&in.webhook, "webhook", false, "also run on POSTs to a webhook URL")
+	f.StringVarP(&in.sandbox, "sandbox", "s", "", "sandbox for new sessions (or the session's sandbox with --session)")
+	f.StringVar(&in.fork, "fork", "", "start each run in a fresh fork of this sandbox")
+	f.StringVar(&in.template, "template", "", "start each run in a fresh sandbox from this template")
+	f.StringVar(&in.cleanup, "cleanup", "", "for --fork and --template: stop (default), delete or keep the run's sandbox")
+	f.StringVar(&in.session, "session", "", "message this existing session instead of starting new ones")
+	f.StringVar(&in.cwd, "cwd", "", "folder new sessions start in")
+	f.StringVar(&in.model, "model", "", "model for new sessions")
+	f.StringVar(&in.tz, "timezone", "", "IANA time zone, such as Europe/Stockholm")
+	f.StringVar(&in.overlap, "overlap", "", "when a run is still going: skip, queue or parallel")
+	f.IntVar(&in.maxPerDay, "max-runs-per-day", 0, "skip runs past this many a day")
+	f.BoolVar(&in.consult, "consult", false, "ask before acting instead of deciding alone")
+	cmd.MarkFlagRequired("prompt")
+	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
+	return cmd
+}
+
+func routineShowCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "show <routine>",
+		Short: "Show a routine",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			r, err := c.GetRoutine(cmd.Context(), args[0])
+			if err != nil {
+				return err
+			}
+			return output(r, func() {
+				fmt.Printf("%s  %s\n", bold(r.Name), dim(r.ID))
+				fmt.Printf("status   %s %s\n", r.Status, dim(r.StatusReason))
+				fmt.Printf("when     %s\n", routineWhen(r))
+				fmt.Printf("where    %s\n", strings.TrimPrefix(r.Target, "→ "))
+				fmt.Printf("policy   overlap %s, catch-up %s, max %d runs a day, timeout %s\n", r.Policy.Overlap, r.Policy.Catchup, r.Policy.MaxRunsPerDay, r.Policy.Timeout)
+				fmt.Printf("prompt   %s\n", r.Prompt)
+			})
+		},
+	}
+}
+
+func routineRunCmd() *cobra.Command {
+	var wait bool
+	var timeout time.Duration
+	cmd := &cobra.Command{
+		Use:   "run <routine>",
+		Short: "Run a routine now",
+		Long:  "With --wait it waits for the run to finish, prints Claude's summary and exits 1 if the run failed.",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx := cmd.Context()
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			run, err := c.RunRoutine(ctx, args[0])
+			if err != nil {
+				return err
+			}
+			if wait {
+				run, err = waitRun(cmd, c, run, timeout)
+				if err != nil {
+					return err
+				}
+			}
+			if err := output(run, func() {
+				success("run %s %s %s", bold(run.ID), runColor(run.Status), dim(run.Reason))
+				if run.Summary != "" {
+					fmt.Println(run.Summary)
+				}
+			}); err != nil {
+				return err
+			}
+			if wait && run.Status != api.RunSucceeded {
+				return exitError(1)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVarP(&wait, "wait", "w", false, "wait for the run to finish")
+	cmd.Flags().DurationVar(&timeout, "timeout", 30*time.Minute, "how long --wait waits")
+	return cmd
+}
+
+func waitRun(cmd *cobra.Command, c *client.Client, run api.Run, timeout time.Duration) (api.Run, error) {
+	deadline := time.Now().Add(timeout)
+	for run.FinishedAt == nil {
+		if time.Now().After(deadline) {
+			return run, fmt.Errorf("run %s is still %s", run.ID, run.Status)
+		}
+		select {
+		case <-cmd.Context().Done():
+			return run, cmd.Context().Err()
+		case <-time.After(3 * time.Second):
+		}
+		next, err := c.GetRun(cmd.Context(), run.ID)
+		if err != nil {
+			return run, err
+		}
+		run = next
+	}
+	return run, nil
+}
+
+func routineRunsCmd() *cobra.Command {
+	var limit int
+	cmd := &cobra.Command{
+		Use:   "runs <routine>",
+		Short: "List a routine's recent runs",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			runs, err := c.RoutineRuns(cmd.Context(), args[0], limit)
+			if err != nil {
+				return err
+			}
+			return output(runs, func() {
+				rows := make([][]string, 0, len(runs))
+				for _, r := range runs {
+					where := ""
+					if r.Session != nil {
+						where = r.Session.SandboxName + "/" + r.Session.ClaudeID[:8]
+					}
+					rows = append(rows, []string{r.ID, runColor(r.Status), ago(r.CreatedAt), where, firstNonEmpty(r.Reason, clipLine(r.Summary, 60))})
+				}
+				table([]string{"RUN", "STATUS", "WHEN", "SESSION", "DETAIL"}, rows)
+			})
+		},
+	}
+	cmd.Flags().IntVarP(&limit, "limit", "n", 20, "how many runs")
+	return cmd
+}
+
+func clipLine(s string, n int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
+	}
+	return s
+}
+
+func routineStatusCmd(use, short string, status api.RoutineStatus) *cobra.Command {
+	return &cobra.Command{
+		Use:   use + " <routine>",
+		Short: short,
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			r, err := c.UpdateRoutine(cmd.Context(), args[0], api.RoutineInput{Status: &status})
+			if err != nil {
+				return err
+			}
+			return output(r, func() { success("%s is %s", bold(r.Name), r.Status) })
+		},
+	}
+}
+
+func routineRemoveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "rm <routine>",
+		Aliases: []string{"delete"},
+		Short:   "Delete a routine and cancel its queued runs",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if err := c.DeleteRoutine(cmd.Context(), args[0]); err != nil {
+				return err
+			}
+			success("deleted %s", bold(args[0]))
+			return nil
+		},
+	}
+}

@@ -7,37 +7,6 @@ import (
 	"github.com/anforsm/bat.dev/internal/api"
 )
 
-func TestTriggerTargetFlags(t *testing.T) {
-	var req api.CreateTriggerRequest
-	if err := setTriggerTarget(&req, "web-stack", "", ""); err != nil || req.Target != api.TriggerTargetTemplate || req.Template != "web-stack" || req.Sandbox != "" {
-		t.Fatalf("template: %+v %v", req, err)
-	}
-	req = api.CreateTriggerRequest{}
-	if err := setTriggerTarget(&req, "", "work", ""); err != nil || req.Target != api.TriggerTargetFork || req.Sandbox != "work" {
-		t.Fatalf("fork: %+v %v", req, err)
-	}
-	if err := setTriggerTarget(&api.CreateTriggerRequest{}, "web-stack", "work", ""); err == nil {
-		t.Fatal("accepted --template with --fork")
-	}
-	if err := setTriggerTarget(&api.CreateTriggerRequest{}, "", "", ""); err == nil || !strings.Contains(err.Error(), "--template") {
-		t.Fatalf("no target: %v", err)
-	}
-}
-
-func TestTemplateRunProgressNamesTheVersion(t *testing.T) {
-	before := api.TriggerRun{Status: api.TriggerRunQueued}
-	now := api.TriggerRun{Status: api.TriggerRunStarting, SandboxName: "qa-abc123", TemplateVersion: 4}
-	if got := runProgress(before, now, api.TriggerTargetTemplate); len(got) != 1 || got[0] != "created qa-abc123 from template version 4" {
-		t.Fatalf("got %q", got)
-	}
-	if runVersion(now) != "v4" || runVersion(before) != "-" {
-		t.Fatal("run version column")
-	}
-	if got := triggerTarget(api.Trigger{Target: api.TriggerTargetTemplate, TemplateName: "web-stack"}); got != "from template web-stack" {
-		t.Fatalf("target %q", got)
-	}
-}
-
 func TestSetupFailureShowsTheLog(t *testing.T) {
 	if setupFailed(api.Sandbox{Name: "pr-1"}) != nil {
 		t.Fatal("a sandbox without setup failed")

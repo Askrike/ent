@@ -61,7 +61,7 @@ func TestEveryToolIsDescribedAndRequiresItsSandbox(t *testing.T) {
 			Required   []string       `json:"required"`
 		}
 		json.Unmarshal(b, &schema)
-		if _, ok := schema.Properties["sandbox"]; ok && tool.Name != "create_trigger" && !slices.Contains(schema.Required, "sandbox") {
+		if _, ok := schema.Properties["sandbox"]; ok && !slices.Contains([]string{"create_routine", "list_sessions"}, tool.Name) && !slices.Contains(schema.Required, "sandbox") {
 			t.Errorf("%s takes a sandbox but does not require it", tool.Name)
 		}
 	}
@@ -86,7 +86,8 @@ func TestTemplateTools(t *testing.T) {
 		{"save_template", "sandbox"},
 		{"save_template", "setup"},
 		{"create_sandbox", "from"},
-		{"create_trigger", "template"},
+		{"create_routine", "template"},
+		{"send_message", "at"},
 	} {
 		props, ok := properties[want.tool]
 		if !ok {

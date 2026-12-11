@@ -11,7 +11,7 @@ function sessionPath(target: SessionTarget) {
   return `/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}`
 }
 
-function endpoint(target: SessionTarget, action: 'messages' | 'keys' | 'prompt' | 'archive' | 'restore' | 'read' | 'interrupt' | 'stop') {
+function endpoint(target: SessionTarget, action: 'messages' | 'input' | 'keys' | 'prompt' | 'archive' | 'restore' | 'read' | 'interrupt' | 'stop') {
   return `${sessionPath(target)}/${action}`
 }
 
@@ -41,7 +41,7 @@ export async function sendMessage(target: SessionTarget, text: string, mode: Mes
 }
 
 export async function sendText(target: SessionTarget, text: string) {
-  await sendMessage(target, text)
+  await api(endpoint(target, 'input'), { method: 'POST', body: { text } })
 }
 
 export async function listMessages(target: SessionTarget, signal?: AbortSignal) {
