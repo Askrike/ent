@@ -111,7 +111,7 @@ export const SessionView = clientEntry(
     }
 
     function scrollToBottom(behavior: ScrollBehavior = 'auto') {
-      window.scrollTo({ top: document.documentElement.scrollHeight, behavior })
+      window.scrollTo({ top: Math.max(0, document.documentElement.scrollHeight - window.innerHeight), behavior })
     }
 
     function scheduleRender() {
