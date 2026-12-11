@@ -1,3 +1,4 @@
+import { routineToolKind } from './routine-format.ts'
 import type { ClaudeSession, SessionEvent, SessionPrompt } from './types.ts'
 
 export type SessionState = 'working' | 'waiting' | 'ready'
@@ -419,7 +420,8 @@ export function groupTranscript(events: SessionEvent[]): TranscriptItem[] {
   for (let event of events) {
     if (event.kind === 'assistant' && !event.text?.trim()) continue
     let last = items[items.length - 1]
-    let groupable = (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo') || event.kind === 'tool_result'
+    let groupable =
+      (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo' && !routineToolKind(event.tool)) || event.kind === 'tool_result'
     if (groupable) {
       if (last?.kind === 'tools') last.events.push(event)
       else items.push({ kind: 'tools', id: event.id, events: [event] })

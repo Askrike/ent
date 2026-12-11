@@ -99,7 +99,7 @@ export const TemplatesView = clientEntry(
           <div class="page-header">
             <div>
               <h1 class="page-title">Templates</h1>
-              <p class="page-subtitle">Frozen copies of a prepared sandbox. New sandboxes and trigger runs start from them in seconds.</p>
+              <p class="page-subtitle">Frozen copies of a prepared sandbox. New sandboxes and routine runs start from them in seconds.</p>
             </div>
           </div>
 
@@ -228,7 +228,7 @@ export const TemplatesView = clientEntry(
           <ConfirmDialog
             open={deleting !== null}
             title={`Delete ${deleting?.name ?? ''}?`}
-            body="The saved disk is removed and new sandboxes can no longer start from it. Sandboxes already made from it are not affected. Triggers that use the template must be changed or deleted first."
+            body="The saved disk is removed and new sandboxes can no longer start from it. Sandboxes already made from it are not affected. Routines that start from the template must be changed or deleted first."
             confirmLabel="Delete template"
             onClose={() => {
               deleting = null

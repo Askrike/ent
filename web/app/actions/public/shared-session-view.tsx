@@ -10,6 +10,8 @@ import { SessionStatus } from './session-parts.tsx'
 import { sharedSessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, ResultCard, ToolGroup } from './session-tools.tsx'
 import { TranscriptEvent, WorkingIndicator } from './session-view.tsx'
+import { RoutineToolCard } from './session-mailbox.tsx'
+import { routineToolKind } from './routine-format.ts'
 import type { SharedSession } from './types.ts'
 import { Spinner } from './ui.tsx'
 
@@ -200,6 +202,17 @@ export const SharedSessionView = clientEntry(
                   let { event } = item
                   if (event.kind === 'tool_use' && toolKind(event.tool) === 'todo') {
                     return <PlanCard key={event.id} event={event} latest={event.id === lastPlan?.id} />
+                  }
+                  if (event.kind === 'tool_use' && routineToolKind(event.tool)) {
+                    return (
+                      <RoutineToolCard
+                        key={event.id}
+                        event={event}
+                        result={event.toolUseId ? log.results.get(event.toolUseId) : undefined}
+                        sandboxName={handle.props.shared.sandboxName}
+                        readOnly
+                      />
+                    )
                   }
                   if (event.kind === 'tool_use') {
                     return (

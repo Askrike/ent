@@ -22,7 +22,10 @@ import {
   toolPhrase,
   workingSince,
 } from './session-format.ts'
-import { changeModel, fetchPrompt, markRead } from './session-input.ts'
+import { changeModel, fetchPrompt, listMessages, markRead } from './session-input.ts'
+import { subscribe } from './live.ts'
+import { fromLabel, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
+import { MessageQueue, RoutineToolCard } from './session-mailbox.tsx'
 import { sessionMoved, slashQuery } from './slash-commands.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
@@ -35,7 +38,7 @@ import { ShareDialog } from './session-share.tsx'
 import { SessionTerminal } from './session-terminal.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
-import type { ClaudeSession, SessionEvent } from './types.ts'
+import type { ClaudeSession, Message, MessageMode, SessionEvent } from './types.ts'
 import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 
@@ -61,6 +64,8 @@ interface PendingMessage {
   text: string
   starting: boolean
   answering: boolean
+  mode: MessageMode
+  beside: boolean
 }
 
 export const SessionView = clientEntry(
@@ -70,6 +75,7 @@ export const SessionView = clientEntry(
     let log = new EventLog()
     let expanded = new Set<string>()
     let pending: PendingMessage[] = []
+    let messages: Message[] = []
     let pendingId = 0
     let streamState: StreamState = 'connecting'
     let backlogLoaded = false
@@ -135,6 +141,27 @@ export const SessionView = clientEntry(
       if (index >= 0) pending.splice(index, 1)
     }
 
+    function ownsMessage(message: Message) {
+      return message.sandboxId === handle.props.sandboxId && (message.claudeId === session.id || Boolean(session.key && message.sessionKey === session.key))
+    }
+
+    async function loadMessages(signal: AbortSignal) {
+      try {
+        let fresh = await listMessages({ sandboxId: handle.props.sandboxId, sessionId: session.id }, signal)
+        if (signal.aborted) return
+        messages = fresh.reduce((list, message) => upsertMessage(list, message), [] as Message[])
+        scheduleRender()
+      } catch {}
+    }
+
+    function settleSent(message: Message | undefined, local: PendingMessage) {
+      if (!message) return
+      messages = upsertMessage(messages, message)
+      if (message.status === 'pending') pending = pending.filter((candidate) => candidate !== local)
+      else local.beside = sentBesideTerminal(message)
+      scheduleRender()
+    }
+
     function connect() {
       connection?.abort()
       connection = new AbortController()
@@ -149,6 +176,8 @@ export const SessionView = clientEntry(
       unseen = 0
       stuck = true
       backlogLoaded = log.events.length > 0
+      messages = []
+      loadMessages(signal)
       streamSessionEvents(
         sessionEventsUrl(sandboxId, sessionId),
         {
@@ -173,6 +202,7 @@ export const SessionView = clientEntry(
             scheduleRender()
           },
           onState(next) {
+            if (next === 'live' && streamState !== 'live' && backlogLoaded) loadMessages(signal)
             if (next === 'live') confirmingOverlap = true
             streamState = next
             if (next === 'live') markSeen()
@@ -332,6 +362,13 @@ export const SessionView = clientEntry(
         },
         { signal: handle.signal, capture: true },
       )
+      subscribe((event) => {
+        if (event.type === 'message' && ownsMessage(event.message)) {
+          messages = upsertMessage(messages, event.message)
+          scheduleRender()
+        }
+        if (event.type === 'resync' && connection) loadMessages(connection.signal)
+      }, handle.signal)
       connect()
     })
 
@@ -368,15 +405,17 @@ export const SessionView = clientEntry(
       let activity = working || waiting ? currentActivity(log.events, log.results) : undefined
       let queue = log.visibleQueue()
       let outgoing = [
-        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false, answering: false })),
+        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false, answering: false, beside: false })),
         ...pending.map((message) => ({
           key: `p${message.id}`,
           text: message.text,
-          queued: working && !message.starting && !message.answering,
+          queued: false,
           starting: message.starting,
           answering: message.answering,
+          beside: message.beside,
         })),
       ]
+      let mailboxWaiting = waitingMessages(messages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       syncTitle(question || waiting ? '❓' : working ? '●' : '')
 
@@ -470,6 +509,12 @@ export const SessionView = clientEntry(
                 </select>
               ) : (
                 session.model && <span class="session-meta-item mono hide-sm">{session.model}</span>
+              )}
+              {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (
+                <a class="origin-badge" href={routineHref({ id: session.origin.id ?? '', name: session.origin.name ?? '' })} title="This session was started by a routine">
+                  <Icon name="repeat" size={12} />
+                  Started by routine <strong>{session.origin.name || session.origin.id}</strong>
+                </a>
               )}
               {session.archived && (
                 <span class="pill session-pill tone-archived">
@@ -591,6 +636,16 @@ export const SessionView = clientEntry(
                 if (event.kind === 'tool_use' && toolKind(event.tool) === 'todo') {
                   return <PlanCard key={event.id} event={event} latest={event.id === lastPlan?.id} />
                 }
+                if (event.kind === 'tool_use' && routineToolKind(event.tool)) {
+                  return (
+                    <RoutineToolCard
+                      key={event.id}
+                      event={event}
+                      result={event.toolUseId ? log.results.get(event.toolUseId) : undefined}
+                      sandboxName={sandboxName || sandboxId}
+                    />
+                  )
+                }
                 if (event.kind === 'tool_use') {
                   return (
                     <AnsweredCard
@@ -613,7 +668,12 @@ export const SessionView = clientEntry(
                 <div class="msg-user-stack">
                   <UserBubble text={message.text} />
                   <span class="msg-user-state">
-                    {message.starting ? (
+                    {message.beside ? (
+                      <>
+                        <Icon name="check" size={11} />
+                        Sent beside the terminal
+                      </>
+                    ) : message.starting ? (
                       <>
                         <Spinner size={10} />
                         Starting Claude…
@@ -677,24 +737,34 @@ export const SessionView = clientEntry(
                 {unseen > 0 ? `${unseen} new` : 'Jump to latest'}
               </button>
             )}
+            <MessageQueue
+              messages={messages}
+              target={target}
+              onChange={(message) => {
+                messages = upsertMessage(messages, message)
+                scheduleRender()
+              }}
+            />
             <Composer
               target={target}
               working={working}
               waiting={waiting}
-              queued={outgoing.length}
+              queued={outgoing.length + mailboxWaiting}
               history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
               cwd={session.cwd}
               fill={restored}
               onStopped={() => refreshSoon(1200)}
-              onSent={(text) => {
+              onSent={(text, sent) => {
+                let local = pending.find((message) => message.text === text)
+                if (local) settleSent(sent, local)
                 if (!slashQuery(text.split(/\s/)[0] ?? '')) return
                 pending = pending.filter((message) => message.text !== text)
                 scheduleRender()
               }}
-              onSubmit={(text) => {
+              onSubmit={(text, mode) => {
                 let starting = !session.running
                 refreshSoon(starting ? 4000 : 2500)
-                let message = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting }
+                let message: PendingMessage = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting, mode, beside: false }
                 let before = session
                 pending.push(message)
                 changeLocally({ working: true, archived: false })
@@ -805,9 +875,16 @@ function UserMessage(handle: Handle<{ event: SessionEvent }>) {
     let { text, files } = splitAttachments(event.text ?? '')
     let long = text.split('\n').length > collapsedUserLines || text.length > 1200
     let clamped = long && !showAll
+    let label = event.from?.kind === 'person' ? 'sent beside the terminal' : fromLabel(event.from)
     return (
-      <div class="msg-user" title={eventTime(event)}>
+      <div class="msg-user" title={eventTime(event)} data-from={event.from?.kind}>
         <div class="msg-user-stack">
+          {label && (
+            <span class="msg-user-from">
+              <Icon name={event.from?.kind === 'routine' ? 'repeat' : event.from?.kind === 'person' ? 'terminal' : 'cornerDownLeft'} size={11} />
+              {label}
+            </span>
+          )}
           {event.images?.length ? <ImageStrip images={event.images} /> : null}
           {files.length > 0 && <SentAttachments files={files} />}
           {text && (

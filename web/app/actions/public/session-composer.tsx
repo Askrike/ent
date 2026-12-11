@@ -5,10 +5,10 @@ import { api, errorMessage } from './api.ts'
 import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, watchPageDrops, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
-import { sendKeys, sendText, type SessionTarget } from './session-input.ts'
+import { interruptSession, sendKeys, sendMessage, type SessionTarget } from './session-input.ts'
 import { matchCommands, slashQuery } from './slash-commands.ts'
 import { toast } from './toast.ts'
-import type { SlashCommand } from './types.ts'
+import type { Message, MessageMode, SlashCommand } from './types.ts'
 import { Spinner } from './ui.tsx'
 
 const maxHeight = 220
@@ -51,8 +51,8 @@ export function Composer(
     history: string[]
     cwd?: string
     fill?: { text: string; at: number }
-    onSubmit: (text: string) => () => void
-    onSent?: (text: string) => void
+    onSubmit: (text: string, mode: MessageMode) => () => void
+    onSent?: (text: string, message?: Message) => void
     onStopped: () => void
   }>,
 ) {
@@ -122,7 +122,7 @@ export function Composer(
     handle.update()
   }
 
-  async function send() {
+  async function send(mode: MessageMode = 'queue') {
     let typed = text.trim()
     if ((!typed && attachments.items.length === 0) || sending) return
     sending = true
@@ -139,13 +139,13 @@ export function Composer(
       }
     }
     let sentAttachments = attachments.items
-    let rollback = handle.props.onSubmit(prompt)
+    let rollback = handle.props.onSubmit(prompt, mode)
     recall = -1
     setText('')
     attachments.items = []
     try {
-      await sendText(handle.props.target, prompt)
-      handle.props.onSent?.(prompt)
+      let message = await sendMessage(handle.props.target, prompt, mode)
+      handle.props.onSent?.(prompt, message)
       for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
     } catch (error) {
       rollback()
@@ -163,7 +163,7 @@ export function Composer(
     stopping = true
     handle.update()
     try {
-      await sendKeys(handle.props.target, ['Escape'])
+      await interruptSession(handle.props.target)
       handle.props.onStopped()
     } catch (error) {
       toast.error('Could not interrupt Claude', errorMessage(error))
@@ -368,7 +368,7 @@ export function Composer(
                 if (event.key !== 'Enter' || event.shiftKey) return
                 if (usesTouchKeyboard() && !event.metaKey && !event.ctrlKey) return
                 event.preventDefault()
-                send()
+                send(event.metaKey || event.ctrlKey ? 'interrupt' : 'queue')
               }),
             ]}
           />
@@ -412,9 +412,15 @@ export function Composer(
             <kbd>Enter</kbd> new line
           </span>
           {working ? (
-            <span>
-              <kbd>Esc</kbd> interrupt
-            </span>
+            <>
+              <span>
+                <kbd>{isMac() ? '⌘' : 'Ctrl'}</kbd>
+                <kbd>Enter</kbd> interrupt and send
+              </span>
+              <span>
+                <kbd>Esc</kbd> interrupt
+              </span>
+            </>
           ) : (
             <span>
               <kbd>↑</kbd> last message
@@ -427,6 +433,10 @@ export function Composer(
       </div>
     )
   }
+}
+
+function isMac() {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 }
 
 function usesTouchKeyboard() {

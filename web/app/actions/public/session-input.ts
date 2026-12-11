@@ -1,6 +1,6 @@
 import { api } from './api.ts'
 import type { InputStep } from './session-format.ts'
-import type { SessionPrompt } from './types.ts'
+import type { Message, MessageMode, SendResult, SessionPrompt } from './types.ts'
 
 export interface SessionTarget {
   sandboxId: string
@@ -11,7 +11,7 @@ function sessionPath(target: SessionTarget) {
   return `/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/sessions/${encodeURIComponent(target.sessionId)}`
 }
 
-function endpoint(target: SessionTarget, action: 'input' | 'keys' | 'prompt' | 'archive' | 'restore' | 'read') {
+function endpoint(target: SessionTarget, action: 'messages' | 'keys' | 'prompt' | 'archive' | 'restore' | 'read' | 'interrupt' | 'stop') {
   return `${sessionPath(target)}/${action}`
 }
 
@@ -31,8 +31,38 @@ export async function deleteSession(target: SessionTarget) {
   await api(sessionPath(target), { method: 'DELETE' })
 }
 
+export function newIdempotencyKey() {
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+}
+
+export async function sendMessage(target: SessionTarget, text: string, mode: MessageMode = 'queue', idempotencyKey = newIdempotencyKey()) {
+  let result = await api<SendResult>(endpoint(target, 'messages'), { method: 'POST', body: { text, mode, idempotencyKey } })
+  return result?.message
+}
+
 export async function sendText(target: SessionTarget, text: string) {
-  await api(endpoint(target, 'input'), { method: 'POST', body: { text } })
+  await sendMessage(target, text)
+}
+
+export async function listMessages(target: SessionTarget, signal?: AbortSignal) {
+  return (await api<Message[]>(endpoint(target, 'messages'), { signal })) ?? []
+}
+
+export async function cancelMessage(target: SessionTarget, messageId: string) {
+  await api(`${endpoint(target, 'messages')}/${encodeURIComponent(messageId)}`, { method: 'DELETE' })
+}
+
+export async function resendMessage(target: SessionTarget, messageId: string) {
+  let result = await api<SendResult>(`${endpoint(target, 'messages')}/${encodeURIComponent(messageId)}/resend`, { method: 'POST' })
+  return result?.message
+}
+
+export async function interruptSession(target: SessionTarget) {
+  await api(endpoint(target, 'interrupt'), { method: 'POST' })
+}
+
+export async function stopSession(target: SessionTarget) {
+  await api(endpoint(target, 'stop'), { method: 'POST' })
 }
 
 export async function sendKeys(target: SessionTarget, keys: string[]) {
