@@ -1,0 +1,259 @@
+package claudelive
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+)
+
+const (
+	claudeID   = "11111111-2222-3333-4444-555555555555"
+	claudePID  = 4242
+	emptyPane  = "──────────────────────────────\n❯ \x1b[2mTry \"fix typecheck errors\"\x1b[0m\n──────────────────────────────\n"
+	draftPane  = "──────────────────────────────\n❯ half typed\n──────────────────────────────\n"
+	transcript = "-home-user-work/" + claudeID + ".jsonl"
+)
+
+type fakeTerminal struct {
+	m        *fakeMachine
+	screen   string
+	attached bool
+	pastes   []string
+	escapes  int
+	onEscape func()
+	silent   bool
+}
+
+func (f *fakeTerminal) Capture(context.Context, string) (string, error) { return f.screen, nil }
+func (f *fakeTerminal) Attached(context.Context, string) (bool, error)  { return f.attached, nil }
+
+func (f *fakeTerminal) Paste(_ context.Context, _ string, text string) error {
+	f.pastes = append(f.pastes, text)
+	if !f.silent {
+		f.m.appendEntry(map[string]any{"type": "user", "promptId": fmt.Sprintf("paste-%d", len(f.pastes)), "timestamp": time.Now().UTC(), "message": map[string]any{"role": "user", "content": text}})
+	}
+	return nil
+}
+
+func (f *fakeTerminal) Escape(context.Context, string) error {
+	f.escapes++
+	if f.onEscape != nil {
+		f.onEscape()
+	}
+	return nil
+}
+
+func (m *fakeMachine) appendEntry(e map[string]any) {
+	path := filepath.Join(m.env.Home, ".claude", "projects", transcript)
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	defer f.Close()
+	b, _ := json.Marshal(e)
+	f.Write(append(b, '\n'))
+}
+
+func (m *fakeMachine) claudeStatus(status string, since time.Time) {
+	m.session(claudePID, fmt.Sprintf(`{"pid":%d,"sessionId":%q,"status":%q,"tmux":"bat-11111111:@0.%%0","statusUpdatedAt":%d}`, claudePID, claudeID, status, since.UnixMilli()))
+}
+
+type harness struct {
+	m      *fakeMachine
+	term   *fakeTerminal
+	pushes []ChannelPush
+	d      *Deliverer
+	pushOK bool
+	absorb bool
+}
+
+func newHarness(t *testing.T, status string) *harness {
+	m := newFakeMachine(t)
+	m.process(claudePID, 1, "claude")
+	m.claudeStatus(status, time.Now().Add(-time.Minute))
+	m.write(m.env.ChannelSocket(claudePID), "")
+	h := &harness{m: m, term: &fakeTerminal{m: m, screen: emptyPane}, pushOK: true}
+	h.d = &Deliverer{
+		Env:  m.env,
+		Term: h.term,
+		Push: func(socket string, p ChannelPush) error {
+			if socket != m.env.ChannelSocket(claudePID) {
+				t.Fatalf("pushed to %s", socket)
+			}
+			if !h.pushOK {
+				return errors.New("connection refused")
+			}
+			h.pushes = append(h.pushes, p)
+			tag := fmt.Sprintf("<channel source=\"plugin:bat:bat\" msg_id=%q kind=%q>\n%s\n</channel>", p.Meta.MsgID, p.Meta.Kind, p.Content)
+			if h.absorb {
+				m.appendEntry(map[string]any{"type": "attachment", "timestamp": time.Now().UTC(), "attachment": map[string]any{"type": "queued_command", "prompt": tag}})
+			} else {
+				m.appendEntry(map[string]any{"type": "user", "isMeta": true, "promptId": "chan-" + p.Meta.MsgID, "timestamp": time.Now().UTC(), "message": map[string]any{"role": "user", "content": tag}})
+			}
+			return nil
+		},
+		Now:           time.Now,
+		Poll:          5 * time.Millisecond,
+		ConfirmWithin: 100 * time.Millisecond,
+		IdleWithin:    500 * time.Millisecond,
+	}
+	return h
+}
+
+func request(kind, id string) api.DeliverRequest {
+	return api.DeliverRequest{ClaudeID: claudeID, MessageID: id, Text: "do the thing", Kind: kind, Sender: "someone", Since: time.Now().Add(-time.Second)}
+}
+
+func (h *harness) deliver(req api.DeliverRequest) api.DeliverResult {
+	return h.d.Deliver(context.Background(), req)
+}
+
+func expect(t *testing.T, got api.DeliverResult, result api.DeliverOutcome, route, prompt string) {
+	t.Helper()
+	if got.Result != result || got.Route != route || got.PromptID != prompt {
+		t.Fatalf("got %+v, want %s route=%q prompt=%q", got, result, route, prompt)
+	}
+}
+
+func TestRoutineGoesThroughTheChannelBesideADraft(t *testing.T) {
+	h := newHarness(t, "idle")
+	h.term.screen = draftPane
+	req := request("routine", "m1")
+	req.Routine = "nightly"
+	expect(t, h.deliver(req), api.DeliverDelivered, "channel", "chan-m1")
+	if len(h.term.pastes) != 0 || len(h.pushes) != 1 {
+		t.Fatalf("pastes %v pushes %v", h.term.pastes, h.pushes)
+	}
+	want := ChannelMeta{MsgID: "m1", Kind: "routine", Sender: "someone", Routine: "nightly"}
+	if h.pushes[0].Meta != want || h.pushes[0].Content != "do the thing" {
+		t.Fatalf("pushed %+v", h.pushes[0])
+	}
+}
+
+func TestSameMessageIsPushedOnce(t *testing.T) {
+	h := newHarness(t, "idle")
+	expect(t, h.deliver(request("routine", "m1")), api.DeliverDelivered, "channel", "chan-m1")
+	expect(t, h.deliver(request("routine", "m1")), api.DeliverDelivered, "", "chan-m1")
+	if len(h.pushes) != 1 {
+		t.Fatalf("pushed %d times", len(h.pushes))
+	}
+}
+
+func TestPersonIntoAnEmptyDetachedBoxIsPasted(t *testing.T) {
+	h := newHarness(t, "idle")
+	expect(t, h.deliver(request("person", "p1")), api.DeliverDelivered, "paste", "paste-1")
+	if len(h.pushes) != 0 || len(h.term.pastes) != 1 {
+		t.Fatalf("pastes %v pushes %v", h.term.pastes, h.pushes)
+	}
+	expect(t, h.deliver(request("person", "p1")), api.DeliverDelivered, "", "paste-1")
+	if len(h.term.pastes) != 1 {
+		t.Fatal("pasted twice")
+	}
+}
+
+func TestPersonBesideAnAttachedTerminalGoesThroughTheChannel(t *testing.T) {
+	h := newHarness(t, "idle")
+	h.term.attached = true
+	expect(t, h.deliver(request("person", "p1")), api.DeliverDelivered, "channel", "chan-p1")
+}
+
+func TestBusyWaits(t *testing.T) {
+	h := newHarness(t, "busy")
+	got := h.deliver(request("person", "p1"))
+	if got.Result != api.DeliverWait || got.Reason != ReasonWorking || got.PID != claudePID {
+		t.Fatalf("got %+v", got)
+	}
+	if len(h.pushes)+len(h.term.pastes)+h.term.escapes != 0 {
+		t.Fatal("touched a busy session")
+	}
+}
+
+func TestInterruptEscapesThenDelivers(t *testing.T) {
+	h := newHarness(t, "busy")
+	h.term.onEscape = func() { h.m.claudeStatus("idle", time.Now().Add(-1500*time.Millisecond)) }
+	req := request("person", "p1")
+	req.Interrupt = true
+	expect(t, h.deliver(req), api.DeliverDelivered, "paste", "paste-1")
+	if h.term.escapes != 1 {
+		t.Fatalf("escapes %d", h.term.escapes)
+	}
+}
+
+func TestInterruptSettlesAFreshIdle(t *testing.T) {
+	h := newHarness(t, "busy")
+	h.term.onEscape = func() { h.m.claudeStatus("idle", time.Now()) }
+	req := request("routine", "r1")
+	req.Interrupt = true
+	expect(t, h.deliver(req), api.DeliverDelivered, "channel", "chan-r1")
+}
+
+func TestNotRunning(t *testing.T) {
+	h := newHarness(t, "idle")
+	req := request("routine", "m1")
+	req.ClaudeID = "someone-else"
+	if got := h.deliver(req); got.Result != api.DeliverNotRunning {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestAbsorbedIntoARunningTurn(t *testing.T) {
+	h := newHarness(t, "idle")
+	h.absorb = true
+	expect(t, h.deliver(request("routine", "m1")), api.DeliverAbsorbed, "channel", "")
+	expect(t, h.deliver(request("routine", "m1")), api.DeliverAbsorbed, "", "")
+	if len(h.pushes) != 1 {
+		t.Fatalf("pushed %d times", len(h.pushes))
+	}
+}
+
+func TestDeadChannelFallsBackToPasteOnlyIntoAnEmptyBox(t *testing.T) {
+	h := newHarness(t, "idle")
+	h.pushOK = false
+	expect(t, h.deliver(request("routine", "m1")), api.DeliverDelivered, "paste", "paste-1")
+
+	h = newHarness(t, "idle")
+	h.pushOK = false
+	h.term.screen = draftPane
+	got := h.deliver(request("routine", "m1"))
+	if got.Result != api.DeliverWait || got.Reason != ReasonDraft || len(h.term.pastes) != 0 {
+		t.Fatalf("got %+v pastes %v", got, h.term.pastes)
+	}
+}
+
+func TestNoChannelSocketNeverTypesIntoADraft(t *testing.T) {
+	h := newHarness(t, "idle")
+	os.Remove(h.m.env.ChannelSocket(claudePID))
+	h.term.screen = draftPane
+	got := h.deliver(request("person", "p1"))
+	if got.Result != api.DeliverWait || got.Reason != ReasonDraft || len(h.term.pastes)+len(h.pushes) != 0 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestUnconfirmedWaits(t *testing.T) {
+	h := newHarness(t, "idle")
+	h.term.silent = true
+	got := h.deliver(request("person", "p1"))
+	if got.Result != api.DeliverWait || got.Reason != ReasonUnconfirmed || got.Route != "paste" {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestValidateDeliver(t *testing.T) {
+	if ValidateDeliver(api.DeliverRequest{ClaudeID: "a", MessageID: "b", Text: "c"}) != nil {
+		t.Fatal("valid request refused")
+	}
+	for _, r := range []api.DeliverRequest{{MessageID: "b", Text: "c"}, {ClaudeID: "a", Text: "c"}, {ClaudeID: "a", MessageID: "b"}} {
+		if ValidateDeliver(r) == nil {
+			t.Fatalf("accepted %+v", r)
+		}
+	}
+}

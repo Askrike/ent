@@ -1,0 +1,48 @@
+package tuipane
+
+import (
+	"regexp"
+	"strings"
+	"unicode/utf8"
+)
+
+var (
+	dimRun = regexp.MustCompile(`\x1b\[2m.*?(\x1b\[(0|22)m|$)`)
+	csi    = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+)
+
+func stripLine(l string) string {
+	return csi.ReplaceAllString(dimRun.ReplaceAllString(l, ""), "")
+}
+
+func isRule(l string) bool {
+	t := strings.TrimSpace(l)
+	return utf8.RuneCountInString(t) >= 20 && strings.Trim(t, "─") == ""
+}
+
+func InputDraft(screen string) (draft string, ok bool) {
+	lines := strings.Split(screen, "\n")
+	var rules []int
+	for i, l := range lines {
+		if isRule(stripLine(l)) {
+			rules = append(rules, i)
+		}
+	}
+	if len(rules) < 2 {
+		return "", false
+	}
+	top, bottom := rules[len(rules)-2], rules[len(rules)-1]
+	var parts []string
+	for i, l := range lines[top+1 : bottom] {
+		t := stripLine(l)
+		if i == 0 {
+			p := strings.TrimLeft(t, " ")
+			if !strings.HasPrefix(p, "❯") {
+				return "", false
+			}
+			t = strings.TrimPrefix(p, "❯")
+		}
+		parts = append(parts, strings.TrimSpace(strings.ReplaceAll(t, " ", " ")))
+	}
+	return strings.TrimSpace(strings.Join(parts, "\n")), true
+}

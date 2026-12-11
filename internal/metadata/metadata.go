@@ -3,6 +3,7 @@ package metadata
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -53,6 +54,10 @@ func URL() (string, error) {
 var client = &http.Client{Timeout: 20 * time.Second}
 
 func Request(method, path string, body, out any) error {
+	return RequestContext(context.Background(), method, path, body, out)
+}
+
+func RequestContext(ctx context.Context, method, path string, body, out any) error {
 	base, err := URL()
 	if err != nil {
 		return err
@@ -62,7 +67,7 @@ func Request(method, path string, body, out any) error {
 		b, _ := json.Marshal(body)
 		rdr = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, base+path, rdr)
+	req, err := http.NewRequestWithContext(ctx, method, base+path, rdr)
 	if err != nil {
 		return err
 	}

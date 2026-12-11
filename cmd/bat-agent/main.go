@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,9 +12,14 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/anforsm/bat.dev/internal/agent"
 	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/batchannel"
+	"github.com/anforsm/bat.dev/internal/claudelive"
+	"github.com/anforsm/bat.dev/internal/claudeplugin"
 	"github.com/anforsm/bat.dev/internal/desktop"
 	"github.com/anforsm/bat.dev/internal/sandboxtools"
 	"github.com/anforsm/bat.dev/internal/selfupdate"
@@ -75,6 +81,19 @@ func main() {
 			fmt.Fprintln(os.Stderr, "bat-android:", err)
 			os.Exit(1)
 		}
+	case "hook":
+		batchannel.RunHook(os.Stdin, os.Getppid())
+	case "channel":
+		if err := batchannel.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent channel:", err)
+			os.Exit(1)
+		}
+	case "channel-flag":
+		if flag := claudeplugin.ChannelFlagFor(claudelive.DefaultEnv().Home, claudeplugin.ManagedSettings); flag != "" {
+			fmt.Println(flag)
+		}
+	case "session":
+		session(args[1:])
 	case "version":
 		fmt.Println(version.Version)
 	case selfupdate.InstallCommand:
@@ -85,7 +104,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | devtools-mcp | android <command> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | devtools-mcp | android <command> | hook | channel | channel-flag | session deliver | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
 	os.Exit(2)
 }
 
@@ -231,4 +250,23 @@ func installUpdate(args []string) {
 		fmt.Fprintln(os.Stderr, "bat-agent "+selfupdate.InstallCommand+":", err)
 		os.Exit(1)
 	}
+}
+
+func session(args []string) {
+	if len(args) != 1 || args[0] != "deliver" {
+		fmt.Fprintln(os.Stderr, "usage: bat-agent session deliver < request.json")
+		os.Exit(2)
+	}
+	var req api.DeliverRequest
+	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
+		fmt.Fprintln(os.Stderr, "bat-agent session deliver: invalid request:", err)
+		os.Exit(2)
+	}
+	if err := claudelive.ValidateDeliver(req); err != nil {
+		fmt.Fprintln(os.Stderr, "bat-agent session deliver:", err)
+		os.Exit(2)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	json.NewEncoder(os.Stdout).Encode(claudelive.NewDeliverer().Deliver(ctx, req))
 }

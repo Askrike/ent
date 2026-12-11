@@ -1,0 +1,60 @@
+package claudelive
+
+import (
+	"testing"
+	"time"
+)
+
+func at(s string) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		panic(err)
+	}
+	return t
+}
+
+func TestScanRealTranscript(t *testing.T) {
+	cases := []struct {
+		name   string
+		want   Wanted
+		found  Found
+		prompt string
+	}{
+		{"channel message by msg_id", Wanted{MessageID: "m-b2"}, FoundDelivered, "3dc6d7c4-abb1-4ffb-959f-d8dfde264123"},
+		{"paste by its exact text after since", Wanted{MessageID: "m-c1", PasteText: "Reply with just the word BADGER.", Since: at("2026-12-11T22:31:10Z")}, FoundDelivered, "69ff2559-ac64-40b9-b030-ffa24eb9205b"},
+		{"paste text before since does not count", Wanted{MessageID: "m-c1", PasteText: "Reply with just the word BADGER.", Since: at("2026-12-11T22:31:12Z")}, NotFound, ""},
+		{"pasted slash command", Wanted{MessageID: "m-h1", PasteText: "/loop 10m reply with just the word TICK", Since: at("2026-12-11T22:32:00Z")}, FoundDelivered, "d6a91605-ccb7-4b83-b27d-eefcb443e6b9"},
+		{"pushed mid-turn is absorbed", Wanted{MessageID: "m-abs1"}, FoundAbsorbed, ""},
+		{"unknown msg_id", Wanted{MessageID: "m-zz"}, NotFound, ""},
+		{"a prefix of a msg_id does not match", Wanted{MessageID: "m-b"}, NotFound, ""},
+		{"channel text alone is not a paste", Wanted{MessageID: "m-x", PasteText: "Reply with just the word HERON.", Since: at("2026-12-11T00:00:00Z")}, NotFound, ""},
+	}
+	for _, c := range cases {
+		m := ScanTranscriptFile("testdata/transcript.jsonl", c.want)
+		if m.Found != c.found || m.PromptID != c.prompt {
+			t.Errorf("%s: got %+v, want found=%v prompt=%q", c.name, m, c.found, c.prompt)
+		}
+	}
+}
+
+func TestTypedForm(t *testing.T) {
+	cases := map[string]string{
+		"plain text": "plain text",
+		"<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>10m hi</command-args>": "/loop 10m hi",
+		"<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>":     "/clear",
+	}
+	for in, want := range cases {
+		if got := typedForm(in); got != want {
+			t.Errorf("typedForm(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestScanMissingFile(t *testing.T) {
+	if m := ScanTranscriptFile("", Wanted{MessageID: "x"}); m.Found != NotFound {
+		t.Fatal(m)
+	}
+	if m := ScanTranscriptFile("testdata/none.jsonl", Wanted{MessageID: "x"}); m.Found != NotFound {
+		t.Fatal(m)
+	}
+}
