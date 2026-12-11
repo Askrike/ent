@@ -5,7 +5,7 @@ import { api, errorMessage } from './api.ts'
 import { timeAgo } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
-import { loginInput, loginOutcome, siteName, type LoginOutcome } from './session-format.ts'
+import { loginInput, loginOutcome, movedToBackground, siteName, type LoginOutcome } from './session-format.ts'
 import { pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
 import type { ConsoleState } from './terminal-session.ts'
@@ -611,7 +611,7 @@ export function LoginToolCard(handle: Handle<{ event: SessionEvent; result?: Ses
       }
     }, handle.signal)
     let look = async (signal: AbortSignal) => {
-      if (request || handle.props.result) return
+      if (request || (handle.props.result && !movedToBackground(handle.props.result.text))) return
       let requests = await api<SiteLoginRequest[]>(`/api/v1/sandboxes/${encodeURIComponent(handle.props.sandboxId)}/login-requests`, { signal })
       request = findRequest(requests ?? [], handle.props.event, loginInput(handle.props.event.input).site)
       searching = false
@@ -622,7 +622,8 @@ export function LoginToolCard(handle: Handle<{ event: SessionEvent; result?: Ses
   })
 
   return () => {
-    let { event, result, readOnly } = handle.props
+    let { event, readOnly } = handle.props
+    let result = handle.props.result && !movedToBackground(handle.props.result.text) ? handle.props.result : undefined
     let input = loginInput(event.input)
     if (result) {
       let outcome = loginOutcome(result.text, result.isError)

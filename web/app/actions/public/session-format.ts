@@ -570,6 +570,10 @@ export function loginInput(input: string | undefined): LoginInput {
 
 export type LoginOutcome = 'signed_in' | 'credentials' | 'declined' | 'failed'
 
+export function movedToBackground(text: string | undefined) {
+  return /moved to the background/i.test(text ?? '')
+}
+
 export function loginOutcome(text: string | undefined, isError: boolean | undefined): LoginOutcome {
   let value = (text ?? '').toLowerCase()
   if (isError) return 'failed'
