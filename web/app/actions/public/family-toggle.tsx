@@ -1,7 +1,6 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { Icon } from './icons.tsx'
 import { sessionState } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
 
@@ -34,7 +33,7 @@ export function FamilyToggle(handle: Handle<{ states: FamilyState[]; open: boole
         data-state={mostUrgent(states)}
         mix={on('click', onToggle)}
       >
-        {open ? <Icon name="chevronDown" size={12} class="family-fold" /> : `+${count}`}
+        {open ? 'Hide' : `+${count}`}
       </button>
     )
   }

@@ -185,9 +185,7 @@ export function SessionList(
                           toggleFamily(key)
                         })}
                       >
-                        <Icon name="fork" size={12} />
-                        {members.length}
-                        <Icon name="chevronDown" size={12} class="family-chip-chevron" />
+                        {familyOpen ? 'Hide' : `+${members.length}`}
                       </span>
                     )}
                     {owners[session.sandboxId] && (

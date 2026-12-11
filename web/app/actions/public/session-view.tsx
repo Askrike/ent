@@ -1021,7 +1021,6 @@ function SessionRelatives(handle: Handle<{ session: ClaudeSession; sessions: Cla
       <div class="session-relatives">
         {session.parentId && (
           <span class="session-relative-line">
-            <Icon name="cornerDownLeft" size={13} class="session-relative-icon" />
             Started by
             <a class="session-relative" href={parentHref} data-rmx-prefetch="intent">
               {parent ? sessionTitle(parent) : `session ${session.parentId.slice(0, 8)}`}
@@ -1030,7 +1029,6 @@ function SessionRelatives(handle: Handle<{ session: ClaudeSession; sessions: Cla
         )}
         {children.length > 0 && (
           <span class="session-relative-line">
-            <Icon name="fork" size={13} class="session-relative-icon" />
             Started {children.length} session{children.length === 1 ? '' : 's'}
             {visible.map((child) => (
               <a key={`${child.sandboxId}/${child.id}`} class="session-relative" href={sessionHref(child)} data-state={sessionState(child)} data-rmx-prefetch="intent">

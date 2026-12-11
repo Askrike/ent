@@ -8777,9 +8777,6 @@ video.file-media {
   gap: 4px 8px;
 }
 
-.session-relative-icon {
-  flex: none;
-}
 
 .session-relative {
   display: inline-flex;
@@ -9026,10 +9023,6 @@ video.file-media {
   color: var(--warn);
 }
 
-.family-fold {
-  transform: rotate(180deg);
-}
-
 .working-family > .family-toggle {
   top: 9px;
   right: 6px;
@@ -9070,26 +9063,21 @@ video.file-media {
 
 .family-chip {
   display: none;
+  min-width: 30px;
   cursor: pointer;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
 }
 
-.family-chip[data-state='waiting'] {
-  background: color-mix(in srgb, var(--warn) 14%, transparent);
+.family-chip[data-state='waiting']:not([data-open]) {
+  font-weight: 600;
   color: var(--warn);
 }
 
-.family-chip[data-state='working'],
-.family-chip[data-state='unread'] {
-  background: var(--accent-soft);
+.family-chip[data-state='working']:not([data-open]),
+.family-chip[data-state='unread']:not([data-open]) {
+  font-weight: 600;
   color: var(--accent);
-}
-
-.family-chip-chevron {
-  transition: transform 120ms ease;
-}
-
-.family-chip[data-open] .family-chip-chevron {
-  transform: rotate(180deg);
 }
 
 @media (max-width: 760px) {
