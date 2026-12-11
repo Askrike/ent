@@ -8758,215 +8758,8 @@ video.file-media {
   }
 }
 
-.working-list:has(.working-family[data-parent]) {
-  margin-left: -10px;
-  padding-left: 10px;
-}
-
-.working-family > .working-row {
-  position: relative;
-}
-
-.working-family {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-}
-
-.working-family-toggle {
-  position: absolute;
-  top: 9px;
-  left: -10px;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--text-3);
-  cursor: pointer;
-}
-
-.working-family-toggle:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.working-family-toggle .icon {
-  transition: transform 120ms ease;
-}
-
-.working-family-toggle[aria-expanded='true'] .icon {
-  transform: rotate(90deg);
-}
-
-.working-family .working-name {
-  display: flex;
-  gap: 4px;
-}
-
-.working-name-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.working-folded {
-  flex: none;
-  font-weight: 400;
-  color: var(--text-3);
-}
-
-.working-folded[data-state='waiting'] {
-  font-weight: 600;
-  color: var(--warn);
-}
-
-.working-folded[data-state='unread'] {
-  color: var(--accent);
-}
-
-.working-children {
-  display: flex;
-  flex-direction: column;
-  margin: 0 0 2px 15px;
-  padding: 0;
-  list-style: none;
-}
-
-.working-children > li {
-  position: relative;
-  padding-left: 12px;
-}
-
-.working-children > li::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  border-left: 1px solid var(--border-strong, var(--border));
-}
-
-.working-children > li:last-child::before {
-  bottom: 50%;
-}
-
-.working-children > li::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 9px;
-  border-top: 1px solid var(--border-strong, var(--border));
-}
-
-.working-family[data-open='true'] > .working-row::after {
-  content: '';
-  position: absolute;
-  top: 27px;
-  bottom: 0;
-  left: 15px;
-  border-left: 1px solid var(--border-strong, var(--border));
-}
-
-.working-row[data-child] {
-  padding: 5px 8px;
-}
-
 .working-row[data-state='idle'] .working-name {
   color: var(--text-2);
-}
-
-.session-family-toggle {
-  position: absolute;
-  top: 18px;
-  left: -22px;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--text-3);
-  cursor: pointer;
-}
-
-.session-family-toggle:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
-.session-family-toggle .icon {
-  transition: transform 120ms ease;
-}
-
-.session-family-toggle[aria-expanded='true'] .icon {
-  transform: rotate(90deg);
-}
-
-.session-folded {
-  font-weight: 400;
-  color: var(--text-3);
-}
-
-.session-folded[data-state='waiting'] {
-  font-weight: 600;
-  color: var(--warn);
-}
-
-.session-folded[data-state='unread'] {
-  color: var(--accent);
-}
-
-.session-item[data-open] > .session-row::after {
-  content: '';
-  position: absolute;
-  top: 36px;
-  bottom: 0;
-  left: 16px;
-  border-left: 1px solid var(--border-strong);
-}
-
-.session-item[data-open] > .session-row {
-  position: relative;
-}
-
-.session-family-members {
-  margin-left: 16px;
-}
-
-.session-family-members > .session-list > .session-item {
-  padding-left: 14px;
-}
-
-.session-family-members > .session-list > .session-item::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  border-left: 1px solid var(--border-strong);
-}
-
-.session-family-members > .session-list > .session-item:last-child::before {
-  bottom: 50%;
-}
-
-.session-family-members > .session-list > .session-item::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 10px;
-  border-top: 1px solid var(--border-strong);
 }
 
 .session-relatives {
@@ -9174,15 +8967,119 @@ video.file-media {
   }
 }
 
-@media (max-width: 760px) {
-  .sessions-page:has(.session-item[data-parent]) .session-group > .session-list {
-    padding-left: 16px;
+.working-family {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.working-family[data-parent] > .working-row {
+  padding-right: 40px;
+}
+
+.working-children {
+  display: flex;
+  flex-direction: column;
+  margin: 2px 0 6px 15px;
+  padding: 0 0 0 6px;
+  border-left: 2px solid var(--border);
+  list-style: none;
+}
+
+.working-row[data-child] {
+  padding: 5px 8px;
+}
+
+.family-toggle {
+  position: absolute;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.family-toggle:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.family-toggle[aria-expanded='false'][data-state='unread'],
+.family-toggle[aria-expanded='false'][data-state='working'] {
+  color: var(--accent);
+}
+
+.family-toggle[aria-expanded='false'][data-state='waiting'] {
+  font-weight: 650;
+  color: var(--warn);
+}
+
+.family-fold {
+  transform: rotate(180deg);
+}
+
+.working-family > .family-toggle {
+  top: 9px;
+  right: 6px;
+}
+
+.session-item > .family-toggle {
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+}
+
+.session-item[data-parent] > .session-row {
+  padding-right: 52px;
+}
+
+.session-item[data-parent] > .session-row-actions {
+  right: 52px;
+}
+
+.working-family[data-parent][data-open='false'] > .working-row,
+.session-item[data-parent]:not([data-open]) > .session-row {
+  margin-bottom: 8px;
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 4px 0 -2px var(--bg),
+    0 4px 0 -1px var(--border),
+    0 8px 0 -5px var(--bg),
+    0 8px 0 -4px var(--border);
+}
+
+.working-family[data-parent][data-open='false'] > .working-row:hover,
+.session-item[data-parent]:not([data-open]) > .session-row:hover {
+  background: color-mix(in srgb, var(--hover) 60%, var(--bg));
+}
+
+.session-family-members {
+  margin: 0 0 6px 15px;
+  padding-left: 6px;
+  border-left: 2px solid var(--border);
+}
+
+@media (pointer: coarse) {
+  .session-item > .family-toggle {
+    position: static;
+    min-width: 36px;
+    height: 36px;
+    transform: none;
   }
 
-  .session-family-toggle {
-    left: -20px;
-    width: 22px;
-    height: 22px;
-    top: 16px;
+  .session-item[data-parent] > .session-row {
+    padding-right: 8px;
   }
 }

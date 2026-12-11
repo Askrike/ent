@@ -13,6 +13,7 @@ import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
 import { ConfirmDialog } from './ui.tsx'
 import { NewSessionDialog } from './new-session-dialog.tsx'
+import { FamilyToggle, familyState } from './family-toggle.tsx'
 import { publishSessions } from './recent-sessions.ts'
 import { altShortcutLabel, matchesAltShortcut, newSessionShortcut } from './shortcuts.ts'
 import { publishAllSessions } from './all-sessions.ts'
@@ -287,7 +288,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     )
   })
 
-  function renderRow(session: ClaudeSession, current: string, child: boolean, folded?: { count: number; state: InboxState }) {
+  function renderRow(session: ClaudeSession, current: string, child: boolean) {
     let href = sessionHref(session)
     let state = inboxState(session)
     return (
@@ -308,14 +309,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
           </span>
         )}
         <span class="working-body">
-          <span class="working-name">
-            <span class="working-name-text">{sessionTitle(session)}</span>
-            {folded && (
-              <span class="working-folded" data-state={folded.state} title={`${folded.count} session${folded.count === 1 ? '' : 's'} started from this one`}>
-                ({folded.count})
-              </span>
-            )}
-          </span>
+          <span class="working-name">{sessionTitle(session)}</span>
           <span class="working-meta">
             {state === 'waiting' ? 'Needs your input · ' : state === 'unread' ? 'New reply · ' : ''}
             {session.sandboxName || session.sandboxId}
@@ -362,21 +356,12 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
             let key = familyKey(family.root)
             let holdsCurrent = children.some((child) => sessionHref(child) === current)
             let open = openFamilies.has(key) || holdsCurrent
-            let urgent = children.length > 0 ? inboxState(children[0]!) : 'idle'
             return (
               <li key={key} class="working-family" data-parent={children.length > 0 ? '' : undefined} data-open={open && children.length > 0 ? 'true' : 'false'}>
+                {renderRow(family.root, current, false)}
                 {children.length > 0 && (
-                  <button
-                    type="button"
-                    class="working-family-toggle"
-                    aria-expanded={open ? 'true' : 'false'}
-                    aria-label={`${open ? 'Hide' : 'Show'} ${children.length} session${children.length === 1 ? '' : 's'} started from ${sessionTitle(family.root)}`}
-                    mix={on('click', () => toggleFamily(key))}
-                  >
-                    <Icon name="chevronRight" size={12} />
-                  </button>
+                  <FamilyToggle states={children.map(familyState)} open={open} parentTitle={sessionTitle(family.root)} onToggle={() => toggleFamily(key)} />
                 )}
-                {renderRow(family.root, current, false, children.length > 0 && !open ? { count: children.length, state: urgent } : undefined)}
                 {open && children.length > 0 && (
                   <ul class="working-children">
                     {children.map((child) => (

@@ -2,6 +2,7 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
+import { FamilyToggle, familyState } from './family-toggle.tsx'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { plainText } from './markdown.ts'
@@ -98,13 +99,6 @@ function rowActions(session: ClaudeSession): { action: SessionAction; icon: Icon
   return [{ action: 'archive', icon: 'archive', label: 'Archive' }]
 }
 
-function familyUrgency(members: ClaudeSession[]) {
-  if (members.some((member) => sessionState(member) === 'waiting')) return 'waiting'
-  if (members.some((member) => sessionState(member) === 'working')) return 'working'
-  if (members.some((member) => member.unread)) return 'unread'
-  return 'ready'
-}
-
 export function SessionList(
   handle: Handle<{
     sessions: ClaudeSession[]
@@ -146,22 +140,10 @@ export function SessionList(
             let key = `${session.sandboxId}/${session.id}`
             let members = membersOf?.(session) ?? []
             let familyOpen = openFamilies.has(key)
-            let urgent = familyUrgency(members)
             let preview = (state === 'waiting' && session.waitingFor?.trim()) || plainText(session.lastMessage ?? '') || promptSummary(session.lastPrompt ?? '').trim()
             let model = modelVersion(session.model)
             return [
               <li key={key} class="session-item" data-busy={busy.has(key) ? '' : undefined} data-parent={members.length > 0 ? '' : undefined} data-open={familyOpen ? 'true' : undefined}>
-                {members.length > 0 && (
-                  <button
-                    type="button"
-                    class="session-family-toggle"
-                    aria-expanded={familyOpen ? 'true' : 'false'}
-                    aria-label={`${familyOpen ? 'Hide' : 'Show'} ${members.length} session${members.length === 1 ? '' : 's'} started from ${sessionTitle(session)}`}
-                    mix={on('click', () => toggleFamily(key))}
-                  >
-                    <Icon name="chevronRight" size={13} />
-                  </button>
-                )}
                 <a
                   class="session-row"
                   href={sessionHref(session)}
@@ -181,11 +163,6 @@ export function SessionList(
                   <span class="session-row-body">
                     <span class="session-row-title">
                       {sessionTitle(session)}
-                      {members.length > 0 && !familyOpen && (
-                        <span class="session-folded" data-state={urgent} title={`${members.length} session${members.length === 1 ? '' : 's'} started from this one`}>
-                          {' '}({members.length})
-                        </span>
-                      )}
                     </span>
                     {preview && <span class="session-row-preview">{preview}</span>}
                   </span>
@@ -218,6 +195,9 @@ export function SessionList(
                   </span>
                   <span class="session-row-time">{state === 'working' ? 'now' : timeAgo(session.updatedAt, now).replace(' ago', '')}</span>
                 </a>
+                {members.length > 0 && (
+                  <FamilyToggle states={members.map(familyState)} open={familyOpen} parentTitle={sessionTitle(session)} onToggle={() => toggleFamily(key)} />
+                )}
                 {onAction && (
                   <span class="session-row-actions">
                     {busy.has(key) ? (
