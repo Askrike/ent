@@ -295,8 +295,6 @@ export const SessionView = clientEntry(
     })
 
     handle.queueTask(() => {
-      recordSessionOpen(session)
-      markOpened({ sandboxId: handle.props.sandboxId, sessionId: session.id }).catch(() => {})
       watchAllSessions((sessions) => {
         allSessions = sessions
         scheduleRender()
@@ -361,6 +359,16 @@ export const SessionView = clientEntry(
       })
     }
 
+    let openedKey = ''
+
+    function noteOpened() {
+      let key = `${handle.props.sandboxId}/${session.id}`
+      if (key === openedKey) return
+      openedKey = key
+      recordSessionOpen(session)
+      markOpened({ sandboxId: handle.props.sandboxId, sessionId: session.id }).catch(() => {})
+    }
+
     function syncTitle(prefix: string) {
       setTitlePart('state', prefix)
     }
@@ -368,6 +376,7 @@ export const SessionView = clientEntry(
     return () => {
       let { sandboxId, sandboxName } = handle.props
       if (handle.props.session.id !== session.id) session = handle.props.session
+      if (openedKey !== `${sandboxId}/${session.id}`) handle.queueTask(noteOpened)
       if (connectedTo && connectedTo !== `${sandboxId}/${session.id}`) handle.queueTask(connect)
       let state = sessionState(session)
       let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
