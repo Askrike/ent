@@ -482,7 +482,7 @@ html[data-sidebar-resizing] canvas {
 
 .update-pill {
   position: relative;
-  margin-left: 2px;
+  margin-left: auto;
   padding: 2px 8px;
   border: 1px solid var(--accent-border, var(--border));
   border-radius: 999px;
