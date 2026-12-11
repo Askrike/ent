@@ -222,7 +222,7 @@ func (c *cdpConn) reload(ctx context.Context, targetID string) error {
 	return c.call(ctx, session, "Page.reload", nil, nil)
 }
 
-func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text string) error {
+func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text string, submit bool) error {
 	session, err := c.attach(ctx, targetID)
 	if err != nil {
 		return err
@@ -243,5 +243,20 @@ func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text strin
 			return fmt.Errorf("no element matches %s", selector)
 		}
 	}
-	return c.call(ctx, session, "Input.insertText", map[string]any{"text": text}, nil)
+	if err := c.call(ctx, session, "Input.insertText", map[string]any{"text": text}, nil); err != nil || !submit {
+		return err
+	}
+	enter := map[string]any{"key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13, "text": "\r"}
+	if err := c.call(ctx, session, "Input.dispatchKeyEvent", merge(enter, "type", "keyDown"), nil); err != nil {
+		return err
+	}
+	return c.call(ctx, session, "Input.dispatchKeyEvent", merge(enter, "type", "keyUp"), nil)
+}
+
+func merge(m map[string]any, key string, value any) map[string]any {
+	out := map[string]any{key: value}
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
 }

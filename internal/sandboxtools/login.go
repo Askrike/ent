@@ -26,6 +26,8 @@ const (
 	loginWaitTimeout = 20 * time.Minute
 	signInWidth      = 480
 	signInHeight     = 860
+	windowShadow     = 22
+	windowShadowTop  = 19
 	stateSeparator   = "|"
 	toolUseMetaKey   = "claudecode/toolUseId"
 	capabilitiesKey  = "io.modelcontextprotocol/clientCapabilities"
@@ -42,6 +44,7 @@ type fillSecretInput struct {
 	Login    string `json:"login" jsonschema:"the saved login id that request_login returned, e.g. lg_ab12cd34ef"`
 	Field    string `json:"field" jsonschema:"username, password or totp (the current 2FA code)"`
 	Selector string `json:"selector,omitempty" jsonschema:"CSS selector of the input to fill; leave empty to type into the focused field"`
+	Submit   bool   `json:"submit,omitempty" jsonschema:"press Enter after typing, to submit the form"`
 }
 
 type grantedLogin struct {
@@ -132,7 +135,8 @@ func prepareSignIn(ctx context.Context, r api.SiteLoginRequest) {
 		return
 	}
 	signIns.Store(r.ID, signInSession{targetID: target, baseline: baseline})
-	reportLogin(r.ID, api.SiteLoginProgress{State: r.State, Window: &api.ScreenRect{X: bounds.Left, Y: bounds.Top, Width: bounds.Width, Height: bounds.Height}})
+	visible := api.ScreenRect{X: bounds.Left + windowShadow, Y: bounds.Top + windowShadowTop, Width: bounds.Width - 2*windowShadow, Height: bounds.Height - windowShadowTop - windowShadow}
+	reportLogin(r.ID, api.SiteLoginProgress{State: r.State, Window: &visible})
 }
 
 func cookieFingerprint(cookies []cdpCookie, domains []string) map[string]string {
@@ -168,12 +172,12 @@ func methodChoices(r api.SiteLoginRequest) []*jsonschema.Schema {
 		var v any = value
 		return &jsonschema.Schema{Const: &v, Title: title}
 	}
-	choices := []*jsonschema.Schema{choice(api.LoginMethodHere, "Sign in myself, in the sandbox's Chrome (opens a link)")}
+	choices := []*jsonschema.Schema{choice(api.LoginMethodHere, "Sign in myself in the sandbox's Chrome")}
 	for _, browser := range r.Terminals {
-		choices = append(choices, choice(api.LoginMethodImport+":"+browser, "Copy my "+r.Site+" sign-in from "+browser+" on this computer"))
+		choices = append(choices, choice(api.LoginMethodImport+":"+browser, "Copy my sign-in from "+browser+" here"))
 	}
 	choices = append(choices,
-		choice(api.LoginMethodPassword, "Enter a username and password (opens a private form)"),
+		choice(api.LoginMethodPassword, "Username and password (private form)"),
 		choice("decline", "Don't sign in"),
 	)
 	return choices
@@ -396,7 +400,7 @@ func credentialsResult(site, loginID string, hasTOTP, saved bool) *sdk.CallToolR
 	if saved {
 		lead = "There is a saved login for " + site + " that this sandbox may use, so the user was not asked again"
 	}
-	return loginText(`%s: login %s. You never see its values. In the sign-in page in Chrome, click the username field (or pass a selector) and call fill_secret with login %q and field "username", continue, and do the same for the other fields: %s. Then check that you are signed in.`, lead, loginID, loginID, fields)
+	return loginText(`%s: login %s. You never see its values. In the sign-in page in Chrome, click the username field (or pass a selector) and call fill_secret with login %q and field "username", continue, and do the same for the other fields: %s. Pass submit: true on the last field to press Enter. Then check that you are signed in.`, lead, loginID, loginID, fields)
 }
 
 func savedLogins() ([]grantedLogin, error) {
@@ -449,7 +453,7 @@ func fillSecret(ctx context.Context, req *sdk.CallToolRequest, in fillSecretInpu
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := cdp.insertText(ctx, target, in.Selector, secret.Value); err != nil {
+	if err := cdp.insertText(ctx, target, in.Selector, secret.Value, in.Submit); err != nil {
 		return nil, nil, err
 	}
 	what := map[string]string{"username": "the username", "password": "the password", "totp": "the current 2FA code"}[in.Field]
