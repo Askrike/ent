@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"strconv"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -135,7 +135,7 @@ func prepareSignIn(ctx context.Context, r api.SiteLoginRequest) {
 		return
 	}
 	signIns.Store(r.ID, signInSession{targetID: target, baseline: baseline})
-	left, right, top, bottom := frameExtents()
+	left, right, top, bottom := frameExtents(bounds)
 	visible := api.ScreenRect{X: bounds.Left + left, Y: bounds.Top + top, Width: bounds.Width - left - right, Height: bounds.Height - top - bottom}
 	reportLogin(r.ID, api.SiteLoginProgress{State: r.State, Window: &visible})
 }
@@ -482,28 +482,32 @@ func loginTarget(ctx context.Context, cdp *cdpConn) (string, error) {
 	return pages[0].TargetID, nil
 }
 
-func frameExtents() (left, right, top, bottom int) {
-	active, err := exec.Command("xprop", "-root", "_NET_ACTIVE_WINDOW").Output()
+func frameExtents(bounds windowBounds) (left, right, top, bottom int) {
+	ids, err := exec.Command("xdotool", "search", "--onlyvisible", "--class", "google-chrome").Output()
 	if err != nil {
 		return 0, 0, 0, 0
 	}
-	fields := strings.Fields(string(active))
-	if len(fields) == 0 {
-		return 0, 0, 0, 0
-	}
-	out, err := exec.Command("xprop", "-id", fields[len(fields)-1], "_GTK_FRAME_EXTENTS").Output()
-	if err != nil {
-		return 0, 0, 0, 0
-	}
-	_, values, ok := strings.Cut(string(out), "=")
-	if !ok {
-		return 0, 0, 0, 0
-	}
-	var n [4]int
-	for i, v := range strings.Split(values, ",") {
-		if i < 4 {
-			n[i], _ = strconv.Atoi(strings.TrimSpace(v))
+	want := fmt.Sprintf("X=%d Y=%d WIDTH=%d HEIGHT=%d", bounds.Left, bounds.Top, bounds.Width, bounds.Height)
+	for _, id := range strings.Fields(string(ids)) {
+		geometry, err := exec.Command("xdotool", "getwindowgeometry", "--shell", id).Output()
+		if err != nil || !strings.Contains(strings.Join(strings.Fields(string(geometry)), " "), want) {
+			continue
 		}
+		out, err := exec.Command("xprop", "-id", id, "_GTK_FRAME_EXTENTS").Output()
+		if err != nil {
+			continue
+		}
+		_, values, ok := strings.Cut(string(out), "=")
+		if !ok {
+			continue
+		}
+		var n [4]int
+		for i, v := range strings.Split(values, ",") {
+			if i < 4 {
+				n[i], _ = strconv.Atoi(strings.TrimSpace(v))
+			}
+		}
+		left, right, top, bottom = n[0], n[1], n[2], n[3]
 	}
-	return n[0], n[1], n[2], n[3]
+	return left, right, top, bottom
 }
