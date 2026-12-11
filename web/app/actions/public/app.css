@@ -9066,3 +9066,26 @@ video.file-media {
     padding-right: 8px;
   }
 }
+
+@media (max-width: 760px) {
+  .session-item > .family-toggle {
+    position: absolute;
+    top: auto;
+    right: 14px;
+    bottom: 8px;
+    min-width: 0;
+    height: 22px;
+    padding: 0 2px;
+    transform: none;
+  }
+
+  .session-item[data-parent] > .session-row {
+    padding-right: 8px;
+  }
+}
+
+@media (max-width: 760px) and (pointer: coarse) {
+  .session-item > .family-toggle {
+    right: 50px;
+  }
+}
