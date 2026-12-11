@@ -236,40 +236,36 @@ pre,
   margin-bottom: 18px;
 }
 
-.sidebar-new-session {
+.nav-row {
+  position: relative;
+}
+
+.new-session-nav {
+  position: absolute;
+  top: 5px;
+  right: 5px;
   display: flex;
-  flex-shrink: 0;
   align-items: center;
-  gap: 10px;
-  height: 34px;
-  margin: 12px 0 0;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 500;
-  cursor: pointer;
-  box-shadow: 0 1px 1px rgb(0 0 0 / 0.04);
-  transition: background 100ms ease, border-color 100ms ease;
-}
-
-.sidebar-new-session:hover {
-  background: var(--hover);
-}
-
-.sidebar-new-session-key {
-  margin-left: auto;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
   color: var(--text-3);
-  font-weight: 400;
+  cursor: pointer;
+  transition: background 100ms ease, color 100ms ease;
 }
 
-@media (hover: none), (max-width: 760px) {
-  .sidebar-new-session-key {
-    display: none;
-  }
+.new-session-nav:hover,
+.new-session-nav:focus-visible {
+  background: var(--border);
+  color: var(--text);
+}
+
+.new-session-bar {
+  display: none;
 }
 
 .nav {
@@ -4510,15 +4506,25 @@ html[data-terminal-docked] {
     margin: 0;
     padding: 0 12px 0 4px;
   }
-  .sidebar-new-session {
+  .new-session-bar {
+    display: flex;
+    align-items: center;
     justify-content: center;
     width: 36px;
     height: 36px;
     margin: 0 0 0 auto;
     padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
   }
-  .sidebar-new-session-label {
+  .new-session-nav {
     display: none;
+  }
+  .nav-row {
+    display: contents;
   }
   .nav {
     position: fixed;

@@ -470,9 +470,10 @@ export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Han
   }
 })
 
-export const NewSessionButton = clientEntry(import.meta.url, function NewSessionButton(handle: Handle) {
+export const NewSessionButton = clientEntry(import.meta.url, function NewSessionButton(handle: Handle<{ placement: 'nav' | 'bar' }>) {
   let open = false
   let shortcutLabel = ''
+  let button: HTMLButtonElement | undefined
 
   function show() {
     open = true
@@ -486,6 +487,7 @@ export const NewSessionButton = clientEntry(import.meta.url, function NewSession
       'keydown',
       (event) => {
         if (!matchesAltShortcut(event, newSessionShortcut) || event.repeat) return
+        if (!button || button.getClientRects().length === 0) return
         event.preventDefault()
         if (!open && !document.querySelector('dialog[open]')) show()
       },
@@ -497,15 +499,13 @@ export const NewSessionButton = clientEntry(import.meta.url, function NewSession
     <>
       <button
         type="button"
-        class="sidebar-new-session"
+        class={`new-session-${handle.props.placement}`}
         aria-label="New session"
         aria-keyshortcuts={`Alt+${newSessionShortcut.key}`}
         title={shortcutLabel ? `New session (${shortcutLabel})` : 'New session'}
-        mix={on('click', show)}
+        mix={[ref((node) => (button = node as HTMLButtonElement)), on('click', show)]}
       >
-        <Icon name="plus" size={15} />
-        <span class="sidebar-new-session-label">New session</span>
-        {shortcutLabel && <kbd class="sidebar-new-session-key">{shortcutLabel}</kbd>}
+        <Icon name="plus" size={handle.props.placement === 'nav' ? 14 : 18} />
       </button>
       <NewSessionDialog
         open={open}

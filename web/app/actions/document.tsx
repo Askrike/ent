@@ -102,26 +102,35 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
             <Wordmark size={17} />
           </a>
           <nav class="nav" aria-label="Main">
-            {navItems.map((item) => (
-              <a
-                key={item.section}
-                class={item.tab ? 'nav-link' : 'nav-link nav-extra'}
-                href={item.href}
-                aria-current={item.section === current ? 'page' : undefined}
-                data-rmx-prefetch="intent"
-              >
-                <Icon name={item.icon} />
-                {item.label}
-                {item.section === 'sessions' && <InboxBadge />}
-              </a>
-            ))}
+            {navItems.map((item) => {
+              let link = (
+                <a
+                  key={item.section}
+                  class={item.tab ? 'nav-link' : 'nav-link nav-extra'}
+                  href={item.href}
+                  aria-current={item.section === current ? 'page' : undefined}
+                  data-rmx-prefetch="intent"
+                >
+                  <Icon name={item.icon} />
+                  {item.label}
+                  {item.section === 'sessions' && <InboxBadge />}
+                </a>
+              )
+              if (item.section !== 'sessions') return link
+              return (
+                <div key={item.section} class="nav-row">
+                  {link}
+                  <NewSessionButton placement="nav" />
+                </div>
+              )
+            })}
             <NavMore
               items={navItems
                 .filter((item) => !item.tab)
                 .map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current }))}
             />
           </nav>
-          <NewSessionButton />
+          <NewSessionButton placement="bar" />
           <WorkingSessions sessions={sessions} />
           <div class="sidebar-footer">
             <a class="nav-link" href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">
