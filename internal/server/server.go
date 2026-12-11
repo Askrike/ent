@@ -182,6 +182,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/events", s.sandboxAuth(s.handleSessionEvents))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/resume", s.sandboxAuth(s.handleResumeSession))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/read", s.sandboxAuth(s.handleMarkSessionRead))
+	mux.HandleFunc("PUT /api/v1/sandboxes/{id}/sessions/{sid}/parent", s.sandboxAuth(s.handleSetSessionParent))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/archive", s.sandboxAuth(s.handleArchiveSession))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/restore", s.sandboxAuth(s.handleRestoreSession))
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/sessions/{sid}", s.sandboxAuth(s.handleDeleteSession))

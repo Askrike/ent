@@ -321,6 +321,8 @@ export interface ClaudeSession {
   sandboxId: string
   sandboxName: string
   title: string
+  parentId?: string
+  parentSandboxId?: string
   cwd?: string
   firstPrompt?: string
   lastPrompt?: string

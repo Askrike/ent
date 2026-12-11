@@ -98,6 +98,13 @@ function rowActions(session: ClaudeSession): { action: SessionAction; icon: Icon
   return [{ action: 'archive', icon: 'archive', label: 'Archive' }]
 }
 
+function familyUrgency(members: ClaudeSession[]) {
+  if (members.some((member) => sessionState(member) === 'waiting')) return 'waiting'
+  if (members.some((member) => sessionState(member) === 'working')) return 'working'
+  if (members.some((member) => member.unread)) return 'unread'
+  return 'ready'
+}
+
 export function SessionList(
   handle: Handle<{
     sessions: ClaudeSession[]
@@ -105,10 +112,18 @@ export function SessionList(
     showSandbox?: boolean
     owners?: Record<string, string>
     onAction?: (session: ClaudeSession, action: SessionAction) => void
+    membersOf?: (session: ClaudeSession) => ClaudeSession[]
   }>,
 ) {
   let busy = new Set<string>()
   let confirming: ClaudeSession | null = null
+  let openFamilies = new Set<string>()
+
+  function toggleFamily(key: string) {
+    if (openFamilies.has(key)) openFamilies.delete(key)
+    else openFamilies.add(key)
+    handle.update()
+  }
 
   async function act(session: ClaudeSession, action: SessionAction) {
     let key = `${session.sandboxId}/${session.id}`
@@ -122,16 +137,19 @@ export function SessionList(
   }
 
   return () => {
-    let { sessions, now, showSandbox = true, owners = {}, onAction } = handle.props
+    let { sessions, now, showSandbox = true, owners = {}, onAction, membersOf } = handle.props
     return (
       <>
         <ul class="session-list">
-          {sessions.map((session) => {
+          {sessions.flatMap((session) => {
             let state = sessionState(session)
             let key = `${session.sandboxId}/${session.id}`
+            let members = membersOf?.(session) ?? []
+            let familyOpen = openFamilies.has(key)
+            let urgent = familyUrgency(members)
             let preview = (state === 'waiting' && session.waitingFor?.trim()) || plainText(session.lastMessage ?? '') || promptSummary(session.lastPrompt ?? '').trim()
             let model = modelVersion(session.model)
-            return (
+            return [
               <li key={key} class="session-item" data-busy={busy.has(key) ? '' : undefined}>
                 <a
                   class="session-row"
@@ -206,8 +224,30 @@ export function SessionList(
                     )}
                   </span>
                 )}
-              </li>
-            )
+              </li>,
+              members.length > 0 && (
+                <li key={`${key}/toggle`} class="session-family-toggle-item">
+                  <button
+                    type="button"
+                    class="session-family-toggle"
+                    aria-expanded={familyOpen ? 'true' : 'false'}
+                    data-state={urgent}
+                    mix={on('click', () => toggleFamily(key))}
+                  >
+                    <Icon name="chevronRight" size={12} class="session-family-chevron" />
+                    {members.length} sub-session{members.length === 1 ? '' : 's'}
+                    {!familyOpen && urgent === 'waiting' && ' · needs input'}
+                    {!familyOpen && urgent === 'working' && ' · working'}
+                    {!familyOpen && urgent === 'unread' && <span class="session-unread-dot" />}
+                  </button>
+                </li>
+              ),
+              members.length > 0 && familyOpen && (
+                <li key={`${key}/members`} class="session-family-members">
+                  <SessionList sessions={members} now={now} showSandbox={showSandbox} owners={owners} onAction={onAction} />
+                </li>
+              ),
+            ]
           })}
         </ul>
         {onAction && (

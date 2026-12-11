@@ -28,6 +28,16 @@ var migrations = []migration{
 		jobsSchema,
 		`CREATE INDEX jobs_ready ON jobs(run_at)`,
 	),
+	execAll(
+		`CREATE TABLE session_parents (
+	sandbox_id TEXT NOT NULL,
+	session_id TEXT NOT NULL,
+	parent_sandbox_id TEXT NOT NULL,
+	parent_session_id TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (sandbox_id, session_id)
+)`,
+	),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

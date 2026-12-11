@@ -3,6 +3,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -210,7 +211,6 @@ func (c *Client) ListAllSessions(ctx context.Context) ([]api.ClaudeSession, erro
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/sessions", nil, &out)
 }
 
-
 func (c *Client) sessionPath(sandbox, id string) string {
 	return sandboxPath(sandbox) + "/sessions/" + url.PathEscape(id)
 }
@@ -221,6 +221,27 @@ func (c *Client) ResumeSession(ctx context.Context, sandbox, id string) error {
 
 func (c *Client) MarkSessionRead(ctx context.Context, sandbox, id string) error {
 	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/read", nil, nil)
+}
+
+func NewSessionID() string {
+	var b [16]byte
+	rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+func SpawningSession() (api.SessionRef, bool) {
+	ref := api.SessionRef{SandboxID: os.Getenv("BAT_SANDBOX_ID"), SessionID: os.Getenv("CLAUDE_CODE_SESSION_ID")}
+	return ref, ref.SandboxID != "" && ref.SessionID != ""
+}
+
+func (c *Client) RecordSpawningSession(ctx context.Context, sandbox, id string) error {
+	parent, ok := SpawningSession()
+	if !ok || parent.SessionID == id {
+		return nil
+	}
+	return c.Do(ctx, http.MethodPut, c.sessionPath(sandbox, id)+"/parent", parent, nil)
 }
 
 func (c *Client) ArchiveSession(ctx context.Context, sandbox, id string) error {

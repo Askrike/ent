@@ -26,6 +26,7 @@ The dashboard is at $BAT_URL. It works on phones and installs as an app (on iPho
 - **The message box** sends to the running Claude at any time. It has a model picker and an attach button (paperclip): files and images can be picked, pasted or dropped, and phones can take a photo. Each file can be up to 50 MB and lands in `~/.bat/uploads/<folder>/<name>`; its path goes into the message.
 - **The header** has Terminal (a shell docked under the transcript, Ctrl+`), Desktop, Resume in terminal (`bat sessions -s <sandbox> <id>` from the user's computer), Share (a live read-only link that works without an account, revocable), Archive, and for archived sessions Restore and Delete.
 - Sessions keep running when nobody is watching, and stay listed until archived or deleted.
+- **Sub-sessions**: a session started by another session is listed under it, folded behind an "N sub-sessions" toggle in the sidebar inbox and on the Sessions page, and its page says "Started by" with a link to the parent; the parent's page links to every session it started. båt records the parent when Claude runs `bat claude`, `bat prompt` or the MCP `prompt_claude` tool (from `$CLAUDE_CODE_SESSION_ID` and `$BAT_SANDBOX_ID`), when it runs `claude` directly from its shell, when the new session starts in the parent's scratchpad folder, or when `POST /api/v1/sandboxes/<sandbox>/sessions` gets `"parent": {"sandboxId": "...", "sessionId": "..."}`. In the inbox, a sub-session only adds to the count when it needs input; its new replies are left to the session that started it.
 
 ## Files
 

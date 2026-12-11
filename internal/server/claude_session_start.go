@@ -148,6 +148,13 @@ func (s *Server) startClaudeSession(ctx context.Context, rec store.SandboxRecord
 		Working:     true,
 		Starting:    true,
 	}
+	if req.Parent != nil {
+		parent, err := s.recordSessionParent(ctx, rec, session.ID, *req.Parent)
+		if err != nil {
+			return api.ClaudeSession{}, err
+		}
+		session.ParentSandboxID, session.ParentID = parent.SandboxID, parent.SessionID
+	}
 	placeholder, _ := json.Marshal(session)
 	ctx, cancel := context.WithTimeout(ctx, sessionStartTimeout)
 	defer cancel()

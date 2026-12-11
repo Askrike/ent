@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/anforsm/bat.dev/internal/client"
 )
 
 type streamMode int
@@ -81,6 +82,10 @@ func promptCmd() *cobra.Command {
 			claudeArgs := []string{"-p", text, "--output-format", "stream-json", "--verbose"}
 			if cont {
 				claudeArgs = append(claudeArgs, "--continue")
+			} else {
+				id := client.NewSessionID()
+				claudeArgs = append(claudeArgs, "--session-id", id)
+				c.RecordSpawningSession(ctx, args[0], id)
 			}
 			if model != "" {
 				claudeArgs = append(claudeArgs, "--model", model)

@@ -371,6 +371,10 @@ func newServer(c *client.Client) *sdk.Server {
 			cmd := "claude -p " + shellQuote(in.Prompt) + " --output-format json --permission-mode auto"
 			if in.Continue {
 				cmd += " --continue"
+			} else {
+				id := client.NewSessionID()
+				cmd += " --session-id " + id
+				c.RecordSpawningSession(ctx, in.Sandbox, id)
 			}
 			res, err := c.Exec(ctx, in.Sandbox, api.ExecRequest{Command: cmd, Cwd: in.Cwd, Timeout: in.Timeout})
 			if err != nil {

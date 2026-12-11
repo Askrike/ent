@@ -3,28 +3,30 @@ package api
 import "time"
 
 type ClaudeSession struct {
-	ID          string    `json:"id"`
-	SandboxID   string    `json:"sandboxId"`
-	SandboxName string    `json:"sandboxName"`
-	Title       string    `json:"title"`
-	Cwd         string    `json:"cwd,omitempty"`
-	FirstPrompt string    `json:"firstPrompt,omitempty"`
-	LastPrompt  string    `json:"lastPrompt,omitempty"`
-	LastMessage string    `json:"lastMessage,omitempty"`
-	Model       string    `json:"model,omitempty"`
-	StartedAt   time.Time `json:"startedAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-	Running     bool      `json:"running"`
-	Working     bool      `json:"working"`
-	Waiting     bool      `json:"waiting,omitempty"`
-	WaitingFor  string    `json:"waitingFor,omitempty"`
-	Tmux        string    `json:"tmux,omitempty"`
-	Starting    bool      `json:"starting,omitempty"`
-	Archived    bool      `json:"archived,omitempty"`
-	Attached    bool      `json:"attached,omitempty"`
-	LastReplyAt time.Time `json:"lastReplyAt,omitzero"`
-	Unread      bool      `json:"unread,omitempty"`
-	Size        int64     `json:"size"`
+	ID              string    `json:"id"`
+	SandboxID       string    `json:"sandboxId"`
+	SandboxName     string    `json:"sandboxName"`
+	Title           string    `json:"title"`
+	ParentID        string    `json:"parentId,omitempty"`
+	ParentSandboxID string    `json:"parentSandboxId,omitempty"`
+	Cwd             string    `json:"cwd,omitempty"`
+	FirstPrompt     string    `json:"firstPrompt,omitempty"`
+	LastPrompt      string    `json:"lastPrompt,omitempty"`
+	LastMessage     string    `json:"lastMessage,omitempty"`
+	Model           string    `json:"model,omitempty"`
+	StartedAt       time.Time `json:"startedAt"`
+	UpdatedAt       time.Time `json:"updatedAt"`
+	Running         bool      `json:"running"`
+	Working         bool      `json:"working"`
+	Waiting         bool      `json:"waiting,omitempty"`
+	WaitingFor      string    `json:"waitingFor,omitempty"`
+	Tmux            string    `json:"tmux,omitempty"`
+	Starting        bool      `json:"starting,omitempty"`
+	Archived        bool      `json:"archived,omitempty"`
+	Attached        bool      `json:"attached,omitempty"`
+	LastReplyAt     time.Time `json:"lastReplyAt,omitzero"`
+	Unread          bool      `json:"unread,omitempty"`
+	Size            int64     `json:"size"`
 }
 
 type SessionEventKind string
@@ -96,9 +98,15 @@ type SessionPrompt struct {
 }
 
 type NewSession struct {
-	Prompt string `json:"prompt"`
-	Cwd    string `json:"cwd,omitempty"`
-	Model  string `json:"model,omitempty"`
+	Prompt string      `json:"prompt"`
+	Cwd    string      `json:"cwd,omitempty"`
+	Model  string      `json:"model,omitempty"`
+	Parent *SessionRef `json:"parent,omitempty"`
+}
+
+type SessionRef struct {
+	SandboxID string `json:"sandboxId"`
+	SessionID string `json:"sessionId"`
 }
 
 type SessionModel struct {

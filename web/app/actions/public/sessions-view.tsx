@@ -8,6 +8,7 @@ import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, ty
 import { markRead } from './session-input.ts'
 import { pollWhileVisible } from './poll.ts'
 import { SessionGlyph, SessionList, applySessionAction } from './session-parts.tsx'
+import { sessionFamilies, sessionKey } from './session-family.ts'
 import type { ClaudeSession } from './types.ts'
 import { CodeBlock, moveRovingFocus, revealSelectedTab } from './ui.tsx'
 
@@ -46,20 +47,22 @@ function isUnread(session: ClaudeSession) {
   return Boolean(session.unread) && sessionState(session) === 'ready'
 }
 
-function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolean): Group[] {
+function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolean, membersOf: (session: ClaudeSession) => ClaudeSession[] = () => []): Group[] {
   let groups: Group[] = []
+  let anyIn = (session: ClaudeSession, test: (member: ClaudeSession) => boolean) => test(session) || membersOf(session).some(test)
+  let latest = (session: ClaudeSession) => [session, ...membersOf(session)].map((member) => member.updatedAt).sort().at(-1) ?? session.updatedAt
   let rest = sessions
   if (pinActive) {
-    let waiting = sessions.filter((session) => sessionState(session) === 'waiting')
-    let unread = sessions.filter(isUnread)
-    let working = sessions.filter((session) => sessionState(session) === 'working')
+    let waiting = sessions.filter((session) => anyIn(session, (member) => sessionState(member) === 'waiting'))
+    let unread = sessions.filter((session) => !waiting.includes(session) && isUnread(session))
+    let working = sessions.filter((session) => !waiting.includes(session) && !unread.includes(session) && sessionState(session) === 'working')
     if (waiting.length > 0) groups.push({ key: 'waiting', label: 'Needs input', glyph: 'waiting', rows: waiting })
     if (unread.length > 0) groups.push({ key: 'unread', label: 'Unread', rows: unread })
     if (working.length > 0) groups.push({ key: 'working', label: 'Working', glyph: 'working', rows: working })
-    rest = sessions.filter((session) => sessionState(session) === 'ready' && !isUnread(session))
+    rest = sessions.filter((session) => !waiting.includes(session) && !unread.includes(session) && !working.includes(session))
   }
   for (let bucket of buckets) {
-    let rows = rest.filter((session) => timeBucket(session.updatedAt, now) === bucket)
+    let rows = rest.filter((session) => timeBucket(latest(session), now) === bucket)
     if (rows.length > 0) groups.push({ key: bucket, label: timeBucketLabels[bucket], rows })
   }
   return groups
@@ -154,7 +157,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     return query.trim() !== '' || !collapsed.has(group.key)
   }
 
-  function renderGroup(group: Group, hidden = false, rows = group.rows) {
+  function renderGroup(group: Group, membersOf: (session: ClaudeSession) => ClaudeSession[], hidden = false, rows = group.rows) {
     let open = isOpen(group)
     return (
       <section key={group.key} class="session-group" data-open={open ? 'true' : 'false'} data-pinned={hidden ? '' : undefined}>
@@ -175,6 +178,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
             owners={handle.props.owners}
             now={now}
             onAction={(session, action) => changeLocally(applySessionAction(sessions, session, action))}
+            membersOf={membersOf}
           />
         )}
       </section>
@@ -186,7 +190,16 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     let normalized = query.trim().toLowerCase()
     let visible = sessions.filter((session) => matches(session, normalized) && inFilter(session, filter))
     let filtered = normalized !== '' || (filter !== 'all' && filter !== 'archived')
-    let groups = groupSessions(visible, now, filter === 'all')
+    let nested = filter === 'all' && normalized === ''
+    let families = nested ? sessionFamilies(visible).families : visible.map((session) => ({ root: session, members: [] as ClaudeSession[] }))
+    let membersByRoot = new Map(families.map((family) => [sessionKey(family.root), family.members]))
+    let membersOf = (session: ClaudeSession) => membersByRoot.get(sessionKey(session)) ?? []
+    let groups = groupSessions(
+      families.map((family) => family.root),
+      now,
+      filter === 'all',
+      membersOf,
+    )
     let pinned = filter === 'all' && normalized === '' ? groups.filter((group) => group.key === 'waiting' || group.key === 'unread') : []
     let remaining = rowBudget
 
@@ -199,7 +212,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
           </div>
         </div>
 
-        {pinned.length > 0 && <div class="session-groups needs-you-first">{pinned.map((group) => renderGroup(group))}</div>}
+        {pinned.length > 0 && <div class="session-groups needs-you-first">{pinned.map((group) => renderGroup(group, membersOf))}</div>}
 
         <NewSessionComposer sessions={sessions} running={handle.props.running} defaultModel={handle.props.defaultModel} inline />
 
@@ -305,7 +318,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                   {groups.map((group) => {
                     let rows = isOpen(group) ? group.rows.slice(0, remaining) : []
                     remaining = Math.max(0, remaining - rows.length)
-                    return renderGroup(group, pinned.includes(group), rows)
+                    return renderGroup(group, membersOf, pinned.includes(group), rows)
                   })}
                 </div>
               )}
