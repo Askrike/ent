@@ -17,6 +17,7 @@ import { publishSessions } from './recent-sessions.ts'
 import { altShortcutLabel, matchesAltShortcut, newSessionShortcut } from './shortcuts.ts'
 import { publishAllSessions } from './all-sessions.ts'
 import { sessionFamilies, sessionKey as familyKey } from './session-family.ts'
+import { clampSidebarWidth, defaultSidebarWidth, maxSidebarWidth, minSidebarWidth, saveSidebarWidth } from './sidebar-width.ts'
 
 export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string } }>) {
   let toasts: Toast[] = []
@@ -519,5 +520,77 @@ export const NewSessionButton = clientEntry(import.meta.url, function NewSession
         }}
       />
     </>
+  )
+})
+
+export const SidebarResizer = clientEntry(import.meta.url, function SidebarResizer(handle: Handle<{ width: number }>) {
+  let width = handle.props.width
+
+  function shell() {
+    return document.querySelector<HTMLElement>('.app')
+  }
+
+  function currentWidth() {
+    return clampSidebarWidth(document.querySelector('.sidebar')?.getBoundingClientRect().width ?? width)
+  }
+
+  function apply(next: number, save: boolean) {
+    width = clampSidebarWidth(next)
+    shell()?.style.setProperty('--sidebar-width', `${width}px`)
+    if (save) saveSidebarWidth(width)
+    handle.update()
+  }
+
+  function startResize(event: PointerEvent) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    let startX = event.clientX
+    let startWidth = currentWidth()
+    let root = document.documentElement
+    let drag = new AbortController()
+    root.dataset.sidebarResizing = ''
+    let end = () => {
+      drag.abort()
+      delete root.dataset.sidebarResizing
+      apply(width, true)
+    }
+    window.addEventListener('pointermove', (moveEvent) => apply(startWidth + moveEvent.clientX - startX, false), { signal: drag.signal })
+    window.addEventListener('pointerup', end, { signal: drag.signal })
+    window.addEventListener('pointercancel', end, { signal: drag.signal })
+    window.addEventListener('blur', end, { signal: drag.signal })
+    handle.signal.addEventListener('abort', () => drag.abort(), { signal: drag.signal })
+  }
+
+  const keyTargets: Record<string, () => number> = {
+    ArrowRight: () => currentWidth() + 16,
+    ArrowLeft: () => currentWidth() - 16,
+    Home: () => minSidebarWidth,
+    End: () => maxSidebarWidth,
+  }
+
+  function resizeByKey(event: KeyboardEvent) {
+    let target = keyTargets[event.key]
+    if (!target) return
+    event.preventDefault()
+    apply(target(), true)
+  }
+
+  return () => (
+    <div
+      class="sidebar-resize"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize sidebar"
+      aria-valuenow={width}
+      aria-valuemin={minSidebarWidth}
+      aria-valuemax={maxSidebarWidth}
+      title="Drag to resize, double-click to reset"
+      tabIndex={0}
+      mix={[
+        on('pointerdown', (event) => startResize(event)),
+        on('dblclick', () => apply(defaultSidebarWidth, true)),
+        on('keydown', (event) => resizeByKey(event)),
+      ]}
+    />
   )
 })

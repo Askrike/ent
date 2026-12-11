@@ -4,7 +4,8 @@ import { ImportMap } from 'remix/component/server'
 import type { documentAssets } from '../assets.ts'
 import { Avatar, Wordmark, Icon, IconSprite, type IconName } from './public/icons.tsx'
 import { SessionSwitcher } from './public/session-switcher.tsx'
-import { InboxBadge, NavMore, NewSessionButton, SessionMenu, Toaster, WorkingSessions } from './public/shell-parts.tsx'
+import { InboxBadge, NavMore, NewSessionButton, SessionMenu, SidebarResizer, Toaster, WorkingSessions } from './public/shell-parts.tsx'
+import { defaultSidebarWidth } from './public/sidebar-width.ts'
 import type { ClaudeSession, Status } from './public/types.ts'
 
 export type DocumentAssets = Awaited<ReturnType<typeof documentAssets>>
@@ -89,12 +90,18 @@ function UserBadge(handle: Handle<{ login: string; avatarUrl?: string; admin: bo
   }
 }
 
-export function Shell(handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; children?: RemixNode }>) {
+export function Shell(
+  handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; sidebarWidth?: number; children?: RemixNode }>,
+) {
   return () => {
-    let { status, section, sessions = [], children } = handle.props
+    let { status, section, sessions = [], sidebarWidth = defaultSidebarWidth, children } = handle.props
     let current = navSection(section)
     return (
-      <div class="app" data-timezone={status.user ? status.user.timezone || 'unset' : undefined}>
+      <div
+        class="app"
+        data-timezone={status.user ? status.user.timezone || 'unset' : undefined}
+        style={{ '--sidebar-width': `${sidebarWidth}px` }}
+      >
         <a class="skip-link" href="#content">
           Skip to content
         </a>
@@ -142,6 +149,7 @@ export function Shell(handle: Handle<{ status: Status; section?: Section; sessio
             {status.user && <UserBadge login={status.user.login || 'admin'} avatarUrl={status.user.avatarUrl} admin={status.user.admin} />}
             <SessionMenu version={status.version || 'dev'} />
           </div>
+          <SidebarResizer width={sidebarWidth} />
         </aside>
         <SessionSwitcher />
         <main class="main" id="content" tabIndex={-1}>

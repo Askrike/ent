@@ -21,6 +21,7 @@ import { sessionTitle } from './public/session-format.ts'
 import { SessionView } from './public/session-view.tsx'
 import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
+import { sidebarWidthFromCookies } from './public/sidebar-width.ts'
 import { SharedSessionView } from './public/shared-session-view.tsx'
 import { TemplatesView } from './public/templates-view.tsx'
 import { TriggerView } from './public/trigger-view.tsx'
@@ -114,7 +115,7 @@ function page(context: AppContext, status: Status, section: Section | undefined,
   return renderDocument(
     context,
     title,
-    <Shell status={status} section={section}>
+    <Shell status={status} section={section} sidebarWidth={sidebarWidthFromCookies(context.request.headers.get('Cookie'))}>
       {body}
     </Shell>,
     init,
