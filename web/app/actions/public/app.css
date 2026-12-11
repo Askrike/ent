@@ -1778,6 +1778,26 @@ a.tab {
   cursor: default;
 }
 
+.ns-key {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  z-index: 1;
+  padding: 0 4px;
+  transform: translateY(-50%);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 10.5px;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.ns-attach-key {
+  right: auto;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
 .ns-folder {
   display: flex;
   align-items: center;

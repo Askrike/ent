@@ -82,22 +82,28 @@ function Picker(
     label: string
     value: string
     choices: Choice[]
+    shortcut: Shortcut
+    showShortcut: boolean
     disabled?: boolean
     onChange: (value: string) => void
   }>,
 ) {
   return () => {
-    let { icon, label, value, choices, disabled, onChange } = handle.props
+    let { icon, label, value, choices, shortcut, showShortcut, disabled, onChange } = handle.props
     let current = choices.find((choice) => choice.value === value)
+    let choosable = choices.length > 1 && !disabled
     return (
-      <label class="ns-pick" data-disabled={disabled ? 'true' : undefined}>
+      <label class="ns-pick" data-disabled={disabled ? 'true' : undefined} title={choosable ? `${label} (${shortcutLabel(shortcut)})` : undefined}>
         <Icon name={icon} size={13} />
         <span class="ns-pick-value">{current?.label ?? value}</span>
         {choices.length > 1 && <Icon name="chevronDown" size={12} class="ns-pick-caret" />}
+        {choosable && showShortcut && <kbd class="ns-key">{shortcutLabel(shortcut)}</kbd>}
         {choices.length > 1 && (
           <select
             class="ns-pick-select"
             aria-label={label}
+            aria-keyshortcuts={`Alt+${shortcut.key}`}
+            data-shortcut={shortcut.key}
             value={value}
             disabled={disabled}
             mix={on('change', (event) => onChange(event.currentTarget.value))}
@@ -114,9 +120,40 @@ function Picker(
   }
 }
 
-function submitModifier() {
+function applePlatform() {
   let platform = typeof navigator === 'undefined' ? '' : navigator.platform
-  return /Mac|iPhone|iPad/.test(platform) ? '⌘' : 'Ctrl'
+  return /Mac|iPhone|iPad/.test(platform)
+}
+
+function submitModifier() {
+  return applePlatform() ? '⌘' : 'Ctrl'
+}
+
+interface Shortcut {
+  key: string
+  code: string
+}
+
+const shortcuts = {
+  sandbox: { key: 'S', code: 'KeyS' },
+  folder: { key: 'F', code: 'KeyF' },
+  model: { key: 'M', code: 'KeyM' },
+  attach: { key: 'A', code: 'KeyA' },
+} satisfies Record<string, Shortcut>
+
+function shortcutLabel(shortcut: Shortcut) {
+  return applePlatform() ? `⌥${shortcut.key}` : `Alt+${shortcut.key}`
+}
+
+function onlyAlt(event: KeyboardEvent) {
+  return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+}
+
+function openPicker(select: HTMLSelectElement) {
+  select.focus()
+  try {
+    select.showPicker()
+  } catch {}
 }
 
 function unique(values: string[]) {
@@ -146,6 +183,64 @@ export function NewSessionComposer(
   let field: HTMLTextAreaElement | null = null
   let attachments = new AttachmentList(() => handle.update())
   let dragging = false
+  let form: HTMLFormElement | null = null
+  let showShortcuts = false
+  let pickedByShortcut = false
+
+  function ownsKeyboard() {
+    let active = document.activeElement
+    if (form && active && form.contains(active)) return true
+    return !!handle.props.inline && (!active || active === document.body) && !document.querySelector('dialog[open]')
+  }
+
+  function setShowShortcuts(next: boolean) {
+    if (showShortcuts === next) return
+    showShortcuts = next
+    handle.update()
+  }
+
+  function runShortcut(event: KeyboardEvent) {
+    if (!form || pending) return false
+    if (event.code === shortcuts.attach.code) {
+      let trigger = form.querySelector<HTMLButtonElement>('.attach-trigger')
+      if (!trigger || trigger.disabled) return false
+      trigger.click()
+      return true
+    }
+    let target = Object.values(shortcuts).find((shortcut) => shortcut.code === event.code)
+    let select = target && form.querySelector<HTMLSelectElement>(`select[data-shortcut="${target.key}"]`)
+    if (!select || select.disabled) return false
+    pickedByShortcut = true
+    openPicker(select)
+    return true
+  }
+
+  function afterPick() {
+    if (!pickedByShortcut) return
+    pickedByShortcut = false
+    if (!customFolder) field?.focus()
+  }
+
+  handle.queueTask(() => {
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key === 'Alt') {
+          if (ownsKeyboard()) setShowShortcuts(true)
+          return
+        }
+        setShowShortcuts(false)
+        if (!onlyAlt(event) || event.repeat || !ownsKeyboard()) return
+        if (runShortcut(event)) event.preventDefault()
+      },
+      { signal: handle.signal },
+    )
+    document.addEventListener('keyup', (event) => event.key === 'Alt' && setShowShortcuts(false), { signal: handle.signal })
+    window.addEventListener('blur', () => setShowShortcuts(false), { signal: handle.signal })
+    document.addEventListener('focusout', (event) => {
+      if (event.target instanceof HTMLSelectElement && form?.contains(event.target)) pickedByShortcut = false
+    }, { signal: handle.signal })
+  })
 
   function attach(files: File[]) {
     attachments.add(files, sandboxId || undefined)
@@ -321,10 +416,15 @@ export function NewSessionComposer(
       <form
         class="ns-form"
         data-inline={inline ? 'true' : undefined}
-        mix={on('submit', (event) => {
-          event.preventDefault()
-          submit()
-        })}
+        mix={[
+          ref((node) => {
+            form = node
+          }),
+          on('submit', (event) => {
+            event.preventDefault()
+            submit()
+          }),
+        ]}
       >
         <div
           class="ns-box"
@@ -401,17 +501,26 @@ export function NewSessionComposer(
             </div>
           )}
           <div class="ns-bar">
-            <AttachMenu variant="new-session" onFiles={attach} disabled={pending} />
+            <AttachMenu
+              variant="new-session"
+              onFiles={attach}
+              disabled={pending}
+              shortcut={shortcutLabel(shortcuts.attach)}
+              showShortcut={showShortcuts}
+            />
             <div class="ns-picks">
               <Picker
                 icon="sandbox"
                 label="Sandbox"
                 value={sandboxId}
                 choices={sandboxChoices()}
+                shortcut={shortcuts.sandbox}
+                showShortcut={showShortcuts}
                 disabled={pending || !!sandbox}
                 onChange={(next) => {
                   pickSandbox(next)
                   error = null
+                  afterPick()
                   handle.update()
                 }}
               />
@@ -420,11 +529,14 @@ export function NewSessionComposer(
                 label="Folder"
                 value={customFolder ? otherFolder : folder}
                 choices={customFolder ? [{ value: otherFolder, label: folder.trim() || 'Other folder…' }, ...folderChoices().filter((choice) => choice.value !== otherFolder)] : folderChoices()}
+                shortcut={shortcuts.folder}
+                showShortcut={showShortcuts}
                 disabled={pending}
                 onChange={(next) => {
                   folderTouched = true
                   customFolder = next === otherFolder
                   if (!customFolder) folder = next
+                  afterPick()
                   handle.update()
                 }}
               />
@@ -433,10 +545,13 @@ export function NewSessionComposer(
                 label="Model"
                 value={model}
                 choices={modelChoices()}
+                shortcut={shortcuts.model}
+                showShortcut={showShortcuts}
                 disabled={pending}
                 onChange={(next) => {
                   modelTouched = true
                   model = next
+                  afterPick()
                   handle.update()
                 }}
               />

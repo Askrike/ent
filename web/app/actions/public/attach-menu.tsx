@@ -237,7 +237,15 @@ function CameraDialog(handle: Handle<{ open: boolean; onClose: () => void; onPho
   }
 }
 
-export function AttachMenu(handle: Handle<{ onFiles: (files: File[]) => void; variant: 'composer' | 'new-session'; disabled?: boolean }>) {
+export function AttachMenu(
+  handle: Handle<{
+    onFiles: (files: File[]) => void
+    variant: 'composer' | 'new-session'
+    disabled?: boolean
+    shortcut?: string
+    showShortcut?: boolean
+  }>,
+) {
   let hasCamera = false
   let menuOpen = false
   let cameraOpen = false
@@ -280,7 +288,7 @@ export function AttachMenu(handle: Handle<{ onFiles: (files: File[]) => void; va
   }
 
   return () => {
-    let { variant, disabled } = handle.props
+    let { variant, disabled, shortcut, showShortcut } = handle.props
     return (
       <div
         class="attach"
@@ -314,12 +322,14 @@ export function AttachMenu(handle: Handle<{ onFiles: (files: File[]) => void; va
           aria-expanded={hasCamera ? (menuOpen ? 'true' : 'false') : undefined}
           aria-controls={menuOpen ? menuId : undefined}
           aria-pressed={variant === 'composer' && menuOpen ? 'true' : undefined}
-          title="Attach files or images (you can also paste or drop them)"
+          title={`Attach files or images (you can also paste or drop them)${shortcut ? ` (${shortcut})` : ''}`}
+          aria-keyshortcuts={shortcut ? 'Alt+A' : undefined}
           disabled={disabled}
           mix={on('click', () => (hasCamera ? setMenu(!menuOpen) : pickFiles()))}
         >
           <Icon name="paperclip" size={variant === 'composer' ? 16 : 14} />
         </button>
+        {shortcut && showShortcut && !disabled && <kbd class="ns-key ns-attach-key">{shortcut}</kbd>}
         {menuOpen && (
           <div class="attach-menu" id={menuId} role="menu" aria-label="Attach">
             <button type="button" role="menuitem" class="attach-option" mix={on('click', pickFiles)}>
