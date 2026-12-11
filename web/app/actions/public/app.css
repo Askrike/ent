@@ -6047,6 +6047,43 @@ html[data-terminal-docked] {
   background: var(--panel);
 }
 
+.lightbox-position {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.lightbox-step {
+  position: absolute;
+  top: 50%;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--panel);
+  box-shadow: var(--shadow-pop);
+  transform: translateY(-50%);
+}
+
+.lightbox-step:hover {
+  background: var(--panel);
+  color: var(--text);
+}
+
+.lightbox-step[data-direction='previous'] {
+  left: max(14px, env(safe-area-inset-left));
+}
+
+.lightbox-step[data-direction='next'] {
+  right: max(14px, env(safe-area-inset-right));
+}
+
+@media (pointer: coarse) {
+  .lightbox-step {
+    top: auto;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
