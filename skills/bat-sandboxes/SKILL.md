@@ -33,10 +33,11 @@ bat pull <sandbox> <remote-path> [local-dir]
 bat host <sandbox> <port> [--public]     # HTTPS URL for a port
 bat host <sandbox>                       # list ports that something listens on
 bat forward <sandbox> <port>[:local]     # tunnel a port to localhost
-bat prompt <sandbox> "task"              # run Claude Code inside, stream progress
+bat sessions start -s <sandbox> --wait "task"   # start a live Claude session inside, print its answer
+bat sessions send -s <sandbox> <id> "msg"       # message a session (--at 16:00 for later, --wait for the reply)
 bat stop|start|restart <sandbox>
 bat rm <sandbox> --yes
-bat trigger create <name> --template <template> --prompt "..."   # webhook URL that runs Claude in a fresh sandbox from the template per event
+bat routine create <name> --webhook --template <template> --prompt "..."   # run Claude on a webhook (or --cron, --every, --at) in a fresh sandbox per run
 ```
 
 Sandboxes are addressed by name (for example `salty-sloop`) or id (`sb...`).
@@ -44,11 +45,11 @@ Sandboxes are addressed by name (for example `salty-sloop`) or id (`sb...`).
 ## Guidelines
 
 - Prefer one sandbox per task or per repository. Give it a descriptive name: `bat new fix-login --repo acme/web`.
-- Repositories passed with `--repo` are cloned into `/home/user/<name>`. Use `--cwd <name>` with `exec` and `prompt`.
+- Repositories passed with `--repo` are cloned into `/home/user/<name>`. Use `--cwd <name>` with `exec` and `sessions start`.
 - `bat exec` runs `bash -lc` as `user`. Quote the whole command if it contains pipes: `bat exec s -- 'npm test 2>&1 | tail -50'`.
 - Long-running processes must be backgrounded or they block exec. Use `nohup cmd > log 2>&1 &`, or a tmux session: `tmux new -d -s dev 'npm run dev'`.
 - Commit and push from inside the sandbox with normal `git` and open pull requests with `gh pr create`. Credentials are already configured. Never ask the user for a token.
 - Stop sandboxes that are idle (`bat stop`). Delete them only when the user agrees, because deletion destroys the disk.
 - To reuse a prepared environment (dependencies installed, database seeded, apps signed in), save it with `bat template save <sandbox> <name>` and create new sandboxes with `bat new --from <name>`. A template is frozen: later changes to the sandbox only reach it when you save again, which makes the next version. Use `--setup` for steps every new sandbox needs, like `cd ~/app && git pull && npm ci`; it runs once as `user` after the first boot, and `bat new` shows its output if it fails.
-- For work that should happen on every push or other event, make a trigger (`bat trigger create --template <name>`, see `bat trigger --help`) from a template and call its URL from GitHub Actions. If your prompt says you are in a triggered run, finish with `bat trigger report pass|fail "<summary>"`.
+- For work that should happen on a schedule, at a later time or on every push, make a routine (`bat routine create`, see `bat routine --help`): `--cron`, `--every`, `--at` or `--webhook`, in `--sandbox`, `--fork` or `--template`, or `--session` to message an existing session. Call a webhook routine's `/hooks/r/…` URL from GitHub Actions. If a turn of yours is part of a routine run, finish with the båt plugin's `report_run` tool (pass or fail and a short summary).
 - If `bat` reports `not logged in`, ask the user to run `bat login <their-server-url>`.

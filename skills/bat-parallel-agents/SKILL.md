@@ -21,20 +21,20 @@ Each sandbox runs its own Claude Code. It is signed in with the user's subscript
 3. Give each sandbox a self-contained prompt. Say what done means, and that the agent should push a branch and open a draft PR:
 
    ```sh
-   bat prompt task-auth --cwd app "Add rate limiting to the login endpoint. Write tests. Commit on a new branch 'rate-limit-login', push it and open a draft PR with gh. Reply with the PR URL." > auth.log 2>&1 &
-   bat prompt task-docs --cwd app "Document every public CLI flag in docs/cli.md. Push branch 'cli-docs' and open a draft PR. Reply with the PR URL." > docs.log 2>&1 &
+   bat sessions start -s task-auth --cwd app --wait "Add rate limiting to the login endpoint. Write tests. Commit on a new branch 'rate-limit-login', push it and open a draft PR with gh. Reply with the PR URL." > auth.json 2>auth.err &
+   bat sessions start -s task-docs --cwd app --wait "Document every public CLI flag in docs/cli.md. Push branch 'cli-docs' and open a draft PR. Reply with the PR URL." > docs.json 2>docs.err &
    wait
    ```
 
-   `bat prompt` exits when Claude finishes. Redirected to a file, it writes one JSON object whose `result` is Claude's final message (`jq -r .result auth.log`), with `sessionId`, `isError`, `numTurns` and `costUsd`. Long prompts can come from stdin: `bat prompt task-auth < task.md`.
+   Each one is a live Claude session the user can watch and join from the dashboard. With `--wait`, `bat sessions start` returns when Claude finishes its first turn, or after 30 minutes at most. Redirected to a file, it writes the session as JSON: `id` is the session id, `lastMessage` is Claude's answer (`jq -r .lastMessage auth.json`), and `working` is true if Claude was still busy when the wait ended; then check on it later with `bat sessions -s <sandbox> --list`. Without `--wait` it returns at once.
 
-4. Check results with `jq -r .result` on the logs, `gh pr list` locally, or `bat exec <sandbox> --cwd app -- git log --oneline -5`.
-5. Follow up in the same conversation with `bat prompt <sandbox> --continue --cwd app "..."`.
+4. Check results with `jq -r .lastMessage` on the files, `gh pr list` locally, or `bat exec <sandbox> --cwd app -- git log --oneline -5`.
+5. Follow up in the same session with `bat sessions send -s <sandbox> <id> --wait "..."`; the message is delivered when Claude is idle and prints its reply. `--at 16:00` sends it later instead.
 6. Stop the sandboxes when you are done (`bat stop task-auth task-docs`). Delete them only when the user agrees.
 
 ## Tips
 
 - When every task needs the same slow setup (dependencies, a seeded database, a build), do it once in one sandbox, then `bat fork <sandbox> task-auth` for each task instead of `bat new`. Forks copy the disk, so they start ready. If you will fan out from that setup again later, save it once with `bat template save <sandbox> <name>` and use `bat new --from <name> task-auth`, so later changes to the sandbox do not leak into new tasks.
 - Use `--size large` for heavy builds. Check capacity with `bat worker ls`.
-- `bat prompt --raw` streams Claude's stream-json events instead, if you need to follow tool calls while it works.
+- To follow a session while it works, open it in the dashboard or attach with `bat sessions -s <sandbox> <id>`. `bat sessions interrupt` stops the current turn and `bat sessions stop` stops Claude; a later message resumes it.
 - If two agents touch the same files, their PRs will conflict. Split tasks by area of the codebase.

@@ -25,12 +25,13 @@ If the clone fails with "not found", the repository is not visible to the user's
 | `docs/self-hosting.md` | running the control plane and workers |
 | `cmd/bat` | the single `bat` binary: CLI, control plane (`bat server`) and worker |
 | `cmd/bat-agent` | the agent inside each sandbox, also `expose` and `bat-android` |
-| `internal/server` | control plane HTTP API, auth, previews (`proxy.go`), sandbox setup (`provision.go`), Claude sessions, triggers, templates |
+| `internal/server` | control plane HTTP API, auth, previews (`proxy.go`), sandbox setup (`provision.go`), Claude sessions and their message queue, routines, templates |
 | `internal/server/sandbox_memory.go` | the CLAUDE.md that every sandbox gets |
 | `internal/agent` | what the agent does in the VM: files, commands, ports, GitHub tokens |
 | `internal/worker` | worker nodes: Cloud Hypervisor VMs, networking, forks, the sandbox image (`image/provision.sh` lists what is installed) |
 | `internal/cli` | `bat` CLI commands |
 | `internal/mcp` | the `bat` MCP server |
+| `internal/claudeplugin`, `internal/batchannel` | the båt plugin for Claude Code in each sandbox: the `schedule`, `create_routine`, `list_routines`, `cancel_routine` and `report_run` tools, and delivery of queued messages |
 | `internal/desktop`, `internal/sandboxtools` | desktop MCP, DevTools MCP, Android |
 | `internal/store` | SQLite schema and queries |
 | `web/` | the dashboard (Remix 3, TypeScript); `web/app/routes.ts` lists its pages |

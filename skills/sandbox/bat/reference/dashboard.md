@@ -16,14 +16,14 @@ The dashboard is at $BAT_URL. It works on phones and installs as an app (on iPho
 | Sessions | $BAT_URL/sessions | every Claude session in every sandbox, grouped as needs input, unread, working, today; start a new session |
 | A session | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/<session-id> | the live transcript and a message box |
 | Templates | $BAT_URL/templates | saved templates and their versions |
-| Triggers | $BAT_URL/triggers | webhooks that run Claude, their runs and verdicts |
+| Routines | $BAT_URL/routines | routines (prompts that run on a schedule, once, or on a webhook), routines Claude suggested, Pause all and Stop everything; each routine's page at $BAT_URL/routines/<name> has its triggers, where it runs, its policy, Test run and the run history (`automation.md`) |
 | Settings | $BAT_URL/settings | tabs Account, GitHub, Claude Code, Notifications, Session model, båt in sandboxes, Git identity, Environment, API tokens; admins also see Workers and Users |
 
 ## Sessions
 
 - **Starting one**: from the Sessions page or a sandbox, choose the sandbox, a folder and a model, write a prompt, and optionally attach files.
 - **The transcript** streams live, with tool calls and images. Links to `http://localhost:<port>` open that port through a private preview, links to other sessions show as chips with their title and status, and file links from `share` show as cards with the name, size, a thumbnail for images and a Download button.
-- **The message box** sends to the running Claude at any time. It has a model picker and an attach button (paperclip): files and images can be picked, pasted or dropped, and phones can take a photo. Each file can be up to 50 MB and lands in `~/.bat/uploads/<folder>/<name>`; its path goes into the message.
+- **The message box** sends to Claude at any time. A message sent while Claude works waits under Queued for this session (Send now, Cancel) and is delivered when Claude is idle, as its own turn; Ctrl+Enter (⌘↵ on a Mac) interrupts the turn instead. A queued message that is not delivered within 24 hours expires visibly with a Send again button (a one-time routine message expires after its deliver-within window, 2 hours by default). Messages from routines show the label "from routine · <name>". It has a model picker and an attach button (paperclip): files and images can be picked, pasted or dropped, and phones can take a photo. Each file can be up to 50 MB and lands in `~/.bat/uploads/<folder>/<name>`; its path goes into the message.
 - **The header** has Terminal (a shell docked under the transcript, Ctrl+`), Desktop, Resume in terminal (`bat sessions -s <sandbox> <id>` from the user's computer), Share (a live read-only link that works without an account, revocable), Archive, and for archived sessions Restore and Delete.
 - Sessions keep running when nobody is watching, and stay listed until archived or deleted.
 

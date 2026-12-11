@@ -1,4 +1,4 @@
-# Templates, forks, triggers and båt in sandboxes
+# Templates, forks, routines and båt in sandboxes
 
 ## Forks
 
@@ -12,16 +12,27 @@ New sandboxes start from a template in seconds (New sandbox → Start from, or `
 
 Templates belong to the user who saved them and live on one worker; sandboxes made from a template run on that worker when it has room, and otherwise on another worker in its group, which takes a few minutes while the disk is copied.
 
-## Triggers
+## Doing something later: the båt plugin
 
-A trigger is a webhook URL plus a prompt. A POST of JSON to the URL starts a run: Claude works in a fresh sandbox from a template (`--template`), a fork of a sandbox (`--fork`), or an existing sandbox (`--sandbox`), and ends with a verdict, pass or fail, with a summary, through `bat trigger report` inside the run's sandbox.
+Claude Code in every sandbox has a båt plugin. When the user asks for something later or repeatedly, use its tools, never a promise or a sleep:
 
-- `{{path.to.field}}` in the prompt is filled from the event JSON, and the payload is appended to the prompt as untrusted data.
-- The webhook answers 202 with a `statusUrl` to poll, so GitHub Actions can wait for the verdict and turn it into a commit check. The trigger page shows a ready-made workflow.
-- While a run is active new events are skipped unless `--parallel`. `--max-runs-per-day` caps webhook-started runs; manual runs always start.
-- After a run the template sandbox or fork is stopped by default (`--cleanup delete` or `keep`).
-- Manage on $BAT_URL/triggers or with `bat trigger create | ls | run | runs | limit | enable | disable | rotate | rm`.
+- `schedule`: a one-time message back to this session at a time (`16:00`, `tomorrow 9:00`, `in 2h`, ISO 8601, in the user's time zone unless `timezone` is given). It shows as a card in the transcript and as a routine marked Once on the Routines page. At that time båt delivers the prompt here as a new turn, labelled "from routine", starting the sandbox and resuming the session if needed. If the session is busy or the sandbox is off it may still arrive within `deliverWithin` (2 hours by default); after that it expires. Write the prompt so it makes sense on its own.
+- `create_routine`: recurring work (cron or `every`), run in this session (`this_session`, with `expires`), a new session in this sandbox (`new_session`) or a fork (`fork`). It is only a suggestion until the user adds it with one click on the card or on the Routines page.
+- `list_routines` and `cancel_routine`: the routines that target this sandbox; Claude can cancel only those it created here.
+- `report_run`: at the end of a routine run, report pass or fail with a one or two sentence summary.
+
+Claude Code's built-in CronCreate is turned off; båt's control plane runs these even after this session or the sandbox stops. A sandbox started before routines existed gets the plugin on its next restart.
+
+## Routines
+
+A routine is a prompt plus triggers, the when-part: a cron schedule (five fields, in the routine's time zone), an interval (`every` 30m, 6h, 1d), one time (`at`), or a webhook. With no trigger it runs only by hand. Each run either starts a new live Claude session (in a sandbox, a fresh fork of one, or a fresh sandbox from a template, which is then stopped, deleted or kept) or messages an existing session. Runs are unattended: Claude decides alone and explains, unless the routine is set to consult.
+
+- Webhook: `POST $BAT_URL/hooks/r/<token>` answers `{"runs":[…]}` with run ids. `{{path.to.field}}` in the prompt is filled from the JSON payload, and the payload is appended as untrusted data. An `Idempotency-Key` header makes repeats return the same run. `GET $BAT_URL/api/v1/runs/<id>` with an API token (or the webhook token as bearer) reports status and Claude's summary. The URL is shown only once; the routine's page can rotate it.
+- Policies: overlap skip, queue or parallel; catch-up once or skip for missed times; max runs per day (48 by default, manual runs ignore it); a time limit per run (60 minutes); pause after failures in a row (3). Runs must be at least 5 minutes apart.
+- Messages to a session from routines and people queue and are delivered when Claude is idle, each as its own turn.
+- Manage on $BAT_URL/routines (Pause all stops every routine from firing; Stop everything also interrupts routine turns, cancels pending routine messages and stops sandboxes that runs created), with `bat routine create | ls | show | run [--wait] | runs | pause | resume | rm`, or the MCP tools `create_routine`, `list_routines`, `run_routine`, `delete_routine`.
+- One-off: `bat sessions start [--wait] "<prompt>"` starts a session; `bat sessions send <id> [--at <time>] [--wait] [--interrupt] "<message>"` messages one, now or later.
 
 ## båt in sandboxes
 
-With Settings → båt in sandboxes on (or `bat config sandbox-access`), sandboxes get the `bat` CLI, the `bat` MCP server and skills for driving båt, signed in with a token that sees only sandboxes created from that sandbox. Then Claude can create sandboxes, fork, prompt Claude in them and collect results. An **admin sandbox** (`bat admin <sandbox>`) gets a token with the owner's full access instead. Without either, the `bat` CLI is not available inside the sandbox.
+With Settings → båt in sandboxes on (or `bat config sandbox-access`), sandboxes get the `bat` CLI, the `bat` MCP server and skills for driving båt, signed in with a token that sees only sandboxes created from that sandbox. Then Claude can create sandboxes, fork, start Claude sessions in them and collect results. An **admin sandbox** (`bat admin <sandbox>`) gets a token with the owner's full access instead. Without either, the `bat` CLI is not available inside the sandbox.
