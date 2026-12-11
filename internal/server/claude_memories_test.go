@@ -2,6 +2,7 @@ package server
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -88,5 +89,47 @@ func TestSplitFrontmatterLeavesPlainMarkdownAlone(t *testing.T) {
 	fields, body := splitFrontmatter("# Title\n\n---\n\ntext\n")
 	if len(fields) != 0 || body != "# Title\n\n---\n\ntext\n" {
 		t.Fatalf("got %v %q", fields, body)
+	}
+}
+
+func TestMemoryDeleteScriptRemovesTheFileAndItsIndexLine(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, ".claude", "projects", "-work-app", "memory")
+	writeTestFile(t, filepath.Join(dir, "MEMORY.md"), "- [Budget](budget.md) — cap\n- [Deploys](deploys.md) — fridays\n")
+	writeTestFile(t, filepath.Join(dir, "budget.md"), "cap\n")
+	writeTestFile(t, filepath.Join(dir, "deploys.md"), "fridays\n")
+
+	if _, err := runScript(t, home, memoryDeleteScript("-work-app", "budget.md")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "budget.md")); !os.IsNotExist(err) {
+		t.Fatalf("budget.md still exists: %v", err)
+	}
+	index, _ := os.ReadFile(filepath.Join(dir, "MEMORY.md"))
+	if string(index) != "- [Deploys](deploys.md) — fridays\n" {
+		t.Fatalf("index %q", index)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "deploys.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command("bash", "-c", memoryDeleteScript("-work-app", "budget.md"))
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	err := cmd.Run()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != memoryMissingExit {
+		t.Fatalf("deleting twice: %v", err)
+	}
+}
+
+func TestValidMemoryTarget(t *testing.T) {
+	for _, target := range [][2]string{{"-home-user-app", "budget.md"}, {"-home-user", "a_b-c.1.md"}} {
+		if !validMemoryTarget(target[0], target[1]) {
+			t.Fatalf("rejected %v", target)
+		}
+	}
+	for _, target := range [][2]string{{"..", "x.md"}, {"-home-user", "MEMORY.md"}, {"-home-user", "../x.md"}, {"a/b", "x.md"}, {"-home-user", ".x.md"}, {"-home-user", "x.txt"}, {"-home-user", "x'.md"}} {
+		if validMemoryTarget(target[0], target[1]) {
+			t.Fatalf("accepted %v", target)
+		}
 	}
 }

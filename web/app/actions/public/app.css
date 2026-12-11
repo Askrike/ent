@@ -8261,7 +8261,19 @@ video.file-media {
 }
 
 .memory-path {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.memory-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.memory-footer > .btn {
+  flex: none;
 }
 
 .memory-more > summary {

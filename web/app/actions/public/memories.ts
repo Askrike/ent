@@ -77,3 +77,9 @@ export function filterProjects(projects: ClaudeMemoryProject[], query: string) {
 export function hasAutoMemory(project: ClaudeMemoryProject) {
   return project.memories.some((memory) => memory.scope === 'auto')
 }
+
+export function deleteTarget(memory: ClaudeMemory) {
+  if (memory.scope !== 'auto' || memory.type === 'index') return null
+  let match = /\/\.claude\/projects\/([^/]+)\/memory\/([^/]+\.md)$/.exec(memory.path)
+  return match ? { project: match[1], file: match[2] } : null
+}

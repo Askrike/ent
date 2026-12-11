@@ -2,7 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import { parseInline } from './markdown.ts'
-import { filterProjects, linkMemories, memoryAnchor, memoryLabel, memoryTitle, shortPath } from './memories.ts'
+import { deleteTarget, filterProjects, linkMemories, memoryAnchor, memoryLabel, memoryTitle, shortPath } from './memories.ts'
 import type { ClaudeMemory } from './types.ts'
 
 let dir = '/home/user/.claude/projects/-home-user-app/memory'
@@ -51,5 +51,13 @@ describe('filterProjects', () => {
     assert.equal(found.length, 1)
     assert.equal(found[0].memories.length, 1)
     assert.equal(found[0].memories[0].name, 'deploys')
+  })
+})
+
+describe('deleteTarget', () => {
+  it('allows deleting memories Claude saved, but not the index or CLAUDE.md files', () => {
+    assert.deepEqual(deleteTarget(budget), { project: '-home-user-app', file: 'budget.md' })
+    assert.equal(deleteTarget(index), null)
+    assert.equal(deleteTarget(memory({ scope: 'user', path: '/home/user/.claude/CLAUDE.md' })), null)
   })
 })

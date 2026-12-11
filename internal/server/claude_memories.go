@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -190,4 +191,62 @@ func unixTime(field string) time.Time {
 		return time.Time{}
 	}
 	return time.Unix(seconds, 0).UTC()
+}
+
+var (
+	memoryProjectPattern = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*$`)
+	memoryFilePattern    = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*\.md$`)
+)
+
+const memoryMissingExit = 4
+
+func memoryDeleteScript(project, file string) string {
+	return `cd "$HOME/.claude/projects/"` + shellQuote(project) + `/memory 2>/dev/null || exit ` + strconv.Itoa(memoryMissingExit) + `
+file=` + shellQuote(file) + `
+[ -f "$file" ] || exit ` + strconv.Itoa(memoryMissingExit) + `
+rm -f -- "$file"
+if [ -f MEMORY.md ]; then
+  grep -vF -- "]($file)" MEMORY.md > MEMORY.md.bat-tmp
+  cat MEMORY.md.bat-tmp > MEMORY.md
+  rm -f MEMORY.md.bat-tmp
+fi
+true`
+}
+
+func validMemoryTarget(project, file string) bool {
+	return memoryProjectPattern.MatchString(project) && memoryFilePattern.MatchString(file) && file != "MEMORY.md"
+}
+
+func (s *Server) handleDeleteMemory(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Project string `json:"project"`
+		File    string `json:"file"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if !validMemoryTarget(body.Project, body.File) {
+		writeError(w, http.StatusBadRequest, "only memories Claude saved in ~/.claude/projects/<project>/memory can be deleted, not the MEMORY.md index")
+		return
+	}
+	if !requireRunning(w, rec.Sandbox) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), sessionListTimeout)
+	defer cancel()
+	code, err := s.runInSandbox(ctx, rec.ID, memoryDeleteScript(body.Project, body.File), nil)
+	if code == memoryMissingExit {
+		writeError(w, http.StatusNotFound, "that memory no longer exists")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

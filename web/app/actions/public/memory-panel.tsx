@@ -5,10 +5,11 @@ import { api, errorMessage } from './api.ts'
 import { since } from './format.ts'
 import { Icon } from './icons.tsx'
 import { parseMarkdown } from './markdown.ts'
-import { filterProjects, hasAutoMemory, isInstruction, linkMemories, matchesQuery, memoryAnchor, memoryLabel, memoryTitle, shortPath } from './memories.ts'
+import { deleteTarget, filterProjects, hasAutoMemory, isInstruction, linkMemories, matchesQuery, memoryAnchor, memoryLabel, memoryTitle, shortPath } from './memories.ts'
 import { Markdown } from './session-markdown.tsx'
 import type { ClaudeMemories, ClaudeMemory, ClaudeMemoryProject, Sandbox } from './types.ts'
-import { ErrorText, Spinner } from './ui.tsx'
+import { toast } from './toast.ts'
+import { ConfirmDialog, ErrorText, Spinner } from './ui.tsx'
 
 function openMemory(event: MouseEvent) {
   let link = (event.target as Element | null)?.closest?.('a[href^="#memory-"]')
@@ -21,12 +22,12 @@ function openMemory(event: MouseEvent) {
   target.querySelector('summary')?.focus({ preventScroll: true })
 }
 
-function MemoryItem(handle: Handle<{ memory: ClaudeMemory; siblings: ClaudeMemory[]; now: number; open?: boolean }>) {
+function MemoryItem(handle: Handle<{ memory: ClaudeMemory; siblings: ClaudeMemory[]; now: number; onDelete: (memory: ClaudeMemory) => void }>) {
   return () => {
     let { memory, siblings, now } = handle.props
     let instruction = isInstruction(memory)
     return (
-      <details class="memory-item" id={memoryAnchor(memory.path)} open={handle.props.open}>
+      <details class="memory-item" id={memoryAnchor(memory.path)}>
         <summary>
           <Icon name={instruction ? 'file' : 'bot'} size={14} />
           <span class="memory-heading">
@@ -52,14 +53,22 @@ function MemoryItem(handle: Handle<{ memory: ClaudeMemory; siblings: ClaudeMemor
             <p class="muted">This file is empty.</p>
           )}
           {memory.truncated && <p class="hint">Only the first 256 KB of this file is shown.</p>}
-          <p class="memory-path mono small muted">{memory.path}</p>
+          <div class="memory-footer">
+            <p class="memory-path mono small muted">{memory.path}</p>
+            {deleteTarget(memory) && (
+              <button type="button" class="btn btn-sm btn-ghost btn-danger" mix={on('click', () => handle.props.onDelete(memory))}>
+                <Icon name="trash" size={13} />
+                Delete
+              </button>
+            )}
+          </div>
         </div>
       </details>
     )
   }
 }
 
-function MemoryProject(handle: Handle<{ project: ClaudeMemoryProject; now: number }>) {
+function MemoryProject(handle: Handle<{ project: ClaudeMemoryProject; now: number; onDelete: (memory: ClaudeMemory) => void }>) {
   return () => {
     let { project, now } = handle.props
     let memories = project.memories.filter((memory) => memory.scope === 'auto')
@@ -81,7 +90,7 @@ function MemoryProject(handle: Handle<{ project: ClaudeMemoryProject; now: numbe
         </div>
         <div class="memory-list">
           {project.memories.map((memory) => (
-            <MemoryItem key={memory.path} memory={memory} siblings={project.memories} now={now} />
+            <MemoryItem key={memory.path} memory={memory} siblings={project.memories} now={now} onDelete={handle.props.onDelete} />
           ))}
         </div>
       </section>
@@ -115,6 +124,27 @@ export function Memories(handle: Handle<{ sandbox: Sandbox; onStart: () => void 
     if (sandbox.state !== 'running' || loadedFor === sandbox.id) return
     loadedFor = sandbox.id
     load()
+  }
+
+  let pendingDelete: ClaudeMemory | null = null
+
+  function askDelete(memory: ClaudeMemory) {
+    pendingDelete = memory
+    handle.update()
+  }
+
+  async function confirmDelete() {
+    let memory = pendingDelete
+    let target = memory && deleteTarget(memory)
+    if (!memory || !target) return
+    try {
+      await api(`/api/v1/sandboxes/${handle.props.sandbox.id}/memories`, { method: 'DELETE', body: target })
+      toast.success(`Deleted ${memoryTitle(memory)}`, 'Claude will not see it in new sessions. Sessions already running keep what they read at the start.')
+    } catch (caught) {
+      toast.error(`Could not delete ${memoryTitle(memory)}`, errorMessage(caught))
+    }
+    pendingDelete = null
+    await load()
   }
 
   handle.queueTask(loadWhenRunning)
@@ -213,7 +243,7 @@ export function Memories(handle: Handle<{ sandbox: Sandbox; onStart: () => void 
         ) : (
           <>
             {remembered.map((project) => (
-              <MemoryProject key={project.key} project={project} now={now} />
+              <MemoryProject key={project.key} project={project} now={now} onDelete={askDelete} />
             ))}
             {everywhere.length > 0 && (
               <section class="card memory-card">
@@ -228,7 +258,7 @@ export function Memories(handle: Handle<{ sandbox: Sandbox; onStart: () => void 
                 </div>
                 <div class="memory-list">
                   {everywhere.map((memory) => (
-                    <MemoryItem key={memory.path} memory={memory} siblings={everywhere} now={now} />
+                    <MemoryItem key={memory.path} memory={memory} siblings={everywhere} now={now} onDelete={askDelete} />
                   ))}
                 </div>
               </section>
@@ -240,13 +270,24 @@ export function Memories(handle: Handle<{ sandbox: Sandbox; onStart: () => void 
                 </summary>
                 <div class="stack">
                   {instructionsOnly.map((project) => (
-                    <MemoryProject key={project.key} project={project} now={now} />
+                    <MemoryProject key={project.key} project={project} now={now} onDelete={askDelete} />
                   ))}
                 </div>
               </details>
             )}
           </>
         )}
+        <ConfirmDialog
+          open={pendingDelete !== null}
+          title={`Delete ${pendingDelete ? memoryTitle(pendingDelete) : 'memory'}?`}
+          body="Claude forgets this in new sessions. The file is removed from the sandbox along with its line in MEMORY.md, and it cannot be restored."
+          confirmLabel="Delete memory"
+          onClose={() => {
+            pendingDelete = null
+            handle.update()
+          }}
+          onConfirm={confirmDelete}
+        />
       </div>
     )
   }
