@@ -323,7 +323,7 @@ export default createController(routes, {
           sandbox.name,
           <SandboxView
             sandbox={sandbox}
-            tab={tab === 'terminal' || tab === 'desktop' || tab === 'ports' ? tab : 'overview'}
+            tab={tab === 'terminal' || tab === 'desktop' || tab === 'ports' || tab === 'memory' ? tab : 'overview'}
             admin={isAdmin(status)}
             now={Date.now()}
           />,

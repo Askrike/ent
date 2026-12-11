@@ -6,6 +6,7 @@ import { formatDate, formatDuration, formatMemory, since, sizeSummary } from './
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { ConsolePane } from './console-pane.tsx'
+import { Memories } from './memory-panel.tsx'
 import { Ports } from './ports-panel.tsx'
 import { SandboxSessions } from './session-parts.tsx'
 import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type PowerAction } from './sandbox-actions.ts'
@@ -32,13 +33,14 @@ import {
   revealSelectedTab,
 } from './ui.tsx'
 
-type Tab = 'overview' | 'terminal' | 'desktop' | 'ports'
+type Tab = 'overview' | 'terminal' | 'desktop' | 'ports' | 'memory'
 
 const tabs: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'overview', label: 'Overview', icon: 'overview' },
   { key: 'terminal', label: 'Terminal', icon: 'terminal' },
   { key: 'desktop', label: 'Desktop', icon: 'monitor' },
   { key: 'ports', label: 'Ports', icon: 'link' },
+  { key: 'memory', label: 'Memory', icon: 'bot' },
 ]
 
 export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; admin?: boolean }>) {
@@ -273,6 +275,12 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                 handle.update()
               }}
             />
+          </div>
+        )}
+
+        {tab === 'memory' && (
+          <div role="tabpanel" id="sandbox-panel-memory" aria-labelledby="sandbox-tab-memory">
+            <Memories sandbox={sandbox} onStart={() => power('start')} />
           </div>
         )}
 

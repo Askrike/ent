@@ -7,11 +7,12 @@ The dashboard is at $BAT_URL. It works on phones and installs as an app (on iPho
 | Page | URL | What is there |
 |---|---|---|
 | Sandboxes | $BAT_URL/sandboxes | every sandbox of the user with its state; New sandbox (name, size or custom size, repositories to clone, template to start from, tools) |
-| A sandbox | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME | tabs Overview, Terminal, Desktop, Ports, and its sessions |
+| A sandbox | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME | tabs Overview, Terminal, Desktop, Ports, Memory, and its sessions |
 | Overview | (default tab) | worker, size, repositories, template it came from, live CPU and memory charts (1h, 6h, 24h) and disk, connect snippets for the CLI, Tools switches; actions Stop or Start, Restart, Fork, Save as template, Rename, Delete |
 | Terminal | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=terminal | a shell as `user`, with an extra keys row on phones |
 | Desktop | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=desktop | the live screen, which the user can click and type on |
 | Ports | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=ports | ports that are listening and ports that are shared; share, open, switch private or public, stop sharing (`previews.md`) |
+| Memory | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=memory | read-only view of what Claude Code reads at the start of a session in this sandbox: memories Claude saved (`~/.claude/projects/<project>/memory/*.md`, grouped by the folder Claude started in, with type and description) and CLAUDE.md files (båt's `/etc/claude-code/CLAUDE.md`, `~/.claude/CLAUDE.md`, and each project's CLAUDE.md, `.claude/CLAUDE.md`, CLAUDE.local.md and parent folders); searchable; only while the sandbox runs. To change a memory, edit or delete the file |
 | Sessions | $BAT_URL/sessions | every Claude session in every sandbox, grouped as needs input, unread, working, today; start a new session |
 | A session | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/<session-id> | the live transcript and a message box |
 | Templates | $BAT_URL/templates | saved templates and their versions |

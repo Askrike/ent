@@ -513,3 +513,29 @@ export interface FileLink {
   expiresAt: string
   sandboxName: string
 }
+
+export type MemoryScope = 'policy' | 'user' | 'project' | 'local' | 'parent' | 'auto'
+
+export interface ClaudeMemory {
+  path: string
+  scope: MemoryScope
+  name?: string
+  description?: string
+  type?: string
+  content: string
+  size: number
+  truncated?: boolean
+  updatedAt: string
+}
+
+export interface ClaudeMemoryProject {
+  key: string
+  dir?: string
+  activeAt?: string
+  memories: ClaudeMemory[]
+}
+
+export interface ClaudeMemories {
+  global: ClaudeMemory[]
+  projects: ClaudeMemoryProject[]
+}
