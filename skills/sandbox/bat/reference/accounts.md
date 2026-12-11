@@ -4,7 +4,7 @@
 
 People sign in to the dashboard with GitHub. The first account (or `BAT_ADMIN_GITHUB`) is the **admin**. The admin adds users by GitHub username in Settings → Users and sets each user's quota of vCPUs, memory and disk. Users added but not yet signed in show as Invited.
 
-Every sandbox, template, trigger and session belongs to one user. Other users cannot see or open them: not the terminal, the screen, the sessions or the templates. Admins can see and manage everything, including Settings → Workers. There is no way to share a sandbox with another user; what can be shared is a session (read-only link), a port (preview link), a file (`share` download link), and code (GitHub).
+Every sandbox, template, routine and session belongs to one user. Other users cannot see or open them: not the terminal, the screen, the sessions or the templates. Admins can see and manage everything, including Settings → Workers. There is no way to share a sandbox with another user; what can be shared is a session (read-only link), a port (preview link), a file (`share` download link), and code (GitHub).
 
 Each user brings their own Claude subscription and GitHub access. A sandbox carries only its owner's credentials.
 

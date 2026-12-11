@@ -5,7 +5,7 @@
 <p align="center">
   <a href="#quickstart"><b>Quickstart</b></a> ·
   <a href="#templates-and-forks"><b>Templates</b></a> ·
-  <a href="#triggers"><b>Triggers</b></a> ·
+  <a href="#routines"><b>Routines</b></a> ·
   <a href="#the-cli"><b>CLI</b></a> ·
   <a href="#mcp-server-and-skills"><b>MCP &amp; skills</b></a> ·
   <a href="#how-it-works"><b>How it works</b></a>
@@ -33,13 +33,11 @@ $ bat new --repo you/app
 › creating salty-sloop on hetzner-ax102 (4 vCPU, 8 GB RAM, 50 GB disk)
 ✓ salty-sloop is running (3.1s)
 
-$ bat prompt salty-sloop --cwd app "fix the flaky auth test and open a PR"
-› claude · claude-opus-5-5 · /home/user/app
-⏺ Bash(npm test -- auth)
-⏺ Edit(src/auth/session.test.ts)
-⏺ Bash(gh pr create --fill)
-Opened https://github.com/you/app/pull/42
-› done in 94.2s · 12 turns
+$ bat sessions start -s salty-sloop --cwd app --wait "fix the flaky auth test and open a PR"
+Fixed the race in the session test and opened https://github.com/you/app/pull/42
+
+$ bat routine create nightly --cron '0 3 * * *' -s salty-sloop --cwd app --prompt "run the e2e suite and fix what broke"
+✓ created routine nightly: Daily 03:00 CET · next Sat 03:00 → new session in salty-sloop
 ```
 
 <p align="center">
@@ -60,10 +58,10 @@ Opened https://github.com/you/app/pull/42
 - **Built for agents.** Every CLI command prints JSON when piped. An MCP server and agent skills let Claude Code create sandboxes and fan work out across them.
 
 **Automation**
-- **Triggers.** A webhook URL that runs Claude in a fresh sandbox from a template, for example on every push from GitHub Actions. Claude reports pass or fail, and the commit's check turns green or red. See [Triggers](#triggers).
+- **Routines.** Run Claude on a cron schedule, every few hours, once at a set time, or on a webhook, for example on every push from GitHub Actions. Each run starts a new live session (in a sandbox, a fresh fork or a fresh sandbox from a template) or messages one that already exists. Ask Claude in a session to do something "at 4pm" and it schedules it itself. See [Routines](#routines).
 
 **Keeping an eye on it**
-- **Sessions.** Every Claude Code session in every sandbox on one page, streamed live with tool calls. Type into a running session from the browser.
+- **Sessions.** Every Claude Code session in every sandbox on one page, streamed live with tool calls. Type into a running session from the browser; messages sent while Claude works queue and arrive as their own turns.
 - **On your phone.** The dashboard installs as a web app, and notifications tell you when a session needs you or finishes.
 
 **Running it**
@@ -207,9 +205,21 @@ Templates live on the worker they were saved on. Sandboxes made from them run th
   </tr>
 </table>
 
-## Triggers
+## Routines
 
-A trigger is a webhook URL plus a Claude prompt. Something POSTs JSON to the URL, båt starts a fresh sandbox from a template, and Claude does the work and ends with a verdict: pass or fail, with a summary. GitHub Actions is the usual caller, so GitHub decides *when* (`push`, `pull_request`, `paths`, `schedule`, `workflow_dispatch`) and the job's result becomes the commit's check.
+A routine is a prompt plus one or more triggers that say when it runs: a cron schedule (five fields, in the routine's time zone), a fixed interval (`--every 6h`), one time (`--at 'tomorrow 9:00'`, `in 2h`, ISO 8601), or a webhook. Each run either starts a new live Claude session, in a sandbox, a fresh fork of one, or a fresh sandbox from a template, or sends the prompt as a message to a session that already exists. Runs are unattended: Claude decides on its own and explains what it did, unless the routine has `--consult`. Every run ends with a verdict, pass or fail, with a summary.
+
+```sh
+bat routine create standup --cron '0 9 * * 1-5' --sandbox web --prompt 'summarize yesterday’s commits'
+bat routine create reminder --at 'tomorrow 9:00' --sandbox web --session 3f9a --prompt 'check the deploy'
+bat sessions send 3f9a --at 16:00 'check whether CI is green and merge if it is'
+```
+
+Inside a session you can simply ask: "at 4pm, check CI and merge if it is green". Claude schedules a one-time message back to that session, and the control plane delivers it even if the session or the sandbox has stopped by then, starting the sandbox and resuming the session. Recurring work Claude proposes ("every weekday morning") arrives as a suggestion that you add with one click.
+
+The **Routines** page in the dashboard lists every routine with its next run, last run and an on/off switch, plus Pause all and Stop everything. A routine's page shows its triggers, where it runs, its policy, and every run with its status, Claude's summary and a link to the session.
+
+Policies keep runs in check. While a run is still going, a new one is skipped by default (`--overlap queue` or `parallel` instead). Runs missed while the server was down are caught up once, or skipped. `--max-runs-per-day` (48 by default) skips scheduled and webhook runs past the cap; manual runs always start. Each run has a time limit (60 minutes by default), and a routine pauses itself after 3 failed runs in a row.
 
 Browser QA on every push:
 
@@ -219,15 +229,15 @@ Browser QA on every push:
    bat template save web web-stack --setup 'cd ~/app && git pull && pnpm install'
    ```
 
-2. Make the trigger:
+2. Make the routine:
 
    ```sh
-   bat trigger create qa --template web-stack --cwd ~/app --prompt 'Check out {{sha}} ({{ref}}, pushed by {{pusher}}). Start the app, test sign-up, login and checkout in the browser like a real user, and fix nothing: report what works and what breaks, with screenshots.'
+   bat routine create qa --webhook --template web-stack --cwd app --prompt 'Check out {{sha}} ({{ref}}, pushed by {{pusher}}). Start the app, test sign-up, login and checkout in the browser like a real user, and fix nothing: report what works and what breaks, with screenshots.'
    ```
 
-   `{{path.to.field}}` placeholders are filled from the event's JSON. The payload is also appended to the prompt as untrusted data, so text in a commit message is never taken as an instruction. Each run gets its own sandbox, which is stopped when Claude is done (`--cleanup delete` removes it, `keep` leaves it running). While a run is active, new events are skipped unless the trigger has `--parallel`. `--max-runs-per-day 5` (or `bat trigger limit qa 5` later) also skips webhook events once 5 runs started in the last 24 hours, so a busy branch cannot run up a bill; manual runs always start. A failed setup command fails the run with its output as the summary.
+   `{{path.to.field}}` placeholders are filled from the event's JSON. The payload is also appended to the prompt as untrusted data, so text in a commit message is never taken as an instruction. Each run gets its own sandbox, which is stopped when Claude is done (`--cleanup delete` removes it, `keep` leaves it running).
 
-3. The command prints the webhook URL once (`bat trigger rotate qa` makes a new one) and the workflow below. Store the URL as the repository secret `BAT_TRIGGER_URL` and commit the workflow as `.github/workflows/bat-qa.yml`. The trigger's page in the dashboard shows the same steps.
+3. The command prints the webhook URL (`/hooks/r/…`) once; the routine's page can rotate it. Store the URL as the repository secret `BAT_ROUTINE_URL` and commit the workflow below as `.github/workflows/bat-qa.yml`.
 
 <details>
 <summary><code>.github/workflows/bat-qa.yml</code></summary>
@@ -246,57 +256,46 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 130
     steps:
-      - name: Run the båt trigger and wait for Claude's verdict
+      - name: Run the båt routine and wait for Claude's verdict
         env:
-          BAT_TRIGGER_URL: ${{ secrets.BAT_TRIGGER_URL }}
+          BAT_ROUTINE_URL: ${{ secrets.BAT_ROUTINE_URL }}
         run: |
-          [ -n "$BAT_TRIGGER_URL" ] || { echo "::error::Store the trigger's webhook URL as the repository secret BAT_TRIGGER_URL"; exit 1; }
+          [ -n "$BAT_ROUTINE_URL" ] || { echo "::error::Store the routine's webhook URL as the repository secret BAT_ROUTINE_URL"; exit 1; }
+          base=${BAT_ROUTINE_URL%%/hooks/*}
+          token=${BAT_ROUTINE_URL##*/}
           payload=$(jq -c --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" --arg repository "$GITHUB_REPOSITORY" --arg pusher "$GITHUB_ACTOR" '{sha: $sha, ref: $ref, repository: $repository, pusher: $pusher, compare: .compare, head_commit: (.head_commit | if . then {message, url, author: .author.name} else null end)}' "$GITHUB_EVENT_PATH")
-          fired=$(curl -fsS -X POST -H 'Content-Type: application/json' --data "$payload" "$BAT_TRIGGER_URL")
-          status_url=$(echo "$fired" | jq -r '.statusUrl // empty')
-          if [ -z "$status_url" ]; then
-            echo "::warning::båt did not test this commit because another run of the trigger was still active"
-            echo "### båt: not tested, another run was still active" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
+          fired=$(curl -fsS -X POST -H 'Content-Type: application/json' -H "Idempotency-Key: ${{ github.run_id }}-${{ github.run_attempt }}" --data "$payload" "$BAT_ROUTINE_URL")
+          run=$(echo "$fired" | jq -c '.runs[0]')
+          id=$(echo "$run" | jq -r .id)
           misses=0
-          while sleep 15; do
-            if ! run=$(curl -fsS "$status_url"); then
+          until [ "$(echo "$run" | jq -r '.finishedAt // empty')" ]; do
+            sleep 15
+            if ! next=$(curl -fsS -H "Authorization: Bearer $token" "$base/api/v1/runs/$id"); then
               misses=$((misses + 1))
               [ "$misses" -lt 20 ] || { echo "::error::båt has not answered about this run for 5 minutes"; exit 1; }
               continue
             fi
             misses=0
-            status=$(echo "$run" | jq -r .status)
-            case "$status" in finished|failed) break ;; esac
+            run=$next
           done
-          outcome=$(echo "$run" | jq -r .outcome)
-          session=$(echo "$run" | jq -r '.sessionUrl // empty')
-          summary=$(echo "$run" | jq -r '.summary // .error // empty')
-          echo "Claude session: $session"
+          status=$(echo "$run" | jq -r .status)
+          summary=$(echo "$run" | jq -r '.summary // .reason // empty')
+          session=$(echo "$run" | jq -r --arg base "$base" 'if .session then "\($base)/sandboxes/\(.session.sandboxName)/sessions/\(.session.claudeId)" else empty end')
+          if [ "$status" = skipped ]; then
+            echo "::warning::båt did not test this commit: $summary"
+            echo "### båt: not tested, $summary" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           echo "$summary"
-          { echo "### båt: $outcome"; echo; echo "$summary"; if [ -n "$session" ]; then echo; echo "[Open the Claude session]($session)"; fi; } >> "$GITHUB_STEP_SUMMARY"
-          [ "$status" = finished ] && [ "$outcome" = pass ]
+          { echo "### båt: $status"; echo; echo "$summary"; if [ -n "$session" ]; then echo; echo "[Open the Claude session]($session)"; fi; } >> "$GITHUB_STEP_SUMMARY"
+          [ "$status" = succeeded ]
 ```
 
 </details>
 
-The webhook answers `202` with a `statusUrl` that the same secret authorizes, so the job polls without a båt login. The job summary links to the Claude session, which also appears on the Sessions page. From a terminal, `bat trigger run qa --data '{"sha":"abc123"}' --wait` exits 0 on pass, 1 on fail and 2 without a verdict.
+The webhook answers `202` with `{"runs":[…]}`, each run with its `id`. A repeated `Idempotency-Key` (or GitHub's own `X-GitHub-Delivery`) returns the same run instead of starting another. `GET /api/v1/runs/<id>` reports a run's `status` (`queued`, `running`, then `succeeded`, `failed`, `skipped` and so on), `summary` and `session`; it accepts an API token or the webhook's own token as a bearer token, so the job polls without a båt login. From a terminal, `bat routine run qa --wait` prints Claude's summary and exits 1 if the run failed, and `bat routine runs qa` lists recent runs.
 
-Triggers can also fork a sandbox as it is at that moment (`--fork <sandbox>`) or run Claude inside an existing sandbox (`--sandbox <sandbox>`).
-
-båt tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common user flows, and a trigger fired every day walks through them on the live dashboard and pushes fixes for what it finds broken.
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/dashboard-triggers.png" alt="Triggers page listing triggers with their template, last run and an on/off switch"></td>
-    <td width="50%"><img src="docs/screenshots/dashboard-trigger.png" alt="The qa trigger: runs marked Pass or Fail with Claude's summaries and the template version each used, its settings, and the GitHub Actions setup card"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Every trigger and its last run</sub></td>
-    <td align="center"><sub>Runs with Claude's verdicts and the template version each used</sub></td>
-  </tr>
-</table>
+båt tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common user flows, and a routine fired every day walks through them on the live dashboard and pushes fixes for what it finds broken.
 
 ## Inside a sandbox
 
@@ -305,10 +304,10 @@ båt tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common 
 | OS | Ubuntu 24.04, user `user` with passwordless sudo, systemd |
 | Languages | Node 24 (pnpm, bun), Python 3.12 (uv, pipx), Go, Rust |
 | Tools | Docker + Compose, git, gh, ripgrep, jq, ffmpeg, tmux, build-essential |
-| Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome, `desktop` MCP for any GUI app |
+| Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome, `desktop` MCP for any GUI app, a båt plugin with `schedule` and `create_routine` so Claude can do things later or on a schedule |
 | Desktop | XFCE at 1920×1080, Google Chrome, Claude in Chrome extension |
 | Network | Private IP, outbound internet, cloud metadata blocked, sandboxes isolated from each other |
-| Helpers | `expose <port>` prints a preview URL; Claude gets a `bat` skill describing how båt works (the machine, dashboard, previews, accounts, GitHub, Claude subscriptions, templates, triggers, the CLI) and where its source is, so it can help with anything båt offers; with **båt in sandboxes** on (Settings), the `bat` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
+| Helpers | `expose <port>` prints a preview URL; Claude gets a `bat` skill describing how båt works (the machine, dashboard, previews, accounts, GitHub, Claude subscriptions, templates, routines, the CLI) and where its source is, so it can help with anything båt offers; with **båt in sandboxes** on (Settings), the `bat` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
 
 Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boots the same disk in about three seconds. If a worker reboots, sandboxes that were running come back up.
 
@@ -342,7 +341,7 @@ Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boo
 Sandboxes:
   new          Create a sandbox (--size or --cpus/--memory/--disk, --repo, -e KEY=VALUE, --worker,
                --group), or --from a template
-  template     save · ls · rm: versioned templates that new sandboxes and trigger runs start from
+  template     save · ls · rm: versioned templates that new sandboxes and routine runs start from
   fork         Copy a sandbox, disk and all
   move         Move a stopped sandbox to another worker
   ls / info    List sandboxes, or show one
@@ -355,10 +354,10 @@ Working inside a sandbox:
   exec         Run a command and stream its output; the exit code is passed through
   claude       Claude Code with claude's own options: -c continues, -r picks a session,
                --bg starts one detached. Sessions run in tmux, so they keep working after you leave
-  prompt       Give Claude a task and stream what it does; piped, prints one JSON result
-  sessions     Pick a session to open (--all for every sandbox); archive, restore and rm
-  trigger      create · ls · run (--wait) · runs · limit · rotate · enable · disable · rm,
-               and `report pass|fail` for Claude inside a run
+  sessions     Pick a session to open (--all for every sandbox); start (--wait) a new one,
+               send a message now or --at a later time, stop, interrupt, archive, restore and rm
+  routine      create · ls · show · run (--wait) · runs · pause · resume · rm: run Claude on a
+               cron schedule, an interval, once at a time, or on a webhook
   push / pull  Copy files in and out, like cp (push skips git-ignored files)
   host         HTTPS URL for a port (--public); unhost to take it down
   forward      Tunnel a sandbox port to localhost
@@ -396,8 +395,9 @@ The **MCP server** gives any MCP client:
 
 - **Sandboxes:** `list_sandboxes`, `create_sandbox` (a size, a custom size or `from` a template), `fork_sandbox`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `list_workers`
 - **Templates:** `save_template`, `list_templates`
-- **Work:** `exec`, `write_file`, `read_file` (pages through large files), `host_port`, `unhost_port`, `prompt_claude`
-- **Triggers:** `list_triggers`, `create_trigger`, `run_trigger`
+- **Work:** `exec`, `write_file`, `read_file` (pages through large files), `host_port`, `unhost_port`
+- **Claude sessions:** `start_session`, `send_message` (now, or later with `at`), `get_session`, `list_sessions`, `stop_session`
+- **Routines:** `list_routines`, `create_routine`, `run_routine`, `delete_routine`
 - **Desktop:** `desktop_screenshot`, `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_launch`, `desktop_windows`, `desktop_focus`
 
 The **skills** teach Claude Code to use båt well:
@@ -496,7 +496,7 @@ The VM layer needs Linux with KVM. [`deploy/gcp-dev`](deploy/gcp-dev) has Terraf
 ```text
 cmd/bat            CLI, control plane and worker in one binary
 cmd/bat-agent      guest agent that runs inside every sandbox
-internal/server    control plane: API, worker hub, preview proxy, GitHub App, triggers, templates
+internal/server    control plane: API, worker hub, preview proxy, GitHub App, routines, sessions, templates
 internal/worker    worker: Cloud Hypervisor VMs, disk copies, networking, image builder
 internal/agent     guest agent: exec/PTY, TCP forwarding, configuration, credential helper
 internal/cli       the bat command
