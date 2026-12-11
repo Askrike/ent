@@ -25,6 +25,10 @@ type ClaudeSession struct {
 	LastReplyAt time.Time `json:"lastReplyAt,omitzero"`
 	Unread      bool      `json:"unread,omitempty"`
 	Size        int64     `json:"size"`
+	Key         string    `json:"key,omitempty"`
+	Origin      *Origin   `json:"origin,omitempty"`
+	Pending     int       `json:"pending,omitempty"`
+	Channel     bool      `json:"channel,omitempty"`
 }
 
 type SessionEventKind string
@@ -60,6 +64,14 @@ type SessionEvent struct {
 	Truncated bool             `json:"truncated,omitempty"`
 	Images    []SessionImage   `json:"images,omitempty"`
 	Removed   []string         `json:"removed,omitempty"`
+	From      *MessageFrom     `json:"from,omitempty"`
+}
+
+type MessageFrom struct {
+	Kind      string `json:"kind"`
+	Sender    string `json:"sender,omitempty"`
+	Routine   string `json:"routine,omitempty"`
+	MessageID string `json:"messageId,omitempty"`
 }
 
 type SessionRead struct {
@@ -96,9 +108,11 @@ type SessionPrompt struct {
 }
 
 type NewSession struct {
-	Prompt string `json:"prompt"`
-	Cwd    string `json:"cwd,omitempty"`
-	Model  string `json:"model,omitempty"`
+	Prompt         string `json:"prompt"`
+	Cwd            string `json:"cwd,omitempty"`
+	Model          string `json:"model,omitempty"`
+	Wait           bool   `json:"wait,omitempty"`
+	TimeoutSeconds int    `json:"timeoutSeconds,omitempty"`
 }
 
 type SessionModel struct {
