@@ -541,15 +541,16 @@ type SaveTemplateRequest struct {
 }
 
 type Event struct {
-	Type     string    `json:"type"`
-	Sandbox  *Sandbox  `json:"sandbox,omitempty"`
-	Node     *Node     `json:"node,omitempty"`
-	Message  *Message  `json:"message,omitempty"`
-	Routine  *Routine  `json:"routine,omitempty"`
-	Run      *Run      `json:"run,omitempty"`
-	Template *Template `json:"template,omitempty"`
-	UserID   string    `json:"-"`
-	Deleted  string    `json:"deleted,omitempty"`
+	Type         string            `json:"type"`
+	Sandbox      *Sandbox          `json:"sandbox,omitempty"`
+	Node         *Node             `json:"node,omitempty"`
+	Message      *Message          `json:"message,omitempty"`
+	Routine      *Routine          `json:"routine,omitempty"`
+	Run          *Run              `json:"run,omitempty"`
+	Template     *Template         `json:"template,omitempty"`
+	LoginRequest *SiteLoginRequest `json:"loginRequest,omitempty"`
+	UserID       string            `json:"-"`
+	Deleted      string            `json:"deleted,omitempty"`
 }
 
 type Error struct {

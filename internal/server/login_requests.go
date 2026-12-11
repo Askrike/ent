@@ -1,0 +1,475 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/store"
+)
+
+const (
+	loginRequestTTL     = 24 * time.Hour
+	loginWaitLimit      = 50 * time.Second
+	loginTerminalExpiry = 90 * time.Second
+	EventLoginRequest   = "login_request"
+)
+
+var relatedLoginDomains = map[string][]string{
+	"youtube.com":  {"youtube.com", "google.com", "accounts.google.com", "youtube-nocookie.com"},
+	"google.com":   {"google.com", "accounts.google.com"},
+	"gmail.com":    {"google.com", "accounts.google.com", "mail.google.com"},
+	"github.com":   {"github.com"},
+	"outlook.com":  {"login.microsoftonline.com", "login.live.com", "live.com", "outlook.live.com", "outlook.office.com", "office.com", "microsoft.com"},
+	"x.com":        {"x.com", "twitter.com"},
+	"linkedin.com": {"linkedin.com"},
+}
+
+var signInPages = map[string]string{
+	"youtube.com": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/",
+	"google.com":  "https://accounts.google.com/",
+	"github.com":  "https://github.com/login",
+	"outlook.com": "https://login.live.com/",
+	"x.com":       "https://x.com/i/flow/login",
+}
+
+type loginRequestEntry struct {
+	req     api.SiteLoginRequest
+	userID  string
+	cookies *api.CookieImport
+	changed chan struct{}
+}
+
+type terminalPresence struct {
+	browsers []string
+	seen     time.Time
+}
+
+type loginRequests struct {
+	mu        sync.Mutex
+	byID      map[string]*loginRequestEntry
+	terminals map[string]map[string]terminalPresence
+}
+
+func NormalizeSite(raw string) string {
+	site := strings.ToLower(strings.TrimSpace(raw))
+	if u, err := url.Parse(site); err == nil && u.Host != "" {
+		site = u.Hostname()
+	}
+	site = strings.TrimPrefix(site, "www.")
+	return strings.TrimSuffix(site, "/")
+}
+
+func LoginDomains(site string) []string {
+	if d, ok := relatedLoginDomains[site]; ok {
+		return slices.Clone(d)
+	}
+	return []string{site}
+}
+
+func signInPage(site, given string) string {
+	if given != "" {
+		return given
+	}
+	if page, ok := signInPages[site]; ok {
+		return page
+	}
+	if strings.HasPrefix(site, "localhost") || strings.HasPrefix(site, "127.0.0.1") {
+		return "http://" + site + "/"
+	}
+	return "https://" + site + "/"
+}
+
+func (l *loginRequests) init() {
+	if l.byID == nil {
+		l.byID = map[string]*loginRequestEntry{}
+		l.terminals = map[string]map[string]terminalPresence{}
+	}
+}
+
+func (l *loginRequests) browsersFor(sandboxID string, now time.Time) []string {
+	var browsers []string
+	for id, t := range l.terminals[sandboxID] {
+		if now.Sub(t.seen) > loginTerminalExpiry {
+			delete(l.terminals[sandboxID], id)
+			continue
+		}
+		for _, b := range t.browsers {
+			if !slices.Contains(browsers, b) {
+				browsers = append(browsers, b)
+			}
+		}
+	}
+	if browsers == nil {
+		browsers = []string{}
+	}
+	slices.Sort(browsers)
+	return browsers
+}
+
+func (s *Server) publishLoginRequest(e *loginRequestEntry) {
+	sb := api.Sandbox{ID: e.req.SandboxID, Name: e.req.SandboxName, UserID: e.userID}
+	s.events.Publish(api.Event{Type: EventLoginRequest, Sandbox: &sb, LoginRequest: &e.req})
+	close(e.changed)
+	e.changed = make(chan struct{})
+}
+
+func (s *Server) createLoginRequest(ctx context.Context, rec store.SandboxRecord, in api.SiteLoginCreate) (api.SiteLoginRequest, error) {
+	site := NormalizeSite(in.Site)
+	if site == "" {
+		return api.SiteLoginRequest{}, failWith(http.StatusBadRequest, "site is required, for example youtube.com")
+	}
+	now := time.Now().UTC()
+	s.logins.mu.Lock()
+	s.logins.init()
+	for id, e := range s.logins.byID {
+		if now.Sub(e.req.CreatedAt) > loginRequestTTL {
+			delete(s.logins.byID, id)
+		}
+	}
+	e := &loginRequestEntry{
+		userID:  rec.UserID,
+		changed: make(chan struct{}),
+		req: api.SiteLoginRequest{
+			ID:          "lr_" + randomID(10),
+			SandboxID:   rec.ID,
+			SandboxName: rec.Name,
+			ToolUseID:   in.ToolUseID,
+			Site:        site,
+			Reason:      strings.TrimSpace(in.Reason),
+			URL:         signInPage(site, in.URL),
+			Domains:     LoginDomains(site),
+			State:       api.LoginAsking,
+			Terminals:   s.logins.browsersFor(rec.ID, now),
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		},
+	}
+	s.logins.byID[e.req.ID] = e
+	s.publishLoginRequest(e)
+	req := e.req
+	s.logins.mu.Unlock()
+	go s.notifyLoginRequest(context.WithoutCancel(ctx), rec, req)
+	return req, nil
+}
+
+func (s *Server) notifyLoginRequest(ctx context.Context, rec store.SandboxRecord, req api.SiteLoginRequest) {
+	subs, err := s.store.PushSubscriptions(ctx)
+	if err != nil {
+		return
+	}
+	msg := pushMessage{
+		Title: "Sign in to " + req.Site,
+		Body:  pushBody("needs you to sign in", rec.Name, req.Reason),
+		URL:   fmt.Sprintf("/sandboxes/%s/logins/%s", rec.Name, req.ID),
+		Tag:   req.ID,
+	}
+	for _, sub := range subs {
+		if sub.UserID != rec.UserID {
+			continue
+		}
+		if err := s.deliver(ctx, sub, msg); err != nil {
+			s.log.Warn("login push failed", "sandbox", rec.Name, "err", err)
+		}
+	}
+}
+
+func (s *Server) updateLoginRequest(id, sandboxID string, change func(*loginRequestEntry) error) (api.SiteLoginRequest, error) {
+	s.logins.mu.Lock()
+	defer s.logins.mu.Unlock()
+	s.logins.init()
+	e, ok := s.logins.byID[id]
+	if !ok || e.req.SandboxID != sandboxID {
+		return api.SiteLoginRequest{}, failWith(http.StatusNotFound, "login request not found")
+	}
+	if err := change(e); err != nil {
+		return e.req, err
+	}
+	e.req.UpdatedAt = time.Now().UTC()
+	s.publishLoginRequest(e)
+	return e.req, nil
+}
+
+func (s *Server) loginRequest(id string) (api.SiteLoginRequest, string, bool) {
+	s.logins.mu.Lock()
+	defer s.logins.mu.Unlock()
+	s.logins.init()
+	e, ok := s.logins.byID[id]
+	if !ok {
+		return api.SiteLoginRequest{}, "", false
+	}
+	e.req.Terminals = s.logins.browsersFor(e.req.SandboxID, time.Now())
+	return e.req, e.userID, true
+}
+
+func (s *Server) waitLoginRequest(ctx context.Context, id, sandboxID, since string) (api.SiteLoginWait, error) {
+	deadline := time.NewTimer(loginWaitLimit)
+	defer deadline.Stop()
+	for {
+		s.logins.mu.Lock()
+		s.logins.init()
+		e, ok := s.logins.byID[id]
+		if !ok || e.req.SandboxID != sandboxID {
+			s.logins.mu.Unlock()
+			return api.SiteLoginWait{}, failWith(http.StatusNotFound, "login request not found")
+		}
+		e.req.Terminals = s.logins.browsersFor(sandboxID, time.Now())
+		out := api.SiteLoginWait{Request: e.req, Import: e.cookies}
+		e.cookies = nil
+		changed := e.changed
+		s.logins.mu.Unlock()
+		if out.Import != nil || out.Request.State != since {
+			return out, nil
+		}
+		select {
+		case <-ctx.Done():
+			return out, ctx.Err()
+		case <-deadline.C:
+			return out, nil
+		case <-changed:
+		}
+	}
+}
+
+func (s *Server) answerLoginRequest(ctx context.Context, rec store.SandboxRecord, id string, in api.SiteLoginAnswer) (api.SiteLoginRequest, error) {
+	var saved *api.SavedLogin
+	if in.Action == api.LoginMethodPassword {
+		req, _, ok := s.loginRequest(id)
+		if !ok || req.SandboxID != rec.ID {
+			return api.SiteLoginRequest{}, failWith(http.StatusNotFound, "login request not found")
+		}
+		login, err := s.saveLogin(ctx, rec.UserID, rec.ID, req.Site, in)
+		if err != nil {
+			return api.SiteLoginRequest{}, err
+		}
+		saved = &login
+	}
+	return s.updateLoginRequest(id, rec.ID, func(e *loginRequestEntry) error {
+		if e.req.Settled() && in.Action != "retry" {
+			return failWith(http.StatusConflict, "this login request is already "+strings.ReplaceAll(e.req.State, "_", " "))
+		}
+		switch in.Action {
+		case api.LoginMethodHere:
+			e.req.State, e.req.Method, e.req.Detail = api.LoginSigningIn, api.LoginMethodHere, ""
+		case api.LoginMethodImport:
+			e.req.State, e.req.Method, e.req.Browser, e.req.Detail = api.LoginImporting, api.LoginMethodImport, in.Browser, ""
+		case api.LoginMethodPassword:
+			e.req.State, e.req.Method, e.req.LoginID = api.LoginCredentials, api.LoginMethodPassword, saved.ID
+			e.req.Detail = "Claude signs in with " + saved.Username
+		case "done":
+			if e.req.State != api.LoginSigningIn {
+				return failWith(http.StatusConflict, "nothing to confirm")
+			}
+			e.req.State, e.req.Detail = api.LoginVerifying, "Checking the sign-in in the sandbox's Chrome"
+		case "decline":
+			e.req.State, e.req.Detail = api.LoginDeclined, ""
+		case "retry":
+			e.req.State, e.req.Method, e.req.Browser, e.req.Detail = api.LoginAsking, "", "", ""
+		default:
+			return failWith(http.StatusBadRequest, "action must be here, import, password, done, decline or retry")
+		}
+		return nil
+	})
+}
+
+func (s *Server) deliverCookies(rec store.SandboxRecord, id string, in api.CookieImport) (api.SiteLoginRequest, error) {
+	if len(in.Cookies) == 0 {
+		return s.updateLoginRequest(id, rec.ID, func(e *loginRequestEntry) error {
+			e.req.State, e.req.Method = api.LoginFailed, api.LoginMethodImport
+			e.req.Detail = "No " + e.req.Site + " cookies in " + cmpOr(in.Browser, "that browser") + ": sign in there first, or pick another way"
+			return nil
+		})
+	}
+	return s.updateLoginRequest(id, rec.ID, func(e *loginRequestEntry) error {
+		if e.req.Settled() {
+			return failWith(http.StatusConflict, "this login request is already "+strings.ReplaceAll(e.req.State, "_", " "))
+		}
+		e.cookies = &in
+		e.req.State, e.req.Method, e.req.Browser = api.LoginVerifying, api.LoginMethodImport, in.Browser
+		e.req.Detail = fmt.Sprintf("Copying %d cookies from %s into the sandbox's Chrome", len(in.Cookies), in.Browser)
+		return nil
+	})
+}
+
+func (s *Server) noteTerminal(sandboxID, terminalID string, browsers []string) {
+	s.logins.mu.Lock()
+	defer s.logins.mu.Unlock()
+	s.logins.init()
+	if s.logins.terminals[sandboxID] == nil {
+		s.logins.terminals[sandboxID] = map[string]terminalPresence{}
+	}
+	s.logins.terminals[sandboxID][terminalID] = terminalPresence{browsers: browsers, seen: time.Now()}
+}
+
+func (s *Server) dropTerminal(sandboxID, terminalID string) {
+	s.logins.mu.Lock()
+	defer s.logins.mu.Unlock()
+	s.logins.init()
+	delete(s.logins.terminals[sandboxID], terminalID)
+}
+
+func (s *Server) sandboxLoginRequests(sandboxID string) []api.SiteLoginRequest {
+	s.logins.mu.Lock()
+	defer s.logins.mu.Unlock()
+	s.logins.init()
+	now := time.Now()
+	out := []api.SiteLoginRequest{}
+	for _, e := range s.logins.byID {
+		if e.req.SandboxID == sandboxID {
+			e.req.Terminals = s.logins.browsersFor(sandboxID, now)
+			out = append(out, e.req)
+		}
+	}
+	slices.SortFunc(out, func(a, b api.SiteLoginRequest) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	return out
+}
+
+func (s *Server) handleListLoginRequests(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.sandboxLoginRequests(rec.ID))
+}
+
+func (s *Server) handleGetLoginRequest(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	req, _, found := s.loginRequest(r.PathValue("rid"))
+	if !found || req.SandboxID != rec.ID {
+		writeError(w, http.StatusNotFound, "login request not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}
+
+func (s *Server) handleAnswerLoginRequest(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	var in api.SiteLoginAnswer
+	if err := readJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req, err := s.answerLoginRequest(r.Context(), rec, r.PathValue("rid"), in)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}
+
+func (s *Server) handleImportCookies(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	var in api.CookieImport
+	if err := readJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req, err := s.deliverCookies(rec, r.PathValue("rid"), in)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}
+
+func (s *Server) handleFindLoginRequest(w http.ResponseWriter, r *http.Request) {
+	req, userID, found := s.loginRequest(r.PathValue("rid"))
+	p := principalFrom(r.Context())
+	if !found || (!p.admin() && userID != p.user.ID) {
+		writeError(w, http.StatusNotFound, "login request not found")
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}
+
+func (s *Server) handleTerminalPresence(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Terminal string   `json:"terminal"`
+		Browsers []string `json:"browsers"`
+		Gone     bool     `json:"gone"`
+	}
+	if err := readJSON(r, &in); err != nil || in.Terminal == "" {
+		writeError(w, http.StatusBadRequest, "terminal is required")
+		return
+	}
+	if in.Gone {
+		s.dropTerminal(rec.ID, in.Terminal)
+	} else {
+		s.noteTerminal(rec.ID, in.Terminal, in.Browsers)
+	}
+	writeJSON(w, http.StatusOK, s.sandboxLoginRequests(rec.ID))
+}
+
+func (s *Server) handleMetaCreateLoginRequest(w http.ResponseWriter, r *http.Request) {
+	var in api.SiteLoginCreate
+	if err := readJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	req, err := s.createLoginRequest(r.Context(), metaSandbox(r), in)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}
+
+func (s *Server) handleMetaWaitLoginRequest(w http.ResponseWriter, r *http.Request) {
+	out, err := s.waitLoginRequest(r.Context(), r.PathValue("rid"), metaSandbox(r).ID, r.URL.Query().Get("since"))
+	if err != nil && !errors.Is(err, context.Canceled) {
+		writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleMetaLoginProgress(w http.ResponseWriter, r *http.Request) {
+	var in api.SiteLoginProgress
+	if err := readJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	rec := metaSandbox(r)
+	req, err := s.updateLoginRequest(r.PathValue("rid"), rec.ID, func(e *loginRequestEntry) error {
+		if in.State == api.LoginSignedIn && e.req.LoginID != "" {
+			s.markLoginRefreshed(context.WithoutCancel(r.Context()), e.userID, e.req.LoginID)
+		}
+		switch in.State {
+		case api.LoginAsking, api.LoginSigningIn, api.LoginImporting, api.LoginVerifying, api.LoginSignedIn, api.LoginFailed, api.LoginDeclined:
+			e.req.State, e.req.Detail = in.State, in.Detail
+			if in.Method != "" {
+				e.req.Method = in.Method
+			}
+			if in.Browser != "" {
+				e.req.Browser = in.Browser
+			}
+			return nil
+		}
+		return failWith(http.StatusBadRequest, "unknown state "+in.State)
+	})
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, req)
+}

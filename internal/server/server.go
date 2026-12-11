@@ -53,16 +53,19 @@ type Server struct {
 	base          *url.URL
 	web           http.Handler
 
-	claudeLogins claudeLogins
-	claudeMu     sync.Mutex
-	claudeUsage  claudeUsageCache
-	loginLinks   loginLinks
-	push         pushWatch
-	live         liveReads
-	agentUpdates agentUpdates
-	jobs         *jobRunner
-	clock        *routineClock
-	downloadSums fileSums
+	claudeLogins    claudeLogins
+	claudeMu        sync.Mutex
+	claudeUsage     claudeUsageCache
+	loginLinks      loginLinks
+	push            pushWatch
+	live            liveReads
+	agentUpdates    agentUpdates
+	jobs            *jobRunner
+	clock           *routineClock
+	downloadSums    fileSums
+	logins          loginRequests
+	loginsMu        sync.Mutex
+	ephemeralLogins sync.Map
 }
 
 func New(cfg Config) (*Server, error) {
@@ -210,6 +213,15 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/ports/{port}/url", s.sandboxAuth(s.handlePortURL))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/ports/{port}/open", s.sandboxAuth(s.handleOpenPort))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/provision", s.sandboxAuth(s.handleReprovision))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/login-requests", s.auth(s.handleListLoginRequests))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/login-requests/{rid}", s.auth(s.handleGetLoginRequest))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/login-requests/{rid}/answer", s.auth(s.handleAnswerLoginRequest))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/login-requests/{rid}/cookies", s.auth(s.handleImportCookies))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/terminals", s.auth(s.handleTerminalPresence))
+	mux.HandleFunc("GET /api/v1/login-requests/{rid}", s.auth(s.handleFindLoginRequest))
+	mux.HandleFunc("GET /api/v1/logins", s.auth(s.handleListLogins))
+	mux.HandleFunc("DELETE /api/v1/logins/{lid}", s.auth(s.handleDeleteLogin))
+	mux.HandleFunc("DELETE /api/v1/logins/{lid}/sandboxes/{sid}", s.auth(s.handleRevokeLoginSandbox))
 
 	mux.HandleFunc("GET /api/v1/nodes", s.sandboxAuth(s.handleListNodes))
 	mux.HandleFunc("GET /api/v1/nodes/{id}", s.adminAuth(s.handleGetNode))
@@ -252,6 +264,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/meta/self", s.meta(s.handleMetaSelf))
 	mux.HandleFunc("POST /api/v1/meta/ports", s.meta(s.handleMetaHostPort))
 	mux.HandleFunc("POST /api/v1/meta/files", s.meta(s.handleMetaFileLink))
+	mux.HandleFunc("POST /api/v1/meta/login-requests", s.meta(s.handleMetaCreateLoginRequest))
+	mux.HandleFunc("GET /api/v1/meta/login-requests/{rid}", s.meta(s.handleMetaWaitLoginRequest))
+	mux.HandleFunc("POST /api/v1/meta/login-requests/{rid}", s.meta(s.handleMetaLoginProgress))
+	mux.HandleFunc("GET /api/v1/meta/logins", s.meta(s.handleMetaListLogins))
+	mux.HandleFunc("GET /api/v1/meta/logins/{lid}/{field}", s.meta(s.handleMetaLoginSecret))
 	mux.HandleFunc("GET /api/v1/files/{token}", s.handleFileLinkInfo)
 	mux.HandleFunc("GET /files/{token}/{name}", s.handleFileLinkDownload)
 
