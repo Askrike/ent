@@ -54,15 +54,17 @@ function SessionRow(handle: Handle<{ session: ClaudeSession; index: number; sele
           }),
         ]}
       >
-        {state === 'unread' ? (
-          <span class="session-unread-dot" title="Unread" />
-        ) : state === 'idle' ? (
-          <span class="switcher-dot" />
-        ) : (
-          <span class={`pill session-pill tone-${state}`} data-transitional="">
-            <span class="dot" />
-          </span>
-        )}
+        <span class="switcher-status">
+          {state === 'unread' ? (
+            <span class="session-unread-dot" title="Unread" />
+          ) : state === 'idle' ? (
+            <span class="switcher-dot" />
+          ) : (
+            <span class={`pill session-pill tone-${state}`} data-transitional="">
+              <span class="dot" />
+            </span>
+          )}
+        </span>
         <span class="switcher-body">
           <span class="switcher-title">{sessionTitle(session)}</span>
           <span class="switcher-meta">
