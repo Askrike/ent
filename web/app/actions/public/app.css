@@ -9051,6 +9051,7 @@ video.file-media {
   margin: 0;
   padding: 6px;
   overflow-y: auto;
+  scroll-padding-block: 6px;
   list-style: none;
 }
 
