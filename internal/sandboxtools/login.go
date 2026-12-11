@@ -234,10 +234,10 @@ func continueLogin(ctx context.Context, req *sdk.CallToolRequest, rid, stage str
 			return waitForUser(ctx, req, rid, api.LoginImporting)
 		case choice == api.LoginMethodPassword:
 			current, _ = reportLogin(rid, api.SiteLoginProgress{State: api.LoginAsking, Method: api.LoginMethodPassword})
-			return urlStep(current, "password", "Enter the username and password for "+current.Site+" in this private form. Claude never sees them."), nil, nil
+			return urlStep(current, "password", "Open the link and enter your "+current.Site+" login. Claude never sees it."), nil, nil
 		default:
 			current, _ = reportLogin(rid, api.SiteLoginProgress{State: api.LoginSigningIn, Method: api.LoginMethodHere})
-			return urlStep(current, "here", "Sign in to "+current.Site+" in the sandbox's Chrome: open the link, sign in, then come back and choose that you're done."), nil, nil
+			return urlStep(current, "here", "Open the link and sign in to "+current.Site+", then pick I'm done."), nil, nil
 		}
 	case "here":
 		if r, err := reportLogin(rid, api.SiteLoginProgress{State: api.LoginVerifying, Detail: "Checking the sign-in in the sandbox's Chrome"}); err == nil && r.State == api.LoginVerifying {
