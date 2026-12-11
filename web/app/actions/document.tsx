@@ -59,13 +59,13 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
   }
 }
 
-export type Section = 'sandboxes' | 'templates' | 'sessions' | 'triggers' | 'workers' | 'users' | 'settings'
+export type Section = 'sandboxes' | 'templates' | 'sessions' | 'routines' | 'workers' | 'users' | 'settings'
 
 const navItems: { section: Section; href: string; label: string; icon: IconName; tab?: boolean }[] = [
   { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox', tab: true },
   { section: 'templates', href: '/templates', label: 'Templates', icon: 'template', tab: true },
   { section: 'sessions', href: '/sessions', label: 'Sessions', icon: 'message', tab: true },
-  { section: 'triggers', href: '/triggers', label: 'Triggers', icon: 'zap', tab: true },
+  { section: 'routines', href: '/routines', label: 'Routines', icon: 'repeat', tab: true },
   { section: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },
 ]
 

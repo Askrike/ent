@@ -999,7 +999,7 @@ function SaveTemplateDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
         wide
         icon="template"
         title={`Save ${sandbox.name} as a template`}
-        description="New sandboxes and trigger runs can start from a frozen copy of this disk, with your repositories, packages and logins already in place."
+        description="New sandboxes and routine runs can start from a frozen copy of this disk, with your repositories, packages and logins already in place."
         footer={
           <>
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>

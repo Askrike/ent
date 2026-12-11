@@ -10,7 +10,7 @@ import type { IconName } from './icons.tsx'
 import { byUpdated, promptSummary, sessionHref, sessionState, sessionTitle, shortenPath, type SessionState } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
-import { archiveSession, deleteSession, restoreSession, sendKeys } from './session-input.ts'
+import { archiveSession, deleteSession, interruptSession, restoreSession } from './session-input.ts'
 import { toast } from './toast.ts'
 import { pollWhileVisible } from './poll.ts'
 import { ConfirmDialog, ErrorText, Spinner } from './ui.tsx'
@@ -63,7 +63,7 @@ const actionVerbs: Record<SessionAction, { done: string; failed: string }> = {
 export async function runSessionAction(session: ClaudeSession, action: SessionAction) {
   let target = { sandboxId: session.sandboxId, sessionId: session.id }
   try {
-    if (action === 'stop') await sendKeys(target, ['Escape'])
+    if (action === 'stop') await interruptSession(target)
     if (action === 'archive') await archiveSession(target)
     if (action === 'restore') await restoreSession(target)
     if (action === 'delete') await deleteSession(target)
@@ -173,6 +173,12 @@ export function SessionList(
                       </span>
                     )}
                     {model && <span class="session-chip session-chip-model">{model}</span>}
+                    {session.origin?.kind === 'routine' && (
+                      <span class="session-chip session-chip-routine" title={session.origin.name ? `Started by routine ${session.origin.name}` : 'Started by a routine'}>
+                        <Icon name="repeat" size={12} />
+                        routine
+                      </span>
+                    )}
                   </span>
                   <span class="session-row-time">{state === 'working' ? 'now' : timeAgo(session.updatedAt, now).replace(' ago', '')}</span>
                 </a>

@@ -11,12 +11,14 @@ import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
+import { TimezoneCard } from './timezone-card.tsx'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
 
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
   { id: 'github', label: 'GitHub', icon: 'github' },
   { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
+  { id: 'timezone', label: 'Time zone', icon: 'clock' },
   { id: 'notifications', label: 'Notifications', icon: 'bell' },
   { id: 'session-model', label: 'Session model', icon: 'asterisk' },
   { id: 'sandbox-access', label: 'båt in sandboxes', icon: 'sandbox' },
@@ -783,6 +785,8 @@ export const SettingsView = clientEntry(
                   )}
                 </div>
               </section>
+
+              <TimezoneCard id="timezone" timezone={user?.timezone} />
 
               <NotificationsCard id="notifications" />
 

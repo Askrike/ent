@@ -23,9 +23,9 @@ import { SessionsView } from './public/sessions-view.tsx'
 import { SettingsView } from './public/settings-view.tsx'
 import { SharedSessionView } from './public/shared-session-view.tsx'
 import { TemplatesView } from './public/templates-view.tsx'
-import { TriggerView } from './public/trigger-view.tsx'
-import { TriggersView } from './public/triggers-view.tsx'
-import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Sandbox, SharedSession, Size, Status, Template, Trigger, TriggerRun, User, Worker } from './public/types.ts'
+import { RoutineView } from './public/routine-view.tsx'
+import { RoutinesView } from './public/routines-view.tsx'
+import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Sandbox, SharedSession, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
@@ -167,6 +167,19 @@ async function sessionModelOrUndefined(api: BatApi) {
     if (error instanceof BatApiError && error.status !== 401) return undefined
     throw error
   }
+}
+
+async function healthOrNull(api: BatApi) {
+  try {
+    return await api<RoutinesHealth>('/api/v1/routines/health')
+  } catch (error) {
+    if (error instanceof BatApiError && error.status !== 401) return null
+    throw error
+  }
+}
+
+function userZone(status: Status) {
+  return status.user?.timezone || 'UTC'
 }
 
 function otherOwners(sandboxes: Sandbox[], status: Status) {
@@ -348,24 +361,36 @@ export default createController(routes, {
         )
       })
     },
-    triggers(context) {
+    routines(context) {
       return withSession(context, async ({ api, status }) => {
-        let triggers = (await api<Trigger[]>('/api/v1/triggers')) ?? []
-        return page(context, status, 'triggers', 'Triggers', <TriggersView triggers={triggers} currentUserId={status.user?.id ?? ''} now={Date.now()} />)
+        let [routines, health] = await Promise.all([api<Routine[]>('/api/v1/routines'), healthOrNull(api)])
+        return page(
+          context,
+          status,
+          'routines',
+          'Routines',
+          <RoutinesView routines={routines ?? []} health={health} zone={userZone(status)} currentUser={status.user?.login ?? ''} now={Date.now()} />,
+        )
       })
     },
-    trigger(context) {
+    routine(context) {
       return withSession(context, async ({ api, status }) => {
-        let path = `/api/v1/triggers/${encodeURIComponent(context.params.triggerId)}`
-        let trigger: Trigger
+        let path = `/api/v1/routines/${encodeURIComponent(context.params.routineId)}`
+        let routine: Routine
         try {
-          trigger = await api<Trigger>(path)
+          routine = await api<Routine>(path)
         } catch (error) {
-          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'triggers', 'Trigger', routes.triggers.href())
+          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'routines', 'Routine', routes.routines.href())
           throw error
         }
-        let runs = (await api<TriggerRun[]>(`${path}/runs`)) ?? []
-        return page(context, status, 'triggers', trigger.name, <TriggerView trigger={trigger} runs={runs} now={Date.now()} />)
+        let runs = (await api<Run[]>(`/api/v1/routines/${encodeURIComponent(routine.id)}/runs?limit=50`)) ?? []
+        return page(
+          context,
+          status,
+          'routines',
+          routine.name,
+          <RoutineView routine={routine} runs={runs} zone={userZone(status)} baseUrl={status.baseUrl} now={Date.now()} />,
+        )
       })
     },
     session(context) {

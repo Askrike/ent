@@ -339,6 +339,18 @@ export interface ClaudeSession {
   lastReplyAt?: string
   unread?: boolean
   size: number
+  key?: string
+  origin?: Origin
+  pending?: number
+  channel?: boolean
+}
+
+export type OriginKind = 'routine' | 'terminal' | 'dashboard' | 'api'
+
+export interface Origin {
+  kind: OriginKind
+  id?: string
+  name?: string
 }
 
 export interface SessionFolders {
@@ -394,6 +406,14 @@ export interface SessionEvent {
   truncated?: boolean
   images?: SessionImage[]
   removed?: string[]
+  from?: MessageFrom
+}
+
+export interface MessageFrom {
+  kind: string
+  sender?: string
+  routine?: string
+  messageId?: string
 }
 
 export type LiveEvent =
@@ -401,63 +421,13 @@ export type LiveEvent =
   | { type: 'node'; node: Worker }
   | { type: 'sandbox.deleted'; deleted: string }
   | { type: 'node.deleted'; deleted: string }
-  | { type: 'trigger.run'; triggerRun: TriggerRun }
+  | { type: 'routine'; routine: Routine }
+  | { type: 'routine.deleted'; deleted: string }
+  | { type: 'run'; run: Run }
+  | { type: 'message'; message: Message }
   | { type: 'template'; template: Template }
   | { type: 'template.deleted'; deleted: string }
   | { type: 'resync' }
-
-export type TriggerTarget = 'fork' | 'sandbox' | 'template'
-
-export type TriggerCleanup = 'stop' | 'delete' | 'keep'
-
-export type TriggerConcurrency = 'skip' | 'parallel'
-
-export type TriggerRunStatus = 'queued' | 'starting' | 'running' | 'finished' | 'failed' | 'skipped'
-
-export type TriggerOutcome = 'pass' | 'fail' | 'unknown'
-
-export interface TriggerRun {
-  id: string
-  triggerId: string
-  triggerName?: string
-  sandboxId?: string
-  sandboxName?: string
-  templateVersion?: number
-  sessionId?: string
-  sessionUrl?: string
-  status: TriggerRunStatus
-  outcome: TriggerOutcome
-  summary?: string
-  error?: string
-  event?: string
-  createdAt: string
-  finishedAt?: string
-}
-
-export interface Trigger {
-  id: string
-  name: string
-  source: string
-  target: TriggerTarget
-  sandboxId: string
-  sandboxName: string
-  templateId?: string
-  templateName?: string
-  prompt: string
-  cwd?: string
-  model?: string
-  cleanup: TriggerCleanup
-  concurrency: TriggerConcurrency
-  maxRunsPerDay: number
-  enabled: boolean
-  userId: string
-  owner?: string
-  createdAt: string
-  lastRunAt?: string
-  lastRun?: TriggerRun
-  url?: string
-  githubWorkflow?: string
-}
 
 export type SessionShareAccess = 'members' | 'public'
 
@@ -513,4 +483,196 @@ export interface ClaudeMemoryProject {
 export interface ClaudeMemories {
   global: ClaudeMemory[]
   projects: ClaudeMemoryProject[]
+}
+
+export type MessageMode = 'queue' | 'interrupt'
+
+export type MessageStatus = 'pending' | 'delivering' | 'delivered' | 'answered' | 'cancelled' | 'expired' | 'failed'
+
+export type MessageKind = 'person' | 'routine' | 'api' | 'slack'
+
+export type MessageRoute = 'paste' | 'channel'
+
+export interface Message {
+  id: string
+  sessionKey: string
+  sandboxId: string
+  claudeId: string
+  seq: number
+  source: string
+  kind: MessageKind
+  author: string
+  text: string
+  mode: MessageMode
+  runId?: string
+  routineId?: string
+  routineName?: string
+  status: MessageStatus
+  route?: MessageRoute
+  stateDetail?: string
+  error?: string
+  reply?: string
+  promptId?: string
+  expiresAt?: string
+  createdAt: string
+  deliveredAt?: string
+  answeredAt?: string
+}
+
+export interface SendMessage {
+  text: string
+  mode?: MessageMode
+  idempotencyKey?: string
+}
+
+export interface SendResult {
+  message?: Message
+  routine?: Routine
+}
+
+export type RoutineAction = 'message' | 'start'
+
+export type PlaceKind = 'sandbox' | 'fork' | 'template'
+
+export interface Place {
+  kind: PlaceKind
+  sandbox?: string
+  template?: string
+  size?: string
+  cleanup?: string
+}
+
+export interface SessionOpts {
+  cwd?: string
+  model?: string
+  permissionMode?: string
+}
+
+export type OverlapPolicy = 'skip' | 'queue' | 'parallel'
+
+export type CatchupPolicy = 'skip' | 'once'
+
+export interface Policy {
+  overlap: OverlapPolicy
+  catchup: CatchupPolicy
+  catchupWindow?: string
+  maxRunsPerDay: number
+  timeout: string
+  pauseAfterFailures: number
+  deliverWithin?: string
+  notify?: string
+}
+
+export type TriggerKind = 'once' | 'cron' | 'interval' | 'webhook'
+
+export interface RoutineTrigger {
+  id: string
+  kind: TriggerKind
+  at?: string
+  cron?: string
+  every?: string
+  url?: string
+  describe?: string
+  nextFireAt?: string
+  lastFireAt?: string
+  enabled: boolean
+}
+
+export type RoutineStatus = 'active' | 'suggested' | 'paused' | 'done' | 'expired'
+
+export interface SessionRef {
+  key: string
+  sandboxId: string
+  sandboxName: string
+  claudeId: string
+  title?: string
+}
+
+export interface Routine {
+  id: string
+  name: string
+  prompt: string
+  status: RoutineStatus
+  statusReason?: string
+  action: RoutineAction
+  session?: SessionRef
+  place?: Place
+  placeName?: string
+  sessionOpts: SessionOpts
+  consult: boolean
+  policy: Policy
+  timezone: string
+  triggers: RoutineTrigger[]
+  describe?: string
+  target?: string
+  createdBy: string
+  createdIn?: SessionRef
+  expiresAt?: string
+  nextFireAt?: string
+  lastRun?: Run
+  runsToday: number
+  version: number
+  owner?: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface RoutineTriggerInput {
+  kind: TriggerKind
+  at?: string
+  cron?: string
+  every?: string
+}
+
+export interface RoutineInput {
+  name?: string
+  prompt?: string
+  action?: RoutineAction
+  session?: Partial<SessionRef>
+  place?: Place
+  sessionOpts?: SessionOpts
+  consult?: boolean
+  policy?: Policy
+  timezone?: string
+  triggers?: RoutineTriggerInput[]
+  status?: RoutineStatus
+  expiresAt?: string
+}
+
+export type RunStatus = 'queued' | 'starting' | 'delivering' | 'running' | 'succeeded' | 'failed' | 'skipped' | 'missed' | 'cancelled' | 'expired'
+
+export interface Run {
+  id: string
+  routineId: string
+  routineName?: string
+  triggerId: string
+  triggerKind?: TriggerKind
+  manual?: boolean
+  scheduledFor?: string
+  status: RunStatus
+  reason?: string
+  outcome?: string
+  summary?: string
+  prompt: string
+  event?: string
+  sandboxId?: string
+  sandboxName?: string
+  session?: SessionRef
+  messageId?: string
+  stateDetail?: string
+  url?: string
+  createdAt: string
+  startedAt?: string
+  finishedAt?: string
+}
+
+export interface RoutinesHealth {
+  running: boolean
+  lastTick?: string
+  lagSeconds: number
+  jobsReady: number
+  oldestJobAgeSeconds: number
+  automationPaused: boolean
+  runsToday: number
+  stuck?: string[]
 }
