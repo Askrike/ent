@@ -220,7 +220,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/terminals", s.auth(s.handleTerminalPresence))
 	mux.HandleFunc("GET /api/v1/login-requests/{rid}", s.auth(s.handleFindLoginRequest))
 	mux.HandleFunc("GET /api/v1/logins", s.auth(s.handleListLogins))
+	mux.HandleFunc("POST /api/v1/logins", s.auth(s.handleCreateLogin))
+	mux.HandleFunc("PATCH /api/v1/logins/{lid}", s.auth(s.handleUpdateLogin))
 	mux.HandleFunc("DELETE /api/v1/logins/{lid}", s.auth(s.handleDeleteLogin))
+	mux.HandleFunc("PUT /api/v1/logins/{lid}/sandboxes/{sid}", s.auth(s.handleGrantLoginSandbox))
 	mux.HandleFunc("DELETE /api/v1/logins/{lid}/sandboxes/{sid}", s.auth(s.handleRevokeLoginSandbox))
 
 	mux.HandleFunc("GET /api/v1/nodes", s.sandboxAuth(s.handleListNodes))

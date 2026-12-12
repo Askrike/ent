@@ -116,3 +116,17 @@ type SavedLogin struct {
 type SavedLoginSecret struct {
 	Value string `json:"value"`
 }
+
+type SavedLoginCreate struct {
+	Site      string   `json:"site"`
+	Username  string   `json:"username"`
+	Password  string   `json:"password"`
+	TOTP      string   `json:"totp,omitempty"`
+	Sandboxes []string `json:"sandboxes,omitempty"`
+}
+
+type SavedLoginUpdate struct {
+	Username *string `json:"username,omitempty"`
+	Password *string `json:"password,omitempty"`
+	TOTP     *string `json:"totp,omitempty"`
+}
