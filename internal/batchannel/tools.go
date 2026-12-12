@@ -104,7 +104,7 @@ var tools = []tool{
 var loginTools = []tool{
 	{
 		Name:        "request_login",
-		Description: "Ask the user to sign this sandbox's Chrome in to a website. Blocks until they have signed in, handed over a login, or declined, and returns what happened; reload the page afterwards. Returns a saved login straight away when the user granted one for the site to this sandbox.",
+		Description: "Ask the user to sign this sandbox's Chrome in to a website: they sign in themselves in the sandbox's Chrome from the card, copy their sign-in from a browser on their computer, or hand over a login. Use it whenever a task needs the user's own account on a site, instead of telling them to sign in on the desktop. Blocks until they have signed in, handed over a login, declined, or stopped after a failed attempt, and returns what happened and why; reload the page afterwards. Returns a saved login straight away when the user granted one for the site to this sandbox.",
 		InputSchema: object([]string{"site", "reason"}, map[string]any{
 			"site":   str("The site to sign in to, such as youtube.com."),
 			"reason": str("One sentence the user sees: why you need to be signed in, such as \"YouTube asks to confirm you're not a bot\"."),

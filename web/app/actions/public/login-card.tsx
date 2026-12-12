@@ -17,7 +17,20 @@ type LoginWindow = ReturnType<typeof import('./login-window.ts').openLoginWindow
 const settledStates = new Set(['signed_in', 'declined', 'credentials'])
 
 export function signinCommand(request: SiteLoginRequest) {
-  return `bat signin ${request.id}`
+  let from = request.browser && request.state === 'importing' ? request.browser.split(' (')[0].toLowerCase() : ''
+  return from ? `bat signin ${request.id} --from ${from}` : `bat signin ${request.id}`
+}
+
+const googleSites = new Set(['youtube.com', 'google.com', 'gmail.com'])
+
+function hereDescription(site: string) {
+  return googleSites.has(siteName(site)) ? 'No permissions needed, and the surest way for Google accounts' : 'No permissions needed. Use the sandbox’s Chrome from this page'
+}
+
+function otherBrowsers(request: SiteLoginRequest) {
+  let locked = new Set(request.needsAccess ?? [])
+  let names = [...(request.alternatives ?? []), ...(request.terminals ?? []).filter((browser) => !locked.has(browser))]
+  return [...new Set(names)].filter((browser) => browser !== request.browser)
 }
 
 export function loginPageHref(request: Pick<SiteLoginRequest, 'id' | 'sandboxName' | 'sandboxId'>) {
@@ -52,9 +65,9 @@ function LoginHead(handle: Handle<{ icon: IconName; title: string; site: string;
   }
 }
 
-export function LoginSettled(handle: Handle<{ outcome: LoginOutcome; site: string; detail?: string; method?: string }>) {
+export function LoginSettled(handle: Handle<{ outcome: LoginOutcome; site: string; detail?: string; method?: string; stopped?: boolean }>) {
   return () => {
-    let { outcome, site, detail, method } = handle.props
+    let { outcome, site, detail, method, stopped } = handle.props
     if (outcome === 'declined') {
       return (
         <div class="login-done muted-card" data-outcome="declined">
@@ -70,7 +83,7 @@ export function LoginSettled(handle: Handle<{ outcome: LoginOutcome; site: strin
         <div class="login-done" data-outcome="failed">
           <Icon name="alert" size={14} />
           <span>
-            Sign-in to <strong>{siteName(site)}</strong> didn’t work
+            Sign-in to <strong>{siteName(site)}</strong> didn’t work{stopped ? ', so you stopped' : ''}
           </span>
           {detail && <span class="login-done-detail">{detail}</span>}
         </div>
@@ -372,50 +385,62 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
     }
   }
 
+  function route(icon: IconName, label: string, description: string, body: SiteLoginAnswer, key?: string) {
+    return (
+      <button key={key} type="button" class="login-route" disabled={busy} mix={on('click', () => answer(body))}>
+        <span class="login-route-icon">
+          <Icon name={icon} size={15} />
+        </span>
+        <span class="login-route-body">
+          <span class="login-route-label">{label}</span>
+          <span class="login-route-description">{description}</span>
+        </span>
+        <Icon name="chevronRight" size={14} class="login-route-chevron" />
+      </button>
+    )
+  }
+
+  function importDescription(browser: string) {
+    if ((request.needsAccess ?? []).includes(browser)) return 'Needs Full Disk Access for your terminal first. bat shows you how'
+    return `bat on your computer copies only ${siteName(request.site)}’s cookies`
+  }
+
+  function fullDiskAccessSteps() {
+    let app = request.app || 'your terminal app'
+    let attached = (request.terminals ?? []).length > 0
+    return (
+      <>
+        <ol class="login-steps">
+          <li>Open System Settings → Privacy &amp; Security → Full Disk Access.</li>
+          <li>Turn on {app}, then quit and reopen it.</li>
+          <li>
+            {attached ? (
+              <>
+                Run <code>bat claude -c</code> and pick {request.browser || 'Safari'} again.
+              </>
+            ) : (
+              <>
+                Run <code>{`bat signin ${request.id}`}</code> again.
+              </>
+            )}{' '}
+            This stays open.
+          </li>
+        </ol>
+        <p class="login-note">Anything run in {app} can then read all your files.</p>
+      </>
+    )
+  }
+
   function routes() {
     let terminals = request.terminals ?? []
     let importLabel = terminals.length === 1 ? `Import from ${terminals[0]}` : 'Import from your browser'
-    let importDescription =
-      terminals.length > 0
-        ? `bat on your computer copies only ${siteName(request.site)}’s cookies${terminals.length > 1 ? ` from ${terminals.join(', ')}` : ''}`
-        : `Copy ${siteName(request.site)}’s cookies from Chrome, Firefox or Safari with the bat CLI`
+    let importHint = `Copy ${siteName(request.site)}’s cookies from Chrome, Firefox or Safari with the bat CLI`
     return (
       <div class="login-routes" role="group" aria-label="Ways to sign in">
-        <button type="button" class="login-route" disabled={busy} mix={on('click', () => answer({ action: 'here' }))}>
-          <span class="login-route-icon">
-            <Icon name="monitor" size={15} />
-          </span>
-          <span class="login-route-body">
-            <span class="login-route-label">Sign in here</span>
-            <span class="login-route-description">Use the sandbox’s Chrome right from this page</span>
-          </span>
-          <Icon name="chevronRight" size={14} class="login-route-chevron" />
-        </button>
-        {terminals.length > 1 ? (
-          terminals.map((browser) => (
-            <button key={browser} type="button" class="login-route" disabled={busy} mix={on('click', () => answer({ action: 'import', browser }))}>
-              <span class="login-route-icon">
-                <Icon name="download" size={15} />
-              </span>
-              <span class="login-route-body">
-                <span class="login-route-label">Import from {browser}</span>
-                <span class="login-route-description">bat on your computer copies only {siteName(request.site)}’s cookies</span>
-              </span>
-              <Icon name="chevronRight" size={14} class="login-route-chevron" />
-            </button>
-          ))
-        ) : (
-          <button type="button" class="login-route" disabled={busy} mix={on('click', () => answer({ action: 'import', browser: terminals[0] }))}>
-            <span class="login-route-icon">
-              <Icon name="download" size={15} />
-            </span>
-            <span class="login-route-body">
-              <span class="login-route-label">{importLabel}</span>
-              <span class="login-route-description">{importDescription}</span>
-            </span>
-            <Icon name="chevronRight" size={14} class="login-route-chevron" />
-          </button>
-        )}
+        {route('monitor', 'Sign in here', hereDescription(request.site), { action: 'here' })}
+        {terminals.length > 1
+          ? terminals.map((browser) => route('download', `Import from ${browser}`, importDescription(browser), { action: 'import', browser }, browser))
+          : route('download', importLabel, terminals.length === 1 ? importDescription(terminals[0]) : importHint, { action: 'import', browser: terminals[0] })}
         <button
           type="button"
           class="login-route"
@@ -466,12 +491,19 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
       case 'credentials':
         return <LoginSettled outcome="credentials" site={site} detail={request.detail || 'Claude signs in with your saved login'} />
       case 'declined':
-        return <LoginSettled outcome="declined" site={site} />
+        return request.failure ? <LoginSettled outcome="failed" site={site} detail={request.failure} stopped /> : <LoginSettled outcome="declined" site={site} />
       case 'failed':
         return (
           <div class="login" data-state="failed" data-full={full ? '' : undefined}>
             <LoginHead icon="alert" tone="danger" title="That sign-in didn’t work" site={site} />
             {request.detail && <p class="login-detail">{request.detail}</p>}
+            {request.problem === 'full_disk_access' && fullDiskAccessSteps()}
+            <div class="login-routes" role="group" aria-label="Other ways to sign in">
+              {route('monitor', 'Sign in here', hereDescription(site), { action: 'here' })}
+              {otherBrowsers(request).map((browser) =>
+                route('download', `Copy from ${browser}`, `bat on your computer copies only ${siteName(site)}’s cookies`, { action: 'import', browser }, browser),
+              )}
+            </div>
             {footer(
               <>
                 <button type="button" class="btn btn-ghost btn-sm" disabled={busy} mix={on('click', () => answer({ action: 'decline' }))}>
@@ -632,7 +664,8 @@ export function LoginToolCard(handle: Handle<{ event: SessionEvent; result?: Ses
           outcome={outcome}
           site={request?.site || input.site}
           method={request && outcome === 'signed_in' ? methodPhrase(request) : undefined}
-          detail={outcome === 'failed' ? result.text?.slice(0, 200) : outcome === 'credentials' ? request?.detail : undefined}
+          detail={outcome === 'failed' ? request?.failure || result.text?.slice(0, 200) : outcome === 'credentials' ? request?.detail : undefined}
+          stopped={outcome === 'failed' && !!request?.failure}
         />
       )
     }

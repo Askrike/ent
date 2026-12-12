@@ -1,6 +1,9 @@
 package api
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 const (
 	LoginAsking      = "asking"
@@ -35,6 +38,11 @@ type SiteLoginRequest struct {
 	LoginID      string      `json:"loginId,omitempty"`
 	LoginHasTOTP bool        `json:"loginHasTotp,omitempty"`
 	Terminals    []string    `json:"terminals"`
+	NeedsAccess  []string    `json:"needsAccess,omitempty"`
+	Problem      string      `json:"problem,omitempty"`
+	App          string      `json:"app,omitempty"`
+	Alternatives []string    `json:"alternatives,omitempty"`
+	Failure      string      `json:"failure,omitempty"`
 	Window       *ScreenRect `json:"window,omitempty"`
 	CreatedAt    time.Time   `json:"createdAt"`
 	UpdatedAt    time.Time   `json:"updatedAt"`
@@ -93,9 +101,27 @@ type BrowserCookie struct {
 }
 
 type CookieImport struct {
-	Browser string          `json:"browser"`
-	Cookies []BrowserCookie `json:"cookies"`
-	Error   string          `json:"error,omitempty"`
+	Browser      string          `json:"browser"`
+	Cookies      []BrowserCookie `json:"cookies"`
+	Error        string          `json:"error,omitempty"`
+	Problem      string          `json:"problem,omitempty"`
+	App          string          `json:"app,omitempty"`
+	Alternatives []string        `json:"alternatives,omitempty"`
+}
+
+const ProblemFullDiskAccess = "full_disk_access"
+
+func BrowserRank(name string) int {
+	base, _, _ := strings.Cut(name, " (")
+	switch base {
+	case "Firefox":
+		return 0
+	case "Chrome", "Chromium", "Brave", "Edge", "Arc":
+		return 1
+	case "Safari":
+		return 2
+	}
+	return 3
 }
 
 type SiteLoginWait struct {

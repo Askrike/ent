@@ -145,3 +145,63 @@ func TestTOTPMatchesRFC6238(t *testing.T) {
 		t.Fatalf("got %q %v", code, err)
 	}
 }
+
+func TestGivingUpAfterAFailedImportKeepsTheReason(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sbalice", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+	var presence []api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/sandboxes/sbalice/terminals", user, map[string]any{"terminal": "t_1", "browsers": []string{"Safari", "Chrome", "Firefox"}, "needsAccess": []string{"Safari"}}, &presence)
+
+	var created api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "youtube.com", Reason: "test"}, &created)
+	if strings.Join(created.Terminals, ",") != "Firefox,Chrome,Safari" || strings.Join(created.NeedsAccess, ",") != "Safari" {
+		t.Fatalf("terminals %v needs access %v", created.Terminals, created.NeedsAccess)
+	}
+	base := "/api/v1/sandboxes/sbalice/login-requests/" + created.ID
+	doJSON(t, s, "POST", base+"/answer", user, api.SiteLoginAnswer{Action: "import", Browser: "Safari"}, nil)
+	var failed api.SiteLoginRequest
+	doJSON(t, s, "POST", base+"/cookies", user, api.CookieImport{Browser: "Safari", Cookies: []api.BrowserCookie{}, Error: "Safari needs Full Disk Access", Problem: api.ProblemFullDiskAccess, App: "Ghostty", Alternatives: []string{"Chrome"}}, &failed)
+	if failed.State != api.LoginFailed || failed.Problem != api.ProblemFullDiskAccess || failed.App != "Ghostty" || strings.Join(failed.Alternatives, ",") != "Chrome" {
+		t.Fatalf("failed %+v", failed)
+	}
+
+	var here api.SiteLoginRequest
+	if code := doJSON(t, s, "POST", base+"/answer", user, api.SiteLoginAnswer{Action: "here"}, &here); code != 200 || here.State != api.LoginSigningIn || here.Problem != "" {
+		t.Fatalf("sign in here after a failure: %d %+v", code, here)
+	}
+	doJSON(t, s, "POST", base+"/cookies", user, api.CookieImport{Browser: "Safari", Cookies: []api.BrowserCookie{}, Error: "Safari needs Full Disk Access", Problem: api.ProblemFullDiskAccess}, nil)
+
+	var stopped api.SiteLoginRequest
+	doJSON(t, s, "POST", base+"/answer", user, api.SiteLoginAnswer{Action: "decline"}, &stopped)
+	if stopped.State != api.LoginDeclined || stopped.Failure != "Safari needs Full Disk Access" || stopped.Browser != "Safari" || stopped.Problem != api.ProblemFullDiskAccess {
+		t.Fatalf("stopped %+v", stopped)
+	}
+
+	var fresh api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "youtube.com"}, &fresh)
+	var declined api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/sandboxes/sbalice/login-requests/"+fresh.ID+"/answer", user, api.SiteLoginAnswer{Action: "decline"}, &declined)
+	if declined.State != api.LoginDeclined || declined.Failure != "" {
+		t.Fatalf("plain decline %+v", declined)
+	}
+}
+
+func TestImportAfterAFailureIsAccepted(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sbalice", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+	var created api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "httpbin.org"}, &created)
+	base := "/api/v1/sandboxes/sbalice/login-requests/" + created.ID
+	doJSON(t, s, "POST", base+"/cookies", user, api.CookieImport{Browser: "Safari", Cookies: []api.BrowserCookie{}, Problem: api.ProblemFullDiskAccess, Error: "blocked"}, nil)
+	var out api.SiteLoginRequest
+	code := doJSON(t, s, "POST", base+"/cookies", user, api.CookieImport{Browser: "Safari", Cookies: []api.BrowserCookie{{Name: "a", Value: "b", Domain: "httpbin.org", Path: "/"}}}, &out)
+	if code != 200 || out.State != api.LoginVerifying || out.Problem != "" {
+		t.Fatalf("rerun after granting access: %d %+v", code, out)
+	}
+}

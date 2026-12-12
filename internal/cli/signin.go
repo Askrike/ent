@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +54,12 @@ func signinCmd() *cobra.Command {
 					return err
 				}
 			}
+			if browsercookies.NeedsAccess(sources, browser) {
+				browser, err = whenSafariIsLocked(ctx, c, req, sources, browser)
+				if err != nil || browser == "" {
+					return err
+				}
+			}
 			if err := confirm(yes, importQuestion(req, browser)); err != nil {
 				return err
 			}
@@ -77,15 +84,118 @@ func importQuestion(req api.SiteLoginRequest, browser string) string {
 }
 
 func chooseBrowser(sources []browsercookies.Source, req api.SiteLoginRequest) (string, error) {
-	browsers := browsercookies.Browsers(sources)
+	browsers := rankForSite(sources, req.Domains)
 	if len(browsers) == 1 || !isTTY(os.Stdin) {
-		return browsers[0], nil
+		return browsers[0].name, nil
 	}
-	i, err := pick("Copy your "+req.Site+" sign-in from", browsers, 0)
+	labels := make([]string, len(browsers))
+	for i, b := range browsers {
+		labels[i] = b.name
+		switch {
+		case b.locked:
+			labels[i] += "  " + dim("needs Full Disk Access")
+		case !b.signedIn:
+			labels[i] += "  " + dim("no "+req.Site+" cookies")
+		}
+	}
+	i, err := pick("Copy your "+req.Site+" sign-in from", labels, 0)
 	if err != nil {
 		return "", err
 	}
-	return browsers[i], nil
+	return browsers[i].name, nil
+}
+
+type browserChoice struct {
+	name     string
+	locked   bool
+	signedIn bool
+}
+
+func rankForSite(sources []browsercookies.Source, domains []string) []browserChoice {
+	withCookies := browsercookies.Alternatives(sources, "", domains)
+	var out []browserChoice
+	for _, name := range browsercookies.Browsers(sources) {
+		out = append(out, browserChoice{name: name, locked: browsercookies.NeedsAccess(sources, name), signedIn: slices.Contains(withCookies, name)})
+	}
+	slices.SortStableFunc(out, func(a, b browserChoice) int {
+		return rankChoice(a) - rankChoice(b)
+	})
+	return out
+}
+
+func rankChoice(b browserChoice) int {
+	switch {
+	case b.signedIn:
+		return 0
+	case b.locked:
+		return 1
+	}
+	return 2
+}
+
+func terminalAppName() string {
+	return cmpOr(browsercookies.TerminalApp(), "your terminal app")
+}
+
+func fullDiskAccessDetail(app string) string {
+	return "Safari's cookies need Full Disk Access, which " + app + " doesn't have."
+}
+
+func fullDiskAccessSteps(app, again string) []string {
+	return []string{
+		"Turn it on in System Settings, then quit and reopen " + app + " and run " + again + ". The sign-in stays open.",
+		"Anything you run in " + app + " can then read all your files.",
+	}
+}
+
+func lockedImport(req api.SiteLoginRequest, sources []browsercookies.Source, browser, app string) api.CookieImport {
+	return api.CookieImport{
+		Browser:      cmpOr(browser, "Safari"),
+		Cookies:      []api.BrowserCookie{},
+		Error:        fullDiskAccessDetail(app),
+		Problem:      api.ProblemFullDiskAccess,
+		App:          app,
+		Alternatives: browsercookies.Alternatives(sources, cmpOr(browser, "Safari"), req.Domains),
+	}
+}
+
+func whenSafariIsLocked(ctx context.Context, c *client.Client, req api.SiteLoginRequest, sources []browsercookies.Source, browser string) (string, error) {
+	app := terminalAppName()
+	blocked := lockedImport(req, sources, browser, app)
+	fmt.Fprintln(os.Stderr, yellow("! ")+blocked.Error)
+	for _, line := range fullDiskAccessSteps(app, "bat signin "+req.ID+" again") {
+		fmt.Fprintln(os.Stderr, "  "+dim(line))
+	}
+	reportLocked := func() error {
+		return c.Do(ctx, http.MethodPost, loginRequestPath(req)+"/cookies", blocked, nil)
+	}
+	if !isTTY(os.Stdin) {
+		reportLocked()
+		return "", errors.New(blocked.Error)
+	}
+	var options []string
+	for _, alt := range blocked.Alternatives {
+		options = append(options, "Copy from "+alt+" instead")
+	}
+	options = append(options, "Open Full Disk Access settings", "Not now")
+	i, err := pick("What now?", options, 0)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case i < len(blocked.Alternatives):
+		return blocked.Alternatives[i], nil
+	case options[i] == "Open Full Disk Access settings":
+		if err := browsercookies.OpenFullDiskAccess(); err != nil {
+			info("open System Settings → Privacy & Security → Full Disk Access")
+		}
+		reportLocked()
+		info("turn on %s there, quit and reopen it, then run %s", bold(app), cyan("bat signin "+req.ID))
+		return "", nil
+	}
+	reportLocked()
+	info("nothing was copied; the sign-in card still offers %s, which needs no permissions", bold("Sign in here"))
+	return "", nil
 }
 
 func importCookies(ctx context.Context, c *client.Client, req api.SiteLoginRequest, sources []browsercookies.Source, browser string) (api.SiteLoginRequest, error) {
@@ -97,6 +207,9 @@ func importCookies(ctx context.Context, c *client.Client, req api.SiteLoginReque
 	in := api.CookieImport{Browser: cmpOr(label, "your browsers"), Cookies: cookies}
 	if err != nil && len(cookies) == 0 {
 		in.Error = err.Error()
+	}
+	if errors.Is(err, browsercookies.ErrNeedsFullDiskAccess) && len(cookies) == 0 {
+		in = lockedImport(req, sources, cmpOr(browser, "Safari"), terminalAppName())
 	}
 	if in.Cookies == nil {
 		in.Cookies = []api.BrowserCookie{}
@@ -166,7 +279,7 @@ func (w *loginWatcher) heartbeat(ctx context.Context) {
 	defer t.Stop()
 	for {
 		var pending []api.SiteLoginRequest
-		if err := w.c.Do(ctx, http.MethodPost, "/api/v1/sandboxes/"+w.sandbox+"/terminals", map[string]any{"terminal": w.terminal, "browsers": browsercookies.Browsers(w.sources)}, &pending); err == nil {
+		if err := w.c.Do(ctx, http.MethodPost, "/api/v1/sandboxes/"+w.sandbox+"/terminals", map[string]any{"terminal": w.terminal, "browsers": browsercookies.Browsers(w.sources), "needsAccess": browsercookies.BlockedBrowsers(w.sources)}, &pending); err == nil {
 			for _, r := range pending {
 				w.consider(ctx, r)
 			}
@@ -254,6 +367,10 @@ func (w *loginWatcher) confirmAndImport(ctx context.Context, r api.SiteLoginRequ
 		delete(w.asking, r.ID)
 		w.mu.Unlock()
 	}()
+	if browsercookies.NeedsAccess(browsercookies.Sources(), r.Browser) {
+		w.askForFullDiskAccess(ctx, r)
+		return
+	}
 	res, err := w.c.Exec(ctx, w.sandbox, api.ExecRequest{Command: w.confirmScript(r), Timeout: int(confirmTimeout / time.Second)})
 	if err != nil || ctx.Err() != nil {
 		return
@@ -270,6 +387,75 @@ func (w *loginWatcher) confirmAndImport(ctx context.Context, r api.SiteLoginRequ
 	default:
 		w.c.Do(ctx, http.MethodPost, loginRequestPath(current)+"/cookies", api.CookieImport{Browser: cmpOr(current.Browser, "your browser"), Cookies: []api.BrowserCookie{}, Error: "You said no on your computer, so nothing was copied."}, nil)
 	}
+}
+
+const (
+	accessOpenSettings = 0
+	accessUseOther     = 10
+)
+
+func (w *loginWatcher) askForFullDiskAccess(ctx context.Context, r api.SiteLoginRequest) {
+	sources := browsercookies.Sources()
+	app := terminalAppName()
+	blocked := lockedImport(r, sources, r.Browser, app)
+	res, err := w.c.Exec(ctx, w.sandbox, api.ExecRequest{Command: w.fullDiskAccessScript(blocked), Timeout: int(confirmTimeout / time.Second)})
+	if err != nil || ctx.Err() != nil {
+		return
+	}
+	var current api.SiteLoginRequest
+	if err := w.c.Do(ctx, http.MethodGet, "/api/v1/login-requests/"+r.ID, nil, &current); err != nil || current.State != api.LoginImporting {
+		return
+	}
+	switch {
+	case res.ExitCode == accessUseOther && len(blocked.Alternatives) > 0:
+		importCookies(ctx, w.c, current, sources, blocked.Alternatives[0])
+		return
+	case res.ExitCode == accessOpenSettings:
+		browsercookies.OpenFullDiskAccess()
+	}
+	w.c.Do(ctx, http.MethodPost, loginRequestPath(current)+"/cookies", blocked, nil)
+}
+
+func (w *loginWatcher) fullDiskAccessScript(blocked api.CookieImport) string {
+	lines := wrap(blocked.Error+" "+strings.Join(fullDiskAccessSteps(blocked.App, "bat\u00a0claude\u00a0-c"), " "), popupWidth-6)
+	for i := range lines {
+		lines[i] = strings.ReplaceAll(lines[i], "\u00a0", " ")
+	}
+	lines = append(lines, "")
+	keys := `case "$key" in o|O) exit 0;; `
+	if len(blocked.Alternatives) > 0 {
+		lines = append(lines, "c  copy from "+blocked.Alternatives[0]+" instead")
+		keys += fmt.Sprintf(`c|C) exit %d;; `, accessUseOther)
+	}
+	lines = append(lines, "o  open Full Disk Access settings", "any other key  not now  ")
+	keys += `*) exit 1;; esac`
+	text := "\n  " + strings.Join(lines, "\n  ")
+	question := fmt.Sprintf("printf '%%s' %s; IFS= read -rsn1 key; %s", shellQuote(text), keys)
+	return w.findClient() + fmt.Sprintf(`[ -n "$tty" ] || exit %d
+exec tmux display-popup -c "$tty" -w %d -h %d -T ' båt ' -E %s
+`, confirmNoClient, popupWidth, len(lines)+4, shellQuote("bash -c "+shellQuote(question)))
+}
+
+func wrap(text string, width int) []string {
+	var lines []string
+	line := ""
+	for _, word := range strings.Split(text, " ") {
+		if word == "" {
+			continue
+		}
+		if line != "" && len([]rune(line))+1+len([]rune(word)) > width {
+			lines = append(lines, line)
+			line = ""
+		}
+		if line != "" {
+			line += " "
+		}
+		line += word
+	}
+	if line != "" {
+		lines = append(lines, line)
+	}
+	return lines
 }
 
 func (w *loginWatcher) findClient() string {

@@ -76,6 +76,10 @@ func (f *fakeLogins) do(ctx context.Context, method, path string, body, out any)
 			if p.State == "" {
 				return
 			}
+			if r.State == api.LoginFailed && p.State == api.LoginDeclined {
+				r.State, r.Failure = p.State, r.Detail
+				return
+			}
 			r.State, r.Detail = p.State, p.Detail
 			if p.State == api.LoginAsking {
 				r.Method = ""
@@ -85,6 +89,9 @@ func (f *fakeLogins) do(ctx context.Context, method, path string, body, out any)
 			}
 			if p.LoginID != "" {
 				r.LoginID = p.LoginID
+			}
+			if p.Browser != "" {
+				r.Browser = p.Browser
 			}
 		})
 		if out != nil {
@@ -250,7 +257,39 @@ func TestTerminalImportChoiceWaitsForTheComputer(t *testing.T) {
 		t.Fatal(e.Message)
 	}
 	asker.answers <- ElicitAnswer{Action: "accept", Content: map[string]any{"method": "decline"}}
-	if text := waitText(t, done); !strings.Contains(text, "declined") {
+	if text := waitText(t, done); !strings.Contains(text, "Importing httpbin.org cookies from Chrome failed: You said no on your computer") || strings.Contains(text, "declined") {
 		t.Fatal(text)
+	}
+}
+
+func TestStoppingAfterSafariNeedsFullDiskAccessTellsClaudeWhy(t *testing.T) {
+	cp := newFakeLogins("Chrome", "Safari")
+	cp.req.NeedsAccess = []string{"Safari"}
+	asker := newFakeAsker()
+	done := runFlow(t, cp, asker, RequestLoginInput{Site: "httpbin.org"})
+	e := nextAsk(t, asker)
+	var titles []string
+	for _, c := range e.Schema["properties"].(map[string]any)["method"].(map[string]any)["oneOf"].([]map[string]any) {
+		titles = append(titles, c["title"].(string))
+	}
+	if titles[2] != "Copy my sign-in from Safari on this computer (needs Full Disk Access)" || strings.Contains(titles[1], "Full Disk") {
+		t.Fatal(titles)
+	}
+	asker.answers <- ElicitAnswer{Action: "accept", Content: map[string]any{"method": "import:Safari"}}
+	time.Sleep(300 * time.Millisecond)
+	cp.set(func(r *api.SiteLoginRequest) {
+		r.State, r.Method, r.Browser = api.LoginFailed, api.LoginMethodImport, "Safari"
+		r.Detail, r.Problem, r.App, r.Alternatives = "Safari's cookies need Full Disk Access, which Ghostty doesn't have.", api.ProblemFullDiskAccess, "Ghostty", []string{"Chrome"}
+	})
+	e = nextAsk(t, asker)
+	if !strings.Contains(e.Message, "turn on Ghostty, quit and reopen Ghostty, then run bat claude -c") {
+		t.Fatal(e.Message)
+	}
+	asker.answers <- ElicitAnswer{Action: "accept", Content: map[string]any{"method": "decline"}}
+	text := waitText(t, done)
+	for _, want := range []string{"Importing httpbin.org cookies from Safari failed", "Full Disk Access for the user's terminal app (Ghostty)", "Sign in here", "copying from Chrome"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in %q", want, text)
+		}
 	}
 }

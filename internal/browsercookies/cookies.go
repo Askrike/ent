@@ -32,9 +32,14 @@ type Source struct {
 	Browser string
 	Profile string
 	Path    string
+	Blocked bool
 	kind    kind
 	keyring string
 }
+
+var ErrNeedsFullDiskAccess = errors.New("macOS needs Full Disk Access to read Safari's cookies")
+
+var openFile = func(path string) (*os.File, error) { return os.Open(path) }
 
 func (s Source) Label() string {
 	if s.Profile == "" || s.Profile == "Default" {
@@ -103,18 +108,27 @@ func Sources() []Source {
 		}
 		out = append(out, Source{Browser: "Firefox", Profile: profile, Path: path, kind: firefox})
 	}
-	if runtime.GOOS == "darwin" {
-		for _, path := range []string{
-			filepath.Join(home, "Library", "Containers", "com.apple.Safari", "Data", "Library", "Cookies", "Cookies.binarycookies"),
-			filepath.Join(home, "Library", "Cookies", "Cookies.binarycookies"),
-		} {
-			if _, err := os.Stat(path); err == nil || errors.Is(err, os.ErrPermission) {
-				out = append(out, Source{Browser: "Safari", Path: path, kind: safari})
-				break
-			}
+	if path := os.Getenv("BAT_SAFARI_COOKIES"); path != "" {
+		if found, blocked := probe(path); found {
+			out = append(out, Source{Browser: "Safari", Path: path, Blocked: blocked, kind: safari})
 		}
+	} else if runtime.GOOS == "darwin" {
+		out = append(out, safariSources(home)...)
 	}
+	rank(out)
 	return out
+}
+
+func rank(sources []Source) {
+	slices.SortStableFunc(sources, func(a, b Source) int {
+		if a.Blocked != b.Blocked {
+			if a.Blocked {
+				return 1
+			}
+			return -1
+		}
+		return api.BrowserRank(a.Browser) - api.BrowserRank(b.Browser)
+	})
 }
 
 func Browsers(sources []Source) []string {
@@ -124,7 +138,95 @@ func Browsers(sources []Source) []string {
 			names = append(names, s.Browser)
 		}
 	}
+	slices.SortStableFunc(names, func(a, b string) int {
+		if blockedA, blockedB := NeedsAccess(sources, a), NeedsAccess(sources, b); blockedA != blockedB {
+			if blockedA {
+				return 1
+			}
+			return -1
+		}
+		return api.BrowserRank(a) - api.BrowserRank(b)
+	})
 	return names
+}
+
+func NeedsAccess(sources []Source, browser string) bool {
+	found := false
+	for _, s := range sources {
+		if !strings.EqualFold(s.Browser, browser) && !strings.EqualFold(s.Label(), browser) {
+			continue
+		}
+		if !s.Blocked {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+func BlockedBrowsers(sources []Source) []string {
+	var out []string
+	for _, name := range Browsers(sources) {
+		if NeedsAccess(sources, name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func Count(src Source, domains []string) int {
+	if src.Blocked {
+		return 0
+	}
+	switch src.kind {
+	case safari:
+		cookies, err := readSafari(src.Path, domains)
+		if err != nil {
+			return 0
+		}
+		return len(cookies)
+	case firefox:
+		return countHosts(src.Path, `SELECT host FROM moz_cookies`, domains)
+	}
+	return countHosts(src.Path, `SELECT host_key FROM cookies`, domains)
+}
+
+func countHosts(path, query string, domains []string) int {
+	db, done, err := openSnapshot(path)
+	if err != nil {
+		return 0
+	}
+	defer done()
+	rows, err := db.Query(query)
+	if err != nil {
+		return 0
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var host string
+		if rows.Scan(&host) == nil && HostMatches(host, domains) {
+			n++
+		}
+	}
+	return n
+}
+
+func Alternatives(sources []Source, except string, domains []string) []string {
+	counts := map[string]int{}
+	for _, s := range sources {
+		if s.Blocked || strings.EqualFold(s.Browser, except) {
+			continue
+		}
+		counts[s.Browser] += Count(s, domains)
+	}
+	var out []string
+	for _, name := range Browsers(sources) {
+		if counts[name] > 0 {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func fileExists(path string) bool {
@@ -147,14 +249,10 @@ func Read(src Source, domains []string) ([]api.BrowserCookie, error) {
 	case firefox:
 		return readFirefox(src.Path, domains)
 	case safari:
-		raw, err := os.ReadFile(src.Path)
-		if errors.Is(err, os.ErrPermission) {
-			return nil, errors.New("macOS keeps Safari's cookies private: give your terminal Full Disk Access in System Settings → Privacy & Security, then try again")
+		if src.Blocked {
+			return nil, ErrNeedsFullDiskAccess
 		}
-		if err != nil {
-			return nil, err
-		}
-		return ParseBinaryCookies(raw, domains)
+		return readSafari(src.Path, domains)
 	}
 	return readChromium(src, domains)
 }

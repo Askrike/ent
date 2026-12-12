@@ -153,3 +153,26 @@ func TestLoginConfirmScriptParses(t *testing.T) {
 		t.Fatalf("%v: %s", err, out)
 	}
 }
+
+func TestFullDiskAccessPopupParsesAndOffersTheOtherBrowser(t *testing.T) {
+	w := &loginWatcher{terminal: "t_abc"}
+	blocked := api.CookieImport{Browser: "Safari", Error: fullDiskAccessDetail("Visual Studio Code"), App: "Visual Studio Code", Alternatives: []string{"Chrome"}}
+	script := w.fullDiskAccessScript(blocked)
+	for _, want := range []string{"copy from Chrome instead", "open Full Disk Access settings", "bat claude -c", "exit 10", "read all your files"} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("missing %q in %s", want, script)
+		}
+	}
+	if out, err := exec.Command("bash", "-n", "-c", script).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for _, line := range wrap(blocked.Error+" "+strings.Join(fullDiskAccessSteps(blocked.App, "bat claude -c"), " "), popupWidth-6) {
+		if len([]rune(line)) > popupWidth-6 {
+			t.Fatalf("line too wide: %q", line)
+		}
+	}
+	none := w.fullDiskAccessScript(api.CookieImport{Browser: "Safari", Error: "x", App: "Terminal"})
+	if strings.Contains(none, "copy from") || strings.Contains(none, "exit 10") {
+		t.Fatal(none)
+	}
+}

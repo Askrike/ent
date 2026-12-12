@@ -19,7 +19,7 @@ import (
 	"github.com/anforsm/bat.dev/internal/metadata"
 )
 
-const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. The user answers in the båt dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a username and password that you never see. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type its values with fill_secret: click the field first, or pass a CSS selector. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards.`
+const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the båt dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a username and password that you never see. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type its values with fill_secret: click the field first, or pass a CSS selector. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests.`
 
 const (
 	loginWaitTimeout = 20 * time.Minute
@@ -296,11 +296,37 @@ func settledResult(r api.SiteLoginRequest) (string, bool) {
 	case api.LoginSignedIn:
 		return fmt.Sprintf("Signed in to %s. %s Reload the page and carry on.", r.Site, r.Detail), true
 	case api.LoginDeclined:
+		if r.Failure != "" {
+			return stoppedAfterFailure(r), true
+		}
 		return fmt.Sprintf("The user declined to sign in to %s. Carry on without the account, or explain what you could not do.", r.Site), true
 	case api.LoginCredentials:
 		return credentialsResult(r.Site, r.LoginID, r.LoginHasTOTP, false), true
 	}
 	return "", false
+}
+
+func stoppedAfterFailure(r api.SiteLoginRequest) string {
+	attempt := "Signing in to " + r.Site
+	if r.Method == api.LoginMethodImport {
+		attempt = "Importing " + r.Site + " cookies from " + cmpOr(r.Browser, "the user's browser")
+	}
+	reason := strings.TrimSuffix(r.Failure, ".")
+	if r.Problem == api.ProblemFullDiskAccess {
+		reason = "macOS needs Full Disk Access for the user's terminal app (" + cmpOr(r.App, "unknown") + ") before bat can read Safari's cookies"
+	}
+	suggest := "Sign in here (the user signs in themselves in this sandbox's Chrome, no permissions needed)"
+	if len(r.Alternatives) > 0 {
+		suggest += ", or copying from " + strings.Join(r.Alternatives, " or ") + " on their computer"
+	}
+	return fmt.Sprintf("%s failed: %s. The user stopped there and is not signed in. Tell them in one line what went wrong. If you still need the account, offer to call request_login again and suggest %s.", attempt, reason, suggest)
+}
+
+func cmpOr(v, fallback string) string {
+	if v == "" {
+		return fallback
+	}
+	return v
 }
 
 func promptKey(r api.SiteLoginRequest) string {
@@ -336,6 +362,10 @@ func (f loginFlow) terminalPrompt(r api.SiteLoginRequest) (Elicitation, bool) {
 	}
 	if r.State == api.LoginFailed && r.Detail != "" {
 		message = r.Detail + "\nPick another way, or try again."
+		if r.Problem == api.ProblemFullDiskAccess {
+			app := cmpOr(r.App, "your terminal app")
+			message = r.Detail + "\nTo use Safari: System Settings → Privacy & Security → Full Disk Access, turn on " + app + ", quit and reopen " + app + ", then run bat claude -c and pick Safari again. This request stays open.\nOr pick another way now."
+		}
 	}
 	return Elicitation{
 		Mode:    "form",
@@ -376,11 +406,19 @@ func methodChoices(r api.SiteLoginRequest) []map[string]any {
 	}
 	choices := []map[string]any{choice(api.LoginMethodHere, "Sign in myself in the sandbox's Chrome")}
 	for _, browser := range r.Terminals {
-		choices = append(choices, choice(api.LoginMethodImport+":"+browser, "Copy my sign-in from "+browser+" on this computer"))
+		title := "Copy my sign-in from " + browser + " on this computer"
+		if slices.Contains(r.NeedsAccess, browser) {
+			title += " (needs Full Disk Access)"
+		}
+		choices = append(choices, choice(api.LoginMethodImport+":"+browser, title))
+	}
+	stop := "Don't sign in"
+	if r.State == api.LoginFailed {
+		stop = "Stop here"
 	}
 	return append(choices,
 		choice(api.LoginMethodPassword, "Username and password (private form)"),
-		choice("decline", "Don't sign in"),
+		choice("decline", stop),
 	)
 }
 
@@ -396,7 +434,7 @@ func signInLink(r api.SiteLoginRequest, stage string) string {
 func (f loginFlow) answer(ctx context.Context, r api.SiteLoginRequest, key string, a ElicitAnswer) (api.SiteLoginRequest, bool) {
 	stage, _, _ := strings.Cut(key, "|")
 	set := func(p api.SiteLoginProgress) (api.SiteLoginRequest, bool) {
-		if r.State == api.LoginFailed && p.State != api.LoginAsking {
+		if r.State == api.LoginFailed && p.State != api.LoginAsking && p.State != api.LoginDeclined {
 			f.report(ctx, r.ID, api.SiteLoginProgress{State: api.LoginAsking})
 		}
 		next, err := f.report(ctx, r.ID, p)

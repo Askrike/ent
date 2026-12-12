@@ -4,12 +4,101 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
+	"io"
 	"math"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/anforsm/bat.dev/internal/api"
 )
 
 const macEpochOffset = 978307200
+
+func safariSources(home string) []Source {
+	library := filepath.Join(home, "Library", "Containers", "com.apple.Safari", "Data", "Library")
+	var out []Source
+	for _, path := range []string{
+		filepath.Join(library, "Cookies", "Cookies.binarycookies"),
+		filepath.Join(home, "Library", "Cookies", "Cookies.binarycookies"),
+	} {
+		if found, blocked := probe(path); found {
+			out = append(out, Source{Browser: "Safari", Path: path, Blocked: blocked, kind: safari})
+			break
+		}
+	}
+	stores, _ := filepath.Glob(filepath.Join(library, "WebKit", "WebsiteDataStore", "*", "Cookies", "Cookies.binarycookies"))
+	if len(stores) == 0 {
+		return out
+	}
+	names := safariProfileNames(filepath.Join(library, "Safari", "SafariTabs.db"))
+	for i, path := range stores {
+		found, blocked := probe(path)
+		if !found {
+			continue
+		}
+		id := filepath.Base(filepath.Dir(filepath.Dir(path)))
+		profile := names[strings.ToUpper(id)]
+		if profile == "" {
+			profile = fmt.Sprintf("profile %d", i+2)
+		}
+		out = append(out, Source{Browser: "Safari", Profile: profile, Path: path, Blocked: blocked, kind: safari})
+	}
+	return out
+}
+
+func probe(path string) (found, blocked bool) {
+	f, err := openFile(path)
+	if err == nil {
+		f.Close()
+		return true, false
+	}
+	if errors.Is(err, os.ErrPermission) {
+		return true, true
+	}
+	return false, false
+}
+
+func safariProfileNames(tabsDB string) map[string]string {
+	names := map[string]string{}
+	db, done, err := openSnapshot(tabsDB)
+	if err != nil {
+		return names
+	}
+	defer done()
+	rows, err := db.Query(`SELECT external_uuid, title FROM bookmarks WHERE subtype = 2 AND external_uuid IS NOT NULL AND title IS NOT NULL`)
+	if err != nil {
+		return names
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, title string
+		if rows.Scan(&id, &title) == nil && id != "" && title != "" {
+			names[strings.ToUpper(id)] = title
+		}
+	}
+	return names
+}
+
+func readSafari(path string, domains []string) ([]api.BrowserCookie, error) {
+	f, err := openFile(path)
+	if errors.Is(err, os.ErrPermission) {
+		return nil, ErrNeedsFullDiskAccess
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(f)
+	if errors.Is(err, os.ErrPermission) {
+		return nil, ErrNeedsFullDiskAccess
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ParseBinaryCookies(raw, domains)
+}
 
 func ParseBinaryCookies(raw []byte, domains []string) ([]api.BrowserCookie, error) {
 	if len(raw) < 8 || string(raw[:4]) != "cook" {

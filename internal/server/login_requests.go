@@ -49,8 +49,9 @@ type loginRequestEntry struct {
 }
 
 type terminalPresence struct {
-	browsers []string
-	seen     time.Time
+	browsers    []string
+	needsAccess []string
+	seen        time.Time
 }
 
 type loginRequests struct {
@@ -95,8 +96,9 @@ func (l *loginRequests) init() {
 	}
 }
 
-func (l *loginRequests) browsersFor(sandboxID string, now time.Time) []string {
-	var browsers []string
+func (l *loginRequests) browsersFor(sandboxID string, now time.Time) ([]string, []string) {
+	var browsers, blocked []string
+	readable := map[string]bool{}
 	for id, t := range l.terminals[sandboxID] {
 		if now.Sub(t.seen) > loginTerminalExpiry {
 			delete(l.terminals[sandboxID], id)
@@ -106,13 +108,48 @@ func (l *loginRequests) browsersFor(sandboxID string, now time.Time) []string {
 			if !slices.Contains(browsers, b) {
 				browsers = append(browsers, b)
 			}
+			if !slices.Contains(t.needsAccess, b) {
+				readable[b] = true
+			}
+		}
+	}
+	for _, b := range browsers {
+		if !readable[b] {
+			blocked = append(blocked, b)
 		}
 	}
 	if browsers == nil {
 		browsers = []string{}
 	}
-	slices.Sort(browsers)
-	return browsers
+	slices.SortFunc(browsers, func(a, b string) int {
+		if readable[a] != readable[b] {
+			if readable[a] {
+				return -1
+			}
+			return 1
+		}
+		if d := api.BrowserRank(a) - api.BrowserRank(b); d != 0 {
+			return d
+		}
+		return strings.Compare(a, b)
+	})
+	return browsers, blocked
+}
+
+func (l *loginRequests) attachTerminals(r *api.SiteLoginRequest, now time.Time) {
+	r.Terminals, r.NeedsAccess = l.browsersFor(r.SandboxID, now)
+}
+
+func clearFailure(r *api.SiteLoginRequest) {
+	r.Detail, r.Problem, r.App, r.Alternatives, r.Failure = "", "", "", nil, ""
+}
+
+func stopAfterFailure(r *api.SiteLoginRequest) {
+	r.Failure = r.Detail
+	if r.Failure == "" {
+		r.Failure = "the last attempt did not work"
+	}
+	r.State = api.LoginDeclined
 }
 
 func (s *Server) publishLoginRequest(e *loginRequestEntry) {
@@ -148,11 +185,11 @@ func (s *Server) createLoginRequest(ctx context.Context, rec store.SandboxRecord
 			URL:         signInPage(site, in.URL),
 			Domains:     LoginDomains(site),
 			State:       api.LoginAsking,
-			Terminals:   s.logins.browsersFor(rec.ID, now),
 			CreatedAt:   now,
 			UpdatedAt:   now,
 		},
 	}
+	s.logins.attachTerminals(&e.req, now)
 	s.logins.byID[e.req.ID] = e
 	s.publishLoginRequest(e)
 	req := e.req
@@ -210,7 +247,7 @@ func (s *Server) loginRequest(id string) (api.SiteLoginRequest, string, bool) {
 	if !ok {
 		return api.SiteLoginRequest{}, "", false
 	}
-	e.req.Terminals = s.logins.browsersFor(e.req.SandboxID, time.Now())
+	s.logins.attachTerminals(&e.req, time.Now())
 	return e.req, e.userID, true
 }
 
@@ -225,7 +262,7 @@ func (s *Server) waitLoginRequest(ctx context.Context, id, sandboxID, since stri
 			s.logins.mu.Unlock()
 			return api.SiteLoginWait{}, failWith(http.StatusNotFound, "login request not found")
 		}
-		e.req.Terminals = s.logins.browsersFor(sandboxID, time.Now())
+		s.logins.attachTerminals(&e.req, time.Now())
 		out := api.SiteLoginWait{Request: e.req, Import: e.cookies}
 		e.cookies = nil
 		changed := e.changed
@@ -257,14 +294,22 @@ func (s *Server) answerLoginRequest(ctx context.Context, rec store.SandboxRecord
 		saved = &login
 	}
 	return s.updateLoginRequest(id, rec.ID, func(e *loginRequestEntry) error {
-		if e.req.Settled() && in.Action != "retry" {
+		if e.req.Settled() && e.req.State != api.LoginFailed && in.Action != "retry" {
 			return failWith(http.StatusConflict, "this login request is already "+strings.ReplaceAll(e.req.State, "_", " "))
+		}
+		if in.Action == "decline" && e.req.State == api.LoginFailed {
+			stopAfterFailure(&e.req)
+			return nil
+		}
+		switch in.Action {
+		case api.LoginMethodHere, api.LoginMethodImport, api.LoginMethodPassword, "retry":
+			clearFailure(&e.req)
 		}
 		switch in.Action {
 		case api.LoginMethodHere:
-			e.req.State, e.req.Method, e.req.Detail = api.LoginSigningIn, api.LoginMethodHere, ""
+			e.req.State, e.req.Method = api.LoginSigningIn, api.LoginMethodHere
 		case api.LoginMethodImport:
-			e.req.State, e.req.Method, e.req.Browser, e.req.Detail = api.LoginImporting, api.LoginMethodImport, in.Browser, ""
+			e.req.State, e.req.Method, e.req.Browser = api.LoginImporting, api.LoginMethodImport, in.Browser
 		case api.LoginMethodPassword:
 			e.req.State, e.req.Method, e.req.LoginID, e.req.LoginHasTOTP = api.LoginCredentials, api.LoginMethodPassword, saved.ID, saved.HasTOTP
 			e.req.Detail = "Claude signs in with " + saved.Username
@@ -276,7 +321,7 @@ func (s *Server) answerLoginRequest(ctx context.Context, rec store.SandboxRecord
 		case "decline":
 			e.req.State, e.req.Detail = api.LoginDeclined, ""
 		case "retry":
-			e.req.State, e.req.Method, e.req.Browser, e.req.Detail = api.LoginAsking, "", "", ""
+			e.req.State, e.req.Method, e.req.Browser = api.LoginAsking, "", ""
 		default:
 			return failWith(http.StatusBadRequest, "action must be here, import, password, done, decline or retry")
 		}
@@ -287,33 +332,41 @@ func (s *Server) answerLoginRequest(ctx context.Context, rec store.SandboxRecord
 func (s *Server) deliverCookies(rec store.SandboxRecord, id string, in api.CookieImport) (api.SiteLoginRequest, error) {
 	if len(in.Cookies) == 0 {
 		return s.updateLoginRequest(id, rec.ID, func(e *loginRequestEntry) error {
+			if e.req.Settled() && e.req.State != api.LoginFailed {
+				return failWith(http.StatusConflict, "this login request is already "+strings.ReplaceAll(e.req.State, "_", " "))
+			}
 			e.req.State, e.req.Method = api.LoginFailed, api.LoginMethodImport
+			if in.Browser != "" {
+				e.req.Browser = in.Browser
+			}
 			e.req.Detail = "No " + e.req.Site + " cookies in " + cmpOr(in.Browser, "that browser") + ": sign in there first, or pick another way"
 			if in.Error != "" {
 				e.req.Detail = in.Error
 			}
+			e.req.Problem, e.req.App, e.req.Alternatives, e.req.Failure = in.Problem, in.App, in.Alternatives, ""
 			return nil
 		})
 	}
 	return s.updateLoginRequest(id, rec.ID, func(e *loginRequestEntry) error {
-		if e.req.Settled() {
+		if e.req.Settled() && e.req.State != api.LoginFailed {
 			return failWith(http.StatusConflict, "this login request is already "+strings.ReplaceAll(e.req.State, "_", " "))
 		}
 		e.cookies = &in
+		clearFailure(&e.req)
 		e.req.State, e.req.Method, e.req.Browser = api.LoginVerifying, api.LoginMethodImport, in.Browser
 		e.req.Detail = fmt.Sprintf("Copying %d cookies from %s into the sandbox's Chrome", len(in.Cookies), in.Browser)
 		return nil
 	})
 }
 
-func (s *Server) noteTerminal(sandboxID, terminalID string, browsers []string) {
+func (s *Server) noteTerminal(sandboxID, terminalID string, browsers, needsAccess []string) {
 	s.logins.mu.Lock()
 	defer s.logins.mu.Unlock()
 	s.logins.init()
 	if s.logins.terminals[sandboxID] == nil {
 		s.logins.terminals[sandboxID] = map[string]terminalPresence{}
 	}
-	s.logins.terminals[sandboxID][terminalID] = terminalPresence{browsers: browsers, seen: time.Now()}
+	s.logins.terminals[sandboxID][terminalID] = terminalPresence{browsers: browsers, needsAccess: needsAccess, seen: time.Now()}
 }
 
 func (s *Server) dropTerminal(sandboxID, terminalID string) {
@@ -331,7 +384,7 @@ func (s *Server) sandboxLoginRequests(sandboxID string) []api.SiteLoginRequest {
 	out := []api.SiteLoginRequest{}
 	for _, e := range s.logins.byID {
 		if e.req.SandboxID == sandboxID {
-			e.req.Terminals = s.logins.browsersFor(sandboxID, now)
+			s.logins.attachTerminals(&e.req, now)
 			out = append(out, e.req)
 		}
 	}
@@ -412,9 +465,10 @@ func (s *Server) handleTerminalPresence(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var in struct {
-		Terminal string   `json:"terminal"`
-		Browsers []string `json:"browsers"`
-		Gone     bool     `json:"gone"`
+		Terminal    string   `json:"terminal"`
+		Browsers    []string `json:"browsers"`
+		NeedsAccess []string `json:"needsAccess"`
+		Gone        bool     `json:"gone"`
 	}
 	if err := readJSON(r, &in); err != nil || in.Terminal == "" {
 		writeError(w, http.StatusBadRequest, "terminal is required")
@@ -423,7 +477,7 @@ func (s *Server) handleTerminalPresence(w http.ResponseWriter, r *http.Request) 
 	if in.Gone {
 		s.dropTerminal(rec.ID, in.Terminal)
 	} else {
-		s.noteTerminal(rec.ID, in.Terminal, in.Browsers)
+		s.noteTerminal(rec.ID, in.Terminal, in.Browsers, in.NeedsAccess)
 	}
 	writeJSON(w, http.StatusOK, s.sandboxLoginRequests(rec.ID))
 }
@@ -474,14 +528,21 @@ func (s *Server) handleMetaLoginProgress(w http.ResponseWriter, r *http.Request)
 		if in.State == "" {
 			return nil
 		}
-		if e.req.Settled() && in.State != e.req.State && !(e.req.State == api.LoginFailed && in.State == api.LoginAsking) {
+		if e.req.Settled() && in.State != e.req.State && !(e.req.State == api.LoginFailed && in.State == api.LoginAsking) && !(e.req.State == api.LoginFailed && in.State == api.LoginDeclined) {
 			return failWith(http.StatusConflict, "this login request is already "+strings.ReplaceAll(e.req.State, "_", " "))
+		}
+		if e.req.State == api.LoginFailed && in.State == api.LoginDeclined {
+			stopAfterFailure(&e.req)
+			return nil
 		}
 		if in.State == api.LoginSignedIn && e.req.LoginID != "" {
 			s.markLoginRefreshed(context.WithoutCancel(r.Context()), e.userID, e.req.LoginID)
 		}
 		switch in.State {
 		case api.LoginAsking, api.LoginSigningIn, api.LoginImporting, api.LoginVerifying, api.LoginSignedIn, api.LoginFailed, api.LoginDeclined, api.LoginCredentials:
+			if in.State != api.LoginFailed {
+				clearFailure(&e.req)
+			}
 			e.req.State, e.req.Detail = in.State, in.Detail
 			if in.State == api.LoginAsking {
 				e.req.Method, e.req.Browser = "", ""

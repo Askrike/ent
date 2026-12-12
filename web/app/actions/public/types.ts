@@ -460,6 +460,11 @@ export interface SiteLoginRequest {
   detail?: string
   loginId?: string
   terminals: string[]
+  needsAccess?: string[]
+  problem?: 'full_disk_access'
+  app?: string
+  alternatives?: string[]
+  failure?: string
   window?: ScreenRect
   createdAt: string
   updatedAt: string

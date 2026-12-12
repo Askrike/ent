@@ -21,6 +21,7 @@ The user installs it with `curl -fsSL $BAT_URL/install-cli.sh | sh`, then `bat l
 | Files | `push <sandbox> <local> [remote]` into the sandbox, `pull <sandbox> <remote> [local]` out of it (paths relative to `/home/user`, folders included), `ssh-config <sandbox>` for plain ssh, scp, rsync and VS Code or Cursor Remote-SSH |
 | Ports | `host <sandbox> <port> [--public]`, `unhost`, `forward <sandbox> <port>[:<local>]` to the user's own localhost, `open` (dashboard, sandbox or port in the browser) |
 | Screen | `desktop <sandbox>` opens it in the browser |
+| Sign-ins | `signin <request-id> [--from chrome/firefox/safari/brave/edge/arc]` copies a site's cookies from a browser on their computer into the sandbox's Chrome when `request_login` asks |
 | Automation | `template save/ls/rm`, `routine create/ls/show/run [--wait]/runs/pause/resume/rm` |
 | Account | `config claude / github / git / sandbox-access`, `env`, `status`, `update`, `logout` |
 | Agents | `agents` or `skills install` (teach local Claude Code, Cursor, Gemini CLI or Codex to use båt), `mcp` (the båt MCP server) |
