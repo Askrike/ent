@@ -59,6 +59,8 @@ function NextRun(handle: Handle<{ routine: Routine; now: number; zone: string }>
     if (routine.status !== 'active') return <span class="faint">—</span>
     if (routine.nextFireAt) return <When iso={routine.nextFireAt} zone={zone} now={now} prefix="Next " />
     if (routine.triggers?.some((trigger) => trigger.kind === 'webhook')) return <span>Runs when called</span>
+    let triggers = routine.triggers ?? []
+    if (triggers.length > 0 && triggers.every((trigger) => trigger.kind === 'once' && trigger.lastFireAt)) return <span class="faint">No more runs</span>
     return <span class="faint">Run by hand</span>
   }
 }
