@@ -39,12 +39,23 @@ func (s *Server) applyReads(ctx context.Context, sessions []api.ClaudeSession) {
 	}
 	now := time.Now()
 	tracking := trackingSince(reads)
+	created := map[string]time.Time{}
+	sandboxCreated := func(id string) time.Time {
+		at, ok := created[id]
+		if !ok {
+			if rec, err := s.store.Sandbox(ctx, id); err == nil {
+				at = rec.CreatedAt
+			}
+			created[id] = at
+		}
+		return at
+	}
 	for i := range sessions {
 		session := &sessions[i]
 		key := store.SessionKey{SandboxID: session.SandboxID, SessionID: session.ID}
 		readAt, known := reads[key]
 		if !known {
-			readAt = baselineRead(*session, tracking, now)
+			readAt = baselineRead(*session, tracking, now, sandboxCreated(session.SandboxID))
 		}
 		if session.Attached {
 			readAt = latest(now, session.LastReplyAt)
@@ -69,8 +80,9 @@ func trackingSince(reads map[store.SessionKey]time.Time) time.Time {
 	return first
 }
 
-func baselineRead(session api.ClaudeSession, tracking, now time.Time) time.Time {
-	if !tracking.IsZero() && session.StartedAt.After(tracking) {
+func baselineRead(session api.ClaudeSession, tracking, now, sandboxCreated time.Time) time.Time {
+	copiedFromAnotherSandbox := !sandboxCreated.IsZero() && session.LastReplyAt.Before(sandboxCreated)
+	if !tracking.IsZero() && session.StartedAt.After(tracking) && !copiedFromAnotherSandbox {
 		return session.StartedAt
 	}
 	return latest(now, session.LastReplyAt)
