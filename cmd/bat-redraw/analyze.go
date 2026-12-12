@@ -194,7 +194,7 @@ func analyze(dir string, threshold time.Duration) (report, error) {
 	sort.SliceStable(events, func(i, j int) bool { return events[i].T < events[j].T })
 	var steps stepIndex
 	for _, e := range events {
-		if e.K == "step" || e.K == "mark" {
+		if e.K == "step" || e.K == "mark" || e.K == "sh-output" || e.K == "spawn-done" {
 			steps.times = append(steps.times, e.T)
 			steps.labels = append(steps.labels, e.Label)
 		}

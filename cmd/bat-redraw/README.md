@@ -23,7 +23,7 @@ go run ./cmd/bat-redraw analyze --transient 100ms /tmp/rec
 
 The window shares cookies with the rest of that Chrome, so sign in once (`bat dashboard-link`, then `goto` that URL as the first step) and later recordings are signed in.
 
-A steps file has one step per line; `go run ./cmd/bat-redraw` lists them. Selectors are CSS or `text=Visible text`:
+A steps file has one step per line; `go run ./cmd/bat-redraw` lists them. Selectors are CSS or `text=Visible text`. `click`, `hover`, `waitfor` and friends take the rest of the line as the selector (`waitfor` may end with a timeout in ms); `type` and `fill` need the selector in quotes when it has spaces. `sh CMD` runs a shell command and waits for it, `spawn CMD` starts one and goes on, so a recording can watch the page react to the CLI; their output is in `events.jsonl`:
 
 ```
 goto https://bat-dev.forsman.ai/sessions
@@ -36,6 +36,8 @@ reload
 viewport 393 852 mobile
 media dark
 shot sessions-dark
+sh bat stop my-sandbox
+waitfor text=Stopped 30000
 ```
 
 Read `report.md` first, then open the `transients/NNN-*.png` triples for anything a person would notice. A state that recurs many times in one place is usually a caret or a spinner and is marked as such.

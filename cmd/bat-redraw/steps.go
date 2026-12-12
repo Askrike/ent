@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -158,6 +159,14 @@ func (r *recorder) press(ctx context.Context, combo string) error {
 	return r.conn.call(ctx, r.session, "Input.dispatchKeyEvent", up, nil)
 }
 
+func unquote(rest string) string {
+	rest = strings.TrimSpace(rest)
+	if len(rest) >= 2 && strings.HasPrefix(rest, "\"") && strings.HasSuffix(rest, "\"") {
+		return rest[1 : len(rest)-1]
+	}
+	return rest
+}
+
 func splitArgs(rest string) (string, string) {
 	rest = strings.TrimSpace(rest)
 	if strings.HasPrefix(rest, "\"") {
@@ -177,7 +186,7 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 	case "goto":
 		return r.navigate(ctx, rest)
 	case "click", "dblclick", "tap", "hover":
-		selector, _ := splitArgs(rest)
+		selector := unquote(rest)
 		x, y, err := r.locate(ctx, selector, 10*time.Second)
 		if err != nil {
 			return err
@@ -220,7 +229,12 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 		sleepCtx(ctx, time.Duration(ms)*time.Millisecond)
 		return nil
 	case "waitfor", "expect":
-		selector, timeoutText := splitArgs(rest)
+		selector, timeoutText := unquote(rest), ""
+		if i := strings.LastIndex(rest, " "); i >= 0 {
+			if _, err := strconv.Atoi(rest[i+1:]); err == nil {
+				selector, timeoutText = unquote(rest[:i]), rest[i+1:]
+			}
+		}
 		timeout := 15 * time.Second
 		if command == "expect" {
 			timeout = 2 * time.Second
@@ -290,6 +304,28 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 			}
 		}
 		r.mark("mark", fmt.Sprintf("copied %d cookies", len(got.Cookies)))
+		return nil
+	case "sh":
+		r.mark("sh", rest)
+		output, err := exec.CommandContext(ctx, "bash", "-c", rest).CombinedOutput()
+		r.mark("sh-output", strings.TrimSpace(string(output)))
+		if err != nil {
+			return fmt.Errorf("sh %q: %w", rest, err)
+		}
+		return nil
+	case "spawn":
+		r.mark("spawn", rest)
+		command := exec.Command("bash", "-c", rest)
+		if err := command.Start(); err != nil {
+			return err
+		}
+		go func() {
+			output := ""
+			if err := command.Wait(); err != nil {
+				output = err.Error()
+			}
+			r.mark("spawn-done", strings.TrimSpace(rest+" "+output))
+		}()
 		return nil
 	case "mark":
 		r.mark("mark", rest)
