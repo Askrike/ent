@@ -1,9 +1,11 @@
 package browsercookies
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 )
@@ -11,6 +13,9 @@ import (
 const FullDiskAccessSettings = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
 func OpenFullDiskAccess() error {
+	if runtime.GOOS != "darwin" {
+		return errors.New("System Settings only exists on macOS")
+	}
 	return exec.Command("open", FullDiskAccessSettings).Run()
 }
 
