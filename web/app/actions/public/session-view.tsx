@@ -79,6 +79,7 @@ export const SessionView = clientEntry(
   import.meta.url,
   function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; sandboxId: string; sandboxName: string }>) {
     let session = handle.props.session
+    let chosenModel: { sessionId: string; model: string; from: string } | null = null
     let log = new EventLog()
     let expanded = new Set<string>()
     let pending: PendingMessage[] = []
@@ -272,6 +273,11 @@ export const SessionView = clientEntry(
       freshFrom = Date.now()
       session = { ...session, ...change }
       reportSessionChange(session)
+    }
+
+    function shownModelFamily() {
+      if (chosenModel && (chosenModel.sessionId !== session.id || (session.model ?? '') !== chosenModel.from)) chosenModel = null
+      return chosenModel?.model ?? modelFamily(session.model)
     }
 
     async function refreshSession(sandboxId: string, sessionId: string, signal: AbortSignal, pollSignal?: AbortSignal) {
@@ -562,25 +568,26 @@ export const SessionView = clientEntry(
                   class="select select-compact mono"
                   aria-label="Model"
                   title={session.model}
-                  value={modelFamily(session.model)}
+                  value={shownModelFamily()}
                   mix={on('change', async (event) => {
                     let select = event.currentTarget
                     let model = select.value
                     if (!model) return
                     try {
                       await changeModel(target, model)
+                      chosenModel = { sessionId: session.id, model, from: session.model ?? '' }
                       toast.success(`Switching to ${modelLabel(model)}`, 'Applies from the next message.')
                       refreshSoon(2500)
                     } catch (caught) {
-                      select.value = modelFamily(session.model)
+                      select.value = shownModelFamily()
                       toast.error('Could not change the model', errorMessage(caught))
                     }
                     handle.update()
                   })}
                 >
-                  {!modelFamily(session.model) && <option value="">{session.model}</option>}
+                  {!shownModelFamily() && <option value="">{session.model}</option>}
                   {modelOptions.map((option) => (
-                    <option key={option.value} value={option.value} selected={option.value === modelFamily(session.model)}>
+                    <option key={option.value} value={option.value} selected={option.value === shownModelFamily()}>
                       {option.label}
                     </option>
                   ))}
