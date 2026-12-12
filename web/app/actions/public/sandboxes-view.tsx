@@ -271,7 +271,7 @@ export const SandboxesView = clientEntry(
                         <td>
                           <div class="name-cell">
                             <div style={{ minWidth: 0 }}>
-                              <a class="name" href={sandboxHref(sandbox)}>
+                              <a class="name truncate sandbox-name" href={sandboxHref(sandbox)} title={sandbox.name}>
                                 {sandbox.name}
                               </a>
                               {admin && user && sandbox.owner && sandbox.userId !== user.id && (
@@ -284,10 +284,14 @@ export const SandboxesView = clientEntry(
                                 <div class="sub truncate" style={{ maxWidth: '240px', color: 'var(--danger)' }}>
                                   {sandbox.error}
                                 </div>
+                              ) : repos.length > 0 ? (
+                                <div class="sub truncate" style={{ maxWidth: '240px' }}>
+                                  {repos.join(', ')}
+                                </div>
                               ) : (
-                                repos.length > 0 && (
+                                sandbox.template && (
                                   <div class="sub truncate" style={{ maxWidth: '240px' }}>
-                                    {repos.join(', ')}
+                                    from {sandbox.template}
                                   </div>
                                 )
                               )}

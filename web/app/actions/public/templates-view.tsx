@@ -29,12 +29,7 @@ function TemplateState(handle: Handle<{ template: Template }>) {
         </span>
       )
     }
-    return (
-      <span class="pill tone-ready">
-        <span class="dot" />
-        Ready
-      </span>
-    )
+    return null
   }
 }
 
@@ -128,7 +123,7 @@ export const TemplatesView = clientEntry(
                     <th>Version</th>
                     <th class="hide-sm">Source</th>
                     <th class="hide-md">Size</th>
-                    <th class="hide-md">Worker</th>
+                    <th class="hide-md worker-col">Worker</th>
                     <th class="hide-md">Setup</th>
                     <th class="hide-sm">Updated</th>
                     <th class="actions">
@@ -179,15 +174,17 @@ export const TemplatesView = clientEntry(
                           <span class="faint">—</span>
                         )}
                       </td>
-                      <td class="hide-md nowrap">
+                      <td class="hide-md worker-col">
                         {!template.nodeName ? (
                           <span class="faint">—</span>
                         ) : admin ? (
-                          <a class="muted" href={`/workers/${encodeURIComponent(template.nodeName)}`}>
+                          <a class="muted truncate worker-cell" href={`/workers/${encodeURIComponent(template.nodeName)}`} title={template.nodeName}>
                             {template.nodeName}
                           </a>
                         ) : (
-                          <span class="muted">{template.nodeName}</span>
+                          <span class="muted truncate worker-cell" title={template.nodeName}>
+                            {template.nodeName}
+                          </span>
                         )}
                       </td>
                       <td class="hide-md">
