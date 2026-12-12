@@ -41,6 +41,8 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 		{errors.New("something else"), ""},
 		{&client.APIError{Status: 502, Message: "worker is offline", Sandbox: "brave-ketch"}, "its worker is offline; bat worker ls shows when it is back"},
 		{errors.New("worker is offline"), "its worker is offline; bat worker ls shows when it is back"},
+		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 344 MB memory free; w2 is offline"}, "stop a sandbox you are not using (bat ls, bat stop NAME) or wait until the offline worker is back (bat worker ls)"},
+		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 344 MB memory free"}, "stop a sandbox you are not using (bat ls, bat stop NAME) or pick a smaller --size"},
 	}
 	for _, c := range cases {
 		if got := errorHint(c.err); got != c.want {

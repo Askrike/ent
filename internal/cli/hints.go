@@ -24,6 +24,12 @@ func errorHint(err error) string {
 	if m := stoppedSandbox.FindStringSubmatch(err.Error()); m != nil {
 		return "start it with: bat start " + m[1]
 	}
+	if strings.Contains(err.Error(), "no worker can take this sandbox") {
+		if strings.Contains(err.Error(), " is offline") {
+			return "stop a sandbox you are not using (bat ls, bat stop NAME) or wait until the offline worker is back (bat worker ls)"
+		}
+		return "stop a sandbox you are not using (bat ls, bat stop NAME) or pick a smaller --size"
+	}
 	var ae *client.APIError
 	hasSandbox := errors.As(err, &ae) && ae.Sandbox != ""
 	if strings.Contains(err.Error(), "worker is offline") {
