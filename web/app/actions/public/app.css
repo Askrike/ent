@@ -7788,7 +7788,8 @@ html[data-terminal-docked] {
     flex-basis: 160px;
   }
   .routine-when .routine-at {
-    width: 120px;
+    width: auto;
+    min-width: 120px;
   }
   .routine-advanced > summary {
     flex-wrap: wrap;
