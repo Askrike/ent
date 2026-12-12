@@ -16,6 +16,7 @@ type turnRecord struct {
 	Subtype     string    `json:"subtype"`
 	Operation   string    `json:"operation"`
 	IsSidechain bool      `json:"isSidechain"`
+	IsMeta      bool      `json:"isMeta"`
 	Timestamp   time.Time `json:"timestamp"`
 	Message     *struct {
 		Content json.RawMessage `json:"content"`
@@ -86,7 +87,7 @@ func AnsweredAfter(tail []byte, since time.Time) (time.Time, bool) {
 		if !r.Timestamp.After(since) {
 			return time.Time{}, false
 		}
-		if r.Type == "user" && !r.IsSidechain {
+		if r.Type == "user" && !r.IsSidechain && !r.IsMeta {
 			return r.Timestamp, true
 		}
 	}

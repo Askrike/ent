@@ -136,3 +136,15 @@ func TestStillWaitingWhenNothingFollowsTheQuestion(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestMetaRecordsDoNotAnswerAQuestion(t *testing.T) {
+	since := time.Date(2026, 12, 12, 4, 0, 0, 0, time.UTC)
+	tail := []byte(`{"type":"assistant","timestamp":"2026-12-12T03:59:59Z"}` + "\n" + `{"type":"user","isMeta":true,"timestamp":"2026-12-12T04:00:02Z"}` + "\n")
+	if _, ok := AnsweredAfter(tail, since); ok {
+		t.Fatal("a meta record counted as the answer")
+	}
+	tail = append(tail, []byte(`{"type":"user","timestamp":"2026-12-12T04:00:03Z","message":{"content":[{"type":"tool_result"}]}}`+"\n")...)
+	if at, ok := AnsweredAfter(tail, since); !ok || !at.Equal(since.Add(3*time.Second)) {
+		t.Fatalf("answer not seen: %v %v", at, ok)
+	}
+}
