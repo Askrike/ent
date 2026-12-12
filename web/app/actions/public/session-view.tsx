@@ -52,6 +52,7 @@ const bottomSlack = 96
 const navigationScrollSettleMs = 700
 const archiveHint = 'Stop Claude and hide this session from the list. Sending a message brings it back.'
 const resolvingMaxMs = 6000
+const idleDeliveryGraceMs = 1500
 const settleWindowMs = 15000
 const recentTranscriptLimit = 8
 const recentTranscripts = new Map<string, EventLog>()
@@ -73,6 +74,7 @@ interface PendingMessage {
   answering: boolean
   mode: MessageMode
   beside: boolean
+  toIdle: boolean
 }
 
 export const SessionView = clientEntry(
@@ -100,7 +102,9 @@ export const SessionView = clientEntry(
     let lastScrollY = 0
     let navigating = false
     let resolvingSince = 0
+    let turnSentAt = 0
     let freshFrom = 0
+    let deliveringNow = new Set<string>()
     let lastToggle: Element | null = null
     let restored: { text: string; at: number } | undefined
     let followed = ''
@@ -170,9 +174,20 @@ export const SessionView = clientEntry(
     function settleSent(message: Message | undefined, local: PendingMessage) {
       if (!message) return
       messages = upsertMessage(messages, message)
-      if (message.status === 'pending') pending = pending.filter((candidate) => candidate !== local)
-      else local.beside = sentBesideTerminal(message)
+      if (message.status !== 'pending') local.beside = sentBesideTerminal(message)
+      else if (local.toIdle) holdWhileDelivering(message, local)
+      else pending = pending.filter((candidate) => candidate !== local)
       scheduleRender()
+    }
+
+    function holdWhileDelivering(message: Message, local: PendingMessage) {
+      deliveringNow.add(message.id)
+      setTimeout(() => {
+        deliveringNow.delete(message.id)
+        let current = messages.find((candidate) => candidate.id === message.id)
+        if (current && waitingMessages([current]).length > 0) pending = pending.filter((candidate) => candidate !== local)
+        scheduleRender()
+      }, idleDeliveryGraceMs)
     }
 
     function connect() {
@@ -290,7 +305,7 @@ export const SessionView = clientEntry(
       freshFrom = startedAt
       session = fresh
       reportSessionChange(fresh)
-      if (resolvingSince && startedAt >= resolvingSince) resolvingSince = 0
+      if (resolvingSince && startedAt >= resolvingSince && !fresh.waiting) resolvingSince = 0
       if (settling()) refreshSoon(1000)
       scheduleRender()
     }
@@ -493,7 +508,8 @@ export const SessionView = clientEntry(
           beside: message.beside,
         })),
       ]
-      let mailboxWaiting = waitingMessages(messages).length
+      let mailboxMessages = deliveringNow.size > 0 ? messages.filter((message) => !deliveringNow.has(message.id)) : messages
+      let mailboxWaiting = waitingMessages(mailboxMessages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       let signingIn = activity !== undefined && toolKind(activity.tool) === 'login'
       let emptySoFar = items.length === 0 && outgoing.length === 0
@@ -788,7 +804,7 @@ export const SessionView = clientEntry(
                 </div>
               </div>
             ))}
-            {working && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={workingSince(log.events)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
+            {working && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={Math.max(workingSince(log.events) ?? 0, turnSentAt) || undefined} activity={activity ? toolPhrase(activity, 'running') : ''} />}
             {question && (
               <div class="transcript-waiting" role="status">
                 <Icon name="help" size={13} />
@@ -828,7 +844,7 @@ export const SessionView = clientEntry(
               </button>
             )}
             <MessageQueue
-              messages={messages}
+              messages={mailboxMessages}
               target={target}
               onChange={(message) => {
                 messages = upsertMessage(messages, message)
@@ -854,8 +870,10 @@ export const SessionView = clientEntry(
               onSubmit={(text, mode) => {
                 let starting = !session.running
                 refreshSoon(starting ? 4000 : 2500)
-                let message: PendingMessage = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting, mode, beside: false }
+                let toIdle = !working && !waiting && !question && !starting
+                let message: PendingMessage = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting, mode, beside: false, toIdle }
                 let before = session
+                if (toIdle) turnSentAt = Date.now()
                 pending.push(message)
                 changeLocally({ working: true, archived: false })
                 stuck = true
