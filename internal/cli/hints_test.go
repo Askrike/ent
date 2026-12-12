@@ -35,6 +35,8 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 		{&client.APIError{Status: 409, Message: "brave-ketch is stopped; start it first", Sandbox: "brave-ketch"}, "start it with: bat start brave-ketch"},
 		{&client.APIError{Status: 409, Message: "brave-ketch is still starting; try again in a few seconds", Sandbox: "brave-ketch"}, ""},
 		{&client.APIError{Status: 404, Message: `sandbox "nope" not found`, Sandbox: "nope"}, "bat ls lists your sandboxes"},
+		{errors.New(`unknown command "lss" for "bat"`), "bat --help lists every command"},
+		{errors.New(`unknown command "lss" for "bat routine"`), ""},
 		{&client.APIError{Status: 404, Message: "session not found", Sandbox: "nope"}, ""},
 		{errors.New("something else"), ""},
 	}

@@ -15,7 +15,12 @@ import (
 
 var stoppedSandbox = regexp.MustCompile(`^sandbox (\S+) is stopped$`)
 
+var unknownTopCommand = regexp.MustCompile(`^unknown command "[^"]*" for "bat"$`)
+
 func errorHint(err error) string {
+	if unknownTopCommand.MatchString(err.Error()) {
+		return "bat --help lists every command"
+	}
 	if m := stoppedSandbox.FindStringSubmatch(err.Error()); m != nil {
 		return "start it with: bat start " + m[1]
 	}
