@@ -117,7 +117,7 @@ export const SessionView = clientEntry(
     }
 
     function followMovedSession(fresh: ClaudeSession, sessions: ClaudeSession[]) {
-      let next = sessionMoved({ id: fresh.id, running: fresh.running, tmux: fresh.tmux || session.tmux }, sessions)
+      let next = sessionMoved({ id: fresh.id, running: fresh.running, archived: fresh.archived, startedAt: fresh.startedAt, tmux: fresh.tmux || session.tmux }, sessions)
       if (!next || next === followed) return
       followed = next
       toast.success('Claude moved to a new session', 'Following it here.')

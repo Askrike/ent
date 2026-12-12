@@ -54,7 +54,7 @@ interface Group {
 const buckets: TimeBucket[] = ['today', 'yesterday', 'week', 'older']
 
 const firstPaintRows = 20
-const rowsPerFrame = 25
+const labelRefreshMs = 60_000
 
 function inFilter(session: ClaudeSession, filter: Filter) {
   if (filter === 'archived') return Boolean(session.archived)
@@ -128,9 +128,8 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
 
   function revealMoreRows() {
     if (handle.signal.aborted || rowBudget === Infinity) return
-    rowBudget = rowBudget + rowsPerFrame >= sessions.length ? Infinity : rowBudget + rowsPerFrame
+    rowBudget = Infinity
     handle.update()
-    afterNextPaint(revealMoreRows)
   }
 
   function paintFewRowsFirst() {
@@ -179,7 +178,10 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
         let startedAt = Date.now()
         let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
         if (startedAt <= changedAt) return
-        sessions = (fresh ?? []).sort(byUpdated)
+        let next = (fresh ?? []).sort(byUpdated)
+        let labelsMoved = Date.now() - now >= labelRefreshMs
+        if (!labelsMoved && JSON.stringify(next) === JSON.stringify(sessions)) return
+        sessions = next
         now = Date.now()
         handle.update()
       },

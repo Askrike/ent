@@ -57,6 +57,12 @@ describe('sessionMoved', () => {
     assert.equal(sessionMoved({ id: 'old', tmux, running: false }, sessions), 'new')
   })
 
+  it('stays put when the session was archived or the other session is older', () => {
+    let older = { id: 'older', tmux, running: true, updatedAt: '2026-12-08T10:05:00Z', startedAt: '2026-12-08T09:00:00Z' }
+    assert.equal(sessionMoved({ id: 'old', tmux, running: false, archived: true }, [older]), null)
+    assert.equal(sessionMoved({ id: 'old', tmux, running: false, startedAt: '2026-12-08T09:30:00Z' }, [older]), null)
+  })
+
   it('stays put while the session runs or when nothing took its place', () => {
     assert.equal(sessionMoved({ id: 'old', tmux, running: true }, [{ id: 'new', tmux, running: true, updatedAt: '' }]), null)
     assert.equal(sessionMoved({ id: 'old', tmux, running: false }, [{ id: 'old', tmux, running: false, updatedAt: '' }]), null)
