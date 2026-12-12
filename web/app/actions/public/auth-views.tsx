@@ -77,7 +77,11 @@ export const LoginView = clientEntry(
       return (
         <div class="auth-card">
           <h1>Sign in to båt</h1>
-          <p class="auth-sub">Use the GitHub account your admin added to this server.</p>
+          <p class="auth-sub">
+            {next?.startsWith('/share/')
+              ? 'This session is shared with people who have an account on this server. Sign in with the GitHub account your admin added to see it.'
+              : 'Use the GitHub account your admin added to this server.'}
+          </p>
           <div class="stack">
             <ErrorText message={handle.props.error} />
             <a class="btn btn-primary btn-lg" href={githubSignInHref(next)} data-rmx-document="">
