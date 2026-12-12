@@ -7,11 +7,13 @@ import (
 )
 
 var (
-	dimRun = regexp.MustCompile(`\x1b\[2m.*?(\x1b\[(0|22)m|$)`)
-	csi    = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+	dimRun          = regexp.MustCompile(`\x1b\[(?:0;)?2m.*?(\x1b\[(0|22)m|$)`)
+	cursorOnDimText = regexp.MustCompile(`\x1b\[7m[^\x1b]\x1b\[(?:0;)?2m`)
+	csi             = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
 )
 
 func stripLine(l string) string {
+	l = cursorOnDimText.ReplaceAllString(l, "\x1b[2m")
 	return csi.ReplaceAllString(dimRun.ReplaceAllString(l, ""), "")
 }
 

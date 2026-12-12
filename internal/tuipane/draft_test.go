@@ -18,6 +18,7 @@ func TestInputDraftOnRealPanes(t *testing.T) {
 		{"pane-empty.ansi", ""},
 		{"pane-draft.ansi", "my real draft"},
 		{"pane-multi.ansi", "line one\nline two"},
+		{"pane-suggestion.ansi", ""},
 	}
 	for _, c := range cases {
 		got, ok := InputDraft(screen(t, c.file))
