@@ -269,7 +269,19 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
     return true
   }
 
+  let lost = false
+
+  function resumeLost() {
+    if (!lost || disposed || document.visibilityState !== 'visible' || !navigator.onLine) return
+    lost = false
+    connect(false, true)
+  }
+
+  window.addEventListener('online', resumeLost)
+  document.addEventListener('visibilitychange', resumeLost)
+
   function connect(fresh = false, silent = false) {
+    lost = false
     clearTimeout(retryTimer)
     retryTimer = undefined
     socket?.close()
@@ -310,6 +322,7 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
     ws.addEventListener('close', (event) => {
       if (disposed || socket !== ws || finished) return
       if ((opened || silent) && reconnectSilently()) return
+      lost = opened || silent
       onState({
         kind: 'closed',
         reason:
@@ -363,6 +376,8 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
     },
     dispose() {
       disposed = true
+      window.removeEventListener('online', resumeLost)
+      document.removeEventListener('visibilitychange', resumeLost)
       clearTimeout(retryTimer)
       stopTouch()
       container.removeEventListener('contextmenu', preventMenu)
