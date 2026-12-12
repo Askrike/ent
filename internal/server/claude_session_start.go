@@ -237,7 +237,7 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 	} else if _, _, err := s.store.InsertMessage(ctx, m); err != nil {
 		return session, m, err
 	}
-	s.store.SetSessionTurn(ctx, reg.ID, "", string(m.Kind), m.ID)
+	s.store.SetSessionTurn(ctx, reg.ID, "", string(m.Kind), m.ID, humanTurnText(m))
 	s.publishMessage(ctx, m.ID)
 	s.sessionsChanged(rec.ID)
 	return session, m, nil

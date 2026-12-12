@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/schedule"
@@ -99,8 +101,101 @@ func (s *Server) handleMetaSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	loc := routineLocation(routine.Timezone)
 	at := *routine.Triggers[0].At
-	text := fmt.Sprintf("Scheduled routine %s (%s) for %s. At that time båt will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows in båt under Routines, where the user can change or cancel it.", routine.ID, routine.Name, schedule.Echo(at, loc))
+	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s. At that time båt will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session and in båt under Routines, where the user can change or cancel it.", routine.ID, schedule.Echo(at, loc))
 	writeJSON(w, http.StatusCreated, api.RoutineToolResult{Routine: routine, Text: text})
+}
+
+var confirmationWords = []string{"yes", "y", "yep", "yeah", "yup", "ok", "okay", "sure", "confirm", "confirmed", "do it", "go ahead", "create it", "please do", "sounds good", "absolutely", "ja", "japp", "gör det", "kör"}
+
+const confirmationLimit = 200
+
+func humanTurnText(m store.MessageRecord) string {
+	if m.Kind == api.KindPerson {
+		return m.Text
+	}
+	return ""
+}
+
+func wordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }
+
+func plainConfirmation(text string) bool {
+	if utf8.RuneCountInString(text) > confirmationLimit {
+		return false
+	}
+	trimmed := strings.ToLower(strings.TrimFunc(text, func(r rune) bool { return !wordRune(r) }))
+	for _, word := range confirmationWords {
+		rest, ok := strings.CutPrefix(trimmed, word)
+		if !ok {
+			continue
+		}
+		if next, _ := utf8.DecodeRuneInString(rest); rest == "" || !wordRune(next) {
+			return true
+		}
+	}
+	return false
+}
+
+func confirmedByUser(sess store.SessionRecord) bool {
+	human := sess.TurnKind == "terminal" || sess.TurnKind == string(api.KindPerson)
+	return human && plainConfirmation(sess.TurnText)
+}
+
+func routineTitle(name string) string {
+	title := strings.TrimSpace(name)
+	if runes := []rune(title); len(runes) > routineTitleLimit {
+		title = strings.TrimSpace(string(runes[:routineTitleLimit]))
+	}
+	if title == slugName(title) {
+		return ""
+	}
+	return title
+}
+
+func sameSlugBase(name, base string) bool {
+	if name == base {
+		return true
+	}
+	suffix, ok := strings.CutPrefix(name, base+"-")
+	if !ok {
+		return false
+	}
+	_, err := strconv.Atoi(suffix)
+	return err == nil
+}
+
+func (s *Server) matchingSuggestion(ctx context.Context, sessionID, slug, prompt string) (store.RoutineRecord, bool) {
+	suggested, _ := s.store.Routines(ctx, `WHERE r.created_in = ? AND r.status = 'suggested' ORDER BY r.created_at DESC`, sessionID)
+	for _, candidate := range suggested {
+		if sameSlugBase(candidate.Name, slug) || candidate.Prompt == prompt {
+			return candidate, true
+		}
+	}
+	return store.RoutineRecord{}, false
+}
+
+func routineLabel(r store.RoutineRecord) string {
+	if r.Title != "" {
+		return r.Title
+	}
+	return r.Name
+}
+
+func (s *Server) notifyRoutineCreated(ctx context.Context, view api.Routine, userID string) {
+	subs, err := s.store.PushSubscriptions(ctx)
+	if err != nil {
+		return
+	}
+	label := view.Title
+	if label == "" {
+		label = view.Name
+	}
+	body := view.Describe + " · " + strings.TrimPrefix(view.Target, "→ ")
+	msg := pushMessage{Title: "Claude created routine " + label, Body: clip(body, pushBodyLimit), URL: "/routines/" + view.Name, Tag: "routine/" + view.ID}
+	for _, sub := range subs {
+		if sub.UserID == userID {
+			s.deliver(ctx, sub, msg)
+		}
+	}
 }
 
 func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
@@ -142,12 +237,14 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
-	name := strings.ToLower(strings.TrimSpace(req.Name))
-	if !validSandboxName(name) {
-		name = slugName(req.Prompt)
+	prompt := strings.TrimSpace(req.Prompt)
+	title := routineTitle(req.Name)
+	slug := slugName(strings.TrimSpace(req.Name))
+	if strings.TrimSpace(req.Name) == "" || slug == "routine" {
+		slug = slugName(prompt)
 	}
 	routine := store.RoutineRecord{
-		ID: newRoutineID(), UserID: rec.UserID, Name: s.uniqueRoutineName(ctx, rec.UserID, name), Prompt: strings.TrimSpace(req.Prompt),
+		ID: newRoutineID(), UserID: rec.UserID, Title: title, Prompt: prompt,
 		Status: api.RoutineSuggested, Consult: req.Consult, Timezone: tz, CreatedBy: "claude", CreatedIn: sess.ID,
 	}
 	if routine.Prompt == "" || len(routine.Prompt) > routinePromptLimit {
@@ -177,14 +274,43 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 		}
 		routine.ExpiresAt = &at
 	}
-	if err := s.store.CreateRoutine(ctx, routine, built.triggers); err != nil {
+	honored := req.Confirmed && confirmedByUser(sess)
+	if honored {
+		routine.Status = api.RoutineActive
+	}
+	match, matched := store.RoutineRecord{}, false
+	if honored {
+		match, matched = s.matchingSuggestion(ctx, sess.ID, slug, prompt)
+	}
+	if matched {
+		routine.ID, routine.Name, routine.CreatedAt = match.ID, match.Name, match.CreatedAt
+		err = s.store.UpdateRoutine(ctx, routine, built.triggers)
+	} else {
+		routine.Name = s.uniqueRoutineName(ctx, rec.UserID, slug)
+		err = s.store.CreateRoutine(ctx, routine, built.triggers)
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if honored {
+		s.clockPoke()
 	}
 	s.publishRoutine(ctx, routine.ID)
 	saved, _ := s.store.Routine(ctx, routine.ID)
 	view := s.routineView(ctx, saved, nil)
-	text := fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: the user adds it with one click in båt (Routines, or the card in this session). Tell them it is waiting for them there.", view.ID, view.Name, view.Describe, strings.TrimPrefix(view.Target, "→ "))
+	where := strings.TrimPrefix(view.Target, "→ ")
+	label := routineLabel(saved)
+	var text string
+	switch {
+	case honored:
+		s.notifyRoutineCreated(ctx, view, rec.UserID)
+		text = fmt.Sprintf("Created routine %s (%s): %s, %s. It is active now. The user can undo it from the line in this session or on båt's Routines page.", view.ID, label, view.Describe, where)
+	case req.Confirmed:
+		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Not active yet: the user's latest message was not a plain confirmation. Ask them to reply yes, or to click Create routine on the card in båt.", view.ID, label, view.Describe, where)
+	default:
+		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: it shows as a proposal card in this session and on båt's Routines page. Ask the user to confirm; when they reply yes, call create_routine again with confirmed: true.", view.ID, label, view.Describe, where)
+	}
 	writeJSON(w, http.StatusCreated, api.RoutineToolResult{Routine: view, Text: text})
 }
 

@@ -168,9 +168,9 @@ func routineListCmd() *cobra.Command {
 					if r.LastRun != nil {
 						last = runColor(r.LastRun.Status) + " " + ago(r.LastRun.CreatedAt)
 					}
-					rows = append(rows, []string{bold(r.Name), string(r.Status), routineWhen(r), strings.TrimPrefix(r.Target, "→ "), last})
+					rows = append(rows, []string{bold(r.Name), r.Title, string(r.Status), routineWhen(r), strings.TrimPrefix(r.Target, "→ "), last})
 				}
-				table([]string{"NAME", "STATUS", "WHEN", "WHERE", "LAST RUN"}, rows)
+				table([]string{"NAME", "TITLE", "STATUS", "WHEN", "WHERE", "LAST RUN"}, rows)
 			})
 		},
 	}
@@ -190,9 +190,9 @@ func runColor(status api.RunStatus) string {
 
 func routineCreateCmd() *cobra.Command {
 	var in struct {
-		prompt, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap, timeout, retryAfter string
-		webhook, consult                                                                                                 bool
-		maxPerDay, pauseAfter, tries                                                                                     int
+		prompt, title, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap, timeout, retryAfter string
+		webhook, consult                                                                                                        bool
+		maxPerDay, pauseAfter, tries                                                                                            int
 	}
 	cmd := &cobra.Command{
 		Use:   "create [name]",
@@ -213,6 +213,9 @@ func routineCreateCmd() *cobra.Command {
 			req := api.RoutineInput{Prompt: &in.prompt, Consult: &in.consult}
 			if len(args) == 1 {
 				req.Name = &args[0]
+			}
+			if in.title != "" {
+				req.Title = &in.title
 			}
 			if in.tz != "" {
 				req.Timezone = &in.tz
@@ -275,6 +278,7 @@ func routineCreateCmd() *cobra.Command {
 	}
 	f := cmd.Flags()
 	f.StringVarP(&in.prompt, "prompt", "p", "", "what Claude does on each run")
+	f.StringVar(&in.title, "title", "", "a human name shown in the dashboard, such as 'Check CI on main'")
 	f.StringVar(&in.cron, "cron", "", "five-field cron schedule, such as '0 9 * * 1-5'")
 	f.StringVar(&in.every, "every", "", "fixed interval, such as 30m, 6h or 1d")
 	f.StringVar(&in.at, "at", "", "one time: 16:00, tomorrow 9:00, in 2h or ISO 8601")
@@ -308,13 +312,13 @@ func retrySummary(p api.Policy) string {
 
 func routineEditCmd() *cobra.Command {
 	var in struct {
-		prompt, overlap, timeout, retryAfter string
-		maxPerDay, pauseAfter, tries         int
+		prompt, title, overlap, timeout, retryAfter string
+		maxPerDay, pauseAfter, tries                int
 	}
 	cmd := &cobra.Command{
 		Use:     "edit <routine>",
 		Aliases: []string{"update", "set"},
-		Short:   "Change a routine's prompt or policy",
+		Short:   "Change a routine's prompt, title or policy",
 		Long:    "Only the flags you give change; everything else stays as it is.",
 		Example: "  bat routine edit nightly --tries 3 --retry-after 1h\n  bat routine edit nightly --tries 1\n  bat routine edit nightly --timeout 2h --pause-after 5",
 		Args:    cobra.ExactArgs(1),
@@ -327,6 +331,9 @@ func routineEditCmd() *cobra.Command {
 			req := api.RoutineInput{}
 			if f.Changed("prompt") {
 				req.Prompt = &in.prompt
+			}
+			if f.Changed("title") {
+				req.Title = &in.title
 			}
 			policy := api.Policy{Overlap: in.overlap, Timeout: in.timeout, RetryAfter: in.retryAfter}
 			if f.Changed("tries") {
@@ -344,8 +351,8 @@ func routineEditCmd() *cobra.Command {
 			if policy != (api.Policy{}) {
 				req.Policy = &policy
 			}
-			if req.Prompt == nil && req.Policy == nil {
-				return fmt.Errorf("nothing to change: give --tries, --retry-after, --timeout, --overlap, --max-runs-per-day, --pause-after or --prompt")
+			if req.Prompt == nil && req.Title == nil && req.Policy == nil {
+				return fmt.Errorf("nothing to change: give --tries, --retry-after, --timeout, --overlap, --max-runs-per-day, --pause-after, --prompt or --title")
 			}
 			r, err := c.UpdateRoutine(cmd.Context(), args[0], req)
 			if err != nil {
@@ -358,6 +365,7 @@ func routineEditCmd() *cobra.Command {
 	}
 	f := cmd.Flags()
 	f.StringVarP(&in.prompt, "prompt", "p", "", "what Claude does on each run")
+	f.StringVar(&in.title, "title", "", "a human name shown in the dashboard; empty clears it")
 	f.IntVar(&in.tries, "tries", 0, "attempts per firing; 1 turns retries off")
 	f.StringVar(&in.retryAfter, "retry-after", "", "wait this long before trying a failed run again, such as 30m or 1h")
 	f.StringVar(&in.overlap, "overlap", "", "when a run is still going: skip, queue or parallel")
@@ -383,6 +391,9 @@ func routineShowCmd() *cobra.Command {
 			}
 			return output(r, func() {
 				fmt.Printf("%s  %s\n", bold(r.Name), dim(r.ID))
+				if r.Title != "" {
+					fmt.Printf("title    %s\n", r.Title)
+				}
 				fmt.Printf("status   %s %s\n", r.Status, dim(r.StatusReason))
 				fmt.Printf("when     %s\n", routineWhen(r))
 				fmt.Printf("where    %s\n", strings.TrimPrefix(r.Target, "→ "))

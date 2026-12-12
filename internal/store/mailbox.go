@@ -23,20 +23,21 @@ type SessionRecord struct {
 	TurnPromptID  string
 	TurnKind      string
 	TurnMessageID string
+	TurnText      string
 	Idle          bool
 	LastTurnAt    *time.Time
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
 
-const sessionCols = `id, claude_id, user_id, sandbox_id, title, cwd, origin, origin_id, origin_name, pid, turn_prompt_id, turn_kind, turn_message_id, idle, last_turn_at, created_at, updated_at`
+const sessionCols = `id, claude_id, user_id, sandbox_id, title, cwd, origin, origin_id, origin_name, pid, turn_prompt_id, turn_kind, turn_message_id, turn_text, idle, last_turn_at, created_at, updated_at`
 
 func scanSession(row interface{ Scan(...any) error }) (SessionRecord, error) {
 	var r SessionRecord
 	var idle int
 	var last sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&r.ID, &r.ClaudeID, &r.UserID, &r.SandboxID, &r.Title, &r.Cwd, &r.Origin, &r.OriginID, &r.OriginName, &r.PID, &r.TurnPromptID, &r.TurnKind, &r.TurnMessageID, &idle, &last, &created, &updated)
+	err := row.Scan(&r.ID, &r.ClaudeID, &r.UserID, &r.SandboxID, &r.Title, &r.Cwd, &r.Origin, &r.OriginID, &r.OriginName, &r.PID, &r.TurnPromptID, &r.TurnKind, &r.TurnMessageID, &r.TurnText, &idle, &last, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -144,9 +145,14 @@ func (s *Store) SetSessionPID(ctx context.Context, id string, pid int) error {
 	return err
 }
 
-func (s *Store) SetSessionTurn(ctx context.Context, id, promptID, kind, messageID string) error {
+const turnTextLimit = 2000
+
+func (s *Store) SetSessionTurn(ctx context.Context, id, promptID, kind, messageID, text string) error {
 	now := time.Now().Unix()
-	_, err := s.db.ExecContext(ctx, `UPDATE claude_sessions SET turn_prompt_id = ?, turn_kind = ?, turn_message_id = ?, idle = 0, last_turn_at = ?, updated_at = ? WHERE id = ?`, promptID, kind, messageID, now, now, id)
+	if len(text) > turnTextLimit {
+		text = text[:turnTextLimit]
+	}
+	_, err := s.db.ExecContext(ctx, `UPDATE claude_sessions SET turn_prompt_id = ?, turn_kind = ?, turn_message_id = ?, turn_text = ?, idle = 0, last_turn_at = ?, updated_at = ? WHERE id = ?`, promptID, kind, messageID, text, now, now, id)
 	return err
 }
 
@@ -172,7 +178,7 @@ type MessageRecord struct {
 	UserID   string
 }
 
-const messageCols = `m.id, m.session_id, cs.sandbox_id, m.claude_id, m.seq, m.priority, m.source, m.kind, m.author, m.text, m.mode, COALESCE(m.run_id, ''), COALESCE(r.routine_id, ''), COALESCE(rt.name, ''), COALESCE(m.idem_key, ''), m.status, m.route, m.state_detail, m.error, m.reply, m.prompt_id, m.expires_at, m.created_at, m.delivered_at, m.answered_at, cs.user_id`
+const messageCols = `m.id, m.session_id, cs.sandbox_id, m.claude_id, m.seq, m.priority, m.source, m.kind, m.author, m.text, m.mode, COALESCE(m.run_id, ''), COALESCE(r.routine_id, ''), COALESCE(NULLIF(rt.title, ''), rt.name, ''), COALESCE(m.idem_key, ''), m.status, m.route, m.state_detail, m.error, m.reply, m.prompt_id, m.expires_at, m.created_at, m.delivered_at, m.answered_at, cs.user_id`
 
 const messageFrom = ` FROM messages m JOIN claude_sessions cs ON cs.id = m.session_id LEFT JOIN runs r ON r.id = m.run_id LEFT JOIN routines rt ON rt.id = r.routine_id`
 

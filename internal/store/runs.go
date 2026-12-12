@@ -77,7 +77,7 @@ func (r RunRecord) Firing() string {
 	return r.ID
 }
 
-const runCols = `r.id, r.routine_id, r.trigger_id, r.dedup_key, r.body_hash, r.scheduled_for, r.status, r.reason, r.outcome, r.summary, r.prompt, r.event, r.sandbox_id, r.created_sandbox, r.started_sandbox, r.session_id, r.message_id, r.state_detail, r.agent_failure, r.attempt, r.tries, r.first_run_id, r.prev_run_id, r.next_run_id, r.retry_at, r.created_at, r.started_at, r.finished_at, COALESCE(rt.name, ''), COALESCE(rt.user_id, ''), COALESCE(sb.name, ''), COALESCE(cs.claude_id, ''), COALESCE(csb.name, ''), COALESCE(tg.kind, '')`
+const runCols = `r.id, r.routine_id, r.trigger_id, r.dedup_key, r.body_hash, r.scheduled_for, r.status, r.reason, r.outcome, r.summary, r.prompt, r.event, r.sandbox_id, r.created_sandbox, r.started_sandbox, r.session_id, r.message_id, r.state_detail, r.agent_failure, r.attempt, r.tries, r.first_run_id, r.prev_run_id, r.next_run_id, r.retry_at, r.created_at, r.started_at, r.finished_at, COALESCE(NULLIF(rt.title, ''), rt.name, ''), COALESCE(rt.user_id, ''), COALESCE(sb.name, ''), COALESCE(cs.claude_id, ''), COALESCE(csb.name, ''), COALESCE(tg.kind, '')`
 
 const runFrom = ` FROM runs r LEFT JOIN routines rt ON rt.id = r.routine_id LEFT JOIN sandboxes sb ON sb.id = r.sandbox_id LEFT JOIN claude_sessions cs ON cs.id = r.session_id LEFT JOIN sandboxes csb ON csb.id = cs.sandbox_id LEFT JOIN routine_triggers tg ON tg.id = r.trigger_id`
 

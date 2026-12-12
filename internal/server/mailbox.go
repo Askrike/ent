@@ -231,6 +231,20 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 	}
 }
 
+const reminderKind = "reminder"
+
+func (s *Server) fromReminder(ctx context.Context, m store.MessageRecord) bool {
+	if m.Kind != api.KindRoutine || m.RoutineID == "" {
+		return false
+	}
+	routine, err := s.store.Routine(ctx, m.RoutineID)
+	if err != nil {
+		return false
+	}
+	triggers, _ := s.store.RoutineTriggers(ctx, routine.ID)
+	return isReminder(routine, triggers)
+}
+
 func deliverScript(req api.DeliverRequest) string {
 	raw, _ := json.Marshal(req)
 	return fmt.Sprintf("printf %%s '%s' | base64 -d | bat-agent session deliver", base64.StdEncoding.EncodeToString(raw))
@@ -238,6 +252,9 @@ func deliverScript(req api.DeliverRequest) string {
 
 func (s *Server) runDeliver(ctx context.Context, sandboxID string, sess store.SessionRecord, m store.MessageRecord) (api.DeliverResult, error) {
 	req := api.DeliverRequest{ClaudeID: sess.ClaudeID, MessageID: m.ID, Text: m.Text, Kind: string(m.Kind), Sender: m.Author, Routine: m.RoutineName, Since: m.CreatedAt, Interrupt: m.Mode == api.DeliverInterrupt}
+	if s.fromReminder(ctx, m) {
+		req.Kind, req.Routine = reminderKind, ""
+	}
 	ctx, cancel := context.WithTimeout(ctx, deliverExecTimeout)
 	defer cancel()
 	var out limitedBuffer
@@ -260,7 +277,7 @@ func (s *Server) onDelivered(ctx context.Context, sess store.SessionRecord, m st
 	if ok, _ := s.store.MarkMessageDelivered(ctx, m.ID, sess.ClaudeID, route, promptID, time.Now()); !ok {
 		return
 	}
-	s.store.SetSessionTurn(ctx, sess.ID, promptID, string(m.Kind), m.ID)
+	s.store.SetSessionTurn(ctx, sess.ID, promptID, string(m.Kind), m.ID, humanTurnText(m))
 	s.publishMessage(ctx, m.ID)
 	s.sessionsChanged(sess.SandboxID)
 	if m.RunID != "" {
@@ -372,7 +389,7 @@ func (s *Server) onPromptSubmitted(ctx context.Context, sess store.SessionRecord
 		m, err = s.store.MessageByText(ctx, sess.ID, strings.TrimSpace(ev.Prompt))
 	}
 	if err != nil {
-		s.store.SetSessionTurn(ctx, sess.ID, ev.PromptID, "terminal", "")
+		s.store.SetSessionTurn(ctx, sess.ID, ev.PromptID, "terminal", "", ev.Prompt)
 		return
 	}
 	s.store.SetMessagePrompt(ctx, m.ID, ev.PromptID)
@@ -384,7 +401,7 @@ func (s *Server) onPromptSubmitted(ctx context.Context, sess store.SessionRecord
 		s.onDelivered(ctx, sess, m, route, ev.PromptID)
 		return
 	}
-	s.store.SetSessionTurn(ctx, sess.ID, ev.PromptID, string(m.Kind), m.ID)
+	s.store.SetSessionTurn(ctx, sess.ID, ev.PromptID, string(m.Kind), m.ID, humanTurnText(m))
 }
 
 func (s *Server) onTurnStopped(ctx context.Context, sess store.SessionRecord, ev api.HookEvent) {

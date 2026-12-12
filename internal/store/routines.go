@@ -15,6 +15,7 @@ type RoutineRecord struct {
 	UserID         string
 	Owner          string
 	Name           string
+	Title          string
 	Prompt         string
 	Status         api.RoutineStatus
 	StatusReason   string
@@ -52,7 +53,7 @@ type TriggerRecord struct {
 	Enabled    bool
 }
 
-const routineCols = `r.id, r.user_id, COALESCE(u.login, ''), r.name, r.prompt, r.status, r.status_reason, r.action, COALESCE(r.session_id, ''), r.place, r.session_opts, r.consult, r.policy, r.timezone, r.created_by, r.created_in, r.created_sandbox, r.failures, r.expires_at, r.version, r.created_at, r.updated_at`
+const routineCols = `r.id, r.user_id, COALESCE(u.login, ''), r.name, r.title, r.prompt, r.status, r.status_reason, r.action, COALESCE(r.session_id, ''), r.place, r.session_opts, r.consult, r.policy, r.timezone, r.created_by, r.created_in, r.created_sandbox, r.failures, r.expires_at, r.version, r.created_at, r.updated_at`
 
 const routineFrom = ` FROM routines r LEFT JOIN users u ON u.id = r.user_id`
 
@@ -62,7 +63,7 @@ func scanRoutine(row interface{ Scan(...any) error }) (RoutineRecord, error) {
 	var consult int
 	var expires sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&r.ID, &r.UserID, &r.Owner, &r.Name, &r.Prompt, &status, &r.StatusReason, &action, &r.SessionID, &place, &opts, &consult, &policy, &r.Timezone, &r.CreatedBy, &r.CreatedIn, &r.CreatedSandbox, &r.Failures, &expires, &r.Version, &created, &updated)
+	err := row.Scan(&r.ID, &r.UserID, &r.Owner, &r.Name, &r.Title, &r.Prompt, &status, &r.StatusReason, &action, &r.SessionID, &place, &opts, &consult, &policy, &r.Timezone, &r.CreatedBy, &r.CreatedIn, &r.CreatedSandbox, &r.Failures, &expires, &r.Version, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -158,9 +159,9 @@ func (s *Store) CreateRoutine(ctx context.Context, r RoutineRecord, triggers []T
 	if r.CreatedAt.IsZero() {
 		r.CreatedAt = now
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO routines (id, user_id, name, prompt, status, status_reason, action, session_id, place, session_opts, consult, policy, timezone, created_by, created_in, created_sandbox, expires_at, version, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-		r.ID, r.UserID, r.Name, r.Prompt, string(r.Status), r.StatusReason, string(r.Action), nullableString(r.SessionID), jsonText(r.Place), jsonText(r.SessionOpts), flag(r.Consult), jsonText(r.Policy), r.Timezone, r.CreatedBy, r.CreatedIn, r.CreatedSandbox, nullableTime(r.ExpiresAt), r.CreatedAt.Unix(), now.Unix())
+	_, err = tx.ExecContext(ctx, `INSERT INTO routines (id, user_id, name, title, prompt, status, status_reason, action, session_id, place, session_opts, consult, policy, timezone, created_by, created_in, created_sandbox, expires_at, version, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+		r.ID, r.UserID, r.Name, r.Title, r.Prompt, string(r.Status), r.StatusReason, string(r.Action), nullableString(r.SessionID), jsonText(r.Place), jsonText(r.SessionOpts), flag(r.Consult), jsonText(r.Policy), r.Timezone, r.CreatedBy, r.CreatedIn, r.CreatedSandbox, nullableTime(r.ExpiresAt), r.CreatedAt.Unix(), now.Unix())
 	if err != nil {
 		return err
 	}
@@ -179,8 +180,8 @@ func (s *Store) UpdateRoutine(ctx context.Context, r RoutineRecord, triggers []T
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE routines SET name = ?, prompt = ?, status = ?, status_reason = ?, action = ?, session_id = ?, place = ?, session_opts = ?, consult = ?, policy = ?, timezone = ?, expires_at = ?, failures = ?, version = version + 1, updated_at = ? WHERE id = ?`,
-		r.Name, r.Prompt, string(r.Status), r.StatusReason, string(r.Action), nullableString(r.SessionID), jsonText(r.Place), jsonText(r.SessionOpts), flag(r.Consult), jsonText(r.Policy), r.Timezone, nullableTime(r.ExpiresAt), r.Failures, time.Now().Unix(), r.ID)
+	res, err := tx.ExecContext(ctx, `UPDATE routines SET name = ?, title = ?, prompt = ?, status = ?, status_reason = ?, action = ?, session_id = ?, place = ?, session_opts = ?, consult = ?, policy = ?, timezone = ?, expires_at = ?, failures = ?, version = version + 1, updated_at = ? WHERE id = ?`,
+		r.Name, r.Title, r.Prompt, string(r.Status), r.StatusReason, string(r.Action), nullableString(r.SessionID), jsonText(r.Place), jsonText(r.SessionOpts), flag(r.Consult), jsonText(r.Policy), r.Timezone, nullableTime(r.ExpiresAt), r.Failures, time.Now().Unix(), r.ID)
 	if err := affected(res, err); err != nil {
 		return err
 	}

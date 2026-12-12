@@ -52,6 +52,10 @@ var migrations = []migration{
 		`ALTER TABLE runs ADD COLUMN next_run_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE runs ADD COLUMN retry_at INTEGER`,
 	),
+	execAll(
+		`ALTER TABLE routines ADD COLUMN title TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE claude_sessions ADD COLUMN turn_text TEXT NOT NULL DEFAULT ''`,
+	),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

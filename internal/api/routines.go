@@ -165,6 +165,8 @@ type SessionRef struct {
 type Routine struct {
 	ID           string           `json:"id"`
 	Name         string           `json:"name"`
+	Title        string           `json:"title,omitempty"`
+	Reminder     bool             `json:"reminder,omitempty"`
 	Prompt       string           `json:"prompt"`
 	Status       RoutineStatus    `json:"status"`
 	StatusReason string           `json:"statusReason,omitempty"`
@@ -201,6 +203,7 @@ type RoutineTriggerInput struct {
 
 type RoutineInput struct {
 	Name        *string               `json:"name,omitempty"`
+	Title       *string               `json:"title,omitempty"`
 	Prompt      *string               `json:"prompt,omitempty"`
 	Action      RoutineAction         `json:"action,omitempty"`
 	Session     *SessionRef           `json:"session,omitempty"`
@@ -316,15 +319,16 @@ type ScheduleRequest struct {
 }
 
 type SuggestRoutineRequest struct {
-	Caller   ToolCaller `json:"caller"`
-	Name     string     `json:"name"`
-	Prompt   string     `json:"prompt"`
-	Cron     string     `json:"cron,omitempty"`
-	Every    string     `json:"every,omitempty"`
-	Place    string     `json:"place"`
-	Timezone string     `json:"timezone,omitempty"`
-	Expires  string     `json:"expires,omitempty"`
-	Consult  bool       `json:"consult,omitempty"`
+	Caller    ToolCaller `json:"caller"`
+	Name      string     `json:"name"`
+	Prompt    string     `json:"prompt"`
+	Cron      string     `json:"cron,omitempty"`
+	Every     string     `json:"every,omitempty"`
+	Place     string     `json:"place"`
+	Timezone  string     `json:"timezone,omitempty"`
+	Expires   string     `json:"expires,omitempty"`
+	Consult   bool       `json:"consult,omitempty"`
+	Confirmed bool       `json:"confirmed,omitempty"`
 }
 
 type RoutineToolResult struct {

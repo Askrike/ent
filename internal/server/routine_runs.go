@@ -317,7 +317,7 @@ func (s *Server) startMessageRun(ctx context.Context, rec store.RoutineRecord, r
 	}
 	expires := base.Add(deliverWithin(rec, triggers, time.Now()))
 	m := store.MessageRecord{Message: api.Message{
-		ID: newMessageID(), SessionKey: sess.ID, ClaudeID: sess.ClaudeID, Source: "routine", Kind: api.KindRoutine, Author: rec.Name,
+		ID: newMessageID(), SessionKey: sess.ID, ClaudeID: sess.ClaudeID, Source: "routine", Kind: api.KindRoutine, Author: routineLabel(rec),
 		Text: run.Prompt, Mode: api.DeliverQueue, RunID: run.ID, ExpiresAt: &expires, CreatedAt: time.Now().UTC(),
 	}, UserID: rec.UserID}
 	id, err := s.store.InsertMessageForRun(ctx, run.ID, m)
@@ -410,7 +410,7 @@ func (s *Server) startSessionRun(ctx context.Context, rec store.RoutineRecord, r
 	if !rec.Consult {
 		opts.disallowed = []string{"AskUserQuestion"}
 	}
-	_, _, err = s.launchSession(ctx, sb, sessionLaunch{prompt: run.Prompt, cwd: rec.SessionOpts.Cwd, opts: opts, kind: api.KindRoutine, author: rec.Name, runID: run.ID, origin: "routine", originID: rec.ID, originName: rec.Name})
+	_, _, err = s.launchSession(ctx, sb, sessionLaunch{prompt: run.Prompt, cwd: rec.SessionOpts.Cwd, opts: opts, kind: api.KindRoutine, author: routineLabel(rec), runID: run.ID, origin: "routine", originID: rec.ID, originName: rec.Name})
 	if err != nil {
 		return err
 	}

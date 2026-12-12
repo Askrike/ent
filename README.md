@@ -37,7 +37,7 @@ $ bat sessions start -s salty-sloop --cwd app --wait "fix the flaky auth test an
 Fixed the race in the session test and opened https://github.com/you/app/pull/42
 
 $ bat routine create nightly --cron '0 3 * * *' -s salty-sloop --cwd app --prompt "run the e2e suite and fix what broke"
-✓ created routine nightly: Daily 03:00 CET · next Sat 03:00 → new session in salty-sloop
+✓ created routine nightly: Every day at 03:00 CET · next Sat 03:00 → new session in salty-sloop
 ```
 
 <p align="center">
@@ -215,7 +215,7 @@ bat routine create reminder --at 'tomorrow 9:00' --sandbox web --session 3f9a --
 bat sessions send 3f9a --at 16:00 'check whether CI is green and merge if it is'
 ```
 
-Inside a session you can simply ask: "at 4pm, check CI and merge if it is green". Claude schedules a one-time message back to that session, and the control plane delivers it even if the session or the sandbox has stopped by then, starting the sandbox and resuming the session. Recurring work Claude proposes ("every weekday morning") arrives as a suggestion that you add with one click.
+Inside a session you can simply ask: "at 4pm, check CI and merge if it is green". Claude schedules a one-time message back to that session, and the control plane delivers it even if the session or the sandbox has stopped by then, starting the sandbox and resuming the session. Ask for recurring work ("every weekday at 9, check CI") and Claude proposes a routine; reply "yes", in the dashboard or in the terminal, and it is created. Routines Claude thinks of on its own arrive as suggestions that you add with one click.
 
 The **Routines** page in the dashboard lists every routine with its next run, last run and an on/off switch, plus Pause all and Stop everything. A routine's page shows its triggers, where it runs, its policy, and every run with its status, Claude's summary and a link to the session.
 

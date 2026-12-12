@@ -55,7 +55,7 @@ func TestRoutineCRUDAndValidation(t *testing.T) {
 	if !strings.HasPrefix(r.ID, "rt_") || r.Status != api.RoutineActive || r.NextFireAt == nil || len(r.Triggers) != 2 || r.Triggers[1].URL == "" || r.Policy.Overlap != "skip" {
 		t.Fatalf("routine %+v", r)
 	}
-	if r.Describe != "Weekdays 09:00 CET and On webhook" && !strings.HasPrefix(r.Describe, "Weekdays 09:00") {
+	if r.Describe != "Every weekday at 09:00 CET and when its link is called" {
 		t.Fatalf("describe %q", r.Describe)
 	}
 	if dup := callBody(s, "POST", "/api/v1/routines", token, `{"name":"nightly","prompt":"x","action":"start","place":{"kind":"sandbox","sandbox":"sbwork"}}`); dup.Code != http.StatusConflict {

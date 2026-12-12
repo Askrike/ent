@@ -119,6 +119,7 @@ type listSessionsInput struct {
 
 type routineInput struct {
 	Name       string `json:"name,omitempty" jsonschema:"short name (lowercase letters, digits, dashes)"`
+	Title      string `json:"title,omitempty" jsonschema:"a human name shown in the dashboard, such as Check CI on main; the name is made from it when left out"`
 	Prompt     string `json:"prompt" jsonschema:"what Claude does on each run, self-contained"`
 	Cron       string `json:"cron,omitempty" jsonschema:"five-field cron schedule in the routine's time zone, such as 0 9 * * 1-5"`
 	Every      string `json:"every,omitempty" jsonschema:"fixed interval such as 30m, 6h or 1d"`
@@ -139,6 +140,7 @@ type routineInput struct {
 type updateRoutineInput struct {
 	Routine    string `json:"routine" jsonschema:"routine name or id"`
 	Prompt     string `json:"prompt,omitempty" jsonschema:"new prompt; leave out to keep it"`
+	Title      string `json:"title,omitempty" jsonschema:"new human name shown in the dashboard; leave out to keep it"`
 	Timeout    string `json:"timeout,omitempty" jsonschema:"time limit per run, such as 2h"`
 	Tries      int    `json:"tries,omitempty" jsonschema:"attempts per firing: a failed run (fail verdict, error or time limit) is tried again until one succeeds; 1 means no retries (default 1, max 10)"`
 	RetryAfter string `json:"retryAfter,omitempty" jsonschema:"wait between attempts, such as 10m or 1h (default 10m, 1m to 24h)"`
@@ -161,6 +163,9 @@ func routineRequest(in routineInput) (api.RoutineInput, error) {
 	out := api.RoutineInput{Prompt: &in.Prompt, Consult: &in.Consult}
 	if in.Name != "" {
 		out.Name = &in.Name
+	}
+	if in.Title != "" {
+		out.Title = &in.Title
 	}
 	if in.Timezone != "" {
 		out.Timezone = &in.Timezone
@@ -541,7 +546,7 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(r), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "update_routine", Description: "Change an existing routine's retries (tries, retryAfter), time limit or prompt. Fields left out stay as they are."},
+	sdk.AddTool(s, &sdk.Tool{Name: "update_routine", Description: "Change an existing routine's retries (tries, retryAfter), time limit, prompt or title. Fields left out stay as they are."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in updateRoutineInput) (*sdk.CallToolResult, any, error) {
 			req := api.RoutineInput{Policy: retryPolicy(in.Tries, in.RetryAfter)}
 			if in.Timeout != "" {
@@ -553,8 +558,11 @@ func newServer(c *client.Client) *sdk.Server {
 			if in.Prompt != "" {
 				req.Prompt = &in.Prompt
 			}
-			if req.Policy == nil && req.Prompt == nil {
-				return nil, nil, fmt.Errorf("give tries, retryAfter, timeout or prompt")
+			if in.Title != "" {
+				req.Title = &in.Title
+			}
+			if req.Policy == nil && req.Prompt == nil && req.Title == nil {
+				return nil, nil, fmt.Errorf("give tries, retryAfter, timeout, prompt or title")
 			}
 			r, err := c.UpdateRoutine(ctx, in.Routine, req)
 			if err != nil {

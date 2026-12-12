@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/cronexpr"
@@ -18,6 +20,7 @@ import (
 
 const (
 	routinePromptLimit     = 100 << 10
+	routineTitleLimit      = 80
 	minRoutinePeriod       = 5 * time.Minute
 	minClaudeRoutinePeriod = 15 * time.Minute
 	defaultDeliverWithin   = 2 * time.Hour
@@ -397,6 +400,13 @@ func (s *Server) applyRoutineInput(ctx context.Context, p principal, r store.Rou
 		}
 		r.Name = name
 	}
+	if in.Title != nil {
+		title := strings.TrimSpace(*in.Title)
+		if utf8.RuneCountInString(title) > routineTitleLimit {
+			return routineDraft{}, failWith(http.StatusBadRequest, fmt.Sprintf("the name is longer than %d characters", routineTitleLimit))
+		}
+		r.Title = title
+	}
 	if in.Prompt != nil {
 		r.Prompt = strings.TrimSpace(*in.Prompt)
 	}
@@ -407,7 +417,11 @@ func (s *Server) applyRoutineInput(ctx context.Context, p principal, r store.Rou
 		return routineDraft{}, failWith(http.StatusBadRequest, "the prompt is longer than 100 KB")
 	}
 	if creating && r.Name == "" {
-		r.Name = s.uniqueRoutineName(ctx, r.UserID, slugName(r.Prompt))
+		base := r.Title
+		if base == "" {
+			base = r.Prompt
+		}
+		r.Name = s.uniqueRoutineName(ctx, r.UserID, slugName(base))
 	}
 	if in.Timezone != nil {
 		if !validTimezone(*in.Timezone) {
@@ -553,7 +567,7 @@ func (s *Server) describeTrigger(t store.TriggerRecord, loc *time.Location, now 
 			return schedule.DescribeEvery(d)
 		}
 	case api.TriggerWebhook:
-		return "On webhook"
+		return "When its link is called"
 	}
 	return string(t.Kind)
 }
@@ -595,6 +609,18 @@ func (s *Server) routineTarget(ctx context.Context, r store.RoutineRecord, ref *
 	return "→ new session in " + name
 }
 
+func lowerFirst(text string) string {
+	r, size := utf8.DecodeRuneInString(text)
+	if size == 0 {
+		return text
+	}
+	return string(unicode.ToLower(r)) + text[size:]
+}
+
+func isReminder(r store.RoutineRecord, triggers []store.TriggerRecord) bool {
+	return r.Action == api.ActionMessage && len(triggers) == 1 && triggers[0].Kind == api.TriggerOnce
+}
+
 func shortID(id string) string {
 	if len(id) > 8 {
 		return id[:8]
@@ -607,7 +633,7 @@ func (s *Server) routineView(ctx context.Context, r store.RoutineRecord, tokens 
 	loc := routineLocation(r.Timezone)
 	triggers, _ := s.store.RoutineTriggers(ctx, r.ID)
 	view := api.Routine{
-		ID: r.ID, Name: r.Name, Prompt: r.Prompt, Status: r.Status, StatusReason: r.StatusReason, Action: r.Action,
+		ID: r.ID, Name: r.Name, Title: r.Title, Prompt: r.Prompt, Status: r.Status, StatusReason: r.StatusReason, Action: r.Action,
 		SessionOpts: r.SessionOpts, Consult: r.Consult, Policy: r.Policy, Timezone: r.Timezone, CreatedBy: r.CreatedBy,
 		ExpiresAt: r.ExpiresAt, Version: r.Version, Owner: r.Owner, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 		Triggers: []api.RoutineTrigger{},
@@ -631,13 +657,18 @@ func (s *Server) routineView(ctx context.Context, r store.RoutineRecord, tokens 
 		if token, ok := tokens[t.ID]; ok {
 			rt.URL = s.webhookURL(token)
 		}
-		words = append(words, rt.Describe)
+		if len(words) > 0 {
+			words = append(words, lowerFirst(rt.Describe))
+		} else {
+			words = append(words, rt.Describe)
+		}
 		view.Triggers = append(view.Triggers, rt)
 		if t.NextFireAt != nil && (view.NextFireAt == nil || t.NextFireAt.Before(*view.NextFireAt)) && r.Status == api.RoutineActive {
 			next := *t.NextFireAt
 			view.NextFireAt = &next
 		}
 	}
+	view.Reminder = isReminder(r, triggers)
 	view.Describe = strings.Join(words, " and ")
 	if view.Describe == "" {
 		view.Describe = "Only when run by hand"
