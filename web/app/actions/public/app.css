@@ -837,10 +837,10 @@ html[data-sidebar-resizing] canvas {
 
 .worker-cell {
   display: block;
-  max-width: 200px;
+  max-width: 160px;
 }
 
-@media (max-width: 1360px) {
+@media (max-width: 1439px) {
   .worker-col {
     display: none;
   }
