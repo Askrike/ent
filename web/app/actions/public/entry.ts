@@ -41,9 +41,10 @@ if (import.meta.hot) {
 }
 
 function saveBrowserTimezone() {
-  let app = document.querySelector<HTMLElement>('.app[data-timezone]')
+  let app = document.querySelector<HTMLElement>('.app[data-timezone="unset"]')
+  if (!app) return
   let browser = Intl.DateTimeFormat().resolvedOptions().timeZone
-  if (!app || !browser || app.dataset.timezone !== 'unset') return
+  if (!browser) return
   app.dataset.timezone = browser
   fetch('/api/v1/me/timezone', {
     method: 'PUT',
