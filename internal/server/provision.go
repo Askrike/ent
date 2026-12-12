@@ -258,6 +258,14 @@ func (s *Server) reconfigureAll() {
 	s.reconfigureUser("")
 }
 
+func (s *Server) reconfigureNode(nodeID string) {
+	recs, err := s.store.ListSandboxes(context.Background(), nodeID)
+	if err != nil {
+		return
+	}
+	s.reconfigureRunning(recs)
+}
+
 func (s *Server) reconfigureUser(userID string) {
 	ctx := context.Background()
 	recs, err := s.store.ListSandboxes(ctx, "")
@@ -270,10 +278,14 @@ func (s *Server) reconfigureUser(userID string) {
 			return
 		}
 	}
+	s.reconfigureRunning(recs)
+}
+
+func (s *Server) reconfigureRunning(recs []store.SandboxRecord) {
 	for _, rec := range recs {
 		if rec.State == api.SandboxRunning {
 			go func(rec store.SandboxRecord) {
-				if err := s.configure(ctx, rec); err != nil {
+				if err := s.configure(context.Background(), rec); err != nil {
 					s.log.Warn("reconfigure failed", "sandbox", rec.Name, "err", err)
 				}
 			}(rec)

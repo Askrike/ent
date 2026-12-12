@@ -248,7 +248,10 @@ func (s *Server) handleWorkerConnect(w http.ResponseWriter, r *http.Request) {
 	s.log.Info("worker connected", "node", node.Name, "version", hello.Info.Version, "sandboxes", len(hello.Sandboxes))
 	s.publishNode(node.ID)
 	s.publishNodeSandboxes(node.ID)
-	go s.reconcile(node.ID, hello.Sandboxes)
+	go func() {
+		s.reconcile(node.ID, hello.Sandboxes)
+		s.reconfigureNode(node.ID)
+	}()
 
 	for {
 		var m api.WorkerMessage
