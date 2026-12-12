@@ -54,6 +54,11 @@ export function fitProblem(memoryMB: number, workers: Capacity[]) {
   return `Needs ${formatMemory(memoryMB)}, ${formatFreeMemory(free)} free`
 }
 
+export function fitAdvice(memoryMB: number, workers: Capacity[]) {
+  if (!fitProblem(memoryMB, workers)) return null
+  return `No worker has ${formatMemory(memoryMB)} of memory free right now (${formatFreeMemory(mostFreeMemoryMB(workers))} at most). Stop a sandbox you are not using to make room.`
+}
+
 export const defaultSizeName = 'medium'
 
 export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | 'diskGB'>[], workers: Capacity[], room?: QuotaRoom | null) {
@@ -61,7 +66,11 @@ export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | '
   if (workers.length === 0 && !room) return fallback
   let fitting = sizes.filter((option) => !quotaProblem(option, room) && (workers.length === 0 || !fitProblem(option.memoryMB, workers)))
   if (fitting.some((option) => option.name === fallback)) return fallback
-  if (fitting.length === 0) return 'custom'
+  if (fitting.length === 0) {
+    let smallest = sizes.reduce<(typeof sizes)[number] | undefined>((least, option) => (!least || option.memoryMB < least.memoryMB ? option : least), undefined)
+    let customFits = !quotaProblem(minimumSize, room) && (workers.length === 0 || !fitProblem(minimumSize.memoryMB, workers))
+    return customFits || !smallest ? 'custom' : smallest.name
+  }
   return fitting.reduce((largest, option) => (option.memoryMB > largest.memoryMB ? option : largest)).name
 }
 

@@ -3,6 +3,7 @@ import { describe, it } from 'remix/test'
 
 import {
   customSizeProblem,
+  fitAdvice,
   fitProblem,
   fittingCustomSize,
   formatFreeMemory,
@@ -37,6 +38,13 @@ describe('formatFreeMemory', () => {
     assert.equal(formatFreeMemory(820), '0.8 GB')
     assert.equal(formatFreeMemory(23552), '23.0 GB')
     assert.equal(formatFreeMemory(-5), '0.0 GB')
+  })
+})
+
+describe('fitAdvice', () => {
+  it('says what is missing and what to do about it', () => {
+    assert.equal(fitAdvice(4096, [worker(32052, 30700)]), 'No worker has 4 GB of memory free right now (0.3 GB at most). Stop a sandbox you are not using to make room.')
+    assert.equal(fitAdvice(4096, [worker(32768, 0)]), null)
   })
 })
 
@@ -116,11 +124,15 @@ describe('preferredSize', () => {
     assert.equal(preferredSize(sizes, [worker(32768, 29184)]), 'custom')
   })
 
+  it('keeps the smallest preset when not even the smallest custom size fits', () => {
+    assert.equal(preferredSize(sizes, [worker(32768, 31500)]), 'small')
+  })
+
   it('keeps within what is left of the quota', () => {
     let room = quotaRoom({ cpus: 2, memoryMB: 4096, diskGB: 30 }, { cpus: 0, memoryMB: 0, diskGB: 0 })
     assert.equal(preferredSize(sizes, [worker(32768, 0)], room), 'small')
     assert.equal(preferredSize(sizes, [], room), 'small')
-    assert.equal(preferredSize(sizes, [], quotaRoom({ cpus: 2, memoryMB: 4096, diskGB: 30 }, { cpus: 2, memoryMB: 4096, diskGB: 30 })), 'custom')
+    assert.equal(preferredSize(sizes, [], quotaRoom({ cpus: 2, memoryMB: 4096, diskGB: 30 }, { cpus: 2, memoryMB: 4096, diskGB: 30 })), 'small')
   })
 })
 

@@ -5,6 +5,7 @@ import { api, errorMessage } from './api.ts'
 import {
   customSizeProblem,
   defaultGroup,
+  fitAdvice,
   fitProblem,
   fittingCustomSize,
   formatFreeMemory,
@@ -174,7 +175,8 @@ export function NewSandboxDialog(
       let invalid = customSizeProblem(customSize())
       if (invalid) return invalid
     }
-    return unfitProblem(chosenSize())
+    let chosen = chosenSize()
+    return quotaProblem(chosen, handle.props.room) ?? fitAdvice(chosen.memoryMB, targetWorkers())
   }
 
   function unfitProblem(option: { cpus: number; memoryMB: number; diskGB: number }) {
