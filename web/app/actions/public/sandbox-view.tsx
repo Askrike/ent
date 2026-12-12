@@ -59,6 +59,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
     visited = new Set<Tab>([tab])
     busy = null
     confirmDelete = false
+    confirmPower = null
     renameOpen = false
     forkOpen = false
     templateOpen = false
@@ -66,6 +67,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   let now = handle.props.now
   let busy: PowerAction | null = null
   let confirmDelete = false
+  let confirmPower: 'stop' | 'restart' | null = null
   let renameOpen = false
   let forkOpen = false
   let templateOpen = false
@@ -180,17 +182,25 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           </div>
           <div class="row">
             {canStart(sandbox) ? (
-              <button type="button" class="btn btn-primary" disabled={busy !== null} mix={on('click', () => power('start'))}>
+              <button type="button" class="btn btn-primary" disabled={busy !== null || sandbox.workerOffline} mix={on('click', () => power('start'))}>
                 {busy === 'start' ? <Spinner /> : <Icon name="play" size={14} />}
                 Start
               </button>
             ) : (
-              <button type="button" class="btn" disabled={busy !== null || !canStop(sandbox)} mix={on('click', () => power('stop'))}>
+              <button type="button" class="btn" disabled={busy !== null || !canStop(sandbox) || sandbox.workerOffline} mix={on('click', () => {
+                  confirmPower = 'stop'
+                  handle.update()
+                })}
+              >
                 {busy === 'stop' ? <Spinner /> : <Icon name="stop" size={14} />}
                 Stop
               </button>
             )}
-            <button type="button" class="btn" disabled={busy !== null || !running} mix={on('click', () => power('restart'))}>
+            <button type="button" class="btn" disabled={busy !== null || !running || sandbox.workerOffline} mix={on('click', () => {
+                confirmPower = 'restart'
+                handle.update()
+              })}
+            >
               {busy === 'restart' ? <Spinner /> : <Icon name="restart" size={14} />}
               Restart
             </button>
@@ -346,6 +356,27 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           onClose={() => {
             templateOpen = false
             handle.update()
+          }}
+        />
+        <ConfirmDialog
+          open={confirmPower !== null}
+          title={confirmPower === 'restart' ? `Restart ${sandbox.name}?` : `Stop ${sandbox.name}?`}
+          body={
+            confirmPower === 'restart'
+              ? 'This reboots the VM and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.'
+              : 'This shuts down the VM and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.'
+          }
+          confirmLabel={confirmPower === 'restart' ? 'Restart sandbox' : 'Stop sandbox'}
+          confirmIcon={confirmPower === 'restart' ? 'restart' : 'stop'}
+          onClose={() => {
+            confirmPower = null
+            handle.update()
+          }}
+          onConfirm={() => {
+            let action = confirmPower
+            confirmPower = null
+            handle.update()
+            if (action) power(action)
           }}
         />
         <ConfirmDialog
@@ -670,7 +701,9 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
               )}
             </div>
             <div class="card-body stack">
-              {!running ? (
+              {sandbox.workerOffline ? (
+                <p class="muted">Usage is shown while the worker is online.</p>
+              ) : !running ? (
                 <p class="muted">Usage is shown while the sandbox is running.</p>
               ) : statsError && !stats ? (
                 <ErrorText message={`Stats unavailable: ${statsError}`} />
@@ -816,7 +849,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
 }
 
 function canFork(sandbox: Sandbox) {
-  return sandbox.state === 'running' || sandbox.state === 'stopped'
+  return !sandbox.workerOffline && (sandbox.state === 'running' || sandbox.state === 'stopped')
 }
 
 function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void }>) {
