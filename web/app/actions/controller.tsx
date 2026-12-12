@@ -458,9 +458,8 @@ export default createController(routes, {
         if (!session && Array.isArray(listing)) {
           let fresh = await sessionsOrError(api, `${sessionsPath}?fresh=1`)
           session = Array.isArray(fresh) ? findSession(fresh) : undefined
-          listing = fresh
+          if (!session) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
         }
-        if (!session && Array.isArray(listing)) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
         session ??= unreachableSession(sandbox, context.params.sessionId)
         let everyone = (await inboxes.get(context)) ?? []
         let parent = parentOf(session, everyone)
