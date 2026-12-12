@@ -50,8 +50,14 @@ function watchNetwork() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') reconnectIfSilent()
   })
+  window.addEventListener('pagehide', (event) => {
+    if (!event.persisted || !source) return
+    hadError = true
+    source.close()
+    source = null
+  })
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) reconnectIfSilent()
+    if (event.persisted && inUse()) open()
   })
   setInterval(reconnectIfSilent, watchdogIntervalMs)
 }
