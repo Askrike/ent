@@ -108,3 +108,31 @@ func TestLastTurnEndAfterAnInterrupt(t *testing.T) {
 		t.Fatalf("got %v %v", got, ok)
 	}
 }
+
+func TestAnsweredQuestionReadsAsWorkingBeforeClaudeUpdatesItsStatus(t *testing.T) {
+	h := newHarness(t, "waiting")
+	h.m.appendEntry(map[string]any{"type": "assistant", "timestamp": time.Now().Add(-2 * time.Minute).UTC(), "message": map[string]any{"role": "assistant", "content": "asking"}})
+	answeredAt := time.Now().Add(-time.Second).UTC().Truncate(time.Millisecond)
+	h.m.appendEntry(map[string]any{"type": "user", "timestamp": answeredAt, "message": map[string]any{"role": "user", "content": "Blue"}})
+	s, err := h.m.env.Session(claudePID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := h.m.env.AtPrompt(s)
+	if got.Status != "busy" || !got.StatusSince().Equal(answeredAt) {
+		t.Fatalf("got %+v", got)
+	}
+	if r := h.deliver(request("person", "p1")); r.Result != api.DeliverWait || r.Reason != ReasonWorking {
+		t.Fatalf("deliver %+v", r)
+	}
+}
+
+func TestStillWaitingWhenNothingFollowsTheQuestion(t *testing.T) {
+	h := newHarness(t, "waiting")
+	h.m.appendEntry(map[string]any{"type": "user", "timestamp": time.Now().Add(-2 * time.Minute).UTC(), "message": map[string]any{"role": "user", "content": "ask me"}})
+	h.m.appendEntry(map[string]any{"type": "assistant", "timestamp": time.Now().Add(-90 * time.Second).UTC(), "message": map[string]any{"role": "assistant", "content": "asking"}})
+	s, _ := h.m.env.Session(claudePID)
+	if got := h.m.env.AtPrompt(s); got.Status != "waiting" {
+		t.Fatalf("got %+v", got)
+	}
+}

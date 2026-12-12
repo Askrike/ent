@@ -76,33 +76,61 @@ func LastTurnEnd(tail []byte) (time.Time, bool) {
 	return time.Time{}, false
 }
 
+func AnsweredAfter(tail []byte, since time.Time) (time.Time, bool) {
+	lines := bytes.Split(tail, []byte{'\n'})
+	for i := len(lines) - 1; i >= 0; i-- {
+		var r turnRecord
+		if json.Unmarshal(lines[i], &r) != nil || r.Timestamp.IsZero() {
+			continue
+		}
+		if !r.Timestamp.After(since) {
+			return time.Time{}, false
+		}
+		if r.Type == "user" && !r.IsSidechain {
+			return r.Timestamp, true
+		}
+	}
+	return time.Time{}, false
+}
+
 func LastTurnEndFile(path string) (time.Time, bool) {
-	if path == "" {
+	tail, ok := transcriptTail(path)
+	if !ok {
 		return time.Time{}, false
+	}
+	return LastTurnEnd(tail)
+}
+
+func transcriptTail(path string) ([]byte, bool) {
+	if path == "" {
+		return nil, false
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return time.Time{}, false
+		return nil, false
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil {
-		return time.Time{}, false
+		return nil, false
 	}
 	offset := max(info.Size()-turnTailBytes, 0)
 	tail := make([]byte, info.Size()-offset)
 	if _, err := f.ReadAt(tail, offset); err != nil && err != io.EOF {
-		return time.Time{}, false
+		return nil, false
 	}
 	if offset > 0 {
 		if cut := bytes.IndexByte(tail, '\n'); cut >= 0 {
 			tail = tail[cut+1:]
 		}
 	}
-	return LastTurnEnd(tail)
+	return tail, true
 }
 
 func (e Env) AtPrompt(s Session) Session {
+	if s.Status == "waiting" {
+		return e.answered(s)
+	}
 	if s.Status != "busy" {
 		return s
 	}
@@ -112,6 +140,21 @@ func (e Env) AtPrompt(s Session) Session {
 	}
 	s.Status = "idle"
 	s.StatusUpdatedAt = ended.UnixMilli()
+	return s
+}
+
+func (e Env) answered(s Session) Session {
+	tail, ok := transcriptTail(e.Transcript(s.SessionID))
+	if !ok {
+		return s
+	}
+	at, ok := AnsweredAfter(tail, s.StatusSince())
+	if !ok {
+		return s
+	}
+	s.Status = "busy"
+	s.WaitingFor = ""
+	s.StatusUpdatedAt = at.UnixMilli()
 	return s
 }
 
@@ -131,6 +174,9 @@ func (e Env) SessionLine(path string) ([]byte, error) {
 	if seen := e.AtPrompt(s); seen.Status != s.Status {
 		fields["status"], _ = json.Marshal(seen.Status)
 		fields["statusUpdatedAt"], _ = json.Marshal(seen.StatusUpdatedAt)
+		if seen.WaitingFor == "" {
+			delete(fields, "waitingFor")
+		}
 	}
 	return json.Marshal(fields)
 }
