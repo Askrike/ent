@@ -147,13 +147,26 @@ func splitFrontmatter(text string) (map[string]string, string) {
 		if !ok {
 			continue
 		}
-		value = strings.Trim(strings.TrimSpace(value), `"'`)
+		value = unquoteFrontmatterValue(strings.TrimSpace(value))
 		if value != "" {
 			fields[strings.TrimSpace(key)] = value
 		}
 	}
 	_, body, _ = strings.Cut(body, "\n")
 	return fields, strings.TrimLeft(body, "\n")
+}
+
+func unquoteFrontmatterValue(value string) string {
+	if len(value) >= 2 && value[0] == '"' && value[len(value)-1] == '"' {
+		if unquoted, err := strconv.Unquote(value); err == nil {
+			return unquoted
+		}
+		return value[1 : len(value)-1]
+	}
+	if len(value) >= 2 && value[0] == '\'' && value[len(value)-1] == '\'' {
+		return strings.ReplaceAll(value[1:len(value)-1], "''", "'")
+	}
+	return value
 }
 
 var memoryScopeOrder = map[api.MemoryScope]int{

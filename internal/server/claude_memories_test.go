@@ -92,6 +92,16 @@ func TestSplitFrontmatterLeavesPlainMarkdownAlone(t *testing.T) {
 	}
 }
 
+func TestSplitFrontmatterUnquotesValues(t *testing.T) {
+	fields, _ := splitFrontmatter("---\nname: 'it''s'\ndescription: \"listing it as \\\"not fixed yet\\\"\"\ntype: plain \"quoted\" words\n---\nbody\n")
+	want := map[string]string{"name": "it's", "description": `listing it as "not fixed yet"`, "type": `plain "quoted" words`}
+	for key, value := range want {
+		if fields[key] != value {
+			t.Errorf("%s = %q, want %q", key, fields[key], value)
+		}
+	}
+}
+
 func TestMemoryDeleteScriptRemovesTheFileAndItsIndexLine(t *testing.T) {
 	home := t.TempDir()
 	dir := filepath.Join(home, ".claude", "projects", "-work-app", "memory")

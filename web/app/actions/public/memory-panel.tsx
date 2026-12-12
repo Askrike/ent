@@ -3,7 +3,7 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { since } from './format.ts'
+import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { parseMarkdown } from './markdown.ts'
 import { deleteTarget, filterProjects, hasAutoMemory, isInstruction, linkMemories, matchesQuery, memoryAnchor, memoryLabel, memoryTitle, shortPath } from './memories.ts'
@@ -39,7 +39,7 @@ function MemoryItem(handle: Handle<{ memory: ClaudeMemory; siblings: ClaudeMemor
             {memory.description && <span class="memory-description">{memory.description}</span>}
           </span>
           <span class="memory-when muted small" title={new Date(memory.updatedAt).toLocaleString()}>
-            {since(memory.updatedAt, now)} ago
+            {timeAgo(memory.updatedAt, now)}
           </span>
         </summary>
         <div class="memory-body">
@@ -85,7 +85,7 @@ function MemoryProject(handle: Handle<{ project: ClaudeMemoryProject; now: numbe
             <p class="hint">
               {memories.length > 0 ? `${memories.length} ${memories.length === 1 ? 'memory' : 'memories'}` : 'No memories yet'}
               {instructions.length > 0 && ` · ${instructions.length} CLAUDE.md ${instructions.length === 1 ? 'file' : 'files'}`}
-              {project.activeAt && ` · last session ${since(project.activeAt, now)} ago`}
+              {project.activeAt && ` · last session ${timeAgo(project.activeAt, now)}`}
             </p>
           </div>
         </div>
