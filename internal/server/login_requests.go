@@ -19,6 +19,7 @@ const (
 	loginRequestTTL     = 24 * time.Hour
 	loginWaitLimit      = 15 * time.Second
 	loginTerminalExpiry = 90 * time.Second
+	loginPushDelay      = 45 * time.Second
 	EventLoginRequest   = "login_request"
 )
 
@@ -161,6 +162,10 @@ func (s *Server) createLoginRequest(ctx context.Context, rec store.SandboxRecord
 }
 
 func (s *Server) notifyLoginRequest(ctx context.Context, rec store.SandboxRecord, req api.SiteLoginRequest) {
+	time.Sleep(loginPushDelay)
+	if current, _, ok := s.loginRequest(req.ID); !ok || current.State != api.LoginAsking || current.Method != "" {
+		return
+	}
 	subs, err := s.store.PushSubscriptions(ctx)
 	if err != nil {
 		return
