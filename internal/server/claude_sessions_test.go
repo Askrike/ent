@@ -555,3 +555,33 @@ func TestPastedTextShowsUpInTheTranscript(t *testing.T) {
 		t.Fatalf("queued paste: %+v", queued)
 	}
 }
+
+func TestLiveSessionWithoutATranscriptIsListed(t *testing.T) {
+	fresh := "77777777-0000-4000-8000-000000000000"
+	gone := "66666666-0000-4000-8000-000000000000"
+	out := strings.Join([]string{
+		"",
+		"file 10 1796660000 -home-user-app/" + sid + ".jsonl\n" + `{"type":"user","message":{"content":"hi"}}` + "\n",
+		"live\n" + `{"pid":1,"sessionId":"` + sid + `","status":"idle","tmux":"bat-1:@0.%0"}` + "\n" +
+			`{"pid":2,"sessionId":"` + fresh + `","cwd":"/home/user/app","status":"idle","tmux":"bat-7:@1.%1","startedAt":1797049117778}` + "\n",
+		"attached\n" + fresh + "\n",
+		"untouched\n" + sid + "\n" + fresh + "\n" + gone + "\n",
+	}, recordSeparator)
+	sessions := parseSessionListing(out, api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 2 {
+		t.Fatalf("got %d sessions: %+v", len(sessions), sessions)
+	}
+	s := sessions[1]
+	if s.ID != fresh || !s.Running || s.Working || !s.Attached || s.Tmux != "%1" || s.Cwd != "/home/user/app" || s.SandboxName != "home" || s.StartedAt.UnixMilli() != 1797049117778 {
+		t.Fatalf("unexpected untouched session %+v", s)
+	}
+}
+
+func TestStreamWaitsForATranscriptWhileTheSessionIsLive(t *testing.T) {
+	script := sessionStreamScript(sid, 10)
+	for _, want := range []string{`grep -l '"sessionId":"` + sid + `"'`, "exec tail -c +1 -F", sessionBacklogEnd} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("script lacks %q:\n%s", want, script)
+		}
+	}
+}

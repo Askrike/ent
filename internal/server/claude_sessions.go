@@ -97,6 +97,15 @@ for p in "$HOME"/.claude/sessions/*.json; do
   parent=$(tr '\0' '\n' < "/proc/$(basename "$p" .json)/environ" 2>/dev/null | sed -n 's/^CLAUDE_CODE_SESSION_ID=//p')
   [ -n "$parent" ] && printf '%s %s\n' "$(grep -o '"sessionId":"[^"]*"' -- "$p" | cut -d'"' -f4)" "$parent"
 done
+printf '\036untouched\n'
+for p in "$HOME"/.claude/sessions/*.json; do
+  [ -f "$p" ] || continue
+  [ -d "/proc/$(basename "$p" .json)" ] || continue
+  grep -q '"kind":"interactive"' -- "$p" && grep -q '"tmux":"' -- "$p" || continue
+  id=$(grep -o '"sessionId":"[^"]*"' -- "$p" | cut -d'"' -f4)
+  set -- "$HOME"/.claude/projects/*/"$id.jsonl"
+  [ -e "$1" ] || echo "$id"
+done
 printf '\036archived\n'
 ls -- "$HOME/` + archivedSessionsDir + `" 2>/dev/null
 true`
@@ -152,6 +161,7 @@ type liveSession struct {
 	Status     string `json:"status"`
 	WaitingFor string `json:"waitingFor"`
 	Tmux       string `json:"tmux"`
+	StartedAt  int64  `json:"startedAt"`
 }
 
 func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
@@ -161,6 +171,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 	attached := map[string]bool{}
 	notices := map[string]bool{}
 	spawnedBy := map[string]string{}
+	var untouched []string
 	var sessions []api.ClaudeSession
 	for _, record := range strings.Split(out, recordSeparator) {
 		header, body, _ := strings.Cut(record, "\n")
@@ -194,6 +205,8 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 					spawnedBy[child] = parent
 				}
 			}
+		case header == "untouched":
+			untouched = strings.Fields(body)
 		case header == "archived":
 			for _, id := range strings.Fields(body) {
 				archived[id] = true
@@ -205,6 +218,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 			}
 		}
 	}
+	sessions = append(sessions, untouchedSessions(untouched, live, sessions, sb)...)
 	for i := range sessions {
 		sessions[i].Archived = archived[sessions[i].ID]
 		if parent, ok := spawnedBy[sessions[i].ID]; ok {
@@ -229,6 +243,24 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 		}
 	}
 	return append(sessions, unlistedStarting(starting, sessions, sb, time.Now())...)
+}
+
+func untouchedSessions(ids []string, live map[string]liveSession, listed []api.ClaudeSession, sb api.Sandbox) []api.ClaudeSession {
+	known := map[string]bool{}
+	for _, s := range listed {
+		known[s.ID] = true
+	}
+	var out []api.ClaudeSession
+	for _, id := range ids {
+		ls, ok := live[id]
+		if !ok || known[id] || !sessionIDPattern.MatchString(id) {
+			continue
+		}
+		known[id] = true
+		started := time.UnixMilli(ls.StartedAt).UTC()
+		out = append(out, api.ClaudeSession{ID: id, SandboxID: sb.ID, SandboxName: sb.Name, Cwd: ls.Cwd, StartedAt: started, UpdatedAt: started})
+	}
+	return out
 }
 
 func unlistedStarting(starting, listed []api.ClaudeSession, sb api.Sandbox, now time.Time) []api.ClaudeSession {
@@ -778,12 +810,27 @@ func (s *Server) sessionTarget(w http.ResponseWriter, r *http.Request) (store.Sa
 }
 
 func sessionStreamScript(sid string, tail int) string {
-	return fmt.Sprintf(`for attempt in $(seq 1 120); do
-  f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
+	return fmt.Sprintf(`transcript() { ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1; }
+live() {
+  for p in $(grep -l '"sessionId":"%[1]s"' -- "$HOME"/.claude/sessions/*.json 2>/dev/null); do
+    [ -d "/proc/$(basename "$p" .json)" ] && return 0
+  done
+  return 1
+}
+for attempt in $(seq 1 120); do
+  f=$(transcript)
   [ -n "$f" ] && break
   [ -e "$HOME/.cache/bat/sessions/%[1]s.starting" ] || break
   sleep 0.5
 done
+if [ -z "$f" ] && live; then
+  echo '`+sessionBacklogEnd+`'
+  until f=$(transcript) && [ -n "$f" ]; do
+    live || { echo "session not found" >&2; exit 3; }
+    sleep 1
+  done
+  exec tail -c +1 -F -- "$f"
+fi
 [ -n "$f" ] || { echo "session not found" >&2; exit 3; }
 size=$(stat -c %%s -- "$f")
 head -c "$size" -- "$f" | grep -E '"type":"(user|assistant|system|queue-operation)"|"type":"queued_command"' | tail -n %[2]d
