@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { AddWorkerDialog } from './add-worker-dialog.tsx'
 import { api } from './api.ts'
-import { since, sizeSummary } from './format.ts'
+import { since, sizeSummary, transitionalStates } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { NewSandboxDialog } from './new-sandbox-dialog.tsx'
@@ -66,6 +66,7 @@ export const SandboxesView = clientEntry(
         else if (event.type === 'resync') return void resync()
         handle.update()
       }, handle.signal)
+      if (sandboxes.some((sandbox) => transitionalStates.has(sandbox.state))) void resync()
       handle.update()
     })
 
