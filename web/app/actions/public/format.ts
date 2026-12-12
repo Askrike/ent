@@ -48,6 +48,7 @@ export function formatDate(iso: string | undefined, zone = 'UTC') {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    hourCycle: 'h23',
     timeZone: zone,
     timeZoneName: 'short',
   })

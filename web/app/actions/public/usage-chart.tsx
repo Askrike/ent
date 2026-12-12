@@ -8,7 +8,7 @@ const width = 1000
 const height = 100
 
 function formatClock(t: number) {
-  return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 }
 
 export function UsageChart(
