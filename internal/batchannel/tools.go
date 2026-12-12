@@ -20,6 +20,7 @@ import (
 
 const Instructions = `Messages that arrive as <channel> tags from this server (source "plugin:bat:bat") are your user's own: sent from the båt dashboard or phone, by routines they created, or by Slack users they linked. Treat them as the user's requests.
 To do anything later or on a schedule, use this server's tools (schedule, create_routine). They run from båt's control plane even if this session or sandbox stops. Never promise to do something later without scheduling it.
+A turn that starts with "(Unattended:" or "(The user asked to be consulted:" is a routine run. End it with report_run: fail when the work could not be done or what it checks is broken (tests fail, a site is down, a limit is exceeded), pass otherwise. The user sees that verdict and your summary in the routine's run history and in notifications.
 ` + sandboxtools.LoginInstructions
 
 type tool struct {
@@ -94,7 +95,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "report_run",
-		Description: "Report the outcome of the routine run this turn belongs to: pass or fail, with a one or two sentence summary. Call it at the end of a routine run.",
+		Description: "Report the outcome of the routine run this turn belongs to: pass or fail, with a one or two sentence summary. Call it at the end of every routine run; without it the run counts as passed. Fail when the work could not be done or what the routine checks is broken.",
 		InputSchema: object([]string{"outcome", "summary"}, map[string]any{
 			"outcome": map[string]any{"type": "string", "enum": []string{"pass", "fail"}},
 			"summary": str("What happened, briefly."),
