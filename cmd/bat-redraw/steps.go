@@ -32,7 +32,9 @@ const finderSource = `(sel) => {
     el = [...document.querySelectorAll(sel)].find(visible) || null;
   }
   if (!el) return null;
-  el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  const before = el.getBoundingClientRect();
+  const inView = before.top >= 0 && before.left >= 0 && before.bottom <= innerHeight && before.right <= innerWidth;
+  if (!inView) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   const r = el.getBoundingClientRect();
   window.__batLast = el;
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
