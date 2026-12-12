@@ -36,6 +36,7 @@ button { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 6px; 
 <p>båt needs a connection to reach your sandboxes.</p>
 <button onclick="location.reload()">Try again</button>
 </main>
+<script>addEventListener('online', () => location.reload())</script>
 </body>
 </html>`
 

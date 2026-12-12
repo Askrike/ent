@@ -25,6 +25,11 @@ app.addEventListener('error', (event) => {
   console.error('Component error:', event.error)
 })
 
+let navigationApi = (window as { navigation?: EventTarget & { reload(options: { info: unknown }): unknown } }).navigation
+navigationApi?.addEventListener('navigateerror', (event) => {
+  if ((event as ErrorEvent).error instanceof TypeError) navigationApi.reload({ info: 'remix-document-reload' })
+})
+
 if ('serviceWorker' in navigator) {
   if (document.documentElement.dataset.serviceWorker === 'on') {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error) => console.error('Service worker registration failed', error))
