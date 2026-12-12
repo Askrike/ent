@@ -111,21 +111,24 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		return
 	}
 	if token := r.URL.Query().Get("_bat"); token != "" {
-		if !s.validPreviewToken(token, id, port, access.Secret) {
+		valid := s.validPreviewToken(token, id, port, access.Secret)
+		if !valid && !access.Public {
 			previewError(w, http.StatusForbidden, "Link expired", "Ask for a fresh link with "+hostHint+" or from the dashboard.")
 			return
 		}
-		exp, _, _ := strings.Cut(token, ".")
-		n, _ := strconv.ParseInt(exp, 10, 64)
-		http.SetCookie(w, &http.Cookie{
-			Name:     s.previewCookieName(),
-			Value:    token,
-			Path:     "/",
-			HttpOnly: true,
-			Secure:   s.secureCookies(),
-			SameSite: http.SameSiteLaxMode,
-			Expires:  time.Unix(n, 0),
-		})
+		if valid {
+			exp, _, _ := strings.Cut(token, ".")
+			n, _ := strconv.ParseInt(exp, 10, 64)
+			http.SetCookie(w, &http.Cookie{
+				Name:     s.previewCookieName(),
+				Value:    token,
+				Path:     "/",
+				HttpOnly: true,
+				Secure:   s.secureCookies(),
+				SameSite: http.SameSiteLaxMode,
+				Expires:  time.Unix(n, 0),
+			})
+		}
 		q := r.URL.Query()
 		q.Del("_bat")
 		target := "/" + strings.TrimLeft(r.URL.EscapedPath(), `/\`)

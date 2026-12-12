@@ -130,3 +130,27 @@ func TestChangingVisibilityInvalidatesOldLinks(t *testing.T) {
 		t.Fatalf("a link from before the port went public still works: %d", got)
 	}
 }
+
+func TestPrivateLinkKeepsOpeningAPortMadePublic(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	sb := runningSandbox(t, s, alice, "node1")
+	private := hostPrivatePort(t, s, token, sb.ID, 8000)
+	req := httptest.NewRequest("POST", "/api/v1/sandboxes/"+sb.ID+"/ports", strings.NewReader(`{"port":8000,"public":true}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	s.Handler().ServeHTTP(httptest.NewRecorder(), req)
+	rec := openPreview(t, s, private)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
+		t.Fatalf("old private link on a public port: %d to %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if len(rec.Result().Cookies()) != 0 {
+		t.Fatal("a stale token must not be stored as a cookie")
+	}
+	req = httptest.NewRequest("POST", "/api/v1/sandboxes/"+sb.ID+"/ports", strings.NewReader(`{"port":8000}`))
+	req.Header.Set("Authorization", "Bearer "+token)
+	s.Handler().ServeHTTP(httptest.NewRecorder(), req)
+	if rec := openPreview(t, s, private); rec.Code != http.StatusForbidden {
+		t.Fatalf("old private link after switching back to private: %d", rec.Code)
+	}
+}

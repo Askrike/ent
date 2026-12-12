@@ -203,10 +203,19 @@ func handOverOnHangup(a *agent.Agent, ln *agent.Listener, handedOver chan struct
 	}
 }
 
+const exposeUsage = `usage: expose <port> [--public]
+
+Prints an HTTPS link to a port of this sandbox. Without --public the link is private: it carries a signed token that works for 7 days. With --public the plain URL opens for anyone, no sign-in needed.
+A port is either private or public, so give the user one link. Running expose again with the other setting switches the port and stops earlier private links from working. Stop sharing in the dashboard's Ports tab.`
+
 func expose(args []string) {
 	public := false
 	port := 0
 	for _, a := range args {
+		if a == "-h" || a == "--help" || a == "help" {
+			fmt.Println(exposeUsage)
+			return
+		}
 		if a == "--public" {
 			public = true
 			continue
@@ -216,7 +225,7 @@ func expose(args []string) {
 		}
 	}
 	if port == 0 {
-		fmt.Fprintln(os.Stderr, "usage: expose <port> [--public]")
+		fmt.Fprintln(os.Stderr, exposeUsage)
 		os.Exit(2)
 	}
 	p, err := agent.Expose(port, public)
@@ -227,9 +236,15 @@ func expose(args []string) {
 	fmt.Println(p.URL)
 }
 
+const shareUsage = "usage: share <file>\n\nPrints a link that downloads the file: in the dashboard it shows as a file card, in a browser it opens a page with a preview and a Download button, and curl -fLOJ <link> saves it from any terminal. No sign-in is needed, so anyone with the link can download the file for 7 days. Archive folders first with tar czf."
+
 func share(args []string) {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+		fmt.Println(shareUsage)
+		return
+	}
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
-		fmt.Fprintln(os.Stderr, "usage: share <file>\n\nPrints a link that downloads the file: open it in a browser for a preview and a Download button, or fetch it with curl -fLO <link>. Links last 7 days.")
+		fmt.Fprintln(os.Stderr, shareUsage)
 		os.Exit(2)
 	}
 	file, err := filepath.Abs(args[0])

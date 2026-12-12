@@ -21,7 +21,7 @@ Shares are stored by the control plane, so they survive restarts; the URL answer
 - **Private** (default): the URL carries a signed `?_bat=…` token valid for 7 days. The first visit turns it into a cookie for that host, and the token is removed from the address bar. Anyone holding the full link can open it until it expires. The dashboard's Open button always makes a fresh one.
 - **Public**: the plain URL works for anyone, with no token or sign-in. Needed for webhooks from outside services and for anything that cannot keep a cookie.
 
-Switching a port between private and public changes its secret, so earlier private links for it stop working. Stopping sharing does too.
+A port is either private or public, never both, so give the user one link. Making a port public makes its plain URL work for everyone; earlier private links for it still open it while it stays public. Switching it back to private, or stopping sharing, changes its secret, so every earlier private link stops working.
 
 ## The proxy
 
@@ -34,7 +34,7 @@ Error pages it shows:
 | Nothing is listening (502) | shared, but no server on that port right now |
 | Port not shared (404) | never shared or sharing was stopped |
 | Private preview (401) | private port opened without a valid token or cookie |
-| Link expired (403) | the 7-day token ran out |
+| Link expired (403) | the 7-day token ran out, or the port was switched to private or unshared after the link was made |
 | Blocked request (403) | another site tried to use a private preview |
 
 ## Host checks in dev servers
