@@ -2446,6 +2446,7 @@ a.tab {
 
 .stat-tile .stat-value span {
   margin-left: 4px;
+  white-space: nowrap;
   color: var(--text-3);
   font-size: 14px;
   font-weight: 400;
