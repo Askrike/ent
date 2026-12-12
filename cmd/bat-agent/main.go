@@ -89,7 +89,7 @@ func main() {
 			os.Exit(1)
 		}
 	case "channel-flag":
-		if flag := claudeplugin.ChannelFlagFor(claudelive.DefaultEnv().Home, claudeplugin.ManagedSettings); flag != "" {
+		if flag := claudeplugin.AwaitChannelFlag(claudelive.DefaultEnv().Home, claudeplugin.ManagedSettings, pluginInstallGrace(), 250*time.Millisecond); flag != "" {
 			fmt.Println(flag)
 		}
 	case "session":
@@ -298,4 +298,20 @@ func session(args []string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	json.NewEncoder(os.Stdout).Encode(claudelive.NewDeliverer().Deliver(ctx, req))
+}
+
+func pluginInstallGrace() time.Duration {
+	b, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return 0
+	}
+	fields := strings.Fields(string(b))
+	if len(fields) == 0 {
+		return 0
+	}
+	up, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil || up > 180 {
+		return 0
+	}
+	return 20 * time.Second
 }

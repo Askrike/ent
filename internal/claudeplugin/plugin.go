@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
 )
@@ -181,4 +182,18 @@ func ChannelFlagFor(home, settingsPath string) string {
 		return ChannelFlag
 	}
 	return ""
+}
+
+func AwaitChannelFlag(home, settingsPath string, within, poll time.Duration) string {
+	if !Allowed(settingsPath) {
+		return ""
+	}
+	deadline := time.Now().Add(within)
+	for !Installed(home) {
+		if !time.Now().Before(deadline) {
+			return ""
+		}
+		time.Sleep(poll)
+	}
+	return ChannelFlag
 }

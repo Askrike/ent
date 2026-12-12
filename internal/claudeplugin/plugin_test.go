@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func filesByPath(t *testing.T) map[string]map[string]any {
@@ -86,5 +87,28 @@ func TestInstallScriptNeverFails(t *testing.T) {
 		if !strings.Contains(s, want) {
 			t.Fatalf("missing %q in\n%s", want, s)
 		}
+	}
+}
+
+func TestAwaitChannelFlagWaitsForAnInstallThatIsUnderWay(t *testing.T) {
+	dir := t.TempDir()
+	home := filepath.Join(dir, "home")
+	settings := filepath.Join(dir, "managed-settings.json")
+	for _, f := range Files("/x") {
+		if f.Path == ManagedSettings {
+			os.WriteFile(settings, f.Content, 0o644)
+		}
+	}
+	if got := AwaitChannelFlag(home, settings, 30*time.Millisecond, 5*time.Millisecond); got != "" {
+		t.Fatalf("flag without the plugin: %q", got)
+	}
+	plugins := filepath.Join(home, ".claude", "plugins", "installed_plugins.json")
+	os.MkdirAll(filepath.Dir(plugins), 0o755)
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		os.WriteFile(plugins, []byte(`{"plugins":{"bat@bat":[]}}`), 0o644)
+	}()
+	if got := AwaitChannelFlag(home, settings, 2*time.Second, 5*time.Millisecond); got != ChannelFlag {
+		t.Fatalf("got %q", got)
 	}
 }
