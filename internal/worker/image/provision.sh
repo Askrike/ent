@@ -241,7 +241,7 @@ export DISPLAY="${DISPLAY:-:1}"
 DATA="$HOME/.config/bat-chrome"
 mkdir -p "$DATA" "$HOME/.config/google-chrome/NativeMessagingHosts"
 [ -e "$DATA/NativeMessagingHosts" ] || ln -s "$HOME/.config/google-chrome/NativeMessagingHosts" "$DATA/NativeMessagingHosts"
-exec /usr/local/bin/bat-chrome-binary --user-data-dir="$DATA" --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --no-first-run --no-default-browser-check --password-store=basic --disable-dev-shm-usage --start-maximized --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion "$@"
+exec /usr/local/bin/bat-chrome-binary --user-data-dir="$DATA" --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --no-first-run --no-default-browser-check --hide-crash-restore-bubble --password-store=basic --disable-dev-shm-usage --start-maximized --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion "$@"
 SH
 chmod 0755 /usr/local/bin/bat-chrome
 
