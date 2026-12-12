@@ -17,18 +17,19 @@ import (
 )
 
 const (
-	jobDeliver          = "message.deliver"
-	messageOpenLimit    = 50
-	messageTextLimit    = 100 << 10
-	personMessageTTL    = 24 * time.Hour
-	messageRecentLimit  = 30
-	deliverExecTimeout  = 40 * time.Second
-	deliverWaitBusy     = 20 * time.Second
-	deliverWaitStarting = 4 * time.Second
-	deliverWaitSandbox  = 5 * time.Second
-	deliverWaitAgent    = 30 * time.Second
-	deliverReadyTimeout = 4 * time.Minute
-	messageWaitLimit    = 30 * time.Minute
+	jobDeliver            = "message.deliver"
+	messageOpenLimit      = 50
+	messageTextLimit      = 100 << 10
+	personMessageTTL      = 24 * time.Hour
+	messageRecentLimit    = 30
+	deliverExecTimeout    = 40 * time.Second
+	deliverWaitBusy       = 20 * time.Second
+	deliverAfterInterrupt = 2 * time.Second
+	deliverWaitStarting   = 4 * time.Second
+	deliverWaitSandbox    = 5 * time.Second
+	deliverWaitAgent      = 30 * time.Second
+	deliverReadyTimeout   = 4 * time.Minute
+	messageWaitLimit      = 30 * time.Minute
 )
 
 func newSessionKey() string { return "ses" + randomID(10) }
@@ -107,10 +108,13 @@ func (s *Server) enqueueMessage(ctx context.Context, sess store.SessionRecord, o
 func deliverJobKey(sessionID string) string { return jobDeliver + ":" + sessionID }
 
 func (s *Server) kickDelivery(ctx context.Context, sessionID string) {
-	now := time.Now()
+	s.kickDeliveryAt(ctx, sessionID, time.Now())
+}
+
+func (s *Server) kickDeliveryAt(ctx context.Context, sessionID string, at time.Time) {
 	key := deliverJobKey(sessionID)
-	s.jobs.enqueue(ctx, jobDeliver, key, map[string]string{"session": sessionID}, now)
-	s.store.PokeJob(ctx, key, now)
+	s.jobs.enqueue(ctx, jobDeliver, key, map[string]string{"session": sessionID}, at)
+	s.store.PokeJob(ctx, key, at)
 	s.jobs.wake()
 }
 

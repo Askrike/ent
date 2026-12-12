@@ -213,6 +213,9 @@ func (s *Server) handleInterruptSession(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.sendToPane(ctx, w, rec.ID, tmuxKeysScript(pane, []string{"Escape"}))
+	if sess, err := s.store.SessionByClaude(context.WithoutCancel(r.Context()), rec.ID, sid); err == nil {
+		s.kickDeliveryAt(context.WithoutCancel(r.Context()), sess.ID, time.Now().Add(deliverAfterInterrupt))
+	}
 }
 
 func (s *Server) handleStopSession(w http.ResponseWriter, r *http.Request) {

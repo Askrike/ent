@@ -180,7 +180,7 @@ func TestListingCacheReportsChangedListingsOnly(t *testing.T) {
 	fake := &fakeListing{}
 	cache := newListingCache(fake.list, sessionListingPolicy)
 	var changes atomic.Int32
-	cache.changed = func(sandboxID string) {
+	cache.changed = func(sandboxID string, _ []api.ClaudeSession) {
 		if sandboxID == "sb1" {
 			changes.Add(1)
 		}

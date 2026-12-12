@@ -31,7 +31,7 @@ type sandboxListing[T any] func(context.Context, api.Sandbox) ([]T, error)
 type listingCache[T any] struct {
 	list    sandboxListing[T]
 	policy  listingPolicy
-	changed func(sandboxID string)
+	changed func(sandboxID string, items []T)
 	mu      sync.Mutex
 	entries map[string]*listingCacheEntry[T]
 }
@@ -115,7 +115,7 @@ func (c *listingCache[T]) refresh(e *listingCacheEntry[T]) chan struct{} {
 		switch {
 		case err == nil:
 			if e.hasData && c.changed != nil && !reflect.DeepEqual(e.items, items) {
-				go c.changed(sb.ID)
+				go c.changed(sb.ID, slices.Clone(items))
 			}
 			e.items, e.err, e.hasData = items, nil, true
 		case !e.hasData:
@@ -175,6 +175,27 @@ func (s *Server) cachedSandboxSessions(ctx context.Context, sb api.Sandbox) ([]a
 
 func (s *Server) sessionsChanged(sandboxID string) {
 	s.sessionCache.invalidate(sandboxID)
+}
+
+func (s *Server) sessionListingChanged(sandboxID string, sessions []api.ClaudeSession) {
+	s.publishSessions(sandboxID)
+	s.deliverToIdleSessions(sandboxID, sessions)
+}
+
+func (s *Server) deliverToIdleSessions(sandboxID string, sessions []api.ClaudeSession) {
+	ctx := context.Background()
+	for _, session := range sessions {
+		if !session.Running || session.Working || session.Waiting {
+			continue
+		}
+		rec, err := s.store.SessionByClaude(ctx, sandboxID, session.ID)
+		if err != nil {
+			continue
+		}
+		if open, err := s.store.OpenMessageCount(ctx, rec.ID); err == nil && open > 0 {
+			s.kickDelivery(ctx, rec.ID)
+		}
+	}
 }
 
 func (s *Server) publishSessions(sandboxID string) {
