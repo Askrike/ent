@@ -65,9 +65,9 @@ function LoginHead(handle: Handle<{ icon: IconName; title: string; site: string;
   }
 }
 
-export function LoginSettled(handle: Handle<{ outcome: LoginOutcome; site: string; detail?: string; method?: string; stopped?: boolean }>) {
+export function LoginSettled(handle: Handle<{ outcome: LoginOutcome; site: string; detail?: string; method?: string }>) {
   return () => {
-    let { outcome, site, detail, method, stopped } = handle.props
+    let { outcome, site, detail, method } = handle.props
     if (outcome === 'declined') {
       return (
         <div class="login-done muted-card" data-outcome="declined">
@@ -83,7 +83,7 @@ export function LoginSettled(handle: Handle<{ outcome: LoginOutcome; site: strin
         <div class="login-done" data-outcome="failed">
           <Icon name="alert" size={14} />
           <span>
-            Sign-in to <strong>{siteName(site)}</strong> didn’t work{stopped ? ', so you stopped' : ''}
+            Sign-in to <strong>{siteName(site)}</strong> didn’t work
           </span>
           {detail && <span class="login-done-detail">{detail}</span>}
         </div>
@@ -491,7 +491,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
       case 'credentials':
         return <LoginSettled outcome="credentials" site={site} detail={request.detail || 'Claude signs in with your saved login'} />
       case 'declined':
-        return request.failure ? <LoginSettled outcome="failed" site={site} detail={request.failure} stopped /> : <LoginSettled outcome="declined" site={site} />
+        return request.failure ? <LoginSettled outcome="failed" site={site} detail={request.failure} /> : <LoginSettled outcome="declined" site={site} />
       case 'failed':
         return (
           <div class="login" data-state="failed" data-full={full ? '' : undefined}>
@@ -503,6 +503,9 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
               {otherBrowsers(request).map((browser) =>
                 route('download', `Copy from ${browser}`, `bat on your computer copies only ${siteName(site)}’s cookies`, { action: 'import', browser }, browser),
               )}
+              {otherBrowsers(request).length === 0 &&
+                (request.terminals ?? []).length === 0 &&
+                route('download', 'Copy from another browser', `Chrome, Firefox, Brave, Edge or Arc, with the bat CLI`, { action: 'import' })}
             </div>
             {footer(
               <>
@@ -665,7 +668,6 @@ export function LoginToolCard(handle: Handle<{ event: SessionEvent; result?: Ses
           site={request?.site || input.site}
           method={request && outcome === 'signed_in' ? methodPhrase(request) : undefined}
           detail={outcome === 'failed' ? request?.failure || result.text?.slice(0, 200) : outcome === 'credentials' ? request?.detail : undefined}
-          stopped={outcome === 'failed' && !!request?.failure}
         />
       )
     }

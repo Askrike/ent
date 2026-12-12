@@ -47,7 +47,7 @@ func signinCmd() *cobra.Command {
 			if len(sources) == 0 {
 				return errors.New("found no Chrome, Firefox or Safari profile on this computer")
 			}
-			browser := from
+			browser := canonicalBrowser(sources, from)
 			if browser == "" {
 				browser, err = chooseBrowser(sources, req)
 				if err != nil {
@@ -133,15 +133,24 @@ func rankChoice(b browserChoice) int {
 	return 2
 }
 
-func terminalAppName() string {
-	return cmpOr(browsercookies.TerminalApp(), "your terminal app")
+func canonicalBrowser(sources []browsercookies.Source, name string) string {
+	for _, s := range sources {
+		if strings.EqualFold(s.Browser, name) {
+			return s.Browser
+		}
+		if strings.EqualFold(s.Label(), name) {
+			return s.Label()
+		}
+	}
+	return name
 }
 
 func fullDiskAccessDetail(app string) string {
-	return "Safari's cookies need Full Disk Access, which " + app + " doesn't have."
+	return "Safari's cookies need Full Disk Access, which " + cmpOr(app, "your terminal app") + " doesn't have."
 }
 
 func fullDiskAccessSteps(app, again string) []string {
+	app = cmpOr(app, "your terminal app")
 	return []string{
 		"Turn it on in System Settings, then quit and reopen " + app + " and run " + again + ". The sign-in stays open.",
 		"Anything you run in " + app + " can then read all your files.",
@@ -160,7 +169,7 @@ func lockedImport(req api.SiteLoginRequest, sources []browsercookies.Source, bro
 }
 
 func whenSafariIsLocked(ctx context.Context, c *client.Client, req api.SiteLoginRequest, sources []browsercookies.Source, browser string) (string, error) {
-	app := terminalAppName()
+	app := browsercookies.TerminalApp()
 	blocked := lockedImport(req, sources, browser, app)
 	fmt.Fprintln(os.Stderr, yellow("! ")+blocked.Error)
 	for _, line := range fullDiskAccessSteps(app, "bat signin "+req.ID+" again") {
@@ -171,7 +180,7 @@ func whenSafariIsLocked(ctx context.Context, c *client.Client, req api.SiteLogin
 	}
 	if !isTTY(os.Stdin) {
 		reportLocked()
-		return "", errors.New(blocked.Error)
+		return "", errors.New("nothing was copied")
 	}
 	var options []string
 	for _, alt := range blocked.Alternatives {
@@ -190,7 +199,7 @@ func whenSafariIsLocked(ctx context.Context, c *client.Client, req api.SiteLogin
 			info("open System Settings → Privacy & Security → Full Disk Access")
 		}
 		reportLocked()
-		info("turn on %s there, quit and reopen it, then run %s", bold(app), cyan("bat signin "+req.ID))
+		info("turn on %s there, quit and reopen it, then run %s", bold(cmpOr(app, "your terminal app")), cyan("bat signin "+req.ID))
 		return "", nil
 	}
 	reportLocked()
@@ -209,7 +218,7 @@ func importCookies(ctx context.Context, c *client.Client, req api.SiteLoginReque
 		in.Error = err.Error()
 	}
 	if errors.Is(err, browsercookies.ErrNeedsFullDiskAccess) && len(cookies) == 0 {
-		in = lockedImport(req, sources, cmpOr(browser, "Safari"), terminalAppName())
+		in = lockedImport(req, sources, cmpOr(browser, "Safari"), browsercookies.TerminalApp())
 	}
 	if in.Cookies == nil {
 		in.Cookies = []api.BrowserCookie{}
@@ -396,8 +405,7 @@ const (
 
 func (w *loginWatcher) askForFullDiskAccess(ctx context.Context, r api.SiteLoginRequest) {
 	sources := browsercookies.Sources()
-	app := terminalAppName()
-	blocked := lockedImport(r, sources, r.Browser, app)
+	blocked := lockedImport(r, sources, r.Browser, browsercookies.TerminalApp())
 	res, err := w.c.Exec(ctx, w.sandbox, api.ExecRequest{Command: w.fullDiskAccessScript(blocked), Timeout: int(confirmTimeout / time.Second)})
 	if err != nil || ctx.Err() != nil {
 		return
