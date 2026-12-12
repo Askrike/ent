@@ -320,9 +320,10 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                 })}
               </div>
               {counts.unread > 0 && (
-                <button type="button" class="btn btn-sm btn-ghost session-mark-read" mix={on('click', markAllRead)}>
+                <button type="button" class="btn btn-sm btn-ghost session-mark-read" aria-label="Mark all read" mix={on('click', markAllRead)}>
                   <Icon name="check" size={14} />
-                  Mark all read
+                  <span class="session-mark-read-long">Mark all read</span>
+                  <span class="session-mark-read-short">Read all</span>
                 </button>
               )}
               <label class="session-sort" title="Sort sessions">

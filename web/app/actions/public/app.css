@@ -3711,6 +3711,10 @@ kbd {
   cursor: pointer;
 }
 
+.session-mark-read-short {
+  display: none;
+}
+
 .session-search {
   position: relative;
   display: flex;
@@ -4108,6 +4112,13 @@ kbd {
     align-self: stretch;
     height: auto;
     margin: 0;
+  }
+  .session-mark-read-long,
+  .session-mark-read > .icon {
+    display: none;
+  }
+  .session-mark-read-short {
+    display: inline;
   }
   .session-search-key {
     display: none;
