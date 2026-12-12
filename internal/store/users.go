@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
@@ -191,6 +192,12 @@ func (s *Store) ListUserSandboxes(ctx context.Context, userID string) ([]Sandbox
 		}
 	}
 	return out, nil
+}
+
+var universalTimezones = []string{"UTC", "Etc/UTC", "UCT", "Etc/UCT", "GMT", "Etc/GMT", "GMT0", "Etc/GMT0", "GMT+0", "Etc/GMT+0", "GMT-0", "Etc/GMT-0", "Greenwich", "Etc/Greenwich", "Universal", "Etc/Universal", "Zulu", "Etc/Zulu"}
+
+func UniversalTimezone(zone string) bool {
+	return slices.Contains(universalTimezones, zone)
 }
 
 func (s *Store) SetUserTimezone(ctx context.Context, id, tz string) error {

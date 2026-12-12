@@ -586,4 +586,5 @@ type FileLink struct {
 
 type TimezoneRequest struct {
 	Timezone string `json:"timezone"`
+	Detected bool   `json:"detected,omitempty"`
 }

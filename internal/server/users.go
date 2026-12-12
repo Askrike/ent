@@ -473,11 +473,28 @@ func (s *Server) handleSetTimezone(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "no user")
 		return
 	}
+	if req.Detected && !s.takesDetectedTimezone(r.Context(), user.ID, req.Timezone) {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if err := s.store.SetUserTimezone(r.Context(), user.ID, req.Timezone); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) takesDetectedTimezone(ctx context.Context, userID, zone string) bool {
+	if store.UniversalTimezone(zone) {
+		return false
+	}
+	u, err := s.store.User(ctx, userID)
+	return err == nil && u.Timezone == ""
+}
+
+func (s *Server) userZoneKnown(ctx context.Context, userID string) bool {
+	u, err := s.store.User(ctx, userID)
+	return err == nil && validTimezone(u.Timezone)
 }
 
 func (s *Server) userLocation(ctx context.Context, userID string) *time.Location {

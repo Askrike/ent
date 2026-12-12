@@ -291,7 +291,9 @@ function TimeInput(handle: Handle<{ value: string; label: string; onChange: (val
   )
 }
 
-function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: number; onChange: () => void }>) {
+export type ZoneAction = { zone: string; busy: boolean; onUse: () => void }
+
+function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: number; zoneAction?: ZoneAction; onChange: () => void }>) {
   function choose(draft: RoutineDraft, repeat: Repeat) {
     if (repeat === 'custom' && draft.repeat !== 'custom') {
       let previous = draft.repeat
@@ -303,7 +305,7 @@ function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: numb
   }
 
   return () => {
-    let { draft, zone, onChange } = handle.props
+    let { draft, zone, zoneAction, onChange } = handle.props
     let options = [...pickableRepeats]
     if (draft.repeat === 'manual' || draft.repeat === 'several') options.push(draft.repeat)
     let timed = ['daily', 'weekdays', 'weekly', 'monthly'].includes(draft.repeat)
@@ -472,6 +474,14 @@ function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: numb
           )}
         </div>
         {(hint || zoneNote) && <span class="hint">{[hint, zoneNote].filter(Boolean).map((part) => (/[.!?)]$/.test(part) ? part : `${part}.`)).join(' ')}</span>}
+        {zoneAction && (
+          <div class="row routine-zone-note">
+            <span class="hint">Your own time zone is {zoneLabel(zoneAction.zone)}.</span>
+            <button type="button" class="btn btn-sm btn-ghost" disabled={zoneAction.busy} mix={on('click', zoneAction.onUse)}>
+              Use {zoneLabel(zoneAction.zone)}
+            </button>
+          </div>
+        )}
       </div>
     )
   }
@@ -882,7 +892,7 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
   }
 }
 
-export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; now: number; autofocus?: boolean; advancedOpen?: boolean; onChange: () => void }>) {
+export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; now: number; zoneAction?: ZoneAction; autofocus?: boolean; advancedOpen?: boolean; onChange: () => void }>) {
   let sandboxes: Sandbox[] | null = null
   let templates: Template[] = []
   let sessions = new Map<string, ClaudeSession[] | 'loading' | 'error'>()
@@ -938,7 +948,7 @@ export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; 
             })}
           />
         </label>
-        <WhenField draft={draft} zone={zone} now={now} onChange={onChange} />
+        <WhenField draft={draft} zone={zone} now={now} zoneAction={handle.props.zoneAction} onChange={onChange} />
         <WhereField draft={draft} sandboxes={sandboxes} templates={templates} sessions={sessionChoices} onChange={onChange} />
         <label class="field">
           <span class="label">Name</span>

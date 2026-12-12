@@ -102,8 +102,13 @@ func (s *Server) handleMetaSchedule(w http.ResponseWriter, r *http.Request) {
 	loc := routineLocation(routine.Timezone)
 	at := *routine.Triggers[0].At
 	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s. At that time båt will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session and in båt under Routines, where the user can change or cancel it.", routine.ID, schedule.Echo(at, loc))
+	if req.Timezone == "" && !s.userZoneKnown(ctx, owner.ID) {
+		text += unknownZoneNote
+	}
 	writeJSON(w, http.StatusCreated, api.RoutineToolResult{Routine: routine, Text: text})
 }
+
+const unknownZoneNote = " The user's time zone is not known to båt yet, so this time is in UTC. If they meant a local time, ask which time zone they are in, cancel this one and call again with timezone set."
 
 var confirmationWords = []string{"yes", "y", "yep", "yeah", "yup", "ok", "okay", "sure", "confirm", "confirmed", "do it", "go ahead", "create it", "please do", "sounds good", "absolutely", "ja", "japp", "gör det", "kör"}
 
@@ -310,6 +315,9 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Not active yet: the user's latest message was not a plain confirmation. Ask them to reply yes, or to click Create routine on the card in båt.", view.ID, label, view.Describe, where)
 	default:
 		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: it shows as a proposal card in this session and on båt's Routines page. Ask the user to confirm; when they reply yes, call create_routine again with confirmed: true.", view.ID, label, view.Describe, where)
+	}
+	if req.Timezone == "" && req.Cron != "" && !s.userZoneKnown(ctx, rec.UserID) {
+		text += unknownZoneNote
 	}
 	writeJSON(w, http.StatusCreated, api.RoutineToolResult{Routine: view, Text: text})
 }

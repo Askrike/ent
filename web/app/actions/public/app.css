@@ -9996,3 +9996,9 @@ video.file-media {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+.routine-zone-note {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}

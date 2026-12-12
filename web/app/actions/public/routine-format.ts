@@ -9,6 +9,12 @@ export function browserZone() {
   }
 }
 
+const universalZones = new Set(['UTC', 'Etc/UTC', 'UCT', 'Etc/UCT', 'GMT', 'Etc/GMT', 'GMT0', 'Etc/GMT0', 'GMT+0', 'Etc/GMT+0', 'GMT-0', 'Etc/GMT-0', 'Greenwich', 'Etc/Greenwich', 'Universal', 'Etc/Universal', 'Zulu', 'Etc/Zulu'])
+
+export function universalZone(zone: string) {
+  return universalZones.has(zone)
+}
+
 export function userZone(fallback?: string) {
   if (fallback) return fallback
   if (typeof document !== 'undefined') {

@@ -2,6 +2,7 @@ import { detectMultipleImportMapSupport, importModule, preloadShim } from 'remix
 import { run } from 'remix/component'
 
 import { installQuietTraversals } from './quiet-back.ts'
+import { universalZone } from './routine-format.ts'
 
 installQuietTraversals()
 
@@ -68,13 +69,13 @@ function saveBrowserTimezone() {
   let app = document.querySelector<HTMLElement>('.app[data-timezone="unset"]')
   if (!app) return
   let browser = Intl.DateTimeFormat().resolvedOptions().timeZone
-  if (!browser) return
+  if (!browser || universalZone(browser)) return
   app.dataset.timezone = browser
   fetch('/api/v1/me/timezone', {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ timezone: browser }),
+    body: JSON.stringify({ timezone: browser, detected: true }),
   }).catch(() => {})
 }
 

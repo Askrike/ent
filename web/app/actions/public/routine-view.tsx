@@ -21,6 +21,7 @@ import {
   runSessionHref,
   tokenSecretName,
   webhookCurl,
+  zoneLabel,
 } from './routine-format.ts'
 import { NewRoutineDialog, RoutineForm, RunPill, When, rememberWebhookUrls, takeWebhookUrl } from './routine-parts.tsx'
 import { toast } from './toast.ts'
@@ -195,6 +196,7 @@ export const RoutineView = clientEntry(
     let running = false
     let toggling = false
     let duplicateOpen = false
+    let movingZone = false
     let confirm: 'delete' | 'rotate' | null = null
     let busyRuns = new Set<string>()
     let revealed = new Map<string, string>()
@@ -265,6 +267,23 @@ export const RoutineView = clientEntry(
         saveError = errorMessage(caught)
       }
       saving = false
+      handle.update()
+    }
+
+    function zoneDiffers() {
+      return !!routine.timezone && routine.timezone !== handle.props.zone && (routine.triggers ?? []).some((trigger) => trigger.kind === 'cron')
+    }
+
+    async function useOwnZone() {
+      movingZone = true
+      handle.update()
+      try {
+        adopt(await api<Routine>(base, { method: 'PATCH', body: { timezone: handle.props.zone } }), true)
+        toast.success('Time zone changed', `Its times are now in ${zoneLabel(handle.props.zone)}.`)
+      } catch (caught) {
+        toast.error('Could not change the time zone', errorMessage(caught))
+      }
+      movingZone = false
       handle.update()
     }
 
@@ -432,7 +451,13 @@ export const RoutineView = clientEntry(
                 })}
               >
                 <div class="card-body stack">
-                  <RoutineForm draft={draft} zone={ownZone()} now={now} onChange={() => handle.update()} />
+                  <RoutineForm
+                    draft={draft}
+                    zone={ownZone()}
+                    now={now}
+                    zoneAction={zoneDiffers() ? { zone: handle.props.zone, busy: movingZone || dirty(), onUse: useOwnZone } : undefined}
+                    onChange={() => handle.update()}
+                  />
                   {routine.createdBy === 'claude' && routine.createdIn && (
                     <p class="hint">
                       Made by Claude in{' '}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 const schemaVersionKey = "schema_version"
@@ -56,6 +57,7 @@ var migrations = []migration{
 		`ALTER TABLE routines ADD COLUMN title TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE claude_sessions ADD COLUMN turn_text TEXT NOT NULL DEFAULT ''`,
 	),
+	execAll(`UPDATE users SET timezone = '' WHERE timezone IN ('` + strings.Join(universalTimezones, "', '") + `')`),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {
