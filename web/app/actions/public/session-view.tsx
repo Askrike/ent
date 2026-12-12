@@ -252,6 +252,7 @@ export const SessionView = clientEntry(
 
     let acting: SessionAction | null = null
     let confirmDelete = false
+    let confirmArchive = false
     let sharing = false
     let resuming = false
     let terminalOpen = false
@@ -264,6 +265,15 @@ export const SessionView = clientEntry(
     function openShare() {
       sharing = true
       handle.update()
+    }
+
+    function askArchive() {
+      if (session.running && session.attached) {
+        confirmArchive = true
+        handle.update()
+        return
+      }
+      act('archive').catch(() => {})
     }
 
     function askDelete() {
@@ -555,7 +565,7 @@ export const SessionView = clientEntry(
                   </button>
                 </>
               ) : (
-                <button type="button" class="icon-btn" aria-label="Archive" title={archiveHint} disabled={acting !== null} mix={on('click', () => act('archive'))}>
+                <button type="button" class="icon-btn" aria-label="Archive" title={archiveHint} disabled={acting !== null} mix={on('click', askArchive)}>
                   {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
                 </button>
               )}
@@ -694,7 +704,7 @@ export const SessionView = clientEntry(
                   aria-label="Archive"
                   title={archiveHint}
                   disabled={acting !== null}
-                  mix={on('click', () => act('archive'))}
+                  mix={on('click', askArchive)}
                 >
                   {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
                   <span class="hide-sm">Archive</span>
@@ -912,6 +922,21 @@ export const SessionView = clientEntry(
             onClose={() => {
               sharing = false
               handle.update()
+            }}
+          />
+          <ConfirmDialog
+            open={confirmArchive}
+            title="Archive while it is open in a terminal?"
+            body="Someone has this session open in a terminal with bat claude. Archiving stops Claude there too; sending a message later brings it back."
+            confirmLabel="Archive"
+            confirmIcon="archive"
+            onClose={() => {
+              confirmArchive = false
+              handle.update()
+            }}
+            onConfirm={async () => {
+              confirmArchive = false
+              await act('archive')
             }}
           />
           <ConfirmDialog
