@@ -2,3 +2,6 @@ nodeVersion: 24.3.0
 
 onlyBuiltDependencies:
   - esbuild
+
+patchedDependencies:
+  '@remix-run/component@1.4.0': patches/@remix-run__component@1.4.0.patch

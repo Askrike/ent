@@ -1,0 +1,26 @@
+diff --git a/dist/runtime/vdom.js b/dist/runtime/vdom.js
+index 8ee724d269319e4365eaf64c48599c45c02719b9..6b08192e6b3a816b167cdc0e3f9ec2837c9020ba 100644
+--- a/dist/runtime/vdom.js
++++ b/dist/runtime/vdom.js
+@@ -855,16 +855,20 @@ export function reconcileVNodes(curr, node, domParent, vParent, context, fragmen
+                     vParent._hid = undefined;
+                 else
+                     id = `c${++idCounter}`;
++                let ancestry = { parent: vParent };
+                 handle = createComponent({
+                     id,
+                     frame,
+                     type: node.type,
+-                    getContext: (type) => findContextFromAncestry(vParent, type),
++                    getContext: (type) => findContextFromAncestry(ancestry.parent, type),
+                     frames: getFrameFrames(frame),
+                 });
++                handle._ancestry = ancestry;
+             }
+             else {
+                 handle = curr._handle;
++                if (handle._ancestry)
++                    handle._ancestry.parent = vParent;
+             }
+             let mounting = node;
+             mounting._handle = handle;

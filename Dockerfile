@@ -9,7 +9,8 @@ RUN make dist VERSION=$VERSION
 FROM node:24-bookworm-slim AS web
 RUN corepack enable
 WORKDIR /app/web
-COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
+COPY web/patches ./patches
 RUN pnpm install --frozen-lockfile
 COPY web/ ./
 
