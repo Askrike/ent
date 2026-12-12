@@ -382,6 +382,18 @@ export function toolStatus(event: SessionEvent, results: Map<string, SessionEven
   return working ? 'running' : 'idle'
 }
 
+export function toolSearchPhrase(input: string | undefined, active: boolean) {
+  let query = toolSummary(input)
+  let selected = /^select:(.+)$/.exec(query)
+  if (!selected) return `${active ? 'Looking for tools' : 'Looked for tools'}${query ? `: ${query}` : ''}`
+  let names = selected[1]
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean)
+    .map((name) => /^mcp__.+?__(.+)$/.exec(name)?.[1] ?? name)
+  return `${active ? 'Loading' : 'Loaded'} ${names.length === 1 ? 'tool' : 'tools'} ${names.join(', ')}`
+}
+
 export function toolPhrase(event: SessionEvent, status: ToolStatus) {
   let active = status === 'running'
   let path = toolPath(event.input)
@@ -398,6 +410,7 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
     case 'read':
       return `${active ? 'Reading' : 'Read'} ${name || 'file'}`
     case 'search':
+      if (event.tool === 'ToolSearch') return toolSearchPhrase(event.input, active)
       return `${active ? 'Searching' : 'Searched'} ${toolSummary(event.input)}`.trim()
     case 'todo':
       return active ? 'Updating plan' : 'Updated plan'

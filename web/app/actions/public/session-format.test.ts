@@ -6,6 +6,7 @@ import { parseInline, parseMarkdown, plainText } from './markdown.ts'
 import {
   EventLog,
   continuesFrom,
+  toolSearchPhrase,
   diffLines,
   answerComplete,
   answerPlan,
@@ -350,4 +351,12 @@ describe('attachments in prompts', () => {
   assert.equal(promptSummary('/home/user/.bat/uploads/20261209-135113-62bc28/a.png'), '📎 a.png')
   assert.equal(sessionTitle({ id: 'abc', title: '', firstPrompt: '/home/user/.bat/uploads/20261209-135113-62bc28/a.png' }), '📎 a.png')
 })
+})
+
+describe('toolSearchPhrase', () => {
+  it('names the tools Claude loads instead of repeating the raw query', () => {
+    assert.equal(toolSearchPhrase('{"query":"select:mcp__plugin_bat_bat__create_routine"}', false), 'Loaded tool create_routine')
+    assert.equal(toolSearchPhrase('{"query":"select:Read,mcp__browser__browser_click"}', true), 'Loading tools Read, browser_click')
+    assert.equal(toolSearchPhrase('{"query":"slack send"}', false), 'Looked for tools: slack send')
+  })
 })
