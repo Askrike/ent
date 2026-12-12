@@ -165,6 +165,16 @@ func TestPersonBesideAnAttachedTerminalGoesThroughTheChannel(t *testing.T) {
 	expect(t, h.deliver(request("person", "p1")), api.DeliverDelivered, "channel", "chan-p1")
 }
 
+func TestClaudeStartedWithoutChannelsGetsThePasteEvenWithASocket(t *testing.T) {
+	h := newHarness(t, "idle")
+	h.term.attached = true
+	h.m.write(filepath.Join(h.m.env.Proc, fmt.Sprint(claudePID), "cmdline"), "claude\x00--model\x00opus\x00")
+	expect(t, h.deliver(request("person", "p1")), api.DeliverDelivered, "paste", "paste-1")
+	if len(h.pushes) != 0 {
+		t.Fatal("pushed to a channel Claude does not listen to")
+	}
+}
+
 func TestBusyWaits(t *testing.T) {
 	h := newHarness(t, "busy")
 	got := h.deliver(request("person", "p1"))

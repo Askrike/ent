@@ -37,6 +37,7 @@ func (m *fakeMachine) process(pid, ppid int, comm string) {
 	dir := filepath.Join(m.env.Proc, fmt.Sprint(pid))
 	m.write(filepath.Join(dir, "stat"), fmt.Sprintf("%d (%s) S %d 1 1 0 -1", pid, comm, ppid))
 	m.write(filepath.Join(dir, "comm"), comm+"\n")
+	m.write(filepath.Join(dir, "cmdline"), comm+"\x00--channels\x00plugin:bat@bat\x00")
 }
 
 func (m *fakeMachine) session(pid int, body string) {

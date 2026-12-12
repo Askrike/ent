@@ -129,7 +129,7 @@ func (d *Deliverer) situation(ctx context.Context, req api.DeliverRequest, s Ses
 		attached, err := d.Term.Attached(ctx, name)
 		sit.Attached = attached || err != nil
 	}
-	if _, err := os.Stat(d.Env.ChannelSocket(s.PID)); err == nil {
+	if _, err := os.Stat(d.Env.ChannelSocket(s.PID)); err == nil && d.Env.ListensToChannels(s.PID) {
 		sit.Channel = true
 	}
 	return sit

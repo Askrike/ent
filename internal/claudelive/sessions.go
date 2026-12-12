@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -180,4 +181,12 @@ func (e Env) ChannelDir() string {
 
 func (e Env) ChannelSocket(pid int) string {
 	return filepath.Join(e.ChannelDir(), strconv.Itoa(pid)+".sock")
+}
+
+func (e Env) ListensToChannels(pid int) bool {
+	b, err := os.ReadFile(filepath.Join(e.Proc, strconv.Itoa(pid), "cmdline"))
+	if err != nil {
+		return false
+	}
+	return slices.Contains(strings.Split(string(b), "\x00"), "--channels")
 }
