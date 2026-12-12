@@ -241,7 +241,7 @@ export const SettingsView = clientEntry(
                 {!account.active && (
                   <button
                     type="button"
-                    class="btn btn-sm btn-primary"
+                    class="btn btn-sm"
                     disabled={busy.has('claude-account')}
                     mix={on('click', () => changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}/activate`, { method: 'POST' }), `Sandboxes now use ${name}`))}
                   >
