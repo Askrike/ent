@@ -21,7 +21,6 @@ import {
   routineHref,
   routineLabel,
   routineToolKind,
-  sentBesideTerminal,
   suggestionPlace,
   suggestionWhen,
   troubledMessages,
@@ -162,7 +161,7 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
                   {sourceLabels[message.source] && message.kind === 'person' && ` · ${sourceLabels[message.source]}`}
                   {` · ${timeAgo(message.createdAt, now)} · `}
                   {message.status === 'delivering' && <Spinner size={10} />}
-                  {sentBesideTerminal(message) ? 'sent beside the terminal' : messageStateText(message)}
+                  {messageStateText(message)}
                 </div>
               </div>
               <div class="mailbox-actions">

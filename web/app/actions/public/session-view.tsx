@@ -760,7 +760,7 @@ export const SessionView = clientEntry(
                     {message.beside ? (
                       <>
                         <Icon name="check" size={11} />
-                        Sent beside the terminal
+                        Sent
                       </>
                     ) : message.starting ? (
                       <>
@@ -964,13 +964,13 @@ function UserMessage(handle: Handle<{ event: SessionEvent }>) {
     let { text, files } = splitAttachments(event.text ?? '')
     let long = text.split('\n').length > collapsedUserLines || text.length > 1200
     let clamped = long && !showAll
-    let label = event.from?.kind === 'person' ? 'sent beside the terminal' : fromLabel(event.from)
+    let label = event.from?.kind === 'person' ? null : fromLabel(event.from)
     return (
       <div class="msg-user" title={eventTime(event)} data-from={event.from?.kind}>
         <div class="msg-user-stack">
           {label && (
             <span class="msg-user-from">
-              <Icon name={event.from?.kind === 'routine' ? 'repeat' : event.from?.kind === 'reminder' ? 'clock' : event.from?.kind === 'person' ? 'terminal' : 'cornerDownLeft'} size={11} />
+              <Icon name={event.from?.kind === 'routine' ? 'repeat' : event.from?.kind === 'reminder' ? 'clock' : 'cornerDownLeft'} size={11} />
               {label}
             </span>
           )}
