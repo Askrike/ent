@@ -102,7 +102,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
           <label class="field">
             <span class="label">Worker</span>
             {workers === null ? (
-              <span class="hint">
+              <span class="hint loading-late">
                 <Spinner /> Loading workers
               </span>
             ) : ordered.length === 0 ? (

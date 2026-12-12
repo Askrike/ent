@@ -195,6 +195,19 @@ pre,
   }
 }
 
+.loading-late {
+  animation: loading-late 1ms 400ms both;
+}
+
+@keyframes loading-late {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .wordmark {
   display: inline-flex;
   align-items: center;

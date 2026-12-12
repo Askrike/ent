@@ -250,7 +250,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
                 Cancel
               </button>
               <button type="submit" form="user-form" class="btn btn-primary" disabled={pending}>
-                {pending && <Spinner />}
+                {pending ? <Spinner /> : editing?.mode !== 'edit' && <Icon name="plus" size={14} />}
                 {editing?.mode === 'edit' ? 'Save quota' : 'Add user'}
               </button>
             </>

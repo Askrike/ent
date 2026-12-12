@@ -400,7 +400,7 @@ export const LoginsView = clientEntry(
                 Cancel
               </button>
               <button type="submit" form="login-form" class="btn btn-primary" disabled={saving}>
-                {saving && <Spinner />}
+                {saving ? <Spinner /> : editing?.mode === 'add' && <Icon name="plus" size={14} />}
                 {submitLabel(editing)}
               </button>
             </>

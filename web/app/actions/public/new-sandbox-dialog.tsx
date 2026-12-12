@@ -304,7 +304,7 @@ export function NewSandboxDialog(
           <label class="field">
             <span class="label">Start from</span>
             {templates === null ? (
-              <div class="row hint">
+              <div class="row hint loading-late">
                 <Spinner /> Loading templates…
               </div>
             ) : (

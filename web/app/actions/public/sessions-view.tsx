@@ -263,7 +263,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
         <NewSessionComposer sessions={sessions} running={handle.props.running} defaultModel={handle.props.defaultModel} remembered={handle.props.remembered} inline />
 
         {!loaded ? (
-          <p class="hint session-list-loading" role="status">
+          <p class="hint session-list-loading loading-late" role="status">
             <Spinner size={13} /> Loading sessions…
           </p>
         ) : sessions.length === 0 ? (

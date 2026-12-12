@@ -702,7 +702,7 @@ export const SessionView = clientEntry(
                 </div>
               </>
             ) : loadingTranscript ? (
-              <div class="transcript-loading">
+              <div class="transcript-loading loading-late">
                 <Spinner />
                 {streamProblem ? `Can’t load the transcript yet: ${streamProblem}. Retrying…` : 'Loading transcript…'}
               </div>

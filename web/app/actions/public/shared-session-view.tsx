@@ -192,7 +192,7 @@ export const SharedSessionView = clientEntry(
                   <span>The sandbox it runs in is stopped. The transcript comes back when it starts again.</span>
                 </div>
               ) : items.length === 0 && !backlogLoaded ? (
-                <div class="transcript-loading">
+                <div class="transcript-loading loading-late">
                   <Spinner />
                   {unreachable ? 'Can’t reach the sandbox right now. Retrying…' : 'Loading transcript…'}
                 </div>

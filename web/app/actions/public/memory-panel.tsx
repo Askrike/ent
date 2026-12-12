@@ -189,7 +189,7 @@ export function Memories(handle: Handle<{ sandbox: Sandbox; onStart: () => void 
           </button>
         </div>
       ) : (
-        <div class="card empty">
+        <div class="card empty loading-late">
           <Spinner size={20} />
           <p>Reading Claude's memory files…</p>
         </div>
