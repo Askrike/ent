@@ -1,0 +1,41 @@
+# bat-redraw
+
+Finds what a screenshot misses: states of the page that last a few milliseconds.
+
+It opens its own Chrome window over the DevTools protocol (Chrome must listen on `--cdp`, default `http://127.0.0.1:9222`), drives it from a steps file, and records three things at once:
+
+- every frame Chrome's compositor paints (`Page.startScreencast`, every frame, PNG),
+- every DOM mutation, layout shift, long animation frame, slow input and page error, from a script injected before the page's own,
+- console errors, exceptions, failed requests and HTTP errors.
+
+The analyzer then reports:
+
+- short-lived visual states: frame B differs from A and the page is back to A within `--transient` (150 ms), with the before, during and after frames saved under `transients/`,
+- elements added and removed again within the threshold, nodes detached and re-attached, attributes and text that change and change back,
+- writes of identical values, heavy child churn, layout shifts with their sources, long frames with the scripts in them, frame gaps.
+
+```
+go run ./cmd/bat-redraw run --url https://bat-dev.forsman.ai/sandboxes --steps flow.txt --out /tmp/rec
+go run ./cmd/bat-redraw run --mobile --width 393 --height 852 --url ... --steps flow.txt --out /tmp/rec-phone
+go run ./cmd/bat-redraw record --attach bat-dev.forsman.ai/sessions --duration 30s --out /tmp/rec
+go run ./cmd/bat-redraw analyze --transient 100ms /tmp/rec
+```
+
+The window shares cookies with the rest of that Chrome, so sign in once (`bat dashboard-link`, then `goto` that URL as the first step) and later recordings are signed in.
+
+A steps file has one step per line; `go run ./cmd/bat-redraw` lists them. Selectors are CSS or `text=Visible text`:
+
+```
+goto https://bat-dev.forsman.ai/sessions
+waitfor text=New session
+click text=New session
+waitfor [role=dialog]
+press Escape
+throttle slow3g
+reload
+viewport 393 852 mobile
+media dark
+shot sessions-dark
+```
+
+Read `report.md` first, then open the `transients/NNN-*.png` triples for anything a person would notice. A state that recurs many times in one place is usually a caret or a spinner and is marked as such.
