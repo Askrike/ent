@@ -31,7 +31,7 @@ import { SharedSessionView } from './public/shared-session-view.tsx'
 import { TemplatesView } from './public/templates-view.tsx'
 import { RoutineView } from './public/routine-view.tsx'
 import { RoutinesView } from './public/routines-view.tsx'
-import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
+import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
@@ -166,6 +166,15 @@ function notFound(context: AppContext, status: Status, section: Section, what: s
     </div>,
     { status: 404 },
   )
+}
+
+const reposWaitMs = 400
+
+async function quickRepos(api: BatApi) {
+  let listed = api<Repo[]>('/api/v1/github/repos')
+    .then((repos) => (repos ?? []).map(({ fullName, private: isPrivate }) => ({ fullName, private: isPrivate })))
+    .catch(() => null)
+  return Promise.race([listed, new Promise<null>((resolve) => setTimeout(() => resolve(null), reposWaitMs))])
 }
 
 async function sessionsOrEmpty(api: BatApi, path: string) {
@@ -589,11 +598,12 @@ export default createController(routes, {
     },
     settings(context) {
       return withSession(context, async ({ api, status }) => {
-        let [integrations, env, tokens, me] = await Promise.all([
+        let [integrations, env, tokens, me, repos] = await Promise.all([
           api<Integrations>('/api/v1/integrations'),
           api<EnvVar[]>('/api/v1/env'),
           api<ApiToken[]>('/api/v1/tokens'),
           api<User>('/api/v1/me').catch(() => status.user),
+          quickRepos(api),
         ])
         let github = context.url.searchParams.get('github')
         let flash: Flash | undefined =
@@ -613,6 +623,7 @@ export default createController(routes, {
             tokens={tokens ?? []}
             baseUrl={status.baseUrl}
             user={me ?? status.user}
+            repos={repos}
             passwordLogin={status.passwordLogin}
             now={Date.now()}
           />,

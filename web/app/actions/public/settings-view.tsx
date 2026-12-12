@@ -36,7 +36,16 @@ type Confirm = { title: string; body: string; label: string; action: () => Promi
 export const SettingsView = clientEntry(
   import.meta.url,
   function SettingsView(
-    handle: Handle<{ integrations: Integrations; env: EnvVar[]; tokens: ApiToken[]; baseUrl: string; user?: User; passwordLogin: boolean; now: number }>,
+    handle: Handle<{
+      integrations: Integrations
+      env: EnvVar[]
+      tokens: ApiToken[]
+      baseUrl: string
+      user?: User
+      repos?: Pick<Repo, 'fullName' | 'private'>[] | null
+      passwordLogin: boolean
+      now: number
+    }>,
   ) {
     let integrations = handle.props.integrations
     let env = handle.props.env
@@ -45,7 +54,7 @@ export const SettingsView = clientEntry(
     let confirm: Confirm | null = null
     let busy = new Set<string>()
     let errors: Record<string, string | null> = {}
-    let repos: Pick<Repo, 'fullName' | 'private'>[] | null = null
+    let repos: Pick<Repo, 'fullName' | 'private'>[] | null = handle.props.repos ?? null
     let reposError: string | null = null
     let githubOrg = ''
     let claudeEditing = false
