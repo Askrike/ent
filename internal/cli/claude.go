@@ -254,8 +254,10 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 	ex := agentproto.Exec{Cmd: inTmux(id, argv, background), Cwd: cwd}
 	if !background {
 		detachHint()
-		stopWatching := watchLogins(ctx, c, sandbox)
-		code, err := runReattaching(ctx, c, sandbox, ex, agentproto.Exec{Shell: attachScript(tmuxSessionName(id))})
+		terminal := newTerminalID()
+		ex.Env = terminalEnv(terminal)
+		stopWatching := watchLogins(ctx, c, sandbox, terminal)
+		code, err := runReattaching(ctx, c, sandbox, ex, agentproto.Exec{Shell: attachScript(tmuxSessionName(id)), Env: terminalEnv(terminal)})
 		stopWatching()
 		c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, id)
 		if err == nil {
@@ -309,8 +311,9 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	detachHint()
 	target := firstNonEmpty(s.Tmux, tmuxSessionName(s.ID))
 	c.MarkSessionRead(ctx, sandbox, s.ID)
-	attach := agentproto.Exec{Shell: attachScript(target)}
-	stopWatching := watchLogins(ctx, c, sandbox)
+	terminal := newTerminalID()
+	attach := agentproto.Exec{Shell: attachScript(target), Env: terminalEnv(terminal)}
+	stopWatching := watchLogins(ctx, c, sandbox, terminal)
 	code, err := runReattaching(ctx, c, sandbox, attach, attach)
 	stopWatching()
 	c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, s.ID)

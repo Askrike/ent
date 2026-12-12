@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
@@ -139,5 +140,16 @@ func TestArchivedSessionsAreSetAside(t *testing.T) {
 	}
 	if len(archived) != 1 || archived[0].ID != "b" {
 		t.Fatalf("archived %+v", archived)
+	}
+}
+
+func TestLoginConfirmScriptParses(t *testing.T) {
+	w := &loginWatcher{terminal: "t_abc"}
+	script := w.confirmScript(api.SiteLoginRequest{Site: "it's.example", Browser: "Chrome", SandboxName: "li-x"})
+	if !strings.Contains(script, "BAT_TERMINAL=t_abc") || !strings.Contains(script, "display-popup") {
+		t.Fatal(script)
+	}
+	if out, err := exec.Command("bash", "-n", "-c", script).CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
 	}
 }

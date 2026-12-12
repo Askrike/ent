@@ -23,12 +23,13 @@ const terminalHeartbeat = 30 * time.Second
 
 func signinCmd() *cobra.Command {
 	var from string
+	var yes bool
 	cmd := &cobra.Command{
 		Use:     "signin <request-id>",
 		GroupID: "access",
 		Short:   "Copy a site's sign-in from a browser on this computer into a sandbox's Chrome",
 		Long: "When Claude in a sandbox asks you to sign in to a site, this copies that site's cookies from Chrome, Firefox or Safari on this computer into the sandbox's Chrome, so the sandbox is signed in as you.\n" +
-			"Only cookies for the site (and the sign-in domains it uses) are copied, and Claude never sees them. bat claude does this for you when you pick Import in Claude's prompt.",
+			"It asks before it reads your browser. Only cookies for the site (and the sign-in domains it uses) are copied, and Claude never sees them. bat claude asks the same question in your terminal when you pick Copy my sign-in.",
 		Example: "  bat signin lr_ab12cd34ef\n  bat signin lr_ab12cd34ef --from firefox",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -46,11 +47,14 @@ func signinCmd() *cobra.Command {
 				return errors.New("found no Chrome, Firefox or Safari profile on this computer")
 			}
 			browser := from
-			if browser == "" && isTTY(os.Stdin) {
+			if browser == "" {
 				browser, err = chooseBrowser(sources, req)
 				if err != nil {
 					return err
 				}
+			}
+			if err := confirm(yes, importQuestion(req, browser)); err != nil {
+				return err
 			}
 			out, err := importCookies(ctx, c, req, sources, browser)
 			if err != nil {
@@ -64,37 +68,24 @@ func signinCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&from, "from", "", "browser to copy from: chrome, firefox, safari, brave, edge or chromium")
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "copy without asking first")
 	return cmd
 }
 
+func importQuestion(req api.SiteLoginRequest, browser string) string {
+	return fmt.Sprintf("Copy your %s sign-in from %s on this computer into %s's Chrome?", req.Site, cmpOr(browser, "your browser"), req.SandboxName)
+}
+
 func chooseBrowser(sources []browsercookies.Source, req api.SiteLoginRequest) (string, error) {
-	type option struct {
-		label string
-		count int
+	browsers := browsercookies.Browsers(sources)
+	if len(browsers) == 1 || !isTTY(os.Stdin) {
+		return browsers[0], nil
 	}
-	var options []option
-	for _, s := range sources {
-		cookies, err := browsercookies.Read(s, req.Domains)
-		if err != nil || len(cookies) == 0 {
-			continue
-		}
-		options = append(options, option{s.Label(), len(cookies)})
-	}
-	switch len(options) {
-	case 0:
-		return "", fmt.Errorf("none of your browsers has %s cookies: sign in to %s in your browser first", req.Site, req.Site)
-	case 1:
-		return options[0].label, nil
-	}
-	items := make([]string, len(options))
-	for i, o := range options {
-		items[i] = fmt.Sprintf("%s  %s", o.label, dim(fmt.Sprintf("%d cookies", o.count)))
-	}
-	i, err := pick("Copy your "+req.Site+" sign-in from", items, 0)
+	i, err := pick("Copy your "+req.Site+" sign-in from", browsers, 0)
 	if err != nil {
 		return "", err
 	}
-	return options[i].label, nil
+	return browsers[i], nil
 }
 
 func importCookies(ctx context.Context, c *client.Client, req api.SiteLoginRequest, sources []browsercookies.Source, browser string) (api.SiteLoginRequest, error) {
@@ -119,18 +110,35 @@ func loginRequestPath(req api.SiteLoginRequest) string {
 	return "/api/v1/sandboxes/" + req.SandboxID + "/login-requests/" + req.ID
 }
 
+const (
+	terminalEnvVar  = "BAT_TERMINAL"
+	confirmTimeout  = 10 * time.Minute
+	confirmNoClient = 3
+	confirmYes      = 0
+	popupWidth      = 64
+	popupHeight     = 11
+)
+
+func newTerminalID() string {
+	return "t_" + strings.ReplaceAll(client.NewSessionID(), "-", "")[:12]
+}
+
+func terminalEnv(terminal string) map[string]string {
+	return map[string]string{terminalEnvVar: terminal}
+}
+
 type loginWatcher struct {
 	c        *client.Client
 	sandbox  string
 	terminal string
 	sources  []browsercookies.Source
 	mu       sync.Mutex
-	handled  map[string]bool
+	asking   map[string]bool
 }
 
-func watchLogins(ctx context.Context, c *client.Client, sandbox string) func() {
+func watchLogins(ctx context.Context, c *client.Client, sandbox, terminal string) func() {
 	ctx, cancel := context.WithCancel(ctx)
-	w := &loginWatcher{c: c, sandbox: sandbox, terminal: "t_" + client.NewSessionID()[:12], handled: map[string]bool{}}
+	w := &loginWatcher{c: c, sandbox: sandbox, terminal: terminal, asking: map[string]bool{}}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -212,18 +220,76 @@ func (w *loginWatcher) stream(ctx context.Context) {
 }
 
 func (w *loginWatcher) consider(ctx context.Context, r api.SiteLoginRequest) {
-	if r.State != api.LoginImporting {
-		return
-	}
 	w.mu.Lock()
-	key := r.ID + "/" + r.Browser + "/" + r.UpdatedAt.String()
-	if w.handled[key] {
-		w.mu.Unlock()
+	asking := w.asking[r.ID]
+	start := r.State == api.LoginImporting && !asking && w.hasBrowser(r.Browser)
+	if start {
+		w.asking[r.ID] = true
+	}
+	w.mu.Unlock()
+	if asking && r.State != api.LoginImporting {
+		w.closePopup(ctx)
 		return
 	}
-	w.handled[key] = true
-	w.mu.Unlock()
-	importCookies(ctx, w.c, r, w.sources, r.Browser)
+	if start {
+		go w.confirmAndImport(ctx, r)
+	}
+}
+
+func (w *loginWatcher) hasBrowser(browser string) bool {
+	if browser == "" {
+		return true
+	}
+	for _, s := range w.sources {
+		if strings.EqualFold(s.Browser, browser) || strings.EqualFold(s.Label(), browser) {
+			return true
+		}
+	}
+	return false
+}
+
+func (w *loginWatcher) confirmAndImport(ctx context.Context, r api.SiteLoginRequest) {
+	defer func() {
+		w.mu.Lock()
+		delete(w.asking, r.ID)
+		w.mu.Unlock()
+	}()
+	res, err := w.c.Exec(ctx, w.sandbox, api.ExecRequest{Command: w.confirmScript(r), Timeout: int(confirmTimeout / time.Second)})
+	if err != nil || ctx.Err() != nil {
+		return
+	}
+	var current api.SiteLoginRequest
+	if err := w.c.Do(ctx, http.MethodGet, "/api/v1/login-requests/"+r.ID, nil, &current); err != nil || current.State != api.LoginImporting {
+		return
+	}
+	switch res.ExitCode {
+	case confirmYes:
+		importCookies(ctx, w.c, current, w.sources, current.Browser)
+	case confirmNoClient:
+		w.c.Do(ctx, http.MethodPost, loginRequestPath(current)+"/cookies", api.CookieImport{Browser: cmpOr(current.Browser, "your browser"), Cookies: []api.BrowserCookie{}, Error: "Could not ask in your terminal. Run bat signin " + current.ID + " on your computer instead."}, nil)
+	default:
+		w.c.Do(ctx, http.MethodPost, loginRequestPath(current)+"/cookies", api.CookieImport{Browser: cmpOr(current.Browser, "your browser"), Cookies: []api.BrowserCookie{}, Error: "You said no on your computer, so nothing was copied."}, nil)
+	}
+}
+
+func (w *loginWatcher) findClient() string {
+	return fmt.Sprintf(`tty=""
+for c in $(tmux list-clients -F '#{client_pid}:#{client_tty}' 2>/dev/null); do
+  if tr '\0' '\n' < "/proc/${c%%%%:*}/environ" 2>/dev/null | grep -qx %s; then tty="${c#*:}"; fi
+done
+`, shellQuote(terminalEnvVar+"="+w.terminal))
+}
+
+func (w *loginWatcher) confirmScript(r api.SiteLoginRequest) string {
+	question := fmt.Sprintf("printf '\\n  Copy your %%s sign-in from %%s\\n  on this computer into %%s?\\n\\n  Only %%s cookies are copied.\\n  Claude never sees them.\\n\\n  y  yes      any other key  no  ' %s %s %s %s; IFS= read -rsn1 key; [ \"$key\" = y ] || [ \"$key\" = Y ]",
+		shellQuote(r.Site), shellQuote(cmpOr(r.Browser, "your browser")), shellQuote(r.SandboxName), shellQuote(r.Site))
+	return w.findClient() + fmt.Sprintf(`[ -n "$tty" ] || exit %d
+exec tmux display-popup -c "$tty" -w %d -h %d -T ' båt ' -E %s
+`, confirmNoClient, popupWidth, popupHeight, shellQuote("bash -c "+shellQuote(question)))
+}
+
+func (w *loginWatcher) closePopup(ctx context.Context) {
+	w.c.Exec(context.WithoutCancel(ctx), w.sandbox, api.ExecRequest{Command: w.findClient() + `[ -n "$tty" ] && tmux display-popup -C -c "$tty"` + "\n", Timeout: 10})
 }
 
 func cmpOr(v, fallback string) string {
