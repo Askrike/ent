@@ -15,6 +15,9 @@ let state: LiveState = 'connecting'
 let hadError = false
 let watchingNetwork = false
 let lastHeard = 0
+let failedOpens = 0
+const firstRetryMs = 1000
+const maxRetryMs = 30_000
 
 function inUse() {
   return eventListeners.size > 0 || stateListeners.size > 0 || versionListeners.size > 0
@@ -80,18 +83,21 @@ function open() {
   source.addEventListener('message', heard)
   source.addEventListener('open', () => {
     heard()
+    failedOpens = 0
     setState('live')
     if (hadError) emit({ type: 'resync' })
     hadError = false
   })
   source.addEventListener('error', () => {
     hadError = true
-    setState(source?.readyState === EventSource.CLOSED ? 'offline' : 'connecting')
+    setState(navigator.onLine ? 'connecting' : 'offline')
     if (source?.readyState === EventSource.CLOSED) {
       source = null
+      let delay = Math.min(maxRetryMs, firstRetryMs * 2 ** failedOpens)
+      failedOpens++
       setTimeout(() => {
         if (inUse()) open()
-      }, 3000)
+      }, delay)
     }
   })
   source.addEventListener('hello', (message) => {
