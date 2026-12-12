@@ -534,7 +534,9 @@ function WhereField(
     let sandboxValue = choice === 'message' ? draft.sessionSandbox : draft.placeSandbox
     let sandboxSelect =
       sandboxes.length === 0 ? (
-        <span class="hint">Create a sandbox first.</span>
+        <span class="hint">
+          You have no sandboxes yet. <a class="link" href="/sandboxes">Create one</a> first; each run happens inside it.
+        </span>
       ) : (
         <select
           class="select"
@@ -568,7 +570,7 @@ function WhereField(
         <label class="field">
           <span class="label">Where</span>
           {sandboxSelect}
-          <span class="hint">{eachRunHints[choice]}</span>
+          {sandboxes.length > 0 && <span class="hint">{eachRunHints[choice]}</span>}
         </label>
       )
     }

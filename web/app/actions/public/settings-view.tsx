@@ -468,7 +468,7 @@ export const SettingsView = clientEntry(
                         {github.installed ? (
                           <span class="badge success">Connected</span>
                         ) : github.configured ? (
-                          <span class="badge warn">App created, not installed</span>
+                          <span class="badge warn">{admin ? 'App created, not installed' : 'Not installed'}</span>
                         ) : (
                           <span class="badge">Not connected</span>
                         )}

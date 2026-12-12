@@ -6995,13 +6995,30 @@ html[data-terminal-docked] {
   display: none;
 }
 
+@media (max-width: 1400px) {
+  .users-table .role-col {
+    display: none;
+  }
+
+  .users-table .user-role {
+    display: flex;
+    width: fit-content;
+    margin-top: 4px;
+  }
+
+  .users-table .quota-cell {
+    min-width: 96px;
+  }
+}
+
 @media (max-width: 480px) {
   .users-table .role-col {
     display: none;
   }
 
   .users-table .user-role {
-    display: inline-flex;
+    display: flex;
+    width: fit-content;
     margin-top: 4px;
   }
 
