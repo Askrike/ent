@@ -324,12 +324,11 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
     return (
       <section class="card">
         <div class="card-header">
-          <h2 class="card-title">
+          <h2 class="card-title nowrap">
             <Icon name="message" size={15} />
             Claude sessions
+            {count > 0 && <span class="badge">{count}</span>}
           </h2>
-          {count > 0 && <span class="badge">{count}</span>}
-          <span class="spacer" />
           {running && (
             <button
               type="button"

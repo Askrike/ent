@@ -78,7 +78,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           <div class="detail-title">
             <div style={{ minWidth: 0 }}>
               <div class="row">
-                <h1 class="truncate">{worker.name}</h1>
+                <h1 class="truncate" title={worker.name}>{worker.name}</h1>
                 <button
                   type="button"
                   class="icon-btn"

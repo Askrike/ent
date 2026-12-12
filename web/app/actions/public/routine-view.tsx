@@ -376,7 +376,7 @@ export const RoutineView = clientEntry(
             <div class="detail-title">
               <div style={{ minWidth: 0 }}>
                 <div class="row">
-                  <h1 class="truncate">{label}</h1>
+                  <h1 class="truncate" title={label}>{label}</h1>
                   {suggested && <span class="badge accent">Suggested by Claude</span>}
                   {finished && <span class="badge">{routine.status === 'done' ? 'Done' : 'Ended'}</span>}
                 </div>
