@@ -14,3 +14,15 @@ export function localPortLink(href: string, sandboxId: string) {
   let query = path === '/' ? '' : `?path=${encodeURIComponent(path)}`
   return `/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/ports/${url.port}/open${query}`
 }
+
+export function linkWithoutPreviewToken(href: string) {
+  let url: URL
+  try {
+    url = new URL(href)
+  } catch {
+    return null
+  }
+  if (!url.searchParams.has('_bat')) return null
+  url.searchParams.delete('_bat')
+  return url.toString()
+}

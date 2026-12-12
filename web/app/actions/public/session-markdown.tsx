@@ -2,7 +2,7 @@ import type { Handle, RemixNode } from 'remix/component'
 
 import { FileLinkCard } from './file-link-card.tsx'
 import { fileLinkTarget } from './file-links.ts'
-import { localPortLink } from './local-links.ts'
+import { linkWithoutPreviewToken, localPortLink } from './local-links.ts'
 import { parseInline, type Block, type Inline } from './markdown.ts'
 import { currentSessionSandbox } from './session-images.tsx'
 import { ThreadLink } from './thread-link.tsx'
@@ -32,9 +32,17 @@ function renderInline(nodes: Inline[]): RemixNode[] {
         </a>
       )
     }
+    let privatePreview = isBareLink(node) ? linkWithoutPreviewToken(node.href) : null
     return (
-      <a key={index} class="link" href={node.href} target="_blank" rel="noopener noreferrer">
-        {renderInline(node.children)}
+      <a
+        key={index}
+        class="link"
+        href={node.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={privatePreview ? 'Private preview link: it carries a signed token, so anyone you give the full link can open it' : undefined}
+      >
+        {privatePreview ?? renderInline(node.children)}
       </a>
     )
   })

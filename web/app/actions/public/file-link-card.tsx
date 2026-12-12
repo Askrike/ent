@@ -14,6 +14,7 @@ import { formatBytes } from "./session-images.tsx";
 import type { FileLink } from "./types.ts";
 
 const inlineImageLimit = 15 * 1024 * 1024;
+const imageName = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 
 function fileStatus(file: FileLink | null | undefined) {
   if (file === undefined) return "Checking file…";
@@ -49,12 +50,14 @@ export function FileLinkCard(handle: Handle<{ target: FileLinkTarget }>) {
       filePreview(file?.contentType) === "image" &&
       (file?.size ?? 0) <= inlineImageLimit &&
       !imageFailed;
+    let awaitingImage = file === undefined && imageName.test(name);
     let extension = fileExtension(name);
     return (
       <span
         class="file-card"
         data-state={file ? file.state : file === null ? "gone" : "loading"}
       >
+        {awaitingImage && <span class="file-card-image" aria-hidden="true" />}
         {showImage && (
           <a
             class="file-card-image"

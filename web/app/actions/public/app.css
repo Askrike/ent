@@ -9174,6 +9174,7 @@ button.attachment.sent:hover {
 
 .file-card-image {
   display: block;
+  height: 220px;
   border-bottom: 1px solid var(--border);
   background: var(--panel-2);
 }
@@ -9181,7 +9182,7 @@ button.attachment.sent:hover {
 .file-card-image img {
   display: block;
   width: 100%;
-  max-height: 220px;
+  height: 100%;
   object-fit: contain;
 }
 

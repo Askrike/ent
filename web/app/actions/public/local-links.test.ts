@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { localPortLink } from './local-links.ts'
+import { linkWithoutPreviewToken, localPortLink } from './local-links.ts'
 
 describe('localPortLink', () => {
   it('opens loopback ports of the session sandbox through the dashboard', () => {
@@ -14,5 +14,16 @@ describe('localPortLink', () => {
     assert.equal(localPortLink('http://localhost', 'sb1'), null)
     assert.equal(localPortLink('http://localhost:3000', ''), null)
     assert.equal(localPortLink('not a url', 'sb1'), null)
+  })
+})
+
+describe('linkWithoutPreviewToken', () => {
+  it('drops the signed preview token from the text of a private link', () => {
+    assert.equal(linkWithoutPreviewToken('https://sb1-8000.bat.example/?_bat=1797646751.7b72'), 'https://sb1-8000.bat.example/')
+    assert.equal(linkWithoutPreviewToken('https://sb1-8000.bat.example/app?_bat=1.2&tab=x'), 'https://sb1-8000.bat.example/app?tab=x')
+  })
+  it('leaves links without a token alone', () => {
+    assert.equal(linkWithoutPreviewToken('https://sb1-8000.bat.example/'), null)
+    assert.equal(linkWithoutPreviewToken('not a url'), null)
   })
 })
