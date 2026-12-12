@@ -32,7 +32,7 @@ import { MessageQueue, RoutineToolCard, SessionRoutines } from './session-mailbo
 import { sessionMoved, slashQuery } from './slash-commands.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
-import { modelFamily, modelLabel, modelOptions } from './session-models.ts'
+import { modelFamily, modelLabel, modelOptions, modelVersion } from './session-models.ts'
 import { pollWhileVisible } from './poll.ts'
 import { watchAllSessions } from './all-sessions.ts'
 import { childrenOf, parentOf } from './session-family.ts'
@@ -593,7 +593,7 @@ export const SessionView = clientEntry(
                   ))}
                 </select>
               ) : (
-                session.model && <span class="session-meta-item mono hide-sm">{session.model}</span>
+                session.model && <span class="session-meta-item hide-sm" title={session.model}>{modelVersion(session.model)}</span>
               )}
               <SessionRoutines claudeId={session.id} sandboxId={sandboxId} initial={handle.props.routines} />
               {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (

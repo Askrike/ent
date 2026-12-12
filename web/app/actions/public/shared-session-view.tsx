@@ -2,6 +2,7 @@ import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { Icon, Wordmark } from './icons.tsx'
+import { modelVersion } from './session-models.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { setSharedImageBase } from './session-images.tsx'
 import { EventLog, currentActivity, groupTranscript, sessionState, sessionTitle, shortenPath, toolKind, toolPhrase, workingSince } from './session-format.ts'
@@ -166,7 +167,7 @@ export const SharedSessionView = clientEntry(
                     <span class="truncate">{shortenPath(session.cwd)}</span>
                   </span>
                 )}
-                {session?.model && <span class="session-meta-item mono hide-sm">{session.model}</span>}
+                {session?.model && <span class="session-meta-item hide-sm" title={session.model}>{modelVersion(session.model)}</span>}
                 {shared.sharedBy && <span class="session-meta-item">Shared by {shared.sharedBy}</span>}
                 <span class="spacer" />
                 {shared.available && !ended && (
