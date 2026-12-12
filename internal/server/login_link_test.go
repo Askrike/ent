@@ -74,8 +74,15 @@ func TestLoginLinkFlow(t *testing.T) {
 
 	again := httptest.NewRecorder()
 	h.ServeHTTP(again, httptest.NewRequest(http.MethodGet, path, nil))
-	if again.Code != http.StatusUnauthorized {
-		t.Fatalf("reuse got %d", again.Code)
+	if again.Code != http.StatusSeeOther || again.Header().Get("Location") != "/login?error=link_expired" {
+		t.Fatalf("reuse got %d to %q", again.Code, again.Header().Get("Location"))
+	}
+	signedIn := httptest.NewRequest(http.MethodGet, path, nil)
+	signedIn.AddCookie(cookies[0])
+	reused := httptest.NewRecorder()
+	h.ServeHTTP(reused, signedIn)
+	if reused.Code != http.StatusSeeOther || reused.Header().Get("Location") != "/" {
+		t.Fatalf("reuse while signed in got %d to %q", reused.Code, reused.Header().Get("Location"))
 	}
 }
 

@@ -74,7 +74,11 @@ func (s *Server) handleLoginLink(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	userID, ok := s.loginLinks.consume(hashToken(r.URL.Query().Get("code")), time.Now())
 	if !ok {
-		previewError(w, http.StatusUnauthorized, "Login link expired", "This sign-in link was already used or has expired. Request a new one.")
+		if _, signedIn := s.sessionUserID(r); signedIn {
+			http.Redirect(w, r, "/", http.StatusSeeOther)
+			return
+		}
+		http.Redirect(w, r, "/login?error=link_expired", http.StatusSeeOther)
 		return
 	}
 	if current, signedIn := s.sessionUserID(r); signedIn && current != userID {
