@@ -233,7 +233,9 @@ export function Composer(
       draftSession = target.sessionId
       text = readDraft(target.sessionId)
       recall = -1
+      menuDismissedFor = null
       handle.queueTask(() => {
+        if (attachments.items.length > 0) attachments.clear()
         if (field) field.value = text
         resize()
       })

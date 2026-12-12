@@ -1,7 +1,7 @@
 import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorMessage } from './api.ts'
+import { api, errorMessage } from './api.ts'
 import { timeAgo, timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
@@ -217,6 +217,20 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
 
 type CardState = 'loading' | 'ready' | 'gone'
 
+const routineListTtlMs = 5000
+let routineList: { at: number; routines: Promise<Routine[]> } | null = null
+
+function knownRoutines() {
+  if (!routineList || Date.now() - routineList.at > routineListTtlMs) {
+    let routines = api<Routine[]>('/api/v1/routines').then((list) => list ?? [])
+    routineList = { at: Date.now(), routines }
+    routines.catch(() => {
+      routineList = null
+    })
+  }
+  return routineList.routines
+}
+
 export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: SessionEvent; sandboxName: string; readOnly?: boolean }>) {
   let routine: Routine | null = null
   let state: CardState = 'loading'
@@ -232,11 +246,13 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
 
   async function load(id: string) {
     try {
-      routine = await api<Routine>(`/api/v1/routines/${encodeURIComponent(id)}`, { signal: handle.signal })
-      state = 'ready'
-    } catch (caught) {
+      let found = (await knownRoutines()).find((candidate) => candidate.id === id)
       if (handle.signal.aborted) return
-      state = caught instanceof ApiError && caught.status === 404 ? 'gone' : 'ready'
+      routine = found ?? null
+      state = found ? 'ready' : 'gone'
+    } catch {
+      if (handle.signal.aborted) return
+      state = 'ready'
     }
     handle.update()
   }

@@ -21,11 +21,9 @@ export function ShareDialog(handle: Handle<{ open: boolean; target: SessionTarge
   let share: SessionShare | null = null
   let loadedFor = ''
   let loading = false
-  let busy = false
+  let busy: SessionShareAccess | 'stop' | null = null
 
   async function load(target: SessionTarget) {
-    loading = true
-    handle.update()
     try {
       share = await api<SessionShare>(sharePath(target))
     } catch (error) {
@@ -38,20 +36,20 @@ export function ShareDialog(handle: Handle<{ open: boolean; target: SessionTarge
 
   async function setAccess(access: SessionShareAccess) {
     if (busy) return
-    busy = true
+    busy = access
     handle.update()
     try {
       share = await api<SessionShare>(sharePath(handle.props.target), { method: 'PUT', body: { access } })
     } catch (error) {
       toast.error('Could not share the session', errorMessage(error))
     }
-    busy = false
+    busy = null
     handle.update()
   }
 
   async function stopSharing() {
     if (busy) return
-    busy = true
+    busy = 'stop'
     handle.update()
     try {
       await api(sharePath(handle.props.target), { method: 'DELETE' })
@@ -60,7 +58,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; target: SessionTarge
     } catch (error) {
       toast.error('Could not stop sharing', errorMessage(error))
     }
-    busy = false
+    busy = null
     handle.update()
   }
 
@@ -69,6 +67,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; target: SessionTarge
     let key = `${target.sandboxId}/${target.sessionId}`
     if (open && loadedFor !== key) {
       loadedFor = key
+      loading = true
       handle.queueTask(() => load(target))
     }
     if (!open) loadedFor = ''
@@ -98,7 +97,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; target: SessionTarge
                   role="radio"
                   class="share-choice"
                   aria-checked={share?.access === choice.access ? 'true' : 'false'}
-                  disabled={busy}
+                  disabled={busy !== null}
                   mix={on('click', () => setAccess(choice.access))}
                 >
                   <Icon name={choice.access === 'public' ? 'globe' : 'users'} size={16} />
@@ -111,8 +110,8 @@ export function ShareDialog(handle: Handle<{ open: boolean; target: SessionTarge
             </div>
             <p class="share-note">The transcript is read live from the sandbox, so viewers see new messages as they arrive and nothing while the sandbox is stopped.</p>
             <div class="share-actions">
-              <button type="button" class="btn btn-sm btn-ghost btn-danger" disabled={busy} mix={on('click', stopSharing)}>
-                {busy ? <Spinner size={13} /> : <Icon name="x" size={14} />}
+              <button type="button" class="btn btn-sm btn-ghost btn-danger" disabled={busy !== null} mix={on('click', stopSharing)}>
+                {busy === 'stop' ? <Spinner size={13} /> : <Icon name="x" size={14} />}
                 Stop sharing
               </button>
               <a class="btn btn-sm btn-ghost" href={share.url} target="_blank" rel="noopener">
@@ -125,13 +124,13 @@ export function ShareDialog(handle: Handle<{ open: boolean; target: SessionTarge
           <div class="share-body">
             <div class="share-choices">
               {accessChoices.map((choice) => (
-                <button key={choice.access} type="button" class="share-choice" disabled={busy} mix={on('click', () => setAccess(choice.access))}>
+                <button key={choice.access} type="button" class="share-choice" disabled={busy !== null} mix={on('click', () => setAccess(choice.access))}>
                   <Icon name={choice.access === 'public' ? 'globe' : 'users'} size={16} />
                   <span class="share-choice-text">
                     <span class="share-choice-label">{choice.label}</span>
                     <span class="share-choice-detail">{choice.detail}</span>
                   </span>
-                  <span class="share-choice-go">{busy ? <Spinner size={13} /> : 'Create link'}</span>
+                  <span class="share-choice-go">{busy === choice.access ? <Spinner size={13} /> : 'Create link'}</span>
                 </button>
               ))}
             </div>
