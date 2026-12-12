@@ -49,6 +49,7 @@ import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 
 const bottomSlack = 96
+const headerScrollDepth = 140
 const navigationScrollSettleMs = 700
 const archiveHint = 'Stop Claude and hide this session from the list. Sending a message brings it back.'
 const resolvingMaxMs = 6000
@@ -144,13 +145,25 @@ export const SessionView = clientEntry(
       window.scrollTo({ top: Math.max(0, document.documentElement.scrollHeight - window.innerHeight), behavior })
     }
 
+    function isPastHeader() {
+      return window.scrollY > headerScrollDepth
+    }
+
+    function scrollToBottomWithBar() {
+      scrollToBottom()
+      let past = isPastHeader()
+      if (past === scrolledPast) return
+      scrolledPast = past
+      handle.update()
+    }
+
     function scheduleRender() {
       if (renderQueued) return
       renderQueued = true
       requestAnimationFrame(() => {
         renderQueued = false
         handle.update()
-        if (stuck) handle.queueTask(() => scrollToBottom())
+        if (stuck) handle.queueTask(scrollToBottomWithBar)
       })
     }
 
@@ -407,7 +420,7 @@ export const SessionView = clientEntry(
       window.addEventListener(
         'scroll',
         () => {
-          let past = window.scrollY > 140
+          let past = isPastHeader()
           let scrolledUp = window.scrollY < lastScrollY
           lastScrollY = window.scrollY
           let next = isAtBottom() || (stuck && (navigating || !scrolledUp))
