@@ -2532,6 +2532,11 @@ a.tab {
     height: min(48vh, 400px);
     min-height: 260px;
   }
+  .console.console-vnc:not(.maximized):not(.fullscreen) {
+    height: auto;
+    min-height: 0;
+    aspect-ratio: 16 / 9;
+  }
 }
 
 .console-hint kbd {

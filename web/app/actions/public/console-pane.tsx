@@ -350,7 +350,7 @@ export function ConsolePane(
           )}
         </div>
         <div
-          class={['console', fullscreen && 'fullscreen', maximized && 'maximized'].filter(Boolean).join(' ')}
+          class={['console', kind === 'desktop' && 'console-vnc', fullscreen && 'fullscreen', maximized && 'maximized'].filter(Boolean).join(' ')}
           mix={ref((node) => (frame = node))}
         >
           {maximized && (
