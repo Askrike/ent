@@ -62,6 +62,7 @@ interface Group {
 const buckets: TimeBucket[] = ['today', 'yesterday', 'week', 'older']
 
 const firstPaintRows = 20
+const typingPauseMs = 250
 const labelRefreshMs = 60_000
 
 function inFilter(session: ClaudeSession, filter: Filter) {
@@ -147,6 +148,14 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     if (!revealing) afterNextPaint(revealMoreRows)
   }
 
+  let typingPause: ReturnType<typeof setTimeout> | undefined
+
+  function paintFewRowsWhileTyping() {
+    rowBudget = firstPaintRows
+    clearTimeout(typingPause)
+    typingPause = setTimeout(revealMoreRows, typingPauseMs)
+  }
+
   function changeLocally(next: ClaudeSession[]) {
     sessions = next
     changedAt = Date.now()
@@ -166,6 +175,8 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     else collapsed.add(key)
     handle.update()
   }
+
+  handle.signal.addEventListener('abort', () => clearTimeout(typingPause))
 
   handle.queueTask(() => {
     afterNextPaint(revealMoreRows)
@@ -359,7 +370,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                     }),
                     on('input', (event) => {
                       query = event.currentTarget.value
-                      paintFewRowsFirst()
+                      paintFewRowsWhileTyping()
                       handle.update()
                     }),
                     on('keydown', (event) => {
