@@ -46,7 +46,7 @@ func (s *Server) handleGetSessionShare(w http.ResponseWriter, r *http.Request) {
 	}
 	share, err := s.store.SessionShare(r.Context(), key)
 	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "this session isn't shared")
+		writeJSON(w, http.StatusOK, nil)
 		return
 	}
 	if err != nil {

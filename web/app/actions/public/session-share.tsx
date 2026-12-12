@@ -25,7 +25,7 @@ export function ShareDialog(handle: Handle<{ open: boolean; target: SessionTarge
 
   async function load(target: SessionTarget) {
     try {
-      share = await api<SessionShare>(sharePath(target))
+      share = (await api<SessionShare | null>(sharePath(target))) ?? null
     } catch (error) {
       share = null
       if (!(error instanceof ApiError && error.status === 404)) toast.error('Could not load sharing', errorMessage(error))

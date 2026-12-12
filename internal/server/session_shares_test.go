@@ -31,8 +31,8 @@ func TestSessionShareLinks(t *testing.T) {
 	memberToken, _ := s.newAPIToken(ctx, member.ID, "test")
 	sharePath := "/api/v1/sandboxes/sbshare/sessions/" + sid + "/share"
 
-	if got := shareCall(s, "GET", sharePath, ownerToken.Token, "").Code; got != http.StatusNotFound {
-		t.Fatalf("unshared session: %d", got)
+	if got := shareCall(s, "GET", sharePath, ownerToken.Token, ""); got.Code != http.StatusOK || strings.TrimSpace(got.Body.String()) != "null" {
+		t.Fatalf("unshared session: %d %s", got.Code, got.Body.String())
 	}
 	if got := shareCall(s, "PUT", sharePath, memberToken.Token, `{"access":"public"}`).Code; got != http.StatusNotFound {
 		t.Fatalf("someone else shared the owner's session: %d", got)
