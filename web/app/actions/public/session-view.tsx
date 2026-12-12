@@ -604,7 +604,7 @@ export const SessionView = clientEntry(
                     try {
                       await changeModel(target, model)
                       chosenModel = { sessionId: session.id, model, from: session.model ?? '', at: Date.now() }
-                      toast.success(`Switching to ${modelLabel(model)}`, 'Applies from the next message.')
+                      toast.success(`Switching to ${modelLabel(model)}`)
                       refreshSoon(2500)
                     } catch (caught) {
                       select.value = shownModelFamily()

@@ -464,7 +464,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
     let where = routine ? describeWhere(routine) : suggestionPlace(input.place, sandboxName)
     let wasAdded = routine?.status === 'active' || routine?.status === 'paused' || routine?.status === 'done' || routine?.status === 'expired'
     let added = wasAdded && !gone
-    let outcome = gone ? (wasAdded ? 'removed' : 'dismissed') : added ? 'created' : ''
+    let outcome = gone ? (routine && !wasAdded ? 'dismissed' : 'removed') : added ? 'created' : ''
 
     if (direct) {
       return (
