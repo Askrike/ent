@@ -29,6 +29,7 @@ export const SharedSessionView = clientEntry(
     let renderQueued = false
     let ended = ''
     let backlogLoaded = false
+    let unreachable = false
 
     function isAtBottom() {
       return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - bottomSlack
@@ -75,6 +76,10 @@ export const SharedSessionView = clientEntry(
           },
           onReady() {
             backlogLoaded = true
+            scheduleRender()
+          },
+          onProblem(problem) {
+            unreachable = problem !== ''
             scheduleRender()
           },
           onState(next) {
@@ -188,7 +193,7 @@ export const SharedSessionView = clientEntry(
               ) : items.length === 0 && !backlogLoaded ? (
                 <div class="transcript-loading">
                   <Spinner />
-                  Loading transcript…
+                  {unreachable ? 'Can’t reach the sandbox right now. Retrying…' : 'Loading transcript…'}
                 </div>
               ) : items.length === 0 ? (
                 <div class="transcript-empty">

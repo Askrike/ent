@@ -85,6 +85,7 @@ export const SessionView = clientEntry(
     let messages: Message[] = []
     let pendingId = 0
     let streamState: StreamState = 'connecting'
+    let streamProblem = ''
     let backlogLoaded = false
     let stuck = true
     let unseen = 0
@@ -185,6 +186,7 @@ export const SessionView = clientEntry(
       pending = []
       unseen = 0
       stuck = true
+      streamProblem = ''
       backlogLoaded = log.events.length > 0
       messages = []
       loadMessages(signal)
@@ -209,6 +211,10 @@ export const SessionView = clientEntry(
           },
           onReady() {
             backlogLoaded = true
+            scheduleRender()
+          },
+          onProblem(problem) {
+            streamProblem = problem
             scheduleRender()
           },
           onState(next) {
@@ -589,7 +595,7 @@ export const SessionView = clientEntry(
                 </span>
               )}
               {streamState === 'reconnecting' && (
-                <span class="live" data-state="connecting" title="Transcript stream">
+                <span class="live" data-state="connecting" title={streamProblem ? `Transcript stream: ${streamProblem}` : 'Transcript stream'}>
                   <span class="live-dot" />
                   Reconnecting…
                 </span>
@@ -683,7 +689,7 @@ export const SessionView = clientEntry(
             ) : loadingTranscript ? (
               <div class="transcript-loading">
                 <Spinner />
-                Loading transcript…
+                {streamProblem ? `Can’t load the transcript yet: ${streamProblem}. Retrying…` : 'Loading transcript…'}
               </div>
             ) : items.length === 0 && outgoing.length === 0 ? (
               <div class="transcript-empty">

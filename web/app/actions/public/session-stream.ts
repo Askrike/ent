@@ -12,27 +12,44 @@ export function sharedSessionEventsUrl(token: string, tail = 2000) {
 
 export function streamSessionEvents(
   url: string,
-  handlers: { onEvent: (event: SessionEvent) => void; onState: (state: StreamState) => void; onReady: () => void },
+  handlers: { onEvent: (event: SessionEvent) => void; onState: (state: StreamState) => void; onReady: () => void; onProblem?: (problem: string) => void },
   signal: AbortSignal,
 ) {
   let source: EventSource | null = null
   let retry: ReturnType<typeof setTimeout> | undefined
   let attempts = 0
+  let problem = ''
+
+  function settle() {
+    if (!problem) return
+    problem = ''
+    handlers.onProblem?.('')
+    handlers.onState('live')
+  }
 
   function open() {
     if (signal.aborted) return
     source = new EventSource(url, { withCredentials: true })
     source.addEventListener('open', () => {
       attempts = 0
-      handlers.onState('live')
+      if (!problem) handlers.onState('live')
     })
     source.addEventListener('message', (message) => {
+      settle()
       try {
         handlers.onEvent(JSON.parse(message.data) as SessionEvent)
       } catch {}
     })
-    source.addEventListener('ready', () => handlers.onReady())
-    source.addEventListener('error', () => {
+    source.addEventListener('ready', () => {
+      settle()
+      handlers.onReady()
+    })
+    source.addEventListener('error', (event) => {
+      let reported = streamProblem(event)
+      if (reported && reported !== problem) {
+        problem = reported
+        handlers.onProblem?.(reported)
+      }
       handlers.onState('reconnecting')
       if (source?.readyState !== EventSource.CLOSED) return
       source = null
@@ -48,4 +65,14 @@ export function streamSessionEvents(
   })
   handlers.onState('connecting')
   open()
+}
+
+function streamProblem(event: Event) {
+  if (!(event instanceof MessageEvent) || typeof event.data !== 'string') return ''
+  try {
+    let parsed = JSON.parse(event.data) as { error?: unknown }
+    return typeof parsed.error === 'string' ? parsed.error : ''
+  } catch {
+    return ''
+  }
 }
