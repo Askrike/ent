@@ -30,6 +30,7 @@ import { sidebarWidthFromCookies } from './public/sidebar-width.ts'
 import { SharedSessionView } from './public/shared-session-view.tsx'
 import { TemplatesView } from './public/templates-view.tsx'
 import { RoutineView } from './public/routine-view.tsx'
+import { routineLabel } from './public/routine-format.ts'
 import { RoutinesView } from './public/routines-view.tsx'
 import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
@@ -447,7 +448,7 @@ export default createController(routes, {
           context,
           status,
           'routines',
-          routine.name,
+          routineLabel(routine),
           <RoutineView routine={routine} runs={runs} zone={userZone(status)} baseUrl={status.baseUrl} now={Date.now()} />,
         )
       })
