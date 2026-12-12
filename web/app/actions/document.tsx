@@ -4,7 +4,7 @@ import { ImportMap } from 'remix/component/server'
 import type { documentAssets } from '../assets.ts'
 import { Avatar, Wordmark, Icon, IconSprite, type IconName } from './public/icons.tsx'
 import { SessionSwitcher } from './public/session-switcher.tsx'
-import { InboxBadge, NavMore, NewSessionButton, SessionMenu, SidebarResizer, Toaster, WorkingSessions } from './public/shell-parts.tsx'
+import { InboxBadge, NavMore, inboxEntries, NewSessionButton, SessionMenu, SidebarResizer, Toaster, WorkingSessions } from './public/shell-parts.tsx'
 import { defaultSidebarWidth } from './public/sidebar-width.ts'
 import type { ClaudeSession, Status } from './public/types.ts'
 
@@ -91,10 +91,10 @@ function UserBadge(handle: Handle<{ login: string; avatarUrl?: string; admin: bo
 }
 
 export function Shell(
-  handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; sidebarWidth?: number; children?: RemixNode }>,
+  handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; path?: string; sidebarWidth?: number; children?: RemixNode }>,
 ) {
   return () => {
-    let { status, section, sessions = [], sidebarWidth = defaultSidebarWidth, children } = handle.props
+    let { status, section, sessions, path = '', sidebarWidth = defaultSidebarWidth, children } = handle.props
     let current = navSection(section)
     return (
       <div
@@ -121,7 +121,7 @@ export function Shell(
                 >
                   <Icon name={item.icon} />
                   {item.label}
-                  {item.section === 'sessions' && <InboxBadge />}
+                  {item.section === 'sessions' && <InboxBadge initial={sessions ? inboxEntries(sessions, path).attention : 0} />}
                 </a>
               )
               if (item.section !== 'sessions') return link
@@ -139,7 +139,7 @@ export function Shell(
             />
           </nav>
           <NewSessionButton placement="bar" />
-          <WorkingSessions sessions={sessions} />
+          <WorkingSessions sessions={sessions} path={path} />
           <div class="sidebar-footer">
             <a class="nav-link" href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">
               <Icon name="book" />

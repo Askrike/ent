@@ -22,6 +22,8 @@ import { SandboxesView } from './public/sandboxes-view.tsx'
 import { sessionTitle } from './public/session-format.ts'
 import { SessionView } from './public/session-view.tsx'
 import { SessionsView } from './public/sessions-view.tsx'
+import { inboxSnapshot } from './public/shell-parts.tsx'
+import { childrenOf, parentOf } from './public/session-family.ts'
 import { SettingsView } from './public/settings-view.tsx'
 import { sidebarWidthFromCookies } from './public/sidebar-width.ts'
 import { SharedSessionView } from './public/shared-session-view.tsx'
@@ -97,6 +99,7 @@ async function withSession(context: AppContext, handler: (session: Session) => P
   let session: Session
   try {
     session = await loadStatus(context)
+    if (session.status.authenticated && !session.status.setupRequired) startInbox(context, session.api)
   } catch (error) {
     return unreachablePage(context, error)
   }
@@ -113,11 +116,30 @@ async function withSession(context: AppContext, handler: (session: Session) => P
   }
 }
 
-function page(context: AppContext, status: Status, section: Section | undefined, title: string, body: RemixNode, init?: { status?: number; flash?: Flash }) {
+const inboxes = new WeakMap<AppContext, Promise<ClaudeSession[] | undefined>>()
+
+function startInbox(context: AppContext, api: BatApi) {
+  let inbox = api<ClaudeSession[]>('/api/v1/sessions').then(
+    (sessions) => sessions ?? [],
+    () => undefined,
+  )
+  inboxes.set(context, inbox)
+  return inbox
+}
+
+async function page(context: AppContext, status: Status, section: Section | undefined, title: string, body: RemixNode, init?: { status?: number; flash?: Flash }) {
+  let sessions = await inboxes.get(context)
+  let path = context.url.pathname
   return renderDocument(
     context,
     title,
-    <Shell status={status} section={section} sidebarWidth={sidebarWidthFromCookies(context.request.headers.get('Cookie'))}>
+    <Shell
+      status={status}
+      section={section}
+      sessions={sessions && inboxSnapshot(sessions)}
+      path={path}
+      sidebarWidth={sidebarWidthFromCookies(context.request.headers.get('Cookie'))}
+    >
       {body}
     </Shell>,
     init,
@@ -353,7 +375,8 @@ export default createController(routes, {
     },
     sessions(context) {
       return withSession(context, async ({ api, status }) => {
-        let [sessions, sandboxes, defaultModel] = await Promise.all([sessionsOrEmpty(api, '/api/v1/sessions'), sandboxesOrNull(api), sessionModelOrUndefined(api)])
+        let [inbox, sandboxes, defaultModel] = await Promise.all([inboxes.get(context), sandboxesOrNull(api), sessionModelOrUndefined(api)])
+        let sessions = inbox ?? (await sessionsOrEmpty(api, '/api/v1/sessions'))
         let running = sandboxes?.filter((sandbox) => sandbox.state === 'running').map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
         return page(
           context,
@@ -409,12 +432,15 @@ export default createController(routes, {
         let findSession = (sessions: ClaudeSession[]) => sessions.find((candidate) => candidate.id === context.params.sessionId)
         let session = findSession(await sessionsOrEmpty(api, sessionsPath)) ?? findSession(await sessionsOrEmpty(api, `${sessionsPath}?fresh=1`))
         if (!session) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
+        let everyone = (await inboxes.get(context)) ?? []
+        let parent = parentOf(session, everyone)
+        let relatives = [...(parent ? [parent] : []), ...childrenOf(session, everyone)]
         return page(
           context,
           status,
           'sessions',
           sessionTitle(session).slice(0, 80),
-          <SessionView session={session} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
+          <SessionView session={session} relatives={relatives} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
         )
       })
     },

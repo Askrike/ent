@@ -77,7 +77,7 @@ interface PendingMessage {
 
 export const SessionView = clientEntry(
   import.meta.url,
-  function SessionView(handle: Handle<{ session: ClaudeSession; sandboxId: string; sandboxName: string }>) {
+  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; sandboxId: string; sandboxName: string }>) {
     let session = handle.props.session
     let log = new EventLog()
     let expanded = new Set<string>()
@@ -101,7 +101,7 @@ export const SessionView = clientEntry(
     let lastToggle: Element | null = null
     let restored: { text: string; at: number } | undefined
     let followed = ''
-    let allSessions: ClaudeSession[] = []
+    let allSessions: ClaudeSession[] = handle.props.relatives ?? []
 
     async function pickUpRestoredDraft() {
       try {
@@ -480,6 +480,7 @@ export const SessionView = clientEntry(
       let mailboxWaiting = waitingMessages(messages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       let signingIn = activity !== undefined && toolKind(activity.tool) === 'login'
+      let loadingTranscript = items.length === 0 && outgoing.length === 0 && !backlogLoaded && !session.starting
       syncTitle(question || waiting || signingIn ? '❓' : working ? '●' : '')
 
       return (
@@ -587,10 +588,10 @@ export const SessionView = clientEntry(
                   Archived
                 </span>
               )}
-              {streamState !== 'live' && (
+              {streamState === 'reconnecting' && (
                 <span class="live" data-state="connecting" title="Transcript stream">
                   <span class="live-dot" />
-                  {streamState === 'connecting' ? 'Connecting…' : 'Reconnecting…'}
+                  Reconnecting…
                 </span>
               )}
               <span class="spacer" />
@@ -679,7 +680,7 @@ export const SessionView = clientEntry(
                   Starting Claude in {sandboxName || 'the sandbox'}…
                 </div>
               </>
-            ) : items.length === 0 && outgoing.length === 0 && !backlogLoaded ? (
+            ) : loadingTranscript ? (
               <div class="transcript-loading">
                 <Spinner />
                 Loading transcript…
@@ -766,7 +767,7 @@ export const SessionView = clientEntry(
                 </div>
               </div>
             ))}
-            {working && !question && !signingIn && <WorkingIndicator since={workingSince(log.events)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
+            {working && !question && !signingIn && !loadingTranscript && <WorkingIndicator since={workingSince(log.events)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
             {question && (
               <div class="transcript-waiting" role="status">
                 <Icon name="help" size={13} />

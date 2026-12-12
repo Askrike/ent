@@ -178,7 +178,7 @@ function writeInbox(sessions: ClaudeSession[]) {
   } catch {}
 }
 
-let inboxCount = 0
+let inboxCount: number | undefined
 const inboxCountListeners = new Set<(count: number) => void>()
 const sessionChangeListeners = new Set<() => void>()
 const sessionChanges = new Map<string, { session: ClaudeSession; at: number }>()
@@ -212,7 +212,25 @@ function needsAttention(session: ClaudeSession) {
   return !session.archived && ((session.running && (session.working || session.waiting)) || session.unread)
 }
 
-function inboxSnapshot(list: ClaudeSession[]) {
+export function inboxEntries(list: ClaudeSession[], current: string) {
+  let everything = list.filter((session) => !session.archived).map((session) => (sessionHref(session) === current ? { ...session, unread: false } : session))
+  let { families } = sessionFamilies(everything)
+  let entries = families
+    .map((family) => {
+      let rootShown = needsAttention(family.root)
+      let children = family.members.filter(needsAttention).sort((a, b) => stateRank[inboxState(a)] - stateRank[inboxState(b)] || byUpdated(a, b))
+      let shown = rootShown ? [family.root, ...children] : children
+      let urgency = Math.min(...shown.map((session) => stateRank[inboxState(session)]))
+      let latest = shown.map((session) => session.updatedAt).sort().at(-1) ?? family.root.updatedAt
+      let asking = (rootShown && asksForYou(family.root, false) ? 1 : 0) + children.filter((child) => asksForYou(child, true)).length
+      return { family, children, shown, urgency, latest, asking }
+    })
+    .filter((entry) => entry.shown.length > 0)
+    .sort((a, b) => a.urgency - b.urgency || byUpdated({ updatedAt: a.latest }, { updatedAt: b.latest }))
+  return { entries, attention: entries.reduce((sum, entry) => sum + entry.asking, 0) }
+}
+
+export function inboxSnapshot(list: ClaudeSession[]) {
   let { rootOf } = sessionFamilies(list)
   let keep = new Set<ClaudeSession>()
   for (let session of list) {
@@ -256,8 +274,8 @@ function asksForYou(session: ClaudeSession, isChild: boolean) {
   return isChild ? state === 'waiting' : state === 'waiting' || state === 'unread'
 }
 
-export const WorkingSessions = clientEntry(import.meta.url, function WorkingSessions(handle: Handle<{ sessions: ClaudeSession[] }>) {
-  let sessions = handle.props.sessions
+export const WorkingSessions = clientEntry(import.meta.url, function WorkingSessions(handle: Handle<{ sessions?: ClaudeSession[]; path: string }>) {
+  let sessions = handle.props.sessions ?? []
   publishSessions(sessions)
   let fetchedAt = 0
   let openFamilies = new Set<string>()
@@ -278,7 +296,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     sessionChangeListeners.add(listener)
     handle.signal.addEventListener('abort', () => sessionChangeListeners.delete(listener))
     window.addEventListener('popstate', () => handle.update(), { signal: handle.signal })
-    let cached = readInbox()
+    let cached = handle.props.sessions ? null : readInbox()
     if (cached) {
       sessions = cached
       handle.update()
@@ -332,24 +350,8 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
   }
 
   return () => {
-    let current = typeof location === 'undefined' ? '' : location.pathname
-    let everything = withSessionChanges(sessions, fetchedAt)
-      .filter((session) => !session.archived)
-      .map((session) => (sessionHref(session) === current ? { ...session, unread: false } : session))
-    let { families } = sessionFamilies(everything)
-    let entries = families
-      .map((family) => {
-        let rootShown = needsAttention(family.root)
-        let children = family.members.filter(needsAttention).sort((a, b) => stateRank[inboxState(a)] - stateRank[inboxState(b)] || byUpdated(a, b))
-        let shown = rootShown ? [family.root, ...children] : children
-        let urgency = Math.min(...shown.map((session) => stateRank[inboxState(session)]))
-        let latest = shown.map((session) => session.updatedAt).sort().at(-1) ?? family.root.updatedAt
-        let asking = (rootShown && asksForYou(family.root, false) ? 1 : 0) + children.filter((child) => asksForYou(child, true)).length
-        return { family, children, shown, urgency, latest, asking }
-      })
-      .filter((entry) => entry.shown.length > 0)
-      .sort((a, b) => a.urgency - b.urgency || byUpdated({ updatedAt: a.latest }, { updatedAt: b.latest }))
-    let attention = entries.reduce((sum, entry) => sum + entry.asking, 0)
+    let current = typeof location === 'undefined' ? handle.props.path : location.pathname
+    let { entries, attention } = inboxEntries(withSessionChanges(sessions, fetchedAt), current)
     if (typeof document !== 'undefined')
       handle.queueTask(() => {
         setTitlePart('count', attention > 0 ? `(${attention})` : '')
@@ -387,8 +389,8 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
 
 const inboxStateLabels: Record<string, string> = { waiting: 'Needs input', working: 'Working', unread: 'Unread', idle: 'Idle' }
 
-export const InboxBadge = clientEntry(import.meta.url, function InboxBadge(handle: Handle) {
-  let count = 0
+export const InboxBadge = clientEntry(import.meta.url, function InboxBadge(handle: Handle<{ initial?: number }>) {
+  let count = handle.props.initial ?? 0
 
   handle.queueTask(() => {
     let listener = (next: number) => {
@@ -397,7 +399,7 @@ export const InboxBadge = clientEntry(import.meta.url, function InboxBadge(handl
     }
     inboxCountListeners.add(listener)
     handle.signal.addEventListener('abort', () => inboxCountListeners.delete(listener))
-    listener(inboxCount)
+    if (inboxCount !== undefined) listener(inboxCount)
   })
 
   return () =>
