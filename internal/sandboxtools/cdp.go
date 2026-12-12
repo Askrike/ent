@@ -223,12 +223,12 @@ func (c *cdpConn) otherContexts(ctx context.Context) ([]string, error) {
 	return out.BrowserContextIDs, err
 }
 
-func (c *cdpConn) shareCookies(ctx context.Context, domains []string) int {
+func (c *cdpConn) siteCookies(ctx context.Context, domains []string) []map[string]any {
 	var out struct {
 		Cookies []map[string]any `json:"cookies"`
 	}
 	if c.call(ctx, "", "Storage.getCookies", nil, &out) != nil {
-		return 0
+		return nil
 	}
 	var site []map[string]any
 	for _, cookie := range out.Cookies {
@@ -241,17 +241,22 @@ func (c *cdpConn) shareCookies(ctx context.Context, domains []string) int {
 			site = append(site, cookie)
 		}
 	}
+	return site
+}
+
+func (c *cdpConn) shareSignIn(ctx context.Context, domains []string) {
+	site := c.siteCookies(ctx, domains)
+	if len(site) == 0 {
+		return
+	}
+	rememberForBrowserTool(site, domains)
 	contexts, err := c.otherContexts(ctx)
-	if err != nil || len(site) == 0 {
-		return 0
+	if err != nil {
+		return
 	}
-	shared := 0
 	for _, id := range contexts {
-		if c.call(ctx, "", "Storage.setCookies", map[string]any{"cookies": site, "browserContextId": id}, nil) == nil {
-			shared++
-		}
+		c.call(ctx, "", "Storage.setCookies", map[string]any{"cookies": site, "browserContextId": id}, nil)
 	}
-	return shared
 }
 
 func (c *cdpConn) reload(ctx context.Context, targetID string) error {

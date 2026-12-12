@@ -137,6 +137,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
 	cfg.Files = append(cfg.Files, chromePolicyFiles()...)
+	cfg.Commands = append(cfg.Commands, browserStorageStateCommand())
 
 	placeholders := sandboxPlaceholders(s.cfg.BaseURL, s.cfg.PreviewDomain, rec)
 	cfg.Files = append(cfg.Files, sandboxSkillFiles(placeholders)...)
@@ -187,7 +188,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 func toolMCPServers(rec store.SandboxRecord) map[string]any {
 	servers := map[string]any{}
 	for tool, server := range map[string]map[string]any{
-		api.ToolBrowser:  stdioMCP("/usr/local/bin/bat-browser-mcp"),
+		api.ToolBrowser:  stdioMCP("/usr/local/bin/bat-browser-mcp", "--storage-state", sandboxtools.BrowserStorageState),
 		api.ToolDevTools: stdioMCP("/usr/local/bin/bat-agent", "devtools-mcp"),
 		api.ToolDesktop:  stdioMCP("/usr/local/bin/bat-agent", "desktop-mcp"),
 	} {
@@ -293,4 +294,10 @@ func chromePolicyFiles() []agentproto.File {
 		files = append(files, agentproto.File{Path: dir + "/bat-logins.json", Mode: 0o644, Content: policy})
 	}
 	return files
+}
+
+func browserStorageStateCommand() string {
+	path := shellQuote(sandboxtools.BrowserStorageState)
+	create := "umask 077; mkdir -p \"$(dirname " + path + ")\" && printf '%s' '{\"cookies\":[],\"origins\":[]}' > " + path
+	return "[ -s " + path + " ] || runuser -u user -- sh -c " + shellQuote(create)
 }

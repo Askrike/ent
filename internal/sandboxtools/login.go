@@ -471,7 +471,7 @@ func (f loginFlow) applyImport(ctx context.Context, r api.SiteLoginRequest, in a
 	if s, ok := signIns.Load(r.ID); ok {
 		cdp.reload(ctx, s.(signInSession).targetID)
 	}
-	cdp.shareCookies(ctx, r.Domains)
+	cdp.shareSignIn(ctx, r.Domains)
 	f.report(ctx, r.ID, api.SiteLoginProgress{State: api.LoginSignedIn, Detail: fmt.Sprintf("Copied %d cookies from %s.", len(cookies), in.Browser)})
 	return fmt.Sprintf("Signed in to %s: the user copied their sign-in from %s on their computer (%d cookies for %s). Reload the page and carry on.", r.Site, in.Browser, len(cookies), strings.Join(r.Domains, ", "))
 }
@@ -499,7 +499,7 @@ func (f loginFlow) finishSignIn(ctx context.Context, r api.SiteLoginRequest) (st
 		f.report(ctx, r.ID, api.SiteLoginProgress{State: api.LoginSigningIn, Detail: "Chrome has no new " + r.Site + " cookies yet. Finish signing in, then press I'm signed in again."})
 		return "", false
 	}
-	cdp.shareCookies(ctx, r.Domains)
+	cdp.shareSignIn(ctx, r.Domains)
 	f.report(ctx, r.ID, api.SiteLoginProgress{State: api.LoginSignedIn, Detail: "Signed in by you in the sandbox's Chrome."})
 	return fmt.Sprintf("Signed in to %s: the user signed in themselves in this sandbox's Chrome. Reload the page and carry on.", r.Site), true
 }
