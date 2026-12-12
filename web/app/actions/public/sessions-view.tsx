@@ -24,6 +24,14 @@ const filters: { key: Filter; label: string }[] = [
   { key: 'archived', label: 'Archived' },
 ]
 
+const emptyFilterText: Record<Filter, string> = {
+  all: 'No sessions yet.',
+  unread: 'All caught up. Sessions with replies you have not read show up here.',
+  waiting: 'Nothing needs you. Sessions where Claude asks a question or waits for permission show up here.',
+  working: 'Claude is not working on anything right now.',
+  archived: 'Nothing archived. Archiving a session stops its Claude and keeps it here.',
+}
+
 type GroupKey = 'waiting' | 'unread' | 'working' | 'never' | TimeBucket
 
 type Sort = 'updated' | 'opened'
@@ -300,7 +308,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                       class="session-filter"
                       id={`session-filter-${item.key}`}
                       aria-controls="session-filter-panel"
-                      data-tone={item.key}
+                      data-tone={count > 0 ? item.key : undefined}
                       aria-selected={filter === item.key ? 'true' : 'false'}
                       tabIndex={filter === item.key ? 0 : -1}
                       mix={on('click', () => selectFilter(item.key))}
@@ -371,7 +379,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
               {visible.length === 0 ? (
                 <div class="session-none">
                   <Icon name="search" size={18} />
-                  <p>{filtered ? 'No sessions match.' : filter === 'archived' ? 'Nothing archived. Archiving a session stops its Claude and keeps it here.' : 'Nothing here.'}</p>
+                  <p>{normalized !== '' ? 'No sessions match.' : emptyFilterText[filter]}</p>
                   {filtered && (
                     <button
                       type="button"
@@ -383,7 +391,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                         handle.update()
                       })}
                     >
-                      Clear filters
+                      {normalized !== '' ? 'Clear filters' : 'Show all sessions'}
                     </button>
                   )}
                 </div>

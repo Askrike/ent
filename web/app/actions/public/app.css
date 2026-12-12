@@ -3660,7 +3660,7 @@ kbd {
   text-align: center;
 }
 
-.session-filter[data-tone='waiting'] .session-filter-count:not(:empty) {
+.session-filter[data-tone='waiting'] .session-filter-count {
   color: var(--warn);
 }
 
