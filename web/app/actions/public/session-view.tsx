@@ -247,7 +247,7 @@ export const SessionView = clientEntry(
         },
         signal,
       )
-      pollWhileVisible(() => (session.waiting ? 2000 : 5000), (pollSignal) => refreshSession(sandboxId, sessionId, signal, pollSignal), signal)
+      pollWhileVisible(() => (session.waiting ? 5000 : 15000), (pollSignal) => refreshSession(sandboxId, sessionId, signal, pollSignal), signal)
     }
 
     let acting: SessionAction | null = null
