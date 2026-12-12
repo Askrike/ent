@@ -344,7 +344,6 @@ export const SandboxesView = clientEntry(
                               href={sandboxHref(sandbox, 'terminal')}
                               title="Open terminal"
                               aria-label={`Open terminal for ${sandbox.name}`}
-                              aria-disabled={running ? undefined : 'true'}
                             >
                               <Icon name="terminal" size={15} />
                             </a>

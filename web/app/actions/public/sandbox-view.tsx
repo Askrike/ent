@@ -397,11 +397,11 @@ const sandboxTools: { id: string; name: string; icon: IconName; description: str
 ]
 
 function ToolsCard(handle: Handle<{ sandbox: Sandbox; onSandbox: (sandbox: Sandbox) => void }>) {
-  let busy = new Set<string>()
+  let busy = new Map<string, boolean>()
   let error: string | null = null
 
   async function setTool(id: string, name: string, enabled: boolean) {
-    busy.add(id)
+    busy.set(id, enabled)
     error = null
     handle.update()
     try {
@@ -427,7 +427,7 @@ function ToolsCard(handle: Handle<{ sandbox: Sandbox; onSandbox: (sandbox: Sandb
         </div>
         <div class="card-body stack">
           {sandboxTools.map((tool) => {
-            let enabled = tools[tool.id] ?? true
+            let enabled = busy.get(tool.id) ?? tools[tool.id] ?? true
             return (
               <div class="tool-row" key={tool.id}>
                 <div class="integration-logo">
@@ -437,8 +437,12 @@ function ToolsCard(handle: Handle<{ sandbox: Sandbox; onSandbox: (sandbox: Sandb
                   <div class="tool-name">{tool.name}</div>
                   <p class="muted small">{tool.description}</p>
                 </div>
-                {busy.has(tool.id) && <Spinner />}
-                <Switch checked={enabled} label={tool.name} disabled={busy.has(tool.id)} onChange={(next) => setTool(tool.id, tool.name, next)} />
+                {busy.has(tool.id) && (
+                  <span class="reveal-late">
+                    <Spinner />
+                  </span>
+                )}
+                <Switch checked={enabled} label={tool.name} onChange={(next) => busy.has(tool.id) || setTool(tool.id, tool.name, next)} />
               </div>
             )
           })}
