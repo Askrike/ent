@@ -739,3 +739,17 @@ export interface RoutinesHealth {
   runsToday: number
   stuck?: string[]
 }
+
+export interface SavedLoginCreate {
+  site: string
+  username: string
+  password: string
+  totp?: string
+  sandboxes?: string[]
+}
+
+export interface SavedLoginUpdate {
+  username?: string
+  password?: string
+  totp?: string
+}

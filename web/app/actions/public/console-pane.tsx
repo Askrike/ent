@@ -431,6 +431,7 @@ export function ConsolePane(
           <div class="console-body">
             <div
               class={kind === 'desktop' ? 'console-screen vnc' : 'console-screen'}
+              data-keyboard-capture={kind === 'desktop' ? '' : undefined}
               mix={[
                 ref((node) => {
                   container = node

@@ -132,7 +132,7 @@ function LiveWindow(handle: Handle<{ sandboxId: string; rect: ScreenRect; full?:
     }
     let connected = state.kind === 'connected'
     return (
-      <div class="login-live" data-full={full ? '' : undefined}>
+      <div class="login-live" data-full={full ? '' : undefined} data-keyboard-capture="">
         <div class="login-live-frame" style={{ aspectRatio: `${rect.width} / ${rect.height}`, maxWidth: `${rect.width}px` }}>
           <div class="login-live-screen" mix={ref((node) => mount(node))} />
           {!connected && (

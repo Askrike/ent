@@ -55,6 +55,7 @@ export function openLoginWindow(container: HTMLElement, sandboxId: string, initi
   function connect(silent = false) {
     clearTimeout(retryTimer)
     retryTimer = undefined
+    let hadKeyboard = container.contains(document.activeElement)
     rfb?.disconnect()
     container.replaceChildren()
     if (!silent) {
@@ -67,6 +68,7 @@ export function openLoginWindow(container: HTMLElement, sandboxId: string, initi
     client.clipViewport = true
     client.resizeSession = false
     client.background = 'transparent'
+    if (hadKeyboard) client.focus()
     let cropped = client as unknown as CroppedRFB
     cropped._updateClip = fit
     cropped._updateScale = () => {}

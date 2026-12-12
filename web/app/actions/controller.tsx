@@ -435,7 +435,7 @@ export default createController(routes, {
       return withSession(context, async ({ api, status }) => {
         let [logins, sandboxes] = await Promise.all([api<SavedLogin[]>('/api/v1/logins'), sandboxesOrNull(api)])
         let admin = Boolean(status.user?.admin ?? true)
-        return page(context, status, 'settings', 'Logins', <LoginsView logins={logins ?? []} sandboxes={sandboxes ?? []} admin={admin} now={Date.now()} />)
+        return page(context, status, 'settings', 'Logins', <LoginsView logins={logins ?? []} sandboxes={sandboxes ?? []} currentUserId={status.user?.id ?? ''} admin={admin} now={Date.now()} />)
       })
     },
     async share(context) {

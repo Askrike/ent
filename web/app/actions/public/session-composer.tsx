@@ -5,6 +5,7 @@ import { api, errorMessage } from './api.ts'
 import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, watchPageDrops, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
+import { trackKeyboardCapture } from './keyboard-capture.ts'
 import { interruptSession, sendKeys, sendMessage, type SessionTarget } from './session-input.ts'
 import { matchCommands, slashQuery } from './slash-commands.ts'
 import { toast } from './toast.ts'
@@ -155,7 +156,7 @@ export function Composer(
     }
     sending = false
     handle.update()
-    field?.focus()
+    focusUnlessCaptured()
   }
 
   async function stop() {
@@ -180,11 +181,18 @@ export function Composer(
     }
   }
 
+  let keyboardCaptured = () => false
+
+  function focusUnlessCaptured() {
+    if (!keyboardCaptured()) field?.focus()
+  }
+
   function focusIfDesktop() {
-    if (!usesTouchKeyboard()) field?.focus()
+    if (!usesTouchKeyboard()) focusUnlessCaptured()
   }
 
   handle.queueTask(() => {
+    keyboardCaptured = trackKeyboardCapture(handle.signal)
     resize()
     focusIfDesktop()
     watchPageDrops(
@@ -200,7 +208,7 @@ export function Composer(
       (event) => {
         let target = event.target as HTMLElement | null
         let typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
-        if (event.key === '/' && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        if (event.key === '/' && !typing && !keyboardCaptured() && !event.metaKey && !event.ctrlKey && !event.altKey) {
           event.preventDefault()
           field?.focus()
         }
@@ -215,7 +223,7 @@ export function Composer(
       filledAt = fill.at
       if (!text.trim()) handle.queueTask(() => {
         setText(fill.text)
-        field?.focus()
+        focusUnlessCaptured()
       })
     }
     let matches = menuMatches()
