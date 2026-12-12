@@ -440,7 +440,7 @@ export function groupTranscript(events: SessionEvent[]): TranscriptItem[] {
       (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo' && !routineToolKind(event.tool) && toolKind(event.tool) !== 'login') || event.kind === 'tool_result'
     if (groupable) {
       if (last?.kind === 'tools') last.events.push(event)
-      else items.push({ kind: 'tools', id: event.id, events: [event] })
+      else items.push({ kind: 'tools', id: `group:${event.id}`, events: [event] })
       continue
     }
     items.push({ kind: 'event', event })

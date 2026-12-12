@@ -292,6 +292,7 @@ describe('tool rendering helpers', () => {
     )
     let first = items[1]
     assert.ok(first.kind === 'tools')
+    assert.notEqual(first.id, first.events[0].id)
     assert.equal(groupSummary(first.events), '1 command, read 1 file')
     assert.equal(groupSummary([event('s', 'tool_use', { tool: 'mcp__browser__browser_take_screenshot' })]), '1 screenshot')
   })
