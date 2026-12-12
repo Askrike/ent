@@ -380,7 +380,7 @@ func (w *loginWatcher) confirmAndImport(ctx context.Context, r api.SiteLoginRequ
 		w.askForFullDiskAccess(ctx, r)
 		return
 	}
-	res, err := w.c.Exec(ctx, w.sandbox, api.ExecRequest{Command: w.confirmScript(r), Timeout: int(confirmTimeout / time.Second)})
+	res, err := w.popup(ctx, w.confirmScript(r))
 	if err != nil || ctx.Err() != nil {
 		return
 	}
@@ -406,7 +406,7 @@ const (
 func (w *loginWatcher) askForFullDiskAccess(ctx context.Context, r api.SiteLoginRequest) {
 	sources := browsercookies.Sources()
 	blocked := lockedImport(r, sources, r.Browser, browsercookies.TerminalApp())
-	res, err := w.c.Exec(ctx, w.sandbox, api.ExecRequest{Command: w.fullDiskAccessScript(blocked), Timeout: int(confirmTimeout / time.Second)})
+	res, err := w.popup(ctx, w.fullDiskAccessScript(blocked))
 	if err != nil || ctx.Err() != nil {
 		return
 	}
@@ -464,6 +464,20 @@ func wrap(text string, width int) []string {
 		lines = append(lines, line)
 	}
 	return lines
+}
+
+func (w *loginWatcher) popup(ctx context.Context, script string) (api.ExecResult, error) {
+	for attempt := 0; ; attempt++ {
+		res, err := w.c.Exec(ctx, w.sandbox, api.ExecRequest{Command: script, Timeout: int(confirmTimeout / time.Second)})
+		if err != nil || res.ExitCode != confirmNoClient || attempt == 5 {
+			return res, err
+		}
+		select {
+		case <-ctx.Done():
+			return res, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 func (w *loginWatcher) findClient() string {

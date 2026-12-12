@@ -272,7 +272,7 @@ func TestStoppingAfterSafariNeedsFullDiskAccessTellsClaudeWhy(t *testing.T) {
 	for _, c := range e.Schema["properties"].(map[string]any)["method"].(map[string]any)["oneOf"].([]map[string]any) {
 		titles = append(titles, c["title"].(string))
 	}
-	if titles[2] != "Copy my sign-in from Safari on this computer (needs Full Disk Access)" || strings.Contains(titles[1], "Full Disk") {
+	if titles[2] != "Copy from Safari (needs Full Disk Access)" || strings.Contains(titles[1], "Full Disk") {
 		t.Fatal(titles)
 	}
 	asker.answers <- ElicitAnswer{Action: "accept", Content: map[string]any{"method": "import:Safari"}}
@@ -282,7 +282,7 @@ func TestStoppingAfterSafariNeedsFullDiskAccessTellsClaudeWhy(t *testing.T) {
 		r.Detail, r.Problem, r.App, r.Alternatives = "Safari's cookies need Full Disk Access, which Ghostty doesn't have.", api.ProblemFullDiskAccess, "Ghostty", []string{"Chrome"}
 	})
 	e = nextAsk(t, asker)
-	if !strings.Contains(e.Message, "turn on Ghostty, quit and reopen Ghostty, then run bat claude -c") {
+	if !strings.Contains(e.Message, "quit and reopen Ghostty, run bat claude -c and pick Safari again") {
 		t.Fatal(e.Message)
 	}
 	asker.answers <- ElicitAnswer{Action: "accept", Content: map[string]any{"method": "decline"}}

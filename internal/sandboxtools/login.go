@@ -364,7 +364,7 @@ func (f loginFlow) terminalPrompt(r api.SiteLoginRequest) (Elicitation, bool) {
 		message = r.Detail + "\nPick another way, or try again."
 		if r.Problem == api.ProblemFullDiskAccess {
 			app := cmpOr(r.App, "your terminal app")
-			message = r.Detail + "\nTo use Safari: System Settings → Privacy & Security → Full Disk Access, turn on " + app + ", quit and reopen " + app + ", then run bat claude -c and pick Safari again. This request stays open.\nOr pick another way now."
+			message = r.Detail + "\nTurn it on in System Settings → Privacy & Security → Full Disk Access,\nquit and reopen " + app + ", run bat claude -c and pick Safari again.\nThis stays open. Or pick another way now."
 		}
 	}
 	return Elicitation{
@@ -408,7 +408,7 @@ func methodChoices(r api.SiteLoginRequest) []map[string]any {
 	for _, browser := range r.Terminals {
 		title := "Copy my sign-in from " + browser + " on this computer"
 		if slices.Contains(r.NeedsAccess, browser) {
-			title += " (needs Full Disk Access)"
+			title = "Copy from " + browser + " (needs Full Disk Access)"
 		}
 		choices = append(choices, choice(api.LoginMethodImport+":"+browser, title))
 	}
