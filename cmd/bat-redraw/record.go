@@ -45,6 +45,7 @@ type recorder struct {
 	frameCount int
 	mu         sync.Mutex
 	started    time.Time
+	requests   map[string]string
 }
 
 func (r *recorder) writeLine(file *os.File, value any) {
@@ -225,6 +226,26 @@ func (r *recorder) pump(ctx context.Context, done chan struct{}) {
 				r.events.Write(append(item, '\n'))
 			}
 			r.mu.Unlock()
+		case "Network.requestWillBeSent":
+			var p struct {
+				RequestID string `json:"requestId"`
+				Request   struct {
+					URL string `json:"url"`
+				} `json:"request"`
+			}
+			if json.Unmarshal(event.Params, &p) == nil {
+				if r.requests == nil {
+					r.requests = map[string]string{}
+				}
+				r.requests[p.RequestID] = p.Request.URL
+			}
+		case "Network.loadingFinished":
+			var p struct {
+				RequestID string `json:"requestId"`
+			}
+			if json.Unmarshal(event.Params, &p) == nil {
+				delete(r.requests, p.RequestID)
+			}
 		case "Runtime.exceptionThrown", "Runtime.consoleAPICalled", "Log.entryAdded", "Network.loadingFailed", "Network.responseReceived", "Page.frameNavigated", "Page.javascriptDialogOpening":
 			r.handleLog(event)
 		}
@@ -307,12 +328,15 @@ func (r *recorder) handleLog(event cdpEvent) {
 		r.writeLine(r.logs, map[string]any{"t": t, "k": "log-" + p.Entry.Level, "msg": firstLine(p.Entry.Text), "src": p.Entry.URL})
 	case "Network.loadingFailed":
 		var p struct {
+			RequestID string `json:"requestId"`
 			ErrorText string `json:"errorText"`
 			Canceled  bool   `json:"canceled"`
 			Type      string `json:"type"`
 		}
 		json.Unmarshal(event.Params, &p)
-		r.writeLine(r.logs, map[string]any{"t": t, "k": "net-failed", "msg": p.ErrorText, "canceled": p.Canceled, "type": p.Type})
+		url := r.requests[p.RequestID]
+		delete(r.requests, p.RequestID)
+		r.writeLine(r.logs, map[string]any{"t": t, "k": "net-failed", "msg": strings.TrimSpace(p.ErrorText + " " + url), "canceled": p.Canceled, "type": p.Type})
 	case "Network.responseReceived":
 		var p struct {
 			Type     string `json:"type"`

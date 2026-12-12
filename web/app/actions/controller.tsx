@@ -21,7 +21,7 @@ import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
 import { sessionTitle } from './public/session-format.ts'
 import { SessionView } from './public/session-view.tsx'
-import { SessionsView } from './public/sessions-view.tsx'
+import { SessionsView, sortFromCookies } from './public/sessions-view.tsx'
 import { inboxSnapshot } from './public/shell-parts.tsx'
 import { childrenOf, parentOf } from './public/session-family.ts'
 import { SettingsView } from './public/settings-view.tsx'
@@ -383,7 +383,14 @@ export default createController(routes, {
           status,
           'sessions',
           'Sessions',
-          <SessionsView sessions={sessions} owners={otherOwners(sandboxes ?? [], status)} running={running} defaultModel={defaultModel} now={Date.now()} />,
+          <SessionsView
+            sessions={sessions}
+            owners={otherOwners(sandboxes ?? [], status)}
+            running={running}
+            defaultModel={defaultModel}
+            sort={sortFromCookies(context.request.headers.get('Cookie'))}
+            now={Date.now()}
+          />,
         )
       })
     },

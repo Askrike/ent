@@ -32,20 +32,15 @@ const sorts: { key: Sort; label: string }[] = [
   { key: 'opened', label: 'Recently opened' },
 ]
 
-const sortKey = 'bat-sessions-sort'
+const sortCookie = 'bat_sessions_sort'
 
-function readSort(): Sort {
-  try {
-    return localStorage.getItem(sortKey) === 'opened' ? 'opened' : 'updated'
-  } catch {
-    return 'updated'
-  }
+export function sortFromCookies(cookieHeader: string | null): Sort {
+  return cookieHeader?.match(new RegExp(`(?:^|;\\s*)${sortCookie}=opened`)) ? 'opened' : 'updated'
 }
 
 function writeSort(sort: Sort) {
-  try {
-    localStorage.setItem(sortKey, sort)
-  } catch {}
+  let maxAge = sort === 'opened' ? 60 * 60 * 24 * 365 : 0
+  document.cookie = `${sortCookie}=${sort}; path=/; max-age=${maxAge}; samesite=lax`
 }
 
 interface Group {
@@ -113,12 +108,12 @@ function matches(session: ClaudeSession, query: string) {
 }
 
 export const SessionsView = clientEntry(import.meta.url, function SessionsView(
-  handle: Handle<{ sessions: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; defaultModel?: string; now: number }>,
+  handle: Handle<{ sessions: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; defaultModel?: string; sort?: Sort; now: number }>,
 ) {
   let sessions = [...handle.props.sessions].sort(byUpdated)
   let now = handle.props.now
   let filter: Filter = 'all'
-  let sort: Sort = 'updated'
+  let sort: Sort = handle.props.sort ?? 'updated'
   let query = ''
   let collapsed = new Set<GroupKey>()
   let search: HTMLInputElement | null = null
@@ -135,6 +130,12 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     rowBudget = rowBudget + rowsPerFrame >= sessions.length ? Infinity : rowBudget + rowsPerFrame
     handle.update()
     afterNextPaint(revealMoreRows)
+  }
+
+  function paintFewRowsFirst() {
+    let revealing = rowBudget !== Infinity
+    rowBudget = firstPaintRows
+    if (!revealing) afterNextPaint(revealMoreRows)
   }
 
   function changeLocally(next: ClaudeSession[]) {
@@ -158,11 +159,6 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   }
 
   handle.queueTask(() => {
-    let remembered = readSort()
-    if (remembered !== sort) {
-      sort = remembered
-      handle.update()
-    }
     afterNextPaint(revealMoreRows)
     document.addEventListener(
       'keydown',
@@ -192,7 +188,9 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   })
 
   function selectFilter(next: Filter) {
+    if (next === filter) return
     filter = next
+    paintFewRowsFirst()
     handle.update()
     handle.queueTask(() => revealSelectedTab(filterList))
   }
@@ -317,6 +315,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                   mix={on('change', (event) => {
                     sort = event.currentTarget.value === 'opened' ? 'opened' : 'updated'
                     writeSort(sort)
+                    paintFewRowsFirst()
                     handle.update()
                   })}
                 >
@@ -340,10 +339,12 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                     }),
                     on('input', (event) => {
                       query = event.currentTarget.value
+                      paintFewRowsFirst()
                       handle.update()
                     }),
                     on('keydown', (event) => {
                       if (event.key !== 'Escape') return
+                      if (query) paintFewRowsFirst()
                       query = ''
                       event.currentTarget.blur()
                       handle.update()
@@ -366,6 +367,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                       mix={on('click', () => {
                         filter = 'all'
                         query = ''
+                        paintFewRowsFirst()
                         handle.update()
                       })}
                     >
