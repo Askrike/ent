@@ -82,9 +82,12 @@ function SessionRow(handle: Handle<{ session: ClaudeSession; index: number; sele
   }
 }
 
+const firstPaintRows = 14
+
 export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwitcher(handle: Handle) {
   let paletteOpen = false
   let paletteSessions: ClaudeSession[] = []
+  let rowLimit = Infinity
   let query = ''
   let selected = 0
   let dialog: HTMLDialogElement | null = null
@@ -114,10 +117,18 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
     query = ''
     selected = 0
     paletteOpen = true
+    rowLimit = firstPaintRows
     handle.update()
     handle.queueTask(() => {
       if (dialog && !dialog.open) dialog.showModal()
       dialog?.querySelector<HTMLInputElement>('.switcher-search')?.focus()
+      requestAnimationFrame(() =>
+        setTimeout(() => {
+          if (!paletteOpen || rowLimit === Infinity) return
+          rowLimit = Infinity
+          handle.update()
+        }),
+      )
     })
     refreshSessions(handle.signal)
       .then((fresh) => {
@@ -139,6 +150,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   }
 
   function moveSelection(step: number) {
+    rowLimit = Infinity
     let count = filtered().length
     if (count === 0) return
     selected = (selected + step + count) % count
@@ -256,7 +268,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   })
 
   return () => {
-    let rows = paletteOpen ? filtered() : []
+    let rows = paletteOpen ? filtered().slice(0, rowLimit) : []
     if (selected >= rows.length) selected = Math.max(0, rows.length - 1)
     return (
       <>
@@ -332,6 +344,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                       selected={index === selected}
                       onPick={() => pick(session)}
                       onHover={() => {
+                        if (selected === index) return
                         selected = index
                         handle.update()
                       }}
