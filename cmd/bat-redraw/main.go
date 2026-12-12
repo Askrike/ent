@@ -21,7 +21,8 @@ Steps (--steps FILE, one per line): goto URL, click SEL, dblclick SEL, tap SEL, 
 type SEL TEXT, fill SEL TEXT, keys TEXT, press KEY (Enter, Escape, Meta+k, ...), wait MS,
 waitfor SEL [MS], waitgone SEL, expect SEL [MS], eval JS, viewport W H [mobile],
 throttle none|offline|slow3g|fast3g, media light|dark, reload, back, forward,
-scroll SEL DY, mark LABEL, shot NAME. A selector is CSS or text=Visible text.
+scroll SEL DY, mark LABEL, shot NAME, copycookies FROM_URL TO_URL (sign a local dev server in
+with the live site's cookies). A selector is CSS or text=Visible text.
 `
 
 func main() {

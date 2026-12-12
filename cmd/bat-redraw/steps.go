@@ -275,6 +275,22 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 		return r.conn.call(ctx, r.session, "Input.dispatchMouseEvent", map[string]any{"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": dy}, nil)
 	case "media":
 		return r.conn.call(ctx, r.session, "Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": rest}}}, nil)
+	case "copycookies":
+		from, to := splitArgs(rest)
+		var got struct {
+			Cookies []map[string]any `json:"cookies"`
+		}
+		if err := r.conn.call(ctx, r.session, "Network.getCookies", map[string]any{"urls": []string{from}}, &got); err != nil {
+			return err
+		}
+		for _, cookie := range got.Cookies {
+			params := map[string]any{"name": cookie["name"], "value": cookie["value"], "url": to, "path": "/", "secure": true, "httpOnly": cookie["httpOnly"], "sameSite": "Lax"}
+			if err := r.conn.call(ctx, r.session, "Network.setCookie", params, nil); err != nil {
+				return err
+			}
+		}
+		r.mark("mark", fmt.Sprintf("copied %d cookies", len(got.Cookies)))
+		return nil
 	case "mark":
 		r.mark("mark", rest)
 		return nil
