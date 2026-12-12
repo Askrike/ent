@@ -446,7 +446,7 @@ export function RenameDialog(
         >
           <label class="field">
             <span class="label">{label}</span>
-            <input class="input mono" name="name" defaultValue={name} required autofocus pattern={namePattern} />
+            <input class="input mono" name="name" defaultValue={name} required autofocus pattern={namePattern} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" />
             <span class="hint">{hint}</span>
           </label>
           <ErrorText message={error} />
