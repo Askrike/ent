@@ -13,6 +13,7 @@ import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, settledSan
 import { defaultGroup } from './capacity.ts'
 import { MoveDialog, canMove } from './move-dialog.tsx'
 import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
+import { replaceInTitle } from './page-title.ts'
 import { toast } from './toast.ts'
 import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample } from './types.ts'
 import { UsageChart } from './usage-chart.tsx'
@@ -107,8 +108,14 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
 
   function followRename(next: Sandbox) {
     if (next.name === sandbox.name) return
-    document.title = document.title.replace(sandbox.name, next.name)
-    updateUrl(sandboxHref(next, tab === 'overview' ? undefined : tab), { signal: handle.signal }).catch(() => {})
+    let shownPath = sandboxHref(sandbox)
+    replaceInTitle(sandbox.name, next.name)
+    let apply = () => {
+      if (location.pathname !== shownPath) return
+      updateUrl(sandboxHref(next, tab === 'overview' ? undefined : tab), { signal: handle.signal }).catch(() => {})
+    }
+    if (history.state?.batDialog) window.addEventListener('popstate', () => setTimeout(apply), { once: true, signal: handle.signal })
+    else apply()
   }
 
   function selectTab(next: Tab) {
@@ -637,7 +644,11 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
               <h2 class="card-title">
                 Usage
               </h2>
-              {running && !stats && !statsError && <Spinner />}
+              {running && !stats && !statsError && (
+                <span class="reveal-late">
+                  <Spinner />
+                </span>
+              )}
               {showUsageCharts && (
                 <div class="usage-ranges" role="radiogroup" aria-label="Usage history range">
                   {usageRanges.map((range) => (
@@ -735,7 +746,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
                   </div>
                 </>
               ) : (
-                <div class="stack">
+                <div class="stack reveal-late">
                   <span class="skeleton" style={{ height: '28px' }} />
                   <span class="skeleton" style={{ height: '28px' }} />
                   <span class="skeleton" style={{ height: '28px' }} />

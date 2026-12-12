@@ -4,6 +4,7 @@ import type { Handle, RemixNode } from 'remix/component'
 import { errorMessage } from './api.ts'
 import { percent, stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { quietBack } from './quiet-back.ts'
 
 export function StatusPill(handle: Handle<{ state: string; label?: string }>) {
   return () => {
@@ -74,7 +75,7 @@ export function Dialog(
     if (element.open) element.close()
     if (pushedHistoryEntry) {
       pushedHistoryEntry = false
-      if (ownsHistoryEntry()) history.back()
+      if (ownsHistoryEntry()) quietBack()
     }
   }
 
@@ -87,7 +88,7 @@ export function Dialog(
       { signal: handle.signal },
     )
     handle.signal.addEventListener('abort', () => {
-      if (pushedHistoryEntry && ownsHistoryEntry()) history.back()
+      if (pushedHistoryEntry && ownsHistoryEntry()) quietBack()
     })
   })
 

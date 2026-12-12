@@ -1,6 +1,10 @@
 import { detectMultipleImportMapSupport, importModule, preloadShim } from 'remix/multiple-import-maps-polyfill'
 import { run } from 'remix/component'
 
+import { installQuietTraversals } from './quiet-back.ts'
+
+installQuietTraversals()
+
 const app = run({
   async loadModule(moduleUrl, exportName) {
     let mod = await importModule(moduleUrl)

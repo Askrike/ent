@@ -3,6 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { Icon } from './icons.tsx'
 import type { SessionImage } from './types.ts'
+import { quietBack } from './quiet-back.ts'
 
 let imageBase = ''
 
@@ -153,7 +154,7 @@ export function Lightbox(
     preloadNeighbors()
   })
   handle.signal.addEventListener('abort', () => {
-    if (ownsHistoryEntry()) history.back()
+    if (ownsHistoryEntry()) quietBack()
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true })
   })
 

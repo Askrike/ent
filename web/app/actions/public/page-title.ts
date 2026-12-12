@@ -20,3 +20,10 @@ export function setTitlePart(key: 'count' | 'state', value: string) {
 export function clearTitlePart(key: 'count' | 'state') {
   setTitlePart(key, '')
 }
+
+export function replaceInTitle(from: string, to: string) {
+  if (typeof document === 'undefined') return
+  if (!base || document.title !== applied) base = document.title
+  base = base.replace(from, to)
+  render()
+}
