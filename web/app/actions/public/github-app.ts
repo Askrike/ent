@@ -1,4 +1,5 @@
 import { api } from './api.ts'
+import { safeNext } from './safe-next.ts'
 
 export async function createGitHubApp(org: string) {
   let { action, manifest } = await api<{ action: string; manifest: string }>('/api/v1/integrations/github/manifest', {
@@ -16,10 +17,6 @@ export async function createGitHubApp(org: string) {
   form.setAttribute('data-rmx-document', '')
   document.body.append(form)
   form.submit()
-}
-
-export function safeNext(next: string | undefined | null) {
-  return next && next.startsWith('/') && !next.startsWith('//') ? next : '/sandboxes'
 }
 
 export function githubSignInHref(next: string | undefined | null) {

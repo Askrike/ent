@@ -2,7 +2,8 @@ import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { createGitHubApp, githubSignInHref, safeNext } from './github-app.ts'
+import { createGitHubApp, githubSignInHref } from './github-app.ts'
+import { safeNext } from './safe-next.ts'
 import { Icon } from './icons.tsx'
 import { ErrorText, Spinner } from './ui.tsx'
 

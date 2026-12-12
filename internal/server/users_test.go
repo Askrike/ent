@@ -444,3 +444,21 @@ func TestConcurrentReservationsCannotBothFitTheQuota(t *testing.T) {
 		t.Fatalf("second reservation fit next to the first: %v", err)
 	}
 }
+
+func TestSafeNextKeepsRedirectsOnThisSite(t *testing.T) {
+	for next, want := range map[string]string{
+		"/settings?tab=tokens": "/settings?tab=tokens",
+		"/device?code=AB-CD":   "/device?code=AB-CD",
+		"https://evil.com":     "/",
+		"//evil.com":           "/",
+		"/\\evil.com":          "/",
+		"/./\\evil.com":        "/",
+		"/\t/evil.com":         "/",
+		"/\n/evil.com":         "/",
+		"":                     "/",
+	} {
+		if got := safeNext(next); got != want {
+			t.Errorf("safeNext(%q) = %q, want %q", next, got, want)
+		}
+	}
+}

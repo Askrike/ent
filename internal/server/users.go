@@ -64,10 +64,14 @@ func (s *Server) ensureAdmin(ctx context.Context) error {
 }
 
 func safeNext(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.ContainsFunc(next, unsafeInRedirect) {
 		return "/"
 	}
 	return next
+}
+
+func unsafeInRedirect(r rune) bool {
+	return r == '\\' || r < 0x20 || r == 0x7f
 }
 
 func (s *Server) loginError(w http.ResponseWriter, r *http.Request, msg string) {
