@@ -83,6 +83,12 @@ func TestInTmuxBackground(t *testing.T) {
 	if argv[2] != "-d" || argv[4] != "bat-01234567" {
 		t.Fatalf("background session should start detached: %v", argv)
 	}
+	joined := strings.Join(argv, " ")
+	for _, want := range []string{"set-option -s escape-time 10", "set-option -s focus-events on"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing %q in %v", want, argv)
+		}
+	}
 }
 
 func TestParseClaudeArgs(t *testing.T) {

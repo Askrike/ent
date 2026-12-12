@@ -225,8 +225,10 @@ func inTmux(id string, argv []string, background bool) []string {
 	if background {
 		start = []string{"tmux", "new-session", "-d", "-s", name, "-x", "160", "-y", "48", command}
 	}
-	return append(start, ";", "set-option", "-t", name, "status", "off")
+	return append(append(start, ";", "set-option", "-t", name, "status", "off"), tmuxServerOptions...)
 }
+
+var tmuxServerOptions = []string{";", "set-option", "-s", "escape-time", "10", ";", "set-option", "-s", "focus-events", "on"}
 
 const channelFlag = "$(bat-agent channel-flag 2>/dev/null)"
 
