@@ -106,7 +106,6 @@ fi
 mkdir -p "$POLICY_DIR"
 cat > "$POLICY_DIR/bat.json" <<JSON
 {
-  "ExtensionInstallForcelist": ["fcoeoabgfenejglbffodgkkbkcdhcgfn;https://clients2.google.com/service/update2/crx"],
   "DefaultBrowserSettingEnabled": false,
   "MetricsReportingEnabled": false,
   "PromotionalTabsEnabled": false,

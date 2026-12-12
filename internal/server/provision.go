@@ -289,9 +289,20 @@ func chromePolicyFiles() []agentproto.File {
 		"PasswordLeakDetectionEnabled": false,
 		"AutofillCreditCardEnabled":    false,
 	})
+	browser, _ := json.Marshal(map[string]any{
+		"DefaultBrowserSettingEnabled": false,
+		"MetricsReportingEnabled":      false,
+		"PromotionalTabsEnabled":       false,
+		"BrowserSignin":                1,
+		"PasswordManagerEnabled":       false,
+		"PasswordLeakDetectionEnabled": false,
+	})
 	var files []agentproto.File
 	for _, dir := range chromePolicyDirs {
-		files = append(files, agentproto.File{Path: dir + "/bat-logins.json", Mode: 0o644, Content: policy})
+		files = append(files,
+			agentproto.File{Path: dir + "/bat-logins.json", Mode: 0o644, Content: policy},
+			agentproto.File{Path: dir + "/bat.json", Mode: 0o644, Content: browser},
+		)
 	}
 	return files
 }
