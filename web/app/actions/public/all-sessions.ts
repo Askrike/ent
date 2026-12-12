@@ -1,7 +1,16 @@
+import { api } from './api.ts'
+import { subscribe } from './live.ts'
+import { pollWhileVisible } from './poll.ts'
 import type { ClaudeSession } from './types.ts'
+
+type FeedListener = (sessions: ClaudeSession[], startedAt: number) => void
+
+const feedIntervalMs = 5000
 
 let latest: ClaudeSession[] | null = null
 const listeners = new Set<(sessions: ClaudeSession[]) => void>()
+const feedListeners = new Set<FeedListener>()
+let feed: { refresh: () => void; stop: AbortController } | null = null
 
 export function publishAllSessions(sessions: ClaudeSession[]) {
   latest = sessions
@@ -12,4 +21,34 @@ export function watchAllSessions(listener: (sessions: ClaudeSession[]) => void, 
   listeners.add(listener)
   signal.addEventListener('abort', () => listeners.delete(listener))
   if (latest) listener(latest)
+}
+
+function startFeed() {
+  let stop = new AbortController()
+  let polling = pollWhileVisible(
+    feedIntervalMs,
+    async (signal) => {
+      let startedAt = Date.now()
+      let fresh = (await api<ClaudeSession[]>('/api/v1/sessions', { signal })) ?? []
+      for (let listener of feedListeners) listener(fresh, startedAt)
+      publishAllSessions(fresh)
+    },
+    stop.signal,
+  )
+  subscribe((event) => {
+    if (event.type === 'sessions' || event.type === 'resync') polling.refresh()
+  }, stop.signal)
+  return { refresh: polling.refresh, stop }
+}
+
+export function followAllSessions(listener: FeedListener, signal: AbortSignal) {
+  feedListeners.add(listener)
+  if (!feed) feed = startFeed()
+  signal.addEventListener('abort', () => {
+    feedListeners.delete(listener)
+    if (feedListeners.size > 0 || !feed) return
+    feed.stop.abort()
+    feed = null
+  })
+  return { refresh: () => feed?.refresh() }
 }

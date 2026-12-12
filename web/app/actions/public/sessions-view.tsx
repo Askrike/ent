@@ -1,14 +1,12 @@
 import { clientEntry, on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api } from './api.ts'
 import { Icon } from './icons.tsx'
 import { NewSessionComposer, type ComposerSandbox, type Remembered } from './new-session-dialog.tsx'
 import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
 import { markRead } from './session-input.ts'
 import { openedTime, sortByRecentlyOpened } from './recent-sessions.ts'
-import { pollWhileVisible } from './poll.ts'
-import { subscribe } from './live.ts'
+import { followAllSessions } from './all-sessions.ts'
 import { SessionGlyph, SessionList, applySessionAction } from './session-parts.tsx'
 import { sessionFamilies, sessionKey } from './session-family.ts'
 import type { ClaudeSession } from './types.ts'
@@ -192,26 +190,17 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
       },
       { signal: handle.signal },
     )
-    let polling = pollWhileVisible(
-      5000,
-      async (signal) => {
-        let startedAt = Date.now()
-        let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
-        if (startedAt <= changedAt) return
-        let next = (fresh ?? []).sort(byUpdated)
-        let labelsMoved = Date.now() - now >= labelRefreshMs
-        if (loaded && !labelsMoved && JSON.stringify(next) === JSON.stringify(sessions)) return
-        loaded = true
-        sessions = next
-        now = Date.now()
-        handle.update()
-      },
-      handle.signal,
-      { immediate: !loaded },
-    )
-    subscribe((event) => {
-      if (event.type === 'sessions' || event.type === 'resync') polling.refresh()
+    let feed = followAllSessions((fresh, startedAt) => {
+      if (startedAt <= changedAt) return
+      let next = [...fresh].sort(byUpdated)
+      let labelsMoved = Date.now() - now >= labelRefreshMs
+      if (loaded && !labelsMoved && JSON.stringify(next) === JSON.stringify(sessions)) return
+      loaded = true
+      sessions = next
+      now = Date.now()
+      handle.update()
     }, handle.signal)
+    if (!loaded) feed.refresh()
   })
 
   function selectFilter(next: Filter) {

@@ -8,7 +8,6 @@ import { hideTabbarOnScroll } from './tabbar.ts'
 import { subscribe, watchLiveState, watchServerVersion, type LiveState } from './live.ts'
 import { loginPageHref } from './login-card.tsx'
 import { byUpdated, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
-import { pollWhileVisible } from './poll.ts'
 import { dismissToast, showToast, toast, watchToasts, type Toast } from './toast.ts'
 import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
@@ -17,7 +16,7 @@ import { NewSessionDialog } from './new-session-dialog.tsx'
 import { FamilyToggle, familyState } from './family-toggle.tsx'
 import { publishSessions } from './recent-sessions.ts'
 import { altShortcutLabel, matchesAltShortcut, newSessionShortcut } from './shortcuts.ts'
-import { publishAllSessions } from './all-sessions.ts'
+import { followAllSessions } from './all-sessions.ts'
 import { sessionFamilies, sessionKey as familyKey } from './session-family.ts'
 import { clampSidebarWidth, defaultSidebarWidth, maxSidebarWidth, minSidebarWidth, saveSidebarWidth } from './sidebar-width.ts'
 
@@ -313,22 +312,12 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
       sessions = cached
       handle.update()
     }
-    let inbox = pollWhileVisible(
-      5000,
-      async (signal) => {
-        let startedAt = Date.now()
-        let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
-        sessions = fresh ?? []
-        publishSessions(sessions)
-        fetchedAt = startedAt
-        publishAllSessions(sessions)
-        writeInbox(inboxSnapshot(withSessionChanges(sessions, fetchedAt)))
-        handle.update()
-      },
-      handle.signal,
-    )
-    subscribe((event) => {
-      if (event.type === 'sessions' || event.type === 'resync') inbox.refresh()
+    followAllSessions((fresh, startedAt) => {
+      sessions = fresh
+      publishSessions(sessions)
+      fetchedAt = startedAt
+      writeInbox(inboxSnapshot(withSessionChanges(sessions, fetchedAt)))
+      handle.update()
     }, handle.signal)
   })
 
