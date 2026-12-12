@@ -191,6 +191,7 @@ export function NewSandboxDialog(
   }
 
   async function submit() {
+    if (pending) return
     let template = chosenTemplate()
     if (!template && repoQuery.trim() && !addTypedRepo()) {
       error = 'Repositories must look like owner/name.'

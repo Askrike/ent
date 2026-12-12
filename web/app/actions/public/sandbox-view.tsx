@@ -9,7 +9,7 @@ import { ConsolePane } from './console-pane.tsx'
 import { Memories } from './memory-panel.tsx'
 import { Ports } from './ports-panel.tsx'
 import { SandboxSessions } from './session-parts.tsx'
-import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, type PowerAction } from './sandbox-actions.ts'
+import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, settledSandbox, type PowerAction } from './sandbox-actions.ts'
 import { defaultGroup } from './capacity.ts'
 import { MoveDialog, canMove } from './move-dialog.tsx'
 import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
@@ -122,8 +122,9 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   async function power(action: PowerAction) {
     busy = action
     handle.update()
+    let before = sandbox
     let updated = await powerSandbox(sandbox, action)
-    if (updated) sandbox = updated
+    if (updated) sandbox = settledSandbox(sandbox, before, updated)
     busy = null
     handle.update()
   }

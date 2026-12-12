@@ -7,7 +7,7 @@ import { since, sizeSummary } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { NewSandboxDialog } from './new-sandbox-dialog.tsx'
-import { byNewest, canStart, canStop, deleteSandbox, powerSandbox, sandboxHref } from './sandbox-actions.ts'
+import { byNewest, canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, settledSandbox } from './sandbox-actions.ts'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { Integrations, Sandbox, Size, User, Worker } from './types.ts'
 import { CodeBlock, ConfirmDialog, SandboxStatusPill } from './ui.tsx'
@@ -73,7 +73,8 @@ export const SandboxesView = clientEntry(
       handle.update()
       let updated = await powerSandbox(sandbox, action)
       busy.delete(sandbox.id)
-      if (updated) sandboxes = upsert(sandboxes, updated, byNewest)
+      let current = sandboxes.find((existing) => existing.id === sandbox.id)
+      if (updated) sandboxes = upsert(sandboxes, settledSandbox(current, sandbox, updated), byNewest)
       handle.update()
     }
 
@@ -250,7 +251,7 @@ export const SandboxesView = clientEntry(
                   <tr>
                     <th>Name</th>
                     <th>Status</th>
-                    <th class="hide-sm">Worker</th>
+                    <th class="worker-col">Worker</th>
                     <th class="hide-md">Size</th>
                     <th class="hide-sm">Uptime</th>
                     <th class="hide-md">Ports</th>
@@ -296,13 +297,19 @@ export const SandboxesView = clientEntry(
                         <td>
                           <SandboxStatusPill sandbox={sandbox} />
                         </td>
-                        <td class="hide-sm nowrap">
+                        <td class="worker-col">
                           {admin ? (
-                            <a class="muted" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                            <a
+                              class="muted truncate worker-cell"
+                              href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}
+                              title={sandbox.nodeName || undefined}
+                            >
                               {sandbox.nodeName || '—'}
                             </a>
                           ) : (
-                            <span class="muted">{sandbox.nodeName || '—'}</span>
+                            <span class="muted truncate worker-cell" title={sandbox.nodeName || undefined}>
+                              {sandbox.nodeName || '—'}
+                            </span>
                           )}
                         </td>
                         <td class="hide-md">
@@ -399,6 +406,7 @@ export const SandboxesView = clientEntry(
             workers={workers}
             githubInstalled={integrations.github.installed}
             onCreated={(sandbox) => {
+              if (sandboxes.some((existing) => existing.id === sandbox.id)) return
               sandboxes = upsert(sandboxes, sandbox, byNewest)
               handle.update()
             }}

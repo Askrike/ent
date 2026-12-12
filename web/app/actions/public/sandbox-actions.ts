@@ -47,3 +47,8 @@ export function sandboxHref(sandbox: Sandbox, tab?: string) {
 export function byNewest(a: { createdAt: string }, b: { createdAt: string }) {
   return Date.parse(b.createdAt) - Date.parse(a.createdAt)
 }
+
+export function settledSandbox(current: Sandbox | undefined, before: Sandbox, response: Sandbox) {
+  if (current && (current.state !== before.state || current.updatedAt !== before.updatedAt)) return current
+  return response
+}

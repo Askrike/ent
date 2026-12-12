@@ -829,6 +829,17 @@ html[data-sidebar-resizing] canvas {
   overflow-x: auto;
 }
 
+.worker-cell {
+  display: block;
+  max-width: 200px;
+}
+
+@media (max-width: 1360px) {
+  .worker-col {
+    display: none;
+  }
+}
+
 .table {
   width: 100%;
   border-collapse: separate;
