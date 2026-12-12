@@ -2479,14 +2479,20 @@ a.tab {
 
 .detail-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 24px;
 }
 
+.detail-header > .row {
+  flex-wrap: wrap;
+}
+
 .detail-title {
   display: flex;
+  flex: 1 1 320px;
   align-items: center;
   gap: 14px;
   min-width: 0;
