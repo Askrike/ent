@@ -285,7 +285,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                                 handle.props.onChange((handle.props.sandbox.ports ?? []).filter((existing) => existing.port !== port.port))
                                 toast.success(`Stopped hosting port ${port.port}`)
                               } catch (caught) {
-                                toast.error('Could not remove port', errorMessage(caught))
+                                toast.error(`Could not stop hosting port ${port.port}`, errorMessage(caught))
                               }
                               working.delete(port.port)
                               handle.update()

@@ -285,7 +285,7 @@ export const SettingsView = clientEntry(
                       action: async () => {
                         mergeClaudeAccounts(await api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'DELETE' }))
                         await refreshIntegrations()
-                        toast.success(`${name} removed`)
+                        toast.success(`Removed ${name}`)
                       },
                     }
                     handle.update()
@@ -1110,7 +1110,7 @@ export const SettingsView = clientEntry(
                                     await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' })
                                     tokens = tokens.filter((other) => other.id !== token.id)
                                     if (newToken?.id === token.id) newToken = null
-                                    toast.success('Token revoked')
+                                    toast.success(`Revoked ${token.name}`)
                                   },
                                 }
                                 handle.update()

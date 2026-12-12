@@ -107,7 +107,7 @@ export function SchedulingBadge(handle: Handle<{ worker: Worker }>) {
     if (free < nearlyFullMemoryMB) {
       return (
         <span class="badge warn" title="Smaller sandboxes may still fit. Memory is what limits how many sandboxes a worker takes.">
-          Nearly full · {formatFreeMemory(free)} free
+          Nearly full · {formatFreeMemory(free)} memory free
         </span>
       )
     }
