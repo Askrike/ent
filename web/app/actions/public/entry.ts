@@ -25,8 +25,23 @@ app.addEventListener('error', (event) => {
   console.error('Component error:', event.error)
 })
 
-let navigationApi = (window as { navigation?: EventTarget & { reload(options: { info: unknown }): unknown } }).navigation
+let navigationApi = (window as { navigation?: EventTarget & { transition: unknown; reload(options: { info: unknown }): unknown } }).navigation
+let slowNavigationTimer: ReturnType<typeof setTimeout> | undefined
+
+function settleNavigation() {
+  clearTimeout(slowNavigationTimer)
+  document.documentElement.removeAttribute('data-navigating')
+}
+
+navigationApi?.addEventListener('navigate', () => {
+  settleNavigation()
+  slowNavigationTimer = setTimeout(() => {
+    if (navigationApi.transition) document.documentElement.setAttribute('data-navigating', '')
+  }, 300)
+})
+navigationApi?.addEventListener('navigatesuccess', settleNavigation)
 navigationApi?.addEventListener('navigateerror', (event) => {
+  settleNavigation()
   if ((event as ErrorEvent).error instanceof TypeError) navigationApi.reload({ info: 'remix-document-reload' })
 })
 
