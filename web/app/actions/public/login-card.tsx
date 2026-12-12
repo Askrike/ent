@@ -690,6 +690,16 @@ export function LoginToolCard(handle: Handle<{ event: SessionEvent; result?: Ses
         </div>
       )
     }
+    if (!searching && handle.props.result && movedToBackground(handle.props.result.text)) {
+      return (
+        <div class="login-done muted-card">
+          <Icon name="key" size={14} />
+          <span>
+            Sign-in request for <strong>{siteName(input.site)}</strong> ended
+          </span>
+        </div>
+      )
+    }
     return (
       <div class="login" data-state="preparing">
         <LoginHead icon="key" busy title={searching ? 'Getting the sign-in ready' : 'Waiting for the sandbox'} site={input.site} />
