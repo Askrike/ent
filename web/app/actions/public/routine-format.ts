@@ -490,7 +490,7 @@ export function parseToolInput<T>(input: string | undefined): T {
 export function suggestionPlace(place: string | undefined, sandboxName: string) {
   if (place === 'this_session') return 'in this session'
   if (place === 'fork') return `in a fresh copy of ${sandboxName}`
-  if (place === 'new_session') return `new session in ${sandboxName}`
+  if (place === 'new_session') return `in ${sandboxName}`
   return place ?? ''
 }
 

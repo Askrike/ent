@@ -187,7 +187,7 @@ describe('routine tools in transcripts', () => {
     assert.deepEqual(parseToolInput('not json'), {})
     assert.equal(suggestionWhen({ cron: '0 9 * * 1-5', timezone: 'UTC' }), 'Every weekday at 09:00 (UTC)')
     assert.equal(suggestionWhen({ every: '2h' }), 'Every 2 hours')
-    assert.equal(suggestionPlace('new_session', 'salty'), 'new session in salty')
+    assert.equal(suggestionPlace('new_session', 'salty'), 'in salty')
     assert.equal(suggestionPlace('fork', 'salty'), 'in a fresh copy of salty')
     assert.equal(suggestionPlace('this_session', 'salty'), 'in this session')
   })

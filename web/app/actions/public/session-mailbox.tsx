@@ -424,7 +424,9 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
     let label = routine ? routineLabel(routine) : input.name ? (/^[a-z0-9-]+$/.test(input.name) ? humanName(input.name) : input.name) : 'Routine'
     let when = routine ? describeWhen(routine, zone, now) : suggestionWhen(input)
     let where = routine ? describeWhere(routine) : suggestionPlace(input.place, sandboxName)
-    let added = routine?.status === 'active' || routine?.status === 'paused' || routine?.status === 'done' || routine?.status === 'expired'
+    let wasAdded = routine?.status === 'active' || routine?.status === 'paused' || routine?.status === 'done' || routine?.status === 'expired'
+    let added = wasAdded && !gone
+    let outcome = gone ? (wasAdded ? 'removed' : 'dismissed') : added ? 'created' : ''
 
     if (direct) {
       return (
@@ -451,9 +453,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
         <div class="routine-card-head">
           <span class="routine-card-dot" />
           <span class="routine-card-title">{label}</span>
-          <span class="routine-card-sub">{[when, where].filter(Boolean).join(' · ')}</span>
-          {gone && <span class="routine-card-sub">· dismissed</span>}
-          {added && <span class="routine-card-sub">· created</span>}
+          <span class="routine-card-sub">{[when, where, outcome].filter(Boolean).join(' · ')}</span>
           <span class="spacer" />
           {!readOnly && added && (
             <span class="routine-card-actions">
