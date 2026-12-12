@@ -8047,6 +8047,17 @@ html[data-terminal-docked] {
   white-space: nowrap;
 }
 
+@media (max-width: 860px) {
+  .template-table .name-cell .row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .template-table .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .share-loading {
   display: grid;
   place-items: center;
