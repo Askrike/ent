@@ -8,6 +8,6 @@ export function safeNext(next: string | undefined | null) {
   } catch {
     return '/sandboxes'
   }
-  if (url.origin !== sameOrigin) return '/sandboxes'
+  if (url.origin !== sameOrigin || url.pathname.startsWith('//')) return '/sandboxes'
   return url.pathname + url.search + url.hash
 }
