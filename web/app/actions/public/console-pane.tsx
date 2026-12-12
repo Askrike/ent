@@ -68,6 +68,7 @@ export function ConsolePane(
   let maximized = false
   let ctrl = false
   let wasRunning = false
+  let wasOffline = false
   let wasActive = false
   let opening = false
   let confirmingNewShell = false
@@ -249,6 +250,9 @@ export function ConsolePane(
       state = { kind: 'connecting' }
     }
     wasRunning = running
+    let offline = Boolean(sandbox.workerOffline)
+    if (running && wasOffline && !offline && (state.kind === 'closed' || state.kind === 'error')) handle.queueTask(() => (session ? session.reconnect() : open()))
+    wasOffline = offline
     if (handle.props.active && !wasActive)
       handle.queueTask(() => {
         if (phone && kind === 'terminal' && (handle.props.docked || handle.props.sandbox.state === 'running')) expand()
