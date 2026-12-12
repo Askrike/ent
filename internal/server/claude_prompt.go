@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/tuipane"
 )
 
 const (
@@ -479,14 +480,38 @@ func (s *Server) handleSessionPrompt(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	screen, err := s.paneScreen(ctx, rec.ID, pane)
+	screen, err := s.sandboxOutput(ctx, rec.ID, colourCaptureScript(pane), paneScreenLimit)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, parsePrompt(screen))
+	writeJSON(w, http.StatusOK, colourScreenPrompt(screen))
+}
+
+const paneScreenLimit = 1 << 18
+
+func colourCaptureScript(pane string) string {
+	return fmt.Sprintf("tmux capture-pane -e -p -t '%s'", pane)
+}
+
+func colourScreenPrompt(screen string) api.SessionPrompt {
+	prompt := parsePrompt(tuipane.Plain(screen))
+	if prompt.Draft != "" {
+		if draft, ok := tuipane.InputDraft(screen); ok {
+			prompt.Draft = draft
+		}
+	}
+	return prompt
 }
 
 func (s *Server) paneScreen(ctx context.Context, sandboxID, pane string) (string, error) {
-	return s.sandboxOutput(ctx, sandboxID, fmt.Sprintf("tmux capture-pane -p -t '%s'", pane), 1<<18)
+	return s.sandboxOutput(ctx, sandboxID, fmt.Sprintf("tmux capture-pane -p -t '%s'", pane), paneScreenLimit)
+}
+
+func (s *Server) paneDraft(ctx context.Context, sandboxID, pane string) (string, bool) {
+	screen, err := s.sandboxOutput(ctx, sandboxID, colourCaptureScript(pane), paneScreenLimit)
+	if err != nil {
+		return "", false
+	}
+	return tuipane.InputDraft(screen)
 }

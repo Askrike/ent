@@ -1001,10 +1001,8 @@ func (s *Server) handleSessionInput(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	script := tmuxPasteScript(pane, in.Text)
-	if screen, err := s.paneScreen(ctx, rec.ID, pane); err == nil {
-		if keys := clearDraftKeys(parsePrompt(screen).Draft); len(keys) > 0 {
-			script = tmuxKeysScript(pane, keys) + script
-		}
+	if draft, _ := s.paneDraft(ctx, rec.ID, pane); draft != "" {
+		script = tmuxKeysScript(pane, clearDraftKeys(draft)) + script
 	}
 	s.sendToPane(ctx, w, rec.ID, script)
 }
@@ -1139,11 +1137,15 @@ func tmuxPane(target string) string {
 }
 
 func tmuxPasteScript(pane, text string) string {
+	return tmuxInsertScript(pane, text) + fmt.Sprintf(` &&
+sleep 0.4 &&
+tmux send-keys -t '%[1]s' Enter`, pane)
+}
+
+func tmuxInsertScript(pane, text string) string {
 	encoded := base64.StdEncoding.EncodeToString([]byte(text))
 	return fmt.Sprintf(`printf %%s '%[2]s' | base64 -d | tmux load-buffer -b bat-input - &&
-tmux paste-buffer -p -d -b bat-input -t '%[1]s' &&
-sleep 0.4 &&
-tmux send-keys -t '%[1]s' Enter`, pane, encoded)
+tmux paste-buffer -p -d -b bat-input -t '%[1]s'`, pane, encoded)
 }
 
 var imageRefPattern = regexp.MustCompile(`^([0-9a-fA-F-]{8,64}):(\d{1,3})$`)

@@ -2,9 +2,11 @@ package server
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
 )
@@ -69,5 +71,42 @@ func (s *Server) handleSessionModel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.sendToPane(ctx, w, rec.ID, tmuxPasteScript(pane, "/model "+in.Model))
+	draft, _ := s.paneDraft(ctx, rec.ID, pane)
+	script := tmuxPasteScript(pane, "/model "+in.Model)
+	if draft != "" {
+		script = tmuxKeysScript(pane, clearDraftKeys(draft)) + script
+	}
+	if _, err := s.runInSandbox(ctx, rec.ID, script, io.Discard); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if draft != "" {
+		go s.restoreDraft(context.WithoutCancel(ctx), rec.ID, pane, draft)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
+
+func (s *Server) restoreDraft(ctx context.Context, sandboxID, pane, draft string) {
+	ctx, cancel := context.WithTimeout(ctx, draftRestoreWithin)
+	defer cancel()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(draftRestorePoll):
+		}
+		now, ok := s.paneDraft(ctx, sandboxID, pane)
+		if !ok {
+			continue
+		}
+		if now == "" {
+			s.runInSandbox(ctx, sandboxID, tmuxInsertScript(pane, draft), io.Discard)
+		}
+		return
+	}
+}
+
+const (
+	draftRestorePoll   = 700 * time.Millisecond
+	draftRestoreWithin = 2 * time.Minute
+)

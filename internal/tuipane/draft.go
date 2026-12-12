@@ -17,6 +17,10 @@ func stripLine(l string) string {
 	return csi.ReplaceAllString(dimRun.ReplaceAllString(l, ""), "")
 }
 
+func Plain(screen string) string {
+	return csi.ReplaceAllString(screen, "")
+}
+
 func isRule(l string) bool {
 	t := strings.TrimSpace(l)
 	return utf8.RuneCountInString(t) >= 20 && strings.Trim(t, "─") == ""
