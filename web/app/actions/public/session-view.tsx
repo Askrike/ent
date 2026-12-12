@@ -733,7 +733,7 @@ export const SessionView = clientEntry(
               items.map((item) => {
                 if (item.kind === 'tools') {
                   return (
-                    <ToolGroup key={item.id} id={item.id} events={item.events} results={log.results} working={working} open={expanded} onToggle={toggle} />
+                    <ToolGroup key={item.id} id={item.id} events={item.events} results={log.results} working={working || waiting} open={expanded} onToggle={toggle} />
                   )
                 }
                 let { event } = item
