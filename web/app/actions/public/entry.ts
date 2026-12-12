@@ -28,16 +28,28 @@ app.addEventListener('error', (event) => {
 
 let navigationApi = (window as { navigation?: EventTarget & { transition: unknown; reload(options: { info: unknown }): unknown } }).navigation
 let slowNavigationTimer: ReturnType<typeof setTimeout> | undefined
+let navigatingShownAt = 0
+const navigatingMinimumMs = 250
 
-function settleNavigation() {
-  clearTimeout(slowNavigationTimer)
+function hideNavigating() {
+  navigatingShownAt = 0
   document.documentElement.removeAttribute('data-navigating')
 }
 
+function settleNavigation() {
+  clearTimeout(slowNavigationTimer)
+  let shownFor = navigatingShownAt ? performance.now() - navigatingShownAt : Infinity
+  if (shownFor < navigatingMinimumMs) slowNavigationTimer = setTimeout(hideNavigating, navigatingMinimumMs - shownFor)
+  else hideNavigating()
+}
+
 navigationApi?.addEventListener('navigate', () => {
-  settleNavigation()
+  clearTimeout(slowNavigationTimer)
+  if (navigatingShownAt) return
   slowNavigationTimer = setTimeout(() => {
-    if (navigationApi.transition) document.documentElement.setAttribute('data-navigating', '')
+    if (!navigationApi.transition) return
+    navigatingShownAt = performance.now()
+    document.documentElement.setAttribute('data-navigating', '')
   }, 300)
 })
 navigationApi?.addEventListener('navigatesuccess', settleNavigation)
