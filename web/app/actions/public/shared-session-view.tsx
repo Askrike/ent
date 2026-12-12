@@ -11,7 +11,7 @@ import { SessionStatus } from './session-parts.tsx'
 import { sharedSessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, ResultCard, ToolGroup } from './session-tools.tsx'
 import { LoginToolCard } from './login-card.tsx'
-import { TranscriptEvent, WorkingIndicator } from './session-view.tsx'
+import { TranscriptEvent, WorkingIndicator, backlogPatienceMs, backlogSettleMs } from './session-view.tsx'
 import { RoutineToolCard } from './session-mailbox.tsx'
 import { routineToolKind } from './routine-format.ts'
 import type { SharedSession } from './types.ts'
@@ -30,6 +30,10 @@ export const SharedSessionView = clientEntry(
     let renderQueued = false
     let ended = ''
     let backlogLoaded = false
+    let backlogSettled = false
+    let backlogOverdue = false
+    let settleTimer: ReturnType<typeof setTimeout> | undefined
+    let patienceTimer: ReturnType<typeof setTimeout> | undefined
     let unreachable = false
 
     function isAtBottom() {
@@ -68,6 +72,7 @@ export const SharedSessionView = clientEntry(
     function connect() {
       if (!shared.available) return
       setSharedImageBase(handle.props.token)
+      patienceTimer = setTimeout(giveUpWaitingForBacklog, backlogPatienceMs)
       streamSessionEvents(
         sharedSessionEventsUrl(handle.props.token),
         {
@@ -95,6 +100,8 @@ export const SharedSessionView = clientEntry(
 
     handle.signal.addEventListener('abort', () => {
       connection.abort()
+      clearTimeout(settleTimer)
+      clearTimeout(patienceTimer)
       clearTitlePart('state')
     })
 
@@ -118,8 +125,19 @@ export const SharedSessionView = clientEntry(
       handle.update()
     }
 
+    function giveUpWaitingForBacklog() {
+      backlogOverdue = true
+      scheduleRender()
+    }
+
+    function settleBacklog() {
+      backlogSettled = true
+      scheduleRender()
+    }
+
     return () => {
       let { signedIn, token } = handle.props
+      if (backlogLoaded && !backlogSettled && !settleTimer) settleTimer = setTimeout(settleBacklog, backlogSettleMs)
       let session = shared.session
       let state = session ? sessionState(session) : 'idle'
       let working = state === 'working'
@@ -152,7 +170,7 @@ export const SharedSessionView = clientEntry(
               </a>
             )}
           </header>
-          <div class="page transcript-page share-transcript">
+          <div class="page transcript-page share-transcript" data-quiet={backlogSettled ? undefined : ''}>
             <header class="transcript-header">
               <h1 class="transcript-title">{title}</h1>
               <div class="transcript-meta">
@@ -191,7 +209,7 @@ export const SharedSessionView = clientEntry(
                   <p>This session is resting</p>
                   <span>The sandbox it runs in is stopped. The transcript comes back when it starts again.</span>
                 </div>
-              ) : items.length === 0 && !backlogLoaded ? (
+              ) : !backlogLoaded && !backlogOverdue ? (
                 <div class="transcript-loading loading-late">
                   <Spinner />
                   {unreachable ? 'Can’t reach the sandbox right now. Retrying…' : 'Loading transcript…'}

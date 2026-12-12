@@ -52,6 +52,8 @@ const bottomSlack = 96
 const navigationScrollSettleMs = 700
 const archiveHint = 'Stop Claude and hide this session from the list. Sending a message brings it back.'
 const resolvingMaxMs = 6000
+export const backlogSettleMs = 300
+export const backlogPatienceMs = 2000
 const idleDeliveryGraceMs = 1500
 const startingDeliveryGraceMs = 20000
 const settleWindowMs = 15000
@@ -92,6 +94,10 @@ export const SessionView = clientEntry(
     let streamProblem = ''
     let shownStarting = false
     let backlogLoaded = false
+    let backlogSettled = false
+    let backlogOverdue = false
+    let settleTimer: ReturnType<typeof setTimeout> | undefined
+    let patienceTimer: ReturnType<typeof setTimeout> | undefined
     let stuck = true
     let unseen = 0
     let renderQueued = false
@@ -207,6 +213,12 @@ export const SessionView = clientEntry(
       streamProblem = ''
       shownStarting = false
       backlogLoaded = log.events.length > 0
+      backlogSettled = false
+      backlogOverdue = false
+      clearTimeout(settleTimer)
+      settleTimer = undefined
+      clearTimeout(patienceTimer)
+      patienceTimer = setTimeout(giveUpWaitingForBacklog, backlogPatienceMs)
       messages = []
       loadMessages(signal)
       streamSessionEvents(
@@ -366,6 +378,8 @@ export const SessionView = clientEntry(
       connection?.abort()
       clearTimeout(readTimer)
       clearTimeout(refreshTimer)
+      clearTimeout(settleTimer)
+      clearTimeout(patienceTimer)
       clearTitlePart('state')
     })
 
@@ -489,6 +503,16 @@ export const SessionView = clientEntry(
       markOpened({ sandboxId: handle.props.sandboxId, sessionId: session.id }).catch(() => {})
     }
 
+    function giveUpWaitingForBacklog() {
+      backlogOverdue = true
+      scheduleRender()
+    }
+
+    function settleBacklog() {
+      backlogSettled = true
+      scheduleRender()
+    }
+
     function syncTitle(prefix: string) {
       setTitlePart('state', prefix)
     }
@@ -527,11 +551,12 @@ export const SessionView = clientEntry(
       if (!emptySoFar || backlogLoaded) shownStarting = false
       let starting = emptySoFar && (session.starting || shownStarting)
       if (starting) shownStarting = true
-      let loadingTranscript = emptySoFar && !backlogLoaded && !starting
+      let loadingTranscript = !backlogLoaded && !backlogOverdue && !starting && outgoing.length === 0
+      if (backlogLoaded && !backlogSettled && !settleTimer) settleTimer = setTimeout(settleBacklog, backlogSettleMs)
       syncTitle(question || waiting || signingIn ? '❓' : working ? '●' : '')
 
       return (
-        <div class="page transcript-page">
+        <div class="page transcript-page" data-quiet={backlogSettled ? undefined : ''}>
           <div class="transcript-bar" data-visible={scrolledPast ? '' : undefined} inert={!scrolledPast}>
             <SessionStatus session={session} compact />
             <span class="transcript-bar-title">{sessionTitle(session)}</span>

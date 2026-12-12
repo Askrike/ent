@@ -5008,6 +5008,18 @@ html[data-terminal-docked] {
   animation: msg-in 180ms var(--ease);
 }
 
+.transcript-page[data-quiet] > .transcript > * {
+  animation-duration: 0s;
+}
+
+.transcript-page[data-quiet] > .transcript-bar {
+  transition: none;
+}
+
+.transcript > .loading-late {
+  animation: loading-late 1ms 400ms both;
+}
+
 @keyframes msg-in {
   from {
     opacity: 0;
