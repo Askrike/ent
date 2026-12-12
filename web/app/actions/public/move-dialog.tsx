@@ -8,7 +8,7 @@ import type { Sandbox, Worker } from './types.ts'
 import { Dialog, ErrorText, Spinner } from './ui.tsx'
 
 export function canMove(sandbox: Sandbox) {
-  return sandbox.state === 'stopped' || sandbox.state === 'error'
+  return !sandbox.workerOffline && (sandbox.state === 'stopped' || sandbox.state === 'error')
 }
 
 export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void; onMoved: (sandbox: Sandbox) => void }>) {

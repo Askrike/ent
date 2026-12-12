@@ -382,7 +382,11 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
         <ConfirmDialog
           open={confirmDelete}
           title={`Delete ${sandbox.name}?`}
-          body="This permanently destroys the VM and its disk, including any uncommitted work. Pushed branches on GitHub are not affected."
+          body={
+            sandbox.workerOffline
+              ? `This permanently destroys the VM and its disk, including any uncommitted work. Pushed branches on GitHub are not affected. ${sandbox.nodeName} is offline, so the sandbox shows as deleting until it reconnects.`
+              : 'This permanently destroys the VM and its disk, including any uncommitted work. Pushed branches on GitHub are not affected.'
+          }
           confirmLabel="Delete sandbox"
           onClose={() => {
             confirmDelete = false
