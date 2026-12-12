@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -172,5 +173,43 @@ func TestListingCacheNeverServesAListingOlderThanItsPolicyAllows(t *testing.T) {
 	close(fake.release)
 	if sessions := <-got; sessions[0].SandboxName != "c" {
 		t.Fatalf("got listing %q, want the fresh one", sessions[0].SandboxName)
+	}
+}
+
+func TestListingCacheReportsChangedListingsOnly(t *testing.T) {
+	fake := &fakeListing{}
+	cache := newListingCache(fake.list, sessionListingPolicy)
+	var changes atomic.Int32
+	cache.changed = func(sandboxID string) {
+		if sandboxID == "sb1" {
+			changes.Add(1)
+		}
+	}
+	sb := api.Sandbox{ID: "sb1"}
+	if _, err := cache.get(context.Background(), sb); err != nil {
+		t.Fatal(err)
+	}
+	if got := changes.Load(); got != 0 {
+		t.Fatalf("first listing reported %d changes, want 0", got)
+	}
+	cache.invalidate("sb1")
+	waitFor(t, "a changed listing to be reported", func() bool { return changes.Load() == 1 })
+	cache.mu.Lock()
+	entry := cache.entries["sb1"]
+	same := slices.Clone(entry.items)
+	cache.mu.Unlock()
+	unchanged := newListingCache(func(context.Context, api.Sandbox) ([]api.ClaudeSession, error) { return same, nil }, sessionListingPolicy)
+	unchanged.changed = cache.changed
+	unchanged.get(context.Background(), sb)
+	unchanged.invalidate("sb1")
+	waitFor(t, "the unchanged refresh", func() bool {
+		unchanged.mu.Lock()
+		defer unchanged.mu.Unlock()
+		e := unchanged.entries["sb1"]
+		return e.loaded == e.generation && e.refreshing == nil
+	})
+	time.Sleep(20 * time.Millisecond)
+	if got := changes.Load(); got != 1 {
+		t.Fatalf("an unchanged listing was reported: %d changes", got)
 	}
 }

@@ -6,11 +6,16 @@ export function pollWhileVisible(
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let inFlight: AbortController | null = null
+  let again = false
 
   async function tick() {
     clearTimeout(timer)
     if (signal.aborted) return
-    if (document.visibilityState === 'visible' && !inFlight) {
+    if (inFlight) {
+      again = true
+      return
+    }
+    if (document.visibilityState === 'visible') {
       inFlight = new AbortController()
       let abortInFlight = () => inFlight?.abort()
       signal.addEventListener('abort', abortInFlight, { once: true })
@@ -19,6 +24,11 @@ export function pollWhileVisible(
       } catch {}
       signal.removeEventListener('abort', abortInFlight)
       inFlight = null
+    }
+    if (again) {
+      again = false
+      tick()
+      return
     }
     if (!signal.aborted) timer = setTimeout(tick, typeof intervalMs === 'number' ? intervalMs : intervalMs())
   }
@@ -33,4 +43,5 @@ export function pollWhileVisible(
   signal.addEventListener('abort', () => clearTimeout(timer))
   if (immediate) tick()
   else timer = setTimeout(tick, typeof intervalMs === 'number' ? intervalMs : intervalMs())
+  return { refresh: () => tick() }
 }

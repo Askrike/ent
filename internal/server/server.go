@@ -103,6 +103,7 @@ func New(cfg Config) (*Server, error) {
 		s.log.Warn("job failed", "kind", kind, "key", key, "attempts", attempts, "err", err)
 	}
 	s.sessionCache = newListingCache(s.sandboxSessions, sessionListingPolicy)
+	s.sessionCache.changed = s.publishSessions
 	ctx := context.Background()
 	secret, err := st.Setting(ctx, "secret")
 	if err != nil {

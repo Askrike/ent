@@ -8,6 +8,7 @@ import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, ty
 import { markRead } from './session-input.ts'
 import { openedTime, sortByRecentlyOpened } from './recent-sessions.ts'
 import { pollWhileVisible } from './poll.ts'
+import { subscribe } from './live.ts'
 import { SessionGlyph, SessionList, applySessionAction } from './session-parts.tsx'
 import { sessionFamilies, sessionKey } from './session-family.ts'
 import type { ClaudeSession } from './types.ts'
@@ -172,7 +173,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
       },
       { signal: handle.signal },
     )
-    pollWhileVisible(
+    let polling = pollWhileVisible(
       5000,
       async (signal) => {
         let startedAt = Date.now()
@@ -185,6 +186,9 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
       handle.signal,
       { immediate: false },
     )
+    subscribe((event) => {
+      if (event.type === 'sessions' || event.type === 'resync') polling.refresh()
+    }, handle.signal)
   })
 
   function selectFilter(next: Filter) {

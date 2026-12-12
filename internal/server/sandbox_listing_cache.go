@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"sync"
 	"time"
@@ -30,6 +31,7 @@ type sandboxListing[T any] func(context.Context, api.Sandbox) ([]T, error)
 type listingCache[T any] struct {
 	list    sandboxListing[T]
 	policy  listingPolicy
+	changed func(sandboxID string)
 	mu      sync.Mutex
 	entries map[string]*listingCacheEntry[T]
 }
@@ -112,6 +114,9 @@ func (c *listingCache[T]) refresh(e *listingCacheEntry[T]) chan struct{} {
 		defer c.mu.Unlock()
 		switch {
 		case err == nil:
+			if e.hasData && c.changed != nil && !reflect.DeepEqual(e.items, items) {
+				go c.changed(sb.ID)
+			}
 			e.items, e.err, e.hasData = items, nil, true
 		case !e.hasData:
 			e.items, e.err = nil, err
@@ -170,4 +175,12 @@ func (s *Server) cachedSandboxSessions(ctx context.Context, sb api.Sandbox) ([]a
 
 func (s *Server) sessionsChanged(sandboxID string) {
 	s.sessionCache.invalidate(sandboxID)
+}
+
+func (s *Server) publishSessions(sandboxID string) {
+	owner := unknownOwner
+	if rec, err := s.store.Sandbox(context.Background(), sandboxID); err == nil {
+		owner = rec.UserID
+	}
+	s.events.Publish(api.Event{Type: "sessions", SandboxID: sandboxID, UserID: owner})
 }

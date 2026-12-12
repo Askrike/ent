@@ -427,6 +427,7 @@ export const SessionView = clientEntry(
           scheduleRender()
         }
         if (event.type === 'resync' && connection) loadMessages(connection.signal)
+        if (event.type === 'sessions' && event.sandboxId === handle.props.sandboxId) refreshSoon(0)
       }, handle.signal)
       connect()
     })

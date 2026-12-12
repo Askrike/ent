@@ -103,7 +103,7 @@ function open() {
       for (let listener of versionListeners) listener(version)
     } catch {}
   })
-  for (let type of ['sandbox', 'node', 'sandbox.deleted', 'node.deleted', 'template', 'template.deleted', 'routine', 'routine.deleted', 'run', 'message', 'login_request'] as const) {
+  for (let type of ['sandbox', 'node', 'sandbox.deleted', 'node.deleted', 'template', 'template.deleted', 'routine', 'routine.deleted', 'run', 'message', 'login_request', 'sessions'] as const) {
     source.addEventListener(type, (message) => {
       heard()
       try {

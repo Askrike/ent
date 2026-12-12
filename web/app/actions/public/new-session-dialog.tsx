@@ -183,7 +183,8 @@ export function NewSessionComposer(
     inline?: boolean
   }>,
 ) {
-  let memory = () => (typeof document === 'undefined' ? (handle.props.remembered ?? {}) : recall())
+  let hydrated = false
+  let memory = () => (handle.props.remembered && !hydrated ? handle.props.remembered : recall())
   let running: ComposerSandbox[] | null = handle.props.running ?? runningCache
   let defaultModel: string | null = handle.props.defaultModel ?? defaultModelCache
   let sandboxId = ''
@@ -298,6 +299,7 @@ export function NewSessionComposer(
   }
 
   function restore() {
+    hydrated = true
     prompt = prompt || readDraft()
     if (!modelTouched) model = rememberedModel() ?? defaultModel ?? ''
     if (!folderTouched) pickSandbox(initialSandbox())

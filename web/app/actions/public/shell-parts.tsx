@@ -313,7 +313,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
       sessions = cached
       handle.update()
     }
-    pollWhileVisible(
+    let inbox = pollWhileVisible(
       5000,
       async (signal) => {
         let startedAt = Date.now()
@@ -327,6 +327,9 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
       },
       handle.signal,
     )
+    subscribe((event) => {
+      if (event.type === 'sessions' || event.type === 'resync') inbox.refresh()
+    }, handle.signal)
   })
 
   function renderRow(session: ClaudeSession, current: string, child: boolean) {

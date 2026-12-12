@@ -432,6 +432,7 @@ export type LiveEvent =
   | { type: 'template'; template: Template }
   | { type: 'template.deleted'; deleted: string }
   | { type: 'login_request'; loginRequest: SiteLoginRequest }
+  | { type: 'sessions'; sandboxId: string }
   | { type: 'resync' }
 
 export type SiteLoginState = 'asking' | 'signing_in' | 'importing' | 'verifying' | 'credentials' | 'signed_in' | 'declined' | 'failed'

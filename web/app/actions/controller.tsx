@@ -177,6 +177,20 @@ async function sessionsOrEmpty(api: BatApi, path: string) {
   }
 }
 
+async function sessionsOrError(api: BatApi, path: string): Promise<ClaudeSession[] | Error> {
+  try {
+    return (await api<ClaudeSession[]>(path)) ?? []
+  } catch (error) {
+    if (error instanceof BatApiError && error.status !== 401) return error
+    throw error
+  }
+}
+
+function unreachableSession(sandbox: Sandbox, sessionId: string): ClaudeSession {
+  let now = new Date().toISOString()
+  return { id: sessionId, sandboxId: sandbox.id, sandboxName: sandbox.name, title: '', startedAt: now, updatedAt: now, running: false, working: false, size: 0 }
+}
+
 async function sandboxesOrNull(api: BatApi) {
   try {
     return (await api<Sandbox[]>('/api/v1/sandboxes')) ?? []
@@ -439,8 +453,15 @@ export default createController(routes, {
         }
         let sessionsPath = `/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/sessions`
         let findSession = (sessions: ClaudeSession[]) => sessions.find((candidate) => candidate.id === context.params.sessionId)
-        let session = findSession(await sessionsOrEmpty(api, sessionsPath)) ?? findSession(await sessionsOrEmpty(api, `${sessionsPath}?fresh=1`))
-        if (!session) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
+        let listing = await sessionsOrError(api, sessionsPath)
+        let session = Array.isArray(listing) ? findSession(listing) : undefined
+        if (!session && Array.isArray(listing)) {
+          let fresh = await sessionsOrError(api, `${sessionsPath}?fresh=1`)
+          session = Array.isArray(fresh) ? findSession(fresh) : undefined
+          listing = fresh
+        }
+        if (!session && Array.isArray(listing)) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
+        session ??= unreachableSession(sandbox, context.params.sessionId)
         let everyone = (await inboxes.get(context)) ?? []
         let parent = parentOf(session, everyone)
         let relatives = [...(parent ? [parent] : []), ...childrenOf(session, everyone)]

@@ -14,6 +14,7 @@ import { NewSessionDialog } from './new-session-dialog.tsx'
 import { archiveSession, deleteSession, interruptSession, restoreSession } from './session-input.ts'
 import { toast } from './toast.ts'
 import { pollWhileVisible } from './poll.ts'
+import { subscribe } from './live.ts'
 import { ConfirmDialog, ErrorText, Spinner } from './ui.tsx'
 
 const stateLabels: Record<SessionState, string> = {
@@ -285,7 +286,8 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
   function start() {
     polling?.abort()
     polling = new AbortController()
-    pollWhileVisible(
+    let pollingSignal = polling.signal
+    let listing = pollWhileVisible(
       5000,
       async (signal) => {
         try {
@@ -298,8 +300,11 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
         }
         handle.update()
       },
-      polling.signal,
+      pollingSignal,
     )
+    subscribe((event) => {
+      if (event.type === 'sessions' && event.sandboxId === handle.props.sandboxId) listing.refresh()
+    }, pollingSignal)
   }
 
   handle.signal.addEventListener('abort', () => polling?.abort())

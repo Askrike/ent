@@ -553,6 +553,7 @@ type Event struct {
 	LoginRequest *SiteLoginRequest `json:"loginRequest,omitempty"`
 	UserID       string            `json:"-"`
 	Deleted      string            `json:"deleted,omitempty"`
+	SandboxID    string            `json:"sandboxId,omitempty"`
 }
 
 type Error struct {
