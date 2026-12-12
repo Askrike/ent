@@ -1,6 +1,10 @@
 package cli
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"reflect"
 	"strings"
@@ -8,6 +12,7 @@ import (
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/client"
 )
 
 func TestFindSession(t *testing.T) {
@@ -174,5 +179,32 @@ func TestFullDiskAccessPopupParsesAndOffersTheOtherBrowser(t *testing.T) {
 	none := w.fullDiskAccessScript(api.CookieImport{Browser: "Safari", Error: "x", App: "Terminal"})
 	if strings.Contains(none, "copy from") || strings.Contains(none, "exit 10") {
 		t.Fatal(none)
+	}
+}
+
+func TestSandboxNamedFirst(t *testing.T) {
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked++
+		if r.URL.Path == "/api/v1/sandboxes/salty-sloop" {
+			json.NewEncoder(w).Encode(api.Sandbox{ID: "sb1", Name: "salty-sloop"})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"no such sandbox"}`))
+	}))
+	defer srv.Close()
+	c := &client.Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}
+	ctx := context.Background()
+	if sb, ok := sandboxNamedFirst(ctx, c, []string{"salty-sloop", "fix the tests"}); !ok || sb.Name != "salty-sloop" {
+		t.Fatalf("named sandbox not picked: %+v %v", sb, ok)
+	}
+	for _, args := range [][]string{{"hello"}, {"fix the tests"}, {"-c"}, {"mcp", "list"}, {}} {
+		if _, ok := sandboxNamedFirst(ctx, c, args); ok {
+			t.Fatalf("%q taken as a sandbox", args)
+		}
+	}
+	if asked != 2 {
+		t.Fatalf("asked the server %d times, want 2", asked)
 	}
 }

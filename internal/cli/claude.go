@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -26,14 +27,14 @@ func claudeCmd() *cobra.Command {
 		Use:     "claude [claude options] [prompt]",
 		GroupID: "access",
 		Short:   "Claude Code in your selected sandbox, with Claude's own options",
-		Long: "Runs Claude Code inside this terminal's current sandbox (set by bat new or bat use, or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
+		Long: "Runs Claude Code inside the sandbox you name first, or this terminal's current sandbox (set by bat new or bat use, or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
 			"Sessions run in tmux inside the sandbox, so they keep working when you close the terminal, detach (ctrl-b d) or lose your connection:\n" +
 			"  -c, --continue        attach to the most recent session, or resume it if it ended\n" +
 			"  -r, --resume [id]     pick a session, or open the one whose id starts with id\n" +
 			"  --bg                  start the session without attaching to it\n" +
 			"  -p, --print           run once and print the answer, without tmux\n" +
 			"Everything else, subcommands included, goes to claude unchanged.",
-		Example:            "  bat use salty-sloop\n  bat claude\n  bat claude \"fix the failing tests\"\n  bat claude -c\n  bat claude -r\n  bat claude --bg --model sonnet \"write the changelog\"\n  bat claude -p \"what does this repo do?\"\n  bat claude mcp list",
+		Example:            "  bat use salty-sloop\n  bat claude\n  bat claude \"fix the failing tests\"\n  bat claude -c\n  bat claude salty-sloop \"fix the failing tests\"\n  bat claude -r\n  bat claude --bg --model sonnet \"write the changelog\"\n  bat claude -p \"what does this repo do?\"\n  bat claude mcp list",
 		DisableFlagParsing: true,
 		ValidArgsFunction:  cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -46,8 +47,10 @@ func claudeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			sb, err := sandboxForClaude(ctx, c)
-			if err != nil {
+			sb, named := sandboxNamedFirst(ctx, c, args)
+			if named {
+				req = parseClaudeArgs(args[1:])
+			} else if sb, err = sandboxForClaude(ctx, c); err != nil {
 				return err
 			}
 			if sb, err = ensureRunning(ctx, c, sb); err != nil {
@@ -83,6 +86,19 @@ func claudeCmd() *cobra.Command {
 		},
 	}
 	return cmd
+}
+
+var sandboxNameShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+
+func sandboxNamedFirst(ctx context.Context, c *client.Client, args []string) (api.Sandbox, bool) {
+	if len(args) == 0 || claudeSubcommands[args[0]] || !sandboxNameShape.MatchString(args[0]) {
+		return api.Sandbox{}, false
+	}
+	sb, err := c.GetSandbox(ctx, args[0])
+	if err != nil || sb.Name != args[0] {
+		return api.Sandbox{}, false
+	}
+	return sb, true
 }
 
 func claudeHelpText(cmd *cobra.Command) error {
