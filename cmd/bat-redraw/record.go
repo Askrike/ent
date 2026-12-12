@@ -403,6 +403,8 @@ func (r *recorder) eval(ctx context.Context, expression string) (json.RawMessage
 			} `json:"exception"`
 		} `json:"exceptionDetails"`
 	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
 	err := r.conn.call(ctx, r.session, "Runtime.evaluate", map[string]any{"expression": expression, "returnByValue": true, "awaitPromise": true, "userGesture": true}, &result)
 	if err != nil {
 		return nil, err
