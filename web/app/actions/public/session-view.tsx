@@ -79,7 +79,7 @@ export const SessionView = clientEntry(
   import.meta.url,
   function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; sandboxId: string; sandboxName: string }>) {
     let session = handle.props.session
-    let chosenModel: { sessionId: string; model: string; from: string } | null = null
+    let chosenModel: { sessionId: string; model: string; from: string; at: number } | null = null
     let log = new EventLog()
     let expanded = new Set<string>()
     let pending: PendingMessage[] = []
@@ -205,6 +205,7 @@ export const SessionView = clientEntry(
               }
             }
             if (!log.add(event)) return
+            if (chosenModel && keptModel(event, chosenModel.at)) chosenModel = null
             settlePending(event)
             let visible = event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use' || event.kind === 'notice'
             if (!stuck && visible) unseen++
@@ -575,7 +576,7 @@ export const SessionView = clientEntry(
                     if (!model) return
                     try {
                       await changeModel(target, model)
-                      chosenModel = { sessionId: session.id, model, from: session.model ?? '' }
+                      chosenModel = { sessionId: session.id, model, from: session.model ?? '', at: Date.now() }
                       toast.success(`Switching to ${modelLabel(model)}`, 'Applies from the next message.')
                       refreshSoon(2500)
                     } catch (caught) {
@@ -1029,6 +1030,10 @@ export function TranscriptEvent(handle: Handle<{ event: SessionEvent }>) {
     if (event.kind === 'notice') return <div class="transcript-notice">{event.text}</div>
     return null
   }
+}
+
+function keptModel(event: SessionEvent, since: number) {
+  return event.kind === 'notice' && /^Kept model as\b/.test(event.text ?? '') && Date.parse(event.time) >= since - 5000
 }
 
 const shownRelatives = 4
