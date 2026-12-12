@@ -1018,7 +1018,7 @@ export const SettingsView = clientEntry(
                     })
                   })}
                 >
-                  <input class="input mono" name="key" placeholder="KEY" required pattern="[A-Za-z_][A-Za-z0-9_]*" style={{ width: '200px' }} aria-label="Key" />
+                  <input class="input mono" name="key" placeholder="KEY" required pattern="[A-Za-z_][A-Za-z0-9_]*" title="Letters, digits and _, not starting with a digit" style={{ width: '200px' }} aria-label="Key" />
                   <input class="input mono" name="value" placeholder="value" style={{ flex: '1', minWidth: '200px' }} aria-label="Value" />
                   <label class="check">
                     <Switch
@@ -1125,12 +1125,12 @@ export const SettingsView = clientEntry(
                     task('tokens', async () => {
                       let created = await api<ApiToken>('/api/v1/tokens', { method: 'POST', body: { name } })
                       newToken = created
-                      tokens = [...tokens, { ...created, token: undefined }]
+                      tokens = [{ ...created, token: undefined }, ...tokens]
                       form.reset()
                     })
                   })}
                 >
-                  <input class="input" name="name" placeholder="Token name, e.g. laptop or ci" required style={{ width: '280px' }} aria-label="Token name" />
+                  <input class="input" name="name" placeholder="Token name, e.g. laptop or ci" required maxLength={100} style={{ width: '280px' }} aria-label="Token name" />
                   <button type="submit" class="btn btn-primary" disabled={busy.has('tokens')}>
                     {busy.has('tokens') ? <Spinner /> : <Icon name="plus" size={14} />}
                     Create token

@@ -126,7 +126,11 @@ func (s *Server) handleSetEnv(w http.ResponseWriter, r *http.Request) {
 	}
 	for k, v := range req.Vars {
 		if !envKeyRe.MatchString(k) {
-			writeError(w, http.StatusBadRequest, "invalid environment variable name "+k)
+			writeError(w, http.StatusBadRequest, "invalid environment variable name "+k+": use letters, digits and _, not starting with a digit")
+			return
+		}
+		if sandboxOwnedEnv(k) {
+			writeError(w, http.StatusBadRequest, k+" is set by the sandbox itself and cannot be overridden; pick another name")
 			return
 		}
 		if err := s.store.SetEnvVar(r.Context(), currentUserID(r), k, v, secret); err != nil {
@@ -136,6 +140,15 @@ func (s *Server) handleSetEnv(w http.ResponseWriter, r *http.Request) {
 	}
 	go s.reconfigureUser(currentUserID(r))
 	s.handleListEnv(w, r)
+}
+
+var sandboxOwnedEnvNames = map[string]bool{
+	"PATH": true, "HOME": true, "USER": true, "LOGNAME": true, "SHELL": true, "PWD": true,
+	"LD_PRELOAD": true, "LD_LIBRARY_PATH": true, "DISPLAY": true, "ANDROID_SERIAL": true,
+}
+
+func sandboxOwnedEnv(key string) bool {
+	return sandboxOwnedEnvNames[strings.ToUpper(key)] || strings.HasPrefix(strings.ToUpper(key), "BAT_")
 }
 
 func (s *Server) handleDeleteEnv(w http.ResponseWriter, r *http.Request) {

@@ -269,8 +269,13 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if strings.TrimSpace(req.Name) == "" {
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
 		req.Name = "token"
+	}
+	if len([]rune(req.Name)) > 100 {
+		writeError(w, http.StatusBadRequest, "token names are at most 100 characters")
+		return
 	}
 	t, err := s.newAPIToken(r.Context(), principalFrom(r.Context()).user.ID, req.Name)
 	if err != nil {

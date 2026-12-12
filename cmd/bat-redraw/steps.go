@@ -174,10 +174,44 @@ func splitArgs(rest string) (string, string) {
 			return rest[1 : end+1], strings.TrimSpace(rest[end+2:])
 		}
 	}
-	if i := strings.Index(rest, " "); i >= 0 {
+	if i := firstTopLevelSpace(rest); i >= 0 {
 		return rest[:i], strings.TrimSpace(rest[i+1:])
 	}
 	return rest, ""
+}
+
+func firstTopLevelSpace(s string) int {
+	depth := 0
+	var quote rune
+	for i, c := range s {
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			if depth > 0 || strings.ContainsRune("([", lastRune(s[:i])) {
+				quote = c
+			}
+		case c == '[' || c == '(':
+			depth++
+		case c == ']' || c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case c == ' ' && depth == 0:
+			return i
+		}
+	}
+	return -1
+}
+
+func lastRune(s string) rune {
+	if s == "" {
+		return 0
+	}
+	r := []rune(s)
+	return r[len(r)-1]
 }
 
 func (r *recorder) runStep(ctx context.Context, line string) error {

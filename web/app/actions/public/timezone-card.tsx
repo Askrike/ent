@@ -35,13 +35,13 @@ function ZoneClock(handle: Handle<{ zone: string }>) {
 
 export function TimezoneCard(handle: Handle<{ id: string; timezone?: string }>) {
   let zone = handle.props.timezone || 'UTC'
-  let zones = supportedZones()
+  let zones: string[] = []
   let busy = false
   let error: string | null = null
 
   handle.queueTask(() => {
-    if (handle.props.timezone) return
-    zone = browserZone()
+    zones = supportedZones()
+    if (!handle.props.timezone) zone = browserZone()
     handle.update()
   })
 

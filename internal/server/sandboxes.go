@@ -159,7 +159,11 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	for k := range req.Env {
 		if !envKeyRe.MatchString(k) {
-			writeError(w, http.StatusBadRequest, "invalid environment variable name "+k)
+			writeError(w, http.StatusBadRequest, "invalid environment variable name "+k+": use letters, digits and _, not starting with a digit")
+			return
+		}
+		if sandboxOwnedEnv(k) {
+			writeError(w, http.StatusBadRequest, k+" is set by the sandbox itself and cannot be overridden; pick another name")
 			return
 		}
 	}
