@@ -456,7 +456,7 @@ func (s *Server) handleMetaLoginSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	field := r.PathValue("field")
 	if field == "username" {
-		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: l.Username})
+		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: l.Username, Domains: LoginDomains(l.Site)})
 		return
 	}
 	secrets, err := s.openLogin(l)
@@ -467,7 +467,7 @@ func (s *Server) handleMetaLoginSecret(w http.ResponseWriter, r *http.Request) {
 	switch field {
 	case "password":
 		s.markLoginRefreshed(context.WithoutCancel(r.Context()), rec.UserID, l.ID)
-		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: secrets.Password})
+		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: secrets.Password, Domains: LoginDomains(l.Site)})
 	case "totp":
 		if secrets.TOTP == "" {
 			writeError(w, http.StatusNotFound, "this login has no 2FA secret")
@@ -478,7 +478,7 @@ func (s *Server) handleMetaLoginSecret(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: code})
+		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: code, Domains: LoginDomains(l.Site)})
 	default:
 		writeError(w, http.StatusBadRequest, "field must be username, password or totp")
 	}

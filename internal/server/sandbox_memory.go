@@ -19,7 +19,7 @@ This machine is a persistent Ubuntu 24.04 microVM that belongs to the user. You 
 
 const sandboxBrowser = `## Browser
 
-You have a real browser. The ` + "`browser`" + ` MCP server (Playwright) drives Google Chrome on this machine's desktop, which the user can watch live from the båt dashboard. Use it whenever a task involves a website or a web app you are building: open pages, click, type, fill forms, read content, take screenshots and check your work visually. It is well suited to QA and to simulating real users. Each session gets its own Chrome window with a clean profile, so start every test by signing in where needed. Save screenshots with absolute paths.
+You have a real browser. The ` + "`browser`" + ` MCP server (Playwright) drives Google Chrome on this machine's desktop, which the user can watch live from the båt dashboard. Use it whenever a task involves a website or a web app you are building: open pages, click, type, fill forms, read content, take screenshots and check your work visually. It is well suited to QA and to simulating real users. Each session gets its own Chrome window with a clean profile, so start every test by signing in where needed. When a site needs the user's own account, call ` + "`request_login`" + ` (from the båt server) instead of asking for a password: the user signs in from the dashboard or their terminal, and the sign-in reaches your window too. Save screenshots with absolute paths.
 
 Two command-line browsers are installed as well, and they cost far fewer tokens than MCP tools:
 

@@ -19,7 +19,7 @@ import (
 	"github.com/anforsm/bat.dev/internal/metadata"
 )
 
-const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. The user answers in the båt dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a username and password that you never see. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, type its values with fill_secret: click the field first, or pass a CSS selector.`
+const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. The user answers in the båt dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a username and password that you never see. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type its values with fill_secret: click the field first, or pass a CSS selector. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards.`
 
 const (
 	loginWaitTimeout = 20 * time.Minute
@@ -471,6 +471,7 @@ func (f loginFlow) applyImport(ctx context.Context, r api.SiteLoginRequest, in a
 	if s, ok := signIns.Load(r.ID); ok {
 		cdp.reload(ctx, s.(signInSession).targetID)
 	}
+	cdp.shareCookies(ctx, r.Domains)
 	f.report(ctx, r.ID, api.SiteLoginProgress{State: api.LoginSignedIn, Detail: fmt.Sprintf("Copied %d cookies from %s.", len(cookies), in.Browser)})
 	return fmt.Sprintf("Signed in to %s: the user copied their sign-in from %s on their computer (%d cookies for %s). Reload the page and carry on.", r.Site, in.Browser, len(cookies), strings.Join(r.Domains, ", "))
 }
@@ -498,6 +499,7 @@ func (f loginFlow) finishSignIn(ctx context.Context, r api.SiteLoginRequest) (st
 		f.report(ctx, r.ID, api.SiteLoginProgress{State: api.LoginSigningIn, Detail: "Chrome has no new " + r.Site + " cookies yet. Finish signing in, then press I'm signed in again."})
 		return "", false
 	}
+	cdp.shareCookies(ctx, r.Domains)
 	f.report(ctx, r.ID, api.SiteLoginProgress{State: api.LoginSignedIn, Detail: "Signed in by you in the sandbox's Chrome."})
 	return fmt.Sprintf("Signed in to %s: the user signed in themselves in this sandbox's Chrome. Reload the page and carry on.", r.Site), true
 }
@@ -545,7 +547,7 @@ func FillSecret(ctx context.Context, in FillSecretInput) (string, error) {
 		return "", err
 	}
 	defer cdp.Close()
-	target, err := loginTarget(ctx, cdp)
+	target, err := loginTarget(ctx, cdp, secret.Domains)
 	if err != nil {
 		return "", err
 	}
@@ -556,23 +558,38 @@ func FillSecret(ctx context.Context, in FillSecretInput) (string, error) {
 	return fmt.Sprintf("Typed %s of login %s into Chrome. Its value is not shown to you.", what, in.Login), nil
 }
 
-func loginTarget(ctx context.Context, cdp *cdpConn) (string, error) {
-	var newest string
+func loginTarget(ctx context.Context, cdp *cdpConn, domains []string) (string, error) {
+	var signInWindows []string
 	signIns.Range(func(_, v any) bool {
-		newest = v.(signInSession).targetID
+		signInWindows = append(signInWindows, v.(signInSession).targetID)
 		return true
 	})
 	pages, err := cdp.pages(ctx)
 	if err != nil {
 		return "", err
 	}
-	for _, p := range pages {
-		if p.TargetID == newest {
-			return newest, nil
-		}
-	}
 	if len(pages) == 0 {
 		return "", errors.New("Chrome has no open page")
+	}
+	onSite := func(p cdpTarget) bool {
+		u, err := url.Parse(p.URL)
+		return err == nil && hostIn(u.Hostname(), domains)
+	}
+	contexts, _ := cdp.otherContexts(ctx)
+	for _, p := range slices.Backward(pages) {
+		if onSite(p) && slices.Contains(contexts, p.BrowserContextID) {
+			return p.TargetID, nil
+		}
+	}
+	for _, id := range slices.Backward(signInWindows) {
+		if i := slices.IndexFunc(pages, func(p cdpTarget) bool { return p.TargetID == id }); i >= 0 {
+			return id, nil
+		}
+	}
+	for _, p := range pages {
+		if onSite(p) {
+			return p.TargetID, nil
+		}
 	}
 	return pages[0].TargetID, nil
 }

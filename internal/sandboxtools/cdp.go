@@ -128,9 +128,10 @@ func (c *cdpConn) call(ctx context.Context, session, method string, params, out 
 }
 
 type cdpTarget struct {
-	TargetID string `json:"targetId"`
-	Type     string `json:"type"`
-	URL      string `json:"url"`
+	TargetID         string `json:"targetId"`
+	Type             string `json:"type"`
+	URL              string `json:"url"`
+	BrowserContextID string `json:"browserContextId"`
 }
 
 func (c *cdpConn) pages(ctx context.Context) ([]cdpTarget, error) {
@@ -212,6 +213,45 @@ func (c *cdpConn) cookies(ctx context.Context) ([]cdpCookie, error) {
 
 func (c *cdpConn) setCookies(ctx context.Context, cookies any) error {
 	return c.call(ctx, "", "Storage.setCookies", map[string]any{"cookies": cookies}, nil)
+}
+
+func (c *cdpConn) otherContexts(ctx context.Context) ([]string, error) {
+	var out struct {
+		BrowserContextIDs []string `json:"browserContextIds"`
+	}
+	err := c.call(ctx, "", "Target.getBrowserContexts", nil, &out)
+	return out.BrowserContextIDs, err
+}
+
+func (c *cdpConn) shareCookies(ctx context.Context, domains []string) int {
+	var out struct {
+		Cookies []map[string]any `json:"cookies"`
+	}
+	if c.call(ctx, "", "Storage.getCookies", nil, &out) != nil {
+		return 0
+	}
+	var site []map[string]any
+	for _, cookie := range out.Cookies {
+		if domain, _ := cookie["domain"].(string); hostIn(domain, domains) {
+			delete(cookie, "size")
+			delete(cookie, "session")
+			if expires, _ := cookie["expires"].(float64); expires <= 0 {
+				delete(cookie, "expires")
+			}
+			site = append(site, cookie)
+		}
+	}
+	contexts, err := c.otherContexts(ctx)
+	if err != nil || len(site) == 0 {
+		return 0
+	}
+	shared := 0
+	for _, id := range contexts {
+		if c.call(ctx, "", "Storage.setCookies", map[string]any{"cookies": site, "browserContextId": id}, nil) == nil {
+			shared++
+		}
+	}
+	return shared
 }
 
 func (c *cdpConn) reload(ctx context.Context, targetID string) error {

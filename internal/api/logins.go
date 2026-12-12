@@ -114,7 +114,8 @@ type SavedLogin struct {
 }
 
 type SavedLoginSecret struct {
-	Value string `json:"value"`
+	Value   string   `json:"value"`
+	Domains []string `json:"domains,omitempty"`
 }
 
 type SavedLoginCreate struct {
