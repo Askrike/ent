@@ -7,10 +7,28 @@ const stateListeners = new Set<(state: LiveState) => void>()
 const versionListeners = new Set<(version: string) => void>()
 let serverVersion = ''
 
+const silenceLimitMs = 50_000
+const watchdogIntervalMs = 10_000
+
 let source: EventSource | null = null
 let state: LiveState = 'connecting'
 let hadError = false
 let watchingNetwork = false
+let lastHeard = 0
+
+function inUse() {
+  return eventListeners.size > 0 || stateListeners.size > 0 || versionListeners.size > 0
+}
+
+function reconnectIfSilent() {
+  if (!source || source.readyState !== EventSource.OPEN) return
+  if (Date.now() - lastHeard < silenceLimitMs) return
+  hadError = true
+  source.close()
+  source = null
+  setState('connecting')
+  open()
+}
 
 function watchNetwork() {
   if (watchingNetwork) return
@@ -22,10 +40,17 @@ function watchNetwork() {
     setState('offline')
   })
   window.addEventListener('online', () => {
-    if (!eventListeners.size && !stateListeners.size && !versionListeners.size) return
+    if (!inUse()) return
     setState('connecting')
     open()
   })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') reconnectIfSilent()
+  })
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) reconnectIfSilent()
+  })
+  setInterval(reconnectIfSilent, watchdogIntervalMs)
 }
 
 function setState(next: LiveState) {
@@ -47,7 +72,14 @@ function open() {
     return
   }
   source = new EventSource('/api/v1/events', { withCredentials: true })
+  lastHeard = Date.now()
+  let heard = () => {
+    lastHeard = Date.now()
+  }
+  source.addEventListener('ping', heard)
+  source.addEventListener('message', heard)
   source.addEventListener('open', () => {
+    heard()
     setState('live')
     if (hadError) emit({ type: 'resync' })
     hadError = false
@@ -58,11 +90,12 @@ function open() {
     if (source?.readyState === EventSource.CLOSED) {
       source = null
       setTimeout(() => {
-        if (eventListeners.size || stateListeners.size) open()
+        if (inUse()) open()
       }, 3000)
     }
   })
   source.addEventListener('hello', (message) => {
+    heard()
     try {
       let { version } = JSON.parse((message as MessageEvent<string>).data) as { version?: string }
       if (!version || version === serverVersion) return
@@ -72,6 +105,7 @@ function open() {
   })
   for (let type of ['sandbox', 'node', 'sandbox.deleted', 'node.deleted', 'template', 'template.deleted', 'routine', 'routine.deleted', 'run', 'message', 'login_request'] as const) {
     source.addEventListener(type, (message) => {
+      heard()
       try {
         emit(JSON.parse((message as MessageEvent<string>).data) as LiveEvent)
       } catch {}
@@ -80,7 +114,7 @@ function open() {
 }
 
 function closeIfUnused() {
-  if (eventListeners.size || stateListeners.size || versionListeners.size || !source) return
+  if (inUse() || !source) return
   source.close()
   source = null
   state = 'connecting'
