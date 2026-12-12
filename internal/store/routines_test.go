@@ -171,3 +171,19 @@ func TestConcurrentAdmissionStartsOneRun(t *testing.T) {
 		t.Fatalf("%d runs started under skip", started)
 	}
 }
+
+func TestRunByHandLeavesRoutineWithoutTriggersActive(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	testRoutine(t, st, "manual", "skip", 0)
+	if _, _, err := st.AdmitRun(ctx, Admission{Run: RunRecord{ID: "manual-run", RoutineID: "manual", DedupKey: "hand", Prompt: "p"}, Manual: true, Now: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.LeaveActive(ctx, "manual-run", RunExit{Status: api.RunSucceeded, Summary: "ok", Now: now}); err != nil {
+		t.Fatal(err)
+	}
+	if r, _ := st.Routine(ctx, "manual"); r.Status != api.RoutineActive {
+		t.Fatalf("a routine run by hand ended up %s", r.Status)
+	}
+}

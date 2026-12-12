@@ -436,7 +436,7 @@ func (s *Store) LeaveActive(ctx context.Context, runID string, exit RunExit) (Ru
 
 func settleOneShot(ctx context.Context, tx queryer, routineID string) error {
 	var oneShot int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) = 0 FROM routine_triggers WHERE routine_id = ? AND (kind <> 'once' OR next_fire_at IS NOT NULL)`, routineID).Scan(&oneShot); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM routine_triggers WHERE routine_id = ? AND kind = 'once') AND NOT EXISTS (SELECT 1 FROM routine_triggers WHERE routine_id = ? AND (kind <> 'once' OR next_fire_at IS NOT NULL))`, routineID, routineID).Scan(&oneShot); err != nil {
 		return err
 	}
 	if oneShot == 0 {
