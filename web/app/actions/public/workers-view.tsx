@@ -45,7 +45,7 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
     let totalCpus = workers.reduce((sum, worker) => sum + worker.info.cpus, 0)
     let allocCpus = workers.reduce((sum, worker) => sum + worker.allocCPUs, 0)
     let totalMemory = workers.reduce((sum, worker) => sum + worker.info.memoryMB, 0)
-    let running = workers.reduce((sum, worker) => sum + worker.running, 0)
+    let running = workers.reduce((sum, worker) => sum + (worker.connected ? worker.running : 0), 0)
     let online = workers.filter((worker) => worker.connected).length
     let grouped = workerGroups(workers).length > 1
 
@@ -140,7 +140,7 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
                   <div class="worker-card-foot">
                     <span class="stat">
                       <Icon name="sandbox" size={13} />
-                      {worker.running}/{worker.sandboxes} running
+                      {worker.connected ? `${worker.running}/${worker.sandboxes} running` : `${worker.sandboxes} ${worker.sandboxes === 1 ? 'sandbox' : 'sandboxes'}, unreachable`}
                     </span>
                     {worker.connected ? (
                       <>

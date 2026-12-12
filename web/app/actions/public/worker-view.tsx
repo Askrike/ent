@@ -166,7 +166,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
                 Capacity
               </h2>
               <span class="hint">
-                {worker.running} running · {worker.sandboxes} total
+                {worker.connected ? `${worker.running} running · ${worker.sandboxes} total` : `${worker.sandboxes} total, unreachable while offline`}
               </span>
             </div>
             <div class="card-body stack">
