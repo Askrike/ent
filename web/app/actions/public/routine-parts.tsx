@@ -3,13 +3,51 @@ import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { draftProblem, draftToInput, emptyDraft, newDraftTrigger, type DraftTrigger, type RoutineDraft } from './routine-draft.ts'
-import { catchupLabels, describeCron, describeEvery, formatInstant, formatWhen, overlapLabels, retrySummary, runStatusLabels, zoneName } from './routine-format.ts'
+import {
+  advancedSummary,
+  createInput,
+  customTime,
+  draftProblem,
+  draftTitle,
+  draftTriggers,
+  eachRun,
+  eachRunLabels,
+  emptyDraft,
+  newDraftTrigger,
+  pickableRepeats,
+  repeatLabels,
+  setEachRun,
+  withCustomTime,
+  cronFor,
+  type DraftTrigger,
+  type EachRun,
+  type Repeat,
+  type RoutineDraft,
+} from './routine-draft.ts'
+import {
+  capMatters,
+  catchupLabels,
+  describeCron,
+  describeEvery,
+  describeTrigger,
+  formatInstant,
+  formatWhen,
+  ordinal,
+  overlapLabels,
+  parseDuration,
+  retryCount,
+  durationWords,
+  longDurationWords,
+  runStatusLabels,
+  titleFromPrompt,
+  zoneLabel,
+  zonedWallTimeToISO,
+} from './routine-format.ts'
 import { sessionTitle } from './session-format.ts'
-import { modelOptions } from './session-models.ts'
+import { accountDefaultModel, modelLabel, modelOptions } from './session-models.ts'
 import { usableTemplates, versionLabel } from './templates.ts'
-import type { ClaudeSession, PlaceKind, Routine, RunStatus, Sandbox, Template, TriggerKind } from './types.ts'
-import { Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, prefersAutofocus } from './ui.tsx'
+import type { ClaudeSession, Routine, RunStatus, Sandbox, Template, TriggerKind } from './types.ts'
+import { Dialog, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
 export function RunPill(handle: Handle<{ status: RunStatus; label?: string }>) {
   return () => {
@@ -46,23 +84,10 @@ export const triggerIcons: Record<TriggerKind, IconName> = {
 
 const triggerKindLabels: Record<TriggerKind, string> = {
   once: 'Once',
-  cron: 'On a schedule',
+  cron: 'Custom schedule',
   interval: 'Every…',
-  webhook: 'Webhook',
+  webhook: 'When a link is called',
 }
-
-const cronPresets: { label: string; cron: string }[] = [
-  { label: 'Weekdays 09:00', cron: '0 9 * * 1-5' },
-  { label: 'Daily 02:00', cron: '0 2 * * *' },
-  { label: 'Mondays 08:00', cron: '0 8 * * 1' },
-  { label: 'Hourly', cron: '0 * * * *' },
-]
-
-const placeChoices: { kind: PlaceKind; label: string; hint: string }[] = [
-  { kind: 'sandbox', label: 'In a sandbox', hint: 'A new Claude session in this sandbox. It is started if it is stopped.' },
-  { kind: 'fork', label: 'In a fresh fork', hint: 'Each run forks the sandbox, so runs never disturb each other or your work.' },
-  { kind: 'template', label: 'From a template', hint: 'Each run creates a sandbox from the template’s newest version.' },
-]
 
 const revealedPrefix = 'bat-webhook-url:'
 
@@ -108,9 +133,31 @@ function loadTemplates() {
   return templateCache
 }
 
-function TriggerRow(handle: Handle<{ trigger: DraftTrigger; zone: string; now: number; onChange: () => void; onRemove: () => void; removable: boolean }>) {
+const weekdayChoices = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+const timeoutChoices = ['15m', '30m', '1h', '2h', '3h', '6h', '12h', '24h']
+
+const retryPresets = [
+  { key: 'none', tries: 1, retryAfter: '10m', label: 'Don’t try again' },
+  { key: 'soon', tries: 3, retryAfter: '10m', label: 'Retry twice, 10 min apart' },
+  { key: 'hourly', tries: 3, retryAfter: '1h', label: 'Retry twice, 1 hour apart' },
+]
+
+function sameDuration(a: string | undefined, b: string | undefined) {
+  let x = parseDuration(a)
+  return x !== null && x === parseDuration(b)
+}
+
+function retryKey(draft: RoutineDraft, custom: boolean) {
+  if (custom) return 'custom'
+  let tries = draft.policy.tries ?? 1
+  if (tries <= 1) return 'none'
+  return retryPresets.find((preset) => preset.tries === tries && sameDuration(preset.retryAfter, draft.policy.retryAfter))?.key ?? 'custom'
+}
+
+function TriggerRow(handle: Handle<{ trigger: DraftTrigger; zone: string; now: number; onChange: () => void; onRemove: () => void }>) {
   return () => {
-    let { trigger, zone, now, onChange, onRemove, removable } = handle.props
+    let { trigger, zone, now, onChange, onRemove } = handle.props
     let summary =
       trigger.kind === 'cron'
         ? describeCron(trigger.cron)
@@ -118,14 +165,11 @@ function TriggerRow(handle: Handle<{ trigger: DraftTrigger; zone: string; now: n
           ? describeEvery(trigger.every)
           : trigger.kind === 'webhook'
             ? trigger.id
-              ? 'Called by URL; see the webhook card'
-              : 'A URL is made when you save'
-            : ''
+              ? 'Its link and setup are on this page'
+              : 'A link is made when you save'
+            : `In ${zoneLabel(zone)}`
     return (
       <div class="routine-trigger" data-kind={trigger.kind}>
-        <span class="routine-trigger-icon">
-          <Icon name={triggerIcons[trigger.kind]} size={14} />
-        </span>
         <div class="routine-trigger-body">
           <span class="routine-trigger-kind">{triggerKindLabels[trigger.kind]}</span>
           {trigger.kind === 'once' && (
@@ -170,7 +214,6 @@ function TriggerRow(handle: Handle<{ trigger: DraftTrigger; zone: string; now: n
           )}
           <span class="hint">
             {summary}
-            {trigger.kind === 'once' && `In ${zone} (${zoneName(zone)})`}
             {trigger.kind !== 'webhook' && trigger.nextFireAt && (
               <>
                 {' · next '}
@@ -178,38 +221,661 @@ function TriggerRow(handle: Handle<{ trigger: DraftTrigger; zone: string; now: n
               </>
             )}
           </span>
-          {trigger.kind === 'cron' && (
-            <div class="routine-presets">
-              {cronPresets.map((preset) => (
-                <button
-                  key={preset.cron}
-                  type="button"
-                  class="chip-btn"
-                  aria-pressed={trigger.cron.trim() === preset.cron ? 'true' : 'false'}
-                  mix={on('click', () => {
-                    trigger.cron = preset.cron
-                    onChange()
-                  })}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
-        {removable && (
-          <button type="button" class="icon-btn" aria-label={`Remove ${triggerKindLabels[trigger.kind].toLowerCase()} trigger`} title="Remove" mix={on('click', onRemove)}>
-            <Icon name="x" size={14} />
-          </button>
-        )}
+        <button type="button" class="icon-btn" aria-label={`Remove ${triggerKindLabels[trigger.kind].toLowerCase()} trigger`} title="Remove" mix={on('click', onRemove)}>
+          <Icon name="x" size={14} />
+        </button>
       </div>
     )
   }
 }
 
-export function RoutineEditor(handle: Handle<{ draft: RoutineDraft; zone: string; now: number; withName?: boolean; onChange: () => void }>) {
+function SeveralTriggers(handle: Handle<{ draft: RoutineDraft; zone: string; now: number; onChange: () => void }>) {
+  return () => {
+    let { draft, zone, now, onChange } = handle.props
+    return (
+      <div class="field routine-triggers">
+        <span class="label">Triggers</span>
+        {draft.triggers.map((trigger) => (
+          <TriggerRow
+            key={trigger.key}
+            trigger={trigger}
+            zone={zone}
+            now={now}
+            onChange={onChange}
+            onRemove={() => {
+              draft.triggers = draft.triggers.filter((candidate) => candidate !== trigger)
+              onChange()
+            }}
+          />
+        ))}
+        <div class="routine-add-trigger">
+          <span class="hint">Add</span>
+          {(['once', 'cron', 'interval', 'webhook'] as TriggerKind[]).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              class="btn btn-sm btn-ghost"
+              disabled={kind === 'webhook' && draft.triggers.some((trigger) => trigger.kind === 'webhook')}
+              mix={on('click', () => {
+                draft.triggers = [...draft.triggers, newDraftTrigger(kind, Date.now(), zone)]
+                onChange()
+              })}
+            >
+              {kind === 'once' ? 'a time' : kind === 'cron' ? 'a schedule' : kind === 'interval' ? 'an interval' : 'a link'}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
+}
+
+function TimeInput(handle: Handle<{ value: string; label: string; onChange: (value: string) => void }>) {
+  return () => (
+    <input
+      class="input routine-at"
+      type="time"
+      aria-label={handle.props.label}
+      value={handle.props.value}
+      required
+      mix={on('input', (event) => handle.props.onChange(event.currentTarget.value))}
+    />
+  )
+}
+
+function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: number; onChange: () => void }>) {
+  function choose(draft: RoutineDraft, repeat: Repeat) {
+    if (repeat === 'custom' && draft.repeat !== 'custom') {
+      let previous = draft.repeat
+      if (['hourly', 'daily', 'weekdays', 'weekly', 'monthly'].includes(previous)) draft.cron = cronFor(draft)
+    }
+    if (repeat === 'several' && draft.triggers.length === 0) return
+    draft.repeat = repeat
+    handle.props.onChange()
+  }
+
+  return () => {
+    let { draft, zone, onChange } = handle.props
+    let options = [...pickableRepeats]
+    if (draft.repeat === 'manual' || draft.repeat === 'several') options.push(draft.repeat)
+    let timed = ['daily', 'weekdays', 'weekly', 'monthly'].includes(draft.repeat)
+    let customClock = draft.repeat === 'custom' ? customTime(draft.cron) : null
+    let hint = ''
+    if (draft.repeat === 'custom') hint = draft.cron.trim() ? describeCron(draft.cron) : 'Five cron fields: minute, hour, day of month, month and day of week.'
+    else if (draft.repeat === 'interval') hint = /^(\d+(d|h|m))+$/.test(draft.every.trim()) ? describeEvery(draft.every) : 'Like 30m, 2h or 1d.'
+    else if (draft.repeat === 'webhook')
+      hint = draft.webhookId
+        ? 'Runs each time its link is called. How to call it is below.'
+        : 'Runs each time its link is called, for example from GitHub Actions. The link is on the routine’s page after you save.'
+    else if (draft.repeat === 'manual') hint = 'It has no schedule and runs only when you press Run now.'
+    else if (draft.repeat === 'several')
+      hint = `${draft.triggers.map((trigger) => describeTrigger({ ...trigger, at: zonedWallTimeToISO(trigger.at, zone) ?? undefined }, zone, Date.now())).join(' · ')}. Change them under Advanced.`
+    let zoneNote = timed || draft.repeat === 'once' || customClock || draft.repeat === 'custom' ? `Times are in ${zoneLabel(zone)}.` : ''
+    return (
+      <div class="field">
+        <div class="routine-when">
+          <label class="field routine-when-repeat">
+            <span class="label">When</span>
+            <select
+              class="select"
+              value={draft.repeat}
+              mix={on('change', (event) => choose(draft, event.currentTarget.value as Repeat))}
+            >
+              {options.map((repeat) => (
+                <option key={repeat} value={repeat} selected={repeat === draft.repeat}>
+                  {repeatLabels[repeat]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {draft.repeat === 'weekly' && (
+            <label class="field">
+              <span class="label">on</span>
+              <select
+                class="select"
+                value={String(draft.weekday)}
+                mix={on('change', (event) => {
+                  draft.weekday = Number(event.currentTarget.value)
+                  onChange()
+                })}
+              >
+                {weekdayChoices.map((day, index) => (
+                  <option key={day} value={String(index)} selected={index === draft.weekday}>
+                    {day}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {draft.repeat === 'monthly' && (
+            <label class="field">
+              <span class="label">on the</span>
+              <select
+                class="select"
+                value={String(draft.monthday)}
+                mix={on('change', (event) => {
+                  draft.monthday = Number(event.currentTarget.value)
+                  onChange()
+                })}
+              >
+                {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
+                  <option key={day} value={String(day)} selected={day === draft.monthday}>
+                    {ordinal(day)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {timed && (
+            <label class="field">
+              <span class="label">at</span>
+              <TimeInput
+                value={draft.time}
+                label="Time of day"
+                onChange={(value) => {
+                  draft.time = value
+                  onChange()
+                }}
+              />
+            </label>
+          )}
+          {draft.repeat === 'hourly' && (
+            <label class="field">
+              <span class="label">at minute</span>
+              <select
+                class="select routine-at"
+                value={String(draft.minute)}
+                mix={on('change', (event) => {
+                  draft.minute = Number(event.currentTarget.value)
+                  onChange()
+                })}
+              >
+                {Array.from({ length: 12 }, (_, index) => index * 5)
+                  .concat(draft.minute % 5 === 0 ? [] : [draft.minute])
+                  .sort((a, b) => a - b)
+                  .map((minute) => (
+                    <option key={minute} value={String(minute)} selected={minute === draft.minute}>
+                      :{String(minute).padStart(2, '0')}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {draft.repeat === 'once' && (
+            <label class="field">
+              <span class="label">at</span>
+              <input
+                class="input"
+                type="datetime-local"
+                aria-label="Date and time"
+                value={draft.onceAt}
+                required
+                mix={on('input', (event) => {
+                  draft.onceAt = event.currentTarget.value
+                  onChange()
+                })}
+              />
+            </label>
+          )}
+          {draft.repeat === 'interval' && (
+            <label class="field">
+              <span class="label">every</span>
+              <input
+                class="input mono routine-at"
+                value={draft.every}
+                placeholder="2h"
+                autocomplete="off"
+                spellcheck={false}
+                mix={on('input', (event) => {
+                  draft.every = event.currentTarget.value
+                  onChange()
+                })}
+              />
+            </label>
+          )}
+          {draft.repeat === 'custom' && (
+            <label class="field routine-when-cron">
+              <span class="label">cron</span>
+              <input
+                class="input mono"
+                value={draft.cron}
+                placeholder="0 9 * * 1-5"
+                autocomplete="off"
+                spellcheck={false}
+                mix={on('input', (event) => {
+                  draft.cron = event.currentTarget.value
+                  onChange()
+                })}
+              />
+            </label>
+          )}
+          {customClock && (
+            <label class="field">
+              <span class="label">at</span>
+              <TimeInput
+                value={customClock}
+                label="Time of day"
+                onChange={(value) => {
+                  draft.cron = withCustomTime(draft.cron, value)
+                  onChange()
+                }}
+              />
+            </label>
+          )}
+        </div>
+        {(hint || zoneNote) && <span class="hint">{[hint, zoneNote].filter(Boolean).map((part) => (/[.!?)]$/.test(part) ? part : `${part}.`)).join(' ')}</span>}
+      </div>
+    )
+  }
+}
+
+const eachRunHints: Record<EachRun, string> = {
+  session: 'A new Claude session in this sandbox each time. It is started if it is off.',
+  message: 'Each run arrives in that session as a new message, queued if Claude is busy.',
+  fork: 'Each run gets a fresh copy of this sandbox, so runs never disturb your work.',
+  template: 'Each run gets a new sandbox from the template’s newest version.',
+}
+
+function WhereField(
+  handle: Handle<{ draft: RoutineDraft; sandboxes: Sandbox[] | null; templates: Template[]; sessions: ClaudeSession[] | 'loading' | 'error' | null; onChange: () => void }>,
+) {
+  return () => {
+    let { draft, sandboxes, templates, sessions, onChange } = handle.props
+    let choice = eachRun(draft)
+    if (sandboxes === null) {
+      return (
+        <div class="field">
+          <span class="label">Where</span>
+          <div class="row hint">
+            <Spinner /> Loading sandboxes…
+          </div>
+        </div>
+      )
+    }
+    if (choice === 'template') {
+      return (
+        <label class="field">
+          <span class="label">Where</span>
+          {templates.length === 0 ? (
+            <span class="hint">
+              Save a sandbox as a template first, from its page or with <code>bat template save</code>.
+            </span>
+          ) : (
+            <select
+              class="select"
+              value={draft.placeTemplate}
+              mix={on('change', (event) => {
+                draft.placeTemplate = event.currentTarget.value
+                onChange()
+              })}
+            >
+              <option value="" disabled selected={!draft.placeTemplate}>
+                Choose a template
+              </option>
+              {templates.map((template) => (
+                <option key={template.id} value={template.name} selected={template.name === draft.placeTemplate}>
+                  {template.name} · {versionLabel(template.version)}
+                </option>
+              ))}
+            </select>
+          )}
+          <span class="hint">{eachRunHints[choice]}</span>
+        </label>
+      )
+    }
+    let sandboxValue = choice === 'message' ? draft.sessionSandbox : draft.placeSandbox
+    let sandboxSelect =
+      sandboxes.length === 0 ? (
+        <span class="hint">Create a sandbox first.</span>
+      ) : (
+        <select
+          class="select"
+          aria-label="Sandbox"
+          value={sandboxValue}
+          mix={on('change', (event) => {
+            if (choice === 'message') {
+              draft.sessionSandbox = event.currentTarget.value
+              draft.sessionId = ''
+            } else draft.placeSandbox = event.currentTarget.value
+            onChange()
+          })}
+        >
+          <option value="" disabled selected={!sandboxValue}>
+            Choose a sandbox
+          </option>
+          {!sandboxes.some((sandbox) => sandbox.name === sandboxValue) && sandboxValue && (
+            <option value={sandboxValue} selected>
+              {sandboxValue}
+            </option>
+          )}
+          {sandboxes.map((sandbox) => (
+            <option key={sandbox.id} value={sandbox.name} selected={sandbox.name === sandboxValue}>
+              {sandbox.name}
+            </option>
+          ))}
+        </select>
+      )
+    if (choice !== 'message') {
+      return (
+        <label class="field">
+          <span class="label">Where</span>
+          {sandboxSelect}
+          <span class="hint">{eachRunHints[choice]}</span>
+        </label>
+      )
+    }
+    return (
+      <div class="field">
+        <span class="label">Where</span>
+        <div class="grid-2">
+          {sandboxSelect}
+          {!draft.sessionSandbox ? (
+            <select class="select" disabled aria-label="Session">
+              <option>Choose a sandbox first</option>
+            </select>
+          ) : sessions === 'loading' || sessions === null ? (
+            <div class="row hint">
+              <Spinner /> Loading sessions…
+            </div>
+          ) : sessions === 'error' || sessions.length === 0 ? (
+            <span class="hint">{sessions === 'error' ? 'Could not list its sessions.' : 'This sandbox has no sessions yet.'}</span>
+          ) : (
+            <select
+              class="select"
+              aria-label="Session"
+              value={draft.sessionId}
+              mix={on('change', (event) => {
+                draft.sessionId = event.currentTarget.value
+                onChange()
+              })}
+            >
+              <option value="" disabled selected={!draft.sessionId}>
+                Choose a session
+              </option>
+              {!sessions.some((session) => session.id === draft.sessionId) && draft.sessionId && (
+                <option value={draft.sessionId} selected>
+                  {draft.sessionId.slice(0, 8)}
+                </option>
+              )}
+              {sessions.map((session) => (
+                <option key={session.id} value={session.id} selected={session.id === draft.sessionId}>
+                  {sessionTitle(session).slice(0, 70)}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        <span class="hint">{eachRunHints[choice]}</span>
+      </div>
+    )
+  }
+}
+
+function NumberField(handle: Handle<{ label: string; value: number; min: number; max: number; hint?: string; onChange: (value: number) => void }>) {
+  return () => {
+    let { label, value, min, max, hint, onChange } = handle.props
+    return (
+      <label class="field">
+        <span class="label">{label}</span>
+        <input
+          class="input"
+          type="number"
+          inputMode="numeric"
+          min={min}
+          max={max}
+          value={String(value)}
+          mix={on('input', (event) => onChange(Math.min(Math.max(Number(event.currentTarget.value) || min, min), max)))}
+        />
+        {hint && <span class="hint">{hint}</span>}
+      </label>
+    )
+  }
+}
+
+function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now: number; open?: boolean; onChange: () => void }>) {
+  let customRetry = false
+  let expanded = handle.props.open ?? false
+
+  return () => {
+    let { draft, zone, now, onChange } = handle.props
+    let policy = draft.policy
+    let choice = eachRun(draft)
+    let retry = retryKey(draft, customRetry)
+    let timeoutKnown = timeoutChoices.some((value) => sameDuration(value, policy.timeout || '60m'))
+    let modelKnown = !draft.model || modelOptions.some((option) => option.value === draft.model)
+    let cap = capMatters(policy, draftTriggers(draft, zone))
+    return (
+      <details
+        class="routine-advanced"
+        open={expanded}
+        mix={on('toggle', (event) => {
+          expanded = event.currentTarget.open
+        })}
+      >
+        <summary>
+          <Icon name="chevronRight" size={13} />
+          <span class="routine-advanced-title">Advanced</span>
+          <span class="hint truncate">{advancedSummary(draft, zone)}</span>
+        </summary>
+        <div class="grid-2 routine-advanced-grid">
+          <label class="field">
+            <span class="label">Each run</span>
+            <select
+              class="select"
+              value={choice}
+              mix={on('change', (event) => {
+                setEachRun(draft, event.currentTarget.value as EachRun)
+                onChange()
+              })}
+            >
+              {(Object.keys(eachRunLabels) as EachRun[]).map((key) => (
+                <option key={key} value={key} selected={key === choice}>
+                  {eachRunLabels[key]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {draft.action === 'start' && (
+            <label class="field">
+              <span class="label">Model</span>
+              <select
+                class="select"
+                value={draft.model}
+                mix={on('change', (event) => {
+                  draft.model = event.currentTarget.value
+                  onChange()
+                })}
+              >
+                <option value="" selected={!draft.model}>
+                  {accountDefaultModel.label}
+                </option>
+                {!modelKnown && (
+                  <option value={draft.model} selected>
+                    {modelLabel(draft.model)}
+                  </option>
+                )}
+                {modelOptions.map((option) => (
+                  <option key={option.value} value={option.value} selected={option.value === draft.model}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label class="field">
+            <span class="label">Stop a run after</span>
+            <select
+              class="select"
+              value={timeoutKnown ? timeoutChoices.find((value) => sameDuration(value, policy.timeout || '60m')) : policy.timeout}
+              mix={on('change', (event) => {
+                policy.timeout = event.currentTarget.value
+                onChange()
+              })}
+            >
+              {!timeoutKnown && (
+                <option value={policy.timeout} selected>
+                  {longDurationWords(policy.timeout)}
+                </option>
+              )}
+              {timeoutChoices.map((value) => (
+                <option key={value} value={value} selected={sameDuration(value, policy.timeout || '60m')}>
+                  {longDurationWords(value)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label class="field">
+            <span class="label">If a run fails</span>
+            <select
+              class="select"
+              value={retry}
+              mix={on('change', (event) => {
+                let key = event.currentTarget.value
+                let preset = retryPresets.find((candidate) => candidate.key === key)
+                customRetry = !preset
+                if (preset) {
+                  policy.tries = preset.tries
+                  policy.retryAfter = preset.retryAfter
+                } else if ((policy.tries ?? 1) <= 1) policy.tries = 2
+                onChange()
+              })}
+            >
+              {retryPresets.map((preset) => (
+                <option key={preset.key} value={preset.key} selected={preset.key === retry}>
+                  {preset.label}
+                </option>
+              ))}
+              <option value="custom" selected={retry === 'custom'}>
+                {retry === 'custom' ? `${retryCount(policy.tries ?? 1).replace(/^r/, 'R')}, ${durationWords(policy.retryAfter || '10m')} apart` : 'Custom…'}
+              </option>
+            </select>
+          </label>
+          {retry === 'custom' && (
+            <>
+              <NumberField
+                label="Tries in all"
+                value={policy.tries ?? 1}
+                min={1}
+                max={10}
+                hint="Skipped, cancelled and expired runs are never retried."
+                onChange={(value) => {
+                  policy.tries = value
+                  onChange()
+                }}
+              />
+              <label class="field">
+                <span class="label">Wait between tries</span>
+                <input
+                  class="input mono"
+                  value={policy.retryAfter ?? ''}
+                  placeholder="10m"
+                  mix={on('input', (event) => {
+                    policy.retryAfter = event.currentTarget.value.trim() || undefined
+                    onChange()
+                  })}
+                />
+              </label>
+            </>
+          )}
+          <label class="field">
+            <span class="label">If the last run is still going</span>
+            <select
+              class="select"
+              value={policy.overlap}
+              mix={on('change', (event) => {
+                policy.overlap = event.currentTarget.value as typeof policy.overlap
+                onChange()
+              })}
+            >
+              {(Object.keys(overlapLabels) as (keyof typeof overlapLabels)[]).map((key) => (
+                <option key={key} value={key} selected={key === policy.overlap}>
+                  {overlapLabels[key]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {draft.action === 'start' && (
+            <label class="field">
+              <span class="label">
+                Folder <span class="faint">(optional)</span>
+              </span>
+              <input
+                class="input mono"
+                value={draft.cwd}
+                placeholder="~/my-app"
+                autocomplete="off"
+                spellcheck={false}
+                mix={on('input', (event) => {
+                  draft.cwd = event.currentTarget.value
+                  onChange()
+                })}
+              />
+            </label>
+          )}
+          <label class="field">
+            <span class="label">If båt missed a run</span>
+            <select
+              class="select"
+              value={policy.catchup}
+              mix={on('change', (event) => {
+                policy.catchup = event.currentTarget.value as typeof policy.catchup
+                onChange()
+              })}
+            >
+              {(Object.keys(catchupLabels) as (keyof typeof catchupLabels)[]).map((key) => (
+                <option key={key} value={key} selected={key === policy.catchup}>
+                  {catchupLabels[key]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <NumberField
+            label="Pause after failures in a row"
+            value={policy.pauseAfterFailures}
+            min={0}
+            max={20}
+            onChange={(value) => {
+              policy.pauseAfterFailures = value
+              onChange()
+            }}
+          />
+          <NumberField
+            label="Runs per day at most"
+            value={policy.maxRunsPerDay}
+            min={0}
+            max={200}
+            hint={cap ? 'Lower than the schedule needs, so some runs are skipped.' : undefined}
+            onChange={(value) => {
+              policy.maxRunsPerDay = value
+              onChange()
+            }}
+          />
+          <label class="field">
+            <span class="label">
+              Deliver within <span class="faint">(optional)</span>
+            </span>
+            <input
+              class="input mono"
+              value={policy.deliverWithin ?? ''}
+              placeholder="2h"
+              mix={on('input', (event) => {
+                policy.deliverWithin = event.currentTarget.value.trim() || undefined
+                onChange()
+              })}
+            />
+            <span class="hint">A run that can’t reach Claude by then expires instead of arriving late.</span>
+          </label>
+          {draft.repeat === 'several' && <SeveralTriggers draft={draft} zone={zone} now={now} onChange={onChange} />}
+        </div>
+      </details>
+    )
+  }
+}
+
+export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; now: number; autofocus?: boolean; advancedOpen?: boolean; onChange: () => void }>) {
   let sandboxes: Sandbox[] | null = null
-  let templates: Template[] | null = null
+  let templates: Template[] = []
   let sessions = new Map<string, ClaudeSession[] | 'loading' | 'error'>()
   let loadError: string | null = null
 
@@ -218,9 +884,13 @@ export function RoutineEditor(handle: Handle<{ draft: RoutineDraft; zone: string
       let [sandboxList, templateList] = await Promise.all([loadSandboxes(), loadTemplates()])
       sandboxes = sandboxList
       templates = templateList
+      let draft = handle.props.draft
+      if (draft.action === 'start' && draft.placeKind !== 'template' && !draft.placeSandbox && sandboxList.length > 0) {
+        draft.placeSandbox = (sandboxList.find((sandbox) => sandbox.name === 'claude-home') ?? sandboxList[0]).name
+        handle.props.onChange()
+      }
     } catch (caught) {
       sandboxes ??= []
-      templates ??= []
       loadError = errorMessage(caught)
     }
     handle.update()
@@ -239,475 +909,53 @@ export function RoutineEditor(handle: Handle<{ draft: RoutineDraft; zone: string
     return 'loading'
   }
 
-  function change() {
-    handle.props.onChange()
-  }
-
   return () => {
-    let { draft, zone, now, withName } = handle.props
-    let sandboxChoices = sandboxes ?? []
-    let templateChoices = templates ?? []
-    let placeHint = placeChoices.find((choice) => choice.kind === draft.placeKind)?.hint
-    let sessionChoices = draft.action === 'message' && draft.sessionSandbox ? sessionsOf(draft.sessionSandbox) : null
+    let { draft, zone, now, autofocus, advancedOpen, onChange } = handle.props
+    let sessionChoices = draft.action === 'message' && draft.sessionSandbox && sandboxes ? sessionsOf(draft.sessionSandbox) : null
     return (
-      <div class="stack routine-editor">
-        {withName && (
-          <label class="field">
-            <span class="label">Name</span>
-            <input
-              class="input mono"
-              value={draft.name}
-              required
-              autofocus={prefersAutofocus()}
-              placeholder="morning-triage"
-              pattern={namePattern}
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck={false}
-              mix={on('input', (event) => {
-                draft.name = event.currentTarget.value.toLowerCase()
-                change()
-              })}
-            />
-          </label>
-        )}
-
-        <fieldset class="routine-block">
-          <legend class="routine-block-title">When</legend>
-          {draft.triggers.length === 0 && <p class="hint">No trigger. The routine runs only when you press Run now.</p>}
-          {draft.triggers.map((trigger) => (
-            <TriggerRow
-              key={trigger.key}
-              trigger={trigger}
-              zone={zone}
-              now={now}
-              removable
-              onChange={change}
-              onRemove={() => {
-                draft.triggers = draft.triggers.filter((candidate) => candidate !== trigger)
-                change()
-              }}
-            />
-          ))}
-          <div class="routine-add-trigger">
-            <span class="hint">Add</span>
-            {(['once', 'cron', 'interval', 'webhook'] as TriggerKind[]).map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                class="btn btn-sm btn-ghost"
-                disabled={kind === 'webhook' && draft.triggers.some((trigger) => trigger.kind === 'webhook')}
-                mix={on('click', () => {
-                  draft.triggers = [...draft.triggers, newDraftTrigger(kind, Date.now(), zone)]
-                  change()
-                })}
-              >
-                <Icon name={triggerIcons[kind]} size={13} />
-                {kind === 'once' ? 'once' : kind === 'cron' ? 'schedule' : kind === 'interval' ? 'interval' : 'webhook'}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-
-        <fieldset class="routine-block">
-          <legend class="routine-block-title">What</legend>
-          <label class="field">
-            <span class="sr-only">Prompt</span>
-            <textarea
-              class="textarea routine-prompt-input"
-              required
-              rows={5}
-              value={draft.prompt}
-              aria-label="Prompt"
-              placeholder="Triage new issues in acme/shop: label them, close duplicates and post a summary."
-              mix={on('input', (event) => {
-                draft.prompt = event.currentTarget.value
-                change()
-              })}
-            />
-            <span class="hint">What Claude is told each time the routine runs. Webhook payloads are appended as untrusted data.</span>
-          </label>
-        </fieldset>
-
-        <fieldset class="routine-block">
-          <legend class="routine-block-title">Where</legend>
-          <div
-            class="segmented"
-            role="radiogroup"
-            aria-label="Where"
-            mix={on('keydown', (event) => {
-              let radio = moveRovingFocus(event, '[role="radio"]')
-              if (!radio) return
-              draft.action = radio.dataset.action === 'message' ? 'message' : 'start'
-              change()
+      <div class="stack routine-form">
+        <label class="field">
+          <span class="label">What should Claude do?</span>
+          <textarea
+            class="textarea routine-prompt-input"
+            required
+            rows={4}
+            value={draft.prompt}
+            autofocus={autofocus && prefersAutofocus()}
+            placeholder="Check CI on main. If anything is red, find the failing test and tell me what broke and why."
+            mix={on('input', (event) => {
+              draft.prompt = event.currentTarget.value
+              onChange()
             })}
-          >
-            {(
-              [
-                ['start', 'Start a new session'],
-                ['message', 'Message a session'],
-              ] as const
-            ).map(([action, label]) => (
-              <button
-                key={action}
-                type="button"
-                role="radio"
-                class="segmented-option"
-                data-action={action}
-                aria-checked={draft.action === action ? 'true' : 'false'}
-                tabIndex={draft.action === action ? 0 : -1}
-                mix={on('click', () => {
-                  draft.action = action
-                  if (action === 'message' && draft.policy.overlap === 'skip') draft.policy.overlap = 'queue'
-                  change()
-                })}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {sandboxes === null ? (
-            <div class="row hint">
-              <Spinner /> Loading sandboxes…
-            </div>
-          ) : draft.action === 'message' ? (
-            <div class="grid-2">
-              <label class="field">
-                <span class="label">Sandbox</span>
-                <select
-                  class="select"
-                  value={draft.sessionSandbox}
-                  mix={on('change', (event) => {
-                    draft.sessionSandbox = event.currentTarget.value
-                    draft.sessionId = ''
-                    change()
-                  })}
-                >
-                  <option value="" disabled>
-                    Choose a sandbox
-                  </option>
-                  {sandboxChoices.map((sandbox) => (
-                    <option key={sandbox.id} value={sandbox.name} selected={sandbox.name === draft.sessionSandbox}>
-                      {sandbox.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label class="field">
-                <span class="label">Session</span>
-                {!draft.sessionSandbox ? (
-                  <select class="select" disabled>
-                    <option>Choose a sandbox first</option>
-                  </select>
-                ) : sessionChoices === 'loading' ? (
-                  <div class="row hint">
-                    <Spinner /> Loading sessions…
-                  </div>
-                ) : sessionChoices === 'error' || !sessionChoices || sessionChoices.length === 0 ? (
-                  <span class="hint">{sessionChoices === 'error' ? 'Could not list its sessions.' : 'This sandbox has no sessions yet.'}</span>
-                ) : (
-                  <select
-                    class="select"
-                    value={draft.sessionId}
-                    mix={on('change', (event) => {
-                      draft.sessionId = event.currentTarget.value
-                      change()
-                    })}
-                  >
-                    <option value="" disabled>
-                      Choose a session
-                    </option>
-                    {!sessionChoices.some((session) => session.id === draft.sessionId) && draft.sessionId && (
-                      <option value={draft.sessionId} selected>
-                        {draft.sessionId.slice(0, 8)}
-                      </option>
-                    )}
-                    {sessionChoices.map((session) => (
-                      <option key={session.id} value={session.id} selected={session.id === draft.sessionId}>
-                        {sessionTitle(session).slice(0, 70)}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <span class="hint">The prompt arrives in that session as a message from the routine, queued if Claude is busy.</span>
-              </label>
-            </div>
-          ) : (
-            <>
-              <div
-                class="segmented"
-                role="radiogroup"
-                aria-label="Place"
-                mix={on('keydown', (event) => {
-                  let radio = moveRovingFocus(event, '[role="radio"]')
-                  if (!radio) return
-                  draft.placeKind = (radio.dataset.place as PlaceKind) ?? 'sandbox'
-                  change()
-                })}
-              >
-                {placeChoices.map((choice) => (
-                  <button
-                    key={choice.kind}
-                    type="button"
-                    role="radio"
-                    class="segmented-option"
-                    data-place={choice.kind}
-                    aria-checked={draft.placeKind === choice.kind ? 'true' : 'false'}
-                    tabIndex={draft.placeKind === choice.kind ? 0 : -1}
-                    mix={on('click', () => {
-                      draft.placeKind = choice.kind
-                      change()
-                    })}
-                  >
-                    {choice.label}
-                  </button>
-                ))}
-              </div>
-              <span class="hint">{placeHint}</span>
-              <div class="grid-2">
-                {draft.placeKind === 'template' ? (
-                  <label class="field">
-                    <span class="label">Template</span>
-                    {templateChoices.length === 0 ? (
-                      <span class="hint">
-                        Save a sandbox as a template first, from its page or with <code>bat template save</code>.
-                      </span>
-                    ) : (
-                      <select
-                        class="select"
-                        value={draft.placeTemplate}
-                        mix={on('change', (event) => {
-                          draft.placeTemplate = event.currentTarget.value
-                          change()
-                        })}
-                      >
-                        <option value="" disabled>
-                          Choose a template
-                        </option>
-                        {templateChoices.map((template) => (
-                          <option key={template.id} value={template.name} selected={template.name === draft.placeTemplate}>
-                            {template.name} · {versionLabel(template.version)}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </label>
-                ) : (
-                  <label class="field">
-                    <span class="label">{draft.placeKind === 'fork' ? 'Sandbox to fork' : 'Sandbox'}</span>
-                    {sandboxChoices.length === 0 ? (
-                      <span class="hint">Create a sandbox first.</span>
-                    ) : (
-                      <select
-                        class="select"
-                        value={draft.placeSandbox}
-                        mix={on('change', (event) => {
-                          draft.placeSandbox = event.currentTarget.value
-                          change()
-                        })}
-                      >
-                        <option value="" disabled>
-                          Choose a sandbox
-                        </option>
-                        {sandboxChoices.map((sandbox) => (
-                          <option key={sandbox.id} value={sandbox.name} selected={sandbox.name === draft.placeSandbox}>
-                            {sandbox.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </label>
-                )}
-                <label class="field">
-                  <span class="label">
-                    Folder <span class="faint">(optional)</span>
-                  </span>
-                  <input
-                    class="input mono"
-                    value={draft.cwd}
-                    placeholder="~/my-app"
-                    autocomplete="off"
-                    spellcheck={false}
-                    mix={on('input', (event) => {
-                      draft.cwd = event.currentTarget.value
-                      change()
-                    })}
-                  />
-                </label>
-                <label class="field">
-                  <span class="label">Model</span>
-                  <select
-                    class="select"
-                    value={draft.model}
-                    mix={on('change', (event) => {
-                      draft.model = event.currentTarget.value
-                      change()
-                    })}
-                  >
-                    <option value="" selected={!draft.model}>
-                      Your session model
-                    </option>
-                    {modelOptions.map((option) => (
-                      <option key={option.value} value={option.value} selected={option.value === draft.model}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </>
-          )}
-          <ErrorText message={loadError} />
-        </fieldset>
+          />
+        </label>
+        <WhenField draft={draft} zone={zone} now={now} onChange={onChange} />
+        <WhereField draft={draft} sandboxes={sandboxes} templates={templates} sessions={sessionChoices} onChange={onChange} />
+        <label class="field">
+          <span class="label">Name</span>
+          <input
+            class="input"
+            value={draft.titleTouched ? draft.title : titleFromPrompt(draft.prompt)}
+            maxLength={80}
+            placeholder="Named after what Claude should do"
+            autocomplete="off"
+            mix={on('input', (event) => {
+              draft.title = event.currentTarget.value
+              draft.titleTouched = true
+              onChange()
+            })}
+          />
+        </label>
+        <AdvancedFields draft={draft} zone={zone} now={now} open={advancedOpen} onChange={onChange} />
+        <ErrorText message={loadError} />
       </div>
     )
   }
 }
 
-export function PoliciesEditor(handle: Handle<{ draft: RoutineDraft; onChange: () => void; open?: boolean }>) {
-  return () => {
-    let { draft, onChange, open } = handle.props
-    let policy = draft.policy
-    return (
-      <details class="routine-policies" open={open}>
-        <summary>
-          <Icon name="chevronRight" size={13} />
-          Policies
-          <span class="hint">
-            {policy.timeout || '60m'} per run · {policy.maxRunsPerDay ? `${policy.maxRunsPerDay} runs a day` : 'no daily cap'} · {retrySummary(policy)}
-          </span>
-        </summary>
-        <div class="grid-2">
-          <label class="field">
-            <span class="label">If the last run is still going</span>
-            <select
-              class="select"
-              value={policy.overlap}
-              mix={on('change', (event) => {
-                policy.overlap = event.currentTarget.value as typeof policy.overlap
-                onChange()
-              })}
-            >
-              {(Object.keys(overlapLabels) as (keyof typeof overlapLabels)[]).map((key) => (
-                <option key={key} value={key} selected={key === policy.overlap}>
-                  {overlapLabels[key]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label class="field">
-            <span class="label">If båt missed a run</span>
-            <select
-              class="select"
-              value={policy.catchup}
-              mix={on('change', (event) => {
-                policy.catchup = event.currentTarget.value as typeof policy.catchup
-                onChange()
-              })}
-            >
-              {(Object.keys(catchupLabels) as (keyof typeof catchupLabels)[]).map((key) => (
-                <option key={key} value={key} selected={key === policy.catchup}>
-                  {catchupLabels[key]}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label class="field">
-            <span class="label">Runs per day</span>
-            <input
-              class="input"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={200}
-              value={String(policy.maxRunsPerDay)}
-              mix={on('input', (event) => {
-                policy.maxRunsPerDay = Number(event.currentTarget.value) || 0
-                onChange()
-              })}
-            />
-          </label>
-          <label class="field">
-            <span class="label">Time limit per run</span>
-            <input
-              class="input mono"
-              value={policy.timeout}
-              placeholder="60m"
-              mix={on('input', (event) => {
-                policy.timeout = event.currentTarget.value.trim()
-                onChange()
-              })}
-            />
-            <span class="hint">Claude is interrupted after this long, never stopped mid-tool.</span>
-          </label>
-          <label class="field">
-            <span class="label">Pause after failures in a row</span>
-            <input
-              class="input"
-              type="number"
-              inputMode="numeric"
-              min={0}
-              max={20}
-              value={String(policy.pauseAfterFailures)}
-              mix={on('input', (event) => {
-                policy.pauseAfterFailures = Number(event.currentTarget.value) || 0
-                onChange()
-              })}
-            />
-          </label>
-          <label class="field">
-            <span class="label">Tries per run</span>
-            <input
-              class="input"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={10}
-              value={String(policy.tries ?? 1)}
-              mix={on('input', (event) => {
-                policy.tries = Math.min(Math.max(Number(event.currentTarget.value) || 1, 1), 10)
-                onChange()
-              })}
-            />
-            <span class="hint">A failed run is tried again until one succeeds. 1 means no retries.</span>
-          </label>
-          <label class="field">
-            <span class="label">Wait between tries</span>
-            <input
-              class="input mono"
-              value={policy.retryAfter ?? ''}
-              placeholder="10m"
-              disabled={(policy.tries ?? 1) <= 1}
-              mix={on('input', (event) => {
-                policy.retryAfter = event.currentTarget.value.trim() || undefined
-                onChange()
-              })}
-            />
-            <span class="hint">Skipped, cancelled and expired runs are never retried.</span>
-          </label>
-          <label class="field">
-            <span class="label">
-              Deliver within <span class="faint">(optional)</span>
-            </span>
-            <input
-              class="input mono"
-              value={policy.deliverWithin ?? ''}
-              placeholder="2h"
-              mix={on('input', (event) => {
-                policy.deliverWithin = event.currentTarget.value.trim() || undefined
-                onChange()
-              })}
-            />
-            <span class="hint">A run that can’t reach Claude by then expires instead of arriving late.</span>
-          </label>
-        </div>
-      </details>
-    )
-  }
-}
-
-export function NewRoutineDialog(handle: Handle<{ open: boolean; zone: string; onClose: () => void; onCreated: (routine: Routine) => void }>) {
+export function NewRoutineDialog(
+  handle: Handle<{ open: boolean; zone: string; initial?: RoutineDraft | null; onClose: () => void; onCreated: (routine: Routine) => void }>,
+) {
   let draft = emptyDraft(Date.now(), handle.props.zone)
   let pending = false
   let error: string | null = null
@@ -729,7 +977,7 @@ export function NewRoutineDialog(handle: Handle<{ open: boolean; zone: string; o
     error = null
     handle.update()
     try {
-      let created = await api<Routine>('/api/v1/routines', { method: 'POST', body: draftToInput(draft, handle.props.zone) })
+      let created = await api<Routine>('/api/v1/routines', { method: 'POST', body: createInput(draft, handle.props.zone) })
       draft = emptyDraft(Date.now(), handle.props.zone)
       handle.props.onCreated(created)
     } catch (caught) {
@@ -740,8 +988,11 @@ export function NewRoutineDialog(handle: Handle<{ open: boolean; zone: string; o
   }
 
   return () => {
-    let { open, zone } = handle.props
-    if (open && !wasOpen) error = null
+    let { open, zone, initial } = handle.props
+    if (open && !wasOpen) {
+      error = null
+      if (initial) draft = structuredClone(initial)
+    }
     wasOpen = open
     return (
       <Dialog
@@ -749,10 +1000,21 @@ export function NewRoutineDialog(handle: Handle<{ open: boolean; zone: string; o
         onClose={close}
         wide
         icon="repeat"
-        title="New routine"
-        description="Claude gets your prompt on a schedule, once at a set time, or when a webhook is called."
+        title={initial ? `Copy of ${draftTitle(initial)}` : 'New routine'}
         footer={
           <>
+            <span class="routine-active-toggle">
+              <Switch
+                checked={draft.active}
+                label="Active"
+                onChange={(checked) => {
+                  draft.active = checked
+                  handle.update()
+                }}
+              />
+              <span>{draft.active ? 'Active' : 'Paused'}</span>
+            </span>
+            <span class="spacer" />
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
               Cancel
             </button>
@@ -771,8 +1033,7 @@ export function NewRoutineDialog(handle: Handle<{ open: boolean; zone: string; o
             submit()
           })}
         >
-          <RoutineEditor draft={draft} zone={zone} now={Date.now()} withName onChange={() => handle.update()} />
-          <PoliciesEditor draft={draft} onChange={() => handle.update()} />
+          <RoutineForm draft={draft} zone={zone} now={Date.now()} autofocus onChange={() => handle.update()} />
           <ErrorText message={error} />
         </form>
       </Dialog>

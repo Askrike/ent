@@ -648,6 +648,8 @@ export interface SessionRef {
 export interface Routine {
   id: string
   name: string
+  title?: string
+  reminder?: boolean
   prompt: string
   status: RoutineStatus
   statusReason?: string
@@ -683,6 +685,7 @@ export interface RoutineTriggerInput {
 
 export interface RoutineInput {
   name?: string
+  title?: string
   prompt?: string
   action?: RoutineAction
   session?: Partial<SessionRef>

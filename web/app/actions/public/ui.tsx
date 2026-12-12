@@ -496,3 +496,77 @@ export function ToggleCard(
     )
   }
 }
+
+export interface MenuItem {
+  label: string
+  icon?: IconName
+  tone?: 'danger'
+  disabled?: boolean
+  href?: string
+  onSelect?: () => void
+}
+
+export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; children?: RemixNode }>) {
+  let details: HTMLDetailsElement | null = null
+
+  function close() {
+    if (details) details.open = false
+  }
+
+  handle.queueTask(() => {
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (details?.open && !details.contains(event.target as Node)) close()
+      },
+      { signal: handle.signal },
+    )
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Escape' || !details?.open) return
+        close()
+        details.querySelector('summary')?.focus()
+      },
+      { signal: handle.signal },
+    )
+  })
+
+  return () => {
+    let { label, items, children } = handle.props
+    return (
+      <details class="more-menu" mix={ref((node) => (details = node as HTMLDetailsElement))}>
+        <summary class="icon-btn" aria-label={label} title={label}>
+          <Icon name="more" size={16} />
+        </summary>
+        <div class="more-menu-list" role="menu">
+          {children}
+          {items.map((item) =>
+            item.href ? (
+              <a key={item.label} class="more-menu-item" role="menuitem" href={item.href} mix={on('click', close)}>
+                {item.icon && <Icon name={item.icon} size={14} />}
+                {item.label}
+              </a>
+            ) : (
+              <button
+                key={item.label}
+                type="button"
+                class="more-menu-item"
+                role="menuitem"
+                data-tone={item.tone}
+                disabled={item.disabled}
+                mix={on('click', () => {
+                  close()
+                  item.onSelect?.()
+                })}
+              >
+                {item.icon && <Icon name={item.icon} size={14} />}
+                {item.label}
+              </button>
+            ),
+          )}
+        </div>
+      </details>
+    )
+  }
+}

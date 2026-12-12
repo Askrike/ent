@@ -1,4 +1,4 @@
-import { on } from 'remix/component'
+import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { ApiError, api, errorMessage } from './api.ts'
@@ -6,13 +6,20 @@ import { timeAgo, timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import {
+  createdDirectly,
+  describeWhen,
+  describeWhere,
   formatInstant,
   formatWhen,
+  humanName,
+  isReminder,
+  lowerFirst,
   messageSender,
   messageStateText,
   parseRoutineId,
   parseToolInput,
   routineHref,
+  routineLabel,
   routineToolKind,
   sentBesideTerminal,
   suggestionPlace,
@@ -20,6 +27,8 @@ import {
   troubledMessages,
   userZone,
   waitingMessages,
+  wallTimeInZone,
+  zonedWallTimeToISO,
   type ScheduleInput,
   type SuggestInput,
 } from './routine-format.ts'
@@ -214,6 +223,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
   let busy = false
   let fetchedFor: string | null = null
   let now = Date.now()
+  let editingTime: string | null = null
 
   function routineId() {
     let { result } = handle.props
@@ -262,18 +272,29 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
     handle.update()
   }
 
-  function remove(id: string) {
+  function remove(id: string, failure: string) {
     change(async () => {
       await api(`/api/v1/routines/${encodeURIComponent(id)}`, { method: 'DELETE' })
       state = 'gone'
-    }, 'Could not cancel it')
+    }, failure)
   }
 
   function add(id: string) {
     change(async () => {
       routine = await api<Routine>(`/api/v1/routines/${encodeURIComponent(id)}`, { method: 'PATCH', body: { status: 'active' } })
       state = 'ready'
-    }, 'Could not add the routine')
+    }, 'Could not create the routine')
+  }
+
+  function moveReminder(id: string, wall: string) {
+    let zone = routine?.timezone || userZone()
+    let at = zonedWallTimeToISO(wall, zone)
+    let trigger = routine?.triggers?.find((candidate) => candidate.kind === 'once')
+    if (!at || !trigger) return
+    change(async () => {
+      routine = await api<Routine>(`/api/v1/routines/${encodeURIComponent(id)}`, { method: 'PATCH', body: { triggers: [{ id: trigger.id, kind: 'once', at }] } })
+      editingTime = null
+    }, 'Could not change the time')
   }
 
   return () => {
@@ -291,7 +312,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
         <div class="routine-card" data-tone="pending" role="status">
           <div class="routine-card-head">
             <Spinner size={12} />
-            <span class="routine-card-title">{kind === 'schedule' ? 'Scheduling…' : 'Suggesting a routine…'}</span>
+            <span class="routine-card-title">{kind === 'schedule' ? 'Setting a reminder…' : 'Making a routine…'}</span>
           </div>
         </div>
       )
@@ -302,7 +323,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
         <div class="routine-card" data-tone="error">
           <div class="routine-card-head">
             <Icon name="alert" size={14} />
-            <span class="routine-card-title">{kind === 'schedule' ? 'Could not schedule' : 'Could not suggest the routine'}</span>
+            <span class="routine-card-title">{kind === 'schedule' ? 'Could not set the reminder' : 'Could not make the routine'}</span>
           </div>
           <div class="routine-card-detail">{result.text?.trim() || 'The tool returned no routine.'}</div>
         </div>
@@ -314,11 +335,12 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
 
     if (kind === 'schedule') {
       let input = parseToolInput<ScheduleInput>(event.input)
-      let at = routine?.nextFireAt ?? routine?.triggers?.find((trigger) => trigger.at)?.at ?? (input.at && !Number.isNaN(Date.parse(input.at)) ? input.at : undefined)
+      let at = routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? (input.at && !Number.isNaN(Date.parse(input.at)) ? input.at : undefined)
       let done = routine?.status === 'done'
       let expired = routine?.status === 'expired'
+      let waiting = !gone && !done && !expired
       let tone = gone ? 'muted' : done ? 'success' : expired ? 'warn' : 'accent'
-      let label = gone ? 'Cancelled' : done ? 'Delivered' : expired ? 'Expired' : 'Scheduled'
+      let label = gone ? 'Reminder cancelled' : done ? 'Reminder delivered' : expired ? 'Reminder expired' : 'Reminder'
       return (
         <div class="routine-card" data-tone={tone}>
           <div class="routine-card-head">
@@ -334,69 +356,212 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
                 </>
               )}
             </span>
-            {at && !gone && !done && !expired && <span class="routine-card-sub">{timeUntil(at, now)}</span>}
+            {at && waiting && <span class="routine-card-sub">{timeUntil(at, now)}</span>}
             <span class="spacer" />
-            {!readOnly && (
+            {!readOnly && waiting && routine && editingTime === null && (
               <span class="routine-card-actions">
-                {!gone && (
-                  <a class="btn btn-sm" href={href}>
-                    Open
-                  </a>
-                )}
-                {!gone && !done && !expired && (
-                  <button type="button" class="btn btn-sm btn-danger" disabled={busy} mix={on('click', () => remove(id))}>
-                    {busy && <Spinner size={12} />}
-                    Cancel
-                  </button>
-                )}
+                <button
+                  type="button"
+                  class="btn btn-sm"
+                  disabled={busy}
+                  mix={on('click', () => {
+                    editingTime = at ? wallTimeInZone(at, routine?.timezone || zone) : ''
+                    handle.update()
+                  })}
+                >
+                  Change time
+                </button>
+                <button type="button" class="btn btn-sm btn-ghost" disabled={busy} mix={on('click', () => remove(id, 'Could not cancel the reminder'))}>
+                  {busy && <Spinner size={12} />}
+                  Cancel
+                </button>
               </span>
             )}
           </div>
+          {editingTime !== null && waiting && (
+            <form
+              class="routine-card-edit"
+              mix={on('submit', (submitEvent) => {
+                submitEvent.preventDefault()
+                if (editingTime) moveReminder(id, editingTime)
+              })}
+            >
+              <input
+                class="input"
+                type="datetime-local"
+                aria-label="New time"
+                value={editingTime}
+                required
+                mix={on('input', (inputEvent) => {
+                  editingTime = inputEvent.currentTarget.value
+                })}
+              />
+              <button type="submit" class="btn btn-sm btn-primary" disabled={busy}>
+                {busy && <Spinner size={12} />}
+                Save
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost"
+                mix={on('click', () => {
+                  editingTime = null
+                  handle.update()
+                })}
+              >
+                Keep
+              </button>
+            </form>
+          )}
           <div class="routine-card-detail">
-            Messages this session · “{routine?.prompt ?? input.prompt ?? ''}”
-            {(routine?.name || input.name) && <span class="mono"> · {routine?.name ?? input.name}</span>}
+            {waiting ? 'Claude continues here: ' : ''}“{routine?.prompt ?? input.prompt ?? ''}”
           </div>
         </div>
       )
     }
 
     let input = parseToolInput<SuggestInput>(event.input)
-    let added = routine?.status === 'active' || routine?.status === 'paused'
-    let when = routine?.describe ?? suggestionWhen(input)
-    let where = routine?.target ?? suggestionPlace(input.place, sandboxName)
+    let direct = createdDirectly(result.text)
+    let label = routine ? routineLabel(routine) : input.name ? (/^[a-z0-9-]+$/.test(input.name) ? humanName(input.name) : input.name) : 'Routine'
+    let when = routine ? describeWhen(routine, zone, now) : suggestionWhen(input)
+    let where = routine ? describeWhere(routine) : suggestionPlace(input.place, sandboxName)
+    let added = routine?.status === 'active' || routine?.status === 'paused' || routine?.status === 'done' || routine?.status === 'expired'
+
+    if (direct) {
+      return (
+        <div class="routine-event" data-gone={gone ? '' : undefined}>
+          <Icon name="repeat" size={13} />
+          <span class="routine-event-text">
+            {gone ? 'Removed routine ' : 'Created routine '}
+            {gone || readOnly ? <span class="routine-event-name">{label}</span> : <a class="link" href={href}>{label}</a>}
+            {!gone && when && <span class="routine-card-sub"> · {lowerFirst(when)}</span>}
+          </span>
+          <span class="spacer" />
+          {!readOnly && !gone && routine && (
+            <button type="button" class="btn btn-sm btn-ghost" disabled={busy} mix={on('click', () => remove(id, 'Could not undo it'))}>
+              {busy && <Spinner size={12} />}
+              Undo
+            </button>
+          )}
+        </div>
+      )
+    }
+
     return (
       <div class="routine-card" data-tone={gone ? 'muted' : added ? 'success' : 'neutral'}>
         <div class="routine-card-head">
           <span class="routine-card-dot" />
-          <span class="routine-card-title">{gone ? 'Dismissed routine' : added ? 'Routine added' : 'Suggested routine'}</span>
+          <span class="routine-card-title">{label}</span>
           <span class="routine-card-sub">{[when, where].filter(Boolean).join(' · ')}</span>
+          {gone && <span class="routine-card-sub">· dismissed</span>}
+          {added && <span class="routine-card-sub">· created</span>}
           <span class="spacer" />
-          {!readOnly && (
+          {!readOnly && added && (
             <span class="routine-card-actions">
-              {added ? (
-                <a class="btn btn-sm" href={href}>
-                  Open
-                </a>
-              ) : (
-                !gone && (
-                  <>
-                    <button type="button" class="btn btn-sm" disabled={busy} mix={on('click', () => remove(id))}>
-                      Dismiss
-                    </button>
-                    <button type="button" class="btn btn-sm btn-primary" disabled={busy} mix={on('click', () => add(id))}>
-                      {busy ? <Spinner size={12} /> : <Icon name="plus" size={12} />}
-                      Add
-                    </button>
-                  </>
-                )
-              )}
+              <a class="btn btn-sm btn-ghost" href={href}>
+                Open
+              </a>
             </span>
           )}
         </div>
-        <div class="routine-card-detail">
-          “{routine?.prompt ?? input.prompt ?? ''}”{!added && !gone && ' · runs only after you add it'}
-        </div>
+        <div class="routine-card-detail">“{routine?.prompt ?? input.prompt ?? ''}”</div>
+        {!readOnly && !added && !gone && (
+          <div class="routine-card-foot">
+            <button type="button" class="btn btn-sm btn-primary" disabled={busy || !routine} mix={on('click', () => add(id))}>
+              {busy ? <Spinner size={12} /> : <Icon name="plus" size={12} />}
+              Create routine
+            </button>
+            <a class="btn btn-sm" href={href}>
+              Change…
+            </a>
+            <button type="button" class="btn btn-sm btn-ghost" disabled={busy} mix={on('click', () => remove(id, 'Could not dismiss it'))}>
+              Dismiss
+            </button>
+            <span class="hint">or reply “yes” here or in the terminal</span>
+          </div>
+        )}
       </div>
+    )
+  }
+}
+
+function belongsTo(routine: Routine, claudeId: string, sandboxId: string) {
+  if (routine.status === 'done' || routine.status === 'expired') return false
+  let target = routine.action === 'message' && routine.session?.claudeId === claudeId && routine.session.sandboxId === sandboxId
+  let madeHere = routine.createdIn?.claudeId === claudeId && routine.createdIn.sandboxId === sandboxId
+  return target || madeHere
+}
+
+function countWords(count: number, word: string) {
+  return count === 1 ? `1 ${word}` : `${count} ${word}s`
+}
+
+export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: string }>) {
+  let routines: Routine[] = []
+  let details: HTMLDetailsElement | null = null
+  let now = Date.now()
+
+  async function load() {
+    try {
+      routines = (await api<Routine[]>('/api/v1/routines', { signal: handle.signal })) ?? []
+      now = Date.now()
+      handle.update()
+    } catch {}
+  }
+
+  handle.queueTask(() => {
+    load()
+    subscribe((event) => {
+      if (event.type === 'routine') {
+        let index = routines.findIndex((routine) => routine.id === event.routine.id)
+        routines = index === -1 ? [...routines, event.routine] : routines.map((routine, i) => (i === index ? event.routine : routine))
+      } else if (event.type === 'routine.deleted') routines = routines.filter((routine) => routine.id !== event.deleted)
+      else if (event.type === 'resync') {
+        load()
+        return
+      } else return
+      now = Date.now()
+      handle.update()
+    }, handle.signal)
+    document.addEventListener(
+      'pointerdown',
+      (event) => {
+        if (details?.open && !details.contains(event.target as Node)) details.open = false
+      },
+      { signal: handle.signal },
+    )
+  })
+
+  return () => {
+    let { claudeId, sandboxId } = handle.props
+    let mine = routines.filter((routine) => belongsTo(routine, claudeId, sandboxId))
+    if (mine.length === 0) return null
+    let reminders = mine.filter(isReminder)
+    let recurring = mine.filter((routine) => !isReminder(routine))
+    let summary = [recurring.length > 0 && countWords(recurring.length, 'routine'), reminders.length > 0 && countWords(reminders.length, 'reminder')].filter(Boolean).join(' · ')
+    let zone = userZone()
+    return (
+      <details class="more-menu session-routines" mix={ref((node) => (details = node as HTMLDetailsElement))}>
+        <summary class="session-meta-item" title="Routines and reminders for this session">
+          <Icon name="repeat" size={13} />
+          {summary}
+        </summary>
+        <div class="more-menu-list" role="menu">
+          {mine.map((routine) => (
+            <a key={routine.id} class="more-menu-item session-routine-item" role="menuitem" href={routineHref(routine)}>
+              <span class="truncate">{routineLabel(routine)}</span>
+              <span class="hint truncate">
+                {routine.status === 'suggested'
+                  ? 'suggested, not added'
+                  : routine.status === 'paused'
+                    ? 'paused'
+                    : isReminder(routine) && routine.nextFireAt
+                      ? formatWhen(routine.nextFireAt, zone, now)
+                      : lowerFirst(describeWhen(routine, zone, now))}
+              </span>
+            </a>
+          ))}
+        </div>
+      </details>
     )
   }
 }

@@ -355,11 +355,13 @@ describe('dashboard routes', () => {
     for (let key of ['template', 'templateId', 'templateVersion', 'setup']) delete (sandbox as Record<string, unknown>)[key]
   })
 
-  it('lists routines with when, where and the scheduler health', async () => {
+  it('lists routines with when and where in words and keeps a healthy scheduler quiet', async () => {
     let list = await (await get('/routines')).text()
-    assert.match(list, /Weekdays 09:00/)
-    assert.match(list, /new session from template web-stack/)
-    assert.match(list, /Scheduler running/)
+    assert.match(list, /Every weekday at 09:00/)
+    assert.match(list, /in a new sandbox from web-stack/)
+    assert.match(list, />Qa</)
+    assert.doesNotMatch(list, /Scheduler running/)
+    assert.doesNotMatch(list, /Needs attention/)
     assert.match(list, /href="\/routines"/)
     assert.doesNotMatch(list, /href="\/triggers"/)
     let detail = await (await get('/routines/qa')).text()

@@ -6,7 +6,7 @@ import { timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
-import { draftFromRoutine, draftProblem, draftToInput, type RoutineDraft } from './routine-draft.ts'
+import { copyDraft, draftFromRoutine, draftProblem, draftToInput, type RoutineDraft } from './routine-draft.ts'
 import {
   activeRun,
   attemptLabel,
@@ -14,16 +14,20 @@ import {
   describeWhere,
   formatInstant,
   githubWorkflow,
+  routineHref,
+  routineLabel,
   routineSecretName,
   runDuration,
   runSessionHref,
   tokenSecretName,
   webhookCurl,
 } from './routine-format.ts'
-import { PoliciesEditor, RoutineEditor, RunPill, When, takeWebhookUrl } from './routine-parts.tsx'
+import { NewRoutineDialog, RoutineForm, RunPill, When, rememberWebhookUrls, takeWebhookUrl } from './routine-parts.tsx'
 import { toast } from './toast.ts'
 import type { Routine, RoutineTrigger, Run } from './types.ts'
-import { CodeBlock, ConfirmDialog, CopyButton, ErrorText, Spinner } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, CopyButton, ErrorText, MoreMenu, Spinner, Switch } from './ui.tsx'
+
+const historyLimit = 20
 
 function newestFirst(a: Run, b: Run) {
   return Date.parse(b.scheduledFor ?? b.createdAt) - Date.parse(a.scheduledFor ?? a.createdAt)
@@ -33,85 +37,64 @@ function retryable(run: Run) {
   return run.status === 'failed' || run.status === 'missed' || run.status === 'cancelled' || run.status === 'expired'
 }
 
-const statusBadges: Record<Routine['status'], { label: string; tone?: string }> = {
-  active: { label: 'On', tone: 'success' },
-  paused: { label: 'Paused' },
-  suggested: { label: 'Suggested', tone: 'accent' },
-  done: { label: 'Done' },
-  expired: { label: 'Expired' },
-}
-
-function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: boolean; onCancel: () => void; onRetry: () => void }>) {
+function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: boolean; ownSandbox?: string; onCancel: () => void; onRetry: () => void }>) {
   return () => {
-    let { run, zone, now, busy, onCancel, onRetry } = handle.props
+    let { run, zone, now, busy, ownSandbox, onCancel, onRetry } = handle.props
     let link = runSessionHref(run)
     let at = run.scheduledFor ?? run.createdAt
     let duration = runDuration(run, now)
-    let reasonIsNote = run.status === 'skipped' || run.status === 'missed' || run.status === 'expired' || run.status === 'cancelled'
     let attempt = attemptLabel(run)
     let number = run.attempt ?? 1
+    let note = activeRun(run) ? run.stateDetail : run.summary || run.reason
     return (
-      <article class="run-row" id={`run-${run.id}`} data-status={run.status}>
+      <li class="run-row" id={`run-${run.id}`} data-status={run.status}>
         <div class="run-head">
           <RunPill status={run.status} />
-          {attempt && <span class="badge run-attempt">{attempt}</span>}
-          {run.manual && <span class="badge">Manual</span>}
-          {run.outcome && run.outcome !== 'unknown' && <span class={run.outcome === 'pass' ? 'badge success' : run.outcome === 'fail' ? 'badge danger' : 'badge'}>{run.outcome}</span>}
           <span class="run-time nowrap">
             <When iso={at} zone={zone} now={now} />
-            {duration && <span class="faint"> · ran {duration}</span>}
+            {duration && <span class="faint"> · {duration}</span>}
           </span>
-          <span class="spacer" />
-          {activeRun(run) ? (
-            <button type="button" class="btn btn-sm" disabled={busy} mix={on('click', onCancel)}>
-              Cancel
-            </button>
-          ) : (
-            retryable(run) && (
-              <button type="button" class="btn btn-sm" disabled={busy} mix={on('click', onRetry)}>
-                {busy ? <Spinner size={12} /> : <Icon name="restart" size={12} />}
-                {run.retryAt ? 'Retry now' : 'Run again'}
-              </button>
-            )
-          )}
-        </div>
-        {activeRun(run) && run.stateDetail && <p class="run-note">{run.stateDetail}</p>}
-        {run.reason && (reasonIsNote ? <p class="run-note">{run.reason}</p> : run.status === 'failed' ? (
-          <div class="error-text">
-            <Icon name="alert" size={14} />
-            <span>{run.reason}</span>
-          </div>
-        ) : <p class="run-note">{run.reason}</p>)}
-        {run.summary && <p class="run-summary">{run.summary}</p>}
-        {run.retryAt && (
-          <p class="run-note run-retry">
-            <Icon name="restart" size={12} />
-            <span>
-              Trying again <When iso={run.retryAt} zone={zone} now={now} /> as attempt {number + 1} of {Math.max(run.tries ?? 1, number + 1)}
+          {attempt && (
+            <span class="badge run-attempt" title={run.prevRunId ? 'A retry of an earlier attempt' : undefined}>
+              {attempt}
             </span>
+          )}
+          {run.manual && <span class="badge">By hand</span>}
+          {run.outcome === 'fail' && run.status === 'succeeded' && <span class="badge danger">Reported a problem</span>}
+          <span class="spacer" />
+          <span class="run-actions">
+            {link && (
+              <a class="link" href={link}>
+                Open session
+              </a>
+            )}
+            {activeRun(run) ? (
+              <button type="button" class="btn btn-sm btn-ghost" disabled={busy} mix={on('click', onCancel)}>
+                Cancel
+              </button>
+            ) : (
+              retryable(run) && (
+                <button type="button" class="btn btn-sm btn-ghost" disabled={busy} mix={on('click', onRetry)}>
+                  {busy && <Spinner size={12} />}
+                  {run.retryAt ? 'Retry now' : 'Run again'}
+                </button>
+              )
+            )}
+          </span>
+        </div>
+        {note && (
+          <p class={run.status === 'failed' && !run.summary ? 'run-note error-text' : 'run-note'} title={run.summary && run.reason ? run.reason : undefined}>
+            {note}
           </p>
         )}
-        {(link || run.sandboxName || run.event || run.prevRunId || run.nextRunId) && (
+        {run.retryAt && (
+          <p class="run-note">
+            Trying again <When iso={run.retryAt} zone={zone} now={now} /> as attempt {number + 1} of {Math.max(run.tries ?? 1, number + 1)}.
+          </p>
+        )}
+        {(run.event || (run.sandboxName && run.sandboxName !== ownSandbox && !link)) && (
           <div class="run-meta">
-            {run.prevRunId && (
-              <a href={`#run-${run.prevRunId}`}>
-                <Icon name="chevronLeft" size={12} />
-                Attempt {number - 1}
-              </a>
-            )}
-            {run.nextRunId && (
-              <a href={`#run-${run.nextRunId}`}>
-                Attempt {number + 1}
-                <Icon name="chevronRight" size={12} />
-              </a>
-            )}
-            {link && (
-              <a href={link}>
-                <Icon name="message" size={12} />
-                Open Claude session
-              </a>
-            )}
-            {run.sandboxName && (
+            {run.sandboxName && run.sandboxName !== ownSandbox && !link && (
               <a href={`/sandboxes/${encodeURIComponent(run.sandboxName)}`}>
                 <Icon name="sandbox" size={12} />
                 {run.sandboxName}
@@ -122,72 +105,78 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
                 {run.event}
               </span>
             )}
-            <span class="mono faint">{run.id}</span>
           </div>
         )}
-      </article>
+      </li>
     )
   }
 }
 
-function WebhookCard(handle: Handle<{ routine: Routine; trigger: RoutineTrigger; url: string | null; baseUrl: string; onRotate: () => void }>) {
+function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger; url: string | null; baseUrl: string; onRotate: () => void }>) {
+  let expanded = false
+  let shownUrl: string | null = null
   return () => {
     let { routine, trigger, url, baseUrl, onRotate } = handle.props
+    if (url && url !== shownUrl) {
+      shownUrl = url
+      expanded = true
+    }
     return (
-      <section class="card" aria-labelledby="webhook-title">
-        <div class="card-header">
-          <h2 class="card-title" id="webhook-title">
-            <Icon name="zap" size={15} />
-            Webhook
+      <details
+        class="card routine-webhook"
+        open={expanded}
+        mix={on('toggle', (event) => {
+          expanded = event.currentTarget.open
+        })}
+      >
+        <summary class="card-header">
+          <h2 class="card-title">
+            <Icon name="chevronRight" size={13} />
+            Call it from GitHub Actions or a script
           </h2>
-          <button type="button" class="btn btn-sm" mix={on('click', onRotate)}>
-            <Icon name="key" size={13} />
-            Rotate URL
-          </button>
-        </div>
+          <span class="hint hide-sm">{trigger.lastFireAt ? 'Its link has been called' : 'Not called yet'}</span>
+        </summary>
         <div class="card-body stack hook-url">
           {url ? (
             <>
               <div class="callout warn">
                 <Icon name="key" />
                 <span>
-                  <strong>This URL is shown only now.</strong> Store it as the repository secret <code>{routineSecretName}</code>. Rotate makes a new one and the old URL stops working.
+                  <strong>This link is shown only now.</strong> Store it as the repository secret <code>{routineSecretName}</code>. Making a new link stops the old one.
                 </span>
               </div>
               <div class="input-group">
-                <input class="input mono" readOnly value={url} aria-label="Webhook URL" mix={on('focus', (event) => event.currentTarget.select())} />
+                <input class="input mono" readOnly value={url} aria-label="Routine link" mix={on('focus', (event) => event.currentTarget.select())} />
                 <CopyButton value={url} label="Copy" />
               </div>
               <div class="field">
                 <span class="label">Try it with curl</span>
                 <CodeBlock code={webhookCurl(url)} prompt={false} />
-                <span class="hint">The same Idempotency-Key never starts two runs, so retries are safe.</span>
+                <span class="hint">The same Idempotency-Key never starts two runs, so retries are safe. What you send is passed to Claude as untrusted data.</span>
               </div>
             </>
           ) : (
-            <p class="muted small">
-              The URL is hidden. It is shown only when the webhook is created or rotated{trigger.lastFireAt ? '' : ', and it has not been called yet'}.
-            </p>
+            <div class="row routine-webhook-hidden">
+              <p class="muted small">The link is hidden. It is shown only when it is made.</p>
+              <span class="spacer" />
+              <button type="button" class="btn btn-sm" mix={on('click', onRotate)}>
+                <Icon name="key" size={13} />
+                Make a new link
+              </button>
+            </div>
           )}
           <div class="field">
-            <span class="label">1. Store the URL and a båt API token as repository secrets</span>
+            <span class="label">1. Store the link and a båt API token as repository secrets</span>
             <CodeBlock code={`gh secret set ${routineSecretName}\ngh secret set ${tokenSecretName}`} />
-            <span class="hint">
-              Make the token under Settings › API tokens. The workflow uses it only to read the run’s status.
-            </span>
+            <span class="hint">Make the token under Settings › API tokens. The workflow uses it only to read the run’s status.</span>
           </div>
-          <details class="routine-policies">
-            <summary>
-              <Icon name="chevronRight" size={13} />
-              2. Commit a GitHub Actions workflow
-            </summary>
-            <div class="field">
-              <CodeBlock code={githubWorkflow(baseUrl, routine.name)} prompt={false} />
-              <span class="hint">Fires the routine on every push with an Idempotency-Key, then polls the run until Claude is done and fails the check if the run fails.</span>
-            </div>
-          </details>
+          <div class="field">
+            <span class="label">2. Commit a GitHub Actions workflow</span>
+            <CodeBlock code={githubWorkflow(baseUrl, routine.name)} prompt={false} />
+            <span class="hint">Runs the routine on every push, then waits for Claude and fails the check if the run fails.</span>
+          </div>
         </div>
-      </section>
+      </details>
     )
   }
 }
@@ -198,19 +187,21 @@ export const RoutineView = clientEntry(
     let routine = handle.props.routine
     let runs = [...handle.props.runs].sort(newestFirst)
     let now = handle.props.now
-    let draft: RoutineDraft = draftFromRoutine(routine, handle.props.zone)
-    let saved = JSON.stringify(draftToInput(draft, handle.props.zone))
+    let ownZone = () => routine.timezone || handle.props.zone
+    let draft: RoutineDraft = draftFromRoutine(routine, ownZone())
+    let saved = JSON.stringify(draftToInput(draft, ownZone()))
     let saving = false
     let saveError: string | null = null
     let running = false
     let toggling = false
+    let duplicateOpen = false
     let confirm: 'delete' | 'rotate' | null = null
     let busyRuns = new Set<string>()
     let revealed = new Map<string, string>()
     let base = `/api/v1/routines/${encodeURIComponent(routine.id)}`
 
     function dirty() {
-      return JSON.stringify(draftToInput(draft, handle.props.zone)) !== saved
+      return JSON.stringify(draftToInput(draft, ownZone())) !== saved
     }
 
     function adopt(next: Routine, force = false) {
@@ -218,8 +209,8 @@ export const RoutineView = clientEntry(
       let keepDraft = !force && dirty()
       routine = { ...next, triggers: (next.triggers ?? []).map((trigger) => ({ ...trigger, url: undefined })) }
       if (!keepDraft) {
-        draft = draftFromRoutine(routine, handle.props.zone)
-        saved = JSON.stringify(draftToInput(draft, handle.props.zone))
+        draft = draftFromRoutine(routine, ownZone())
+        saved = JSON.stringify(draftToInput(draft, ownZone()))
       }
     }
 
@@ -268,14 +259,18 @@ export const RoutineView = clientEntry(
       saveError = null
       handle.update()
       try {
-        let input = draftToInput(draft, handle.props.zone)
-        delete input.name
-        adopt(await api<Routine>(base, { method: 'PATCH', body: input }), true)
+        adopt(await api<Routine>(base, { method: 'PATCH', body: draftToInput(draft, ownZone()) }), true)
         toast.success('Routine saved')
       } catch (caught) {
         saveError = errorMessage(caught)
       }
       saving = false
+      handle.update()
+    }
+
+    function discard() {
+      draft = draftFromRoutine(routine, ownZone())
+      saveError = null
       handle.update()
     }
 
@@ -285,9 +280,9 @@ export const RoutineView = clientEntry(
       try {
         let run = await api<Run>(`${base}/run`, { method: 'POST' })
         runs = upsert(runs, run, newestFirst)
-        toast.success(run.status === 'skipped' ? `Skipped: ${run.reason || 'a run is still going'}` : `Started ${routine.name}`)
+        toast.success(run.status === 'skipped' ? `Skipped: ${run.reason || 'a run is still going'}` : `Started ${routineLabel(routine)}`)
       } catch (caught) {
-        toast.error(`Could not run ${routine.name}`, errorMessage(caught))
+        toast.error(`Could not run ${routineLabel(routine)}`, errorMessage(caught))
       }
       running = false
       handle.update()
@@ -298,9 +293,9 @@ export const RoutineView = clientEntry(
       handle.update()
       try {
         adopt(await api<Routine>(base, { method: 'PATCH', body: { status } }))
-        toast.success(status === 'active' ? `${routine.name} is on` : `${routine.name} is paused`)
+        toast.success(status === 'active' ? `${routineLabel(routine)} is active` : `${routineLabel(routine)} is paused`)
       } catch (caught) {
-        toast.error(`Could not change ${routine.name}`, errorMessage(caught))
+        toast.error(`Could not change ${routineLabel(routine)}`, errorMessage(caught))
       }
       toggling = false
       handle.update()
@@ -326,9 +321,9 @@ export const RoutineView = clientEntry(
         let trigger = await api<RoutineTrigger>(`${base}/triggers/${encodeURIComponent(webhook.id)}/rotate`, { method: 'POST' })
         if (trigger.url) revealed.set(trigger.id, trigger.url)
         confirm = null
-        toast.success('New webhook URL made', 'The old URL no longer works.')
+        toast.success('New link made', 'The old link no longer works.')
       } catch (caught) {
-        toast.error('Could not rotate the URL', errorMessage(caught))
+        toast.error('Could not make a new link', errorMessage(caught))
       }
       handle.update()
     }
@@ -338,29 +333,33 @@ export const RoutineView = clientEntry(
         await api(base, { method: 'DELETE' })
         location.href = '/routines'
       } catch (caught) {
-        toast.error(`Could not delete ${routine.name}`, errorMessage(caught))
+        toast.error(`Could not delete ${routineLabel(routine)}`, errorMessage(caught))
       }
     }
 
     return () => {
       let { zone, baseUrl } = handle.props
-      let badge = statusBadges[routine.status] ?? { label: routine.status }
+      let label = routineLabel(routine)
       let webhook = routine.triggers?.find((trigger) => trigger.kind === 'webhook')
       let changed = dirty()
       let finished = routine.status === 'done' || routine.status === 'expired'
+      let suggested = routine.status === 'suggested'
+      let shown = runs.slice(0, historyLimit)
+      let ownSandbox = routine.action === 'start' && routine.place?.kind === 'sandbox' ? routine.placeName : routine.session?.sandboxName
       return (
         <div class="page routine-page">
           <nav class="breadcrumb" aria-label="Breadcrumb">
             <a href="/routines">Routines</a>
             <Icon name="chevronRight" size={13} />
-            <span class="mono">{routine.name}</span>
+            <span class="truncate">{label}</span>
           </nav>
           <div class="detail-header routine-detail-header">
             <div class="detail-title">
               <div style={{ minWidth: 0 }}>
                 <div class="row">
-                  <h1 class="truncate mono">{routine.name}</h1>
-                  <span class={badge.tone ? `badge ${badge.tone}` : 'badge'}>{badge.label}</span>
+                  <h1 class="truncate">{label}</h1>
+                  {suggested && <span class="badge accent">Suggested by Claude</span>}
+                  {finished && <span class="badge">{routine.status === 'done' ? 'Done' : 'Ended'}</span>}
                 </div>
                 <div class="sub muted">
                   {describeWhen(routine, zone, now)} · {describeWhere(routine)}
@@ -373,142 +372,159 @@ export const RoutineView = clientEntry(
                     </>
                   )}
                 </div>
-                {routine.status === 'paused' && routine.statusReason && <div class="sub warn-text">{routine.statusReason}</div>}
+                {routine.status === 'paused' && routine.statusReason && <div class="sub warn-text">Paused: {routine.statusReason}</div>}
               </div>
             </div>
             <div class="row routine-detail-actions">
-              <button type="button" class="btn btn-primary" disabled={running || routine.status === 'suggested'} mix={on('click', runNow)}>
-                {running ? <Spinner /> : <Icon name="play" size={14} />}
-                {runs.length === 0 ? 'Test run' : 'Run now'}
-              </button>
-              {routine.status === 'suggested' ? (
-                <button type="button" class="btn" disabled={toggling} mix={on('click', () => setStatus('active'))}>
-                  <Icon name="plus" size={14} />
-                  Add
-                </button>
-              ) : routine.status === 'active' ? (
-                <button type="button" class="btn" disabled={toggling} mix={on('click', () => setStatus('paused'))}>
-                  <Icon name="pause" size={14} />
-                  Pause
+              {suggested ? (
+                <button type="button" class="btn btn-primary" disabled={toggling} mix={on('click', () => setStatus('active'))}>
+                  {toggling ? <Spinner /> : <Icon name="plus" size={14} />}
+                  Add routine
                 </button>
               ) : (
                 !finished && (
-                  <button type="button" class="btn" disabled={toggling} mix={on('click', () => setStatus('active'))}>
-                    <Icon name="play" size={14} />
-                    Resume
-                  </button>
+                  <span class="routine-active-toggle">
+                    <Switch
+                      checked={routine.status === 'active'}
+                      label={routine.status === 'active' ? `Pause ${label}` : `Resume ${label}`}
+                      disabled={toggling}
+                      onChange={(checked) => setStatus(checked ? 'active' : 'paused')}
+                    />
+                    <span>{routine.status === 'active' ? 'Active' : 'Paused'}</span>
+                  </span>
                 )
               )}
-              <button
-                type="button"
-                class="btn btn-danger"
-                mix={on('click', () => {
-                  confirm = 'delete'
-                  handle.update()
-                })}
-              >
-                <Icon name="trash" size={14} />
-                {routine.status === 'suggested' ? 'Dismiss' : 'Delete'}
+              <button type="button" class="btn" disabled={running || suggested} mix={on('click', runNow)}>
+                {running ? <Spinner /> : <Icon name="play" size={14} />}
+                Run now
               </button>
+              <MoreMenu
+                label="More actions"
+                items={[
+                  {
+                    label: 'Duplicate',
+                    icon: 'copy',
+                    onSelect: () => {
+                      duplicateOpen = true
+                      handle.update()
+                    },
+                  },
+                  {
+                    label: suggested ? 'Dismiss' : 'Delete',
+                    icon: 'trash',
+                    tone: 'danger',
+                    onSelect: () => {
+                      confirm = 'delete'
+                      handle.update()
+                    },
+                  },
+                ]}
+              />
             </div>
           </div>
 
-          <div class="routine-layout">
+          <div class="routine-column">
+            <section class="card" aria-label="Settings">
+              <form
+                mix={on('submit', (event) => {
+                  event.preventDefault()
+                  save()
+                })}
+              >
+                <div class="card-body stack">
+                  <RoutineForm draft={draft} zone={ownZone()} now={now} onChange={() => handle.update()} />
+                  {routine.createdBy === 'claude' && routine.createdIn && (
+                    <p class="hint">
+                      Made by Claude in{' '}
+                      <a class="link" href={`/sandboxes/${encodeURIComponent(routine.createdIn.sandboxName)}/sessions/${encodeURIComponent(routine.createdIn.claudeId)}`}>
+                        {routine.createdIn.title ? `“${routine.createdIn.title}”` : 'a session'}
+                      </a>
+                      {routine.expiresAt && (
+                        <>
+                          {'. Ends '}
+                          <When iso={routine.expiresAt} zone={zone} now={now} />
+                        </>
+                      )}
+                      .
+                    </p>
+                  )}
+                  <ErrorText message={saveError} />
+                </div>
+                <div class="card-footer">
+                  {changed && (
+                    <button type="button" class="btn btn-ghost" disabled={saving} mix={on('click', discard)}>
+                      Discard
+                    </button>
+                  )}
+                  <button type="submit" class="btn btn-primary" disabled={saving || !changed}>
+                    {saving && <Spinner />}
+                    Save
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            {webhook && (
+              <WebhookSetup
+                routine={routine}
+                trigger={webhook}
+                url={revealed.get(webhook.id) ?? null}
+                baseUrl={baseUrl}
+                onRotate={() => {
+                  confirm = 'rotate'
+                  handle.update()
+                }}
+              />
+            )}
+
             <section class="card" aria-labelledby="runs-title">
               <div class="card-header">
                 <h2 class="card-title" id="runs-title">
-                  <Icon name="activity" size={15} />
-                  Runs
+                  Run history
                 </h2>
-                <span class="hint">Every firing, newest first</span>
+                {runs.length > 0 && <span class="hint">{runs.length > historyLimit ? `last ${historyLimit} runs` : runs.length === 1 ? '1 run' : `${runs.length} runs`}</span>}
               </div>
-              {runs.length === 0 ? (
+              {shown.length === 0 ? (
                 <div class="card-body empty-inline">
-                  <p class="muted">No runs yet. Test run fires it once now.</p>
+                  <p class="muted">{suggested ? 'Nothing runs until you add it.' : 'No runs yet. Run now tries it once.'}</p>
                 </div>
               ) : (
-                <div class="run-list">
-                  {runs.map((run) => (
+                <ol class="run-list">
+                  {shown.map((run) => (
                     <RunRow
                       key={run.id}
                       run={run}
                       zone={zone}
                       now={now}
+                      ownSandbox={ownSandbox}
                       busy={busyRuns.has(run.id)}
                       onCancel={() => runAction(run, 'cancel')}
                       onRetry={() => runAction(run, 'retry')}
                     />
                   ))}
-                </div>
+                </ol>
               )}
             </section>
-
-            <div class="stack routine-side">
-              <section class="card" aria-labelledby="settings-title">
-                <form
-                  mix={on('submit', (event) => {
-                    event.preventDefault()
-                    save()
-                  })}
-                >
-                  <div class="card-header">
-                    <h2 class="card-title" id="settings-title">
-                      <Icon name="settings" size={15} />
-                      Settings
-                    </h2>
-                    <span class="hint" title={zone}>
-                      {zone}
-                    </span>
-                  </div>
-                  <div class="card-body stack">
-                    <RoutineEditor draft={draft} zone={zone} now={now} onChange={() => handle.update()} />
-                    <PoliciesEditor draft={draft} onChange={() => handle.update()} />
-                    {routine.createdBy === 'claude' && routine.createdIn && (
-                      <p class="hint">
-                        Made by Claude in{' '}
-                        <a class="link" href={`/sandboxes/${encodeURIComponent(routine.createdIn.sandboxName)}/sessions/${encodeURIComponent(routine.createdIn.claudeId)}`}>
-                          {routine.createdIn.title || 'a session'}
-                        </a>
-                        {routine.expiresAt && (
-                          <>
-                            {' · expires '}
-                            <When iso={routine.expiresAt} zone={zone} now={now} />
-                          </>
-                        )}
-                      </p>
-                    )}
-                    <ErrorText message={saveError} />
-                  </div>
-                  <div class="card-footer">
-                    {changed && <span class="hint">Unsaved changes</span>}
-                    <button type="submit" class="btn btn-primary" disabled={saving || !changed}>
-                      {saving && <Spinner />}
-                      Save
-                    </button>
-                  </div>
-                </form>
-              </section>
-
-              {webhook && (
-                <WebhookCard
-                  routine={routine}
-                  trigger={webhook}
-                  url={revealed.get(webhook.id) ?? null}
-                  baseUrl={baseUrl}
-                  onRotate={() => {
-                    confirm = 'rotate'
-                    handle.update()
-                  }}
-                />
-              )}
-            </div>
           </div>
 
+          <NewRoutineDialog
+            open={duplicateOpen}
+            zone={ownZone()}
+            initial={duplicateOpen ? copyDraft(draftFromRoutine(routine, ownZone()), `${label} (copy)`) : null}
+            onClose={() => {
+              duplicateOpen = false
+              handle.update()
+            }}
+            onCreated={(created) => {
+              rememberWebhookUrls(created)
+              location.replace(routineHref(created))
+            }}
+          />
           <ConfirmDialog
             open={confirm === 'rotate'}
-            title={`Rotate the webhook URL of ${routine.name}?`}
-            body={`A new URL is made and the current one stops working right away. Update the ${routineSecretName} secret wherever you use it.`}
-            confirmLabel="Rotate URL"
+            title="Make a new link?"
+            body={`The current link stops working right away. Update the ${routineSecretName} secret wherever you use it.`}
+            confirmLabel="Make a new link"
             confirmIcon="key"
             onConfirm={rotate}
             onClose={() => {
@@ -518,13 +534,9 @@ export const RoutineView = clientEntry(
           />
           <ConfirmDialog
             open={confirm === 'delete'}
-            title={routine.status === 'suggested' ? `Dismiss ${routine.name}?` : `Delete ${routine.name}?`}
-            body={
-              routine.status === 'suggested'
-                ? 'The suggestion is removed and never runs.'
-                : 'The routine stops and its run history is deleted. Sessions and sandboxes from earlier runs are kept.'
-            }
-            confirmLabel={routine.status === 'suggested' ? 'Dismiss' : 'Delete routine'}
+            title={suggested ? `Dismiss ${label}?` : `Delete ${label}?`}
+            body={suggested ? 'The suggestion is removed and never runs.' : 'The routine stops and its run history is deleted. Sessions and sandboxes from earlier runs are kept.'}
+            confirmLabel={suggested ? 'Dismiss' : 'Delete routine'}
             onConfirm={remove}
             onClose={() => {
               confirm = null

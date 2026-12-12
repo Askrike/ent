@@ -121,53 +121,107 @@ export function wallTimeInZone(iso: string, zone: string) {
   return `${parts.year}-${pad(parts.month)}-${pad(parts.day)}T${pad(parts.hour)}:${pad(parts.minute)}`
 }
 
-const weekdayNames = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays']
+const weekdayLong = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const weekdayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const monthShort = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const monthLong = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
-function expandField(field: string, max: number) {
+function aliasIndex(names: string[], offset: number) {
+  return Object.fromEntries(names.map((name, index) => [name.toLowerCase(), index + offset]))
+}
+
+const monthAliases = aliasIndex(monthShort, 1)
+const weekdayAliases = aliasIndex(weekdayShort, 0)
+
+function fieldNumber(text: string, aliases?: Record<string, number>) {
+  if (/^\d+$/.test(text)) return Number(text)
+  let alias = aliases?.[text.toLowerCase()]
+  return alias === undefined ? null : alias
+}
+
+export function cronValues(field: string, min: number, max: number, aliases?: Record<string, number>) {
   let values = new Set<number>()
   for (let piece of field.split(',')) {
-    let range = /^(\d+)(?:-(\d+))?$/.exec(piece)
-    if (!range) return null
-    let from = Number(range[1])
-    let to = range[2] === undefined ? from : Number(range[2])
-    if (from > to || to > max) return null
-    for (let value = from; value <= to; value++) values.add(value % 7 === 0 && max === 7 ? 0 : value)
+    let [fromText, toText, ...rest] = piece.split('-')
+    if (rest.length > 0 || fromText === undefined) return null
+    let from = fieldNumber(fromText, aliases)
+    let to = toText === undefined ? from : fieldNumber(toText, aliases)
+    if (from === null || to === null || from > to || from < min || to > max) return null
+    for (let value = from; value <= to; value++) values.add(max === 7 && value === 7 ? 0 : value)
   }
   return [...values].sort((a, b) => a - b)
 }
 
-function ordinal(day: number) {
+export function joinWords(items: string[]) {
+  if (items.length <= 1) return items.join('')
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+function runs(values: number[]) {
+  let groups: [number, number][] = []
+  for (let value of values) {
+    let last = groups[groups.length - 1]
+    if (last && value === last[1] + 1) last[1] = value
+    else groups.push([value, value])
+  }
+  return groups
+}
+
+function spans(values: number[], word: (value: number) => string) {
+  return joinWords(runs(values).map(([from, to]) => (from === to ? word(from) : to === from + 1 ? `${word(from)} and ${word(to)}` : `${word(from)}–${word(to)}`)))
+}
+
+export function ordinal(day: number) {
   let suffix = day % 10 === 1 && day !== 11 ? 'st' : day % 10 === 2 && day !== 12 ? 'nd' : day % 10 === 3 && day !== 13 ? 'rd' : 'th'
   return `${day}${suffix}`
 }
 
+function cronFallback(cron: string) {
+  return `Custom schedule (cron ${cron.trim()})`
+}
+
 export function describeCron(cron: string) {
   let fields = cron.trim().split(/\s+/)
-  if (fields.length !== 5) return `Cron ${cron.trim()}`
+  if (fields.length !== 5) return cronFallback(cron)
   let [minute, hour, dayOfMonth, month, dayOfWeek] = fields
   let step = /^\*\/(\d+)$/
-  if (step.test(minute) && hour === '*' && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') return `Every ${step.exec(minute)![1]} min`
-  if (/^\d+$/.test(minute) && step.test(hour) && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') return `Every ${step.exec(hour)![1]} h at :${pad(Number(minute))}`
-  if (/^\d+$/.test(minute) && hour === '*' && dayOfMonth === '*' && month === '*' && dayOfWeek === '*') return `Hourly at :${pad(Number(minute))}`
-  if (!/^\d+$/.test(minute) || !/^\d+(,\d+)*$/.test(hour) || month !== '*') return `Cron ${cron.trim()}`
-  let times = hour
-    .split(',')
-    .map((value) => `${pad(Number(value))}:${pad(Number(minute))}`)
-    .join(', ')
-  if (dayOfMonth !== '*') {
-    if (dayOfWeek !== '*' || !/^\d+$/.test(dayOfMonth)) return `Cron ${cron.trim()}`
-    return `Monthly on the ${ordinal(Number(dayOfMonth))} at ${times}`
+  let everyDay = dayOfMonth === '*' && month === '*' && dayOfWeek === '*'
+  if (step.test(minute) && hour === '*' && everyDay) {
+    let n = Number(step.exec(minute)![1])
+    return n === 1 ? 'Every minute' : `Every ${n} minutes`
   }
-  if (dayOfWeek === '*') return `Daily ${times}`
-  let days = expandField(dayOfWeek, 7)
-  if (!days) return `Cron ${cron.trim()}`
-  let key = days.join(',')
-  if (key === '1,2,3,4,5') return `Weekdays ${times}`
-  if (key === '0,6') return `Weekends ${times}`
-  if (key === '0,1,2,3,4,5,6') return `Daily ${times}`
-  if (days.length === 1) return `${weekdayNames[days[0]]} ${times}`
-  return `${days.map((day) => weekdayShort[day]).join(', ')} ${times}`
+  if (minute === '*' && hour === '*' && everyDay) return 'Every minute'
+  if (!/^\d+$/.test(minute) || Number(minute) > 59) return cronFallback(cron)
+  let mm = pad(Number(minute))
+  if (step.test(hour) && everyDay) {
+    let n = Number(step.exec(hour)![1])
+    return n === 1 ? `Every hour at :${mm}` : `Every ${n} hours at :${mm}`
+  }
+  if (hour === '*' && everyDay) return `Every hour at :${mm}`
+  let hours = cronValues(hour, 0, 23)
+  let days = dayOfMonth === '*' ? null : cronValues(dayOfMonth, 1, 31)
+  let months = month === '*' ? null : cronValues(month, 1, 12, monthAliases)
+  let weekdays = dayOfWeek === '*' ? null : cronValues(dayOfWeek, 0, 7, weekdayAliases)
+  if (!hours || (dayOfMonth !== '*' && !days) || (month !== '*' && !months) || (dayOfWeek !== '*' && !weekdays)) return cronFallback(cron)
+  if (days && weekdays) return cronFallback(cron)
+  let at = `at ${joinWords(hours.map((h) => `${pad(h)}:${mm}`))}`
+  let monthWords = (list: number[]) => (list.length === 1 ? monthLong[list[0] - 1] : spans(list, (m) => monthShort[m - 1]))
+  if (days && months) {
+    if (months.length === 1 && days.length === 1) return `Every year on ${monthShort[months[0] - 1]} ${days[0]} ${at}`
+    if (months.length === 1) return `Every day ${at}, ${monthShort[months[0] - 1]} ${spans(days, String)}`
+    return `Every month on the ${spans(days, ordinal)} ${at} in ${monthWords(months)}`
+  }
+  let base: string
+  if (days) base = `Every month on the ${spans(days, ordinal)} ${at}`
+  else if (!weekdays || weekdays.length === 7) base = `Every day ${at}`
+  else {
+    let key = weekdays.join(',')
+    if (key === '1,2,3,4,5') base = `Every weekday ${at}`
+    else if (key === '0,6') base = `Every weekend day ${at}`
+    else if (weekdays.length === 1) base = `Every ${weekdayLong[weekdays[0]]} ${at}`
+    else base = `Every ${joinWords(weekdays.map((day) => weekdayShort[day]))} ${at}`
+  }
+  return months ? `${base} in ${monthWords(months)}` : base
 }
 
 export function parseDuration(value: string | undefined) {
@@ -191,23 +245,82 @@ export function durationWords(value: string | undefined) {
   return formatDuration(seconds)
 }
 
+export function longDurationWords(value: string | undefined) {
+  let seconds = parseDuration(value)
+  if (seconds === null || seconds <= 0) return value ?? ''
+  let units: [number, string][] = [
+    [86_400, 'day'],
+    [3600, 'hour'],
+    [60, 'minute'],
+  ]
+  for (let [size, unit] of units) {
+    if (seconds % size === 0) {
+      let count = seconds / size
+      return count === 1 ? `1 ${unit}` : `${count} ${unit}s`
+    }
+  }
+  return durationWords(value)
+}
+
 export function describeEvery(every: string) {
-  return `Every ${durationWords(every)}`
+  let words = longDurationWords(every)
+  return words.startsWith('1 ') ? `Every ${words.slice(2)}` : `Every ${words}`
+}
+
+export function zoneLabel(zone: string) {
+  let short = zoneName(zone)
+  return short && short !== zone && !/^GMT[+-]/.test(short) ? `${zone} (${short})` : zone
 }
 
 export function describeTrigger(trigger: Pick<RoutineTrigger, 'kind' | 'at' | 'cron' | 'every' | 'describe'>, zone: string, now: number) {
-  if (trigger.describe) return trigger.describe
-  if (trigger.kind === 'once') return trigger.at ? `Once · ${formatWhen(trigger.at, zone, now)}` : 'Once'
-  if (trigger.kind === 'cron') return trigger.cron ? describeCron(trigger.cron) : 'Schedule'
-  if (trigger.kind === 'interval') return trigger.every ? describeEvery(trigger.every) : 'Interval'
-  return 'Webhook'
+  if (trigger.kind === 'once') return trigger.at ? `Once, ${formatWhen(trigger.at, zone, now)}` : trigger.describe || 'Once'
+  if (trigger.kind === 'cron') {
+    if (!trigger.cron) return trigger.describe || 'On a schedule'
+    let words = describeCron(trigger.cron)
+    return words.startsWith('Custom schedule') && trigger.describe ? trigger.describe : words
+  }
+  if (trigger.kind === 'interval') return trigger.every ? describeEvery(trigger.every) : trigger.describe || 'Every while'
+  return 'When its link is called'
 }
 
-export function describeWhen(routine: Pick<Routine, 'describe' | 'triggers'>, zone: string, now: number) {
-  if (routine.describe) return routine.describe
+export function describeWhen(routine: Pick<Routine, 'describe' | 'triggers' | 'timezone'>, zone: string, now: number) {
   let triggers = routine.triggers ?? []
-  if (triggers.length === 0) return 'No trigger'
-  return triggers.map((trigger) => describeTrigger(trigger, zone, now)).join(' · ')
+  if (triggers.length === 0) return 'Only when run by hand'
+  let ownZone = routine.timezone || zone
+  let words = triggers.map((trigger) => describeTrigger(trigger, trigger.kind === 'once' ? zone : ownZone, now))
+  let text = words.length > 1 ? words.map((word, index) => (index === 0 ? word : word.charAt(0).toLowerCase() + word.slice(1))).join(', and ') : words[0]
+  let timed = triggers.some((trigger) => trigger.kind === 'cron' && /\bat\b/.test(describeCron(trigger.cron ?? '')))
+  return timed && ownZone !== zone ? `${text} (${zoneName(ownZone)})` : text
+}
+
+export function humanName(name: string) {
+  let words = name.replace(/[-_]+/g, ' ').trim()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : name
+}
+
+export function clipWords(text: string, limit: number) {
+  let line = text.replace(/\s+/g, ' ').trim()
+  if (line.length <= limit) return line
+  let cut = line.slice(0, limit + 1)
+  let space = cut.lastIndexOf(' ')
+  return `${(space > limit * 0.6 ? cut.slice(0, space) : line.slice(0, limit)).replace(/[\s,.;:]+$/, '')}…`
+}
+
+export function isReminder(routine: Pick<Routine, 'reminder' | 'action' | 'triggers'>) {
+  if (routine.reminder !== undefined) return routine.reminder
+  return routine.action === 'message' && routine.triggers?.length === 1 && routine.triggers[0].kind === 'once'
+}
+
+export function routineLabel(routine: Pick<Routine, 'title' | 'name' | 'prompt' | 'reminder' | 'action' | 'triggers'>) {
+  if (routine.title?.trim()) return routine.title.trim()
+  if (isReminder(routine)) return `Reminder: ${clipWords(routine.prompt ?? '', 48)}`
+  return humanName(routine.name)
+}
+
+export function titleFromPrompt(prompt: string) {
+  let first = prompt.trim().split(/(?<=[.!?])\s|\n/)[0] ?? ''
+  let clipped = clipWords(first.replace(/[.!?]+$/, ''), 40)
+  return clipped ? clipped.charAt(0).toUpperCase() + clipped.slice(1) : ''
 }
 
 export function sessionRefLabel(session: SessionRef | undefined) {
@@ -218,15 +331,14 @@ export function sessionRefLabel(session: SessionRef | undefined) {
 
 export function placeLabel(place: Place | undefined, placeName?: string) {
   let name = placeName || place?.sandbox || place?.template || ''
-  if (!place) return 'a new session'
-  if (place.kind === 'fork') return `new session in a fork of ${name}`
-  if (place.kind === 'template') return `new session from template ${name}`
-  return `new session in ${name}`
+  if (!place) return 'in a new session'
+  if (place.kind === 'fork') return `in a fresh copy of ${name}`
+  if (place.kind === 'template') return `in a new sandbox from ${name}`
+  return `in ${name}`
 }
 
-export function describeWhere(routine: Pick<Routine, 'target' | 'action' | 'session' | 'place' | 'placeName'>) {
-  if (routine.target) return routine.target
-  if (routine.action === 'message') return sessionRefLabel(routine.session)
+export function describeWhere(routine: Pick<Routine, 'action' | 'session' | 'place' | 'placeName'>) {
+  if (routine.action === 'message') return routine.session ? `messages ${sessionRefLabel(routine.session)}` : 'messages a deleted session'
   return placeLabel(routine.place, routine.placeName)
 }
 
@@ -273,7 +385,35 @@ export function attemptLabel(run: Run) {
 
 export function retrySummary(policy: Policy) {
   let tries = policy.tries ?? 1
-  return tries > 1 ? `up to ${tries} tries, ${policy.retryAfter || '10m'} apart` : 'no retries'
+  if (tries <= 1) return 'no retries'
+  return `${retryCount(tries)}, ${durationWords(policy.retryAfter || '10m')} apart`
+}
+
+export function retryCount(tries: number) {
+  let again = tries - 1
+  return again === 1 ? 'retries once' : again === 2 ? 'retries twice' : `retries up to ${again} times`
+}
+
+export function triggerRunsPerDay(trigger: Pick<RoutineTrigger, 'kind' | 'cron' | 'every'>) {
+  if (trigger.kind === 'once') return 1
+  if (trigger.kind === 'webhook') return Infinity
+  if (trigger.kind === 'interval') {
+    let seconds = parseDuration(trigger.every)
+    return seconds ? Math.ceil(86_400 / seconds) : Infinity
+  }
+  let fields = (trigger.cron ?? '').trim().split(/\s+/)
+  if (fields.length !== 5) return Infinity
+  let perHour = fields[0] === '*' ? 60 : /^\*\/(\d+)$/.test(fields[0]) ? Math.ceil(60 / Number(fields[0].slice(2))) : (cronValues(fields[0], 0, 59)?.length ?? 60)
+  let hours = fields[1] === '*' ? 24 : /^\*\/(\d+)$/.test(fields[1]) ? Math.ceil(24 / Number(fields[1].slice(2))) : (cronValues(fields[1], 0, 23)?.length ?? 24)
+  return perHour * hours
+}
+
+export function impliedRunsPerDay(triggers: Pick<RoutineTrigger, 'kind' | 'cron' | 'every'>[]) {
+  return triggers.reduce((sum, trigger) => sum + triggerRunsPerDay(trigger), 0)
+}
+
+export function capMatters(policy: Policy, triggers: Pick<RoutineTrigger, 'kind' | 'cron' | 'every'>[]) {
+  return policy.maxRunsPerDay > 0 && policy.maxRunsPerDay < impliedRunsPerDay(triggers)
 }
 
 export function runDuration(run: Run, now: number) {
@@ -290,7 +430,7 @@ export const overlapLabels: Record<Policy['overlap'], string> = {
 
 export const catchupLabels: Record<Policy['catchup'], string> = {
   skip: 'Skip it',
-  once: 'Run once when båt is back',
+  once: 'Run it once when back',
 }
 
 export const defaultPolicy: Policy = {
@@ -317,6 +457,10 @@ export function parseRoutineId(text: string | undefined) {
   return /\broutine\s+(rt_[A-Za-z0-9_-]+)/.exec(text ?? '')?.[1] ?? null
 }
 
+export function createdDirectly(text: string | undefined) {
+  return /^\s*Created routine\s+rt_/.test(text ?? '')
+}
+
 export interface ScheduleInput {
   prompt?: string
   at?: string
@@ -326,6 +470,7 @@ export interface ScheduleInput {
 
 export interface SuggestInput {
   name?: string
+  confirmed?: boolean
   prompt?: string
   cron?: string
   every?: string
@@ -343,15 +488,19 @@ export function parseToolInput<T>(input: string | undefined): T {
 }
 
 export function suggestionPlace(place: string | undefined, sandboxName: string) {
-  if (place === 'this_session') return 'this session'
-  if (place === 'fork') return `fork of ${sandboxName}`
-  if (place === 'new_session') return `fresh session in ${sandboxName}`
+  if (place === 'this_session') return 'in this session'
+  if (place === 'fork') return `in a fresh copy of ${sandboxName}`
+  if (place === 'new_session') return `new session in ${sandboxName}`
   return place ?? ''
 }
 
 export function suggestionWhen(input: SuggestInput) {
   let base = input.cron ? describeCron(input.cron) : input.every ? describeEvery(input.every) : ''
-  return [base, input.timezone].filter(Boolean).join(' ')
+  return input.timezone && base ? `${base} (${zoneName(input.timezone)})` : base
+}
+
+export function lowerFirst(text: string) {
+  return text ? text.charAt(0).toLowerCase() + text.slice(1) : text
 }
 
 export function waitingMessages(messages: Message[]) {
@@ -373,7 +522,7 @@ export function upsertMessage(messages: Message[], message: Message) {
 }
 
 export function messageSender(message: Message) {
-  if (message.kind === 'routine') return `routine ${message.routineName || message.routineId || ''}`.trim()
+  if (message.kind === 'routine') return message.routineName ? `routine ${humanName(message.routineName)}` : 'a routine'
   if (message.kind === 'person') return message.author ? `${message.author}` : 'you'
   if (message.kind === 'slack') return `Slack · ${message.author}`
   return message.author || 'API'
@@ -393,7 +542,8 @@ export function sentBesideTerminal(message: Pick<Message, 'route' | 'kind'>) {
 
 export function fromLabel(from: { kind: string; sender?: string; routine?: string } | undefined) {
   if (!from) return null
-  if (from.kind === 'routine') return from.routine ? `from routine · ${from.routine}` : 'from a routine'
+  if (from.kind === 'reminder') return 'from reminder'
+  if (from.kind === 'routine') return from.routine ? `from routine · ${humanName(from.routine)}` : 'from a routine'
   if (from.kind === 'slack') return from.sender ? `from Slack · ${from.sender}` : 'from Slack'
   if (from.sender) return `from ${from.sender}`
   if (from.kind === 'api') return 'from the API'

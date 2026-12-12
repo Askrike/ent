@@ -27,8 +27,8 @@ import {
 import { changeModel, fetchPrompt, listMessages, markOpened, markRead } from './session-input.ts'
 import { recordSessionOpen } from './recent-sessions.ts'
 import { subscribe } from './live.ts'
-import { fromLabel, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
-import { MessageQueue, RoutineToolCard } from './session-mailbox.tsx'
+import { fromLabel, humanName, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
+import { MessageQueue, RoutineToolCard, SessionRoutines } from './session-mailbox.tsx'
 import { sessionMoved, slashQuery } from './slash-commands.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
@@ -574,10 +574,11 @@ export const SessionView = clientEntry(
               ) : (
                 session.model && <span class="session-meta-item mono hide-sm">{session.model}</span>
               )}
+              <SessionRoutines claudeId={session.id} sandboxId={sandboxId} />
               {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (
                 <a class="origin-badge" href={routineHref({ id: session.origin.id ?? '', name: session.origin.name ?? '' })} title="This session was started by a routine">
                   <Icon name="repeat" size={12} />
-                  Started by routine <strong>{session.origin.name || session.origin.id}</strong>
+                  Started by routine <strong>{session.origin.name ? humanName(session.origin.name) : session.origin.id}</strong>
                 </a>
               )}
               {session.archived && (
@@ -948,7 +949,7 @@ function UserMessage(handle: Handle<{ event: SessionEvent }>) {
         <div class="msg-user-stack">
           {label && (
             <span class="msg-user-from">
-              <Icon name={event.from?.kind === 'routine' ? 'repeat' : event.from?.kind === 'person' ? 'terminal' : 'cornerDownLeft'} size={11} />
+              <Icon name={event.from?.kind === 'routine' ? 'repeat' : event.from?.kind === 'reminder' ? 'clock' : event.from?.kind === 'person' ? 'terminal' : 'cornerDownLeft'} size={11} />
               {label}
             </span>
           )}
