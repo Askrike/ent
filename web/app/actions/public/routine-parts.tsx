@@ -6,9 +6,10 @@ import { Icon, type IconName } from './icons.tsx'
 import {
   advancedSummary,
   createInput,
+  cronProblem,
+  intervalProblem,
   customTime,
   draftProblem,
-  draftTitle,
   draftTriggers,
   eachRun,
   eachRunLabels,
@@ -131,6 +132,12 @@ function loadTemplates() {
       throw error
     })
   return templateCache
+}
+
+function defaultRoutineSandbox(sandboxes: Sandbox[]) {
+  let running = sandboxes.filter((sandbox) => sandbox.state === 'running')
+  let pool = running.length > 0 ? running : sandboxes
+  return pool.find((sandbox) => sandbox.admin) ?? pool.reduce((latest, sandbox) => ((sandbox.startedAt ?? '') > (latest.startedAt ?? '') ? sandbox : latest))
 }
 
 const weekdayChoices = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -302,8 +309,8 @@ function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: numb
     let timed = ['daily', 'weekdays', 'weekly', 'monthly'].includes(draft.repeat)
     let customClock = draft.repeat === 'custom' ? customTime(draft.cron) : null
     let hint = ''
-    if (draft.repeat === 'custom') hint = draft.cron.trim() ? describeCron(draft.cron) : 'Five cron fields: minute, hour, day of month, month and day of week.'
-    else if (draft.repeat === 'interval') hint = /^(\d+(d|h|m))+$/.test(draft.every.trim()) ? describeEvery(draft.every) : 'Like 30m, 2h or 1d.'
+    if (draft.repeat === 'custom') hint = !draft.cron.trim() ? 'Five cron fields: minute, hour, day of month, month and day of week.' : cronProblem(draft.cron) ?? describeCron(draft.cron)
+    else if (draft.repeat === 'interval') hint = !draft.every.trim() ? 'Like 30m, 2h or 1d.' : intervalProblem(draft.every) ?? describeEvery(draft.every)
     else if (draft.repeat === 'webhook')
       hint = draft.webhookId
         ? 'Runs each time its link is called. How to call it is below.'
@@ -886,7 +893,7 @@ export function RoutineForm(handle: Handle<{ draft: RoutineDraft; zone: string; 
       templates = templateList
       let draft = handle.props.draft
       if (draft.action === 'start' && draft.placeKind !== 'template' && !draft.placeSandbox && sandboxList.length > 0) {
-        draft.placeSandbox = (sandboxList.find((sandbox) => sandbox.name === 'claude-home') ?? sandboxList[0]).name
+        draft.placeSandbox = defaultRoutineSandbox(sandboxList).name
         handle.props.onChange()
       }
     } catch (caught) {
@@ -1000,7 +1007,7 @@ export function NewRoutineDialog(
         onClose={close}
         wide
         icon="repeat"
-        title={initial ? `Copy of ${draftTitle(initial)}` : 'New routine'}
+        title={initial ? 'Duplicate routine' : 'New routine'}
         footer={
           <>
             <span class="routine-active-toggle">

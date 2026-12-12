@@ -1,4 +1,4 @@
-import { capMatters, defaultPolicy, describeCron, durationWords, retrySummary, routineLabel, titleFromPrompt, wallTimeInZone, zonedWallTimeToISO } from './routine-format.ts'
+import { capMatters, defaultPolicy, describeCron, durationWords, parseDuration, retrySummary, routineLabel, titleFromPrompt, wallTimeInZone, zonedWallTimeToISO } from './routine-format.ts'
 import type { PlaceKind, Policy, Routine, RoutineAction, RoutineInput, RoutineStatus, RoutineTriggerInput, TriggerKind } from './types.ts'
 
 export interface DraftTrigger {
@@ -122,7 +122,39 @@ export function repeatFromCron(cron: string): Partial<RoutineDraft> & { repeat: 
 export function customTime(cron: string) {
   let fields = cron.trim().split(/\s+/)
   if (fields.length !== 5 || !/^\d+$/.test(fields[0]) || !/^\d+$/.test(fields[1])) return null
+  if (Number(fields[0]) > 59 || Number(fields[1]) > 23) return null
   return clockOf(fields[0], fields[1])
+}
+
+const cronFields = [
+  { name: 'Minute', min: 0, max: 59 },
+  { name: 'Hour', min: 0, max: 23 },
+  { name: 'Day of month', min: 1, max: 31 },
+  { name: 'Month', min: 1, max: 12 },
+  { name: 'Day of week', min: 0, max: 7 },
+]
+
+export const minimumGapMinutes = 5
+
+export function cronProblem(cron: string) {
+  let fields = cron.trim().split(/\s+/)
+  if (fields.length !== 5) return 'A custom schedule needs five cron fields, like 0 9 * * 1-5.'
+  for (let [index, field] of fields.entries()) {
+    let { name, min, max } = cronFields[index]
+    for (let number of field.split(/[,\-/]/).filter((part) => /^\d+$/.test(part))) {
+      if (Number(number) < min || Number(number) > max) return `${name} must be ${min}–${max} in a cron schedule, not ${number}.`
+    }
+  }
+  let step = /^\*\/(\d+)$/.exec(fields[0])
+  if ((fields[0] === '*' || (step && Number(step[1]) < minimumGapMinutes)) && fields[1] === '*') return `Runs must be at least ${minimumGapMinutes} minutes apart.`
+  return null
+}
+
+export function intervalProblem(every: string) {
+  if (!/^(\d+(d|h|m))+$/.test(every.trim())) return 'Write the interval like 30m, 2h or 1d.'
+  let seconds = parseDuration(every) ?? 0
+  if (seconds < minimumGapMinutes * 60) return `Runs must be at least ${minimumGapMinutes} minutes apart.`
+  return null
 }
 
 export function withCustomTime(cron: string, time: string) {
@@ -276,13 +308,13 @@ export function draftProblem(draft: RoutineDraft) {
   if (!draft.prompt.trim()) return 'Write what Claude should do.'
   if (draft.repeat === 'once' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(draft.onceAt)) return 'Pick a date and time for the one-time run.'
   if (['daily', 'weekdays', 'weekly', 'monthly'].includes(draft.repeat) && !/^\d{1,2}:\d{2}$/.test(draft.time)) return 'Pick a time of day.'
-  if (draft.repeat === 'custom' && draft.cron.trim().split(/\s+/).length !== 5) return 'A custom schedule needs five cron fields, like 0 9 * * 1-5.'
-  if (draft.repeat === 'interval' && !/^(\d+(d|h|m))+$/.test(draft.every.trim())) return 'Write the interval like 30m, 2h or 1d.'
+  if (draft.repeat === 'custom' && cronProblem(draft.cron)) return cronProblem(draft.cron)
+  if (draft.repeat === 'interval' && intervalProblem(draft.every)) return intervalProblem(draft.every)
   if (draft.repeat === 'several') {
     for (let trigger of draft.triggers) {
       if (trigger.kind === 'once' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trigger.at)) return 'Pick a date and time for the one-time run.'
-      if (trigger.kind === 'cron' && trigger.cron.trim().split(/\s+/).length !== 5) return 'A schedule needs five cron fields, like 0 9 * * 1-5.'
-      if (trigger.kind === 'interval' && !/^(\d+(d|h|m))+$/.test(trigger.every.trim())) return 'Write the interval like 30m, 2h or 1d.'
+      if (trigger.kind === 'cron' && cronProblem(trigger.cron)) return cronProblem(trigger.cron)
+      if (trigger.kind === 'interval' && intervalProblem(trigger.every)) return intervalProblem(trigger.every)
     }
   }
   if (draft.action === 'message' && (!draft.sessionSandbox || !draft.sessionId)) return 'Pick the session to message.'
