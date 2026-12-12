@@ -473,14 +473,18 @@ function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: numb
             </label>
           )}
         </div>
-        {(hint || zoneNote) && <span class="hint">{[hint, zoneNote].filter(Boolean).map((part) => (/[.!?)]$/.test(part) ? part : `${part}.`)).join(' ')}</span>}
-        {zoneAction && (
-          <div class="row routine-zone-note">
-            <span class="hint">Your own time zone is {zoneLabel(zoneAction.zone)}.</span>
-            <button type="button" class="btn btn-sm btn-ghost" disabled={zoneAction.busy} mix={on('click', zoneAction.onUse)}>
-              Use {zoneLabel(zoneAction.zone)}
-            </button>
-          </div>
+        {(hint || zoneNote || zoneAction) && (
+          <span class="hint">
+            {[hint, zoneNote].filter(Boolean).map((part) => (/[.!?)]$/.test(part) ? part : `${part}.`)).join(' ')}
+            {zoneAction && (
+              <>
+                {hint || zoneNote ? ' ' : ''}Your own time zone is {zoneLabel(zoneAction.zone)}.{' '}
+                <button type="button" class="link routine-zone-use" disabled={zoneAction.busy} mix={on('click', zoneAction.onUse)}>
+                  Use it
+                </button>
+              </>
+            )}
+          </span>
         )}
       </div>
     )

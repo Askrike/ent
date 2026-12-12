@@ -551,7 +551,7 @@ export const SessionView = clientEntry(
             <nav class="breadcrumb" aria-label="Breadcrumb">
               <a href="/sessions">Sessions</a>
               <Icon name="chevronRight" size={13} />
-              <a class="mono" href={sandboxHref}>
+              <a href={sandboxHref}>
                 {sandboxName || sandboxId}
               </a>
             </nav>

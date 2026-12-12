@@ -2,7 +2,7 @@ import { clientEntry, navigate, on, ref, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { ApiError, api, errorMessage } from './api.ts'
-import { formatDate, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
+import { formatDate, formatDisk, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { ConsolePane } from './console-pane.tsx'
@@ -146,7 +146,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
         <nav class="breadcrumb" aria-label="Breadcrumb">
           <a href="/sandboxes">Sandboxes</a>
           <Icon name="chevronRight" size={13} />
-          <span class="mono">{sandbox.name}</span>
+          <span class="truncate">{sandbox.name}</span>
         </nav>
         <div class="detail-header">
           <div class="detail-title">
@@ -584,10 +584,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
             {stats && <span>load {stats.load1.toFixed(2)}</span>}
           </StatTile>
           <StatTile label="Memory">{formatMemory(sandbox.memoryMB)}</StatTile>
-          <StatTile label="Disk">
-            {sandbox.diskGB}
-            <span>GB</span>
-          </StatTile>
+          <StatTile label="Disk">{formatDisk(sandbox.diskGB)}</StatTile>
           <StatTile label="Uptime">{stats ? formatDuration(stats.uptime) : running ? (since(sandbox.startedAt, now) ?? '—') : '—'}</StatTile>
         </div>
 

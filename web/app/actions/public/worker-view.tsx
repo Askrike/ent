@@ -72,7 +72,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           <Icon name="chevronRight" size={13} />
           <a href="/workers">Workers</a>
           <Icon name="chevronRight" size={13} />
-          <span class="mono">{worker.name}</span>
+          <span class="truncate">{worker.name}</span>
         </nav>
         <div class="detail-header">
           <div class="detail-title">

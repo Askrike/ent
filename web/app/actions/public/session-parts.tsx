@@ -198,7 +198,7 @@ export function SessionList(
                     {session.cwd && (
                       <span class="session-chip session-chip-path" title={session.cwd}>
                         <Icon name="folder" size={12} />
-                        {shortenPath(session.cwd)}
+                        <span class="session-chip-text">{shortenPath(session.cwd)}</span>
                       </span>
                     )}
                     {model && <span class="session-chip session-chip-model">{model}</span>}

@@ -16,7 +16,7 @@ export const SiteLoginView = clientEntry(import.meta.url, function SiteLoginView
         <nav class="breadcrumb" aria-label="Breadcrumb">
           <a href="/sandboxes">Sandboxes</a>
           <Icon name="chevronRight" size={13} />
-          <a class="mono" href={sandboxHref}>
+          <a href={sandboxHref}>
             {request.sandboxName || request.sandboxId}
           </a>
         </nav>

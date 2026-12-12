@@ -141,7 +141,7 @@ export const TemplatesView = clientEntry(
                           </div>
                           <div style={{ minWidth: 0 }}>
                             <div class="row">
-                              <span class="name mono">{template.name}</span>
+                              <span class="name">{template.name}</span>
                               <TemplateState template={template} />
                             </div>
                             {template.error && (
@@ -155,7 +155,7 @@ export const TemplatesView = clientEntry(
                       <td class="num nowrap">{versionLabel(template.version)}</td>
                       <td class="hide-sm nowrap">
                         {template.sourceName ? (
-                          <a class="link mono" href={`/sandboxes/${encodeURIComponent(template.sourceName)}`}>
+                          <a class="link" href={`/sandboxes/${encodeURIComponent(template.sourceName)}`}>
                             {template.sourceName}
                           </a>
                         ) : (
