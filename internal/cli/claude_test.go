@@ -214,3 +214,9 @@ func TestSandboxNamedFirst(t *testing.T) {
 		t.Fatalf("asked the server %d times, want 2", asked)
 	}
 }
+
+func TestBackInCommandNamesTheSession(t *testing.T) {
+	if got := backInCommand("salty-sloop", "15a38328-e914-4952-894d-5a70414db7a5"); got != "bat claude salty-sloop -r 15a38328" {
+		t.Fatalf("got %q", got)
+	}
+}

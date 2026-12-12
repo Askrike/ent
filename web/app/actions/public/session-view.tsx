@@ -53,6 +53,7 @@ const navigationScrollSettleMs = 700
 const archiveHint = 'Stop Claude and hide this session from the list. Sending a message brings it back.'
 const resolvingMaxMs = 6000
 const idleDeliveryGraceMs = 1500
+const startingDeliveryGraceMs = 20000
 const settleWindowMs = 15000
 const recentTranscriptLimit = 8
 const recentTranscripts = new Map<string, EventLog>()
@@ -187,7 +188,7 @@ export const SessionView = clientEntry(
         let current = messages.find((candidate) => candidate.id === message.id)
         if (current && waitingMessages([current]).length > 0) pending = pending.filter((candidate) => candidate !== local)
         scheduleRender()
-      }, idleDeliveryGraceMs)
+      }, local.starting ? startingDeliveryGraceMs : idleDeliveryGraceMs)
     }
 
     function connect() {
@@ -870,7 +871,7 @@ export const SessionView = clientEntry(
               onSubmit={(text, mode) => {
                 let starting = !session.running
                 refreshSoon(starting ? 4000 : 2500)
-                let toIdle = !working && !waiting && !question && !starting
+                let toIdle = !working && !waiting && !question
                 let message: PendingMessage = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting, mode, beside: false, toIdle }
                 let before = session
                 if (toIdle) turnSentAt = Date.now()

@@ -251,8 +251,12 @@ func attachScript(target string) string {
 		"exec tmux attach-session -t " + quoted
 }
 
-func detachHint() {
-	info("close this terminal whenever you like, Claude keeps working; %s brings you back", bold("bat claude -c"))
+func detachHint(sandbox, id string) {
+	info("close this terminal whenever you like, Claude keeps working; %s brings you back", bold(backInCommand(sandbox, id)))
+}
+
+func backInCommand(sandbox, id string) string {
+	return "bat claude " + sandbox + " -r " + id[:8]
 }
 
 func withClaudeDefaults(ctx context.Context, c *client.Client, args []string) []string {
@@ -271,7 +275,7 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 	argv := append([]string{"claude"}, withClaudeDefaults(ctx, c, args)...)
 	ex := agentproto.Exec{Cmd: inTmux(id, argv, background), Cwd: cwd}
 	if !background {
-		detachHint()
+		detachHint(sandbox, id)
 		terminal := newTerminalID()
 		ex.Env = terminalEnv(terminal)
 		stopWatching := watchLogins(ctx, c, sandbox, terminal)
@@ -279,7 +283,7 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 		stopWatching()
 		c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, id)
 		if err == nil {
-			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id)
+			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id, tmuxSessionName(id))
 		}
 		return exitWith(code, err)
 	}
@@ -326,7 +330,7 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	} else if len(req.args) > 0 {
 		info("that session is already running, so you're attached as it is; %s was not passed on", strings.Join(req.args, " "))
 	}
-	detachHint()
+	detachHint(sandbox, s.ID)
 	target := firstNonEmpty(s.Tmux, tmuxSessionName(s.ID))
 	c.MarkSessionRead(ctx, sandbox, s.ID)
 	terminal := newTerminalID()
@@ -338,7 +342,7 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	if err == nil && code != 0 {
 		info("that session isn't running in tmux, so it can't be attached from here; open it in the dashboard instead")
 	} else if err == nil {
-		afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, s.ID)
+		afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, s.ID, target)
 	}
 	return exitWith(code, err)
 }
@@ -513,21 +517,17 @@ func sandboxForClaude(ctx context.Context, c *client.Client) (api.Sandbox, error
 	return sb, err
 }
 
-func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id string) {
+func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id, target string) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	link := c.URL + "/sandboxes/" + sandbox + "/sessions/" + id
-	sessions, _ := c.ListSessions(ctx, sandbox)
-	for _, s := range sessions {
-		if s.ID != id {
-			continue
-		}
-		if s.Running {
-			info("Claude keeps working in %s. Back in with %s, or watch it at %s", bold(sandbox), bold("bat claude -c"), cyan(link))
-		} else {
-			info("session ended. Pick it up again with %s, or read it at %s", bold("bat claude -c"), cyan(link))
-		}
-		return
+	code, err := runRemote(ctx, c, sandbox, agentproto.Exec{Shell: "tmux has-session -t " + shellQuote(target) + " 2>/dev/null"}, false)
+	switch {
+	case err != nil:
+		info("back in with %s; your sessions are also at %s", bold(backInCommand(sandbox, id)), cyan(c.URL+"/sessions"))
+	case code == 0:
+		info("Claude keeps working in %s. Back in with %s, or watch it at %s", bold(sandbox), bold(backInCommand(sandbox, id)), cyan(link))
+	default:
+		info("session ended. Pick it up again with %s, or read it at %s", bold(backInCommand(sandbox, id)), cyan(link))
 	}
-	info("back in with %s; your sessions are also at %s", bold("bat claude -c"), cyan(c.URL+"/sessions"))
 }
