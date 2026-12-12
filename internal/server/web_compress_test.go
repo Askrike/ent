@@ -294,3 +294,35 @@ func TestAcceptsGzip(t *testing.T) {
 		}
 	}
 }
+
+func TestCompressAPIGzipsJSONButNotEventStreams(t *testing.T) {
+	handler := compressAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/events" {
+			w.Header().Set("Content-Type", "text/event-stream")
+		} else {
+			w.Header().Set("Content-Type", "application/json")
+		}
+		io.WriteString(w, "["+strings.Repeat(`{"name":"session"},`, 200)+"{}]")
+	}))
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+
+	res := rawGet(t, srv.URL+"/api/v1/sessions", map[string]string{"Accept-Encoding": "gzip"})
+	if got := res.Header.Get("Content-Encoding"); got != "gzip" {
+		t.Fatalf("api json content-encoding = %q", got)
+	}
+	if body := gunzip(t, res.Body); !strings.HasPrefix(body, `[{"name":"session"}`) {
+		t.Fatalf("body = %.40q", body)
+	}
+	for path, header := range map[string]map[string]string{
+		"/api/v1/events":   {"Accept-Encoding": "gzip"},
+		"/api/v1/sessions": {},
+		"/sessions":        {"Accept-Encoding": "gzip"},
+	} {
+		res := rawGet(t, srv.URL+path, header)
+		if got := res.Header.Get("Content-Encoding"); got != "" {
+			t.Fatalf("%s %v content-encoding = %q", path, header, got)
+		}
+		res.Body.Close()
+	}
+}

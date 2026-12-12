@@ -133,7 +133,7 @@ func (s *Server) Close() error {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.routes(mux)
-	return s.withPreview(mux)
+	return s.withPreview(compressAPI(mux))
 }
 
 func (s *Server) routes(mux *http.ServeMux) {

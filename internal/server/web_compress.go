@@ -29,8 +29,20 @@ var gzipWriters = sync.Pool{New: func() any {
 }}
 
 func compressWeb(next http.Handler) http.Handler {
+	return compressWhen(next, func(r *http.Request) bool { return !isAPIPath(r) })
+}
+
+func compressAPI(next http.Handler) http.Handler {
+	return compressWhen(next, isAPIPath)
+}
+
+func isAPIPath(r *http.Request) bool {
+	return strings.HasPrefix(r.URL.Path, "/api/")
+}
+
+func compressWhen(next http.Handler, applies func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") || r.Header.Get("Upgrade") != "" || r.Header.Get("Range") != "" {
+		if !applies(r) || r.Header.Get("Upgrade") != "" || r.Header.Get("Range") != "" {
 			next.ServeHTTP(w, r)
 			return
 		}
