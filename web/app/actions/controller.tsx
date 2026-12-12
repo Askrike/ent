@@ -494,7 +494,7 @@ export default createController(routes, {
           if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sandboxes', 'Sign-in request', routes.sandboxes.href())
           throw error
         }
-        return page(context, status, 'sandboxes', `Sign in to ${request.site}`, <SiteLoginView request={request} />)
+        return page(context, status, 'sandboxes', `Sign in to ${request.site}`, <SiteLoginView request={request} now={Date.now()} />)
       })
     },
     logins(context) {

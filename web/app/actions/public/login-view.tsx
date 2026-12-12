@@ -6,7 +6,7 @@ import { LoginPanel } from './login-card.tsx'
 import { siteName } from './session-format.ts'
 import type { SiteLoginRequest } from './types.ts'
 
-export const SiteLoginView = clientEntry(import.meta.url, function SiteLoginView(handle: Handle<{ request: SiteLoginRequest }>) {
+export const SiteLoginView = clientEntry(import.meta.url, function SiteLoginView(handle: Handle<{ request: SiteLoginRequest; now: number }>) {
   let request = handle.props.request
 
   return () => {
@@ -25,6 +25,7 @@ export const SiteLoginView = clientEntry(import.meta.url, function SiteLoginView
         <LoginPanel
           request={request}
           full
+          now={handle.props.now}
           onChange={(next) => {
             request = next
             handle.update()

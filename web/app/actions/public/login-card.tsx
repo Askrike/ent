@@ -326,13 +326,13 @@ function PasswordForm(
   }
 }
 
-export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: boolean; onChange?: (request: SiteLoginRequest) => void }>) {
+export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: boolean; now?: number; onChange?: (request: SiteLoginRequest) => void }>) {
   let request = handle.props.request
   let view: 'routes' | 'password' = 'routes'
   let busy = false
   let error: string | null = null
   let saved: SavedLogin[] = []
-  let now = Date.now()
+  let now = handle.props.now ?? Date.now()
 
   function accept(next: SiteLoginRequest) {
     if (next.id !== request.id) return
