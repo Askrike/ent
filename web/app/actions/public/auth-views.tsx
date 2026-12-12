@@ -1,7 +1,7 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { ApiError, api, errorMessage } from './api.ts'
 import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { safeNext } from './safe-next.ts'
 import { Icon } from './icons.tsx'
@@ -126,8 +126,14 @@ export const LoginView = clientEntry(
   },
 )
 
-export const DeviceApproval = clientEntry(import.meta.url, function DeviceApproval(handle: Handle<{ code: string }>) {
-  let code = handle.props.code.toUpperCase()
+function normalizeDeviceCode(raw: string) {
+  let compact = raw.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return compact.length === 8 ? `${compact.slice(0, 4)}-${compact.slice(4)}` : raw.trim().toUpperCase()
+}
+
+export const DeviceApproval = clientEntry(import.meta.url, function DeviceApproval(handle: Handle<{ code: string; login?: string }>) {
+  let code = normalizeDeviceCode(handle.props.code)
+  let stale = false
   let error: string | null = null
   let pending = false
   let approved: string | null = null
@@ -141,7 +147,8 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
       let result = await api<{ name: string }>('/api/v1/auth/device/approve', { method: 'POST', body: { userCode: code } })
       approved = result.name || 'cli'
     } catch (caught) {
-      error = errorMessage(caught)
+      stale = caught instanceof ApiError && caught.status === 404
+      error = stale ? 'This code has expired or was already used. Run bat login again for a new one.' : errorMessage(caught)
     }
     pending = false
     handle.update()
@@ -179,7 +186,14 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
     return (
       <div class="auth-card">
         <h1>Authorize the båt CLI?</h1>
-        <p class="auth-sub">Make sure this code matches the one shown in your terminal after running <code>bat login</code>.</p>
+        <p class="auth-sub">
+          Make sure this code matches the one shown in your terminal after running <code>bat login</code>.
+          {handle.props.login && (
+            <>
+              {' '}It signs the CLI in as <strong>@{handle.props.login}</strong>.
+            </>
+          )}
+        </p>
         {code ? (
           <div class="device-code" aria-label="Device code">
             {groups.map((group, index) => (
@@ -191,7 +205,9 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
             class="stack"
             mix={on('submit', (event) => {
               event.preventDefault()
-              code = String(new FormData(event.currentTarget).get('code') ?? '').trim().toUpperCase()
+              code = normalizeDeviceCode(String(new FormData(event.currentTarget).get('code') ?? ''))
+              error = null
+              stale = false
               handle.update()
             })}
           >
@@ -211,20 +227,37 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
               <span>This grants full access to your båt account and sandboxes. Only approve if you started this sign-in yourself.</span>
             </div>
             <ErrorText message={error} />
-            <button type="button" class="btn btn-primary btn-lg" disabled={pending} mix={on('click', approve)}>
-              {pending && <Spinner />}
-              Authorize CLI
-            </button>
-            <button
-              type="button"
-              class="btn btn-ghost"
-              mix={on('click', () => {
-                declined = true
-                handle.update()
-              })}
-            >
-              Cancel
-            </button>
+            {stale ? (
+              <button
+                type="button"
+                class="btn btn-lg"
+                mix={on('click', () => {
+                  code = ''
+                  error = null
+                  stale = false
+                  handle.update()
+                })}
+              >
+                Enter another code
+              </button>
+            ) : (
+              <>
+                <button type="button" class="btn btn-primary btn-lg" disabled={pending} mix={on('click', approve)}>
+                  {pending && <Spinner />}
+                  Authorize CLI
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost"
+                  mix={on('click', () => {
+                    declined = true
+                    handle.update()
+                  })}
+                >
+                  Cancel
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
