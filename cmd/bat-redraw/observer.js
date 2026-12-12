@@ -74,6 +74,11 @@
       send(JSON.stringify(batch));
     } catch (e) {}
   };
+  const loaderNode = (node) =>
+    node.nodeType === 1 &&
+    ((node.localName === "link" && /\b(modulepreload|prefetch|preload)\b/i.test(node.rel || "")) ||
+      (node.localName === "script" && (node.id === "rmx-data" || node.type === "importmap")) ||
+      (node.localName === "iframe" && node.parentNode === document.head && node.style.display === "none"));
   const mutations = new MutationObserver((records) => {
     const t = now();
     for (const record of records) {
@@ -84,13 +89,13 @@
       if (record.type === "childList") {
         for (const node of record.addedNodes) {
           if (node.nodeType === 3 && !node.data.trim()) continue;
-          const added = { t, k: "add", id: idOf(node), n: describe(node), p: describe(record.target), txt: clip(node.textContent, 60) };
+          const added = { t, k: "add", id: idOf(node), n: describe(node), p: describe(record.target), txt: clip(node.textContent, 60), loader: loaderNode(node) || undefined };
           push(added);
           measure.push([added, node]);
         }
         for (const node of record.removedNodes) {
           if (node.nodeType === 3 && !node.data.trim()) continue;
-          push({ t, k: "remove", id: idOf(node), n: describe(node), p: describe(record.target), txt: clip(node.textContent, 60) });
+          push({ t, k: "remove", id: idOf(node), n: describe(node), p: describe(record.target), txt: clip(node.textContent, 60), loader: loaderNode(node) || undefined });
         }
       } else if (record.type === "attributes") {
         const value = record.target.getAttribute(record.attributeName);

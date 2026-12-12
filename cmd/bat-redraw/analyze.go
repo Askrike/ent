@@ -70,6 +70,7 @@ type event struct {
 	Name   string          `json:"name"`
 	Box    []int           `json:"box"`
 	Script []string        `json:"scripts"`
+	Loader bool            `json:"loader"`
 }
 
 type finding struct {
@@ -276,7 +277,12 @@ func analyzeEvents(events []event, steps stepIndex, limit float64) []finding {
 	wasted := map[string]int{}
 	churn := map[string]int{}
 	hidden := 0
+	loaderChurn := 0
 	for _, e := range events {
+		if e.Loader && (e.K == "add" || e.K == "remove") {
+			loaderChurn++
+			continue
+		}
 		switch e.K {
 		case "add":
 			churn[e.P]++
@@ -334,6 +340,9 @@ func analyzeEvents(events []event, steps stepIndex, limit float64) []finding {
 		case "step-error":
 			findings = append(findings, finding{Kind: "step-error", T: e.T, Step: e.Label, Detail: e.Label})
 		}
+	}
+	if loaderChurn > 0 {
+		findings = append(findings, finding{Kind: "loader-churn", Count: loaderChurn, Detail: fmt.Sprintf("%d module preload, prefetch, import map and hydration-data nodes added or removed by the framework's loader (expected, not visible)", loaderChurn)})
 	}
 	if hidden > 0 {
 		findings = append(findings, finding{Kind: "head-churn", Count: hidden, Detail: fmt.Sprintf("%d elements in <head> added and removed within the threshold", hidden)})

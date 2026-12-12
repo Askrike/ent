@@ -14,6 +14,8 @@ The analyzer then reports:
 - elements added and removed again within the threshold, nodes detached and re-attached, attributes and text that change and change back,
 - writes of identical values, heavy child churn, layout shifts with their sources, long frames with the scripts in them, frame gaps.
 
+Module preloads, prefetch links, import maps and the hydration data script that Remix adds to and removes from `<head>` while it loads a page are counted once as `loader-churn` and kept out of the other findings: they are never painted.
+
 ```
 go run ./cmd/bat-redraw run --url https://bat-dev.forsman.ai/sandboxes --steps flow.txt --out /tmp/rec
 go run ./cmd/bat-redraw run --mobile --width 393 --height 852 --url ... --steps flow.txt --out /tmp/rec-phone
