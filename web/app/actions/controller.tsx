@@ -455,6 +455,10 @@ export default createController(routes, {
     },
     session(context) {
       return withSession(context, async ({ api, status }) => {
+        let routines = api<Routine[]>('/api/v1/routines').then(
+          (list) => list ?? [],
+          () => undefined,
+        )
         let sandbox: Sandbox
         try {
           sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}`)
@@ -481,7 +485,7 @@ export default createController(routes, {
           status,
           'sessions',
           sessionTitle(session).slice(0, 80),
-          <SessionView session={session} relatives={relatives} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
+          <SessionView session={session} relatives={relatives} routines={await routines} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
         )
       })
     },

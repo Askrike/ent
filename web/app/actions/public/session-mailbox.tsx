@@ -231,7 +231,12 @@ function knownRoutines() {
       routineList = null
     })
   }
-  return routineList.routines
+  return routineList
+}
+
+function listedBefore(list: { at: number }, time: string | undefined) {
+  let made = time ? Date.parse(time) : NaN
+  return Number.isFinite(made) && made < list.at - routineListTtlMs
 }
 
 export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: SessionEvent; sandboxName: string; readOnly?: boolean }>) {
@@ -258,7 +263,8 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
 
   async function load(id: string) {
     try {
-      let found = (await knownRoutines()).find((candidate) => candidate.id === id) ?? (await routineById(id))
+      let list = knownRoutines()
+      let found = (await list.routines).find((candidate) => candidate.id === id) ?? (listedBefore(list, handle.props.result?.time) ? null : await routineById(id))
       if (handle.signal.aborted) return
       routine = found ?? null
       state = found ? 'ready' : 'gone'
@@ -527,8 +533,8 @@ function countWords(count: number, word: string) {
   return count === 1 ? `1 ${word}` : `${count} ${word}s`
 }
 
-export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: string }>) {
-  let routines: Routine[] = []
+export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: string; initial?: Routine[] }>) {
+  let routines: Routine[] = handle.props.initial ?? []
   let details: HTMLDetailsElement | null = null
   let now = Date.now()
 

@@ -44,7 +44,7 @@ import { SessionTerminal } from './session-terminal.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import { LoginToolCard } from './login-card.tsx'
-import type { ClaudeSession, Message, MessageMode, SessionEvent } from './types.ts'
+import type { ClaudeSession, Message, MessageMode, Routine, SessionEvent } from './types.ts'
 import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 
@@ -77,7 +77,7 @@ interface PendingMessage {
 
 export const SessionView = clientEntry(
   import.meta.url,
-  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; sandboxId: string; sandboxName: string }>) {
+  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; sandboxId: string; sandboxName: string }>) {
     let session = handle.props.session
     let chosenModel: { sessionId: string; model: string; from: string } | null = null
     let log = new EventLog()
@@ -595,7 +595,7 @@ export const SessionView = clientEntry(
               ) : (
                 session.model && <span class="session-meta-item mono hide-sm">{session.model}</span>
               )}
-              <SessionRoutines claudeId={session.id} sandboxId={sandboxId} />
+              <SessionRoutines claudeId={session.id} sandboxId={sandboxId} initial={handle.props.routines} />
               {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (
                 <a class="origin-badge" href={routineHref({ id: session.origin.id ?? '', name: session.origin.name ?? '' })} title="This session was started by a routine">
                   <Icon name="repeat" size={12} />
