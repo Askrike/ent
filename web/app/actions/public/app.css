@@ -6797,7 +6797,7 @@ html[data-terminal-docked] {
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--panel-2);
-  cursor: zoom-in;
+  cursor: pointer;
 }
 
 .image-thumb:hover {
@@ -6881,7 +6881,9 @@ html[data-terminal-docked] {
   padding: 32px;
   background: rgb(0 0 0 / 0.85);
   outline: 0;
-  cursor: zoom-out;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: contain;
 }
 
 .lightbox:has(.lightbox-step) {
@@ -6909,9 +6911,22 @@ html[data-terminal-docked] {
   outline: 1px solid rgb(255 255 255 / 0.18);
   box-shadow: var(--shadow-pop);
   background: var(--panel);
+  cursor: zoom-in;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.lightbox[data-zoomed] img {
+  cursor: grab;
+}
+
+.lightbox[data-zoomed] img:active {
+  cursor: grabbing;
 }
 
 .lightbox-caption {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -6941,6 +6956,12 @@ html[data-terminal-docked] {
   top: 14px;
   right: 14px;
   background: var(--panel);
+}
+
+.lightbox-zoom {
+  flex: none;
+  color: rgb(255 255 255 / 0.7);
+  font-variant-numeric: tabular-nums;
 }
 
 .lightbox-position {
@@ -8530,7 +8551,7 @@ html[data-terminal-docked] {
   border: 0;
   border-radius: 11px;
   background: none;
-  cursor: zoom-in;
+  cursor: pointer;
 }
 
 .attachment-open:focus-visible {
@@ -8781,7 +8802,6 @@ html[data-terminal-docked] {
   height: 112px;
   min-width: 64px;
   max-width: 260px;
-  cursor: zoom-in;
 }
 
 .attachment.sent[data-kind='image'] .attachment-thumb {

@@ -101,6 +101,24 @@ function SessionImageThumb(handle: Handle<{ image: SessionImage; small?: boolean
 }
 
 const swipeDistance = 50
+const tapSlop = 6
+const maxZoomOverActualSize = 4
+const wheelZoomRate = 0.002
+const pinchWheelZoomRate = 0.01
+
+type Point = { x: number; y: number }
+
+function clamp(value: number, low: number, high: number) {
+  return Math.min(Math.max(value, Math.min(low, high)), Math.max(low, high))
+}
+
+function distance(a: Point, b: Point) {
+  return Math.hypot(a.x - b.x, a.y - b.y)
+}
+
+function midpoint(a: Point, b: Point) {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
 
 export function Lightbox(
   handle: Handle<{ image?: SessionImage; images?: SessionImage[]; src?: string; caption?: string; onClose: () => void }>,
@@ -111,7 +129,130 @@ export function Lightbox(
   let historyKey = `lightbox-${handle.id}`
   let gallery = handle.props.images ?? []
   let index = Math.max(0, handle.props.image ? gallery.indexOf(handle.props.image) : 0)
-  let swipeStart: { x: number; y: number } | null = null
+  let swipeStart: Point | null = null
+  let picture: HTMLImageElement | null = null
+  let scale = 1
+  let offset = { x: 0, y: 0 }
+  let paintedOffset = { x: 0, y: 0 }
+  let pointers = new Map<number, Point>()
+  let gesture: { scale: number; offset: Point; anchor: Point; spread: number } | null = null
+  let pressStart: Point | null = null
+  let dragged = false
+
+  function zoomed() {
+    return scale > 1.001
+  }
+
+  function actualSizeScale() {
+    if (!picture || !picture.offsetWidth) return 1
+    return picture.naturalWidth / picture.offsetWidth
+  }
+
+  function maxScale() {
+    return Math.max(2, actualSizeScale() * maxZoomOverActualSize)
+  }
+
+  function zoomPercent() {
+    let actual = actualSizeScale()
+    return actual > 0 ? Math.round((scale / actual) * 100) : 100
+  }
+
+  function layoutCenter() {
+    if (!picture) return { x: 0, y: 0 }
+    let rect = picture.getBoundingClientRect()
+    return { x: rect.left + rect.width / 2 - paintedOffset.x, y: rect.top + rect.height / 2 - paintedOffset.y }
+  }
+
+  function clampOffset() {
+    if (!picture || !element || !zoomed()) {
+      offset = { x: 0, y: 0 }
+      return
+    }
+    let center = layoutCenter()
+    let halfWidth = (picture.offsetWidth * scale) / 2
+    let halfHeight = (picture.offsetHeight * scale) / 2
+    offset = {
+      x: clamp(offset.x, -(center.x - halfWidth), element.clientWidth - (center.x + halfWidth)),
+      y: clamp(offset.y, -(center.y - halfHeight), element.clientHeight - (center.y + halfHeight)),
+    }
+  }
+
+  function paint(animate = false) {
+    if (!picture) return
+    picture.style.transition = animate ? 'transform 180ms var(--ease)' : 'none'
+    picture.style.transform = zoomed() ? `translate(${offset.x}px, ${offset.y}px) scale(${scale})` : ''
+    paintedOffset = zoomed() ? { ...offset } : { x: 0, y: 0 }
+    element?.toggleAttribute('data-zoomed', zoomed())
+  }
+
+  function zoomTo(next: number, around: Point, animate = false) {
+    let previousZoomed = zoomed()
+    let center = layoutCenter()
+    let target = Math.min(Math.max(next, 1), maxScale())
+    let ratio = target / scale
+    offset = {
+      x: around.x - center.x - ratio * (around.x - center.x - offset.x),
+      y: around.y - center.y - ratio * (around.y - center.y - offset.y),
+    }
+    scale = target
+    clampOffset()
+    paint(animate)
+    if (previousZoomed !== zoomed() || animate) handle.update()
+    else updateZoomLabel()
+  }
+
+  function updateZoomLabel() {
+    let label = element?.querySelector('.lightbox-zoom')
+    if (label) label.textContent = `${zoomPercent()}%`
+    else handle.update()
+  }
+
+  function resetZoom() {
+    scale = 1
+    offset = { x: 0, y: 0 }
+    pointers.clear()
+    gesture = null
+    paint()
+  }
+
+  function toggleZoom(around: Point) {
+    if (zoomed()) {
+      zoomTo(1, around, true)
+      return
+    }
+    let actual = actualSizeScale()
+    zoomTo(actual > 1.25 ? actual : 2.5, around, true)
+  }
+
+  function startGesture() {
+    let [first, second] = [...pointers.values()]
+    if (!first) {
+      gesture = null
+      return
+    }
+    gesture = {
+      scale,
+      offset: { ...offset },
+      anchor: second ? midpoint(first, second) : first,
+      spread: second ? distance(first, second) : 0,
+    }
+  }
+
+  function moveGesture() {
+    let [first, second] = [...pointers.values()]
+    if (!gesture || !first) return
+    if (second && gesture.spread > 0) {
+      let anchor = midpoint(first, second)
+      scale = gesture.scale
+      offset = { x: gesture.offset.x + anchor.x - gesture.anchor.x, y: gesture.offset.y + anchor.y - gesture.anchor.y }
+      zoomTo(gesture.scale * (distance(first, second) / gesture.spread), anchor)
+      return
+    }
+    if (!zoomed()) return
+    offset = { x: gesture.offset.x + first.x - gesture.anchor.x, y: gesture.offset.y + first.y - gesture.anchor.y }
+    clampOffset()
+    paint()
+  }
 
   function browsing() {
     return gallery.length > 1
@@ -121,6 +262,7 @@ export function Lightbox(
     if (!browsing()) return
     index = (index + offset + gallery.length) % gallery.length
     size = ''
+    resetZoom()
     preloadNeighbors()
     handle.update()
   }
@@ -152,6 +294,24 @@ export function Lightbox(
       { signal: handle.signal },
     )
     preloadNeighbors()
+    element?.addEventListener(
+      'wheel',
+      (event) => {
+        event.preventDefault()
+        let pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY
+        let rate = event.ctrlKey ? pinchWheelZoomRate : wheelZoomRate
+        zoomTo(scale * Math.exp(-pixels * rate), { x: event.clientX, y: event.clientY })
+      },
+      { passive: false, signal: handle.signal },
+    )
+    window.addEventListener(
+      'resize',
+      () => {
+        resetZoom()
+        handle.update()
+      },
+      { signal: handle.signal },
+    )
   })
   handle.signal.addEventListener('abort', () => {
     if (ownsHistoryEntry()) quietBack()
@@ -180,6 +340,14 @@ export function Lightbox(
             onClose()
           }),
           on('keydown', (event) => {
+            let middle = { x: window.innerWidth / 2, y: window.innerHeight / 2 }
+            if (event.key === '+' || event.key === '=' || event.key === '-' || event.key === '0') {
+              event.preventDefault()
+              event.stopPropagation()
+              if (event.key === '0') zoomTo(1, middle, true)
+              else zoomTo(scale * (event.key === '-' ? 1 / 1.5 : 1.5), middle, true)
+              return
+            }
             if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
               if (!browsing()) return
               event.preventDefault()
@@ -194,11 +362,11 @@ export function Lightbox(
           }),
           on('touchstart', (event) => {
             let touch = event.touches[0]
-            swipeStart = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY } : null
+            swipeStart = event.touches.length === 1 && touch && !zoomed() ? { x: touch.clientX, y: touch.clientY } : null
           }),
           on('touchend', (event) => {
             let touch = event.changedTouches[0]
-            if (!swipeStart || !touch) return
+            if (!swipeStart || !touch || zoomed()) return
             let dx = touch.clientX - swipeStart.x
             let dy = touch.clientY - swipeStart.y
             swipeStart = null
@@ -212,11 +380,49 @@ export function Lightbox(
           <img
             src={source}
             alt={caption ? caption : 'Full size preview'}
-            mix={on('load', (event) => {
-              let { naturalWidth, naturalHeight } = event.currentTarget
-              size = `${naturalWidth} × ${naturalHeight}`
-              handle.update()
-            })}
+            draggable={false}
+            mix={[
+              ref((node) => {
+                picture = node
+              }),
+              on('load', (event) => {
+                let { naturalWidth, naturalHeight } = event.currentTarget
+                size = `${naturalWidth} × ${naturalHeight}`
+                handle.update()
+              }),
+              on('pointerdown', (event) => {
+                if (event.button !== 0) return
+                event.preventDefault()
+                if (pointers.size === 0) {
+                  pressStart = { x: event.clientX, y: event.clientY }
+                  dragged = false
+                }
+                pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+                if (pointers.size > 1) dragged = true
+                event.currentTarget.setPointerCapture(event.pointerId)
+                startGesture()
+              }),
+              on('pointermove', (event) => {
+                if (!pointers.has(event.pointerId)) return
+                pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
+                if (pressStart && distance(pressStart, { x: event.clientX, y: event.clientY }) > tapSlop) dragged = true
+                if (dragged) moveGesture()
+              }),
+              on('pointerup', (event) => {
+                pointers.delete(event.pointerId)
+                startGesture()
+              }),
+              on('pointercancel', (event) => {
+                pointers.delete(event.pointerId)
+                dragged = true
+                startGesture()
+              }),
+              on('click', (event) => {
+                event.stopPropagation()
+                if (dragged) return
+                toggleZoom({ x: event.clientX, y: event.clientY })
+              }),
+            ]}
           />
           {(caption || size || position) && (
             <figcaption class="lightbox-caption">
@@ -227,6 +433,7 @@ export function Lightbox(
               )}
               {caption && <span class="lightbox-name">{caption}</span>}
               {size && <span class="lightbox-size">{size}</span>}
+              {zoomed() && <span class="lightbox-zoom">{`${zoomPercent()}%`}</span>}
             </figcaption>
           )}
         </figure>
