@@ -58,6 +58,7 @@ var migrations = []migration{
 		`ALTER TABLE claude_sessions ADD COLUMN turn_text TEXT NOT NULL DEFAULT ''`,
 	),
 	execAll(`UPDATE users SET timezone = '' WHERE timezone IN ('` + strings.Join(universalTimezones, "', '") + `')`),
+	execAll(`UPDATE routines SET status = 'active', status_reason = '' WHERE status = 'done' AND NOT EXISTS (SELECT 1 FROM routine_triggers WHERE routine_id = routines.id)`),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {
