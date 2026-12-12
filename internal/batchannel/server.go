@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"os"
@@ -21,6 +22,7 @@ const (
 	fallbackProtocol    = "2025-06-18"
 	maxPushBytes        = 1 << 20
 	toolTimeout         = 30 * time.Second
+	fillSecretTimeout   = 90 * time.Second
 )
 
 type Server struct {
@@ -29,7 +31,17 @@ type Server struct {
 	Post      Poster
 	Out       io.Writer
 
-	mu sync.Mutex
+	mu          sync.Mutex
+	stateMu     sync.Mutex
+	nextID      int64
+	waiting     map[string]chan rpcMessage
+	running     map[string]context.CancelFunc
+	elicitation clientElicitation
+}
+
+type clientElicitation struct {
+	form bool
+	url  bool
 }
 
 type rpcMessage struct {
@@ -48,6 +60,16 @@ type rpcError struct {
 
 type initializeParams struct {
 	ProtocolVersion string `json:"protocolVersion"`
+	Capabilities    struct {
+		Elicitation *struct {
+			Form *json.RawMessage `json:"form"`
+			URL  *json.RawMessage `json:"url"`
+		} `json:"elicitation"`
+	} `json:"capabilities"`
+}
+
+type cancelledParams struct {
+	RequestID json.RawMessage `json:"requestId"`
 }
 
 type callParams struct {
@@ -95,6 +117,12 @@ func (s *Server) caller(meta map[string]any) api.ToolCaller {
 }
 
 func (s *Server) handle(ctx context.Context, m rpcMessage) {
+	if m.Method == "notifications/cancelled" {
+		var p cancelledParams
+		json.Unmarshal(m.Params, &p)
+		s.cancelCall(string(p.RequestID))
+		return
+	}
 	if len(m.ID) == 0 {
 		return
 	}
@@ -105,6 +133,11 @@ func (s *Server) handle(ctx context.Context, m rpcMessage) {
 		json.Unmarshal(m.Params, &p)
 		if p.ProtocolVersion == "" {
 			p.ProtocolVersion = fallbackProtocol
+		}
+		if e := p.Capabilities.Elicitation; e != nil {
+			s.stateMu.Lock()
+			s.elicitation = clientElicitation{form: e.URL == nil || e.Form != nil, url: e.URL != nil}
+			s.stateMu.Unlock()
 		}
 		reply.Result = map[string]any{
 			"protocolVersion": p.ProtocolVersion,
@@ -118,16 +151,22 @@ func (s *Server) handle(ctx context.Context, m rpcMessage) {
 	case "ping":
 		reply.Result = map[string]any{}
 	case "tools/list":
-		reply.Result = map[string]any{"tools": tools}
+		reply.Result = map[string]any{"tools": s.Tools()}
 	case "tools/call":
 		var p callParams
 		if err := json.Unmarshal(m.Params, &p); err != nil {
 			reply.Error = &rpcError{Code: -32602, Message: "invalid params"}
 			break
 		}
-		callCtx, cancel := context.WithTimeout(ctx, toolTimeout)
-		text, err := callTool(callCtx, s.Post, p.Name, p.Arguments, s.caller(p.Meta))
+		callCtx, cancel := context.WithTimeout(ctx, timeoutFor(p.Name))
+		s.trackCall(string(m.ID), cancel)
+		text, err := s.callTool(callCtx, p, s.caller(p.Meta))
+		cancelled := errors.Is(callCtx.Err(), context.Canceled) && ctx.Err() == nil
+		s.untrackCall(string(m.ID))
 		cancel()
+		if cancelled {
+			return
+		}
 		if err != nil {
 			reply.Result = callResult{Content: []textContent{{Type: "text", Text: err.Error()}}, IsError: true}
 		} else {
@@ -148,6 +187,10 @@ func (s *Server) Serve(ctx context.Context, in io.Reader) error {
 		var m rpcMessage
 		if err := json.Unmarshal(sc.Bytes(), &m); err != nil {
 			s.send(rpcMessage{ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "parse error"}})
+			continue
+		}
+		if m.Method == "" && len(m.ID) > 0 {
+			s.deliverResponse(m)
 			continue
 		}
 		if m.Method == "tools/call" {
@@ -211,4 +254,93 @@ func (s *Server) takePush(conn net.Conn) {
 		return
 	}
 	answer(claudelive.PushAnswer{OK: true})
+}
+
+func (s *Server) trackCall(id string, cancel context.CancelFunc) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	if s.running == nil {
+		s.running = map[string]context.CancelFunc{}
+	}
+	s.running[id] = cancel
+}
+
+func (s *Server) untrackCall(id string) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	delete(s.running, id)
+}
+
+func (s *Server) cancelCall(id string) {
+	s.stateMu.Lock()
+	cancel := s.running[id]
+	s.stateMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (s *Server) canElicit() clientElicitation {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	return s.elicitation
+}
+
+func (s *Server) deliverResponse(m rpcMessage) {
+	s.stateMu.Lock()
+	ch := s.waiting[string(m.ID)]
+	delete(s.waiting, string(m.ID))
+	s.stateMu.Unlock()
+	if ch != nil {
+		ch <- m
+	}
+}
+
+func (s *Server) request(ctx context.Context, method string, params any, out any) error {
+	raw, err := json.Marshal(params)
+	if err != nil {
+		return err
+	}
+	s.stateMu.Lock()
+	s.nextID++
+	id := json.RawMessage(fmt.Sprintf(`"bat-%d"`, s.nextID))
+	if s.waiting == nil {
+		s.waiting = map[string]chan rpcMessage{}
+	}
+	ch := make(chan rpcMessage, 1)
+	s.waiting[string(id)] = ch
+	s.stateMu.Unlock()
+	forget := func() {
+		s.stateMu.Lock()
+		delete(s.waiting, string(id))
+		s.stateMu.Unlock()
+	}
+	if err := s.send(rpcMessage{ID: id, Method: method, Params: raw}); err != nil {
+		forget()
+		return err
+	}
+	select {
+	case <-ctx.Done():
+		forget()
+		cancel, _ := json.Marshal(map[string]any{"requestId": id, "reason": "no longer needed"})
+		s.send(rpcMessage{Method: "notifications/cancelled", Params: cancel})
+		return ctx.Err()
+	case reply := <-ch:
+		if reply.Error != nil {
+			return errors.New(reply.Error.Message)
+		}
+		resultRaw, err := json.Marshal(reply.Result)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(resultRaw, out)
+	}
+}
+
+func (s *Server) progress(token any, step float64, message string) {
+	if token == nil {
+		return
+	}
+	params, _ := json.Marshal(map[string]any{"progressToken": token, "progress": step, "message": message})
+	s.send(rpcMessage{Method: "notifications/progress", Params: params})
 }

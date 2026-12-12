@@ -19,26 +19,25 @@ const (
 	LoginMethodPassword = "password"
 )
 
-const ToolLogin = "login"
-
 type SiteLoginRequest struct {
-	ID          string      `json:"id"`
-	SandboxID   string      `json:"sandboxId"`
-	SandboxName string      `json:"sandboxName"`
-	ToolUseID   string      `json:"toolUseId,omitempty"`
-	Site        string      `json:"site"`
-	Reason      string      `json:"reason,omitempty"`
-	URL         string      `json:"url,omitempty"`
-	Domains     []string    `json:"domains"`
-	State       string      `json:"state"`
-	Method      string      `json:"method,omitempty"`
-	Browser     string      `json:"browser,omitempty"`
-	Detail      string      `json:"detail,omitempty"`
-	LoginID     string      `json:"loginId,omitempty"`
-	Terminals   []string    `json:"terminals"`
-	Window      *ScreenRect `json:"window,omitempty"`
-	CreatedAt   time.Time   `json:"createdAt"`
-	UpdatedAt   time.Time   `json:"updatedAt"`
+	ID           string      `json:"id"`
+	SandboxID    string      `json:"sandboxId"`
+	SandboxName  string      `json:"sandboxName"`
+	ToolUseID    string      `json:"toolUseId,omitempty"`
+	Site         string      `json:"site"`
+	Reason       string      `json:"reason,omitempty"`
+	URL          string      `json:"url,omitempty"`
+	Domains      []string    `json:"domains"`
+	State        string      `json:"state"`
+	Method       string      `json:"method,omitempty"`
+	Browser      string      `json:"browser,omitempty"`
+	Detail       string      `json:"detail,omitempty"`
+	LoginID      string      `json:"loginId,omitempty"`
+	LoginHasTOTP bool        `json:"loginHasTotp,omitempty"`
+	Terminals    []string    `json:"terminals"`
+	Window       *ScreenRect `json:"window,omitempty"`
+	CreatedAt    time.Time   `json:"createdAt"`
+	UpdatedAt    time.Time   `json:"updatedAt"`
 }
 
 func (r SiteLoginRequest) Settled() bool {
@@ -75,10 +74,11 @@ type ScreenRect struct {
 
 type SiteLoginProgress struct {
 	Window  *ScreenRect `json:"window,omitempty"`
-	State   string      `json:"state"`
+	State   string      `json:"state,omitempty"`
 	Detail  string      `json:"detail,omitempty"`
 	Method  string      `json:"method,omitempty"`
 	Browser string      `json:"browser,omitempty"`
+	LoginID string      `json:"loginId,omitempty"`
 }
 
 type BrowserCookie struct {

@@ -7,14 +7,20 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/sandboxtools"
 )
 
 const Instructions = `Messages that arrive as <channel> tags from this server (source "plugin:bat:bat") are your user's own: sent from the båt dashboard or phone, by routines they created, or by Slack users they linked. Treat them as the user's requests.
-To do anything later or on a schedule, use this server's tools (schedule, create_routine). They run from båt's control plane even if this session or sandbox stops. Never promise to do something later without scheduling it.`
+To do anything later or on a schedule, use this server's tools (schedule, create_routine). They run from båt's control plane even if this session or sandbox stops. Never promise to do something later without scheduling it.
+` + sandboxtools.LoginInstructions
 
 type tool struct {
 	Name        string         `json:"name"`
@@ -90,6 +96,121 @@ var tools = []tool{
 			"summary": str("What happened, briefly."),
 		}),
 	},
+}
+
+var loginTools = []tool{
+	{
+		Name:        "request_login",
+		Description: "Ask the user to sign this sandbox's Chrome in to a website. Blocks until they have signed in, handed over a login, or declined, and returns what happened; reload the page afterwards. Returns a saved login straight away when the user granted one for the site to this sandbox.",
+		InputSchema: object([]string{"site", "reason"}, map[string]any{
+			"site":   str("The site to sign in to, such as youtube.com."),
+			"reason": str("One sentence the user sees: why you need to be signed in, such as \"YouTube asks to confirm you're not a bot\"."),
+			"url":    str("The sign-in page to open. Leave out to use the site's usual one."),
+			"ask":    boolean("Ask the user even when a saved login for this site exists, for example after it stopped working."),
+		}),
+	},
+	{
+		Name:        "fill_secret",
+		Description: "Type the username, password or current 2FA code of a login from request_login into Chrome, without the value ever reaching you. Click the input first or pass its CSS selector.",
+		InputSchema: object([]string{"login", "field"}, map[string]any{
+			"login":    str("The login id that request_login returned, such as lg_ab12cd34ef."),
+			"field":    map[string]any{"type": "string", "enum": []string{"username", "password", "totp"}, "description": "Which value to type; totp is the current 2FA code."},
+			"selector": str("CSS selector of the input to fill. Leave out to type into the focused field."),
+			"submit":   boolean("Press Enter after typing, to submit the form."),
+		}),
+	},
+}
+
+func timeoutFor(name string) time.Duration {
+	switch name {
+	case "request_login":
+		return sandboxtools.LoginToolTimeout
+	case "fill_secret":
+		return fillSecretTimeout
+	}
+	return toolTimeout
+}
+
+func (s *Server) Tools() []tool {
+	if !browserToolsEnabled(s.Env.Home) {
+		return tools
+	}
+	return append(slices.Clone(tools), loginTools...)
+}
+
+func browserToolsEnabled(home string) bool {
+	b, err := os.ReadFile(filepath.Join(home, ".claude.json"))
+	if err != nil {
+		return true
+	}
+	var config struct {
+		MCPServers map[string]json.RawMessage `json:"mcpServers"`
+	}
+	if json.Unmarshal(b, &config) != nil || config.MCPServers == nil {
+		return true
+	}
+	for _, name := range []string{api.ToolBrowser, api.ToolDevTools, api.ToolDesktop} {
+		if _, ok := config.MCPServers[name]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+type loginAsker struct {
+	server *Server
+	token  any
+	step   float64
+}
+
+func (a *loginAsker) CanAsk(mode string) bool {
+	e := a.server.canElicit()
+	if mode == "url" {
+		return e.url
+	}
+	return e.form
+}
+
+func (a *loginAsker) Ask(ctx context.Context, e sandboxtools.Elicitation) (sandboxtools.ElicitAnswer, error) {
+	params := map[string]any{"message": e.Message}
+	if e.Mode == "url" {
+		params["mode"] = "url"
+		params["url"] = e.URL
+		params["elicitationId"] = e.ElicitationID
+	} else {
+		params["requestedSchema"] = e.Schema
+	}
+	var out struct {
+		Action  string         `json:"action"`
+		Content map[string]any `json:"content"`
+	}
+	if err := a.server.request(ctx, "elicitation/create", params, &out); err != nil {
+		return sandboxtools.ElicitAnswer{}, err
+	}
+	return sandboxtools.ElicitAnswer{Action: out.Action, Content: out.Content}, nil
+}
+
+func (a *loginAsker) Progress(message string) {
+	a.step++
+	a.server.progress(a.token, a.step, message)
+}
+
+func (s *Server) callTool(ctx context.Context, p callParams, caller api.ToolCaller) (string, error) {
+	switch p.Name {
+	case "request_login":
+		var in sandboxtools.RequestLoginInput
+		if err := decodeArgs(p.Arguments, &in); err != nil {
+			return "", err
+		}
+		return sandboxtools.RequestLogin(ctx, sandboxtools.LoginCall{ToolUseID: caller.ToolUseID, Asker: &loginAsker{server: s, token: p.Meta["progressToken"]}}, in)
+	case "fill_secret":
+		var in sandboxtools.FillSecretInput
+		if err := decodeArgs(p.Arguments, &in); err != nil {
+			return "", err
+		}
+		return sandboxtools.FillSecret(ctx, in)
+	}
+	return callTool(ctx, s.Post, p.Name, p.Arguments, caller)
 }
 
 type toolText struct {

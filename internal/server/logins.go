@@ -466,6 +466,7 @@ func (s *Server) handleMetaLoginSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	switch field {
 	case "password":
+		s.markLoginRefreshed(context.WithoutCancel(r.Context()), rec.UserID, l.ID)
 		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: secrets.Password})
 	case "totp":
 		if secrets.TOTP == "" {

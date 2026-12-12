@@ -16,6 +16,7 @@ import (
 
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/claudelive"
+	"github.com/anforsm/bat.dev/internal/sandboxtools"
 )
 
 type recordedCall struct {
@@ -148,8 +149,72 @@ func TestToolsList(t *testing.T) {
 	for _, tl := range m["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, tl.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, ",") != "schedule,create_routine,list_routines,cancel_routine,report_run" {
+	if strings.Join(names, ",") != "schedule,create_routine,list_routines,cancel_routine,report_run,request_login,fill_secret" {
 		t.Fatal(names)
+	}
+}
+
+func TestToolsListLeavesOutLoginsWithoutABrowser(t *testing.T) {
+	s := start(t)
+	os.WriteFile(filepath.Join(s.server.Env.Home, ".claude.json"), []byte(`{"mcpServers":{"bat":{"command":"x"}}}`), 0o600)
+	m := s.call(1, "tools/list", map[string]any{})
+	for _, tl := range m["result"].(map[string]any)["tools"].([]any) {
+		if name := tl.(map[string]any)["name"]; name == "request_login" || name == "fill_secret" {
+			t.Fatalf("%v listed without browser tools", name)
+		}
+	}
+}
+
+func TestElicitationGoesToTheClientAndBack(t *testing.T) {
+	s := start(t)
+	s.call(1, "initialize", map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{"elicitation": map[string]any{"form": map[string]any{}, "url": map[string]any{}}}})
+	asker := &loginAsker{server: s.server}
+	if !asker.CanAsk("form") || !asker.CanAsk("url") {
+		t.Fatal("elicitation capabilities not recorded")
+	}
+	type answer struct {
+		action string
+		err    error
+	}
+	answers := make(chan answer, 1)
+	go func() {
+		a, err := asker.Ask(context.Background(), sandboxtools.Elicitation{Mode: "form", Message: "How?", Schema: map[string]any{"type": "object"}})
+		answers <- answer{a.Action, err}
+	}()
+	req := s.next()
+	if req["method"] != "elicitation/create" || req["params"].(map[string]any)["message"] != "How?" {
+		t.Fatal(req)
+	}
+	id, _ := json.Marshal(req["id"])
+	s.send(fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"result":{"action":"accept","content":{"method":"here"}}}`, id))
+	got := <-answers
+	if got.err != nil || got.action != "accept" {
+		t.Fatal(got)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		_, err := asker.Ask(ctx, sandboxtools.Elicitation{Mode: "url", Message: "Open", URL: "https://example.test/x", ElicitationID: "e1"})
+		answers <- answer{"", err}
+	}()
+	req = s.next()
+	if req["params"].(map[string]any)["mode"] != "url" {
+		t.Fatal(req)
+	}
+	cancel()
+	if got := <-answers; !errors.Is(got.err, context.Canceled) {
+		t.Fatal(got)
+	}
+	if note := s.next(); note["method"] != "notifications/cancelled" || note["params"].(map[string]any)["requestId"] != req["id"] {
+		t.Fatal(note)
+	}
+}
+
+func TestElicitationNeedsTheClientCapability(t *testing.T) {
+	s := start(t)
+	s.call(1, "initialize", map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{}})
+	if asker := (&loginAsker{server: s.server}); asker.CanAsk("form") || asker.CanAsk("url") {
+		t.Fatal("asks a client that cannot answer")
 	}
 }
 

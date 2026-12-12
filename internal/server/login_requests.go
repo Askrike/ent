@@ -261,7 +261,7 @@ func (s *Server) answerLoginRequest(ctx context.Context, rec store.SandboxRecord
 		case api.LoginMethodImport:
 			e.req.State, e.req.Method, e.req.Browser, e.req.Detail = api.LoginImporting, api.LoginMethodImport, in.Browser, ""
 		case api.LoginMethodPassword:
-			e.req.State, e.req.Method, e.req.LoginID = api.LoginCredentials, api.LoginMethodPassword, saved.ID
+			e.req.State, e.req.Method, e.req.LoginID, e.req.LoginHasTOTP = api.LoginCredentials, api.LoginMethodPassword, saved.ID, saved.HasTOTP
 			e.req.Detail = "Claude signs in with " + saved.Username
 		case "done":
 			if e.req.State != api.LoginSigningIn {
@@ -453,7 +453,22 @@ func (s *Server) handleMetaLoginProgress(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	rec := metaSandbox(r)
+	var granted *storedLogin
+	if in.State == api.LoginCredentials {
+		l, ok := s.findLogin(r.Context(), rec.UserID, in.LoginID)
+		if !ok || !slices.Contains(l.Sandboxes, rec.ID) {
+			writeError(w, http.StatusNotFound, "no such login for this sandbox")
+			return
+		}
+		granted = &l
+	}
 	req, err := s.updateLoginRequest(r.PathValue("rid"), rec.ID, func(e *loginRequestEntry) error {
+		if in.Window != nil {
+			e.req.Window = in.Window
+		}
+		if in.State == "" {
+			return nil
+		}
 		if e.req.Settled() && in.State != e.req.State && !(e.req.State == api.LoginFailed && in.State == api.LoginAsking) {
 			return failWith(http.StatusConflict, "this login request is already "+strings.ReplaceAll(e.req.State, "_", " "))
 		}
@@ -461,16 +476,19 @@ func (s *Server) handleMetaLoginProgress(w http.ResponseWriter, r *http.Request)
 			s.markLoginRefreshed(context.WithoutCancel(r.Context()), e.userID, e.req.LoginID)
 		}
 		switch in.State {
-		case api.LoginAsking, api.LoginSigningIn, api.LoginImporting, api.LoginVerifying, api.LoginSignedIn, api.LoginFailed, api.LoginDeclined:
+		case api.LoginAsking, api.LoginSigningIn, api.LoginImporting, api.LoginVerifying, api.LoginSignedIn, api.LoginFailed, api.LoginDeclined, api.LoginCredentials:
 			e.req.State, e.req.Detail = in.State, in.Detail
+			if in.State == api.LoginAsking {
+				e.req.Method, e.req.Browser = "", ""
+			}
 			if in.Method != "" {
 				e.req.Method = in.Method
 			}
 			if in.Browser != "" {
 				e.req.Browser = in.Browser
 			}
-			if in.Window != nil {
-				e.req.Window = in.Window
+			if granted != nil {
+				e.req.LoginID, e.req.LoginHasTOTP = granted.ID, granted.HasTOTP
 			}
 			return nil
 		}

@@ -71,11 +71,6 @@ func main() {
 			fmt.Fprintln(os.Stderr, "bat-agent desktop-mcp:", err)
 			os.Exit(1)
 		}
-	case "login-mcp":
-		if err := sandboxtools.ServeLoginMCP(context.Background()); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent login-mcp:", err)
-			os.Exit(1)
-		}
 	case "devtools-mcp":
 		if err := sandboxtools.ServeDevToolsMCP(args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "bat-agent devtools-mcp:", err)
@@ -109,7 +104,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | devtools-mcp | login-mcp | android <command> | hook | channel | channel-flag | session deliver | session status <file> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | devtools-mcp | android <command> | hook | channel | channel-flag | session deliver | session status <file> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
 	os.Exit(2)
 }
 
