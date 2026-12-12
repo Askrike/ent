@@ -39,6 +39,8 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 		{errors.New(`unknown command "lss" for "bat routine"`), ""},
 		{&client.APIError{Status: 404, Message: "session not found", Sandbox: "nope"}, ""},
 		{errors.New("something else"), ""},
+		{&client.APIError{Status: 502, Message: "worker is offline", Sandbox: "brave-ketch"}, "its worker is offline; bat worker ls shows when it is back"},
+		{errors.New("worker is offline"), "its worker is offline; bat worker ls shows when it is back"},
 	}
 	for _, c := range cases {
 		if got := errorHint(c.err); got != c.want {

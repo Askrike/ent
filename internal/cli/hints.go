@@ -25,7 +25,16 @@ func errorHint(err error) string {
 		return "start it with: bat start " + m[1]
 	}
 	var ae *client.APIError
-	if !errors.As(err, &ae) || ae.Sandbox == "" {
+	hasSandbox := errors.As(err, &ae) && ae.Sandbox != ""
+	if strings.Contains(err.Error(), "worker is offline") {
+		if hasSandbox {
+			if worker := sandboxWorker(ae.Sandbox); worker != "" {
+				return "its worker " + worker + " is offline; bat worker ls shows when it is back"
+			}
+		}
+		return "its worker is offline; bat worker ls shows when it is back"
+	}
+	if !hasSandbox {
 		return ""
 	}
 	switch {
@@ -38,6 +47,20 @@ func errorHint(err error) string {
 		return "start it with: bat start " + ae.Sandbox
 	}
 	return ""
+}
+
+func sandboxWorker(name string) string {
+	c, err := mustClient()
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	s, err := c.GetSandbox(ctx, name)
+	if err != nil {
+		return ""
+	}
+	return s.NodeName
 }
 
 func closestSandbox(name string) string {

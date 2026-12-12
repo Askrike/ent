@@ -325,7 +325,7 @@ export const SandboxesView = clientEntry(
                             {sizeSummary(sandbox)}
                           </div>
                         </td>
-                        <td class="hide-sm num muted nowrap">{running ? since(sandbox.startedAt, now) ?? '—' : '—'}</td>
+                        <td class="hide-sm num muted nowrap">{running && !sandbox.workerOffline ? since(sandbox.startedAt, now) ?? '—' : '—'}</td>
                         <td class="hide-md">
                           <div class="row">
                             {ports.length === 0 && <span class="faint">—</span>}
@@ -357,7 +357,7 @@ export const SandboxesView = clientEntry(
                                 class="icon-btn"
                                 title="Start"
                                 aria-label={`Start ${sandbox.name}`}
-                                disabled={isBusy}
+                                disabled={isBusy || sandbox.workerOffline}
                                 mix={on('click', () => power(sandbox, 'start'))}
                               >
                                 <Icon name="play" size={15} />
@@ -368,7 +368,7 @@ export const SandboxesView = clientEntry(
                                 class="icon-btn"
                                 title="Stop"
                                 aria-label={`Stop ${sandbox.name}`}
-                                disabled={isBusy || !canStop(sandbox)}
+                                disabled={isBusy || !canStop(sandbox) || sandbox.workerOffline}
                                 mix={on('click', () => {
                                   stopping = sandbox
                                   handle.update()

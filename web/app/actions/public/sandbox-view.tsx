@@ -9,7 +9,7 @@ import { ConsolePane } from './console-pane.tsx'
 import { Memories } from './memory-panel.tsx'
 import { Ports } from './ports-panel.tsx'
 import { SandboxSessions } from './session-parts.tsx'
-import { canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, settledSandbox, type PowerAction } from './sandbox-actions.ts'
+import { canStart, canStop, deleteSandbox, powerSandbox, reachable, sandboxHref, settledSandbox, type PowerAction } from './sandbox-actions.ts'
 import { defaultGroup } from './capacity.ts'
 import { MoveDialog, canMove } from './move-dialog.tsx'
 import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
@@ -176,7 +176,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                 ) : (
                   sandbox.nodeName || 'unknown worker'
                 )}
-                {running && sandbox.startedAt ? ` · up ${since(sandbox.startedAt, now)}` : ''}
+                {reachable(sandbox) && sandbox.startedAt ? ` · up ${since(sandbox.startedAt, now)}` : ''}
               </div>
             </div>
           </div>
@@ -557,7 +557,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
 
   return () => {
     let { sandbox, now } = handle.props
-    let running = sandbox.state === 'running'
+    let running = reachable(sandbox)
     if (running && !wasRunning) handle.queueTask(startPolling)
     if (!running && wasRunning) {
       polling?.abort()
@@ -803,7 +803,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
         </ToggleCard>
 
         <div class="overview-sessions">
-          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={running} now={now} />
+          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={reachable(sandbox)} now={now} />
         </div>
 
         <section class="card">

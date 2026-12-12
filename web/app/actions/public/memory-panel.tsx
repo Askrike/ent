@@ -1,3 +1,4 @@
+import { reachable } from './sandbox-actions.ts'
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
@@ -121,7 +122,7 @@ export function Memories(handle: Handle<{ sandbox: Sandbox; onStart: () => void 
 
   function loadWhenRunning() {
     let { sandbox } = handle.props
-    if (sandbox.state !== 'running' || loadedFor === sandbox.id) return
+    if (!reachable(sandbox) || loadedFor === sandbox.id) return
     loadedFor = sandbox.id
     load()
   }
@@ -151,18 +152,24 @@ export function Memories(handle: Handle<{ sandbox: Sandbox; onStart: () => void 
 
   return () => {
     let { sandbox } = handle.props
-    if (sandbox.state === 'running') handle.queueTask(loadWhenRunning)
+    if (reachable(sandbox)) handle.queueTask(loadWhenRunning)
     else loadedFor = null
 
-    if (sandbox.state !== 'running') {
+    if (!reachable(sandbox)) {
       let stopped = sandbox.state === 'stopped' || sandbox.state === 'error'
       return (
         <div class="card empty">
           <div class="empty-icon">
             <Icon name="bot" size={18} />
           </div>
-          <h2>{stopped ? `${sandbox.name} is ${sandbox.state}` : `${sandbox.name} is ${sandbox.state}…`}</h2>
-          <p>Claude's memories are files inside the sandbox, so it has to be running to read them.</p>
+          <h2>
+            {sandbox.workerOffline && sandbox.state === 'running'
+              ? `${sandbox.nodeName} is offline`
+              : stopped
+                ? `${sandbox.name} is ${sandbox.state}`
+                : `${sandbox.name} is ${sandbox.state}…`}
+          </h2>
+          <p>Claude's memories are files inside the sandbox, so its worker has to be online and the sandbox running to read them.</p>
           {stopped && (
             <button type="button" class="btn btn-primary" mix={on('click', () => handle.props.onStart())}>
               <Icon name="play" size={14} />

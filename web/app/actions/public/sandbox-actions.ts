@@ -52,3 +52,7 @@ export function settledSandbox(current: Sandbox | undefined, before: Sandbox, re
   if (current && (current.state !== before.state || current.updatedAt !== before.updatedAt)) return current
   return response
 }
+
+export function reachable(sandbox: Sandbox) {
+  return sandbox.state === 'running' && !sandbox.workerOffline
+}

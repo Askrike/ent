@@ -134,7 +134,7 @@ func listCmd() *cobra.Command {
 				rows := [][]string{}
 				for _, s := range list {
 					uptime := "-"
-					if s.State == api.SandboxRunning && s.StartedAt != nil {
+					if s.State == api.SandboxRunning && s.StartedAt != nil && !s.WorkerOffline {
 						uptime = strings.TrimSuffix(ago(*s.StartedAt), " ago")
 					}
 					ports := []string{}
@@ -145,7 +145,7 @@ func listCmd() *cobra.Command {
 					if s.Name == current {
 						name += dim(" (current)")
 					}
-					rows = append(rows, []string{name, stateColor(string(s.State)), s.NodeName, fmt.Sprintf("%d/%sG/%dG", s.CPUs, gb(s.MemoryMB), s.DiskGB), uptime, strings.Join(ports, ",")})
+					rows = append(rows, []string{name, sandboxState(s), s.NodeName, fmt.Sprintf("%d/%sG/%dG", s.CPUs, gb(s.MemoryMB), s.DiskGB), uptime, strings.Join(ports, ",")})
 				}
 				table([]string{"name", "state", "worker", "cpu/mem/disk", "uptime", "ports"}, rows)
 			})
@@ -171,7 +171,10 @@ func infoCmd() *cobra.Command {
 			}
 			return output(s, func() {
 				kv := func(k, v string) { fmt.Printf("  %s %s\n", dim(fmt.Sprintf("%-10s", k)), v) }
-				fmt.Println(bold(s.Name) + "  " + stateColor(string(s.State)))
+				fmt.Println(bold(s.Name) + "  " + sandboxState(s))
+				if s.WorkerOffline {
+					fmt.Println("  " + yellow(fmt.Sprintf("worker %s is offline, so this sandbox cannot be reached until it reconnects (bat worker ls)", s.NodeName)))
+				}
 				kv("id", s.ID)
 				kv("dashboard", c.URL+"/sandboxes/"+s.ID)
 				kv("worker", s.NodeName)
@@ -589,4 +592,11 @@ func adminCmd() *cobra.Command {
 			})
 		},
 	}
+}
+
+func sandboxState(s api.Sandbox) string {
+	if s.WorkerOffline && s.State != api.SandboxStopped && s.State != api.SandboxError {
+		return red(string(s.State) + " (worker offline)")
+	}
+	return stateColor(string(s.State))
 }

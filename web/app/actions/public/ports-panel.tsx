@@ -1,3 +1,4 @@
+import { reachable } from './sandbox-actions.ts'
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
@@ -50,7 +51,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
   let copiedTimer: ReturnType<typeof setTimeout> | undefined
 
   async function detect() {
-    if (detectUnavailable || handle.props.sandbox.state !== 'running' || document.hidden) return
+    if (detectUnavailable || !reachable(handle.props.sandbox) || document.hidden) return
     try {
       listening = (await api<ListeningPort[]>(`/api/v1/sandboxes/${handle.props.sandbox.id}/listening`, { signal: handle.signal })) ?? []
     } catch (caught) {
