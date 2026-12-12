@@ -386,6 +386,16 @@ func (s *Server) runSandbox(ctx context.Context, rec store.RoutineRecord, run *s
 	return sb, nil
 }
 
+func (s *Server) startingDetail(sb store.SandboxRecord) string {
+	if sb.NodeID != "" && !s.hub.Connected(sb.NodeID) {
+		return "waiting for " + sb.Name + "'s worker, which is offline"
+	}
+	if sb.State == api.SandboxRunning {
+		return "starting Claude in " + sb.Name
+	}
+	return "waiting for " + sb.Name + " to start"
+}
+
 func (s *Server) startSessionRun(ctx context.Context, rec store.RoutineRecord, run store.RunRecord) error {
 	s.store.SetRunDetail(ctx, run.ID, "preparing a sandbox")
 	s.publishRun(ctx, run.ID)
@@ -398,7 +408,7 @@ func (s *Server) startSessionRun(ctx context.Context, rec store.RoutineRecord, r
 			return failWith(http.StatusBadGateway, err.Error())
 		}
 	}
-	s.store.SetRunDetail(ctx, run.ID, "waiting for "+sb.Name+" to start")
+	s.store.SetRunDetail(ctx, run.ID, s.startingDetail(sb))
 	s.publishRun(ctx, run.ID)
 	rctx, cancel := context.WithTimeout(ctx, runReadyTimeout)
 	sb, err = s.waitSandboxReady(rctx, sb.ID)
