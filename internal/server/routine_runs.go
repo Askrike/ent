@@ -157,12 +157,26 @@ func (s *Server) notifyRunProblem(ctx context.Context, run store.RunRecord) {
 	if err != nil {
 		return
 	}
-	msg := pushMessage{Title: "Routine " + run.RoutineName + " " + string(run.Status), Body: clip(run.Reason, pushBodyLimit), URL: "/routines/" + run.RoutineID, Tag: "run/" + run.ID}
+	msg := pushMessage{Title: s.runProblemTitle(ctx, run), Body: clip(run.Reason, pushBodyLimit), URL: "/routines/" + run.RoutineID, Tag: "run/" + run.ID}
 	for _, sub := range subs {
 		if sub.UserID == run.UserID {
 			s.deliver(ctx, sub, msg)
 		}
 	}
+}
+
+func (s *Server) runProblemTitle(ctx context.Context, run store.RunRecord) string {
+	label, kind := run.RoutineName, "Routine"
+	if routine, err := s.store.Routine(ctx, run.RoutineID); err == nil {
+		label = routineLabel(routine)
+		if triggers, _ := s.store.RoutineTriggers(ctx, routine.ID); isReminder(routine, triggers) {
+			kind = "Reminder"
+		}
+	}
+	if run.Status == api.RunExpired {
+		return kind + " not delivered in time: " + label
+	}
+	return kind + " failed: " + label
 }
 
 func (s *Server) runDelivered(ctx context.Context, runID string) {
