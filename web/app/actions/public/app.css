@@ -5756,9 +5756,11 @@ html[data-terminal-docked] {
   cursor: pointer;
 }
 
-.login-grant-add:hover {
-  border-style: solid;
-  color: var(--text);
+@media (hover: hover) {
+  .login-grant-add:hover {
+    border-style: solid;
+    color: var(--text);
+  }
 }
 
 @media (max-width: 640px) {
