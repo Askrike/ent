@@ -831,7 +831,7 @@ html[data-sidebar-resizing] canvas {
 
 .sandbox-name {
   display: inline-block;
-  max-width: 260px;
+  max-width: min(260px, 36vw);
   vertical-align: bottom;
 }
 
