@@ -246,8 +246,8 @@ export function durationWords(value: string | undefined) {
   let seconds = parseDuration(value)
   if (seconds === null) return value ?? ''
   if (seconds % 86_400 === 0 && seconds >= 86_400) return `${seconds / 86_400} ${seconds === 86_400 ? 'day' : 'days'}`
-  if (seconds % 3600 === 0 && seconds >= 3600) return `${seconds / 3600} h`
-  if (seconds % 60 === 0 && seconds >= 60 && seconds < 3600) return `${seconds / 60} min`
+  if (seconds % 3600 === 0 && seconds >= 3600) return `${seconds / 3600}h`
+  if (seconds % 60 === 0 && seconds >= 60 && seconds < 3600) return `${seconds / 60}m`
   return formatDuration(seconds)
 }
 

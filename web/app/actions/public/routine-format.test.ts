@@ -72,8 +72,8 @@ describe('durations', () => {
   })
 
   it('reads them in words', () => {
-    assert.equal(durationWords('60m'), '1 h')
-    assert.equal(durationWords('15m'), '15 min')
+    assert.equal(durationWords('60m'), '1h')
+    assert.equal(durationWords('15m'), '15m')
     assert.equal(durationWords('48h'), '2 days')
     assert.equal(durationWords('90m'), '1h 30m')
     assert.equal(describeEvery('2h'), 'Every 2 hours')

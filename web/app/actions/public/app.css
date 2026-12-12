@@ -1765,6 +1765,12 @@ a.tab {
     flex-basis: 100%;
     margin-right: 0;
   }
+  .dialog-footer .routine-active-toggle {
+    flex-basis: 100%;
+  }
+  .dialog-footer .routine-active-toggle + .spacer {
+    display: none;
+  }
 }
 
 .ns-box {
