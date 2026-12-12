@@ -54,7 +54,7 @@ func (s *scopeLauncher) available() (string, string, bool) {
 }
 
 func scopeArgv(argv ...string) []string {
-	return append([]string{"--scope", "--quiet", "--collect", "--slice=" + selfupdate.SessionSlice, "--"}, argv...)
+	return append([]string{"--scope", "--quiet", "--collect", "--slice=" + selfupdate.SessionSlice, "--property=OOMPolicy=continue", "--"}, argv...)
 }
 
 func dropPrivileges(setpriv string, acc account) []string {

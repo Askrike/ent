@@ -175,6 +175,11 @@ func ensureBootFiles() {
 	} else if changed {
 		slog.Info("updated the agent unit for graceful handover")
 	}
+	if changed, err := agent.EnsurePaneOOMPolicy(); err != nil {
+		slog.Warn("could not keep tmux panes alive after an OOM kill", "err", err)
+	} else if changed {
+		slog.Info("tmux panes now survive OOM kills of their processes")
+	}
 }
 
 func handOverOnHangup(a *agent.Agent, ln *agent.Listener, handedOver chan struct{}) {

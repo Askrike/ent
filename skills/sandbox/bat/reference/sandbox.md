@@ -43,7 +43,7 @@ Start takes about three seconds. A stopped sandbox uses disk only. Services that
 | medium (default) | 4 | 8 GB | 50 GB |
 | large | 8 | 16 GB | 100 GB |
 
-Custom sizes can be chosen when creating a sandbox. Every user has a quota of vCPUs, memory and disk set by the admin. Size is fixed when a sandbox is created: to move to a bigger one, save it as a template and create a new sandbox from the template with a larger size, or `bat new --from <template> --size large`. There is no swap by default.
+Custom sizes can be chosen when creating a sandbox. Every user has a quota of vCPUs, memory and disk set by the admin. Size is fixed when a sandbox is created: to move to a bigger one, save it as a template and create a new sandbox from the template with a larger size, or `bat new --from <template> --size large`. There is no swap by default. When memory runs out, the kernel kills the biggest process, usually the runaway one. Only that process dies: Claude Code sessions in tmux, including one whose own command ran out of memory, keep running, because each tmux pane is a systemd scope set to `OOMPolicy=continue`. `journalctl --user | grep -i oom` and `sudo dmesg | grep -i 'killed process'` show what was killed.
 
 ## Undo
 
