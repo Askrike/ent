@@ -157,7 +157,7 @@ function notFound(context: AppContext, status: Status, section: Section, what: s
       <div class="empty not-found">
         <span class="empty-code">404</span>
         <h2>{what} not found</h2>
-        <p>It may have been deleted, renamed, or the link is wrong.</p>
+        <p>{what === 'Sandbox' ? 'It may have been deleted, renamed, or the link is wrong.' : 'It may have been deleted, or the link is wrong.'}</p>
         <a class="btn" href={back}>
           <Icon name="chevronLeft" size={14} />
           Back to {section}
@@ -481,10 +481,10 @@ export default createController(routes, {
           let sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}`)
           request = await api<SiteLoginRequest>(`/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/login-requests/${encodeURIComponent(context.params.requestId)}`)
         } catch (error) {
-          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sessions', 'Sign-in request', routes.sessions.href())
+          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sandboxes', 'Sign-in request', routes.sandboxes.href())
           throw error
         }
-        return page(context, status, 'sessions', `Sign in to ${request.site}`, <SiteLoginView request={request} />)
+        return page(context, status, 'sandboxes', `Sign in to ${request.site}`, <SiteLoginView request={request} />)
       })
     },
     logins(context) {
