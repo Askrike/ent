@@ -1613,7 +1613,14 @@ a.tab {
 }
 
 .dialog.wide {
+  --dialog-top: min(12vh, 120px);
   width: min(680px, calc(100vw - 32px));
+  margin-top: var(--dialog-top);
+  max-height: calc(100vh - var(--dialog-top) - 24px);
+}
+
+.dialog.wide .dialog-inner {
+  max-height: calc(100vh - var(--dialog-top) - 24px);
 }
 
 .dialog[open] {

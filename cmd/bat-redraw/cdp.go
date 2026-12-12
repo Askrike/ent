@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/coder/websocket"
 )
@@ -109,6 +110,8 @@ func (c *cdpConn) readLoop(ctx context.Context) {
 	}
 }
 
+const callTimeout = 30 * time.Second
+
 func (c *cdpConn) call(ctx context.Context, sessionID, method string, params any, result any) error {
 	id := c.nextID.Add(1)
 	raw, err := json.Marshal(params)
@@ -143,6 +146,11 @@ func (c *cdpConn) call(ctx context.Context, sessionID, method string, params any
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
+	case <-time.After(callTimeout):
+		c.mu.Lock()
+		delete(c.pending, id)
+		c.mu.Unlock()
+		return fmt.Errorf("%s: no answer from Chrome within %s", method, callTimeout)
 	}
 }
 
