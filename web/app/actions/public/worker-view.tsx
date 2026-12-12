@@ -11,7 +11,7 @@ import type { NodeState, Sandbox, Worker } from './types.ts'
 import { ConfirmDialog, ErrorText, RenameDialog, Spinner, StatTile, StatusPill } from './ui.tsx'
 import { ImageStatusPanel, SchedulingBadge, WorkerCapacity, workerHref, workerProblem } from './worker-parts.tsx'
 
-export const WorkerView = clientEntry(import.meta.url, function WorkerView(handle: Handle<{ worker: Worker; sandboxes: Sandbox[]; now: number }>) {
+export const WorkerView = clientEntry(import.meta.url, function WorkerView(handle: Handle<{ worker: Worker; sandboxes: Sandbox[]; now: number; zone: string }>) {
   let worker = handle.props.worker
   let sandboxes = [...handle.props.sandboxes].sort(byNewest)
   let now = handle.props.now
@@ -223,7 +223,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
                 <dt>Last seen</dt>
                 <dd>{worker.connected ? 'Connected now' : timeAgo(worker.lastSeenAt, now)}</dd>
                 <dt>Joined</dt>
-                <dd>{formatDate(worker.createdAt)}</dd>
+                <dd>{formatDate(worker.createdAt, handle.props.zone)}</dd>
               </dl>
             </div>
           </section>

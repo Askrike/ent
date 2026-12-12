@@ -46,7 +46,7 @@ const tabs: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'memory', label: 'Memory', icon: 'bot' },
 ]
 
-export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; admin?: boolean }>) {
+export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; zone: string; admin?: boolean }>) {
   let sandbox = handle.props.sandbox
   let tab: Tab = handle.props.tab
   let visited = new Set<Tab>([tab])
@@ -288,6 +288,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
               sandbox={sandbox}
               admin={handle.props.admin ?? true}
               now={now}
+              zone={handle.props.zone}
               onSandbox={(next) => {
                 sandbox = next
                 handle.update()
@@ -499,7 +500,7 @@ function readUsageRange(): UsageRangeKey {
   return usageRanges[0].key
 }
 
-function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
+function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
   let moveOpen = false
   let adminBusy = false
   let adminError: string | null = null
@@ -671,9 +672,9 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
                   )}
                 </dd>
                 <dt>Created</dt>
-                <dd>{formatDate(sandbox.createdAt)}</dd>
+                <dd>{formatDate(sandbox.createdAt, handle.props.zone)}</dd>
                 <dt>Started</dt>
-                <dd>{running ? formatDate(sandbox.startedAt) : '—'}</dd>
+                <dd>{running ? formatDate(sandbox.startedAt, handle.props.zone) : '—'}</dd>
               </dl>
             </div>
           </section>

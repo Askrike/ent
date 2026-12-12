@@ -389,6 +389,7 @@ export default createController(routes, {
             tab={tab === 'terminal' || tab === 'desktop' || tab === 'ports' || tab === 'memory' ? tab : 'overview'}
             admin={isAdmin(status)}
             now={Date.now()}
+            zone={userZone(status)}
           />,
         )
       })
@@ -396,7 +397,7 @@ export default createController(routes, {
     templates(context) {
       return withSession(context, async ({ api, status }) => {
         let templates = (await api<Template[]>('/api/v1/templates')) ?? []
-        return page(context, status, 'templates', 'Templates', <TemplatesView templates={templates} currentUserId={status.user?.id ?? ''} admin={isAdmin(status)} now={Date.now()} />)
+        return page(context, status, 'templates', 'Templates', <TemplatesView templates={templates} currentUserId={status.user?.id ?? ''} admin={isAdmin(status)} now={Date.now()} zone={userZone(status)} />)
       })
     },
     sessions(context) {
@@ -592,7 +593,7 @@ export default createController(routes, {
           status,
           'workers',
           worker.name,
-          <WorkerView worker={worker} sandboxes={sandboxes.filter((sandbox) => sandbox.nodeId === worker.id)} now={Date.now()} />,
+          <WorkerView worker={worker} sandboxes={sandboxes.filter((sandbox) => sandbox.nodeId === worker.id)} now={Date.now()} zone={userZone(status)} />,
         )
       })
     },

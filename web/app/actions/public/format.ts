@@ -40,7 +40,7 @@ export function timeAgo(iso: string | undefined, now: number) {
   return `${formatDuration(seconds).split(' ')[0]} ago`
 }
 
-export function formatDate(iso: string | undefined) {
+export function formatDate(iso: string | undefined, zone = 'UTC') {
   if (!iso) return '—'
   return new Date(iso).toLocaleString('en-US', {
     month: 'short',
@@ -48,7 +48,7 @@ export function formatDate(iso: string | undefined) {
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-    timeZone: 'UTC',
+    timeZone: zone,
     timeZoneName: 'short',
   })
 }

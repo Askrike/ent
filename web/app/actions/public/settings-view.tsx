@@ -1093,7 +1093,7 @@ export const SettingsView = clientEntry(
                         <tr key={token.id}>
                           <td>{token.name}</td>
                           <td class="mono small muted">{token.prefix}…</td>
-                          <td class="hide-sm muted small">{formatDate(token.createdAt)}</td>
+                          <td class="hide-sm muted small">{formatDate(token.createdAt, handle.props.user?.timezone || 'UTC')}</td>
                           <td class="hide-sm muted small">{timeAgo(token.lastUsedAt, now)}</td>
                           <td class="actions">
                             <button

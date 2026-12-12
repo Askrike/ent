@@ -39,7 +39,7 @@ function hasSize(template: Template) {
 
 export const TemplatesView = clientEntry(
   import.meta.url,
-  function TemplatesView(handle: Handle<{ templates: Template[]; currentUserId: string; admin: boolean; now: number }>) {
+  function TemplatesView(handle: Handle<{ templates: Template[]; currentUserId: string; admin: boolean; now: number; zone: string }>) {
     let templates = [...handle.props.templates].sort(byTemplateName)
     let now = handle.props.now
     let deleting: Template | null = null
@@ -196,7 +196,7 @@ export const TemplatesView = clientEntry(
                           <span class="faint">None</span>
                         )}
                       </td>
-                      <td class="hide-sm nowrap muted" title={formatDate(template.updatedAt)}>
+                      <td class="hide-sm nowrap muted" title={formatDate(template.updatedAt, handle.props.zone)}>
                         {timeAgo(template.updatedAt, now)}
                       </td>
                       <td class="actions">
