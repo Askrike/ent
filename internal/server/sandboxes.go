@@ -543,6 +543,7 @@ func (s *Server) handleDeleteSandbox(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) removeSandbox(ctx context.Context, rec store.SandboxRecord, force bool) (gone bool) {
 	if _, err := s.store.Node(ctx, rec.NodeID); errors.Is(err, store.ErrNotFound) || force && !s.hub.Connected(rec.NodeID) {
+		s.pauseRoutinesIn(ctx, rec)
 		s.store.DeleteSandbox(ctx, rec.ID)
 		s.publishSandbox(rec.ID)
 		return true
@@ -564,6 +565,7 @@ func (s *Server) finishDelete(id string) {
 		s.log.Warn("delete pending until worker is reachable", "sandbox", rec.Name, "err", err)
 		return
 	}
+	s.pauseRoutinesIn(context.Background(), rec)
 	s.store.DeleteSandbox(context.Background(), id)
 	s.publishSandbox(id)
 	s.publishNode(rec.NodeID)

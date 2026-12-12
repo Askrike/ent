@@ -407,7 +407,7 @@ func (s *Store) LeaveActive(ctx context.Context, runID string, exit RunExit) (Ru
 			return run, "", err
 		}
 		if exit.PauseAfter > 0 && failures >= exit.PauseAfter {
-			if _, err := tx.ExecContext(ctx, `UPDATE routines SET status = 'paused', status_reason = ? WHERE id = ? AND status = 'active'`, fmt.Sprintf("paused after %d failed runs in a row", failures), run.RoutineID); err != nil {
+			if _, err := tx.ExecContext(ctx, `UPDATE routines SET status = 'paused', status_reason = ? WHERE id = ? AND status = 'active'`, fmt.Sprintf("after %d failed runs in a row", failures), run.RoutineID); err != nil {
 				return run, "", err
 			}
 		}

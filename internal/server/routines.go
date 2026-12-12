@@ -1109,3 +1109,30 @@ func (s *Server) handleRoutinesHealth(w http.ResponseWriter, r *http.Request) {
 	h.RunsToday, _ = s.store.RunsStartedSince(ctx, userID, now.Add(-24*time.Hour))
 	writeJSON(w, http.StatusOK, h)
 }
+
+func (s *Server) pauseRoutinesIn(ctx context.Context, sandbox store.SandboxRecord) {
+	active, err := s.store.Routines(ctx, `WHERE r.status = ?`, string(api.RoutineActive))
+	if err != nil {
+		s.log.Warn("routines of a deleted sandbox", "sandbox", sandbox.Name, "err", err)
+		return
+	}
+	reason := "since its sandbox " + sandbox.Name + " was deleted. Choose another sandbox under Where, then turn it back on"
+	for _, rec := range active {
+		if !s.routineLivesIn(ctx, rec, sandbox.ID) {
+			continue
+		}
+		if err := s.store.SetRoutineStatus(ctx, rec.ID, api.RoutinePaused, reason); err != nil {
+			s.log.Warn("pause routine of a deleted sandbox", "routine", rec.Name, "err", err)
+			continue
+		}
+		s.publishRoutine(ctx, rec.ID)
+	}
+}
+
+func (s *Server) routineLivesIn(ctx context.Context, rec store.RoutineRecord, sandboxID string) bool {
+	if rec.Action == api.ActionMessage {
+		session, err := s.store.Session(ctx, rec.SessionID)
+		return err == nil && session.SandboxID == sandboxID
+	}
+	return (rec.Place.Kind == "sandbox" || rec.Place.Kind == "fork") && rec.Place.Sandbox == sandboxID
+}

@@ -167,3 +167,30 @@ func TestSlugNamesEndOnAWord(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestDeletingASandboxPausesItsRoutines(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	ctx := t.Context()
+	doomed := addSandbox(t, s, alice.ID, "sbdoomed", "")
+	addSandbox(t, s, alice.ID, "sbkept", "")
+	routine := func(id, sandbox string) store.RoutineRecord {
+		return store.RoutineRecord{ID: id, UserID: alice.ID, Name: id, Prompt: "tick", Status: api.RoutineActive, Action: api.ActionStart,
+			Place: api.Place{Kind: "sandbox", Sandbox: sandbox}, Policy: defaultPolicy(api.ActionStart, nil), Timezone: "UTC", CreatedBy: "user"}
+	}
+	for _, rec := range []store.RoutineRecord{routine("rt_doomed", "sbdoomed"), routine("rt_kept", "sbkept")} {
+		if err := s.store.CreateRoutine(ctx, rec, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !s.removeSandbox(ctx, doomed, true) {
+		t.Fatal("sandbox on an unknown node was not removed at once")
+	}
+	paused, _ := s.store.Routine(ctx, "rt_doomed")
+	if paused.Status != api.RoutinePaused || !strings.Contains(paused.StatusReason, "nsbdoomed was deleted") {
+		t.Fatalf("routine of the deleted sandbox: %s %q", paused.Status, paused.StatusReason)
+	}
+	if kept, _ := s.store.Routine(ctx, "rt_kept"); kept.Status != api.RoutineActive {
+		t.Fatalf("routine of another sandbox: %s", kept.Status)
+	}
+}
