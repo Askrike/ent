@@ -307,7 +307,7 @@ function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: numb
   return () => {
     let { draft, zone, zoneAction, onChange } = handle.props
     let options = [...pickableRepeats]
-    if (draft.repeat === 'manual' || draft.repeat === 'several') options.push(draft.repeat)
+    if (draft.repeat === 'several') options.push(draft.repeat)
     let timed = ['daily', 'weekdays', 'weekly', 'monthly'].includes(draft.repeat)
     let customClock = draft.repeat === 'custom' ? customTime(draft.cron) : null
     let hint = ''

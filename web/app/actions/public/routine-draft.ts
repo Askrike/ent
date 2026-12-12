@@ -56,7 +56,7 @@ export const repeatLabels: Record<Repeat, string> = {
   several: 'Several triggers',
 }
 
-export const pickableRepeats: Repeat[] = ['once', 'hourly', 'daily', 'weekdays', 'weekly', 'monthly', 'interval', 'webhook', 'custom']
+export const pickableRepeats: Repeat[] = ['once', 'hourly', 'daily', 'weekdays', 'weekly', 'monthly', 'interval', 'webhook', 'custom', 'manual']
 
 let draftKeys = 0
 
