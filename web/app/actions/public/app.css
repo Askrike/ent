@@ -6330,25 +6330,27 @@ html[data-terminal-docked] {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 0;
-  margin: 0 -8px;
+  --transcript-bar-height: 40px;
+  box-sizing: border-box;
+  height: var(--transcript-bar-height);
+  margin: 0 -8px calc(-1 * var(--transcript-bar-height));
   padding: 0 8px;
   overflow: hidden;
-  border-bottom: 0 solid var(--border);
+  border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg) 97%, transparent);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   opacity: 0;
+  transform: translateY(-100%);
   transition:
-    height 140ms var(--ease),
+    transform 140ms var(--ease),
     opacity 140ms ease;
   pointer-events: none;
 }
 
 .transcript-bar[data-visible] {
-  height: 40px;
-  border-bottom-width: 1px;
   opacity: 1;
+  transform: none;
   pointer-events: auto;
 }
 
@@ -8951,8 +8953,8 @@ button.attachment.sent:hover {
 }
 
 @media (pointer: coarse) {
-  .transcript-bar[data-visible] {
-    height: 48px;
+  .transcript-bar {
+    --transcript-bar-height: 48px;
   }
   .thread-link {
     height: 30px;
@@ -9859,8 +9861,8 @@ video.file-media {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 26px;
-  height: 22px;
+  min-width: 28px;
+  height: 24px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--radius);
@@ -9891,7 +9893,7 @@ video.file-media {
 }
 
 .working-family > .family-toggle {
-  top: 9px;
+  top: 8px;
   right: 6px;
 }
 
@@ -9929,11 +9931,18 @@ video.file-media {
 }
 
 .family-chip {
+  position: relative;
   display: none;
   min-width: 30px;
   cursor: pointer;
   justify-content: center;
   font-variant-numeric: tabular-nums;
+}
+
+.family-chip::after {
+  content: '';
+  position: absolute;
+  inset: -11px -6px;
 }
 
 .family-chip[data-state='waiting']:not([data-open]) {

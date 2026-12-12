@@ -105,8 +105,12 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
       message,
       async () => {
         await cancelMessage(handle.props.target, message.id)
+        let replacement = await sendMessage(handle.props.target, message.text, 'interrupt').catch((caught) => {
+          handle.props.onChange({ ...message, status: 'cancelled' })
+          throw caught
+        })
+        if (replacement) handle.props.onChange(replacement)
         handle.props.onChange({ ...message, status: 'cancelled' })
-        return sendMessage(handle.props.target, message.text, 'interrupt')
       },
       'Could not send it now',
     )

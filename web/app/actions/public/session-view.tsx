@@ -609,9 +609,9 @@ export const SessionView = clientEntry(
                 </span>
               )}
               {streamState === 'reconnecting' && (
-                <span class="live" data-state="connecting" title={streamProblem ? `Transcript stream: ${streamProblem}` : 'Transcript stream'}>
+                <span class="live" data-state="connecting" role="status" aria-label="Reconnecting" title={streamProblem ? `Transcript stream: ${streamProblem}` : 'Transcript stream'}>
                   <span class="live-dot" />
-                  Reconnecting…
+                  <span class="hide-sm">Reconnecting…</span>
                 </span>
               )}
               <span class="spacer" />
