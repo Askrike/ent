@@ -1730,11 +1730,6 @@ a.tab {
   min-height: 52px;
 }
 
-.ns-form[data-inline] .ns-prompt:focus,
-.ns-form[data-inline] .ns-prompt:not(:placeholder-shown) {
-  min-height: 84px;
-}
-
 .ns-prompt {
   width: 100%;
   min-height: 128px;
