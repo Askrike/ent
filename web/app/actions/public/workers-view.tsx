@@ -78,7 +78,7 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
             </StatTile>
             <StatTile label="vCPUs allocated">
               {allocCpus}
-              <span>/ {totalCpus}</span>
+              <span title="Sandboxes share CPU threads. Memory is what limits how many fit."> on {totalCpus} threads</span>
             </StatTile>
             <StatTile label="Total memory">{formatMemory(totalMemory)}</StatTile>
             <StatTile label="Sandboxes running">{running}</StatTile>
