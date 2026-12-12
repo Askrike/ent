@@ -460,6 +460,7 @@ export default createController(routes, {
           session = Array.isArray(fresh) ? findSession(fresh) : undefined
           if (!session) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
         }
+        if (!session && listing instanceof BatApiError && listing.status === 404) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
         session ??= unreachableSession(sandbox, context.params.sessionId)
         let everyone = (await inboxes.get(context)) ?? []
         let parent = parentOf(session, everyone)

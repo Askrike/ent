@@ -131,7 +131,7 @@ let apiServer = http.createServer((request, response) => {
   if (request.url === '/api/v1/status') body = fakeApi.status
   else if (request.url === '/api/v1/sandboxes') body = [sandbox]
   else if (request.url === '/api/v1/sandboxes/salty-sloop' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
-  else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions') body = [session]
+  else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions?fresh=1') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
   else if (request.url === '/api/v1/templates') body = templates
   else if (request.url === '/api/v1/routines') body = [{ ...routine, lastRun: routineRun }]
