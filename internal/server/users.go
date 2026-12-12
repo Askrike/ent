@@ -416,7 +416,11 @@ func (s *Server) checkQuota(ctx context.Context, userID string, cpus, memoryMB, 
 	if len(over) == 0 {
 		return nil
 	}
-	return quotaError{"over quota: this needs " + strings.Join(over, ", ") + ". Stop or delete a sandbox, or ask the admin for a larger quota."}
+	advice := "Pick a smaller size, or ask the admin for a larger quota."
+	if len(recs) > 0 {
+		advice = "Pick a smaller size, stop or delete a sandbox, or ask the admin for a larger quota."
+	}
+	return quotaError{"over quota: this needs " + strings.Join(over, ", ") + ". " + advice}
 }
 
 func gb(mb int) string {
