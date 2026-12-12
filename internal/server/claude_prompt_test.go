@@ -291,3 +291,16 @@ func TestParsePromptIgnoresFooterWordsFarFromTheBottom(t *testing.T) {
 		t.Fatalf("got %#v", got)
 	}
 }
+
+func TestPromptFooterReadsElicitationsAndLowercaseHints(t *testing.T) {
+	elicitation := "  MCP server \u201cbat\u201d requests your input\n  Claude wants this sandbox's Chrome signed in to httpbin.org.\n\n    How*:  Copy my sign-in from Chrome on this computer\n\n  \u276f Accept    Decline\n\n  Esc to cancel \u00b7 \u2191/\u2193 to navigate\n"
+	if lastFooter(strings.Split(elicitation, "\n")) < 0 {
+		t.Fatal("missed the elicitation footer")
+	}
+	if lastFooter([]string{"  pick one", "  esc to cancel"}) < 0 {
+		t.Fatal("missed a lowercase esc to cancel")
+	}
+	if lastFooter([]string{"\u273b Working\u2026 (12s \u00b7 esc to interrupt)"}) >= 0 {
+		t.Fatal("took the working line for a prompt")
+	}
+}

@@ -321,7 +321,7 @@ func (f loginFlow) terminalPrompt(r api.SiteLoginRequest) (Elicitation, bool) {
 	case r.State == api.LoginAsking && r.Method == api.LoginMethodPassword:
 		return linkPrompt(asker, r, "password", "Open this link and enter your "+r.Site+" login in båt's private form. Claude never sees it.")
 	case r.State == api.LoginSigningIn:
-		message := "Open this link, sign in to " + r.Site + " in the sandbox's Chrome, then come back and accept."
+		message := "Open this link and sign in to " + r.Site + " in the sandbox's Chrome, then pick I'm signed in."
 		if r.Detail != "" {
 			message = r.Detail + "\n" + message
 		}
@@ -349,19 +349,23 @@ func (f loginFlow) terminalPrompt(r api.SiteLoginRequest) (Elicitation, bool) {
 }
 
 func linkPrompt(asker LoginAsker, r api.SiteLoginRequest, stage, message string) (Elicitation, bool) {
-	link := signInLink(r, stage)
-	if asker.CanAsk("url") {
-		return Elicitation{Mode: "url", Message: message, URL: link, ElicitationID: r.ID + "-" + stage + "-" + strconv.FormatInt(r.UpdatedAt.UnixMilli(), 36)}, true
-	}
 	if !asker.CanAsk("form") {
 		return Elicitation{}, false
 	}
+	choice := func(value, title string) map[string]any {
+		return map[string]any{"const": value, "title": title}
+	}
+	choices := []map[string]any{choice("back", "Choose another way")}
+	if stage == "here" {
+		choices = append([]map[string]any{choice("done", "I'm signed in")}, choices...)
+	}
 	return Elicitation{
 		Mode:    "form",
-		Message: message + "\n" + link,
+		Message: message + "\n\n" + signInLink(r, stage),
 		Schema: map[string]any{
 			"type":       "object",
-			"properties": map[string]any{"done": map[string]any{"type": "boolean", "title": "Done", "default": true}},
+			"properties": map[string]any{"next": map[string]any{"type": "string", "title": "Then", "oneOf": choices}},
+			"required":   []string{"next"},
 		},
 	}, true
 }
@@ -413,13 +417,12 @@ func (f loginFlow) answer(ctx context.Context, r api.SiteLoginRequest, key strin
 		default:
 			return set(api.SiteLoginProgress{State: api.LoginSigningIn, Method: api.LoginMethodHere})
 		}
-	case "here":
-		if !accepted {
-			return set(api.SiteLoginProgress{State: api.LoginAsking})
+	case "here", "password":
+		next, _ := a.Content["next"].(string)
+		if accepted && next == "done" && stage == "here" {
+			return set(api.SiteLoginProgress{State: api.LoginVerifying, Detail: "Checking the sign-in in the sandbox's Chrome"})
 		}
-		return set(api.SiteLoginProgress{State: api.LoginVerifying, Detail: "Checking the sign-in in the sandbox's Chrome"})
-	case "password":
-		if !accepted {
+		if !accepted || next == "back" {
 			return set(api.SiteLoginProgress{State: api.LoginAsking})
 		}
 	}

@@ -136,6 +136,8 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	})
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
+	cfg.Files = append(cfg.Files, chromePolicyFiles()...)
+
 	placeholders := sandboxPlaceholders(s.cfg.BaseURL, s.cfg.PreviewDomain, rec)
 	cfg.Files = append(cfg.Files, sandboxSkillFiles(placeholders)...)
 	cfg.Commands = append(cfg.Commands, "chown user:user "+sandboxSkillsDir, removeRetiredSandboxSkills())
@@ -276,4 +278,19 @@ func (s *Server) reconfigureUser(userID string) {
 			}(rec)
 		}
 	}
+}
+
+var chromePolicyDirs = []string{"/etc/opt/chrome/policies/managed", "/etc/chromium/policies/managed"}
+
+func chromePolicyFiles() []agentproto.File {
+	policy, _ := json.Marshal(map[string]any{
+		"PasswordManagerEnabled":       false,
+		"PasswordLeakDetectionEnabled": false,
+		"AutofillCreditCardEnabled":    false,
+	})
+	var files []agentproto.File
+	for _, dir := range chromePolicyDirs {
+		files = append(files, agentproto.File{Path: dir + "/bat-logins.json", Mode: 0o644, Content: policy})
+	}
+	return files
 }

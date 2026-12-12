@@ -225,7 +225,7 @@ func TestDashboardAnswerClosesTheTerminalPrompt(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("the terminal prompt stayed open after the dashboard answered")
 	}
-	if e := nextAsk(t, asker); e.Mode != "url" || !strings.HasSuffix(e.URL, "/sandboxes/li-test/logins/lr_1") {
+	if e := nextAsk(t, asker); !strings.HasSuffix(e.Message, "/sandboxes/li-test/logins/lr_1") {
 		t.Fatalf("expected the sign-in link, got %+v", e)
 	}
 	cp.set(func(r *api.SiteLoginRequest) { r.State = api.LoginVerifying })

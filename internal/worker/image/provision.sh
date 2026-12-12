@@ -110,7 +110,9 @@ cat > "$POLICY_DIR/bat.json" <<JSON
   "DefaultBrowserSettingEnabled": false,
   "MetricsReportingEnabled": false,
   "PromotionalTabsEnabled": false,
-  "BrowserSignin": 1
+  "BrowserSignin": 1,
+  "PasswordManagerEnabled": false,
+  "PasswordLeakDetectionEnabled": false
 }
 JSON
 ln -sf "$CHROME" /usr/local/bin/bat-chrome-binary
