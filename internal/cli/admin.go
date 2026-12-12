@@ -174,12 +174,20 @@ func statusCmd() *cobra.Command {
 					fmt.Printf("  %s cli          v%s\n", green("✓"), version.Version)
 				}
 				online := 0
+				var offline []string
 				for _, n := range nodes {
 					if n.Connected {
 						online++
+					} else {
+						offline = append(offline, n.Name)
 					}
 				}
-				fmt.Printf("  %s workers      %d online of %d\n", check(online > 0), online, len(nodes))
+				switch {
+				case online > 0 && len(offline) > 0:
+					fmt.Printf("  %s workers      %d online of %d, offline: %s\n", yellow("!"), online, len(nodes), strings.Join(offline, ", "))
+				default:
+					fmt.Printf("  %s workers      %d online of %d\n", check(online > 0), online, len(nodes))
+				}
 				if roomiest, ok := roomiestWorker(nodes); ok {
 					free := max(roomiest.FreeMemoryMB(), 0)
 					line := fmt.Sprintf("%s memory free on %s", gb(free)+" GB", roomiest.Name)
