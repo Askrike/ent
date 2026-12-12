@@ -304,10 +304,10 @@ båt tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common 
 | OS | Ubuntu 24.04, user `user` with passwordless sudo, systemd |
 | Languages | Node 24 (pnpm, bun), Python 3.12 (uv, pipx), Go, Rust |
 | Tools | Docker + Compose, git, gh, ripgrep, jq, ffmpeg, tmux, build-essential |
-| Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome, `desktop` MCP for any GUI app, a båt plugin with `schedule` and `create_routine` so Claude can do things later or on a schedule |
+| Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome, `desktop` MCP for any GUI app, a båt plugin with `schedule` and `create_routine` so Claude can do things later or on a schedule, and `request_login` so you sign its Chrome in to a site from the dashboard |
 | Desktop | XFCE at 1920×1080, Google Chrome, Claude in Chrome extension |
 | Network | Private IP, outbound internet, cloud metadata blocked, sandboxes isolated from each other |
-| Helpers | `expose <port>` prints a preview URL; Claude gets a `bat` skill describing how båt works (the machine, dashboard, previews, accounts, GitHub, Claude subscriptions, templates, routines, the CLI) and where its source is, so it can help with anything båt offers; with **båt in sandboxes** on (Settings), the `bat` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
+| Helpers | `expose <port>` prints a preview URL and `share <file>` a download link that shows as a file card in the session; Claude gets a `bat` skill describing how båt works (the machine, dashboard, previews, accounts, GitHub, Claude subscriptions, templates, routines, the CLI) and where its source is, so it can help with anything båt offers; with **båt in sandboxes** on (Settings), the `bat` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
 
 Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boots the same disk in about three seconds. If a worker reboots, sandboxes that were running come back up.
 

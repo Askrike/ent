@@ -80,10 +80,12 @@ func currentSandbox() (string, error) {
 	return name, nil
 }
 
+var errUseNeedsTerminal = errors.New("bat use remembers the sandbox for this terminal, so it needs an interactive one: set BAT_SANDBOX or pass the sandbox name to each command instead")
+
 func setCurrentSandbox(name string) error {
 	sid, err := terminalSession()
 	if err != nil {
-		return err
+		return errUseNeedsTerminal
 	}
 	terminals := loadCurrent()
 	terminals[sid] = name
