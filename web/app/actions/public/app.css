@@ -1047,13 +1047,13 @@ button.chip:hover {
 .badge.success {
   border-color: color-mix(in srgb, var(--success) 25%, transparent);
   background: color-mix(in srgb, var(--success) 8%, transparent);
-  color: var(--success);
+  color: color-mix(in srgb, var(--success) 80%, var(--text));
 }
 
 .badge.warn {
   border-color: color-mix(in srgb, var(--warn) 25%, transparent);
   background: color-mix(in srgb, var(--warn) 8%, transparent);
-  color: var(--warn);
+  color: color-mix(in srgb, var(--warn) 80%, var(--text));
 }
 
 .field {
@@ -3419,6 +3419,16 @@ html[data-console-maximized] body {
 .link:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+p .link {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+p .link:hover {
+  text-decoration-color: currentColor;
 }
 
 kbd {
@@ -7049,7 +7059,7 @@ html[data-terminal-docked] {
 .badge.danger {
   border-color: color-mix(in srgb, var(--danger) 25%, transparent);
   background: color-mix(in srgb, var(--danger) 8%, transparent);
-  color: var(--danger);
+  color: color-mix(in srgb, var(--danger) 80%, var(--text));
 }
 
 .tone-run-queued,
