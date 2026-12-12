@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { api } from './api.ts'
 import { Icon } from './icons.tsx'
-import { NewSessionComposer, type ComposerSandbox } from './new-session-dialog.tsx'
+import { NewSessionComposer, type ComposerSandbox, type Remembered } from './new-session-dialog.tsx'
 import { byUpdated, sessionState, sessionTitle, timeBucket, timeBucketLabels, type SessionState, type TimeBucket } from './session-format.ts'
 import { markRead } from './session-input.ts'
 import { openedTime, sortByRecentlyOpened } from './recent-sessions.ts'
@@ -108,7 +108,7 @@ function matches(session: ClaudeSession, query: string) {
 }
 
 export const SessionsView = clientEntry(import.meta.url, function SessionsView(
-  handle: Handle<{ sessions: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; defaultModel?: string; sort?: Sort; now: number }>,
+  handle: Handle<{ sessions: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; defaultModel?: string; remembered?: Remembered; sort?: Sort; now: number }>,
 ) {
   let sessions = [...handle.props.sessions].sort(byUpdated)
   let now = handle.props.now
@@ -252,7 +252,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
 
         {pinned.length > 0 && <div class="session-groups needs-you-first">{pinned.map((group) => renderGroup(group, membersOf))}</div>}
 
-        <NewSessionComposer sessions={sessions} running={handle.props.running} defaultModel={handle.props.defaultModel} inline />
+        <NewSessionComposer sessions={sessions} running={handle.props.running} defaultModel={handle.props.defaultModel} remembered={handle.props.remembered} inline />
 
         {sessions.length === 0 ? (
           <div class="card empty">

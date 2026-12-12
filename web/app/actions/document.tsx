@@ -45,6 +45,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
           />
           <link rel="stylesheet" href={assets.xtermStylesheetHref} />
           <link rel="stylesheet" href={assets.stylesheetHref} />
+          <link rel="expect" href="#content-end" {...renderBlocking} />
           <ImportMap value={importMap} />
           {preloads.map((preloadHref) => (
             <link key={preloadHref} rel="modulepreload" href={preloadHref} />
@@ -60,6 +61,8 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
     )
   }
 }
+
+const renderBlocking: Record<string, string> = { blocking: 'render' }
 
 export type Section = 'sandboxes' | 'templates' | 'sessions' | 'routines' | 'workers' | 'users' | 'settings'
 
@@ -154,6 +157,7 @@ export function Shell(
         <SessionSwitcher />
         <main class="main" id="content" tabIndex={-1}>
           {children}
+          <span id="content-end" hidden />
         </main>
       </div>
     )

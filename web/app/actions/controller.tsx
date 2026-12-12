@@ -23,6 +23,7 @@ import { sessionTitle } from './public/session-format.ts'
 import { SessionView } from './public/session-view.tsx'
 import { SessionsView, sortFromCookies } from './public/sessions-view.tsx'
 import { inboxSnapshot } from './public/shell-parts.tsx'
+import { rememberedFromCookies } from './public/new-session-dialog.tsx'
 import { childrenOf, parentOf } from './public/session-family.ts'
 import { SettingsView } from './public/settings-view.tsx'
 import { sidebarWidthFromCookies } from './public/sidebar-width.ts'
@@ -389,6 +390,7 @@ export default createController(routes, {
             running={running}
             defaultModel={defaultModel}
             sort={sortFromCookies(context.request.headers.get('Cookie'))}
+            remembered={rememberedFromCookies(context.request.headers.get('Cookie'))}
             now={Date.now()}
           />,
         )

@@ -38,33 +38,59 @@ function writeDraft(text: string) {
   } catch {}
 }
 
-interface Remembered {
+export interface Remembered {
   sandboxId?: string
   model?: string
   folders?: Record<string, string>
 }
 
-function recall(): Remembered {
+const rememberedCookie = 'bat_new_session'
+const rememberedFolderLimit = 12
+
+export function rememberedFromCookies(cookieHeader: string | null): Remembered {
+  let match = cookieHeader?.match(new RegExp(`(?:^|;\\s*)${rememberedCookie}=([^;]*)`))
+  if (!match) return {}
   try {
-    return JSON.parse(localStorage.getItem(memoryKey) ?? '{}') ?? {}
+    let parsed = JSON.parse(decodeURIComponent(match[1]!))
+    return parsed && typeof parsed === 'object' ? (parsed as Remembered) : {}
   } catch {
     return {}
   }
 }
 
-function remember(sandboxId: string, folder: string, model: string) {
+function recall(): Remembered {
+  if (typeof document === 'undefined') return {}
+  let fromCookie = rememberedFromCookies(document.cookie)
+  if (fromCookie.sandboxId || fromCookie.model) return fromCookie
   try {
-    let previous = recall()
-    localStorage.setItem(memoryKey, JSON.stringify({ sandboxId, model, folders: { ...previous.folders, [sandboxId]: folder } }))
+    let legacy = JSON.parse(localStorage.getItem(memoryKey) ?? 'null') as Remembered | null
+    if (!legacy) return {}
+    store(legacy)
+    return legacy
+  } catch {
+    return {}
+  }
+}
+
+function store(remembered: Remembered) {
+  let folders = Object.entries(remembered.folders ?? {}).slice(-rememberedFolderLimit)
+  let value = encodeURIComponent(JSON.stringify({ ...remembered, folders: Object.fromEntries(folders) }))
+  document.cookie = `${rememberedCookie}=${value}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`
+  try {
+    localStorage.removeItem(memoryKey)
   } catch {}
 }
 
+function remember(sandboxId: string, folder: string, model: string) {
+  let previous = recall()
+  let { [sandboxId]: _, ...others } = previous.folders ?? {}
+  store({ sandboxId, model, folders: { ...others, [sandboxId]: folder } })
+}
+
 function forgetSandbox(sandboxId: string) {
-  try {
-    let previous = recall()
-    let { [sandboxId]: _, ...folders } = previous.folders ?? {}
-    localStorage.setItem(memoryKey, JSON.stringify({ ...previous, sandboxId: previous.sandboxId === sandboxId ? undefined : previous.sandboxId, folders }))
-  } catch {}
+  let previous = recall()
+  let { [sandboxId]: _, ...folders } = previous.folders ?? {}
+  store({ ...previous, sandboxId: previous.sandboxId === sandboxId ? undefined : previous.sandboxId, folders })
 }
 
 export interface ComposerSandbox {
@@ -153,9 +179,11 @@ export function NewSessionComposer(
     sessions?: ClaudeSession[]
     running?: ComposerSandbox[]
     defaultModel?: string
+    remembered?: Remembered
     inline?: boolean
   }>,
 ) {
+  let memory = () => (typeof document === 'undefined' ? (handle.props.remembered ?? {}) : recall())
   let running: ComposerSandbox[] | null = handle.props.running ?? runningCache
   let defaultModel: string | null = handle.props.defaultModel ?? defaultModelCache
   let sandboxId = ''
@@ -236,7 +264,7 @@ export function NewSessionComposer(
   }
 
   function rememberedModel() {
-    let stored = recall().model
+    let stored = memory().model
     return modelOptions.some((option) => option.value === stored) ? stored : undefined
   }
 
@@ -255,7 +283,7 @@ export function NewSessionComposer(
   function pickSandbox(next: string) {
     sandboxId = next
     if (!folderTouched) {
-      folder = recall().folders?.[next] ?? recentFolders(next)[0] ?? home
+      folder = memory().folders?.[next] ?? recentFolders(next)[0] ?? home
       customFolder = false
     }
     if (handle.props.sandbox || running) loadRepos(next)
@@ -264,7 +292,7 @@ export function NewSessionComposer(
   function initialSandbox() {
     if (handle.props.sandbox) return handle.props.sandbox.id
     let candidates = running?.map((sandbox) => sandbox.id)
-    let last = recall().sandboxId
+    let last = memory().sandboxId
     if (last && (!candidates || candidates.includes(last))) return last
     return candidates?.length === 1 ? candidates[0] : ''
   }
@@ -283,7 +311,7 @@ export function NewSessionComposer(
       let all = (await api<Sandbox[]>('/api/v1/sandboxes', { signal: handle.signal })) ?? []
       running = all.filter((sandbox) => sandbox.state === 'running').map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
       runningCache = running
-      let last = recall().sandboxId
+      let last = memory().sandboxId
       if (last && !all.some((sandbox) => sandbox.id === last)) forgetSandbox(last)
     } catch (caught) {
       if (handle.signal.aborted) return
@@ -378,8 +406,9 @@ export function NewSessionComposer(
     handle.update()
   }
 
-  sandboxId = handle.props.sandbox?.id ?? (running?.length === 1 ? running[0]!.id : '')
-  folder = recentFolders(sandboxId)[0] ?? home
+  model = rememberedModel() ?? defaultModel ?? ''
+  sandboxId = initialSandbox() ?? ''
+  folder = memory().folders?.[sandboxId] ?? recentFolders(sandboxId)[0] ?? home
   handle.queueTask(restore)
 
   return () => {
