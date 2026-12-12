@@ -74,6 +74,8 @@ const liveLabels: Record<LiveState, string> = {
   offline: 'Offline',
 }
 
+const connectingGraceMs = 2500
+
 const remixDocumentReload = 'remix-document-reload'
 
 function reloadWholeDocument() {
@@ -83,7 +85,8 @@ function reloadWholeDocument() {
 }
 
 export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(handle: Handle<{ version: string }>) {
-  let state: LiveState = 'connecting'
+  let shownState: LiveState = 'live'
+  let connectingTimer: ReturnType<typeof setTimeout> | undefined
   let confirmingSignOut = false
   let serverVersion = ''
 
@@ -101,8 +104,17 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
   handle.queueTask(() => {
     trackSoftKeyboard(handle.signal)
     hideTabbarOnScroll(handle.signal)
+    handle.signal.addEventListener('abort', () => clearTimeout(connectingTimer))
     watchLiveState((next) => {
-      state = next
+      clearTimeout(connectingTimer)
+      if (next === 'connecting') {
+        connectingTimer = setTimeout(() => {
+          shownState = 'connecting'
+          handle.update()
+        }, connectingGraceMs)
+        return
+      }
+      shownState = next
       handle.update()
     }, handle.signal)
     watchServerVersion((version) => {
@@ -115,9 +127,9 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
     let updateAvailable = handle.props.version !== 'dev' && serverVersion !== '' && serverVersion !== handle.props.version
     return (
       <div class="session">
-        <span class="live" data-state={state} data-update={updateAvailable ? '' : undefined} title="Live updates from the båt server">
+        <span class="live" data-state={shownState} data-update={updateAvailable ? '' : undefined} title="Live updates from the båt server">
           <span class="live-dot" />
-          <span class="live-label">{liveLabels[state]}</span>
+          <span class="live-label">{liveLabels[shownState]}</span>
           {!updateAvailable && <span class="live-version">{handle.props.version}</span>}
         </span>
         {updateAvailable && (
