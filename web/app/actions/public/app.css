@@ -4909,7 +4909,11 @@ html[data-terminal-docked] {
   }
   .detail-header {
     flex-direction: column;
+    flex-wrap: nowrap;
     align-items: stretch;
+  }
+  .detail-header > .detail-title {
+    flex: none;
   }
   .detail-header > .row {
     flex-wrap: wrap;
