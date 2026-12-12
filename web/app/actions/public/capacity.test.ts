@@ -11,6 +11,8 @@ import {
   newSandboxCommand,
   overcommit,
   preferredSize,
+  quotaProblem,
+  quotaRoom,
 } from './capacity.ts'
 
 function worker(memoryMB: number, allocMemoryMB: number) {
@@ -96,9 +98,9 @@ describe('newSandboxCommand', () => {
 
 describe('preferredSize', () => {
   let sizes = [
-    { name: 'small', memoryMB: 4096 },
-    { name: 'medium', memoryMB: 8192 },
-    { name: 'large', memoryMB: 16384 },
+    { name: 'small', cpus: 2, memoryMB: 4096, diskGB: 30 },
+    { name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 },
+    { name: 'large', cpus: 8, memoryMB: 16384, diskGB: 100 },
   ]
 
   it('keeps the default when it fits or nothing is known about workers', () => {
@@ -112,6 +114,23 @@ describe('preferredSize', () => {
 
   it('picks a custom size when no preset fits', () => {
     assert.equal(preferredSize(sizes, [worker(32768, 29184)]), 'custom')
+  })
+
+  it('keeps within what is left of the quota', () => {
+    let room = quotaRoom({ cpus: 2, memoryMB: 4096, diskGB: 30 }, { cpus: 0, memoryMB: 0, diskGB: 0 })
+    assert.equal(preferredSize(sizes, [worker(32768, 0)], room), 'small')
+    assert.equal(preferredSize(sizes, [], room), 'small')
+    assert.equal(preferredSize(sizes, [], quotaRoom({ cpus: 2, memoryMB: 4096, diskGB: 30 }, { cpus: 2, memoryMB: 4096, diskGB: 30 })), 'custom')
+  })
+})
+
+describe('quotaProblem', () => {
+  it('names the first resource the size would go over', () => {
+    let room = quotaRoom({ cpus: 2, memoryMB: 4096, diskGB: 0 }, { cpus: 0, memoryMB: 1024, diskGB: 400 })
+    assert.equal(quotaProblem({ cpus: 4, memoryMB: 8192, diskGB: 50 }, room), 'Over your quota: 2 vCPU left')
+    assert.equal(quotaProblem({ cpus: 2, memoryMB: 4096, diskGB: 50 }, room), 'Over your quota: 3 GB memory left')
+    assert.equal(quotaProblem({ cpus: 2, memoryMB: 2048, diskGB: 500 }, room), null)
+    assert.equal(quotaProblem({ cpus: 64, memoryMB: 1, diskGB: 1 }, null), null)
   })
 })
 

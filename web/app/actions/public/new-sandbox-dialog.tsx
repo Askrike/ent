@@ -14,6 +14,8 @@ import {
   maximumCpus,
   newSandboxCommand,
   preferredSize,
+  quotaProblem,
+  type QuotaRoom,
   workerGroups,
 } from './capacity.ts'
 import { formatMemory } from './format.ts'
@@ -39,6 +41,7 @@ export function NewSandboxDialog(
     sizes: Size[]
     workers: Worker[]
     githubInstalled: boolean
+    room?: QuotaRoom | null
     onCreated: (sandbox: Sandbox) => void
   }>,
 ) {
@@ -65,7 +68,7 @@ export function NewSandboxDialog(
     name = ''
     placement = ''
     from = ''
-    size = preferredSize(handle.props.sizes, targetWorkers())
+    size = preferredSize(handle.props.sizes, targetWorkers(), handle.props.room)
     if (size === 'custom') custom = fittingCustom()
     repos = []
     repoQuery = ''
@@ -112,7 +115,7 @@ export function NewSandboxDialog(
         custom = choice.custom
       }
     } else {
-      size = preferredSize(handle.props.sizes, targetWorkers())
+      size = preferredSize(handle.props.sizes, targetWorkers(), handle.props.room)
       if (size === 'custom') custom = fittingCustom()
     }
     handle.update()
@@ -171,18 +174,22 @@ export function NewSandboxDialog(
       let invalid = customSizeProblem(customSize())
       if (invalid) return invalid
     }
-    return fitProblem(chosenSize().memoryMB, targetWorkers())
+    return unfitProblem(chosenSize())
+  }
+
+  function unfitProblem(option: { cpus: number; memoryMB: number; diskGB: number }) {
+    return quotaProblem(option, handle.props.room) ?? fitProblem(option.memoryMB, targetWorkers())
   }
 
   function fittingCustom() {
-    let suggestion = fittingCustomSize(targetWorkers())
+    let suggestion = fittingCustomSize(targetWorkers(), handle.props.room)
     return { cpus: String(suggestion.cpus), memoryGB: String(suggestion.memoryMB / 1024), diskGB: String(suggestion.diskGB) }
   }
 
   function startCustom() {
     let base = chosenSize()
     if (size !== 'custom' && base.cpus) {
-      custom = fitProblem(base.memoryMB, targetWorkers())
+      custom = unfitProblem(base)
         ? fittingCustom()
         : { cpus: String(base.cpus), memoryGB: String(base.memoryMB / 1024), diskGB: String(base.diskGB) }
     }
@@ -400,7 +407,7 @@ export function NewSandboxDialog(
               })}
             >
               {sizes.map((option) => {
-                let unfit = fitProblem(option.memoryMB, targets)
+                let unfit = quotaProblem(option, handle.props.room) ?? fitProblem(option.memoryMB, targets)
                 return (
                 <button
                   key={option.name}

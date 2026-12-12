@@ -32,6 +32,21 @@ export function overcommit(allocated: number, threads: number) {
   return Math.round((allocated / threads) * 10) / 10
 }
 
+export type QuotaRoom = { cpus: number; memoryMB: number; diskGB: number }
+
+export function quotaRoom(quota: QuotaRoom, usage: QuotaRoom): QuotaRoom {
+  let left = (limit: number, used: number) => (limit > 0 ? Math.max(0, limit - used) : Infinity)
+  return { cpus: left(quota.cpus, usage.cpus), memoryMB: left(quota.memoryMB, usage.memoryMB), diskGB: left(quota.diskGB, usage.diskGB) }
+}
+
+export function quotaProblem(size: QuotaRoom, room: QuotaRoom | null | undefined) {
+  if (!room) return null
+  if (size.cpus > room.cpus) return `Over your quota: ${room.cpus} vCPU left`
+  if (size.memoryMB > room.memoryMB) return `Over your quota: ${formatMemory(room.memoryMB)} memory left`
+  if (size.diskGB > room.diskGB) return `Over your quota: ${room.diskGB} GB disk left`
+  return null
+}
+
 export function fitProblem(memoryMB: number, workers: Capacity[]) {
   if (workers.length === 0) return null
   let free = mostFreeMemoryMB(workers)
@@ -41,17 +56,17 @@ export function fitProblem(memoryMB: number, workers: Capacity[]) {
 
 export const defaultSizeName = 'medium'
 
-export function preferredSize(sizes: Pick<Size, 'name' | 'memoryMB'>[], workers: Capacity[]) {
+export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | 'diskGB'>[], workers: Capacity[], room?: QuotaRoom | null) {
   let fallback = sizes.some((option) => option.name === defaultSizeName) ? defaultSizeName : (sizes[0]?.name ?? defaultSizeName)
-  if (workers.length === 0) return fallback
-  let fitting = sizes.filter((option) => !fitProblem(option.memoryMB, workers))
+  if (workers.length === 0 && !room) return fallback
+  let fitting = sizes.filter((option) => !quotaProblem(option, room) && (workers.length === 0 || !fitProblem(option.memoryMB, workers)))
   if (fitting.some((option) => option.name === fallback)) return fallback
   if (fitting.length === 0) return 'custom'
   return fitting.reduce((largest, option) => (option.memoryMB > largest.memoryMB ? option : largest)).name
 }
 
-export function fittingCustomSize(workers: Capacity[]) {
-  let free = workers.length === 0 ? Infinity : mostFreeMemoryMB(workers)
+export function fittingCustomSize(workers: Capacity[], room?: QuotaRoom | null) {
+  let free = Math.min(workers.length === 0 ? Infinity : mostFreeMemoryMB(workers), room?.memoryMB ?? Infinity)
   let memoryMB = Math.max(minimumSize.memoryMB, Math.min(2048, Math.floor(free / 512) * 512))
   return { cpus: minimumSize.cpus, memoryMB, diskGB: minimumSize.diskGB }
 }

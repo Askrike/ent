@@ -8,6 +8,7 @@ import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
 import { NewSandboxDialog } from './new-sandbox-dialog.tsx'
 import { byNewest, canStart, canStop, deleteSandbox, powerSandbox, sandboxHref, settledSandbox } from './sandbox-actions.ts'
+import { quotaRoom } from './capacity.ts'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { Integrations, Sandbox, Size, User, Worker } from './types.ts'
 import { CodeBlock, ConfirmDialog, SandboxStatusPill } from './ui.tsx'
@@ -408,6 +409,7 @@ export const SandboxesView = clientEntry(
             sizes={sizes}
             workers={workers}
             githubInstalled={integrations.github.installed}
+            room={user && !user.admin && hasQuota(user.quota) ? quotaRoom(user.quota, liveUsage(user, sandboxes)) : null}
             onCreated={(sandbox) => {
               if (sandboxes.some((existing) => existing.id === sandbox.id)) return
               sandboxes = upsert(sandboxes, sandbox, byNewest)
