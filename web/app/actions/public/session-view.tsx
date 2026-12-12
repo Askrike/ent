@@ -77,7 +77,7 @@ interface PendingMessage {
 
 export const SessionView = clientEntry(
   import.meta.url,
-  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; sandboxId: string; sandboxName: string }>) {
+  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string }>) {
     let session = handle.props.session
     let chosenModel: { sessionId: string; model: string; from: string; at: number } | null = null
     let log = new EventLog()
@@ -596,7 +596,7 @@ export const SessionView = clientEntry(
               ) : (
                 session.model && <span class="session-meta-item hide-sm" title={session.model}>{modelVersion(session.model)}</span>
               )}
-              <SessionRoutines claudeId={session.id} sandboxId={sandboxId} initial={handle.props.routines} />
+              <SessionRoutines claudeId={session.id} sandboxId={sandboxId} initial={handle.props.routines} zone={handle.props.zone} />
               {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (
                 <a class="origin-badge" href={routineHref({ id: session.origin.id ?? '', name: session.origin.name ?? '' })} title="This session was started by a routine">
                   <Icon name="repeat" size={12} />

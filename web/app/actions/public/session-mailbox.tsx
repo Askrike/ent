@@ -533,7 +533,7 @@ function countWords(count: number, word: string) {
   return count === 1 ? `1 ${word}` : `${count} ${word}s`
 }
 
-export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: string; initial?: Routine[] }>) {
+export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: string; initial?: Routine[]; zone?: string }>) {
   let routines: Routine[] = handle.props.initial ?? []
   let details: HTMLDetailsElement | null = null
   let now = Date.now()
@@ -576,7 +576,7 @@ export function SessionRoutines(handle: Handle<{ claudeId: string; sandboxId: st
     let reminders = mine.filter(isReminder)
     let recurring = mine.filter((routine) => !isReminder(routine))
     let summary = [recurring.length > 0 && countWords(recurring.length, 'routine'), reminders.length > 0 && countWords(reminders.length, 'reminder')].filter(Boolean).join(' · ')
-    let zone = userZone()
+    let zone = userZone(handle.props.zone)
     return (
       <details class="more-menu session-routines" mix={ref((node) => (details = node as HTMLDetailsElement))}>
         <summary class="session-meta-item" title="Routines and reminders for this session">
