@@ -12,7 +12,7 @@ import { subscribe } from './live.ts'
 import { SessionGlyph, SessionList, applySessionAction } from './session-parts.tsx'
 import { sessionFamilies, sessionKey } from './session-family.ts'
 import type { ClaudeSession } from './types.ts'
-import { CodeBlock, moveRovingFocus, revealSelectedTab } from './ui.tsx'
+import { CodeBlock, Spinner, moveRovingFocus, revealSelectedTab } from './ui.tsx'
 
 type Filter = 'all' | 'unread' | 'waiting' | 'working' | 'archived'
 
@@ -109,9 +109,10 @@ function matches(session: ClaudeSession, query: string) {
 }
 
 export const SessionsView = clientEntry(import.meta.url, function SessionsView(
-  handle: Handle<{ sessions: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; defaultModel?: string; remembered?: Remembered; sort?: Sort; now: number }>,
+  handle: Handle<{ sessions?: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; defaultModel?: string; remembered?: Remembered; sort?: Sort; now: number }>,
 ) {
-  let sessions = [...handle.props.sessions].sort(byUpdated)
+  let sessions = [...(handle.props.sessions ?? [])].sort(byUpdated)
+  let loaded = handle.props.sessions !== undefined
   let now = handle.props.now
   let filter: Filter = 'all'
   let sort: Sort = handle.props.sort ?? 'updated'
@@ -180,13 +181,14 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
         if (startedAt <= changedAt) return
         let next = (fresh ?? []).sort(byUpdated)
         let labelsMoved = Date.now() - now >= labelRefreshMs
-        if (!labelsMoved && JSON.stringify(next) === JSON.stringify(sessions)) return
+        if (loaded && !labelsMoved && JSON.stringify(next) === JSON.stringify(sessions)) return
+        loaded = true
         sessions = next
         now = Date.now()
         handle.update()
       },
       handle.signal,
-      { immediate: false },
+      { immediate: !loaded },
     )
     subscribe((event) => {
       if (event.type === 'sessions' || event.type === 'resync') polling.refresh()
@@ -260,7 +262,11 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
 
         <NewSessionComposer sessions={sessions} running={handle.props.running} defaultModel={handle.props.defaultModel} remembered={handle.props.remembered} inline />
 
-        {sessions.length === 0 ? (
+        {!loaded ? (
+          <p class="hint session-list-loading" role="status">
+            <Spinner size={13} /> Loading sessions…
+          </p>
+        ) : sessions.length === 0 ? (
           <div class="card empty">
             <div class="empty-icon">
               <Icon name="message" size={24} />

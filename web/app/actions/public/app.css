@@ -10002,3 +10002,10 @@ video.file-media {
   flex-wrap: wrap;
   gap: 4px 12px;
 }
+
+.session-list-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 24px 4px;
+}

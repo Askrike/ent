@@ -177,11 +177,11 @@ async function quickRepos(api: BatApi) {
   return Promise.race([listed, new Promise<null>((resolve) => setTimeout(() => resolve(null), reposWaitMs))])
 }
 
-async function sessionsOrEmpty(api: BatApi, path: string) {
+async function sessionsOrUndefined(api: BatApi, path: string) {
   try {
     return (await api<ClaudeSession[]>(path)) ?? []
   } catch (error) {
-    if (error instanceof BatApiError && error.status !== 401) return []
+    if (error instanceof BatApiError && error.status !== 401) return undefined
     throw error
   }
 }
@@ -400,7 +400,7 @@ export default createController(routes, {
     sessions(context) {
       return withSession(context, async ({ api, status }) => {
         let [inbox, sandboxes, defaultModel] = await Promise.all([inboxes.get(context), sandboxesOrNull(api), sessionModelOrUndefined(api)])
-        let sessions = inbox ?? (await sessionsOrEmpty(api, '/api/v1/sessions'))
+        let sessions = inbox ?? (await sessionsOrUndefined(api, '/api/v1/sessions'))
         let running = sandboxes?.filter((sandbox) => sandbox.state === 'running').map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
         return page(
           context,
