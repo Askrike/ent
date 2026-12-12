@@ -507,12 +507,14 @@ export function ConsolePane(
               <Icon name={kind === 'terminal' ? 'terminal' : 'monitor'} size={28} />
               <h3>{sandbox.state === 'stopped' || sandbox.state === 'error' ? `${sandbox.name} is ${sandbox.state}` : `${sandbox.name} is ${sandbox.state}…`}</h3>
               <p>
-                {sandbox.state === 'stopped' || sandbox.state === 'error'
+                {(sandbox.state === 'stopped' || sandbox.state === 'error') && offline
+                  ? `${sandbox.nodeName || 'Its worker'} is offline. You can start ${sandbox.name} once it is back.`
+                  : sandbox.state === 'stopped' || sandbox.state === 'error'
                   ? `Start the sandbox to open the ${label.toLowerCase()}.`
                   : `The ${label.toLowerCase()} connects automatically once the sandbox is running.`}
               </p>
               {(sandbox.state === 'stopped' || sandbox.state === 'error') && (
-                <button type="button" class="btn btn-primary" mix={on('click', () => handle.props.onStart())}>
+                <button type="button" class="btn btn-primary" disabled={offline} mix={on('click', () => handle.props.onStart())}>
                   <Icon name="play" size={14} />
                   Start sandbox
                 </button>

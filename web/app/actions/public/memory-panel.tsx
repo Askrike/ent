@@ -171,7 +171,7 @@ export function Memories(handle: Handle<{ sandbox: Sandbox; onStart: () => void 
           </h2>
           <p>Claude's memories are files inside the sandbox, so its worker has to be online and the sandbox running to read them.</p>
           {stopped && (
-            <button type="button" class="btn btn-primary" mix={on('click', () => handle.props.onStart())}>
+            <button type="button" class="btn btn-primary" disabled={Boolean(sandbox.workerOffline)} mix={on('click', () => handle.props.onStart())}>
               <Icon name="play" size={14} />
               Start sandbox
             </button>
