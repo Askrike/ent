@@ -182,7 +182,13 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           </div>
           <div class="row">
             {canStart(sandbox) ? (
-              <button type="button" class="btn btn-primary" disabled={busy !== null || sandbox.workerOffline} mix={on('click', () => power('start'))}>
+              <button
+                type="button"
+                class="btn btn-primary"
+                disabled={busy !== null || sandbox.workerOffline}
+                title={sandbox.workerOffline ? `${sandbox.nodeName || 'Its worker'} is offline` : undefined}
+                mix={on('click', () => power('start'))}
+              >
                 {busy === 'start' ? <Spinner /> : <Icon name="play" size={14} />}
                 Start
               </button>
