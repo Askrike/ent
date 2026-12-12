@@ -236,6 +236,7 @@ func (s *Server) handleWorkerConnect(w http.ResponseWriter, r *http.Request) {
 		s.hub.mu.Unlock()
 		s.store.UpdateNodeRuntime(context.Background(), node.ID, nil, nil, nil, "")
 		s.publishNode(node.ID)
+		s.publishNodeSandboxes(node.ID)
 		s.log.Info("worker disconnected", "node", node.Name)
 	}()
 
@@ -246,6 +247,7 @@ func (s *Server) handleWorkerConnect(w http.ResponseWriter, r *http.Request) {
 	s.store.UpdateNodeRuntime(r.Context(), node.ID, &hello.Info, &hello.Stats, &hello.Image, strings.TrimSpace(strings.Split(addr, ",")[0]))
 	s.log.Info("worker connected", "node", node.Name, "version", hello.Info.Version, "sandboxes", len(hello.Sandboxes))
 	s.publishNode(node.ID)
+	s.publishNodeSandboxes(node.ID)
 	go s.reconcile(node.ID, hello.Sandboxes)
 
 	for {
@@ -290,6 +292,16 @@ func (s *Server) handleWorkerMessage(c *workerConn, m api.WorkerMessage) {
 	}
 }
 
+func (s *Server) publishNodeSandboxes(nodeID string) {
+	recs, err := s.store.ListSandboxes(context.Background(), nodeID)
+	if err != nil {
+		return
+	}
+	for _, rec := range recs {
+		s.publishSandbox(rec.ID)
+	}
+}
+
 func (s *Server) applyWorkerSandbox(nodeID string, ws api.WorkerSandbox) {
 	ctx := context.Background()
 	rec, err := s.store.Sandbox(ctx, ws.ID)
@@ -297,6 +309,9 @@ func (s *Server) applyWorkerSandbox(nodeID string, ws api.WorkerSandbox) {
 		return
 	}
 	if rec.State == api.SandboxDeleting {
+		return
+	}
+	if _, restarting := s.restarting.Load(ws.ID); restarting && (ws.State == api.SandboxStopping || ws.State == api.SandboxStopped) {
 		return
 	}
 	var ip *string

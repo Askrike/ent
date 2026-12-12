@@ -17,6 +17,14 @@ export function StatusPill(handle: Handle<{ state: string; label?: string }>) {
   }
 }
 
+export function SandboxStatusPill(handle: Handle<{ sandbox: { state: string; workerOffline?: boolean } }>) {
+  return () => {
+    let { state, workerOffline } = handle.props.sandbox
+    if (workerOffline && state !== 'stopped' && state !== 'error') return <StatusPill state="offline" label="Worker offline" />
+    return <StatusPill state={state} />
+  }
+}
+
 export function Spinner(handle: Handle<{ size?: number }>) {
   return () => <Icon name="spinner" size={handle.props.size ?? 14} class="spin" />
 }

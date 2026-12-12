@@ -10,7 +10,7 @@ import { NewSandboxDialog } from './new-sandbox-dialog.tsx'
 import { byNewest, canStart, canStop, deleteSandbox, powerSandbox, sandboxHref } from './sandbox-actions.ts'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { Integrations, Sandbox, Size, User, Worker } from './types.ts'
-import { CodeBlock, ConfirmDialog, StatusPill } from './ui.tsx'
+import { CodeBlock, ConfirmDialog, SandboxStatusPill } from './ui.tsx'
 
 function liveUsage(user: User, sandboxes: Sandbox[]) {
   let usage = { cpus: 0, memoryMB: 0, diskGB: 0, sandboxes: 0 }
@@ -294,7 +294,7 @@ export const SandboxesView = clientEntry(
                           </div>
                         </td>
                         <td>
-                          <StatusPill state={sandbox.state} />
+                          <SandboxStatusPill sandbox={sandbox} />
                         </td>
                         <td class="hide-sm nowrap">
                           {admin ? (

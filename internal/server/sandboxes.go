@@ -55,6 +55,7 @@ func (s *Server) sandboxView(rec store.SandboxRecord) api.Sandbox {
 	if sb.Repos == nil {
 		sb.Repos = []string{}
 	}
+	sb.WorkerOffline = !s.hub.Connected(rec.NodeID)
 	return sb
 }
 
@@ -501,8 +502,11 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStopping, nil, "")
 	s.publishSandbox(rec.ID)
+	s.restarting.Store(rec.ID, true)
 	go func() {
-		if err := s.workerCall(rec.ID, rec.NodeID, api.MsgStopSandbox, api.SandboxRef{ID: rec.ID}, 3*time.Minute); err != nil {
+		err := s.workerCall(rec.ID, rec.NodeID, api.MsgStopSandbox, api.SandboxRef{ID: rec.ID}, 3*time.Minute)
+		s.restarting.Delete(rec.ID)
+		if err != nil {
 			return
 		}
 		s.store.SetSandboxState(context.Background(), rec.ID, api.SandboxStarting, nil, "")

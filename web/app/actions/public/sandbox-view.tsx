@@ -1,7 +1,7 @@
 import { clientEntry, navigate, on, ref, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { ApiError, api, errorMessage } from './api.ts'
 import { formatDate, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
@@ -27,7 +27,7 @@ import {
   Spinner,
   Switch,
   StatTile,
-  StatusPill,
+  SandboxStatusPill,
   ToggleCard,
   moveRovingFocus,
   namePattern,
@@ -80,22 +80,36 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
     handle.signal.addEventListener('abort', () => clearInterval(timer))
     subscribe((event) => {
       if (event.type === 'sandbox' && event.sandbox.id === sandbox.id) {
+        followRename(event.sandbox)
         sandbox = event.sandbox
         handle.update()
       } else if (event.type === 'sandbox.deleted' && event.deleted === sandbox.id) {
-        toast.info(`${sandbox.name} was deleted`)
-        navigate('/sandboxes')
+        leaveDeleted()
       } else if (event.type === 'resync') {
         api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}`)
           .then((fresh) => {
+            followRename(fresh)
             sandbox = fresh
             handle.update()
           })
-          .catch(() => {})
+          .catch((error) => {
+            if (error instanceof ApiError && error.status === 404) leaveDeleted()
+          })
       }
     }, handle.signal)
     handle.update()
   })
+
+  function leaveDeleted() {
+    toast.info(`${sandbox.name} was deleted`)
+    navigate('/sandboxes')
+  }
+
+  function followRename(next: Sandbox) {
+    if (next.name === sandbox.name) return
+    document.title = document.title.replace(sandbox.name, next.name)
+    updateUrl(sandboxHref(next, tab === 'overview' ? undefined : tab), { signal: handle.signal }).catch(() => {})
+  }
 
   function selectTab(next: Tab) {
     tab = next
@@ -141,7 +155,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                 >
                   <Icon name="pencil" size={14} />
                 </button>
-                <StatusPill state={sandbox.state} />
+                <SandboxStatusPill sandbox={sandbox} />
               </div>
               <div class="sub">
                 {sizeSummary(sandbox)} on{' '}
@@ -213,6 +227,11 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           </div>
         </div>
 
+        {sandbox.workerOffline && sandbox.state !== 'stopped' && sandbox.state !== 'error' && (
+          <p class="hint" style={{ marginBottom: '20px' }}>
+            {sandbox.nodeName || 'Its worker'} is offline, so this sandbox cannot be reached. It comes back when the worker reconnects.
+          </p>
+        )}
         {(sandbox.state === 'error' || sandbox.state === 'stopped') && sandbox.error && (
           <div class="error-text" style={{ marginBottom: '20px' }}>
             <Icon name="alert" size={14} />
@@ -299,10 +318,10 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           onRename={async (name) => {
             let renamed = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}`, { method: 'PATCH', body: { name } })
             toast.success(`Renamed to ${renamed.name}`)
+            followRename(renamed)
             sandbox = renamed
             renameOpen = false
             handle.update()
-            updateUrl(sandboxHref(renamed, tab === 'overview' ? undefined : tab), { signal: handle.signal }).catch(() => {})
           }}
         />
         <ForkDialog
@@ -537,7 +556,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; admin: boolean
                 <dd class="mono">{sandbox.id}</dd>
                 <dt>Status</dt>
                 <dd>
-                  <StatusPill state={sandbox.state} />
+                  <SandboxStatusPill sandbox={sandbox} />
                 </dd>
                 <dt>Size</dt>
                 <dd style={{ textTransform: 'capitalize' }}>{sandbox.size || 'custom'}</dd>

@@ -52,6 +52,7 @@ export interface Sandbox {
   tools?: Record<string, boolean>
   userId?: string
   owner?: string
+  workerOffline?: boolean
   template?: string
   templateId?: string
   templateVersion?: number

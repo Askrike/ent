@@ -41,6 +41,7 @@ const unknownOwner = "unknown owner"
 type Server struct {
 	sandboxOwners sync.Map
 	quotaLocks    sync.Map
+	restarting    sync.Map
 	previewConns  previewConns
 	slashCommands commandCache
 	sessionCache  *listingCache[api.ClaudeSession]
