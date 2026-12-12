@@ -57,25 +57,42 @@ export const SettingsView = clientEntry(
     let newToken: ApiToken | null = null
     let envSecret = true
     let currentSection: string | null = null
+    let pinnedSection = false
 
     function followVisibleSection() {
-      let visible = new Set<string>()
-      let observer = new IntersectionObserver(
-        (entries) => {
-          for (let entry of entries) {
-            if (entry.isIntersecting) visible.add(entry.target.id)
-            else visible.delete(entry.target.id)
-          }
-          let first = Array.from(document.querySelectorAll<HTMLElement>('.settings-section[id]')).find((section) => visible.has(section.id))
-          let next = first?.id ?? currentSection
-          if (next === currentSection) return
-          currentSection = next
-          handle.update()
-        },
-        { rootMargin: '-28px 0px -55% 0px' },
-      )
-      for (let section of document.querySelectorAll('.settings-section[id]')) observer.observe(section)
-      handle.signal.addEventListener('abort', () => observer.disconnect())
+      let frame = 0
+      let pick = () => {
+        frame = 0
+        if (pinnedSection) return
+        let sections = Array.from(document.querySelectorAll<HTMLElement>('.settings-section[id]'))
+        let scroller = sections[0] && scrollParent(sections[0])
+        let atEnd = scroller ? scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 : false
+        let top = scroller && scroller !== document.scrollingElement ? scroller.getBoundingClientRect().top : 0
+        let line = top + Math.min(160, window.innerHeight * 0.3)
+        let next = atEnd ? sections.at(-1) : sections.filter((section) => section.getBoundingClientRect().top <= line).at(-1) ?? sections[0]
+        if (!next || next.id === currentSection) return
+        currentSection = next.id
+        handle.update()
+      }
+      let schedule = () => {
+        if (!frame) frame = requestAnimationFrame(pick)
+      }
+      let unpin = () => {
+        pinnedSection = false
+      }
+      document.addEventListener('scroll', schedule, { capture: true, passive: true, signal: handle.signal })
+      for (let type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) document.addEventListener(type, unpin, { capture: true, passive: true, signal: handle.signal })
+      window.addEventListener('resize', schedule, { signal: handle.signal })
+      handle.signal.addEventListener('abort', () => cancelAnimationFrame(frame))
+      pick()
+    }
+
+    function scrollParent(element: HTMLElement) {
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        let overflow = getComputedStyle(parent).overflowY
+        if ((overflow === 'auto' || overflow === 'scroll') && parent.scrollHeight > parent.clientHeight) return parent
+      }
+      return document.scrollingElement as HTMLElement | null
     }
 
     handle.queueTask(() => {
@@ -355,6 +372,11 @@ export const SettingsView = clientEntry(
                   href={`#${section.id}`}
                   data-rmx-document=""
                   aria-current={section.id === currentSection ? 'location' : undefined}
+                  mix={on('click', () => {
+                    pinnedSection = true
+                    currentSection = section.id
+                    handle.update()
+                  })}
                 >
                   <Icon name={section.icon} size={14} />
                   {section.label}
@@ -873,7 +895,7 @@ export const SettingsView = clientEntry(
                         Git identity
                       </h2>
                       <p class="hint" style={{ marginTop: '4px' }}>
-                        The author name and email for commits made inside sandboxes.
+                        The author name and email for commits made inside sandboxes. Empty fields use your GitHub login and its noreply address.
                       </p>
                     </div>
                   </div>
@@ -881,11 +903,11 @@ export const SettingsView = clientEntry(
                     <div class="grid-2">
                       <label class="field">
                         <span class="label">Name</span>
-                        <input class="input" name="name" defaultValue={git.name} placeholder="Ada Lovelace" autocomplete="name" />
+                        <input class="input" name="name" defaultValue={git.name} placeholder={user?.login || 'Ada Lovelace'} autocomplete="name" />
                       </label>
                       <label class="field">
                         <span class="label">Email</span>
-                        <input class="input" name="email" type="email" defaultValue={git.email} placeholder="ada@example.com" autocomplete="email" />
+                        <input class="input" name="email" type="email" defaultValue={git.email} placeholder={user?.githubId ? `${user.githubId}+${user.login}@users.noreply.github.com` : 'ada@example.com'} autocomplete="email" />
                       </label>
                     </div>
                     <ErrorText message={errors.git} />

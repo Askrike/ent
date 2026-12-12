@@ -153,11 +153,11 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	if accountID == 0 && patFound {
 		account, accountID = pat.Account, pat.ID
 	}
-	if ident.Name == "" && account != "" {
+	if ident.Name == "" {
 		ident.Name = account
-		if accountID != 0 {
-			ident.Email = fmt.Sprintf("%d+%s@users.noreply.github.com", accountID, account)
-		}
+	}
+	if ident.Email == "" && account != "" && accountID != 0 {
+		ident.Email = fmt.Sprintf("%d+%s@users.noreply.github.com", accountID, account)
 	}
 	var gitconfig strings.Builder
 	if ident.Name != "" || ident.Email != "" {

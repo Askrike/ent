@@ -15,21 +15,33 @@ function supportedZones() {
   }
 }
 
-export function TimezoneCard(handle: Handle<{ id: string; timezone?: string }>) {
-  let zone = handle.props.timezone || 'UTC'
-  let zones = supportedZones()
+function ZoneClock(handle: Handle<{ zone: string }>) {
   let now = new Date().toISOString()
-  let busy = false
-  let error: string | null = null
 
   handle.queueTask(() => {
-    if (!handle.props.timezone) zone = browserZone()
-    now = new Date().toISOString()
     let timer = setInterval(() => {
       now = new Date().toISOString()
       handle.update()
     }, 15_000)
     handle.signal.addEventListener('abort', () => clearInterval(timer))
+  })
+
+  return () => (
+    <strong title={now}>
+      {clockTime(now, handle.props.zone)} {zoneName(handle.props.zone, now)}
+    </strong>
+  )
+}
+
+export function TimezoneCard(handle: Handle<{ id: string; timezone?: string }>) {
+  let zone = handle.props.timezone || 'UTC'
+  let zones = supportedZones()
+  let busy = false
+  let error: string | null = null
+
+  handle.queueTask(() => {
+    if (handle.props.timezone) return
+    zone = browserZone()
     handle.update()
   })
 
@@ -70,9 +82,7 @@ export function TimezoneCard(handle: Handle<{ id: string; timezone?: string }>) 
               </h2>
               <p class="muted small" style={{ marginTop: '4px' }}>
                 Routines run on this clock, and the dashboard shows their times in it. It is now{' '}
-                <strong title={now}>
-                  {clockTime(now, zone)} {zoneName(zone, now)}
-                </strong>{' '}
+                <ZoneClock zone={zone} />{' '}
                 there.
               </p>
             </div>
