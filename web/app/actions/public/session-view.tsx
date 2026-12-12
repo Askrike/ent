@@ -86,6 +86,7 @@ export const SessionView = clientEntry(
     let pendingId = 0
     let streamState: StreamState = 'connecting'
     let streamProblem = ''
+    let shownStarting = false
     let backlogLoaded = false
     let stuck = true
     let unseen = 0
@@ -187,6 +188,7 @@ export const SessionView = clientEntry(
       unseen = 0
       stuck = true
       streamProblem = ''
+      shownStarting = false
       backlogLoaded = log.events.length > 0
       messages = []
       loadMessages(signal)
@@ -486,7 +488,11 @@ export const SessionView = clientEntry(
       let mailboxWaiting = waitingMessages(messages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       let signingIn = activity !== undefined && toolKind(activity.tool) === 'login'
-      let loadingTranscript = items.length === 0 && outgoing.length === 0 && !backlogLoaded && !session.starting
+      let emptySoFar = items.length === 0 && outgoing.length === 0
+      if (!emptySoFar || backlogLoaded) shownStarting = false
+      let starting = emptySoFar && (session.starting || shownStarting)
+      if (starting) shownStarting = true
+      let loadingTranscript = emptySoFar && !backlogLoaded && !starting
       syncTitle(question || waiting || signingIn ? '❓' : working ? '●' : '')
 
       return (
@@ -672,7 +678,7 @@ export const SessionView = clientEntry(
           </header>
 
           <div class="transcript" role="log" aria-live="polite" aria-busy={working ? 'true' : 'false'}>
-            {items.length === 0 && outgoing.length === 0 && session.starting ? (
+            {starting ? (
               <>
                 {session.firstPrompt && (
                   <div class="msg-user outgoing">
@@ -773,7 +779,7 @@ export const SessionView = clientEntry(
                 </div>
               </div>
             ))}
-            {working && !question && !signingIn && !loadingTranscript && <WorkingIndicator since={workingSince(log.events)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
+            {working && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={workingSince(log.events)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
             {question && (
               <div class="transcript-waiting" role="status">
                 <Icon name="help" size={13} />
