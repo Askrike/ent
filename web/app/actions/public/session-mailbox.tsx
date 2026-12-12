@@ -1,7 +1,7 @@
 import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { ApiError, api, errorMessage } from './api.ts'
 import { timeAgo, timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
@@ -247,9 +247,18 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
     return result && !result.isError ? parseRoutineId(result.text) : null
   }
 
+  async function routineById(id: string) {
+    try {
+      return await api<Routine>(`/api/v1/routines/${encodeURIComponent(id)}`)
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return null
+      throw error
+    }
+  }
+
   async function load(id: string) {
     try {
-      let found = (await knownRoutines()).find((candidate) => candidate.id === id)
+      let found = (await knownRoutines()).find((candidate) => candidate.id === id) ?? (await routineById(id))
       if (handle.signal.aborted) return
       routine = found ?? null
       state = found ? 'ready' : 'gone'
@@ -265,6 +274,10 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
     subscribe((event) => {
       let id = routineId()
       if (!id) return
+      if (event.type === 'resync') {
+        load(id)
+        return
+      }
       if (event.type === 'routine' && event.routine.id === id) {
         routine = event.routine
         state = 'ready'
