@@ -404,7 +404,7 @@ export default createController(routes, {
       return withSession(context, async ({ api, status }) => {
         let [inbox, sandboxes, defaultModel] = await Promise.all([inboxes.get(context), sandboxesOrNull(api), sessionModelOrUndefined(api)])
         let sessions = inbox ?? (await sessionsOrUndefined(api, '/api/v1/sessions'))
-        let running = sandboxes?.filter((sandbox) => sandbox.state === 'running').map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
+        let running = sandboxes?.filter((sandbox) => sandbox.state === 'running' && !sandbox.workerOffline).map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
         return page(
           context,
           status,

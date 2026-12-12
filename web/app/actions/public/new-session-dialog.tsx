@@ -311,7 +311,7 @@ export function NewSessionComposer(
   async function loadSandboxes() {
     try {
       let all = (await api<Sandbox[]>('/api/v1/sandboxes', { signal: handle.signal })) ?? []
-      running = all.filter((sandbox) => sandbox.state === 'running').map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
+      running = all.filter((sandbox) => sandbox.state === 'running' && !sandbox.workerOffline).map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
       runningCache = running
       let last = memory().sandboxId
       if (last && !all.some((sandbox) => sandbox.id === last)) forgetSandbox(last)

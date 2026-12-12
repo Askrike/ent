@@ -135,7 +135,7 @@ function loadTemplates() {
 }
 
 function defaultRoutineSandbox(sandboxes: Sandbox[]) {
-  let running = sandboxes.filter((sandbox) => sandbox.state === 'running')
+  let running = sandboxes.filter((sandbox) => sandbox.state === 'running' && !sandbox.workerOffline)
   let pool = running.length > 0 ? running : sandboxes
   return pool.find((sandbox) => sandbox.admin) ?? pool.reduce((latest, sandbox) => ((sandbox.startedAt ?? '') > (latest.startedAt ?? '') ? sandbox : latest))
 }
