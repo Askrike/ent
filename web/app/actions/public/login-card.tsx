@@ -552,7 +552,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
                   <CopyButton value={signinCommand(request)} label="Copy" />
                 </div>
                 <p class="login-note">
-                  No bat yet? <code>curl -fsSL {location.origin}/install-cli.sh | sh</code>
+                  No bat yet? <code>curl -fsSL {location.origin}/install-cli.sh | sh</code>, or on Windows in PowerShell <code>irm {location.origin}/install-cli.ps1 | iex</code>
                 </p>
               </>
             )}

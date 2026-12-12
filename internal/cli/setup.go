@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/sys/unix"
 
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/client"
@@ -36,23 +35,6 @@ func askEnter(prompt string) (skip bool, err error) {
 	fmt.Fprint(os.Stderr, prompt)
 	answer, err := readAnswer()
 	return isSkip(answer), err
-}
-
-func lineTyped(wait time.Duration) bool {
-	if promptReader.Buffered() > 0 {
-		return true
-	}
-	fd := int(os.Stdin.Fd())
-	var set unix.FdSet
-	set.Zero()
-	set.Set(fd)
-	timeout := unix.NsecToTimeval(wait.Nanoseconds())
-	n, err := unix.Select(fd+1, &set, nil, nil, &timeout)
-	if err != nil {
-		time.Sleep(wait)
-		return false
-	}
-	return n > 0
 }
 
 func stepTitle(n, of int, title string) {

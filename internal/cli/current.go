@@ -6,12 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/spf13/cobra"
-	"golang.org/x/sys/unix"
 
 	"github.com/anforsm/bat.dev/internal/client"
 )
@@ -22,25 +19,6 @@ var errNoTerminal = errors.New("current only works in an interactive terminal: p
 
 func currentPath() string {
 	return filepath.Join(filepath.Dir(client.ConfigPath()), "current.json")
-}
-
-func terminalSession() (string, error) {
-	if !isTTY(os.Stdin) && !isTTY(os.Stderr) {
-		return "", errNoTerminal
-	}
-	sid, err := unix.Getsid(0)
-	if err != nil {
-		return "", errNoTerminal
-	}
-	return strconv.Itoa(sid), nil
-}
-
-func sessionAlive(sid string) bool {
-	pid, err := strconv.Atoi(sid)
-	if err != nil {
-		return false
-	}
-	return syscall.Kill(pid, 0) != syscall.ESRCH
 }
 
 func loadCurrent() map[string]string {

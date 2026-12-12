@@ -13,6 +13,9 @@ dist:
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/bat-$$os-$$arch ./cmd/bat || exit 1; \
 	done
 	for arch in amd64 arm64; do \
+		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/bat-windows-$$arch.exe ./cmd/bat || exit 1; \
+	done
+	for arch in amd64 arm64; do \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/bat-agent-linux-$$arch ./cmd/bat-agent || exit 1; \
 	done
 
@@ -22,6 +25,7 @@ test:
 vet:
 	go vet ./...
 	GOOS=linux go vet ./...
+	GOOS=windows go vet ./cmd/bat
 
 web:
 	cd web && pnpm install --frozen-lockfile

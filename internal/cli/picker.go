@@ -54,14 +54,14 @@ func pick(title string, items []string, selected int) (int, error) {
 	fmt.Fprint(os.Stderr, "\x1b[?25l")
 	defer fmt.Fprint(os.Stderr, "\x1b[?25h")
 	render()
-	buf := make([]byte, 8)
+	readKeys := keyReader(fd)
 	for {
-		n, err := os.Stdin.Read(buf)
+		keys, err := readKeys()
 		if err != nil {
 			clear()
 			return -1, err
 		}
-		for _, key := range splitKeys(buf[:n]) {
+		for _, key := range keys {
 			switch {
 			case key == "\r" || key == "\n":
 				clear()

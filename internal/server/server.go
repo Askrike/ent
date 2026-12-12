@@ -279,6 +279,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /install.sh", s.handleInstallWorker)
 	mux.HandleFunc("GET /install-cli.sh", s.handleInstallCLI)
+	mux.HandleFunc("GET /install-cli.ps1", s.handleInstallCLIPowerShell)
 	mux.HandleFunc("GET /download/{name}", s.handleDownload)
 	mux.HandleFunc("GET /api/v1/tls/ask", s.handleTLSAsk)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })

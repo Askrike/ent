@@ -6,13 +6,9 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
-	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -52,9 +48,8 @@ func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentpr
 			defer term.Restore(int(os.Stdin.Fd()), state)
 		}
 		resize := make(chan agentproto.Resize, 1)
-		winch := make(chan os.Signal, 1)
-		signal.Notify(winch, syscall.SIGWINCH)
-		defer signal.Stop(winch)
+		winch, stopWatching := watchTerminalResize()
+		defer stopWatching()
 		go func() {
 			for range winch {
 				if cols, rows, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
@@ -400,17 +395,6 @@ func forwardCmd() *cobra.Command {
 		},
 	}
 	return cmd
-}
-
-func openBrowser(url string) error {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	return cmd.Start()
 }
 
 func desktopCmd() *cobra.Command {

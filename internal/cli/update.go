@@ -37,7 +37,7 @@ func updateCmd() *cobra.Command {
 				return err
 			}
 			exe, _ = filepath.EvalSymlinks(exe)
-			url := fmt.Sprintf("%s/download/bat-%s-%s", cfg.URL, runtime.GOOS, runtime.GOARCH)
+			url := fmt.Sprintf("%s/download/bat-%s-%s%s", cfg.URL, runtime.GOOS, runtime.GOARCH, executableSuffix)
 			req, _ := http.NewRequestWithContext(cmd.Context(), http.MethodGet, url, nil)
 			resp, err := http.DefaultClient.Do(req)
 			if err != nil {
@@ -72,7 +72,7 @@ func replaceBinary(exe string, body io.Reader) error {
 	if err := writeExecutable(tmp, body); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), exe); err != nil {
+	if err := swapBinary(tmp.Name(), exe); err != nil {
 		os.Remove(tmp.Name())
 		return err
 	}

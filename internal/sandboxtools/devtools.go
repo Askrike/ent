@@ -43,7 +43,7 @@ func ensureChrome() error {
 		os.Setenv("DISPLAY", ":1")
 	}
 	launch := exec.Command(chromeLauncher)
-	launch.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	launch.SysProcAttr = detachedSession()
 	if err := launch.Start(); err != nil {
 		return fmt.Errorf("start Chrome: %w", err)
 	}

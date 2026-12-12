@@ -397,3 +397,21 @@ func TestSandboxStatsPassesUsageHistoryRange(t *testing.T) {
 		t.Fatalf("bad usageFrom: %d", res.Code)
 	}
 }
+
+func TestDownloadServesWindowsCLIButNoWindowsAgent(t *testing.T) {
+	dist := t.TempDir()
+	os.WriteFile(filepath.Join(dist, "bat-windows-amd64.exe"), []byte("exe"), 0o755)
+	os.WriteFile(filepath.Join(dist, "bat-agent-windows-amd64.exe"), []byte("agent"), 0o755)
+	s := newTestServer(t)
+	s.cfg.DistDir = dist
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/download/bat-windows-amd64.exe", nil))
+	if rec.Code != http.StatusOK || rec.Body.String() != "exe" {
+		t.Fatalf("windows cli: code=%d body=%q", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/download/bat-agent-windows-amd64.exe", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("windows agent: code=%d", rec.Code)
+	}
+}

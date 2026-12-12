@@ -12,7 +12,7 @@
 
 ## The `bat` CLI on the user's computer
 
-The user installs it with `curl -fsSL $BAT_URL/install-cli.sh | sh`, then `bat login` (approves the device in the browser). `bat setup` connects GitHub and Claude, sets up their local agents and starts a sandbox in one go. Every command prints JSON when piped. A sandbox name can be `current`, the last one used in that terminal (`bat use <sandbox>` sets it).
+The user installs it with `curl -fsSL $BAT_URL/install-cli.sh | sh` (macOS, Linux, WSL or Git Bash on Windows) or `irm $BAT_URL/install-cli.ps1 | iex` (Windows PowerShell), then `bat login` (approves the device in the browser). `bat setup` connects GitHub and Claude, sets up their local agents and starts a sandbox in one go. Every command prints JSON when piped. A sandbox name can be `current`, the last one used in that terminal (`bat use <sandbox>` sets it).
 
 | Area | Commands |
 |---|---|

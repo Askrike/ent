@@ -9,7 +9,6 @@ import (
 	"os/exec"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -171,7 +170,7 @@ func showAndroidScreen() error {
 	}
 	mirror := exec.Command("scrcpy", "--serial", AndroidSerial, "--window-title", "Android", "--max-size", "1000", "--stay-awake")
 	mirror.Env = append(os.Environ(), "DISPLAY="+displayOrDefault())
-	mirror.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	mirror.SysProcAttr = detachedSession()
 	if err := mirror.Start(); err != nil {
 		return err
 	}

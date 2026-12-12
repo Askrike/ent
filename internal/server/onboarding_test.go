@@ -11,13 +11,36 @@ import (
 func TestInstallScriptSignsInWithGitHubThenRunsSetup(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
-	for _, want := range []string{`BAT_URL="https://bat.example.com"`, `bat" login "$BAT_URL" </dev/tty`, `bat" setup </dev/tty`} {
+	for _, want := range []string{`BAT_URL="https://bat.example.com"`, `bat$EXE" login "$BAT_URL" </dev/tty`, `bat$EXE" setup </dev/tty`} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("install script lacks %q:\n%s", want, script)
 		}
 	}
 	if strings.Contains(script, "__") || strings.Contains(script, "invite") {
 		t.Fatalf("install script has a leftover placeholder or invite:\n%s", script)
+	}
+}
+
+func TestInstallScriptInstallsTheWindowsBinaryFromGitBash(t *testing.T) {
+	s := newTestServer(t)
+	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
+	for _, want := range []string{`MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe`, `/download/bat-$OS-$ARCH$EXE`, `RUN=winpty`, `$RUN "$DIR/bat$EXE" setup </dev/tty`} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("install script lacks %q:\n%s", want, script)
+		}
+	}
+}
+
+func TestPowerShellInstallScriptSignsInThenRunsSetup(t *testing.T) {
+	s := newTestServer(t)
+	script := callBody(s, "GET", "/install-cli.ps1", "", "").Body.String()
+	for _, want := range []string{`$BatUrl = 'https://bat.example.com'`, `/download/bat-windows-$Arch.exe`, `& $Exe login $BatUrl`, `& $Exe setup`} {
+		if !strings.Contains(script, want) {
+			t.Fatalf("powershell install script lacks %q:\n%s", want, script)
+		}
+	}
+	if strings.Contains(script, "__") {
+		t.Fatalf("powershell install script has a leftover placeholder:\n%s", script)
 	}
 }
 

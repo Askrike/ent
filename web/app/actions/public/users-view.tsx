@@ -69,6 +69,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
   let removing: User | null = null
   let welcoming: string | null = null
   let setupCommand = ''
+  let windowsSetupCommand = ''
   let pending = false
   let error: string | null = null
 
@@ -119,6 +120,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
 
   handle.queueTask(() => {
     setupCommand = `curl -fsSL ${location.origin}/install-cli.sh | sh`
+    windowsSetupCommand = `irm ${location.origin}/install-cli.ps1 | iex`
   })
 
   return () => {
@@ -297,7 +299,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
           }}
           icon="link"
           title={`Send this to ${welcoming ?? ''}`}
-          description="They paste it into a terminal on their Mac or Linux machine. It installs the bat CLI, has them sign in with GitHub as this user, connects Claude and starts their first sandbox."
+          description="They paste it into a terminal on their Mac, Linux or Windows machine. It installs the bat CLI, has them sign in with GitHub as this user, connects Claude and starts their first sandbox."
           footer={
             <button
               type="button"
@@ -314,6 +316,8 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
           {welcoming && (
             <div class="stack">
               <CodeBlock code={setupCommand} hero wrap />
+              <span class="hint">On Windows, in PowerShell:</span>
+              <CodeBlock code={windowsSetupCommand} wrap />
               <span class="hint">
                 The command is the same for everyone and holds no secret. Only GitHub accounts you added here can sign in.
               </span>

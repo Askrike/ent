@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 )
 
 const (
@@ -178,5 +177,5 @@ func SignalHandover(args []string) error {
 	if !HandoverReady(pid) {
 		return fmt.Errorf("the running agent (pid %d) cannot hand over; restart it instead", pid)
 	}
-	return syscall.Kill(pid, syscall.SIGHUP)
+	return signalHangup(pid)
 }

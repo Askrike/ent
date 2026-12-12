@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"math"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/pbkdf2"
@@ -86,5 +87,34 @@ func TestParseBinaryCookies(t *testing.T) {
 	cookies, err := ParseBinaryCookies(file, []string{"example.test"})
 	if err != nil || len(cookies) != 1 || cookies[0].Value != "value-1" || !cookies[0].Secure || !cookies[0].HTTPOnly || cookies[0].Expires != 800000000+macEpochOffset {
 		t.Fatalf("got %+v, %v", cookies, err)
+	}
+}
+
+func TestDecryptChromiumOpensWindowsAESGCMCookies(t *testing.T) {
+	key := bytes.Repeat([]byte{9}, 32)
+	block, _ := aes.NewCipher(key)
+	gcm, _ := cipher.NewGCM(block)
+	nonce := bytes.Repeat([]byte{3}, gcm.NonceSize())
+	plain := append(bytes.Repeat([]byte{7}, 32), []byte("windows-session")...)
+	enc := append(append([]byte("v10"), nonce...), gcm.Seal(nil, nonce, plain, nil)...)
+	got, err := decryptChromium(enc, [][]byte{key}, 24)
+	if err != nil || got != "windows-session" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+func TestReadChromiumExplainsAppBoundEncryption(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "Cookies")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Exec(`CREATE TABLE meta (key TEXT, value TEXT)`)
+	db.Exec(`CREATE TABLE cookies (host_key TEXT, name TEXT, path TEXT, is_secure INT, is_httponly INT, has_expires INT, expires_utc INT, samesite INT, value TEXT, encrypted_value BLOB)`)
+	db.Exec(`INSERT INTO cookies VALUES ('.example.test', 'sid', '/', 1, 1, 0, 0, 1, '', ?)`, append([]byte("v20"), bytes.Repeat([]byte{1}, 40)...))
+	db.Close()
+	_, err = readChromium(Source{Browser: "Chrome", Path: path, kind: chromium}, []string{"example.test"})
+	if err == nil || !strings.Contains(err.Error(), "Firefox") {
+		t.Fatalf("got %v", err)
 	}
 }

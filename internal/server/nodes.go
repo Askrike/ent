@@ -269,7 +269,7 @@ func sanitizeName(in string) string {
 	return out
 }
 
-var downloadRe = regexp.MustCompile(`^bat(-agent)?-(linux|darwin)-(amd64|arm64)$`)
+var downloadRe = regexp.MustCompile(`^(bat(-agent)?-(linux|darwin)-(amd64|arm64)|bat-windows-(amd64|arm64)\.exe)$`)
 
 func (s *Server) resolveDownload(name string) (string, bool) {
 	if !downloadRe.MatchString(name) {
@@ -316,4 +316,9 @@ func (s *Server) handleInstallWorker(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleInstallCLI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 	w.Write([]byte(strings.ReplaceAll(installCLIScript, "__BAT_URL__", s.cfg.BaseURL)))
+}
+
+func (s *Server) handleInstallCLIPowerShell(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Write([]byte(strings.ReplaceAll(installCLIPowerShellScript, "__BAT_URL__", s.cfg.BaseURL)))
 }

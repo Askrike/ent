@@ -146,6 +146,12 @@ curl -fsSL https://bat.yourdomain.com/install-cli.sh | sh
 bat login bat.yourdomain.com
 ```
 
+On Windows, run this in PowerShell instead (Git Bash works with the command above too):
+
+```powershell
+irm https://bat.yourdomain.com/install-cli.ps1 | iex
+```
+
 `bat login` opens your browser to approve the device, like `gh auth login`.
 
 ### 4. Connect Claude and GitHub

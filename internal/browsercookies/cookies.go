@@ -35,9 +35,12 @@ type Source struct {
 	Blocked bool
 	kind    kind
 	keyring string
+	root    string
 }
 
 var ErrNeedsFullDiskAccess = errors.New("macOS needs Full Disk Access to read Safari's cookies")
+
+var errAppBoundEncryption = errors.New("app-bound")
 
 var openFile = func(path string) (*os.File, error) { return os.Open(path) }
 
@@ -52,16 +55,17 @@ type chromiumBrowser struct {
 	name    string
 	linux   string
 	mac     string
+	windows string
 	keyring string
 }
 
 var chromiumBrowsers = []chromiumBrowser{
-	{"Chrome", "google-chrome", "Google/Chrome", "Chrome Safe Storage"},
-	{"Chromium", "chromium", "Chromium", "Chromium Safe Storage"},
-	{"Brave", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser", "Brave Safe Storage"},
-	{"Edge", "microsoft-edge", "Microsoft Edge", "Microsoft Edge Safe Storage"},
-	{"Arc", "", "Arc/User Data", "Arc Safe Storage"},
-	{"Chrome", "bat-chrome", "", "Chrome Safe Storage"},
+	{"Chrome", "google-chrome", "Google/Chrome", "Google/Chrome/User Data", "Chrome Safe Storage"},
+	{"Chromium", "chromium", "Chromium", "Chromium/User Data", "Chromium Safe Storage"},
+	{"Brave", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser/User Data", "Brave Safe Storage"},
+	{"Edge", "microsoft-edge", "Microsoft Edge", "Microsoft/Edge/User Data", "Microsoft Edge Safe Storage"},
+	{"Arc", "", "Arc/User Data", "", "Arc Safe Storage"},
+	{"Chrome", "bat-chrome", "", "", "Chrome Safe Storage"},
 }
 
 func Sources() []Source {
@@ -73,6 +77,10 @@ func Sources() []Source {
 		case "darwin":
 			if b.mac != "" {
 				root = filepath.Join(home, "Library", "Application Support", b.mac)
+			}
+		case "windows":
+			if b.windows != "" && os.Getenv("LOCALAPPDATA") != "" {
+				root = filepath.Join(os.Getenv("LOCALAPPDATA"), filepath.FromSlash(b.windows))
 			}
 		default:
 			if b.linux != "" {
@@ -87,15 +95,18 @@ func Sources() []Source {
 			for _, rel := range []string{"Network/Cookies", "Cookies"} {
 				path := filepath.Join(dir, rel)
 				if fileExists(path) {
-					out = append(out, Source{Browser: b.name, Profile: filepath.Base(dir), Path: path, kind: chromium, keyring: b.keyring})
+					out = append(out, Source{Browser: b.name, Profile: filepath.Base(dir), Path: path, kind: chromium, keyring: b.keyring, root: root})
 					break
 				}
 			}
 		}
 	}
 	firefoxRoot := filepath.Join(home, ".mozilla", "firefox")
-	if runtime.GOOS == "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
 		firefoxRoot = filepath.Join(home, "Library", "Application Support", "Firefox", "Profiles")
+	case "windows":
+		firefoxRoot = filepath.Join(os.Getenv("APPDATA"), "Mozilla", "Firefox", "Profiles")
 	}
 	profiles, _ := filepath.Glob(filepath.Join(firefoxRoot, "*", "cookies.sqlite"))
 	for _, path := range profiles {
@@ -321,7 +332,7 @@ const chromeEpochOffset = 11644473600
 func readChromium(src Source, domains []string) ([]api.BrowserCookie, error) {
 	db, done, err := openSnapshot(src.Path)
 	if err != nil {
-		return nil, err
+		return nil, explainLockedFile(err, src.Browser)
 	}
 	defer done()
 	version := 0
@@ -336,6 +347,7 @@ func readChromium(src Source, domains []string) ([]api.BrowserCookie, error) {
 	}
 	defer rows.Close()
 	var out []api.BrowserCookie
+	appBound := false
 	for rows.Next() {
 		var host, name, path, value string
 		var secure, httpOnly, hasExpires bool
@@ -351,6 +363,7 @@ func readChromium(src Source, domains []string) ([]api.BrowserCookie, error) {
 		if value == "" && len(enc) > 0 {
 			value, err = decryptChromium(enc, keys, version)
 			if err != nil {
+				appBound = appBound || errors.Is(err, errAppBoundEncryption)
 				continue
 			}
 		}
@@ -359,6 +372,9 @@ func readChromium(src Source, domains []string) ([]api.BrowserCookie, error) {
 			c.Expires = float64(expires)/1e6 - chromeEpochOffset
 		}
 		out = append(out, c)
+	}
+	if len(out) == 0 && appBound {
+		return nil, fmt.Errorf("%s on Windows locks its cookies to %s itself, so bat cannot copy them: sign in to the site in Firefox and copy from there, or use Sign in here", src.Browser, src.Browser)
 	}
 	return out, rows.Err()
 }
@@ -376,6 +392,13 @@ func chromiumSameSite(v int) string {
 }
 
 func chromiumKeys(src Source) ([][]byte, error) {
+	if runtime.GOOS == "windows" {
+		key, err := windowsChromiumKey(filepath.Join(src.root, "Local State"))
+		if err != nil {
+			return nil, fmt.Errorf("could not unlock %s's cookie key: %w", src.Browser, err)
+		}
+		return [][]byte{key}, nil
+	}
 	if runtime.GOOS == "darwin" {
 		out, err := exec.Command("security", "find-generic-password", "-w", "-s", src.keyring).Output()
 		if err != nil {
@@ -405,25 +428,18 @@ func decryptChromium(enc []byte, keys [][]byte, version int) (string, error) {
 		return "", errors.New("short value")
 	}
 	prefix := string(enc[:3])
+	if prefix == "v20" {
+		return "", errAppBoundEncryption
+	}
 	if prefix != "v10" && prefix != "v11" {
 		return "", errors.New("unsupported cookie encryption " + prefix)
 	}
 	ct := enc[3:]
-	if len(ct) == 0 || len(ct)%aes.BlockSize != 0 {
-		return "", errors.New("bad ciphertext length")
-	}
 	for _, key := range keys {
-		block, err := aes.NewCipher(key)
-		if err != nil {
-			return "", err
-		}
-		out := make([]byte, len(ct))
-		cipher.NewCBCDecrypter(block, []byte(strings.Repeat(" ", aes.BlockSize))).CryptBlocks(out, ct)
-		pad := int(out[len(out)-1])
-		if pad < 1 || pad > aes.BlockSize || pad > len(out) {
+		out, ok := decryptWithKey(ct, key)
+		if !ok {
 			continue
 		}
-		out = out[:len(out)-pad]
 		if version >= 24 && len(out) >= 32 {
 			out = out[32:]
 		}
@@ -433,6 +449,36 @@ func decryptChromium(enc []byte, keys [][]byte, version int) (string, error) {
 		return string(out), nil
 	}
 	return "", errors.New("could not decrypt cookie")
+}
+
+const (
+	windowsKeySize = 32
+	gcmNonceSize   = 12
+)
+
+func decryptWithKey(ct, key []byte) ([]byte, bool) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, false
+	}
+	if len(key) == windowsKeySize {
+		gcm, err := cipher.NewGCM(block)
+		if err != nil || len(ct) < gcmNonceSize+gcm.Overhead() {
+			return nil, false
+		}
+		out, err := gcm.Open(nil, ct[:gcmNonceSize], ct[gcmNonceSize:], nil)
+		return out, err == nil
+	}
+	if len(ct) == 0 || len(ct)%aes.BlockSize != 0 {
+		return nil, false
+	}
+	out := make([]byte, len(ct))
+	cipher.NewCBCDecrypter(block, []byte(strings.Repeat(" ", aes.BlockSize))).CryptBlocks(out, ct)
+	pad := int(out[len(out)-1])
+	if pad < 1 || pad > aes.BlockSize || pad > len(out) {
+		return nil, false
+	}
+	return out[:len(out)-pad], true
 }
 
 func printable(b []byte) bool {
@@ -447,7 +493,7 @@ func printable(b []byte) bool {
 func readFirefox(path string, domains []string) ([]api.BrowserCookie, error) {
 	db, done, err := openSnapshot(path)
 	if err != nil {
-		return nil, err
+		return nil, explainLockedFile(err, "Firefox")
 	}
 	defer done()
 	rows, err := db.Query(`SELECT host, name, value, path, expiry, isSecure, isHttpOnly, sameSite FROM moz_cookies`)

@@ -69,10 +69,12 @@ set -eu
 
 BAT_URL="__BAT_URL__"
 
+EXE=""
 case "$(uname -s)" in
   Linux) OS=linux ;;
   Darwin) OS=darwin ;;
-  *) echo "bat runs on Linux and macOS, not $(uname -s)" >&2; exit 1 ;;
+  MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe ;;
+  *) echo "bat runs on Linux, macOS and Windows, not $(uname -s)" >&2; exit 1 ;;
 esac
 
 case "$(uname -m)" in
@@ -84,10 +86,15 @@ esac
 DIR="${BAT_INSTALL_DIR:-$HOME/.local/bin}"
 mkdir -p "$DIR"
 TMP="$(mktemp)"
-curl -fsSL "$BAT_URL/download/bat-$OS-$ARCH" -o "$TMP"
+curl -fsSL "$BAT_URL/download/bat-$OS-$ARCH$EXE" -o "$TMP"
 chmod +x "$TMP"
-mv -f "$TMP" "$DIR/bat"
-printf '\033[32m✓\033[0m installed bat to %s\n' "$DIR/bat"
+mv -f "$TMP" "$DIR/bat$EXE"
+printf '\033[32m✓\033[0m installed bat to %s\n' "$DIR/bat$EXE"
+
+if [ "$OS" = windows ] && command -v powershell.exe >/dev/null 2>&1; then
+  WINDIR_BAT="$(cygpath -w "$DIR")"
+  powershell.exe -NoProfile -Command "\$d = '$WINDIR_BAT'; \$p = [Environment]::GetEnvironmentVariable('Path', 'User'); if ((\$p -split ';') -notcontains \$d) { [Environment]::SetEnvironmentVariable('Path', ((@(\$p, \$d) | Where-Object { \$_ }) -join ';'), 'User') }" >/dev/null 2>&1 || true
+fi
 
 case ":$PATH:" in
   *":$DIR:"*) ;;
@@ -113,6 +120,41 @@ if ! (: </dev/tty) 2>/dev/null; then
   exit 0
 fi
 
-"$DIR/bat" login "$BAT_URL" </dev/tty
-exec "$DIR/bat" setup </dev/tty
+RUN=""
+if [ "$OS" = windows ]; then
+  case "$(tty </dev/tty 2>/dev/null)" in
+    /dev/pty*) if command -v winpty >/dev/null 2>&1; then RUN=winpty; fi ;;
+  esac
+fi
+
+$RUN "$DIR/bat$EXE" login "$BAT_URL" </dev/tty
+exec $RUN "$DIR/bat$EXE" setup </dev/tty
+`
+
+const installCLIPowerShellScript = `& {
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+
+$BatUrl = '__BAT_URL__'
+$Arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+$Dir = if ($env:BAT_INSTALL_DIR) { $env:BAT_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\bat' }
+New-Item -ItemType Directory -Force -Path $Dir | Out-Null
+$Exe = Join-Path $Dir 'bat.exe'
+$Tmp = "$Exe.download"
+Invoke-WebRequest -UseBasicParsing -Uri "$BatUrl/download/bat-windows-$Arch.exe" -OutFile $Tmp
+Remove-Item -Force -ErrorAction SilentlyContinue "$Exe.old"
+if (Test-Path $Exe) { Move-Item $Exe "$Exe.old" }
+Move-Item $Tmp $Exe
+Write-Host "installed bat to $Exe"
+
+$UserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+if (($UserPath -split ';') -notcontains $Dir) {
+  [Environment]::SetEnvironmentVariable('Path', ((@($UserPath, $Dir) | Where-Object { $_ }) -join ';'), 'User')
+  Write-Host "added $Dir to your PATH"
+}
+if (($env:Path -split ';') -notcontains $Dir) { $env:Path = "$env:Path;$Dir" }
+
+& $Exe login $BatUrl
+if ($LASTEXITCODE -eq 0) { & $Exe setup }
+}
 `
