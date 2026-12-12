@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 )
 
 var stoppedSandbox = regexp.MustCompile(`^sandbox (\S+) is stopped$`)
+
+var freeMemory = regexp.MustCompile(`(\d+) MB memory free`)
 
 var unknownTopCommand = regexp.MustCompile(`^unknown command "[^"]*" for "bat"$`)
 
@@ -25,6 +28,9 @@ func errorHint(err error) string {
 		return "start it with: bat start " + m[1]
 	}
 	if strings.Contains(err.Error(), "no worker can take this sandbox") {
+		if fit := customSizeThatFits(err.Error()); fit != "" {
+			return "a smaller sandbox fits: " + fit + ", or stop a sandbox you are not using (bat ls, bat stop NAME)"
+		}
 		if strings.Contains(err.Error(), " is offline") {
 			return "stop a sandbox you are not using (bat ls, bat stop NAME) or wait until the offline worker is back (bat worker ls)"
 		}
@@ -113,4 +119,18 @@ func editDistance(a, b string) int {
 		prev = cur
 	}
 	return prev[len(rb)]
+}
+
+func customSizeThatFits(message string) string {
+	most := 0
+	for _, m := range freeMemory.FindAllStringSubmatch(message, -1) {
+		if mb, err := strconv.Atoi(m[1]); err == nil && mb > most {
+			most = mb
+		}
+	}
+	memory := most / 512 * 512
+	if memory < 1024 {
+		return ""
+	}
+	return fmt.Sprintf("--cpus 1 --memory %d --disk 20", min(memory, 2048))
 }
