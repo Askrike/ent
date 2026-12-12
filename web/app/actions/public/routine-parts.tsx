@@ -501,12 +501,26 @@ function WhereField(
     let { draft, sandboxes, templates, sessions, onChange } = handle.props
     let choice = eachRun(draft)
     if (sandboxes === null) {
+      let placeholder = (choice === 'template' ? draft.placeTemplate : choice === 'message' ? draft.sessionSandbox : draft.placeSandbox) || 'Loading sandboxes…'
+      let loadingSelect = (
+        <select class="select" disabled aria-label="Sandbox">
+          <option>{placeholder}</option>
+        </select>
+      )
       return (
-        <div class="field">
+        <div class="field" aria-busy="true">
           <span class="label">Where</span>
-          <div class="row hint">
-            <Spinner /> Loading sandboxes…
-          </div>
+          {choice === 'message' ? (
+            <div class="grid-2">
+              {loadingSelect}
+              <select class="select" disabled aria-label="Session">
+                <option>Loading sessions…</option>
+              </select>
+            </div>
+          ) : (
+            loadingSelect
+          )}
+          <span class="hint">{eachRunHints[choice]}</span>
         </div>
       )
     }
@@ -594,9 +608,9 @@ function WhereField(
               <option>Choose a sandbox first</option>
             </select>
           ) : sessions === 'loading' || sessions === null ? (
-            <div class="row hint">
-              <Spinner /> Loading sessions…
-            </div>
+            <select class="select" disabled aria-label="Session" aria-busy="true">
+              <option>Loading sessions…</option>
+            </select>
           ) : sessions === 'error' || sessions.length === 0 ? (
             <span class="hint">{sessions === 'error' ? 'Could not list its sessions.' : 'This sandbox has no sessions yet.'}</span>
           ) : (
