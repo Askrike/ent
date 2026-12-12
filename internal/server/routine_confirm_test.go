@@ -157,3 +157,20 @@ func TestRoutineTitlesAndReminders(t *testing.T) {
 		t.Fatalf("reminder %+v", view)
 	}
 }
+
+func TestYesAfterCreateRoutineOnTheCardMakesNoSecondCopy(t *testing.T) {
+	s, rec, sess, token := confirmSetup(t)
+	s.store.SetSessionTurn(t.Context(), sess.ID, "p1", "terminal", "", "every weekday at 9, check CI")
+	_, first := metaSuggest(t, s, rec.ID, checkCI(false))
+	if added := callBody(s, "PATCH", "/api/v1/routines/"+first.Routine.ID, token, `{"status":"active"}`); added.Code != http.StatusOK {
+		t.Fatalf("create from card: %d %s", added.Code, added.Body)
+	}
+	s.store.SetSessionTurn(t.Context(), sess.ID, "p2", string(api.KindPerson), "m1", "yes")
+	code, out := metaSuggest(t, s, rec.ID, checkCI(true))
+	if code != http.StatusOK || out.Routine.ID != first.Routine.ID || !strings.HasPrefix(out.Text, "Already active: routine "+first.Routine.ID) {
+		t.Fatalf("%d %s %q", code, out.Routine.ID, out.Text)
+	}
+	if list := decode[[]api.Routine](t, callBody(s, "GET", "/api/v1/routines", token, "")); len(list) != 1 {
+		t.Fatalf("routines %d", len(list))
+	}
+}

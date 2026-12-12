@@ -203,8 +203,12 @@ func sameSlugBase(name, base string) bool {
 }
 
 func (s *Server) matchingSuggestion(ctx context.Context, sessionID, slug, prompt string) (store.RoutineRecord, bool) {
-	suggested, _ := s.store.Routines(ctx, `WHERE r.created_in = ? AND r.status = 'suggested' ORDER BY r.created_at DESC`, sessionID)
-	for _, candidate := range suggested {
+	return s.matchingRoutine(ctx, sessionID, slug, prompt, api.RoutineSuggested)
+}
+
+func (s *Server) matchingRoutine(ctx context.Context, sessionID, slug, prompt string, status api.RoutineStatus) (store.RoutineRecord, bool) {
+	candidates, _ := s.store.Routines(ctx, `WHERE r.created_in = ? AND r.status = ? ORDER BY r.created_at DESC`, sessionID, string(status))
+	for _, candidate := range candidates {
 		if sameSlugBase(candidate.Name, slug) || candidate.Prompt == prompt {
 			return candidate, true
 		}
@@ -312,6 +316,12 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		routine.ExpiresAt = &at
+	}
+	if existing, ok := s.matchingRoutine(ctx, sess.ID, slug, prompt, api.RoutineActive); ok {
+		view := s.routineView(ctx, existing, nil)
+		text := fmt.Sprintf("Already active: routine %s (%s), %s, %s. The user created it, for example with Create routine on the card, so nothing new was made. Tell them it is set up. To change it, cancel it with cancel_routine and create the new version, or point them to its page under Routines.", view.ID, routineLabel(existing), view.Describe, strings.TrimPrefix(view.Target, "→ "))
+		writeJSON(w, http.StatusOK, api.RoutineToolResult{Routine: view, Text: text})
+		return
 	}
 	honored := req.Confirmed && confirmedByUser(sess)
 	if honored {
