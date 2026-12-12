@@ -102,6 +102,22 @@ async function networkFirstPage(event) {
   }
 }
 
+function isFingerprinted(url) {
+  return /\.@[\w-]+\.[a-z]+$/i.test(url.pathname)
+}
+
+async function cacheFirst(event, cacheName) {
+  let cache = await caches.open(cacheName)
+  let cached = await cache.match(event.request)
+  if (cached) return cached
+  let response = await fetch(event.request)
+  if (isCacheable(response)) {
+    let copy = response.clone()
+    event.waitUntil(cache.put(event.request, copy).then(() => trimCache(cache, maxCachedAssets)))
+  }
+  return response
+}
+
 async function staleWhileRevalidate(event, cacheName, allowOpaque, limit = maxCachedAssets) {
   let cache = await caches.open(cacheName)
   let cached = await cache.match(event.request)
@@ -131,7 +147,7 @@ self.addEventListener('fetch', (event) => {
       return
     }
     if (url.pathname.startsWith('/assets/')) {
-      event.respondWith(staleWhileRevalidate(event, assetCache, false))
+      event.respondWith(isFingerprinted(url) ? cacheFirst(event, assetCache) : staleWhileRevalidate(event, assetCache, false))
       return
     }
     if (shellUrls.includes(url.pathname) || url.pathname.startsWith('/icons/')) {
