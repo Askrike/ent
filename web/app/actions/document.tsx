@@ -16,9 +16,9 @@ export interface Flash {
   detail?: string
 }
 
-export function Document(handle: Handle<{ assets: DocumentAssets; title?: string; children?: RemixNode; flash?: Flash }>) {
+export function Document(handle: Handle<{ assets: DocumentAssets; title?: string; children?: RemixNode; flash?: Flash; signedIn?: boolean }>) {
   return () => {
-    let { assets, title, children, flash } = handle.props
+    let { assets, title, children, flash, signedIn } = handle.props
     let { href, importMap, preloads } = assets.scriptEntry
     return (
       <html lang="en" data-service-worker={assets.serviceWorker ? 'on' : 'off'}>
@@ -55,7 +55,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
         <body>
           <IconSprite />
           {children}
-          <Toaster flash={flash} />
+          <Toaster flash={flash} announceSignInRequests={Boolean(signedIn)} />
         </body>
       </html>
     )

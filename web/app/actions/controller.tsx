@@ -45,11 +45,11 @@ function documentCacheHeaders(request: Request, status: number): Record<string, 
   return { 'Cache-Control': 'private, max-age=5', Vary: 'X-Remix-Frame' }
 }
 
-async function renderDocument(context: AppContext, title: string, body: RemixNode, init?: { status?: number; flash?: Flash }) {
+async function renderDocument(context: AppContext, title: string, body: RemixNode, init?: { status?: number; flash?: Flash; signedIn?: boolean }) {
   let documentAssetsValue = await documentAssets()
   let status = init?.status ?? 200
   return context.render(
-    <Document assets={documentAssetsValue} title={title} flash={init?.flash}>
+    <Document assets={documentAssetsValue} title={title} flash={init?.flash} signedIn={init?.signedIn}>
       {body}
     </Document>,
     { status, headers: documentCacheHeaders(context.request, status) },
@@ -144,7 +144,7 @@ async function page(context: AppContext, status: Status, section: Section | unde
     >
       {body}
     </Shell>,
-    init,
+    { ...init, signedIn: true },
   )
 }
 
@@ -541,6 +541,7 @@ export default createController(routes, {
         context,
         title.slice(0, 80),
         <SharedSessionView token={context.params.token} shared={shared} signedIn={Boolean(status.authenticated)} />,
+        { signedIn: Boolean(status.authenticated) },
       )
     },
     async file(context) {

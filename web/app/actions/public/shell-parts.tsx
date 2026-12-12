@@ -20,7 +20,7 @@ import { followAllSessions } from './all-sessions.ts'
 import { sessionFamilies, sessionKey as familyKey } from './session-family.ts'
 import { clampSidebarWidth, defaultSidebarWidth, maxSidebarWidth, minSidebarWidth, saveSidebarWidth } from './sidebar-width.ts'
 
-export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string } }>) {
+export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Handle<{ flash?: { tone: 'success' | 'error'; title: string; detail?: string }; announceSignInRequests: boolean }>) {
   let toasts: Toast[] = []
 
   handle.queueTask(() => {
@@ -30,6 +30,7 @@ export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Han
     }, handle.signal)
     let flash = handle.props.flash
     if (flash) toast[flash.tone](flash.title, flash.detail)
+    if (!handle.props.announceSignInRequests) return
     let announced = new Set<string>()
     subscribe((event) => {
       if (event.type !== 'login_request' || event.loginRequest.state !== 'asking') return
