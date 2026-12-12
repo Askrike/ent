@@ -596,6 +596,24 @@ func blockImage(b contentBlock, uuid string, ordinal int) (api.SessionImage, boo
 	return image, true
 }
 
+func imagesByReference(events []api.SessionEvent) []api.SessionEvent {
+	for i, e := range events {
+		if len(e.Images) == 0 {
+			continue
+		}
+		images := make([]api.SessionImage, len(e.Images))
+		for j, image := range e.Images {
+			if image.Data != "" {
+				image.Data = ""
+				image.Preview = true
+			}
+			images[j] = image
+		}
+		events[i].Images = images
+	}
+	return events
+}
+
 func toolResultImages(content json.RawMessage, next func(contentBlock) (api.SessionImage, bool)) []api.SessionImage {
 	var blocks []contentBlock
 	if json.Unmarshal(content, &blocks) != nil {
@@ -829,6 +847,7 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, san
 	keepWarm := time.NewTicker(sessionStreamKeepWarm)
 	defer keepWarm.Stop()
 	branches := newBranchTracker()
+	backlog := true
 	for {
 		select {
 		case <-ctx.Done():
@@ -847,6 +866,7 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, san
 				return
 			}
 			if string(bytes.TrimSpace(line)) == sessionBacklogEnd {
+				backlog = false
 				fmt.Fprint(w, "event: ready\ndata: {}\n\n")
 				flusher.Flush()
 				continue
@@ -856,6 +876,9 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, san
 				continue
 			}
 			events := lineEvents(parsed)
+			if backlog {
+				events = imagesByReference(events)
+			}
 			if removed := branches.observe(parsed, events); len(removed) > 0 {
 				b, _ := json.Marshal(api.SessionEvent{ID: "rewound:" + parsed.UUID, Time: parsed.Timestamp.UTC(), Kind: api.SessionRewound, Removed: removed})
 				fmt.Fprintf(w, "data: %s\n\n", b)

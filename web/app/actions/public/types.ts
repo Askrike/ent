@@ -369,6 +369,7 @@ export interface SessionImage {
   data?: string
   ref: string
   size: number
+  preview?: boolean
 }
 
 export interface SessionPromptOption {

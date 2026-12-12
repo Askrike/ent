@@ -39,7 +39,7 @@ function SessionImageThumb(handle: Handle<{ image: SessionImage; small?: boolean
 
   return () => {
     let { image, small, onOpen } = handle.props
-    let deferred = !image.data
+    let deferred = !image.data && !image.preview
     if (deferred && !requested) {
       return (
         <button

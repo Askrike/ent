@@ -175,6 +175,22 @@ func TestImagesAreForwarded(t *testing.T) {
 	}
 }
 
+func TestBacklogImagesAreSentByReference(t *testing.T) {
+	events := transcriptEvents([]byte(`{"type":"user","uuid":"abcdef12","message":{"content":[{"type":"text","text":"look"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"AAAA"}}]}}`))
+	slim := imagesByReference(events)
+	if slim[0].Text != "look" || len(slim[1].Images) != 1 {
+		t.Fatalf("events %+v", slim)
+	}
+	if image := slim[1].Images[0]; image.Data != "" || !image.Preview || image.Ref != "abcdef12:0" || image.Size != 3 {
+		t.Fatalf("image %+v", image)
+	}
+	huge := strings.Repeat("A", sessionImageLimit+4)
+	big := imagesByReference(transcriptEvents([]byte(`{"type":"user","uuid":"abcdef12","message":{"content":[{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + huge + `"}}]}}`)))
+	if image := big[0].Images[0]; image.Preview {
+		t.Fatalf("an image too large to preview stays click-to-load: %+v", image)
+	}
+}
+
 func TestImageRefPattern(t *testing.T) {
 	for ref, want := range map[string]bool{"abcdef12-3456:0": true, "abcdef12:12": true, "abc:0": false, "abcdef12:x": false, "abcdef12:0;rm": false, "abcdef12": false} {
 		if imageRefPattern.MatchString(ref) != want {

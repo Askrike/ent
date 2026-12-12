@@ -53,6 +53,7 @@ type SessionImage struct {
 	Data      string `json:"data,omitempty"`
 	Ref       string `json:"ref"`
 	Size      int    `json:"size"`
+	Preview   bool   `json:"preview,omitempty"`
 }
 
 type SessionEvent struct {
