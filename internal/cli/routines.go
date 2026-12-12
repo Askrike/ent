@@ -548,7 +548,8 @@ func routineStatusCmd(use, short string, status api.RoutineStatus) *cobra.Comman
 }
 
 func routineRemoveCmd() *cobra.Command {
-	return &cobra.Command{
+	var yes bool
+	cmd := &cobra.Command{
 		Use:     "rm <routine>",
 		Aliases: []string{"delete"},
 		Short:   "Delete a routine and cancel its queued runs",
@@ -558,6 +559,9 @@ func routineRemoveCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := confirm(yes, fmt.Sprintf("Delete routine %s and cancel its queued runs?", args[0])); err != nil {
+				return err
+			}
 			if err := c.DeleteRoutine(cmd.Context(), args[0]); err != nil {
 				return err
 			}
@@ -565,4 +569,6 @@ func routineRemoveCmd() *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
+	return cmd
 }
