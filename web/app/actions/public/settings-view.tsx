@@ -45,7 +45,7 @@ export const SettingsView = clientEntry(
     let confirm: Confirm | null = null
     let busy = new Set<string>()
     let errors: Record<string, string | null> = {}
-    let repos: Repo[] | null = null
+    let repos: Pick<Repo, 'fullName' | 'private'>[] | null = null
     let reposError: string | null = null
     let githubOrg = ''
     let claudeEditing = false
@@ -294,10 +294,27 @@ export const SettingsView = clientEntry(
       )
     }
 
+    function reposCacheKey() {
+      return `bat:github-repos:${handle.props.user?.id ?? ''}`
+    }
+
+    function cachedRepos(): Pick<Repo, 'fullName' | 'private'>[] | null {
+      try {
+        let cached = JSON.parse(localStorage.getItem(reposCacheKey()) ?? 'null')
+        return Array.isArray(cached) ? cached : null
+      } catch {
+        return null
+      }
+    }
+
     async function loadRepos() {
       reposError = null
+      repos ??= cachedRepos()
       try {
         repos = (await api<Repo[]>('/api/v1/github/repos', { signal: handle.signal })) ?? []
+        try {
+          localStorage.setItem(reposCacheKey(), JSON.stringify(repos.map(({ fullName, private: isPrivate }) => ({ fullName, private: isPrivate }))))
+        } catch {}
       } catch (error) {
         if (handle.signal.aborted) return
         reposError = errorMessage(error)
@@ -608,6 +625,7 @@ export const SettingsView = clientEntry(
                                 await api('/api/v1/integrations/github', { method: 'DELETE' })
                                 await refreshIntegrations()
                                 repos = null
+                                localStorage.removeItem(reposCacheKey())
                                 toast.success('GitHub disconnected')
                               },
                             }
