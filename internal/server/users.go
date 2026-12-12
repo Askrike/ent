@@ -74,8 +74,22 @@ func unsafeInRedirect(r rune) bool {
 	return r == '\\' || r < 0x20 || r == 0x7f
 }
 
+const loginErrorCookie = "bat_login_error"
+
 func (s *Server) loginError(w http.ResponseWriter, r *http.Request, msg string) {
-	http.Redirect(w, r, "/login?error="+url.QueryEscape(msg), http.StatusFound)
+	if runes := []rune(msg); len(runes) > 300 {
+		msg = string(runes[:300])
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     loginErrorCookie,
+		Value:    base64.RawURLEncoding.EncodeToString([]byte(msg)),
+		Path:     "/login",
+		MaxAge:   120,
+		HttpOnly: true,
+		Secure:   s.secureCookies(),
+		SameSite: http.SameSiteLaxMode,
+	})
+	http.Redirect(w, r, "/login?error=failed", http.StatusFound)
 }
 
 func (s *Server) oauthCookieValue(nonce, next string, exp int64) string {

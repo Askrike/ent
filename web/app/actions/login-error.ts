@@ -14,12 +14,24 @@ const messagesByCode: Record<string, string> = {
   unauthorized_client: misconfigured,
 }
 
-export function loginErrorMessage(raw: string | null | undefined) {
-  let text = raw?.trim()
+export const loginErrorCookie = 'bat_login_error'
+
+export function loginErrorFromCookies(cookieHeader: string | null) {
+  let value = cookieHeader?.match(new RegExp(`(?:^|;\\s*)${loginErrorCookie}=([A-Za-z0-9_-]+)`))?.[1]
+  if (!value) return undefined
+  try {
+    return Buffer.from(value, 'base64url').toString('utf8')
+  } catch {
+    return undefined
+  }
+}
+
+export function loginErrorMessage(raw: string | null | undefined, fromServer?: string) {
+  let text = (fromServer ?? raw)?.trim()
   if (!text) return undefined
   let detail = text.startsWith(githubRefusalPrefix) ? text.slice(githubRefusalPrefix.length).trim() : text
   let code = detail.toLowerCase()
   if (Object.hasOwn(messagesByCode, code)) return messagesByCode[code]
-  if (/^[\w.-]+$/.test(detail)) return genericLoginError
+  if (fromServer === undefined || /^[\w.-]+$/.test(detail)) return genericLoginError
   return text.slice(0, 300)
 }

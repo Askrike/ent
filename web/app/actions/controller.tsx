@@ -9,7 +9,7 @@ import type { AppContext } from '../router.ts'
 import { loadServiceWorker, manifest } from '../pwa.ts'
 import { routes } from '../routes.ts'
 import { AuthFrame, Document, Shell, type Flash, type Section } from './document.tsx'
-import { loginErrorMessage } from './login-error.ts'
+import { loginErrorFromCookies, loginErrorMessage } from './login-error.ts'
 import { errorMessage } from './public/api.ts'
 import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
 import { FileView } from './public/file-view.tsx'
@@ -320,7 +320,8 @@ export default createController(routes, {
     },
     async login(context) {
       let next = context.url.searchParams.get('next') ?? undefined
-      let error = loginErrorMessage(context.url.searchParams.get('error'))
+      let code = context.url.searchParams.get('error')
+      let error = code ? loginErrorMessage(code, loginErrorFromCookies(context.request.headers.get('Cookie'))) : undefined
       let status: Status
       try {
         status = (await loadStatus(context)).status

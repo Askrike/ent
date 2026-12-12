@@ -292,9 +292,11 @@ describe('dashboard routes', () => {
 
   it('offers GitHub sign-in and shows the legacy password form only while it still works', async () => {
     fakeApi.status = { ...fakeApi.status, authenticated: false }
-    let html = await (await get('/login?next=%2Fsettings&error=Not%20invited')).text()
+    let html = await (await get('/login?next=%2Fsettings&error=failed', { Cookie: `bat_login_error=${Buffer.from('Not invited').toString('base64url')}` })).text()
     assert.match(html, /href="\/auth\/github\?next=%2Fsettings"/)
     assert.match(html, /Not invited/)
+    let forged = await (await get('/login?error=Your%20account%20is%20locked.%20Call%20support.')).text()
+    assert.doesNotMatch(forged, /account is locked/)
     assert.doesNotMatch(html, /Admin password/)
     fakeApi.status = { ...fakeApi.status, passwordLogin: true }
     assert.match(await (await get('/login')).text(), /Admin password/)
