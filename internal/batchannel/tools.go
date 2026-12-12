@@ -51,9 +51,10 @@ var tools = []tool{
 		Name: "schedule",
 		Description: "Schedule a one-shot message to THIS session at a later time. At that time båt delivers the prompt here as a new turn, resuming the session (and starting the sandbox) if needed. " +
 			"Use it whenever the user asks you to do something later (\"at 4pm\", \"tomorrow morning\", \"in 2 hours\"). " +
-			"The prompt must be self-contained: write it so that it makes sense on its own when it arrives, naming the branch, PR, files and what to check or do.",
+			"The prompt must be self-contained: write it so that it makes sense on its own when it arrives, naming the branch, PR, files and what to check or do. Write it as the instruction itself, the way the user would type it; the user sees it on a card, so leave out who asked, how the request reached you and when. " +
+				"The result says when it will arrive in the user's time zone and how far away that is: tell the user that, rather than working it out from the sandbox clock, which runs in UTC.",
 		InputSchema: object([]string{"prompt", "at"}, map[string]any{
-			"prompt":        str("What to do then, self-contained."),
+			"prompt":        str("What to do then, self-contained, such as \"Check whether CI on main is green and merge PR 42 if it is\"."),
 			"at":            str("When: \"16:00\", \"tomorrow 9:00\", \"in 2h\", or ISO 8601."),
 			"timezone":      str("IANA time zone such as Europe/Stockholm. Leave out to use the user's own."),
 			"deliverWithin": str("How late it may still be delivered if the session is busy or the sandbox is off, such as \"2h\". Leave out for the default."),

@@ -101,11 +101,45 @@ func (s *Server) handleMetaSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	loc := routineLocation(routine.Timezone)
 	at := *routine.Triggers[0].At
-	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s. At that time båt will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session and in båt under Routines, where the user can change or cancel it.", routine.ID, schedule.Echo(at, loc))
-	if req.Timezone == "" && !s.userZoneKnown(ctx, owner.ID) {
+	zoneKnown := req.Timezone != "" || s.userZoneKnown(ctx, owner.ID)
+	zone := "the user's time zone " + loc.String()
+	switch {
+	case req.Timezone != "":
+		zone = "the time zone " + loc.String()
+	case !zoneKnown:
+		zone = "UTC"
+	}
+	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s, %s, in %s. At that time båt will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session and in båt under Routines, where the user can change or cancel it.", routine.ID, schedule.Echo(at, loc), untilWords(time.Until(at)), zone)
+	if !zoneKnown {
 		text += unknownZoneNote
 	}
 	writeJSON(w, http.StatusCreated, api.RoutineToolResult{Routine: routine, Text: text})
+}
+
+func untilWords(d time.Duration) string {
+	minutes := int64(d.Round(time.Minute) / time.Minute)
+	if minutes < 1 {
+		minutes = 1
+	}
+	days, hours, mins := minutes/(24*60), minutes/60%24, minutes%60
+	var parts []string
+	if days > 0 {
+		parts = append(parts, plural(days, "day"))
+	}
+	if hours > 0 {
+		parts = append(parts, plural(hours, "hour"))
+	}
+	if mins > 0 && days == 0 {
+		parts = append(parts, plural(mins, "minute"))
+	}
+	return strings.Join(parts, " ") + " from now"
+}
+
+func plural(n int64, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return strconv.FormatInt(n, 10) + " " + unit + "s"
 }
 
 const unknownZoneNote = " The user's time zone is not known to båt yet, so this time is in UTC. If they meant a local time, ask which time zone they are in, cancel this one and call again with timezone set."
