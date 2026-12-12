@@ -129,6 +129,10 @@ func transcriptTail(path string) ([]byte, bool) {
 }
 
 func (e Env) AtPrompt(s Session) Session {
+	if s.Status == "shell" {
+		s.Status = "idle"
+		return s
+	}
 	if s.Status == "waiting" {
 		return e.answered(s)
 	}

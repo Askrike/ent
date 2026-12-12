@@ -138,6 +138,12 @@ func TestRoutineGoesThroughTheChannelBesideADraft(t *testing.T) {
 	}
 }
 
+func TestBackgroundShellDoesNotHoldBackDelivery(t *testing.T) {
+	h := newHarness(t, "shell")
+	expect(t, h.deliver(request("routine", "m1")), api.DeliverDelivered, "channel", "chan-m1")
+	expect(t, h.deliver(request("person", "p1")), api.DeliverDelivered, "paste", "paste-1")
+}
+
 func TestSameMessageIsPushedOnce(t *testing.T) {
 	h := newHarness(t, "idle")
 	expect(t, h.deliver(request("routine", "m1")), api.DeliverDelivered, "channel", "chan-m1")
