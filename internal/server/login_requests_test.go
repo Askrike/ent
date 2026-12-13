@@ -236,3 +236,37 @@ func TestLoginRequestSurvivesARestart(t *testing.T) {
 		t.Fatalf("wait after restart: %d %+v", code, waited.Request)
 	}
 }
+
+func TestStoppingASandboxEndsItsOpenSignInRequests(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sbalice", "")
+	addSandbox(t, s, alice.ID, "sbother", "")
+	for _, id := range []string{"sbalice", "sbother"} {
+		s.store.SetSandboxState(t.Context(), id, api.SandboxRunning, nil, "")
+	}
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+
+	var open, other, done api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "example.com"}, &open)
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbother"), api.SiteLoginCreate{Site: "example.org"}, &other)
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "example.net"}, &done)
+	doJSON(t, s, "POST", "/api/v1/sandboxes/sbalice/login-requests/"+done.ID+"/answer", user, api.SiteLoginAnswer{Action: "decline"}, nil)
+
+	s.applyWorkerSandbox("node", api.WorkerSandbox{ID: "sbalice", State: api.SandboxStopped})
+
+	ended, _, _ := s.loginRequest(open.ID)
+	if ended.State != api.LoginDeclined || !strings.Contains(ended.Failure, "sandbox stopped") {
+		t.Fatalf("open request after stop: %+v", ended)
+	}
+	if code := doJSON(t, s, "POST", "/api/v1/sandboxes/sbalice/login-requests/"+open.ID+"/answer", user, api.SiteLoginAnswer{Action: "here"}, nil); code != http.StatusConflict {
+		t.Fatalf("answering an ended request: %d", code)
+	}
+	if declined, _, _ := s.loginRequest(done.ID); declined.State != api.LoginDeclined || declined.Failure != "" {
+		t.Fatalf("settled request changed: %+v", declined)
+	}
+	if untouched, _, _ := s.loginRequest(other.ID); untouched.State != api.LoginAsking {
+		t.Fatalf("another sandbox's request changed: %+v", untouched)
+	}
+}

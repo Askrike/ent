@@ -153,6 +153,22 @@ func stopAfterFailure(r *api.SiteLoginRequest) {
 	r.State = api.LoginDeclined
 }
 
+func (s *Server) endLoginRequests(sandboxID string) {
+	s.logins.mu.Lock()
+	defer s.logins.mu.Unlock()
+	s.logins.init()
+	now := time.Now().UTC()
+	for _, e := range s.logins.byID {
+		if e.req.SandboxID != sandboxID || e.req.Settled() {
+			continue
+		}
+		e.req.Detail = "the sandbox stopped before the sign-in finished"
+		stopAfterFailure(&e.req)
+		e.req.UpdatedAt = now
+		s.publishLoginRequest(e)
+	}
+}
+
 func (s *Server) loadLoginRequests(ctx context.Context) error {
 	stored, err := s.store.LoginRequestsSince(ctx, time.Now().Add(-loginRequestTTL))
 	if err != nil {
