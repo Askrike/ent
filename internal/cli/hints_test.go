@@ -45,6 +45,7 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 344 MB memory free"}, "no worker has the 1 GB of memory the smallest sandbox needs; stop a sandbox you are not using (bat ls, bat stop NAME)"},
 		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 344 MB memory free; w2 has 3 GB disk free"}, "stop a sandbox you are not using (bat ls, bat stop NAME) or pick a smaller --size"},
 		{&client.APIError{Status: 503, Message: "no worker has room to start web: gcp-n2 has 344 MB memory free; w2 has 344 MB memory free"}, "stop a sandbox you are not using to make room (bat ls, bat stop NAME)"},
+		{&client.APIError{Status: 409, Message: "web is running; stop it before moving it"}, "bat stop web && bat move web"},
 		{&client.APIError{Status: 503, Message: "no worker has room for a copy of web, which needs 2 GB of memory: gcp-n2 has 344 MB memory free; w2 has 344 MB memory free"}, "stop a sandbox you are not using to make room (bat ls, bat stop NAME)"},
 		{&client.APIError{Status: 503, Message: "no other worker can take web: w2 has 344 MB memory free"}, "stop a sandbox you are not using on another worker to make room (bat ls, bat stop NAME)"},
 		{&client.APIError{Status: 503, Message: "web cannot start because gcp-n2 has 344 MB memory free, and it cannot move: no other worker can take web: w2 has 344 MB memory free"}, "stop a sandbox you are not using to make room (bat ls, bat stop NAME)"},

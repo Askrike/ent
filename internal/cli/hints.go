@@ -16,6 +16,8 @@ import (
 
 var stoppedSandbox = regexp.MustCompile(`^sandbox (\S+) is stopped$`)
 
+var runningMove = regexp.MustCompile(`^(\S+) is running; stop it before moving it$`)
+
 var freeMemory = regexp.MustCompile(`(\d+) MB memory free`)
 
 var unknownTopCommand = regexp.MustCompile(`^unknown command "[^"]*" for "bat"$`)
@@ -26,6 +28,9 @@ func errorHint(err error) string {
 	}
 	if m := stoppedSandbox.FindStringSubmatch(err.Error()); m != nil {
 		return "start it with: bat start " + m[1]
+	}
+	if m := runningMove.FindStringSubmatch(err.Error()); m != nil {
+		return "bat stop " + m[1] + " && bat move " + m[1]
 	}
 	if strings.HasPrefix(err.Error(), "a copy of running ") {
 		if strings.Contains(err.Error(), "fork it again") {
