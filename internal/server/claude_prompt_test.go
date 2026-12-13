@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/tuipane"
 )
 
 const permissionPane = `● Creating empty file second.txt
@@ -407,5 +408,15 @@ func TestModelSwitchWaitsForAnOpenDialog(t *testing.T) {
 	idle := "────────────────────\n❯ half typed\n────────────────────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n"
 	if waitsForAnswer(parsePrompt(idle)) {
 		t.Fatal("the input box was taken for a dialog")
+	}
+}
+
+func TestAnOpenMenuHidesTheInputBox(t *testing.T) {
+	screen, err := os.ReadFile("testdata/config-menu.ansi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, shown := tuipane.InputDraft(string(screen)); shown {
+		t.Fatal("the /config menu was read as Claude's input box, so a model switch would be typed into its search")
 	}
 }

@@ -81,7 +81,11 @@ func (s *Server) handleSessionModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "Claude is waiting for an answer; answer it first, then switch the model")
 		return
 	}
-	draft, _ := tuipane.InputDraft(screen)
+	draft, boxShown := tuipane.InputDraft(screen)
+	if !boxShown {
+		writeError(w, http.StatusConflict, "Claude's terminal has a menu open; close it first, then switch the model")
+		return
+	}
 	script := tmuxPasteScript(pane, "/model "+in.Model)
 	if draft != "" {
 		script = tmuxKeysScript(pane, clearDraftKeys(draft)) + script
