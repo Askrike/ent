@@ -19,6 +19,7 @@ import (
 	"github.com/anforsm/bat.dev/internal/agentproto"
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/anforsm/bat.dev/internal/tuipane"
 )
 
 const (
@@ -1049,6 +1050,9 @@ func clearDraftKeys(draft string) []string {
 	keys = append(keys, "C-e", "C-u")
 	for range lines {
 		keys = append(keys, "BSpace", "C-u")
+	}
+	if tuipane.InShellMode(draft) {
+		keys = append(keys, "BSpace")
 	}
 	return keys
 }

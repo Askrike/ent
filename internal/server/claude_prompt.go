@@ -338,15 +338,18 @@ func inputDraft(lines []string) string {
 	if len(box) == 0 {
 		return ""
 	}
-	first, found := strings.CutPrefix(strings.TrimLeft(box[0], " "), "❯")
-	if !found {
+	first, shell := tuipane.CutShellPrompt(strings.TrimLeft(box[0], " "))
+	mode := ""
+	if shell {
+		mode = tuipane.ShellModePrefix
+	} else if first, shell = strings.CutPrefix(strings.TrimLeft(box[0], " "), "❯"); !shell {
 		return ""
 	}
 	text := []string{strings.TrimSpace(first)}
 	for _, line := range box[1:] {
 		text = append(text, strings.TrimSpace(line))
 	}
-	return strings.TrimSpace(strings.Join(text, "\n"))
+	return strings.TrimSpace(mode + strings.Join(text, "\n"))
 }
 
 func isFullRule(line string) bool {

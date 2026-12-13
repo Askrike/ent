@@ -512,6 +512,9 @@ func TestClearingADraftDeletesEveryLineOfIt(t *testing.T) {
 	if keys := clearDraftKeys(""); keys != nil {
 		t.Fatalf("an empty box needs no keys: %v", keys)
 	}
+	if keys := clearDraftKeys("!ls"); !reflect.DeepEqual(keys, []string{"C-e", "C-u", "BSpace"}) {
+		t.Fatalf("a shell-mode draft must also leave shell mode: %v", keys)
+	}
 	if keys := clearDraftKeys("one"); !reflect.DeepEqual(keys, []string{"C-e", "C-u"}) {
 		t.Fatalf("got %v", keys)
 	}

@@ -68,3 +68,18 @@ func TestInputDraftUnderANamedSessionRuleOnAColourScreen(t *testing.T) {
 		t.Fatalf("got %q %v", draft, ok)
 	}
 }
+
+func TestInputDraftKeepsShellMode(t *testing.T) {
+	screen, err := os.ReadFile("testdata/shell-mode-draft.ansi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	draft, ok := InputDraft(string(screen))
+	if !ok || draft != "!echo bashdraft" || !InShellMode(draft) {
+		t.Fatalf("got %q %v", draft, ok)
+	}
+	empty := "────────────────────────────────────────\n!\n────────────────────────────────────────\n  ! for shell mode\n"
+	if draft, ok := InputDraft(empty); !ok || draft != "!" {
+		t.Fatalf("empty shell box: got %q %v", draft, ok)
+	}
+}

@@ -50,15 +50,41 @@ func InputDraft(screen string) (draft string, ok bool) {
 	for i, l := range lines[top+1 : bottom] {
 		t := stripLine(l)
 		if i == 0 {
-			p := strings.TrimLeft(t, " ")
-			if !strings.HasPrefix(p, "❯") {
+			rest, mode, found := cutBoxPrompt(t)
+			if !found {
 				return "", false
 			}
-			t = strings.TrimPrefix(p, "❯")
+			t = rest
+			parts = append(parts, mode)
 		}
 		parts = append(parts, strings.TrimSpace(strings.ReplaceAll(t, " ", " ")))
 	}
-	return strings.TrimSpace(strings.Join(parts, "\n")), true
+	return strings.TrimSpace(parts[0] + strings.Join(parts[1:], "\n")), true
+}
+
+func cutBoxPrompt(line string) (rest, mode string, found bool) {
+	line = strings.TrimLeft(line, " ")
+	if rest, found := strings.CutPrefix(line, "❯"); found {
+		return rest, "", true
+	}
+	if rest, found := CutShellPrompt(line); found {
+		return rest, ShellModePrefix, true
+	}
+	return "", "", false
+}
+
+func CutShellPrompt(line string) (string, bool) {
+	rest, found := strings.CutPrefix(line, ShellModePrefix)
+	if !found || rest != "" && !strings.HasPrefix(rest, " ") && !strings.HasPrefix(rest, "\u00a0") {
+		return "", false
+	}
+	return rest, true
+}
+
+const ShellModePrefix = "!"
+
+func InShellMode(draft string) bool {
+	return strings.HasPrefix(draft, ShellModePrefix)
 }
 
 func AtInputBox(screen string) bool {
