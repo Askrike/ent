@@ -434,3 +434,10 @@ func TestPlanApprovalShowsThePlanAndItsOptions(t *testing.T) {
 		t.Fatalf("options %+v", prompt.Options)
 	}
 }
+
+func TestQuestionTabsReadAsOneHeading(t *testing.T) {
+	pane := "────────────────────────────────────────\n  Ask  Color ✔   Pet   Submit\n\n  Cat or dog?\n\n  ❯ 1. Cat\n    2. Dog\n    3. Type something else\n\n  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel\n"
+	if got := parsePrompt(pane).Title; got != "Ask · Color ✔ · Pet · Submit" {
+		t.Fatalf("title %q", got)
+	}
+}

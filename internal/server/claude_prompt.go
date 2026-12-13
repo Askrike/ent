@@ -56,6 +56,8 @@ func parseColourPrompt(screen string) api.SessionPrompt {
 	return parsePromptLines(plain, described)
 }
 
+var tabGaps = regexp.MustCompile(`[ \x{a0}]{2,}`)
+
 var sgrSequence = regexp.MustCompile(`^\x1b\[([0-9;]*)m`)
 
 func greyEnds(line string) (first, last bool) {
@@ -505,7 +507,7 @@ func describePrompt(prompt *api.SessionPrompt, lines []string) {
 	last := len(paragraphs) - 1
 	prompt.Question = paragraphs[last]
 	if last > 0 {
-		prompt.Title = paragraphs[0]
+		prompt.Title = tabGaps.ReplaceAllString(paragraphs[0], " · ")
 	}
 	if last > 1 {
 		prompt.Body = paragraphs[1:last]
