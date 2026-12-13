@@ -119,6 +119,9 @@ func New(cfg Config) (*Server, error) {
 	if err := st.FailInterruptedSetups(ctx, "the båt server restarted while the setup command was running"); err != nil {
 		return nil, err
 	}
+	if err := s.loadLoginRequests(ctx); err != nil {
+		return nil, fmt.Errorf("login requests: %w", err)
+	}
 	if err := s.ensureAdmin(ctx); err != nil {
 		return nil, fmt.Errorf("users: %w", err)
 	}

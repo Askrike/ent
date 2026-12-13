@@ -205,3 +205,34 @@ func TestImportAfterAFailureIsAccepted(t *testing.T) {
 		t.Fatalf("rerun after granting access: %d %+v", code, out)
 	}
 }
+
+func TestLoginRequestSurvivesARestart(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sbalice", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+
+	var created api.SiteLoginRequest
+	if code := doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "github.com", Reason: "push"}, &created); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	doJSON(t, s, "POST", "/api/v1/sandboxes/sbalice/login-requests/"+created.ID+"/answer", user, api.SiteLoginAnswer{Action: "here"}, nil)
+
+	s.logins = loginRequests{}
+	if err := s.loadLoginRequests(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	var after api.SiteLoginRequest
+	if code := doJSON(t, s, "GET", "/api/v1/sandboxes/sbalice/login-requests/"+created.ID, user, nil, &after); code != 200 {
+		t.Fatalf("after restart: %d", code)
+	}
+	if after.State != api.LoginSigningIn || after.Site != "github.com" || after.Reason != "push" {
+		t.Fatalf("after restart %+v", after)
+	}
+	var waited api.SiteLoginWait
+	if code := doJSON(t, s, "GET", "/api/v1/meta/login-requests/"+created.ID+"?since=asking", metaHeaders("sbalice"), nil, &waited); code != 200 || waited.Request.State != api.LoginSigningIn {
+		t.Fatalf("wait after restart: %d %+v", code, waited.Request)
+	}
+}

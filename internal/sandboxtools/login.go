@@ -230,7 +230,7 @@ func (f loginFlow) wait(ctx context.Context, current api.SiteLoginRequest) (stri
 		case ev := <-events:
 			switch {
 			case ev.gone:
-				return "The sign-in request was lost, for example because båt restarted. Call request_login again.", nil
+				return "The sign-in request is gone: it expired after a day or its sandbox was removed. Call request_login again.", nil
 			case ev.wait != nil:
 				current = ev.wait.Request
 				if ev.wait.Import != nil {

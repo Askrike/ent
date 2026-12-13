@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -152,7 +153,39 @@ func stopAfterFailure(r *api.SiteLoginRequest) {
 	r.State = api.LoginDeclined
 }
 
+func (s *Server) loadLoginRequests(ctx context.Context) error {
+	stored, err := s.store.LoginRequestsSince(ctx, time.Now().Add(-loginRequestTTL))
+	if err != nil {
+		return err
+	}
+	s.logins.mu.Lock()
+	defer s.logins.mu.Unlock()
+	s.logins.init()
+	for _, r := range stored {
+		e := &loginRequestEntry{userID: r.UserID, changed: make(chan struct{})}
+		if err := json.Unmarshal(r.Data, &e.req); err != nil {
+			s.log.Warn("skip unreadable login request", "id", r.ID, "err", err)
+			continue
+		}
+		s.logins.byID[r.ID] = e
+	}
+	return nil
+}
+
+func (s *Server) saveLoginRequest(e *loginRequestEntry) {
+	req := e.req
+	req.Terminals, req.NeedsAccess = nil, nil
+	data, err := json.Marshal(req)
+	if err == nil {
+		err = s.store.PutLoginRequest(context.Background(), store.StoredLoginRequest{ID: req.ID, SandboxID: req.SandboxID, UserID: e.userID, Data: data, CreatedAt: req.CreatedAt})
+	}
+	if err != nil {
+		s.log.Warn("save login request", "id", req.ID, "err", err)
+	}
+}
+
 func (s *Server) publishLoginRequest(e *loginRequestEntry) {
+	s.saveLoginRequest(e)
 	sb := api.Sandbox{ID: e.req.SandboxID, Name: e.req.SandboxName, UserID: e.userID}
 	s.events.Publish(api.Event{Type: EventLoginRequest, Sandbox: &sb, LoginRequest: &e.req})
 	close(e.changed)
@@ -171,6 +204,9 @@ func (s *Server) createLoginRequest(ctx context.Context, rec store.SandboxRecord
 		if now.Sub(e.req.CreatedAt) > loginRequestTTL {
 			delete(s.logins.byID, id)
 		}
+	}
+	if err := s.store.DeleteLoginRequestsBefore(ctx, now.Add(-loginRequestTTL)); err != nil {
+		s.log.Warn("prune login requests", "err", err)
 	}
 	e := &loginRequestEntry{
 		userID:  rec.UserID,

@@ -59,6 +59,7 @@ var migrations = []migration{
 	),
 	execAll(`UPDATE users SET timezone = '' WHERE timezone IN ('` + strings.Join(universalTimezones, "', '") + `')`),
 	execAll(`UPDATE routines SET status = 'active', status_reason = '' WHERE status = 'done' AND NOT EXISTS (SELECT 1 FROM routine_triggers WHERE routine_id = routines.id)`),
+	execAll(loginRequestsSchema),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {
