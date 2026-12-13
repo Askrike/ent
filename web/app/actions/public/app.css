@@ -6819,6 +6819,7 @@ html[data-terminal-docked] {
 
 .image-thumb {
   display: block;
+  max-width: min(100%, 562px);
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border-strong);
@@ -6881,6 +6882,14 @@ html[data-terminal-docked] {
 .image-strip.small .image-thumb img {
   max-width: 120px;
   max-height: 72px;
+}
+
+.image-strip.small .image-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 74px;
 }
 
 .tool-images {
