@@ -67,6 +67,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   let now = handle.props.now
   let busy: PowerAction | null = null
   let confirmDelete = false
+  let deletingHere = false
   let confirmPower: 'stop' | 'restart' | null = null
   let renameOpen = false
   let forkOpen = false
@@ -106,6 +107,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   })
 
   function leaveDeleted() {
+    if (deletingHere) return
     toast.info(`${sandbox.name} was deleted`)
     navigate('/sandboxes')
   }
@@ -406,9 +408,12 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             handle.update()
           }}
           onConfirm={async () => {
+            deletingHere = true
             if (await deleteSandbox(sandbox)) {
               confirmDelete = false
               navigate('/sandboxes')
+            } else {
+              deletingHere = false
             }
           }}
         />
