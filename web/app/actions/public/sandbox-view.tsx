@@ -341,7 +341,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
         <RenameDialog
           open={renameOpen}
           title="Rename sandbox"
-          description="CLI commands and links use the new name right away."
+          description="CLI commands use the new name right away; dashboard links with the old name still open it."
           name={sandbox.name}
           hint="Lowercase letters, digits and dashes, up to 40 characters."
           onClose={() => {
