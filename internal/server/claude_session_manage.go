@@ -37,8 +37,12 @@ func restoreSessionScript(sid string) string {
 }
 
 func deleteSessionScript(sid string) string {
-	return stopSessionScript(sid) + fmt.Sprintf(`found=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null)
-[ -n "$found" ] || exit %[3]d
+	return stopSessionScript(sid) + fmt.Sprintf(`starting="$HOME/.cache/bat/sessions/%[1]s.starting"
+was_starting=
+[ -e "$starting" ] && was_starting=1
+rm -f -- "$starting"
+found=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null)
+[ -n "$found" ] || [ -n "$was_starting" ] || exit %[3]d
 for f in $found; do
   rm -f -- "$f"
   rm -rf -- "${f%%.jsonl}"

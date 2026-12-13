@@ -244,3 +244,21 @@ func TestResumeKeepsPermissionModeAndModel(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 }
+
+func TestDeleteForgetsASessionThatIsStillStarting(t *testing.T) {
+	home := fakeHome(t)
+	state := filepath.Join(home, ".cache", "bat", "sessions")
+	if err := os.MkdirAll(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	starting := filepath.Join(state, sid+".starting")
+	if err := os.WriteFile(starting, []byte("prompt"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := runScript(t, home, deleteSessionScript(sid)); err != nil {
+		t.Fatalf("delete failed: %v %s", err, out)
+	}
+	if _, err := os.Stat(starting); !os.IsNotExist(err) {
+		t.Fatalf("starting marker survived delete: %v", err)
+	}
+}
