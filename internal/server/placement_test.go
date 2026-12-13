@@ -361,3 +361,22 @@ func TestAFullPickedWorkerPointsToTheWorkerThatHasRoom(t *testing.T) {
 		t.Fatalf("without a picked worker got %q", got)
 	}
 }
+
+func TestASandboxFromATemplateOnAFullWorkerGoesToAWorkerWithRoom(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "full", "", 16384, allFeatures...)
+	registerWorker(t, s, "roomy", "", 32768, allFeatures...)
+	attachMovingWorker(t, s, "full")
+	attachMovingWorker(t, s, "roomy")
+	placedSandbox(t, s, "full", api.SandboxRunning, 12288)
+	backing := placedSandbox(t, s, "full", api.SandboxStopped, 4096)
+	tpl := store.TemplateRecord{}
+	tpl.Name = "web-base"
+	node, err := s.placeCopy(t.Context(), sandboxCopy{src: backing, size: sizeOf(backing), template: &tpl})
+	if err != nil {
+		t.Fatalf("a template copy did not leave its full worker: %v", err)
+	}
+	if node.Name != "worker-roomy" {
+		t.Fatalf("placed on %s", node.Name)
+	}
+}

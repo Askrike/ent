@@ -173,10 +173,13 @@ func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error)
 	if err == nil {
 		return target, nil
 	}
-	if c.node == "" && !c.noBoot && src.State == api.SandboxStopped && c.template == nil {
+	if c.node == "" && !c.noBoot && src.State == api.SandboxStopped {
 		other, oerr := s.elsewhere(ctx, src, want, "")
 		if oerr == nil {
 			return other, nil
+		}
+		if c.template != nil {
+			return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory: %v", s.copySubject(c), formatMemory(c.size.MemoryMB), err))
 		}
 		here := strings.TrimPrefix(err.Error(), noRoomPrefix)
 		there := strings.TrimPrefix(oerr.Error(), "no other worker can take "+src.Name+": ")
