@@ -142,8 +142,9 @@ New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $Exe = Join-Path $Dir 'bat.exe'
 $Tmp = "$Exe.download"
 Invoke-WebRequest -UseBasicParsing -Uri "$BatUrl/download/bat-windows-$Arch.exe" -OutFile $Tmp
-Remove-Item -Force -ErrorAction SilentlyContinue "$Exe.old"
-if (Test-Path $Exe) { Move-Item $Exe "$Exe.old" }
+Remove-Item -Force -ErrorAction SilentlyContinue "$Exe.old", "$Exe.*.old"
+$Old = if (Test-Path "$Exe.old") { "$Exe.$PID.old" } else { "$Exe.old" }
+if (Test-Path $Exe) { Move-Item $Exe $Old }
 Move-Item $Tmp $Exe
 Write-Host "installed bat to $Exe"
 
