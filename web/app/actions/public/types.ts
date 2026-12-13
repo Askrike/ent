@@ -454,6 +454,7 @@ export interface SiteLoginRequest {
   sandboxId: string
   sandboxName: string
   toolUseId?: string
+  claudeId?: string
   site: string
   reason?: string
   url?: string

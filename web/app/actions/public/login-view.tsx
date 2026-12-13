@@ -21,7 +21,16 @@ export const SiteLoginView = clientEntry(import.meta.url, function SiteLoginView
           </a>
         </nav>
         <h1 class="login-page-title">Sign in to {siteName(request.site)}</h1>
-        <p class="login-page-sub">Claude in {request.sandboxName} asked for this. Claude never sees your cookies or passwords, only whether it worked and, if not, why.</p>
+        <p class="login-page-sub">
+          Claude in {request.sandboxName} asked for this
+          {request.claudeId && (
+            <>
+              {' in '}
+              <a href={`${sandboxHref}/sessions/${encodeURIComponent(request.claudeId)}`}>its conversation</a>
+            </>
+          )}
+          . Claude never sees your cookies or passwords, only whether it worked and, if not, why.
+        </p>
         <LoginPanel
           request={request}
           full

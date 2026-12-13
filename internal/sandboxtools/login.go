@@ -64,6 +64,7 @@ type LoginAsker interface {
 
 type LoginCall struct {
 	ToolUseID string
+	ClaudeID  string
 	Asker     LoginAsker
 }
 
@@ -101,7 +102,7 @@ func (f loginFlow) run(ctx context.Context, in RequestLoginInput) (string, error
 	if strings.TrimSpace(in.Site) == "" {
 		return "", errors.New("site is required, for example youtube.com")
 	}
-	create := api.SiteLoginCreate{Site: in.Site, Reason: in.Reason, URL: in.URL, ToolUseID: f.call.ToolUseID}
+	create := api.SiteLoginCreate{Site: in.Site, Reason: in.Reason, URL: in.URL, ToolUseID: f.call.ToolUseID, ClaudeID: f.call.ClaudeID}
 	if !in.Ask {
 		if saved, ok := f.savedLoginFor(ctx, in.Site); ok {
 			var created api.SiteLoginRequest

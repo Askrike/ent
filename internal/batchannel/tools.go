@@ -208,7 +208,7 @@ func (s *Server) callTool(ctx context.Context, p callParams, caller api.ToolCall
 		if err := decodeArgs(p.Arguments, &in); err != nil {
 			return "", err
 		}
-		return sandboxtools.RequestLogin(ctx, sandboxtools.LoginCall{ToolUseID: caller.ToolUseID, Asker: &loginAsker{server: s, token: p.Meta["progressToken"]}}, in)
+		return sandboxtools.RequestLogin(ctx, sandboxtools.LoginCall{ToolUseID: caller.ToolUseID, ClaudeID: caller.ClaudeID, Asker: &loginAsker{server: s, token: p.Meta["progressToken"]}}, in)
 	case "fill_secret":
 		var in sandboxtools.FillSecretInput
 		if err := decodeArgs(p.Arguments, &in); err != nil {

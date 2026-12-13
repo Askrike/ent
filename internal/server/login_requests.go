@@ -232,6 +232,7 @@ func (s *Server) createLoginRequest(ctx context.Context, rec store.SandboxRecord
 			SandboxID:   rec.ID,
 			SandboxName: rec.Name,
 			ToolUseID:   in.ToolUseID,
+			ClaudeID:    in.ClaudeID,
 			Site:        site,
 			Reason:      strings.TrimSpace(in.Reason),
 			URL:         signInPage(site, in.URL),

@@ -249,7 +249,10 @@ func TestStoppingASandboxEndsItsOpenSignInRequests(t *testing.T) {
 	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
 
 	var open, other, done api.SiteLoginRequest
-	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "example.com"}, &open)
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "example.com", ClaudeID: "c1aude"}, &open)
+	if open.ClaudeID != "c1aude" {
+		t.Fatalf("request lost its session: %+v", open)
+	}
 	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbother"), api.SiteLoginCreate{Site: "example.org"}, &other)
 	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "example.net"}, &done)
 	doJSON(t, s, "POST", "/api/v1/sandboxes/sbalice/login-requests/"+done.ID+"/answer", user, api.SiteLoginAnswer{Action: "decline"}, nil)

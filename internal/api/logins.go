@@ -27,6 +27,7 @@ type SiteLoginRequest struct {
 	SandboxID    string      `json:"sandboxId"`
 	SandboxName  string      `json:"sandboxName"`
 	ToolUseID    string      `json:"toolUseId,omitempty"`
+	ClaudeID     string      `json:"claudeId,omitempty"`
 	Site         string      `json:"site"`
 	Reason       string      `json:"reason,omitempty"`
 	URL          string      `json:"url,omitempty"`
@@ -61,6 +62,7 @@ type SiteLoginCreate struct {
 	Reason    string `json:"reason,omitempty"`
 	URL       string `json:"url,omitempty"`
 	ToolUseID string `json:"toolUseId,omitempty"`
+	ClaudeID  string `json:"claudeId,omitempty"`
 }
 
 type SiteLoginAnswer struct {
