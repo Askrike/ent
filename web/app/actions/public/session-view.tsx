@@ -536,6 +536,7 @@ export const SessionView = clientEntry(
       if (openedKey !== `${sandboxId}/${session.id}`) handle.queueTask(noteOpened)
       if (connectedTo && connectedTo !== `${sandboxId}/${session.id}`) handle.queueTask(connect)
       let state = sessionState(session)
+      if (state === 'working' && endsInterrupted(log.events)) state = 'ready'
       let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
       let working = state === 'working' || resolving
       let waiting = state === 'waiting' && !resolving
@@ -1109,9 +1110,22 @@ export function TranscriptEvent(handle: Handle<{ event: SessionEvent }>) {
     let { event } = handle.props
     if (event.kind === 'user') return <UserMessage event={event} />
     if (event.kind === 'assistant') return <AssistantMessage event={event} />
-    if (event.kind === 'notice') return <div class="transcript-notice">{event.text}</div>
+    if (event.kind === 'notice') return <div class="transcript-notice">{withInlineCode(event.text ?? '')}</div>
     return null
   }
+}
+
+function endsInterrupted(events: SessionEvent[]) {
+  for (let index = events.length - 1; index >= 0; index--) {
+    let event = events[index]
+    if (event.kind === 'notice' && event.text === 'Interrupted') return true
+    if (event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use') return false
+  }
+  return false
+}
+
+function withInlineCode(text: string) {
+  return text.split(/`([^`\n]+)`/).map((part, index) => (index % 2 === 1 ? <code>{part}</code> : part))
 }
 
 function keptModel(event: SessionEvent, since: number) {
