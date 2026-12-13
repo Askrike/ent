@@ -615,7 +615,11 @@ func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id, target 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	link := c.URL + "/sandboxes/" + sandbox + "/sessions/" + id
-	if sandboxStopped(ctx, c, sandbox) {
+	switch sb, err := c.GetSandbox(ctx, sandbox); {
+	case client.IsNotFound(err):
+		info("%s was deleted, and its Claude sessions with it", bold(sandbox))
+		return
+	case err == nil && sb.State != api.SandboxRunning:
 		info("%s was stopped, so Claude stopped too. %s starts it and picks the session up again", bold(sandbox), bold(backInCommand(sandbox, id)))
 		return
 	}
@@ -634,7 +638,7 @@ func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id, target 
 
 func sandboxStopped(ctx context.Context, c *client.Client, sandbox string) bool {
 	sb, err := c.GetSandbox(ctx, sandbox)
-	return err == nil && sb.State != api.SandboxRunning
+	return client.IsNotFound(err) || err == nil && sb.State != api.SandboxRunning
 }
 
 func sessionArchived(ctx context.Context, c *client.Client, sandbox, id string) bool {
