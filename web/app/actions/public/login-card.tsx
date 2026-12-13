@@ -646,14 +646,14 @@ export function LoginToolCard(handle: Handle<{ event: SessionEvent; result?: Ses
       }
     }, handle.signal)
     let look = async (signal: AbortSignal) => {
-      if (request || (handle.props.result && !movedToBackground(handle.props.result.text))) return
+      if (request) return
       let requests = await api<SiteLoginRequest[]>(`/api/v1/sandboxes/${encodeURIComponent(handle.props.sandboxId)}/login-requests`, { signal })
       request = findRequest(requests ?? [], handle.props.event, loginInput(handle.props.event.input).site)
       searching = false
       handle.update()
     }
     look(handle.signal)
-    pollWhileVisible(() => (request ? 60_000 : 3_000), look, handle.signal)
+    pollWhileVisible(() => (request || (handle.props.result && !movedToBackground(handle.props.result.text)) ? 60_000 : 3_000), look, handle.signal)
   })
 
   return () => {
