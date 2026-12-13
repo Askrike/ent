@@ -7,6 +7,7 @@ import (
 	"github.com/anforsm/bat.dev/internal/claudelive"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -55,8 +56,19 @@ func claudeCmd() *cobra.Command {
 			}
 			if sb.Name != "" {
 				req = parseClaudeArgs(rest)
-			} else if sb, err = sandboxForClaude(ctx, c); err != nil {
-				return err
+			} else {
+				current, err := sandboxForClaude(ctx, c)
+				named := sandboxNamedLater(ctx, c, args)
+				if named != "" && named != current.Name {
+					return fmt.Errorf("put the sandbox name first: bat claude %s %s", named, strings.Join(withoutArg(args, named), " "))
+				}
+				if err != nil {
+					return err
+				}
+				sb = current
+				if named != "" {
+					req = parseClaudeArgs(slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == named }))
+				}
 			}
 			if sb, err = ensureRunning(ctx, c, sb); err != nil {
 				return err
@@ -121,6 +133,37 @@ func sandboxNamedFirst(ctx context.Context, c *client.Client, args []string) (ap
 		return api.Sandbox{}, nil, err
 	}
 	return api.Sandbox{}, args, nil
+}
+
+func sandboxNamedLater(ctx context.Context, c *client.Client, args []string) string {
+	looked := 0
+	for _, arg := range args[min(1, len(args)):] {
+		if looked == 3 || !strings.Contains(arg, "-") || strings.HasPrefix(arg, "-") || !sandboxNameShape.MatchString(arg) {
+			continue
+		}
+		looked++
+		if sb, err := c.GetSandbox(ctx, arg); err == nil && sb.Name == arg {
+			return arg
+		}
+	}
+	return ""
+}
+
+func withoutArg(args []string, drop string) []string {
+	kept := []string{}
+	for _, arg := range args {
+		if arg != drop {
+			kept = append(kept, shownArg(arg))
+		}
+	}
+	return kept
+}
+
+func shownArg(arg string) string {
+	if arg != "" && !strings.ContainsAny(arg, " \t\n'\"$`\\;&|<>()*?[]{}!#~") {
+		return arg
+	}
+	return shellQuote(arg)
 }
 
 func claudeHelpText(cmd *cobra.Command) error {

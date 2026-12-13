@@ -262,3 +262,25 @@ func TestBackInCommandNamesTheSession(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestSandboxNamedAfterTheFlags(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/sandboxes/salty-sloop" {
+			json.NewEncoder(w).Encode(api.Sandbox{ID: "sb1", Name: "salty-sloop"})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"no such sandbox"}`))
+	}))
+	defer srv.Close()
+	c := &client.Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}
+	if got := sandboxNamedLater(context.Background(), c, []string{"--model", "haiku", "salty-sloop", "-p", "hi there"}); got != "salty-sloop" {
+		t.Fatalf("got %q", got)
+	}
+	if got := sandboxNamedLater(context.Background(), c, []string{"--model", "haiku", "fix-the-tests"}); got != "" {
+		t.Fatalf("a prompt was taken for a sandbox: %q", got)
+	}
+	if got := strings.Join(withoutArg([]string{"--model", "haiku", "salty-sloop", "-p", "hi there"}, "salty-sloop"), " "); got != "--model haiku -p 'hi there'" {
+		t.Fatalf("shown as %q", got)
+	}
+}
