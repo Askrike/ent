@@ -107,7 +107,6 @@ export const SessionView = clientEntry(
     let streamState: StreamState = 'connecting'
     let dotConnecting = false
     let earlier: '' | 'available' | 'loading' | 'cut' = ''
-    let earlierLoaded = false
     let heldAnchor: { element: Element; top: number; until: number } | null = null
     let dotTimer: ReturnType<typeof setTimeout> | undefined
     let streamProblem = ''
@@ -262,10 +261,11 @@ export const SessionView = clientEntry(
     }
 
     function prependEarlier(events: SessionEvent[], more: boolean) {
-      earlierLoaded = true
       earlier = more ? 'cut' : ''
       let merged = withEarlierEvents(log, events)
       if (merged) log = recentTranscript(connectedTo, merged)
+      log.earlierLoaded = true
+      log.olderCut = more
       let anchor = document.querySelector('.transcript-earlier')?.nextElementSibling
       let before = anchor?.getBoundingClientRect().top
       stuck = false
@@ -363,8 +363,7 @@ export const SessionView = clientEntry(
       stuck = true
       streamProblem = ''
       shownStarting = false
-      earlier = ''
-      earlierLoaded = false
+      earlier = log.olderCut ? 'cut' : ''
       backlogLoaded = log.events.length > 0
       backlogSettled = false
       backlogOverdue = false
@@ -395,7 +394,6 @@ export const SessionView = clientEntry(
               if (!continuesFrom(log, event)) {
                 log = recentTranscript(connectedTo, new EventLog())
                 expanded = new Set()
-                earlierLoaded = false
               }
             }
             if (!log.add(event)) return
@@ -412,7 +410,7 @@ export const SessionView = clientEntry(
             scheduleRender()
           },
           onEarlier() {
-            if (earlierLoaded || earlier) return
+            if (log.earlierLoaded || earlier) return
             earlier = 'available'
             scheduleRender()
           },
