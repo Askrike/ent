@@ -36,7 +36,8 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
     let group = sandbox.group || defaultGroup
     let others = (workers ?? []).filter((worker) => worker.id !== sandbox.nodeId && worker.schedulable)
     let inGroup = others.filter((worker) => worker.group === group)
-    return { group, inGroup, ordered: [...inGroup, ...others.filter((worker) => worker.group !== group)] }
+    let oneGroup = new Set((workers ?? []).map((worker) => worker.group)).size <= 1
+    return { group, inGroup, oneGroup, ordered: [...inGroup, ...others.filter((worker) => worker.group !== group)] }
   }
 
   function chosen() {
@@ -85,7 +86,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
       handle.queueTask(load)
     }
     wasOpen = open
-    let { group, inGroup, ordered } = candidates()
+    let { group, inGroup, oneGroup, ordered } = candidates()
     let noRoom = roomProblem()
     return (
       <Dialog
@@ -131,10 +132,11 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
                   handle.update()
                 })}
               >
-                {inGroup.length > 0 && <option value="">Automatic in {group}</option>}
+                {inGroup.length > 0 && <option value="">{oneGroup ? 'Automatic (best fit)' : `Automatic in ${group}`}</option>}
                 {ordered.map((worker) => (
                   <option key={worker.id} value={worker.name}>
-                    {worker.name} · {worker.group} · {formatFreeMemory(freeMemoryMB(worker))} memory free
+                    {worker.name} · {oneGroup ? '' : `${worker.group} · `}
+                    {formatFreeMemory(freeMemoryMB(worker))} memory free
                   </option>
                 ))}
               </select>
