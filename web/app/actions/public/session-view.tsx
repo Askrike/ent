@@ -557,7 +557,9 @@ export const SessionView = clientEntry(
           beside: message.beside,
         })),
       ]
-      let mailboxMessages = deliveringNow.size > 0 ? messages.filter((message) => !deliveringNow.has(message.id)) : messages
+      let sendingToIdle = new Set(pending.filter((message) => message.toIdle).map((message) => message.text.trim()))
+      let mailboxMessages =
+        deliveringNow.size > 0 || sendingToIdle.size > 0 ? messages.filter((message) => !deliveringNow.has(message.id) && !sendingToIdle.has(message.text.trim())) : messages
       let mailboxWaiting = waitingMessages(mailboxMessages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       let signingIn = activity !== undefined && toolKind(activity.tool) === 'login'
@@ -905,7 +907,7 @@ export const SessionView = clientEntry(
               target={target}
               working={working}
               waiting={waiting}
-              queued={outgoing.length + mailboxWaiting}
+              queued={queue.length + pending.filter((message) => !message.toIdle).length + mailboxWaiting}
               history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
               cwd={session.cwd}
               fill={restored}
