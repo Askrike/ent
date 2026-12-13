@@ -348,3 +348,24 @@ func TestFailedRunIsPushedOnceNotAlsoAsFinished(t *testing.T) {
 		t.Fatal("a failed run is pushed twice")
 	}
 }
+
+func TestFailurePushSaysTheRoutineIsNowPaused(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	ctx := t.Context()
+	rec := retryRoutine(t, s, alice.ID, "flaky", api.Policy{PauseAfter: 2})
+	var last store.RunRecord
+	for i := range 2 {
+		run, err := s.manualRun(ctx, rec, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		last = failAttempt(t, s, run.ID)
+		if note := s.pausedNote(ctx, last); (i == 1) != (note != "") {
+			t.Fatalf("failure %d: note %q", i+1, note)
+		}
+	}
+	if note := s.pausedNote(ctx, last); note != "Paused after 2 failed runs in a row. " {
+		t.Fatalf("note %q", note)
+	}
+}

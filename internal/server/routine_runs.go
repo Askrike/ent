@@ -157,12 +157,20 @@ func (s *Server) notifyRunProblem(ctx context.Context, run store.RunRecord) {
 	if err != nil {
 		return
 	}
-	msg := pushMessage{Title: s.runProblemTitle(ctx, run), Body: clip(run.Reason, pushBodyLimit), URL: "/routines/" + run.RoutineID, Tag: "run/" + run.ID}
+	msg := pushMessage{Title: s.runProblemTitle(ctx, run), Body: clip(s.pausedNote(ctx, run)+run.Reason, pushBodyLimit), URL: "/routines/" + run.RoutineID, Tag: "run/" + run.ID}
 	for _, sub := range subs {
 		if sub.UserID == run.UserID {
 			s.deliver(ctx, sub, msg)
 		}
 	}
+}
+
+func (s *Server) pausedNote(ctx context.Context, run store.RunRecord) string {
+	routine, err := s.store.Routine(ctx, run.RoutineID)
+	if err != nil || routine.Status != api.RoutinePaused || !strings.HasSuffix(routine.StatusReason, "failed runs in a row") {
+		return ""
+	}
+	return "Paused " + routine.StatusReason + ". "
 }
 
 func (s *Server) runProblemTitle(ctx context.Context, run store.RunRecord) string {
