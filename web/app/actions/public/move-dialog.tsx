@@ -2,7 +2,8 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { defaultGroup, formatFreeMemory, freeMemoryMB } from './capacity.ts'
+import { defaultGroup, formatFreeMemory, freeMemoryMB, mostFreeMemoryMB } from './capacity.ts'
+import { formatMemory } from './format.ts'
 import { toast } from './toast.ts'
 import type { Sandbox, Worker } from './types.ts'
 import { Dialog, ErrorText, Spinner } from './ui.tsx'
@@ -43,6 +44,19 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
     return target || (inGroup.length > 0 ? '' : (ordered[0]?.name ?? ''))
   }
 
+  function roomProblem() {
+    let { sandbox } = handle.props
+    if (workers === null) return null
+    let { inGroup, ordered } = candidates()
+    let target = chosen()
+    let pool = target ? ordered.filter((worker) => worker.name === target) : inGroup
+    if (pool.length === 0 || mostFreeMemoryMB(pool) >= sandbox.memoryMB) return null
+    let most = formatFreeMemory(mostFreeMemoryMB(pool))
+    return target
+      ? `${target} has ${most} of memory free and ${sandbox.name} needs ${formatMemory(sandbox.memoryMB)}. Stop a sandbox there to make room.`
+      : `No other worker has ${formatMemory(sandbox.memoryMB)} of memory free right now (${most} at most). Stop a sandbox you are not using to make room.`
+  }
+
   function close() {
     if (!pending) handle.props.onClose()
   }
@@ -72,6 +86,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
     }
     wasOpen = open
     let { group, inGroup, ordered } = candidates()
+    let noRoom = roomProblem()
     return (
       <Dialog
         open={open}
@@ -84,7 +99,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
               Cancel
             </button>
-            <button type="submit" form="move-form" class="btn btn-primary" disabled={pending || workers === null || ordered.length === 0}>
+            <button type="submit" form="move-form" class="btn btn-primary" disabled={pending || workers === null || ordered.length === 0 || noRoom !== null}>
               {pending && <Spinner />}
               Move sandbox
             </button>
@@ -124,6 +139,7 @@ export function MoveDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onC
                 ))}
               </select>
             )}
+            {noRoom && <span class="hint warn-text">{noRoom}</span>}
           </label>
           <ErrorText message={error} />
         </form>
