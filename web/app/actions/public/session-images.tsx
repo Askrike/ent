@@ -256,6 +256,16 @@ export function Lightbox(
     paint()
   }
 
+  function keepFocusInside(event: KeyboardEvent) {
+    if (!element) return
+    let stops = [...element.querySelectorAll<HTMLElement>('button')]
+    if (stops.length === 0) return
+    let at = stops.indexOf(document.activeElement as HTMLElement)
+    let next = event.shiftKey ? (at <= 0 ? stops.length - 1 : at - 1) : (at + 1) % stops.length
+    event.preventDefault()
+    stops[next]!.focus()
+  }
+
   function browsing() {
     return gallery.length > 1
   }
@@ -356,6 +366,10 @@ export function Lightbox(
               event.preventDefault()
               event.stopPropagation()
               step(event.key === 'ArrowRight' ? 1 : -1)
+              return
+            }
+            if (event.key === 'Tab') {
+              keepFocusInside(event)
               return
             }
             if (event.key !== 'Escape') return
