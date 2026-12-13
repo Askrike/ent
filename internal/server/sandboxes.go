@@ -142,6 +142,17 @@ func sizeProblem(size api.Size) string {
 	return ""
 }
 
+func (s *Server) pinnedWorkerProblem(ctx context.Context, err error, size api.Size, group string, at placement) string {
+	if at.node == "" || !strings.HasPrefix(err.Error(), noRoomPrefix) {
+		return err.Error()
+	}
+	other, oerr := s.schedule(ctx, size, inGroup(group))
+	if oerr != nil {
+		return err.Error()
+	}
+	return fmt.Sprintf("the worker you picked cannot take this sandbox: %s. %s has room: pick it, or let båt choose the worker", strings.TrimPrefix(err.Error(), noRoomPrefix), other.Name)
+}
+
 func previousNameKey(name string) string {
 	return "sandbox-previous-name:" + name
 }
@@ -218,7 +229,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	node, err := s.schedule(ctx, size, at)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, err.Error())
+		writeError(w, http.StatusServiceUnavailable, s.pinnedWorkerProblem(ctx, err, size, req.Group, at))
 		return
 	}
 	rec := store.SandboxRecord{

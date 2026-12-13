@@ -338,3 +338,26 @@ func TestForkOfAStoppedSandboxWithNoRoomAnywhereNamesEveryWorkersShortfall(t *te
 		t.Fatalf("got %q\nwant %q", err.Error(), want)
 	}
 }
+
+func TestAFullPickedWorkerPointsToTheWorkerThatHasRoom(t *testing.T) {
+	s := newTestServer(t)
+	ctx := t.Context()
+	registerWorker(t, s, "full", "", 16384, allFeatures...)
+	registerWorker(t, s, "roomy", "", 32768, allFeatures...)
+	connectWorker(t, s, "full")
+	connectWorker(t, s, "roomy")
+	placedSandbox(t, s, "full", api.SandboxRunning, 12288)
+	want := api.Size{CPUs: 1, MemoryMB: 4096, DiskGB: 20}
+	at := onNode("worker-full")
+	_, err := s.schedule(ctx, want, at)
+	if err == nil {
+		t.Fatal("a full worker took the sandbox")
+	}
+	got := s.pinnedWorkerProblem(ctx, err, want, "", at)
+	if got != "the worker you picked cannot take this sandbox: worker-full has 3072 MB memory free. worker-roomy has room: pick it, or let båt choose the worker" {
+		t.Fatalf("got %q", got)
+	}
+	if got := s.pinnedWorkerProblem(ctx, err, want, "", inGroup("")); got != err.Error() {
+		t.Fatalf("without a picked worker got %q", got)
+	}
+}
