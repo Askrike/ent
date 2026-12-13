@@ -33,7 +33,7 @@ func errorHint(err error) string {
 		}
 		return "stop a sandbox you are not using on that worker (bat ls, bat stop NAME), or stop this one and fork it again"
 	}
-	if strings.Contains(err.Error(), " cannot start because ") && strings.Contains(err.Error(), "no other worker can take ") {
+	if strings.HasPrefix(err.Error(), "no worker has room to start ") || strings.Contains(err.Error(), " cannot start because ") && strings.Contains(err.Error(), "no other worker can take ") {
 		return "stop a sandbox you are not using to make room (bat ls, bat stop NAME)"
 	}
 	if strings.Contains(err.Error(), "no other worker can take ") {

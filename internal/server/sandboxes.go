@@ -429,6 +429,9 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 			return updated, true, err
 		}
 		if shortfall != "" {
+			if others, ok := strings.CutPrefix(err.Error(), "no other worker can take "+rec.Name+": "); ok {
+				return rec, false, failWith(http.StatusServiceUnavailable, fmt.Sprintf("no worker has room to start %s: %s; %s", rec.Name, shortfall, others))
+			}
 			return rec, false, failWith(http.StatusServiceUnavailable, fmt.Sprintf("%s cannot start because %s, and it cannot move: %v", rec.Name, shortfall, err))
 		}
 	}

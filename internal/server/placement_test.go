@@ -281,3 +281,19 @@ func TestAWorkerNameThatDoesNotExistIsNamedAsSuch(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestStartWithNoRoomAnywhereNamesEachWorkersShortfall(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "full", "", 16384, allFeatures...)
+	registerWorker(t, s, "other", "", 16384, allFeatures...)
+	connectWorker(t, s, "full")
+	connectWorker(t, s, "other")
+	placedSandbox(t, s, "full", api.SandboxRunning, 12288)
+	placedSandbox(t, s, "other", api.SandboxRunning, 12288)
+	stopped := placedSandbox(t, s, "full", api.SandboxStopped, 8192)
+	_, _, err := s.startSandbox(t.Context(), stopped)
+	want := "no worker has room to start " + stopped.Name + ": worker-full has 3072 MB memory free; worker-other has 3072 MB memory free"
+	if err == nil || err.Error() != want {
+		t.Fatalf("got %v\nwant %s", err, want)
+	}
+}
