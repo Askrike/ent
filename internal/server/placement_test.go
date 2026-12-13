@@ -271,3 +271,13 @@ func TestForkOfARunningSandboxOnAFullWorkerSaysToStopItWhenAnotherWorkerHasRoom(
 		t.Fatalf("got %q\nwant %q", err.Error(), want)
 	}
 }
+
+func TestAWorkerNameThatDoesNotExistIsNamedAsSuch(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "full", "", 16384, allFeatures...)
+	connectWorker(t, s, "full")
+	_, err := s.schedule(t.Context(), api.Sizes[0], onNode("nope"))
+	if err == nil || err.Error() != `there is no worker named "nope"; bat worker ls lists them` {
+		t.Fatalf("got %v", err)
+	}
+}

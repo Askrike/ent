@@ -36,13 +36,6 @@ func (p placement) matches(n api.Node) bool {
 	return n.ID != p.exclude && n.Group == p.group
 }
 
-func (p placement) describe() string {
-	if p.node != "" {
-		return fmt.Sprintf("worker %q", p.node)
-	}
-	return fmt.Sprintf("group %q", p.group)
-}
-
 const noRoomPrefix = "no worker can take this sandbox: "
 
 func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api.Node, error) {
@@ -74,7 +67,10 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 	}
 	if len(fits) == 0 {
 		if len(reasons) == 0 {
-			return api.Node{}, fmt.Errorf("no workers in %s", at.describe())
+			if at.node != "" {
+				return api.Node{}, fmt.Errorf("there is no worker named %q; bat worker ls lists them", at.node)
+			}
+			return api.Node{}, fmt.Errorf("no workers in group %q", at.group)
 		}
 		return api.Node{}, errors.New(noRoomPrefix + strings.Join(reasons, "; "))
 	}
