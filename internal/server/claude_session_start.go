@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/anforsm/bat.dev/internal/claudelive"
 	"io"
 	"net/http"
 	"path"
@@ -124,10 +125,10 @@ state="$HOME/.cache/bat/sessions"
 prompt=$(cat "$state/%[1]s.prompt")
 rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
 (sleep 90; rm -f "$state/%[1]s.starting") &
-exec claude %[6]s--session-id %[1]s "$prompt" %[9]s
+%[10]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag)
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag, claudelive.InForeground(fmt.Sprintf(`claude %s--session-id %s "$prompt" %s`, modelFlag, sid, channelFlag)))
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -356,11 +357,10 @@ rm -f "$state/%[1]s.sh"
 prompt=$(cat "$state/%[1]s.prompt")
 options=$(cat "$state/%[1]s.options" 2>/dev/null)
 rm -f "$state/%[1]s.prompt" "$state/%[1]s.options"
-[ -n "$prompt" ] && exec claude --resume %[1]s $options "$prompt" %[8]s
-exec claude --resume %[1]s $options %[8]s
+%[9]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir, channelFlag)
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir, channelFlag, claudelive.InForeground(fmt.Sprintf(`if [ -n "$prompt" ]; then claude --resume %[1]s $options "$prompt" %[2]s; else claude --resume %[1]s $options %[2]s; fi`, sid, channelFlag)))
 }
 
 func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {

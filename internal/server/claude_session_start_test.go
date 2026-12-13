@@ -26,7 +26,7 @@ func TestNewSessionID(t *testing.T) {
 
 func TestSessionStartScriptModel(t *testing.T) {
 	with := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{model: "opus"}, []byte("{}"))
-	if !strings.Contains(with, "exec claude --model opus --session-id abcdef12") {
+	if !strings.Contains(with, "\nclaude --model opus --session-id abcdef12") {
 		t.Fatal("model flag missing")
 	}
 	without := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{}, []byte("{}"))
@@ -48,7 +48,7 @@ func TestValidModel(t *testing.T) {
 
 func TestSessionStartScriptName(t *testing.T) {
 	script := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{name: "Check CI 'main'\n$(rm -rf ~)"}, []byte("{}"))
-	if !strings.Contains(script, "exec claude --name 'Check CI main (rm -rf )' --session-id") {
+	if !strings.Contains(script, "\nclaude --name 'Check CI main (rm -rf )' --session-id") {
 		t.Fatalf("unexpected name flag in %s", script)
 	}
 	if strings.Contains(sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{}, []byte("{}")), "--name") {

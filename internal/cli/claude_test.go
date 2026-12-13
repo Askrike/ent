@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"github.com/anforsm/bat.dev/internal/claudelive"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -71,7 +72,7 @@ func TestInTmuxQuotesClaudeArgs(t *testing.T) {
 		t.Fatalf("unexpected tmux argv: %v", argv)
 	}
 	script := argv[5]
-	want := `bash -l -c 'exec '\''claude'\'' '\''--permission-mode'\'' '\''auto'\'' '\''--session-id'\'' '\''x'\'' '\''it'\''\'\'''\''s a prompt'\'' $(bat-agent channel-flag 2>/dev/null)'`
+	want := "bash -l -c " + shellQuote(claudelive.InForeground(`'claude' '--permission-mode' 'auto' '--session-id' 'x' 'it'\''s a prompt' $(bat-agent channel-flag 2>/dev/null)`))
 	if script != want {
 		t.Fatalf("script\n got %s\nwant %s", script, want)
 	}

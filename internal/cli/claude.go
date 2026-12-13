@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/anforsm/bat.dev/internal/claudelive"
 	"os"
 	"regexp"
 	"strings"
@@ -257,7 +258,7 @@ func inTmux(id string, argv []string, background bool) []string {
 		quoted[i] = shellQuote(a)
 	}
 	name := tmuxSessionName(id)
-	command := "bash -l -c " + shellQuote("exec "+withChannelFlag(quoted))
+	command := "bash -l -c " + shellQuote(claudelive.InForeground(withChannelFlag(quoted)))
 	start := []string{"tmux", "new-session", "-A", "-s", name, command}
 	if background {
 		start = []string{"tmux", "new-session", "-d", "-s", name, "-x", "160", "-y", "48", command}
