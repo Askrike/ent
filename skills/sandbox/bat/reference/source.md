@@ -22,7 +22,7 @@ If the clone fails with "not found", the repository is not visible to the user's
 | Path | What it is |
 |---|---|
 | `README.md` | features, quickstart, CLI reference, how it works: start here |
-| `docs/self-hosting.md` | running the control plane and workers |
+| `docs/self-hosting.md`, `deploy/install-server.sh` | installing and running the control plane and workers |
 | `cmd/bat` | the single `bat` binary: CLI, control plane (`bat server`) and worker |
 | `cmd/bat-agent` | the agent inside each sandbox, also `expose` and `bat-android` |
 | `internal/server` | control plane HTTP API, auth, previews (`proxy.go`), sandbox setup (`provision.go`), Claude sessions and their message queue, routines, templates |

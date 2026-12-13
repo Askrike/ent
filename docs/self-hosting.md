@@ -1,6 +1,32 @@
 # Self-hosting båt
 
-This guide covers running the control plane without Docker, preparing workers, and fixing common problems.
+This guide covers what the install script does, running the control plane without it, preparing workers, and fixing common problems.
+
+## The install script
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anforsm/bat.dev/main/deploy/install-server.sh | sudo sh -s -- bat.example.com
+```
+
+1. Checks that `bat.example.com` and `*.bat.example.com` resolve, and that ports 80 and 443 are free.
+2. Installs Docker if it is missing, pulls `ghcr.io/anforsm/bat:latest` (or builds it from source when there is no image to pull), and writes `docker-compose.yml` and `.env` to `/opt/bat`.
+3. Starts the control plane and waits until `https://bat.example.com` answers with a Let's Encrypt certificate. If it does not, it tells you whether DNS, the firewall or the server is at fault.
+4. If the machine has `/dev/kvm`, asks whether it should run sandboxes too, and installs the worker on it.
+5. Prints the one-time setup link and the command that installs the CLI.
+
+Options: `--admin <github-user>` pins the admin, `--email` sets the Let's Encrypt contact, `--worker` or `--no-worker` answers the worker question ahead of time, and `--dir` keeps the files somewhere other than `/opt/bat`. `http://localhost:8080` instead of a domain runs it without HTTPS, to look around. Run the same command again to update the server and the worker on the machine.
+
+## The setup link
+
+Until someone creates the GitHub App, the server prints a one-time link when it starts:
+
+```text
+  båt is not set up yet. Open this link to set it up:
+
+    https://bat.example.com/setup?token=3845c14d…
+```
+
+Only that link can create the GitHub App, and whoever finishes it is signed in as the admin. Print it again with `docker compose exec bat bat server setup-link` next to your `docker-compose.yml`, or `sudo bat server setup-link --data /var/lib/bat-server --url https://bat.example.com` without Docker. It stops working once the server is set up.
 
 ## Control plane on a plain Linux server
 
@@ -39,7 +65,11 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload && sudo systemctl enable --now bat-server
 ```
 
-DNS needs two records pointing at the server: `bat.example.com` and `*.bat.example.com`. Open ports 80 (ACME challenges and redirects) and 443.
+DNS needs two records pointing at the server: `bat.example.com` and `*.bat.example.com`. Open ports 80 (ACME challenges and redirects) and 443. Then get the setup link with `sudo bat server setup-link --data /var/lib/bat-server --url https://bat.example.com`, or from `journalctl -u bat-server`.
+
+### Behind a reverse proxy
+
+Run `bat server --url https://bat.example.com --addr :8080` without `--tls` and proxy both `bat.example.com` and `*.bat.example.com` to it with WebSockets enabled. [`deploy/docker/docker-compose.caddy.yml`](../deploy/docker/docker-compose.caddy.yml) does this with Caddy and on-demand TLS: Caddy asks `/api/v1/tls/ask` before it gets a certificate, so it only gets them for real sandboxes. Cloudflare's free certificates cover one level of subdomain, so `*.bat.example.com` needs Advanced Certificate Manager or DNS only (grey cloud) records.
 
 The control plane and a worker can share one machine. Run the server as above, then add the same machine as a worker.
 
@@ -49,7 +79,7 @@ Everything is in `--data`. Back up `bat.sqlite` with `sqlite3 bat.sqlite ".backu
 
 ### Users and the admin
 
-Everyone signs in with GitHub through the server's GitHub App. On a fresh server the first account to sign in becomes the admin; set `BAT_ADMIN_GITHUB=<username>` (or `--admin-github`) so only that account can. The admin adds other GitHub usernames on the **Users** page or with `bat users add <username> --cpus 8 --memory 16 --disk 200`, and changes quotas with `bat users quota`. A quota of 0 means no limit, and the admin has none.
+Everyone signs in with GitHub through the server's GitHub App. On a fresh server the admin is whoever creates the GitHub App through the setup link: they are signed in straight after installing it. When the app belongs to your personal account, signing in with that account also claims the admin role. To pin the admin to one account anyway, set `BAT_ADMIN_GITHUB=<username>` (or `--admin-github`, or `--admin` on the install script). The admin adds other GitHub usernames on the **Users** page or with `bat users add <username> --cpus 8 --memory 16 --disk 200`, and changes quotas with `bat users quota`. A quota of 0 means no limit, and the admin has none.
 
 If the admin loses access to their GitHub account, restart the server with `BAT_ADMIN_GITHUB` set to another username. The admin role moves to that account on its next sign-in.
 
@@ -98,7 +128,7 @@ Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.s
 
 ### Updating
 
-Run the install command again without `--token` to replace the binary and restart the worker:
+On the machine you ran `install-server.sh` on, run that command again: it updates the server and its own worker. On other workers, run the install command again without `--token` to replace the binary and restart the worker:
 
 ```sh
 curl -fsSL https://bat.example.com/install.sh | sudo sh
@@ -106,7 +136,7 @@ curl -fsSL https://bat.example.com/install.sh | sudo sh
 
 ## GitHub App
 
-The setup page (or, later, **Settings → GitHub → Create GitHub App**) uses GitHub's [app manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest). Your control plane creates an app on your account (or organization) that only your server knows the key for. The same app signs users in and gives sandboxes access to repositories:
+The setup link (or, later, **Settings → GitHub → Create GitHub App**) uses GitHub's [app manifest flow](https://docs.github.com/en/apps/sharing-github-apps/registering-a-github-app-from-a-manifest). Your control plane creates an app on your account (or organization) that only your server knows the key for. The same app signs users in and gives sandboxes access to repositories:
 
 1. You confirm the app on github.com.
 2. GitHub redirects back, and the server stores the app's private key.
@@ -122,6 +152,9 @@ To change the repository selection later, use **Manage installation** in Setting
 
 | Symptom | Fix |
 |---|---|
+| The setup page asks for the setup link | Open the link the server printed, or print it again with `bat server setup-link` (see [The setup link](#the-setup-link)). |
+| Sign-in says the server is still being set up | Only the person who created the GitHub App can become the admin. Sign in from the browser you created it in, or with the GitHub account that owns the app. |
+| The install script says Let's Encrypt could not get a certificate | Ports 80 and 443 have to be reachable from the internet. Open them in the firewall or the cloud provider's security group, check that the domain points at this server, and run the script again. |
 | Worker image shows `error` | Click **Rebuild image**. Its error shows the last lines of the build log. The full log is in `/var/lib/bat/images/build/serial.log` and inside the disk at `/var/log/bat-build.log`. |
 | Sandbox stuck in `starting`, then `error` | Look at `/var/lib/bat/vms/<id>/serial.log` and `hypervisor.log` on the worker. |
 | `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or under 5 GB of disk free. |

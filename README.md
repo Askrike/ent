@@ -65,6 +65,7 @@ $ bat routine create nightly --cron '0 3 * * *' -s salty-sloop --cwd app --promp
 - **On your phone.** The dashboard installs as a web app, and notifications tell you when a session needs you or finishes.
 
 **Running it**
+- **One command to install.** `install-server.sh` checks your DNS and ports, starts the control plane with HTTPS, makes the same machine a worker and hands you a one-time setup link.
 - **Self-registering workers.** `curl …/install.sh | sudo sh -s -- --token …` turns any KVM-capable Linux box into a worker. Workers only connect outward, so they work behind NAT or at home.
 - **Teams with quotas.** People sign in with GitHub. The admin decides who may, and how many vCPUs, how much memory and how much disk each person gets. Everyone brings their own Claude and GitHub, so sandboxes carry only their owner's credentials.
 - **One binary.** `bat` is the CLI, the control plane and the worker. Go and SQLite, no Kubernetes.
@@ -82,48 +83,57 @@ $ bat routine create nightly --cron '0 3 * * *' -s salty-sloop --cwd app --promp
 
 ## Quickstart
 
-You need:
+You need a Linux server with a domain name. If it has KVM (bare metal, or a VM with nested virtualization), it runs sandboxes too, so one machine is enough to start. x86-64 and arm64 both work.
 
-- **A control plane host.** Any small VPS or server with a domain name pointed at it. It can also be a worker.
-- **One or more workers.** Linux servers with KVM: bare metal, or a VM with nested virtualization. x86-64 and arm64 both work.
+### 1. Install the server
 
-### 1. Run the control plane
-
-Point `bat.example.com` **and** `*.bat.example.com` (for preview URLs) at the server, then:
+Point `bat.yourdomain.com` **and** `*.bat.yourdomain.com` (for preview URLs) at the server, then run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anforsm/bat.dev/main/deploy/docker/docker-compose.yml -o docker-compose.yml
-sed -i 's/bat.example.com/bat.yourdomain.com/' docker-compose.yml
-docker compose up -d
+curl -fsSL https://raw.githubusercontent.com/anforsm/bat.dev/main/deploy/install-server.sh | sudo sh -s -- bat.yourdomain.com
 ```
 
-The container gets Let's Encrypt certificates for the dashboard and every preview host on its own. Open `https://bat.yourdomain.com`, create the GitHub App it asks for, and sign in with GitHub. The first account to sign in becomes the admin; set `BAT_ADMIN_GITHUB=<your-username>` in `docker-compose.yml` to make sure that is you.
+```console
+✓ bat.yourdomain.com points at 203.0.113.7
+✓ *.bat.yourdomain.com points there too
+✓ pulled ghcr.io/anforsm/bat:latest
+› Waiting for the HTTPS certificate from Let's Encrypt
+✓ båt is running at https://bat.yourdomain.com
 
-<details>
-<summary>Without Docker</summary>
+This machine can run sandboxes too. Sandboxes are VMs that use its CPU, memory and disk.
+Run sandboxes on this machine? [Y/n]
+✓ this machine is a worker
+
+✓ båt is ready at https://bat.yourdomain.com
+
+  Finish setting up in your browser. This link creates the GitHub App that signs people in and makes you the admin:
+
+    https://bat.yourdomain.com/setup?token=3845c14d…
+```
+
+The script checks your DNS and ports, installs Docker if it is missing, starts the control plane with Let's Encrypt certificates for the dashboard and every preview host, and adds the machine as a worker. If something is wrong, it says what to fix. Run it again to update.
+
+### 2. Open the setup link
+
+Click **Create GitHub App**, confirm it on GitHub and pick the repositories sandboxes may use. GitHub sends you back to the dashboard signed in as the admin. Only someone with the setup link can set the server up.
+
+While the worker builds its sandbox image, once, in about 10–15 minutes, the dashboard's **Get set up** list asks you to sign in with Claude.
+
+### 3. Install the CLI
+
+On your own computer:
 
 ```sh
-git clone https://github.com/anforsm/bat.dev && cd bat.dev
-make dist && (cd web && pnpm install)
-sudo ./dist/bat-linux-amd64 server \
-  --url https://bat.yourdomain.com --addr :443 --tls \
-  --data /var/lib/bat-server --dist-dir ./dist --web-dir ./web
+curl -fsSL https://bat.yourdomain.com/install-cli.sh | sh
 ```
 
-The dashboard needs Node 24. A systemd unit is in [`docs/self-hosting.md`](docs/self-hosting.md).
+On Windows, run `irm https://bat.yourdomain.com/install-cli.ps1 | iex` in PowerShell (Git Bash works with the command above too).
 
-</details>
+It installs `bat`, signs you in through your browser, then `bat setup` connects GitHub and Claude, gives Claude Code on your computer the båt MCP server and skills, and starts your first sandbox. The admin sends the same command to everyone they add on the **Users** page.
 
-<details>
-<summary>Behind Caddy, Traefik or Cloudflare</summary>
+### 4. Add more workers
 
-Run `bat server --url https://bat.yourdomain.com --addr :8080` and proxy both `bat.yourdomain.com` and `*.bat.yourdomain.com` to it with WebSockets enabled. An on-demand TLS setup for Caddy is in [`deploy/docker/docker-compose.caddy.yml`](deploy/docker/docker-compose.caddy.yml); Caddy asks `/api/v1/tls/ask` so it only gets certificates for real sandboxes.
-
-</details>
-
-### 2. Add a worker
-
-In the dashboard open **Workers → Add worker**, or run `bat worker add`, and run the command it shows on your Linux server:
+In the dashboard open **Workers → Add worker**, or run `bat worker add`, and run the command it shows on another Linux server with KVM:
 
 ```sh
 curl -fsSL https://bat.yourdomain.com/install.sh | sudo sh -s -- --token batjoin_…
@@ -133,37 +143,29 @@ curl -fsSL https://bat.yourdomain.com/install.sh | sudo sh -s -- --token batjoin
   <img src="docs/screenshots/dashboard-add-worker.png" alt="Add worker dialog with the one-line install command" width="80%">
 </p>
 
-The script installs `qemu-utils`, `nftables` and `bat`, downloads Cloud Hypervisor and its firmware, registers the server and starts the `bat-worker` service. The worker then builds the sandbox image from the Ubuntu 24.04 cloud image, once, in about 10–15 minutes. The Workers page shows the progress.
+The script installs `qemu-utils`, `nftables` and `bat`, downloads Cloud Hypervisor and its firmware, registers the server and starts the `bat-worker` service. Workers only connect outward, so they work behind NAT or at home. A new worker builds the sandbox image from the Ubuntu 24.04 cloud image, once, in about 10–15 minutes. The Workers page shows the progress.
 
 <p align="center">
   <img src="docs/screenshots/dashboard-workers.png" alt="Workers page with two online workers and their CPU, memory and disk allocation" width="80%">
 </p>
 
-### 3. Install the CLI
+<details>
+<summary>Docker Compose by hand, without Docker, or behind Caddy, Traefik or Cloudflare</summary>
+
+The install script writes a [`docker-compose.yml`](deploy/docker/docker-compose.yml) like this one to `/opt/bat`. To do it yourself:
 
 ```sh
-curl -fsSL https://bat.yourdomain.com/install-cli.sh | sh
-bat login bat.yourdomain.com
+curl -fsSL https://raw.githubusercontent.com/anforsm/bat.dev/main/deploy/docker/docker-compose.yml -o docker-compose.yml
+sed -i 's/bat.example.com/bat.yourdomain.com/' docker-compose.yml
+docker compose up -d
+docker compose exec bat bat server setup-link
 ```
 
-On Windows, run this in PowerShell instead (Git Bash works with the command above too):
+Without Docker, the dashboard needs Node 24 and a systemd unit; see [`docs/self-hosting.md`](docs/self-hosting.md#control-plane-on-a-plain-linux-server). Behind your own proxy, run `bat server --url https://bat.yourdomain.com --addr :8080` and proxy both `bat.yourdomain.com` and `*.bat.yourdomain.com` to it with WebSockets enabled; see [Behind a reverse proxy](docs/self-hosting.md#behind-a-reverse-proxy).
 
-```powershell
-irm https://bat.yourdomain.com/install-cli.ps1 | iex
-```
+Either way, the server prints the one-time setup link when it starts, and `bat server setup-link` prints it again.
 
-`bat login` opens your browser to approve the device, like `gh auth login`.
-
-### 4. Connect Claude and GitHub
-
-```sh
-bat config claude               # sign in with Claude in your browser, once
-bat config github               # create the GitHub App and pick repositories
-```
-
-<p align="center">
-  <img src="docs/screenshots/dashboard-settings.png" alt="Settings with GitHub connected and a Claude subscription in use, showing its usage limits" width="80%">
-</p>
+</details>
 
 ### 5. Go
 
@@ -473,13 +475,15 @@ flowchart LR
 | `--dist-dir` (`BAT_DIST_DIR`) | | Directory with the `bat-*` and `bat-agent-*` binaries served to workers |
 | `--admin-github` (`BAT_ADMIN_GITHUB`) | | GitHub username of the admin; only that account can claim or keep the admin role |
 
+`bat server setup-link` prints the one-time link that sets up a fresh server, and `bat server join-command` prints a worker install command without signing in. Both take `--data` and `--url`.
+
 `bat worker join` flags: `--url`, `--token`, `--name`, `--subnet` (default `10.77.0.0/16`) and `--data` (default `/var/lib/bat`).
 
 Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB, the default) and `large` (8 vCPU, 16 GB, 100 GB), or any size with `--cpus`, `--memory` and `--disk` from 1 vCPU, 1 GB and 20 GB. The desktop and Chrome want at least 2 GB.
 
 ## Security model
 
-- Sign-in is GitHub only, and only accounts the admin added can sign in. The admin manages workers, users and quotas and can see every sandbox, so users have to trust the admin. Users cannot see each other's sandboxes, sessions, templates or settings.
+- Sign-in is GitHub only, and only accounts the admin added can sign in. A fresh server can only be set up with the one-time link it prints, and the admin is whoever created its GitHub App through that link. The admin manages workers, users and quotas and can see every sandbox, so users have to trust the admin. Users cannot see each other's sandboxes, sessions, templates or settings.
 - Sandboxes are isolated from each other and from the host by hardware virtualization, and on the network by a guard that drops spoofed addresses. Each sandbox carries its owner's Claude login and GitHub access, limited for organization repositories to the ones its owner can push to. Don't run untrusted code in a sandbox that holds those credentials.
 - Quotas cap the vCPUs and memory of a user's running sandboxes and the disk of all their sandboxes and templates. They are checked atomically when a sandbox is created, forked or started.
 - Workers authenticate with per-node secrets, the CLI and API clients with revocable tokens, and the dashboard with a `__Host-` session cookie. Sandbox tokens only reach the sandboxes that sandbox created, unless it is an admin sandbox.

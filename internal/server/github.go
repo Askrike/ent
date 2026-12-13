@@ -220,10 +220,15 @@ func (s *Server) githubIntegration(ctx context.Context, user api.User) api.GitHu
 
 func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Org  string `json:"org"`
-		Name string `json:"name"`
+		Org   string `json:"org"`
+		Name  string `json:"name"`
+		Token string `json:"token"`
 	}
 	readJSON(r, &req)
+	if s.setupRequired(r.Context()) && !s.validSetupToken(req.Token) {
+		writeError(w, http.StatusForbidden, "this setup link is not valid: open the link the båt server printed when it started")
+		return
+	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
 		name = "bat-" + randomID(6)
@@ -325,6 +330,9 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	resetGitHubToken()
+	if duringSetup {
+		s.grantSetupClaim(w)
+	}
 	http.Redirect(w, r, s.githubInstallURL(conv.Slug), http.StatusFound)
 }
 
@@ -334,6 +342,10 @@ func (s *Server) githubInstallURL(slug string) string {
 
 func (s *Server) handleGitHubSetup(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.authenticate(r)
+	if !ok && s.awaitingFirstAdmin(r.Context()) && s.holdsSetupClaim(r) {
+		http.Redirect(w, r, s.firstSignInURL(), http.StatusFound)
+		return
+	}
 	if !ok {
 		http.Redirect(w, r, s.cfg.BaseURL+"/login?next="+url.QueryEscape("/settings?github=connected"), http.StatusFound)
 		return

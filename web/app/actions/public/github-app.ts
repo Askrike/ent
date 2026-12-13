@@ -1,10 +1,10 @@
 import { api } from './api.ts'
 import { safeNext } from './safe-next.ts'
 
-export async function createGitHubApp(org: string) {
+export async function createGitHubApp(org: string, setupToken?: string) {
   let { action, manifest } = await api<{ action: string; manifest: string }>('/api/v1/integrations/github/manifest', {
     method: 'POST',
-    body: { org: org.trim() || undefined },
+    body: { org: org.trim() || undefined, token: setupToken },
   })
   let form = document.createElement('form')
   form.method = 'post'

@@ -318,7 +318,7 @@ export default createController(routes, {
       } catch (error) {
         return unreachablePage(context, error)
       }
-      return authPage(context, 'Set up', <SetupView />)
+      return authPage(context, 'Set up', <SetupView token={context.url.searchParams.get('token') ?? ''} />)
     },
     async login(context) {
       let next = context.url.searchParams.get('next') ?? undefined

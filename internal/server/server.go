@@ -109,17 +109,9 @@ func New(cfg Config) (*Server, error) {
 	s.sessionCache.changed = s.sessionListingChanged
 	s.sessionCache.loaded = s.rememberSessionTitles
 	ctx := context.Background()
-	secret, err := st.Setting(ctx, "secret")
-	if err != nil {
+	if s.secret, err = loadSecret(ctx, st); err != nil {
 		return nil, err
 	}
-	if secret == "" {
-		secret = randomHex(32)
-		if err := st.SetSetting(ctx, "secret", secret); err != nil {
-			return nil, err
-		}
-	}
-	s.secret, _ = hex.DecodeString(secret)
 	if err := st.FailInterruptedSetups(ctx, "the båt server restarted while the setup command was running"); err != nil {
 		return nil, err
 	}
@@ -130,7 +122,22 @@ func New(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("users: %w", err)
 	}
 	s.web = s.webHandler()
+	s.announceSetupLink(ctx)
 	return s, nil
+}
+
+func loadSecret(ctx context.Context, st *store.Store) ([]byte, error) {
+	secret, err := st.Setting(ctx, "secret")
+	if err != nil {
+		return nil, err
+	}
+	if secret == "" {
+		secret = randomHex(32)
+		if err := st.SetSetting(ctx, "secret", secret); err != nil {
+			return nil, err
+		}
+	}
+	return hex.DecodeString(secret)
 }
 
 func (s *Server) Close() error {

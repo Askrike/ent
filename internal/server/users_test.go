@@ -72,7 +72,7 @@ func newFakeGitHub(t *testing.T, profiles ...githubProfile) *fakeGitHub {
 }
 
 func withGitHubApp(t *testing.T, s *Server) {
-	if err := s.store.SetSettingJSON(t.Context(), "github", githubApp{AppID: 1, Slug: "bat-test", ClientID: "cid", ClientSecret: "secret", OwnerID: 1}); err != nil {
+	if err := s.store.SetSettingJSON(t.Context(), "github", githubApp{AppID: 1, Slug: "bat-test", ClientID: "cid", ClientSecret: "secret", Owner: "alice", OwnerID: 11, OwnerType: "User"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -132,7 +132,7 @@ func TestFreshServerNeedsSetupUntilTheAppExists(t *testing.T) {
 	if st := statusWith(t, s, nil); !st.SetupRequired || st.PasswordLogin || st.Authenticated {
 		t.Fatalf("fresh status: %+v", st)
 	}
-	if rec := send(s, "POST", "/api/v1/integrations/github/manifest", "{}", nil); rec.Code != http.StatusOK {
+	if rec := send(s, "POST", "/api/v1/integrations/github/manifest", `{"token":"`+s.setupToken()+`"}`, nil); rec.Code != http.StatusOK {
 		t.Fatalf("manifest during setup: %d", rec.Code)
 	}
 	withGitHubApp(t, s)

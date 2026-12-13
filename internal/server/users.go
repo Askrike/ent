@@ -274,8 +274,8 @@ func (s *Server) resolveSignIn(r *http.Request, profile githubProfile) (api.User
 	}
 	admin, err := s.store.AdminUser(ctx)
 	if errors.Is(err, store.ErrNotFound) {
-		if pin := s.cfg.AdminGitHub; pin != "" && !strings.EqualFold(pin, profile.Login) {
-			return api.User{}, fmt.Errorf("@%s is not the admin of this server; the admin has to sign in first", profile.Login)
+		if err := s.mayClaimAdmin(ctx, r, profile.Login); err != nil {
+			return api.User{}, err
 		}
 		admin = api.User{ID: "u" + randomID(10), GitHubID: profile.ID, Login: profile.Login, Admin: true, CreatedAt: time.Now().UTC()}
 		if err := s.store.CreateUser(ctx, admin); err != nil {
