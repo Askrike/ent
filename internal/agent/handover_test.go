@@ -3,8 +3,12 @@ package agent
 import (
 	"bufio"
 	"net"
+	"os"
+	"os/exec"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
 )
@@ -149,5 +153,65 @@ func TestUnitFromCgroup(t *testing.T) {
 		if got := unitFromCgroup(in); got != want {
 			t.Errorf("unitFromCgroup(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestPassingTheListenerToANewProcessKeepsAcceptInterruptible(t *testing.T) {
+	ln, err := ListenTCP("127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	passed, err := ln.inheritable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	child := exec.Command("true")
+	child.ExtraFiles = []*os.File{passed}
+	if err := child.Run(); err != nil {
+		t.Fatal(err)
+	}
+	passed.Close()
+
+	raw, err := ln.Listener.(*net.TCPListener).SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var flags int
+	raw.Control(func(fd uintptr) { flags, _ = unix.FcntlInt(fd, unix.F_GETFL, 0) })
+	if flags&unix.O_NONBLOCK == 0 {
+		t.Fatal("handing the listener to a child put it in blocking mode")
+	}
+
+	client, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	served, err := ln.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	served.Close()
+	accepted := make(chan error, 1)
+	go func() {
+		_, err := ln.Accept()
+		accepted <- err
+	}()
+	time.Sleep(100 * time.Millisecond)
+	closed := make(chan struct{})
+	go func() {
+		ln.Close()
+		close(closed)
+	}()
+	select {
+	case <-accepted:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Accept kept waiting after the listener was closed")
+	}
+	select {
+	case <-closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("Close did not return")
 	}
 }

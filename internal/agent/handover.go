@@ -46,6 +46,24 @@ func (l *Listener) Close() error {
 	return err
 }
 
+func (l *Listener) inheritable() (*os.File, error) {
+	raw, err := l.file.SyscallConn()
+	if err != nil {
+		return nil, err
+	}
+	dup := -1
+	var dupErr error
+	if err := raw.Control(func(fd uintptr) {
+		dup, dupErr = unix.FcntlInt(fd, unix.F_DUPFD_CLOEXEC, 0)
+	}); err != nil {
+		return nil, err
+	}
+	if dupErr != nil {
+		return nil, dupErr
+	}
+	return os.NewFile(uintptr(dup), "handover-listener"), nil
+}
+
 func ListenVsock(port uint32) (*Listener, error) {
 	fd, err := unix.Socket(unix.AF_VSOCK, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
@@ -247,6 +265,12 @@ func (a *Agent) Handover(ln *Listener, args []string) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("drain socket: %w", err)
 	}
+	listener, err := ln.inheritable()
+	if err != nil {
+		drain.Close()
+		return 0, err
+	}
+	defer listener.Close()
 	ready, readyW, err := os.Pipe()
 	if err != nil {
 		drain.Close()
@@ -255,7 +279,7 @@ func (a *Agent) Handover(ln *Listener, args []string) (int, error) {
 	defer ready.Close()
 	launcher := exec.Command(agentExecutable(), args...)
 	launcher.Env = append(withoutEnv(withoutEnv(os.Environ(), handoverEnv), handoverLaunchEnv), handoverEnv+"="+ln.kind, handoverLaunchEnv+"=1")
-	launcher.ExtraFiles = []*os.File{ln.file, readyW}
+	launcher.ExtraFiles = []*os.File{listener, readyW}
 	launcher.Stdout, launcher.Stderr = os.Stdout, os.Stderr
 	err = launcher.Run()
 	readyW.Close()
