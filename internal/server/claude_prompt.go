@@ -33,7 +33,7 @@ var (
 	promptFieldPattern   = regexp.MustCompile(`^\s*>(\s|$)`)
 	promptLinkPattern    = regexp.MustCompile(`https?://\S+`)
 	promptProblemPattern = regexp.MustCompile(`^(✘|✗|⚠|×|Error\b)`)
-	promptRuleRunes      = "─╌━-═ "
+	promptRuleRunes      = "─╌━-═▔ "
 	promptTabRunes       = "←☐☒✔"
 )
 
@@ -345,7 +345,7 @@ func inputDraft(lines []string) string {
 
 func isFullRule(line string) bool {
 	text := strings.TrimSpace(line)
-	return utf8.RuneCountInString(text) >= promptMinRuleWidth && strings.Trim(text, "─") == ""
+	return utf8.RuneCountInString(text) >= promptMinRuleWidth && (strings.Trim(text, "─") == "" || strings.Trim(text, "▔") == "")
 }
 
 func numberedOptions(lines []string, described map[int]bool) ([]api.SessionPromptOption, int) {

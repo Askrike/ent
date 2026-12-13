@@ -89,6 +89,7 @@ func (s *Server) handleSessionModel(w http.ResponseWriter, r *http.Request) {
 func (s *Server) restoreDraft(ctx context.Context, sandboxID, pane, draft string) {
 	ctx, cancel := context.WithTimeout(ctx, draftRestoreWithin)
 	defer cancel()
+	emptyPolls := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -97,16 +98,21 @@ func (s *Server) restoreDraft(ctx context.Context, sandboxID, pane, draft string
 		}
 		now, ok := s.paneDraft(ctx, sandboxID, pane)
 		if !ok {
+			emptyPolls = 0
 			continue
 		}
-		if now == "" {
-			s.runInSandbox(ctx, sandboxID, tmuxInsertScript(pane, draft), io.Discard)
+		if now != "" {
+			return
 		}
-		return
+		if emptyPolls++; emptyPolls >= draftRestoreSteadyPolls {
+			s.runInSandbox(ctx, sandboxID, tmuxInsertScript(pane, draft), io.Discard)
+			return
+		}
 	}
 }
 
 const (
-	draftRestorePoll   = 700 * time.Millisecond
-	draftRestoreWithin = 2 * time.Minute
+	draftRestorePoll        = 700 * time.Millisecond
+	draftRestoreSteadyPolls = 2
+	draftRestoreWithin      = 2 * time.Minute
 )

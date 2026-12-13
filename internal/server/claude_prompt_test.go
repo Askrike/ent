@@ -109,6 +109,17 @@ func TestColourPromptKeepsWrappedPermissionOptionsWhole(t *testing.T) {
 	}
 }
 
+func TestParsePromptReadsADialogUnderAnUpperBlockBorder(t *testing.T) {
+	pane, err := os.ReadFile("testdata/prompt-switch-model-after-turn.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := parsePrompt(string(pane))
+	if got.Title != "Switch model?\nYour next response will be slower and use more tokens" || !strings.HasPrefix(got.Question, "This conversation is cached") || len(got.Options) != 2 {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 func TestParsePromptPermission(t *testing.T) {
 	got := parsePrompt(permissionPane)
 	want := api.SessionPrompt{
