@@ -7,6 +7,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -288,6 +289,33 @@ func detachHint(sandbox, id string) {
 	info("close this terminal whenever you like, Claude keeps working; %s brings you back", bold(backInCommand(sandbox, id)))
 }
 
+func sandboxIDLater(ctx context.Context, c *client.Client, sandbox string) func() string {
+	found := make(chan string, 1)
+	go func() {
+		sb, _ := c.GetSandbox(ctx, sandbox)
+		found <- sb.ID
+	}()
+	var id string
+	var once sync.Once
+	return func() string {
+		once.Do(func() { id = <-found })
+		return id
+	}
+}
+
+func currentSandboxName(ctx context.Context, c *client.Client, name, id string) string {
+	if id == "" || id == name {
+		return name
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	sb, err := c.GetSandbox(ctx, id)
+	if err != nil || sb.Name == "" {
+		return name
+	}
+	return sb.Name
+}
+
 func backInCommand(sandbox, id string) string {
 	return "bat claude " + sandbox + " -r " + id[:8]
 }
@@ -311,9 +339,11 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 		detachHint(sandbox, id)
 		terminal := newTerminalID()
 		ex.Env = terminalEnv(terminal)
+		sandboxID := sandboxIDLater(ctx, c, sandbox)
 		stopWatching := watchLogins(ctx, c, sandbox, terminal)
 		code, err := runReattaching(ctx, c, sandbox, ex, agentproto.Exec{Shell: attachScript(tmuxSessionName(id)), Env: terminalEnv(terminal)})
 		stopWatching()
+		sandbox = currentSandboxName(context.WithoutCancel(ctx), c, sandbox, sandboxID())
 		c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, id)
 		if err == nil {
 			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id, tmuxSessionName(id))
@@ -371,6 +401,7 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	stopWatching := watchLogins(ctx, c, sandbox, terminal)
 	code, err := runReattaching(ctx, c, sandbox, attach, attach)
 	stopWatching()
+	sandbox = currentSandboxName(context.WithoutCancel(ctx), c, sandbox, s.SandboxID)
 	c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, s.ID)
 	if err == nil && code != 0 {
 		info("that session isn't running in tmux, so it can't be attached from here; open it in the dashboard instead")
