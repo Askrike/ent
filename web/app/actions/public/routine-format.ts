@@ -324,8 +324,9 @@ export function routineLabel(routine: Pick<Routine, 'title' | 'name' | 'prompt' 
 }
 
 export function titleFromPrompt(prompt: string) {
-  let first = prompt.trim().split(/(?<=[.!?])\s|\n/)[0] ?? ''
-  let clipped = clipWords(first.replace(/[.!?]+$/, ''), 40)
+  let first = (prompt.trim().split(/(?<=[.!?])\s|\n/)[0] ?? '').replace(/[.!?]+$/, '')
+  let clause = first.split(/[,;:]\s|\s[–—-]\s/)[0] ?? ''
+  let clipped = clipWords(first.length > 40 && clause.length >= 12 && clause.length <= 40 ? clause : first, 40)
   return clipped ? clipped.charAt(0).toUpperCase() + clipped.slice(1) : ''
 }
 

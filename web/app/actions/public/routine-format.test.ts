@@ -150,6 +150,9 @@ describe('routine names', () => {
   it('makes a name from the prompt', () => {
     assert.equal(titleFromPrompt('check CI on main. If anything is red, tell me.'), 'Check CI on main')
     assert.equal(titleFromPrompt(''), '')
+    assert.equal(titleFromPrompt('Reply with only the word ok, then call report_run with pass.'), 'Reply with only the word ok')
+    assert.equal(titleFromPrompt('Run the tests, fix them'), 'Run the tests, fix them')
+    assert.equal(titleFromPrompt('Go, and then check every single open pull request in the repository'), 'Go, and then check every single open…')
   })
 })
 
