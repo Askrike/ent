@@ -388,16 +388,17 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 		ex.Env = terminalEnv(terminal)
 		sandboxID := sandboxIDLater(ctx, c, sandbox)
 		stopWatching := watchLogins(ctx, c, sandbox, terminal)
-		currentID, stopFollowing := followSession(ctx, c, sandbox, id)
+		followed, stopFollowing := followSession(ctx, c, sandbox, id)
 		code, err := runReattaching(ctx, c, sandbox, ex, agentproto.Exec{Shell: attachScript(tmuxSessionName(id)), Env: terminalEnv(terminal)})
 		stopFollowing()
 		stopWatching()
 		target := tmuxSessionName(id)
-		id = currentID()
+		id = followed.ID()
 		sandbox = currentSandboxName(context.WithoutCancel(ctx), c, sandbox, sandboxID())
 		c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, id)
 		if err != nil && sandboxStopped(context.WithoutCancel(ctx), c, sandbox) {
-			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id, target)
+			leaveRemoteScreen()
+			stoppedHint(context.WithoutCancel(ctx), c, sandbox, id, target, followed.Unprompted())
 			return exitError(1)
 		}
 		if err == nil {
@@ -454,15 +455,16 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	terminal := newTerminalID()
 	attach := agentproto.Exec{Shell: attachScript(target), Env: terminalEnv(terminal)}
 	stopWatching := watchLogins(ctx, c, sandbox, terminal)
-	currentID, stopFollowing := followSession(ctx, c, sandbox, s.ID)
+	followed, stopFollowing := followSession(ctx, c, sandbox, s.ID)
 	code, err := runReattaching(ctx, c, sandbox, attach, attach)
 	stopFollowing()
 	stopWatching()
-	s.ID = currentID()
+	s.ID = followed.ID()
 	sandbox = currentSandboxName(context.WithoutCancel(ctx), c, sandbox, s.SandboxID)
 	c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, s.ID)
 	if err != nil && sandboxStopped(context.WithoutCancel(ctx), c, sandbox) {
-		afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, s.ID, target)
+		leaveRemoteScreen()
+		stoppedHint(context.WithoutCancel(ctx), c, sandbox, s.ID, target, followed.Unprompted())
 		return exitError(1)
 	}
 	if err == nil && code != 0 && !sandboxStopped(context.WithoutCancel(ctx), c, sandbox) {
@@ -666,7 +668,7 @@ func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id, target 
 	defer cancel()
 	link := c.URL + "/sandboxes/" + sandbox + "/sessions/" + id
 	switch sb, err := c.GetSandbox(ctx, sandbox); {
-	case client.IsNotFound(err):
+	case client.IsNotFound(err), err == nil && sb.State == api.SandboxDeleting:
 		info("%s was deleted, and its Claude sessions with it", bold(sandbox))
 		return
 	case err == nil && sb.State != api.SandboxRunning:
@@ -702,4 +704,20 @@ func sessionArchived(ctx context.Context, c *client.Client, sandbox, id string) 
 		}
 	}
 	return false
+}
+
+const remoteScreenReset = "\x1b[?1049l\x1b[?25h\x1b[?1000l\x1b[?1002l\x1b[?1006l\x1b[?2004l\x1b[0m\r\n"
+
+func leaveRemoteScreen() {
+	if isTTY(os.Stdout) {
+		os.Stdout.WriteString(remoteScreenReset)
+	}
+}
+
+func stoppedHint(ctx context.Context, c *client.Client, sandbox, id, target string, unprompted bool) {
+	if sb, err := c.GetSandbox(ctx, sandbox); unprompted && err == nil && sb.State != api.SandboxDeleting {
+		info("%s was stopped before this session had a message, so there is nothing to pick up; %s starts it with a new one", bold(sandbox), bold("bat claude "+sandbox))
+		return
+	}
+	afterClaudeHint(ctx, c, sandbox, id, target)
 }

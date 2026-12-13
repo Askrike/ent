@@ -12,13 +12,14 @@ import (
 const sessionFollowEvery = 10 * time.Second
 
 type sessionFollower struct {
-	mu      sync.Mutex
-	current string
-	pane    string
-	since   time.Time
+	mu         sync.Mutex
+	current    string
+	pane       string
+	since      time.Time
+	unprompted bool
 }
 
-func followSession(ctx context.Context, c *client.Client, sandbox, id string) (func() string, func()) {
+func followSession(ctx context.Context, c *client.Client, sandbox, id string) (*sessionFollower, func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	f := &sessionFollower{current: id}
 	done := make(chan struct{})
@@ -38,14 +39,22 @@ func followSession(ctx context.Context, c *client.Client, sandbox, id string) (f
 			}
 		}
 	}()
-	return func() string {
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			return f.current
-		}, func() {
-			cancel()
-			<-done
-		}
+	return f, func() {
+		cancel()
+		<-done
+	}
+}
+
+func (f *sessionFollower) ID() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.current
+}
+
+func (f *sessionFollower) Unprompted() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.unprompted
 }
 
 func (f *sessionFollower) see(sessions []api.ClaudeSession) {
@@ -53,7 +62,7 @@ func (f *sessionFollower) see(sessions []api.ClaudeSession) {
 	defer f.mu.Unlock()
 	for _, s := range sessions {
 		if s.ID == f.current && s.Running && s.Tmux != "" {
-			f.pane, f.since = s.Tmux, s.StartedAt
+			f.pane, f.since, f.unprompted = s.Tmux, s.StartedAt, s.FirstPrompt == ""
 			return
 		}
 	}
@@ -62,7 +71,7 @@ func (f *sessionFollower) see(sessions []api.ClaudeSession) {
 	}
 	for _, s := range sessions {
 		if s.Running && s.Tmux == f.pane && s.StartedAt.After(f.since) {
-			f.current, f.since = s.ID, s.StartedAt
+			f.current, f.since, f.unprompted = s.ID, s.StartedAt, s.FirstPrompt == ""
 		}
 	}
 }
