@@ -735,7 +735,7 @@ export const SessionView = clientEntry(
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       let signingIn = activity !== undefined && toolKind(activity.tool) === 'login'
       let emptySoFar = items.length === 0 && outgoing.length === 0
-      if (!emptySoFar || backlogLoaded) shownStarting = false
+      if (!emptySoFar || backlogSettled) shownStarting = false
       let starting = emptySoFar && (session.starting || shownStarting)
       if (starting) shownStarting = true
       let loadingTranscript = sandboxRunning && !backlogLoaded && !backlogOverdue && !starting && outgoing.length === 0
