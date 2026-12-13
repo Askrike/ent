@@ -123,6 +123,25 @@ func (s *Server) handleGetSandbox(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.sandboxView(rec))
 }
 
+const (
+	minCPUs     = 1
+	maxCPUs     = 64
+	minMemoryMB = 1024
+	minDiskGB   = 20
+)
+
+func sizeProblem(size api.Size) string {
+	switch {
+	case size.CPUs < minCPUs || size.CPUs > maxCPUs:
+		return fmt.Sprintf("a sandbox has from %d to %d vCPUs, not %d", minCPUs, maxCPUs, size.CPUs)
+	case size.MemoryMB < minMemoryMB:
+		return fmt.Sprintf("a sandbox needs at least %d MB of memory, not %d", minMemoryMB, size.MemoryMB)
+	case size.DiskGB < minDiskGB:
+		return fmt.Sprintf("a sandbox needs at least %d GB of disk, not %d", minDiskGB, size.DiskGB)
+	}
+	return ""
+}
+
 func previousNameKey(name string) string {
 	return "sandbox-previous-name:" + name
 }
@@ -162,8 +181,8 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		size.DiskGB = req.DiskGB
 		size.Name = "custom"
 	}
-	if size.CPUs < 1 || size.CPUs > 64 || size.MemoryMB < 1024 || size.DiskGB < 20 {
-		writeError(w, http.StatusBadRequest, "sandboxes need at least 1 CPU, 1024 MB memory and 20 GB disk")
+	if problem := sizeProblem(size); problem != "" {
+		writeError(w, http.StatusBadRequest, problem)
 		return
 	}
 	for _, repo := range req.Repos {

@@ -259,8 +259,8 @@ func templateSize(backing store.SandboxRecord, req api.CreateSandboxRequest) (ap
 	if size.DiskGB < backing.DiskGB {
 		size.DiskGB = backing.DiskGB
 	}
-	if size.CPUs < 1 || size.CPUs > 64 || size.MemoryMB < 1024 {
-		return size, failWith(http.StatusBadRequest, "sandboxes need at least 1 CPU and 1024 MB memory")
+	if problem := sizeProblem(size); problem != "" {
+		return size, failWith(http.StatusBadRequest, problem)
 	}
 	return size, nil
 }
