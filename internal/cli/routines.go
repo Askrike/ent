@@ -261,16 +261,7 @@ func routineCreateCmd() *cobra.Command {
 			if in.overlap != "" || in.maxPerDay != 0 || in.timeout != "" || in.pauseAfter != 0 || in.tries != 0 || in.retryAfter != "" {
 				req.Policy = &api.Policy{Overlap: in.overlap, MaxRunsPerDay: in.maxPerDay, Timeout: in.timeout, PauseAfter: in.pauseAfter, Tries: in.tries, RetryAfter: in.retryAfter}
 			}
-			req.Triggers = []api.RoutineTriggerInput{}
-			if in.cron != "" {
-				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerCron, Cron: in.cron})
-			}
-			if in.every != "" {
-				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerInterval, Every: in.every})
-			}
-			if in.at != "" {
-				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerOnce, At: in.at})
-			}
+			req.Triggers = scheduleInputs(in.cron, in.every, in.at)
 			if in.webhook {
 				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerWebhook})
 			}
@@ -322,17 +313,42 @@ func retrySummary(p api.Policy) string {
 	return fmt.Sprintf("up to %d tries, %s apart", p.Tries, p.RetryAfter)
 }
 
+func scheduleInputs(cron, every, at string) []api.RoutineTriggerInput {
+	out := []api.RoutineTriggerInput{}
+	if cron != "" {
+		out = append(out, api.RoutineTriggerInput{Kind: api.TriggerCron, Cron: cron})
+	}
+	if every != "" {
+		out = append(out, api.RoutineTriggerInput{Kind: api.TriggerInterval, Every: every})
+	}
+	if at != "" {
+		out = append(out, api.RoutineTriggerInput{Kind: api.TriggerOnce, At: at})
+	}
+	return out
+}
+
+func keptTrigger(t api.RoutineTrigger) api.RoutineTriggerInput {
+	in := api.RoutineTriggerInput{ID: t.ID, Kind: t.Kind, Cron: t.Cron, Every: t.Every}
+	if t.At != nil {
+		in.At = t.At.Format(time.RFC3339)
+	}
+	return in
+}
+
 func routineEditCmd() *cobra.Command {
 	var in struct {
 		prompt, title, overlap, timeout, retryAfter string
+		cron, every, at, tz                         string
 		maxPerDay, pauseAfter, tries                int
+		webhook, newLink                            bool
 	}
 	cmd := &cobra.Command{
 		Use:     "edit <routine>",
 		Aliases: []string{"update", "set"},
-		Short:   "Change a routine's prompt, title or policy",
-		Long:    "Only the flags you give change; everything else stays as it is.",
-		Example: "  bat routine edit nightly --tries 3 --retry-after 1h\n  bat routine edit nightly --tries 1\n  bat routine edit nightly --timeout 2h --pause-after 5",
+		Short:   "Change a routine's prompt, title, schedule, time zone or policy",
+		Long: "Only the flags you give change; everything else stays as it is.\n" +
+			"--cron, --every and --at together replace its schedule; its webhook stays. --webhook adds a webhook, and --new-link makes a new URL for it, which stops the old one.",
+		Example: "  bat routine edit nightly --tries 3 --retry-after 1h\n  bat routine edit nightly --cron '0 7 * * 1-5' --timezone Europe/Stockholm\n  bat routine edit deploy-check --new-link",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -363,15 +379,71 @@ func routineEditCmd() *cobra.Command {
 			if policy != (api.Policy{}) {
 				req.Policy = &policy
 			}
-			if req.Prompt == nil && req.Title == nil && req.Policy == nil {
-				return fmt.Errorf("nothing to change: give --tries, --retry-after, --timeout, --overlap, --max-runs-per-day, --pause-after, --prompt or --title")
+			if f.Changed("timezone") {
+				req.Timezone = &in.tz
 			}
-			r, err := c.UpdateRoutine(cmd.Context(), args[0], req)
+			rescheduling := in.cron != "" || in.every != "" || in.at != ""
+			if !rescheduling && !in.webhook && !in.newLink && req.Prompt == nil && req.Title == nil && req.Policy == nil && req.Timezone == nil {
+				return fmt.Errorf("nothing to change: give --cron, --every, --at, --webhook, --new-link, --timezone, --prompt, --title, --tries, --retry-after, --timeout, --overlap, --max-runs-per-day or --pause-after")
+			}
+			ctx := cmd.Context()
+			current, err := c.GetRoutine(ctx, args[0])
 			if err != nil {
 				return err
 			}
+			var hooks []api.RoutineTrigger
+			for _, t := range current.Triggers {
+				if t.Kind == api.TriggerWebhook {
+					hooks = append(hooks, t)
+				}
+			}
+			if in.newLink && len(hooks) == 0 && !in.webhook {
+				return fmt.Errorf("%s has no webhook: add one with --webhook", current.Name)
+			}
+			if rescheduling || in.webhook && len(hooks) == 0 {
+				req.Triggers = []api.RoutineTriggerInput{}
+				if rescheduling {
+					req.Triggers = append(req.Triggers, scheduleInputs(in.cron, in.every, in.at)...)
+				} else {
+					for _, t := range current.Triggers {
+						if t.Kind != api.TriggerWebhook {
+							req.Triggers = append(req.Triggers, keptTrigger(t))
+						}
+					}
+				}
+				for _, t := range hooks {
+					req.Triggers = append(req.Triggers, api.RoutineTriggerInput{ID: t.ID, Kind: api.TriggerWebhook})
+				}
+				if in.webhook && len(hooks) == 0 {
+					req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerWebhook})
+				}
+			}
+			r := current
+			if req.Prompt != nil || req.Title != nil || req.Policy != nil || req.Timezone != nil || req.Triggers != nil {
+				if r, err = c.UpdateRoutine(ctx, current.ID, req); err != nil {
+					return err
+				}
+			}
+			var urls []string
+			for _, t := range r.Triggers {
+				if t.URL != "" {
+					urls = append(urls, "webhook URL (shown only now): "+t.URL)
+				} else if in.newLink && t.Kind == api.TriggerWebhook {
+					rotated, err := c.RotateWebhook(ctx, r.ID, t.ID)
+					if err != nil {
+						return err
+					}
+					urls = append(urls, "new webhook URL (shown only now; the old one no longer works): "+rotated.URL)
+				}
+			}
+			if in.newLink {
+				r, _ = c.GetRoutine(ctx, r.ID)
+			}
 			return output(r, func() {
-				success("updated %s: retries %s, timeout %s", bold(r.Name), retrySummary(r.Policy), r.Policy.Timeout)
+				success("updated %s: %s %s, retries %s, timeout %s", bold(r.Name), routineWhen(r), r.Target, retrySummary(r.Policy), r.Policy.Timeout)
+				for _, u := range urls {
+					fmt.Println(u)
+				}
 			})
 		},
 	}
@@ -383,6 +455,12 @@ func routineEditCmd() *cobra.Command {
 	f.StringVar(&in.overlap, "overlap", "", "when a run is still going: skip, queue or parallel")
 	f.IntVar(&in.maxPerDay, "max-runs-per-day", 0, "skip runs past this many a day")
 	f.StringVar(&in.timeout, "timeout", "", "stop a run after this long, such as 3h")
+	f.StringVar(&in.cron, "cron", "", "new five-field cron schedule, such as '0 9 * * 1-5'")
+	f.StringVar(&in.every, "every", "", "new fixed interval, such as 30m, 6h or 1d")
+	f.StringVar(&in.at, "at", "", "new one-time run: 16:00, tomorrow 9:00, in 2h or ISO 8601")
+	f.StringVar(&in.tz, "timezone", "", "IANA time zone, such as Europe/Stockholm")
+	f.BoolVar(&in.webhook, "webhook", false, "also run on POSTs to a webhook URL")
+	f.BoolVar(&in.newLink, "new-link", false, "make a new webhook URL; the old one stops working")
 	f.IntVar(&in.pauseAfter, "pause-after", 0, "pause after this many failed runs in a row")
 	return cmd
 }

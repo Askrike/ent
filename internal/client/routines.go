@@ -61,6 +61,11 @@ func (c *Client) UpdateRoutine(ctx context.Context, id string, in api.RoutineInp
 	return out, c.Do(ctx, http.MethodPatch, routinePath(id), in, &out)
 }
 
+func (c *Client) RotateWebhook(ctx context.Context, routine, trigger string) (api.RoutineTrigger, error) {
+	var out api.RoutineTrigger
+	return out, c.Do(ctx, http.MethodPost, routinePath(routine)+"/triggers/"+url.PathEscape(trigger)+"/rotate", nil, &out)
+}
+
 func (c *Client) DeleteRoutine(ctx context.Context, id string) error {
 	return c.Do(ctx, http.MethodDelete, routinePath(id), nil, nil)
 }
