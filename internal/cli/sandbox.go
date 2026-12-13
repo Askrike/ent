@@ -465,7 +465,7 @@ func forkCmd() *cobra.Command {
 		Use:               "fork <sandbox> [name]",
 		GroupID:           "sandbox",
 		Short:             "Create a copy of a sandbox, disk and all",
-		Long:              "Copies a sandbox's disk into a new sandbox on the same worker, with the same size, repositories and environment variables. The copy boots fresh: files, installed packages, git checkouts and Claude Code history carry over, running processes do not.\nForking a running sandbox pauses writes to its disk while it is copied, a minute or more with several GB of data; nothing in it is restarted. Stop it first to avoid the pause.",
+		Long:              "Copies a sandbox's disk into a new sandbox on the same worker, or for a stopped sandbox on another worker in its group when that one is full, with the same size, repositories and environment variables. The copy boots fresh: files, installed packages, git checkouts and Claude Code history carry over, running processes do not.\nForking a running sandbox pauses writes to its disk while it is copied, a minute or more with several GB of data; nothing in it is restarted. Stop it first to avoid the pause.",
 		Example:           "  bat fork my-app\n  bat fork my-app try-postgres-17\n  for i in 1 2 3; do bat fork my-app --no-wait; done",
 		Args:              cobra.RangeArgs(1, 2),
 		ValidArgsFunction: completeSandboxes,
