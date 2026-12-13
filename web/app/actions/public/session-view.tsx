@@ -951,7 +951,7 @@ export const SessionView = clientEntry(
                 <p>
                   {sandboxName || 'The sandbox'} is {sandboxState === 'stopped' || sandboxState === 'stopping' || sandboxState === 'error' ? 'stopped' : 'starting'}
                 </p>
-                <span>Its transcript shows once it runs.{sandboxState === 'stopped' ? ' A message sent below starts it.' : ''}</span>
+                <span>Its transcript shows once it runs.{sandboxState === 'stopped' && mailboxWaiting === 0 ? ' A message sent below starts it.' : ''}</span>
               </div>
             ) : items.length === 0 && outgoing.length === 0 ? (
               <div class="transcript-empty">

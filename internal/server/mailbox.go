@@ -202,6 +202,8 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 		return jobWait(time.Now(), ""), false, nil
 	case api.SandboxCreating, api.SandboxStarting:
 		return s.waitDelivery(ctx, m, "waiting for "+rec.Name+" to start", deliverWaitSandbox)
+	case api.SandboxStopping, api.SandboxMoving, api.SandboxPending:
+		return s.waitDelivery(ctx, m, rec.Name+" is "+string(rec.State), deliverWaitSandbox)
 	default:
 		return s.waitDelivery(ctx, m, rec.Name+" is "+string(rec.State), deliverWaitAgent)
 	}
