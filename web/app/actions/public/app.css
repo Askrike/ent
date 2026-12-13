@@ -7909,7 +7909,11 @@ html[data-terminal-docked] {
     margin-left: auto;
   }
   .routine-when-repeat {
-    flex-basis: 160px;
+    flex-basis: 140px;
+  }
+  .routine-when-repeat .select {
+    padding-right: 28px;
+    background-position: right 8px center;
   }
   .routine-when .routine-at {
     width: auto;
@@ -10140,4 +10144,10 @@ video.file-media {
   align-items: center;
   gap: 8px;
   padding: 24px 4px;
+}
+
+@media (max-width: 760px) and (pointer: coarse) {
+  .routine-when input[type='time']::-webkit-calendar-picker-indicator {
+    display: none;
+  }
 }
