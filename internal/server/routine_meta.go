@@ -52,9 +52,20 @@ func automatedTurn(sess store.SessionRecord) string {
 	return ""
 }
 
+func (s *Server) turnFromReminder(ctx context.Context, sess store.SessionRecord) bool {
+	if sess.TurnMessageID == "" {
+		return false
+	}
+	m, err := s.store.Message(ctx, sess.TurnMessageID)
+	return err == nil && s.fromReminder(ctx, m)
+}
+
 func (s *Server) checkClaudeMayCreate(ctx context.Context, sess store.SessionRecord) error {
 	if from := automatedTurn(sess); from != "" {
-		return failWith(http.StatusForbidden, "This turn was started by "+from+", not by the user, so it can't create schedules. Tell the user what you would schedule and let them ask for it.")
+		if from == "a routine run" && s.turnFromReminder(ctx, sess) {
+			from = "a reminder"
+		}
+		return failWith(http.StatusForbidden, "This turn was started by "+from+", not by the user, so it can't schedule messages or create routines; trying again won't help. Do what you can now, and end your reply (and report_run's summary, in a routine run) with what you would have scheduled, so the user can set it up.")
 	}
 	n, err := s.store.CountRoutines(ctx, `WHERE r.user_id = ? AND r.created_by = 'claude' AND r.status IN ('active','paused','suggested')`, sess.UserID)
 	if err != nil {
