@@ -265,7 +265,7 @@ func (s *Server) notifySessionChanges(ctx context.Context) {
 					dialog := s.openDialog(sctx, sb, live.liveSession, what)
 					if dialog.ClosesIn > 0 {
 						status = before
-					} else {
+					} else if what != "finished" || !s.runPushCovers(sctx, sb.ID, live.SessionID) {
 						s.notifySession(ctx, sb, live.liveSession, what, dialog, subs)
 					}
 				}
@@ -279,6 +279,19 @@ func (s *Server) notifySessionChanges(ctx context.Context) {
 	s.push.mu.Lock()
 	s.push.status = statuses
 	s.push.mu.Unlock()
+}
+
+func (s *Server) runPushCovers(ctx context.Context, sandboxID, claudeID string) bool {
+	sess, err := s.store.SessionByClaude(ctx, sandboxID, claudeID)
+	if err != nil || sess.TurnKind != string(api.KindRoutine) || sess.TurnMessageID == "" {
+		return false
+	}
+	m, err := s.store.Message(ctx, sess.TurnMessageID)
+	if err != nil || m.RunID == "" {
+		return false
+	}
+	run, err := s.store.Run(ctx, m.RunID)
+	return err == nil && (run.Status == api.RunFailed || run.Status == api.RunExpired)
 }
 
 func (s *Server) sessionSummary(ctx context.Context, sb api.Sandbox, sessionID string) (api.ClaudeSession, bool) {

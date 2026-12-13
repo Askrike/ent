@@ -319,3 +319,32 @@ func TestPassedRoutineRunLeavesItsSessionRead(t *testing.T) {
 		}
 	}
 }
+
+func TestFailedRunIsPushedOnceNotAlsoAsFinished(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	ctx := t.Context()
+	addSizedSandbox(t, s, alice.ID, "sbloud", "node", api.SandboxRunning)
+	rec := retryRoutine(t, s, alice.ID, "loud", api.Policy{})
+	run, err := s.manualRun(ctx, rec, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	claudeID := "11111111-2222-4333-8444-666666666666"
+	sess, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: "sesloud", ClaudeID: claudeID, UserID: alice.ID, SandboxID: "sbloud", Origin: "routine"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgID, err := s.store.InsertMessageForRun(ctx, run.ID, store.MessageRecord{Message: api.Message{ID: "msgloud", SessionKey: sess.ID, ClaudeID: claudeID, RunID: run.ID, Kind: api.KindRoutine, Text: "go", Mode: api.DeliverQueue, Status: api.MessageDelivered}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.store.SetSessionTurn(ctx, sess.ID, "p1", string(api.KindRoutine), msgID, "go")
+	if s.runPushCovers(ctx, "sbloud", claudeID) {
+		t.Fatal("a running run already counted as pushed")
+	}
+	failAttempt(t, s, run.ID)
+	if !s.runPushCovers(ctx, "sbloud", claudeID) {
+		t.Fatal("a failed run is pushed twice")
+	}
+}
