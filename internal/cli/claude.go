@@ -26,7 +26,7 @@ const (
 
 func claudeCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "claude [claude options] [prompt]",
+		Use:     "claude [sandbox] [claude options] [prompt]",
 		GroupID: "access",
 		Short:   "Claude Code in your selected sandbox, with Claude's own options",
 		Long: "Runs Claude Code inside the sandbox you name first, or this terminal's current sandbox (set by bat new or bat use, or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
@@ -36,7 +36,7 @@ func claudeCmd() *cobra.Command {
 			"  --bg                  start the session without attaching to it\n" +
 			"  -p, --print           run once and print the answer, without tmux\n" +
 			"Everything else, subcommands included, goes to claude unchanged.",
-		Example:            "  bat use salty-sloop\n  bat claude\n  bat claude \"fix the failing tests\"\n  bat claude -c\n  bat claude salty-sloop \"fix the failing tests\"\n  bat claude -r\n  bat claude --bg --model sonnet \"write the changelog\"\n  bat claude -p \"what does this repo do?\"\n  bat claude mcp list",
+		Example:            "  bat use salty-sloop\n  bat claude\n  bat claude \"fix the failing tests\"\n  bat claude -c\n  bat claude salty-sloop \"fix the failing tests\"\n  bat claude -r\n  bat claude salty-sloop -r 15a38328\n  bat claude --bg --model sonnet \"write the changelog\"\n  bat claude -p \"what does this repo do?\"\n  bat claude mcp list",
 		DisableFlagParsing: true,
 		ValidArgsFunction:  cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
