@@ -360,9 +360,11 @@ func waitUntilRunning(ctx context.Context, c *client.Client, sb api.Sandbox, noW
 			success("%s is running %s", bold(sb.Name), dim(fmt.Sprintf("(%.1fs)", time.Since(start).Seconds())))
 		}
 		fmt.Println()
-		fmt.Printf("  %s     %s\n", cyan("bat ssh"), dim("open a shell in it (it is current in this terminal)"))
-		fmt.Printf("  %s  %s\n", cyan("bat claude"), dim("start Claude Code in it"))
-		fmt.Printf("  %s %s\n", cyan("bat desktop current"), dim("open the desktop in your browser"))
+		nextSteps([][2]string{
+			{"bat ssh", "open a shell in it (it is current in this terminal)"},
+			{"bat claude", "start Claude Code in it"},
+			{"bat desktop " + sb.Name, "open the desktop in your browser"},
+		})
 	})
 }
 
@@ -635,4 +637,14 @@ func sandboxState(s api.Sandbox) string {
 		return red(string(s.State) + " (worker offline)")
 	}
 	return stateColor(string(s.State))
+}
+
+func nextSteps(steps [][2]string) {
+	width := 0
+	for _, step := range steps {
+		width = max(width, len(step[0]))
+	}
+	for _, step := range steps {
+		fmt.Printf("  %s%s  %s\n", cyan(step[0]), strings.Repeat(" ", width-len(step[0])), dim(step[1]))
+	}
 }
