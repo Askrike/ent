@@ -512,10 +512,10 @@ func TestClearingADraftDeletesEveryLineOfIt(t *testing.T) {
 	if keys := clearDraftKeys(""); keys != nil {
 		t.Fatalf("an empty box needs no keys: %v", keys)
 	}
-	if keys := clearDraftKeys("one"); !reflect.DeepEqual(keys, []string{"C-u"}) {
+	if keys := clearDraftKeys("one"); !reflect.DeepEqual(keys, []string{"C-e", "C-u"}) {
 		t.Fatalf("got %v", keys)
 	}
-	if keys := clearDraftKeys("one\ntwo\nthree"); !reflect.DeepEqual(keys, []string{"C-u", "BSpace", "C-u", "BSpace", "C-u"}) {
+	if keys := clearDraftKeys("one\ntwo\nthree"); !reflect.DeepEqual(keys, []string{"Down", "Down", "C-e", "C-u", "BSpace", "C-u", "BSpace", "C-u"}) {
 		t.Fatalf("got %v", keys)
 	}
 }

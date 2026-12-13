@@ -1041,8 +1041,13 @@ func clearDraftKeys(draft string) []string {
 	if draft == "" {
 		return nil
 	}
-	keys := []string{"C-u"}
-	for range strings.Count(draft, "\n") {
+	lines := strings.Count(draft, "\n")
+	var keys []string
+	for range lines {
+		keys = append(keys, "Down")
+	}
+	keys = append(keys, "C-e", "C-u")
+	for range lines {
 		keys = append(keys, "BSpace", "C-u")
 	}
 	return keys
