@@ -369,8 +369,25 @@ func waitUntilRunning(ctx context.Context, c *client.Client, sb api.Sandbox, noW
 }
 
 func printTransition(want api.SandboxState) func(api.Sandbox) {
+	var last api.SandboxState
+	progressShown := false
 	return func(s api.Sandbox) {
-		if wantJSON() || s.State == want {
+		if wantJSON() {
+			return
+		}
+		if s.State == last {
+			if s.CopiedBytes > 0 && colorOn() {
+				fmt.Fprintf(os.Stderr, "\r\x1b[K%s%s copied", dim("› "), formatCopied(s.CopiedBytes))
+				progressShown = true
+			}
+			return
+		}
+		last = s.State
+		if progressShown {
+			fmt.Fprint(os.Stderr, "\r\x1b[K")
+			progressShown = false
+		}
+		if s.State == want {
 			return
 		}
 		if s.State == api.SandboxMoving {

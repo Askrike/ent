@@ -459,13 +459,14 @@ func (c *Client) DeleteEnv(ctx context.Context, key string) error {
 
 func (c *Client) WaitForState(ctx context.Context, id string, want api.SandboxState, onChange func(api.Sandbox)) (api.Sandbox, error) {
 	var last api.SandboxState
+	var copied int64
 	for {
 		sb, err := c.GetSandbox(ctx, id)
 		if err != nil {
 			return sb, err
 		}
-		if sb.State != last {
-			last = sb.State
+		if sb.State != last || sb.CopiedBytes != copied {
+			last, copied = sb.State, sb.CopiedBytes
 			if onChange != nil {
 				onChange(sb)
 			}
