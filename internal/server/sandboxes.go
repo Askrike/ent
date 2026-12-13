@@ -109,11 +109,22 @@ func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleGetSandbox(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("followRename") == "1" {
+		if _, err := s.store.Sandbox(r.Context(), r.PathValue("id")); errors.Is(err, store.ErrNotFound) {
+			if id, _ := s.store.Setting(r.Context(), previousNameKey(r.PathValue("id"))); id != "" {
+				r.SetPathValue("id", id)
+			}
+		}
+	}
 	rec, ok := s.lookupSandbox(w, r)
 	if !ok {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.sandboxView(rec))
+}
+
+func previousNameKey(name string) string {
+	return "sandbox-previous-name:" + name
 }
 
 func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
@@ -317,6 +328,7 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusInternalServerError, err.Error())
 				return
 			}
+			s.store.SetSetting(r.Context(), previousNameKey(rec.Name), rec.ID)
 			rec.Name = name
 			s.reconfigureIfRunning(rec)
 		}

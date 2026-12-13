@@ -131,9 +131,10 @@ let apiServer = http.createServer((request, response) => {
   if (request.url === '/api/v1/status') body = fakeApi.status
   else if (request.url === '/api/v1/sandboxes') body = [sandbox]
   else if (request.url === '/api/v1/sandboxes/salty-sloop' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
-  else if (request.url === '/api/v1/sandboxes/dry-dock') body = { ...sandbox, id: 'sb9', name: 'dry-dock', state: 'stopped' }
+  else if (request.url === '/api/v1/sandboxes/dry-dock?followRename=1') body = { ...sandbox, id: 'sb9', name: 'dry-dock', state: 'stopped' }
   else if (request.url === '/api/v1/sandboxes/sb9/sessions?known=1') body = [{ ...session, id: '7d0e2a51-3b8c-4f0e-9a51-1c2d3e4f5a6b', sandboxId: 'sb9', sandboxName: 'dry-dock', title: 'Greeting', running: false }]
   else if (request.url?.startsWith('/api/v1/sandboxes/sb9/sessions')) body = []
+  else if (request.url === '/api/v1/sandboxes/salty-sloop?followRename=1' || request.url === '/api/v1/sandboxes/old-sloop?followRename=1') body = sandbox
   else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions?fresh=1') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
   else if (request.url === '/api/v1/templates') body = templates
@@ -244,6 +245,15 @@ describe('dashboard routes', () => {
     let missing = await get('/sandboxes/salty-sloop/sessions/nope')
     assert.equal(missing.status, 404)
     assert.match(await missing.text(), /Session not found/)
+  })
+
+  it("sends links that use a sandbox's old name to its new one", async () => {
+    let session = await get('/sandboxes/old-sloop/sessions/cs1')
+    assert.equal(session.status, 302)
+    assert.equal(session.headers.get('Location'), '/sandboxes/salty-sloop/sessions/cs1')
+    let page = await get('/sandboxes/old-sloop?tab=terminal')
+    assert.equal(page.status, 302)
+    assert.equal(page.headers.get('Location'), '/sandboxes/salty-sloop?tab=terminal')
   })
 
   it('opens a session in a stopped sandbox instead of saying it does not exist', async () => {

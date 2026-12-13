@@ -212,3 +212,38 @@ func TestAdminSandboxKeepsTokenWhenSandboxAccessIsOff(t *testing.T) {
 		t.Fatal("token survived demotion with sandbox access off")
 	}
 }
+
+func TestTheDashboardFollowsARenamedSandboxByItsOldNameButNothingElseDoes(t *testing.T) {
+	s := newTestServer(t)
+	owner := addUser(t, s, "renamer", false)
+	token := userToken(t, s, owner)
+	addSandbox(t, s, owner.ID, "sbrenamed", "")
+	for _, name := range []string{"second", "third"} {
+		if res := callBody(s, "PATCH", "/api/v1/sandboxes/sbrenamed", token, `{"name":"`+name+`"}`); res.Code != http.StatusOK {
+			t.Fatalf("rename to %s: %d %s", name, res.Code, res.Body)
+		}
+	}
+	for _, old := range []string{"nsbrenamed", "second"} {
+		res := call(s, "GET", "/api/v1/sandboxes/"+old+"?followRename=1", token)
+		var sb api.Sandbox
+		json.Unmarshal(res.Body.Bytes(), &sb)
+		if res.Code != http.StatusOK || sb.Name != "third" {
+			t.Fatalf("following %s: %d %s", old, res.Code, res.Body)
+		}
+		if res := call(s, "GET", "/api/v1/sandboxes/"+old, token); res.Code != http.StatusNotFound {
+			t.Fatalf("plain lookup of %s answered %d", old, res.Code)
+		}
+		if res := call(s, "DELETE", "/api/v1/sandboxes/"+old+"?followRename=1", token); res.Code != http.StatusNotFound {
+			t.Fatalf("delete by the old name %s answered %d", old, res.Code)
+		}
+	}
+	addSandbox(t, s, owner.ID, "sbnewcomer", "")
+	if res := callBody(s, "PATCH", "/api/v1/sandboxes/sbnewcomer", token, `{"name":"second"}`); res.Code != http.StatusOK {
+		t.Fatalf("reusing the old name: %d", res.Code)
+	}
+	var sb api.Sandbox
+	json.Unmarshal(call(s, "GET", "/api/v1/sandboxes/second?followRename=1", token).Body.Bytes(), &sb)
+	if sb.ID != "sbnewcomer" {
+		t.Fatalf("an old name now in use led to %s", sb.ID)
+	}
+}

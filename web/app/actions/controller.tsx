@@ -15,6 +15,7 @@ import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
 import { FileView } from './public/file-view.tsx'
 import { SiteLoginView } from './public/login-view.tsx'
 import { LoginsView } from './public/logins-view.tsx'
+import { renamedSandboxUrl } from './public/renamed-sandbox.ts'
 import { safeNext } from './public/safe-next.ts'
 import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
@@ -373,11 +374,13 @@ export default createController(routes, {
       return withSession(context, async ({ api, status }) => {
         let sandbox: Sandbox
         try {
-          sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}`)
+          sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}?followRename=1`)
         } catch (error) {
           if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sandboxes', 'Sandbox', routes.sandboxes.href())
           throw error
         }
+        let renamed = renamedSandboxUrl(context.url, context.params.sandboxId, sandbox)
+        if (renamed) return redirect(renamed, 302)
         let tab = context.url.searchParams.get('tab')
         return page(
           context,
@@ -462,11 +465,13 @@ export default createController(routes, {
         )
         let sandbox: Sandbox
         try {
-          sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}`)
+          sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}?followRename=1`)
         } catch (error) {
           if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sessions', 'Sandbox', routes.sessions.href())
           throw error
         }
+        let renamed = renamedSandboxUrl(context.url, context.params.sandboxId, sandbox)
+        if (renamed) return redirect(renamed, 302)
         let sessionsPath = `/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/sessions`
         let findSession = (sessions: ClaudeSession[]) => sessions.find((candidate) => candidate.id === context.params.sessionId)
         let listing = await sessionsOrError(api, sandbox.state === 'running' ? sessionsPath : `${sessionsPath}?known=1`)
