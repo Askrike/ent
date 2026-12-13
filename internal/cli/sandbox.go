@@ -404,6 +404,7 @@ func moveCmd() *cobra.Command {
 				return output(sb, func() { info("moving %s from %s", bold(sb.Name), sb.NodeName) })
 			}
 			from := sb.NodeName
+			start := time.Now()
 			if !wantJSON() {
 				info("moving %s from %s; large disks take a few minutes", bold(sb.Name), from)
 			}
@@ -414,7 +415,7 @@ func moveCmd() *cobra.Command {
 			if sb.Error != "" {
 				return errors.New(sb.Error)
 			}
-			return output(sb, func() { success("%s moved from %s to %s", bold(sb.Name), from, sb.NodeName) })
+			return output(sb, func() { success("%s moved from %s to %s %s", bold(sb.Name), from, sb.NodeName, dim("("+time.Since(start).Round(time.Second).String()+")")) })
 		},
 	}
 	cmd.Flags().StringVarP(&req.Node, "worker", "w", "", "move it to this worker")
