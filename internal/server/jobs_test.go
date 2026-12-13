@@ -50,6 +50,10 @@ func TestJobRunnerCompletesRetriesAndWaits(t *testing.T) {
 		t.Fatalf("done=%d waited=%d", done.Load(), waited.Load())
 	}
 	stats, _ := st.JobStats(ctx, time.Now().Add(time.Hour))
+	for time.Now().Before(deadline) && (stats.Total != 1 || stats.MostAttempts != 1) {
+		time.Sleep(20 * time.Millisecond)
+		stats, _ = st.JobStats(ctx, time.Now().Add(time.Hour))
+	}
 	if stats.Total != 1 || stats.MostAttempts != 1 {
 		t.Fatalf("only the flaky job should remain, with one attempt: %+v", stats)
 	}
