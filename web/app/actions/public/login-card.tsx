@@ -434,7 +434,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
   function routes() {
     let terminals = request.terminals ?? []
     let importLabel = terminals.length === 1 ? `Import from ${terminals[0]}` : 'Import from your browser'
-    let importHint = `Copy ${siteName(request.site)}’s cookies from Chrome, Firefox or Safari with the bat CLI`
+    let importHint = `Copy ${siteName(request.site)}’s cookies from a browser on your computer with the bat CLI`
     return (
       <div class="login-routes" role="group" aria-label="Ways to sign in">
         {route('monitor', 'Sign in here', hereDescription(request.site), { action: 'here' })}
@@ -505,7 +505,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
               )}
               {otherBrowsers(request).length === 0 &&
                 (request.terminals ?? []).length === 0 &&
-                route('download', 'Copy from another browser', `Chrome, Firefox, Brave, Edge or Arc, with the bat CLI`, { action: 'import' })}
+                route('download', 'Copy from another browser', `Any other browser on your computer, with the bat CLI`, { action: 'import' })}
             </div>
             {footer(
               <>
