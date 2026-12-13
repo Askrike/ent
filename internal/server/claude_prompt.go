@@ -38,6 +38,48 @@ var (
 )
 
 func parsePrompt(pane string) api.SessionPrompt {
+	return parsePromptLines(pane, nil)
+}
+
+func parseColourPrompt(screen string) api.SessionPrompt {
+	coloured := strings.Split(screen, "\n")
+	described := map[int]bool{}
+	for index, line := range coloured {
+		described[index] = startsGrey(line)
+	}
+	return parsePromptLines(tuipane.Plain(screen), described)
+}
+
+var leadingColour = regexp.MustCompile(`^\s*((?:\x1b\[[0-9;]*m)+)\s*\S`)
+
+func startsGrey(line string) bool {
+	match := leadingColour.FindStringSubmatch(line)
+	if match == nil {
+		return false
+	}
+	codes := strings.Split(strings.NewReplacer("\x1b[", ";", "m", "").Replace(match[1]), ";")
+	grey := false
+	for index := 0; index < len(codes); index++ {
+		switch code := codes[index]; {
+		case code == "0":
+			grey = false
+		case code == "2" || code == "90":
+			grey = true
+		case code == "38" && index+2 < len(codes) && codes[index+1] == "5":
+			n, _ := strconv.Atoi(codes[index+2])
+			grey = n == 8 || n >= 232
+			index += 2
+		case code == "38" && index+4 < len(codes) && codes[index+1] == "2":
+			grey = codes[index+2] == codes[index+3] && codes[index+3] == codes[index+4]
+			index += 4
+		case code == "39":
+			grey = false
+		}
+	}
+	return grey
+}
+
+func parsePromptLines(pane string, described map[int]bool) api.SessionPrompt {
 	lines := strings.Split(strings.TrimRight(pane, "\n "), "\n")
 	prompt := api.SessionPrompt{Options: []api.SessionPromptOption{}}
 	footer := lastFooter(lines)
@@ -51,7 +93,7 @@ func parsePrompt(pane string) api.SessionPrompt {
 	body := lines[:footer]
 	options, start := choiceOptions(body)
 	if start < 0 {
-		options, start = numberedOptions(body)
+		options, start = numberedOptions(body, described)
 	}
 	if start < 0 {
 		options, start = groupedChoices(body)
@@ -291,7 +333,7 @@ func isFullRule(line string) bool {
 	return utf8.RuneCountInString(text) >= promptMinRuleWidth && strings.Trim(text, "─") == ""
 }
 
-func numberedOptions(lines []string) ([]api.SessionPromptOption, int) {
+func numberedOptions(lines []string, described map[int]bool) ([]api.SessionPromptOption, int) {
 	start, end := lastOptionRun(lines)
 	if start < 0 {
 		return nil, -1
@@ -307,7 +349,12 @@ func numberedOptions(lines []string) ([]api.SessionPromptOption, int) {
 				}
 				continue
 			}
-			if last := len(options) - 1; last >= 0 && strings.HasPrefix(lines[index], " ") && text != options[last].Label {
+			last := len(options) - 1
+			switch {
+			case last < 0 || !strings.HasPrefix(lines[index], " ") || text == options[last].Label:
+			case described != nil && !described[index] && options[last].Detail == "":
+				options[last].Label += " " + text
+			default:
 				options[last].Detail = strings.TrimSpace(options[last].Detail + " " + text)
 			}
 			continue
@@ -508,7 +555,7 @@ func colourCaptureScript(pane string) string {
 }
 
 func colourScreenPrompt(screen string) api.SessionPrompt {
-	prompt := parsePrompt(tuipane.Plain(screen))
+	prompt := parseColourPrompt(screen)
 	if prompt.Draft != "" {
 		if draft, ok := tuipane.InputDraft(screen); ok {
 			prompt.Draft = draft

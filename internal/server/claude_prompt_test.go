@@ -67,6 +67,28 @@ func TestParsePromptReadsOptionDescriptions(t *testing.T) {
 	}
 }
 
+func TestColourPromptTellsWrappedLabelsFromDescriptions(t *testing.T) {
+	screen, err := os.ReadFile("testdata/question-narrow.ansi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := parseColourPrompt(string(screen))
+	want := [][2]string{
+		{"Learn to bake sourdough bread from scratch over a long weekend", "A hands-on project that rewards patience with fresh loaves you made yourself."},
+		{"Build a small vegetable garden on a sunny balcony or backyard", "An outdoor hobby that grows over the season and ends with your own harvest."},
+		{"Start a weekly board game night with friends and neighbors", "A social routine that brings people together around strategy, luck and snacks."},
+		{"Type something else", ""},
+	}
+	if len(got.Options) != len(want) {
+		t.Fatalf("options %+v", got.Options)
+	}
+	for index, option := range got.Options {
+		if option.Label != want[index][0] || option.Detail != want[index][1] {
+			t.Errorf("option %d: %q / %q", index+1, option.Label, option.Detail)
+		}
+	}
+}
+
 func TestParsePromptPermission(t *testing.T) {
 	got := parsePrompt(permissionPane)
 	want := api.SessionPrompt{
