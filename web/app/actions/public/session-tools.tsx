@@ -627,7 +627,8 @@ export function PromptBanner(
   handle.queueTask(() => pollWhileVisible(1500, load, handle.signal))
 
   async function press(keys: string[], label: string) {
-    await answer(label, () => sendKeys(handle.props.target, keys))
+    let shown = prompt && prompt.options.length > 0 ? { title: prompt.title ?? '', question: prompt.question ?? '', options: prompt.options.map((option) => option.label) } : undefined
+    await answer(label, () => sendKeys(handle.props.target, keys, shown))
   }
 
   async function nudge(keys: string[]) {
@@ -665,6 +666,7 @@ export function PromptBanner(
     } catch (error) {
       answered = undefined
       toast.error('Could not send your answer', errorMessage(error))
+      await load().catch(() => {})
     }
     sending = false
     handle.update()

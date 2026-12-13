@@ -88,7 +88,14 @@ type SessionInput struct {
 }
 
 type SessionKeys struct {
-	Keys []string `json:"keys"`
+	Keys   []string        `json:"keys"`
+	Expect *PromptOnScreen `json:"expect,omitempty"`
+}
+
+type PromptOnScreen struct {
+	Title    string   `json:"title"`
+	Question string   `json:"question"`
+	Options  []string `json:"options"`
 }
 
 type SessionPromptOption struct {

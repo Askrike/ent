@@ -1117,7 +1117,30 @@ func (s *Server) handleSessionKeys(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if in.Expect != nil {
+		screen, err := s.sandboxOutput(ctx, rec.ID, colourCaptureScript(pane), paneScreenLimit)
+		if err != nil {
+			writeError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		if !promptStillShown(colourScreenPrompt(screen), *in.Expect) {
+			writeError(w, http.StatusConflict, "that question is no longer on Claude's screen")
+			return
+		}
+	}
 	s.sendToPane(ctx, w, rec.ID, tmuxKeysScript(pane, in.Keys))
+}
+
+func promptStillShown(prompt api.SessionPrompt, expect api.PromptOnScreen) bool {
+	if prompt.Title != expect.Title || prompt.Question != expect.Question || len(prompt.Options) != len(expect.Options) {
+		return false
+	}
+	for index, option := range prompt.Options {
+		if option.Label != expect.Options[index] {
+			return false
+		}
+	}
+	return true
 }
 
 func tmuxKeysScript(pane string, keys []string) string {

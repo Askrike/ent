@@ -384,3 +384,18 @@ func TestPromptFooterReadsElicitationsAndLowercaseHints(t *testing.T) {
 		t.Fatal("took the working line for a prompt")
 	}
 }
+
+func TestPromptStillShownComparesTheWholeQuestion(t *testing.T) {
+	prompt := parsePrompt(questionPane)
+	expect := api.PromptOnScreen{Title: prompt.Title, Question: prompt.Question}
+	for _, option := range prompt.Options {
+		expect.Options = append(expect.Options, option.Label)
+	}
+	if !promptStillShown(prompt, expect) {
+		t.Fatal("the question on screen was not recognised")
+	}
+	expect.Options[1] = "Yes, and don't ask again"
+	if promptStillShown(prompt, expect) || promptStillShown(parsePrompt(""), api.PromptOnScreen{Question: prompt.Question}) {
+		t.Fatal("keys meant for another question would be sent")
+	}
+}

@@ -69,8 +69,14 @@ export async function stopSession(target: SessionTarget) {
   await api(endpoint(target, 'stop'), { method: 'POST' })
 }
 
-export async function sendKeys(target: SessionTarget, keys: string[]) {
-  await api(endpoint(target, 'keys'), { method: 'POST', body: { keys } })
+export interface PromptOnScreen {
+  title: string
+  question: string
+  options: string[]
+}
+
+export async function sendKeys(target: SessionTarget, keys: string[], expect?: PromptOnScreen) {
+  await api(endpoint(target, 'keys'), { method: 'POST', body: expect ? { keys, expect } : { keys } })
 }
 
 export async function fetchPrompt(target: SessionTarget) {
