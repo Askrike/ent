@@ -125,6 +125,9 @@ To change the repository selection later, use **Manage installation** in Setting
 | Worker image shows `error` | Click **Rebuild image**. Its error shows the last lines of the build log. The full log is in `/var/lib/bat/images/build/serial.log` and inside the disk at `/var/log/bat-build.log`. |
 | Sandbox stuck in `starting`, then `error` | Look at `/var/lib/bat/vms/<id>/serial.log` and `hypervisor.log` on the worker. |
 | `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or under 5 GB of disk free. |
+| `no worker has room to start …`, `no worker has room for a copy of …`, `no other worker can take …` | The same per-worker reasons for a start, a fork of a stopped sandbox or a move. Stop a sandbox you are not using, or add a worker to the group. |
+| `a copy of running … needs … of memory on its own worker` | A running sandbox is forked on its own worker. Stop it and fork it again: a stopped sandbox's copy may go to another worker, and stopping frees the memory the copy needs. |
+| `the worker you picked cannot take this sandbox` | The worker named with `--worker` or picked in the dialog is full; the message names one that has room. |
 | `no workers in group "…"` | No worker is in that group. Check the names with `bat worker ls`. |
 | A sandbox stays `stopped` with `could not move to …` | Moving its disk failed, for example because the new worker ran out of disk. It stays on its old worker; start it again or move it with `bat move`. |
 | Preview URL says "Nothing is listening" | The app has to listen inside the sandbox on that port, on `127.0.0.1` or `0.0.0.0`. |
