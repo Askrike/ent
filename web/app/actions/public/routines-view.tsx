@@ -345,12 +345,14 @@ export const RoutinesView = clientEntry(
                         <LastRun routine={routine} now={now} zone={zone} />
                       </div>
                       <div class="routine-row-toggle">
-                        <Switch
-                          checked={enabled}
-                          label={`${enabled ? 'Pause' : 'Resume'} ${label}`}
-                          disabled={busy.has(routine.id) || finished}
-                          onChange={(enabled) => toggle(routine, enabled)}
-                        />
+                        {!finished && (
+                          <Switch
+                            checked={enabled}
+                            label={`${enabled ? 'Pause' : 'Resume'} ${label}`}
+                            disabled={busy.has(routine.id)}
+                            onChange={(enabled) => toggle(routine, enabled)}
+                          />
+                        )}
                       </div>
                     </li>
                   )

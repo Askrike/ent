@@ -7508,6 +7508,10 @@ html[data-terminal-docked] {
   list-style: none;
 }
 
+.routine-row-toggle {
+  min-width: 30px;
+}
+
 .routine-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
