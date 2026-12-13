@@ -2552,6 +2552,14 @@ a.tab {
   gap: 10px;
 }
 
+.detail-title .title-row {
+  flex-wrap: nowrap;
+}
+
+.detail-title .title-row > :not(h1) {
+  flex: none;
+}
+
 .detail-title h1 {
   min-width: 0;
   font-size: 24px;
