@@ -53,6 +53,14 @@ func visibleWidth(s string) int {
 }
 
 func table(header []string, rows [][]string) {
+	printTable(header, rows, true)
+}
+
+func wholeValuesTable(header []string, rows [][]string) {
+	printTable(header, rows, false)
+}
+
+func printTable(header []string, rows [][]string, fitTerminal bool) {
 	head := make([]string, len(header))
 	for i, h := range header {
 		head[i] = strings.ToUpper(h)
@@ -65,7 +73,7 @@ func table(header []string, rows [][]string) {
 			}
 		}
 	}
-	if cols, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
+	if cols, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && fitTerminal {
 		shrinkColumns(widths, cols)
 	}
 	line := func(cells []string) string {

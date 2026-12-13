@@ -567,7 +567,7 @@ func envCmd() *cobra.Command {
 					}
 					rows = append(rows, []string{bold(v.Key), val})
 				}
-				table([]string{"key", "value"}, rows)
+				wholeValuesTable([]string{"key", "value"}, rows)
 			})
 		},
 	}
