@@ -57,6 +57,7 @@ export const backlogSettleMs = 300
 export const backlogPatienceMs = 2000
 const idleDeliveryGraceMs = 1500
 const queuedEchoDelayMs = 500
+const streamDotGraceMs = 1500
 const startingDeliveryGraceMs = 20000
 const settleWindowMs = 15000
 const recentTranscriptLimit = 8
@@ -101,6 +102,8 @@ export const SessionView = clientEntry(
     let messages: Message[] = []
     let pendingId = 0
     let streamState: StreamState = 'connecting'
+    let dotConnecting = false
+    let dotTimer: ReturnType<typeof setTimeout> | undefined
     let streamProblem = ''
     let shownStarting = false
     let backlogLoaded = false
@@ -225,6 +228,20 @@ export const SessionView = clientEntry(
       scheduleRender()
     }
 
+    function showStreamDot(state: StreamState) {
+      if (state === 'live') {
+        clearTimeout(dotTimer)
+        dotTimer = undefined
+        dotConnecting = false
+        return
+      }
+      dotTimer ??= setTimeout(() => {
+        dotTimer = undefined
+        dotConnecting = streamState !== 'live'
+        scheduleRender()
+      }, streamDotGraceMs)
+    }
+
     function followSandbox(state: SandboxState) {
       if (state === sandboxState) return
       sandboxState = state
@@ -329,6 +346,7 @@ export const SessionView = clientEntry(
             if (next === 'live') confirmingOverlap = true
             streamState = next
             if (next === 'live') markSeen()
+            showStreamDot(next)
             scheduleRender()
           },
         },
@@ -453,6 +471,7 @@ export const SessionView = clientEntry(
       connection?.abort()
       clearTimeout(readTimer)
       clearTimeout(refreshTimer)
+      clearTimeout(dotTimer)
       clearTimeout(settleTimer)
       clearTimeout(patienceTimer)
       clearTitlePart('state')
@@ -646,7 +665,7 @@ export const SessionView = clientEntry(
           <div class="transcript-bar" data-visible={scrolledPast ? '' : undefined} inert={!scrolledPast}>
             <SessionStatus session={session} compact />
             <span class="transcript-bar-title">{sessionTitle(session)}</span>
-            <span class="live" data-state={streamState === 'live' ? 'live' : 'connecting'}>
+            <span class="live" data-state={!sandboxRunning ? 'stopped' : dotConnecting ? 'connecting' : 'live'}>
               <span class="live-dot" />
             </span>
             <span class="transcript-bar-actions">
