@@ -616,7 +616,13 @@ function WhereField(
               <option>Loading sessions…</option>
             </select>
           ) : sessions === 'error' || sessions.length === 0 ? (
-            <span class="hint">{sessions === 'error' ? 'Could not list its sessions.' : 'This sandbox has no sessions yet.'}</span>
+            <span class="hint">
+              {sessions === 'error'
+                ? 'Could not list its sessions.'
+                : sandboxes?.some((sandbox) => sandbox.name === draft.sessionSandbox && sandbox.state !== 'running')
+                  ? `${draft.sessionSandbox} is stopped, so its sessions can’t be listed. Start it to pick one.`
+                  : 'This sandbox has no sessions yet.'}
+            </span>
           ) : (
             <select
               class="select"
