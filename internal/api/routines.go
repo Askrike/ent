@@ -324,6 +324,7 @@ type SuggestRoutineRequest struct {
 	Prompt    string     `json:"prompt"`
 	Cron      string     `json:"cron,omitempty"`
 	Every     string     `json:"every,omitempty"`
+	Webhook   bool       `json:"webhook,omitempty"`
 	Place     string     `json:"place"`
 	Timezone  string     `json:"timezone,omitempty"`
 	Expires   string     `json:"expires,omitempty"`

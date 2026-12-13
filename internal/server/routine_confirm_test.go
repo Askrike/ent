@@ -174,3 +174,31 @@ func TestYesAfterCreateRoutineOnTheCardMakesNoSecondCopy(t *testing.T) {
 		t.Fatalf("routines %d", len(list))
 	}
 }
+
+func TestClaudeProposesAWebhookRoutineAndGivesItsLinkOnceConfirmed(t *testing.T) {
+	s, rec, sess, _ := confirmSetup(t)
+	hook := api.SuggestRoutineRequest{Name: "Check hello page on push", Prompt: "Check commit {{after}} still builds.", Webhook: true, Place: "fork"}
+	s.store.SetSessionTurn(t.Context(), sess.ID, "p1", "terminal", "", "whenever I push, check the page")
+	code, out := metaSuggest(t, s, rec.ID, hook)
+	if code != http.StatusCreated || out.Routine.Status != api.RoutineSuggested || len(out.Routine.Triggers) != 1 || out.Routine.Triggers[0].Kind != api.TriggerWebhook {
+		t.Fatalf("%d %+v", code, out)
+	}
+	if strings.Contains(out.Text, "/hooks/") || !strings.Contains(out.Text, "Make a new link") {
+		t.Fatalf("suggestion text %q", out.Text)
+	}
+
+	s.store.SetSessionTurn(t.Context(), sess.ID, "p2", "terminal", "", "yes")
+	hook.Confirmed = true
+	code, out = metaSuggest(t, s, rec.ID, hook)
+	if code != http.StatusCreated || out.Routine.Status != api.RoutineActive {
+		t.Fatalf("confirm %d %+v", code, out)
+	}
+	if !strings.Contains(out.Text, "Its link, shown only now: "+s.cfg.BaseURL) {
+		t.Fatalf("confirm text %q", out.Text)
+	}
+
+	hook.Cron = "0 9 * * *"
+	if code, _ := metaSuggest(t, s, rec.ID, hook); code != http.StatusBadRequest {
+		t.Fatalf("webhook with cron: %d", code)
+	}
+}

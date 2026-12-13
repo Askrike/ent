@@ -481,6 +481,7 @@ export interface SuggestInput {
   prompt?: string
   cron?: string
   every?: string
+  webhook?: boolean
   place?: string
   timezone?: string
 }
@@ -502,6 +503,7 @@ export function suggestionPlace(place: string | undefined, sandboxName: string) 
 }
 
 export function suggestionWhen(input: SuggestInput) {
+  if (input.webhook) return 'When its link is called'
   let base = input.cron ? describeCron(input.cron) : input.every ? describeEvery(input.every) : ''
   return input.timezone && base ? `${base} (${zoneName(input.timezone)})` : base
 }

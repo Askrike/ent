@@ -268,8 +268,14 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
-	if (req.Cron == "") == (req.Every == "") {
-		writeError(w, http.StatusBadRequest, "give exactly one of cron or every")
+	schedules := 0
+	for _, given := range []bool{req.Cron != "", req.Every != "", req.Webhook} {
+		if given {
+			schedules++
+		}
+	}
+	if schedules != 1 {
+		writeError(w, http.StatusBadRequest, "give exactly one of cron, every or webhook")
 		return
 	}
 	now := time.Now().UTC()
@@ -285,6 +291,9 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 	trigger := api.RoutineTriggerInput{Kind: api.TriggerCron, Cron: req.Cron}
 	if req.Every != "" {
 		trigger = api.RoutineTriggerInput{Kind: api.TriggerInterval, Every: req.Every}
+	}
+	if req.Webhook {
+		trigger = api.RoutineTriggerInput{Kind: api.TriggerWebhook}
 	}
 	built, err := s.buildTriggers([]api.RoutineTriggerInput{trigger}, nil, loc, now, minClaudeRoutinePeriod)
 	if err != nil {
@@ -366,10 +375,16 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 	case honored:
 		s.notifyRoutineCreated(ctx, view, rec.UserID)
 		text = fmt.Sprintf("Created routine %s (%s): %s, %s. It is active now. The user can undo it from the line in this session or on båt's Routines page.", view.ID, label, view.Describe, where)
+		for _, token := range built.tokens {
+			text += fmt.Sprintf(" Its link, shown only now: %s . Give it to the user in full on its own line and say where to add it, such as the repo's Settings → Webhooks; anyone with the link can start a run. Make a new link on the routine's page replaces it.", s.webhookURL(token))
+		}
 	case req.Confirmed:
 		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Not active yet: the user's latest message was not a plain confirmation. Ask them to reply yes, or to click Create routine on the card in båt.", view.ID, label, view.Describe, where)
 	default:
 		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: it shows as a proposal card in this session and on båt's Routines page. Ask the user to confirm; when they reply yes, call create_routine again with confirmed: true.", view.ID, label, view.Describe, where)
+	}
+	if req.Webhook && !honored {
+		text += " If the user clicks Create routine on the card instead of replying, its link is made with Make a new link on the routine's page."
 	}
 	if req.Timezone == "" && req.Cron != "" && !s.userZoneKnown(ctx, rec.UserID) {
 		text += unknownZoneNote
