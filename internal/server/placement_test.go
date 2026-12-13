@@ -316,3 +316,25 @@ func TestASandboxShowsHowMuchOfItsDiskHasBeenCopied(t *testing.T) {
 		t.Fatalf("a finished copy still shows %d bytes", got)
 	}
 }
+
+func TestForkOfAStoppedSandboxWithNoRoomAnywhereNamesEveryWorkersShortfall(t *testing.T) {
+	s := newTestServer(t)
+	ctx := t.Context()
+	registerWorker(t, s, "full", "", 16384, allFeatures...)
+	registerWorker(t, s, "other", "", 16384, allFeatures...)
+	attachMovingWorker(t, s, "full")
+	attachMovingWorker(t, s, "other")
+	placedSandbox(t, s, "full", api.SandboxRunning, 12288)
+	placedSandbox(t, s, "other", api.SandboxRunning, 12288)
+	src := placedSandbox(t, s, "full", api.SandboxStopped, 4096)
+	owner := addUser(t, s, "forker", false)
+
+	_, err := s.forkSandbox(ctx, src, "the-fork", owner, "")
+	if err == nil {
+		t.Fatal("a fork found room that is not there")
+	}
+	want := "no worker has room for a copy of " + src.Name + ", which needs 4 GB of memory: worker-full has 3072 MB memory free; worker-other has 3072 MB memory free"
+	if err.Error() != want {
+		t.Fatalf("got %q\nwant %q", err.Error(), want)
+	}
+}

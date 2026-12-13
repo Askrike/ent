@@ -173,10 +173,17 @@ func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error)
 	if err == nil {
 		return target, nil
 	}
-	if c.node == "" && !c.noBoot && src.State == api.SandboxStopped {
-		if other, oerr := s.elsewhere(ctx, src, want, ""); oerr == nil {
+	if c.node == "" && !c.noBoot && src.State == api.SandboxStopped && c.template == nil {
+		other, oerr := s.elsewhere(ctx, src, want, "")
+		if oerr == nil {
 			return other, nil
 		}
+		here := strings.TrimPrefix(err.Error(), noRoomPrefix)
+		there := strings.TrimPrefix(oerr.Error(), "no other worker can take "+src.Name+": ")
+		if there == oerr.Error() {
+			return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("no worker has room for a copy of %s, which needs %s of memory: %s", src.Name, formatMemory(c.size.MemoryMB), here))
+		}
+		return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("no worker has room for a copy of %s, which needs %s of memory: %s; %s", src.Name, formatMemory(c.size.MemoryMB), here, there))
 	}
 	if c.noBoot {
 		return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a template is saved on the same worker as %s: %v", src.Name, err))
