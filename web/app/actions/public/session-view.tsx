@@ -363,7 +363,7 @@ export const SessionView = clientEntry(
       stuck = true
       streamProblem = ''
       shownStarting = false
-      earlier = log.olderCut ? 'cut' : ''
+      earlier = log.olderCut ? 'cut' : log.earlierAvailable && !log.earlierLoaded ? 'available' : ''
       backlogLoaded = log.events.length > 0
       backlogSettled = false
       backlogOverdue = false
@@ -410,6 +410,7 @@ export const SessionView = clientEntry(
             scheduleRender()
           },
           onEarlier() {
+            log.earlierAvailable = true
             if (log.earlierLoaded || earlier) return
             earlier = 'available'
             scheduleRender()

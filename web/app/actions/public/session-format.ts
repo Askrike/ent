@@ -138,6 +138,7 @@ export class EventLog {
   results = new Map<string, SessionEvent>()
   toolUseIds = new Set<string>()
   queue: QueuedMessage[] = []
+  earlierAvailable = false
   earlierLoaded = false
   olderCut = false
   private seen = new Set<string>()
