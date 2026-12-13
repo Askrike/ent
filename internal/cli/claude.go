@@ -106,6 +106,9 @@ func sandboxNamedFirst(ctx context.Context, c *client.Client, args []string) (ap
 		at = 1
 	}
 	name := args[at]
+	if lower := strings.ToLower(name); lower != name && strings.Contains(name, "-") && sandboxNameShape.MatchString(lower) {
+		name = lower
+	}
 	if !sandboxNameShape.MatchString(name) {
 		return api.Sandbox{}, args, nil
 	}

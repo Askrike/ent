@@ -237,9 +237,9 @@ func TestSandboxNamedFirst(t *testing.T) {
 	defer srv.Close()
 	c := &client.Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}
 	ctx := context.Background()
-	for _, args := range [][]string{{"salty-sloop", "fix the tests"}, {"-r", "salty-sloop"}, {"-c", "salty-sloop"}, {"--bg", "salty-sloop", "x"}} {
+	for _, args := range [][]string{{"salty-sloop", "fix the tests"}, {"-r", "salty-sloop"}, {"-c", "salty-sloop"}, {"--bg", "salty-sloop", "x"}, {"Salty-Sloop", "hi"}} {
 		sb, rest, err := sandboxNamedFirst(ctx, c, args)
-		if err != nil || sb.Name != "salty-sloop" || slices.Contains(rest, "salty-sloop") || len(rest) != len(args)-1 {
+		if err != nil || sb.Name != "salty-sloop" || slices.ContainsFunc(rest, func(arg string) bool { return strings.EqualFold(arg, "salty-sloop") }) || len(rest) != len(args)-1 {
 			t.Fatalf("%q: named sandbox not picked: %+v %q %v", args, sb, rest, err)
 		}
 	}
@@ -251,8 +251,8 @@ func TestSandboxNamedFirst(t *testing.T) {
 	if _, _, err := sandboxNamedFirst(ctx, c, []string{"salty-slop"}); !client.IsNotFound(err) {
 		t.Fatalf("a mistyped sandbox name went on as a prompt: %v", err)
 	}
-	if asked != 7 {
-		t.Fatalf("asked the server %d times, want 7", asked)
+	if asked != 8 {
+		t.Fatalf("asked the server %d times, want 8", asked)
 	}
 }
 
