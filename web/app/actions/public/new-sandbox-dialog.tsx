@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { ApiError, api, errorMessage } from './api.ts'
 import {
   customSizeProblem,
   defaultGroup,
@@ -34,6 +34,8 @@ const sizeBlurbs: Record<string, string> = {
 
 const repoPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const desktopMemoryGB = 2
+const loadRetries = 5
+const loadRetryDelayMs = 3000
 
 export function NewSandboxDialog(
   handle: Handle<{
@@ -79,23 +81,33 @@ export function NewSandboxDialog(
     error = null
   }
 
-  async function loadRepos() {
+  function retryWhileOpen(caught: unknown, attempt: number, load: (attempt: number) => void) {
+    let transient = caught instanceof ApiError && (caught.status === 0 || caught.status >= 502)
+    if (!transient || attempt >= loadRetries) return false
+    let timer = setTimeout(() => {
+      if (handle.props.open) load(attempt + 1)
+    }, loadRetryDelayMs)
+    handle.signal.addEventListener('abort', () => clearTimeout(timer))
+    return true
+  }
+
+  async function loadRepos(attempt = 0) {
     if (!handle.props.githubInstalled || repoList) return
     repoError = null
     try {
       repoList = (await api<Repo[]>('/api/v1/github/repos', { signal: handle.signal })) ?? []
     } catch (caught) {
-      if (handle.signal.aborted) return
+      if (handle.signal.aborted || retryWhileOpen(caught, attempt, loadRepos)) return
       repoError = errorMessage(caught)
     }
     handle.update()
   }
 
-  async function loadTemplates() {
+  async function loadTemplates(attempt = 0) {
     try {
       templates = usableTemplates((await api<Template[]>('/api/v1/templates', { signal: handle.signal })) ?? [])
-    } catch {
-      if (handle.signal.aborted) return
+    } catch (caught) {
+      if (handle.signal.aborted || retryWhileOpen(caught, attempt, loadTemplates)) return
       templates = []
     }
     handle.update()
@@ -248,8 +260,8 @@ export function NewSandboxDialog(
     let { open, sizes, workers, githubInstalled } = handle.props
     if (open && !wasOpen) {
       reset()
-      handle.queueTask(loadRepos)
-      handle.queueTask(loadTemplates)
+      handle.queueTask(() => loadRepos())
+      handle.queueTask(() => loadTemplates())
     }
     wasOpen = open
     let query = repoQuery.trim().toLowerCase()
