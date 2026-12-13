@@ -50,6 +50,9 @@ func Execute() int {
 		if ctx.Err() != nil {
 			return interruptedExitCode
 		}
+		if errors.Is(err, errPickCancelled) {
+			return 1
+		}
 		hint := errorHint(err)
 		if jsonOutput {
 			out := map[string]string{"error": err.Error()}
