@@ -6448,6 +6448,12 @@ html[data-terminal-docked] {
   color: var(--text-3);
 }
 
+@media (max-width: 480px) {
+  .quick-keys-label {
+    display: none;
+  }
+}
+
 .quick-key {
   min-width: 34px;
   height: 28px;
