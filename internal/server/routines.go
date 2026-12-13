@@ -206,13 +206,17 @@ func (s *Server) buildTriggers(inputs []api.RoutineTriggerInput, existing []stor
 			return out, failWith(http.StatusBadRequest, "trigger kind must be once, cron, interval or webhook")
 		}
 		for _, prev := range existing {
-			if prev.Kind == t.Kind && prev.Kind != api.TriggerWebhook && prev.Spec == t.Spec && prev.Enabled {
+			if prev.Kind == t.Kind && prev.Kind != api.TriggerWebhook && prev.Spec.Same(t.Spec) && prev.Enabled {
 				t.ID, t.LastFireAt = prev.ID, prev.LastFireAt
 			}
 		}
 		t.NextFireAt = nextFire(t, now, loc)
 		if t.Kind == api.TriggerOnce && t.Spec.At != nil && !t.Spec.At.After(now.Add(-time.Minute)) {
-			return out, failWith(http.StatusBadRequest, "that time has already passed")
+			i := slices.IndexFunc(existing, func(prev store.TriggerRecord) bool { return prev.Kind == api.TriggerOnce && prev.Spec.Same(t.Spec) })
+			if i < 0 {
+				return out, failWith(http.StatusBadRequest, "that time has already passed; pick a time in the future")
+			}
+			t = existing[i]
 		}
 		out.triggers = append(out.triggers, t)
 	}
@@ -516,7 +520,7 @@ func (s *Server) applyRoutineInput(ctx context.Context, p principal, r store.Rou
 			return routineDraft{}, err
 		}
 		draft.triggers, draft.tokens = built.triggers, built.tokens
-		if r.Status == api.RoutineDone {
+		if r.Status == api.RoutineDone && !allFired(draft.triggers) {
 			draft.routine.Status = api.RoutineActive
 		}
 	} else if in.Status != nil || in.Timezone != nil {
@@ -771,6 +775,15 @@ func (s *Server) routineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/meta/routines", s.meta(s.handleMetaListRoutines))
 	mux.HandleFunc("POST /api/v1/meta/routines/{id}/cancel", s.meta(s.handleMetaCancelRoutine))
 	mux.HandleFunc("POST /api/v1/meta/runs/report", s.meta(s.handleMetaReportRun))
+}
+
+func allFired(triggers []store.TriggerRecord) bool {
+	for _, t := range triggers {
+		if t.Kind != api.TriggerOnce || t.NextFireAt != nil {
+			return false
+		}
+	}
+	return len(triggers) > 0
 }
 
 func (s *Server) handleListRoutines(w http.ResponseWriter, r *http.Request) {

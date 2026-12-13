@@ -200,3 +200,32 @@ func TestDeletingASandboxPausesItsRoutines(t *testing.T) {
 		t.Fatalf("routine of another sandbox: %s", kept.Status)
 	}
 }
+
+func TestEditingAFinishedOnceRoutineKeepsItsPastTime(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	addSizedSandbox(t, s, alice.ID, "sbwork", "node", api.SandboxStopped)
+	ctx := t.Context()
+	past := time.Now().Add(-2 * time.Hour).UTC().Truncate(time.Second)
+	rec := store.RoutineRecord{ID: "rt_done", UserID: alice.ID, Name: "done", Prompt: "ok", Status: api.RoutineDone, Action: api.ActionStart,
+		Place: api.Place{Kind: "sandbox", Sandbox: "sbwork"}, Policy: defaultPolicy(api.ActionStart, nil), Timezone: "UTC", CreatedBy: "user"}
+	fired := past
+	once := store.TriggerRecord{ID: "tgdone", Kind: api.TriggerOnce, Spec: store.TriggerSpec{At: &past}, Enabled: false, LastFireAt: &fired}
+	if err := s.store.CreateRoutine(ctx, rec, []store.TriggerRecord{once}); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"prompt":"ok again","triggers":[{"kind":"once","at":"` + past.Format(time.RFC3339) + `"}]}`
+	res := callBody(s, "PATCH", "/api/v1/routines/done", token, body)
+	if res.Code != http.StatusOK {
+		t.Fatalf("edit: %d %s", res.Code, res.Body.String())
+	}
+	r := decode[api.Routine](t, res)
+	if r.Prompt != "ok again" || r.Status != api.RoutineDone || r.NextFireAt != nil || len(r.Triggers) != 1 || r.Triggers[0].ID != "tgdone" {
+		t.Fatalf("edited %+v", r)
+	}
+	moved := `{"triggers":[{"kind":"once","at":"` + past.Add(-time.Hour).Format(time.RFC3339) + `"}]}`
+	if res := callBody(s, "PATCH", "/api/v1/routines/done", token, moved); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "already passed") {
+		t.Fatalf("moved into the past: %d %s", res.Code, res.Body.String())
+	}
+}

@@ -42,6 +42,11 @@ type TriggerSpec struct {
 	Every string     `json:"every,omitempty"`
 }
 
+func (a TriggerSpec) Same(b TriggerSpec) bool {
+	sameAt := a.At == nil && b.At == nil || a.At != nil && b.At != nil && a.At.Equal(*b.At)
+	return sameAt && a.Cron == b.Cron && a.Every == b.Every
+}
+
 type TriggerRecord struct {
 	ID         string
 	RoutineID  string
