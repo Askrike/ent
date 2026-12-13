@@ -183,8 +183,8 @@ func TestStartMovesASandboxWhoseWorkerFilledUp(t *testing.T) {
 	m := to.next(t)
 	var ref api.SandboxRef
 	json.Unmarshal(m.Payload, &ref)
-	if m.Type != api.MsgStartSandbox || ref.ID != stopped.ID {
-		t.Fatalf("the new worker got %s for %s, want a start", m.Type, ref.ID)
+	if m.Type != api.MsgStartSandbox || ref.ID != stopped.ID || ref.Name != stopped.Name {
+		t.Fatalf("the new worker got %s for %s (%q), want a start with the sandbox's name", m.Type, ref.ID, ref.Name)
 	}
 	moved, _ := s.store.Sandbox(ctx, stopped.ID)
 	if moved.NodeID != "roomy" {

@@ -64,6 +64,7 @@ type SandboxSpec struct {
 
 type SandboxRef struct {
 	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
 	Force bool   `json:"force,omitempty"`
 }
 

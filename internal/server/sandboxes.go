@@ -440,7 +440,7 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 func (s *Server) launch(rec store.SandboxRecord) {
 	s.store.SetSandboxState(context.Background(), rec.ID, api.SandboxStarting, nil, "")
 	s.publishSandbox(rec.ID)
-	go s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID}, 10*time.Minute)
+	go s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID, Name: rec.Name}, 10*time.Minute)
 }
 
 func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
@@ -515,7 +515,7 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 		}
 		s.store.SetSandboxState(context.Background(), rec.ID, api.SandboxStarting, nil, "")
 		s.publishSandbox(rec.ID)
-		s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID}, 10*time.Minute)
+		s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID, Name: rec.Name}, 10*time.Minute)
 	}()
 	updated, _ := s.store.Sandbox(r.Context(), rec.ID)
 	writeJSON(w, http.StatusAccepted, s.sandboxView(updated))

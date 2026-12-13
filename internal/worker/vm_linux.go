@@ -316,7 +316,7 @@ func growFile(path string, size int64) error {
 	return os.Truncate(path, size)
 }
 
-func (m *Manager) Start(ctx context.Context, id string) (api.WorkerSandbox, error) {
+func (m *Manager) Start(ctx context.Context, id, name string) (api.WorkerSandbox, error) {
 	v, err := m.get(id)
 	if err != nil {
 		return api.WorkerSandbox{}, err
@@ -328,6 +328,9 @@ func (m *Manager) Start(ctx context.Context, id string) (api.WorkerSandbox, erro
 		return v.snapshot(), nil
 	}
 	v.Desired = "running"
+	if name != "" {
+		v.Name = name
+	}
 	if err := m.start(ctx, v); err != nil {
 		m.setState(v, api.SandboxError, err.Error())
 		return v.snapshot(), err

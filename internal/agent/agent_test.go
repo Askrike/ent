@@ -224,3 +224,43 @@ func TestMkdirAllOwnedCreatesEveryMissingFolder(t *testing.T) {
 		t.Fatalf("existing folders: %v", err)
 	}
 }
+
+func TestRenameMovesTheRunningChromeLockToTheNewHostname(t *testing.T) {
+	root := t.TempDir()
+	profile := filepath.Join(root, "home/user/.config/bat-chrome")
+	other := filepath.Join(root, "home/user/.config/google-chrome")
+	os.MkdirAll(profile, 0o755)
+	os.MkdirAll(other, 0o755)
+	os.Symlink("old-name-1016", filepath.Join(profile, "SingletonLock"))
+	os.Symlink("elsewhere-77", filepath.Join(other, "SingletonLock"))
+	moveChromeLocksToHost(root, "old-name", "new-name")
+	if target, _ := os.Readlink(filepath.Join(profile, "SingletonLock")); target != "new-name-1016" {
+		t.Fatalf("lock points at %q", target)
+	}
+	if target, _ := os.Readlink(filepath.Join(other, "SingletonLock")); target != "elsewhere-77" {
+		t.Fatalf("an unrelated lock changed to %q", target)
+	}
+}
+
+func TestBootReleasesChromeLocksLeftUnderAnotherHostname(t *testing.T) {
+	root := t.TempDir()
+	renamed := filepath.Join(root, "home/user/.config/bat-chrome")
+	same := filepath.Join(root, "home/user/.config/google-chrome")
+	os.MkdirAll(renamed, 0o755)
+	os.MkdirAll(same, 0o755)
+	for _, name := range []string{"SingletonLock", "SingletonCookie", "SingletonSocket"} {
+		os.Symlink("x", filepath.Join(renamed, name))
+	}
+	os.Remove(filepath.Join(renamed, "SingletonLock"))
+	os.Symlink("old-name-1016", filepath.Join(renamed, "SingletonLock"))
+	os.Symlink("new-name-51", filepath.Join(same, "SingletonLock"))
+	releaseChromeLocksFromOtherHosts(root, "new-name")
+	for _, name := range []string{"SingletonLock", "SingletonCookie", "SingletonSocket"} {
+		if _, err := os.Lstat(filepath.Join(renamed, name)); !os.IsNotExist(err) {
+			t.Fatalf("%s from the old hostname survived", name)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(same, "SingletonLock")); err != nil {
+		t.Fatal("a lock under the current hostname was removed")
+	}
+}

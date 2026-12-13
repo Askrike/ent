@@ -191,7 +191,7 @@ func (s *Server) cloneAcross(src store.SandboxRecord, rec store.SandboxRecord, b
 	}
 	s.store.SetSandboxState(ctx, rec.ID, api.SandboxStarting, nil, "")
 	s.publishSandbox(rec.ID)
-	s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID}, 10*time.Minute)
+	s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID, Name: rec.Name}, 10*time.Minute)
 }
 
 func (s *Server) transferDisk(ctx context.Context, fromNode, sandboxID, toNode string, spec api.SandboxSpec) error {

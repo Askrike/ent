@@ -242,7 +242,7 @@ func (w *Worker) handleRequest(ctx context.Context, m api.WorkerMessage) {
 	case api.MsgStartSandbox:
 		var ref api.SandboxRef
 		json.Unmarshal(m.Payload, &ref)
-		ws, err := w.vms.Start(ctx, ref.ID)
+		ws, err := w.vms.Start(ctx, ref.ID, ref.Name)
 		w.reply(m.ID, ws, err)
 	case api.MsgStopSandbox:
 		var ref api.SandboxRef

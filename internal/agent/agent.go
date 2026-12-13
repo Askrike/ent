@@ -469,6 +469,9 @@ func (a *Agent) configure(cfg agentproto.Configure) error {
 		if err := writeEnv(cfg.Env); err != nil {
 			return err
 		}
+		if err := followSandboxName(cfg.Env["BAT_SANDBOX_NAME"]); err != nil {
+			return fmt.Errorf("hostname: %w", err)
+		}
 	}
 	for _, f := range cfg.Files {
 		if err := applyFile(f); err != nil {

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/metadata"
@@ -96,6 +97,7 @@ func Init() error {
 		if err := setHostname(p.Hostname); err != nil {
 			return err
 		}
+		releaseChromeLocksFromOtherHosts("/", p.Hostname)
 	}
 	if p.Instance != "" {
 		return takeOverIdentity("/", p.Instance)
@@ -141,6 +143,77 @@ func takeOverIdentity(root, instance string) error {
 		return err
 	}
 	return os.WriteFile(file, []byte(instance+"\n"), 0o644)
+}
+
+func followSandboxName(name string) error {
+	if name == "" {
+		return nil
+	}
+	previous, err := os.Hostname()
+	if err == nil && previous == name {
+		return nil
+	}
+	if err := setHostname(name); err != nil {
+		return err
+	}
+	moveChromeLocksToHost("/", previous, name)
+	return nil
+}
+
+const chromeLockPattern = "home/*/.config/*/SingletonLock"
+
+func chromeLockOwner(lock string) (host, pid string, ok bool) {
+	target, err := os.Readlink(lock)
+	if err != nil {
+		return "", "", false
+	}
+	i := strings.LastIndex(target, "-")
+	if i <= 0 {
+		return "", "", false
+	}
+	return target[:i], target[i+1:], true
+}
+
+func moveChromeLocksToHost(root, from, to string) {
+	if from == "" {
+		return
+	}
+	locks, _ := filepath.Glob(filepath.Join(root, chromeLockPattern))
+	for _, lock := range locks {
+		host, pid, ok := chromeLockOwner(lock)
+		if !ok || host != from {
+			continue
+		}
+		var uid, gid = -1, -1
+		if fi, err := os.Lstat(lock); err == nil {
+			if st, ok := fi.Sys().(*syscall.Stat_t); ok {
+				uid, gid = int(st.Uid), int(st.Gid)
+			}
+		}
+		tmp := lock + ".bat-rename"
+		os.Remove(tmp)
+		if os.Symlink(to+"-"+pid, tmp) != nil {
+			continue
+		}
+		os.Lchown(tmp, uid, gid)
+		if os.Rename(tmp, lock) != nil {
+			os.Remove(tmp)
+		}
+	}
+}
+
+func releaseChromeLocksFromOtherHosts(root, host string) {
+	locks, _ := filepath.Glob(filepath.Join(root, chromeLockPattern))
+	for _, lock := range locks {
+		owner, _, ok := chromeLockOwner(lock)
+		if !ok || owner == host {
+			continue
+		}
+		dir := filepath.Dir(lock)
+		for _, name := range []string{"SingletonLock", "SingletonCookie", "SingletonSocket"} {
+			os.Remove(filepath.Join(dir, name))
+		}
+	}
 }
 
 func setHostname(name string) error {
