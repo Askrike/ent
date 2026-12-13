@@ -4950,6 +4950,9 @@ html[data-terminal-docked] {
   html[data-tabbar-hidden] .nav {
     transform: translateY(100%);
   }
+  html[data-tabbar-hidden]:not([data-keyboard]) .main:has(> .transcript-page) {
+    padding-bottom: 0;
+  }
 }
 
 @media (max-width: 860px) {
