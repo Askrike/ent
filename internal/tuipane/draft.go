@@ -23,8 +23,15 @@ func Plain(screen string) string {
 }
 
 func isRule(l string) bool {
+	return IsBoxRule(l)
+}
+
+func IsBoxRule(l string) bool {
 	t := strings.TrimSpace(l)
-	return utf8.RuneCountInString(t) >= 20 && strings.Trim(t, "─") == ""
+	if utf8.RuneCountInString(t) >= 20 && strings.Trim(t, "─") == "" {
+		return true
+	}
+	return strings.HasPrefix(t, strings.Repeat("─", 20)) && strings.HasSuffix(t, " ─") && !strings.Contains(strings.Trim(t, "─"), "  ")
 }
 
 func InputDraft(screen string) (draft string, ok bool) {

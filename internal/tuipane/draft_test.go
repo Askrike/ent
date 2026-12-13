@@ -47,3 +47,24 @@ func TestAtInputBoxTellsADialogFromThePrompt(t *testing.T) {
 		t.Fatal("a working Claude read as at its prompt")
 	}
 }
+
+func TestInputDraftUnderANamedSessionRule(t *testing.T) {
+	screen := "● Green\n" +
+		"──────────────────────────────────────────────────────────── write-hello-file-test ─\n" +
+		"❯ half typed\n" +
+		"────────────────────────────────────────────────────────────────────────────────────\n" +
+		"  ⏵⏵ auto mode on (shift+tab to cycle)\n"
+	if draft, ok := InputDraft(screen); !ok || draft != "half typed" {
+		t.Fatalf("got %q %v", draft, ok)
+	}
+}
+
+func TestInputDraftUnderANamedSessionRuleOnAColourScreen(t *testing.T) {
+	screen, err := os.ReadFile("testdata/named-session-box.ansi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft, ok := InputDraft(string(screen)); !ok || draft != "half typed" {
+		t.Fatalf("got %q %v", draft, ok)
+	}
+}

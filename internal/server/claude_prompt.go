@@ -326,7 +326,7 @@ func inputDraft(lines []string) string {
 	}
 	top := -1
 	for index := bottom - 1; index >= 0 && bottom-index <= promptDraftMaxLines; index-- {
-		if isFullRule(lines[index]) {
+		if isFullRule(lines[index]) || tuipane.IsBoxRule(lines[index]) {
 			top = index
 			break
 		}
