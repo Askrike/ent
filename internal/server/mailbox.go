@@ -269,11 +269,17 @@ func deliverScript(req api.DeliverRequest) string {
 	return fmt.Sprintf("printf %%s '%s' | base64 -d | bat-agent session deliver", base64.StdEncoding.EncodeToString(raw))
 }
 
-func (s *Server) runDeliver(ctx context.Context, sandboxID string, sess store.SessionRecord, m store.MessageRecord) (api.DeliverResult, error) {
+func (s *Server) deliverRequest(ctx context.Context, sess store.SessionRecord, m store.MessageRecord) api.DeliverRequest {
 	req := api.DeliverRequest{ClaudeID: sess.ClaudeID, MessageID: m.ID, Text: m.Text, Kind: string(m.Kind), Sender: m.Author, Routine: m.RoutineName, Since: m.CreatedAt, Interrupt: m.Mode == api.DeliverInterrupt}
 	if s.fromReminder(ctx, m) {
 		req.Kind, req.Routine = reminderKind, ""
+		req.Text = strings.TrimPrefix(strings.TrimPrefix(req.Text, unattendedPrefix), consultPrefix)
 	}
+	return req
+}
+
+func (s *Server) runDeliver(ctx context.Context, sandboxID string, sess store.SessionRecord, m store.MessageRecord) (api.DeliverResult, error) {
+	req := s.deliverRequest(ctx, sess, m)
 	ctx, cancel := context.WithTimeout(ctx, deliverExecTimeout)
 	defer cancel()
 	var out limitedBuffer

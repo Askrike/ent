@@ -156,6 +156,10 @@ func TestRoutineTitlesAndReminders(t *testing.T) {
 	if view := s.routineView(t.Context(), saved, nil); !view.Reminder {
 		t.Fatalf("reminder %+v", view)
 	}
+	req := s.deliverRequest(t.Context(), store.SessionRecord{ClaudeID: "c1"}, store.MessageRecord{Kind: api.KindRoutine, RoutineID: rec.ID, RoutineName: "merge-412", Text: runPrompt(saved, "")})
+	if req.Kind != reminderKind || req.Text != "merge" || req.Routine != "" {
+		t.Fatalf("reminder delivered as %+v", req)
+	}
 }
 
 func TestYesAfterCreateRoutineOnTheCardMakesNoSecondCopy(t *testing.T) {
