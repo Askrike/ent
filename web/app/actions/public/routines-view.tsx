@@ -99,7 +99,7 @@ export const RoutinesView = clientEntry(
         else if (event.type === 'run') {
           let run = event.run
           routines = routines.map((routine) =>
-            routine.id === run.routineId && (!routine.lastRun || routine.lastRun.id === run.id || Date.parse(run.createdAt) >= Date.parse(routine.lastRun.createdAt))
+            routine.id === run.routineId && (!routine.lastRun || routine.lastRun.id === run.id || (Date.parse(run.createdAt) >= Date.parse(routine.lastRun.createdAt) && (run.status !== 'skipped' || routine.lastRun.status === 'skipped')))
               ? { ...routine, lastRun: run }
               : routine,
           )

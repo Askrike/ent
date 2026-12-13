@@ -125,7 +125,7 @@ func (s *Store) RoutineRuns(ctx context.Context, routineID string, limit int) ([
 }
 
 func (s *Store) LastRun(ctx context.Context, routineID string) (RunRecord, error) {
-	return scanRunRecord(s.db.QueryRowContext(ctx, `SELECT `+runCols+runFrom+` WHERE r.routine_id = ? ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1`, routineID))
+	return scanRunRecord(s.db.QueryRowContext(ctx, `SELECT `+runCols+runFrom+` WHERE r.routine_id = ? ORDER BY r.status = 'skipped', r.created_at DESC, r.rowid DESC LIMIT 1`, routineID))
 }
 
 func (s *Store) OpenRuns(ctx context.Context) ([]RunRecord, error) {

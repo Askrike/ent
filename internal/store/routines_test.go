@@ -187,3 +187,14 @@ func TestRunByHandLeavesRoutineWithoutTriggersActive(t *testing.T) {
 		t.Fatalf("a routine run by hand ended up %s", r.Status)
 	}
 }
+
+func TestLastRunIgnoresSkippedRunsWhileThereAreOthers(t *testing.T) {
+	st := openTestStore(t)
+	now := time.Now().UTC()
+	testRoutine(t, st, "last", "skip", 0)
+	admit(t, st, "last", "a", now)
+	admit(t, st, "last", "b", now.Add(time.Second))
+	if last, err := st.LastRun(context.Background(), "last"); err != nil || last.ID != "last-a" {
+		t.Fatalf("last run %+v, %v", last, err)
+	}
+}
