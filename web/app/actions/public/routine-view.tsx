@@ -24,6 +24,7 @@ import {
   zoneLabel,
 } from './routine-format.ts'
 import { NewRoutineDialog, RoutineForm, RunPill, When, rememberWebhookUrls, takeWebhookUrl } from './routine-parts.tsx'
+import { inline } from './session-markdown.tsx'
 import { toast } from './toast.ts'
 import type { Routine, RoutineTrigger, Run } from './types.ts'
 import { CodeBlock, ConfirmDialog, CopyButton, ErrorText, MoreMenu, Spinner, Switch } from './ui.tsx'
@@ -85,7 +86,7 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
         </div>
         {note && (
           <p class={run.status === 'failed' && !run.summary ? 'run-note error-text' : 'run-note'} title={run.summary && run.reason ? run.reason : undefined}>
-            {note}
+            {inline(note)}
           </p>
         )}
         {run.retryAt && (
