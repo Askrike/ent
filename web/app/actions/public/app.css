@@ -4834,9 +4834,7 @@ html[data-terminal-docked] {
     height: var(--tabbar-space);
     padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
     border-top: 1px solid var(--border);
-    background: color-mix(in srgb, var(--bg) 95%, transparent);
-    -webkit-backdrop-filter: saturate(180%) blur(16px);
-    backdrop-filter: saturate(180%) blur(16px);
+    background: var(--bg);
   }
   .nav .nav-link {
     flex-direction: column;
