@@ -8527,6 +8527,11 @@ html[data-terminal-docked] {
     margin: -13px 0;
     vertical-align: middle;
   }
+  .name-cell a.name.sandbox-name {
+    display: inline-block;
+    min-height: 0;
+    padding: 13px 0;
+  }
   .users-table .user-cell .name {
     display: block;
     min-width: 44px;
