@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/tuipane"
 )
 
 const fallbackSessionModel = "opus"
@@ -71,7 +72,16 @@ func (s *Server) handleSessionModel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	draft, _ := s.paneDraft(ctx, rec.ID, pane)
+	screen, err := s.sandboxOutput(ctx, rec.ID, colourCaptureScript(pane), paneScreenLimit)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if waitsForAnswer(colourScreenPrompt(screen)) {
+		writeError(w, http.StatusConflict, "Claude is waiting for an answer; answer it first, then switch the model")
+		return
+	}
+	draft, _ := tuipane.InputDraft(screen)
 	script := tmuxPasteScript(pane, "/model "+in.Model)
 	if draft != "" {
 		script = tmuxKeysScript(pane, clearDraftKeys(draft)) + script
@@ -116,3 +126,7 @@ const (
 	draftRestoreSteadyPolls = 2
 	draftRestoreWithin      = 2 * time.Minute
 )
+
+func waitsForAnswer(prompt api.SessionPrompt) bool {
+	return len(prompt.Options) > 0 || prompt.Input
+}

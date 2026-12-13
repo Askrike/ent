@@ -399,3 +399,13 @@ func TestPromptStillShownComparesTheWholeQuestion(t *testing.T) {
 		t.Fatal("keys meant for another question would be sent")
 	}
 }
+
+func TestModelSwitchWaitsForAnOpenDialog(t *testing.T) {
+	if !waitsForAnswer(parsePrompt(questionPane)) || !waitsForAnswer(parsePrompt(permissionPane)) {
+		t.Fatal("a model switch would be typed into an open dialog")
+	}
+	idle := "────────────────────\n❯ half typed\n────────────────────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n"
+	if waitsForAnswer(parsePrompt(idle)) {
+		t.Fatal("the input box was taken for a dialog")
+	}
+}
