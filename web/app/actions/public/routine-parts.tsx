@@ -320,7 +320,8 @@ function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: numb
     else if (draft.repeat === 'manual') hint = 'It has no schedule and runs only when you press Run now.'
     else if (draft.repeat === 'several')
       hint = `${draft.triggers.map((trigger) => describeTrigger({ ...trigger, at: zonedWallTimeToISO(trigger.at, zone) ?? undefined }, zone, Date.now())).join(' · ')}. Change them under Advanced.`
-    let zoneNote = timed || draft.repeat === 'once' || customClock || draft.repeat === 'custom' ? `Times are in ${zoneLabel(zone)}.` : ''
+    let severalTimed = draft.repeat === 'several' && draft.triggers.some((trigger) => trigger.kind === 'once' || trigger.kind === 'cron')
+    let zoneNote = timed || draft.repeat === 'once' || customClock || draft.repeat === 'custom' || severalTimed ? `Times are in ${zoneLabel(zone)}.` : ''
     return (
       <div class="field">
         <div class="routine-when">
