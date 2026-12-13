@@ -107,6 +107,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.sessionCache = newListingCache(s.sandboxSessions, sessionListingPolicy)
 	s.sessionCache.changed = s.sessionListingChanged
+	s.sessionCache.loaded = s.rememberSessionTitles
 	ctx := context.Background()
 	secret, err := st.Setting(ctx, "secret")
 	if err != nil {

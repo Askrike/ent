@@ -32,6 +32,7 @@ type listingCache[T any] struct {
 	list    sandboxListing[T]
 	policy  listingPolicy
 	changed func(sandboxID string, items []T)
+	loaded  func(sandboxID string, items []T)
 	mu      sync.Mutex
 	entries map[string]*listingCacheEntry[T]
 }
@@ -116,6 +117,9 @@ func (c *listingCache[T]) refresh(e *listingCacheEntry[T]) chan struct{} {
 		case err == nil:
 			if e.hasData && c.changed != nil && !reflect.DeepEqual(e.items, items) {
 				go c.changed(sb.ID, slices.Clone(items))
+			}
+			if !e.hasData && c.loaded != nil {
+				go c.loaded(sb.ID, slices.Clone(items))
 			}
 			e.items, e.err, e.hasData = items, nil, true
 		case !e.hasData:

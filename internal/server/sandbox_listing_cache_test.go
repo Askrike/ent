@@ -213,3 +213,21 @@ func TestListingCacheReportsChangedListingsOnly(t *testing.T) {
 		t.Fatalf("an unchanged listing was reported: %d changes", got)
 	}
 }
+
+func TestListingCacheReportsTheFirstListingOnce(t *testing.T) {
+	fake := &fakeListing{}
+	cache := newListingCache(fake.list, sessionListingPolicy)
+	var loaded atomic.Int32
+	cache.loaded = func(sandboxID string, items []api.ClaudeSession) { loaded.Add(1) }
+	sb := api.Sandbox{ID: "sb1"}
+	if _, err := cache.get(context.Background(), sb); err != nil {
+		t.Fatal(err)
+	}
+	cache.invalidate("sb1")
+	waitFor(t, "second listing", func() bool { return fake.calls.Load() == 2 })
+	waitFor(t, "first listing reported", func() bool { return loaded.Load() == 1 })
+	time.Sleep(20 * time.Millisecond)
+	if n := loaded.Load(); n != 1 {
+		t.Fatalf("loaded reported %d times", n)
+	}
+}
