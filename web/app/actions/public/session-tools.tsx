@@ -632,8 +632,12 @@ export function PromptBanner(
 
   handle.queueTask(() => pollWhileVisible(1500, load, handle.signal))
 
+  function shownQuestion() {
+    return prompt && prompt.options.length > 0 ? { title: prompt.title ?? '', question: prompt.question ?? '', options: prompt.options.map((option) => option.label) } : undefined
+  }
+
   async function press(keys: string[], label: string) {
-    let shown = prompt && prompt.options.length > 0 ? { title: prompt.title ?? '', question: prompt.question ?? '', options: prompt.options.map((option) => option.label) } : undefined
+    let shown = shownQuestion()
     await answer(label, () => sendKeys(handle.props.target, keys, shown))
   }
 
@@ -690,7 +694,8 @@ export function PromptBanner(
   function sendTyped() {
     let text = typed.trim()
     if (!text) return
-    answer(text, () => sendText(handle.props.target, text))
+    let shown = shownQuestion()
+    answer(text, () => sendText(handle.props.target, text, shown))
   }
 
   function renderInput(current: SessionPrompt) {

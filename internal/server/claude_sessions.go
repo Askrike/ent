@@ -1027,6 +1027,9 @@ func (s *Server) handleSessionInput(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, notInTmux)
 		return
 	}
+	if in.Expect != nil && !s.promptOnScreen(ctx, w, rec.ID, pane, *in.Expect) {
+		return
+	}
 	script := tmuxPasteScript(pane, in.Text)
 	if draft, _ := s.paneDraft(ctx, rec.ID, pane); draft != "" {
 		script = tmuxKeysScript(pane, clearDraftKeys(draft)) + script
@@ -1126,18 +1129,23 @@ func (s *Server) handleSessionKeys(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if in.Expect != nil {
-		screen, err := s.sandboxOutput(ctx, rec.ID, colourCaptureScript(pane), paneScreenLimit)
-		if err != nil {
-			writeError(w, http.StatusBadGateway, err.Error())
-			return
-		}
-		if !promptStillShown(colourScreenPrompt(screen), *in.Expect) {
-			writeError(w, http.StatusConflict, "that question is no longer on Claude's screen")
-			return
-		}
+	if in.Expect != nil && !s.promptOnScreen(ctx, w, rec.ID, pane, *in.Expect) {
+		return
 	}
 	s.sendToPane(ctx, w, rec.ID, tmuxKeysScript(pane, in.Keys))
+}
+
+func (s *Server) promptOnScreen(ctx context.Context, w http.ResponseWriter, sandboxID, pane string, expect api.PromptOnScreen) bool {
+	screen, err := s.sandboxOutput(ctx, sandboxID, colourCaptureScript(pane), paneScreenLimit)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return false
+	}
+	if !promptStillShown(colourScreenPrompt(screen), expect) {
+		writeError(w, http.StatusConflict, "that question is no longer on Claude's screen")
+		return false
+	}
+	return true
 }
 
 func promptStillShown(prompt api.SessionPrompt, expect api.PromptOnScreen) bool {

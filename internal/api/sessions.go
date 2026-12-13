@@ -84,7 +84,8 @@ type SessionRead struct {
 }
 
 type SessionInput struct {
-	Text string `json:"text"`
+	Text   string          `json:"text"`
+	Expect *PromptOnScreen `json:"expect,omitempty"`
 }
 
 type SessionKeys struct {

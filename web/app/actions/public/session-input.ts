@@ -44,8 +44,8 @@ export async function sendMessage(target: SessionTarget, text: string, mode: Mes
   return result?.message
 }
 
-export async function sendText(target: SessionTarget, text: string) {
-  await api(endpoint(target, 'input'), { method: 'POST', body: { text } })
+export async function sendText(target: SessionTarget, text: string, expect?: PromptOnScreen) {
+  await api(endpoint(target, 'input'), { method: 'POST', body: expect ? { text, expect } : { text } })
 }
 
 export async function listMessages(target: SessionTarget, signal?: AbortSignal) {
