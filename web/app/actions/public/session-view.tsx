@@ -140,7 +140,7 @@ export const SessionView = clientEntry(
       if (!next || next === followed) return
       followed = next
       toast.success('Claude moved to a new session', 'Following it here.')
-      location.assign(`/sandboxes/${encodeURIComponent(handle.props.sandboxName)}/sessions/${encodeURIComponent(next)}`)
+      location.assign(`/sandboxes/${encodeURIComponent(currentSandboxName())}/sessions/${encodeURIComponent(next)}`)
     }
 
     function isAtBottom() {
@@ -182,6 +182,22 @@ export const SessionView = clientEntry(
       let text = event.text.trim()
       let index = pending.findIndex((message) => message.text === text)
       if (index >= 0) pending.splice(index, 1)
+    }
+
+    let renamedTo = ''
+
+    function currentSandboxName() {
+      return renamedTo || handle.props.sandboxName
+    }
+
+    function followRename(name: string) {
+      if (!name || name === currentSandboxName()) return
+      let previous = `/sandboxes/${encodeURIComponent(currentSandboxName())}/`
+      renamedTo = name
+      if (location.pathname.startsWith(previous)) {
+        history.replaceState(history.state, '', `/sandboxes/${encodeURIComponent(name)}/${location.pathname.slice(previous.length)}${location.search}${location.hash}`)
+      }
+      scheduleRender()
     }
 
     function ownsMessage(message: Message) {
@@ -511,6 +527,7 @@ export const SessionView = clientEntry(
         }
         if (event.type === 'resync' && connection) loadMessages(connection.signal)
         if (event.type === 'sessions' && event.sandboxId === handle.props.sandboxId) refreshSoon(0)
+        if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followRename(event.sandbox.name)
       }, handle.signal)
       connect()
     })
@@ -554,7 +571,8 @@ export const SessionView = clientEntry(
     }
 
     return () => {
-      let { sandboxId, sandboxName } = handle.props
+      let { sandboxId } = handle.props
+      let sandboxName = currentSandboxName()
       if (handle.props.session.id !== session.id) session = handle.props.session
       if (openedKey !== `${sandboxId}/${session.id}`) handle.queueTask(noteOpened)
       if (connectedTo && connectedTo !== `${sandboxId}/${session.id}`) handle.queueTask(connect)
