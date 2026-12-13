@@ -420,3 +420,17 @@ func TestAnOpenMenuHidesTheInputBox(t *testing.T) {
 		t.Fatal("the /config menu was read as Claude's input box, so a model switch would be typed into its search")
 	}
 }
+
+func TestPlanApprovalShowsThePlanAndItsOptions(t *testing.T) {
+	screen, err := os.ReadFile("testdata/plan-approval.ansi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := colourScreenPrompt(string(screen))
+	if prompt.Question != "Would you like to proceed?" || !strings.HasPrefix(prompt.Title, "Ready to code?") || len(prompt.Body) != 1 || !strings.Contains(prompt.Body[0], "1. Write hello to /home/user/plan-test.txt") {
+		t.Fatalf("the plan is missing from the card: %+v", prompt)
+	}
+	if len(prompt.Options) != 3 || prompt.Options[2].Label != "Tell Claude what to change" || prompt.Options[2].Detail != "shift+tab to approve with this feedback" {
+		t.Fatalf("options %+v", prompt.Options)
+	}
+}

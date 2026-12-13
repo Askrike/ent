@@ -17,6 +17,7 @@ const (
 	promptMaxChoices      = 9
 	promptMaxGroups       = 40
 	promptMaxHeaderLines  = 40
+	promptWrapMargin      = 8
 	promptMinRuleWidth    = 20
 	promptFooterReach     = 3
 	promptMaxScreenLines  = 40
@@ -43,13 +44,16 @@ func parsePrompt(pane string) api.SessionPrompt {
 
 func parseColourPrompt(screen string) api.SessionPrompt {
 	coloured := strings.Split(screen, "\n")
+	plain := tuipane.Plain(screen)
+	plainLines := strings.Split(plain, "\n")
+	width := screenWidth(plainLines)
 	described := map[int]bool{}
 	for index, line := range coloured {
 		starts, _ := greyEnds(line)
 		_, previousEnds := greyEnds(strings.Join(coloured[max(index-1, 0):index], ""))
-		described[index] = starts && !previousEnds
+		described[index] = starts && (!previousEnds || index < len(plainLines) && !roomlessWrap(plainLines[index-1], plainLines[index], width))
 	}
-	return parsePromptLines(tuipane.Plain(screen), described)
+	return parsePromptLines(plain, described)
 }
 
 var sgrSequence = regexp.MustCompile(`^\x1b\[([0-9;]*)m`)
@@ -386,6 +390,18 @@ func numberedOptions(lines []string, described map[int]bool) ([]api.SessionPromp
 	return options, start
 }
 
+func roomlessWrap(previous, next string, width int) bool {
+	return softWrapped(strings.TrimRight(previous, " \u00a0"), strings.TrimSpace(next), width-promptWrapMargin)
+}
+
+func screenWidth(lines []string) int {
+	width := 0
+	for _, line := range lines {
+		width = max(width, utf8.RuneCountInString(strings.TrimRight(line, " \u00a0")))
+	}
+	return width
+}
+
 func lastOptionRun(lines []string) (int, int) {
 	start, end, next := -1, -1, 1
 	bestStart, bestEnd := -1, -1
@@ -475,7 +491,11 @@ func describePrompt(prompt *api.SessionPrompt, lines []string) {
 	}
 	width := utf8.RuneCountInString(strings.TrimSpace(lines[top]))
 	header := lines[top+1:]
-	if len(header) > promptMaxHeaderLines {
+	outer := outerBorder(lines, top)
+	if outer >= 0 {
+		header = lines[outer+1:]
+	}
+	if outer < 0 && len(header) > promptMaxHeaderLines {
 		header = header[len(header)-promptMaxHeaderLines:]
 	}
 	paragraphs := promptParagraphs(header, width)
@@ -490,6 +510,21 @@ func describePrompt(prompt *api.SessionPrompt, lines []string) {
 	if last > 1 {
 		prompt.Body = paragraphs[1:last]
 	}
+}
+
+func outerBorder(lines []string, inner int) int {
+	if !strings.HasPrefix(lines[inner], " ") {
+		return -1
+	}
+	for index := inner - 1; index >= 0; index-- {
+		if isFullRule(lines[index]) {
+			if strings.HasPrefix(lines[index], " ") {
+				return -1
+			}
+			return index
+		}
+	}
+	return -1
 }
 
 func lastFullRule(lines []string) int {
