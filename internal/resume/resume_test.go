@@ -247,3 +247,24 @@ func TestStopsReconnectingToASandboxThatIsGone(t *testing.T) {
 		t.Fatal("kept reconnecting to a stopped sandbox")
 	}
 }
+
+func TestTellsTheCallerWhenTheLinkDropsAndReturns(t *testing.T) {
+	agent := newFakeAgent(t, echo)
+	changes := make(chan bool, 4)
+	conn, err := DialWatching(context.Background(), agent.dial, func(up bool) { changes <- up })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	agent.cut()
+	for _, want := range []bool{false, true} {
+		select {
+		case got := <-changes:
+			if got != want {
+				t.Fatalf("got up=%v, want %v", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("never told up=%v", want)
+		}
+	}
+}

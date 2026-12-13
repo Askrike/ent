@@ -37,6 +37,10 @@ func isPermanent(err error) bool {
 }
 
 func Dial(ctx context.Context, dial Dialer) (net.Conn, error) {
+	return DialWatching(ctx, dial, nil)
+}
+
+func DialWatching(ctx context.Context, dial Dialer, linked func(up bool)) (net.Conn, error) {
 	conn, err := dial(ctx)
 	if err != nil {
 		return nil, err
@@ -50,7 +54,7 @@ func Dial(ctx context.Context, dial Dialer) (net.Conn, error) {
 		return nil, err
 	}
 	s := newSession()
-	c := &client{s: s, id: resp.Session, dial: dial}
+	c := &client{s: s, id: resp.Session, dial: dial, linked: linked}
 	s.onDetach = c.reconnect
 	if _, err := s.attach(ac, resp.Received); err != nil {
 		return nil, err
@@ -59,12 +63,20 @@ func Dial(ctx context.Context, dial Dialer) (net.Conn, error) {
 }
 
 type client struct {
-	s    *Session
-	id   string
-	dial Dialer
+	s      *Session
+	id     string
+	dial   Dialer
+	linked func(up bool)
+}
+
+func (c *client) tell(up bool) {
+	if c.linked != nil {
+		c.linked(up)
+	}
 }
 
 func (c *client) reconnect() {
+	c.tell(false)
 	go func() {
 		giveUp := time.Now().Add(reconnectFor)
 		backoff := 250 * time.Millisecond
@@ -76,6 +88,7 @@ func (c *client) reconnect() {
 			}
 			err := c.attempt()
 			if err == nil {
+				c.tell(true)
 				return
 			}
 			if err == ErrExpired || strings.Contains(err.Error(), ErrExpired.Error()) {

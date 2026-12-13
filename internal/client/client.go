@@ -493,9 +493,13 @@ func (c *Client) wsURL(path string) string {
 }
 
 func (c *Client) Connect(ctx context.Context, id string) (net.Conn, error) {
-	return resume.Dial(ctx, func(ctx context.Context) (net.Conn, error) {
+	return c.ConnectWatching(ctx, id, nil)
+}
+
+func (c *Client) ConnectWatching(ctx context.Context, id string, linked func(up bool)) (net.Conn, error) {
+	return resume.DialWatching(ctx, func(ctx context.Context) (net.Conn, error) {
 		return c.connectOnce(ctx, id)
-	})
+	}, linked)
 }
 
 func sandboxGone(status int, message string) bool {

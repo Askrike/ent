@@ -27,14 +27,23 @@ func accessCommands() []*cobra.Command {
 }
 
 func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentproto.Exec, interactive bool) (int, error) {
-	conn, err := c.Connect(ctx, sandbox)
+	stdinTTY := isTTY(os.Stdin)
+	onTerminal := interactive && stdinTTY && isTTY(os.Stdout)
+	resize := make(chan agentproto.Resize, 1)
+	var notice *linkNotice
+	var watch func(up bool)
+	if onTerminal {
+		notice = &linkNotice{sandbox: sandbox, resize: resize}
+		watch = notice.changed
+		defer notice.stop()
+	}
+	conn, err := c.ConnectWatching(ctx, sandbox, watch)
 	if err != nil {
 		return -1, err
 	}
 	defer conn.Close()
 	eio := agentproto.ExecIO{Stdout: os.Stdout, Stderr: os.Stderr}
-	stdinTTY := isTTY(os.Stdin)
-	if interactive && stdinTTY && isTTY(os.Stdout) {
+	if onTerminal {
 		ex.TTY = true
 		ex.Term = os.Getenv("TERM")
 		if ex.Term == "" {
@@ -47,7 +56,6 @@ func runRemote(ctx context.Context, c *client.Client, sandbox string, ex agentpr
 		if err == nil {
 			defer term.Restore(int(os.Stdin.Fd()), state)
 		}
-		resize := make(chan agentproto.Resize, 1)
 		winch, stopWatching := watchTerminalResize()
 		defer stopWatching()
 		go func() {
