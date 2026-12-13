@@ -492,7 +492,7 @@ export default createController(routes, {
           status,
           'sessions',
           sessionTitle(session).slice(0, 80),
-          <SessionView session={session} relatives={relatives} routines={await routines} zone={status.user?.timezone || undefined} sandboxId={sandbox.id} sandboxName={sandbox.name} sandboxStopped={sandbox.state === 'stopped'} />,
+          <SessionView session={session} relatives={relatives} routines={await routines} zone={status.user?.timezone || undefined} sandboxId={sandbox.id} sandboxName={sandbox.name} sandboxState={sandbox.state} />,
         )
       })
     },
