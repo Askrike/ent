@@ -39,6 +39,7 @@ const internalAddr = "127.0.0.1:44201"
 const unknownOwner = "unknown owner"
 
 type Server struct {
+	started       time.Time
 	sandboxOwners sync.Map
 	diskCopies    sync.Map
 	quotaLocks    sync.Map
@@ -90,11 +91,12 @@ func New(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("move account tools to sandboxes: %w", err)
 	}
 	s := &Server{
-		cfg:    cfg,
-		store:  st,
-		events: NewBroker(),
-		log:    slog.Default(),
-		base:   base,
+		started: time.Now(),
+		cfg:     cfg,
+		store:   st,
+		events:  NewBroker(),
+		log:     slog.Default(),
+		base:    base,
 	}
 	s.hub = NewHub(s)
 	s.jobs = newJobRunner(st)

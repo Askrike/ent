@@ -89,7 +89,7 @@ func (s *Server) elsewhere(ctx context.Context, rec store.SandboxRecord, want ap
 		return api.Node{}, failWith(http.StatusConflict, "the worker that holds "+rec.Name+" is gone")
 	}
 	if !src.Connected {
-		return api.Node{}, failWith(http.StatusServiceUnavailable, "the worker "+src.Name+" that holds "+rec.Name+" is offline")
+		return api.Node{}, failWith(http.StatusServiceUnavailable, s.offline("the worker "+src.Name+" that holds "+rec.Name))
 	}
 	if !src.Info.Supports(api.FeatureMove) {
 		return api.Node{}, failWith(http.StatusConflict, fmt.Sprintf("worker %s runs an older bat that cannot move sandboxes; restart its bat-worker service to update it", src.Name))

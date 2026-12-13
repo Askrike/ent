@@ -153,6 +153,15 @@ func (s *Server) pinnedWorkerProblem(ctx context.Context, err error, size api.Si
 	return fmt.Sprintf("the worker you picked cannot take this sandbox: %s. %s has room: pick it, or let båt choose the worker", strings.TrimPrefix(err.Error(), noRoomPrefix), other.Name)
 }
 
+const reconnectGrace = time.Minute
+
+func (s *Server) offline(worker string) string {
+	if time.Since(s.started) < reconnectGrace {
+		return worker + " is reconnecting after a båt update; try again in a few seconds"
+	}
+	return worker + " is offline"
+}
+
 func previousNameKey(name string) string {
 	return "sandbox-previous-name:" + name
 }
@@ -450,7 +459,7 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 		return rec, false, failWith(http.StatusConflict, "sandbox is "+string(rec.State))
 	}
 	if !s.hub.Connected(rec.NodeID) {
-		return rec, false, failWith(http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
+		return rec, false, failWith(http.StatusServiceUnavailable, s.offline("the worker "+rec.NodeName))
 	}
 	defer s.lockQuota(rec.UserID)()
 	current, err := s.store.Sandbox(ctx, rec.ID)
@@ -517,7 +526,7 @@ func (s *Server) stopSandbox(ctx context.Context, rec store.SandboxRecord, force
 		return rec, false, failWith(http.StatusConflict, "sandbox is "+string(rec.State))
 	}
 	if !s.hub.Connected(rec.NodeID) {
-		return rec, false, failWith(http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
+		return rec, false, failWith(http.StatusServiceUnavailable, s.offline("the worker "+rec.NodeName))
 	}
 	s.store.SetSandboxState(ctx, rec.ID, api.SandboxStopping, nil, "")
 	s.publishSandbox(rec.ID)
@@ -540,7 +549,7 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.hub.Connected(rec.NodeID) {
-		writeError(w, http.StatusServiceUnavailable, "the worker "+rec.NodeName+" is offline")
+		writeError(w, http.StatusServiceUnavailable, s.offline("the worker "+rec.NodeName))
 		return
 	}
 	defer s.lockQuota(rec.UserID)()
