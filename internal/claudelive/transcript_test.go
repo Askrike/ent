@@ -70,3 +70,15 @@ func TestWrappedPasteIsDelivered(t *testing.T) {
 		t.Fatalf("got %+v", m)
 	}
 }
+
+func TestLocalCommandIsDelivered(t *testing.T) {
+	command := `{"type":"system","subtype":"local_command","content":"<command-name>/context</command-name>\n            <command-message>context</command-message>\n            <command-args></command-args>","timestamp":"2026-12-13T02:59:49.554Z","isMeta":false}`
+	output := `{"type":"system","subtype":"local_command","content":"<local-command-stdout> Context usage</local-command-stdout>","timestamp":"2026-12-13T02:59:49.600Z"}`
+	w := Wanted{MessageID: "m-1", PasteText: "/context", Since: at("2026-12-13T02:59:45Z")}
+	if m := ScanTranscript(strings.NewReader(command+"\n"+output+"\n"), w); m.Found != FoundDelivered {
+		t.Fatalf("got %+v", m)
+	}
+	if m := ScanTranscript(strings.NewReader(output+"\n"), w); m.Found != NotFound {
+		t.Fatalf("command output counted as the command: %+v", m)
+	}
+}

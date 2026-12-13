@@ -47,6 +47,8 @@ func ChannelTagMarker(msgID string) string {
 
 type transcriptEntry struct {
 	Type       string          `json:"type"`
+	Subtype    string          `json:"subtype"`
+	Content    json.RawMessage `json:"content"`
 	PromptID   string          `json:"promptId"`
 	Timestamp  time.Time       `json:"timestamp"`
 	IsMeta     bool            `json:"isMeta"`
@@ -121,8 +123,9 @@ func (w Wanted) isPaste(text string, at time.Time) bool {
 }
 
 var (
-	userEntry       = []byte(`"type":"user"`)
-	attachmentEntry = []byte(`"type":"attachment"`)
+	userEntry         = []byte(`"type":"user"`)
+	attachmentEntry   = []byte(`"type":"attachment"`)
+	localCommandEntry = []byte(`"subtype":"local_command"`)
 )
 
 func (w Wanted) mentioned(line []byte) bool {
@@ -132,7 +135,7 @@ func (w Wanted) mentioned(line []byte) bool {
 	if strings.TrimSpace(w.PasteText) == "" {
 		return false
 	}
-	return bytes.Contains(line, userEntry) || bytes.Contains(line, attachmentEntry)
+	return bytes.Contains(line, userEntry) || bytes.Contains(line, attachmentEntry) || bytes.Contains(line, localCommandEntry)
 }
 
 func ScanTranscript(r io.Reader, w Wanted) Match {
@@ -155,6 +158,10 @@ func ScanTranscript(r io.Reader, w Wanted) Match {
 			}
 			text := messageText(e.Message.Content)
 			if w.carriesTag(text) || (!e.IsMeta && w.isPaste(text, e.Timestamp)) {
+				return Match{Found: FoundDelivered, PromptID: e.PromptID}
+			}
+		case "system":
+			if e.Subtype == "local_command" && w.isPaste(messageText(e.Content), e.Timestamp) {
 				return Match{Found: FoundDelivered, PromptID: e.PromptID}
 			}
 		case "attachment":
