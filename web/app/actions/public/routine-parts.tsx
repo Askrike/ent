@@ -603,6 +603,9 @@ function WhereField(
         </label>
       )
     }
+    let listed = Array.isArray(sessions) ? sessions : []
+    let stopped = !!sandboxes?.some((sandbox) => sandbox.name === draft.sessionSandbox && sandbox.state !== 'running')
+    let stoppedHint = `${draft.sessionSandbox} is stopped, so its sessions can’t be listed. Start it to pick ${draft.sessionId ? 'another' : 'one'}.`
     return (
       <div class="field">
         <span class="label">Where</span>
@@ -616,14 +619,8 @@ function WhereField(
             <select class="select" disabled aria-label="Session" aria-busy="true">
               <option>Loading sessions…</option>
             </select>
-          ) : sessions === 'error' || sessions.length === 0 ? (
-            <span class="hint">
-              {sessions === 'error'
-                ? 'Could not list its sessions.'
-                : sandboxes?.some((sandbox) => sandbox.name === draft.sessionSandbox && sandbox.state !== 'running')
-                  ? `${draft.sessionSandbox} is stopped, so its sessions can’t be listed. Start it to pick one.`
-                  : 'This sandbox has no sessions yet.'}
-            </span>
+          ) : (sessions === 'error' || sessions.length === 0) && !draft.sessionId ? (
+            <span class="hint">{sessions === 'error' ? 'Could not list its sessions.' : stopped ? stoppedHint : 'This sandbox has no sessions yet.'}</span>
           ) : (
             <select
               class="select"
@@ -637,12 +634,12 @@ function WhereField(
               <option value="" disabled selected={!draft.sessionId}>
                 Choose a session
               </option>
-              {!sessions.some((session) => session.id === draft.sessionId) && draft.sessionId && (
+              {!listed.some((session) => session.id === draft.sessionId) && draft.sessionId && (
                 <option value={draft.sessionId} selected>
                   {draft.sessionId.slice(0, 8)}
                 </option>
               )}
-              {sessions.map((session) => (
+              {listed.map((session) => (
                 <option key={session.id} value={session.id} selected={session.id === draft.sessionId}>
                   {sessionTitle(session).slice(0, 70)}
                 </option>
@@ -650,7 +647,10 @@ function WhereField(
             </select>
           )}
         </div>
-        <span class="hint">{eachRunHints[choice]}</span>
+        <span class="hint">
+          {stopped && draft.sessionId ? `${stoppedHint} ` : ''}
+          {eachRunHints[choice]}
+        </span>
       </div>
     )
   }
