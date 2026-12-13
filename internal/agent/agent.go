@@ -571,6 +571,9 @@ func applyFile(f agentproto.File) error {
 			return err
 		}
 		merged := mergeJSON(existing, patch)
+		if isClaudeConfig(f.Path) {
+			merged, _ = withAutocompactOfferAnswered(merged)
+		}
 		b, err := json.MarshalIndent(merged, "", "  ")
 		if err != nil {
 			return err

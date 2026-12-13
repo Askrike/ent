@@ -139,6 +139,11 @@ func serve(args []string) {
 	if agent.ManagesBootFiles() {
 		ensureBootFiles()
 		agent.LinkAgentCommands()
+		go func() {
+			if err := agent.AnswerClaudeAutocompactOffer(); err != nil {
+				slog.Warn("could not mark Claude's autocompact offer as answered", "err", err)
+			}
+		}()
 	}
 	handedOver := make(chan struct{})
 	go handOverOnHangup(a, ln, handedOver)
