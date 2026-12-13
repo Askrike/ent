@@ -701,7 +701,7 @@ export function LoginToolCard(handle: Handle<{ event: SessionEvent; result?: Ses
       )
     }
     return (
-      <div class="login" data-state="preparing">
+      <div class="login reveal-late" data-state="preparing">
         <LoginHead icon="key" busy title={searching ? 'Getting the sign-in ready' : 'Waiting for the sandbox'} site={input.site} />
         {input.reason && <p class="login-reason">{input.reason}</p>}
       </div>
