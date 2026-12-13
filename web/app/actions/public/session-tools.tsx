@@ -576,7 +576,9 @@ export function isTypedOption(option: SessionPromptOption) {
   return /^type something\b/i.test(option.label.trim())
 }
 
-export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; onSettled?: () => void; onResize?: () => void }>) {
+export function PromptBanner(
+  handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; concealed?: boolean; onSettled?: () => void; onResize?: () => void }>,
+) {
   let sending = false
   let loaded = false
   let prompt: SessionPrompt | undefined
@@ -808,7 +810,7 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
     )
   }
 
-  return () => {
+  function renderBanner() {
     let { tool, detail } = handle.props
     if (answered || closed) {
       return (
@@ -945,4 +947,6 @@ export function PromptBanner(handle: Handle<{ target: SessionTarget; detail?: st
       </div>
     )
   }
+
+  return () => (handle.props.concealed ? <div hidden>{renderBanner()}</div> : renderBanner())
 }

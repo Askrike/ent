@@ -868,6 +868,7 @@ export const SessionView = clientEntry(
                 target={target}
                 detail={session.waitingFor}
                 tool={activity}
+                concealed={loadingTranscript}
                 onSettled={() => {
                   refreshSoon(250)
                   setTimeout(pickUpRestoredDraft, 900)
