@@ -2880,6 +2880,18 @@ html[data-console-maximized] body {
   margin-bottom: 4px;
 }
 
+.console-toolbar > .hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.console-toolbar > .hint + .spacer {
+  display: none;
+}
+
 @media (max-width: 760px) {
   .console-action {
     width: 34px;

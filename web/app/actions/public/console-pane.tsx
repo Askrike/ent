@@ -49,6 +49,9 @@ const extraKeys: { key: ConsoleKey; label: string; title: string; repeat?: boole
 const keyRepeatDelay = 400
 const keyRepeatInterval = 70
 
+
+const desktopHint = '1920×1080 XFCE with Chrome. Claude Code can drive this browser through its browser MCP.'
+const terminalHint = 'Shell as the sandbox user in /home/user. It keeps running while you are away.'
 export function isPhone() {
   return window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches
 }
@@ -283,14 +286,16 @@ export function ConsolePane(
             )}
           </span>
           {kind === 'desktop' && (
-            <span class="hint hide-sm">1920×1080 XFCE with Chrome. Claude Code can drive this browser through its browser MCP.</span>
+            <span class="hint hide-sm" title={desktopHint}>
+              {desktopHint}
+            </span>
           )}
           {docked && (
             <span class="console-dock-title truncate mono" title={sandbox.name}>
               {sandbox.name}
             </span>
           )}
-          {kind === 'terminal' && !docked && <span class="hint hide-sm">Shell as the sandbox user in /home/user. It keeps running while you are away.</span>}
+          {kind === 'terminal' && !docked && <span class="hint hide-sm" title={terminalHint}>{terminalHint}</span>}
           <span class="spacer" />
           <button
             type="button"
