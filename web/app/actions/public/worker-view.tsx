@@ -78,20 +78,22 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           <div class="detail-title">
             <div style={{ minWidth: 0 }}>
               <div class="row">
-                <h1 class="truncate" title={worker.name}>{worker.name}</h1>
-                <button
-                  type="button"
-                  class="icon-btn"
-                  title="Rename"
-                  aria-label="Rename worker"
-                  mix={on('click', () => {
-                    renameOpen = true
-                    handle.update()
-                  })}
-                >
-                  <Icon name="pencil" size={14} />
-                </button>
-                <StatusPill state={worker.state} />
+                <div class="row title-row">
+                  <h1 class="truncate" title={worker.name}>{worker.name}</h1>
+                  <button
+                    type="button"
+                    class="icon-btn"
+                    title="Rename"
+                    aria-label="Rename worker"
+                    mix={on('click', () => {
+                      renameOpen = true
+                      handle.update()
+                    })}
+                  >
+                    <Icon name="pencil" size={14} />
+                  </button>
+                  <StatusPill state={worker.state} />
+                </div>
                 <SchedulingBadge worker={worker} />
               </div>
               <div class="sub">

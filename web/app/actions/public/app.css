@@ -2554,6 +2554,8 @@ a.tab {
 
 .detail-title .title-row {
   flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .detail-title .title-row > :not(h1) {
