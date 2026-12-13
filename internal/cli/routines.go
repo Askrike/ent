@@ -72,11 +72,7 @@ func sessionSendCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			sessions, err := sessionsIn(ctx, c, sandboxFlag, false)
-			if err != nil {
-				return err
-			}
-			s, err := findSession(sessions, args[0])
+			s, err := sessionToMessage(ctx, c, sandboxFlag, args[0])
 			if err != nil {
 				return err
 			}
@@ -242,11 +238,7 @@ func routineCreateCmd() *cobra.Command {
 			}
 			switch {
 			case in.session != "":
-				sessions, err := sessionsIn(ctx, c, in.sandbox, false)
-				if err != nil {
-					return err
-				}
-				s, err := findSession(sessions, in.session)
+				s, err := sessionToMessage(ctx, c, in.sandbox, in.session)
 				if err != nil {
 					return err
 				}

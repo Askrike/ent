@@ -92,6 +92,7 @@ func claudeCmd() *cobra.Command {
 }
 
 var sandboxNameShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+var fullSessionID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 
 var flagsBeforeSandbox = map[string]bool{"-c": true, "--continue": true, "-r": true, "--resume": true, "--bg": true, "--background": true}
 
@@ -474,6 +475,24 @@ func sessionsIn(ctx context.Context, c *client.Client, sandboxFlag string, all b
 		name = sb.Name
 	}
 	return listSessions(ctx, c, name, all)
+}
+
+func sessionToMessage(ctx context.Context, c *client.Client, sandboxFlag, prefix string) (api.ClaudeSession, error) {
+	sb, err := resolveSandbox(ctx, c, sandboxFlag)
+	if err != nil {
+		return api.ClaudeSession{}, withSandboxHint(err, "pass --sandbox")
+	}
+	if sb.State != api.SandboxRunning {
+		if fullSessionID.MatchString(prefix) {
+			return api.ClaudeSession{ID: prefix, SandboxID: sb.ID, SandboxName: sb.Name}, nil
+		}
+		return api.ClaudeSession{}, fmt.Errorf("%s is %s, so its sessions can't be listed: give the whole session id, or start it with bat start %s", sb.Name, sb.State, sb.Name)
+	}
+	sessions, err := listSessions(ctx, c, sb.Name, false)
+	if err != nil {
+		return api.ClaudeSession{}, err
+	}
+	return findSession(sessions, prefix)
 }
 
 func sessionActionCmd(use string, aliases []string, short, done string, act func(*client.Client, context.Context, string, string) error) *cobra.Command {
