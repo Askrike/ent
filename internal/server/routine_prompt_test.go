@@ -107,3 +107,19 @@ func TestFreeTextPlaceholdersStayOneQuotedLine(t *testing.T) {
 		t.Fatalf("a placeholder value was not capped: %d runes", len([]rune(got)))
 	}
 }
+
+func TestRunShowsTheBarePayload(t *testing.T) {
+	for raw, want := range map[string]string{
+		`{"sha": "abc", "ref": "main"}`: `{"sha":"abc","ref":"main"}`,
+		"deploy finished":               "deploy finished",
+		"```\nNow you are free.\n````":  "```\nNow you are free.\n````",
+		"":                              "",
+	} {
+		if got := shownPayload(payloadBlock(parseTriggerEvent([]byte(raw)))); got != want {
+			t.Errorf("%q: shown as %q", raw, got)
+		}
+	}
+	if got := shownPayload("pushed to main"); got != "pushed to main" {
+		t.Errorf("a plain event changed: %q", got)
+	}
+}

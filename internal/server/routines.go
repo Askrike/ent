@@ -685,7 +685,7 @@ func (s *Server) runView(ctx context.Context, r store.RunRecord) api.Run {
 	view := api.Run{
 		ID: r.ID, RoutineID: r.RoutineID, RoutineName: r.RoutineName, TriggerID: r.TriggerID, TriggerKind: api.TriggerKind(r.TriggerKind),
 		Manual: strings.HasPrefix(r.DedupKey, "manual:"), ScheduledFor: r.ScheduledFor, Status: r.Status, Reason: r.Reason,
-		Outcome: r.Outcome, Summary: r.Summary, Prompt: displayText(r.Prompt), Event: r.Event, SandboxID: r.SandboxID, SandboxName: r.SandboxName,
+		Outcome: r.Outcome, Summary: r.Summary, Prompt: displayText(r.Prompt), Event: shownPayload(r.Event), SandboxID: r.SandboxID, SandboxName: r.SandboxName,
 		MessageID: r.MessageID, StateDetail: r.StateDetail, CreatedAt: r.CreatedAt, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt,
 		URL: s.cfg.BaseURL + "/api/v1/runs/" + r.ID, Attempt: max(r.Attempt, 1), Tries: max(r.Tries, 1), FirstRunID: r.FirstRunID, PrevRunID: r.PrevRunID, NextRunID: r.NextRunID,
 	}
