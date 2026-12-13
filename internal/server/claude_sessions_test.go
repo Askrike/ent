@@ -585,3 +585,27 @@ func TestStreamWaitsForATranscriptWhileTheSessionIsLive(t *testing.T) {
 		}
 	}
 }
+
+func TestParseSessionListingPrefersTheGivenName(t *testing.T) {
+	out := strings.Join([]string{
+		"",
+		"file 10 1796660000 -home-user/" + sid + ".jsonl\n" +
+			`{"type":"custom-title","customTitle":"Nightly check"}` + "\n" +
+			`{"type":"ai-title","aiTitle":"Unattended run report"}` + "\n",
+	}, recordSeparator)
+	sessions := parseSessionListing(out, api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 1 || sessions[0].Title != "Nightly check" {
+		t.Fatalf("got %+v", sessions)
+	}
+}
+
+func TestRoutinePromptShowsWithoutItsPreamble(t *testing.T) {
+	event, ok := userTextEvent(unattendedPrefix + "Check CI on main.")
+	if !ok || event.Text != "Check CI on main." || event.From == nil || event.From.Kind != "routine" {
+		t.Fatalf("got %+v", event)
+	}
+	event, ok = userTextEvent("Check CI on main.")
+	if !ok || event.Text != "Check CI on main." || event.From != nil {
+		t.Fatalf("got %+v", event)
+	}
+}

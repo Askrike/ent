@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/anforsm/bat.dev/internal/api"
 	"github.com/anforsm/bat.dev/internal/store"
@@ -77,6 +78,7 @@ type launchOptions struct {
 	model          string
 	permissionMode string
 	disallowed     []string
+	name           string
 }
 
 func (o launchOptions) flags() string {
@@ -87,10 +89,25 @@ func (o launchOptions) flags() string {
 	if o.permissionMode != "" {
 		out.WriteString("--permission-mode " + o.permissionMode + " ")
 	}
+	if name := sessionDisplayName(o.name); name != "" {
+		out.WriteString("--name " + shellQuote(name) + " ")
+	}
 	for _, tool := range o.disallowed {
 		out.WriteString("--disallowedTools " + tool + " ")
 	}
 	return out.String()
+}
+
+func sessionDisplayName(name string) string {
+	var out strings.Builder
+	for _, r := range name {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) || strings.ContainsRune(" .,:;!?()&+-–—_/#@…", r) {
+			out.WriteRune(r)
+		} else {
+			out.WriteRune(' ')
+		}
+	}
+	return strings.Join(strings.Fields(out.String()), " ")
 }
 
 func sessionStartScript(sid, cwd, prompt string, opts launchOptions, placeholder []byte) string {

@@ -45,3 +45,13 @@ func TestValidModel(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionStartScriptName(t *testing.T) {
+	script := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{name: "Check CI 'main'\n$(rm -rf ~)"}, []byte("{}"))
+	if !strings.Contains(script, "exec claude --name 'Check CI main (rm -rf )' --session-id") {
+		t.Fatalf("unexpected name flag in %s", script)
+	}
+	if strings.Contains(sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{}, []byte("{}")), "--name") {
+		t.Fatal("unexpected name flag")
+	}
+}

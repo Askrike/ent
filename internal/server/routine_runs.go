@@ -430,7 +430,7 @@ func (s *Server) startSessionRun(ctx context.Context, rec store.RoutineRecord, r
 	if err != nil {
 		return failWith(http.StatusBadGateway, err.Error())
 	}
-	opts := launchOptions{model: rec.SessionOpts.Model, permissionMode: cmpOr(rec.SessionOpts.PermissionMode, "auto")}
+	opts := launchOptions{model: rec.SessionOpts.Model, permissionMode: cmpOr(rec.SessionOpts.PermissionMode, "auto"), name: routineLabel(rec)}
 	if !rec.Consult {
 		opts.disallowed = []string{"AskUserQuestion"}
 	}

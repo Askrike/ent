@@ -45,6 +45,7 @@ var sessionIDPattern = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
 const sessionFileLines = `grep -m 4 '"type":"user"' -- "$f"
     grep '"type":"user"' -- "$f" | grep -v '"type":"tool_result"' | grep -v '"isMeta":true' | tail -n 1
     grep '"type":"ai-title"' -- "$f" | tail -n 1
+    grep '"type":"custom-title"' -- "$f" | tail -n 1
     grep '"type":"last-prompt"' -- "$f" | tail -n 1
     grep '"type":"assistant"' -- "$f" | grep '"type":"text"' | tail -n 3`
 
@@ -121,6 +122,7 @@ type transcriptLine struct {
 	IsSidechain      bool            `json:"isSidechain"`
 	IsCompactSummary bool            `json:"isCompactSummary"`
 	AITitle          string          `json:"aiTitle"`
+	CustomTitle      string          `json:"customTitle"`
 	LastPrompt       string          `json:"lastPrompt"`
 	Content          json.RawMessage `json:"content"`
 	Operation        string          `json:"operation"`
@@ -295,6 +297,7 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 		return api.ClaudeSession{}, false
 	}
 	s := api.ClaudeSession{ID: id, Size: size}
+	customTitle := ""
 	var lastMessageAt time.Time
 	noteMessage := func(at time.Time) {
 		if at.After(lastMessageAt) {
@@ -324,12 +327,19 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 			}
 			noteMessage(line.Timestamp)
 			if s.FirstPrompt == "" {
-				s.FirstPrompt = preview(prompt)
+				s.FirstPrompt = preview(displayText(prompt))
 			}
 		case "ai-title":
-			s.Title = line.AITitle
+			if customTitle == "" {
+				s.Title = line.AITitle
+			}
+		case "custom-title":
+			if title := strings.TrimSpace(line.CustomTitle); title != "" {
+				customTitle = title
+				s.Title = title
+			}
 		case "last-prompt":
-			s.LastPrompt = preview(line.LastPrompt)
+			s.LastPrompt = preview(displayText(line.LastPrompt))
 		case "assistant":
 			if line.IsSidechain {
 				continue
@@ -612,6 +622,10 @@ func userTextEvent(text string) (api.SessionEvent, bool) {
 		return api.SessionEvent{Kind: api.SessionUser, Text: commandName(trimmed)}, true
 	case strings.HasPrefix(trimmed, "<"):
 		return api.SessionEvent{}, false
+	}
+	if shown := displayText(trimmed); shown != trimmed {
+		out, truncated := limitText(shown, sessionTextLimit)
+		return api.SessionEvent{Kind: api.SessionUser, Text: out, Truncated: truncated, From: &api.MessageFrom{Kind: string(api.KindRoutine)}}, true
 	}
 	out, truncated := limitText(text, sessionTextLimit)
 	return api.SessionEvent{Kind: api.SessionUser, Text: out, Truncated: truncated}, true
