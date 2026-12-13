@@ -49,6 +49,9 @@ func errorHint(err error) string {
 		if strings.Contains(err.Error(), " is offline") {
 			return "stop a sandbox you are not using (bat ls, bat stop NAME) or wait until the offline worker is back (bat worker ls)"
 		}
+		if noSizeFits(err.Error()) {
+			return "no worker has the 1 GB of memory the smallest sandbox needs; stop a sandbox you are not using (bat ls, bat stop NAME)"
+		}
 		return "stop a sandbox you are not using (bat ls, bat stop NAME) or pick a smaller --size"
 	}
 	var ae *client.APIError
@@ -134,6 +137,20 @@ func editDistance(a, b string) int {
 		prev = cur
 	}
 	return prev[len(rb)]
+}
+
+func noSizeFits(message string) bool {
+	shortfalls := strings.Split(strings.TrimPrefix(message, "no worker can take this sandbox: "), "; ")
+	for _, shortfall := range shortfalls {
+		m := freeMemory.FindStringSubmatch(shortfall)
+		if m == nil {
+			return false
+		}
+		if mb, err := strconv.Atoi(m[1]); err != nil || mb >= 1024 {
+			return false
+		}
+	}
+	return len(shortfalls) > 0
 }
 
 func customSizeThatFits(message string) string {
