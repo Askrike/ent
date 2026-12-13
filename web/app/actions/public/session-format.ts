@@ -492,11 +492,17 @@ export function pendingQuestion(events: SessionEvent[], results: Map<string, Ses
 }
 
 export function formatElapsed(ms: number) {
-  let seconds = Math.max(0, Math.round(ms / 1000))
+  let seconds = Math.max(0, Math.floor(ms / 1000))
   if (seconds < 60) return `${seconds}s`
   let minutes = Math.floor(seconds / 60)
   if (minutes < 60) return `${minutes}m ${String(seconds % 60).padStart(2, '0')}s`
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`
+}
+
+export function turnStartedAt(events: SessionEvent[], sentAt: number) {
+  let prompted = workingSince(events) ?? 0
+  if (sentAt && prompted >= sentAt && prompted - sentAt < 10_000) return sentAt
+  return Math.max(prompted, sentAt) || undefined
 }
 
 export function workingSince(events: SessionEvent[]) {

@@ -13,6 +13,7 @@ import {
   continuesFrom,
   currentActivity,
   formatElapsed,
+  turnStartedAt,
   groupTranscript,
   pendingQuestion,
   sessionHref,
@@ -22,7 +23,6 @@ import {
   shortenPath,
   toolKind,
   toolPhrase,
-  workingSince,
 } from './session-format.ts'
 import { changeModel, fetchPrompt, listMessages, markOpened, markRead } from './session-input.ts'
 import { recordSessionOpen } from './recent-sessions.ts'
@@ -856,7 +856,7 @@ export const SessionView = clientEntry(
                 </div>
               </div>
             ))}
-            {working && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={Math.max(workingSince(log.events) ?? 0, turnSentAt) || undefined} activity={activity ? toolPhrase(activity, 'running') : ''} />}
+            {working && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={turnStartedAt(log.events, turnSentAt)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
             {question && (
               <div class="transcript-waiting" role="status">
                 <Icon name="help" size={13} />

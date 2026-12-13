@@ -299,6 +299,7 @@ describe('tool rendering helpers', () => {
 
   it('formats elapsed time', () => {
     assert.equal(formatElapsed(4200), '4s')
+    assert.equal(formatElapsed(600), '0s')
     assert.equal(formatElapsed(134_000), '2m 14s')
     assert.equal(formatElapsed(3_900_000), '1h 05m')
   })
