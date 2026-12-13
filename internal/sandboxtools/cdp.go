@@ -267,7 +267,7 @@ func (c *cdpConn) reload(ctx context.Context, targetID string) error {
 	return c.call(ctx, session, "Page.reload", nil, nil)
 }
 
-func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text string, submit bool) error {
+func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text string, password, submit bool) error {
 	session, err := c.attach(ctx, targetID)
 	if err != nil {
 		return err
@@ -286,6 +286,22 @@ func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text strin
 		}
 		if !res.Result.Value {
 			return fmt.Errorf("no element matches %s", selector)
+		}
+	}
+	var focused struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	focusedKind := "(() => { let el = document.activeElement; while (el && el.shadowRoot && el.shadowRoot.activeElement) el = el.shadowRoot.activeElement; if (!el || !('value' in el)) return 'none'; return el.type === 'password' ? 'password' : 'text' })()"
+	if err := c.call(ctx, session, "Runtime.evaluate", map[string]any{"expression": focusedKind, "returnByValue": true}, &focused); err == nil {
+		switch kind := focused.Result.Value; {
+		case kind == "none":
+			return errors.New("no input field has focus: pass the field's selector, or click it and wait for the click to finish before calling fill_secret")
+		case password && kind != "password":
+			return errors.New("the focused field is not a password field, so nothing was typed: click the password field and wait for the click to finish, or pass its selector")
+		case !password && kind == "password":
+			return errors.New("the focused field is a password field, so nothing was typed: click the username field and wait for the click to finish, or pass its selector")
 		}
 	}
 	if err := c.call(ctx, session, "Input.insertText", map[string]any{"text": text}, nil); err != nil || !submit {

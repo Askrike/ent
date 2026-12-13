@@ -118,7 +118,7 @@ var loginTools = []tool{
 	},
 	{
 		Name:        "fill_secret",
-		Description: "Type the username, password or current 2FA code of a login from request_login into Chrome, without the value ever reaching you. Click the input first or pass its CSS selector.",
+		Description: "Type the username, password or current 2FA code of a login from request_login into Chrome, without the value ever reaching you. Pass the input's CSS selector, or click the input first and call this only after the click's result is back, never in the same batch: otherwise the value lands in whichever field still has focus.",
 		InputSchema: object([]string{"login", "field"}, map[string]any{
 			"login":    str("The login id that request_login returned, such as lg_ab12cd34ef."),
 			"field":    map[string]any{"type": "string", "enum": []string{"username", "password", "totp"}, "description": "Which value to type; totp is the current 2FA code."},

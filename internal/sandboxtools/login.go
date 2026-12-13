@@ -19,7 +19,7 @@ import (
 	"github.com/anforsm/bat.dev/internal/metadata"
 )
 
-const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the båt dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a username and password that you never see. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type its values with fill_secret: click the field first, or pass a CSS selector. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests.`
+const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the båt dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a username and password that you never see. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type its values with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests.`
 
 const (
 	loginWaitTimeout = 20 * time.Minute
@@ -573,7 +573,7 @@ func credentialsResult(site, loginID string, hasTOTP, saved bool) string {
 	if saved {
 		lead = "There is a saved login for " + site + " that this sandbox may use, so the user was not asked"
 	}
-	return fmt.Sprintf(`%s: login %s. You never see its values. In the sign-in page in Chrome, click the username field (or pass a selector) and call fill_secret with login %q and field "username", continue, and do the same for the other fields: %s. Pass submit: true on the last field to press Enter. Then check that you are signed in. If the saved login stops working, call request_login with ask: true.`, lead, loginID, loginID, fields)
+	return fmt.Sprintf(`%s: login %s. You never see its values. In the sign-in page in Chrome, call fill_secret with the field's CSS selector (or click the field and wait for the click to finish first: one field at a time, never a click and fill_secret in the same batch), with login %q and field "username", continue, and do the same for the other fields: %s. Pass submit: true on the last field to press Enter. Then check that you are signed in. If the saved login stops working, call request_login with ask: true.`, lead, loginID, loginID, fields)
 }
 
 func (f loginFlow) savedLoginFor(ctx context.Context, site string) (grantedLogin, bool) {
@@ -611,7 +611,7 @@ func FillSecret(ctx context.Context, in FillSecretInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := cdp.insertText(ctx, target, in.Selector, secret.Value, in.Submit); err != nil {
+	if err := cdp.insertText(ctx, target, in.Selector, secret.Value, in.Field == "password", in.Submit); err != nil {
 		return "", err
 	}
 	what := map[string]string{"username": "the username", "password": "the password", "totp": "the current 2FA code"}[in.Field]
