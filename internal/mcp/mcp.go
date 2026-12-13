@@ -144,6 +144,36 @@ type updateRoutineInput struct {
 	Timeout    string `json:"timeout,omitempty" jsonschema:"time limit per run, such as 2h"`
 	Tries      int    `json:"tries,omitempty" jsonschema:"attempts per firing: a failed run (fail verdict, error or time limit) is tried again until one succeeds; 1 means no retries (default 1, max 10)"`
 	RetryAfter string `json:"retryAfter,omitempty" jsonschema:"wait between attempts, such as 10m or 1h (default 10m, 1m to 24h)"`
+	Cron       string `json:"cron,omitempty" jsonschema:"new five-field cron schedule; cron, every and at together replace the schedule and keep its webhook"`
+	Every      string `json:"every,omitempty" jsonschema:"new fixed interval such as 30m, 6h or 1d"`
+	At         string `json:"at,omitempty" jsonschema:"new one-time run: 16:00, tomorrow 9:00, in 2h or ISO 8601"`
+	Timezone   string `json:"timezone,omitempty" jsonschema:"new IANA time zone, such as Europe/Stockholm"`
+}
+
+func newSchedule(ctx context.Context, c *client.Client, routine string, in updateRoutineInput) ([]api.RoutineTriggerInput, error) {
+	if in.Cron == "" && in.Every == "" && in.At == "" {
+		return nil, nil
+	}
+	current, err := c.GetRoutine(ctx, routine)
+	if err != nil {
+		return nil, err
+	}
+	out := []api.RoutineTriggerInput{}
+	if in.Cron != "" {
+		out = append(out, api.RoutineTriggerInput{Kind: api.TriggerCron, Cron: in.Cron})
+	}
+	if in.Every != "" {
+		out = append(out, api.RoutineTriggerInput{Kind: api.TriggerInterval, Every: in.Every})
+	}
+	if in.At != "" {
+		out = append(out, api.RoutineTriggerInput{Kind: api.TriggerOnce, At: in.At})
+	}
+	for _, t := range current.Triggers {
+		if t.Kind == api.TriggerWebhook {
+			out = append(out, api.RoutineTriggerInput{ID: t.ID, Kind: api.TriggerWebhook})
+		}
+	}
+	return out, nil
 }
 
 func retryPolicy(tries int, after string) *api.Policy {
@@ -546,7 +576,7 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(r), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "update_routine", Description: "Change an existing routine's retries (tries, retryAfter), time limit, prompt or title. Fields left out stay as they are."},
+	sdk.AddTool(s, &sdk.Tool{Name: "update_routine", Description: "Change an existing routine's schedule (cron, every, at: together they replace it, and its webhook stays), time zone, retries (tries, retryAfter), time limit, prompt or title. Fields left out stay as they are."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in updateRoutineInput) (*sdk.CallToolResult, any, error) {
 			req := api.RoutineInput{Policy: retryPolicy(in.Tries, in.RetryAfter)}
 			if in.Timeout != "" {
@@ -561,8 +591,16 @@ func newServer(c *client.Client) *sdk.Server {
 			if in.Title != "" {
 				req.Title = &in.Title
 			}
-			if req.Policy == nil && req.Prompt == nil && req.Title == nil {
-				return nil, nil, fmt.Errorf("give tries, retryAfter, timeout, prompt or title")
+			if in.Timezone != "" {
+				req.Timezone = &in.Timezone
+			}
+			triggers, err := newSchedule(ctx, c, in.Routine, in)
+			if err != nil {
+				return nil, nil, err
+			}
+			req.Triggers = triggers
+			if req.Policy == nil && req.Prompt == nil && req.Title == nil && req.Timezone == nil && req.Triggers == nil {
+				return nil, nil, fmt.Errorf("give cron, every, at, timezone, tries, retryAfter, timeout, prompt or title")
 			}
 			r, err := c.UpdateRoutine(ctx, in.Routine, req)
 			if err != nil {
