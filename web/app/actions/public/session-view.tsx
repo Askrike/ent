@@ -211,6 +211,15 @@ export const SessionView = clientEntry(
       pending = pending.filter((candidate) => candidate.toIdle || candidate.text !== message.text)
     }
 
+    function holdWhileIdleTakesIt(message: Message) {
+      if (message.status !== 'pending' || !session.running || session.working || session.waiting) return
+      deliveringNow.add(message.id)
+      setTimeout(() => {
+        deliveringNow.delete(message.id)
+        scheduleRender()
+      }, idleDeliveryGraceMs)
+    }
+
     function holdWhileDelivering(message: Message, local: PendingMessage) {
       deliveringNow.add(message.id)
       setTimeout(() => {
@@ -494,8 +503,10 @@ export const SessionView = clientEntry(
       )
       subscribe((event) => {
         if (event.type === 'message' && ownsMessage(event.message)) {
+          let arriving = !messages.some((message) => message.id === event.message.id)
           messages = upsertMessage(messages, event.message)
           handOverToQueue(event.message)
+          if (arriving) holdWhileIdleTakesIt(event.message)
           scheduleRender()
         }
         if (event.type === 'resync' && connection) loadMessages(connection.signal)
