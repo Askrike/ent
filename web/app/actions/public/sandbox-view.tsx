@@ -241,7 +241,8 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             <button
               type="button"
               class="btn btn-danger"
-              disabled={sandbox.state === 'deleting'}
+              disabled={sandbox.state === 'deleting' || sandbox.state === 'moving'}
+              title={sandbox.state === 'moving' ? 'It can be deleted once it has moved' : undefined}
               mix={on('click', () => {
                 confirmDelete = true
                 handle.update()

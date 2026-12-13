@@ -381,9 +381,9 @@ export const SandboxesView = clientEntry(
                             <button
                               type="button"
                               class="icon-btn danger hide-sm"
-                              title="Delete"
+                              title={sandbox.state === 'moving' ? 'It can be deleted once it has moved' : 'Delete'}
                               aria-label={`Delete ${sandbox.name}`}
-                              disabled={sandbox.state === 'deleting'}
+                              disabled={sandbox.state === 'deleting' || sandbox.state === 'moving'}
                               mix={on('click', () => {
                                 deleting = sandbox
                                 handle.update()
