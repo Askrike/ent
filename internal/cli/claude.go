@@ -388,16 +388,20 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 		ex.Env = terminalEnv(terminal)
 		sandboxID := sandboxIDLater(ctx, c, sandbox)
 		stopWatching := watchLogins(ctx, c, sandbox, terminal)
+		currentID, stopFollowing := followSession(ctx, c, sandbox, id)
 		code, err := runReattaching(ctx, c, sandbox, ex, agentproto.Exec{Shell: attachScript(tmuxSessionName(id)), Env: terminalEnv(terminal)})
+		stopFollowing()
 		stopWatching()
+		target := tmuxSessionName(id)
+		id = currentID()
 		sandbox = currentSandboxName(context.WithoutCancel(ctx), c, sandbox, sandboxID())
 		c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, id)
 		if err != nil && sandboxStopped(context.WithoutCancel(ctx), c, sandbox) {
-			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id, tmuxSessionName(id))
+			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id, target)
 			return exitError(1)
 		}
 		if err == nil {
-			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id, tmuxSessionName(id))
+			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id, target)
 		}
 		return exitWith(code, err)
 	}
@@ -450,8 +454,11 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	terminal := newTerminalID()
 	attach := agentproto.Exec{Shell: attachScript(target), Env: terminalEnv(terminal)}
 	stopWatching := watchLogins(ctx, c, sandbox, terminal)
+	currentID, stopFollowing := followSession(ctx, c, sandbox, s.ID)
 	code, err := runReattaching(ctx, c, sandbox, attach, attach)
+	stopFollowing()
 	stopWatching()
+	s.ID = currentID()
 	sandbox = currentSandboxName(context.WithoutCancel(ctx), c, sandbox, s.SandboxID)
 	c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, s.ID)
 	if err != nil && sandboxStopped(context.WithoutCancel(ctx), c, sandbox) {
