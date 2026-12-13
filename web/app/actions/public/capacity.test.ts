@@ -175,6 +175,11 @@ describe('forkRoomProblem', () => {
     assert.ok(problem?.startsWith('No worker has 4 GB of memory free for the copy'))
   })
 
+  it('offers stopping a running sandbox when no worker has room for its copy', () => {
+    let problem = forkRoomProblem({ name: 'web', state: 'running', nodeId: 'full', group: 'default', memoryMB: 4096 }, [full])
+    assert.ok(problem?.endsWith('or stop web and fork it then.'))
+  })
+
   it('says nothing when its own worker has room', () => {
     assert.equal(forkRoomProblem({ name: 'web', state: 'running', nodeId: 'roomy', group: 'default', memoryMB: 4096 }, [full, roomy]), null)
   })

@@ -121,7 +121,7 @@ export function forkRoomProblem(sandbox: Pick<Sandbox, 'name' | 'state' | 'nodeI
     let roomElsewhere = others.length > 0 && mostFreeMemoryMB(others) >= sandbox.memoryMB
     return roomElsewhere
       ? `A copy of a running sandbox stays on its worker, which has ${most} of memory free; it needs ${formatMemory(sandbox.memoryMB)}. Stop ${sandbox.name} first and the copy goes to a worker with room.`
-      : `A copy needs ${formatMemory(sandbox.memoryMB)} of memory and its worker has ${most} free. Stop a sandbox you are not using to make room.`
+      : `A copy needs ${formatMemory(sandbox.memoryMB)} of memory and its worker has ${most} free. Stop a sandbox you are not using there, or stop ${sandbox.name} and fork it then.`
   }
   return `No worker has ${formatMemory(sandbox.memoryMB)} of memory free for the copy right now (${most} at most). Stop a sandbox you are not using to make room.`
 }
