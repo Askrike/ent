@@ -178,6 +178,7 @@ func (s *Server) sessionsChanged(sandboxID string) {
 }
 
 func (s *Server) sessionListingChanged(sandboxID string, sessions []api.ClaudeSession) {
+	s.rememberSessionTitles(sandboxID, sessions)
 	s.publishSessions(sandboxID)
 	s.deliverToIdleSessions(sandboxID, sessions)
 }
@@ -204,4 +205,19 @@ func (s *Server) publishSessions(sandboxID string) {
 		owner = rec.UserID
 	}
 	s.events.Publish(api.Event{Type: "sessions", SandboxID: sandboxID, UserID: owner})
+}
+
+func (s *Server) rememberSessionTitles(sandboxID string, sessions []api.ClaudeSession) {
+	titles := map[string]string{}
+	for _, session := range sessions {
+		if session.Title != "" {
+			titles[session.ID] = session.Title
+		}
+	}
+	if len(titles) == 0 {
+		return
+	}
+	if err := s.store.SetSessionTitles(context.Background(), sandboxID, titles); err != nil {
+		s.log.Warn("remember session titles", "sandbox", sandboxID, "err", err)
+	}
 }

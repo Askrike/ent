@@ -91,6 +91,8 @@ export const SessionView = clientEntry(
   import.meta.url,
   function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string; sandboxStopped?: boolean }>) {
     let session = handle.props.session
+    let sandboxRunning = !handle.props.sandboxStopped
+    let listening = false
     let chosenModel: { sessionId: string; model: string; from: string; at: number } | null = null
     let log = new EventLog()
     let expanded = new Set<string>()
@@ -222,6 +224,13 @@ export const SessionView = clientEntry(
       scheduleRender()
     }
 
+    function followSandbox(running: boolean) {
+      if (running === sandboxRunning) return
+      sandboxRunning = running
+      if (running && connection && !listening) listen(connection.signal, handle.props.sandboxId, session.id)
+      scheduleRender()
+    }
+
     function handOverToQueue(message: Message) {
       if (message.status !== 'pending') return
       pending = pending.filter((candidate) => candidate.toIdle || candidate.text !== message.text)
@@ -270,6 +279,12 @@ export const SessionView = clientEntry(
       patienceTimer = setTimeout(giveUpWaitingForBacklog, backlogPatienceMs)
       messages = []
       loadMessages(signal)
+      listening = false
+      if (sandboxRunning) listen(signal, sandboxId, sessionId)
+    }
+
+    function listen(signal: AbortSignal, sandboxId: string, sessionId: string) {
+      listening = true
       streamSessionEvents(
         sessionEventsUrl(sandboxId, sessionId),
         {
@@ -527,6 +542,7 @@ export const SessionView = clientEntry(
         }
         if (event.type === 'resync' && connection) loadMessages(connection.signal)
         if (event.type === 'sessions' && event.sandboxId === handle.props.sandboxId) refreshSoon(0)
+        if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followSandbox(event.sandbox.state === 'running')
         if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followRename(event.sandbox.name)
       }, handle.signal)
       connect()
@@ -610,7 +626,7 @@ export const SessionView = clientEntry(
       if (!emptySoFar || backlogLoaded) shownStarting = false
       let starting = emptySoFar && (session.starting || shownStarting)
       if (starting) shownStarting = true
-      let loadingTranscript = !backlogLoaded && !backlogOverdue && !starting && outgoing.length === 0
+      let loadingTranscript = sandboxRunning && !backlogLoaded && !backlogOverdue && !starting && outgoing.length === 0
       if (backlogLoaded && !backlogSettled && !settleTimer) settleTimer = setTimeout(settleBacklog, backlogSettleMs)
       syncTitle(question || waiting || signingIn ? '❓' : working ? '●' : '')
 
@@ -720,7 +736,7 @@ export const SessionView = clientEntry(
                   Archived
                 </span>
               )}
-              {streamState === 'reconnecting' && !(handle.props.sandboxStopped && !backlogLoaded) && (
+              {streamState === 'reconnecting' && !(!sandboxRunning && !backlogLoaded) && (
                 <span class="live" data-state="connecting" role="status" aria-label="Reconnecting" title={streamProblem ? `Transcript stream: ${streamProblem}` : 'Transcript stream'}>
                   <span class="live-dot" />
                   <span class="hide-sm">Reconnecting…</span>
@@ -817,7 +833,7 @@ export const SessionView = clientEntry(
                 <Spinner />
                 {streamProblem ? `Can’t load the transcript yet: ${streamProblem}. Retrying…` : 'Loading transcript…'}
               </div>
-            ) : items.length === 0 && outgoing.length === 0 && !backlogLoaded && handle.props.sandboxStopped ? (
+            ) : items.length === 0 && outgoing.length === 0 && !backlogLoaded && !sandboxRunning ? (
               <div class="transcript-empty">
                 <Icon name="message" size={22} />
                 <p>{sandboxName || 'The sandbox'} is stopped</p>

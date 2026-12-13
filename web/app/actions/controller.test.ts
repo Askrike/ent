@@ -132,7 +132,8 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/sandboxes') body = [sandbox]
   else if (request.url === '/api/v1/sandboxes/salty-sloop' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
   else if (request.url === '/api/v1/sandboxes/dry-dock') body = { ...sandbox, id: 'sb9', name: 'dry-dock', state: 'stopped' }
-  else if (request.url === '/api/v1/sandboxes/sb9/sessions') body = []
+  else if (request.url === '/api/v1/sandboxes/sb9/sessions?known=1') body = [{ ...session, id: '7d0e2a51-3b8c-4f0e-9a51-1c2d3e4f5a6b', sandboxId: 'sb9', sandboxName: 'dry-dock', title: 'Greeting', running: false }]
+  else if (request.url?.startsWith('/api/v1/sandboxes/sb9/sessions')) body = []
   else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions?fresh=1') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
   else if (request.url === '/api/v1/templates') body = templates
@@ -249,6 +250,12 @@ describe('dashboard routes', () => {
     let response = await get('/sandboxes/dry-dock/sessions/2c124baf-f0cf-46f7-822d-30f8bf9a6688')
     assert.equal(response.status, 200)
     assert.doesNotMatch(await response.text(), /Session not found/)
+  })
+
+  it('keeps the title båt knows for a session in a stopped sandbox', async () => {
+    let response = await get('/sandboxes/dry-dock/sessions/7d0e2a51-3b8c-4f0e-9a51-1c2d3e4f5a6b')
+    assert.equal(response.status, 200)
+    assert.match(await response.text(), /<title>Greeting · båt<\/title>/)
   })
 
   it('serves the web app manifest and service worker with the right content types', async () => {

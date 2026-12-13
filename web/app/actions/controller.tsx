@@ -469,7 +469,7 @@ export default createController(routes, {
         }
         let sessionsPath = `/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/sessions`
         let findSession = (sessions: ClaudeSession[]) => sessions.find((candidate) => candidate.id === context.params.sessionId)
-        let listing = await sessionsOrError(api, sessionsPath)
+        let listing = await sessionsOrError(api, sandbox.state === 'running' ? sessionsPath : `${sessionsPath}?known=1`)
         let session = Array.isArray(listing) ? findSession(listing) : undefined
         if (!session && Array.isArray(listing) && sandbox.state !== 'running') session = unreachableSession(sandbox, context.params.sessionId)
         if (!session && Array.isArray(listing)) {

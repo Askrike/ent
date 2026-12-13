@@ -161,6 +161,15 @@ func (s *Store) SetSessionIdle(ctx context.Context, id string, idle bool) error 
 	return err
 }
 
+func (s *Store) SetSessionTitles(ctx context.Context, sandboxID string, titles map[string]string) error {
+	for claudeID, title := range titles {
+		if _, err := s.db.ExecContext(ctx, `UPDATE claude_sessions SET title = ? WHERE sandbox_id = ? AND claude_id = ? AND title <> ?`, title, sandboxID, claudeID, title); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Store) SetSessionOrigin(ctx context.Context, id, origin, originID, originName string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE claude_sessions SET origin = ?, origin_id = ?, origin_name = ? WHERE id = ?`, origin, originID, originName, id)
 	return err

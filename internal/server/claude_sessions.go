@@ -786,7 +786,11 @@ func (s *Server) handleListSandboxSessions(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if rec.State != api.SandboxRunning {
-		writeJSON(w, http.StatusOK, []api.ClaudeSession{})
+		sessions := []api.ClaudeSession{}
+		if r.URL.Query().Get("known") != "" {
+			sessions = s.knownSessions(r.Context(), rec.Sandbox)
+		}
+		writeJSON(w, http.StatusOK, sessions)
 		return
 	}
 	if r.URL.Query().Get("fresh") != "" {
@@ -1269,4 +1273,24 @@ func typedPrompt(events []api.SessionEvent) bool {
 		}
 	}
 	return false
+}
+
+func (s *Server) knownSessions(ctx context.Context, sb api.Sandbox) []api.ClaudeSession {
+	records, err := s.store.SandboxSessions(ctx, sb.ID)
+	if err != nil {
+		return []api.ClaudeSession{}
+	}
+	sessions := make([]api.ClaudeSession, 0, len(records))
+	for _, rec := range records {
+		sessions = append(sessions, api.ClaudeSession{
+			ID:          rec.ClaudeID,
+			SandboxID:   sb.ID,
+			SandboxName: sb.Name,
+			Title:       rec.Title,
+			Cwd:         rec.Cwd,
+			StartedAt:   rec.CreatedAt,
+			UpdatedAt:   rec.UpdatedAt,
+		})
+	}
+	return sessions
 }

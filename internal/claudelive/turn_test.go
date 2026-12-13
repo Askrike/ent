@@ -162,7 +162,9 @@ func TestWaitingReadsAsIdleOnceTheDialogClosedByItself(t *testing.T) {
 	if got := env.AtPrompt(s); got.Status != "idle" || got.WaitingFor != "" || !got.StatusSince().Equal(s.StatusSince()) {
 		t.Fatalf("got %+v", got)
 	}
-	env.Screen = func(string) (string, error) { return "Select model\n❯ 1. Default\n  2. Opus\nEnter to confirm · Esc to cancel\n", nil }
+	env.Screen = func(string) (string, error) {
+		return "Select model\n❯ 1. Default\n  2. Opus\nEnter to confirm · Esc to cancel\n", nil
+	}
 	if got := env.AtPrompt(s); got.Status != "waiting" {
 		t.Fatalf("an open dialog read as idle: %+v", got)
 	}
