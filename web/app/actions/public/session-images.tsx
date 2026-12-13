@@ -120,15 +120,17 @@ function midpoint(a: Point, b: Point) {
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
 }
 
+export type Picture = { src: string; caption?: string }
+
 export function Lightbox(
-  handle: Handle<{ image?: SessionImage; images?: SessionImage[]; src?: string; caption?: string; onClose: () => void }>,
+  handle: Handle<{ image?: SessionImage; images?: SessionImage[]; src?: string; caption?: string; pictures?: Picture[]; start?: number; onClose: () => void }>,
 ) {
   let element: HTMLDivElement | null = null
   let opener: Element | null = null
   let size = ''
   let historyKey = `lightbox-${handle.id}`
-  let gallery = handle.props.images ?? []
-  let index = Math.max(0, handle.props.image ? gallery.indexOf(handle.props.image) : 0)
+  let gallery: Picture[] = handle.props.images ? handle.props.images.map((image) => ({ src: imageSource(image) })) : (handle.props.pictures ?? [])
+  let index = Math.max(0, handle.props.image && handle.props.images ? handle.props.images.indexOf(handle.props.image) : (handle.props.start ?? 0))
   let swipeStart: Point | null = null
   let picture: HTMLImageElement | null = null
   let scale = 1
@@ -271,7 +273,7 @@ export function Lightbox(
     if (!browsing()) return
     for (let offset of [1, -1]) {
       let neighbor = gallery[(index + offset + gallery.length) % gallery.length]
-      if (neighbor) new Image().src = imageSource(neighbor)
+      if (neighbor) new Image().src = neighbor.src
     }
   }
 
@@ -319,9 +321,10 @@ export function Lightbox(
   })
 
   return () => {
-    let { image, src, caption, onClose } = handle.props
-    let shown = browsing() ? gallery[index] : image
-    let source = src ?? (shown ? imageSource(shown) : '')
+    let { image, onClose } = handle.props
+    let shown = browsing() ? gallery[index] : undefined
+    let source = shown?.src ?? handle.props.src ?? (image ? imageSource(image) : '')
+    let caption = shown ? shown.caption : handle.props.caption
     let position = browsing() ? `${index + 1} / ${gallery.length}` : ''
     return (
       <div

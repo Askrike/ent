@@ -383,6 +383,7 @@ export function SentAttachments(handle: Handle<{ files: SentFile[] }>) {
   return () => {
     let { files } = handle.props
     let sandboxId = currentSessionSandbox()
+    let pictures = sandboxId ? files.filter((file) => isImageName(file.name)).map((file) => ({ src: sentFileUrl(sandboxId, file), caption: file.name })) : []
     return (
       <div class="attachments sent-attachments">
         {files.map((file) => {
@@ -406,6 +407,8 @@ export function SentAttachments(handle: Handle<{ files: SentFile[] }>) {
           <Lightbox
             src={preview.src}
             caption={preview.name}
+            pictures={pictures}
+            start={Math.max(0, pictures.findIndex((picture) => picture.src === preview?.src))}
             onClose={() => {
               preview = null
               handle.update()
