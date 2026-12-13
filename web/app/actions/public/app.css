@@ -5825,9 +5825,8 @@ html[data-terminal-docked] {
 
 .login-done {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  align-items: flex-start;
+  gap: 8px;
   padding: 9px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
@@ -5837,6 +5836,16 @@ html[data-terminal-docked] {
 
 .login-done strong {
   font-weight: 600;
+}
+
+.login-done > .icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.login-done-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .login-done > .icon {
@@ -5864,12 +5873,8 @@ html[data-terminal-docked] {
   overflow-wrap: anywhere;
 }
 
-.login-done-detail {
-  margin-left: -4px;
-}
-
 .login-done-detail::before {
-  content: '· ';
+  content: ' · ';
 }
 
 .login-page {

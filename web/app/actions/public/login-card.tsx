@@ -82,21 +82,21 @@ export function LoginSettled(handle: Handle<{ outcome: LoginOutcome; site: strin
       return (
         <div class="login-done" data-outcome="failed">
           <Icon name="alert" size={14} />
-          <span>
+          <span class="login-done-text">
             Sign-in to <strong>{siteName(site)}</strong> didn’t work
+            {detail && <span class="login-done-detail">{detail}</span>}
           </span>
-          {detail && <span class="login-done-detail">{detail}</span>}
         </div>
       )
     }
     return (
       <div class="login-done" data-outcome={outcome}>
         <Icon name={outcome === 'credentials' ? 'key' : 'circleCheck'} size={14} />
-        <span>
+        <span class="login-done-text">
           {outcome === 'credentials' ? 'Login handed to Claude for ' : 'Signed in to '}
           <strong>{siteName(site)}</strong>
+          {(method || detail) && <span class="login-done-detail">{method || detail}</span>}
         </span>
-        {(method || detail) && <span class="login-done-detail">{method || detail}</span>}
       </div>
     )
   }
