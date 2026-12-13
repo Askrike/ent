@@ -473,6 +473,25 @@ export function Lightbox(
   }
 }
 
+type OpenedImage = { image: SessionImage; images: SessionImage[]; id: number }
+
+let showInHost: ((opened: OpenedImage | null) => void) | null = null
+let openedCount = 0
+
+export function LightboxHost(handle: Handle) {
+  let opened: OpenedImage | null = null
+  let show = (next: OpenedImage | null) => {
+    opened = next
+    handle.update()
+  }
+  showInHost = show
+  handle.signal.addEventListener('abort', () => {
+    if (showInHost === show) showInHost = null
+  })
+
+  return () => (opened ? <Lightbox key={opened.id} image={opened.image} images={opened.images} onClose={() => show(null)} /> : null)
+}
+
 export function ImageStrip(handle: Handle<{ images: SessionImage[]; small?: boolean; limit?: number }>) {
   let preview: SessionImage | null = null
 
@@ -488,6 +507,10 @@ export function ImageStrip(handle: Handle<{ images: SessionImage[]; small?: bool
             image={image}
             small={small}
             onOpen={(opened) => {
+              if (showInHost) {
+                showInHost({ image: opened, images, id: ++openedCount })
+                return
+              }
               preview = opened
               handle.update()
             }}

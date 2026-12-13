@@ -4,7 +4,7 @@ import type { Handle } from 'remix/component'
 import { Icon, Wordmark } from './icons.tsx'
 import { modelVersion } from './session-models.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
-import { setSharedImageBase } from './session-images.tsx'
+import { LightboxHost, setSharedImageBase } from './session-images.tsx'
 import { EventLog, currentActivity, groupTranscript, sessionState, sessionTitle, shortenPath, toolKind, toolPhrase, workingSince } from './session-format.ts'
 import { pollWhileVisible } from './poll.ts'
 import { SessionStatus } from './session-parts.tsx'
@@ -279,6 +279,7 @@ export const SharedSessionView = clientEntry(
                 </button>
               )}
             </div>
+            <LightboxHost />
           </div>
         </div>
       )

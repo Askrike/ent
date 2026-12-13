@@ -6,7 +6,7 @@ import { Icon } from './icons.tsx'
 import { SentAttachments } from './attachments.tsx'
 import { parseMarkdown, type Block } from './markdown.ts'
 import { Composer } from './session-composer.tsx'
-import { ImageStrip, setImageBase } from './session-images.tsx'
+import { ImageStrip, LightboxHost, setImageBase } from './session-images.tsx'
 import {
   EventLog,
   byUpdated,
@@ -984,6 +984,7 @@ export const SessionView = clientEntry(
               handle.update()
             }}
           />
+          <LightboxHost />
           <ShareDialog
             open={sharing}
             target={target}
