@@ -43,6 +43,8 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 		{errors.New("worker is offline"), "its worker is offline; bat worker ls shows when it is back"},
 		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 344 MB memory free; w2 is offline"}, "stop a sandbox you are not using (bat ls, bat stop NAME) or wait until the offline worker is back (bat worker ls)"},
 		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 344 MB memory free"}, "stop a sandbox you are not using (bat ls, bat stop NAME) or pick a smaller --size"},
+		{&client.APIError{Status: 503, Message: "no other worker can take web: w2 has 344 MB memory free"}, "stop a sandbox you are not using on another worker to make room (bat ls, bat stop NAME)"},
+		{&client.APIError{Status: 503, Message: "web cannot start because gcp-n2 has 344 MB memory free, and it cannot move: no other worker can take web: w2 has 344 MB memory free"}, "stop a sandbox you are not using to make room (bat ls, bat stop NAME)"},
 		{&client.APIError{Status: 503, Message: "a copy of running web needs 4 GB of memory on its own worker, and gcp-n2 has 344 MB memory free"}, "stop a sandbox you are not using on that worker (bat ls, bat stop NAME), or stop this one and fork it again"},
 		{&client.APIError{Status: 503, Message: "a copy of running web needs 4 GB of memory on its own worker, and gcp-n2 has 344 MB memory free. Stop web and fork it again to copy it to w2, which has room"}, ""},
 		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 2392 MB memory free; w2 is offline"}, "a smaller sandbox fits: --cpus 1 --memory 2048 --disk 20, or stop a sandbox you are not using (bat ls, bat stop NAME)"},

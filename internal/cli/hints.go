@@ -33,6 +33,15 @@ func errorHint(err error) string {
 		}
 		return "stop a sandbox you are not using on that worker (bat ls, bat stop NAME), or stop this one and fork it again"
 	}
+	if strings.Contains(err.Error(), " cannot start because ") && strings.Contains(err.Error(), "no other worker can take ") {
+		return "stop a sandbox you are not using to make room (bat ls, bat stop NAME)"
+	}
+	if strings.Contains(err.Error(), "no other worker can take ") {
+		if strings.Contains(err.Error(), " is offline") {
+			return "stop a sandbox you are not using on another worker (bat ls, bat stop NAME) or wait until the offline worker is back (bat worker ls)"
+		}
+		return "stop a sandbox you are not using on another worker to make room (bat ls, bat stop NAME)"
+	}
 	if strings.Contains(err.Error(), "no worker can take this sandbox") {
 		if fit := customSizeThatFits(err.Error()); fit != "" {
 			return "a smaller sandbox fits: " + fit + ", or stop a sandbox you are not using (bat ls, bat stop NAME)"

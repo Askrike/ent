@@ -99,6 +99,9 @@ func (s *Server) elsewhere(ctx context.Context, rec store.SandboxRecord, want ap
 	}
 	target, err := s.schedule(ctx, want, at)
 	if err != nil {
+		if shortfall, ok := strings.CutPrefix(err.Error(), noRoomPrefix); ok {
+			return api.Node{}, failWith(http.StatusServiceUnavailable, "no other worker can take "+rec.Name+": "+shortfall)
+		}
 		return api.Node{}, failWith(http.StatusServiceUnavailable, err.Error())
 	}
 	return target, nil
