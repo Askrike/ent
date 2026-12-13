@@ -40,6 +40,33 @@ Which fruit do you want?
 Enter to select · Tab/Arrow keys to navigate · Esc to cancel
 `
 
+const describedQuestionPane = `  Ask · Option
+  Which of these four long options do you prefer?
+  ❯ 1. A quiet weekend cabin in the mountains with a wood stove fire
+       Snowy pines, a crackling stove, no internet, and a stack of unread books.
+    2. A sunny beach town with fresh seafood and long evening walks
+       Warm sand, grilled fish at a harbor café, and sunsets over the water.
+    3. Type something else
+  ↑/↓ to navigate · enter to select · esc to cancel
+`
+
+func TestParsePromptReadsOptionDescriptions(t *testing.T) {
+	got := parsePrompt(describedQuestionPane)
+	details := []string{}
+	for _, option := range got.Options {
+		details = append(details, option.Key+":"+option.Detail)
+	}
+	want := []string{"1:Snowy pines, a crackling stove, no internet, and a stack of unread books.", "2:Warm sand, grilled fish at a harbor café, and sunsets over the water.", "3:"}
+	if !reflect.DeepEqual(details, want) {
+		t.Fatalf("got %q", details)
+	}
+	for _, option := range parsePrompt(questionPane).Options {
+		if option.Detail != "" {
+			t.Fatalf("a description that repeats its label is shown: %+v", option)
+		}
+	}
+}
+
 func TestParsePromptPermission(t *testing.T) {
 	got := parsePrompt(permissionPane)
 	want := api.SessionPrompt{

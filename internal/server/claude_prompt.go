@@ -297,10 +297,23 @@ func numberedOptions(lines []string) ([]api.SessionPromptOption, int) {
 		return nil, -1
 	}
 	var options []api.SessionPromptOption
-	for index := start; index <= end; index++ {
+	for index := start; index < len(lines); index++ {
 		match := promptOptionPattern.FindStringSubmatch(lines[index])
 		if match == nil {
+			text := strings.TrimSpace(lines[index])
+			if text == "" || isPromptRule(text) {
+				if index > end {
+					break
+				}
+				continue
+			}
+			if last := len(options) - 1; last >= 0 && strings.HasPrefix(lines[index], " ") && text != options[last].Label {
+				options[last].Detail = strings.TrimSpace(options[last].Detail + " " + text)
+			}
 			continue
+		}
+		if index > end {
+			break
 		}
 		option := api.SessionPromptOption{Key: match[2], Label: match[3], Selected: match[1] != ""}
 		if validKey(option.Key) {

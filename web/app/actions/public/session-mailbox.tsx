@@ -154,7 +154,7 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
               <div class="mailbox-body">
                 <div class="mailbox-text">
                   {message.kind === 'routine' && <Icon name="clock" size={13} />}
-                  {message.text}
+                  <span class="truncate">{message.text}</span>
                 </div>
                 <div class="mailbox-meta">
                   {messageSender(message)}
