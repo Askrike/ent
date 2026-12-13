@@ -47,9 +47,12 @@ func claudeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			sb, named := sandboxNamedFirst(ctx, c, args)
-			if named {
-				req = parseClaudeArgs(args[1:])
+			sb, rest, err := sandboxNamedFirst(ctx, c, args)
+			if err != nil {
+				return err
+			}
+			if sb.Name != "" {
+				req = parseClaudeArgs(rest)
 			} else if sb, err = sandboxForClaude(ctx, c); err != nil {
 				return err
 			}
@@ -90,15 +93,28 @@ func claudeCmd() *cobra.Command {
 
 var sandboxNameShape = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
-func sandboxNamedFirst(ctx context.Context, c *client.Client, args []string) (api.Sandbox, bool) {
-	if len(args) == 0 || claudeSubcommands[args[0]] || !sandboxNameShape.MatchString(args[0]) {
-		return api.Sandbox{}, false
+var flagsBeforeSandbox = map[string]bool{"-c": true, "--continue": true, "-r": true, "--resume": true, "--bg": true, "--background": true}
+
+func sandboxNamedFirst(ctx context.Context, c *client.Client, args []string) (api.Sandbox, []string, error) {
+	if len(args) == 0 || claudeSubcommands[args[0]] {
+		return api.Sandbox{}, args, nil
 	}
-	sb, err := c.GetSandbox(ctx, args[0])
-	if err != nil || sb.Name != args[0] {
-		return api.Sandbox{}, false
+	at := 0
+	if flagsBeforeSandbox[args[0]] && len(args) > 1 {
+		at = 1
 	}
-	return sb, true
+	name := args[at]
+	if !sandboxNameShape.MatchString(name) {
+		return api.Sandbox{}, args, nil
+	}
+	sb, err := c.GetSandbox(ctx, name)
+	if err == nil && sb.Name == name {
+		return sb, append(append([]string{}, args[:at]...), args[at+1:]...), nil
+	}
+	if at == 0 && strings.Contains(name, "-") && client.IsNotFound(err) {
+		return api.Sandbox{}, nil, err
+	}
+	return api.Sandbox{}, args, nil
 }
 
 func claudeHelpText(cmd *cobra.Command) error {
