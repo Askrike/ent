@@ -8148,7 +8148,12 @@ html[data-terminal-docked] {
   min-height: 28px;
 }
 
+.routine-card-head:has(> .routine-card-dot) {
+  padding-left: 15px;
+}
+
 .routine-card-dot {
+  margin-left: -15px;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -8234,7 +8239,7 @@ html[data-terminal-docked] {
   .mailbox-list {
     max-height: 24vh;
   }
-  .routine-card-actions {
+  .routine-card-actions:has(> :nth-child(2)) {
     width: 100%;
   }
 }
