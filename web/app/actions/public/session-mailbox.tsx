@@ -34,7 +34,7 @@ import {
 import { cancelMessage, resendMessage, sendMessage, type SessionTarget } from './session-input.ts'
 import { toast } from './toast.ts'
 import type { Message, Routine, SessionEvent } from './types.ts'
-import { Spinner } from './ui.tsx'
+import { Spinner, prefersAutofocus } from './ui.tsx'
 
 const dismissedKey = 'bat-dismissed-messages'
 
@@ -247,6 +247,13 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
   let now = Date.now()
   let editingTime: string | null = null
 
+  function stopEditing(from: Element) {
+    let card = from.closest('.routine-card')
+    editingTime = null
+    handle.update()
+    handle.queueTask(() => card?.querySelector<HTMLButtonElement>('.routine-card-actions button')?.focus())
+  }
+
   function routineId() {
     let { result } = handle.props
     return result && !result.isError ? parseRoutineId(result.text) : null
@@ -419,10 +426,17 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
           {editingTime !== null && waiting && (
             <form
               class="routine-card-edit"
-              mix={on('submit', (submitEvent) => {
-                submitEvent.preventDefault()
-                if (editingTime) moveReminder(id, editingTime)
-              })}
+              mix={[
+                on('submit', (submitEvent) => {
+                  submitEvent.preventDefault()
+                  if (editingTime) moveReminder(id, editingTime)
+                }),
+                on('keydown', (keyEvent) => {
+                  if (keyEvent.key !== 'Escape') return
+                  keyEvent.preventDefault()
+                  stopEditing(keyEvent.currentTarget)
+                }),
+              ]}
             >
               <input
                 class="input"
@@ -430,9 +444,14 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
                 aria-label="New time"
                 value={editingTime}
                 required
-                mix={on('input', (inputEvent) => {
-                  editingTime = inputEvent.currentTarget.value
-                })}
+                mix={[
+                  ref((node) => {
+                    if (prefersAutofocus()) (node as HTMLInputElement).focus()
+                  }),
+                  on('input', (inputEvent) => {
+                    editingTime = inputEvent.currentTarget.value
+                  }),
+                ]}
               />
               <button type="submit" class="btn btn-sm btn-primary" disabled={busy}>
                 {busy && <Spinner size={12} />}
@@ -441,10 +460,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
               <button
                 type="button"
                 class="btn btn-sm btn-ghost"
-                mix={on('click', () => {
-                  editingTime = null
-                  handle.update()
-                })}
+                mix={on('click', (clickEvent) => stopEditing(clickEvent.currentTarget))}
               >
                 Keep
               </button>
