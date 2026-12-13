@@ -58,6 +58,7 @@ export interface Sandbox {
   templateId?: string
   templateVersion?: number
   setup?: SandboxSetup
+  forkedFrom?: { id: string; name: string; deleted?: boolean }
 }
 
 export type SetupState = 'pending' | 'running' | 'done' | 'failed'

@@ -2,7 +2,7 @@
 
 ## Forks
 
-A fork copies a sandbox's disk as it is now into a new sandbox on the same worker (or, for a stopped sandbox whose worker is full, another worker in its group), with the same size, repositories and environment variables. Files, packages, git checkouts and Claude history carry over; processes do not. Forking a running sandbox pauses writes to its disk for the copy, a minute or more with several GB of data, but restarts nothing. Dashboard: Fork on the Overview; CLI: `bat fork <sandbox> [name]`. Useful before risky changes and for running several agents from the same state.
+A fork copies a sandbox's disk as it is now into a new sandbox on the same worker (or, for a stopped sandbox whose worker is full, another worker in its group), with the same size, repositories and environment variables. Files, packages, git checkouts and Claude history carry over; processes do not. Forking a running sandbox pauses writes to its disk for the copy, a minute or more with several GB of data, but restarts nothing. Dashboard: Fork on the Overview; CLI: `bat fork <sandbox> [name]`. A fork remembers the sandbox it came from: its Overview says "Forked from <name>" under Created, and `bat info`, `bat ls --json` and get_sandbox give it as `forkedFrom` (marked deleted once that sandbox is gone). Useful before risky changes and for running several agents from the same state.
 
 ## Templates
 

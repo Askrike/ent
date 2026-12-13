@@ -686,7 +686,10 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
                   )}
                 </dd>
                 <dt>Created</dt>
-                <dd>{formatDate(sandbox.createdAt, handle.props.zone)}</dd>
+                <dd>
+                  {formatDate(sandbox.createdAt, handle.props.zone)}
+                  {sandbox.forkedFrom && <ForkOrigin origin={sandbox.forkedFrom} />}
+                </dd>
                 <dt>Started</dt>
                 <dd>{running ? formatDate(sandbox.startedAt, handle.props.zone) : '—'}</dd>
               </dl>
@@ -978,6 +981,24 @@ function SetupStatus(handle: Handle<{ setup: SandboxSetup }>) {
         <span class="dot" />
         {setupLabels[setup.state] ?? setup.state}
       </span>
+    )
+  }
+}
+
+function ForkOrigin(handle: Handle<{ origin: NonNullable<Sandbox['forkedFrom']> }>) {
+  return () => {
+    let { origin } = handle.props
+    return (
+      <div class="muted small">
+        {'Forked from '}
+        {origin.deleted ? (
+          `${origin.name} (deleted)`
+        ) : (
+          <a class="link" href={`/sandboxes/${encodeURIComponent(origin.name)}`}>
+            {origin.name}
+          </a>
+        )}
+      </div>
     )
   }
 }

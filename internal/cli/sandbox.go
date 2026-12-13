@@ -156,6 +156,7 @@ func listCmd() *cobra.Command {
 func infoCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "info <sandbox>",
+		Aliases:           []string{"get"},
 		GroupID:           "sandbox",
 		Short:             "Show details about a sandbox",
 		Args:              cobra.ExactArgs(1),
@@ -185,6 +186,13 @@ func infoCmd() *cobra.Command {
 				kv("created", s.CreatedAt.Local().Format("2006-01-02 15:04")+" "+dim("("+ago(s.CreatedAt)+")"))
 				if s.Template != "" {
 					kv("template", fmt.Sprintf("%s v%d", s.Template, s.TemplateVersion))
+				}
+				if f := s.ForkedFrom; f != nil {
+					if f.Deleted {
+						kv("fork of", f.Name+" "+dim("(deleted)"))
+					} else {
+						kv("fork of", f.Name)
+					}
 				}
 				if s.Setup != nil {
 					kv("setup", string(s.Setup.State)+" "+dim(clip(s.Setup.Command, 60)))

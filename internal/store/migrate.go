@@ -61,6 +61,10 @@ var migrations = []migration{
 	execAll(`UPDATE routines SET status = 'active', status_reason = '' WHERE status = 'done' AND NOT EXISTS (SELECT 1 FROM routine_triggers WHERE routine_id = routines.id)`),
 	execAll(loginRequestsSchema),
 	execAll(`ALTER TABLE runs ADD COLUMN answer_until INTEGER`),
+	execAll(
+		`ALTER TABLE sandboxes ADD COLUMN forked_from_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE sandboxes ADD COLUMN forked_from_name TEXT NOT NULL DEFAULT ''`,
+	),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

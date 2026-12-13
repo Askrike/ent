@@ -50,7 +50,7 @@ func forkable(src store.SandboxRecord) error {
 }
 
 func (s *Server) forkSandbox(ctx context.Context, src store.SandboxRecord, name string, owner api.User, parentID string) (store.SandboxRecord, error) {
-	return s.copySandbox(ctx, sandboxCopy{src: src, name: name, owner: owner, parentID: parentID, size: sizeOf(src)})
+	return s.copySandbox(ctx, sandboxCopy{src: src, name: name, owner: owner, parentID: parentID, size: sizeOf(src), fork: true})
 }
 
 type sandboxCopy struct {
@@ -65,6 +65,7 @@ type sandboxCopy struct {
 	template   *store.TemplateRecord
 	tools      map[string]bool
 	node       string
+	fork       bool
 }
 
 func sizeOf(rec store.SandboxRecord) api.Size {
@@ -137,6 +138,9 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 	}
 	if rec.Repos == nil {
 		rec.Repos = []string{}
+	}
+	if c.fork {
+		rec.ForkedFrom = &api.ForkOrigin{ID: src.ID, Name: src.Name}
 	}
 	if c.template != nil {
 		rec.TemplateID, rec.TemplateVersion = c.template.ID, c.template.Version

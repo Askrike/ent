@@ -8,7 +8,7 @@ The dashboard is at $BAT_URL. It works on phones and installs as an app (on iPho
 |---|---|---|
 | Sandboxes | $BAT_URL/sandboxes | every sandbox of the user with its state; New sandbox (name, size or custom size, repositories to clone, template to start from, tools) |
 | A sandbox | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME | tabs Overview, Terminal, Desktop, Ports, Memory, and its sessions |
-| Overview | (default tab) | worker (with Move for a stopped sandbox), size, repositories, template it came from, live CPU and memory charts (1h, 6h, 24h) and disk, connect snippets for the CLI, Tools switches; actions Stop or Start, Restart, Fork, Save as template, Rename, Delete |
+| Overview | (default tab) | worker (with Move for a stopped sandbox), size, repositories, template or sandbox it came from, live CPU and memory charts (1h, 6h, 24h) and disk, connect snippets for the CLI, Tools switches; actions Stop or Start, Restart, Fork, Save as template, Rename, Delete |
 | Terminal | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=terminal | a shell as `user`, with an extra keys row on phones |
 | Desktop | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=desktop | the live screen, which the user can click and type on |
 | Ports | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=ports | ports that are listening and ports that are shared; share, open, switch private or public, stop sharing (`previews.md`) |

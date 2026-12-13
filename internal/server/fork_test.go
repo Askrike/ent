@@ -58,3 +58,49 @@ func TestSandboxNamesNeedALetter(t *testing.T) {
 		}
 	}
 }
+
+func TestForkRemembersItsSourceThroughRenamesAndDeletion(t *testing.T) {
+	s := newTestServer(t)
+	ctx := t.Context()
+	registerWorker(t, s, "w", "", 32768, allFeatures...)
+	attachMovingWorker(t, s, "w")
+	src := placedSandbox(t, s, "w", api.SandboxStopped, 4096)
+	owner := addUser(t, s, "forker", false)
+	fork, err := s.forkSandbox(ctx, src, "the-fork", owner, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fork.ForkedFrom == nil || fork.ForkedFrom.ID != src.ID || fork.ForkedFrom.Name != src.Name || fork.ForkedFrom.Deleted {
+		t.Fatalf("forkedFrom = %+v, want %s (%s)", fork.ForkedFrom, src.ID, src.Name)
+	}
+	if fork.ParentID != "" {
+		t.Fatalf("a fork made by a person has no managing sandbox, got %q", fork.ParentID)
+	}
+	if src.ForkedFrom != nil {
+		t.Fatalf("the source was not forked from anything, got %+v", src.ForkedFrom)
+	}
+
+	s.store.RenameSandbox(ctx, src.ID, "renamed-source")
+	got, _ := s.store.Sandbox(ctx, fork.ID)
+	if got.ForkedFrom == nil || got.ForkedFrom.Name != "renamed-source" || got.ForkedFrom.Deleted {
+		t.Fatalf("after a rename, forkedFrom = %+v", got.ForkedFrom)
+	}
+
+	if err := s.store.DeleteSandbox(ctx, src.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = s.store.Sandbox(ctx, fork.ID)
+	if got.ForkedFrom == nil || got.ForkedFrom.ID != src.ID || got.ForkedFrom.Name != "renamed-source" || !got.ForkedFrom.Deleted {
+		t.Fatalf("after deleting the source, forkedFrom = %+v", got.ForkedFrom)
+	}
+	all, _ := s.store.ListSandboxes(ctx, "")
+	for _, r := range all {
+		if r.ID == fork.ID && (r.ForkedFrom == nil || !r.ForkedFrom.Deleted) {
+			t.Fatalf("listed forkedFrom = %+v", r.ForkedFrom)
+		}
+	}
+	body := call(s, "GET", "/api/v1/sandboxes/"+fork.ID, userToken(t, s, owner)).Body.String()
+	if !strings.Contains(body, `"forkedFrom":{"id":"`+src.ID+`","name":"renamed-source","deleted":true}`) {
+		t.Fatalf("the API does not show the fork's source: %s", body)
+	}
+}

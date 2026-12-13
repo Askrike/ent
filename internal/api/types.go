@@ -102,6 +102,13 @@ type Sandbox struct {
 	TemplateID      string        `json:"templateId,omitempty"`
 	TemplateVersion int           `json:"templateVersion,omitempty"`
 	Setup           *SandboxSetup `json:"setup,omitempty"`
+	ForkedFrom      *ForkOrigin   `json:"forkedFrom,omitempty"`
+}
+
+type ForkOrigin struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Deleted bool   `json:"deleted,omitempty"`
 }
 
 type SetupState string
@@ -560,6 +567,7 @@ type Event struct {
 type Error struct {
 	Error string `json:"error"`
 	Code  string `json:"code,omitempty"`
+	Fits  *Size  `json:"fits,omitempty"`
 }
 
 type FileLinkRequest struct {
