@@ -137,7 +137,11 @@ func routineCmd() *cobra.Command {
 
 func routineWhen(r api.Routine) string {
 	if r.NextFireAt != nil && r.Status == api.RoutineActive && !onlyOnce(r) {
-		return r.Describe + dim(" · next "+inRoutineZone(*r.NextFireAt, r.Timezone).Format("Mon 15:04"))
+		layout := "Mon 15:04"
+		if time.Until(*r.NextFireAt) > 6*24*time.Hour {
+			layout = "Mon 2 Jan 15:04"
+		}
+		return r.Describe + dim(" · next "+inRoutineZone(*r.NextFireAt, r.Timezone).Format(layout))
 	}
 	return r.Describe
 }
