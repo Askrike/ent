@@ -32,7 +32,7 @@ func (s *Server) messageTarget(w http.ResponseWriter, r *http.Request) (store.Sa
 func messageViews(ms []store.MessageRecord) []api.Message {
 	out := make([]api.Message, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, m.Message)
+		out = append(out, shownMessage(m))
 	}
 	return out
 }
@@ -92,7 +92,7 @@ func (s *Server) handleSendMessage(w http.ResponseWriter, r *http.Request) {
 	if in.Wait {
 		m = s.awaitMessage(ctx, m.ID, time.Duration(in.TimeoutSeconds)*time.Second)
 	}
-	view := m.Message
+	view := shownMessage(m)
 	writeJSON(w, http.StatusCreated, api.SendResult{Message: &view})
 }
 

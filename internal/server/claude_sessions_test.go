@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/anforsm/bat.dev/internal/store"
 )
 
 const sid = "28186a11-83d9-4667-9de4-dba63abcf8c4"
@@ -607,5 +608,15 @@ func TestRoutinePromptShowsWithoutItsPreamble(t *testing.T) {
 	event, ok = userTextEvent("Check CI on main.")
 	if !ok || event.Text != "Check CI on main." || event.From != nil {
 		t.Fatalf("got %+v", event)
+	}
+}
+
+func TestQueuedRoutineMessageShowsWithoutItsPreamble(t *testing.T) {
+	m := store.MessageRecord{Message: api.Message{Text: unattendedPrefix + "Reply with only the word busy-ok."}}
+	if got := shownMessage(m).Text; got != "Reply with only the word busy-ok." {
+		t.Fatalf("queued text %q", got)
+	}
+	if m.Text == "Reply with only the word busy-ok." {
+		t.Fatal("the delivered text lost its preamble")
 	}
 }

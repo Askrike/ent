@@ -51,7 +51,13 @@ func (s *Server) ensureSession(ctx context.Context, rec store.SandboxRecord, cla
 }
 
 func (s *Server) messageView(m store.MessageRecord) api.Message {
-	return m.Message
+	return shownMessage(m)
+}
+
+func shownMessage(m store.MessageRecord) api.Message {
+	view := m.Message
+	view.Text = displayText(view.Text)
+	return view
 }
 
 func (s *Server) publishMessage(ctx context.Context, id string) {
