@@ -56,6 +56,7 @@ const resolvingMaxMs = 6000
 export const backlogSettleMs = 300
 export const backlogPatienceMs = 2000
 const idleDeliveryGraceMs = 1500
+const queuedEchoDelayMs = 500
 const startingDeliveryGraceMs = 20000
 const settleWindowMs = 15000
 const recentTranscriptLimit = 8
@@ -79,6 +80,11 @@ interface PendingMessage {
   mode: MessageMode
   beside: boolean
   toIdle: boolean
+  sentAt: number
+}
+
+function echoesInTranscript(message: PendingMessage, now: number) {
+  return message.toIdle || message.starting || message.answering || message.beside || now - message.sentAt >= queuedEchoDelayMs
 }
 
 export const SessionView = clientEntry(
@@ -198,6 +204,11 @@ export const SessionView = clientEntry(
       else if (local.toIdle) holdWhileDelivering(message, local)
       else pending = pending.filter((candidate) => candidate !== local)
       scheduleRender()
+    }
+
+    function handOverToQueue(message: Message) {
+      if (message.status !== 'pending') return
+      pending = pending.filter((candidate) => candidate.toIdle || candidate.text !== message.text)
     }
 
     function holdWhileDelivering(message: Message, local: PendingMessage) {
@@ -484,6 +495,7 @@ export const SessionView = clientEntry(
       subscribe((event) => {
         if (event.type === 'message' && ownsMessage(event.message)) {
           messages = upsertMessage(messages, event.message)
+          handOverToQueue(event.message)
           scheduleRender()
         }
         if (event.type === 'resync' && connection) loadMessages(connection.signal)
@@ -548,14 +560,16 @@ export const SessionView = clientEntry(
       let queue = log.visibleQueue()
       let outgoing = [
         ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false, answering: false, beside: false })),
-        ...pending.map((message) => ({
-          key: `p${message.id}`,
-          text: message.text,
-          queued: false,
-          starting: message.starting,
-          answering: message.answering,
-          beside: message.beside,
-        })),
+        ...pending
+          .filter((message) => echoesInTranscript(message, Date.now()))
+          .map((message) => ({
+            key: `p${message.id}`,
+            text: message.text,
+            queued: false,
+            starting: message.starting,
+            answering: message.answering,
+            beside: message.beside,
+          })),
       ]
       let sendingToIdle = new Set(pending.filter((message) => message.toIdle).map((message) => message.text.trim()))
       let mailboxMessages =
@@ -924,7 +938,8 @@ export const SessionView = clientEntry(
                 let starting = !session.running
                 refreshSoon(starting ? 4000 : 2500)
                 let toIdle = !working && !waiting && !question
-                let message: PendingMessage = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting, mode, beside: false, toIdle }
+                let message: PendingMessage = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting, mode, beside: false, toIdle, sentAt: Date.now() }
+                if (!echoesInTranscript(message, message.sentAt)) setTimeout(scheduleRender, queuedEchoDelayMs)
                 let before = session
                 if (toIdle) turnSentAt = Date.now()
                 pending.push(message)
