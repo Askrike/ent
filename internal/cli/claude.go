@@ -166,8 +166,9 @@ func chooseAndOpen(ctx context.Context, c *client.Client, sessions []api.ClaudeS
 		sessions = sessions[:sessionPickLimit]
 	}
 	items := make([]string, len(sessions))
+	cols, _ := pickerSize()
 	for i, s := range sessions {
-		items[i] = sessionLabel(s, all)
+		items[i] = sessionLabel(s, all, cols)
 	}
 	i, err := pick("Claude sessions", items, 0)
 	if errors.Is(err, errPickCancelled) {
@@ -195,13 +196,28 @@ func findSession(sessions []api.ClaudeSession, prefix string) (api.ClaudeSession
 	return api.ClaudeSession{}, fmt.Errorf("%q matches %d sessions, give more of the id", prefix, len(match))
 }
 
-func sessionLabel(s api.ClaudeSession, withSandbox bool) string {
+func sessionLabel(s api.ClaudeSession, withSandbox bool, cols int) string {
 	title := firstNonEmpty(s.Title, s.LastPrompt, s.FirstPrompt, "(no prompt)")
-	label := fmt.Sprintf("%-9s %-44s %-20s %s", sessionStatus(s), clip(title, 44), clip(shortDir(s.Cwd), 20), ago(s.UpdatedAt))
+	dirWidth := 20
+	if cols < 90 {
+		dirWidth = 10
+	}
+	dir := clip(shortDir(s.Cwd), dirWidth)
+	updated := ago(s.UpdatedAt)
+	rest := 3 + 10 + 1 + dirWidth + 1 + 9
+	if withSandbox {
+		rest += 2 + displayWidth(s.SandboxName)
+	}
+	titleWidth := min(max(cols-rest, 16), 44)
+	label := padRight(sessionStatus(s), 9) + " " + padRight(clip(title, titleWidth), titleWidth) + " " + padRight(dir, dirWidth) + " " + updated
 	if withSandbox {
 		label += "  " + s.SandboxName
 	}
 	return label
+}
+
+func padRight(s string, width int) string {
+	return s + strings.Repeat(" ", max(width-displayWidth(s), 0))
 }
 
 func sessionStatus(s api.ClaudeSession) string {

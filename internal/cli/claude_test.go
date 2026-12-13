@@ -49,14 +49,19 @@ func TestSessionStatus(t *testing.T) {
 
 func TestSessionLabel(t *testing.T) {
 	s := api.ClaudeSession{Title: "Fix login", Cwd: "/home/user/app", UpdatedAt: time.Now(), SandboxName: "salty-sloop", Running: true}
-	label := sessionLabel(s, true)
+	label := sessionLabel(s, true, 120)
 	for _, part := range []string{"Fix login", "~/app", "salty-sloop"} {
 		if !strings.Contains(label, part) {
 			t.Errorf("label %q is missing %q", label, part)
 		}
 	}
-	if strings.Contains(sessionLabel(s, false), "salty-sloop") {
+	if strings.Contains(sessionLabel(s, false, 120), "salty-sloop") {
 		t.Error("sandbox name shown without --all")
+	}
+	s.Title = "日本語のテキストを含む非常に長いタイトルのテスト"
+	narrow := sessionLabel(s, false, 60)
+	if !strings.HasSuffix(narrow, "just now") || displayWidth(narrow) > 57 {
+		t.Errorf("label does not fit 60 columns: %q (%d)", narrow, displayWidth(narrow))
 	}
 }
 
