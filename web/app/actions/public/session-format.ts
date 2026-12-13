@@ -478,6 +478,8 @@ export function groupSummary(events: SessionEvent[]) {
     if (event.kind !== 'tool_use') continue
     let kind = toolKind(event.tool)
     if (kind === 'report') verdict = `reported the run as ${reportedOutcome(event.input)}`
+    else if (/bat.*__cancel_routine$/.test(event.tool ?? '')) bump('cancelled routine')
+    else if (/bat.*__list_routines$/.test(event.tool ?? '')) bump('routine lookup')
     else if (kind === 'bash') bump('command')
     else if (kind === 'screenshot') bump('screenshot')
     else if (kind === 'edit' || kind === 'write') bump('edit')
@@ -492,6 +494,8 @@ export function groupSummary(events: SessionEvent[]) {
     if (label === 'edit') parts.push(`${count} ${count === 1 ? 'edit' : 'edits'}`)
     else if (label === 'read') parts.push(`read ${count} ${count === 1 ? 'file' : 'files'}`)
     else if (label === 'search') parts.push(`${count} ${count === 1 ? 'search' : 'searches'}`)
+    else if (label === 'cancelled routine') parts.push(count === 1 ? 'cancelled a routine' : `cancelled ${count} routines`)
+    else if (label === 'routine lookup') parts.push('looked up routines')
     else parts.push(`${count} ${label}${count === 1 ? '' : 's'}`)
   }
   if (verdict) parts.push(verdict)
