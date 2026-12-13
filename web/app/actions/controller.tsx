@@ -471,6 +471,7 @@ export default createController(routes, {
         let findSession = (sessions: ClaudeSession[]) => sessions.find((candidate) => candidate.id === context.params.sessionId)
         let listing = await sessionsOrError(api, sessionsPath)
         let session = Array.isArray(listing) ? findSession(listing) : undefined
+        if (!session && Array.isArray(listing) && sandbox.state !== 'running') session = unreachableSession(sandbox, context.params.sessionId)
         if (!session && Array.isArray(listing)) {
           let fresh = await sessionsOrError(api, `${sessionsPath}?fresh=1`)
           session = Array.isArray(fresh) ? findSession(fresh) : undefined
@@ -486,7 +487,7 @@ export default createController(routes, {
           status,
           'sessions',
           sessionTitle(session).slice(0, 80),
-          <SessionView session={session} relatives={relatives} routines={await routines} zone={status.user?.timezone || undefined} sandboxId={sandbox.id} sandboxName={sandbox.name} />,
+          <SessionView session={session} relatives={relatives} routines={await routines} zone={status.user?.timezone || undefined} sandboxId={sandbox.id} sandboxName={sandbox.name} sandboxStopped={sandbox.state === 'stopped'} />,
         )
       })
     },

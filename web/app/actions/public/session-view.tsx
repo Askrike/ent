@@ -89,7 +89,7 @@ function echoesInTranscript(message: PendingMessage, now: number) {
 
 export const SessionView = clientEntry(
   import.meta.url,
-  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string }>) {
+  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string; sandboxStopped?: boolean }>) {
     let session = handle.props.session
     let chosenModel: { sessionId: string; model: string; from: string; at: number } | null = null
     let log = new EventLog()
@@ -702,7 +702,7 @@ export const SessionView = clientEntry(
                   Archived
                 </span>
               )}
-              {streamState === 'reconnecting' && (
+              {streamState === 'reconnecting' && !(handle.props.sandboxStopped && !backlogLoaded) && (
                 <span class="live" data-state="connecting" role="status" aria-label="Reconnecting" title={streamProblem ? `Transcript stream: ${streamProblem}` : 'Transcript stream'}>
                   <span class="live-dot" />
                   <span class="hide-sm">Reconnecting…</span>
@@ -798,6 +798,12 @@ export const SessionView = clientEntry(
               <div class="transcript-loading loading-late">
                 <Spinner />
                 {streamProblem ? `Can’t load the transcript yet: ${streamProblem}. Retrying…` : 'Loading transcript…'}
+              </div>
+            ) : items.length === 0 && outgoing.length === 0 && !backlogLoaded && handle.props.sandboxStopped ? (
+              <div class="transcript-empty">
+                <Icon name="message" size={22} />
+                <p>{sandboxName || 'The sandbox'} is stopped</p>
+                <span>Its transcript shows once it runs. A message sent below starts it.</span>
               </div>
             ) : items.length === 0 && outgoing.length === 0 ? (
               <div class="transcript-empty">

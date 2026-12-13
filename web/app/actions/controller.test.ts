@@ -131,6 +131,8 @@ let apiServer = http.createServer((request, response) => {
   if (request.url === '/api/v1/status') body = fakeApi.status
   else if (request.url === '/api/v1/sandboxes') body = [sandbox]
   else if (request.url === '/api/v1/sandboxes/salty-sloop' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
+  else if (request.url === '/api/v1/sandboxes/dry-dock') body = { ...sandbox, id: 'sb9', name: 'dry-dock', state: 'stopped' }
+  else if (request.url === '/api/v1/sandboxes/sb9/sessions') body = []
   else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions?fresh=1') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
   else if (request.url === '/api/v1/templates') body = templates
@@ -241,6 +243,12 @@ describe('dashboard routes', () => {
     let missing = await get('/sandboxes/salty-sloop/sessions/nope')
     assert.equal(missing.status, 404)
     assert.match(await missing.text(), /Session not found/)
+  })
+
+  it('opens a session in a stopped sandbox instead of saying it does not exist', async () => {
+    let response = await get('/sandboxes/dry-dock/sessions/2c124baf-f0cf-46f7-822d-30f8bf9a6688')
+    assert.equal(response.status, 200)
+    assert.doesNotMatch(await response.text(), /Session not found/)
   })
 
   it('serves the web app manifest and service worker with the right content types', async () => {
