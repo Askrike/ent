@@ -290,7 +290,7 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 	code, err := runRemote(ctx, c, sandbox, ex, false)
 	if err == nil && code == 0 {
 		success("session %s is running in %s", bold(id[:8]), bold(sandbox))
-		fmt.Printf("\n  %s  %s\n", cyan("bat claude -r "+id[:8]), dim("attach to it"))
+		fmt.Printf("\n  %s  %s\n", cyan(backInCommand(sandbox, id)), dim("attach to it"))
 	}
 	return exitWith(code, err)
 }

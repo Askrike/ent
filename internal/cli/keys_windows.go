@@ -15,15 +15,17 @@ var virtualKeySequences = map[uint16]string{
 	0x28: "\x1b[B",
 	0x24: "\x1b[H",
 	0x23: "\x1b[F",
+	0x21: "\x1b[5~",
+	0x22: "\x1b[6~",
 }
 
-func keyReader(fd int) func() ([]string, error) {
+func keyReader(fd int) (func() ([]string, error), func()) {
 	console := windows.Handle(fd)
 	var mode uint32
 	if windows.GetConsoleMode(console, &mode) != nil {
-		return pipeKeyReader()
+		return pipeKeyReader(), func() {}
 	}
-	windows.SetConsoleMode(console, mode&^windows.ENABLE_VIRTUAL_TERMINAL_INPUT)
+	windows.SetConsoleMode(console, mode&^windows.ENABLE_VIRTUAL_TERMINAL_INPUT|windows.ENABLE_WINDOW_INPUT)
 	return func() ([]string, error) {
 		var records [consoleBatchSize]consoleKeyInput
 		var read uint32
@@ -32,7 +34,7 @@ func keyReader(fd int) func() ([]string, error) {
 			return nil, err
 		}
 		return consoleKeys(records[:read]), nil
-	}
+	}, func() {}
 }
 
 func consoleKeys(records []consoleKeyInput) []string {

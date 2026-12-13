@@ -129,9 +129,38 @@ func TestHasClaudeFlag(t *testing.T) {
 
 func TestSplitKeys(t *testing.T) {
 	got := splitKeys([]byte("\x1b[B\x1b[B\rq\x1bOA\x1b"))
-	want := []string{"\x1b[B", "\x1b[B", "\r", "q", "\x1bOA", "\x1b"}
+	want := []string{keyDown, keyDown, "\r", "q", keyUp, keyEscape}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+func TestSplitKeysReadsWholeEscapeSequences(t *testing.T) {
+	got := splitKeys([]byte("\x1b[1;5B\x1b[1;2A\x1b[1~\x1b[4~\x1b[5~\x1b[6~\x1b[<0;3;4M\x1b1x\x1b["))
+	want := []string{keyDown, keyUp, keyHome, keyEnd, keyPageUp, keyPageDown, "x"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+func TestClipCountsWideCharacters(t *testing.T) {
+	if got := clip("日本語のテキスト", 7); got != "日本語…" {
+		t.Fatalf("got %q", got)
+	}
+	if got := clip("abc", 3); got != "abc" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestPickerTitleFitsTheTerminal(t *testing.T) {
+	if got := stripANSI(pickerTitle("Sandbox", 2, 15, 5, 29)); got != "Sandbox  3/15" {
+		t.Fatalf("narrow: %q", got)
+	}
+	if got := stripANSI(pickerTitle("Sandbox", 2, 15, 5, 79)); got != "Sandbox  3/15"+pickHint {
+		t.Fatalf("wide: %q", got)
+	}
+	if got := rowsTaken([]string{"abcdefghij", bold("abcdefghij")}, 4, 20); got != 6 {
+		t.Fatalf("rows after shrinking: %d", got)
 	}
 }
 
