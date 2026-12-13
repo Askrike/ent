@@ -297,3 +297,25 @@ func TestOneShotRoutineStaysActiveUntilItsLastAttempt(t *testing.T) {
 		t.Fatalf("one-shot after its last attempt: %s", r.Status)
 	}
 }
+
+func TestPassedRoutineRunLeavesItsSessionRead(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	ctx := t.Context()
+	rec := retryRoutine(t, s, alice.ID, "quiet", api.Policy{})
+	run, err := s.manualRun(ctx, rec, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := store.SessionKey{SandboxID: "sbquiet", SessionID: "11111111-2222-4333-8444-555555555555"}
+	for _, origin := range []string{"dashboard", "routine"} {
+		sess := store.SessionRecord{ID: "ses" + origin, ClaudeID: key.SessionID, UserID: alice.ID, SandboxID: key.SandboxID, Origin: origin}
+		s.store.SetRunVerdict(ctx, run.ID, "pass", "fine")
+		s.runAnswered(ctx, run.ID, "fine")
+		s.quietPassedRun(ctx, sess, run.ID)
+		reads, _ := s.store.SessionReads(ctx, alice.ID)
+		if _, read := reads[key]; read != (origin == "routine") {
+			t.Fatalf("origin %s: read %v", origin, read)
+		}
+	}
+}

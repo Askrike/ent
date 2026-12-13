@@ -419,10 +419,24 @@ func (s *Server) onTurnStopped(ctx context.Context, sess store.SessionRecord, ev
 			s.publishMessage(ctx, m.ID)
 			if m.RunID != "" {
 				s.runAnswered(ctx, m.RunID, ev.LastAssistantMessage)
+				s.quietPassedRun(ctx, sess, m.RunID)
 			}
 		}
 	}
 	s.kickDelivery(ctx, sess.ID)
+}
+
+func (s *Server) quietPassedRun(ctx context.Context, sess store.SessionRecord, runID string) {
+	if sess.Origin != "routine" {
+		return
+	}
+	run, err := s.store.Run(ctx, runID)
+	if err != nil || run.Status != api.RunSucceeded {
+		return
+	}
+	if err := s.store.MarkSessionRead(ctx, sess.UserID, store.SessionKey{SandboxID: sess.SandboxID, SessionID: sess.ClaudeID}, time.Now()); err == nil {
+		s.sessionsChanged(sess.SandboxID)
+	}
 }
 
 func (s *Server) mailboxRecovery(ctx context.Context) {
