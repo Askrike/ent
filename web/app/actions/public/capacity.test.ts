@@ -155,6 +155,13 @@ describe('fittingCustomSize', () => {
     assert.deepEqual(fittingCustomSize([worker(8192, 8192)]), { cpus: 1, memoryMB: 1024, diskGB: 20 })
     assert.deepEqual(fittingCustomSize([]), { cpus: 1, memoryMB: 2048, diskGB: 20 })
   })
+
+  it('keeps the chosen size and lowers only the memory to what fits, never above what was asked', () => {
+    let medium = { cpus: 4, memoryMB: 8192, diskGB: 50 }
+    assert.deepEqual(fittingCustomSize([worker(16384, 10600)], null, medium), { cpus: 4, memoryMB: 4608, diskGB: 50 })
+    assert.deepEqual(fittingCustomSize([worker(65536, 0)], null, medium), medium)
+    assert.deepEqual(fittingCustomSize([worker(16384, 10600)], { cpus: 2, memoryMB: 3072, diskGB: 30 }, medium), { cpus: 2, memoryMB: 3072, diskGB: 30 })
+  })
 })
 
 describe('forkRoomProblem', () => {

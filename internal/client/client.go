@@ -100,6 +100,7 @@ type APIError struct {
 	Status  int
 	Message string
 	Sandbox string
+	Fits    *api.Size
 }
 
 func (e *APIError) Error() string {
@@ -173,7 +174,9 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 		if resp.StatusCode == http.StatusUnauthorized {
 			e.Error = "unauthorized: your token is invalid or was revoked; run 'bat login' again"
 		}
-		return apiError(resp.StatusCode, e.Error, path)
+		failure := apiError(resp.StatusCode, e.Error, path)
+		failure.Fits = e.Fits
+		return failure
 	}
 	if out == nil || resp.StatusCode == http.StatusNoContent {
 		return nil

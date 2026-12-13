@@ -74,10 +74,15 @@ export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | '
   return fitting.reduce((largest, option) => (option.memoryMB > largest.memoryMB ? option : largest)).name
 }
 
-export function fittingCustomSize(workers: Capacity[], room?: QuotaRoom | null) {
+export function fittingCustomSize(workers: Capacity[], room?: QuotaRoom | null, wanted?: QuotaRoom) {
   let free = Math.min(workers.length === 0 ? Infinity : mostFreeMemoryMB(workers), room?.memoryMB ?? Infinity)
-  let memoryMB = Math.max(minimumSize.memoryMB, Math.min(2048, Math.floor(free / 512) * 512))
-  return { cpus: minimumSize.cpus, memoryMB, diskGB: minimumSize.diskGB }
+  let memoryMB = Math.max(minimumSize.memoryMB, Math.min(wanted?.memoryMB ?? 2048, Math.floor(free / 512) * 512))
+  if (!wanted) return { cpus: minimumSize.cpus, memoryMB, diskGB: minimumSize.diskGB }
+  return {
+    cpus: Math.max(minimumSize.cpus, Math.min(wanted.cpus, room?.cpus ?? Infinity)),
+    memoryMB,
+    diskGB: Math.max(minimumSize.diskGB, Math.min(wanted.diskGB, room?.diskGB ?? Infinity)),
+  }
 }
 
 export function customSizeProblem(size: { cpus: number; memoryMB: number; diskGB: number }) {

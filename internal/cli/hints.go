@@ -48,8 +48,10 @@ func errorHint(err error) string {
 		return "stop a sandbox you are not using on another worker to make room (bat ls, bat stop NAME)"
 	}
 	if strings.Contains(err.Error(), "no worker can take this sandbox") {
-		if fit := customSizeThatFits(err.Error()); fit != "" {
-			return "a smaller sandbox fits: " + fit + ", or stop a sandbox you are not using (bat ls, bat stop NAME)"
+		var refusal *client.APIError
+		if errors.As(err, &refusal) && refusal.Fits != nil {
+			fit := refusal.Fits
+			return fmt.Sprintf("a smaller sandbox fits: --cpus %d --memory %d --disk %d, or stop a sandbox you are not using (bat ls, bat stop NAME)", fit.CPUs, fit.MemoryMB, fit.DiskGB)
 		}
 		if strings.Contains(err.Error(), " is offline") {
 			return "stop a sandbox you are not using (bat ls, bat stop NAME) or wait until the offline worker is back (bat worker ls)"
@@ -156,18 +158,4 @@ func noSizeFits(message string) bool {
 		}
 	}
 	return len(shortfalls) > 0
-}
-
-func customSizeThatFits(message string) string {
-	most := 0
-	for _, m := range freeMemory.FindAllStringSubmatch(message, -1) {
-		if mb, err := strconv.Atoi(m[1]); err == nil && mb > most {
-			most = mb
-		}
-	}
-	memory := most / 512 * 512
-	if memory < 1024 {
-		return ""
-	}
-	return fmt.Sprintf("--cpus 1 --memory %d --disk 20", min(memory, 2048))
 }

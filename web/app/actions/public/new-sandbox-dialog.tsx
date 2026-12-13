@@ -195,8 +195,8 @@ export function NewSandboxDialog(
     return quotaProblem(option, handle.props.room) ?? fitProblem(option.memoryMB, targetWorkers())
   }
 
-  function fittingCustom() {
-    let suggestion = fittingCustomSize(targetWorkers(), handle.props.room)
+  function fittingCustom(wanted?: { cpus: number; memoryMB: number; diskGB: number }) {
+    let suggestion = fittingCustomSize(targetWorkers(), handle.props.room, wanted)
     return { cpus: String(suggestion.cpus), memoryGB: String(suggestion.memoryMB / 1024), diskGB: String(suggestion.diskGB) }
   }
 
@@ -204,7 +204,7 @@ export function NewSandboxDialog(
     let base = chosenSize()
     if (size !== 'custom' && base.cpus) {
       custom = unfitProblem(base)
-        ? fittingCustom()
+        ? fittingCustom(base)
         : { cpus: String(base.cpus), memoryGB: String(base.memoryMB / 1024), diskGB: String(base.diskGB) }
     }
     size = 'custom'
@@ -251,6 +251,12 @@ export function NewSandboxDialog(
       handle.props.onClose()
     } catch (caught) {
       error = errorMessage(caught)
+      if (caught instanceof ApiError && caught.fits) {
+        let fits = caught.fits
+        size = 'custom'
+        custom = { cpus: String(fits.cpus), memoryGB: String(fits.memoryMB / 1024), diskGB: String(fits.diskGB) }
+        error = `${error}. The custom size is now the largest that fits.`
+      }
     }
     pending = false
     handle.update()

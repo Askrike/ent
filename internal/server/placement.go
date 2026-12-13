@@ -39,6 +39,44 @@ func (p placement) matches(n api.Node) bool {
 
 const noRoomPrefix = "no worker can take this sandbox: "
 
+type noRoomError struct {
+	msg  string
+	fits *api.Size
+}
+
+func (e noRoomError) Error() string { return e.msg }
+
+func fitsOf(err error) *api.Size {
+	var nr noRoomError
+	if errors.As(err, &nr) {
+		return nr.fits
+	}
+	return nil
+}
+
+func largestFit(nodes []api.Node, want api.Size) *api.Size {
+	if want.MemoryMB < minMemoryMB || want.CPUs < minCPUs {
+		return nil
+	}
+	var best *api.Size
+	for _, n := range nodes {
+		if n.Stats.DiskFreeGB < api.NodeReservedDiskGB {
+			continue
+		}
+		size := api.Size{Name: "custom", CPUs: want.CPUs, MemoryMB: min(want.MemoryMB, n.FreeMemoryMB()/512*512), DiskGB: want.DiskGB}
+		if limit := n.Info.CPUs * api.CPUOvercommit; limit > 0 {
+			size.CPUs = min(want.CPUs, limit-n.AllocCPUs)
+		}
+		if size.MemoryMB < minMemoryMB || size.CPUs < minCPUs || size.CPUs == want.CPUs && size.MemoryMB == want.MemoryMB {
+			continue
+		}
+		if best == nil || size.MemoryMB > best.MemoryMB || size.MemoryMB == best.MemoryMB && size.CPUs > best.CPUs {
+			best = &size
+		}
+	}
+	return best
+}
+
 func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api.Node, error) {
 	nodes, err := s.listNodeViews(ctx)
 	if err != nil {
@@ -48,7 +86,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 		return api.Node{}, errors.New("no workers registered yet: add one from the Workers page or with 'bat worker add'")
 	}
 	var reasons []string
-	var fits []api.Node
+	var fits, short []api.Node
 	for _, n := range nodes {
 		if !at.matches(n) {
 			continue
@@ -58,7 +96,9 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 			problem = n.Name + " runs an older bat; restart its bat-worker service to update it"
 		}
 		if problem == "" {
-			problem = n.Shortfall(want)
+			if problem = n.Shortfall(want); problem != "" {
+				short = append(short, n)
+			}
 		}
 		if problem != "" {
 			reasons = append(reasons, problem)
@@ -73,7 +113,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 			}
 			return api.Node{}, fmt.Errorf("no workers in group %q", at.group)
 		}
-		return api.Node{}, errors.New(noRoomPrefix + strings.Join(reasons, "; "))
+		return api.Node{}, noRoomError{msg: noRoomPrefix + strings.Join(reasons, "; "), fits: largestFit(short, want)}
 	}
 	sort.SliceStable(fits, func(i, j int) bool { return fits[i].FreeMemoryMB() > fits[j].FreeMemoryMB() })
 	return fits[0], nil

@@ -51,8 +51,9 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 		{&client.APIError{Status: 503, Message: "web cannot start because gcp-n2 has 344 MB memory free, and it cannot move: no other worker can take web: w2 has 344 MB memory free"}, "stop a sandbox you are not using to make room (bat ls, bat stop NAME)"},
 		{&client.APIError{Status: 503, Message: "a copy of running web needs 4 GB of memory on its own worker, and gcp-n2 has 344 MB memory free"}, "stop a sandbox you are not using on that worker (bat ls, bat stop NAME), or stop this one and fork it again"},
 		{&client.APIError{Status: 503, Message: "a copy of running web needs 4 GB of memory on its own worker, and gcp-n2 has 344 MB memory free. Stop web and fork it again to copy it to w2, which has room"}, ""},
-		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 2392 MB memory free; w2 is offline"}, "a smaller sandbox fits: --cpus 1 --memory 2048 --disk 20, or stop a sandbox you are not using (bat ls, bat stop NAME)"},
-		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 1300 MB memory free"}, "a smaller sandbox fits: --cpus 1 --memory 1024 --disk 20, or stop a sandbox you are not using (bat ls, bat stop NAME)"},
+		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 4440 MB memory free; w2 is offline", Fits: &api.Size{Name: "custom", CPUs: 2, MemoryMB: 4096, DiskGB: 30}}, "a smaller sandbox fits: --cpus 2 --memory 4096 --disk 30, or stop a sandbox you are not using (bat ls, bat stop NAME)"},
+		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 1300 MB memory free", Fits: &api.Size{Name: "custom", CPUs: 1, MemoryMB: 1024, DiskGB: 20}}, "a smaller sandbox fits: --cpus 1 --memory 1024 --disk 20, or stop a sandbox you are not using (bat ls, bat stop NAME)"},
+		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 2392 MB memory free"}, "stop a sandbox you are not using (bat ls, bat stop NAME) or pick a smaller --size"},
 	}
 	for _, c := range cases {
 		if got := errorHint(c.err); got != c.want {

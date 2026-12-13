@@ -1,9 +1,13 @@
+export type SizeThatFits = { name: string; cpus: number; memoryMB: number; diskGB: number }
+
 export class ApiError extends Error {
   status: number
+  fits?: SizeThatFits
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, fits?: SizeThatFits) {
     super(message)
     this.status = status
+    this.fits = fits
   }
 }
 
@@ -46,7 +50,8 @@ export async function api<T = unknown>(
         : typeof data === 'string' && data
           ? data
           : `Request failed (${response.status})`
-    throw new ApiError(response.status, message)
+    let fits = data && typeof data === 'object' && 'fits' in data && data.fits && typeof data.fits === 'object' ? (data.fits as SizeThatFits) : undefined
+    throw new ApiError(response.status, message, fits)
   }
   return data as T
 }

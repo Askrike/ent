@@ -238,7 +238,12 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	node, err := s.schedule(ctx, size, at)
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, s.pinnedWorkerProblem(ctx, err, size, req.Group, at))
+		problem := s.pinnedWorkerProblem(ctx, err, size, req.Group, at)
+		refusal := api.Error{Error: problem}
+		if problem == err.Error() {
+			refusal.Fits = fitsOf(err)
+		}
+		writeJSON(w, http.StatusServiceUnavailable, refusal)
 		return
 	}
 	rec := store.SandboxRecord{
