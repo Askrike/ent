@@ -80,4 +80,4 @@ Claude Code also sets `CLAUDE_CODE_SESSION_ID` for the current session. A system
 
 ## The agent
 
-`bat-agent` runs as a service. The control plane sends it configuration on every boot and whenever settings change (tools, Claude account, environment variables, rename). `bat-agent version` prints the båt commit it was built from. It updates itself when the control plane is deployed.
+`bat-agent` runs as a service. The control plane sends it configuration on every boot and whenever settings change (tools, Claude account, environment variables, rename). A rename changes the hostname, `/etc/hostname`, `/etc/hosts` and `$BAT_SANDBOX_NAME` right away, without a restart; Chrome keeps running. `bat-agent version` prints the båt commit it was built from. It updates itself when the control plane is deployed.
