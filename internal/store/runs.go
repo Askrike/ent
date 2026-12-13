@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -126,6 +127,57 @@ func (s *Store) RoutineRuns(ctx context.Context, routineID string, limit int) ([
 
 func (s *Store) LastRun(ctx context.Context, routineID string) (RunRecord, error) {
 	return scanRunRecord(s.db.QueryRowContext(ctx, `SELECT `+runCols+runFrom+` WHERE r.routine_id = ? ORDER BY r.status = 'skipped', r.created_at DESC, r.rowid DESC LIMIT 1`, routineID))
+}
+
+func (s *Store) LastWebhookRun(ctx context.Context, routineID string) (RunRecord, error) {
+	return scanRunRecord(s.db.QueryRowContext(ctx, `SELECT `+runCols+runFrom+` WHERE r.routine_id = ? AND r.body_hash <> '' ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1`, routineID))
+}
+
+func (s *Store) OpenAnswerWindow(ctx context.Context, runID string, until time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE runs SET answer_until = ? WHERE id = ?`, until.Unix(), runID)
+	return err
+}
+
+func (s *Store) CloseAnswerWindows(ctx context.Context, sessionID string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE runs SET answer_until = NULL WHERE session_id = ? AND answer_until IS NOT NULL`, sessionID)
+	return err
+}
+
+func (s *Store) AwaitingAnswer(ctx context.Context, sessionID string, now time.Time) (RunRecord, error) {
+	return scanRunRecord(s.db.QueryRowContext(ctx, `SELECT `+runCols+runFrom+` WHERE r.session_id = ? AND r.answer_until > ? ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1`, sessionID, now.Unix()))
+}
+
+func (s *Store) ReviseVerdict(ctx context.Context, runID, outcome, summary string) (RunRecord, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return RunRecord{}, err
+	}
+	defer tx.Rollback()
+	run, err := scanRunRecord(tx.QueryRowContext(ctx, `SELECT `+runCols+runFrom+` WHERE r.id = ?`, runID))
+	if err != nil {
+		return run, err
+	}
+	status, reason, agentFailure := api.RunSucceeded, "", 0
+	if outcome == "fail" {
+		status, reason, agentFailure = api.RunFailed, cmp.Or(summary, "Claude reported that the run failed"), 1
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = ?, reason = ?, outcome = ?, summary = CASE WHEN ? <> '' THEN ? ELSE summary END, agent_failure = ? WHERE id = ?`,
+		string(status), reason, outcome, summary, summary, agentFailure, runID); err != nil {
+		return run, err
+	}
+	switch {
+	case status == api.RunSucceeded:
+		_, err = tx.ExecContext(ctx, `UPDATE routines SET failures = 0 WHERE id = ?`, run.RoutineID)
+	case run.Status == api.RunSucceeded:
+		_, err = tx.ExecContext(ctx, `UPDATE routines SET failures = failures + 1 WHERE id = ?`, run.RoutineID)
+	}
+	if err != nil {
+		return run, err
+	}
+	if err := tx.Commit(); err != nil {
+		return run, err
+	}
+	return s.Run(ctx, runID)
 }
 
 func (s *Store) OpenRuns(ctx context.Context) ([]RunRecord, error) {

@@ -444,6 +444,9 @@ func (s *Server) onTurnStopped(ctx context.Context, sess store.SessionRecord, ev
 			}
 		}
 	}
+	if humanTurn(sess) {
+		s.store.CloseAnswerWindows(ctx, sess.ID)
+	}
 	s.kickDelivery(ctx, sess.ID)
 }
 

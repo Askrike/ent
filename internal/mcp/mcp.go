@@ -609,7 +609,7 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(r), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "run_routine", Description: "Run a routine now. With wait, returns the finished run with its outcome and Claude's summary, following retries to the last attempt."},
+	sdk.AddTool(s, &sdk.Tool{Name: "run_routine", Description: "Run a routine now. A routine with a webhook runs with the last payload its link received, or with empty placeholders if it has not been called yet. With wait, returns the finished run with its outcome and Claude's summary, following retries to the last attempt."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in routineRefInput) (*sdk.CallToolResult, any, error) {
 			run, err := c.RunRoutine(ctx, in.Routine)
 			if err != nil {

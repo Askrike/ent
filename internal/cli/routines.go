@@ -501,7 +501,7 @@ func routineRunCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "run <routine>",
 		Short: "Run a routine now",
-		Long:  "With --wait it waits for the run to finish, prints Claude's summary and exits 1 if the run failed.",
+		Long:  "With --wait it waits for the run to finish, prints Claude's summary and exits 1 if the run failed. A routine with a link runs with the last payload its link received, or with empty placeholders if the link has not been called yet.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -521,6 +521,9 @@ func routineRunCmd() *cobra.Command {
 			}
 			if err := output(run, func() {
 				success("run %s %s %s", bold(run.ID), runColor(run.Status), dim(run.Reason))
+				if run.Manual && run.Event != "" {
+					fmt.Println(dim("with the last payload the link received"))
+				}
 				if run.Summary != "" {
 					fmt.Println(run.Summary)
 				}

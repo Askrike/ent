@@ -16,10 +16,11 @@ import (
 )
 
 const (
-	jobRunTimeout    = "run.timeout"
-	runReadyTimeout  = 10 * time.Minute
-	runSummaryLimit  = 4000
-	cleanupIdleAfter = 10 * time.Minute
+	jobRunTimeout       = "run.timeout"
+	runReadyTimeout     = 10 * time.Minute
+	runSummaryLimit     = 4000
+	cleanupIdleAfter    = 10 * time.Minute
+	consultAnswerWindow = 24 * time.Hour
 )
 
 type runPayload struct {
@@ -66,13 +67,45 @@ func (s *Server) admit(ctx context.Context, a store.Admission) (store.RunRecord,
 	return run, true, nil
 }
 
+func (s *Server) hasWebhook(ctx context.Context, rec store.RoutineRecord) bool {
+	triggers, _ := s.store.RoutineTriggers(ctx, rec.ID)
+	for _, t := range triggers {
+		if t.Kind == api.TriggerWebhook {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Server) lastPayload(ctx context.Context, rec store.RoutineRecord) string {
+	if !s.hasWebhook(ctx, rec) {
+		return ""
+	}
+	if run, err := s.store.LastWebhookRun(ctx, rec.ID); err == nil && run.Event != "" {
+		return run.Event
+	}
+	return noPayloadByHand
+}
+
+func (s *Server) manualPrompt(ctx context.Context, rec store.RoutineRecord, event string) string {
+	if !s.hasWebhook(ctx, rec) {
+		return runPrompt(rec, event)
+	}
+	ev := parseTriggerEvent([]byte(shownPayload(event)))
+	prompt := runPrompt(store.RoutineRecord{Prompt: webhookPrompt(rec.Prompt, ev), Consult: rec.Consult}, event)
+	if event != noPayloadByHand && event != "" {
+		prompt += "\n\n" + replayNote
+	}
+	return prompt
+}
+
 func (s *Server) manualRun(ctx context.Context, rec store.RoutineRecord, event string) (api.Run, error) {
 	if rec.Status == api.RoutineSuggested {
 		return api.Run{}, failWith(http.StatusConflict, "add this suggested routine before running it")
 	}
 	now := time.Now().UTC()
 	id := newRunID()
-	run, _, err := s.admit(ctx, store.Admission{Run: store.RunRecord{ID: id, RoutineID: rec.ID, DedupKey: "manual:" + id, Prompt: runPrompt(rec, event), Event: event, ScheduledFor: &now}, Manual: true, Now: now})
+	run, _, err := s.admit(ctx, store.Admission{Run: store.RunRecord{ID: id, RoutineID: rec.ID, DedupKey: "manual:" + id, Prompt: s.manualPrompt(ctx, rec, event), Event: event, ScheduledFor: &now}, Manual: true, Now: now})
 	if err != nil {
 		return api.Run{}, err
 	}
@@ -214,11 +247,39 @@ func (s *Server) runAnswered(ctx context.Context, runID, reply string) {
 		return
 	}
 	summary := clip(strings.TrimSpace(reply), runSummaryLimit)
+	if rec, err := s.store.Routine(ctx, run.RoutineID); err == nil && rec.Consult && run.SessionID != "" {
+		s.store.OpenAnswerWindow(ctx, runID, time.Now().Add(consultAnswerWindow))
+	}
 	if run.Outcome == "fail" {
 		s.finishRun(ctx, runID, store.RunExit{Status: api.RunFailed, Reason: cmpOr(run.Summary, "Claude reported that the run failed"), Summary: summary, AgentFailure: true})
 		return
 	}
 	s.finishRun(ctx, runID, store.RunExit{Status: api.RunSucceeded, Outcome: cmpOr(run.Outcome, "pass"), Summary: summary})
+}
+
+func (s *Server) reviseConsultRun(ctx context.Context, sess store.SessionRecord, outcome, summary string) (store.RunRecord, bool) {
+	if !humanTurn(sess) {
+		return store.RunRecord{}, false
+	}
+	run, err := s.store.AwaitingAnswer(ctx, sess.ID, time.Now())
+	if err != nil {
+		return run, false
+	}
+	saved, err := s.store.ReviseVerdict(ctx, run.ID, outcome, summary)
+	if err != nil {
+		s.log.Warn("consult run: could not revise the verdict", "run", run.ID, "err", err)
+		return run, false
+	}
+	s.publishRun(ctx, run.ID)
+	s.publishRoutine(ctx, run.RoutineID)
+	if saved.Status == api.RunFailed && run.Status != api.RunFailed {
+		s.notifyRunProblem(ctx, saved)
+	}
+	return saved, true
+}
+
+func humanTurn(sess store.SessionRecord) bool {
+	return sess.TurnKind == "terminal" || sess.TurnKind == string(api.KindPerson)
 }
 
 func (s *Server) markRunStartedSandbox(ctx context.Context, runID, sandboxID string) {

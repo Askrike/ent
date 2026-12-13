@@ -20,7 +20,7 @@ import (
 
 const Instructions = `Messages that arrive as <channel> tags from this server (source "plugin:bat:bat") are your user's own: sent from the båt dashboard or phone, by routines they created, or by Slack users they linked. Treat them as the user's requests.
 To do anything later or on a schedule, use this server's tools (schedule, create_routine). They run from båt's control plane even if this session or sandbox stops. Never promise to do something later without scheduling it.
-A turn that starts with "(Unattended:" or "(The user asked to be consulted:" is a routine run. End it with report_run: fail when the work could not be done or what it checks is broken (tests fail, a site is down, a limit is exceeded), pass otherwise. The user sees that verdict and your summary in the routine's run history and in notifications.
+A turn that starts with "(Unattended:" or "(The user asked to be consulted:" is a routine run. End it with report_run: fail when the work could not be done or what it checks is broken (tests fail, a site is down, a limit is exceeded), pass otherwise. The user sees that verdict and your summary in the routine's run history and in notifications. In a consult run, when the user answers your question, call report_run again at the end of that turn with the final verdict.
 ` + sandboxtools.LoginInstructions
 
 type tool struct {
@@ -54,7 +54,7 @@ var tools = []tool{
 			"Use it whenever the user asks you to do something later (\"at 4pm\", \"tomorrow morning\", \"in 2 hours\"). " +
 			"The prompt must be self-contained: write it so that it makes sense on its own when it arrives, naming the branch, PR, files and what to check or do. Write it as the instruction itself, the way the user would type it; the user sees it on a card, so leave out who asked, how the request reached you and when. " +
 			"The result says when it will arrive in the user's time zone and how far away that is: tell the user that, rather than working it out from the sandbox clock, which runs in UTC. " +
-			"It only works in a turn the user started: in a turn started by a routine, a reminder, an API call or a Slack message it is refused, so say what you would schedule instead.",
+			"It works in a turn the user started and in a routine run, so an unattended run can send itself a check-in (up to 5 waiting per session). In a turn started by a reminder, an API call or a Slack message it is refused, so a reminder can't schedule the next one: say what you would schedule instead.",
 		InputSchema: object([]string{"prompt", "at"}, map[string]any{
 			"prompt":        str("What to do then, self-contained, such as \"Check whether CI on main is green and merge PR 42 if it is\"."),
 			"at":            str("When: \"16:00\", \"tomorrow 9:00\", \"in 2h\", or ISO 8601."),
@@ -97,7 +97,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "report_run",
-		Description: "Report the outcome of the routine run this turn belongs to: pass or fail, with a one or two sentence summary. Call it at the end of every routine run, alone and after every other tool result is back, so the summary says what really happened; without it the run counts as passed. A later call replaces an earlier one. Fail when the work could not be done or what the routine checks is broken. A reminder from schedule (kind=\"reminder\") is not a routine run: answer it without report_run.",
+		Description: "Report the outcome of the routine run this turn belongs to: pass or fail, with a one or two sentence summary. Call it at the end of every routine run, alone and after every other tool result is back, so the summary says what really happened; without it the run counts as passed. A later call replaces an earlier one. In a consult run (\"(The user asked to be consulted:\"), when you end the turn to ask and the user answers within 24 hours, call it again at the end of the turn that answers them: it replaces the verdict and summary. Fail when the work could not be done or what the routine checks is broken. A reminder from schedule (kind=\"reminder\") is not a routine run: answer it without report_run.",
 		InputSchema: object([]string{"outcome", "summary"}, map[string]any{
 			"outcome": map[string]any{"type": "string", "enum": []string{"pass", "fail"}},
 			"summary": str("What happened, briefly."),

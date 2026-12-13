@@ -22,6 +22,7 @@ import (
 const (
 	claudeOneShotsPerSandbox = 10
 	claudeRoutinesPerUser    = 20
+	routineTurnSchedules     = 5
 	webhookBodyLimit         = 1 << 20
 )
 
@@ -60,12 +61,21 @@ func (s *Server) turnFromReminder(ctx context.Context, sess store.SessionRecord)
 	return err == nil && s.fromReminder(ctx, m)
 }
 
-func (s *Server) checkClaudeMayCreate(ctx context.Context, sess store.SessionRecord) error {
+func (s *Server) checkClaudeMayCreate(ctx context.Context, sess store.SessionRecord, scheduling bool) error {
 	if from := automatedTurn(sess); from != "" {
 		if from == "a routine run" && s.turnFromReminder(ctx, sess) {
 			from = "a reminder"
 		}
-		return failWith(http.StatusForbidden, "This turn was started by "+from+", not by the user, so it can't schedule messages or create routines; trying again won't help. Do what you can now, and end your reply (and report_run's summary, in a routine run) with what you would have scheduled, so the user can set it up.")
+		switch {
+		case scheduling && from == "a routine run":
+			if err := s.checkRoutineTurnSchedules(ctx, sess); err != nil {
+				return err
+			}
+		case scheduling:
+			return failWith(http.StatusForbidden, "This turn was started by "+from+", not by the user or a routine run, so it can't schedule messages; trying again won't help. Do what you can now, and end your reply with what you would have scheduled, so the user can set it up.")
+		default:
+			return failWith(http.StatusForbidden, "This turn was started by "+from+", not by the user, so it can't create routines; trying again won't help. Do what you can now, and end your reply (and report_run's summary, in a routine run) with the routine you would have created, so the user can set it up.")
+		}
 	}
 	n, err := s.store.CountRoutines(ctx, `WHERE r.user_id = ? AND r.created_by = 'claude' AND r.status IN ('active','paused','suggested')`, sess.UserID)
 	if err != nil {
@@ -73,6 +83,22 @@ func (s *Server) checkClaudeMayCreate(ctx context.Context, sess store.SessionRec
 	}
 	if n >= claudeRoutinesPerUser {
 		return failWith(http.StatusTooManyRequests, fmt.Sprintf("The user already has %d routines made by Claude. Ask them to remove some in båt's Routines page first.", n))
+	}
+	return nil
+}
+
+func (s *Server) checkRoutineTurnSchedules(ctx context.Context, sess store.SessionRecord) error {
+	for _, run := range s.openRunsOf(ctx, sess.ID) {
+		if rec, err := s.store.Routine(ctx, run.RoutineID); err == nil && run.CreatedSandbox && rec.Place.Cleanup == "delete" {
+			return failWith(http.StatusForbidden, "This routine run's sandbox is deleted after the run, so a message scheduled back to this session would never arrive. Say in report_run's summary what you would have scheduled instead.")
+		}
+	}
+	n, err := s.store.CountRoutines(ctx, `WHERE r.status = 'active' AND r.created_by = 'claude' AND r.action = 'message' AND r.session_id = ?`, sess.ID)
+	if err != nil {
+		return err
+	}
+	if n >= routineTurnSchedules {
+		return failWith(http.StatusTooManyRequests, fmt.Sprintf("This session already has %d scheduled messages from Claude waiting, and a routine run can only schedule while fewer than %d are. Cancel one with cancel_routine, or say in report_run's summary what you would have scheduled.", n, routineTurnSchedules))
 	}
 	return nil
 }
@@ -89,7 +115,7 @@ func (s *Server) handleMetaSchedule(w http.ResponseWriter, r *http.Request) {
 	rec := metaSandbox(r)
 	sess, err := s.callerSession(ctx, rec, req.Caller)
 	if err == nil {
-		err = s.checkClaudeMayCreate(ctx, sess)
+		err = s.checkClaudeMayCreate(ctx, sess, true)
 	}
 	if err != nil {
 		writeFailure(w, err)
@@ -186,8 +212,7 @@ func plainConfirmation(text string) bool {
 }
 
 func confirmedByUser(sess store.SessionRecord) bool {
-	human := sess.TurnKind == "terminal" || sess.TurnKind == string(api.KindPerson)
-	return human && plainConfirmation(sess.TurnText)
+	return humanTurn(sess) && plainConfirmation(sess.TurnText)
 }
 
 func routineTitle(name string) string {
@@ -262,7 +287,7 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 	rec := metaSandbox(r)
 	sess, err := s.callerSession(ctx, rec, req.Caller)
 	if err == nil {
-		err = s.checkClaudeMayCreate(ctx, sess)
+		err = s.checkClaudeMayCreate(ctx, sess, false)
 	}
 	if err != nil {
 		writeFailure(w, err)
@@ -474,8 +499,17 @@ func (s *Server) handleMetaReportRun(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
+	outcome := "pass"
+	if req.Outcome == "fail" {
+		outcome = "fail"
+	}
+	summary := clip(strings.TrimSpace(req.Summary), runSummaryLimit)
 	runs := s.openRunsOf(ctx, sess.ID)
 	if len(runs) == 0 {
+		if revised, ok := s.reviseConsultRun(ctx, sess, outcome, summary); ok {
+			writeJSON(w, http.StatusOK, toolText("Recorded "+outcome+" for run "+revised.ID+" of routine "+revised.RoutineName+", replacing the verdict from before the user answered."))
+			return
+		}
 		writeJSON(w, http.StatusOK, toolText("This turn isn't part of a routine run, so there is nothing to report."))
 		return
 	}
@@ -487,11 +521,7 @@ func (s *Server) handleMetaReportRun(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	outcome := "pass"
-	if req.Outcome == "fail" {
-		outcome = "fail"
-	}
-	s.store.SetRunVerdict(ctx, run.ID, outcome, clip(strings.TrimSpace(req.Summary), runSummaryLimit))
+	s.store.SetRunVerdict(ctx, run.ID, outcome, summary)
 	s.publishRun(ctx, run.ID)
 	writeJSON(w, http.StatusOK, toolText("Recorded "+outcome+" for run "+run.ID+" of routine "+run.RoutineName+"."))
 }

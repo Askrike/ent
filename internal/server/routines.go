@@ -919,7 +919,7 @@ func (s *Server) handleRunRoutine(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	run, err := s.manualRun(r.Context(), rec, "")
+	run, err := s.manualRun(r.Context(), rec, s.lastPayload(r.Context(), rec))
 	if err != nil {
 		writeFailure(w, err)
 		return
