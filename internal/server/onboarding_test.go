@@ -24,7 +24,7 @@ func TestInstallScriptSignsInWithGitHubThenRunsSetup(t *testing.T) {
 func TestInstallScriptInstallsTheWindowsBinaryFromGitBash(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
-	for _, want := range []string{`MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe`, `/download/bat-$OS-$ARCH$EXE`, `RUN=winpty`, `$RUN "$DIR/bat$EXE" setup </dev/tty`} {
+	for _, want := range []string{`MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe`, `/download/bat-$OS-$ARCH$EXE`, `RUN=winpty`, `$RUN "$DIR/bat$EXE" setup </dev/tty`, `mv -f "$DIR/bat$EXE" "$OLD"`} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("install script lacks %q:\n%s", want, script)
 		}

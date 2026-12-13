@@ -88,6 +88,12 @@ mkdir -p "$DIR"
 TMP="$(mktemp)"
 curl -fsSL "$BAT_URL/download/bat-$OS-$ARCH$EXE" -o "$TMP"
 chmod +x "$TMP"
+if [ "$OS" = windows ] && [ -e "$DIR/bat$EXE" ]; then
+  rm -f "$DIR/bat$EXE.old" "$DIR/bat$EXE".*.old 2>/dev/null || true
+  OLD="$DIR/bat$EXE.old"
+  [ -e "$OLD" ] && OLD="$DIR/bat$EXE.$$.old"
+  mv -f "$DIR/bat$EXE" "$OLD" 2>/dev/null || true
+fi
 mv -f "$TMP" "$DIR/bat$EXE"
 printf '\033[32m✓\033[0m installed bat to %s\n' "$DIR/bat$EXE"
 
