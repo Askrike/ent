@@ -271,8 +271,14 @@ export function ToolGroup(
     onToggle: (id: string) => void
   }>,
 ) {
+  let readingAlone = false
   return () => {
     let { id, events, results, working, open, onToggle } = handle.props
+    if (events.length === 1) readingAlone = open.has(events[0].id)
+    else if (readingAlone) {
+      readingAlone = false
+      open.add(id)
+    }
     let uses = events.filter((event) => event.kind === 'tool_use')
     let card = (event: SessionEvent) =>
       event.kind === 'tool_use' ? (
