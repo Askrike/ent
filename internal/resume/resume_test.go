@@ -23,6 +23,7 @@ type fakeAgent struct {
 	mu       sync.Mutex
 	live     []net.Conn
 	refuse   bool
+	gone     error
 }
 
 func newFakeAgent(t *testing.T, serve func(net.Conn)) *fakeAgent {
@@ -32,6 +33,9 @@ func newFakeAgent(t *testing.T, serve func(net.Conn)) *fakeAgent {
 func (a *fakeAgent) dial(ctx context.Context) (net.Conn, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.gone != nil {
+		return nil, a.gone
+	}
 	if a.refuse {
 		return nil, errors.New("control plane is restarting")
 	}
@@ -215,5 +219,31 @@ func TestFallsBackForAgentsWithoutResume(t *testing.T) {
 	got := make([]byte, 2)
 	if _, err := io.ReadFull(conn, got); err != nil || string(got) != "hi" {
 		t.Fatalf("got %q, %v", got, err)
+	}
+}
+
+func TestStopsReconnectingToASandboxThatIsGone(t *testing.T) {
+	agent := newFakeAgent(t, func(c net.Conn) { io.Copy(io.Discard, c) })
+	conn, err := Dial(context.Background(), agent.dial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopped := errors.New("sandbox salty-sloop is stopped")
+	agent.mu.Lock()
+	agent.gone = Permanent(stopped)
+	agent.mu.Unlock()
+	agent.cut()
+	done := make(chan error, 1)
+	go func() {
+		_, err := conn.Read(make([]byte, 1))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if !errors.Is(err, stopped) {
+			t.Fatalf("got %v, want %v", err, stopped)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("kept reconnecting to a stopped sandbox")
 	}
 }

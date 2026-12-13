@@ -2,6 +2,7 @@ package resume
 
 import (
 	"context"
+	"errors"
 	"net"
 	"strings"
 	"time"
@@ -16,6 +17,24 @@ const (
 	attemptTimeout  = 20 * time.Second
 	maxRetryBackoff = 5 * time.Second
 )
+
+type permanentError struct{ err error }
+
+func (e permanentError) Error() string { return e.err.Error() }
+
+func (e permanentError) Unwrap() error { return e.err }
+
+func Permanent(err error) error {
+	if err == nil {
+		return nil
+	}
+	return permanentError{err}
+}
+
+func isPermanent(err error) bool {
+	var p permanentError
+	return errors.As(err, &p)
+}
 
 func Dial(ctx context.Context, dial Dialer) (net.Conn, error) {
 	conn, err := dial(ctx)
@@ -61,6 +80,10 @@ func (c *client) reconnect() {
 			}
 			if err == ErrExpired || strings.Contains(err.Error(), ErrExpired.Error()) {
 				c.s.endAfterLostPeer(ErrExpired)
+				return
+			}
+			if isPermanent(err) {
+				c.s.endAfterLostPeer(err)
 				return
 			}
 			if time.Now().After(giveUp) {

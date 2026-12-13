@@ -345,6 +345,10 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 		stopWatching()
 		sandbox = currentSandboxName(context.WithoutCancel(ctx), c, sandbox, sandboxID())
 		c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, id)
+		if err != nil && sandboxStopped(context.WithoutCancel(ctx), c, sandbox) {
+			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id, tmuxSessionName(id))
+			return exitError(1)
+		}
 		if err == nil {
 			afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, id, tmuxSessionName(id))
 		}
@@ -403,7 +407,11 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 	stopWatching()
 	sandbox = currentSandboxName(context.WithoutCancel(ctx), c, sandbox, s.SandboxID)
 	c.MarkSessionRead(context.WithoutCancel(ctx), sandbox, s.ID)
-	if err == nil && code != 0 {
+	if err != nil && sandboxStopped(context.WithoutCancel(ctx), c, sandbox) {
+		afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, s.ID, target)
+		return exitError(1)
+	}
+	if err == nil && code != 0 && !sandboxStopped(context.WithoutCancel(ctx), c, sandbox) {
 		info("that session isn't running in tmux, so it can't be attached from here; open it in the dashboard instead")
 	} else if err == nil {
 		afterClaudeHint(context.WithoutCancel(ctx), c, sandbox, s.ID, target)
@@ -603,6 +611,10 @@ func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id, target 
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	link := c.URL + "/sandboxes/" + sandbox + "/sessions/" + id
+	if sandboxStopped(ctx, c, sandbox) {
+		info("%s was stopped, so Claude stopped too. %s starts it and picks the session up again", bold(sandbox), bold(backInCommand(sandbox, id)))
+		return
+	}
 	code, err := runRemote(ctx, c, sandbox, agentproto.Exec{Shell: "tmux has-session -t " + shellQuote(target) + " 2>/dev/null"}, false)
 	switch {
 	case err != nil:
@@ -614,6 +626,11 @@ func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id, target 
 	default:
 		info("session ended. Pick it up again with %s, or read it at %s", bold(backInCommand(sandbox, id)), cyan(link))
 	}
+}
+
+func sandboxStopped(ctx context.Context, c *client.Client, sandbox string) bool {
+	sb, err := c.GetSandbox(ctx, sandbox)
+	return err == nil && sb.State != api.SandboxRunning
 }
 
 func sessionArchived(ctx context.Context, c *client.Client, sandbox, id string) bool {

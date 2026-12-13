@@ -498,6 +498,21 @@ func (c *Client) Connect(ctx context.Context, id string) (net.Conn, error) {
 	})
 }
 
+func sandboxGone(status int, message string) bool {
+	if status == http.StatusNotFound {
+		return true
+	}
+	if status != http.StatusConflict {
+		return false
+	}
+	for _, state := range []api.SandboxState{api.SandboxStopping, api.SandboxStopped, api.SandboxDeleting, api.SandboxError} {
+		if strings.HasSuffix(message, " is "+string(state)) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Client) connectOnce(ctx context.Context, id string) (net.Conn, error) {
 	path := sandboxPath(id) + "/connect"
 	ws, resp, err := websocket.Dial(ctx, c.wsURL(path), &websocket.DialOptions{
@@ -507,7 +522,11 @@ func (c *Client) connectOnce(ctx context.Context, id string) (net.Conn, error) {
 		if resp != nil && resp.Body != nil {
 			var e api.Error
 			if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error != "" {
-				return nil, apiError(resp.StatusCode, e.Error, path)
+				err := apiError(resp.StatusCode, e.Error, path)
+				if sandboxGone(resp.StatusCode, e.Error) {
+					return nil, resume.Permanent(err)
+				}
+				return nil, err
 			}
 		}
 		return nil, err
