@@ -234,6 +234,11 @@ func expose(args []string) {
 		os.Exit(1)
 	}
 	fmt.Println(p.URL)
+	if public {
+		fmt.Fprintln(os.Stderr, "Public link: anyone can open it, no sign-in needed.")
+	} else {
+		fmt.Fprintln(os.Stderr, "Private link: it opens without signing in, on any device, for 7 days, for anyone who has the whole link. Give the user the link exactly as printed.")
+	}
 }
 
 const shareUsage = "usage: share <file>\n\nPrints a link that downloads the file: in the dashboard it shows as a file card, in a browser it opens a page with a preview and a Download button, and curl -fLOJ <link> saves it from any terminal. No sign-in is needed, so anyone with the link can download the file for 7 days. Archive folders first with tar czf."

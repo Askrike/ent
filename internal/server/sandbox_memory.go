@@ -66,7 +66,7 @@ The user talks to you from the båt dashboard at ` + "`$BAT_URL`" + ` or from Cl
 
 ## Previews
 
-To show the user something running on a port, run ` + "`expose <port>`" + ` (add ` + "`--public`" + ` for a URL anyone can open). It prints an HTTPS preview URL.
+To show the user something running on a port, run ` + "`expose <port>`" + `. It prints a private HTTPS link with a signed token: it opens without signing in, on any device, for 7 days, for anyone who has the whole link, so give the user the link exactly as printed. Add ` + "`--public`" + ` only when a plain URL must work for anyone, such as a webhook from an outside service.
 
 ## Files
 
