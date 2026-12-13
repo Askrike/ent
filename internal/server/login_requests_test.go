@@ -273,3 +273,26 @@ func TestStoppingASandboxEndsItsOpenSignInRequests(t *testing.T) {
 		t.Fatalf("another sandbox's request changed: %+v", untouched)
 	}
 }
+
+func TestASessionWaitingOnASignInSaysSo(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sbalice", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+	var req api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "example.com", ClaudeID: "c1aude"}, &req)
+
+	sessions := []api.ClaudeSession{{ID: "c1aude", SandboxID: "sbalice", Running: true}, {ID: "other", SandboxID: "sbalice", Running: true}}
+	s.annotateSessions(t.Context(), sessions)
+	if sessions[0].SignIn != "example.com" || sessions[1].SignIn != "" {
+		t.Fatalf("sessions %+v", sessions)
+	}
+
+	doJSON(t, s, "POST", "/api/v1/sandboxes/sbalice/login-requests/"+req.ID+"/answer", user, api.SiteLoginAnswer{Action: "decline"}, nil)
+	answered := []api.ClaudeSession{{ID: "c1aude", SandboxID: "sbalice", Running: true}}
+	s.annotateSessions(t.Context(), answered)
+	if answered[0].SignIn != "" {
+		t.Fatalf("after the answer %+v", answered[0])
+	}
+}

@@ -336,6 +336,7 @@ export interface ClaudeSession {
   running: boolean
   working: boolean
   waiting?: boolean
+  signIn?: string
   waitingFor?: string
   starting?: boolean
   archived?: boolean

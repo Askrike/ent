@@ -9,6 +9,7 @@ import type { ClaudeSession } from './types.ts'
 const numberedRows = 9
 
 function sessionState(session: ClaudeSession) {
+  if (session.running && session.signIn) return 'waiting'
   if (session.waiting && !session.working) return 'waiting'
   if (session.running && session.working) return 'working'
   if (session.unread) return 'unread'

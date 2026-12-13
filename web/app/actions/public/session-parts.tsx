@@ -141,7 +141,7 @@ export function SessionList(
             let key = `${session.sandboxId}/${session.id}`
             let members = membersOf?.(session) ?? []
             let familyOpen = openFamilies.has(key)
-            let preview = (state === 'waiting' && session.waitingFor?.trim()) || plainText(session.lastMessage ?? '') || promptSummary(session.lastPrompt ?? '').trim()
+            let preview = (session.signIn && `Sign in to ${session.signIn}`) || (state === 'waiting' && session.waitingFor?.trim()) || plainText(session.lastMessage ?? '') || promptSummary(session.lastPrompt ?? '').trim()
             let model = modelVersion(session.model)
             return [
               <li key={key} class="session-item" data-busy={busy.has(key) ? '' : undefined} data-parent={members.length > 0 ? '' : undefined} data-open={familyOpen ? 'true' : undefined}>

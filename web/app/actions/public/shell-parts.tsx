@@ -221,7 +221,7 @@ export function reportSessionChange(session: ClaudeSession) {
 }
 
 function needsAttention(session: ClaudeSession) {
-  return !session.archived && ((session.running && (session.working || session.waiting)) || session.unread)
+  return !session.archived && ((session.running && (session.working || session.waiting || session.signIn)) || session.unread)
 }
 
 export function inboxEntries(list: ClaudeSession[], current: string) {
@@ -274,6 +274,7 @@ type InboxState = 'waiting' | 'working' | 'unread' | 'idle'
 
 function inboxState(session: ClaudeSession): InboxState {
   if (session.archived) return 'idle'
+  if (session.running && session.signIn) return 'waiting'
   if (session.running && session.waiting && !session.working) return 'waiting'
   if (session.running && session.working) return 'working'
   return session.unread ? 'unread' : 'idle'

@@ -20,6 +20,7 @@ type ClaudeSession struct {
 	Working         bool      `json:"working"`
 	Waiting         bool      `json:"waiting,omitempty"`
 	WaitingFor      string    `json:"waitingFor,omitempty"`
+	SignIn          string    `json:"signIn,omitempty"`
 	Tmux            string    `json:"tmux,omitempty"`
 	Starting        bool      `json:"starting,omitempty"`
 	Archived        bool      `json:"archived,omitempty"`

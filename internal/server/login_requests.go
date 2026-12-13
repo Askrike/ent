@@ -169,6 +169,19 @@ func (s *Server) endLoginRequests(sandboxID string) {
 	}
 }
 
+func (s *Server) askingSignIns() map[string]string {
+	s.logins.mu.Lock()
+	defer s.logins.mu.Unlock()
+	s.logins.init()
+	sites := map[string]string{}
+	for _, e := range s.logins.byID {
+		if e.req.ClaudeID != "" && e.req.State == api.LoginAsking {
+			sites[e.req.ClaudeID] = e.req.Site
+		}
+	}
+	return sites
+}
+
 func (s *Server) loadLoginRequests(ctx context.Context) error {
 	stored, err := s.store.LoginRequestsSince(ctx, time.Now().Add(-loginRequestTTL))
 	if err != nil {
@@ -247,6 +260,9 @@ func (s *Server) createLoginRequest(ctx context.Context, rec store.SandboxRecord
 	s.publishLoginRequest(e)
 	req := e.req
 	s.logins.mu.Unlock()
+	if req.ClaudeID != "" {
+		go s.publishSessions(req.SandboxID)
+	}
 	go s.notifyLoginRequest(context.WithoutCancel(ctx), rec, req)
 	return req, nil
 }
@@ -284,11 +300,15 @@ func (s *Server) updateLoginRequest(id, sandboxID string, change func(*loginRequ
 	if !ok || e.req.SandboxID != sandboxID {
 		return api.SiteLoginRequest{}, failWith(http.StatusNotFound, "login request not found")
 	}
+	wasAsking := e.req.State == api.LoginAsking
 	if err := change(e); err != nil {
 		return e.req, err
 	}
 	e.req.UpdatedAt = time.Now().UTC()
 	s.publishLoginRequest(e)
+	if wasAsking != (e.req.State == api.LoginAsking) && e.req.ClaudeID != "" {
+		go s.publishSessions(e.req.SandboxID)
+	}
 	return e.req, nil
 }
 

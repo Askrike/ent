@@ -3,8 +3,9 @@ import type { ClaudeSession, SessionEvent, SessionPrompt } from './types.ts'
 
 export type SessionState = 'working' | 'waiting' | 'ready'
 
-export function sessionState(session: Pick<ClaudeSession, 'running' | 'working' | 'waiting'>): SessionState {
+export function sessionState(session: Pick<ClaudeSession, 'running' | 'working' | 'waiting' | 'signIn'>): SessionState {
   if (!session.running) return 'ready'
+  if (session.signIn) return 'waiting'
   if (session.working) return 'working'
   return session.waiting ? 'waiting' : 'ready'
 }
