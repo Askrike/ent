@@ -543,7 +543,22 @@ func afterClaudeHint(ctx context.Context, c *client.Client, sandbox, id, target 
 		info("back in with %s; your sessions are also at %s", bold(backInCommand(sandbox, id)), cyan(c.URL+"/sessions"))
 	case code == 0:
 		info("Claude keeps working in %s. Back in with %s, or watch it at %s", bold(sandbox), bold(backInCommand(sandbox, id)), cyan(link))
+	case sessionArchived(ctx, c, sandbox, id):
+		info("session archived, so Claude stopped. Bring it back with %s", bold(backInCommand(sandbox, id)))
 	default:
 		info("session ended. Pick it up again with %s, or read it at %s", bold(backInCommand(sandbox, id)), cyan(link))
 	}
+}
+
+func sessionArchived(ctx context.Context, c *client.Client, sandbox, id string) bool {
+	sessions, err := c.ListSessions(ctx, sandbox)
+	if err != nil {
+		return false
+	}
+	for _, s := range sessions {
+		if s.ID == id {
+			return s.Archived
+		}
+	}
+	return false
 }
