@@ -1,6 +1,7 @@
 package claudelive
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -51,8 +52,9 @@ func (s Session) TmuxSession() string {
 }
 
 type Env struct {
-	Home string
-	Proc string
+	Home   string
+	Proc   string
+	Screen func(pane string) (string, error)
 }
 
 func DefaultEnv() Env {
@@ -60,7 +62,13 @@ func DefaultEnv() Env {
 	if err != nil || home == "" {
 		home = "/home/user"
 	}
-	return Env{Home: home, Proc: "/proc"}
+	return Env{Home: home, Proc: "/proc", Screen: capturePane}
+}
+
+func capturePane(pane string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), paneCaptureTimeout)
+	defer cancel()
+	return Tmux{}.Capture(ctx, pane)
 }
 
 func (e Env) sessionsDir() string {

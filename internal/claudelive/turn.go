@@ -7,9 +7,14 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/anforsm/bat.dev/internal/tuipane"
 )
 
-const turnTailBytes = 512 << 10
+const (
+	turnTailBytes      = 512 << 10
+	paneCaptureTimeout = 2 * time.Second
+)
 
 type turnRecord struct {
 	Type        string    `json:"type"`
@@ -134,7 +139,7 @@ func (e Env) AtPrompt(s Session) Session {
 		return s
 	}
 	if s.Status == "waiting" {
-		return e.answered(s)
+		return e.dialogClosed(e.answered(s))
 	}
 	if s.Status != "busy" {
 		return s
@@ -145,6 +150,19 @@ func (e Env) AtPrompt(s Session) Session {
 	}
 	s.Status = "idle"
 	s.StatusUpdatedAt = ended.UnixMilli()
+	return s
+}
+
+func (e Env) dialogClosed(s Session) Session {
+	if s.Status != "waiting" || e.Screen == nil || s.Pane() == "" {
+		return s
+	}
+	screen, err := e.Screen(s.Pane())
+	if err != nil || !tuipane.AtInputBox(screen) {
+		return s
+	}
+	s.Status = "idle"
+	s.WaitingFor = ""
 	return s
 }
 

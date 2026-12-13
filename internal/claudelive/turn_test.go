@@ -148,3 +148,22 @@ func TestMetaRecordsDoNotAnswerAQuestion(t *testing.T) {
 		t.Fatalf("answer not seen: %v %v", at, ok)
 	}
 }
+
+func TestWaitingReadsAsIdleOnceTheDialogClosedByItself(t *testing.T) {
+	h := newHarness(t, "waiting")
+	env := h.m.env
+	env.Screen = func(pane string) (string, error) {
+		if pane != "%0" {
+			t.Fatalf("captured %q", pane)
+		}
+		return emptyPane, nil
+	}
+	s, _ := env.Session(claudePID)
+	if got := env.AtPrompt(s); got.Status != "idle" || got.WaitingFor != "" || !got.StatusSince().Equal(s.StatusSince()) {
+		t.Fatalf("got %+v", got)
+	}
+	env.Screen = func(string) (string, error) { return "Select model\n❯ 1. Default\n  2. Opus\nEnter to confirm · Esc to cancel\n", nil }
+	if got := env.AtPrompt(s); got.Status != "waiting" {
+		t.Fatalf("an open dialog read as idle: %+v", got)
+	}
+}

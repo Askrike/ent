@@ -35,3 +35,15 @@ func TestInputDraftWithoutABox(t *testing.T) {
 		}
 	}
 }
+
+func TestAtInputBoxTellsADialogFromThePrompt(t *testing.T) {
+	if AtInputBox(screen(t, "pane-dialog.ansi")) {
+		t.Fatal("an open /model dialog read as the prompt")
+	}
+	if !AtInputBox(screen(t, "pane-after-dialog.ansi")) {
+		t.Fatal("the prompt after the dialog closed did not read as the prompt")
+	}
+	if AtInputBox("──────────────────────────────\n❯ \n──────────────────────────────\n✻ Thinking… (esc to interrupt)\n") {
+		t.Fatal("a working Claude read as at its prompt")
+	}
+}

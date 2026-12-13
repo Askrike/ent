@@ -10,6 +10,7 @@ var (
 	dimRun          = regexp.MustCompile(`\x1b\[(?:0;)?2m.*?(\x1b\[(0|22)m|$)`)
 	cursorOnDimText = regexp.MustCompile(`\x1b\[7m[^\x1b]\x1b\[(?:0;)?2m`)
 	csi             = regexp.MustCompile(`\x1b\[[0-9;?]*[A-Za-z]`)
+	busyFooter      = regexp.MustCompile(`esc to interrupt`)
 )
 
 func stripLine(l string) string {
@@ -51,4 +52,9 @@ func InputDraft(screen string) (draft string, ok bool) {
 		parts = append(parts, strings.TrimSpace(strings.ReplaceAll(t, " ", " ")))
 	}
 	return strings.TrimSpace(strings.Join(parts, "\n")), true
+}
+
+func AtInputBox(screen string) bool {
+	_, ok := InputDraft(screen)
+	return ok && !busyFooter.MatchString(Plain(screen))
 }
