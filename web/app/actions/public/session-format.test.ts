@@ -26,6 +26,7 @@ import {
   sessionTitle,
   splitAttachments,
   toolLabel,
+  toolPhrase,
   toolSummary,
   timeBucket,
   withEarlierEvents,
@@ -297,6 +298,13 @@ describe('tool rendering helpers', () => {
     assert.notEqual(first.id, first.events[0].id)
     assert.equal(groupSummary(first.events), '1 command, read 1 file')
     assert.equal(groupSummary([event('s', 'tool_use', { tool: 'mcp__browser__browser_take_screenshot' })]), '1 screenshot')
+  })
+
+  it('names the verdict Claude reported for a routine run', () => {
+    let report = event('r', 'tool_use', { tool: 'mcp__plugin_bat_bat__report_run', input: JSON.stringify({ outcome: 'fail', summary: 'The page is down.' }) })
+    assert.equal(groupSummary([event('s', 'tool_use', { tool: 'ToolSearch' }), report]), '1 search, reported the run as failed')
+    assert.equal(groupSummary([event('p', 'tool_use', { tool: 'mcp__plugin_bat_bat__report_run', input: JSON.stringify({ outcome: 'pass', summary: 'ok' }) })]), 'Reported the run as passed')
+    assert.equal(toolPhrase(report, 'done'), 'Reported the run as failed')
   })
 
   it('formats elapsed time', () => {

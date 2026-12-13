@@ -208,11 +208,12 @@ export class EventLog {
   }
 }
 
-export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'login' | 'agent' | 'web' | 'other'
+export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'login' | 'report' | 'agent' | 'web' | 'other'
 
 export function toolKind(tool: string | undefined): ToolKind {
   if (tool && /screenshot/i.test(tool)) return 'screenshot'
   if (tool && /__request_login$/.test(tool)) return 'login'
+  if (tool && /bat.*__report_run$/.test(tool)) return 'report'
   switch (tool) {
     case 'Bash':
     case 'BashOutput':
@@ -424,6 +425,8 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
       return active ? 'Waiting for your answer' : 'Asked a question'
     case 'login':
       return active ? `Waiting for you to sign in to ${loginInput(event.input).site || 'a site'}` : `Asked you to sign in to ${loginInput(event.input).site || 'a site'}`
+    case 'report':
+      return `${active ? 'Reporting' : 'Reported'} the run as ${reportedOutcome(event.input)}`
     case 'agent':
       return toolDescription(event.input) || (active ? 'Running subagent' : 'Ran subagent')
     case 'web':
@@ -431,6 +434,18 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
     default:
       return `${active ? 'Running' : 'Ran'} ${toolLabel(event.tool)}`
   }
+}
+
+export function reportedOutcome(input: string | undefined) {
+  let parsed = parseToolInput(input)
+  let outcome = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>).outcome : undefined
+  return outcome === 'fail' ? 'failed' : 'passed'
+}
+
+export function reportedSummary(input: string | undefined) {
+  let parsed = parseToolInput(input)
+  let summary = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>).summary : undefined
+  return typeof summary === 'string' ? oneLine(summary) : ''
 }
 
 export type TranscriptItem =
@@ -457,10 +472,12 @@ export function groupTranscript(events: SessionEvent[]): TranscriptItem[] {
 export function groupSummary(events: SessionEvent[]) {
   let counts = new Map<string, number>()
   let bump = (label: string) => counts.set(label, (counts.get(label) ?? 0) + 1)
+  let verdict = ''
   for (let event of events) {
     if (event.kind !== 'tool_use') continue
     let kind = toolKind(event.tool)
-    if (kind === 'bash') bump('command')
+    if (kind === 'report') verdict = `reported the run as ${reportedOutcome(event.input)}`
+    else if (kind === 'bash') bump('command')
     else if (kind === 'screenshot') bump('screenshot')
     else if (kind === 'edit' || kind === 'write') bump('edit')
     else if (kind === 'read') bump('read')
@@ -476,6 +493,7 @@ export function groupSummary(events: SessionEvent[]) {
     else if (label === 'search') parts.push(`${count} ${count === 1 ? 'search' : 'searches'}`)
     else parts.push(`${count} ${label}${count === 1 ? '' : 's'}`)
   }
+  if (verdict) parts.push(verdict)
   let text = parts.join(', ')
   return text ? text[0].toUpperCase() + text.slice(1) : 'Tool calls'
 }

@@ -12,6 +12,7 @@ import {
   answerSummary,
   diffLines,
   groupSummary,
+  reportedSummary,
   maxQuestionOptions,
   parseAnswers,
   parseEdits,
@@ -50,6 +51,7 @@ const kindIcons: Record<ToolKind, IconName> = {
   todo: 'listChecks',
   question: 'help',
   login: 'key',
+  report: 'listChecks',
   agent: 'bot',
   web: 'globe',
   other: 'wrench',
@@ -211,7 +213,7 @@ export function ToolCard(handle: Handle<{ event: SessionEvent; result?: SessionE
     if (result && event.toolUseId) results.set(event.toolUseId, result)
     let status = toolStatus(event, results, working)
     let counts = kind === 'edit' ? editCounts(event.tool, event.input) : null
-    let detail = kind === 'bash' ? toolCommand(event.input).replace(/\s+/g, ' ') : kind === 'edit' || kind === 'write' || kind === 'read' ? toolPath(event.input) : event.tool === 'ToolSearch' ? '' : toolSummary(event.input)
+    let detail = kind === 'bash' ? toolCommand(event.input).replace(/\s+/g, ' ') : kind === 'report' ? reportedSummary(event.input) : kind === 'edit' || kind === 'write' || kind === 'read' ? toolPath(event.input) : event.tool === 'ToolSearch' ? '' : toolSummary(event.input)
     return (
       <div class="tool" data-status={status} data-open={open ? '' : undefined}>
         <button type="button" class="tool-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', onToggle)}>
