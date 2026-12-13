@@ -253,9 +253,11 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           </div>
         </div>
 
-        {sandbox.workerOffline && sandbox.state !== 'stopped' && sandbox.state !== 'error' && (
+        {sandbox.workerOffline && (
           <p class="hint" style={{ marginBottom: '20px' }}>
-            {sandbox.nodeName || 'Its worker'} is offline, so this sandbox cannot be reached. It comes back when the worker reconnects.
+            {sandbox.state === 'stopped' || sandbox.state === 'error'
+              ? `${sandbox.nodeName || 'Its worker'} is offline and holds this sandbox's disk, so it cannot start, move or be copied until the worker reconnects.`
+              : `${sandbox.nodeName || 'Its worker'} is offline, so this sandbox cannot be reached. It comes back when the worker reconnects.`}
           </p>
         )}
         {(sandbox.state === 'error' || sandbox.state === 'stopped') && sandbox.error && (
