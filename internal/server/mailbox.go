@@ -175,6 +175,10 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 	switch rec.State {
 	case api.SandboxRunning:
 	case api.SandboxStopped:
+		if m.StateDetail == "" {
+			s.store.MarkMessageWaiting(ctx, m.ID, "starting "+rec.Name)
+			s.publishMessage(ctx, m.ID)
+		}
 		if _, _, err := s.startSandbox(ctx, rec); err != nil {
 			return s.waitDelivery(ctx, m, "could not start "+rec.Name+": "+err.Error(), deliverWaitAgent)
 		}
