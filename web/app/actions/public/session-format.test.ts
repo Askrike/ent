@@ -28,6 +28,7 @@ import {
   toolLabel,
   toolSummary,
   timeBucket,
+  withEarlierEvents,
 } from './session-format.ts'
 import type { SessionEvent } from './types.ts'
 
@@ -371,5 +372,31 @@ describe('isSessionPath', () => {
     assert.equal(isSessionPath(session, '/sandboxes/new-name/sessions/abc-1'), true)
     assert.equal(isSessionPath(session, '/sandboxes/new-name/sessions/abc-12'), false)
     assert.equal(isSessionPath(session, '/sessions'), false)
+  })
+})
+
+describe('earlier messages', () => {
+  it('puts the earlier part of a transcript before what is already shown', () => {
+    let log = new EventLog()
+    for (let shown of [event('c', 'tool_result', { toolUseId: 't1', text: 'ok' }), event('d', 'assistant', { text: 'done' })]) log.add(shown)
+    log.add(event('q', 'queued', { text: 'next' }))
+    let backlog = [event('a', 'user', { text: 'first' }), event('x', 'queued', { text: 'old' }), event('b', 'tool_use', { tool: 'Bash', toolUseId: 't1' }), event('c', 'tool_result', { toolUseId: 't1', text: 'ok' }), event('d', 'assistant', { text: 'done' })]
+    let merged = withEarlierEvents(log, backlog)
+    assert.deepEqual(
+      merged?.events.map((shown) => shown.id),
+      ['a', 'b', 'c', 'd'],
+    )
+    assert.equal(merged?.isPairedResult(backlog[3]), true)
+    assert.deepEqual(
+      merged?.queue.map((item) => item.text),
+      ['next'],
+    )
+  })
+
+  it('leaves the transcript alone when the backlog does not reach it', () => {
+    let log = new EventLog()
+    log.add(event('d', 'assistant', { text: 'done' }))
+    assert.equal(withEarlierEvents(log, [event('a', 'user', { text: 'first' })]), null)
+    assert.equal(withEarlierEvents(log, [event('d', 'assistant', { text: 'done' })]), null)
   })
 })

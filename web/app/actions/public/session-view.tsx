@@ -23,6 +23,7 @@ import {
   shortenPath,
   toolKind,
   toolPhrase,
+  withEarlierEvents,
 } from './session-format.ts'
 import { changeModel, fetchPrompt, listMessages, markOpened, markRead } from './session-input.ts'
 import { recordSessionOpen } from './recent-sessions.ts'
@@ -58,6 +59,8 @@ export const backlogPatienceMs = 2000
 const idleDeliveryGraceMs = 1500
 const queuedEchoDelayMs = 500
 const streamDotGraceMs = 1500
+const earlierTail = 2000
+const anchorHoldMs = 3000
 const startingDeliveryGraceMs = 20000
 const settleWindowMs = 15000
 const recentTranscriptLimit = 8
@@ -103,6 +106,9 @@ export const SessionView = clientEntry(
     let pendingId = 0
     let streamState: StreamState = 'connecting'
     let dotConnecting = false
+    let earlier: '' | 'available' | 'loading' | 'cut' = ''
+    let earlierLoaded = false
+    let heldAnchor: { element: Element; top: number; until: number } | null = null
     let dotTimer: ReturnType<typeof setTimeout> | undefined
     let streamProblem = ''
     let shownStarting = false
@@ -228,6 +234,71 @@ export const SessionView = clientEntry(
       scheduleRender()
     }
 
+    function showEarlier() {
+      if (earlier !== 'available' || !connection) return
+      earlier = 'loading'
+      scheduleRender()
+      let fetching = new AbortController()
+      connection.signal.addEventListener('abort', () => fetching.abort())
+      let collected: SessionEvent[] = []
+      let more = false
+      streamSessionEvents(
+        sessionEventsUrl(handle.props.sandboxId, session.id, earlierTail),
+        {
+          onEvent(event) {
+            collected.push(event)
+          },
+          onEarlier() {
+            more = true
+          },
+          onState() {},
+          onReady() {
+            fetching.abort()
+            prependEarlier(collected, more)
+          },
+        },
+        fetching.signal,
+      )
+    }
+
+    function prependEarlier(events: SessionEvent[], more: boolean) {
+      earlierLoaded = true
+      earlier = more ? 'cut' : ''
+      let merged = withEarlierEvents(log, events)
+      if (merged) log = recentTranscript(connectedTo, merged)
+      let anchor = document.querySelector('.transcript-earlier')?.nextElementSibling
+      let before = anchor?.getBoundingClientRect().top
+      stuck = false
+      handle.update()
+      if (anchor && before !== undefined) heldAnchor = { element: anchor, top: before, until: performance.now() + anchorHoldMs }
+      handle.queueTask(keepAnchorInPlace)
+    }
+
+    function keepAnchorInPlace() {
+      if (!heldAnchor) return
+      if (!heldAnchor.element.isConnected || performance.now() > heldAnchor.until) {
+        heldAnchor = null
+        return
+      }
+      let drift = heldAnchor.element.getBoundingClientRect().top - heldAnchor.top
+      if (Math.abs(drift) >= 1) window.scrollBy(0, drift)
+    }
+
+    function earlierMessages() {
+      if (!earlier) return null
+      return (
+        <div key="earlier" class="transcript-notice transcript-earlier">
+          {earlier === 'cut' ? (
+            'Older messages are not shown'
+          ) : (
+            <button type="button" class="btn btn-ghost btn-sm" disabled={earlier === 'loading'} mix={on('click', showEarlier)}>
+              {earlier === 'loading' ? 'Loading earlier messages…' : 'Show earlier messages'}
+            </button>
+          )}
+        </div>
+      )
+    }
+
     function showStreamDot(state: StreamState) {
       if (state === 'live') {
         clearTimeout(dotTimer)
@@ -292,6 +363,8 @@ export const SessionView = clientEntry(
       stuck = true
       streamProblem = ''
       shownStarting = false
+      earlier = ''
+      earlierLoaded = false
       backlogLoaded = log.events.length > 0
       backlogSettled = false
       backlogOverdue = false
@@ -322,6 +395,7 @@ export const SessionView = clientEntry(
               if (!continuesFrom(log, event)) {
                 log = recentTranscript(connectedTo, new EventLog())
                 expanded = new Set()
+                earlierLoaded = false
               }
             }
             if (!log.add(event)) return
@@ -335,6 +409,11 @@ export const SessionView = clientEntry(
           },
           onReady() {
             backlogLoaded = true
+            scheduleRender()
+          },
+          onEarlier() {
+            if (earlierLoaded || earlier) return
+            earlier = 'available'
             scheduleRender()
           },
           onProblem(problem) {
@@ -545,7 +624,11 @@ export const SessionView = clientEntry(
       }
       let contentResized = new ResizeObserver(() => {
         if (stuck) scrollToBottom()
+        else keepAnchorInPlace()
       })
+      for (let input of ['wheel', 'touchstart', 'keydown'] as const) {
+        window.addEventListener(input, () => (heldAnchor = null), { signal: handle.signal, passive: true })
+      }
       contentResized.observe(document.body)
       handle.signal.addEventListener('abort', () => contentResized.disconnect())
       document.addEventListener(
@@ -559,6 +642,7 @@ export const SessionView = clientEntry(
         'load',
         (event) => {
           if (stuck && event.target instanceof HTMLImageElement) scrollToBottom()
+          else if (event.target instanceof HTMLImageElement) keepAnchorInPlace()
         },
         { signal: handle.signal, capture: true },
       )
@@ -878,7 +962,7 @@ export const SessionView = clientEntry(
                 <span>Say something below to get Claude going.</span>
               </div>
             ) : (
-              items.map((item) => {
+              [earlierMessages(), ...items.map((item) => {
                 if (item.kind === 'tools') {
                   return (
                     <ToolGroup key={item.id} id={item.id} events={item.events} results={log.results} working={working || waiting} open={expanded} onToggle={toggle} />
@@ -916,7 +1000,7 @@ export const SessionView = clientEntry(
                   return <ResultCard key={event.id} event={event} open={expanded.has(event.id)} onToggle={() => toggle(event.id)} />
                 }
                 return <TranscriptEvent key={event.id} event={event} />
-              })
+              })]
             )}
             {outgoing.map((message) => (
               <div key={message.key} class="msg-user outgoing">

@@ -29,6 +29,7 @@ export const SharedSessionView = clientEntry(
     let stuck = true
     let renderQueued = false
     let ended = ''
+    let olderCut = false
     let backlogLoaded = false
     let backlogSettled = false
     let backlogOverdue = false
@@ -83,6 +84,9 @@ export const SharedSessionView = clientEntry(
           onReady() {
             backlogLoaded = true
             scheduleRender()
+          },
+          onEarlier() {
+            olderCut = true
           },
           onProblem(problem) {
             unreachable = problem !== ''
@@ -220,7 +224,7 @@ export const SharedSessionView = clientEntry(
                   <p>No messages yet</p>
                 </div>
               ) : (
-                items.map((item) => {
+                [olderCut && <div key="earlier" class="transcript-notice transcript-earlier">Older messages are not shown</div>, ...items.map((item) => {
                   if (item.kind === 'tools') {
                     return <ToolGroup key={item.id} id={item.id} events={item.events} results={log.results} working={working} open={expanded} onToggle={toggle} />
                   }
@@ -258,7 +262,7 @@ export const SharedSessionView = clientEntry(
                     return <ResultCard key={event.id} event={event} open={expanded.has(event.id)} onToggle={() => toggle(event.id)} />
                   }
                   return <TranscriptEvent key={event.id} event={event} />
-                })
+                })]
               )}
               {working && !ended && <WorkingIndicator since={workingSince(log.events)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
               {ended && items.length > 0 && <div class="transcript-notice">{ended}</div>}

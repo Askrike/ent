@@ -851,12 +851,17 @@ if [ -z "$f" ] && live; then
 fi
 [ -n "$f" ] || { echo "session not found" >&2; exit 3; }
 size=$(stat -c %%s -- "$f")
-head -c "$size" -- "$f" | grep -E '"type":"(user|assistant|system|queue-operation)"|"type":"queued_command"' | tail -n %[2]d
+lines='"type":"(user|assistant|system|queue-operation)"|"type":"queued_command"'
+if [ "$(head -c "$size" -- "$f" | grep -cE "$lines")" -gt %[2]d ]; then echo '`+sessionBacklogEarlier+`'; fi
+head -c "$size" -- "$f" | grep -E "$lines" | tail -n %[2]d
 echo '`+sessionBacklogEnd+`'
 exec tail -c +$((size + 1)) -F -- "$f"`, sid, tail)
 }
 
-const sessionBacklogEnd = "bat:backlog-end"
+const (
+	sessionBacklogEnd     = "bat:backlog-end"
+	sessionBacklogEarlier = "bat:backlog-earlier"
+)
 
 func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
 	rec, sid, ok := s.sessionTarget(w, r)
@@ -929,6 +934,10 @@ func (s *Server) streamSessionEvents(w http.ResponseWriter, r *http.Request, san
 					flusher.Flush()
 				}
 				return
+			}
+			if string(bytes.TrimSpace(line)) == sessionBacklogEarlier {
+				fmt.Fprint(w, "event: earlier\ndata: {}\n\n")
+				continue
 			}
 			if string(bytes.TrimSpace(line)) == sessionBacklogEnd {
 				backlog = false

@@ -610,3 +610,16 @@ export function siteName(site: string) {
   let host = site.replace(/^https?:\/\//, '').replace(/^www\./, '').split('/')[0]
   return host || site
 }
+
+const queueKinds = new Set(['queued', 'dequeued', 'unqueued'])
+
+export function withEarlierEvents(log: EventLog, backlog: SessionEvent[]) {
+  let first = log.events[0]
+  let cutoff = first ? backlog.findIndex((event) => event.id === first.id) : -1
+  if (cutoff <= 0) return null
+  let merged = new EventLog()
+  for (let event of backlog.slice(0, cutoff)) if (!queueKinds.has(event.kind)) merged.add(event)
+  for (let event of log.events) merged.add(event)
+  merged.queue = log.queue
+  return merged
+}

@@ -2,8 +2,10 @@ package server
 
 import (
 	"bufio"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -618,5 +620,47 @@ func TestQueuedRoutineMessageShowsWithoutItsPreamble(t *testing.T) {
 	}
 	if m.Text == "Reply with only the word busy-ok." {
 		t.Fatal("the delivered text lost its preamble")
+	}
+}
+
+func TestStreamTellsWhenEarlierLinesAreLeftOut(t *testing.T) {
+	backlog := func(lines, tail int) []string {
+		home := t.TempDir()
+		dir := filepath.Join(home, ".claude", "projects", "-home-user")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		var transcript strings.Builder
+		for i := range lines {
+			fmt.Fprintf(&transcript, `{"type":"user","n":%d}`+"\n", i)
+		}
+		if err := os.WriteFile(filepath.Join(dir, sid+".jsonl"), []byte(transcript.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "sh", "-c", sessionStreamScript(sid, tail))
+		cmd.Env = append(os.Environ(), "HOME="+home)
+		out, err := cmd.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer cmd.Wait()
+		defer cancel()
+		var got []string
+		scanner := bufio.NewScanner(out)
+		for scanner.Scan() && scanner.Text() != sessionBacklogEnd {
+			got = append(got, scanner.Text())
+		}
+		return got
+	}
+	if got := backlog(5, 3); len(got) != 4 || got[0] != sessionBacklogEarlier || got[1] != `{"type":"user","n":2}` {
+		t.Fatalf("long transcript backlog %q", got)
+	}
+	if got := backlog(3, 3); len(got) != 3 || got[0] != `{"type":"user","n":0}` {
+		t.Fatalf("short transcript backlog %q", got)
 	}
 }

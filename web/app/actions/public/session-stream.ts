@@ -12,7 +12,7 @@ export function sharedSessionEventsUrl(token: string, tail = 2000) {
 
 export function streamSessionEvents(
   url: string,
-  handlers: { onEvent: (event: SessionEvent) => void; onState: (state: StreamState) => void; onReady: () => void; onProblem?: (problem: string) => void },
+  handlers: { onEvent: (event: SessionEvent) => void; onState: (state: StreamState) => void; onReady: () => void; onEarlier?: () => void; onProblem?: (problem: string) => void },
   signal: AbortSignal,
 ) {
   let source: EventSource | null = null
@@ -40,6 +40,7 @@ export function streamSessionEvents(
         handlers.onEvent(JSON.parse(message.data) as SessionEvent)
       } catch {}
     })
+    source.addEventListener('earlier', () => handlers.onEarlier?.())
     source.addEventListener('ready', () => {
       settle()
       handlers.onReady()
