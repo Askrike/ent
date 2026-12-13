@@ -139,6 +139,21 @@ func prepareSignIn(ctx context.Context, f loginFlow, r api.SiteLoginRequest) {
 	f.report(ctx, r.ID, api.SiteLoginProgress{Window: &visible})
 }
 
+func closeSignInWindow(id string) {
+	s, ok := signIns.LoadAndDelete(id)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	cdp, err := dialBrowser(ctx)
+	if err != nil {
+		return
+	}
+	defer cdp.Close()
+	cdp.call(ctx, "", "Target.closeTarget", map[string]any{"targetId": s.(signInSession).targetID}, nil)
+}
+
 func cookieFingerprint(cookies []cdpCookie, domains []string) map[string]string {
 	out := map[string]string{}
 	for _, c := range cookies {
@@ -223,13 +238,16 @@ func (f loginFlow) wait(ctx context.Context, current api.SiteLoginRequest) (stri
 		select {
 		case <-ctx.Done():
 			f.report(ctx, current.ID, api.SiteLoginProgress{State: api.LoginFailed, Detail: "Claude stopped waiting"})
+			closeSignInWindow(current.ID)
 			return "", ctx.Err()
 		case <-deadline.C:
 			f.report(ctx, current.ID, api.SiteLoginProgress{State: api.LoginFailed, Detail: "Claude stopped waiting after 20 minutes"})
+			closeSignInWindow(current.ID)
 			return "The user did not answer within 20 minutes. Carry on without signing in, or call request_login again later.", nil
 		case ev := <-events:
 			switch {
 			case ev.gone:
+				closeSignInWindow(current.ID)
 				return "The sign-in request is gone: it expired after a day or its sandbox was removed. Call request_login again.", nil
 			case ev.wait != nil:
 				current = ev.wait.Request
@@ -257,6 +275,9 @@ func (f loginFlow) wait(ctx context.Context, current api.SiteLoginRequest) (stri
 			continue
 		}
 		if text, done := settledResult(current); done {
+			if current.State == api.LoginDeclined {
+				closeSignInWindow(current.ID)
+			}
 			return text, nil
 		}
 		if f.call.Asker != nil {
