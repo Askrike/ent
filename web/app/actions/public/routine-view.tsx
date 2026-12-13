@@ -313,7 +313,6 @@ export const RoutineView = clientEntry(
       handle.update()
       try {
         adopt(await api<Routine>(base, { method: 'PATCH', body: { status } }))
-        toast.success(status === 'active' ? `${routineLabel(routine)} is active` : `${routineLabel(routine)} is paused`)
       } catch (caught) {
         toast.error(`Could not change ${routineLabel(routine)}`, errorMessage(caught))
       }
