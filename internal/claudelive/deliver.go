@@ -122,6 +122,7 @@ func (d *Deliverer) situation(ctx context.Context, req api.DeliverRequest, s Ses
 		Status:     s.Status,
 		WaitingFor: s.WaitingFor,
 		IdleFor:    d.Now().Sub(s.StatusSince()),
+		Command:    IsSlashCommand(req.Text),
 	}
 	if pane := s.Pane(); pane != "" {
 		if screen, err := d.Term.Capture(ctx, pane); err == nil {

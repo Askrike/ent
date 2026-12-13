@@ -1,6 +1,7 @@
 package claudelive
 
 import (
+	"regexp"
 	"strings"
 	"time"
 )
@@ -34,6 +35,13 @@ type Situation struct {
 	BoxRead    bool
 	Attached   bool
 	Channel    bool
+	Command    bool
+}
+
+var slashCommand = regexp.MustCompile(`^/[\w:.-]+(\s|$)`)
+
+func IsSlashCommand(text string) bool {
+	return slashCommand.MatchString(strings.TrimSpace(text))
 }
 
 func (s Situation) boxEmpty() bool {
@@ -58,6 +66,10 @@ func Decide(s Situation) (Route, string) {
 		return RouteWait, ReasonWorking
 	}
 	switch {
+	case s.Command && s.boxEmpty():
+		return RoutePaste, ""
+	case s.Command:
+		return RouteWait, ReasonDraft
 	case !s.Channel && s.boxEmpty():
 		return RoutePaste, ""
 	case !s.Channel:
