@@ -369,6 +369,9 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 	saved, _ := s.store.Routine(ctx, routine.ID)
 	view := s.routineView(ctx, saved, nil)
 	where := strings.TrimPrefix(view.Target, "→ ")
+	if saved.Place.Kind == "fork" && saved.Place.Cleanup == "delete" {
+		where += ", which is deleted when each run ends"
+	}
 	label := routineLabel(saved)
 	var text string
 	switch {
