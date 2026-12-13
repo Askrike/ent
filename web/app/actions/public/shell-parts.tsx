@@ -7,7 +7,7 @@ import { trackSoftKeyboard } from './keyboard.ts'
 import { hideTabbarOnScroll } from './tabbar.ts'
 import { subscribe, watchLiveState, watchServerVersion, type LiveState } from './live.ts'
 import { loginPageHref } from './login-card.tsx'
-import { byUpdated, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
+import { byUpdated, isSessionPath, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
 import { dismissToast, showToast, toast, watchToasts, type Toast } from './toast.ts'
 import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
@@ -225,7 +225,7 @@ function needsAttention(session: ClaudeSession) {
 }
 
 export function inboxEntries(list: ClaudeSession[], current: string) {
-  let everything = list.filter((session) => !session.archived).map((session) => (sessionHref(session) === current ? { ...session, unread: false } : session))
+  let everything = list.filter((session) => !session.archived).map((session) => (isSessionPath(session, current) ? { ...session, unread: false } : session))
   let { families } = sessionFamilies(everything)
   let entries = families
     .map((family) => {
@@ -331,7 +331,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
         href={href}
         data-state={state}
         data-child={child ? '' : undefined}
-        aria-current={href === current ? 'page' : undefined}
+        aria-current={isSessionPath(session, current) ? 'page' : undefined}
         data-rmx-prefetch="intent"
       >
         {state !== 'idle' && <span class="sr-only">{inboxStateLabels[state]}: </span>}
@@ -368,7 +368,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
         <ul class="working-list">
           {entries.map(({ family, children }) => {
             let key = familyKey(family.root)
-            let holdsCurrent = children.some((child) => sessionHref(child) === current)
+            let holdsCurrent = children.some((child) => isSessionPath(child, current))
             let open = openFamilies.has(key) || holdsCurrent
             return (
               <li key={key} class="working-family" data-parent={children.length > 0 ? '' : undefined} data-open={open && children.length > 0 ? 'true' : 'false'}>

@@ -4,6 +4,7 @@ import { describe, it } from 'remix/test'
 import { modelVersion } from './session-models.ts'
 import { parseInline, parseMarkdown, plainText } from './markdown.ts'
 import {
+  isSessionPath,
   EventLog,
   continuesFrom,
   toolSearchPhrase,
@@ -360,5 +361,15 @@ describe('toolSearchPhrase', () => {
     assert.equal(toolSearchPhrase('{"query":"select:mcp__plugin_bat_bat__create_routine"}', false), 'Loaded tool create_routine')
     assert.equal(toolSearchPhrase('{"query":"select:Read,mcp__browser__browser_click"}', true), 'Loading tools Read, browser_click')
     assert.equal(toolSearchPhrase('{"query":"slack send"}', false), 'Looked for tools: slack send')
+  })
+})
+
+describe('isSessionPath', () => {
+  it('knows the open session by its id, so a sandbox rename does not lose it', () => {
+    let session = { id: 'abc-1' }
+    assert.equal(isSessionPath(session, '/sandboxes/old-name/sessions/abc-1'), true)
+    assert.equal(isSessionPath(session, '/sandboxes/new-name/sessions/abc-1'), true)
+    assert.equal(isSessionPath(session, '/sandboxes/new-name/sessions/abc-12'), false)
+    assert.equal(isSessionPath(session, '/sessions'), false)
   })
 })

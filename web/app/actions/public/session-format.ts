@@ -64,6 +64,10 @@ export function sessionHref(session: Pick<ClaudeSession, 'id' | 'sandboxId' | 's
   return `/sandboxes/${encodeURIComponent(session.sandboxName || session.sandboxId)}/sessions/${encodeURIComponent(session.id)}`
 }
 
+export function isSessionPath(session: Pick<ClaudeSession, 'id'>, path: string) {
+  return path.startsWith('/sandboxes/') && path.endsWith(`/sessions/${encodeURIComponent(session.id)}`)
+}
+
 export function byUpdated(a: { updatedAt: string }, b: { updatedAt: string }) {
   return Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
 }
