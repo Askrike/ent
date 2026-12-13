@@ -85,6 +85,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
       if (event.type === 'sandbox' && event.sandbox.id === sandbox.id) {
         followRename(event.sandbox)
         sandbox = event.sandbox
+        now = Date.now()
         handle.update()
       } else if (event.type === 'sandbox.deleted' && event.deleted === sandbox.id) {
         leaveDeleted()
@@ -93,6 +94,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           .then((fresh) => {
             followRename(fresh)
             sandbox = fresh
+            now = Date.now()
             handle.update()
           })
           .catch((error) => {
