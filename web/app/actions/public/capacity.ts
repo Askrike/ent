@@ -1,5 +1,5 @@
 import { cliQuote, formatMemory } from './format.ts'
-import type { Size, Worker } from './types.ts'
+import type { Sandbox, Size, Worker } from './types.ts'
 
 export const reservedMemoryMB = 1024
 export const defaultGroup = 'default'
@@ -109,4 +109,19 @@ export function newSandboxCommand(command: NewSandboxCommand) {
   for (let repo of command.repos) parts.push(`--repo ${repo}`)
   for (let row of command.env) if (row.key.trim()) parts.push(`--env ${cliQuote(`${row.key.trim()}=${row.value}`)}`)
   return parts.join(' ')
+}
+
+export function forkRoomProblem(sandbox: Pick<Sandbox, 'name' | 'state' | 'nodeId' | 'group' | 'memoryMB'>, workers: (Capacity & Pick<Worker, 'id' | 'group' | 'schedulable'>)[]) {
+  let own = workers.filter((worker) => worker.id === sandbox.nodeId)
+  let pool = sandbox.state === 'running' ? own : [...own, ...workers.filter((worker) => worker.id !== sandbox.nodeId && worker.schedulable && worker.group === (sandbox.group || defaultGroup))]
+  if (pool.length === 0 || mostFreeMemoryMB(pool) >= sandbox.memoryMB) return null
+  let most = formatFreeMemory(mostFreeMemoryMB(pool))
+  if (sandbox.state === 'running') {
+    let others = workers.filter((worker) => worker.id !== sandbox.nodeId && worker.schedulable && worker.group === (sandbox.group || defaultGroup))
+    let roomElsewhere = others.length > 0 && mostFreeMemoryMB(others) >= sandbox.memoryMB
+    return roomElsewhere
+      ? `A copy of a running sandbox stays on its worker, which has ${most} of memory free; it needs ${formatMemory(sandbox.memoryMB)}. Stop ${sandbox.name} first and the copy goes to a worker with room.`
+      : `A copy needs ${formatMemory(sandbox.memoryMB)} of memory and its worker has ${most} free. Stop a sandbox you are not using to make room.`
+  }
+  return `No worker has ${formatMemory(sandbox.memoryMB)} of memory free for the copy right now (${most} at most). Stop a sandbox you are not using to make room.`
 }

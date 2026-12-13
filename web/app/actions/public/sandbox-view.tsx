@@ -10,12 +10,12 @@ import { Memories } from './memory-panel.tsx'
 import { Ports } from './ports-panel.tsx'
 import { SandboxSessions } from './session-parts.tsx'
 import { canStart, canStop, deleteSandbox, powerSandbox, reachable, sandboxHref, settledSandbox, type PowerAction } from './sandbox-actions.ts'
-import { defaultGroup } from './capacity.ts'
+import { defaultGroup, forkRoomProblem } from './capacity.ts'
 import { MoveDialog, canMove } from './move-dialog.tsx'
 import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
 import { replaceInTitle } from './page-title.ts'
 import { toast } from './toast.ts'
-import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample } from './types.ts'
+import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample, Worker } from './types.ts'
 import { UsageChart } from './usage-chart.tsx'
 import { mergeUsage, usageRanges, type UsageRangeKey } from './usage-data.ts'
 import {
@@ -868,6 +868,17 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
   let error: string | null = null
   let pending = false
   let wasOpen = false
+  let workers: Worker[] | null = null
+
+  async function loadWorkers() {
+    workers = null
+    try {
+      workers = (await api<Worker[]>('/api/v1/nodes', { signal: handle.signal })) ?? []
+    } catch {
+      workers = []
+    }
+    handle.update()
+  }
 
   function close() {
     if (!pending) handle.props.onClose()
@@ -875,8 +886,12 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
 
   return () => {
     let { open, sandbox } = handle.props
-    if (open && !wasOpen) error = null
+    if (open && !wasOpen) {
+      error = null
+      handle.queueTask(loadWorkers)
+    }
     wasOpen = open
+    let noRoom = workers ? forkRoomProblem(sandbox, workers) : null
     return (
       <Dialog
         open={open}
@@ -889,7 +904,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
               Cancel
             </button>
-            <button type="submit" form="fork-form" class="btn btn-primary" disabled={pending}>
+            <button type="submit" form="fork-form" class="btn btn-primary" disabled={pending || workers === null || noRoom !== null}>
               {pending ? <Spinner /> : <Icon name="fork" size={14} />}
               Fork sandbox
             </button>
@@ -922,6 +937,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
             <input class="input mono" name="name" placeholder={`${sandbox.name}-fork`} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" />
             <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
           </label>
+          {noRoom && <p class="hint warn-text">{noRoom}</p>}
           <ErrorText message={error} />
         </form>
       </Dialog>

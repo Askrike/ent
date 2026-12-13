@@ -6,6 +6,7 @@ import {
   fitAdvice,
   fitProblem,
   fittingCustomSize,
+  forkRoomProblem,
   formatFreeMemory,
   freeMemoryMB,
   mostFreeMemoryMB,
@@ -152,5 +153,29 @@ describe('fittingCustomSize', () => {
     assert.deepEqual(fittingCustomSize([worker(32768, 30208)]), { cpus: 1, memoryMB: 1536, diskGB: 20 })
     assert.deepEqual(fittingCustomSize([worker(8192, 8192)]), { cpus: 1, memoryMB: 1024, diskGB: 20 })
     assert.deepEqual(fittingCustomSize([]), { cpus: 1, memoryMB: 2048, diskGB: 20 })
+  })
+})
+
+describe('forkRoomProblem', () => {
+  let placed = (id: string, memoryMB: number, allocMemoryMB: number) => ({ id, group: 'default', schedulable: true, info: { memoryMB } as never, allocMemoryMB })
+  let full = placed('full', 16384, 15000)
+  let roomy = placed('roomy', 16384, 2048)
+
+  it('says to stop a running sandbox when only another worker has room for its copy', () => {
+    let problem = forkRoomProblem({ name: 'web', state: 'running', nodeId: 'full', group: 'default', memoryMB: 4096 }, [full, roomy])
+    assert.ok(problem?.includes('Stop web first'))
+  })
+
+  it('lets a stopped sandbox fork onto another worker with room', () => {
+    assert.equal(forkRoomProblem({ name: 'web', state: 'stopped', nodeId: 'full', group: 'default', memoryMB: 4096 }, [full, roomy]), null)
+  })
+
+  it('says to make room when no worker fits the copy', () => {
+    let problem = forkRoomProblem({ name: 'web', state: 'stopped', nodeId: 'full', group: 'default', memoryMB: 4096 }, [full])
+    assert.ok(problem?.startsWith('No worker has 4 GB of memory free for the copy'))
+  })
+
+  it('says nothing when its own worker has room', () => {
+    assert.equal(forkRoomProblem({ name: 'web', state: 'running', nodeId: 'roomy', group: 'default', memoryMB: 4096 }, [full, roomy]), null)
   })
 })
