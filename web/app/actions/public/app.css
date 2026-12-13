@@ -766,6 +766,7 @@ html[data-sidebar-resizing] canvas {
   color: var(--text-3);
   cursor: pointer;
   transition: background 100ms ease, color 100ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .icon-btn:hover {
@@ -4739,6 +4740,7 @@ html[data-terminal-docked] {
   color: var(--ink-text);
   cursor: pointer;
   transition: opacity 100ms ease;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .composer-send:disabled {
@@ -6371,6 +6373,7 @@ html[data-terminal-docked] {
   background: transparent;
   color: var(--text-3);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .composer-tool:hover,
