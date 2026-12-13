@@ -76,6 +76,12 @@ func TestRoutineCRUDAndValidation(t *testing.T) {
 	if len(skipped.Runs) != 1 || skipped.Runs[0].Status != api.RunSkipped || !strings.Contains(skipped.Runs[0].Reason, "paused") {
 		t.Fatalf("webhook on a paused routine: %+v", skipped)
 	}
+	if got := callBody(s, "GET", path, "", ""); got.Code != http.StatusMethodNotAllowed || !strings.Contains(got.Body.String(), `routine "nightly"`) || !strings.Contains(got.Body.String(), "curl -X POST '"+hookURL+"'") {
+		t.Fatalf("opened in a browser: %d %s", got.Code, got.Body.String())
+	}
+	if got := callBody(s, "GET", "/hooks/r/whr_nope", "", ""); got.Code != http.StatusNotFound {
+		t.Fatalf("unknown webhook opened: %d", got.Code)
+	}
 	if got := callBody(s, "POST", "/hooks/r/whr_nope", "", "{}"); got.Code != http.StatusNotFound {
 		t.Fatalf("unknown webhook: %d", got.Code)
 	}

@@ -478,6 +478,24 @@ func (s *Server) handleMetaReportRun(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toolText("Recorded "+outcome+" for run "+run.ID+" of routine "+run.RoutineName+"."))
 }
 
+func (s *Server) handleRoutineWebhookOpened(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	t, err := s.store.TriggerBySecret(ctx, hashToken(r.PathValue("token")))
+	if err != nil || t.Kind != api.TriggerWebhook {
+		writeError(w, http.StatusNotFound, "unknown webhook")
+		return
+	}
+	rec, err := s.store.Routine(ctx, t.RoutineID)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "unknown webhook")
+		return
+	}
+	w.Header().Set("Allow", http.MethodPost)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusMethodNotAllowed)
+	fmt.Fprintf(w, "This link runs the routine %q each time something sends a POST request to it. Opening it in a browser does not run it.\n\nTry it with:\n  curl -X POST '%s%s'\n", routineLabel(rec), s.cfg.BaseURL, r.URL.Path)
+}
+
 func (s *Server) handleRetiredHook(w http.ResponseWriter, r *http.Request) {
 	writeError(w, http.StatusGone, "båt triggers were replaced by routines. Create a routine with a webhook trigger at "+s.cfg.BaseURL+"/routines and use its new URL.")
 }

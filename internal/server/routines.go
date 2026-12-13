@@ -756,6 +756,7 @@ func (s *Server) routineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/automation/resume", s.auth(s.handleResumeAutomation))
 	mux.HandleFunc("POST /api/v1/automation/stop", s.auth(s.handleStopAutomation))
 	mux.HandleFunc("POST /hooks/r/{token}", s.handleRoutineWebhook)
+	mux.HandleFunc("GET /hooks/r/{token}", s.handleRoutineWebhookOpened)
 	mux.HandleFunc("POST /hooks/{token}", s.handleRetiredHook)
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/messages", s.sandboxAuth(s.handleListMessages))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/messages", s.sandboxAuth(s.handleSendMessage))
