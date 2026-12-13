@@ -8,7 +8,8 @@ import { markRead } from './session-input.ts'
 import { openedTime, sortByRecentlyOpened } from './recent-sessions.ts'
 import { followAllSessions } from './all-sessions.ts'
 import { SessionGlyph, SessionList, applySessionAction } from './session-parts.tsx'
-import { sessionFamilies, sessionKey } from './session-family.ts'
+import { sessionFamilies, sessionKey, type Family } from './session-family.ts'
+import { familyIsUnread, familyNeedsInput, isUnread, unreadFamilies } from './unread-rows.ts'
 import type { ClaudeSession } from './types.ts'
 import { CodeBlock, Spinner, moveRovingFocus, revealSelectedTab } from './ui.tsx'
 
@@ -70,18 +71,20 @@ function inFilter(session: ClaudeSession, filter: Filter) {
   return filter === 'all' || sessionState(session) === filter
 }
 
-function isUnread(session: ClaudeSession) {
-  return Boolean(session.unread) && sessionState(session) === 'ready'
+function rowsFor(visible: ClaudeSession[], filter: Filter, query: string, unreadRows: Family<ClaudeSession>[]): Family<ClaudeSession>[] {
+  if (query === '' && filter === 'all') return sessionFamilies(visible).families
+  if (query === '' && filter === 'unread') return unreadRows
+  return visible.map((session) => ({ root: session, members: [] }))
 }
 
 function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolean, membersOf: (session: ClaudeSession) => ClaudeSession[] = () => []): Group[] {
   let groups: Group[] = []
-  let anyIn = (session: ClaudeSession, test: (member: ClaudeSession) => boolean) => test(session) || membersOf(session).some(test)
+  let familyOf = (session: ClaudeSession) => ({ root: session, members: membersOf(session) })
   let latest = (session: ClaudeSession) => [session, ...membersOf(session)].map((member) => member.updatedAt).sort().at(-1) ?? session.updatedAt
   let rest = sessions
   if (pinActive) {
-    let waiting = sessions.filter((session) => anyIn(session, (member) => sessionState(member) === 'waiting'))
-    let unread = sessions.filter((session) => !waiting.includes(session) && isUnread(session))
+    let waiting = sessions.filter((session) => familyNeedsInput(familyOf(session)))
+    let unread = sessions.filter((session) => familyIsUnread(familyOf(session)))
     let working = sessions.filter((session) => !waiting.includes(session) && !unread.includes(session) && sessionState(session) === 'working')
     if (waiting.length > 0) groups.push({ key: 'waiting', label: 'Needs input', glyph: 'waiting', rows: waiting })
     if (unread.length > 0) groups.push({ key: 'unread', label: 'Unread', rows: unread })
@@ -244,12 +247,14 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   }
 
   return () => {
-    let counts = Object.fromEntries(filters.map((item) => [item.key, sessions.filter((session) => inFilter(session, item.key)).length])) as Record<Filter, number>
+    let unreadRows = unreadFamilies(sessions)
+    let counts = Object.fromEntries(
+      filters.map((item) => [item.key, item.key === 'unread' ? unreadRows.length : sessions.filter((session) => inFilter(session, item.key)).length]),
+    ) as Record<Filter, number>
     let normalized = query.trim().toLowerCase()
     let visible = sessions.filter((session) => matches(session, normalized) && inFilter(session, filter))
     let filtered = normalized !== '' || (filter !== 'all' && filter !== 'archived')
-    let nested = filter === 'all' && normalized === ''
-    let families = nested ? sessionFamilies(visible).families : visible.map((session) => ({ root: session, members: [] as ClaudeSession[] }))
+    let families = rowsFor(visible, filter, normalized, unreadRows)
     let membersByRoot = new Map(families.map((family) => [sessionKey(family.root), family.members]))
     let membersOf = (session: ClaudeSession) => membersByRoot.get(sessionKey(session)) ?? []
     let roots = families.map((family) => family.root)
@@ -319,7 +324,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                   )
                 })}
               </div>
-              {counts.unread > 0 && (
+              {sessions.some(isUnread) && (
                 <button type="button" class="btn btn-sm btn-ghost session-mark-read" aria-label="Mark all read" mix={on('click', markAllRead)}>
                   <Icon name="check" size={14} />
                   <span class="session-mark-read-long">Mark all read</span>
@@ -377,7 +382,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
             </div>
 
             <div role="tabpanel" id="session-filter-panel" aria-labelledby={`session-filter-${filter}`}>
-              {visible.length === 0 ? (
+              {families.length === 0 ? (
                 <div class="session-none">
                   <Icon name="search" size={18} />
                   <p>{normalized !== '' ? 'No sessions match.' : emptyFilterText[filter]}</p>

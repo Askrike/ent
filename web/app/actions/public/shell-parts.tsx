@@ -408,12 +408,16 @@ export const InboxBadge = clientEntry(import.meta.url, function InboxBadge(handl
     if (inboxCount !== undefined) listener(inboxCount)
   })
 
-  return () =>
-    count > 0 ? (
-      <span class="nav-badge" aria-label={`${count} need${count === 1 ? 's' : ''} you`}>
-        {count > 9 ? '9+' : count}
+  return () => {
+    if (count === 0) return null
+    let label = `${count} ${count === 1 ? 'session needs' : 'sessions need'} you: a question to answer or a reply to read`
+    return (
+      <span class="nav-badge" title={label}>
+        <span aria-hidden="true">{count > 9 ? '9+' : count}</span>
+        <span class="sr-only">{label}</span>
       </span>
-    ) : null
+    )
+  }
 })
 
 export interface NavMoreItem {
