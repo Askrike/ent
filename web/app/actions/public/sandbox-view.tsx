@@ -900,7 +900,11 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
         onClose={close}
         icon="fork"
         title={`Fork ${sandbox.name}`}
-        description="Copies the disk into a new sandbox on the same worker, or for a stopped sandbox on another worker in its group when that one is full. Files, packages and Claude history carry over; running processes don't. Writes to this sandbox pause while the copy is made."
+        description={
+          sandbox.state === 'running'
+            ? "Copies the disk into a new sandbox on the same worker. Files, packages and Claude history carry over; running processes don't. Anything writing to this sandbox's disk waits until the copy is made, which takes a minute or more with several GB of data; stop it first to avoid that."
+            : "Copies the disk into a new sandbox on the same worker, or on another worker in its group when that one is full. Files, packages and Claude history carry over."
+        }
         footer={
           <>
             <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
