@@ -6,6 +6,11 @@ export function formatMemory(megabytes: number) {
   return `${megabytes} MB`
 }
 
+export function formatCopied(bytes: number) {
+  let megabytes = Math.floor(bytes / 1048576)
+  return megabytes < 1024 ? `${megabytes} MB` : `${(megabytes / 1024).toFixed(1)} GB`
+}
+
 export function formatDisk(gigabytes: number) {
   if (gigabytes >= 1000) return `${(gigabytes / 1000).toFixed(gigabytes % 1000 === 0 ? 0 : 1)} TB`
   return `${Math.round(gigabytes)} GB`

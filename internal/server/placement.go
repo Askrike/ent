@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
@@ -217,8 +218,40 @@ func (s *Server) transferDisk(ctx context.Context, fromNode, sandboxID, toNode s
 		abandon(imp)
 	})
 	defer stop()
-	go io.Copy(imp, exported)
+	copied := new(atomic.Int64)
+	s.diskCopies.Store(spec.ID, copied)
+	defer s.diskCopies.Delete(spec.ID)
+	done := make(chan struct{})
+	defer close(done)
+	go s.publishCopyProgress(spec.ID, done)
+	go io.Copy(countingWriter{w: imp, n: copied}, exported)
 	return readResult(bufio.NewReader(imp))
+}
+
+const copyProgressInterval = 2 * time.Second
+
+func (s *Server) publishCopyProgress(sandboxID string, done <-chan struct{}) {
+	t := time.NewTicker(copyProgressInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-t.C:
+			s.publishSandbox(sandboxID)
+		}
+	}
+}
+
+type countingWriter struct {
+	w io.Writer
+	n *atomic.Int64
+}
+
+func (c countingWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n.Add(int64(n))
+	return n, err
 }
 
 func readResult(r *bufio.Reader) error {

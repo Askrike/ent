@@ -40,6 +40,7 @@ const unknownOwner = "unknown owner"
 
 type Server struct {
 	sandboxOwners sync.Map
+	diskCopies    sync.Map
 	quotaLocks    sync.Map
 	restarting    sync.Map
 	previewConns  previewConns

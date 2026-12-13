@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/agentproto"
@@ -56,6 +57,9 @@ func (s *Server) sandboxView(rec store.SandboxRecord) api.Sandbox {
 		sb.Repos = []string{}
 	}
 	sb.WorkerOffline = !s.hub.Connected(rec.NodeID)
+	if copied, ok := s.diskCopies.Load(rec.ID); ok {
+		sb.CopiedBytes = copied.(*atomic.Int64).Load()
+	}
 	return sb
 }
 

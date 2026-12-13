@@ -2,7 +2,7 @@ import { clientEntry, navigate, on, ref, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { ApiError, api, errorMessage } from './api.ts'
-import { formatDate, formatDisk, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
+import { formatCopied, formatDate, formatDisk, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { ConsolePane } from './console-pane.tsx'
@@ -179,6 +179,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                   <span class="truncate" title={sandbox.nodeName || undefined}>{sandbox.nodeName || 'unknown worker'}</span>
                 )}
                 {reachable(sandbox) && sandbox.startedAt ? <span>{`\u00a0· up ${since(sandbox.startedAt, now)}`}</span> : null}
+                {sandbox.copiedBytes ? <span>{`\u00a0· ${formatCopied(sandbox.copiedBytes)} copied`}</span> : null}
               </div>
             </div>
           </div>

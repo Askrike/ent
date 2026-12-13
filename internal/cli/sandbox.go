@@ -408,20 +408,55 @@ func moveCmd() *cobra.Command {
 			if !wantJSON() {
 				info("moving %s from %s; large disks take a few minutes", bold(sb.Name), from)
 			}
-			sb, err = c.WaitForState(ctx, sb.ID, api.SandboxStopped, nil)
+			sb, err = waitForMove(ctx, c, sb.ID)
 			if err != nil {
 				return err
 			}
 			if sb.Error != "" {
 				return errors.New(sb.Error)
 			}
-			return output(sb, func() { success("%s moved from %s to %s %s", bold(sb.Name), from, sb.NodeName, dim("("+time.Since(start).Round(time.Second).String()+")")) })
+			return output(sb, func() {
+				success("%s moved from %s to %s %s", bold(sb.Name), from, sb.NodeName, dim("("+time.Since(start).Round(time.Second).String()+")"))
+			})
 		},
 	}
 	cmd.Flags().StringVarP(&req.Node, "worker", "w", "", "move it to this worker")
 	cmd.RegisterFlagCompletionFunc("worker", completeWorker)
 	cmd.Flags().BoolVar(&noWait, "no-wait", false, "return immediately instead of waiting until it has moved")
 	return cmd
+}
+
+func waitForMove(ctx context.Context, c *client.Client, id string) (api.Sandbox, error) {
+	live := !wantJSON() && colorOn()
+	shown := false
+	for {
+		sb, err := c.GetSandbox(ctx, id)
+		if err != nil {
+			return sb, err
+		}
+		if sb.State != api.SandboxMoving {
+			if shown {
+				fmt.Fprint(os.Stderr, "\r\x1b[K")
+			}
+			return sb, nil
+		}
+		if live && sb.CopiedBytes > 0 {
+			fmt.Fprintf(os.Stderr, "\r\x1b[K%s%s copied", dim("› "), formatCopied(sb.CopiedBytes))
+			shown = true
+		}
+		select {
+		case <-ctx.Done():
+			return sb, ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+func formatCopied(n int64) string {
+	if n < 1<<30 {
+		return fmt.Sprintf("%d MB", n>>20)
+	}
+	return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
 }
 
 func forkCmd() *cobra.Command {

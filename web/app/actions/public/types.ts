@@ -53,6 +53,7 @@ export interface Sandbox {
   userId?: string
   owner?: string
   workerOffline?: boolean
+  copiedBytes?: number
   template?: string
   templateId?: string
   templateVersion?: number

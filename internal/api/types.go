@@ -95,7 +95,8 @@ type Sandbox struct {
 	UserID    string          `json:"userId,omitempty"`
 	Owner     string          `json:"owner,omitempty"`
 
-	WorkerOffline bool `json:"workerOffline,omitempty"`
+	WorkerOffline bool  `json:"workerOffline,omitempty"`
+	CopiedBytes   int64 `json:"copiedBytes,omitempty"`
 
 	Template        string        `json:"template,omitempty"`
 	TemplateID      string        `json:"templateId,omitempty"`

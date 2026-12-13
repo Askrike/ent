@@ -5,8 +5,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -295,5 +297,22 @@ func TestStartWithNoRoomAnywhereNamesEachWorkersShortfall(t *testing.T) {
 	want := "no worker has room to start " + stopped.Name + ": worker-full has 3072 MB memory free; worker-other has 3072 MB memory free"
 	if err == nil || err.Error() != want {
 		t.Fatalf("got %v\nwant %s", err, want)
+	}
+}
+
+func TestASandboxShowsHowMuchOfItsDiskHasBeenCopied(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "from", "", 16384, allFeatures...)
+	rec := placedSandbox(t, s, "from", api.SandboxMoving, 2048)
+	copied := new(atomic.Int64)
+	s.diskCopies.Store(rec.ID, copied)
+	w := countingWriter{w: io.Discard, n: copied}
+	w.Write(make([]byte, 3<<20))
+	if got := s.sandboxView(rec).CopiedBytes; got != 3<<20 {
+		t.Fatalf("copied %d bytes, want %d", got, 3<<20)
+	}
+	s.diskCopies.Delete(rec.ID)
+	if got := s.sandboxView(rec).CopiedBytes; got != 0 {
+		t.Fatalf("a finished copy still shows %d bytes", got)
 	}
 }
