@@ -2236,7 +2236,7 @@ a.tab {
 .toasts {
   position: fixed;
   right: 20px;
-  bottom: 20px;
+  bottom: max(20px, calc(var(--dock-clearance, 0px) + 8px));
   z-index: 100;
   display: flex;
   flex-direction: column;
@@ -4955,7 +4955,7 @@ html[data-terminal-docked] {
 @media (max-width: 860px) {
   .toasts {
     right: 12px;
-    bottom: calc(var(--tabbar-space) + 12px);
+    bottom: max(calc(var(--tabbar-space) + 12px), calc(var(--dock-clearance, 0px) + 8px));
     width: calc(100vw - 24px);
   }
   .transcript-dock {

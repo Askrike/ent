@@ -274,6 +274,14 @@ export const SessionView = clientEntry(
       handle.queueTask(keepAnchorInPlace)
     }
 
+    function keepToastsAboveDock() {
+      let dock = document.querySelector('.transcript-dock')
+      if (!dock) return
+      let box = dock.getBoundingClientRect()
+      let docked = box.bottom > window.innerHeight - dock.clientHeight
+      document.documentElement.style.setProperty('--dock-clearance', `${docked ? Math.max(0, Math.round(window.innerHeight - box.top)) : 0}px`)
+    }
+
     function keepAnchorInPlace() {
       if (!heldAnchor) return
       if (!heldAnchor.element.isConnected || performance.now() > heldAnchor.until) {
@@ -630,6 +638,15 @@ export const SessionView = clientEntry(
       let contentResized = new ResizeObserver(() => {
         if (stuck) scrollToBottom()
         else keepAnchorInPlace()
+        keepToastsAboveDock()
+      })
+      let dock = document.querySelector('.transcript-dock')
+      let dockResized = new ResizeObserver(keepToastsAboveDock)
+      if (dock) dockResized.observe(dock)
+      window.addEventListener('resize', keepToastsAboveDock, { signal: handle.signal })
+      handle.signal.addEventListener('abort', () => {
+        dockResized.disconnect()
+        document.documentElement.style.removeProperty('--dock-clearance')
       })
       for (let input of ['wheel', 'touchstart', 'keydown'] as const) {
         window.addEventListener(input, () => (heldAnchor = null), { signal: handle.signal, passive: true })
