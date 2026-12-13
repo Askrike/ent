@@ -129,7 +129,7 @@ export function AddWorkerDialog(handle: Handle<{ open: boolean; onClose: () => v
                 class="input mono"
                 value={group}
                 placeholder={defaultGroup}
-                pattern={namePattern}
+                pattern={namePattern} maxLength={40}
                 title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter"
                 autocomplete="off"
                 autocapitalize="off"

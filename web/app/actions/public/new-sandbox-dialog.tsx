@@ -339,7 +339,7 @@ export function NewSandboxDialog(
                 name="name"
                 value={name}
                 placeholder="auto-generated, like salty-sloop"
-                pattern={namePattern}
+                pattern={namePattern} maxLength={40}
                 title="Lowercase letters, digits and dashes"
                 autocomplete="off"
                 autocapitalize="off"
