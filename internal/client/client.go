@@ -502,8 +502,9 @@ func (c *Client) ConnectWatching(ctx context.Context, id string, linked func(up 
 	}, linked)
 }
 
-func sandboxGone(status int, message string) bool {
-	if status == http.StatusNotFound {
+func cannotReconnect(status int, message string) bool {
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
 		return true
 	}
 	if status != http.StatusConflict {
@@ -527,7 +528,7 @@ func (c *Client) connectOnce(ctx context.Context, id string) (net.Conn, error) {
 			var e api.Error
 			if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error != "" {
 				err := apiError(resp.StatusCode, e.Error, path)
-				if sandboxGone(resp.StatusCode, e.Error) {
+				if cannotReconnect(resp.StatusCode, e.Error) {
 					return nil, resume.Permanent(err)
 				}
 				return nil, err

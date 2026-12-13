@@ -50,3 +50,22 @@ func TestOtherNotFoundErrorsAreKept(t *testing.T) {
 		t.Fatalf("ArchiveSession error = %v", err)
 	}
 }
+
+func TestReconnectGivesUpOnlyWhenItCannotSucceed(t *testing.T) {
+	for _, c := range []struct {
+		status  int
+		message string
+		want    bool
+	}{
+		{401, "sign in again", true},
+		{404, "sandbox not found", true},
+		{409, "sandbox salty-sloop is stopped", true},
+		{409, "sandbox salty-sloop is starting", false},
+		{502, "worker is offline", false},
+		{503, "control plane is restarting", false},
+	} {
+		if got := cannotReconnect(c.status, c.message); got != c.want {
+			t.Errorf("%d %q: got %v", c.status, c.message, got)
+		}
+	}
+}
