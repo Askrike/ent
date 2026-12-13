@@ -169,16 +169,16 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                 </button>
                 <SandboxStatusPill sandbox={sandbox} />
               </div>
-              <div class="sub">
-                {sizeSummary(sandbox)} on{' '}
+              <div class="sub sub-line">
+                <span>{sizeSummary(sandbox)} on{'\u00a0'}</span>
                 {handle.props.admin ?? true ? (
-                  <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                  <a class="link truncate" title={sandbox.nodeName || undefined} href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
                     {sandbox.nodeName || 'unknown worker'}
                   </a>
                 ) : (
-                  sandbox.nodeName || 'unknown worker'
+                  <span class="truncate" title={sandbox.nodeName || undefined}>{sandbox.nodeName || 'unknown worker'}</span>
                 )}
-                {reachable(sandbox) && sandbox.startedAt ? ` · up ${since(sandbox.startedAt, now)}` : ''}
+                {reachable(sandbox) && sandbox.startedAt ? <span>{`\u00a0· up ${since(sandbox.startedAt, now)}`}</span> : null}
               </div>
             </div>
           </div>

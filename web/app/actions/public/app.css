@@ -2566,6 +2566,21 @@ a.tab {
   font-variant-numeric: tabular-nums;
 }
 
+.detail-title .sub-line {
+  display: flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.detail-title .sub-line > * {
+  flex: none;
+}
+
+.detail-title .sub-line > .truncate {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 .console {
   position: relative;
   display: flex;
