@@ -1,4 +1,5 @@
 import { api, errorMessage } from './api.ts'
+import { withRoomAdvice } from './capacity.ts'
 import { toast } from './toast.ts'
 import type { Sandbox } from './types.ts'
 
@@ -16,7 +17,7 @@ export async function powerSandbox(sandbox: Sandbox, action: PowerAction) {
     toast.info(`${actionLabels[action]} ${sandbox.name}…`)
     return updated
   } catch (error) {
-    toast.error(`Could not ${action} ${sandbox.name}`, errorMessage(error))
+    toast.error(`Could not ${action} ${sandbox.name}`, withRoomAdvice(errorMessage(error)))
     return null
   }
 }

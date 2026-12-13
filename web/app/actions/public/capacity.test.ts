@@ -2,6 +2,7 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import {
+  withRoomAdvice,
   customSizeProblem,
   fitAdvice,
   fitProblem,
@@ -182,5 +183,12 @@ describe('forkRoomProblem', () => {
 
   it('says nothing when its own worker has room', () => {
     assert.equal(forkRoomProblem({ name: 'web', state: 'running', nodeId: 'roomy', group: 'default', memoryMB: 4096 }, [full, roomy]), null)
+  })
+})
+
+describe('withRoomAdvice', () => {
+  it('says how to make room when no worker can start a sandbox', () => {
+    assert.equal(withRoomAdvice('no worker has room to start web: w1 has 344 MB memory free'), 'no worker has room to start web: w1 has 344 MB memory free. Stop a sandbox you are not using to make room.')
+    assert.equal(withRoomAdvice('web is running'), 'web is running')
   })
 })

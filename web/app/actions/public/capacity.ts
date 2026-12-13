@@ -125,3 +125,8 @@ export function forkRoomProblem(sandbox: Pick<Sandbox, 'name' | 'state' | 'nodeI
   }
   return `No worker has ${formatMemory(sandbox.memoryMB)} of memory free for the copy right now (${most} at most). Stop a sandbox you are not using to make room.`
 }
+
+export function withRoomAdvice(message: string) {
+  let full = message.startsWith('no worker has room to start ') || (message.includes(' cannot start because ') && message.includes('no other worker can take '))
+  return full ? `${message}. Stop a sandbox you are not using to make room.` : message
+}
