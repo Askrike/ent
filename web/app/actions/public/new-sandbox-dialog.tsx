@@ -314,7 +314,7 @@ export function NewSandboxDialog(
                 value={from}
                 mix={on('change', (event) => startFrom(event.currentTarget.value))}
               >
-                <option value="">Blank image · Ubuntu 24.04 with Claude Code</option>
+                <option value="">Blank image</option>
                 {templates.map((option) => (
                   <option key={option.id} value={option.name}>
                     Template {option.name} · {versionLabel(option.version)}
@@ -327,7 +327,7 @@ export function NewSandboxDialog(
                 ? `A copy of ${template.name} ${versionLabel(template.version)}${template.setup ? ', then its setup command runs once after the first boot' : ''}.`
                 : templates && templates.length === 0
                   ? 'Save a prepared sandbox as a template to start new ones from it.'
-                  : 'Pick a template to start from a prepared disk instead of a fresh image.'}
+                  : 'Ubuntu 24.04 with Claude Code. Pick a template to start from a prepared disk instead.'}
             </span>
           </label>
 
@@ -338,7 +338,7 @@ export function NewSandboxDialog(
                 class="input mono"
                 name="name"
                 value={name}
-                placeholder="auto-generated, like salty-sloop"
+                placeholder="optional, like salty-sloop"
                 pattern={namePattern} maxLength={40}
                 title="Lowercase letters, digits and dashes"
                 autocomplete="off"
