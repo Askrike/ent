@@ -577,15 +577,15 @@ func credentialsResult(site, loginID string, hasTOTP, saved bool) string {
 }
 
 func (f loginFlow) savedLoginFor(ctx context.Context, site string) (grantedLogin, bool) {
-	site = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(site)), "www.")
-	if u, err := url.Parse(site); err == nil && u.Host != "" {
-		site = strings.TrimPrefix(u.Hostname(), "www.")
-	}
+	host := api.LoginHost(site)
 	var logins []grantedLogin
 	if err := f.request(ctx, http.MethodGet, "/v1/logins", nil, &logins); err != nil {
 		return grantedLogin{}, false
 	}
-	i := slices.IndexFunc(logins, func(l grantedLogin) bool { return l.Site == site })
+	i := slices.IndexFunc(logins, func(l grantedLogin) bool { return l.Site == host })
+	if i < 0 {
+		i = slices.IndexFunc(logins, func(l grantedLogin) bool { return hostIn(host, []string{api.LoginHost(l.Site)}) })
+	}
 	if i < 0 {
 		return grantedLogin{}, false
 	}

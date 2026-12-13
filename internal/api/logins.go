@@ -1,9 +1,21 @@
 package api
 
 import (
+	"net/url"
 	"strings"
 	"time"
 )
+
+func LoginHost(site string) string {
+	site = strings.ToLower(strings.TrimSpace(site))
+	if !strings.Contains(site, "://") {
+		site = "https://" + site
+	}
+	if u, err := url.Parse(site); err == nil && u.Hostname() != "" {
+		site = u.Hostname()
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(site, "www."), ".")
+}
 
 const (
 	LoginAsking      = "asking"

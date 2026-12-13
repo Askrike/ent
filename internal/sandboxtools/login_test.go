@@ -293,3 +293,14 @@ func TestStoppingAfterSafariNeedsFullDiskAccessTellsClaudeWhy(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedLoginMatchesAPortOrASubdomainOfItsSite(t *testing.T) {
+	for _, site := range []string{"localhost:8123", "http://localhost:8123/login", "accounts.localhost"} {
+		cp := newFakeLogins("Chrome")
+		cp.saved = []grantedLogin{{ID: "lg_other", Site: "example.com"}, {ID: "lg_1", Site: "localhost"}}
+		text := waitText(t, runFlow(t, cp, newFakeAsker(), RequestLoginInput{Site: site, Reason: "test"}))
+		if !strings.Contains(text, `"lg_1"`) {
+			t.Fatalf("%s: %s", site, text)
+		}
+	}
+}

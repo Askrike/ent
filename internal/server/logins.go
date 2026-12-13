@@ -151,7 +151,7 @@ func (s *Server) newLogin(site, username, password, totpSecret string, sandboxes
 	if sandboxes == nil {
 		sandboxes = []string{}
 	}
-	l := storedLogin{ID: "lg_" + randomID(10), Site: site, Username: username, HasTOTP: totp != "", Sandboxes: sandboxes, CreatedAt: time.Now().UTC()}
+	l := storedLogin{ID: "lg_" + randomID(10), Site: api.LoginHost(site), Username: username, HasTOTP: totp != "", Sandboxes: sandboxes, CreatedAt: time.Now().UTC()}
 	l.Sealed, err = s.sealLogin(l.ID, loginSecrets{Password: password, TOTP: totp})
 	return l, err
 }
@@ -292,7 +292,7 @@ func (s *Server) handleCreateLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	var out api.SavedLogin
 	err := s.changeLogins(r.Context(), userID, func(logins []storedLogin) ([]storedLogin, error) {
-		l, err := s.newLogin(NormalizeSite(in.Site), in.Username, in.Password, in.TOTP, slices.Compact(slices.Sorted(slices.Values(in.Sandboxes))))
+		l, err := s.newLogin(in.Site, in.Username, in.Password, in.TOTP, slices.Compact(slices.Sorted(slices.Values(in.Sandboxes))))
 		if err != nil {
 			return nil, err
 		}
