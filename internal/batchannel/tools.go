@@ -96,7 +96,7 @@ var tools = []tool{
 	},
 	{
 		Name:        "report_run",
-		Description: "Report the outcome of the routine run this turn belongs to: pass or fail, with a one or two sentence summary. Call it at the end of every routine run; without it the run counts as passed. Fail when the work could not be done or what the routine checks is broken.",
+		Description: "Report the outcome of the routine run this turn belongs to: pass or fail, with a one or two sentence summary. Call it at the end of every routine run, alone and after every other tool result is back, so the summary says what really happened; without it the run counts as passed. A later call replaces an earlier one. Fail when the work could not be done or what the routine checks is broken.",
 		InputSchema: object([]string{"outcome", "summary"}, map[string]any{
 			"outcome": map[string]any{"type": "string", "enum": []string{"pass", "fail"}},
 			"summary": str("What happened, briefly."),
