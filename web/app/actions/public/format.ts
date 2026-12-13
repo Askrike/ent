@@ -34,6 +34,7 @@ export function since(iso: string | undefined, now: number) {
 export function timeUntil(iso: string | undefined, now: number) {
   if (!iso) return null
   let seconds = (Date.parse(iso) - now) / 1000
+  if (seconds <= 0) return 'now'
   if (seconds <= 60) return 'in a minute'
   return `in ${formatDuration(seconds)}`
 }
