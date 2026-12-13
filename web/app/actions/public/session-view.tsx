@@ -949,7 +949,7 @@ export const SessionView = clientEntry(
               <div class="transcript-empty">
                 <Icon name="message" size={22} />
                 <p>
-                  {sandboxName || 'The sandbox'} is {sandboxState === 'stopped' || sandboxState === 'stopping' || sandboxState === 'error' ? 'stopped' : 'starting'}
+                  {sandboxName || 'The sandbox'} is {sandboxState === 'stopped' || sandboxState === 'error' ? 'stopped' : sandboxState === 'stopping' ? 'stopping' : 'starting'}
                 </p>
                 <span>Its transcript shows once it runs.{sandboxState === 'stopped' && mailboxWaiting === 0 ? ' A message sent below starts it.' : ''}</span>
               </div>
