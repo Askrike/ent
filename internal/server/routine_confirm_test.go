@@ -183,7 +183,7 @@ func TestClaudeProposesAWebhookRoutineAndGivesItsLinkOnceConfirmed(t *testing.T)
 	if code != http.StatusCreated || out.Routine.Status != api.RoutineSuggested || len(out.Routine.Triggers) != 1 || out.Routine.Triggers[0].Kind != api.TriggerWebhook {
 		t.Fatalf("%d %+v", code, out)
 	}
-	if strings.Contains(out.Text, "/hooks/") || !strings.Contains(out.Text, "Make a new link") || !strings.Contains(out.Text, "deleted when each run ends") {
+	if strings.Contains(out.Text, "/hooks/") || !strings.Contains(out.Text, "Make a new link") || !strings.Contains(out.Text, "deleted once each run has ended") {
 		t.Fatalf("suggestion text %q", out.Text)
 	}
 

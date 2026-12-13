@@ -370,7 +370,7 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 	view := s.routineView(ctx, saved, nil)
 	where := strings.TrimPrefix(view.Target, "→ ")
 	if saved.Place.Kind == "fork" && saved.Place.Cleanup == "delete" {
-		where += ", which is deleted when each run ends"
+		where += ", which is deleted once each run has ended and the copy has sat idle for 10 minutes"
 	}
 	label := routineLabel(saved)
 	var text string
