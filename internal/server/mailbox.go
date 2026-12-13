@@ -209,6 +209,9 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 	case api.DeliverAbsorbed:
 		s.failMessage(ctx, m, "merged into a turn typed in the terminal", false)
 		return jobWait(time.Now().Add(deliverWaitBusy), ""), false, nil
+	case api.DeliverUnseen:
+		s.failMessage(ctx, m, res.Reason, true)
+		return jobWait(time.Now().Add(deliverWaitBusy), ""), false, nil
 	case api.DeliverNotRunning:
 		code, err := s.runInSandbox(ctx, rec.ID, sessionResumeScript(sess.ClaudeID, ""), io.Discard)
 		switch {

@@ -354,6 +354,7 @@ const (
 	DeliverAbsorbed   DeliverOutcome = "absorbed"
 	DeliverWait       DeliverOutcome = "wait"
 	DeliverNotRunning DeliverOutcome = "not_running"
+	DeliverUnseen     DeliverOutcome = "unseen"
 )
 
 type DeliverResult struct {

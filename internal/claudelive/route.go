@@ -19,6 +19,7 @@ const (
 	ReasonQuestion    = "Claude is waiting for an answer"
 	ReasonDraft       = "waiting for the terminal draft"
 	ReasonUnconfirmed = "not confirmed yet"
+	ReasonUnseen      = "typed into Claude's terminal, but its transcript never showed it, so båt did not type it again"
 	ReasonNoPane      = "the session isn't in a tmux pane båt can reach"
 )
 

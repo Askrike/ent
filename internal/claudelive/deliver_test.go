@@ -104,6 +104,7 @@ func newHarness(t *testing.T, status string) *harness {
 		Poll:          5 * time.Millisecond,
 		ConfirmWithin: 100 * time.Millisecond,
 		IdleWithin:    500 * time.Millisecond,
+		SeenWithin:    time.Minute,
 	}
 	return h
 }
@@ -261,6 +262,34 @@ func TestUnconfirmedWaits(t *testing.T) {
 	if got.Result != api.DeliverWait || got.Reason != ReasonUnconfirmed || got.Route != "paste" {
 		t.Fatalf("got %+v", got)
 	}
+}
+
+func TestUnconfirmedPasteIsNeverTypedTwice(t *testing.T) {
+	h := newHarness(t, "idle")
+	h.term.silent = true
+	req := request("person", "p1")
+	req.Interrupt = true
+	h.deliver(req)
+	h.m.claudeStatus("busy", time.Now())
+	got := h.deliver(req)
+	if got.Result != api.DeliverWait || got.Reason != ReasonUnconfirmed || len(h.term.pastes) != 1 || h.term.escapes != 0 {
+		t.Fatalf("got %+v after %d pastes and %d escapes", got, len(h.term.pastes), h.term.escapes)
+	}
+	h.d.SeenWithin = 0
+	got = h.deliver(req)
+	if got.Result != api.DeliverUnseen || got.Reason != ReasonUnseen || len(h.term.pastes) != 1 {
+		t.Fatalf("got %+v after %d pastes", got, len(h.term.pastes))
+	}
+}
+
+func TestLatePasteEntryStillConfirms(t *testing.T) {
+	h := newHarness(t, "idle")
+	h.term.silent = true
+	req := request("person", "p1")
+	h.deliver(req)
+	h.m.appendEntry(map[string]any{"type": "user", "promptId": "late", "timestamp": time.Now().UTC(), "message": map[string]any{"role": "user", "content": "<pasted_content id=\"x\">\n" + req.Text + "\n</pasted_content id=\"x\">"}})
+	h.d.SeenWithin = 0
+	expect(t, h.deliver(req), api.DeliverDelivered, "", "late")
 }
 
 func TestValidateDeliver(t *testing.T) {

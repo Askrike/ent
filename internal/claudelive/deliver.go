@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/anforsm/bat.dev/internal/api"
@@ -18,6 +19,7 @@ type Deliverer struct {
 	Poll          time.Duration
 	ConfirmWithin time.Duration
 	IdleWithin    time.Duration
+	SeenWithin    time.Duration
 }
 
 func NewDeliverer() *Deliverer {
@@ -29,6 +31,7 @@ func NewDeliverer() *Deliverer {
 		Poll:          200 * time.Millisecond,
 		ConfirmWithin: 5 * time.Second,
 		IdleWithin:    10 * time.Second,
+		SeenWithin:    time.Minute,
 	}
 }
 
@@ -144,6 +147,9 @@ func (d *Deliverer) Deliver(ctx context.Context, req api.DeliverRequest) api.Del
 	if r, done := settled(d.lookup(req, ""), "", s.PID); done {
 		return r
 	}
+	if pastedAt, ok := d.pastedAt(req.MessageID); ok {
+		return d.unseenPaste(pastedAt, s.PID)
+	}
 	if req.Interrupt && s.Status != "idle" && s.Pane() != "" {
 		if err := d.Term.Escape(ctx, s.Pane()); err == nil {
 			s = d.waitIdle(ctx, s)
@@ -175,7 +181,9 @@ func (d *Deliverer) Deliver(ctx context.Context, req api.DeliverRequest) api.Del
 		if s.Pane() == "" {
 			return wait(ReasonNoPane, s.PID)
 		}
+		d.markPasted(req.MessageID)
 		if err := d.Term.Paste(ctx, s.Pane(), req.Text); err != nil {
+			os.Remove(d.Env.PasteMark(req.MessageID))
 			return wait("the paste failed: "+err.Error(), s.PID)
 		}
 	}
@@ -194,4 +202,45 @@ func (d *Deliverer) confirm(ctx context.Context, req api.DeliverRequest, route R
 			return r
 		}
 	}
+}
+
+func (d *Deliverer) pastedAt(messageID string) (time.Time, bool) {
+	path := d.Env.PasteMark(messageID)
+	if path == "" {
+		return time.Time{}, false
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return info.ModTime(), true
+}
+
+func (d *Deliverer) markPasted(messageID string) {
+	path := d.Env.PasteMark(messageID)
+	if path == "" {
+		return
+	}
+	dir := filepath.Dir(path)
+	os.MkdirAll(dir, 0o700)
+	pruneOlderThan(dir, d.Now().Add(-48*time.Hour))
+	os.WriteFile(path, nil, 0o600)
+}
+
+func pruneOlderThan(dir string, cutoff time.Time) {
+	entries, _ := os.ReadDir(dir)
+	for _, entry := range entries {
+		if info, err := entry.Info(); err == nil && info.ModTime().Before(cutoff) {
+			os.Remove(filepath.Join(dir, entry.Name()))
+		}
+	}
+}
+
+func (d *Deliverer) unseenPaste(pastedAt time.Time, pid int) api.DeliverResult {
+	if d.Now().Sub(pastedAt) < d.SeenWithin {
+		r := wait(ReasonUnconfirmed, pid)
+		r.Route = string(RoutePaste)
+		return r
+	}
+	return api.DeliverResult{Result: api.DeliverUnseen, Route: string(RoutePaste), Reason: ReasonUnseen, PID: pid}
 }

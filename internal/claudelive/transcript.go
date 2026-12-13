@@ -96,9 +96,11 @@ func (w Wanted) carriesTag(text string) bool {
 var (
 	commandName = regexp.MustCompile(`<command-name>([^<]*)</command-name>`)
 	commandArgs = regexp.MustCompile(`(?s)<command-args>(.*?)</command-args>`)
+	pastedBlock = regexp.MustCompile(`(?s)<pasted_content id="[^"]*">\n?(.*?)\n?</pasted_content id="[^"]*">`)
 )
 
 func typedForm(text string) string {
+	text = pastedBlock.ReplaceAllString(text, "$1")
 	name := commandName.FindStringSubmatch(text)
 	if name == nil {
 		return strings.TrimSpace(text)

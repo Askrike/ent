@@ -1,6 +1,7 @@
 package claudelive
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -40,8 +41,10 @@ func TestScanRealTranscript(t *testing.T) {
 func TestTypedForm(t *testing.T) {
 	cases := map[string]string{
 		"plain text": "plain text",
-		"<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>10m hi</command-args>": "/loop 10m hi",
-		"<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>":     "/clear",
+		"<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>10m hi</command-args>":               "/loop 10m hi",
+		"<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>":                   "/clear",
+		"\n\n<pasted_content id=\"6f9f\">\ngit push -u origin main\nCould you try pushing to this one?\n</pasted_content id=\"6f9f\">\n": "git push -u origin main\nCould you try pushing to this one?",
+		"<pasted_content id=\"a1\">\none line\n</pasted_content id=\"a1\">":                                                              "one line",
 	}
 	for in, want := range cases {
 		if got := typedForm(in); got != want {
@@ -56,5 +59,14 @@ func TestScanMissingFile(t *testing.T) {
 	}
 	if m := ScanTranscriptFile("testdata/none.jsonl", Wanted{MessageID: "x"}); m.Found != NotFound {
 		t.Fatal(m)
+	}
+}
+
+func TestWrappedPasteIsDelivered(t *testing.T) {
+	entry := `{"type":"user","promptId":"p-wrapped","timestamp":"2026-12-12T17:46:40Z","message":{"role":"user","content":"\n\n<pasted_content id=\"6f9f\">\ngit branch -M main\nCould you try pushing to this one?\n</pasted_content id=\"6f9f\">\n"}}`
+	w := Wanted{MessageID: "m-1", PasteText: "git branch -M main\nCould you try pushing to this one?", Since: at("2026-12-12T17:46:33Z")}
+	m := ScanTranscript(strings.NewReader(entry+"\n"), w)
+	if m.Found != FoundDelivered || m.PromptID != "p-wrapped" {
+		t.Fatalf("got %+v", m)
 	}
 }

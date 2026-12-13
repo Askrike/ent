@@ -187,6 +187,13 @@ func (e Env) ChannelDir() string {
 	return filepath.Join(e.Home, ".cache", "bat", "channels")
 }
 
+func (e Env) PasteMark(messageID string) string {
+	if messageID == "" || strings.ContainsAny(messageID, "/\\.") {
+		return ""
+	}
+	return filepath.Join(e.Home, ".cache", "bat", "pasted", messageID)
+}
+
 func (e Env) ChannelSocket(pid int) string {
 	return filepath.Join(e.ChannelDir(), strconv.Itoa(pid)+".sock")
 }
