@@ -46,6 +46,7 @@ import { sessionEventsUrl, streamSessionEvents, type StreamState } from './sessi
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import { LoginToolCard } from './login-card.tsx'
 import type { ClaudeSession, Message, MessageMode, Routine, SandboxState, SessionEvent } from './types.ts'
+import { historyEntryKey, loadedByBackOrForward, readingPosition, rememberReadingPosition } from './reading-position.ts'
 import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 
@@ -126,6 +127,9 @@ export const SessionView = clientEntry(
     let scrolledPast = false
     let lastScrollY = 0
     let navigating = false
+    let traversedTo = ''
+    let connectedOnce = false
+    let restoringTo: number | undefined
     let resolvingSince = 0
     let turnSentAt = 0
     let freshFrom = 0
@@ -166,6 +170,30 @@ export const SessionView = clientEntry(
       return window.scrollY > headerScrollDepth
     }
 
+    function arrivedByTraversal(entry: string) {
+      if (traversedTo) return traversedTo === entry
+      if (connectedOnce) return false
+      if (typeof navigation !== 'undefined' && navigation.transition) return navigation.transition.navigationType === 'traverse'
+      return loadedByBackOrForward()
+    }
+
+    function rememberWhereReading() {
+      if (!connectedTo || restoringTo !== undefined) return
+      rememberReadingPosition(historyEntryKey(), stuck ? null : window.scrollY)
+    }
+
+    function restoreReadingPosition() {
+      if (restoringTo === undefined) return
+      let reachable = document.documentElement.scrollHeight - window.innerHeight
+      window.scrollTo({ top: Math.min(restoringTo, Math.max(0, reachable)), behavior: 'instant' })
+      lastScrollY = window.scrollY
+      if (backlogSettled && !navigating) restoringTo = undefined
+    }
+
+    function stopRestoring() {
+      restoringTo = undefined
+    }
+
     function scrollToBottomWithBar() {
       scrollToBottom()
       let past = isPastHeader()
@@ -181,6 +209,7 @@ export const SessionView = clientEntry(
         renderQueued = false
         handle.update()
         if (stuck) handle.queueTask(scrollToBottomWithBar)
+        else if (restoringTo !== undefined) handle.queueTask(restoreReadingPosition)
       })
     }
 
@@ -368,7 +397,10 @@ export const SessionView = clientEntry(
       expanded = new Set()
       pending = []
       unseen = 0
-      stuck = true
+      let entry = historyEntryKey()
+      restoringTo = arrivedByTraversal(entry) ? readingPosition(entry) : undefined
+      connectedOnce = true
+      stuck = restoringTo === undefined
       streamProblem = ''
       shownStarting = false
       earlier = log.olderCut ? 'cut' : log.earlierAvailable && !log.earlierLoaded ? 'available' : ''
@@ -596,7 +628,7 @@ export const SessionView = clientEntry(
           let past = isPastHeader()
           let scrolledUp = window.scrollY < lastScrollY
           lastScrollY = window.scrollY
-          let next = isAtBottom() || (stuck && (navigating || !scrolledUp))
+          let next = restoringTo === undefined && (isAtBottom() || (stuck && (navigating || !scrolledUp)))
           if (next === stuck && past === scrolledPast) return
           stuck = next
           scrolledPast = past
@@ -606,7 +638,10 @@ export const SessionView = clientEntry(
         { signal: handle.signal, passive: true },
       )
       let navigationSettleTimer: ReturnType<typeof setTimeout> | undefined
-      function holdBottomThroughNavigation() {
+      function holdBottomThroughNavigation(event?: NavigateEvent) {
+        if (event) rememberWhereReading()
+        if (event?.navigationType === 'traverse') traversedTo = `entry:${event.destination.key}`
+        else if (event) traversedTo = ''
         clearTimeout(navigationSettleTimer)
         navigating = true
       }
@@ -619,15 +654,19 @@ export const SessionView = clientEntry(
       function releaseAfterNavigation() {
         requestAnimationFrame(() => {
           if (navigating && stuck) scrollToBottom()
+          restoreReadingPosition()
         })
         navigationSettleTimer = setTimeout(() => {
           if (navigating && stuck) scrollToBottom()
           stopHoldingBottom()
+          restoreReadingPosition()
         }, navigationScrollSettleMs)
       }
       for (let type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
         window.addEventListener(type, stopHoldingBottom, { signal: handle.signal, capture: true, passive: true })
+        window.addEventListener(type, stopRestoring, { signal: handle.signal, capture: true, passive: true })
       }
+      window.addEventListener('pagehide', rememberWhereReading, { signal: handle.signal })
       handle.signal.addEventListener('abort', () => clearTimeout(navigationSettleTimer))
       if (typeof navigation !== 'undefined') {
         navigation.addEventListener('navigate', holdBottomThroughNavigation, { signal: handle.signal })
@@ -637,6 +676,7 @@ export const SessionView = clientEntry(
       }
       let contentResized = new ResizeObserver(() => {
         if (stuck) scrollToBottom()
+        else if (restoringTo !== undefined) restoreReadingPosition()
         else keepAnchorInPlace()
         keepToastsAboveDock()
       })
@@ -716,6 +756,7 @@ export const SessionView = clientEntry(
 
     function settleBacklog() {
       backlogSettled = true
+      if (restoringTo !== undefined) handle.queueTask(restoreReadingPosition)
       scheduleRender()
     }
 
