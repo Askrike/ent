@@ -93,7 +93,7 @@ func sessionSendCmd() *cobra.Command {
 				case res.Routine != nil:
 					when := ""
 					if res.Routine.NextFireAt != nil {
-						when = res.Routine.NextFireAt.Local().Format("Mon 2 Jan 15:04")
+						when = inRoutineZone(*res.Routine.NextFireAt, res.Routine.Timezone).Format("Mon 2 Jan 15:04 MST")
 					}
 					success("scheduled for %s as routine %s; cancel it with %s", bold(when), bold(res.Routine.Name), cyan("bat routine rm "+res.Routine.Name))
 				case res.Message != nil && res.Message.Reply != "":
@@ -136,10 +136,26 @@ func routineCmd() *cobra.Command {
 }
 
 func routineWhen(r api.Routine) string {
-	if r.NextFireAt != nil && r.Status == api.RoutineActive {
-		return r.Describe + dim(" · next "+r.NextFireAt.Local().Format("Mon 15:04"))
+	if r.NextFireAt != nil && r.Status == api.RoutineActive && !onlyOnce(r) {
+		return r.Describe + dim(" · next "+inRoutineZone(*r.NextFireAt, r.Timezone).Format("Mon 15:04"))
 	}
 	return r.Describe
+}
+
+func onlyOnce(r api.Routine) bool {
+	for _, t := range r.Triggers {
+		if t.Kind != api.TriggerOnce {
+			return false
+		}
+	}
+	return len(r.Triggers) > 0
+}
+
+func inRoutineZone(t time.Time, zone string) time.Time {
+	if loc, err := time.LoadLocation(zone); zone != "" && err == nil {
+		return t.In(loc)
+	}
+	return t.Local()
 }
 
 func routineListCmd() *cobra.Command {
