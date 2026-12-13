@@ -488,6 +488,13 @@ export function LightboxHost(handle: Handle) {
   handle.signal.addEventListener('abort', () => {
     if (showInHost === show) showInHost = null
   })
+  let leaveClosedPreviewEntry = () => {
+    if (!opened && history.state?.batLightbox) quietBack()
+  }
+  handle.queueTask(() => {
+    leaveClosedPreviewEntry()
+    window.addEventListener('popstate', () => setTimeout(leaveClosedPreviewEntry), { signal: handle.signal })
+  })
 
   return () => (opened ? <Lightbox key={opened.id} image={opened.image} images={opened.images} onClose={() => show(null)} /> : null)
 }
