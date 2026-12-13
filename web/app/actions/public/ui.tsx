@@ -34,6 +34,8 @@ export function prefersAutofocus() {
   return typeof matchMedia === 'function' && !matchMedia('(pointer: coarse)').matches
 }
 
+const doubleClickGrace = 500
+
 export function Dialog(
   handle: Handle<{
     open: boolean
@@ -58,12 +60,18 @@ export function Dialog(
   }
 
   let pushedHistoryEntry = false
+  let openedAt = 0
+
+  function secondClickOfOpener(event: MouseEvent) {
+    return event.detail > 1 && performance.now() - openedAt < doubleClickGrace
+  }
 
   function sync() {
     if (!element) return
     if (handle.props.open) {
       if (!element.open) {
         element.showModal()
+        openedAt = performance.now()
         if (!element.querySelector('[autofocus]')) element.focus()
       }
       if (!pushedHistoryEntry) {
@@ -105,14 +113,26 @@ export function Dialog(
         aria-describedby={description ? descriptionId : undefined}
         mix={[
           ref((node) => {
+            if (element === node) return sync()
             element = node
+            node.addEventListener(
+              'click',
+              (event) => {
+                if (secondClickOfOpener(event)) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                }
+              },
+              { capture: true, signal: handle.signal },
+            )
             sync()
           }),
           on('close', () => {
             if (handle.props.open) handle.props.onClose()
           }),
           on('mousedown', (event) => {
-            if (event.target === element) handle.props.onClose()
+            if (secondClickOfOpener(event)) event.preventDefault()
+            else if (event.target === element) handle.props.onClose()
           }),
         ]}
       >
