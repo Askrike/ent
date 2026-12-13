@@ -207,6 +207,14 @@ func (s *Server) publishSessions(sandboxID string) {
 	s.events.Publish(api.Event{Type: "sessions", SandboxID: sandboxID, UserID: owner})
 }
 
+func (s *Server) publishSessionDeleted(sandboxID, sessionID string) {
+	owner := unknownOwner
+	if rec, err := s.store.Sandbox(context.Background(), sandboxID); err == nil {
+		owner = rec.UserID
+	}
+	s.events.Publish(api.Event{Type: "session.deleted", SandboxID: sandboxID, Deleted: sessionID, UserID: owner})
+}
+
 func (s *Server) rememberSessionTitles(sandboxID string, sessions []api.ClaudeSession) {
 	titles := map[string]string{}
 	for _, session := range sessions {

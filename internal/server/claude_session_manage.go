@@ -89,5 +89,6 @@ func (s *Server) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 		if err := s.store.DeleteSessionShare(r.Context(), store.SessionKey{SandboxID: sandboxID, SessionID: sid}); err != nil {
 			s.log.Warn("delete session share", "err", err)
 		}
+		s.publishSessionDeleted(sandboxID, sid)
 	})
 }

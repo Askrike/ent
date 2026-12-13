@@ -1,4 +1,4 @@
-import { clientEntry, on } from 'remix/component'
+import { clientEntry, navigate, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
@@ -463,6 +463,12 @@ export const SessionView = clientEntry(
       handle.update()
     }
 
+    function leaveDeleted() {
+      if (acting === 'delete') return
+      toast.info(`${sessionTitle(session)} was deleted`)
+      navigate('/sessions')
+    }
+
     async function act(action: SessionAction) {
       if (acting) return
       acting = action
@@ -654,6 +660,7 @@ export const SessionView = clientEntry(
         }
         if (event.type === 'resync' && connection) loadMessages(connection.signal)
         if (event.type === 'sessions' && event.sandboxId === handle.props.sandboxId) refreshSoon(0)
+        if (event.type === 'session.deleted' && event.sandboxId === handle.props.sandboxId && event.deleted === session.id) leaveDeleted()
         if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followSandbox(event.sandbox.state)
         if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followRename(event.sandbox.name)
       }, handle.signal)
