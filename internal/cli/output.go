@@ -65,9 +65,15 @@ func table(header []string, rows [][]string) {
 			}
 		}
 	}
+	if cols, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil {
+		shrinkColumns(widths, cols)
+	}
 	line := func(cells []string) string {
 		var b strings.Builder
 		for i, cell := range cells {
+			if visibleWidth(cell) > widths[i] {
+				cell = truncateCell(cell, widths[i])
+			}
 			b.WriteString(cell)
 			if i < len(cells)-1 {
 				b.WriteString(strings.Repeat(" ", widths[i]-visibleWidth(cell)+3))
@@ -79,6 +85,40 @@ func table(header []string, rows [][]string) {
 	for _, r := range rows {
 		fmt.Println(line(r))
 	}
+}
+
+const narrowestShrunkColumn = 16
+
+func shrinkColumns(widths []int, cols int) {
+	total := 3 * (len(widths) - 1)
+	for _, w := range widths {
+		total += w
+	}
+	for total > cols {
+		widest := -1
+		for i, w := range widths {
+			if i > 0 && w > narrowestShrunkColumn && (widest < 0 || w > widths[widest]) {
+				widest = i
+			}
+		}
+		if widest < 0 {
+			return
+		}
+		cut := min(total-cols, widths[widest]-narrowestShrunkColumn)
+		widths[widest] -= cut
+		total -= cut
+	}
+}
+
+var leadingEscape = regexp.MustCompile(`^(\x1b\[[0-9;]*m)+`)
+
+func truncateCell(cell string, width int) string {
+	text := []rune(ansiEscape.ReplaceAllString(cell, ""))
+	cut := string(text[:width-1]) + "…"
+	if style := leadingEscape.FindString(cell); style != "" {
+		return style + cut + "\x1b[0m"
+	}
+	return cut
 }
 
 func gb(mb int) string {
