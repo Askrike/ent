@@ -55,6 +55,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
         <body>
           <IconSprite />
           {children}
+          <span id="content-end" hidden />
           <Toaster flash={flash} announceSignInRequests={Boolean(signedIn)} />
         </body>
       </html>
@@ -157,7 +158,6 @@ export function Shell(
         <SessionSwitcher />
         <main class="main" id="content" tabIndex={-1}>
           {children}
-          <span id="content-end" hidden />
         </main>
       </div>
     )
