@@ -7415,6 +7415,19 @@ html[data-terminal-docked] {
   overflow-wrap: anywhere;
 }
 
+.run-note-text > * {
+  margin: 0 0 6px;
+}
+
+.run-note-text > :last-child {
+  margin-bottom: 0;
+}
+
+.run-note-text ul,
+.run-note-text ol {
+  padding-left: 18px;
+}
+
 .run-retry {
   display: flex;
   align-items: center;
