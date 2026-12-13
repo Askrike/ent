@@ -25,7 +25,7 @@ go run ./cmd/bat-redraw analyze --transient 100ms /tmp/rec
 
 The window shares cookies with the rest of that Chrome, so sign in once (`bat dashboard-link`, then `goto` that URL as the first step) and later recordings are signed in.
 
-A steps file has one step per line; `go run ./cmd/bat-redraw` lists them. Selectors are CSS or `text=Visible text`. `click`, `hover`, `waitfor` and friends take the rest of the line as the selector (`waitfor` may end with a timeout in ms); `type` and `fill` need the selector in quotes when it has spaces. `sh CMD` runs a shell command and waits for it, `spawn CMD` starts one and goes on, so a recording can watch the page react to the CLI; their output is in `events.jsonl`:
+A steps file has one step per line; `go run ./cmd/bat-redraw` lists them. Selectors are CSS or `text=Visible text`. `click`, `hover`, `waitfor` and friends take the rest of the line as the selector (`waitfor` may end with a timeout in ms); steps that press or point scroll their element into view first, while `waitfor`, `expect` and `waitgone` never scroll, so they cannot cause the jumps they watch for; `type` and `fill` need the selector in quotes when it has spaces. `sh CMD` runs a shell command and waits for it, `spawn CMD` starts one and goes on, so a recording can watch the page react to the CLI; their output is in `events.jsonl`:
 
 ```
 goto https://bat-dev.forsman.ai/sessions

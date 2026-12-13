@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-const finderSource = `(sel) => {
+const finderSource = `(sel, reveal) => {
   const visible = (el) => {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
@@ -34,7 +34,7 @@ const finderSource = `(sel) => {
   if (!el) return null;
   const before = el.getBoundingClientRect();
   const inView = before.top >= 0 && before.left >= 0 && before.bottom <= innerHeight && before.right <= innerWidth;
-  if (!inView) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+  if (!inView && reveal) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   const r = el.getBoundingClientRect();
   window.__batLast = el;
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -62,10 +62,14 @@ var keyCodes = map[string]struct {
 }
 
 func (r *recorder) locate(ctx context.Context, selector string, timeout time.Duration) (float64, float64, error) {
+	return r.find(ctx, selector, timeout, true)
+}
+
+func (r *recorder) find(ctx context.Context, selector string, timeout time.Duration, reveal bool) (float64, float64, error) {
 	encoded, _ := json.Marshal(selector)
 	deadline := time.Now().Add(timeout)
 	for {
-		value, err := r.eval(ctx, "("+finderSource+")("+string(encoded)+")")
+		value, err := r.eval(ctx, "("+finderSource+")("+string(encoded)+", "+strconv.FormatBool(reveal)+")")
 		if err != nil {
 			return 0, 0, err
 		}
@@ -278,7 +282,7 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 		if ms, err := strconv.Atoi(timeoutText); err == nil {
 			timeout = time.Duration(ms) * time.Millisecond
 		}
-		_, _, err := r.locate(ctx, selector, timeout)
+		_, _, err := r.find(ctx, selector, timeout, false)
 		return err
 	case "waitgone":
 		encoded, _ := json.Marshal(rest)
