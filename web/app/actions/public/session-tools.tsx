@@ -581,7 +581,7 @@ function optionKeys(option: SessionPromptOption) {
 }
 
 export function isTypedOption(option: SessionPromptOption) {
-  return /^type something\b/i.test(option.label.trim())
+  return /^(type something|tell claude what to change)\b/i.test(option.label.trim())
 }
 
 export function PromptBanner(
