@@ -181,6 +181,14 @@ func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error)
 	if c.noBoot {
 		return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a template is saved on the same worker as %s: %v", src.Name, err))
 	}
+	shortfall := strings.TrimPrefix(err.Error(), noRoomPrefix)
+	if c.template == nil && src.State == api.SandboxRunning && c.node == "" {
+		room := placement{group: api.GroupOrDefault(src.Group), exclude: src.NodeID, feature: api.FeatureMove}
+		if other, oerr := s.schedule(ctx, want, room); oerr == nil {
+			return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a copy of running %s needs %s of memory on its own worker, and %s. Stop %s and fork it again to copy it to %s, which has room", src.Name, formatMemory(c.size.MemoryMB), shortfall, src.Name, other.Name))
+		}
+		return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a copy of running %s needs %s of memory on its own worker, and %s", src.Name, formatMemory(c.size.MemoryMB), shortfall))
+	}
 	return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory: %v", s.copySubject(c), formatMemory(c.size.MemoryMB), err))
 }
 

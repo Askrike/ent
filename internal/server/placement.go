@@ -43,6 +43,8 @@ func (p placement) describe() string {
 	return fmt.Sprintf("group %q", p.group)
 }
 
+const noRoomPrefix = "no worker can take this sandbox: "
+
 func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api.Node, error) {
 	nodes, err := s.listNodeViews(ctx)
 	if err != nil {
@@ -74,7 +76,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 		if len(reasons) == 0 {
 			return api.Node{}, fmt.Errorf("no workers in %s", at.describe())
 		}
-		return api.Node{}, errors.New("no worker can take this sandbox: " + strings.Join(reasons, "; "))
+		return api.Node{}, errors.New(noRoomPrefix + strings.Join(reasons, "; "))
 	}
 	sort.SliceStable(fits, func(i, j int) bool { return fits[i].FreeMemoryMB() > fits[j].FreeMemoryMB() })
 	return fits[0], nil

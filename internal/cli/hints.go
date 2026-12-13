@@ -27,6 +27,12 @@ func errorHint(err error) string {
 	if m := stoppedSandbox.FindStringSubmatch(err.Error()); m != nil {
 		return "start it with: bat start " + m[1]
 	}
+	if strings.HasPrefix(err.Error(), "a copy of running ") {
+		if strings.Contains(err.Error(), "fork it again") {
+			return ""
+		}
+		return "stop a sandbox you are not using on that worker (bat ls, bat stop NAME), or stop this one and fork it again"
+	}
 	if strings.Contains(err.Error(), "no worker can take this sandbox") {
 		if fit := customSizeThatFits(err.Error()); fit != "" {
 			return "a smaller sandbox fits: " + fit + ", or stop a sandbox you are not using (bat ls, bat stop NAME)"

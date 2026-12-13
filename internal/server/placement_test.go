@@ -250,3 +250,24 @@ func TestForkOfAStoppedSandboxLandsOnAnotherWorkerWhenItsOwnIsFull(t *testing.T)
 		t.Fatalf("the source moved to %s; a fork must leave it in place", rec.NodeID)
 	}
 }
+
+func TestForkOfARunningSandboxOnAFullWorkerSaysToStopItWhenAnotherWorkerHasRoom(t *testing.T) {
+	s := newTestServer(t)
+	ctx := t.Context()
+	registerWorker(t, s, "full", "", 16384, allFeatures...)
+	registerWorker(t, s, "roomy", "", 32768, allFeatures...)
+	attachMovingWorker(t, s, "full")
+	attachMovingWorker(t, s, "roomy")
+	placedSandbox(t, s, "full", api.SandboxRunning, 8192)
+	src := placedSandbox(t, s, "full", api.SandboxRunning, 4096)
+	owner := addUser(t, s, "forker", false)
+
+	_, err := s.forkSandbox(ctx, src, "the-fork", owner, "")
+	if err == nil {
+		t.Fatal("a fork of a running sandbox left its full worker")
+	}
+	want := "a copy of running " + src.Name + " needs 4 GB of memory on its own worker, and worker-full has 3072 MB memory free. Stop " + src.Name + " and fork it again to copy it to worker-roomy, which has room"
+	if err.Error() != want {
+		t.Fatalf("got %q\nwant %q", err.Error(), want)
+	}
+}
