@@ -1130,10 +1130,13 @@ func (s *Server) pauseRoutinesIn(ctx context.Context, sandbox store.SandboxRecor
 		s.log.Warn("routines of a deleted sandbox", "sandbox", sandbox.Name, "err", err)
 		return
 	}
-	reason := "since its sandbox " + sandbox.Name + " was deleted. Choose another sandbox under Where, then turn it back on"
 	for _, rec := range active {
 		if !s.routineLivesIn(ctx, rec, sandbox.ID) {
 			continue
+		}
+		reason := "since its sandbox " + sandbox.Name + " was deleted. Choose another sandbox under Where, then turn it back on"
+		if rec.Action == api.ActionMessage {
+			reason = "since the sandbox of the session it messages, " + sandbox.Name + ", was deleted. Choose another session under Where, then turn it back on"
 		}
 		if err := s.store.SetRoutineStatus(ctx, rec.ID, api.RoutinePaused, reason); err != nil {
 			s.log.Warn("pause routine of a deleted sandbox", "routine", rec.Name, "err", err)

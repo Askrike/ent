@@ -184,7 +184,13 @@ func TestDeletingASandboxPausesItsRoutines(t *testing.T) {
 		return store.RoutineRecord{ID: id, UserID: alice.ID, Name: id, Prompt: "tick", Status: api.RoutineActive, Action: api.ActionStart,
 			Place: api.Place{Kind: "sandbox", Sandbox: sandbox}, Policy: defaultPolicy(api.ActionStart, nil), Timezone: "UTC", CreatedBy: "user"}
 	}
-	for _, rec := range []store.RoutineRecord{routine("rt_doomed", "sbdoomed"), routine("rt_kept", "sbkept")} {
+	sess, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: "sesdoomed", ClaudeID: "11111111-2222-4333-8444-777777777777", UserID: alice.ID, SandboxID: "sbdoomed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nudge := store.RoutineRecord{ID: "rt_nudge", UserID: alice.ID, Name: "rt_nudge", Prompt: "tick", Status: api.RoutineActive, Action: api.ActionMessage, SessionID: sess.ID,
+		Policy: defaultPolicy(api.ActionMessage, nil), Timezone: "UTC", CreatedBy: "user"}
+	for _, rec := range []store.RoutineRecord{routine("rt_doomed", "sbdoomed"), routine("rt_kept", "sbkept"), nudge} {
 		if err := s.store.CreateRoutine(ctx, rec, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -195,6 +201,9 @@ func TestDeletingASandboxPausesItsRoutines(t *testing.T) {
 	paused, _ := s.store.Routine(ctx, "rt_doomed")
 	if paused.Status != api.RoutinePaused || !strings.Contains(paused.StatusReason, "nsbdoomed was deleted") {
 		t.Fatalf("routine of the deleted sandbox: %s %q", paused.Status, paused.StatusReason)
+	}
+	if messaging, _ := s.store.Routine(ctx, "rt_nudge"); messaging.Status != api.RoutinePaused || !strings.Contains(messaging.StatusReason, "Choose another session") {
+		t.Fatalf("routine messaging a session there: %s %q", messaging.Status, messaging.StatusReason)
 	}
 	if kept, _ := s.store.Routine(ctx, "rt_kept"); kept.Status != api.RoutineActive {
 		t.Fatalf("routine of another sandbox: %s", kept.Status)
