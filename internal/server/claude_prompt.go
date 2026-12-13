@@ -45,23 +45,38 @@ func parseColourPrompt(screen string) api.SessionPrompt {
 	coloured := strings.Split(screen, "\n")
 	described := map[int]bool{}
 	for index, line := range coloured {
-		described[index] = startsGrey(line)
+		starts, _ := greyEnds(line)
+		_, previousEnds := greyEnds(strings.Join(coloured[max(index-1, 0):index], ""))
+		described[index] = starts && !previousEnds
 	}
 	return parsePromptLines(tuipane.Plain(screen), described)
 }
 
-var leadingColour = regexp.MustCompile(`^\s*((?:\x1b\[[0-9;]*m)+)\s*\S`)
+var sgrSequence = regexp.MustCompile(`^\x1b\[([0-9;]*)m`)
 
-func startsGrey(line string) bool {
-	match := leadingColour.FindStringSubmatch(line)
-	if match == nil {
-		return false
+func greyEnds(line string) (first, last bool) {
+	grey, seen := false, false
+	for index := 0; index < len(line); index++ {
+		if match := sgrSequence.FindStringSubmatch(line[index:]); match != nil {
+			grey = greyAfter(grey, strings.Split(match[1], ";"))
+			index += len(match[0]) - 1
+			continue
+		}
+		if line[index] == ' ' || line[index] == 0x1b {
+			continue
+		}
+		if !seen {
+			first, seen = grey, true
+		}
+		last = grey
 	}
-	codes := strings.Split(strings.NewReplacer("\x1b[", ";", "m", "").Replace(match[1]), ";")
-	grey := false
+	return first, last
+}
+
+func greyAfter(grey bool, codes []string) bool {
 	for index := 0; index < len(codes); index++ {
 		switch code := codes[index]; {
-		case code == "0":
+		case code == "" || code == "0" || code == "39" || code == "22":
 			grey = false
 		case code == "2" || code == "90":
 			grey = true
@@ -72,7 +87,7 @@ func startsGrey(line string) bool {
 		case code == "38" && index+4 < len(codes) && codes[index+1] == "2":
 			grey = codes[index+2] == codes[index+3] && codes[index+3] == codes[index+4]
 			index += 4
-		case code == "39":
+		case code >= "30" && code <= "37" && len(code) == 2, code >= "91" && code <= "97" && len(code) == 2:
 			grey = false
 		}
 	}

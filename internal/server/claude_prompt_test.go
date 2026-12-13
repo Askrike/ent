@@ -89,6 +89,26 @@ func TestColourPromptTellsWrappedLabelsFromDescriptions(t *testing.T) {
 	}
 }
 
+func TestColourPromptKeepsWrappedPermissionOptionsWhole(t *testing.T) {
+	screen, err := os.ReadFile("testdata/permission-narrow.ansi")
+	if err != nil {
+		t.Fatal(err)
+	}
+	labels := []string{}
+	for _, option := range parseColourPrompt(string(screen)).Options {
+		labels = append(labels, option.Label+"|"+option.Detail)
+	}
+	want := []string{
+		"Yes|",
+		"Yes, and don't ask again for mkdir -p /home/user/permdir/nested/deeper and touch /home/user/permdir/nested/deeper/a.txt commands in /home/user|",
+		"Yes, and switch to auto mode · auto mode handles these prompts for you|",
+		"No|",
+	}
+	if !reflect.DeepEqual(labels, want) {
+		t.Fatalf("got %q", labels)
+	}
+}
+
 func TestParsePromptPermission(t *testing.T) {
 	got := parsePrompt(permissionPane)
 	want := api.SessionPrompt{
