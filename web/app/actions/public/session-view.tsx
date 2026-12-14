@@ -1285,15 +1285,18 @@ export function WorkingIndicator(handle: Handle<{ since?: number; activity: stri
 }
 
 const eventTimes = new Map<string, string | undefined>()
-let eventTimeFormat: Intl.DateTimeFormat | undefined
+
+function localTimestamp(date: Date) {
+  let two = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`
+}
 
 function eventTime(event: SessionEvent) {
   let known = eventTimes.get(event.time)
   if (known !== undefined || eventTimes.has(event.time)) return known
   if (eventTimes.size >= 5000) eventTimes.clear()
   let time = Date.parse(event.time)
-  eventTimeFormat ??= new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'medium' })
-  let shown = Number.isNaN(time) ? undefined : eventTimeFormat.format(time)
+  let shown = Number.isNaN(time) ? undefined : localTimestamp(new Date(time))
   eventTimes.set(event.time, shown)
   return shown
 }
