@@ -73,7 +73,7 @@ func TestSignedLinkRedirectStaysOnThePreviewHost(t *testing.T) {
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/evil.com/x" {
 		t.Fatalf("redirect %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
-	if got := previewLinkAt("https://h/?_bat=x", "/%2E%2F/evil.com/x"); strings.Contains(got, "evil") {
+	if got := previewLinkAt("https://h/?_ent=x", "/%2E%2F/evil.com/x"); strings.Contains(got, "evil") {
 		t.Fatalf("dot segments were let through: %s", got)
 	}
 }

@@ -49,7 +49,7 @@ func TestSignedPreviewTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token := u.Query().Get("_bat")
+	token := u.Query().Get("_ent")
 	if !s.validPreviewToken(token, "sbabc", 3000, "secret") {
 		t.Fatal("fresh token rejected")
 	}
@@ -59,7 +59,7 @@ func TestSignedPreviewTokens(t *testing.T) {
 	if s.validPreviewToken(token, "sbother", 3000, "secret") {
 		t.Fatal("token accepted for another sandbox")
 	}
-	expired := strings.Replace(s.signedPreviewURL("sbabc", 3000, "secret", -time.Minute), s.previewURL("sbabc", 3000)+"/?_bat=", "", 1)
+	expired := strings.Replace(s.signedPreviewURL("sbabc", 3000, "secret", -time.Minute), s.previewURL("sbabc", 3000)+"/?_ent=", "", 1)
 	if s.validPreviewToken(expired, "sbabc", 3000, "secret") {
 		t.Fatal("expired token accepted")
 	}

@@ -889,7 +889,7 @@ func previewLinkAt(link, target string) string {
 		return link
 	}
 	query := dest.Query()
-	query.Set("_bat", u.Query().Get("_bat"))
+	query.Set(previewTokenParam, previewTokenFrom(u.Query()))
 	u.Path = dest.Path
 	u.RawQuery = query.Encode()
 	u.Fragment = dest.Fragment
@@ -908,7 +908,19 @@ func (s *Server) previewSignature(id string, port int, secret, exp string) strin
 
 func (s *Server) signedPreviewURL(id string, port int, secret string, ttl time.Duration) string {
 	exp := strconv.FormatInt(time.Now().Add(ttl).Unix(), 10)
-	return s.previewURL(id, port) + "/?_bat=" + exp + "." + s.previewSignature(id, port, secret, exp)
+	return s.previewURL(id, port) + "/?" + previewTokenParam + "=" + exp + "." + s.previewSignature(id, port, secret, exp)
+}
+
+const (
+	previewTokenParam       = "_ent"
+	legacyPreviewTokenParam = "_bat"
+)
+
+func previewTokenFrom(query url.Values) string {
+	if token := query.Get(previewTokenParam); token != "" {
+		return token
+	}
+	return query.Get(legacyPreviewTokenParam)
 }
 
 func (s *Server) handleReprovision(w http.ResponseWriter, r *http.Request) {

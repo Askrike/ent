@@ -18,7 +18,7 @@ Shares are stored by the control plane, so they survive restarts; the URL answer
 
 ## Private and public
 
-- **Private** (default): the URL carries a signed `?_bat=…` token valid for 7 days. The first visit turns it into a cookie for that host, and the token is removed from the address bar. Anyone holding the full link can open it until it expires. The dashboard's Open button always makes a fresh one.
+- **Private** (default): the URL carries a signed `?_ent=…` token valid for 7 days. The first visit turns it into a cookie for that host, and the token is removed from the address bar. Anyone holding the full link can open it until it expires. The dashboard's Open button always makes a fresh one.
 - **Public**: the plain URL works for anyone, with no token or sign-in. Needed for webhooks from outside services and for anything that cannot keep a cookie.
 
 A port is either private or public, never both, so give the user one link. Making a port public makes its plain URL work for everyone; earlier private links for it still open it while it stays public. Switching it back to private, or stopping sharing, changes its secret, so every earlier private link stops working.

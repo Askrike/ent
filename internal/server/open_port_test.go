@@ -7,11 +7,11 @@ import (
 )
 
 func TestPreviewLinkAtKeepsThePathAndQuery(t *testing.T) {
-	link := "https://sb1-3000.example.dev/?_bat=123.sig"
+	link := "https://sb1-3000.example.dev/?_ent=123.sig"
 	cases := map[string]string{
 		"":                       link,
-		"/":                      "https://sb1-3000.example.dev/?_bat=123.sig",
-		"/items/?q=a b#top":      "https://sb1-3000.example.dev/items/?_bat=123.sig&q=a+b#top",
+		"/":                      "https://sb1-3000.example.dev/?_ent=123.sig",
+		"/items/?q=a b#top":      "https://sb1-3000.example.dev/items/?_ent=123.sig&q=a+b#top",
 		"//evil.example/x":       link,
 		"https://evil.example/x": link,
 		"relative":               link,

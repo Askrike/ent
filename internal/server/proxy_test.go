@@ -186,3 +186,21 @@ func TestDevServerHostEnv(t *testing.T) {
 		t.Fatal("no preview domain should add nothing")
 	}
 }
+
+func TestPreviewLinksMadeBeforeTheRenameStillOpen(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	sb := runningSandbox(t, s, alice, "node1")
+
+	link := hostPrivatePort(t, s, token, sb.ID, 8000)
+	if !strings.Contains(link, "?_ent=") {
+		t.Fatalf("new links should carry _ent: %s", link)
+	}
+	legacy := strings.Replace(link, "?_ent=", "?_bat=", 1)
+	rec := openPreview(t, s, legacy)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
+		t.Fatalf("link with _bat: got %d to %q", rec.Code, rec.Header().Get("Location"))
+	}
+	previewCookieFrom(t, rec)
+}

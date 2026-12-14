@@ -22,7 +22,8 @@ export function linkWithoutPreviewToken(href: string) {
   } catch {
     return null
   }
-  if (!url.searchParams.has('_bat')) return null
-  url.searchParams.delete('_bat')
+  let tokenParams = ['_ent', '_bat'].filter((name) => url.searchParams.has(name))
+  if (tokenParams.length === 0) return null
+  for (let name of tokenParams) url.searchParams.delete(name)
   return url.toString()
 }

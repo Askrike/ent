@@ -110,7 +110,7 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		previewError(w, http.StatusInternalServerError, "Preview unavailable", err.Error())
 		return
 	}
-	if token := r.URL.Query().Get("_bat"); token != "" {
+	if token := previewTokenFrom(r.URL.Query()); token != "" {
 		valid := s.validPreviewToken(token, id, port, access.Secret)
 		if !valid && !access.Public {
 			previewError(w, http.StatusForbidden, "Link expired", "Ask for a fresh link with "+hostHint+" or from the dashboard.")
@@ -130,7 +130,8 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 			})
 		}
 		q := r.URL.Query()
-		q.Del("_bat")
+		q.Del(previewTokenParam)
+		q.Del(legacyPreviewTokenParam)
 		target := "/" + strings.TrimLeft(r.URL.EscapedPath(), `/\`)
 		if len(q) > 0 {
 			target += "?" + q.Encode()
