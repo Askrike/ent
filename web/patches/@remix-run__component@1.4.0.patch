@@ -1,3 +1,15 @@
+diff --git a/dist/runtime/prefetch.js b/dist/runtime/prefetch.js
+index e974f6ca6f853f0515d2fde405c55bff1f3387cb..67afd1301d7ad6c41dbe9c895f35155761297750 100644
+--- a/dist/runtime/prefetch.js
++++ b/dist/runtime/prefetch.js
+@@ -215,6 +215,7 @@ export function startPrefetching(signal, prefetchOverride) {
+     document.addEventListener('pointerdown', (event) => {
+         // Other buttons and modifier keys open new tabs, which can't reuse the prefetch.
+         let opensHere = event.isPrimary &&
++            event.pointerType !== 'touch' &&
+             event.button === 0 &&
+             !event.altKey &&
+             !event.ctrlKey &&
 diff --git a/dist/runtime/vdom.js b/dist/runtime/vdom.js
 index 8ee724d269319e4365eaf64c48599c45c02719b9..6b08192e6b3a816b167cdc0e3f9ec2837c9020ba 100644
 --- a/dist/runtime/vdom.js
