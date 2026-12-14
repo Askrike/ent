@@ -4317,8 +4317,11 @@ html[data-terminal-docked] {
   color: var(--text-3);
 }
 
-.transcript-meta .spacer ~ .btn-ghost {
-  margin-left: -8px;
+.transcript-meta-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
 }
 
 .transcript-meta .btn-ghost:hover:not(:disabled) {
@@ -9083,6 +9086,15 @@ button.attachment.sent:hover {
   padding-right: 6px;
   margin-right: 2px;
   border-right: 1px solid var(--border);
+}
+
+@media (max-width: 560px) {
+  .transcript-bar {
+    gap: 6px;
+  }
+  .transcript-bar-actions .wide-only {
+    display: none;
+  }
 }
 
 .thread-link {
