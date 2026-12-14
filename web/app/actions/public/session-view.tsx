@@ -1145,6 +1145,7 @@ export const SessionView = clientEntry(
             <MessageQueue
               messages={mailboxMessages}
               target={target}
+              routines={handle.props.routines}
               onChange={(message) => {
                 messages = upsertMessage(messages, message)
                 scheduleRender()
