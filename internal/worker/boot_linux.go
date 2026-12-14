@@ -1,17 +1,17 @@
 package worker
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 const BootKernel = "kernel"
@@ -93,6 +93,9 @@ func (m *Manager) agentISO() (string, error) {
 	if err := WriteSeedISO(path, "batagent", []SeedFile{{Name: "bat-agent", Source: m.paths.Agent()}}); err != nil {
 		return "", err
 	}
+	if err := shareReadOnly(path); err != nil {
+		return "", err
+	}
 	old, _ := filepath.Glob(filepath.Join(m.paths.Images(), "agent-*.iso"))
 	for _, o := range old {
 		if o != path {
@@ -102,73 +105,101 @@ func (m *Manager) agentISO() (string, error) {
 	return path, nil
 }
 
-func ExtractKernel(raw, dst string) error {
-	out, err := exec.Command("losetup", "--read-only", "--partscan", "--show", "--find", raw).Output()
-	if err != nil {
-		return fmt.Errorf("losetup: %w", err)
-	}
-	loop := strings.TrimSpace(string(out))
-	defer exec.Command("losetup", "--detach", loop).Run()
-	var parts []string
-	for i := 0; i < 50 && len(parts) == 0; i++ {
-		parts, _ = filepath.Glob(loop + "p*")
-		if len(parts) == 0 {
-			time.Sleep(100 * time.Millisecond)
-		}
-	}
-	mnt, err := os.MkdirTemp(filepath.Dir(dst), "kernel-")
+const (
+	kernelDiskName   = "kernel.raw"
+	kernelDiskSerial = "batkernel"
+	kernelDiskHeader = 4096
+	kernelDiskMax    = 128 << 20
+	kernelDiskMagic  = "BATKERNEL1"
+)
+
+const exportKernelScript = `#!/bin/sh
+set -eu
+disk=/dev/disk/by-id/virtio-` + kernelDiskSerial + `
+kernel=$(readlink -f /boot/vmlinuz)
+if [ ! -b "$disk" ] || [ ! -f "$kernel" ]; then
+  echo "BAT_KERNEL_SKIPPED disk=$disk kernel=$kernel"
+  exit 0
+fi
+size=$(stat -c %s "$kernel")
+sum=$(sha256sum "$kernel" | cut -d' ' -f1)
+printf '` + kernelDiskMagic + ` %s %s\n' "$size" "$sum" | dd of="$disk" bs=` + "4096" + ` count=1 conv=sync status=none
+dd if="$kernel" of="$disk" bs=4096 seek=1 status=none
+sync
+echo "BAT_KERNEL_EXPORTED $kernel $size"
+`
+
+func kernelDiskArg(dir string) string {
+	return "path=" + filepath.Join(dir, kernelDiskName) + ",image_type=raw,serial=" + kernelDiskSerial
+}
+
+func createKernelDisk(path string) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
-	defer os.Remove(mnt)
-	for _, part := range parts {
-		if exec.Command("mount", "-o", "ro", part, mnt).Run() != nil {
-			continue
-		}
-		found := ""
-		for _, candidate := range []string{"vmlinuz", "boot/vmlinuz"} {
-			if resolved, err := resolveInside(mnt, candidate); err == nil {
-				found = resolved
-				break
-			}
-		}
-		var cerr error
-		if found != "" {
-			cerr = copyFile(found, dst)
-		}
-		exec.Command("umount", mnt).Run()
-		if found != "" {
-			return cerr
-		}
+	if err := f.Truncate(kernelDiskHeader + kernelDiskMax); err != nil {
+		f.Close()
+		return err
 	}
-	return errors.New("no kernel found in the image")
+	return f.Close()
 }
 
-func resolveInside(root, rel string) (string, error) {
-	path := filepath.Join(root, rel)
-	for i := 0; i < 8; i++ {
-		st, err := os.Lstat(path)
-		if err != nil {
-			return "", err
-		}
-		if st.Mode()&os.ModeSymlink == 0 {
-			if !st.Mode().IsRegular() {
-				return "", errors.New("not a regular file")
-			}
-			return path, nil
-		}
-		target, err := os.Readlink(path)
-		if err != nil {
-			return "", err
-		}
-		if filepath.IsAbs(target) {
-			path = filepath.Join(root, strings.TrimPrefix(target, "/boot"))
-			if !fileExists(path) {
-				path = filepath.Join(root, target)
-			}
-		} else {
-			path = filepath.Join(filepath.Dir(path), target)
-		}
+func parseKernelHeader(hdr []byte) (int64, string, error) {
+	end := bytes.IndexByte(hdr, '\n')
+	if end < 0 {
+		return 0, "", errors.New("the builder did not export a kernel")
 	}
-	return "", errors.New("too many symlinks")
+	fields := strings.Fields(string(hdr[:end]))
+	if len(fields) != 3 || fields[0] != kernelDiskMagic {
+		return 0, "", errors.New("the builder did not export a kernel")
+	}
+	size, err := strconv.ParseInt(fields[1], 10, 64)
+	if err != nil || size <= 0 || size > kernelDiskMax {
+		return 0, "", fmt.Errorf("exported kernel has an invalid size %q", fields[1])
+	}
+	if sum, err := hex.DecodeString(fields[2]); err != nil || len(sum) != sha256.Size {
+		return 0, "", errors.New("exported kernel has an invalid checksum")
+	}
+	return size, fields[2], nil
+}
+
+func readKernelDisk(src, dst string) error {
+	f, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	hdr := make([]byte, kernelDiskHeader)
+	if _, err := io.ReadFull(f, hdr); err != nil {
+		return err
+	}
+	size, want, err := parseKernelHeader(hdr)
+	if err != nil {
+		return err
+	}
+	tmp := dst + ".tmp"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	h := sha256.New()
+	n, err := io.Copy(io.MultiWriter(out, h), io.NewSectionReader(f, kernelDiskHeader, size))
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if n != size {
+		return fmt.Errorf("exported kernel is truncated: %d of %d bytes", n, size)
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+		return errors.New("exported kernel does not match its checksum")
+	}
+	if err := shareReadOnly(tmp); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
 }

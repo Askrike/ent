@@ -71,8 +71,8 @@ func linkExists(name string) bool {
 }
 
 func (n Network) Setup() error {
-	if err := os.WriteFile("/proc/sys/net/ipv4/ip_forward", []byte("1"), 0o644); err != nil {
-		return fmt.Errorf("enable ip forwarding: %w", err)
+	if err := enableForwarding(); err != nil {
+		return err
 	}
 	if !linkExists(BridgeName) {
 		if err := run("ip", "link", "add", BridgeName, "type", "bridge"); err != nil {
@@ -217,11 +217,27 @@ func macAddress(id string) string {
 	return fmt.Sprintf("52:54:%02x:%02x:%02x:%02x", sum[0], sum[1], sum[2], sum[3])
 }
 
-func createTap(name, ip, mac string) error {
+const ipForwardPath = "/proc/sys/net/ipv4/ip_forward"
+
+func enableForwarding() error {
+	if b, err := os.ReadFile(ipForwardPath); err == nil && strings.TrimSpace(string(b)) == "1" {
+		return nil
+	}
+	if err := os.WriteFile(ipForwardPath, []byte("1"), 0o644); err != nil {
+		return fmt.Errorf("IPv4 forwarding is off and the worker may not turn it on (%v); run 'sudo ent worker install-unit' or set net.ipv4.ip_forward=1", err)
+	}
+	return nil
+}
+
+func tapArgs(name string, uid int) []string {
+	return []string{"tuntap", "add", "dev", name, "mode", "tap", "user", fmt.Sprint(uid), "group", fmt.Sprint(uid)}
+}
+
+func createTap(name, ip, mac string, uid int) error {
 	if linkExists(name) {
 		exec.Command("ip", "link", "del", name).Run()
 	}
-	if err := run("ip", "tuntap", "add", "dev", name, "mode", "tap"); err != nil {
+	if err := run("ip", tapArgs(name, uid)...); err != nil {
 		return err
 	}
 	if err := run("ip", "link", "set", name, "master", BridgeName); err != nil {

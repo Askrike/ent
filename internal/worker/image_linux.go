@@ -1,7 +1,6 @@
 package worker
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -217,6 +216,7 @@ func (b *ImageBuilder) ensureCloudImage(ctx context.Context, img string) error {
 func (b *ImageBuilder) build(ctx context.Context) error {
 	cacheDir := filepath.Join(b.paths.Images(), "cache")
 	buildDir := filepath.Join(b.paths.Images(), "build")
+	stopUnit(builderUnit)
 	killProcessesUsing(buildDir)
 	os.RemoveAll(buildDir)
 	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
@@ -237,15 +237,22 @@ func (b *ImageBuilder) build(ctx context.Context) error {
 	if err := growFile(disk, ImageBaseSizeGB<<30); err != nil {
 		return err
 	}
+	kernelDisk := filepath.Join(buildDir, kernelDiskName)
+	if err := createKernelDisk(kernelDisk); err != nil {
+		return err
+	}
 	b.progress("Booting builder VM", 15)
 	if err := b.provision(ctx, buildDir); err != nil {
 		return err
 	}
 	b.progress("Saving image", 99)
 	versioned := filepath.Join(b.paths.Images(), fmt.Sprintf("base-%d.raw", time.Now().Unix()))
-	if err := ExtractKernel(disk, KernelFor(versioned)); err != nil {
-		fmt.Fprintf(os.Stderr, "could not extract the kernel, sandboxes will boot through firmware: %v\n", err)
+	if err := readKernelDisk(kernelDisk, KernelFor(versioned)); err != nil {
+		fmt.Fprintf(os.Stderr, "could not read the kernel the builder exported, sandboxes will boot through firmware: %v\n", err)
 		os.Remove(KernelFor(versioned))
+	}
+	if err := shareReadOnly(disk); err != nil {
+		return err
 	}
 	if err := os.Rename(disk, versioned); err != nil {
 		return err
@@ -365,7 +372,9 @@ var (
 func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 	userData := "#cloud-config\nhostname: bat-image\nwrite_files:\n  - path: /var/lib/bat-build/provision.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
 		base64.StdEncoding.EncodeToString([]byte(provisionScript)) +
-		"\nruncmd:\n  - [bash, -c, \"if /var/lib/bat-build/provision.sh > /var/log/bat-build.log 2>&1; then echo BAT_PROVISION_OK > /dev/ttyS0; else { echo BAT_LOG_BEGIN; tail -n 60 /var/log/bat-build.log; echo BAT_PROVISION_FAILED; } > /dev/ttyS0; fi; sync; poweroff\"]\n"
+		"\n  - path: /var/lib/bat-build/export-kernel.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
+		base64.StdEncoding.EncodeToString([]byte(exportKernelScript)) +
+		"\nruncmd:\n  - [bash, -c, \"if /var/lib/bat-build/provision.sh > /var/log/bat-build.log 2>&1; then /var/lib/bat-build/export-kernel.sh > /dev/ttyS0 2>&1; echo BAT_PROVISION_OK > /dev/ttyS0; else { echo BAT_LOG_BEGIN; tail -n 60 /var/log/bat-build.log; echo BAT_PROVISION_FAILED; } > /dev/ttyS0; fi; sync; poweroff\"]\n"
 	ip := b.net.Nth(b.net.Size() - 3)
 	mac := macAddress("builder")
 	network := fmt.Sprintf("version: 2\nethernets:\n  primary:\n    match:\n      macaddress: \"%s\"\n    set-name: eth0\n    addresses: [%s/%d]\n    routes:\n      - to: default\n        via: %s\n    nameservers:\n      addresses: [1.1.1.1, 8.8.8.8]\n", mac, ip, b.net.Prefix, b.net.Gateway)
@@ -385,67 +394,79 @@ func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 	if total/1024/2 < mem {
 		mem = total / 1024 / 2
 	}
-	v := &VM{ID: "builder", Name: "bat-image", CPUs: cpus, MemoryMB: mem, IP: ip.String(), MAC: mac, Tap: tapName("builder")}
-	if err := createTap(v.Tap, v.IP, v.MAC); err != nil {
+	v := &VM{ID: "builder", Name: "bat-image", CPUs: cpus, MemoryMB: mem, IP: ip.String(), MAC: mac, Tap: tapName("builder"), Disk: "disk.raw"}
+	if err := prepareVMMDir(dir, vmmBuilderUID, "disk.raw", kernelDiskName); err != nil {
+		return err
+	}
+	if err := createTap(v.Tap, v.IP, v.MAC, vmmBuilderUID); err != nil {
 		return err
 	}
 	defer deleteTap(v.Tap, v.IP, v.MAC)
-	pid, err := launchHypervisor(b.paths, dir, v, "")
+	pid, err := startVMM(b.paths, vmmSpec{
+		Unit: builderUnit, Title: "ent image builder", Dir: dir, UID: vmmBuilderUID, CPUs: cpus, MemoryMB: mem,
+		Args: hypervisorArgs(b.paths, dir, v, "", []string{kernelDiskArg(dir)}, landlockABI() >= landlockMinABI),
+	})
 	if err != nil {
 		return err
 	}
-	defer syscall.Kill(pid, syscall.SIGKILL)
-	serial := filepath.Join(dir, "serial.log")
-	deadline := time.Now().Add(90 * time.Minute)
-	var offset int64
+	defer stopUnit(builderUnit)
+	var mu sync.Mutex
 	var tail []string
-	ok := false
+	ok, failed := false, false
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		drainSerial(dir, pid, func(line string) {
+			line = ansiRe.ReplaceAllString(strings.TrimRight(line, "\r"), "")
+			mu.Lock()
+			defer mu.Unlock()
+			tail = append(tail, line)
+			if len(tail) > 60 {
+				tail = tail[1:]
+			}
+			if m := stepRe.FindStringSubmatch(line); m != nil {
+				n, _ := strconv.Atoi(m[1])
+				t, _ := strconv.Atoi(m[2])
+				if t > 0 {
+					b.progress(m[3], 15+n*83/t)
+				}
+			}
+			switch {
+			case strings.Contains(line, "BAT_PROVISION_OK"):
+				ok = true
+			case strings.Contains(line, "BAT_LOG_BEGIN"):
+				tail = nil
+			case strings.Contains(line, "BAT_PROVISION_FAILED"):
+				failed = true
+			}
+		})
+	}()
+	result := func() (bool, bool, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		return ok, failed, strings.Join(tail, "\n")
+	}
+	deadline := time.Now().Add(90 * time.Minute)
 	for time.Now().Before(deadline) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		f, err := os.Open(serial)
-		if err == nil {
-			f.Seek(offset, io.SeekStart)
-			r := bufio.NewReader(f)
-			for {
-				line, err := r.ReadString('\n')
-				if len(line) > 0 && strings.HasSuffix(line, "\n") {
-					offset += int64(len(line))
-					line = ansiRe.ReplaceAllString(strings.TrimRight(line, "\r\n"), "")
-					tail = append(tail, line)
-					if len(tail) > 60 {
-						tail = tail[1:]
-					}
-					if m := stepRe.FindStringSubmatch(line); m != nil {
-						n, _ := strconv.Atoi(m[1])
-						t, _ := strconv.Atoi(m[2])
-						if t > 0 {
-							b.progress(m[3], 15+n*83/t)
-						}
-					}
-					if strings.Contains(line, "BAT_PROVISION_OK") {
-						ok = true
-					}
-					if strings.Contains(line, "BAT_LOG_BEGIN") {
-						tail = nil
-					}
-					if strings.Contains(line, "BAT_PROVISION_FAILED") {
-						f.Close()
-						return fmt.Errorf("provisioning failed:\n%s", strings.Join(tail, "\n"))
-					}
-				}
-				if err != nil {
-					break
-				}
-			}
-			f.Close()
+		if _, failed, log := result(); failed {
+			return fmt.Errorf("provisioning failed:\n%s", log)
 		}
-		if syscall.Kill(pid, 0) != nil || !processRunning(pid) {
+		if !pidAlive(pid, dir) {
+			select {
+			case <-drained:
+			case <-time.After(10 * time.Second):
+			}
+			ok, failed, log := result()
+			if failed {
+				return fmt.Errorf("provisioning failed:\n%s", log)
+			}
 			if ok {
 				return nil
 			}
-			return fmt.Errorf("builder VM stopped before provisioning finished:\n%s", strings.Join(tail, "\n"))
+			return fmt.Errorf("builder VM stopped before provisioning finished:\n%s", log)
 		}
 		time.Sleep(2 * time.Second)
 	}

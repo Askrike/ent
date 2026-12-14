@@ -436,6 +436,14 @@ func workerCmd() *cobra.Command {
 			return worker.Run(cmd.Context(), dataDir)
 		},
 	}
+	installUnitCmd := &cobra.Command{
+		Use:   "install-unit",
+		Short: "Write or update the hardened bat-worker systemd service and restart it (run as root on the server)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return worker.InstallUnit(dataDir)
+		},
+	}
 	var purge, yes bool
 	leaveCmd := &cobra.Command{
 		Use:   "leave",
@@ -451,7 +459,7 @@ func workerCmd() *cobra.Command {
 	leaveCmd.Flags().BoolVar(&purge, "purge", false, "also delete images and downloads in the data directory")
 	leaveCmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.PersistentFlags().StringVar(&dataDir, "data", worker.DefaultDataDir, "worker data directory")
-	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, reserveCmd(), rmCmd, rebuildCmd, joinCmd, runCmd, leaveCmd)
+	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, reserveCmd(), rmCmd, rebuildCmd, joinCmd, runCmd, installUnitCmd, leaveCmd)
 	return cmd
 }
 

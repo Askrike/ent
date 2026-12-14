@@ -59,6 +59,10 @@ func Run(ctx context.Context, root string) error {
 	if err := EnsureHostDeps(ctx, p); err != nil {
 		return err
 	}
+	refreshUnit(root)
+	if err := secureHostLayout(p); err != nil {
+		return fmt.Errorf("secure the data directory: %w", err)
+	}
 	if err := n.Setup(); err != nil {
 		return fmt.Errorf("network setup: %w", err)
 	}
