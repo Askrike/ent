@@ -60,35 +60,13 @@ const sourceLabels: Record<string, string> = {
   routine: 'routine',
 }
 
-export function MessageQueue(handle: Handle<{ messages: Message[]; target: SessionTarget; routines?: Routine[]; onChange: (message: Message) => void }>) {
+export function MessageQueue(handle: Handle<{ messages: Message[]; target: SessionTarget; onChange: (message: Message) => void }>) {
   let busy = new Set<string>()
   let dismissed = new Set<string>()
   let now = Date.now()
-  let reminders = new Set((handle.props.routines ?? []).filter(isReminder).map((routine) => routine.id))
-  let lookedUp = new Set((handle.props.routines ?? []).map((routine) => routine.id))
-
-  async function lookUpRoutines(ids: string[]) {
-    for (let id of ids) lookedUp.add(id)
-    try {
-      let routines = await knownRoutines().routines
-      for (let routine of routines) if (ids.includes(routine.id) && isReminder(routine)) reminders.add(routine.id)
-    } catch {
-      return
-    }
-    if (!handle.signal.aborted && ids.some((id) => reminders.has(id))) handle.update()
-  }
-
-  function sender(message: Message) {
-    return message.routineId && reminders.has(message.routineId) ? 'reminder' : messageSender(message)
-  }
 
   handle.queueTask(() => {
     dismissed = readDismissed()
-    subscribe((event) => {
-      if (event.type !== 'routine') return
-      lookedUp.add(event.routine.id)
-      if (isReminder(event.routine)) reminders.add(event.routine.id)
-    }, handle.signal)
     let timer = setInterval(() => {
       now = Date.now()
       handle.update()
@@ -159,8 +137,6 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
   return () => {
     let { messages } = handle.props
     let waiting = waitingMessages(messages)
-    let unknownRoutines = waiting.flatMap((message) => (message.kind === 'routine' && message.routineId && !lookedUp.has(message.routineId) ? [message.routineId] : []))
-    if (unknownRoutines.length > 0) handle.queueTask(() => lookUpRoutines(unknownRoutines))
     let troubled = troubledMessages(messages).filter((message) => !dismissed.has(message.id))
     if (waiting.length === 0 && troubled.length === 0) return null
     return (
@@ -181,7 +157,7 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
                   <span class="truncate">{message.text}</span>
                 </div>
                 <div class="mailbox-meta">
-                  {sender(message)}
+                  {messageSender(message)}
                   {sourceLabels[message.source] && message.kind === 'person' && ` · ${sourceLabels[message.source]}`}
                   {` · ${timeAgo(message.createdAt, now)} · `}
                   {message.status === 'delivering' && <Spinner size={10} />}
