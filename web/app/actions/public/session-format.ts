@@ -24,14 +24,24 @@ export const timeBucketLabels: Record<TimeBucket, string> = {
   older: 'Older',
 }
 
+let todayFor = { now: NaN, start: 0 }
+
+function startOfDay(now: number) {
+  if (todayFor.now !== now) {
+    let start = new Date(now)
+    start.setHours(0, 0, 0, 0)
+    todayFor = { now, start: start.getTime() }
+  }
+  return todayFor.start
+}
+
 export function timeBucket(updatedAt: string, now: number): TimeBucket {
-  let startOfToday = new Date(now)
-  startOfToday.setHours(0, 0, 0, 0)
+  let startOfToday = startOfDay(now)
   let day = 24 * 60 * 60 * 1000
   let at = Date.parse(updatedAt)
-  if (at >= startOfToday.getTime()) return 'today'
-  if (at >= startOfToday.getTime() - day) return 'yesterday'
-  if (at >= startOfToday.getTime() - 6 * day) return 'week'
+  if (at >= startOfToday) return 'today'
+  if (at >= startOfToday - day) return 'yesterday'
+  if (at >= startOfToday - 6 * day) return 'week'
   return 'older'
 }
 
