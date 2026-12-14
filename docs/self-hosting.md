@@ -146,13 +146,35 @@ sudo systemctl restart bat-worker
 
 Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.sh), rebuild, deploy the new binary to your workers, and run `ent worker rebuild-image <worker>`. Existing sandboxes keep their disks. New sandboxes use the new image.
 
+### What a worker trusts
+
+- `ent worker join` takes the join token from `BAT_JOIN_TOKEN`, from `--token`, or from stdin with `--token -`. The command from **Add worker** uses the environment variable, so the token stays out of `ps`.
+- The control plane URL has to be `https://`, or `http://` on the same machine (`localhost`, `127.0.0.1`, `[::1]`). Otherwise the worker token would cross the network unencrypted. For a network you trust, add `--insecure-http` to the install command (`... sh -s -- --insecure-http`) or to `ent worker join`.
+- Cloud Hypervisor and its UEFI firmware are checked against SHA-256 sums pinned in ent for each version, both when they are downloaded and every time the worker starts. A file that does not match is downloaded again.
+- The Ubuntu cloud image is checked against Ubuntu's `SHA256SUMS`, and that file against `SHA256SUMS.gpg` with Ubuntu's "UEC Image Automatic Signing Key" (fingerprint `D2EB 4462 6FDD C30B 513D 5BB7 1A5D 6C4C 7DB8 7C81`), which is built into ent. The key was fetched from keyserver.ubuntu.com and matches the one in Ubuntu's `ubuntu-cloudimage-keyring` package. To build from another image, set both `BAT_CLOUD_IMAGE_URL` and `BAT_CLOUD_IMAGE_SHA256` on the worker with `sudo systemctl edit bat-worker`; the URL alone is refused.
+- A worker refuses a sandbox that asks for more vCPUs than it has threads, more memory than it has, or more disk than its data disk holds.
+
 ### Updating
 
-On the machine you ran `install-server.sh` on, run that command again: it updates the server and its own worker. On other workers, run the install command again without `--token` to replace the binary and restart the worker:
+On the machine you ran `install-server.sh` on, run that command again: it updates the server and its own worker. On other workers, run the install command again without a join token to replace the binary and restart the worker:
 
 ```sh
 curl -fsSL https://ent.example.com/install.sh | sudo sh
 ```
+
+The CLI never updates itself in the background when it runs as root or on a worker server, because there `/usr/local/bin/bat` is also the worker daemon running as root. Use the install command above, or `sudo ent update` and then `sudo systemctl restart bat-worker`.
+
+### Signed releases
+
+Release builds can carry an ed25519 public key. A build with a key only installs an update through `ent update`, or the background update, when the server also serves a matching `<binary>.sig` next to the binary. Builds without a key, such as `make build` and `deploy/gcp-dev/deploy.sh`, update as before.
+
+To turn it on for releases built by `.github/workflows/release.yml`:
+
+1. Make a key pair on a trusted machine: `ent release keygen`. It prints `ENT_RELEASE_SIGNING_KEY` (secret) and `RELEASE_PUBLIC_KEY`.
+2. Add the secret as the repository secret `ENT_RELEASE_SIGNING_KEY`. Keep an offline copy: binaries built with its public key only accept updates signed by it.
+3. Tag a release. The workflow derives the public key from the secret, builds the binaries and the Docker image with it, and signs every `bat-*` binary. Without the secret it builds unsigned binaries, as before.
+
+To build signed binaries yourself, run `make dist RELEASE_PUBLIC_KEY=<public key>` and then `make sign RELEASE_PUBLIC_KEY=<public key>` with `ENT_RELEASE_SIGNING_KEY` in the environment. `ent release verify --public-key <public key> dist/bat-linux-amd64` checks a binary against its `.sig`. The install scripts trust the server they come from, like any `curl | sh`, so signatures protect updates of an installed ent, not a first install.
 
 ## Running at home
 

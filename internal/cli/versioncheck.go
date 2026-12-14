@@ -15,6 +15,7 @@ import (
 
 	"github.com/Askrike/ent/internal/client"
 	"github.com/Askrike/ent/internal/version"
+	"github.com/Askrike/ent/internal/worker"
 )
 
 const versionCheckInterval = 6 * time.Hour
@@ -28,7 +29,7 @@ type versionCheck struct {
 
 var skipVersionCheck = map[string]bool{
 	"ent server": true, "ent worker join": true, "ent worker run": true, "ent worker leave": true,
-	"ent mcp": true, "ent update": true, "ent version": true, "ent login": true, "ent logout": true,
+	"ent mcp": true, "ent update": true, "ent version": true, "ent release": true, "ent login": true, "ent logout": true,
 	"ent help": true, "ent completion": true, "ent __complete": true, "ent __completeNoDesc": true,
 }
 
@@ -64,7 +65,63 @@ func autoUpdateEnabled() bool {
 	case "0", "off", "false", "no":
 		return false
 	}
-	return true
+	return autoUpdateBlocked(currentExecutable(), os.Geteuid()) == ""
+}
+
+var (
+	workerConfigPath = filepath.Join(worker.DefaultDataDir, "worker.json")
+	workerUnitPath   = "/etc/systemd/system/bat-worker.service"
+)
+
+func currentExecutable() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
+		return resolved
+	}
+	return exe
+}
+
+func workerServiceBinary() string {
+	b, err := os.ReadFile(workerUnitPath)
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		v, ok := strings.CutPrefix(strings.TrimSpace(line), "ExecStart=")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(strings.TrimLeft(v, "-@+!:"))
+		if len(fields) == 0 {
+			return ""
+		}
+		if resolved, err := filepath.EvalSymlinks(fields[0]); err == nil {
+			return resolved
+		}
+		return fields[0]
+	}
+	return ""
+}
+
+func runsWorkerService(exe string) bool {
+	service := workerServiceBinary()
+	return exe != "" && service != "" && service == exe
+}
+
+func autoUpdateBlocked(exe string, euid int) string {
+	switch {
+	case euid == 0:
+		return "ent runs as root"
+	case runsWorkerService(exe):
+		return "this binary runs the worker service"
+	}
+	if _, err := os.Stat(workerConfigPath); err == nil {
+		return "this server is an ent worker"
+	}
+	return ""
 }
 
 func warnIfOutdated(cmd *cobra.Command) {
@@ -123,6 +180,12 @@ func startBackgroundUpdate() error {
 }
 
 func runBackgroundUpdate(ctx context.Context) {
+	if reason := autoUpdateBlocked(currentExecutable(), os.Geteuid()); reason != "" {
+		check := loadVersionCheck()
+		check.UpdateError = reason + ", so ent does not update itself"
+		saveVersionCheck(check)
+		return
+	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	_, _, to, err := selfUpdate(ctx, true)

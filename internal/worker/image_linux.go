@@ -124,12 +124,94 @@ func (b *ImageBuilder) Rebuild(ctx context.Context) bool {
 	return true
 }
 
-func cloudImageURL() string {
-	arch := runtime.GOARCH
-	if v := os.Getenv("BAT_CLOUD_IMAGE_URL"); v != "" {
-		return v
+const ubuntuCloudImageDir = "https://cloud-images.ubuntu.com/noble/current/"
+
+type cloudImageSource struct {
+	URL    string
+	SHA256 string
+}
+
+func cloudImage() (cloudImageSource, error) {
+	custom := strings.TrimSpace(os.Getenv("BAT_CLOUD_IMAGE_URL"))
+	if custom == "" {
+		return cloudImageSource{URL: ubuntuCloudImageDir + fmt.Sprintf("noble-server-cloudimg-%s.img", runtime.GOARCH)}, nil
 	}
-	return fmt.Sprintf("https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-%s.img", arch)
+	sum := strings.ToLower(strings.TrimSpace(os.Getenv("BAT_CLOUD_IMAGE_SHA256")))
+	if !validSHA256(sum) {
+		return cloudImageSource{}, errors.New("BAT_CLOUD_IMAGE_URL is set, so BAT_CLOUD_IMAGE_SHA256 must hold the image's sha256")
+	}
+	return cloudImageSource{URL: custom, SHA256: sum}, nil
+}
+
+func fetchSmall(ctx context.Context, url string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, limit))
+}
+
+func signedUbuntuSHA256(ctx context.Context, imageURL string) (string, error) {
+	dir, name := imageURL[:strings.LastIndex(imageURL, "/")+1], imageURL[strings.LastIndex(imageURL, "/")+1:]
+	sums, err := fetchSmall(ctx, dir+"SHA256SUMS", 1<<20)
+	if err != nil {
+		return "", err
+	}
+	sig, err := fetchSmall(ctx, dir+"SHA256SUMS.gpg", 64<<10)
+	if err != nil {
+		return "", err
+	}
+	if err := verifyDetachedPGP(ubuntuCloudImageKey, ubuntuCloudImageKeyFingerprint, sums, sig); err != nil {
+		return "", fmt.Errorf("Ubuntu's SHA256SUMS: %w", err)
+	}
+	return lookupSHA256Sums(sums, name)
+}
+
+type cloudImageStamp struct {
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+}
+
+func cachedCloudImageMatches(img string, want cloudImageSource) bool {
+	var stamp cloudImageStamp
+	b, err := os.ReadFile(img + ".verified")
+	if err != nil || json.Unmarshal(b, &stamp) != nil || stamp.URL != want.URL {
+		return false
+	}
+	if want.SHA256 != "" && !strings.EqualFold(stamp.SHA256, want.SHA256) {
+		return false
+	}
+	have, err := sha256File(img)
+	return err == nil && checkSHA256(have, stamp.SHA256) == nil
+}
+
+func (b *ImageBuilder) ensureCloudImage(ctx context.Context, img string) error {
+	src, err := cloudImage()
+	if err != nil {
+		return err
+	}
+	if st, err := os.Stat(img); err == nil && time.Since(st.ModTime()) <= 14*24*time.Hour && cachedCloudImageMatches(img, src) {
+		return nil
+	}
+	if src.SHA256 == "" {
+		if src.SHA256, err = signedUbuntuSHA256(ctx, src.URL); err != nil {
+			return err
+		}
+	}
+	os.Remove(img + ".verified")
+	if err := b.download(ctx, src.URL, img, src.SHA256); err != nil {
+		return err
+	}
+	stamp, _ := json.Marshal(cloudImageStamp{URL: src.URL, SHA256: src.SHA256})
+	return os.WriteFile(img+".verified", stamp, 0o600)
 }
 
 func (b *ImageBuilder) build(ctx context.Context) error {
@@ -144,10 +226,8 @@ func (b *ImageBuilder) build(ctx context.Context) error {
 		return err
 	}
 	cloudImg := filepath.Join(cacheDir, "noble-"+runtime.GOARCH+".img")
-	if st, err := os.Stat(cloudImg); err != nil || time.Since(st.ModTime()) > 14*24*time.Hour {
-		if err := b.download(ctx, cloudImageURL(), cloudImg); err != nil {
-			return fmt.Errorf("download Ubuntu cloud image: %w", err)
-		}
+	if err := b.ensureCloudImage(ctx, cloudImg); err != nil {
+		return fmt.Errorf("download Ubuntu cloud image: %w", err)
 	}
 	b.progress("Converting disk image", 12)
 	disk := filepath.Join(buildDir, "disk.raw")
@@ -222,7 +302,7 @@ func (b *ImageBuilder) GC(inUse map[string]bool) {
 	}
 }
 
-func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
+func (b *ImageBuilder) download(ctx context.Context, url, dst, wantSHA256 string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -240,6 +320,7 @@ func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
 	if err != nil {
 		return err
 	}
+	h := sha256.New()
 	total := resp.ContentLength
 	var done int64
 	buf := make([]byte, 1<<20)
@@ -251,6 +332,7 @@ func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
 				f.Close()
 				return werr
 			}
+			h.Write(buf[:n])
 			done += int64(n)
 			if total > 0 && time.Since(last) > time.Second {
 				last = time.Now()
@@ -267,6 +349,10 @@ func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
 	}
 	if err := f.Close(); err != nil {
 		return err
+	}
+	if err := checkSHA256(hex.EncodeToString(h.Sum(nil)), wantSHA256); err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("%s: %w", url, err)
 	}
 	return os.Rename(tmp, dst)
 }

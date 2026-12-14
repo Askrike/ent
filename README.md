@@ -141,7 +141,7 @@ Routines run Claude on a cron schedule, an interval, once at a set time, or on a
 
 **Running it**
 - **One command to install.** `install-server.sh` checks your DNS and ports, starts the control plane with HTTPS, makes the same machine a worker and hands you a one-time setup link.
-- **Self-registering workers.** `curl …/install.sh | sudo sh -s -- --token …` turns any KVM-capable Linux box into a worker. Workers only connect outward, so they work behind NAT or at home.
+- **Self-registering workers.** One `curl …/install.sh | sudo sh` command from **Add worker** turns any KVM-capable Linux box into a worker. Workers only connect outward, so they work behind NAT or at home.
 - **Teams with quotas.** People sign in with GitHub. The admin decides who may, and how many vCPUs, how much memory and how much disk each person gets. Everyone brings their own Claude and GitHub, so sandboxes carry only their owner's credentials.
 - **One binary.** `ent` is the CLI, the control plane and the worker. Go and SQLite, no Kubernetes.
 
@@ -195,21 +195,23 @@ On Windows, run `irm https://ent.yourdomain.com/install-cli.ps1 | iex` in PowerS
 
 It installs `ent`, signs you in through your browser, then `ent setup` connects GitHub and Claude, gives Claude Code on your computer the ent MCP server and skills, and starts your first sandbox. The admin sends the same command to everyone they add on the **Users** page.
 
-The CLI keeps itself up to date: when it notices that your server runs a newer version, it downloads that version in the background and the next command runs it. Set `ENT_AUTO_UPDATE=0` to turn that off and get a reminder to run `ent update` instead.
+The CLI keeps itself up to date: when it notices that your server runs a newer version, it downloads that version in the background and the next command runs it. Set `ENT_AUTO_UPDATE=0` to turn that off and get a reminder to run `ent update` instead. It never updates itself when it runs as root or on a worker server, because there the same binary runs the worker as root; run `ent update` there yourself.
 
 ### 4. Add more workers
 
 In the dashboard open **Workers → Add worker**, or run `ent worker add`, and run the command it shows on another Linux server with KVM:
 
 ```sh
-curl -fsSL https://ent.yourdomain.com/install.sh | sudo sh -s -- --token batjoin_…
+export BAT_JOIN_TOKEN=batjoin_…; curl -fsSL https://ent.yourdomain.com/install.sh | sudo --preserve-env=BAT_JOIN_TOKEN sh -s --
 ```
+
+The join token travels in an environment variable, so it never shows up in `ps` on the server. The control plane URL has to be `https://`, or `http://` on the same machine; for a plain `http://` address on a network you trust, add `--insecure-http` at the end.
 
 <p align="center">
   <img src="docs/screenshots/add-worker.png" alt="Add worker dialog with the one-line install command" width="80%">
 </p>
 
-The script installs `qemu-utils`, `nftables` and the ent binary (as `bat`, with `ent` linked to it), downloads Cloud Hypervisor and its firmware, registers the server and starts the `bat-worker` service. Workers only connect outward, so they work behind NAT or at home. A new worker builds the sandbox image from the Ubuntu 24.04 cloud image, once, in about 10–15 minutes. The Workers page shows the progress.
+The script installs `qemu-utils`, `nftables` and the ent binary (as `bat`, with `ent` linked to it), downloads Cloud Hypervisor and its firmware and checks them against SHA-256 sums built into ent, registers the server and starts the `bat-worker` service. Workers only connect outward, so they work behind NAT or at home. A new worker builds the sandbox image from the Ubuntu 24.04 cloud image, which it checks against Ubuntu's signed `SHA256SUMS`, once, in about 10–15 minutes. The Workers page shows the progress.
 
 <p align="center">
   <img src="docs/screenshots/workers.png" alt="Workers page with two online workers and their CPU, memory and disk allocation" width="80%">
@@ -555,7 +557,7 @@ flowchart LR
 
 `ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data` and `--url`.
 
-`ent worker join` flags: `--url`, `--token`, `--name`, `--subnet` (default `10.77.0.0/16`) and `--data` (default `/var/lib/bat`).
+`ent worker join` flags: `--url`, `--token` (or the `BAT_JOIN_TOKEN` environment variable, or `--token -` to read it from stdin), `--name`, `--subnet` (default `10.77.0.0/16`), `--insecure-http` (allow a plain `http://` URL that is not on this machine) and `--data` (default `/var/lib/bat`).
 
 Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB, the default) and `large` (8 vCPU, 16 GB, 100 GB), or any size with `--cpus`, `--memory` and `--disk` from 1 vCPU, 1 GB and 20 GB. The desktop and Chrome want at least 2 GB.
 
@@ -564,6 +566,7 @@ Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB
 - Sign-in is GitHub only, and only accounts the admin added can sign in. A fresh server can only be set up with the one-time link it prints, and the admin is whoever created its GitHub App through that link. The admin manages workers, users and quotas and can see every sandbox, so users have to trust the admin. Users cannot see each other's sandboxes, sessions, templates or settings.
 - Sandboxes are isolated from each other and from the host by hardware virtualization, and on the network by a guard that drops spoofed addresses. They reach the internet but not your local network: the worker drops their traffic to private, CGNAT and link-local addresses unless you allow them in `BAT_SANDBOX_ALLOW_NETS` (see [Self-hosting](docs/self-hosting.md#network-access-from-sandboxes)). Each sandbox carries its owner's Claude login and GitHub access, limited for organization repositories to the ones its owner can push to. Don't run untrusted code in a sandbox that holds those credentials.
 - Quotas cap the vCPUs and memory of a user's running sandboxes and the disk of all their sandboxes and templates. They are checked atomically when a sandbox is created, forked or started.
+- Workers download Cloud Hypervisor, its firmware and the Ubuntu cloud image only after checking them: the first two against SHA-256 sums pinned in ent, the image against Ubuntu's `SHA256SUMS` signed with Ubuntu's cloud image key, which is built into ent. Workers refuse a plain `http://` control plane that is not on the same machine unless joined with `--insecure-http`, and refuse sandboxes asking for more vCPUs, memory or disk than the server has. Release builds of ent carry a release public key and only install updates whose signature matches it (see [Self-hosting](docs/self-hosting.md#signed-releases)).
 - Workers authenticate with per-node secrets, the CLI and API clients with revocable tokens, and the dashboard with a `__Host-` session cookie. Sandbox tokens only reach the sandboxes that sandbox created, unless it is an admin sandbox.
 - The dashboard refuses to be framed by other pages. Previews on a separate domain (`--preview-domain`) keep sandbox apps off the dashboard's site entirely, which is what an internet-facing server should use.
 - Preview URLs are private by default. Access needs an HMAC-signed link, which the proxy turns into a cookie for that one host; unsharing a port revokes its links and closes open connections. Your dashboard session never reaches sandbox apps.

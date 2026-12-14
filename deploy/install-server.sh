@@ -231,10 +231,12 @@ ok "$URL answers"
 SETUP_LINK="$(docker compose exec -T ent ent server setup-link 2>/dev/null || true)"
 
 worker_state=""
+INSECURE=""
+[ "$TLS" = 1 ] || INSECURE="--insecure-http"
 if [ -f /var/lib/bat/worker.json ]; then
   if [ "$WORKER" != no ]; then
     say "Updating the worker on this machine"
-    curl -fsSL "$URL/install.sh" | sh >/dev/null 2>&1 && worker_state=updated || warn "could not update the worker; run: curl -fsSL $URL/install.sh | sudo sh"
+    curl -fsSL "$URL/install.sh" | sh -s -- $INSECURE >/dev/null 2>&1 && worker_state=updated || warn "could not update the worker; run: curl -fsSL $URL/install.sh | sudo sh -s -- $INSECURE"
   fi
 elif [ "$WORKER" != no ]; then
   if [ ! -e /dev/kvm ]; then
@@ -250,8 +252,8 @@ elif [ "$WORKER" != no ]; then
     if [ "$WORKER" != no ]; then
       say "Adding this machine as a worker"
       JOIN="$(docker compose exec -T ent ent server join-command)"
-      TOKEN="${JOIN##* }"
-      if curl -fsSL "$URL/install.sh" | sh -s -- --token "$TOKEN" >/tmp/bat-worker-install.log 2>&1; then
+      TOKEN="$(printf '%s' "$JOIN" | grep -o 'batjoin_[0-9a-f]*' | head -n 1)"
+      if curl -fsSL "$URL/install.sh" | BAT_JOIN_TOKEN="$TOKEN" sh -s -- $INSECURE >/tmp/bat-worker-install.log 2>&1; then
         worker_state=joined
         ok "this machine is a worker"
       else

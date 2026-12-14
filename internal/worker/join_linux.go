@@ -2,6 +2,8 @@ package worker
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -33,7 +35,18 @@ func firmwareURL() string {
 	return fmt.Sprintf("https://github.com/cloud-hypervisor/edk2/releases/download/%s/%s", FirmwareTag, asset)
 }
 
-func downloadFile(ctx context.Context, url, dst string, mode os.FileMode) error {
+func pinnedSHA256(table map[string]map[string]string, version, arch string) (string, error) {
+	sum := table[version][arch]
+	if !validSHA256(sum) {
+		return "", fmt.Errorf("no pinned sha256 for %s on %s", version, arch)
+	}
+	return sum, nil
+}
+
+func downloadFile(ctx context.Context, url, dst string, mode os.FileMode, wantSHA256 string) error {
+	if !validSHA256(wantSHA256) {
+		return fmt.Errorf("refusing to download %s without a sha256 to check", url)
+	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
 	}
@@ -54,31 +67,48 @@ func downloadFile(ctx context.Context, url, dst string, mode os.FileMode) error 
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(f, resp.Body); err != nil {
+	h := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(f, h), resp.Body); err != nil {
 		f.Close()
+		os.Remove(tmp)
 		return err
 	}
 	if err := f.Close(); err != nil {
+		os.Remove(tmp)
 		return err
+	}
+	if err := checkSHA256(hex.EncodeToString(h.Sum(nil)), wantSHA256); err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("%s: %w", url, err)
 	}
 	return os.Rename(tmp, dst)
 }
 
-func EnsureHostDeps(ctx context.Context, p Paths) error {
-	versionFile := filepath.Join(p.Bin(), ".cloud-hypervisor-version")
-	current, _ := os.ReadFile(versionFile)
-	if _, err := os.Stat(p.Hypervisor()); err != nil || strings.TrimSpace(string(current)) != CloudHypervisorVer {
-		fmt.Fprintf(os.Stderr, "downloading cloud-hypervisor %s\n", CloudHypervisorVer)
-		if err := downloadFile(ctx, hypervisorURL(), p.Hypervisor(), 0o755); err != nil {
-			return fmt.Errorf("download cloud-hypervisor: %w", err)
-		}
-		os.WriteFile(versionFile, []byte(CloudHypervisorVer), 0o644)
+func ensurePinnedFile(ctx context.Context, what, url, dst string, mode os.FileMode, wantSHA256 string) error {
+	if have, err := sha256File(dst); err == nil && checkSHA256(have, wantSHA256) == nil {
+		return nil
 	}
-	if _, err := os.Stat(p.Firmware()); err != nil {
-		fmt.Fprintln(os.Stderr, "downloading UEFI firmware")
-		if err := downloadFile(ctx, firmwareURL(), p.Firmware(), 0o644); err != nil {
-			return fmt.Errorf("download firmware: %w", err)
-		}
+	fmt.Fprintf(os.Stderr, "downloading %s\n", what)
+	if err := downloadFile(ctx, url, dst, mode, wantSHA256); err != nil {
+		return fmt.Errorf("download %s: %w", what, err)
+	}
+	return nil
+}
+
+func EnsureHostDeps(ctx context.Context, p Paths) error {
+	hvSum, err := pinnedSHA256(cloudHypervisorSHA256, CloudHypervisorVer, runtime.GOARCH)
+	if err != nil {
+		return err
+	}
+	fwSum, err := pinnedSHA256(firmwareSHA256, FirmwareTag, runtime.GOARCH)
+	if err != nil {
+		return err
+	}
+	if err := ensurePinnedFile(ctx, "cloud-hypervisor "+CloudHypervisorVer, hypervisorURL(), p.Hypervisor(), 0o755, hvSum); err != nil {
+		return err
+	}
+	if err := ensurePinnedFile(ctx, "UEFI firmware "+FirmwareTag, firmwareURL(), p.Firmware(), 0o644, fwSum); err != nil {
+		return err
 	}
 	for _, bin := range []string{"qemu-img", "ip", "nft", "cp"} {
 		if _, err := exec.LookPath(bin); err != nil {
@@ -89,13 +119,14 @@ func EnsureHostDeps(ctx context.Context, p Paths) error {
 }
 
 type JoinOptions struct {
-	URL    string
-	Token  string
-	Name   string
-	Group  string
-	Root   string
-	Subnet string
-	NoUnit bool
+	URL          string
+	Token        string
+	Name         string
+	Group        string
+	Root         string
+	Subnet       string
+	NoUnit       bool
+	InsecureHTTP bool
 }
 
 func Join(ctx context.Context, opts JoinOptions) error {
@@ -107,6 +138,9 @@ func Join(ctx context.Context, opts JoinOptions) error {
 		return fmt.Errorf("this server is already registered (%s exists); run 'ent worker leave' first to re-register", p.Config())
 	}
 	opts.URL = strings.TrimRight(opts.URL, "/")
+	if err := CheckControlPlaneURL(opts.URL, opts.InsecureHTTP); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(p.Root, 0o700); err != nil {
 		return err
 	}
@@ -128,7 +162,7 @@ func Join(ctx context.Context, opts JoinOptions) error {
 	if _, err := ParseNetwork(subnet); err != nil {
 		return err
 	}
-	cfg := Config{URL: opts.URL, NodeID: resp.NodeID, NodeToken: resp.NodeToken, Name: resp.Name, Subnet: subnet}
+	cfg := Config{URL: opts.URL, NodeID: resp.NodeID, NodeToken: resp.NodeToken, Name: resp.Name, Subnet: subnet, InsecureHTTP: opts.InsecureHTTP}
 	if err := SaveConfig(p, cfg); err != nil {
 		return err
 	}
