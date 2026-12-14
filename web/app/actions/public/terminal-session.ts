@@ -18,6 +18,7 @@ import {
   type ExtraKey,
 } from './terminal-protocol.ts'
 import { attachTouch } from './terminal-touch.ts'
+import { localPortLink } from './local-links.ts'
 
 export type ConsoleState =
   | { kind: 'connecting' }
@@ -38,8 +39,8 @@ interface CellText {
   cells: { x: number; y: number }[]
 }
 
-function openLink(url: string) {
-  window.open(url, '_blank', 'noopener,noreferrer')
+function linkOpener(sandboxId: string) {
+  return (url: string) => window.open(localPortLink(url, sandboxId) ?? url, '_blank', 'noopener,noreferrer')
 }
 
 function rowContinues(terminal: Terminal, y: number) {
@@ -72,7 +73,7 @@ function textAround(terminal: Terminal, row: number): CellText {
   return result
 }
 
-function linkProvider(terminal: Terminal) {
+function linkProvider(terminal: Terminal, openLink: (url: string) => void) {
   return {
     provideLinks(bufferLineNumber: number, callback: (links: ILink[] | undefined) => void) {
       let row = bufferLineNumber - 1
@@ -126,6 +127,7 @@ function scrolledBackIn(terminal: Terminal) {
 }
 
 export function openTerminal(container: HTMLElement, sandboxId: string, options: TerminalOptions) {
+  let openLink = linkOpener(sandboxId)
   let { onState, onCtrl, onScrolledBack, describedBy } = options
   let terminal = new Terminal({
     cursorBlink: true,
@@ -168,7 +170,7 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
   let fit = new FitAddon()
   terminal.loadAddon(fit)
   terminal.open(container)
-  terminal.registerLinkProvider(linkProvider(terminal))
+  terminal.registerLinkProvider(linkProvider(terminal, openLink))
   let stopTouch = attachTouch(terminal, container, {
     linkAt: (x, y) => linkAtPoint(terminal, x, y),
     openLink,
