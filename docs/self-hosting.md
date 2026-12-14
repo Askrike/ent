@@ -96,7 +96,7 @@ Servers set up before GitHub sign-in keep the admin password until the admin lin
 
 Requirements:
 
-- Linux with `/dev/kvm`. Bare metal works out of the box. VMs need nested virtualization: on GCP use `enable_nested_virtualization`, on Proxmox use CPU type `host`.
+- Linux with systemd and `/dev/kvm`. Bare metal works out of the box. VMs need nested virtualization: on GCP use `enable_nested_virtualization`, on Proxmox use CPU type `host`.
 - About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Sandbox disks are qcow2 overlays on the shared base image, so a new 50 GB sandbox takes a few MB until it writes data.
 - Outbound HTTPS to the control plane, GitHub, Ubuntu mirrors and the package registries. No inbound ports are needed.
 
@@ -116,12 +116,27 @@ What the installer sets up:
 | `/var/lib/bat/worker.json` | Node identity. Delete it, or run `ent worker leave`, to re-register |
 | `/var/lib/bat/bin/cloud-hypervisor`, `firmware/CLOUDHV.fd` | Hypervisor, and the UEFI firmware used by the image builder and older sandboxes |
 | `/var/lib/bat/images/base.raw` | Sandbox base image |
-| `/var/lib/bat/images/base-*.vmlinuz`, `agent-*.iso` | Kernel extracted from each base image, and the disk that ships `bat-agent` into sandboxes |
-| `/var/lib/bat/vms/<id>/` | Disk, kernel, sockets and serial log for each sandbox |
+| `/var/lib/bat/images/base-*.vmlinuz`, `agent-*.iso` | Kernel exported by the image builder for each base image, and the disk that ships `bat-agent` into sandboxes |
+| `/var/lib/bat/vms/<id>/` | Disk, kernel, `serial.log` (the console, kept to the last 4 MB plus the previous 4 MB in `serial.log.1`), `hypervisor.log`, and the hypervisor's sockets in `run/` |
 | `bat-worker.service` | The daemon (`journalctl -fu bat-worker`) |
+| `bat-vm-<id>.service`, `bat-image-builder.service` | One systemd unit per running sandbox hypervisor, and one for the image builder, in `bat-sandboxes.slice` |
+| `/etc/sysctl.d/99-bat-worker.conf` | Turns on IPv4 forwarding for the sandbox network. The service also turns it on each time it starts, since some images ship a sysctl file that turns it off |
 | bridge `bat0`, nftables tables `bat` and `batnat` | Sandbox network |
 
-Restarting `bat-worker` doesn't stop running sandboxes: they are separate processes, and the daemon adopts them again when it comes back. After a host reboot, every sandbox that was running is started again.
+Restarting `bat-worker` doesn't stop running sandboxes: each runs in its own systemd unit, and the daemon adopts them again when it comes back. After a host reboot, every sandbox that was running is started again.
+
+### Isolation on the host
+
+A sandbox is a KVM virtual machine, and the worker also assumes that the hypervisor process behind it could be taken over by code in the guest. So each sandbox's cloud-hypervisor:
+
+- runs as its own unprivileged user ID with no capabilities (`1537671170` and up, with no entry in `/etc/passwd`), which owns only that sandbox's disk, tap device and `run/` directory. Other sandboxes' disks, the worker's files and your own files are out of its reach
+- runs in its own `bat-vm-<id>.service` unit with `ProtectSystem=strict`, `ProtectHome`, a private `/tmp`, hidden `/proc` entries of other processes, only Unix sockets, only `/dev/kvm` and `/dev/net/tun`, and no core dumps
+- has Landlock, which limits it to its own files even if its user ID would allow more, on kernels 6.2 and newer that have Landlock turned on, and cloud-hypervisor's seccomp filter
+- has a memory limit of its RAM plus 384 MB plus 1/16 of its RAM, a task limit, an equal CPU weight, and an OOM score that makes the kernel kill a sandbox before any system service. `bat-sandboxes.slice` gives all sandboxes together half the CPU weight of a normal service when the host is busy
+- returns memory the guest frees to the host (virtio-balloon free page reporting), so idle sandboxes do not keep their peak memory
+- writes its console to a socket the worker drains into a capped log, so a guest flooding its serial port cannot fill the disk
+
+The worker never mounts a sandbox or image filesystem on the host: the image builder writes its kernel to a separate raw disk that the worker reads by length and checksum. `bat-worker.service` itself runs with a read-only system, only the capabilities it needs for networking and file ownership, and an OOM score that protects it. When a new version changes that service definition, the worker rewrites it and restarts itself once.
 
 ### Network access from sandboxes
 
@@ -187,7 +202,7 @@ To change the repository selection later, use **Manage installation** in Setting
 | Sign-in says the server is still being set up | Only the person who created the GitHub App can become the admin. Sign in from the browser you created it in, or with the GitHub account that owns the app. |
 | The install script says Let's Encrypt could not get a certificate | Ports 80 and 443 have to be reachable from the internet. Open them in the firewall or the cloud provider's security group, check that the domain points at this server, and run the script again. |
 | Worker image shows `error` | Click **Rebuild image**. Its error shows the last lines of the build log. The full log is in `/var/lib/bat/images/build/serial.log` and inside the disk at `/var/log/bat-build.log`. |
-| Sandbox stuck in `starting`, then `error` | Look at `/var/lib/bat/vms/<id>/serial.log` and `hypervisor.log` on the worker. |
+| Sandbox stuck in `starting`, then `error` | Look at `/var/lib/bat/vms/<id>/serial.log` and `hypervisor.log` on the worker, and `systemctl status bat-vm-<id>`. |
 | `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or under 5 GB of disk free. |
 | `no worker has room to start …`, `no worker has room for a copy of …`, `no other worker can take …` | The same per-worker reasons for a start, a fork of a stopped sandbox or a move. Stop a sandbox you are not using, or add a worker to the group. |
 | `a copy of running … needs … of memory on its own worker` | A running sandbox is forked on its own worker. Stop it and fork it again: a stopped sandbox's copy may go to another worker, and stopping frees the memory the copy needs. |
@@ -196,4 +211,5 @@ To change the repository selection later, use **Manage installation** in Setting
 | A sandbox stays `stopped` with `could not move to …` | Moving its disk failed, for example because the new worker ran out of disk. It stays on its old worker; start it again or move it with `ent move`. |
 | Preview URL says "Nothing is listening" | The app has to listen inside the sandbox on that port, on `127.0.0.1` or `0.0.0.0`. |
 | Sandboxes have no internet on a host running Docker | Docker sets the `FORWARD` policy to `DROP`. The worker adds `DOCKER-USER` accept rules for `bat0` at startup, so restart `bat-worker` after installing Docker. Other firewalls such as ufw need `bat0` forwarding allowed. |
+| `hypervisor.log` shows a Landlock error | Your kernel reports Landlock but refuses a rule. Add `Environment=BAT_LANDLOCK=0` with `sudo systemctl edit bat-worker`, restart it, and start the sandbox again. The other limits stay on. |
 | `/dev/kvm is missing` | Enable VT-x/AMD-V in the BIOS, or nested virtualization for VMs. |
