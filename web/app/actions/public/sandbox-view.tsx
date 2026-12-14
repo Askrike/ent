@@ -602,7 +602,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
           </StatTile>
           <StatTile label="Memory">{formatMemory(sandbox.memoryMB)}</StatTile>
           <StatTile label="Disk">{formatDisk(sandbox.diskGB)}</StatTile>
-          <StatTile label="Uptime">{stats ? formatDuration(stats.uptime) : running ? (since(sandbox.startedAt, now) ?? '—') : '—'}</StatTile>
+          <StatTile label="Uptime">{running ? (since(sandbox.startedAt, now) ?? (stats ? formatDuration(stats.uptime) : '—')) : '—'}</StatTile>
         </div>
 
         <div class="grid-2">
