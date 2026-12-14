@@ -44,7 +44,7 @@ $ ent new --repo you/app
 › creating mossy-oak on hetzner-ax102 (4 vCPU, 8 GB RAM, 50 GB disk)
 ✓ mossy-oak is running (3.1s)
 
-$ ent sessions start -s mossy-oak --cwd app --wait "fix the flaky auth test and open a PR"
+$ ent claude mossy-oak -p "fix the flaky auth test in ~/app and open a PR"
 Fixed the race in the session test and opened https://github.com/you/app/pull/42
 
 $ ent routine create nightly --cron '0 3 * * *' -s mossy-oak --cwd app --prompt "run the e2e suite and fix what broke"
@@ -55,7 +55,7 @@ $ ent routine create nightly --cron '0 3 * * *' -s mossy-oak --cwd app --prompt 
 
 ### Hand Claude a task, from anywhere
 
-Type a task into the dashboard, `ent sessions start` in your terminal, or the phone app. Each one starts a Claude Code session in a sandbox, and every session from every sandbox lands in one inbox, sorted by what needs you.
+Type a task into the dashboard, `ent claude` in your terminal, or the phone app. Each one starts a Claude Code session in a sandbox, and every session from every sandbox lands in one inbox, sorted by what needs you.
 
 <table>
   <tr>
