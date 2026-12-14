@@ -4051,11 +4051,20 @@ kbd {
   .session-item:focus-within .session-row-time {
     visibility: visible;
   }
-  .session-row-action {
+  .session-row-action,
+  .session-row-action[data-action='stop'] {
     width: 36px;
     height: 36px;
     background: transparent;
     color: var(--text-3);
+  }
+  .session-item:has(> .session-row[data-state='waiting']) {
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--warn) 7%, transparent);
+  }
+  .session-item > .session-row[data-state='waiting'],
+  .session-item > .session-row[data-state='waiting']:hover {
+    background: transparent;
   }
 }
 
