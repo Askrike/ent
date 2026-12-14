@@ -40,6 +40,7 @@ func serverCmd() *cobra.Command {
 	}
 	persistent := cmd.PersistentFlags()
 	persistent.StringVar(&cfg.DataDir, "data", envOr("BAT_DATA_DIR", "./bat-data"), "data directory for the database and certificates (env BAT_DATA_DIR)")
+	persistent.StringVar(&cfg.SecretKeyFile, "secret-key-file", os.Getenv("BAT_SECRET_KEY_FILE"), "file holding the key that encrypts secrets in the database, kept outside --data (e.g. a Docker secret or systemd credential); defaults to secrets.key in --data (env BAT_SECRET_KEY_FILE)")
 	persistent.StringVar(&cfg.BaseURL, "url", os.Getenv("BAT_PUBLIC_URL"), "public URL of this server, e.g. https://ent.example.com (env BAT_PUBLIC_URL)")
 	f := cmd.Flags()
 	f.StringVar(&cfg.Addr, "addr", envOr("BAT_ADDR", ":8080"), "listen address (env BAT_ADDR)")

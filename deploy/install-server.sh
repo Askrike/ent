@@ -7,6 +7,7 @@ DIR="${BAT_DIR:-/opt/bat}"
 TARGET=""
 ADMIN=""
 EMAIL=""
+SECRET_KEY=""
 WORKER=ask
 
 usage() {
@@ -23,6 +24,9 @@ Options:
   --worker               also run sandboxes on this machine, without asking
   --no-worker            do not run sandboxes on this machine
   --dir <path>           where to keep docker-compose.yml (default /opt/bat)
+  --secret-key <path>    keep the key that encrypts secrets in the database in
+                         this host file, outside the data volume, mounted as a
+                         Docker secret (created if missing)
 
 Give http://localhost:8080 instead of a domain to try ent without HTTPS.
 Run the same command again to update.
@@ -36,6 +40,7 @@ while [ $# -gt 0 ]; do
     --worker) WORKER=yes; shift ;;
     --no-worker) WORKER=no; shift ;;
     --dir) DIR="$2"; shift 2 ;;
+    --secret-key) SECRET_KEY="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     -*) printf 'unknown option: %s\n\n' "$1" >&2; usage >&2; exit 1 ;;
     *) TARGET="$1"; shift ;;
@@ -60,6 +65,13 @@ ask() { printf '%s' "$1" >/dev/tty; read -r REPLY </dev/tty || REPLY=""; }
 if [ -f "$DIR/.env" ] && [ -z "$TARGET" ]; then
   TARGET="$(sed -n 's/^BAT_PUBLIC_URL=//p' "$DIR/.env")"
 fi
+if [ -f "$DIR/.env" ] && [ -z "$SECRET_KEY" ]; then
+  SECRET_KEY="$(sed -n 's/^BAT_SECRET_KEY_HOST_FILE=//p' "$DIR/.env")"
+fi
+case "$SECRET_KEY" in
+  ""|/*) ;;
+  *) SECRET_KEY="$(pwd)/$SECRET_KEY" ;;
+esac
 if [ -z "$TARGET" ]; then
   can_ask || { usage >&2; exit 1; }
   printf '%sWhich domain should ent use?%s It and every name under it must point at this server.\n' "$BOLD" "$RESET" >/dev/tty
@@ -161,11 +173,38 @@ else
   ok "built $IMAGE"
 fi
 
+if [ -n "$SECRET_KEY" ]; then
+  if [ ! -s "$SECRET_KEY" ]; then
+    mkdir -p "$(dirname "$SECRET_KEY")"
+    (umask 077 && head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$SECRET_KEY") || die "could not create the secret key $SECRET_KEY"
+    ok "created the secret key $SECRET_KEY; back it up apart from the server's data"
+  fi
+  chmod 600 "$SECRET_KEY"
+  cat > secret-key.yml <<YAML
+services:
+  ent:
+    environment:
+      BAT_SECRET_KEY_FILE: /run/secrets/ent_secret_key
+    secrets:
+      - ent_secret_key
+
+secrets:
+  ent_secret_key:
+    file: $SECRET_KEY
+YAML
+else
+  rm -f secret-key.yml
+fi
+
 {
   echo "BAT_IMAGE=$IMAGE"
   echo "BAT_PUBLIC_URL=$URL"
   echo "BAT_ADMIN_GITHUB=$ADMIN"
   echo "BAT_ACME_EMAIL=$EMAIL"
+  if [ -n "$SECRET_KEY" ]; then
+    echo "BAT_SECRET_KEY_HOST_FILE=$SECRET_KEY"
+    echo "COMPOSE_FILE=docker-compose.yml:secret-key.yml"
+  fi
 } > .env
 chmod 600 .env
 
@@ -287,4 +326,7 @@ case "$worker_state" in
 esac
 printf '  Then, on your own computer, install the CLI:\n\n'
 printf '    %scurl -fsSL %s/install-cli.sh | sh%s\n\n' "$CYAN" "$URL" "$RESET"
+if [ -n "$SECRET_KEY" ]; then
+  printf '  %sSecrets in the database are encrypted with %s. Keep a copy of it apart from your backups: without it they cannot be read.%s\n' "$DIM" "$SECRET_KEY" "$RESET"
+fi
 printf '  %sTo update later, run this install command again. Settings live in %s.%s\n' "$DIM" "$DIR" "$RESET"

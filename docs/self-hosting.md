@@ -14,7 +14,7 @@ curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-ser
 4. If the machine has `/dev/kvm`, asks whether it should run sandboxes too, and installs the worker on it.
 5. Prints the one-time setup link and the command that installs the CLI.
 
-Options: `--admin <github-user>` pins the admin, `--email` sets the Let's Encrypt contact, `--worker` or `--no-worker` answers the worker question ahead of time, and `--dir` keeps the files somewhere other than `/opt/bat`. `http://localhost:8080` instead of a domain runs it without HTTPS, to look around, and publishes the port on `127.0.0.1` only, so nothing else on your network can reach it. Run the same command again to update the server and the worker on the machine.
+Options: `--admin <github-user>` pins the admin, `--email` sets the Let's Encrypt contact, `--worker` or `--no-worker` answers the worker question ahead of time, `--dir` keeps the files somewhere other than `/opt/bat`, and `--secret-key <path>` keeps the key that encrypts secrets in the database in that host file, outside the data volume (see [Secrets at rest](#secrets-at-rest)). `http://localhost:8080` instead of a domain runs it without HTTPS, to look around, and publishes the port on `127.0.0.1` only, so nothing else on your network can reach it. Run the same command again to update the server and the worker on the machine.
 
 ## The setup link
 
@@ -76,7 +76,45 @@ The control plane and a worker can share one machine. Run the server as above, t
 
 ### Backups
 
-Everything is in `--data`. Back up `bat.sqlite` with `sqlite3 bat.sqlite ".backup backup.sqlite"`. The database holds API token hashes, the GitHub App private key, and every user's Claude and GitHub tokens, so keep backups private.
+Everything is in `--data`. Back up `bat.sqlite` with `sqlite3 bat.sqlite ".backup backup.sqlite"`. The credentials in it are encrypted with the secret key described below, and API and session tokens are stored only as hashes, so a backup on its own does not give away anyone's tokens. Back the key up too, but somewhere else: a backup restored without its key starts with an error, and the GitHub App, Claude logins, GitHub tokens, saved logins and environment variables in it cannot be recovered. Keep backups private all the same, since they hold sandbox names, users and session history.
+
+### Secrets at rest
+
+The GitHub App's private key and client secret, every user's Claude and GitHub tokens, saved site logins, the push and signing keys, and every value under Settings → Environment are stored encrypted with AES-256-GCM. The server reads the key from:
+
+1. `BAT_SECRET_KEY_FILE` (or `--secret-key-file`), when set. The file holds 32 random bytes, as raw bytes, 64 hex characters or base64. Create one with `openssl rand -hex 32 > ent-secret.key`.
+2. Otherwise `secrets.key` in `--data`, which the server creates (mode 0600) on first start. Servers that had saved logins already have one: it was called `logins.key` and is renamed in place.
+
+A key in the data directory protects backups and copies of `bat.sqlite`, but not someone who gets the whole data directory or volume, because the key sits next to the database. A key outside it, such as a Docker secret or a systemd credential, also protects a stolen data volume or disk snapshot.
+
+On start the server encrypts any secrets still stored as plaintext, in one transaction, and leaves them alone after that. It refuses to start, and says why, when the database holds encrypted secrets but their key is missing or different: it never makes a new key while encrypted secrets exist. Restore the key, or point `BAT_SECRET_KEY_FILE` at it, and start again.
+
+To move the key out of the data directory, either copy `secrets.key` to the new place and point `BAT_SECRET_KEY_FILE` at it, or point it at a new key: the server then re-encrypts everything with the new key, using the old `secrets.key` to read it. Once the server has started, delete `secrets.key` from the data directory (it logs a warning until you do).
+
+With Docker Compose, the install script does this for you with `--secret-key /root/ent-secret.key`: it creates the key on the host, mounts it as a Docker secret and remembers the choice for later updates. By hand, put [`deploy/docker/docker-compose.secret-key.yml`](../deploy/docker/docker-compose.secret-key.yml) next to your `docker-compose.yml` and start with both:
+
+```sh
+openssl rand -hex 32 > /root/ent-secret.key && chmod 600 /root/ent-secret.key
+BAT_SECRET_KEY_HOST_FILE=/root/ent-secret.key docker compose -f docker-compose.yml -f docker-compose.secret-key.yml up -d
+```
+
+It mounts the key at `/run/secrets/ent_secret_key` and sets `BAT_SECRET_KEY_FILE` to that path. Put `BAT_SECRET_KEY_HOST_FILE` and `COMPOSE_FILE=docker-compose.yml:docker-compose.secret-key.yml` in `.env` so `docker compose exec ent ent server setup-link` and later updates use it too.
+
+With systemd, keep the key in a root-only file and hand it to the service as a credential, which systemd exposes only to that service:
+
+```sh
+sudo install -d -m 0700 /etc/ent && sudo sh -c 'openssl rand -hex 32 > /etc/ent/secret.key' && sudo chmod 600 /etc/ent/secret.key
+```
+
+```ini
+[Service]
+LoadCredential=ent-secret-key:/etc/ent/secret.key
+ExecStart=/usr/local/bin/bat server \
+  --secret-key-file ${CREDENTIALS_DIRECTORY}/ent-secret-key \
+  ...
+```
+
+`ent server setup-link` and `ent server join-command` open the database too, so pass them the same `--secret-key-file` (`sudo ent server setup-link --data /var/lib/bat-server --secret-key-file /etc/ent/secret.key --url https://ent.example.com`).
 
 ### Users and the admin
 
