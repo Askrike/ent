@@ -72,9 +72,6 @@ func (s *Server) authenticate(r *http.Request) (principal, bool) {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return s.tokenPrincipal(ctx, strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")))
 	}
-	if token := r.URL.Query().Get("access_token"); token != "" && strings.HasPrefix(token, "bat_") {
-		return s.tokenPrincipal(ctx, token)
-	}
 	userID, ok := s.sessionUserID(r)
 	if !ok {
 		return principal{}, false

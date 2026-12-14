@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"net/url"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -306,6 +307,10 @@ func (w *Worker) statsLoop(ctx context.Context) {
 	}
 }
 
+func metadataPathAllowed(p string) bool {
+	return strings.HasPrefix(p, "/v1/") && path.Clean(p) == p && !strings.Contains(p, "..")
+}
+
 func (w *Worker) serveMetadata(ctx context.Context) {
 	target, err := url.Parse(w.cfg.URL)
 	if err != nil {
@@ -324,7 +329,7 @@ func (w *Worker) serveMetadata(ctx context.Context) {
 	}
 	handler := http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		if w.vms.byIP(ip) == "" || !strings.HasPrefix(r.URL.Path, "/v1/") {
+		if w.vms.byIP(ip) == "" || !metadataPathAllowed(r.URL.Path) {
 			http.Error(rw, `{"error":"not found"}`, http.StatusNotFound)
 			return
 		}

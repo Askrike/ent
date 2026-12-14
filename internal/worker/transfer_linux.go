@@ -48,7 +48,7 @@ func (m *Manager) Export(id string, w io.Writer) error {
 	dir := m.dir(v.ID)
 	flat := filepath.Join(dir, exportFile)
 	defer os.Remove(flat)
-	if out, err := exec.Command("qemu-img", "convert", "-O", "qcow2", filepath.Join(dir, v.Disk), flat).CombinedOutput(); err != nil {
+	if out, err := exec.Command("qemu-img", "convert", "-f", diskFormat(v.Disk), "-O", "qcow2", filepath.Join(dir, v.Disk), flat).CombinedOutput(); err != nil {
 		return writeResult(w, nil, fmt.Errorf("flatten disk: %v: %s", err, strings.TrimSpace(string(out))))
 	}
 	if err := writeResult(w, nil, nil); err != nil {
@@ -116,6 +116,9 @@ func (m *Manager) importDisk(spec api.SandboxSpec, r io.Reader) (api.WorkerSandb
 	m.setState(v, api.SandboxCreating, "")
 	manifest, err := receiveFiles(dir, r)
 	if err != nil {
+		return fail(err)
+	}
+	if err := checkStandaloneQcow2(filepath.Join(dir, transferDisk)); err != nil {
 		return fail(err)
 	}
 	v.Disk, v.Base, v.Boot = transferDisk, "", manifest.Boot
@@ -186,4 +189,47 @@ func writeFileFrom(path string, r io.Reader) error {
 		return err
 	}
 	return f.Close()
+}
+
+func diskFormat(disk string) string {
+	if strings.HasSuffix(disk, ".qcow2") {
+		return "qcow2"
+	}
+	return "raw"
+}
+
+type qcow2Info struct {
+	Format          string `json:"format"`
+	BackingFilename string `json:"backing-filename"`
+	FullBacking     string `json:"full-backing-filename"`
+	FormatSpecific  struct {
+		Data struct {
+			DataFile string `json:"data-file"`
+		} `json:"data"`
+	} `json:"format-specific"`
+}
+
+func checkStandaloneQcow2(path string) error {
+	out, err := exec.Command("qemu-img", "info", "--output=json", "-f", "qcow2", "-U", path).Output()
+	if err != nil {
+		return fmt.Errorf("received disk is not a valid qcow2 image: %w", err)
+	}
+	return checkQcow2Info(out)
+}
+
+func checkQcow2Info(out []byte) error {
+	var info qcow2Info
+	if err := json.Unmarshal(out, &info); err != nil {
+		return fmt.Errorf("read qcow2 info: %w", err)
+	}
+	if info.Format != "qcow2" {
+		return fmt.Errorf("received disk has format %q, want qcow2", info.Format)
+	}
+	if info.BackingFilename != "" || info.FullBacking != "" {
+		return errors.New("received disk refers to a backing file, which a transferred disk must not have")
+	}
+	if info.FormatSpecific.Data.DataFile != "" {
+		return errors.New("received disk refers to an external data file, which a transferred disk must not have")
+	}
+	return nil
 }

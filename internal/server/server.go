@@ -151,7 +151,7 @@ func (s *Server) Close() error {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.routes(mux)
-	return s.withPreview(compressAPI(mux))
+	return s.withPreview(s.withSecurityHeaders(compressAPI(mux)))
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
@@ -325,9 +325,10 @@ func (s *Server) Run(ctx context.Context) error {
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),
 		ReadHeaderTimeout: 20 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 	}
 	if s.cfg.AutoTLS {
-		internal := &http.Server{Addr: internalAddr, Handler: srv.Handler, ReadHeaderTimeout: 20 * time.Second}
+		internal := &http.Server{Addr: internalAddr, Handler: srv.Handler, ReadHeaderTimeout: 20 * time.Second, IdleTimeout: 2 * time.Minute}
 		go func() {
 			if err := internal.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				s.log.Error("internal listener failed", "addr", internalAddr, "err", err)

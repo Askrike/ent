@@ -462,3 +462,61 @@ func TestSafeNextKeepsRedirectsOnThisSite(t *testing.T) {
 		}
 	}
 }
+
+func TestPinnedAdminRenameDoesNotHandTheOldLoginToSomeoneElse(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{BaseURL: "https://ent.example.com", DataDir: dir, AdminGitHub: "alice"}
+	s, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh := newFakeGitHub(t, githubProfile{ID: 11, Login: "alice"})
+	withGitHubApp(t, s)
+	if cookie, _ := signIn(t, s, "alice"); cookie == nil {
+		t.Fatal("pinned admin could not sign in")
+	}
+	delete(gh.profiles, "alice")
+	gh.profiles["alice-renamed"] = githubProfile{ID: 11, Login: "alice-renamed"}
+	if cookie, _ := signIn(t, s, "alice-renamed"); cookie == nil {
+		t.Fatal("renamed admin could not sign in")
+	}
+	s.Close()
+
+	s, err = New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	gh.profiles["alice"] = githubProfile{ID: 99, Login: "alice"}
+	if cookie, _ := signIn(t, s, "alice"); cookie != nil && statusWith(t, s, cookie).User.Admin {
+		t.Fatal("whoever took the admin's old GitHub login became admin")
+	}
+	renamed, _ := signIn(t, s, "alice-renamed")
+	if renamed == nil || !statusWith(t, s, renamed).User.Admin {
+		t.Fatal("the renamed admin lost the admin role")
+	}
+}
+
+func TestChangingTheAdminPinStillMovesTheRole(t *testing.T) {
+	dir := t.TempDir()
+	s, err := New(Config{BaseURL: "https://ent.example.com", DataDir: dir, AdminGitHub: "alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newFakeGitHub(t, githubProfile{ID: 11, Login: "alice"}, githubProfile{ID: 22, Login: "bob"})
+	withGitHubApp(t, s)
+	if cookie, _ := signIn(t, s, "alice"); cookie == nil {
+		t.Fatal("pinned admin could not sign in")
+	}
+	s.Close()
+
+	s, err = New(Config{BaseURL: "https://ent.example.com", DataDir: dir, AdminGitHub: "bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	bob, _ := signIn(t, s, "bob")
+	if bob == nil || !statusWith(t, s, bob).User.Admin {
+		t.Fatal("changing the pin did not move the admin role to bob")
+	}
+}
