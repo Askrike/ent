@@ -2,9 +2,7 @@ package server
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -137,28 +135,18 @@ func (s *Server) changeOrgApps(ctx context.Context, change func(*orgApps) error)
 }
 
 func (s *Server) sealApp(aad string, v any) ([]byte, error) {
-	aead, err := s.loginsAEAD()
+	plain, err := json.Marshal(v)
 	if err != nil {
 		return nil, err
 	}
-	plain, _ := json.Marshal(v)
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	return aead.Seal(nonce, nonce, plain, []byte(aad)), nil
+	return s.store.Secrets().Seal(plain, []byte(aad)), nil
 }
 
 func (s *Server) openApp(aad string, sealed []byte, out any) error {
 	if len(sealed) == 0 {
 		return nil
 	}
-	aead, err := s.loginsAEAD()
-	if err != nil {
-		return err
-	}
-	if len(sealed) < aead.NonceSize() {
-		return errors.New("sealed app secret is truncated")
-	}
-	plain, err := aead.Open(nil, sealed[:aead.NonceSize()], sealed[aead.NonceSize():], []byte(aad))
+	plain, _, err := s.store.Secrets().Open(sealed, []byte(aad))
 	if err != nil {
 		return err
 	}
