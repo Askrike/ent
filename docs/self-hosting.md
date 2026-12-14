@@ -150,6 +150,19 @@ Everyone signs in with GitHub through the server's GitHub App. On a fresh server
 
 If the admin loses access to their GitHub account, restart the server with `BAT_ADMIN_GITHUB` set to another username. The admin role moves to that account on its next sign-in.
 
+### Open signup
+
+By default only people the admin added can sign in (`--signup invite`). With `--signup open` (`BAT_SIGNUP=open`), anyone who signs in with GitHub gets a member account on their first sign-in, with the quota in `--default-quota` (`BAT_DEFAULT_QUOTA`), for example `cpus=4,memory=8,disk=100` (memory and disk in GB). Without a default quota, new members have no limit, so set one on any server that is open to the internet. The admin still sees everyone on the **Users** page, can change each quota and can remove people. With the Docker install, put both variables under `environment:` of the `ent` service.
+
+### Billing hooks
+
+ent can ask an outside billing service before any sandbox runs, so a server can charge for compute. It is off unless `--billing-url https://billing.example` (`BAT_BILLING_URL`) and `--billing-secret-file /path` (`BAT_BILLING_SECRET_FILE`) are both set; the file holds a secret of at least 32 bytes shared with the service (`openssl rand -hex 32 > /etc/ent/billing.secret`). Every request in either direction carries `Ent-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>`, and signatures older than 5 minutes are refused.
+
+- Before a sandbox is created, started (by a person, the CLI, the MCP server, a routine, a scheduled message or Slack), forked or created from a template, ent POSTs `{"action","user","sandbox","running"}` to `<billing-url>/v1/authorize` and waits at most 5 seconds for `{"allow": true}` or `{"allow": false, "reason": "..."}`. Anything else refuses the start with "Billing is unavailable, try again in a minute". Refusals answer `402` with the code `billing_required` and a link to `/billing`, which the dashboard shows as a toast. A sandbox that was already running when its worker reconnects is not asked about again.
+- ent records usage as segments that open when a sandbox starts running and close when it stops, errors, is deleted or its worker disconnects. Running segments are closed and reopened every 5 minutes. The service reads closed segments with `GET /api/v1/billing/usage?after=<id>&limit=1000`; IDs are given when a segment closes, so they only grow and a listed segment never changes.
+- `GET /api/v1/billing/users/<id>` describes an account and what it runs, and `POST /api/v1/billing/users/<id>/stop` stops all of its sandboxes. These routes accept only the billing signature, never a user's token.
+- When billing is on, Settings shows a Billing section that opens `/billing`. That route redirects a signed-in person to `<billing-url>/portal?ticket=<base64url(json)>.<hex HMAC>`, where the JSON is `{"uid","login","exp"}` and expires after a minute.
+
 ### Upgrading a server that used a password
 
 Servers set up before GitHub sign-in keep the admin password until the admin links GitHub, and all existing sandboxes, tokens and settings become the admin's.
