@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -19,9 +20,11 @@ var ErrUnsigned = errors.New("release signature missing or invalid")
 
 func Enabled() bool { return strings.TrimSpace(PublicKey) != "" }
 
-func message(name string, data []byte) []byte {
+const signatureHeader = "ent-release-v2 "
+
+func message(name, version string, data []byte) []byte {
 	sum := sha256.Sum256(data)
-	return []byte("ent-release-v1\n" + name + "\n" + hex.EncodeToString(sum[:]) + "\n")
+	return []byte("ent-release-v2\n" + name + "\n" + version + "\n" + hex.EncodeToString(sum[:]) + "\n")
 }
 
 func decodeKey(s string) ([]byte, error) {
@@ -66,25 +69,82 @@ func PublicKeyOf(priv ed25519.PrivateKey) string {
 	return base64.StdEncoding.EncodeToString(priv.Public().(ed25519.PublicKey))
 }
 
-func Sign(priv ed25519.PrivateKey, name string, data []byte) []byte {
-	return []byte(base64.StdEncoding.EncodeToString(ed25519.Sign(priv, message(name, data))) + "\n")
+func Sign(priv ed25519.PrivateKey, name, version string, data []byte) []byte {
+	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, message(name, version, data)))
+	return []byte(signatureHeader + version + "\n" + sig + "\n")
 }
 
-func VerifyWith(publicKey, name string, data, signature []byte) error {
+func parseSignature(signature []byte) (version string, sig []byte, ok bool) {
+	head, rest, found := strings.Cut(strings.TrimSpace(string(signature)), "\n")
+	if !found || !strings.HasPrefix(head, signatureHeader) {
+		return "", nil, false
+	}
+	version = strings.TrimSpace(strings.TrimPrefix(head, signatureHeader))
+	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(rest))
+	if err != nil || version == "" || len(sig) != ed25519.SignatureSize {
+		return "", nil, false
+	}
+	return version, sig, true
+}
+
+func VerifyWith(publicKey, name string, data, signature []byte) (string, error) {
 	pub, err := ParsePublicKey(publicKey)
 	if err != nil {
-		return err
+		return "", err
 	}
-	sig, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(signature)))
-	if err != nil || len(sig) != ed25519.SignatureSize || !ed25519.Verify(pub, message(name, data), sig) {
-		return fmt.Errorf("%w for %s", ErrUnsigned, name)
+	version, sig, ok := parseSignature(signature)
+	if !ok || !ed25519.Verify(pub, message(name, version, data), sig) {
+		return "", fmt.Errorf("%w for %s", ErrUnsigned, name)
+	}
+	return version, nil
+}
+
+func Verify(name string, data, signature []byte) (string, error) {
+	if !Enabled() {
+		return "", nil
+	}
+	return VerifyWith(PublicKey, name, data, signature)
+}
+
+var ErrDowngrade = errors.New("refusing to install an older release")
+
+func CheckNotOlder(candidate, current string) error {
+	c, okc := parseVersion(candidate)
+	r, okr := parseVersion(current)
+	if !okc || !okr {
+		return nil
+	}
+	for i := range c {
+		if c[i] != r[i] {
+			if c[i] < r[i] {
+				return fmt.Errorf("%w: %s is older than %s", ErrDowngrade, candidate, current)
+			}
+			return nil
+		}
 	}
 	return nil
 }
 
-func Verify(name string, data, signature []byte) error {
-	if !Enabled() {
-		return nil
+func ValidVersion(v string) bool {
+	_, ok := parseVersion(v)
+	return ok
+}
+
+func parseVersion(v string) ([3]int, bool) {
+	var out [3]int
+	v = strings.TrimPrefix(strings.TrimSpace(v), "v")
+	v, _, _ = strings.Cut(v, "-")
+	v, _, _ = strings.Cut(v, "+")
+	parts := strings.Split(v, ".")
+	if len(parts) != 3 {
+		return out, false
 	}
-	return VerifyWith(PublicKey, name, data, signature)
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return out, false
+		}
+		out[i] = n
+	}
+	return out, true
 }

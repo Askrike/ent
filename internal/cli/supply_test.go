@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"errors"
 	"github.com/Askrike/ent/internal/release"
+	"github.com/Askrike/ent/internal/version"
 )
 
 func TestJoinTokenSources(t *testing.T) {
@@ -95,13 +97,19 @@ func TestFetchVerifiedBinaryChecksTheReleaseSignature(t *testing.T) {
 	if _, err := fetchVerifiedBinary(ctx, srv.URL, "bat-linux-amd64"); err == nil {
 		t.Fatal("a release build installed an unsigned binary")
 	}
-	files["/download/bat-linux-amd64.sig"] = release.Sign(priv, "bat-linux-amd64", []byte("other binary"))
+	files["/download/bat-linux-amd64.sig"] = release.Sign(priv, "bat-linux-amd64", "v1.2.3", []byte("other binary"))
 	if _, err := fetchVerifiedBinary(ctx, srv.URL, "bat-linux-amd64"); err == nil {
 		t.Fatal("a release build installed a binary whose signature is for other bytes")
 	}
-	files["/download/bat-linux-amd64.sig"] = release.Sign(priv, "bat-linux-amd64", []byte("new binary"))
+	files["/download/bat-linux-amd64.sig"] = release.Sign(priv, "bat-linux-amd64", "v1.2.3", []byte("new binary"))
 	if b, err := fetchVerifiedBinary(ctx, srv.URL, "bat-linux-amd64"); err != nil || string(b) != "new binary" {
 		t.Fatalf("a signed binary was refused: %v", err)
+	}
+	savedVersion := version.Version
+	t.Cleanup(func() { version.Version = savedVersion })
+	version.Version = "v2.0.0"
+	if _, err := fetchVerifiedBinary(ctx, srv.URL, "bat-linux-amd64"); !errors.Is(err, release.ErrDowngrade) {
+		t.Fatalf("a release build installed an older signed release: %v", err)
 	}
 }
 
@@ -109,6 +117,13 @@ func TestSignReleaseFiles(t *testing.T) {
 	seed, pub, _ := release.GenerateKey()
 	file := filepath.Join(t.TempDir(), "bat-linux-arm64")
 	os.WriteFile(file, []byte("binary"), 0o755)
+	savedVersion := version.Version
+	t.Cleanup(func() { version.Version = savedVersion })
+	version.Version = "dev"
+	if err := signReleaseFiles(seed, pub, []string{file}); err == nil {
+		t.Fatal("signed a build without a release version")
+	}
+	version.Version = "v1.2.3"
 	_, otherPub, _ := release.GenerateKey()
 	if err := signReleaseFiles(seed, otherPub, []string{file}); err == nil {
 		t.Fatal("signed with a key that does not match the built-in public key")
@@ -120,7 +135,7 @@ func TestSignReleaseFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := release.VerifyWith(pub, "bat-linux-arm64", []byte("binary"), sig); err != nil {
+	if _, err := release.VerifyWith(pub, "bat-linux-arm64", []byte("binary"), sig); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -110,8 +110,12 @@ func fetchVerifiedBinary(ctx context.Context, server, name string) ([]byte, erro
 	if err != nil {
 		return nil, fmt.Errorf("this ent only installs signed releases, and the signature could not be downloaded: %w", err)
 	}
-	if err := release.Verify(name, binary, sig); err != nil {
+	signed, err := release.Verify(name, binary, sig)
+	if err != nil {
 		return nil, fmt.Errorf("refusing to install %s: %w", url, err)
+	}
+	if err := release.CheckNotOlder(signed, version.Version); err != nil {
+		return nil, err
 	}
 	return binary, nil
 }

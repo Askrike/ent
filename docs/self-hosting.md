@@ -174,6 +174,8 @@ The CLI never updates itself in the background when it runs as root or on a work
 
 Release builds can carry an ed25519 public key. A build with a key only installs an update through `ent update`, or the background update, when the server also serves a matching `<binary>.sig` next to the binary. Builds without a key, such as `make build` and `deploy/gcp-dev/deploy.sh`, update as before.
 
+Each signature covers the binary's name, its release version and its SHA-256, so a server cannot relabel a signed binary, and a signed build refuses to update to a release older than itself. Only builds with a version like `v1.2.3` can be signed.
+
 To turn it on for releases built by `.github/workflows/release.yml`:
 
 1. Make a key pair on a trusted machine: `ent release keygen`. It prints `ENT_RELEASE_SIGNING_KEY` (secret) and `RELEASE_PUBLIC_KEY`.

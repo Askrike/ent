@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Askrike/ent/internal/release"
+	"github.com/Askrike/ent/internal/version"
 )
 
 const signingKeyEnv = "ENT_RELEASE_SIGNING_KEY"
@@ -26,6 +27,9 @@ func signReleaseFiles(rawKey, embeddedPublicKey string, files []string) error {
 	if err != nil {
 		return err
 	}
+	if !release.ValidVersion(version.Version) {
+		return fmt.Errorf("release binaries must be built with a version like v1.2.3 to be signed, not %q", version.Version)
+	}
 	if embeddedPublicKey != "" && release.PublicKeyOf(priv) != embeddedPublicKey {
 		return errors.New("the signing key does not match the release public key this binary was built with")
 	}
@@ -34,7 +38,7 @@ func signReleaseFiles(rawKey, embeddedPublicKey string, files []string) error {
 		if err != nil {
 			return err
 		}
-		if err := os.WriteFile(file+release.SignatureSuffix, release.Sign(priv, filepath.Base(file), data), 0o644); err != nil {
+		if err := os.WriteFile(file+release.SignatureSuffix, release.Sign(priv, filepath.Base(file), version.Version, data), 0o644); err != nil {
 			return err
 		}
 	}
@@ -111,10 +115,11 @@ func releaseCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				if err := release.VerifyWith(key, filepath.Base(file), data, sig); err != nil {
+				signed, err := release.VerifyWith(key, filepath.Base(file), data, sig)
+				if err != nil {
 					return err
 				}
-				fmt.Printf("%s: good signature\n", file)
+				fmt.Printf("%s: good signature for version %s\n", file, signed)
 			}
 			return nil
 		},
