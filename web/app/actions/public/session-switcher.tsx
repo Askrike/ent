@@ -5,7 +5,7 @@ import { recentSessions, refreshSessions } from './recent-sessions.ts'
 import { sessionHref, sessionTitle, shortenPath, workingThroughQueue } from './session-format.ts'
 import { insideKeyboardCapture } from './keyboard-capture.ts'
 import { createClaudeSearch, learnAISearchSetting, type ClaudeSearch } from './session-search.ts'
-import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
+import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSearchShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
 import type { ClaudeSession } from './types.ts'
 
 const numberedRows = 9
@@ -35,6 +35,8 @@ function quickSwitchStep(event: KeyboardEvent) {
 function onlyAltWith(event: KeyboardEvent, allowShift: boolean) {
   return event.altKey && !event.ctrlKey && !event.metaKey && (allowShift || !event.shiftKey)
 }
+
+const searchPosition = -1
 
 function typedLetter(event: KeyboardEvent) {
   let match = /^Key([A-Z])$/.exec(event.code)
@@ -215,10 +217,19 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
 
   function stepCycle(step: number) {
     let count = cycleResults().rows.length
-    if (count === 0) return
-    cycleIndex = (cycleIndex + step + count) % count
+    if (cycleQuery === null) {
+      let positions = count + 1
+      cycleIndex = ((cycleIndex - searchPosition + step + positions) % positions) + searchPosition
+    } else if (count > 0) {
+      cycleIndex = (cycleIndex + step + count) % count
+    }
     handle.update()
     revealCycleSelection()
+  }
+
+  function openSearch() {
+    if (!cycling) startCycle(1)
+    if (cycling) searchCycle(cycleQuery ?? '')
   }
 
   function searchCycle(next: string) {
@@ -236,7 +247,10 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   }
 
   function revealCycleSelection() {
-    handle.queueTask(() => cycleList?.querySelector(`#switcher-row-${cycleIndex}`)?.scrollIntoView({ block: 'nearest' }))
+    handle.queueTask(() => {
+      if (cycleIndex === searchPosition) cycleList?.scrollTo({ top: 0 })
+      else cycleList?.querySelector(`#switcher-row-${cycleIndex}`)?.scrollIntoView({ block: 'nearest' })
+    })
   }
 
   function endCycle(commit: boolean) {
@@ -253,8 +267,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   function labelSessionsLink() {
     let link = document.querySelector<HTMLAnchorElement>('.nav-link[href="/sessions"]')
     if (!link) return
-    link.title = `Sessions · switch with ${commandModifierLabel()}${sessionSwitcherShortcut.key}, ${altLabel()}${quickSwitchShortcut.key}/${quickSwitchUpShortcut.key} or ${altLabel()}1–9`
-    link.setAttribute('aria-keyshortcuts', `${commandModifierLabel() === '⌘' ? 'Meta' : 'Control'}+K Alt+J Alt+K`)
+    link.title = `Sessions · switch with ${commandModifierLabel()}${sessionSwitcherShortcut.key}, ${altLabel()}${quickSwitchShortcut.key}/${quickSwitchUpShortcut.key} or ${altLabel()}1–9, search with ${altLabel()}${quickSearchShortcut.key}`
+    link.setAttribute('aria-keyshortcuts', `${commandModifierLabel() === '⌘' ? 'Meta' : 'Control'}+K Alt+J Alt+K Alt+/`)
   }
 
   handle.queueTask(() => {
@@ -274,6 +288,12 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
             event.preventDefault()
             event.stopPropagation()
             stepCycle(step)
+            return
+          }
+          if (onlyAltWith(event, false) && event.code === quickSearchShortcut.code) {
+            event.preventDefault()
+            event.stopPropagation()
+            openSearch()
             return
           }
           let letter = onlyAltWith(event, true) ? typedLetter(event) : ''
@@ -302,6 +322,13 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
           return
         }
         if (otherDialogOpen(paletteOpen ? dialog : null)) return
+        if (onlyAltWith(event, false) && !event.repeat && event.code === quickSearchShortcut.code) {
+          event.preventDefault()
+          event.stopPropagation()
+          closePalette()
+          openSearch()
+          return
+        }
         let step = onlyAltWith(event, true) && !event.repeat ? quickSwitchStep(event) : 0
         if (step !== 0) {
           event.preventDefault()
@@ -325,7 +352,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
       (event) => {
         if (cycling && cycleQuery === null && event.key === 'Alt') {
           event.preventDefault()
-          endCycle(true)
+          if (cycleIndex === searchPosition) searchCycle('')
+          else endCycle(true)
         }
       },
       { capture: true, signal: handle.signal },
@@ -460,7 +488,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
               cycleBox = node
             })}
           >
-            {cycleQuery !== null && (
+            <div class="quick-switch-search" data-selected={cycleIndex === searchPosition && cycleQuery === null ? '' : undefined}>
               <input
                 class="switcher-search"
                 type="text"
@@ -469,11 +497,16 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                 role="combobox"
                 aria-expanded="true"
                 aria-controls="quick-switch-list"
-                aria-activedescendant={cycle.rows.length > 0 ? `switcher-row-${cycleIndex}` : undefined}
+                aria-activedescendant={cycle.rows.length > 0 && cycleIndex >= 0 ? `switcher-row-${cycleIndex}` : undefined}
                 autocomplete="off"
                 spellcheck={false}
-                value={cycleQuery}
+                readOnly={cycleQuery === null}
+                tabIndex={cycleQuery === null ? -1 : 0}
+                value={cycleQuery ?? ''}
                 mix={[
+                  on('mousedown', () => {
+                    if (cycleQuery === null) searchCycle('')
+                  }),
                   on('input', (event) => searchCycle(event.currentTarget.value)),
                   on('keydown', (event) => {
                     if (event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'n')) {
@@ -489,7 +522,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                   }),
                 ]}
               />
-            )}
+              {cycleQuery === null && <kbd class="switcher-key">{`${altLabel()}${quickSearchShortcut.key}`}</kbd>}
+            </div>
             {cycleQuery !== null && cycle.rows.length === 0 && (claude.status !== 'asking' || !cycleQuery.trim()) && (
               <p class="switcher-empty">No sessions match.</p>
             )}
@@ -525,7 +559,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
             <p class="quick-switch-hint">
               {cycleQuery === null ? (
                 <>
-                  Release <kbd>{altLabel().replace('+', '')}</kbd> to open · <kbd>J</kbd> down · <kbd>K</kbd> up · type to search
+                  Release <kbd>{altLabel().replace('+', '')}</kbd> to open · <kbd>J</kbd> down · <kbd>K</kbd> up · <kbd>/</kbd> search
                 </>
               ) : (
                 <>

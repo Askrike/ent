@@ -10224,6 +10224,28 @@ video.file-media {
   transform: translateX(-50%);
 }
 
+.quick-switch-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  border-bottom: 1px solid var(--border);
+  border-radius: 12px 12px 0 0;
+}
+
+.quick-switch-search .switcher-search {
+  flex: 1;
+  border-bottom: 0;
+}
+
+.quick-switch-search .switcher-search[readonly] {
+  cursor: pointer;
+}
+
+.quick-switch-search[data-selected] {
+  background: var(--selected);
+}
+
 .quick-switch .switcher-list {
   max-height: min(476px, 60vh);
 }
