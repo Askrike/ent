@@ -1,0 +1,151 @@
+import * as assert from 'remix/assert'
+import { describe, it } from 'remix/test'
+
+import {
+  appActions,
+  appInitial,
+  appSettingsBody,
+  appStatus,
+  appToolLabel,
+  authorizeHref,
+  connectInput,
+  customAppBody,
+  findAppRequest,
+  groupApps,
+  settingsReturn,
+} from './app-catalog.ts'
+import { groupTranscript, toolKind, toolLabel, toolPhrase } from './session-format.ts'
+import type { App, AppRequest } from './types.ts'
+
+function app(overrides: Partial<App> = {}): App {
+  return {
+    id: 'linear',
+    name: 'Linear',
+    category: 'Engineering',
+    mcpUrl: 'https://mcp.linear.app/mcp',
+    source: 'builtin',
+    auth: { kind: 'oauth' },
+    enabled: true,
+    ready: true,
+    ...overrides,
+  }
+}
+
+function form(entries: Record<string, string>) {
+  let data = new FormData()
+  for (let [name, value] of Object.entries(entries)) data.set(name, value)
+  return data
+}
+
+describe('apps tools in the transcript', () => {
+  it('gives connect_app its own card that is never folded into a tool group', () => {
+    assert.equal(toolKind('mcp__apps__connect_app'), 'connect')
+    let items = groupTranscript([
+      { id: 'a', time: '2026-12-14T00:00:00Z', kind: 'tool_use', tool: 'Bash', input: '{}' },
+      { id: 'b', time: '2026-12-14T00:00:01Z', kind: 'tool_use', tool: 'mcp__apps__connect_app', input: '{"app":"Linear"}' },
+    ])
+    assert.equal(items.length, 2)
+    assert.equal(items[1].kind, 'event')
+  })
+
+  it('describes connect_app while it waits and after', () => {
+    let event = { id: 'b', time: '2026-12-14T00:00:01Z', kind: 'tool_use' as const, tool: 'mcp__apps__connect_app', input: '{"app":"Linear","reason":"file the bugs"}' }
+    assert.equal(toolPhrase(event, 'running'), 'Waiting for you to connect Linear')
+    assert.equal(toolPhrase(event, 'done'), 'Asked you to connect Linear')
+  })
+
+  it('names app tools by app and tool', () => {
+    assert.equal(toolLabel('mcp__apps__linear_create_issue'), 'Linear · create_issue')
+    assert.equal(appToolLabel('mcp__apps__googledrive_search', [{ id: 'google-drive', name: 'Google Drive' }]), 'Google Drive · search')
+    assert.equal(appToolLabel('mcp__apps__connect_app'), null)
+    assert.equal(appToolLabel('mcp__ent__exec'), null)
+  })
+
+  it('reads the app and reason and tolerates junk', () => {
+    assert.deepEqual(connectInput('{"app":" Linear ","reason":"to file bugs"}'), { app: 'Linear', reason: 'to file bugs' })
+    assert.deepEqual(connectInput('nope'), { app: '', reason: '' })
+  })
+
+  it('finds the request by tool use id', () => {
+    let requests = [{ id: 'ar_1', toolUseId: 'toolu_1' }, { id: 'ar_2', toolUseId: 'toolu_2' }] as AppRequest[]
+    assert.equal(findAppRequest(requests, 'toolu_2')?.id, 'ar_2')
+    assert.equal(findAppRequest(requests, undefined), undefined)
+  })
+})
+
+describe('the apps catalogue', () => {
+  it('labels each state', () => {
+    assert.deepEqual(appStatus(app({ connection: { status: 'connected', connectedAt: '', tools: 12 } })), { label: 'Connected · 12 tools', tone: 'success' })
+    assert.deepEqual(appStatus(app({ connection: { status: 'connected', connectedAt: '', tools: 1 } })), { label: 'Connected · 1 tool', tone: 'success' })
+    assert.equal(appStatus(app({ connection: { status: 'needs_reauth', connectedAt: '', tools: 3 } }))?.label, 'Needs sign-in again')
+    assert.equal(appStatus(app({ needsAdmin: 'An admin must…', ready: false }))?.label, 'Needs an admin')
+    assert.equal(appStatus(app({ enabled: false, ready: false }))?.label, 'Off')
+    assert.equal(appStatus(app()), null)
+  })
+
+  it('offers the right actions', () => {
+    assert.deepEqual(appActions(app()), ['connect'])
+    assert.deepEqual(appActions(app({ connection: { status: 'connected', connectedAt: '', tools: 2 } })), ['disconnect'])
+    assert.deepEqual(appActions(app({ connection: { status: 'needs_reauth', connectedAt: '', tools: 2 } })), ['reconnect', 'disconnect'])
+    assert.deepEqual(appActions(app({ auth: { kind: 'key' } })), ['key'])
+    assert.deepEqual(appActions(app({ auth: { kind: 'key', shared: true, hasSharedKey: true }, connection: { status: 'connected', connectedAt: '', tools: 0 } })), [])
+    assert.deepEqual(appActions(app({ ready: false, needsAdmin: 'x' })), [])
+  })
+
+  it('puts connected apps first, then categories in order, and searches', () => {
+    let apps = [
+      app({ id: 'notion', name: 'Notion', category: 'Docs' }),
+      app({ id: 'sentry', name: 'Sentry', description: 'Errors and traces' }),
+      app(),
+      app({ id: 'figma', name: 'Figma', category: 'Design', connection: { status: 'connected', connectedAt: '', tools: 5 } }),
+    ]
+    let groups = groupApps(apps)
+    assert.deepEqual(
+      groups.map((group) => [group.title, group.apps.map((entry) => entry.id)]),
+      [
+        ['Connected', ['figma']],
+        ['Docs', ['notion']],
+        ['Engineering', ['linear', 'sentry']],
+      ],
+    )
+    assert.deepEqual(groupApps(apps, 'traces').map((group) => group.apps.map((entry) => entry.id)), [['sentry']])
+    assert.deepEqual(groupApps(apps, 'zzz'), [])
+  })
+
+  it('builds authorize links that come back to the app', () => {
+    assert.equal(authorizeHref('linear', { returnTo: settingsReturn('linear') }), '/api/v1/apps/linear/authorize?return=%2Fsettings%2Fapps%3Fconnect%3Dlinear')
+    assert.equal(authorizeHref('linear', { request: 'ar_1' }), '/api/v1/apps/linear/authorize?request=ar_1')
+  })
+
+  it('uses a letter for the mark', () => {
+    assert.equal(appInitial('linear'), 'L')
+    assert.equal(appInitial('  3D tools'), '3')
+  })
+})
+
+describe('admin forms', () => {
+  it('sends only what belongs to the sign-in kind', () => {
+    assert.deepEqual(customAppBody(form({ name: 'Acme', mcpUrl: 'https://mcp.acme.test/mcp', authKind: 'oauth', clientId: 'abc', header: 'X-Key' })), {
+      name: 'Acme',
+      mcpUrl: 'https://mcp.acme.test/mcp',
+      authKind: 'oauth',
+      clientId: 'abc',
+    })
+    assert.deepEqual(customAppBody(form({ name: 'Acme', mcpUrl: 'https://x.test', authKind: 'key', header: 'X-Key', prefix: '', shared: 'on', sharedKey: ' k ' })), {
+      name: 'Acme',
+      mcpUrl: 'https://x.test',
+      authKind: 'key',
+      header: 'X-Key',
+      shared: true,
+      sharedKey: 'k',
+    })
+    assert.equal(customAppBody(form({ name: 'A', mcpUrl: 'https://x.test', authKind: 'weird' })).authKind, 'oauth')
+  })
+
+  it('keeps saved secrets unless a new one is typed', () => {
+    let current = app({ auth: { kind: 'oauth', clientId: 'old', hasClientSecret: true } })
+    assert.deepEqual(appSettingsBody(current, form({ clientId: 'old', clientSecret: '' })), {})
+    assert.deepEqual(appSettingsBody(current, form({ clientId: 'new', clientSecret: 's' })), { clientId: 'new', clientSecret: 's' })
+    assert.deepEqual(appSettingsBody(current, form({ clientId: '' })), { clientId: '' })
+  })
+})

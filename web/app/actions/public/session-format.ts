@@ -1,3 +1,4 @@
+import { appToolLabel, connectInput, isConnectAppTool } from './app-catalog.ts'
 import { entMCPServers, isEntTool, routineToolKind } from './routine-format.ts'
 import type { ClaudeSession, MessageFrom, SessionEvent, SessionPrompt } from './types.ts'
 
@@ -90,6 +91,8 @@ export function byUpdated(a: { updatedAt: string }, b: { updatedAt: string }) {
 
 export function toolLabel(tool: string | undefined) {
   if (!tool) return 'Tool'
+  let app = appToolLabel(tool)
+  if (app) return app
   let mcp = /^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/.exec(tool)
   if (!mcp) return tool
   let [, server, name] = mcp
@@ -229,11 +232,12 @@ export class EventLog {
   }
 }
 
-export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'login' | 'report' | 'agent' | 'web' | 'message' | 'other'
+export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'login' | 'connect' | 'report' | 'agent' | 'web' | 'message' | 'other'
 
 export function toolKind(tool: string | undefined): ToolKind {
   if (tool && /screenshot/i.test(tool)) return 'screenshot'
   if (tool && /__request_login$/.test(tool)) return 'login'
+  if (isConnectAppTool(tool)) return 'connect'
   if (isEntTool(tool, 'report_run')) return 'report'
   switch (tool) {
     case 'Bash':
@@ -457,6 +461,8 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
       return active ? 'Waiting for your answer' : 'Asked a question'
     case 'login':
       return active ? `Waiting for you to sign in to ${loginInput(event.input).site || 'a site'}` : `Asked you to sign in to ${loginInput(event.input).site || 'a site'}`
+    case 'connect':
+      return active ? `Waiting for you to connect ${connectInput(event.input).app || 'an app'}` : `Asked you to connect ${connectInput(event.input).app || 'an app'}`
     case 'report':
       return `${active ? 'Reporting' : 'Reported'} the run as ${reportedOutcome(event.input)}`
     case 'agent':
@@ -500,7 +506,7 @@ export function groupTranscript(events: SessionEvent[]): TranscriptItem[] {
     if (event.kind === 'assistant' && !event.text?.trim()) continue
     let last = items[items.length - 1]
     let groupable =
-      (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo' && !routineToolKind(event.tool) && toolKind(event.tool) !== 'login') || event.kind === 'tool_result'
+      (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo' && !routineToolKind(event.tool) && toolKind(event.tool) !== 'login' && toolKind(event.tool) !== 'connect') || event.kind === 'tool_result'
     if (groupable) {
       if (last?.kind === 'tools') last.events.push(event)
       else items.push({ kind: 'tools', id: `group:${event.id}`, events: [event] })
