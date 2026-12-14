@@ -110,7 +110,44 @@ macos_app() {
 </dict>
 </plist>
 PLIST
-  codesign --force --deep --sign "${MACOS_SIGNING_IDENTITY:--}" "$app"
+  codesign --force --deep --sign "${MACOS_SIGNING_IDENTITY:-$(macos_local_identity)}" "$app"
+}
+
+macos_local_identity() {
+  local name="ent local code signing"
+  local keychain="$HOME/Library/Keychains/login.keychain-db"
+  if security find-certificate -c "$name" "$keychain" >/dev/null 2>&1; then
+    echo "$name"
+    return
+  fi
+  local dir pass
+  dir="$(mktemp -d)"
+  pass="$(openssl rand -hex 16)"
+  cat > "$dir/cert.cnf" <<CNF
+[req]
+distinguished_name = dn
+x509_extensions = ext
+prompt = no
+[dn]
+CN = $name
+[ext]
+basicConstraints = critical,CA:false
+keyUsage = critical,digitalSignature
+extendedKeyUsage = critical,codeSigning
+CNF
+  if openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "$dir/cert.cnf" -keyout "$dir/key.pem" -out "$dir/cert.pem" >/dev/null 2>&1 &&
+    { openssl pkcs12 -export -legacy -inkey "$dir/key.pem" -in "$dir/cert.pem" -name "$name" -passout "pass:$pass" -out "$dir/identity.p12" >/dev/null 2>&1 ||
+      openssl pkcs12 -export -inkey "$dir/key.pem" -in "$dir/cert.pem" -name "$name" -passout "pass:$pass" -out "$dir/identity.p12" >/dev/null 2>&1; } &&
+    security import "$dir/identity.p12" -k "$keychain" -P "$pass" -T /usr/bin/codesign >/dev/null 2>&1; then
+    echo "created the signing certificate \"$name\" in your login keychain, so the keychain keeps trusting ent across rebuilds; macOS may ask for your password once to trust it" >&2
+    security add-trusted-cert -r trustRoot -p codeSign -k "$keychain" "$dir/cert.pem" >&2 || true
+    rm -rf "$dir"
+    echo "$name"
+    return
+  fi
+  rm -rf "$dir"
+  echo "could not create a local signing certificate, signing ad hoc: the keychain will ask again after every rebuild" >&2
+  echo "-"
 }
 
 macos_icon() {
