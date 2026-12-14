@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -268,7 +269,23 @@ func hostAndPrint(cmd *cobra.Command, c *client.Client, sandbox string, port int
 		}
 		fmt.Println(p.URL)
 		fmt.Fprintln(os.Stderr, dim("› "+vis))
+		if !listensOn(cmd, c, sandbox, port) {
+			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› nothing listens on port %d yet; the link works once a server does", port)))
+		}
 	})
+}
+
+func listensOn(cmd *cobra.Command, c *client.Client, sandbox string, port int) bool {
+	listening, err := c.ListeningPorts(cmd.Context(), sandbox)
+	if err != nil {
+		return true
+	}
+	for _, p := range listening {
+		if p.Port == port {
+			return true
+		}
+	}
+	return false
 }
 
 func listeningLabel(p api.ListeningPort) string {
@@ -332,10 +349,20 @@ func unhostCmd() *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("invalid port %q", args[1])
 			}
+			wasHosted := true
+			if sb, err := c.GetSandbox(cmd.Context(), args[0]); err == nil {
+				wasHosted = slices.ContainsFunc(sb.Ports, func(p api.Port) bool { return p.Port == port })
+			}
 			if err := c.UnhostPort(cmd.Context(), args[0], port); err != nil {
 				return err
 			}
-			return output(map[string]int{"unhosted": port}, func() { success("port %d is no longer published", port) })
+			return output(map[string]int{"unhosted": port}, func() {
+				if wasHosted {
+					success("port %d is no longer published", port)
+				} else {
+					fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› port %d was not published", port)))
+				}
+			})
 		},
 	}
 }
