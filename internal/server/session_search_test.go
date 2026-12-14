@@ -50,13 +50,17 @@ func TestAskClaudeForSessions(t *testing.T) {
 			return
 		}
 		var body struct {
-			Model    string `json:"model"`
+			Model    string            `json:"model"`
+			Thinking map[string]string `json:"thinking"`
 			Messages []struct {
 				Content string `json:"content"`
 			} `json:"messages"`
 		}
 		json.NewDecoder(r.Body).Decode(&body)
 		models = append(models, body.Model)
+		if (body.Thinking["type"] == "disabled") != (body.Model == sessionSearchModels[0]) {
+			t.Errorf("%s: thinking %v", body.Model, body.Thinking)
+		}
 		if len(models) == 1 {
 			w.WriteHeader(http.StatusNotFound)
 			return
@@ -84,6 +88,18 @@ func TestAskClaudeForSessions(t *testing.T) {
 	}
 	if strings.Contains(prompt, "last prompt: export invoices") {
 		t.Errorf("prompt repeats a last prompt equal to the first:\n%s", prompt)
+	}
+}
+
+func TestEmptyAnswerIsAnError(t *testing.T) {
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"stop_reason":"max_tokens","content":[{"type":"thinking","thinking":""}]}`))
+	}))
+	defer fake.Close()
+	t.Setenv("BAT_CLAUDE_API_URL", fake.URL)
+	_, err := askClaudeForSessions(context.Background(), "tok", "x", []api.ClaudeSession{{ID: "a"}})
+	if err == nil || !strings.Contains(err.Error(), "max_tokens") {
+		t.Fatalf("want an error naming the stop reason, got %v", err)
 	}
 }
 

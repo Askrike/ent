@@ -23,7 +23,7 @@ const (
 	sessionSearchFieldLen  = 240
 	sessionSearchQueryLen  = 300
 	sessionSearchTimeout   = 20 * time.Second
-	sessionSearchMaxTokens = 200
+	sessionSearchMaxTokens = 1024
 )
 
 var sessionSearchModels = []string{"claude-haiku-5-5", "claude-haiku-4-5"}
@@ -182,7 +182,7 @@ func askClaudeForSessions(ctx context.Context, token, query string, sessions []a
 }
 
 func claudeMessage(ctx context.Context, token, model, instructions, prompt string) (string, int, error) {
-	body, _ := json.Marshal(map[string]any{
+	request := map[string]any{
 		"model":      model,
 		"max_tokens": sessionSearchMaxTokens,
 		"system": []map[string]string{
@@ -190,7 +190,12 @@ func claudeMessage(ctx context.Context, token, model, instructions, prompt strin
 			{"type": "text", "text": instructions},
 		},
 		"messages": []map[string]string{{"role": "user", "content": prompt}},
-	})
+	}
+	if thinksByDefault(model) {
+		request["thinking"] = map[string]string{"type": "disabled"}
+		request["output_config"] = map[string]string{"effort": "low"}
+	}
+	body, _ := json.Marshal(request)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, claudeAPIBase()+"/v1/messages", bytes.NewReader(body))
 	if err != nil {
 		return "", 0, err
@@ -215,7 +220,8 @@ func claudeMessage(ctx context.Context, token, model, instructions, prompt strin
 		return "", resp.StatusCode, fmt.Errorf("Claude answered %s", resp.Status)
 	}
 	var message struct {
-		Content []struct {
+		StopReason string `json:"stop_reason"`
+		Content    []struct {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
@@ -229,7 +235,14 @@ func claudeMessage(ctx context.Context, token, model, instructions, prompt strin
 			text.WriteString(block.Text)
 		}
 	}
+	if strings.TrimSpace(text.String()) == "" {
+		return "", resp.StatusCode, fmt.Errorf("Claude gave no answer (%s)", message.StopReason)
+	}
 	return text.String(), resp.StatusCode, nil
+}
+
+func thinksByDefault(model string) bool {
+	return !strings.HasPrefix(model, "claude-haiku-4")
 }
 
 func parseSessionPicks(text string, count int) []int {
