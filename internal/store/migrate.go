@@ -71,6 +71,12 @@ var migrations = []migration{
 		`ALTER TABLE api_tokens ADD COLUMN expires_at INTEGER`,
 		`ALTER TABLE routine_triggers ADD COLUMN signing_secret TEXT NOT NULL DEFAULT ''`,
 	),
+	execAll(
+		`ALTER TABLE sandboxes ADD COLUMN auto_stop INTEGER`,
+		`ALTER TABLE sandboxes ADD COLUMN stopped_at INTEGER`,
+		`ALTER TABLE sandboxes ADD COLUMN stop_reason TEXT NOT NULL DEFAULT ''`,
+		`UPDATE sandboxes SET stopped_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE state = 'stopped'`,
+	),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

@@ -108,6 +108,15 @@ type Sandbox struct {
 	TemplateVersion int           `json:"templateVersion,omitempty"`
 	Setup           *SandboxSetup `json:"setup,omitempty"`
 	ForkedFrom      *ForkOrigin   `json:"forkedFrom,omitempty"`
+
+	AutoStop        string     `json:"autoStop,omitempty"`
+	AutoStopSeconds int64      `json:"autoStopSeconds"`
+	AutoStopFrom    string     `json:"autoStopFrom,omitempty"`
+	IdleSince       *time.Time `json:"idleSince,omitempty"`
+	StoppedAt       *time.Time `json:"stoppedAt,omitempty"`
+	StopReason      string     `json:"stopReason,omitempty"`
+	DeleteAt        *time.Time `json:"deleteAt,omitempty"`
+	DeleteWarning   bool       `json:"deleteWarning,omitempty"`
 }
 
 type ForkOrigin struct {
@@ -147,6 +156,7 @@ type CreateSandboxRequest struct {
 	Env      map[string]string `json:"env,omitempty"`
 	From     string            `json:"from,omitempty"`
 	Tools    map[string]bool   `json:"tools,omitempty"`
+	AutoStop string            `json:"autoStop,omitempty"`
 }
 
 type MoveSandboxRequest struct {
@@ -158,9 +168,10 @@ type ForkSandboxRequest struct {
 }
 
 type UpdateSandboxRequest struct {
-	Name  *string         `json:"name,omitempty"`
-	Admin *bool           `json:"admin,omitempty"`
-	Tools map[string]bool `json:"tools,omitempty"`
+	Name     *string         `json:"name,omitempty"`
+	Admin    *bool           `json:"admin,omitempty"`
+	Tools    map[string]bool `json:"tools,omitempty"`
+	AutoStop *string         `json:"autoStop,omitempty"`
 }
 
 type ExecRequest struct {
@@ -603,6 +614,7 @@ type Integrations struct {
 	SessionModel  SessionModelSettings  `json:"sessionModel"`
 	AISearch      AISearchSettings      `json:"aiSearch"`
 	Git           GitIdentity           `json:"git"`
+	AutoStop      AutoStopSettings      `json:"autoStop"`
 }
 
 type EnvVar struct {

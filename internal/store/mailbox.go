@@ -246,6 +246,12 @@ func (s *Store) OpenMessageCount(ctx context.Context, sessionID string) (int, er
 	return n, err
 }
 
+func (s *Store) SandboxOpenMessages(ctx context.Context, sandboxID string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages m JOIN claude_sessions c ON c.id = m.session_id WHERE c.sandbox_id = ? AND m.status IN ('pending','delivering')`, sandboxID).Scan(&n)
+	return n, err
+}
+
 func (s *Store) SessionsWithOpenMessages(ctx context.Context) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT DISTINCT session_id FROM messages WHERE status IN ('pending','delivering')`)
 	if err != nil {
