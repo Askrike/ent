@@ -50,7 +50,7 @@ func batExecutable() (string, error) {
 		exe = resolved
 	}
 	if strings.Contains(exe, "go-build") {
-		return "", fmt.Errorf("%s is a temporary go run build: install bat first", exe)
+		return "", fmt.Errorf("%s is a temporary go run build: install ent first", exe)
 	}
 	return exe, nil
 }
@@ -170,7 +170,7 @@ func addTOMLMCPServer(path, exe string) error {
 	table := fmt.Sprintf("[mcp_servers.bat]\ncommand = %q\nargs = [\"mcp\"]\n", exe)
 	rest := tomlBatTable.ReplaceAllString(string(old)+"\n", "")
 	if tomlBatElsewhere.MatchString(rest) {
-		return fmt.Errorf("%s already defines bat in a form bat cannot edit; replace it with:\n%s", path, table)
+		return fmt.Errorf("%s already defines the bat MCP server in a form ent cannot edit; replace it with:\n%s", path, table)
 	}
 	rest = strings.TrimRight(rest, "\r\n")
 	if rest != "" {
@@ -250,7 +250,7 @@ func agentsCmd() *cobra.Command {
 		Use:     "agents",
 		GroupID: "admin",
 		Short:   "Teach the coding agents on this machine to use Ent (MCP server and skills)",
-		Long:    "Finds Claude Code, Cursor, Gemini CLI and Codex on this machine, registers the Ent MCP server with each and writes the Ent skills where they read them. Run it again after installing another agent or updating bat.",
+		Long:    "Finds Claude Code, Cursor, Gemini CLI and Codex on this machine, registers the Ent MCP server with each and writes the Ent skills where they read them. Run it again after installing another agent or updating ent.",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			results, dirs, err := setUpAgents()

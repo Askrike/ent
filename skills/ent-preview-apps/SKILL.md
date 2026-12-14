@@ -5,7 +5,7 @@ description: Run a web app or API inside an Ent sandbox and share it through an 
 
 # Previewing apps from a sandbox
 
-Every sandbox port can be published at `https://<sandbox-id>-<port>.<bat-domain>`.
+Every sandbox port can be published at `https://<sandbox-id>-<port>.<ent-domain>`.
 
 1. Start the server in the background. It must listen on `0.0.0.0` or `127.0.0.1`; both work.
 

@@ -1,6 +1,6 @@
 ---
 name: ent-sandboxes
-description: Create and work in Ent sandboxes (persistent Linux microVMs on the user's own servers) with the ent CLI. Use when the user asks to run something in a sandbox, a VM, "on bat", in an isolated or remote environment, or to try code without touching their machine.
+description: Create and work in Ent sandboxes (persistent Linux microVMs on the user's own servers) with the ent CLI. Use when the user asks to run something in a sandbox, a VM, "on Ent", in an isolated or remote environment, or to try code without touching their machine.
 ---
 
 # Working with Ent sandboxes

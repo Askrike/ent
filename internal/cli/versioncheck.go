@@ -65,7 +65,7 @@ func warnIfOutdated(cmd *cobra.Command) {
 		os.WriteFile(versionCheckPath(), b, 0o600)
 	}
 	if outdated(st.Version) {
-		fmt.Fprintf(os.Stderr, "%s this bat is %s but the server runs %s; run %s\n", yellow("!"), version.Version, st.Version, cyan("ent update"))
+		fmt.Fprintf(os.Stderr, "%s this ent is %s but the server runs %s; run %s\n", yellow("!"), version.Version, st.Version, cyan("ent update"))
 	}
 }
 

@@ -247,7 +247,7 @@ func withLiveSandboxes(l api.SavedLogin, live map[string]bool) api.SavedLogin {
 
 func requireOwnAccount(w http.ResponseWriter, r *http.Request) bool {
 	if principalFrom(r.Context()).scoped() {
-		writeError(w, http.StatusForbidden, "saved logins are managed from the dashboard or the user's own bat CLI")
+		writeError(w, http.StatusForbidden, "saved logins are managed from the dashboard or the user's own ent CLI")
 		return false
 	}
 	return true

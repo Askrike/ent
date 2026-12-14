@@ -7,7 +7,7 @@ import (
 	"errors"
 )
 
-var errLinuxOnly = errors.New("bat workers only run on Linux with KVM")
+var errLinuxOnly = errors.New("Ent workers only run on Linux with KVM")
 
 type JoinOptions struct {
 	URL    string

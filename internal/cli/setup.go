@@ -314,7 +314,7 @@ func printCheatSheet(baseURL, sandbox string, github, claude bool) {
 		fmt.Fprintf(os.Stderr, "\n  %s GitHub isn't connected, so sandboxes can't reach your private repos. %s fixes that.\n", yellow("!"), cyan("ent setup"))
 	}
 	if dir := os.Getenv("BAT_NEW_PATH"); dir != "" {
-		fmt.Fprintf(os.Stderr, "\n  %s bat works in new terminals. In this one, run first: %s\n", yellow("!"), cyan(fmt.Sprintf("export PATH=\"%s:$PATH\"", dir)))
+		fmt.Fprintf(os.Stderr, "\n  %s ent works in new terminals. In this one, run first: %s\n", yellow("!"), cyan(fmt.Sprintf("export PATH=\"%s:$PATH\"", dir)))
 	}
 	fmt.Fprintln(os.Stderr)
 }

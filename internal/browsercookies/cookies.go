@@ -374,7 +374,7 @@ func readChromium(src Source, domains []string) ([]api.BrowserCookie, error) {
 		out = append(out, c)
 	}
 	if len(out) == 0 && appBound {
-		return nil, fmt.Errorf("%s on Windows locks its cookies to %s itself, so bat cannot copy them: sign in to the site in Firefox and copy from there, or use Sign in here", src.Browser, src.Browser)
+		return nil, fmt.Errorf("%s on Windows locks its cookies to %s itself, so ent cannot copy them: sign in to the site in Firefox and copy from there, or use Sign in here", src.Browser, src.Browser)
 	}
 	return out, rows.Err()
 }

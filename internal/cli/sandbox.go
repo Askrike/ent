@@ -44,7 +44,7 @@ func newCmd() *cobra.Command {
 		Aliases: []string{"create"},
 		GroupID: "sandbox",
 		Short:   "Create a sandbox",
-		Long:    "Creates a sandbox from the base image, or with --from from a saved template: a copy of the template's disk, the same size unless you pass a size. It goes to the worker in its group with the most free memory: the default group, the group given with --group, or for a template the group of the template's worker. When the template has a setup command, bat waits for it and shows its result.",
+		Long:    "Creates a sandbox from the base image, or with --from from a saved template: a copy of the template's disk, the same size unless you pass a size. It goes to the worker in its group with the most free memory: the default group, the group given with --group, or for a template the group of the template's worker. When the template has a setup command, ent waits for it and shows its result.",
 		Example: "  ent new\n  ent new my-app --size large --repo anforsm/mumis\n  ent new -e DEBUG=1 --worker hetzner-1\n  ent new trainer --group gpu\n  ent create --from web-stack pr-42",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

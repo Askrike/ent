@@ -177,7 +177,7 @@ func usersCmd() *cobra.Command {
 }
 
 func printSetupCommand(baseURL, login string) {
-	fmt.Fprintf(os.Stderr, "\nSend %s this command. It installs bat and walks them through signing in with GitHub:\n\n", bold("@"+login))
+	fmt.Fprintf(os.Stderr, "\nSend %s this command. It installs ent and walks them through signing in with GitHub:\n\n", bold("@"+login))
 	fmt.Println("  " + cyan("curl -fsSL "+baseURL+"/install-cli.sh | sh"))
 	fmt.Fprintf(os.Stderr, "\n%s\n\n", dim("On Windows, in PowerShell:"))
 	fmt.Println("  " + cyan("irm "+baseURL+"/install-cli.ps1 | iex"))

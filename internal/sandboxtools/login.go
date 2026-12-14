@@ -335,7 +335,7 @@ func stoppedAfterFailure(r api.SiteLoginRequest) string {
 	}
 	reason := strings.TrimSuffix(r.Failure, ".")
 	if r.Problem == api.ProblemFullDiskAccess {
-		reason = "macOS needs Full Disk Access for the user's terminal app (" + cmpOr(r.App, "unknown") + ") before bat can read Safari's cookies"
+		reason = "macOS needs Full Disk Access for the user's terminal app (" + cmpOr(r.App, "unknown") + ") before ent can read Safari's cookies"
 	}
 	suggest := "Sign in here (the user signs in themselves in this sandbox's Chrome, no permissions needed)"
 	if len(r.Alternatives) > 0 {

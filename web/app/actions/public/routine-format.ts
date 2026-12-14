@@ -567,7 +567,7 @@ export function webhookCurl(url: string) {
 }
 
 export function githubWorkflow(baseUrl: string, name: string) {
-  let origin = baseUrl.replace(/\/+$/, '') || 'https://your-bat-server'
+  let origin = baseUrl.replace(/\/+$/, '') || 'https://your-ent-server'
   return [
     `name: ${name}`,
     'on:',
