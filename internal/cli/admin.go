@@ -645,12 +645,34 @@ func envCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			vars, err := c.ListEnv(cmd.Context())
+			if err != nil {
+				return err
+			}
+			set := map[string]bool{}
+			for _, v := range vars {
+				set[v.Key] = true
+			}
+			removed, missing := []string{}, []string{}
 			for _, k := range args {
+				if !set[k] {
+					missing = append(missing, k)
+					continue
+				}
 				if err := c.DeleteEnv(cmd.Context(), k); err != nil {
 					return err
 				}
+				removed = append(removed, k)
 			}
-			return output(map[string][]string{"removed": args}, func() { success("removed %s", strings.Join(args, ", ")) })
+			if len(removed) > 0 {
+				if err := output(map[string][]string{"removed": removed}, func() { success("removed %s", strings.Join(removed, ", ")) }); err != nil {
+					return err
+				}
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("not set: %s (see ent env ls)", strings.Join(missing, ", "))
+			}
+			return nil
 		},
 	}
 	cmd.AddCommand(ls, set, rm)
