@@ -113,7 +113,7 @@ var Builtin = []Def{
 	{ID: "linear", Name: "Linear", Category: "Engineering", Domain: "linear.app", MCPURL: "https://mcp.linear.app/mcp", Description: "Issues, projects, cycles and comments."},
 	{ID: "notion", Name: "Notion", Category: "Docs", Domain: "notion.so", MCPURL: "https://mcp.notion.com/mcp", Description: "Search, read and write pages and databases."},
 	{ID: "sentry", Name: "Sentry", Category: "Engineering", Domain: "sentry.io", MCPURL: "https://mcp.sentry.dev/mcp", Description: "Errors, issues, traces and releases."},
-	{ID: "atlassian", Name: "Atlassian", Category: "Engineering", Domain: "atlassian.com", MCPURL: "https://mcp.atlassian.com/v1/mcp", Description: "Jira issues and Confluence pages.", Aliases: []string{"jira", "confluence"}},
+	{ID: "atlassian", Name: "Atlassian", Category: "Engineering", Domain: "atlassian.com", MCPURL: "https://mcp.atlassian.com/v2/mcp", Description: "Jira issues and Confluence pages.", Aliases: []string{"jira", "confluence"}},
 	{ID: "figma", Name: "Figma", Category: "Design", Domain: "figma.com", MCPURL: "https://mcp.figma.com/mcp", Description: "Designs, frames, components and variables."},
 	{ID: "canva", Name: "Canva", Category: "Design", Domain: "canva.com", MCPURL: "https://mcp.canva.com/mcp", Description: "Designs, brand kits and exports."},
 	{ID: "vercel", Name: "Vercel", Category: "Engineering", Domain: "vercel.com", MCPURL: "https://mcp.vercel.com", Description: "Projects, deployments and logs."},
