@@ -134,14 +134,14 @@ export function IconSprite() {
 }
 
 export const entMark =
-  'M7.2 16.5a5.2 5.2 0 0 1-.9-10.3 6 6 0 0 1 11.4 0 5.2 5.2 0 0 1-.9 10.3h-3.2V22a1.6 1.6 0 0 1-3.2 0v-5.5Z'
+  'M12 12.5C6 12.5 2.5 9 2.5 3C8.5 3 12 6.5 12 12.5Z M12 10C12 5 15 1.5 21.5 1.5 21.5 7.5 18 10.5 12 10Z M10.5 10h3v12.5a1.5 1.5 0 0 1-3 0Z'
 
 export function Logo(handle: Handle<{ size?: number }>) {
   return () => {
     let size = handle.props.size ?? 20
     return (
       <svg class="logo" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path fill-rule="evenodd" d={entMark} />
+        <path d={entMark} />
       </svg>
     )
   }

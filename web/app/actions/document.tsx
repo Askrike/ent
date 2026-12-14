@@ -213,7 +213,7 @@ export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
       <svg class="forest" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
         {forestRows.map((row, index) => (
           <g key={row.peaks}>
-            {index === 3 && <path class="forest-ent" fill-rule="evenodd" transform="translate(862 198) scale(1.45)" d={entMark} />}
+            {index === 3 && <path class="forest-ent" transform="translate(864 207) scale(1.2)" d={entMark} />}
             <path class="forest-ground" d={row.silhouette} />
             <path class="forest-trees" d={row.peaks} style={{ opacity: String(row.opacity) }} />
           </g>
