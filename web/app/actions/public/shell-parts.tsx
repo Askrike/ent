@@ -240,16 +240,20 @@ function needsAttention(session: ClaudeSession) {
   return !session.archived && (workingThroughQueue(session) || (session.running && (session.waiting || session.signIn)) || session.unread)
 }
 
+function inboxOrder(session: ClaudeSession) {
+  return { updatedAt: inboxState(session) === 'working' ? session.startedAt : session.updatedAt }
+}
+
 export function inboxEntries(list: ClaudeSession[], current: string) {
   let everything = list.filter((session) => !session.archived).map((session) => (isSessionPath(session, current) ? { ...session, unread: false } : session))
   let { families } = sessionFamilies(everything)
   let entries = families
     .map((family) => {
       let rootShown = needsAttention(family.root)
-      let children = family.members.filter(needsAttention).sort((a, b) => stateRank[inboxState(a)] - stateRank[inboxState(b)] || byUpdated(a, b))
+      let children = family.members.filter(needsAttention).sort((a, b) => stateRank[inboxState(a)] - stateRank[inboxState(b)] || byUpdated(inboxOrder(a), inboxOrder(b)))
       let shown = rootShown ? [family.root, ...children] : children
       let urgency = Math.min(...shown.map((session) => stateRank[inboxState(session)]))
-      let latest = shown.map((session) => session.updatedAt).sort().at(-1) ?? family.root.updatedAt
+      let latest = shown.map((session) => inboxOrder(session).updatedAt).sort().at(-1) ?? family.root.updatedAt
       let asking = (rootShown && asksForYou(family.root, false) ? 1 : 0) + children.filter((child) => asksForYou(child, true)).length
       return { family, children, shown, urgency, latest, asking }
     })
