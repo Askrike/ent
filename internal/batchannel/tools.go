@@ -138,6 +138,28 @@ var loginTools = []tool{
 			"submit":   boolean("Press Enter after typing, to submit the form."),
 		}),
 	},
+	{
+		Name:        "create_login",
+		Description: "Create the login for an account you are signing up for on a website and will own, such as a test account for an app you build: ent generates a strong random password, saves the login encrypted in the user's Settings → Logins marked as created by you in this sandbox, lets this sandbox use it, and returns its id and field names but never the password. Then type the password into the sign-up form with fill_secret (field \"password\"), so it never appears in this conversation. Always use this for an account's password instead of making one up, and never write a password into a reply, file or command. Call it again with the same site and username to replace the password, for example with noSymbols when the site refuses symbols. For a user's own account use request_login instead.",
+		InputSchema: object([]string{"site", "username"}, map[string]any{
+			"site":           str("The site you sign up on, such as example.com."),
+			"username":       str("The email or user name you sign up with. You may type it yourself; it is saved so the user sees which account it is."),
+			"label":          str("A short note the user sees next to the login, such as \"Test account for the shop demo\"."),
+			"fields":         map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "Other values the account has that you already know, by field name, such as {\"display_name\": \"Demo\"}. Not the password."},
+			"passwordLength": map[string]any{"type": "integer", "minimum": 8, "maximum": 128, "description": "Length of the generated password, 24 by default. Set it only when the site asks for another length."},
+			"noSymbols":      boolean("Use only letters and digits, for sites that refuse symbols in passwords."),
+		}),
+	},
+	{
+		Name:        "save_login",
+		Description: "Save secret values a website showed you for an account you own, such as an API key, recovery codes or a 2FA setup key (field totp, which ent turns into fresh six-digit codes), encrypted in the user's Settings → Logins, marked as created by you in this sandbox and usable here with fill_secret. Returns the login id and field names, not the values. For a password use create_login instead, so ent makes it and you never see it. Never repeat saved values in replies, files or commands. Saving to the same site and username as a login you created adds the values to it.",
+		InputSchema: object([]string{"site", "fields"}, map[string]any{
+			"site":     str("The site the values belong to, such as api.example.com."),
+			"username": str("The account's email or user name, if it has one."),
+			"label":    str("A short note the user sees next to the login, such as \"API key for the weather demo\"."),
+			"fields":   map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "The values to save by field name, such as {\"api_key\": \"...\", \"recovery_codes\": \"...\"}. Every field except email is kept hidden."},
+		}),
+	},
 }
 
 func timeoutFor(name string) time.Duration {
@@ -228,6 +250,18 @@ func (s *Server) callTool(ctx context.Context, p callParams, caller api.ToolCall
 			return "", err
 		}
 		return sandboxtools.FillSecret(ctx, in)
+	case "create_login":
+		var in sandboxtools.CreateLoginInput
+		if err := decodeArgs(p.Arguments, &in); err != nil {
+			return "", err
+		}
+		return sandboxtools.CreateLogin(ctx, in)
+	case "save_login":
+		var in sandboxtools.SaveLoginInput
+		if err := decodeArgs(p.Arguments, &in); err != nil {
+			return "", err
+		}
+		return sandboxtools.SaveLogin(ctx, in)
 	}
 	return callTool(ctx, s.Post, p.Name, p.Arguments, caller)
 }

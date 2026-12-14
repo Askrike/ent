@@ -24,16 +24,18 @@ const (
 )
 
 type storedLogin struct {
-	ID          string           `json:"id"`
-	Site        string           `json:"site"`
-	Username    string           `json:"username"`
-	Sealed      []byte           `json:"sealed"`
-	HasTOTP     bool             `json:"hasTotp"`
-	Fields      []api.LoginField `json:"fields,omitempty"`
-	Filled      []string         `json:"filled,omitempty"`
-	Sandboxes   []string         `json:"sandboxes"`
-	CreatedAt   time.Time        `json:"createdAt"`
-	RefreshedAt *time.Time       `json:"refreshedAt,omitempty"`
+	ID          string            `json:"id"`
+	Site        string            `json:"site"`
+	Username    string            `json:"username"`
+	Sealed      []byte            `json:"sealed"`
+	HasTOTP     bool              `json:"hasTotp"`
+	Fields      []api.LoginField  `json:"fields,omitempty"`
+	Filled      []string          `json:"filled,omitempty"`
+	Sandboxes   []string          `json:"sandboxes"`
+	Label       string            `json:"label,omitempty"`
+	CreatedBy   *api.LoginCreator `json:"createdBy,omitempty"`
+	CreatedAt   time.Time         `json:"createdAt"`
+	RefreshedAt *time.Time        `json:"refreshedAt,omitempty"`
 }
 
 type loginSecrets struct {
@@ -166,7 +168,7 @@ func loginView(l storedLogin) api.SavedLogin {
 	if sandboxes == nil {
 		sandboxes = []string{}
 	}
-	return api.SavedLogin{ID: l.ID, Site: l.Site, Username: l.Username, HasTOTP: l.HasTOTP, Fields: l.fields(), Filled: l.filled(), Sandboxes: sandboxes, CreatedAt: l.CreatedAt, RefreshedAt: l.RefreshedAt}
+	return api.SavedLogin{ID: l.ID, Site: l.Site, Username: l.Username, HasTOTP: l.HasTOTP, Fields: l.fields(), Filled: l.filled(), Sandboxes: sandboxes, Label: l.Label, CreatedBy: l.CreatedBy, CreatedAt: l.CreatedAt, RefreshedAt: l.RefreshedAt}
 }
 
 func normalizeTOTP(raw string) (string, error) {

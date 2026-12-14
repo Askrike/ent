@@ -30,7 +30,7 @@ export function displayField(fields: LoginField[]) {
   return fields.find((field) => field.name === 'username') ?? fields.find((field) => field.kind === 'text')
 }
 
-function lowerLabel(label: string) {
+export function lowerLabel(label: string) {
   return /^.[A-Z]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)
 }
 
@@ -140,6 +140,17 @@ export function sortLogins(logins: SavedLogin[]) {
 
 export function ownSandboxes(sandboxes: Sandbox[], userId: string) {
   return sandboxes.filter((sandbox) => sandbox.state !== 'deleting' && (sandbox.userId ?? '') === userId).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function claudeCreator(login: SavedLogin, sandboxes: Pick<Sandbox, 'id' | 'name'>[]) {
+  let by = login.createdBy
+  if (!by) return null
+  let name = sandboxes.find((sandbox) => sandbox.id === by.sandboxId)?.name || by.sandboxName || 'a sandbox'
+  return { text: `Created by Claude in ${name}`, at: by.at, generated: by.generated === true }
+}
+
+export function revealPath(login: SavedLogin) {
+  return `/api/v1/logins/${encodeURIComponent(login.id)}/reveal`
 }
 
 export function grantableSandboxes(login: SavedLogin, own: Sandbox[]) {

@@ -6069,6 +6069,49 @@ html[data-terminal-docked] {
   margin-left: 6px;
 }
 
+.login-created-by {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--accent);
+}
+
+.login-created-by .icon {
+  flex-shrink: 0;
+}
+
+.login-reveal {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: -6px;
+}
+
+.login-reveal-toggle {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 4px;
+}
+
+.login-revealed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+}
+
+.login-revealed code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
 .login-grants {
   display: flex;
   flex-wrap: wrap;

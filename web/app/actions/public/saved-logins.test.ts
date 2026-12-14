@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { defaultLoginFields, fieldsTitle, grantableSandboxes, loginAccount, loginChanges, newField, newLoginBody, ownSandboxes, sortLogins } from './saved-logins.ts'
+import { claudeCreator, defaultLoginFields, fieldsTitle, grantableSandboxes, loginAccount, loginChanges, newField, newLoginBody, ownSandboxes, sortLogins } from './saved-logins.ts'
 import type { Sandbox, SavedLogin } from './types.ts'
 
 function sandbox(id: string, name: string, userId: string | undefined, state: Sandbox['state'] = 'running') {
@@ -87,5 +87,12 @@ describe('saved logins', () => {
     })
     assert.deepEqual(loginChanges(login, form([['field:username', 'flow@example.test'], ['field:totp', 'JBSWY3DP'], ['remove:totp', 'on']])), { values: { totp: '' } })
     assert.throws(() => loginChanges(login, form([['field:username', ' ']])))
+  })
+
+  it('marks logins Claude created, naming the sandbox as it is called now', () => {
+    let made: SavedLogin = { ...login, createdBy: { sandboxId: 'sb_a', sandboxName: 'old-name', generated: true, at: '2026-12-14T10:00:00Z' } }
+    assert.deepEqual(claudeCreator(made, [sandbox('sb_a', 'alpha', 'u1')]), { text: 'Created by Claude in alpha', at: '2026-12-14T10:00:00Z', generated: true })
+    assert.equal(claudeCreator(made, [])?.text, 'Created by Claude in old-name')
+    assert.equal(claudeCreator(login, [sandbox('sb_a', 'alpha', 'u1')]), null)
   })
 })

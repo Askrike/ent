@@ -193,15 +193,52 @@ type SiteLoginWait struct {
 }
 
 type SavedLogin struct {
-	ID          string       `json:"id"`
-	Site        string       `json:"site"`
-	Username    string       `json:"username"`
-	HasTOTP     bool         `json:"hasTotp"`
-	Fields      []LoginField `json:"fields"`
-	Filled      []string     `json:"filled"`
-	Sandboxes   []string     `json:"sandboxes"`
-	CreatedAt   time.Time    `json:"createdAt"`
-	RefreshedAt *time.Time   `json:"refreshedAt,omitempty"`
+	ID          string        `json:"id"`
+	Site        string        `json:"site"`
+	Username    string        `json:"username"`
+	HasTOTP     bool          `json:"hasTotp"`
+	Fields      []LoginField  `json:"fields"`
+	Filled      []string      `json:"filled"`
+	Sandboxes   []string      `json:"sandboxes"`
+	Label       string        `json:"label,omitempty"`
+	CreatedBy   *LoginCreator `json:"createdBy,omitempty"`
+	CreatedAt   time.Time     `json:"createdAt"`
+	RefreshedAt *time.Time    `json:"refreshedAt,omitempty"`
+}
+
+type LoginCreator struct {
+	SandboxID   string    `json:"sandboxId"`
+	SandboxName string    `json:"sandboxName"`
+	Generated   bool      `json:"generated,omitempty"`
+	At          time.Time `json:"at"`
+}
+
+type ClaudeLoginGenerate struct {
+	Site           string            `json:"site"`
+	Username       string            `json:"username"`
+	Label          string            `json:"label,omitempty"`
+	Fields         map[string]string `json:"fields,omitempty"`
+	PasswordLength int               `json:"passwordLength,omitempty"`
+	NoSymbols      bool              `json:"noSymbols,omitempty"`
+}
+
+type ClaudeLoginSave struct {
+	Site     string            `json:"site"`
+	Username string            `json:"username,omitempty"`
+	Label    string            `json:"label,omitempty"`
+	Fields   map[string]string `json:"fields"`
+}
+
+type ClaudeLoginResult struct {
+	ID             string       `json:"id"`
+	Site           string       `json:"site"`
+	Fields         []LoginField `json:"fields"`
+	Updated        bool         `json:"updated,omitempty"`
+	PasswordLength int          `json:"passwordLength,omitempty"`
+}
+
+type SavedLoginReveal struct {
+	Field string `json:"field"`
 }
 
 type SavedLoginSecret struct {
@@ -297,6 +334,7 @@ var knownFieldLabels = map[string]string{
 	FieldTOTP:     "2FA secret",
 	"pin":         "PIN",
 	"email":       "Email",
+	"api_key":     "API key",
 }
 
 func fieldLabel(name string) string {
