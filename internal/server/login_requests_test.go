@@ -296,3 +296,107 @@ func TestASessionWaitingOnASignInSaysSo(t *testing.T) {
 		t.Fatalf("after the answer %+v", answered[0])
 	}
 }
+
+func TestClaudeDefinesTheFieldsALoginNeeds(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sba", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+
+	fields := []api.LoginField{{Name: "Customer number", Hint: "On your card"}, {Name: "pin"}}
+	var created api.SiteLoginRequest
+	if code := doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sba"), api.SiteLoginCreate{Site: "bank.test", Fields: fields}, &created); code != 200 {
+		t.Fatalf("create: %d", code)
+	}
+	if len(created.Fields) != 2 || created.Fields[0].Name != "customer_number" || created.Fields[0].Kind != api.FieldText || created.Fields[0].Label != "Customer number" || created.Fields[1].Kind != api.FieldSecret {
+		t.Fatalf("fields %+v", created.Fields)
+	}
+
+	answer := api.SiteLoginAnswer{Action: "password", Values: map[string]string{"customer_number": "12345678"}, Save: true}
+	if code := doJSON(t, s, "POST", "/api/v1/sandboxes/sba/login-requests/"+created.ID+"/answer", user, answer, nil); code != http.StatusBadRequest {
+		t.Fatalf("a login without its pin was accepted: %d", code)
+	}
+	answer.Values["pin"] = "4711"
+	var answered api.SiteLoginRequest
+	if code := doJSON(t, s, "POST", "/api/v1/sandboxes/sba/login-requests/"+created.ID+"/answer", user, answer, &answered); code != 200 || len(answered.LoginFields) != 2 {
+		t.Fatalf("answer: %d %+v", code, answered)
+	}
+
+	var pin api.SavedLoginSecret
+	if code := doJSON(t, s, "GET", "/api/v1/meta/logins/"+answered.LoginID+"/pin", metaHeaders("sba"), nil, &pin); code != 200 || pin.Value != "4711" || pin.Kind != api.FieldSecret {
+		t.Fatalf("pin: %d %+v", code, pin)
+	}
+	if code := doJSON(t, s, "GET", "/api/v1/meta/logins/"+answered.LoginID+"/password", metaHeaders("sba"), nil, nil); code != http.StatusBadRequest {
+		t.Fatalf("a field the login lacks: %d", code)
+	}
+
+	var listed []api.SavedLogin
+	doJSON(t, s, "GET", "/api/v1/logins", user, nil, &listed)
+	if len(listed) != 1 || listed[0].Username != "12345678" || len(listed[0].Fields) != 2 || len(listed[0].Filled) != 2 {
+		t.Fatalf("listed %+v", listed)
+	}
+	var updated api.SavedLogin
+	if code := doJSON(t, s, "PATCH", "/api/v1/logins/"+answered.LoginID, user, api.SavedLoginUpdate{Values: map[string]string{"pin": "0000"}}, &updated); code != 200 {
+		t.Fatalf("update: %d", code)
+	}
+	doJSON(t, s, "GET", "/api/v1/meta/logins/"+answered.LoginID+"/pin", metaHeaders("sba"), nil, &pin)
+	if pin.Value != "0000" {
+		t.Fatalf("pin after update %q", pin.Value)
+	}
+	if code := doJSON(t, s, "PATCH", "/api/v1/logins/"+answered.LoginID, user, api.SavedLoginUpdate{Values: map[string]string{"pin": ""}}, nil); code != http.StatusBadRequest {
+		t.Fatalf("a required field was emptied: %d", code)
+	}
+}
+
+func TestAPasswordOnlyLoginCanBeSavedFromSettings(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sba", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+
+	var created api.SavedLogin
+	body := api.SavedLoginCreate{Site: "router.test", Fields: []api.LoginField{{Name: "password"}}, Values: map[string]string{"password": "hunter2"}, Sandboxes: []string{"sba"}}
+	if code := doJSON(t, s, "POST", "/api/v1/logins", user, body, &created); code != http.StatusCreated || created.Username != "" || len(created.Fields) != 1 {
+		t.Fatalf("create: %d %+v", code, created)
+	}
+	var secret api.SavedLoginSecret
+	if code := doJSON(t, s, "GET", "/api/v1/meta/logins/"+created.ID+"/password", metaHeaders("sba"), nil, &secret); code != 200 || secret.Value != "hunter2" {
+		t.Fatalf("password: %d", code)
+	}
+}
+
+func TestLoginsSavedBeforeFieldsKeepWorking(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sba", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+
+	legacy := storedLogin{ID: "lg_old", Site: "old.test", Username: "me@old.test", Sandboxes: []string{"sba"}, CreatedAt: time.Now()}
+	sealed, err := s.sealLogin(legacy.ID, loginSecrets{Password: "old-password"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy.Sealed = sealed
+	if err := s.setUserSetting(t.Context(), alice.ID, loginsSetting, []storedLogin{legacy}); err != nil {
+		t.Fatal(err)
+	}
+
+	for field, want := range map[string]string{"username": "me@old.test", "password": "old-password"} {
+		var secret api.SavedLoginSecret
+		if code := doJSON(t, s, "GET", "/api/v1/meta/logins/lg_old/"+field, metaHeaders("sba"), nil, &secret); code != 200 || secret.Value != want {
+			t.Fatalf("%s: %d %q", field, code, secret.Value)
+		}
+	}
+	if code := doJSON(t, s, "PATCH", "/api/v1/logins/lg_old", user, api.SavedLoginUpdate{Values: map[string]string{"totp": "JBSWY3DPEHPK3PXP"}}, nil); code != 200 {
+		t.Fatalf("add 2FA: %d", code)
+	}
+	var code2fa, password api.SavedLoginSecret
+	doJSON(t, s, "GET", "/api/v1/meta/logins/lg_old/totp", metaHeaders("sba"), nil, &code2fa)
+	doJSON(t, s, "GET", "/api/v1/meta/logins/lg_old/password", metaHeaders("sba"), nil, &password)
+	if len(code2fa.Value) != 6 || password.Value != "old-password" {
+		t.Fatalf("after adding 2FA: %q %q", code2fa.Value, password.Value)
+	}
+}

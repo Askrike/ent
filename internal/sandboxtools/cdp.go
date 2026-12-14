@@ -267,7 +267,13 @@ func (c *cdpConn) reload(ctx context.Context, targetID string) error {
 	return c.call(ctx, session, "Page.reload", nil, nil)
 }
 
-func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text string, password, submit bool) error {
+const (
+	inputAny      = ""
+	inputText     = "text"
+	inputPassword = "password"
+)
+
+func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text, expect string, submit bool) error {
 	session, err := c.attach(ctx, targetID)
 	if err != nil {
 		return err
@@ -298,10 +304,10 @@ func (c *cdpConn) insertText(ctx context.Context, targetID, selector, text strin
 		switch kind := focused.Result.Value; {
 		case kind == "none":
 			return errors.New("no input field has focus: pass the field's selector, or click it and wait for the click to finish before calling fill_secret")
-		case password && kind != "password":
+		case expect == inputPassword && kind != inputPassword:
 			return errors.New("the focused field is not a password field, so nothing was typed: click the password field and wait for the click to finish, or pass its selector")
-		case !password && kind == "password":
-			return errors.New("the focused field is a password field, so nothing was typed: click the username field and wait for the click to finish, or pass its selector")
+		case expect == inputText && kind == inputPassword:
+			return errors.New("the focused field is a password field, so nothing was typed: click the field this value belongs in and wait for the click to finish, or pass its selector")
 		}
 	}
 	if err := c.call(ctx, session, "Input.insertText", map[string]any{"text": text}, nil); err != nil || !submit {

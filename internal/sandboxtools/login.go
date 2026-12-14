@@ -19,7 +19,7 @@ import (
 	"github.com/Askrike/ent/internal/metadata"
 )
 
-const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the ent dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a username and password that you never see. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type its values with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests.`
+const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the ent dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a login that you never see. Look at the sign-in page first and pass request_login the fields it really asks for (only a password, a customer number and a PIN, an email and a security answer, and so on), so the user's form matches the site. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type each field it lists with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests.`
 
 const (
 	loginWaitTimeout = 20 * time.Minute
@@ -30,10 +30,11 @@ const (
 )
 
 type RequestLoginInput struct {
-	Site   string `json:"site"`
-	Reason string `json:"reason"`
-	URL    string `json:"url,omitempty"`
-	Ask    bool   `json:"ask,omitempty"`
+	Site   string           `json:"site"`
+	Reason string           `json:"reason"`
+	URL    string           `json:"url,omitempty"`
+	Fields []api.LoginField `json:"fields,omitempty"`
+	Ask    bool             `json:"ask,omitempty"`
 }
 
 type FillSecretInput struct {
@@ -71,9 +72,25 @@ type LoginCall struct {
 type LoginRequester func(ctx context.Context, method, path string, body, out any) error
 
 type grantedLogin struct {
-	ID      string `json:"id"`
-	Site    string `json:"site"`
-	HasTOTP bool   `json:"hasTotp"`
+	ID      string           `json:"id"`
+	Site    string           `json:"site"`
+	HasTOTP bool             `json:"hasTotp"`
+	Fields  []api.LoginField `json:"fields"`
+}
+
+func (g grantedLogin) filledFields() []api.LoginField {
+	if len(g.Fields) > 0 {
+		return g.Fields
+	}
+	return legacyFields(g.HasTOTP)
+}
+
+func legacyFields(hasTOTP bool) []api.LoginField {
+	fields := api.DefaultLoginFields()
+	if !hasTOTP {
+		fields = fields[:2]
+	}
+	return fields
 }
 
 type signInSession struct {
@@ -102,14 +119,19 @@ func (f loginFlow) run(ctx context.Context, in RequestLoginInput) (string, error
 	if strings.TrimSpace(in.Site) == "" {
 		return "", errors.New("site is required, for example youtube.com")
 	}
-	create := api.SiteLoginCreate{Site: in.Site, Reason: in.Reason, URL: in.URL, ToolUseID: f.call.ToolUseID, ClaudeID: f.call.ClaudeID}
+	if len(in.Fields) > 0 {
+		if _, err := api.NormalizeLoginFields(in.Fields); err != nil {
+			return "", err
+		}
+	}
+	create := api.SiteLoginCreate{Site: in.Site, Reason: in.Reason, URL: in.URL, Fields: in.Fields, ToolUseID: f.call.ToolUseID, ClaudeID: f.call.ClaudeID}
 	if !in.Ask {
-		if saved, ok := f.savedLoginFor(ctx, in.Site); ok {
+		if saved, ok := f.savedLoginFor(ctx, in.Site, in.Fields); ok {
 			var created api.SiteLoginRequest
 			if err := f.request(ctx, http.MethodPost, "/v1/login-requests", create, &created); err == nil {
 				f.report(ctx, created.ID, api.SiteLoginProgress{State: api.LoginCredentials, Method: api.LoginMethodPassword, LoginID: saved.ID, Detail: "Claude signs in with your saved login"})
 			}
-			return credentialsResult(in.Site, saved.ID, saved.HasTOTP, true), nil
+			return credentialsResult(in.Site, saved.ID, saved.filledFields(), true), nil
 		}
 	}
 	var created api.SiteLoginRequest
@@ -323,7 +345,11 @@ func settledResult(r api.SiteLoginRequest) (string, bool) {
 		}
 		return fmt.Sprintf("The user declined to sign in to %s. Carry on without the account, or explain what you could not do.", r.Site), true
 	case api.LoginCredentials:
-		return credentialsResult(r.Site, r.LoginID, r.LoginHasTOTP, false), true
+		fields := r.LoginFields
+		if len(fields) == 0 {
+			fields = legacyFields(r.LoginHasTOTP)
+		}
+		return credentialsResult(r.Site, r.LoginID, fields, false), true
 	}
 	return "", false
 }
@@ -564,42 +590,80 @@ func (f loginFlow) finishSignIn(ctx context.Context, r api.SiteLoginRequest) (st
 	return fmt.Sprintf("Signed in to %s: the user signed in themselves in this sandbox's Chrome. Reload the page and carry on.", r.Site), true
 }
 
-func credentialsResult(site, loginID string, hasTOTP, saved bool) string {
-	fields := `"username" and "password"`
-	if hasTOTP {
-		fields = `"username", "password" and "totp" (a fresh 2FA code)`
+func describeFields(fields []api.LoginField) string {
+	parts := make([]string, len(fields))
+	for i, f := range fields {
+		what := f.Label
+		switch {
+		case f.Kind == api.FieldTOTP:
+			what = "types a fresh 2FA code"
+		case f.Hint != "":
+			what += ", " + f.Hint
+		}
+		parts[i] = fmt.Sprintf("%q (%s)", f.Name, what)
 	}
+	switch len(parts) {
+	case 0:
+		return "none"
+	case 1:
+		return parts[0]
+	}
+	return strings.Join(parts[:len(parts)-1], ", ") + " and " + parts[len(parts)-1]
+}
+
+func credentialsResult(site, loginID string, fields []api.LoginField, saved bool) string {
 	lead := "The user handed over a login for " + site
 	if saved {
 		lead = "There is a saved login for " + site + " that this sandbox may use, so the user was not asked"
 	}
-	return fmt.Sprintf(`%s: login %s. You never see its values. In the sign-in page in Chrome, call fill_secret with the field's CSS selector (or click the field and wait for the click to finish first: one field at a time, never a click and fill_secret in the same batch), with login %q and field "username", continue, and do the same for the other fields: %s. Pass submit: true on the last field to press Enter. Then check that you are signed in. If the saved login stops working, call request_login with ask: true.`, lead, loginID, loginID, fields)
+	first := api.FieldUsername
+	if len(fields) > 0 {
+		first = fields[0].Name
+	}
+	return fmt.Sprintf(`%s: login %s with the fields %s. You never see its values. In the sign-in page in Chrome, call fill_secret with the field's CSS selector (or click the field and wait for the click to finish first: one field at a time, never a click and fill_secret in the same batch), with login %q and field %q, continue, and do the same for each other field the page asks for, possibly on later pages. Pass submit: true on the last field to press Enter. Then check that you are signed in. If the page needs a value this login lacks, or the saved login stops working, call request_login again with ask: true and the fields the page really has.`, lead, loginID, describeFields(fields), loginID, first)
 }
 
-func (f loginFlow) savedLoginFor(ctx context.Context, site string) (grantedLogin, bool) {
+func coversFields(l grantedLogin, wanted []api.LoginField) bool {
+	have := l.filledFields()
+	for _, w := range wanted {
+		if !w.Optional && !slices.ContainsFunc(have, func(f api.LoginField) bool { return f.Name == w.Name }) {
+			return false
+		}
+	}
+	return true
+}
+
+func (f loginFlow) savedLoginFor(ctx context.Context, site string, fields []api.LoginField) (grantedLogin, bool) {
 	host := api.LoginHost(site)
 	var logins []grantedLogin
 	if err := f.request(ctx, http.MethodGet, "/v1/logins", nil, &logins); err != nil {
 		return grantedLogin{}, false
 	}
-	i := slices.IndexFunc(logins, func(l grantedLogin) bool { return l.Site == host })
-	if i < 0 {
-		i = slices.IndexFunc(logins, func(l grantedLogin) bool { return hostIn(host, []string{api.LoginHost(l.Site)}) })
+	wanted, _ := api.NormalizeLoginFields(fields)
+	if len(fields) == 0 {
+		wanted = nil
 	}
-	if i < 0 {
-		return grantedLogin{}, false
+	exact := func(l grantedLogin) bool { return l.Site == host }
+	near := func(l grantedLogin) bool { return hostIn(host, []string{api.LoginHost(l.Site)}) }
+	for _, matches := range []func(grantedLogin) bool{
+		func(l grantedLogin) bool { return exact(l) && coversFields(l, wanted) },
+		func(l grantedLogin) bool { return near(l) && coversFields(l, wanted) },
+		exact,
+		near,
+	} {
+		if i := slices.IndexFunc(logins, matches); i >= 0 {
+			return logins[i], true
+		}
 	}
-	return logins[i], true
+	return grantedLogin{}, false
 }
 
 func FillSecret(ctx context.Context, in FillSecretInput) (string, error) {
-	switch in.Field {
-	case "username", "password", "totp":
-	default:
-		return "", errors.New(`field must be "username", "password" or "totp"`)
+	if strings.TrimSpace(in.Field) == "" {
+		return "", errors.New(`field is required: the name of one of the login's fields, such as "username" or "password"`)
 	}
 	var secret api.SavedLoginSecret
-	if err := metadata.RequestContext(ctx, http.MethodGet, "/v1/logins/"+url.PathEscape(in.Login)+"/"+in.Field, nil, &secret); err != nil {
+	if err := metadata.RequestContext(ctx, http.MethodGet, "/v1/logins/"+url.PathEscape(in.Login)+"/"+url.PathEscape(in.Field), nil, &secret); err != nil {
 		return "", fmt.Errorf("could not get the %s of login %s: %w", in.Field, in.Login, err)
 	}
 	cdp, err := dialBrowser(ctx)
@@ -611,11 +675,24 @@ func FillSecret(ctx context.Context, in FillSecretInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := cdp.insertText(ctx, target, in.Selector, secret.Value, in.Field == "password", in.Submit); err != nil {
+	if err := cdp.insertText(ctx, target, in.Selector, secret.Value, expectedInput(in.Field, secret.Kind), in.Submit); err != nil {
 		return "", err
 	}
-	what := map[string]string{"username": "the username", "password": "the password", "totp": "the current 2FA code"}[in.Field]
+	what := "the " + strings.ReplaceAll(in.Field, "_", " ")
+	if in.Field == api.FieldTOTP || secret.Kind == api.FieldTOTP {
+		what = "the current 2FA code"
+	}
 	return fmt.Sprintf("Typed %s of login %s into Chrome. Its value is not shown to you.", what, in.Login), nil
+}
+
+func expectedInput(field, kind string) string {
+	switch {
+	case field == api.FieldPassword:
+		return inputPassword
+	case field == api.FieldUsername, kind == api.FieldText:
+		return inputText
+	}
+	return inputAny
 }
 
 func loginTarget(ctx context.Context, cdp *cdpConn, domains []string) (string, error) {

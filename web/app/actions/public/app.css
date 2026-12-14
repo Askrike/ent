@@ -5809,6 +5809,32 @@ html[data-terminal-docked] {
   margin: 0;
 }
 
+.login-field-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.login-field-remove {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.login-field-remove:hover {
+  color: var(--danger);
+}
+
+.login-field-composer .row .input {
+  flex: 1;
+  min-width: 0;
+}
+
 .login-add-totp {
   display: inline-flex;
   align-items: center;

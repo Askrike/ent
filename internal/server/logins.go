@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -29,19 +30,75 @@ const (
 )
 
 type storedLogin struct {
-	ID          string     `json:"id"`
-	Site        string     `json:"site"`
-	Username    string     `json:"username"`
-	Sealed      []byte     `json:"sealed"`
-	HasTOTP     bool       `json:"hasTotp"`
-	Sandboxes   []string   `json:"sandboxes"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	RefreshedAt *time.Time `json:"refreshedAt,omitempty"`
+	ID          string           `json:"id"`
+	Site        string           `json:"site"`
+	Username    string           `json:"username"`
+	Sealed      []byte           `json:"sealed"`
+	HasTOTP     bool             `json:"hasTotp"`
+	Fields      []api.LoginField `json:"fields,omitempty"`
+	Filled      []string         `json:"filled,omitempty"`
+	Sandboxes   []string         `json:"sandboxes"`
+	CreatedAt   time.Time        `json:"createdAt"`
+	RefreshedAt *time.Time       `json:"refreshedAt,omitempty"`
 }
 
 type loginSecrets struct {
-	Password string `json:"password"`
-	TOTP     string `json:"totp,omitempty"`
+	Password string            `json:"password,omitempty"`
+	TOTP     string            `json:"totp,omitempty"`
+	Values   map[string]string `json:"values,omitempty"`
+}
+
+func (l storedLogin) fields() []api.LoginField {
+	if len(l.Fields) > 0 {
+		return l.Fields
+	}
+	return api.DefaultLoginFields()
+}
+
+func (l storedLogin) filled() []string {
+	if len(l.Fields) > 0 {
+		return l.Filled
+	}
+	filled := []string{api.FieldUsername, api.FieldPassword}
+	if l.HasTOTP {
+		filled = append(filled, api.FieldTOTP)
+	}
+	return filled
+}
+
+func (l storedLogin) field(name string) (api.LoginField, bool) {
+	fields := l.fields()
+	i := slices.IndexFunc(fields, func(f api.LoginField) bool { return f.Name == name })
+	if i < 0 {
+		return api.LoginField{}, false
+	}
+	return fields[i], true
+}
+
+func (l storedLogin) filledFields() []api.LoginField {
+	filled := l.filled()
+	return slices.DeleteFunc(slices.Clone(l.fields()), func(f api.LoginField) bool { return !slices.Contains(filled, f.Name) })
+}
+
+func (secrets loginSecrets) values(l storedLogin) map[string]string {
+	if secrets.Values != nil {
+		return secrets.Values
+	}
+	return api.LegacyValues(nil, l.Username, secrets.Password, secrets.TOTP)
+}
+
+func (l *storedLogin) setValues(fields []api.LoginField, values map[string]string) {
+	l.Fields = fields
+	l.Filled = []string{}
+	l.HasTOTP = false
+	for _, f := range fields {
+		if values[f.Name] == "" {
+			continue
+		}
+		l.Filled = append(l.Filled, f.Name)
+		l.HasTOTP = l.HasTOTP || f.Kind == api.FieldTOTP
+	}
+	l.Username = values[api.DisplayField(fields)]
 }
 
 func (s *Server) loginsKey() ([]byte, error) {
@@ -122,7 +179,7 @@ func loginView(l storedLogin) api.SavedLogin {
 	if sandboxes == nil {
 		sandboxes = []string{}
 	}
-	return api.SavedLogin{ID: l.ID, Site: l.Site, Username: l.Username, HasTOTP: l.HasTOTP, Sandboxes: sandboxes, CreatedAt: l.CreatedAt, RefreshedAt: l.RefreshedAt}
+	return api.SavedLogin{ID: l.ID, Site: l.Site, Username: l.Username, HasTOTP: l.HasTOTP, Fields: l.fields(), Filled: l.filled(), Sandboxes: sandboxes, CreatedAt: l.CreatedAt, RefreshedAt: l.RefreshedAt}
 }
 
 func normalizeTOTP(raw string) (string, error) {
@@ -136,27 +193,56 @@ func normalizeTOTP(raw string) (string, error) {
 	return totp, nil
 }
 
-func (s *Server) newLogin(site, username, password, totpSecret string, sandboxes []string) (storedLogin, error) {
-	username = strings.TrimSpace(username)
+func cleanFieldValue(f api.LoginField, raw string) (string, error) {
+	switch f.Kind {
+	case api.FieldTOTP:
+		return normalizeTOTP(raw)
+	case api.FieldText:
+		return strings.TrimSpace(raw), nil
+	}
+	return raw, nil
+}
+
+func cleanLoginValues(fields []api.LoginField, given map[string]string) (map[string]string, error) {
+	values := map[string]string{}
+	for _, f := range fields {
+		value, err := cleanFieldValue(f, given[f.Name])
+		if err != nil {
+			return nil, err
+		}
+		if value == "" {
+			if !f.Optional {
+				return nil, failWith(http.StatusBadRequest, "enter the "+strings.ToLower(f.Label))
+			}
+			continue
+		}
+		values[f.Name] = value
+	}
+	return values, nil
+}
+
+func (s *Server) newLogin(site string, fields []api.LoginField, given map[string]string, sandboxes []string) (storedLogin, error) {
 	if site == "" {
 		return storedLogin{}, failWith(http.StatusBadRequest, "site is required, for example github.com")
 	}
-	if username == "" || password == "" {
-		return storedLogin{}, failWith(http.StatusBadRequest, "username and password are required")
+	fields, err := api.NormalizeLoginFields(fields)
+	if err != nil {
+		return storedLogin{}, failWith(http.StatusBadRequest, err.Error())
 	}
-	totp, err := normalizeTOTP(totpSecret)
+	values, err := cleanLoginValues(fields, given)
 	if err != nil {
 		return storedLogin{}, err
 	}
 	if sandboxes == nil {
 		sandboxes = []string{}
 	}
-	l := storedLogin{ID: "lg_" + randomID(10), Site: api.LoginHost(site), Username: username, HasTOTP: totp != "", Sandboxes: sandboxes, CreatedAt: time.Now().UTC()}
-	l.Sealed, err = s.sealLogin(l.ID, loginSecrets{Password: password, TOTP: totp})
+	l := storedLogin{ID: "lg_" + randomID(10), Site: api.LoginHost(site), Sandboxes: sandboxes, CreatedAt: time.Now().UTC()}
+	l.setValues(fields, values)
+	l.Sealed, err = s.sealLogin(l.ID, loginSecrets{Values: values})
 	return l, err
 }
 
-func (s *Server) saveLogin(ctx context.Context, userID, sandboxID, site string, in api.SiteLoginAnswer) (api.SavedLogin, error) {
+func (s *Server) saveLogin(ctx context.Context, userID, sandboxID string, req api.SiteLoginRequest, in api.SiteLoginAnswer) (api.SavedLogin, error) {
 	var out api.SavedLogin
 	err := s.changeLogins(ctx, userID, func(logins []storedLogin) ([]storedLogin, error) {
 		if in.LoginID != "" {
@@ -170,7 +256,7 @@ func (s *Server) saveLogin(ctx context.Context, userID, sandboxID, site string, 
 			out = loginView(logins[i])
 			return logins, nil
 		}
-		l, err := s.newLogin(site, in.Username, in.Password, in.TOTP, []string{sandboxID})
+		l, err := s.newLogin(req.Site, req.Fields, in.FieldValues(), []string{sandboxID})
 		if err != nil {
 			return nil, err
 		}
@@ -292,7 +378,7 @@ func (s *Server) handleCreateLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	var out api.SavedLogin
 	err := s.changeLogins(r.Context(), userID, func(logins []storedLogin) ([]storedLogin, error) {
-		l, err := s.newLogin(in.Site, in.Username, in.Password, in.TOTP, slices.Compact(slices.Sorted(slices.Values(in.Sandboxes))))
+		l, err := s.newLogin(in.Site, in.Fields, api.LegacyValues(in.Values, in.Username, in.Password, in.TOTP), slices.Compact(slices.Sorted(slices.Values(in.Sandboxes))))
 		if err != nil {
 			return nil, err
 		}
@@ -323,33 +409,35 @@ func (s *Server) handleUpdateLogin(w http.ResponseWriter, r *http.Request) {
 			return nil, failWith(http.StatusNotFound, "saved login not found")
 		}
 		l := &logins[i]
-		if in.Username != nil {
-			username := strings.TrimSpace(*in.Username)
-			if username == "" {
-				return nil, failWith(http.StatusBadRequest, "the username cannot be empty")
-			}
-			l.Username = username
-		}
-		if in.Password != nil || in.TOTP != nil {
+		changes := updateValues(in)
+		if len(changes) > 0 {
 			secrets, err := s.openLogin(*l)
 			if err != nil {
 				return nil, failWith(http.StatusInternalServerError, "could not unseal the login")
 			}
-			if in.Password != nil {
-				if *in.Password == "" {
-					return nil, failWith(http.StatusBadRequest, "the password cannot be empty")
+			values := maps.Clone(secrets.values(*l))
+			for name, raw := range changes {
+				f, ok := l.field(name)
+				if !ok {
+					return nil, failWith(http.StatusBadRequest, "this login has no field "+name)
 				}
-				secrets.Password = *in.Password
-			}
-			if in.TOTP != nil {
-				if secrets.TOTP, err = normalizeTOTP(*in.TOTP); err != nil {
+				value, err := cleanFieldValue(f, raw)
+				if err != nil {
 					return nil, err
 				}
+				if value == "" && !f.Optional {
+					return nil, failWith(http.StatusBadRequest, "the "+strings.ToLower(f.Label)+" cannot be empty")
+				}
+				if value == "" {
+					delete(values, name)
+				} else {
+					values[name] = value
+				}
 			}
-			if l.Sealed, err = s.sealLogin(l.ID, secrets); err != nil {
+			l.setValues(l.fields(), values)
+			if l.Sealed, err = s.sealLogin(l.ID, loginSecrets{Values: values}); err != nil {
 				return nil, err
 			}
-			l.HasTOTP = secrets.TOTP != ""
 		}
 		out = loginView(*l)
 		return logins, nil
@@ -359,6 +447,19 @@ func (s *Server) handleUpdateLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, withLiveSandboxes(out, s.ownedSandboxIDs(r.Context(), currentUserID(r))))
+}
+
+func updateValues(in api.SavedLoginUpdate) map[string]string {
+	changes := maps.Clone(in.Values)
+	if changes == nil {
+		changes = map[string]string{}
+	}
+	for name, value := range map[string]*string{api.FieldUsername: in.Username, api.FieldPassword: in.Password, api.FieldTOTP: in.TOTP} {
+		if _, set := changes[name]; value != nil && !set {
+			changes[name] = *value
+		}
+	}
+	return changes
 }
 
 func (s *Server) handleGrantLoginSandbox(w http.ResponseWriter, r *http.Request) {
@@ -434,14 +535,15 @@ func (s *Server) handleRevokeLoginSandbox(w http.ResponseWriter, r *http.Request
 func (s *Server) handleMetaListLogins(w http.ResponseWriter, r *http.Request) {
 	rec := metaSandbox(r)
 	type grant struct {
-		ID      string `json:"id"`
-		Site    string `json:"site"`
-		HasTOTP bool   `json:"hasTotp"`
+		ID      string           `json:"id"`
+		Site    string           `json:"site"`
+		HasTOTP bool             `json:"hasTotp"`
+		Fields  []api.LoginField `json:"fields"`
 	}
 	out := []grant{}
 	for _, l := range s.storedLogins(r.Context(), rec.UserID) {
 		if slices.Contains(l.Sandboxes, rec.ID) {
-			out = append(out, grant{ID: l.ID, Site: l.Site, HasTOTP: l.HasTOTP})
+			out = append(out, grant{ID: l.ID, Site: l.Site, HasTOTP: l.HasTOTP, Fields: l.filledFields()})
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -454,9 +556,9 @@ func (s *Server) handleMetaLoginSecret(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such login for this sandbox")
 		return
 	}
-	field := r.PathValue("field")
-	if field == "username" {
-		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: l.Username, Domains: LoginDomains(l.Site)})
+	f, ok := l.field(r.PathValue("field"))
+	if !ok {
+		writeError(w, http.StatusBadRequest, "this login has no field "+r.PathValue("field")+"; its fields are "+fieldNames(l.filledFields()))
 		return
 	}
 	secrets, err := s.openLogin(l)
@@ -464,22 +566,27 @@ func (s *Server) handleMetaLoginSecret(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not unseal the login")
 		return
 	}
-	switch field {
-	case "password":
-		s.markLoginRefreshed(context.WithoutCancel(r.Context()), rec.UserID, l.ID)
-		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: secrets.Password, Domains: LoginDomains(l.Site)})
-	case "totp":
-		if secrets.TOTP == "" {
-			writeError(w, http.StatusNotFound, "this login has no 2FA secret")
-			return
-		}
-		code, err := totpCode(secrets.TOTP, time.Now())
-		if err != nil {
+	value := secrets.values(l)[f.Name]
+	if value == "" {
+		writeError(w, http.StatusNotFound, "this login has no "+strings.ToLower(f.Label)+"; its fields are "+fieldNames(l.filledFields()))
+		return
+	}
+	if f.Kind == api.FieldTOTP {
+		if value, err = totpCode(value, time.Now()); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: code, Domains: LoginDomains(l.Site)})
-	default:
-		writeError(w, http.StatusBadRequest, "field must be username, password or totp")
 	}
+	if f.Kind == api.FieldSecret {
+		s.markLoginRefreshed(context.WithoutCancel(r.Context()), rec.UserID, l.ID)
+	}
+	writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: value, Kind: f.Kind, Domains: LoginDomains(l.Site)})
+}
+
+func fieldNames(fields []api.LoginField) string {
+	names := make([]string, len(fields))
+	for i, f := range fields {
+		names[i] = f.Name
+	}
+	return strings.Join(names, ", ")
 }

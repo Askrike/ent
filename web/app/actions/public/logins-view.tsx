@@ -4,11 +4,26 @@ import type { Handle } from 'remix/component'
 import { api, errorMessage } from './api.ts'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
-import { grantableSandboxes, loginChanges, newLoginBody, ownSandboxes, sortLogins } from './saved-logins.ts'
+import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
+import {
+  collapsedByDefault,
+  defaultLoginFields,
+  displayField,
+  forgetsText,
+  grantableSandboxes,
+  isFilled,
+  loginAccount,
+  loginChanges,
+  newField,
+  newLoginBody,
+  ownSandboxes,
+  savedFields,
+  sortLogins,
+} from './saved-logins.ts'
 import { siteName } from './session-format.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { toast } from './toast.ts'
-import type { Sandbox, SavedLogin } from './types.ts'
+import type { LoginField, Sandbox, SavedLogin } from './types.ts'
 import { ConfirmDialog, Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 type Pending = { kind: 'delete'; login: SavedLogin } | { kind: 'revoke'; login: SavedLogin; sandboxId: string }
@@ -43,7 +58,10 @@ export const LoginsView = clientEntry(
     let now = handle.props.now
     let pending: Pending | null = null
     let editing: Editing | null = null
-    let withTotp = false
+    let opened = new Set<string>()
+    let draft: LoginField[] = defaultLoginFields
+    let composing = false
+    let composeHidden = true
     let saving = false
     let error: string | null = null
 
@@ -62,7 +80,10 @@ export const LoginsView = clientEntry(
 
     function open(next: Editing) {
       editing = next
-      withTotp = false
+      opened = new Set()
+      draft = defaultLoginFields
+      composing = false
+      composeHidden = true
       error = null
       handle.update()
     }
@@ -82,7 +103,7 @@ export const LoginsView = clientEntry(
       handle.update()
       try {
         if (target.mode === 'add') {
-          let created = await api<SavedLogin>('/api/v1/logins', { method: 'POST', body: newLoginBody(data) })
+          let created = await api<SavedLogin>('/api/v1/logins', { method: 'POST', body: newLoginBody(draft, data) })
           logins = sortLogins([...logins, created])
           toast.success(`Saved the ${siteName(created.site)} login`, created.sandboxes.length > 0 ? undefined : 'Let a sandbox use it from Used by.')
         } else if (target.mode === 'edit') {
@@ -149,9 +170,9 @@ export const LoginsView = clientEntry(
     }
 
     function dialogDescription(target: Editing | null) {
-      if (target?.mode === 'edit') return 'Leave the password empty to keep the current one. Sandboxes that are signed in stay signed in.'
-      if (target?.mode === 'grant') return `Claude in that sandbox can then have ent type ${target.login.username} when the site asks it to sign in.`
-      return 'ent types it into a sandbox’s Chrome when Claude there has to sign in. Claude never sees it.'
+      if (target?.mode === 'edit') return 'Leave a field empty to keep its current value. Sandboxes that are signed in stay signed in.'
+      if (target?.mode === 'grant') return `Claude in that sandbox can then have ent type ${loginAccount(target.login)} when the site asks it to sign in.`
+      return 'Add the fields the site asks for. ent types them into a sandbox’s Chrome when Claude there has to sign in. Claude never sees them.'
     }
 
     function submitLabel(target: Editing | null) {
@@ -160,31 +181,69 @@ export const LoginsView = clientEntry(
       return 'Add login'
     }
 
-    function TotpField(placeholder: string) {
-      return (
-        <label class="field">
-          <span class="label">
-            2FA secret <span class="faint">optional</span>
-          </span>
-          <input class="input mono" name="totp" type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} placeholder={placeholder} />
-          <span class="hint">The setup key behind the QR code. ent makes the six-digit codes, so Claude can sign in again later.</span>
-        </label>
-      )
+    function open_(name: string) {
+      opened.add(name)
+      handle.update()
     }
 
-    function AddTotpLink() {
+    function addField(input: HTMLInputElement | null) {
+      if (!input) return
+      try {
+        draft = [...draft, newField(input.value, composeHidden ? 'secret' : 'text', draft)]
+        composing = false
+        composeHidden = true
+        error = null
+      } catch (caught) {
+        error = errorMessage(caught)
+      }
+      handle.update()
+    }
+
+    function FieldComposer() {
+      if (!composing) {
+        return AddFieldLink('Add a field', () => {
+          composing = true
+          error = null
+          handle.update()
+        })
+      }
       return (
-        <button
-          type="button"
-          class="link login-add-totp"
-          mix={on('click', () => {
-            withTotp = true
-            handle.update()
-          })}
-        >
-          <Icon name="plus" size={12} />
-          Add a 2FA secret
-        </button>
+        <div class="field login-field-composer">
+          <span class="label">New field</span>
+          <div class="row" style={{ gap: '8px' }}>
+            <input
+              class="input"
+              name="newField"
+              type="text"
+              autofocus
+              autocomplete="off"
+              spellcheck={false}
+              placeholder="PIN, Customer number, Security answer…"
+              mix={on('keydown', (event) => {
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                addField(event.currentTarget)
+              })}
+            />
+            <button
+              type="button"
+              class="btn btn-sm"
+              mix={on('click', (event) => addField(event.currentTarget.closest('.login-field-composer')?.querySelector('input[name="newField"]') ?? null))}
+            >
+              Add
+            </button>
+          </div>
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={composeHidden}
+              mix={on('change', (event) => {
+                composeHidden = event.currentTarget.checked
+              })}
+            />
+            Hide what I type, like a password
+          </label>
+        </div>
       )
     }
 
@@ -206,40 +265,27 @@ export const LoginsView = clientEntry(
       }
       if (target.mode === 'edit') {
         let { login } = target
+        let shown = login.username ? displayField(savedFields(login)) : undefined
         return (
           <>
-            <label class="field">
-              <span class="label">Username or email</span>
-              <input
-                class="input"
-                name="username"
-                type="text"
-                required
-                defaultValue={login.username}
-                autocomplete="off"
-                autocapitalize="off"
-                spellcheck={false}
-              />
-            </label>
-            <label class="field">
-              <span class="label">
-                New password <span class="faint">optional</span>
-              </span>
-              <input class="input" name="password" type="password" autocomplete="new-password" placeholder="Unchanged" />
-            </label>
-            {login.hasTotp ? (
-              <>
-                {TotpField('Unchanged')}
-                <label class="check">
-                  <input type="checkbox" name="removeTotp" />
-                  Remove the 2FA secret
-                </label>
-              </>
-            ) : withTotp ? (
-              TotpField('JBSW Y3DP EHPK 3PXP')
-            ) : (
-              AddTotpLink()
-            )}
+            {savedFields(login).map((entry) => {
+              if (entry.name === shown?.name) return LoginFieldInput(entry, { defaultValue: login.username, required: true })
+              if (isFilled(login, entry)) {
+                return (
+                  <>
+                    {LoginFieldInput(entry, { placeholder: 'Unchanged' })}
+                    {entry.optional && (
+                      <label key={`remove:${entry.name}`} class="check">
+                        <input type="checkbox" name={`remove:${entry.name}`} />
+                        Remove the {entry.label}
+                      </label>
+                    )}
+                  </>
+                )
+              }
+              if (collapsedByDefault(entry) && !opened.has(entry.name)) return AddFieldLink(`Add a ${entry.label}`, () => open_(entry.name))
+              return LoginFieldInput(entry, { optionalNote: entry.optional })
+            })}
           </>
         )
       }
@@ -260,15 +306,22 @@ export const LoginsView = clientEntry(
               placeholder="github.com"
             />
           </label>
-          <label class="field">
-            <span class="label">Username or email</span>
-            <input class="input" name="username" type="text" required autocomplete="username" autocapitalize="off" spellcheck={false} />
-          </label>
-          <label class="field">
-            <span class="label">Password</span>
-            <input class="input" name="password" type="password" required autocomplete="current-password" />
-          </label>
-          {withTotp ? TotpField('JBSW Y3DP EHPK 3PXP') : AddTotpLink()}
+          {draft.map((entry) =>
+            collapsedByDefault(entry) && !opened.has(entry.name)
+              ? AddFieldLink(`Add a ${entry.label}`, () => open_(entry.name))
+              : LoginFieldInput(entry, {
+                  required: !entry.optional,
+                  optionalNote: entry.optional,
+                  onRemove:
+                    draft.length > 1
+                      ? () => {
+                          draft = draft.filter((other) => other.name !== entry.name)
+                          handle.update()
+                        }
+                      : undefined,
+                }),
+          )}
+          {FieldComposer()}
           <div class="field">
             <span class="label">Sandboxes that may use it</span>
             <SandboxPicks sandboxes={own} />
@@ -321,7 +374,7 @@ export const LoginsView = clientEntry(
                         <div style={{ minWidth: 0 }}>
                           <div class="name truncate">{siteName(login.site)}</div>
                           <div class="sub truncate">
-                            {login.username}
+                            {loginAccount(login)}
                             {login.hasTotp && <span class="badge login-badge">2FA</span>}
                           </div>
                         </div>
@@ -426,7 +479,7 @@ export const LoginsView = clientEntry(
           title={pending?.kind === 'delete' ? `Delete the ${siteName(pending.login.site)} login?` : `Revoke ${pending ? sandboxName(pending.kind === 'revoke' ? pending.sandboxId : '') : ''}?`}
           body={
             pending?.kind === 'delete'
-              ? `ent forgets ${pending.login.username} and its password${pending.login.hasTotp ? ' and 2FA secret' : ''}. Sandboxes that are signed in stay signed in until the site signs them out.`
+              ? `${forgetsText(pending.login)} Sandboxes that are signed in stay signed in until the site signs them out.`
               : 'Claude in that sandbox can no longer type this login. It stays saved for the other sandboxes.'
           }
           confirmLabel={pending?.kind === 'delete' ? 'Delete login' : 'Revoke'}

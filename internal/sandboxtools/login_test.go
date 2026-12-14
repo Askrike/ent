@@ -304,3 +304,23 @@ func TestSavedLoginMatchesAPortOrASubdomainOfItsSite(t *testing.T) {
 		}
 	}
 }
+
+func TestSavedLoginWithTheRequestedFieldsIsPreferred(t *testing.T) {
+	cp := newFakeLogins("Chrome")
+	cp.saved = []grantedLogin{
+		{ID: "lg_plain", Site: "httpbin.org"},
+		{ID: "lg_pin", Site: "httpbin.org", Fields: []api.LoginField{{Name: "email", Label: "Email", Kind: api.FieldText}, {Name: "pin", Label: "PIN", Kind: api.FieldSecret}}},
+	}
+	text := waitText(t, runFlow(t, cp, newFakeAsker(), RequestLoginInput{Site: "httpbin.org", Fields: []api.LoginField{{Name: "email"}, {Name: "pin"}}}))
+	if !strings.Contains(text, `"lg_pin"`) || !strings.Contains(text, `"pin" (PIN)`) || !strings.Contains(text, `field "email"`) {
+		t.Fatal(text)
+	}
+}
+
+func TestInvalidFieldsAreRefusedBeforeAsking(t *testing.T) {
+	cp := newFakeLogins("Chrome")
+	_, err := loginFlow{request: cp.do}.run(t.Context(), RequestLoginInput{Site: "httpbin.org", Fields: []api.LoginField{{Name: "pin", Kind: "number"}}})
+	if err == nil || !strings.Contains(err.Error(), "text, secret or totp") {
+		t.Fatal(err)
+	}
+}

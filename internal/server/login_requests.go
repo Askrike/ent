@@ -196,6 +196,9 @@ func (s *Server) loadLoginRequests(ctx context.Context) error {
 			s.log.Warn("skip unreadable login request", "id", r.ID, "err", err)
 			continue
 		}
+		if len(e.req.Fields) == 0 {
+			e.req.Fields = api.DefaultLoginFields()
+		}
 		s.logins.byID[r.ID] = e
 	}
 	return nil
@@ -226,6 +229,10 @@ func (s *Server) createLoginRequest(ctx context.Context, rec store.SandboxRecord
 	if site == "" {
 		return api.SiteLoginRequest{}, failWith(http.StatusBadRequest, "site is required, for example youtube.com")
 	}
+	fields, err := api.NormalizeLoginFields(in.Fields)
+	if err != nil {
+		return api.SiteLoginRequest{}, failWith(http.StatusBadRequest, err.Error())
+	}
 	now := time.Now().UTC()
 	s.logins.mu.Lock()
 	s.logins.init()
@@ -250,6 +257,7 @@ func (s *Server) createLoginRequest(ctx context.Context, rec store.SandboxRecord
 			Reason:      strings.TrimSpace(in.Reason),
 			URL:         signInPage(site, in.URL),
 			Domains:     LoginDomains(site),
+			Fields:      fields,
 			State:       api.LoginAsking,
 			CreatedAt:   now,
 			UpdatedAt:   now,
@@ -355,16 +363,20 @@ func (s *Server) waitLoginRequest(ctx context.Context, id, sandboxID, since stri
 
 func (s *Server) answerLoginRequest(ctx context.Context, rec store.SandboxRecord, id string, in api.SiteLoginAnswer) (api.SiteLoginRequest, error) {
 	var saved *api.SavedLogin
+	var savedFields []api.LoginField
 	if in.Action == api.LoginMethodPassword {
 		req, _, ok := s.loginRequest(id)
 		if !ok || req.SandboxID != rec.ID {
 			return api.SiteLoginRequest{}, failWith(http.StatusNotFound, "login request not found")
 		}
-		login, err := s.saveLogin(ctx, rec.UserID, rec.ID, req.Site, in)
+		login, err := s.saveLogin(ctx, rec.UserID, rec.ID, req, in)
 		if err != nil {
 			return api.SiteLoginRequest{}, err
 		}
 		saved = &login
+		if l, ok := s.findLogin(ctx, rec.UserID, login.ID); ok {
+			savedFields = l.filledFields()
+		}
 	}
 	return s.updateLoginRequest(id, rec.ID, func(e *loginRequestEntry) error {
 		if e.req.Settled() && e.req.State != api.LoginFailed && in.Action != "retry" {
@@ -384,8 +396,8 @@ func (s *Server) answerLoginRequest(ctx context.Context, rec store.SandboxRecord
 		case api.LoginMethodImport:
 			e.req.State, e.req.Method, e.req.Browser = api.LoginImporting, api.LoginMethodImport, in.Browser
 		case api.LoginMethodPassword:
-			e.req.State, e.req.Method, e.req.LoginID, e.req.LoginHasTOTP = api.LoginCredentials, api.LoginMethodPassword, saved.ID, saved.HasTOTP
-			e.req.Detail = "Claude signs in with " + saved.Username
+			e.req.State, e.req.Method, e.req.LoginID, e.req.LoginHasTOTP, e.req.LoginFields = api.LoginCredentials, api.LoginMethodPassword, saved.ID, saved.HasTOTP, savedFields
+			e.req.Detail = signsInWith(saved.Username)
 		case "done":
 			if e.req.State != api.LoginSigningIn {
 				return failWith(http.StatusConflict, "nothing to confirm")
@@ -400,6 +412,13 @@ func (s *Server) answerLoginRequest(ctx context.Context, rec store.SandboxRecord
 		}
 		return nil
 	})
+}
+
+func signsInWith(username string) string {
+	if username == "" {
+		return "Claude signs in with the login you gave"
+	}
+	return "Claude signs in with " + username
 }
 
 func (s *Server) deliverCookies(rec store.SandboxRecord, id string, in api.CookieImport) (api.SiteLoginRequest, error) {
@@ -627,7 +646,7 @@ func (s *Server) handleMetaLoginProgress(w http.ResponseWriter, r *http.Request)
 				e.req.Browser = in.Browser
 			}
 			if granted != nil {
-				e.req.LoginID, e.req.LoginHasTOTP = granted.ID, granted.HasTOTP
+				e.req.LoginID, e.req.LoginHasTOTP, e.req.LoginFields = granted.ID, granted.HasTOTP, granted.filledFields()
 			}
 			return nil
 		}
