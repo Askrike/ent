@@ -113,7 +113,7 @@ func (s *Server) runTLS(ctx context.Context, srv *http.Server) error {
 		target := "https://" + strings.Split(r.Host, ":")[0] + r.URL.RequestURI()
 		http.Redirect(w, r, target, http.StatusMovedPermanently)
 	}))
-	httpSrv := &http.Server{Addr: httpAddr, Handler: redirect, ReadHeaderTimeout: 10 * time.Second}
+	httpSrv := &http.Server{Addr: httpAddr, Handler: redirect, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}
 	go func() {
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			s.log.Error("http listener failed", "err", err)
