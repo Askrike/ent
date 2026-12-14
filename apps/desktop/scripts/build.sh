@@ -66,15 +66,63 @@ target is built on a Mac: run `scripts/build.sh macos` there (Xcode command line
 MSG
     exit 1
   fi
-  for target in aarch64-apple-darwin x86_64-apple-darwin; do
-    rustup target add "$target" >/dev/null
+  local targets=("$(uname -m | sed 's/arm64/aarch64/')-apple-darwin")
+  if command -v rustup >/dev/null 2>&1; then
+    targets=(aarch64-apple-darwin x86_64-apple-darwin)
+  fi
+  local binaries=()
+  for target in "${targets[@]}"; do
+    command -v rustup >/dev/null 2>&1 && rustup target add "$target" >/dev/null
     cargo build --release --manifest-path "$here/Cargo.toml" --target "$target"
+    binaries+=("$here/target/$target/release/ent-desktop")
   done
   mkdir -p "$out"
-  lipo -create -output "$out/ent-desktop-macos-universal" \
-    "$here/target/aarch64-apple-darwin/release/ent-desktop" \
-    "$here/target/x86_64-apple-darwin/release/ent-desktop"
-  echo "built $out/ent-desktop-macos-universal"
+  lipo -create -output "$out/ent-desktop-macos" "${binaries[@]}"
+  macos_app "$out/ent-desktop-macos"
+  echo "built $out/ent-desktop-macos and $out/ent.app"
+}
+
+macos_app() {
+  local binary="$1" app="$out/ent.app"
+  local version
+  version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)"
+  rm -rf "$app"
+  mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+  cp "$binary" "$app/Contents/MacOS/ent"
+  macos_icon "$app/Contents/Resources/ent.icns"
+  cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>ent</string>
+  <key>CFBundleDisplayName</key><string>ent</string>
+  <key>CFBundleIdentifier</key><string>com.askrike.ent.desktop</string>
+  <key>CFBundleExecutable</key><string>ent</string>
+  <key>CFBundleIconFile</key><string>ent</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
+  <key>CFBundleVersion</key><string>$version</string>
+  <key>LSMinimumSystemVersion</key><string>13.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+</dict>
+</plist>
+PLIST
+  codesign --force --deep --sign "${MACOS_SIGNING_IDENTITY:--}" "$app"
+}
+
+macos_icon() {
+  local source="$here/../ios/Ent/Assets.xcassets/AppIcon.appiconset/icon-1024.png"
+  local iconset="$here/target/ent.iconset"
+  rm -rf "$iconset"
+  mkdir -p "$iconset"
+  for size in 16 32 128 256 512; do
+    sips -z "$size" "$size" "$source" --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    sips -z $((size * 2)) $((size * 2)) "$source" --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+  done
+  iconutil -c icns "$iconset" -o "$1"
 }
 
 bench() {

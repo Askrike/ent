@@ -56,7 +56,7 @@ Linux needs `libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-d
 
 **Windows**: GPUI's Direct3D 11 renderer embeds shaders compiled by Microsoft's HLSL compiler (`fxc`/`d3dcompiler_47.dll`), which only runs on Windows. Point `GPUI_SHADERS_DIR` at the 16 `.cso` files from `gpui_renderer_d3d11`'s `OUT_DIR` in any Windows build of gpui 0.3.0, or set `D3DCOMPILER_DLL` to the redistributable `d3dcompiler_47.dll` from the Windows SDK and the script compiles them under Wine with `tools/hlslc.c`.
 
-**macOS**: needs Apple's SDK to link AppKit and Metal, and `xcrun` to compile GPUI's Metal shaders. Apple licenses those only on Apple hardware, so run `make desktop-macos` on a Mac.
+**macOS**: needs Apple's SDK to link AppKit and Metal, and `xcrun` to compile GPUI's Metal shaders. Apple licenses those only on Apple hardware, so run `make desktop-macos` on a Mac. It writes `apps/desktop/dist/ent.app` (ad-hoc signed, or with `MACOS_SIGNING_IDENTITY`), which you can drag to Applications. With rustup it is universal; with Homebrew's Rust it is built for the Mac's own architecture.
 
 ## Benchmark
 
