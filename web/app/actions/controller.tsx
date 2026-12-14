@@ -34,7 +34,7 @@ import { TemplatesView } from './public/templates-view.tsx'
 import { RoutineView } from './public/routine-view.tsx'
 import { routineLabel } from './public/routine-format.ts'
 import { RoutinesView } from './public/routines-view.tsx'
-import type { ApiToken, AppRequest, AppsList, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
+import type { ApiToken, AppRequest, AppsList, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, SlackStatus, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { EveryoneView } from './public/everyone-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
@@ -520,7 +520,12 @@ export default createController(routes, {
     apps(context) {
       return withSession(context, async ({ api, status }) => {
         let requestId = context.url.searchParams.get('request') ?? ''
-        let [list, requests] = await Promise.all([api<AppsList>('/api/v1/apps'), requestId ? api<AppRequest[]>('/api/v1/apps/requests').catch(() => []) : Promise.resolve([])])
+        let [list, requests, slack, sandboxes] = await Promise.all([
+          api<AppsList>('/api/v1/apps'),
+          requestId ? api<AppRequest[]>('/api/v1/apps/requests').catch(() => []) : Promise.resolve([]),
+          api<SlackStatus>('/api/v1/slack').catch(() => null),
+          sandboxesOrNull(api),
+        ])
         let admin = Boolean(status.user?.admin ?? true)
         return page(
           context,
@@ -532,6 +537,8 @@ export default createController(routes, {
             admin={admin}
             focus={context.url.searchParams.get('connect') ?? ''}
             request={(requests ?? []).find((request) => request.id === requestId)}
+            slack={slack}
+            sandboxes={sandboxes ?? []}
           />,
         )
       })

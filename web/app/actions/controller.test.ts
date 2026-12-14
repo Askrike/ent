@@ -147,6 +147,7 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' } }
   else if (request.url === '/api/v1/apps') body = appsList
   else if (request.url === '/api/v1/apps/requests') body = appRequests
+  else if (request.url === '/api/v1/slack') body = slackStatus
   else status = 404
   response.writeHead(status, { 'Content-Type': 'application/json' })
   response.end(JSON.stringify(body))
@@ -162,6 +163,20 @@ let appsList = {
     { id: 'notion', name: 'Notion', category: 'Docs', mcpUrl: 'https://mcp.notion.com/mcp', source: 'builtin', auth: { kind: 'oauth' }, enabled: true, ready: true, connection: { status: 'connected', connectedAt: new Date().toISOString(), tools: 14 } },
     { id: 'hubspot', name: 'HubSpot', category: 'Sales', mcpUrl: 'https://mcp.hubspot.com/', source: 'builtin', auth: { kind: 'oauth', setupUrl: 'https://developers.hubspot.com/' }, enabled: true, ready: false, needsAdmin: 'HubSpot needs an OAuth app.' },
   ],
+}
+
+let slackStatus = {
+  configured: true,
+  appId: 'A0SLACK',
+  botName: 'ent',
+  admin: true,
+  installations: [{ teamId: 'T1', teamName: 'Acme', teamDomain: 'acme', botUserId: 'U0BOT', installedBy: 'ana', installedAt: new Date().toISOString() }],
+  links: [{ teamId: 'T1', teamName: 'Acme', slackUserId: 'U1', slackName: 'Ana', defaultSandbox: 'mossy-oak', linkedAt: new Date().toISOString() }],
+  installUrl: 'http://localhost/api/v1/slack/install',
+  linkUrl: 'http://localhost/api/v1/slack/link',
+  eventsUrl: 'http://localhost/hooks/slack/events',
+  redirectUrl: 'http://localhost/api/v1/slack/oauth/callback',
+  manifest: '{"display_information":{"name":"ent"}}',
 }
 
 let appRequests = [
@@ -263,6 +278,16 @@ describe('dashboard routes', () => {
     let missing = await get('/sandboxes/mossy-oak/sessions/nope')
     assert.equal(missing.status, 404)
     assert.match(await missing.text(), /Session not found/)
+  })
+
+  it('marks sessions started from Slack in the list and the session header', async () => {
+    Object.assign(session, { origin: { kind: 'slack', id: 'T1:C2:1765700000.000100', name: '#general' } })
+    let list = await (await get('/sessions')).text()
+    assert.match(list, /title="Started from Slack in #general" class="session-chip session-chip-slack"/)
+    let page = await (await get('/sandboxes/mossy-oak/sessions/cs1')).text()
+    assert.match(page, /href="https:\/\/slack\.com\/app_redirect\?team=T1&amp;channel=C2"/)
+    assert.match(page, /From Slack <strong>#general<\/strong>/)
+    delete (session as { origin?: unknown }).origin
   })
 
   it("sends links that use a sandbox's old name to its new one", async () => {
@@ -383,6 +408,28 @@ describe('dashboard routes', () => {
     assert.match(html, /Add a custom app/)
     assert.match(html, /\/var\/lib\/ent\/apps/)
     assert.match(html, /crm\.json: the MCP URL/)
+  })
+
+  it('puts Slack above the app catalogue with workspaces, the linked account and its sandbox', async () => {
+    let html = await (await get('/settings/apps')).text()
+    assert.ok(html.indexOf('id="slack"') > 0)
+    assert.ok(html.indexOf('id="slack"') < html.indexOf('id="app-linear"'))
+    assert.match(html, /acme\.slack\.com · added by ana/)
+    assert.match(html, /Ana <span class="faint">in Acme<\/span>/)
+    assert.match(html, /<option value="mossy-oak" selected/)
+    assert.match(html, /href="http:\/\/localhost\/api\/v1\/slack\/install\?return=%2Fsettings%2Fapps%3Fslack%3Dinstalled"/)
+    assert.match(html, /http:\/\/localhost\/hooks\/slack\/events/)
+    assert.match(html, /Remove Slack app/)
+  })
+
+  it('tells members to wait for an admin until Slack is set up', async () => {
+    let saved = slackStatus
+    slackStatus = { ...saved, configured: false, admin: false, installations: [], links: [], installUrl: undefined, linkUrl: undefined, manifest: undefined } as unknown as typeof saved
+    let html = await (await get('/settings/apps')).text()
+    assert.match(html, /An admin must set up Slack first/)
+    assert.doesNotMatch(html, /Create the Slack app/)
+    assert.doesNotMatch(html, /Admin details/)
+    slackStatus = saved
   })
 
   it('lists templates with their version, source, setup and a failed re-save', async () => {
