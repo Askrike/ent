@@ -6,6 +6,7 @@ import type { DesktopKey } from './desktop-keys.ts'
 import { Icon, type IconName } from './icons.tsx'
 import type { ExtraKey } from './terminal-protocol.ts'
 import type { ConsoleState } from './terminal-session.ts'
+import { quietBack } from './quiet-back.ts'
 import { toast } from './toast.ts'
 import type { Sandbox } from './types.ts'
 import { ConfirmDialog, Dialog, ErrorText, Spinner, StatusPill, focusOutOf, prefersAutofocus } from './ui.tsx'
@@ -93,6 +94,18 @@ export function ConsolePane(
   let repeatTimer = 0
   let hintId = `console-hint-${handle.id}`
   let desktopInput: HTMLTextAreaElement | null = null
+  let historyKey = `console-${handle.id}`
+  let pushedHistoryEntry = false
+
+  function ownsHistoryEntry() {
+    return history.state?.batConsole === historyKey
+  }
+
+  function leaveHistoryEntry() {
+    if (!pushedHistoryEntry) return
+    pushedHistoryEntry = false
+    if (ownsHistoryEntry()) quietBack()
+  }
   let desktopTyping = false
   const inputSentinel = '\u00a0'
 
@@ -213,6 +226,10 @@ export function ConsolePane(
     }
     maximized = true
     document.documentElement.dataset.consoleMaximized = ''
+    if (phone && !pushedHistoryEntry) {
+      history.pushState({ ...history.state, batConsole: historyKey }, '')
+      pushedHistoryEntry = true
+    }
     handle.update()
     handle.queueTask(() => {
       trackKeyboard()
@@ -227,6 +244,7 @@ export function ConsolePane(
     if (phone) session?.hideKeyboard?.()
     maximized = false
     delete document.documentElement.dataset.consoleMaximized
+    leaveHistoryEntry()
     handle.update()
     if (phone && handle.props.docked) handle.props.onClose?.()
   }
@@ -277,6 +295,7 @@ export function ConsolePane(
   handle.signal.addEventListener('abort', () => {
     stopRepeat()
     delete document.documentElement.dataset.consoleMaximized
+    leaveHistoryEntry()
   })
 
   handle.queueTask(() => {
@@ -287,6 +306,15 @@ export function ConsolePane(
         fullscreen = document.fullscreenElement === frame
         handle.update()
         handle.queueTask(trackKeyboard)
+      },
+      { signal: handle.signal },
+    )
+    window.addEventListener(
+      'popstate',
+      () => {
+        if (!pushedHistoryEntry || ownsHistoryEntry()) return
+        pushedHistoryEntry = false
+        collapse()
       },
       { signal: handle.signal },
     )
