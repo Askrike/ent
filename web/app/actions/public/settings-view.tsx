@@ -569,8 +569,8 @@ export const SettingsView = clientEntry(
                             <span class="mono small">{github.appSlug}</span>
                           )}
                         </dd>
-                        <dt>Repositories</dt>
-                        <dd>
+                        <dt class="kv-stack">Repositories</dt>
+                        <dd class="kv-stack">
                           {reposError ? (
                             <span class="faint">{reposError}</span>
                           ) : repos === null ? (

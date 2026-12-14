@@ -1407,6 +1407,21 @@ button.chip:hover {
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 640px) {
+  .kv .kv-stack {
+    grid-column: 1 / -1;
+  }
+
+  .kv dt.kv-stack {
+    padding-bottom: 6px;
+    border-bottom: 0;
+  }
+
+  .kv dd.kv-stack {
+    padding-top: 0;
+  }
+}
+
 .meter {
   display: flex;
   flex-direction: column;
