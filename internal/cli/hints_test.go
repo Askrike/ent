@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/Askrike/ent/internal/api"
@@ -60,5 +61,15 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 		if got := errorHint(c.err); got != c.want {
 			t.Errorf("errorHint(%v) = %q, want %q", c.err, got, c.want)
 		}
+	}
+}
+
+func TestErrorHintExplainsThatASandboxCannotReachItself(t *testing.T) {
+	loggedOut(t)
+	t.Setenv("BAT_SANDBOX_TOKEN", "bat_sandbox")
+	t.Setenv("BAT_SANDBOX_NAME", "mossy-oak")
+	got := errorHint(&client.APIError{Status: 404, Message: `sandbox "mossy-oak" not found`, Sandbox: "mossy-oak"})
+	if !strings.Contains(got, "mossy-oak is this sandbox") {
+		t.Fatalf("got %q", got)
 	}
 }
