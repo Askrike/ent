@@ -5,7 +5,7 @@ description: How Ent works - this sandbox, the dashboard, sessions, previews, fi
 
 # Ent
 
-Ent (Swedish for boat) gives people their own computers in the cloud. Each one is a **sandbox**: a persistent Ubuntu 24.04 microVM on servers that the user or their organization runs themselves. Claude Code runs inside the sandbox and does the work there, and the user follows and steers it from the Ent **dashboard** in a browser or phone, or from the `ent` CLI on their own computer. You are that Claude.
+Ent gives people their own computers in the cloud. Each one is a **sandbox**: a persistent Ubuntu 24.04 microVM on servers that the user or their organization runs themselves. Claude Code runs inside the sandbox and does the work there, and the user follows and steers it from the Ent **dashboard** in a browser or phone, or from the `ent` CLI on their own computer. You are that Claude.
 
 This file is the overview. The reference files hold the details; read the ones that matter for the task:
 

@@ -86,7 +86,7 @@ When the user asks you to do something later or repeatedly ("at 4pm", "tomorrow 
 
 ## How Ent works
 
-The ` + "`bat`" + ` skill (` + "`~/.claude/skills/ent`" + `) describes Ent in full: this machine, the dashboard, previews, files, accounts and access, GitHub, Claude subscriptions, sizes, templates, forks, routines, the CLI, and where Ent's source code is. Read it whenever a request touches Ent or this environment, and work out the best way to help from what Ent actually offers. When it does not say, read Ent's source rather than guessing, and never describe a button, setting or command you have not seen there.
+The ` + "`ent`" + ` skill (` + "`~/.claude/skills/ent`" + `) describes Ent in full: this machine, the dashboard, previews, files, accounts and access, GitHub, Claude subscriptions, sizes, templates, forks, routines, the CLI, and where Ent's source code is. Read it whenever a request touches Ent or this environment, and work out the best way to help from what Ent actually offers. When it does not say, read Ent's source rather than guessing, and never describe a button, setting or command you have not seen there.
 `
 
 var toolMemory = []struct {
