@@ -257,6 +257,8 @@ func (s *Server) appView(a resolvedApp, conn *storedConnection) api.App {
 			ClientID:        a.clientID,
 			HasClientSecret: a.clientSecret != "",
 			SetupURL:        a.def.Auth.SetupURL,
+			SetupHint:       a.def.Auth.SetupHint,
+			NeedsClient:     a.def.Auth.Kind == apps.AuthOAuth && slices.Contains(apps.NeedsClient, a.def.ID),
 			Header:          a.def.Auth.Header,
 			Prefix:          a.def.Auth.Prefix,
 			KeyURL:          a.def.Auth.KeyURL,

@@ -199,13 +199,31 @@ func Config(d Discovery, c Client, redirectURI string, scopes []string) *oauth2.
 	}
 }
 
-func AuthCodeURL(cfg *oauth2.Config, d Discovery, state, verifier string) string {
-	return cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("resource", d.Resource))
+func StaticDiscovery(d Def) (Discovery, bool) {
+	if d.Auth.AuthURL == "" || d.Auth.TokenURL == "" {
+		return Discovery{}, false
+	}
+	return Discovery{AuthorizationEndpoint: d.Auth.AuthURL, TokenEndpoint: d.Auth.TokenURL}, true
+}
+
+func resourceOption(d Discovery) []oauth2.AuthCodeOption {
+	if d.Resource == "" {
+		return nil
+	}
+	return []oauth2.AuthCodeOption{oauth2.SetAuthURLParam("resource", d.Resource)}
+}
+
+func AuthCodeURL(cfg *oauth2.Config, d Discovery, state, verifier string, params map[string]string) string {
+	opts := append([]oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}, resourceOption(d)...)
+	for k, v := range params {
+		opts = append(opts, oauth2.SetAuthURLParam(k, v))
+	}
+	return cfg.AuthCodeURL(state, opts...)
 }
 
 func Exchange(ctx context.Context, c *http.Client, cfg *oauth2.Config, d Discovery, code, verifier string) (*oauth2.Token, error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, c)
-	return cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier), oauth2.SetAuthURLParam("resource", d.Resource))
+	return cfg.Exchange(ctx, code, append([]oauth2.AuthCodeOption{oauth2.VerifierOption(verifier)}, resourceOption(d)...)...)
 }
 
 func Refresh(ctx context.Context, c *http.Client, cfg *oauth2.Config, tok *oauth2.Token) (*oauth2.Token, error) {

@@ -256,7 +256,7 @@ export const AppsView = clientEntry(
           {takesClient(app) && (
             <>
               <p class="hint">
-                {app.needsAdmin
+                {app.needsAdmin || app.auth.needsClient
                   ? `${app.name} needs an OAuth app of your own.`
                   : 'Optional: ent registers itself with most sign-in servers. Enter your own OAuth app to use it instead.'}{' '}
                 Use this redirect URL there.
@@ -273,6 +273,7 @@ export const AppsView = clientEntry(
                     <Icon name="external" size={12} />
                   </a>
                 )}
+                {app.auth.setupHint && <span class="hint">{app.auth.setupHint}</span>}
               </div>
               <div class="app-panel-grid">
                 <label class="field">

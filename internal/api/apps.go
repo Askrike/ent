@@ -39,6 +39,8 @@ type AppAuth struct {
 	ClientID        string   `json:"clientId,omitempty"`
 	HasClientSecret bool     `json:"hasClientSecret,omitempty"`
 	SetupURL        string   `json:"setupUrl,omitempty"`
+	SetupHint       string   `json:"setupHint,omitempty"`
+	NeedsClient     bool     `json:"needsClient,omitempty"`
 	Header          string   `json:"header,omitempty"`
 	Prefix          string   `json:"prefix,omitempty"`
 	KeyURL          string   `json:"keyUrl,omitempty"`

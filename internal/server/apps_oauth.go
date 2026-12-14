@@ -42,6 +42,13 @@ type credential struct {
 }
 
 func (s *Server) appClient(ctx context.Context, a resolvedApp) (apps.Discovery, apps.Client, error) {
+	if disc, ok := apps.StaticDiscovery(a.def); ok {
+		method := "none"
+		if a.clientSecret != "" {
+			method = "client_secret_post"
+		}
+		return disc, apps.Client{ID: a.clientID, Secret: a.clientSecret, AuthMethod: method}, nil
+	}
 	redirect := s.appsRedirectURL()
 	o := s.loadOrgApps(ctx)
 	reg, cached := o.Registrations[a.def.ID]
@@ -129,7 +136,7 @@ func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
 	s.apps.pending[state] = pendingAuth{userID: user.ID, appID: a.def.ID, verifier: verifier, requestID: requestID, returnTo: returnTo, discovery: disc, client: client, scopes: scopes, expires: now.Add(appAuthTTL)}
 	s.apps.mu.Unlock()
 	cfg := apps.Config(disc, client, s.appsRedirectURL(), scopes)
-	http.Redirect(w, r, apps.AuthCodeURL(cfg, disc, state, verifier), http.StatusFound)
+	http.Redirect(w, r, apps.AuthCodeURL(cfg, disc, state, verifier, a.def.Auth.Params), http.StatusFound)
 }
 
 func (s *Server) browserAuth(next http.HandlerFunc) http.HandlerFunc {

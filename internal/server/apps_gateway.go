@@ -99,6 +99,9 @@ func listAll(ctx context.Context, session *mcp.ClientSession) ([]*mcp.Tool, erro
 }
 
 func (s *Server) probeApp(ctx context.Context, a resolvedApp, c credential) (int, error) {
+	if a.def.Native != "" {
+		return s.probeMailApp(ctx, a, c)
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), appConnectLimit)
 	defer cancel()
 	session, err := s.openRemote(ctx, a, &authTransport{base: http.DefaultTransport, fixed: &c}, nil)
@@ -280,6 +283,10 @@ func (s *Server) appTools(ctx context.Context, userID string) api.AppToolList {
 			results[i] = result{app: c.app, err: errNeedsReconnect}
 			continue
 		}
+		if c.app.def.Native != "" {
+			results[i] = result{app: c.app, tools: mailAppTools(c.app)}
+			continue
+		}
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -335,6 +342,12 @@ func (s *Server) callAppTool(ctx context.Context, userID string, call api.AppToo
 	for _, c := range s.connectedApps(ctx, userID) {
 		prefix := strings.ReplaceAll(c.app.def.ID, "-", "") + "_"
 		if !strings.HasPrefix(call.Name, prefix) {
+			continue
+		}
+		if c.app.def.Native != "" {
+			if res, ok := s.callMailTool(ctx, userID, c.app, call); ok {
+				return res
+			}
 			continue
 		}
 		tools, err := s.remoteTools(ctx, userID, c.app)

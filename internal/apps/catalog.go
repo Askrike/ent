@@ -29,19 +29,24 @@ type Def struct {
 	Auth        Auth     `json:"auth"`
 	Aliases     []string `json:"aliases,omitempty"`
 	Source      string   `json:"source,omitempty"`
+	Native      string   `json:"-"`
 }
 
 type Auth struct {
-	Kind         string   `json:"kind"`
-	Scopes       []string `json:"scopes,omitempty"`
-	ClientID     string   `json:"clientId,omitempty"`
-	ClientSecret string   `json:"clientSecret,omitempty"`
-	SetupURL     string   `json:"setupUrl,omitempty"`
-	Header       string   `json:"header,omitempty"`
-	Prefix       string   `json:"prefix,omitempty"`
-	KeyURL       string   `json:"keyUrl,omitempty"`
-	Shared       bool     `json:"shared,omitempty"`
-	Key          string   `json:"key,omitempty"`
+	Kind         string            `json:"kind"`
+	Scopes       []string          `json:"scopes,omitempty"`
+	ClientID     string            `json:"clientId,omitempty"`
+	ClientSecret string            `json:"clientSecret,omitempty"`
+	SetupURL     string            `json:"setupUrl,omitempty"`
+	SetupHint    string            `json:"setupHint,omitempty"`
+	Header       string            `json:"header,omitempty"`
+	Prefix       string            `json:"prefix,omitempty"`
+	KeyURL       string            `json:"keyUrl,omitempty"`
+	Shared       bool              `json:"shared,omitempty"`
+	Key          string            `json:"key,omitempty"`
+	AuthURL      string            `json:"-"`
+	TokenURL     string            `json:"-"`
+	Params       map[string]string `json:"-"`
 }
 
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
@@ -134,9 +139,48 @@ var Builtin = []Def{
 	{ID: "box", Name: "Box", Category: "Docs", Domain: "box.com", MCPURL: "https://mcp.box.com", Description: "Files, folders and Box AI.", Auth: Auth{Kind: AuthOAuth, SetupURL: "https://app.box.com/developers/console"}},
 }
 
-var NeedsClient = []string{"hubspot", "asana", "box"}
+const (
+	NativeGmail   = "gmail"
+	NativeOutlook = "outlook"
+)
+
+var mailAliases = []string{"email", "e-mail", "mail", "inbox"}
+
+var mailApps = []Def{
+	{
+		ID: "gmail", Name: "Gmail", Category: "Email", Domain: "gmail.com", MCPURL: "https://gmail.googleapis.com/gmail/v1", Native: NativeGmail,
+		Description: "Search, read, draft and send email; labels, read and archive.",
+		Aliases:     append([]string{"google mail", "googlemail", "googlemail.com", "google workspace mail"}, mailAliases...),
+		Auth: Auth{
+			Kind:      AuthOAuth,
+			Scopes:    []string{"https://www.googleapis.com/auth/gmail.modify"},
+			SetupURL:  "https://console.cloud.google.com/auth/clients",
+			SetupHint: "In a Google Cloud project: enable the Gmail API; under Google Auth Platform fill in Branding, set Audience to Internal (only your Google Workspace organization) or External (then add each person as a test user, or publish the app), and add the scope https://www.googleapis.com/auth/gmail.modify under Data access; then create a client of type Web application with the redirect URL above, and enter its client ID and secret here.",
+			AuthURL:   "https://accounts.google.com/o/oauth2/v2/auth",
+			TokenURL:  "https://oauth2.googleapis.com/token",
+			Params:    map[string]string{"access_type": "offline", "prompt": "consent"},
+		},
+	},
+	{
+		ID: "outlook", Name: "Outlook", Category: "Email", Domain: "outlook.com", MCPURL: "https://graph.microsoft.com/v1.0", Native: NativeOutlook,
+		Description: "Search, read, draft and send email in Outlook and Microsoft 365; folders, read and archive.",
+		Aliases:     append([]string{"hotmail", "hotmail.com", "live.com", "outlook mail", "microsoft outlook", "microsoft mail", "microsoft 365", "microsoft 365 mail", "office 365", "office 365 mail", "m365", "exchange", "exchange online"}, mailAliases...),
+		Auth: Auth{
+			Kind:      AuthOAuth,
+			Scopes:    []string{"offline_access", "User.Read", "Mail.ReadWrite", "Mail.Send"},
+			SetupURL:  "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+			SetupHint: "In the Microsoft Entra admin center, under App registrations, choose New registration: supported account types \"Any Entra ID tenant and personal Microsoft accounts\", and the redirect URL above on the Web platform. Under API permissions add the Microsoft Graph delegated permissions offline_access, User.Read, Mail.ReadWrite and Mail.Send. Under Certificates & secrets create a client secret, then enter the Application (client) ID and the secret's value here.",
+			AuthURL:   "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+			TokenURL:  "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+			Params:    map[string]string{"prompt": "select_account"},
+		},
+	},
+}
+
+var NeedsClient = []string{"hubspot", "asana", "box", "gmail", "outlook"}
 
 func init() {
+	Builtin = append(Builtin, mailApps...)
 	for i := range Builtin {
 		Builtin[i].Source = "builtin"
 		if err := Builtin[i].Validate(); err != nil {
@@ -193,16 +237,40 @@ func expandEnv(v string) string {
 	return v
 }
 
-func Match(defs []Def, query string) (Def, bool) {
+func normalizeQuery(query string) string {
 	q := strings.ToLower(strings.TrimSpace(query))
 	q = strings.TrimPrefix(strings.TrimPrefix(q, "https://"), "http://")
 	q = strings.TrimPrefix(q, "www.")
-	q = strings.TrimSuffix(q, "/")
+	return strings.TrimSuffix(q, "/")
+}
+
+func exactMatch(d Def, q string) bool {
+	return d.ID == q || strings.ToLower(d.Name) == q || d.Domain == q || slices.Contains(d.Aliases, q)
+}
+
+func MatchAll(defs []Def, query string) []Def {
+	q := normalizeQuery(query)
+	var out []Def
+	for _, d := range defs {
+		if q != "" && exactMatch(d, q) {
+			out = append(out, d)
+		}
+	}
+	if len(out) == 0 {
+		if d, ok := Match(defs, query); ok {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func Match(defs []Def, query string) (Def, bool) {
+	q := normalizeQuery(query)
 	if q == "" {
 		return Def{}, false
 	}
 	for _, d := range defs {
-		if d.ID == q || strings.ToLower(d.Name) == q || d.Domain == q || slices.Contains(d.Aliases, q) {
+		if exactMatch(d, q) {
 			return d, true
 		}
 	}

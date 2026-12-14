@@ -53,16 +53,53 @@ func (s *Server) availableAppNames(list []resolvedApp) string {
 	return strings.Join(names, ", ")
 }
 
+func (s *Server) pickAmongApps(ctx context.Context, userID string, list []resolvedApp, candidates []apps.Def) (apps.Def, string) {
+	byID := map[string]resolvedApp{}
+	for _, a := range list {
+		byID[a.def.ID] = a
+	}
+	var usable []resolvedApp
+	for _, d := range candidates {
+		if a := byID[d.ID]; a.enabled && a.needsAdmin() == "" {
+			usable = append(usable, a)
+		}
+	}
+	for _, a := range usable {
+		if conn, ok := s.connection(ctx, userID, a.def.ID); ok && conn.Status == api.AppConnected {
+			return a.def, ""
+		}
+	}
+	switch len(usable) {
+	case 0:
+		return candidates[0], ""
+	case 1:
+		return usable[0].def, ""
+	}
+	names := make([]string, len(usable))
+	for i, a := range usable {
+		names[i] = fmt.Sprintf("%s (%q)", a.def.Name, a.def.ID)
+	}
+	return apps.Def{}, "Several apps match that: " + strings.Join(names, ", ") + ". Ask the user which one they use, then call connect_app again with its id."
+}
+
 func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, in api.AppConnectCreate) (api.AppConnectResult, error) {
 	list, _ := s.resolvedApps(ctx)
 	var defs []apps.Def
 	for _, a := range list {
 		defs = append(defs, a.def)
 	}
-	def, ok := apps.Match(defs, in.App)
-	if !ok {
+	candidates := apps.MatchAll(defs, in.App)
+	if len(candidates) > 1 {
+		pick, question := s.pickAmongApps(ctx, rec.UserID, list, candidates)
+		if question != "" {
+			return api.AppConnectResult{Done: true, Message: question}, nil
+		}
+		candidates = []apps.Def{pick}
+	}
+	if len(candidates) == 0 {
 		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("ent has no app called %q. Apps this ent server offers: %s. An admin can add any other remote MCP server as a custom app in Settings → Apps (%s/settings/apps).", in.App, s.availableAppNames(list), s.cfg.BaseURL)}, nil
 	}
+	def := candidates[0]
 	var a resolvedApp
 	for _, r := range list {
 		if r.def.ID == def.ID {

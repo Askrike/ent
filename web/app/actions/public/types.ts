@@ -816,6 +816,8 @@ export interface AppAuth {
   clientId?: string
   hasClientSecret?: boolean
   setupUrl?: string
+  setupHint?: string
+  needsClient?: boolean
   header?: string
   prefix?: string
   keyUrl?: string
