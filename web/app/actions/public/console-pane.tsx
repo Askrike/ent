@@ -55,6 +55,12 @@ const keyRepeatInterval = 70
 
 const desktopHint = '1920×1080 XFCE with Chrome. Claude Code can drive this browser through its browser MCP.'
 const terminalHint = 'Shell as the sandbox user in /home/user. It keeps running while you are away.'
+function terminalFontLoaded() {
+  let loading = document.fonts?.load("16px 'Geist Mono'").catch(() => [])
+  if (!loading) return Promise.resolve()
+  return Promise.race([loading, new Promise((resolve) => setTimeout(resolve, 1500))])
+}
+
 export function isPhone() {
   return window.matchMedia('(pointer: coarse) and (max-width: 900px)').matches
 }
@@ -148,7 +154,7 @@ export function ConsolePane(
     let stillWanted = () => !handle.signal.aborted && !session && handle.props.sandbox.state === 'running'
     try {
       if (handle.props.kind === 'terminal') {
-        let { openTerminal } = await import('./terminal-session.ts')
+        let [{ openTerminal }] = await Promise.all([import('./terminal-session.ts'), terminalFontLoaded()])
         if (stillWanted())
           session = openTerminal(target, handle.props.sandbox.id, {
             onState,
