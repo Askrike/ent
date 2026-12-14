@@ -566,11 +566,11 @@ export function ConsolePane(
                 </button>
               </div>
             ) : null}
-            {phone && kind === 'terminal' && running && state.kind === 'connected' && !maximized && (
+            {phone && running && state.kind === 'connected' && !maximized && (
               <button type="button" class="console-open" mix={on('click', () => expand())}>
                 <span class="console-open-pill">
                   <Icon name="maximize" size={13} />
-                  Tap to open the terminal
+                  Tap to open the {label.toLowerCase()}
                 </span>
               </button>
             )}
