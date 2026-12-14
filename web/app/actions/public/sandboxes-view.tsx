@@ -242,7 +242,7 @@ export const SandboxesView = clientEntry(
                     New sandbox
                   </button>
                 </div>
-                <CodeBlock code={'ent new\nbat use mossy-oak\nbat claude'} />
+                <CodeBlock code={'ent new\nent use mossy-oak\nent claude'} />
                 {!canCreate && <p class="hint">Your workers are still getting ready. Sandboxes can start once a base image is built.</p>}
               </div>
             )

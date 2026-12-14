@@ -845,7 +845,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
             </div>
             <div class="stack-sm">
               <span class="label">Claude Code</span>
-              <CodeBlock code={`ent use ${name}\nbat claude`} />
+              <CodeBlock code={`ent use ${name}\nent claude`} />
             </div>
             <div class="stack-sm">
               <span class="label">Start a session</span>

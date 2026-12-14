@@ -112,7 +112,7 @@ export const TemplatesView = clientEntry(
                 <Icon name="sandbox" size={15} />
                 Go to sandboxes
               </a>
-              <CodeBlock code={'ent template save mossy-oak web-stack\nbat new --from web-stack'} />
+              <CodeBlock code={'ent template save mossy-oak web-stack\nent new --from web-stack'} />
             </div>
           ) : (
             <div class="card table-card">
