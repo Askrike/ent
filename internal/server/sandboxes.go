@@ -515,7 +515,7 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 	if err != nil {
 		return rec, false, err
 	}
-	shortfall := home.Shortfall(sizeOf(rec))
+	shortfall := home.Shortfall(sizeOf(rec).AlreadyOnDisk())
 	if shortfall != "" || home.State == api.NodeDraining {
 		target, err := s.elsewhere(ctx, rec, sizeOf(rec), "")
 		if err == nil {

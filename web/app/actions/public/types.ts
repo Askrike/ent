@@ -135,6 +135,8 @@ export interface NodeInfo {
   kvm: boolean
   hypervisor: string
   version: string
+  reservedMemoryMB?: number
+  reservedDiskGB?: number
 }
 
 export interface NodeStats {
@@ -158,6 +160,9 @@ export interface Worker {
   running: number
   allocCPUs: number
   allocMemoryMB: number
+  reservedMemoryMB: number
+  reservedMemoryOverrideMB?: number
+  diskGrowthMB: number
   lastSeenAt?: string
   createdAt: string
   schedulable: boolean

@@ -28,6 +28,11 @@ type Size struct {
 	DiskGB   int    `json:"diskGB"`
 }
 
+func (s Size) AlreadyOnDisk() Size {
+	s.DiskGB = 0
+	return s
+}
+
 var Sizes = []Size{
 	{Name: "small", CPUs: 2, MemoryMB: 4096, DiskGB: 30},
 	{Name: "medium", CPUs: 4, MemoryMB: 8192, DiskGB: 50},
@@ -210,18 +215,20 @@ type ImageStatus struct {
 }
 
 type NodeInfo struct {
-	Hostname   string   `json:"hostname"`
-	OS         string   `json:"os"`
-	Kernel     string   `json:"kernel"`
-	Arch       string   `json:"arch"`
-	CPUModel   string   `json:"cpuModel"`
-	CPUs       int      `json:"cpus"`
-	MemoryMB   int      `json:"memoryMB"`
-	DiskGB     int      `json:"diskGB"`
-	KVM        bool     `json:"kvm"`
-	Hypervisor string   `json:"hypervisor"`
-	Version    string   `json:"version"`
-	Features   []string `json:"features,omitempty"`
+	Hostname         string   `json:"hostname"`
+	OS               string   `json:"os"`
+	Kernel           string   `json:"kernel"`
+	Arch             string   `json:"arch"`
+	CPUModel         string   `json:"cpuModel"`
+	CPUs             int      `json:"cpus"`
+	MemoryMB         int      `json:"memoryMB"`
+	DiskGB           int      `json:"diskGB"`
+	KVM              bool     `json:"kvm"`
+	Hypervisor       string   `json:"hypervisor"`
+	Version          string   `json:"version"`
+	Features         []string `json:"features,omitempty"`
+	ReservedMemoryMB int      `json:"reservedMemoryMB,omitempty"`
+	ReservedDiskGB   int      `json:"reservedDiskGB,omitempty"`
 }
 
 const (
@@ -235,40 +242,88 @@ func (i NodeInfo) Supports(feature string) bool {
 }
 
 type NodeStats struct {
-	CPUPercent float64 `json:"cpuPercent"`
-	Load1      float64 `json:"load1"`
-	MemUsedMB  int     `json:"memUsedMB"`
-	DiskFreeGB int     `json:"diskFreeGB"`
+	CPUPercent    float64        `json:"cpuPercent"`
+	Load1         float64        `json:"load1"`
+	MemUsedMB     int            `json:"memUsedMB"`
+	DiskFreeGB    int            `json:"diskFreeGB"`
+	SandboxDiskMB map[string]int `json:"sandboxDiskMB"`
 }
 
 type Node struct {
-	ID          string      `json:"id"`
-	Name        string      `json:"name"`
-	Group       string      `json:"group"`
-	State       NodeState   `json:"state"`
-	Connected   bool        `json:"connected"`
-	Address     string      `json:"address,omitempty"`
-	Info        NodeInfo    `json:"info"`
-	Stats       NodeStats   `json:"stats"`
-	Image       ImageStatus `json:"image"`
-	Sandboxes   int         `json:"sandboxes"`
-	Running     int         `json:"running"`
-	AllocCPUs   int         `json:"allocCPUs"`
-	AllocMemMB  int         `json:"allocMemoryMB"`
-	LastSeenAt  *time.Time  `json:"lastSeenAt,omitempty"`
-	CreatedAt   time.Time   `json:"createdAt"`
-	Schedulable bool        `json:"schedulable"`
+	ID                    string      `json:"id"`
+	Name                  string      `json:"name"`
+	Group                 string      `json:"group"`
+	State                 NodeState   `json:"state"`
+	Connected             bool        `json:"connected"`
+	Address               string      `json:"address,omitempty"`
+	Info                  NodeInfo    `json:"info"`
+	Stats                 NodeStats   `json:"stats"`
+	Image                 ImageStatus `json:"image"`
+	Sandboxes             int         `json:"sandboxes"`
+	Running               int         `json:"running"`
+	AllocCPUs             int         `json:"allocCPUs"`
+	AllocMemMB            int         `json:"allocMemoryMB"`
+	ReservedMemMB         int         `json:"reservedMemoryMB"`
+	ReservedMemOverrideMB int         `json:"reservedMemoryOverrideMB,omitempty"`
+	DiskGrowthMB          int         `json:"diskGrowthMB"`
+	LastSeenAt            *time.Time  `json:"lastSeenAt,omitempty"`
+	CreatedAt             time.Time   `json:"createdAt"`
+	Schedulable           bool        `json:"schedulable"`
 }
 
 const (
-	DefaultGroup         = "default"
-	NodeReservedMemoryMB = 1024
-	NodeReservedDiskGB   = 5
-	CPUOvercommit        = 4
+	DefaultGroup          = "default"
+	MinReservedMemoryMB   = 2048
+	ReservedMemoryPercent = 15
+	NodeReservedDiskGB    = 5
+	CPUOvercommit         = 4
 )
 
+func DefaultReservedMemoryMB(totalMB int) int {
+	return max(MinReservedMemoryMB, totalMB*ReservedMemoryPercent/100)
+}
+
+func (n Node) HostMemoryMB() int {
+	switch {
+	case n.ReservedMemOverrideMB > 0:
+		return n.ReservedMemOverrideMB
+	case n.Info.ReservedMemoryMB > 0:
+		return n.Info.ReservedMemoryMB
+	}
+	return DefaultReservedMemoryMB(n.Info.MemoryMB)
+}
+
+func (n Node) HostDiskGB() int {
+	if n.Info.ReservedDiskGB > 0 {
+		return n.Info.ReservedDiskGB
+	}
+	return NodeReservedDiskGB
+}
+
 func (n Node) FreeMemoryMB() int {
-	return n.Info.MemoryMB - NodeReservedMemoryMB - n.AllocMemMB
+	return n.Info.MemoryMB - n.HostMemoryMB() - n.AllocMemMB
+}
+
+func (n Node) DiskUsedGB(sandboxID string, diskGB int) int {
+	if n.Stats.SandboxDiskMB == nil {
+		return 0
+	}
+	used, ok := n.Stats.SandboxDiskMB[sandboxID]
+	if !ok {
+		return diskGB
+	}
+	return min(ceilGB(used), diskGB)
+}
+
+func (n Node) DiskGrowthOf(sandboxID string, diskGB int) int {
+	if n.Stats.SandboxDiskMB == nil {
+		return 0
+	}
+	used, ok := n.Stats.SandboxDiskMB[sandboxID]
+	if !ok {
+		return diskGB * 1024
+	}
+	return max(diskGB*1024-used, 0)
 }
 
 func (n Node) Unavailable() string {
@@ -296,10 +351,29 @@ func (n Node) Shortfall(want Size) string {
 	if limit := n.Info.CPUs * CPUOvercommit; want.CPUs > 0 && limit > 0 && n.AllocCPUs+want.CPUs > limit {
 		return fmt.Sprintf("%s already has %d vCPUs allocated on %d threads", n.Name, n.AllocCPUs, n.Info.CPUs)
 	}
-	if want.DiskGB > 0 && n.Stats.DiskFreeGB < NodeReservedDiskGB {
+	return n.DiskShortfall(want.DiskGB)
+}
+
+func (n Node) DiskShortfall(wantGB int) string {
+	reserve := n.HostDiskGB()
+	if n.Stats.DiskFreeGB < reserve {
 		return fmt.Sprintf("%s has %d GB disk free", n.Name, n.Stats.DiskFreeGB)
 	}
-	return ""
+	if wantGB <= 0 {
+		return ""
+	}
+	room := (n.Stats.DiskFreeGB-reserve)*1024 - n.DiskGrowthMB
+	if room >= wantGB*1024 {
+		return ""
+	}
+	if n.DiskGrowthMB == 0 {
+		return fmt.Sprintf("%s has %d GB disk free", n.Name, n.Stats.DiskFreeGB)
+	}
+	return fmt.Sprintf("%s has %d GB disk free, and its sandboxes can still grow by %d GB", n.Name, n.Stats.DiskFreeGB, ceilGB(n.DiskGrowthMB))
+}
+
+func ceilGB(mb int) int {
+	return (mb + 1023) / 1024
 }
 
 func GroupOrDefault(group string) string {
@@ -310,9 +384,10 @@ func GroupOrDefault(group string) string {
 }
 
 type UpdateNodeRequest struct {
-	Name  *string    `json:"name,omitempty"`
-	Group *string    `json:"group,omitempty"`
-	State *NodeState `json:"state,omitempty"`
+	Name             *string    `json:"name,omitempty"`
+	Group            *string    `json:"group,omitempty"`
+	State            *NodeState `json:"state,omitempty"`
+	ReservedMemoryMB *int       `json:"reservedMemoryMB,omitempty"`
 }
 
 type JoinToken struct {

@@ -170,6 +170,7 @@ var addedColumns = []string{
 	`ALTER TABLE sandboxes ADD COLUMN setup_log TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE sandboxes ADD COLUMN disabled_tools TEXT NOT NULL DEFAULT '[]'`,
 	`ALTER TABLE nodes ADD COLUMN worker_group TEXT NOT NULL DEFAULT 'default'`,
+	`ALTER TABLE nodes ADD COLUMN reserved_memory_mb INTEGER NOT NULL DEFAULT 0`,
 }
 
 func Open(dir string) (*Store, error) {
@@ -471,7 +472,7 @@ func (s *Store) ConsumeJoinToken(ctx context.Context, hash, nodeID string) error
 	return nil
 }
 
-const nodeCols = `id, name, worker_group, state, info, stats, image, address, last_seen_at, created_at`
+const nodeCols = `id, name, worker_group, state, info, stats, image, address, last_seen_at, created_at, reserved_memory_mb`
 
 func scanNode(row interface{ Scan(...any) error }) (api.Node, error) {
 	var n api.Node
@@ -479,7 +480,7 @@ func scanNode(row interface{ Scan(...any) error }) (api.Node, error) {
 	var last sql.NullInt64
 	var created int64
 	var state string
-	if err := row.Scan(&n.ID, &n.Name, &n.Group, &state, &info, &stats, &image, &n.Address, &last, &created); err != nil {
+	if err := row.Scan(&n.ID, &n.Name, &n.Group, &state, &info, &stats, &image, &n.Address, &last, &created, &n.ReservedMemOverrideMB); err != nil {
 		return n, err
 	}
 	n.State = api.NodeState(state)
@@ -575,6 +576,11 @@ func (s *Store) UpdateNode(ctx context.Context, id string, req api.UpdateNodeReq
 			continue
 		}
 		if _, err := s.db.ExecContext(ctx, `UPDATE nodes SET `+u.column+` = ? WHERE id = ?`, *u.value, id); err != nil {
+			return err
+		}
+	}
+	if req.ReservedMemoryMB != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE nodes SET reserved_memory_mb = ? WHERE id = ?`, *req.ReservedMemoryMB, id); err != nil {
 			return err
 		}
 	}

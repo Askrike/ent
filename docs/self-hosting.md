@@ -97,14 +97,41 @@ Servers set up before GitHub sign-in keep the admin password until the admin lin
 Requirements:
 
 - Linux with `/dev/kvm`. Bare metal works out of the box. VMs need nested virtualization: on GCP use `enable_nested_virtualization`, on Proxmox use CPU type `host`.
-- About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Sandbox disks are qcow2 overlays on the shared base image, so a new 50 GB sandbox takes a few MB until it writes data.
+- About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Sandbox disks are qcow2 overlays on the shared base image, so a new 50 GB sandbox takes a few MB until it writes data. Placement still counts the full 50 GB, because the sandbox can fill it later.
 - Outbound HTTPS to the control plane, GitHub, Ubuntu mirrors and the package registries. No inbound ports are needed.
 
 ### Groups and placement
 
-Every worker belongs to a group, `default` unless you say otherwise. A new sandbox goes to the worker in its group with the most free memory that also has vCPUs to spare (up to 4 vCPUs per CPU thread) and at least 5 GB of free disk. `ent new` uses the default group unless you pass `--group`, and `--worker` picks one worker in any group. Use groups to keep different kinds of servers apart, for example `gpu` boxes or a region: a sandbox only lands in another group when you ask for it.
+Every worker belongs to a group, `default` unless you say otherwise. A new sandbox goes to the worker in its group with the most free memory that also has vCPUs to spare (up to 4 vCPUs per CPU thread) and room for its disk (see [Memory and disk kept for the host](#memory-and-disk-kept-for-the-host)). `ent new` uses the default group unless you pass `--group`, and `--worker` picks one worker in any group. Use groups to keep different kinds of servers apart, for example `gpu` boxes or a region: a sandbox only lands in another group when you ask for it.
 
 Put a worker in a group when it joins (`--group gpu` on the install command, or the Group field in **Add worker**), or later with `ent worker group <worker> <group>` or the pencil next to Group on the worker's page.
+
+### Memory and disk kept for the host
+
+Each worker keeps part of its server for the operating system, the worker itself and anything else running there, such as the control plane on a home server. Sandboxes never get that part:
+
+- Memory: 15% of the server's memory, and at least 2 GB. A 32 GB server keeps 4.8 GB and has 27.2 GB for sandboxes. Free memory is total memory minus that share minus the memory of every running sandbox.
+- Disk: 5 GB, plus what the sandboxes on the worker may still write. A sandbox's disk starts small and can grow to its full size, so a new sandbox fits only when free disk covers the reserve, the full size of the new disk, and the rest of every disk already on the worker (its size minus what it uses now). Templates count only what they use, because they never grow. Starting a stopped sandbox on its own worker does not count its disk again.
+
+To keep more for the host, for example on a server that also runs other services, set these on the worker and restart it:
+
+```sh
+sudo systemctl edit bat-worker
+```
+
+```ini
+[Service]
+Environment=BAT_RESERVED_MEMORY_MB=8192
+Environment=BAT_RESERVED_DISK_GB=50
+```
+
+```sh
+sudo systemctl restart bat-worker
+```
+
+`BAT_RESERVED_MEMORY_MB` is in megabytes and `BAT_RESERVED_DISK_GB` in gigabytes, both whole numbers above 0 and below the server's total. The worker does not start with a value it cannot read. An admin can also set the memory from the control plane, which wins over the worker's setting: `ent worker reserve <worker> 8G`, or the pencil next to Kept for host on the worker's page. `ent worker reserve <worker> auto` goes back to the worker's own setting.
+
+Sandboxes already running keep running when the reserve grows; it only limits what is placed or started next.
 
 A sandbox's disk lives on its worker. When you start a stopped sandbox and its worker no longer has room, or is draining, ent moves it to another worker in the same group first: the old worker flattens the disk into a standalone qcow2 file, streams it through the control plane to the new worker, and deletes its copy once the new one is in place. `ent move <sandbox> [--worker <name>]`, or **Move** next to the worker on the sandbox's Overview, does the same for a stopped sandbox on demand. Expect a few minutes for a large disk. A fork or a sandbox from a template goes to another worker the same way when its source is stopped and its own worker is full. A sandbox whose worker is offline cannot move, because its disk is there.
 
@@ -188,7 +215,7 @@ To change the repository selection later, use **Manage installation** in Setting
 | The install script says Let's Encrypt could not get a certificate | Ports 80 and 443 have to be reachable from the internet. Open them in the firewall or the cloud provider's security group, check that the domain points at this server, and run the script again. |
 | Worker image shows `error` | Click **Rebuild image**. Its error shows the last lines of the build log. The full log is in `/var/lib/bat/images/build/serial.log` and inside the disk at `/var/log/bat-build.log`. |
 | Sandbox stuck in `starting`, then `error` | Look at `/var/lib/bat/vms/<id>/serial.log` and `hypervisor.log` on the worker. |
-| `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or under 5 GB of disk free. |
+| `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or not enough disk. `… has N GB disk free, and its sandboxes can still grow by M GB` means the disks already on that worker may fill it: delete sandboxes you no longer need, or ask for a smaller `--disk`. See [Memory and disk kept for the host](#memory-and-disk-kept-for-the-host). |
 | `no worker has room to start …`, `no worker has room for a copy of …`, `no other worker can take …` | The same per-worker reasons for a start, a fork of a stopped sandbox or a move. Stop a sandbox you are not using, or add a worker to the group. |
 | `a copy of running … needs … of memory on its own worker` | A running sandbox is forked on its own worker. Stop it and fork it again: a stopped sandbox's copy may go to another worker, and stopping frees the memory the copy needs. |
 | `the worker you picked cannot take this sandbox` | The worker named with `--worker` or picked in the dialog is full; the message names one that has room. |
