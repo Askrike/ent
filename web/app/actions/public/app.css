@@ -27,7 +27,8 @@
   --console: #0a0a0a;
   --console-border: #0a0a0a;
   --shadow-pop: 0 0 0 1px rgb(0 0 0 / 0.06), 0 4px 8px -2px rgb(0 0 0 / 0.04), 0 16px 32px -8px rgb(0 0 0 / 0.12);
-  --backdrop: rgb(0 0 0 / 0.32);
+  --backdrop-shade: 32%;
+  --backdrop: rgb(0 0 0 / var(--backdrop-shade));
   --radius: 6px;
   --radius-lg: 8px;
   --font: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -67,7 +68,7 @@
     --console: #0a0a0a;
     --console-border: #2a2a2a;
     --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 16px 40px -8px rgb(0 0 0 / 0.7);
-    --backdrop: rgb(0 0 0 / 0.6);
+    --backdrop-shade: 60%;
   }
 }
 
@@ -80,6 +81,12 @@
 html {
   -webkit-text-size-adjust: 100%;
   scrollbar-gutter: stable;
+  background: var(--bg);
+  transition: background-color 160ms ease;
+}
+
+html:has(.dialog:modal) {
+  background: color-mix(in srgb, #000 var(--backdrop-shade), var(--bg));
 }
 
 body {
@@ -6614,9 +6621,7 @@ html[data-terminal-docked] {
   padding: 0 8px;
   overflow: hidden;
   border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg) 97%, transparent);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  background: var(--bg);
   opacity: 0;
   transform: translateY(-100%);
   transition:
@@ -6629,6 +6634,18 @@ html[data-terminal-docked] {
   opacity: 1;
   transform: none;
   pointer-events: auto;
+}
+
+@media (max-width: 860px) {
+  .transcript-bar {
+    margin-right: calc(-1 * max(16px, env(safe-area-inset-right)));
+    margin-left: calc(-1 * max(16px, env(safe-area-inset-left)));
+    padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
+  }
+}
+
+.transcript-bar .pill[data-transitional] .dot::after {
+  content: none;
 }
 
 .transcript-bar-title {
@@ -7951,6 +7968,10 @@ html[data-terminal-docked] {
   align-items: center;
   gap: 10px;
   font-size: 13px;
+}
+
+.run-actions > .btn-ghost:last-child {
+  margin-right: -11px;
 }
 
 .run-list {
