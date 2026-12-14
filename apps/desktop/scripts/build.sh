@@ -13,39 +13,33 @@ linux() {
   echo "built $out/ent-desktop-linux-x86_64"
 }
 
+shaders_dir="$here/assets/d3d11-shaders"
+
 compile_windows_shaders() {
-  local dll="${D3DCOMPILER_DLL:-}"
-  if [ -z "$dll" ] || [ ! -f "$dll" ]; then
-    cat >&2 <<'MSG'
-Windows release builds need gpui's D3D11 shaders compiled to .cso files, which only Microsoft's
-HLSL compiler (fxc / d3dcompiler_47.dll) produces. Either:
-  - set GPUI_SHADERS_DIR to a folder with the 16 .cso files from gpui_renderer_d3d11's OUT_DIR
-    in any Windows build of gpui 0.3.0, or
-  - set D3DCOMPILER_DLL to a 64-bit d3dcompiler_47.dll (it ships redistributable with the
-    Windows SDK) and this script compiles them under Wine with tools/hlslc.c.
-MSG
-    exit 1
-  fi
+  local work="$here/target/shaders"
+  local nupkg="$work/d3dx.nupkg"
+  mkdir -p "$work/run" "$shaders_dir"
+  curl -fsSL -o "$nupkg" https://api.nuget.org/v3-flatcontainer/microsoft.dxsdk.d3dx/9.29.952.8/microsoft.dxsdk.d3dx.9.29.952.8.nupkg
+  unzip -o -q -j "$nupkg" build/native/release/bin/x64/D3DCompiler_43.dll -d "$work/run"
+  mv "$work/run/D3DCompiler_43.dll" "$work/run/d3dcompiler_43.dll"
+  x86_64-w64-mingw32-gcc -O2 -o "$work/run/hlslc.exe" "$here/tools/hlslc.c" -ld3dcompiler_43
   local hlsl
   hlsl="$(ls -d "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/gpui_renderer_d3d11-0.3.0/src/shaders.hlsl | head -1)"
-  local work="$here/target/shaders"
-  mkdir -p "$work"
-  x86_64-w64-mingw32-gcc -O2 -o "$work/hlslc.exe" "$here/tools/hlslc.c" -ld3dcompiler_47
-  cp "$dll" "$work/d3dcompiler_47.dll"
   for module in quad opaque_quad shadow path_tile underline monochrome_sprite subpixel_sprite polychrome_sprite; do
-    WINEDEBUG=-all WINEDLLOVERRIDES=d3dcompiler_47=n wine "$work/hlslc.exe" "$hlsl" "${module}_vertex" vs_4_1 "$work/${module}_vs.cso"
-    WINEDEBUG=-all WINEDLLOVERRIDES=d3dcompiler_47=n wine "$work/hlslc.exe" "$hlsl" "${module}_fragment" ps_4_1 "$work/${module}_ps.cso"
+    for stage in vertex:vs fragment:ps; do
+      WINEDEBUG=-all WINEPREFIX="$work/wineprefix" WINEDLLOVERRIDES=d3dcompiler_43=n \
+        wine "$work/run/hlslc.exe" "$hlsl" "${module}_${stage%%:*}" "${stage##*:}_4_1" "$shaders_dir/${module}_${stage##*:}.cso"
+    done
   done
-  export GPUI_SHADERS_DIR="$work"
 }
 
 windows() {
   rustup target add x86_64-pc-windows-gnu >/dev/null
-  if [ -z "${GPUI_SHADERS_DIR:-}" ]; then
+  if [ "${1:-}" = "--recompile-shaders" ]; then
     cargo_nice fetch --manifest-path "$here/Cargo.toml" --target x86_64-pc-windows-gnu
     compile_windows_shaders
   fi
-  cargo_nice build --release --manifest-path "$here/Cargo.toml" --target x86_64-pc-windows-gnu
+  GPUI_SHADERS_DIR="${GPUI_SHADERS_DIR:-$shaders_dir}" cargo_nice build --release --manifest-path "$here/Cargo.toml" --target x86_64-pc-windows-gnu
   mkdir -p "$out"
   cp "$here/target/x86_64-pc-windows-gnu/release/ent-desktop.exe" "$out/ent-desktop-windows-x86_64.exe"
   echo "built $out/ent-desktop-windows-x86_64.exe"
@@ -84,7 +78,7 @@ bench() {
 
 case "${1:-linux}" in
   linux) linux ;;
-  windows) windows ;;
+  windows) shift; windows "$@" ;;
   windows-check) windows_check ;;
   macos) macos ;;
   bench) shift; bench "$@" ;;

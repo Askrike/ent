@@ -257,11 +257,21 @@ chmod +x ~/.local/bin/ent-desktop
 ent-desktop
 ```
 
+On Windows 10 (1903 or later) or 11, in PowerShell:
+
+```powershell
+$dir = "$env:LOCALAPPDATA\Programs\ent"; New-Item -ItemType Directory -Force $dir | Out-Null
+Invoke-WebRequest https://ent.yourdomain.com/download/ent-desktop-windows-x86_64.exe -OutFile "$dir\ent-desktop.exe"
+& "$dir\ent-desktop.exe"
+```
+
+The app is not code-signed yet, so Windows SmartScreen may ask first: choose **More info → Run anyway**.
+
 It signs in through your browser, or reuses the CLI's sign-in, and keeps the token in the system keychain. It updates itself: every server deploy publishes the latest build, and the app downloads it in the background and offers **Restart to update**.
 
 It needs the system libraries most desktops already have: `libxkbcommon-x11`, `libwayland-client`, `fontconfig`, `libvulkan1` (or Mesa's OpenGL) and a Secret Service keyring such as GNOME Keyring or KWallet. On Ubuntu: `sudo apt install libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers gnome-keyring`.
 
-macOS and Windows builds come from the same code: `make desktop-macos` on a Mac with Xcode, and `make desktop-windows` with the Direct3D shaders described in [`apps/desktop/README.md`](apps/desktop/README.md), which also covers shortcuts, the architecture and benchmarks.
+The macOS build comes from the same code with `make desktop-macos` on a Mac with Xcode. [`apps/desktop/README.md`](apps/desktop/README.md) covers building every platform, shortcuts, the architecture and benchmarks.
 
 ## Templates and forks
 

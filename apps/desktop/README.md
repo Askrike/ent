@@ -12,7 +12,7 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 - **Sandboxes**: create (name and size), start, stop, rename; previews list configured and listening ports and open private links in your browser; Terminal opens your terminal app with `ent ssh <sandbox>` (or the dashboard's terminal when the CLI is missing).
 - **Routines and reminders**: schedule, next run, last run with its session, and Run now.
 - **Keyboard first**: a command palette (Ctrl/⌘K) with fuzzy search over sessions, sandboxes, previews, routines and commands, plus the shortcuts below. Light and dark themes (following the system by default).
-- **Updates itself**: every deploy publishes the Linux build at `/download/ent-desktop-linux-x86_64` on your server. The app compares that file's checksum with its own 8 seconds after it connects and every 6 hours, downloads a new build in the background, verifies it and swaps it in, then shows Restart to update in the sidebar. Set `ENT_DESKTOP_AUTO_UPDATE=0` to turn it off; builds run from a `target` folder never update themselves.
+- **Updates itself**: every deploy publishes the Linux and Windows builds at `/download/ent-desktop-linux-x86_64` and `/download/ent-desktop-windows-x86_64.exe` on your server. The app compares that file's checksum with its own 8 seconds after it connects and every 6 hours, downloads a new build in the background, verifies it and swaps it in, then shows Restart to update in the sidebar. Set `ENT_DESKTOP_AUTO_UPDATE=0` to turn it off; builds run from a `target` folder never update themselves.
 - **Starts instantly** from a cached snapshot of your sandboxes and sessions while the network catches up; reconnects with backoff and resyncs after a drop.
 
 | Shortcut | Action |
@@ -58,7 +58,7 @@ apps/desktop/scripts/build.sh bench --events transcript.sse --copies 5
 
 Linux needs `libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libvulkan-dev pkg-config clang`. Builds use `CARGO_BUILD_JOBS=4` and `nice` so they share a machine politely.
 
-**Windows**: GPUI's Direct3D 11 renderer embeds shaders compiled by Microsoft's HLSL compiler (`fxc`/`d3dcompiler_47.dll`), which only runs on Windows. Point `GPUI_SHADERS_DIR` at the 16 `.cso` files from `gpui_renderer_d3d11`'s `OUT_DIR` in any Windows build of gpui 0.3.0, or set `D3DCOMPILER_DLL` to the redistributable `d3dcompiler_47.dll` from the Windows SDK and the script compiles them under Wine with `tools/hlslc.c`.
+**Windows**: `make desktop-windows` cross-compiles with mingw. GPUI's Direct3D 11 renderer embeds shaders that only Microsoft's HLSL compiler produces, so they are checked in, compiled, under `assets/d3d11-shaders/`. When gpui is updated, `scripts/build.sh windows --recompile-shaders` rebuilds them under Wine with Microsoft's redistributable `D3DCompiler_43.dll` from its official `Microsoft.DXSDK.D3DX` NuGet package and `tools/hlslc.c`. Deploys publish the Windows build at `/download/ent-desktop-windows-x86_64.exe`, so Windows installs update themselves too. Under Wine the app gets as far as creating its Direct3D renderer, but Wine has no DirectManipulation, which gpui needs for a window, so test on real Windows 10 1903+ or 11.
 
 **macOS**: needs Apple's SDK to link AppKit and Metal, and `xcrun` to compile GPUI's Metal shaders. Apple licenses those only on Apple hardware, so run `make desktop-macos` on a Mac.
 
