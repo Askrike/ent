@@ -230,7 +230,7 @@ import Testing
         let stats = SandboxStatsModel(account: account, sandboxId: "sb1")
         await stats.poll()
         #expect(stats.stats?.memoryFraction == 0.5)
-        #expect(stats.cpuHistory == [0.25])
+        #expect(stats.usage.isEmpty)
         account.upsert(Sandbox(id: "sb1", name: "alpha", state: .stopped))
         await stats.poll()
         #expect(stats.stats == nil)

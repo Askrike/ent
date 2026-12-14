@@ -1,0 +1,76 @@
+import Foundation
+
+public struct UsageSample: Codable, Sendable, Equatable {
+    public var t: Double
+    public var cpu: Double
+    public var memUsedMB: Double
+
+    public init(t: Double, cpu: Double, memUsedMB: Double) {
+        self.t = t
+        self.cpu = cpu
+        self.memUsedMB = memUsedMB
+    }
+}
+
+public enum Usage {
+    public static let window: TimeInterval = 3600
+
+    public static func from(_ usage: [UsageSample], now: Date) -> Date {
+        usage.last.map { Date(timeIntervalSince1970: $0.t) } ?? now.addingTimeInterval(-window)
+    }
+
+    public static func merge(_ existing: [UsageSample], _ incoming: [UsageSample], now: Date, window: TimeInterval = Usage.window) -> [UsageSample] {
+        let last = existing.last?.t ?? -.infinity
+        let cutoff = now.timeIntervalSince1970 - window
+        return (existing + incoming.filter { $0.t > last }).filter { $0.t >= cutoff }
+    }
+
+    public static func memory(megabytes: Int) -> String {
+        guard megabytes == 0 || megabytes >= 1024 else { return "\(megabytes) MB" }
+        let gigabytes = Double(megabytes) / 1024
+        return gigabytes.rounded() == gigabytes ? "\(Int(gigabytes)) GB" : String(format: "%.1f GB", gigabytes)
+    }
+
+    public static func uptime(since start: Date, now: Date = Date()) -> String {
+        let minutes = max(0, Int(now.timeIntervalSince(start) / 60))
+        if minutes < 60 { return "\(minutes)m" }
+        let hours = minutes / 60
+        if hours < 24 { return "\(hours)h \(minutes % 60)m" }
+        return "\(hours / 24)d \(hours % 24)h"
+    }
+
+    public static func summary(of sandboxes: [Sandbox]) -> String? {
+        guard !sandboxes.isEmpty else { return nil }
+        let running = sandboxes.filter { $0.state == .running }
+        let counts = "\(running.count) of \(sandboxes.count) running"
+        guard !running.isEmpty else { return counts }
+        let cpus = running.reduce(0) { $0 + $1.cpus }
+        let memory = running.reduce(0) { $0 + $1.memoryMB }
+        return "\(counts) · \(cpus) vCPU and \(Usage.memory(megabytes: memory)) memory in use"
+    }
+}
+
+extension Sandbox {
+    public var sizeLabel: String {
+        size.isEmpty ? "Custom" : size.capitalized
+    }
+
+    public var specs: String {
+        var parts: [String] = []
+        if cpus > 0 { parts.append("\(cpus) vCPU") }
+        if memoryMB > 0 { parts.append(Usage.memory(megabytes: memoryMB)) }
+        if diskGB > 0 { parts.append("\(diskGB) GB") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+extension SandboxTemplate {
+    public var summary: String {
+        var parts = ["v\(version)", size.isEmpty ? "Custom" : size.capitalized]
+        if cpus > 0 { parts.append("\(cpus) vCPU") }
+        if memoryMB > 0 { parts.append(Usage.memory(megabytes: memoryMB)) }
+        if diskGB > 0 { parts.append("\(diskGB) GB") }
+        if !sourceName.isEmpty { parts.append("from \(sourceName)") }
+        return parts.joined(separator: " · ")
+    }
+}

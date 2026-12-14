@@ -76,7 +76,7 @@ struct CardContainer<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(title, systemImage: systemImage)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.entWarning)
             content
         }
         .padding(14)
@@ -116,7 +116,7 @@ struct QuestionCard: View {
                     } label: {
                         Text("Send Answers").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ink)
                     .disabled(!ready || model.answering)
                 }
             }
@@ -334,7 +334,7 @@ struct LoginCard: View {
                     Text(request.detail).font(.footnote).foregroundStyle(.secondary)
                 }
                 if !request.failure.isEmpty {
-                    Text(request.failure).font(.footnote).foregroundStyle(.red)
+                    Text(request.failure).font(.footnote).foregroundStyle(Color.entDanger)
                 }
                 actions(request)
             } else {
@@ -517,7 +517,7 @@ struct QueueStrip: View {
                 }
                 ForEach(failed) { message in
                     HStack {
-                        QueueRow(text: message.text, detail: failureText(message), systemImage: "exclamationmark.circle", tint: .red) {
+                        QueueRow(text: message.text, detail: failureText(message), systemImage: "exclamationmark.circle", tint: Color.entDanger) {
                             model.discard(message.id)
                         }
                         Button("Retry") { model.retry(message.id) }
@@ -568,10 +568,10 @@ struct StatusLine: View {
     var body: some View {
         switch model.feed {
         case .retrying(let reason):
-            line(systemImage: "wifi.exclamationmark", text: "Reconnecting… \(reason)", tint: .orange)
+            line(systemImage: "wifi.exclamationmark", text: "Reconnecting… \(reason)", tint: Color.entWarning)
         case .unavailable(let reason):
             HStack {
-                line(systemImage: "exclamationmark.triangle", text: reason, tint: .red)
+                line(systemImage: "exclamationmark.triangle", text: reason, tint: Color.entDanger)
                 Button("Retry") { model.reconnect() }.font(.footnote.weight(.semibold))
             }
         case .connecting where model.items.isEmpty:
@@ -637,14 +637,14 @@ struct StoppedSandboxBar: View {
                             }
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ink)
                     .disabled(model.account.busySandboxes.contains(sandbox.id))
                 } else {
                     ProgressView()
                 }
             }
             if let error {
-                Text(error).font(.caption).foregroundStyle(.red)
+                Text(error).font(.caption).foregroundStyle(Color.entDanger)
             }
         }
         .padding(.vertical, 4)

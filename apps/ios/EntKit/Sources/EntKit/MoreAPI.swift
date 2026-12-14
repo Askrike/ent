@@ -94,8 +94,9 @@ extension APIClient {
         _ = try await call("DELETE", "/api/v1/sandboxes/\(APIClient.segment(id))")
     }
 
-    public func stats(_ sandboxId: String) async throws -> SandboxStats {
-        try await get("/api/v1/sandboxes/\(APIClient.segment(sandboxId))/stats")
+    public func stats(_ sandboxId: String, usageFrom: Date? = nil) async throws -> SandboxStats {
+        let query = usageFrom.map { [URLQueryItem(name: "usageFrom", value: String(Int($0.timeIntervalSince1970)))] } ?? []
+        return try await get("/api/v1/sandboxes/\(APIClient.segment(sandboxId))/stats", query: query)
     }
 
     public func hostPort(sandboxId: String, port: Int, public isPublic: Bool) async throws -> Port {

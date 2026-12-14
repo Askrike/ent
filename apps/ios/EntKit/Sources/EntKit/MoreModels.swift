@@ -359,12 +359,13 @@ public struct SandboxStats: Decodable, Sendable, Equatable {
     public var diskTotalGB: Double
     public var diskUsedGB: Double
     public var cpu: Double?
+    public var usage: [UsageSample]
 
     enum CodingKeys: String, CodingKey {
-        case uptime, load1, memTotalMB, memUsedMB, diskTotalGB, diskUsedGB, cpu
+        case uptime, load1, memTotalMB, memUsedMB, diskTotalGB, diskUsedGB, cpu, usage
     }
 
-    public init(uptime: Double = 0, load1: Double = 0, memTotalMB: Int, memUsedMB: Int, diskTotalGB: Double, diskUsedGB: Double, cpu: Double? = nil) {
+    public init(uptime: Double = 0, load1: Double = 0, memTotalMB: Int, memUsedMB: Int, diskTotalGB: Double, diskUsedGB: Double, cpu: Double? = nil, usage: [UsageSample] = []) {
         self.uptime = uptime
         self.load1 = load1
         self.memTotalMB = memTotalMB
@@ -372,6 +373,7 @@ public struct SandboxStats: Decodable, Sendable, Equatable {
         self.diskTotalGB = diskTotalGB
         self.diskUsedGB = diskUsedGB
         self.cpu = cpu
+        self.usage = usage
     }
 
     public init(from decoder: any Decoder) throws {
@@ -383,6 +385,7 @@ public struct SandboxStats: Decodable, Sendable, Equatable {
         diskTotalGB = c.value(.diskTotalGB, or: 0)
         diskUsedGB = c.value(.diskUsedGB, or: 0)
         cpu = c.optional(.cpu)
+        usage = c.value(.usage, or: [])
     }
 
     public var memoryFraction: Double { memTotalMB > 0 ? min(1, Double(memUsedMB) / Double(memTotalMB)) : 0 }

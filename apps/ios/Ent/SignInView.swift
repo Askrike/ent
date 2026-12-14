@@ -17,7 +17,7 @@ struct SignInView: View {
                 if let notice {
                     Label(notice, systemImage: "exclamationmark.circle")
                         .font(.subheadline)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Color.entWarning)
                 }
                 if let code = model.userCode {
                     approval(code)
@@ -27,7 +27,7 @@ struct SignInView: View {
                 if case .failed(let message) = model.phase {
                     Label(message, systemImage: "xmark.octagon")
                         .font(.subheadline)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.entDanger)
                         .accessibilityIdentifier("signInError")
                 }
             }
@@ -38,7 +38,7 @@ struct SignInView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.entPage)
         .onAppear {
             if model.serverText.isEmpty { model.serverText = lastServer }
         }
@@ -87,13 +87,13 @@ struct SignInView: View {
             }
             Button(action: begin) {
                 HStack {
-                    if model.isBusy { ProgressView().tint(.white) }
+                    if model.isBusy { ProgressView().tint(Color.inkText) }
                     Text("Continue")
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.ink)
             .controlSize(.large)
             .disabled(model.serverText.trimmingCharacters(in: .whitespaces).isEmpty || model.isBusy)
             .accessibilityIdentifier("continueButton")

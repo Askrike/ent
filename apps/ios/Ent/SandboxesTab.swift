@@ -4,9 +4,15 @@ import EntKit
 
 struct SandboxesTab: View {
     let account: Account
+    @State private var fleet: FleetStatsModel
     @State private var path: [Route] = []
     @State private var creating: NewSandboxRequest?
     @State private var actionError: String?
+
+    init(account: Account) {
+        self.account = account
+        _fleet = State(initialValue: FleetStatsModel(account: account))
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -14,11 +20,25 @@ struct SandboxesTab: View {
                 Section {
                     ForEach(sorted) { sandbox in
                         NavigationLink(value: Route.sandbox(sandbox.id)) {
-                            SandboxRow(sandbox: sandbox, sessions: account.sessions.filter { $0.sandboxId == sandbox.id && !$0.archived }.count, busy: account.busySandboxes.contains(sandbox.id))
+                            SandboxRow(
+                                sandbox: sandbox,
+                                sessions: account.sessions.filter { $0.sandboxId == sandbox.id && !$0.archived }.count,
+                                busy: account.busySandboxes.contains(sandbox.id),
+                                live: fleet.live[sandbox.id]
+                            ) {
+                                act { try await account.start(sandbox) }
+                            }
                         }
                         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                             swipe(sandbox)
                         }
+                    }
+                } header: {
+                    if let summary = Usage.summary(of: account.sandboxes) {
+                        Text(summary)
+                            .textCase(nil)
+                            .monospacedDigit()
+                            .accessibilityIdentifier("sandboxSummary")
                     }
                 }
                 if !account.templates.isEmpty {
@@ -41,8 +61,14 @@ struct SandboxesTab: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .entPageBackground()
+            .onAppear { fleet.start() }
+            .onDisappear { fleet.stop() }
             .navigationTitle("Sandboxes")
-            .refreshable { await account.reload() }
+            .refreshable {
+                await account.reload()
+                await fleet.poll()
+            }
             .overlay { emptyState }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
@@ -82,10 +108,10 @@ struct SandboxesTab: View {
     private func swipe(_ sandbox: Sandbox) -> some View {
         if sandbox.state == .running {
             Button("Stop", systemImage: "stop.fill") { act { try await account.stop(sandbox) } }
-                .tint(.orange)
+                .tint(Color.entWarning)
         } else if sandbox.state == .stopped || sandbox.state == .error {
             Button("Start", systemImage: "play.fill") { act { try await account.start(sandbox) } }
-                .tint(.green)
+                .tint(Color.entSuccess)
         }
     }
 
@@ -110,7 +136,7 @@ struct SandboxesTab: View {
                     Text("A sandbox is a computer in the cloud where Claude works.")
                 } actions: {
                     Button("New Sandbox") { creating = NewSandboxRequest(template: nil) }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.ink)
                 }
             }
         }
@@ -136,30 +162,141 @@ struct SandboxRow: View {
     let sandbox: Sandbox
     let sessions: Int
     let busy: Bool
+    var live: FleetStatsModel.Live?
+    var start: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 12) {
-            StateDot(state: sandbox.state)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(sandbox.name).font(.body.weight(.medium))
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                StateDot(state: sandbox.state)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(sandbox.name)
+                            .font(.body.weight(.medium))
+                            .lineLimit(1)
+                        if sandbox.state != .running {
+                            Text(sandbox.state.label)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if busy || sandbox.state.isTransitioning {
+                    ProgressView()
+                } else if let live, sandbox.state == .running {
+                    LiveUsage(live: live)
+                }
             }
-            Spacer()
-            if busy || sandbox.state.isTransitioning {
-                ProgressView()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText)
+            if let start, !busy, sandbox.state == .stopped || sandbox.state == .error {
+                Button("Start", action: start)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Start \(sandbox.name)")
             }
         }
         .padding(.vertical, 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(sandbox.name), \(detail)")
     }
 
     private var detail: String {
-        var parts = [sandbox.state.label]
-        if !sandbox.size.isEmpty { parts.append(sandbox.size.capitalized) }
+        var parts = [sandbox.sizeLabel]
+        if sandbox.cpus > 0 { parts.append("\(sandbox.cpus) vCPU") }
+        if sandbox.memoryMB > 0, live == nil { parts.append(Usage.memory(megabytes: sandbox.memoryMB)) }
         if sessions > 0 { parts.append(sessions == 1 ? "1 session" : "\(sessions) sessions") }
         if sandbox.workerOffline { parts.append("Worker offline") }
         return parts.joined(separator: " · ")
+    }
+
+    private var accessibilityText: String {
+        var parts = [sandbox.name, sandbox.state.label, detail]
+        if let live, sandbox.state == .running { parts.append(live.summary) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+struct LiveUsage: View {
+    let live: FleetStatsModel.Live
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            HStack(spacing: 6) {
+                UsageGraph(points: live.usage.map { UsagePoint(t: $0.t, v: $0.cpu / 100) })
+                    .frame(width: 36, height: 14)
+                Text(live.cpuText)
+                    .font(.caption.monospacedDigit())
+            }
+            Text(live.memoryText)
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+extension FleetStatsModel.Live {
+    var cpuText: String {
+        latest.cpu.map { String(format: "CPU %.0f%%", $0) } ?? "CPU —"
+    }
+
+    var memoryText: String {
+        String(format: "%.1f/%.0f GB", Double(latest.memUsedMB) / 1024, Double(latest.memTotalMB) / 1024)
+    }
+
+    var summary: String {
+        "\(cpuText), memory \(memoryText)"
+    }
+}
+
+struct UsagePoint {
+    var t: Double
+    var v: Double
+}
+
+struct UsageGraph: View {
+    let points: [UsagePoint]
+    var window: Double = Usage.window
+    var color: Color = .accentColor
+
+    var body: some View {
+        GeometryReader { geometry in
+            let plotted = plot(in: geometry.size)
+            if plotted.count > 1 {
+                ZStack {
+                    Path { path in
+                        path.move(to: CGPoint(x: plotted[0].x, y: geometry.size.height))
+                        for point in plotted { path.addLine(to: point) }
+                        path.addLine(to: CGPoint(x: plotted[plotted.count - 1].x, y: geometry.size.height))
+                        path.closeSubpath()
+                    }
+                    .fill(color.opacity(0.14))
+                    Path { path in
+                        path.move(to: plotted[0])
+                        for point in plotted.dropFirst() { path.addLine(to: point) }
+                    }
+                    .stroke(color, style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func plot(in size: CGSize) -> [CGPoint] {
+        guard let end = points.last?.t, window > 0 else { return [] }
+        let start = end - window
+        return points.filter { $0.t >= start }.map { point in
+            CGPoint(
+                x: size.width * CGFloat((point.t - start) / window),
+                y: size.height * (1 - CGFloat(min(max(point.v, 0), 1)))
+            )
+        }
     }
 }
 
@@ -169,14 +306,20 @@ struct TemplateRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(template.name).font(.body.weight(.medium))
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 12) {
+                Image(systemName: "square.stack.3d.up")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(template.name).font(.body.weight(.medium)).lineLimit(1)
+                    Text(detail).font(.subheadline).foregroundStyle(template.state == .failed ? Color.entDanger : .secondary).lineLimit(2)
+                }
+                Spacer(minLength: 8)
             }
-            Spacer()
+            .accessibilityElement(children: .combine)
             switch template.state {
             case .ready:
-                Button("New", action: onStart)
+                Button("New Sandbox", action: onStart)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
                     .accessibilityLabel("New sandbox from \(template.name)")
@@ -186,19 +329,14 @@ struct TemplateRow: View {
                 EmptyView()
             }
         }
-        .accessibilityElement(children: .combine)
     }
 
     private var detail: String {
-        var parts: [String] = []
         switch template.state {
-        case .saving: parts.append("Saving")
-        case .failed: parts.append(template.error.isEmpty ? "Failed" : "Failed: \(template.error)")
-        default: parts.append("Version \(template.version)")
+        case .saving: "Saving · \(template.summary)"
+        case .failed: template.error.isEmpty ? "Failed" : "Failed: \(template.error)"
+        default: template.summary
         }
-        if !template.size.isEmpty, template.size != "custom" { parts.append(template.size.capitalized) }
-        if !template.sourceName.isEmpty { parts.append("from \(template.sourceName)") }
-        return parts.joined(separator: " · ")
     }
 }
 
@@ -208,16 +346,16 @@ struct StateDot: View {
     var body: some View {
         Circle()
             .fill(color)
-            .frame(width: 10, height: 10)
+            .frame(width: 8, height: 8)
             .accessibilityHidden(true)
     }
 
     private var color: Color {
         switch state {
-        case .running: .green
-        case .stopped: Color(.tertiaryLabel)
-        case .error: .red
-        default: .yellow
+        case .running: .entSuccess
+        case .stopped: .entNeutral
+        case .error: .entDanger
+        default: .entWarning
         }
     }
 }
@@ -283,7 +421,7 @@ struct NewSandboxView: View {
                 }
                 if let error {
                     Section {
-                        Text(error).foregroundStyle(.red)
+                        Text(error).foregroundStyle(Color.entDanger)
                     }
                 }
             }
@@ -361,6 +499,7 @@ struct SandboxDetailView: View {
     @State private var prompt: SandboxPrompt?
     @State private var promptText = ""
     @State private var confirmDelete = false
+    @State private var showAllSessions = false
     @Environment(Router.self) private var router
     @Environment(\.dismiss) private var dismiss
 
@@ -433,27 +572,60 @@ struct SandboxDetailView: View {
                     stateButton(sandbox)
                 }
                 if !sandbox.error.isEmpty {
-                    Text(sandbox.error).font(.footnote).foregroundStyle(.red)
+                    Text(sandbox.error).font(.footnote).foregroundStyle(Color.entDanger)
                 }
-                if sandbox.state == .running {
-                    UsageGauges(stats: stats.stats, cpuHistory: stats.cpuHistory)
+            }
+            if sandbox.state == .running {
+                Section {
+                    UsageMeter(
+                        title: "CPU",
+                        value: stats.stats?.cpu.map { String(format: "%.0f%%", $0) } ?? "—",
+                        points: stats.usage.map { UsagePoint(t: $0.t, v: $0.cpu / 100) },
+                        fraction: nil
+                    )
+                    UsageMeter(
+                        title: "Memory",
+                        value: stats.stats.map { "\(Usage.memory(megabytes: $0.memUsedMB)) of \(Usage.memory(megabytes: $0.memTotalMB))" } ?? "—",
+                        points: memoryPoints,
+                        fraction: memoryPoints.isEmpty ? stats.stats?.memoryFraction : nil
+                    )
+                    UsageMeter(
+                        title: "Disk",
+                        value: stats.stats.map { String(format: "%.1f of %.0f GB", $0.diskUsedGB, $0.diskTotalGB) } ?? "—",
+                        points: [],
+                        fraction: stats.stats?.diskFraction ?? 0
+                    )
+                } header: {
+                    Text("Usage")
+                } footer: {
+                    Text("The last hour, updated every few seconds.")
                 }
+            }
+            Section("Details") {
                 LabeledContent("Size", value: sizeText(sandbox))
+                if let started = sandbox.startedAt, sandbox.state == .running {
+                    LabeledContent("Started", value: "\(started.formatted(date: .abbreviated, time: .shortened)) · up \(Usage.uptime(since: started))")
+                }
+                if let load = stats.stats?.load1, sandbox.state == .running {
+                    LabeledContent("Load", value: String(format: "%.2f", load))
+                }
                 if !sandbox.repos.isEmpty {
                     LabeledContent("Repositories", value: sandbox.repos.joined(separator: ", "))
                 }
                 if !sandbox.template.isEmpty {
                     LabeledContent("Template", value: sandbox.template)
                 }
-                if let started = sandbox.startedAt, sandbox.state == .running {
-                    LabeledContent("Running since", value: started.formatted(date: .abbreviated, time: .shortened))
-                }
             }
             Section {
                 let sessions = account.sessions.filter { $0.sandboxId == sandbox.id && !$0.archived }.sorted { $0.sortDate > $1.sortDate }
-                ForEach(sessions) { session in
+                ForEach(showAllSessions ? sessions : Array(sessions.prefix(Self.sessionsShown))) { session in
                     NavigationLink(value: Route.session(session.key)) {
                         SessionRow(session: session, children: 0)
+                    }
+                }
+                if sessions.count > Self.sessionsShown {
+                    Button(showAllSessions ? "Show Fewer" : "Show All \(sessions.count)") {
+                        withAnimation { showAllSessions.toggle() }
                     }
                 }
                 Button {
@@ -500,6 +672,7 @@ struct SandboxDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .entPageBackground()
         .navigationTitle(sandbox.name)
         .refreshable {
             await account.reload()
@@ -535,7 +708,7 @@ struct SandboxDetailView: View {
                 .buttonStyle(.bordered)
         } else if sandbox.state == .stopped || sandbox.state == .error {
             Button("Start") { act { try await account.start(sandbox) } }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.ink)
         }
     }
 
@@ -567,13 +740,16 @@ struct SandboxDetailView: View {
         }
     }
 
+    private static let sessionsShown = 8
+
+    private var memoryPoints: [UsagePoint] {
+        guard let total = stats.stats?.memTotalMB, total > 0 else { return [] }
+        return stats.usage.map { UsagePoint(t: $0.t, v: $0.memUsedMB / Double(total)) }
+    }
+
     private func sizeText(_ sandbox: Sandbox) -> String {
-        var parts: [String] = []
-        if !sandbox.size.isEmpty { parts.append(sandbox.size.capitalized) }
-        if sandbox.cpus > 0 { parts.append("\(sandbox.cpus) CPU") }
-        if sandbox.memoryMB > 0 { parts.append("\(sandbox.memoryMB / 1024) GB") }
-        if sandbox.diskGB > 0 { parts.append("\(sandbox.diskGB) GB disk") }
-        return parts.joined(separator: " · ")
+        let specs = sandbox.specs
+        return specs.isEmpty ? sandbox.sizeLabel : "\(sandbox.sizeLabel) · \(specs)"
     }
 
     private func previewPorts(_ sandbox: Sandbox) -> [PreviewPort] {
@@ -644,7 +820,7 @@ struct PortRow: View {
                         HStack(spacing: 6) {
                             Text(":\(port.port)").font(.body.monospacedDigit()).foregroundStyle(.primary)
                             if port.hosted?.isPublic == true {
-                                Text("Public").font(.caption2.weight(.semibold)).foregroundStyle(.orange)
+                                Text("Public").font(.caption2.weight(.semibold)).foregroundStyle(Color.entWarning)
                             }
                         }
                         if !port.process.isEmpty {
@@ -687,67 +863,33 @@ struct PortRow: View {
     }
 }
 
-struct UsageGauges: View {
-    let stats: SandboxStats?
-    let cpuHistory: [Double]
+struct UsageMeter: View {
+    let title: String
+    let value: String
+    let points: [UsagePoint]
+    let fraction: Double?
 
     var body: some View {
-        VStack(spacing: 10) {
-            gauge("CPU", fraction: stats?.cpuFraction, detail: stats?.cpu.map { String(format: "%.0f%%", $0) } ?? "—") {
-                Sparkline(values: cpuHistory)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.subheadline.weight(.medium))
+                Spacer()
+                Text(value)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }
-            gauge("Memory", fraction: stats?.memoryFraction, detail: stats.map { "\(gigabytes($0.memUsedMB)) of \(gigabytes($0.memTotalMB))" } ?? "—") {
-                EmptyView()
-            }
-            gauge("Disk", fraction: stats?.diskFraction, detail: stats.map { String(format: "%.1f of %.0f GB", $0.diskUsedGB, $0.diskTotalGB) } ?? "—") {
-                EmptyView()
+            if points.count > 1 {
+                UsageGraph(points: points)
+                    .frame(height: 44)
+            } else if let fraction {
+                ProgressView(value: fraction)
+                    .tint(fraction > 0.85 ? Color.entWarning : .accentColor)
             }
         }
         .padding(.vertical, 4)
-    }
-
-    private func gigabytes(_ megabytes: Int) -> String {
-        String(format: "%.1f GB", Double(megabytes) / 1024)
-    }
-
-    private func gauge<Extra: View>(_ title: String, fraction: Double?, detail: String, @ViewBuilder extra: () -> Extra) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.subheadline)
-                Spacer()
-                extra()
-                    .frame(width: 60, height: 16)
-                Text(detail)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-            ProgressView(value: fraction ?? 0)
-                .tint((fraction ?? 0) > 0.85 ? .orange : .accentColor)
-                .opacity(fraction == nil ? 0.3 : 1)
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(detail)
-    }
-}
-
-struct Sparkline: View {
-    let values: [Double]
-
-    var body: some View {
-        GeometryReader { geometry in
-            if values.count > 1 {
-                Path { path in
-                    let step = geometry.size.width / CGFloat(max(values.count - 1, 1))
-                    for (index, value) in values.enumerated() {
-                        let point = CGPoint(x: CGFloat(index) * step, y: geometry.size.height * (1 - CGFloat(min(max(value, 0), 1))))
-                        if index == 0 { path.move(to: point) } else { path.addLine(to: point) }
-                    }
-                }
-                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-            }
-        }
-        .accessibilityHidden(true)
+        .accessibilityValue(value)
     }
 }
 

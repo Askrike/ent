@@ -235,12 +235,12 @@ struct SessionTitle: View {
         switch feed {
         case .live:
             switch session?.activity {
-            case .needsYou: return .orange
+            case .needsYou: return Color.entWarning
             case .working, .starting: return .accentColor
-            default: return .green
+            default: return Color.entSuccess
             }
-        case .connecting, .retrying: return .yellow
-        case .unavailable: return .red
+        case .connecting, .retrying: return Color.entWarning
+        case .unavailable: return Color.entDanger
         }
     }
 }

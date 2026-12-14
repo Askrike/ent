@@ -27,7 +27,7 @@ struct RoutinesTab: View {
                                     Button(routine.isPaused ? "Resume" : "Pause", systemImage: routine.isPaused ? "play.circle" : "pause.circle") {
                                         act { try await account.setPaused(routine, !routine.isPaused) }
                                     }
-                                    .tint(.orange)
+                                    .tint(Color.entWarning)
                                 }
                             }
                         }
@@ -35,6 +35,7 @@ struct RoutinesTab: View {
                 }
             }
             .listStyle(.insetGrouped)
+            .entPageBackground()
             .navigationTitle("Routines")
             .searchable(text: $query, prompt: "Search routines")
             .refreshable { await account.reloadRoutines() }
@@ -66,24 +67,12 @@ struct RoutinesTab: View {
         }
     }
 
-    private struct RoutineSection {
-        var title: String
-        var routines: [Routine]
-    }
-
-    private var sections: [RoutineSection] {
+    private var sections: [RoutineGroup] {
         let needle = query.trimmingCharacters(in: .whitespaces).lowercased()
         let visible = account.sortedRoutines.filter { routine in
             needle.isEmpty || [routine.displayName, routine.prompt, routine.describe, routine.whereText].contains { $0.lowercased().contains(needle) }
         }
-        let active = visible.filter { $0.status == .active }
-        let paused = visible.filter(\.isPaused)
-        let finished = visible.filter { $0.status == .done || $0.status == .expired || $0.status == .unknown }
-        return [
-            RoutineSection(title: "Scheduled", routines: active),
-            RoutineSection(title: "Paused", routines: paused),
-            RoutineSection(title: "Finished", routines: finished)
-        ].filter { !$0.routines.isEmpty }
+        return RoutineGroups.group(visible, trimFinishedReminders: needle.isEmpty)
     }
 
     @ViewBuilder
@@ -127,9 +116,9 @@ struct RoutineRow: View {
                 Text(routine.displayName)
                     .font(.body.weight(.medium))
                     .lineLimit(1)
-                if routine.reminder {
-                    Text("Reminder")
-                        .font(.caption2)
+                if routine.status != .active {
+                    Text(routine.status.label)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
@@ -180,9 +169,9 @@ struct RunStatusLine: View {
     private var color: Color {
         if run.status.active { return .accentColor }
         switch run.passed {
-        case true?: return .green
-        case false?: return .red
-        default: return Color(.tertiaryLabel)
+        case true?: return .entSuccess
+        case false?: return .entDanger
+        default: return .entNeutral
         }
     }
 
@@ -238,7 +227,7 @@ struct RoutineDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(routine.displayName).font(.title3.weight(.semibold))
                     HStack(spacing: 6) {
-                        Circle().fill(routine.status == .active ? Color.green : Color(.tertiaryLabel)).frame(width: 7, height: 7)
+                        Circle().fill(routine.status == .active ? Color.entSuccess : Color.entNeutral).frame(width: 7, height: 7)
                         Text(routine.status.label)
                         if !routine.statusReason.isEmpty {
                             Text("· \(routine.statusReason)").lineLimit(2)
@@ -257,7 +246,7 @@ struct RoutineDetailView: View {
                     } label: {
                         Label("Run Now", systemImage: "play.fill").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ink)
                     .disabled(account.busyRoutines.contains(routine.id))
                     Button {
                         act { try await account.setPaused(routine, !routine.isPaused) }
@@ -327,6 +316,7 @@ struct RoutineDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .entPageBackground()
         .navigationTitle(routine.displayName)
         .confirmationDialog("Delete \(routine.displayName)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Routine", role: .destructive) {
@@ -491,7 +481,7 @@ struct NewRoutineView: View {
                     Toggle("Start active", isOn: $draft.active)
                 } footer: {
                     if let error {
-                        Text(error).foregroundStyle(.red)
+                        Text(error).foregroundStyle(Color.entDanger)
                     } else {
                         Text("Times use \(TimeZone.current.identifier). Advanced options such as webhooks, retries and several triggers are in the dashboard.")
                     }

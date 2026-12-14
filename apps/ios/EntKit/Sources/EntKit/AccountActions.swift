@@ -143,3 +143,27 @@ extension Account {
         return components.url!
     }
 }
+
+public struct RoutineGroup: Sendable, Equatable {
+    public var title: String
+    public var routines: [Routine]
+}
+
+extension Routine {
+    public var isFinished: Bool { status == .done || status == .expired || status == .unknown }
+}
+
+public enum RoutineGroups {
+    public static let finishedRemindersShown = 3
+
+    public static func group(_ sorted: [Routine], trimFinishedReminders: Bool = true) -> [RoutineGroup] {
+        let recurring = sorted.filter { !$0.reminder }
+        let reminders = sorted.filter(\.reminder)
+        var finished = reminders.filter(\.isFinished).sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
+        if trimFinishedReminders { finished = Array(finished.prefix(finishedRemindersShown)) }
+        return [
+            RoutineGroup(title: "Routines", routines: recurring.filter { !$0.isFinished } + recurring.filter(\.isFinished)),
+            RoutineGroup(title: "Reminders", routines: reminders.filter { !$0.isFinished } + finished)
+        ].filter { !$0.routines.isEmpty }
+    }
+}

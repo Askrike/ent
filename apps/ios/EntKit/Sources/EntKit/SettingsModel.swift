@@ -132,7 +132,7 @@ public final class SandboxStatsModel {
     public let account: Account
     public let sandboxId: String
     public private(set) var stats: SandboxStats?
-    public private(set) var cpuHistory: [Double] = []
+    public private(set) var usage: [UsageSample] = []
     @ObservationIgnored private var task: Task<Void, Never>?
 
     public init(account: Account, sandboxId: String) {
@@ -156,17 +156,65 @@ public final class SandboxStatsModel {
         task = nil
     }
 
-    public func poll() async {
+    public func poll(now: Date = Date()) async {
         guard account.sandbox(sandboxId)?.state == .running else {
             stats = nil
-            cpuHistory = []
+            usage = []
             return
         }
-        guard let fresh = try? await account.client.stats(sandboxId) else { return }
+        guard let fresh = try? await account.client.stats(sandboxId, usageFrom: Usage.from(usage, now: now)) else { return }
+        guard account.sandbox(sandboxId)?.state == .running else { return }
         stats = fresh
-        if let cpu = fresh.cpuFraction {
-            cpuHistory.append(cpu)
-            if cpuHistory.count > 40 { cpuHistory.removeFirst(cpuHistory.count - 40) }
+        usage = Usage.merge(usage, fresh.usage, now: now)
+    }
+}
+
+@MainActor
+@Observable
+public final class FleetStatsModel {
+    public struct Live: Equatable, Sendable {
+        public var latest: SandboxStats
+        public var usage: [UsageSample]
+    }
+
+    public let account: Account
+    public private(set) var live: [String: Live] = [:]
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    public init(account: Account) {
+        self.account = account
+    }
+
+    public func start(every interval: Duration = .seconds(10)) {
+        guard task == nil else { return }
+        task = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                await self.poll()
+                try? await Task.sleep(for: interval)
+            }
+        }
+    }
+
+    public func stop() {
+        task?.cancel()
+        task = nil
+    }
+
+    public func poll(now: Date = Date()) async {
+        let running = account.sandboxes.filter { $0.state == .running }
+        let ids = Set(running.map(\.id))
+        live = live.filter { ids.contains($0.key) }
+        let client = account.client
+        let requests = running.map { ($0.id, Usage.from(live[$0.id]?.usage ?? [], now: now)) }
+        await withTaskGroup(of: (String, SandboxStats?).self) { group in
+            for (id, from) in requests {
+                group.addTask { (id, try? await client.stats(id, usageFrom: from)) }
+            }
+            for await (id, fresh) in group {
+                guard let fresh, account.sandbox(id)?.state == .running else { continue }
+                live[id] = Live(latest: fresh, usage: Usage.merge(live[id]?.usage ?? [], fresh.usage, now: now))
+            }
         }
     }
 }

@@ -25,6 +25,19 @@ public final class DemoTransport: HTTPTransport {
         start = now
     }
 
+    static func demoUsage(seed: String, now: Date = Date()) -> String {
+        let phase = Double(seed.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 17)
+        let end = (now.timeIntervalSince1970 / 10).rounded(.down) * 10
+        let samples = stride(from: end - Usage.window + 10, through: end, by: 10).map { t -> String in
+            let wave = sin(t / 420 + phase) * 0.5 + 0.5
+            let burst = sin(t / 97 + phase * 2) > 0.92 ? 38.0 : 0
+            let cpu = 6 + wave * 22 + burst
+            let memory = 2900 + wave * 600
+            return String(format: #"{"t":%.0f,"cpu":%.1f,"memUsedMB":%.0f}"#, t, cpu, memory)
+        }
+        return "[" + samples.joined(separator: ",") + "]"
+    }
+
     private func stamp(_ minutesAgo: Double) -> String {
         JSON.formatDate(start.addingTimeInterval(-minutesAgo * 60))
     }
@@ -154,7 +167,7 @@ public final class DemoTransport: HTTPTransport {
                     return (200, "[]")
                 case ("GET", "stats"):
                     let cpu = Double.random(in: 8...42)
-                    return (200, #"{"uptime":86400,"load1":0.4,"memTotalMB":8192,"memUsedMB":3120,"diskTotalGB":50,"diskUsedGB":18.4,"cpu":\#(cpu)}"#)
+                    return (200, #"{"uptime":86400,"load1":0.4,"memTotalMB":8192,"memUsedMB":3120,"diskTotalGB":50,"diskUsedGB":18.4,"cpu":\#(cpu),"usage":\#(Self.demoUsage(seed: id))}"#)
                 case ("POST", "restart"), ("POST", "fork"), ("PATCH", _):
                     return (200, sandbox(id))
                 case ("POST", "ports"):

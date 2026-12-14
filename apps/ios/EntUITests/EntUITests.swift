@@ -118,7 +118,7 @@ final class EntUITests: XCTestCase {
         let app = launch()
         app.tabBars.buttons["Routines"].tap()
         XCTAssertTrue(labelled("Run the test suite", in: app).waitForExistence(timeout: 10))
-        XCTAssertTrue(app.staticTexts["Scheduled"].exists)
+        XCTAssertTrue(app.staticTexts["Routines"].exists)
         snap("10-routines")
         open("Run the test suite", in: app)
         XCTAssertTrue(labelled("All 214 tests passed", in: app).waitForExistence(timeout: 10))

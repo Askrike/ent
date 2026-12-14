@@ -114,6 +114,7 @@ struct SettingsView: View {
                     LabeledContent("Version", value: version)
                 }
             }
+            .entPageBackground()
             .navigationTitle("Settings")
             .refreshable { await settings.load() }
             .confirmationDialog("Sign out of \(account.credentials.server.host ?? "this server")?", isPresented: $confirmSignOut, titleVisibility: .visible) {
@@ -240,7 +241,7 @@ struct ClaudeAccountRow: View {
                                 .foregroundStyle(.secondary)
                         }
                         ProgressView(value: window.fraction)
-                            .tint(window.fraction >= 1 ? .red : window.fraction >= 0.8 ? .orange : .accentColor)
+                            .tint(window.fraction >= 1 ? Color.entDanger : window.fraction >= 0.8 ? Color.entWarning : .accentColor)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -298,6 +299,7 @@ struct EnvironmentView: View {
                 Text("API keys and other secrets for your apps. They appear in the environment of every sandbox you own within seconds; restart a program to pick up a change. Values are never shown again.")
             }
         }
+        .entPageBackground()
         .navigationTitle("Environment")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -322,7 +324,7 @@ struct EnvironmentView: View {
                         .autocorrectionDisabled()
                     SecureField("Value", text: $value)
                     if let formError {
-                        Text(formError).foregroundStyle(.red)
+                        Text(formError).foregroundStyle(Color.entDanger)
                     }
                 }
                 .navigationTitle("Variable")
@@ -366,6 +368,7 @@ struct GitIdentityView: View {
                 Text("Commits made in your sandboxes use this name and email.")
             }
         }
+        .entPageBackground()
         .navigationTitle("Git Identity")
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
