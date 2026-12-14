@@ -48,3 +48,18 @@ func TestAQueuedMessageFromAnotherSessionShowsItsText(t *testing.T) {
 		t.Fatalf("events %+v", events)
 	}
 }
+
+func TestAPeerMessageTakenMidTurnShowsInTheTranscript(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{
+		"type": "attachment", "uuid": "a1", "timestamp": "2026-12-14T02:38:45Z",
+		"attachment": map[string]any{
+			"type": "queued_command", "commandMode": "prompt",
+			"prompt": "<cross-session-message from=\"uds:/run/x.sock\" from-name=\"A1 ready\" from-mode=\"prompting\">\nthird ping\n</cross-session-message>",
+			"origin": map[string]any{"kind": "peer", "name": "A1 ready"},
+		},
+	})
+	events := transcriptEvents(raw)
+	if len(events) != 1 || events[0].Text != "third ping" || events[0].From == nil || events[0].From.Sender != "A1 ready" {
+		t.Fatalf("events %+v", events)
+	}
+}

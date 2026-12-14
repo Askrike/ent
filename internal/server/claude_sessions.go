@@ -519,6 +519,15 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 	}
 	switch line.Type {
 	case "attachment":
+		if line.Attachment.Type == "queued_command" && line.Attachment.Origin.Kind == "peer" {
+			var prompt string
+			if json.Unmarshal(line.Attachment.Prompt, &prompt) == nil {
+				if e, ok := peerMessageEvent(prompt); ok {
+					add(e)
+				}
+			}
+			return events
+		}
 		if line.Attachment.Type != "queued_command" || line.Attachment.CommandMode != "prompt" || (line.Attachment.Origin.Kind != "" && line.Attachment.Origin.Kind != "human") {
 			return nil
 		}

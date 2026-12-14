@@ -310,6 +310,8 @@ describe('tool rendering helpers', () => {
     let peer = { id: 'p', kind: 'tool_use', time: '', tool: 'SendMessage', input: JSON.stringify({ to: 'A2 ready', message: 'ping' }) } as SessionEvent
     assert.equal(toolPhrase(peer, 'done'), 'Sent a message to A2 ready')
     assert.equal(groupSummary([peer, peer]), '2 messages')
+    let reply = { ...peer, input: JSON.stringify({ to: 'uds:/run/user/1001/cc-socks/15916.sock', message: 'pong' }) }
+    assert.equal(toolPhrase(reply, 'done'), 'Sent a message to another session')
     let list = event('l', 'tool_use', { tool: 'mcp__plugin_bat_bat__list_routines' })
     let cancel = event('c', 'tool_use', { tool: 'mcp__plugin_bat_bat__cancel_routine' })
     assert.equal(groupSummary([list, cancel, event('b', 'tool_use', { tool: 'Bash' })]), 'Looked up routines, cancelled a routine, 1 command')

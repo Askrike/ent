@@ -449,7 +449,8 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
 function messageRecipient(input: string | undefined) {
   let parsed = parseToolInput(input)
   let to = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>).to : undefined
-  return typeof to === 'string' ? oneLine(to) : ''
+  if (typeof to !== 'string') return ''
+  return to.startsWith('uds:') ? 'another session' : oneLine(to)
 }
 
 export function reportedOutcome(input: string | undefined) {
