@@ -548,12 +548,18 @@ export function ConsolePane(
               <div class="console-overlay">
                 <Icon name={state.kind === 'exited' ? 'terminal' : 'plug'} size={28} />
                 <h3>
-                  {state.kind === 'exited' ? `Session exited with code ${state.code}` : state.kind === 'error' ? `${label} unavailable` : `${label} disconnected`}
+                  {state.kind === 'exited'
+                    ? state.code === 0
+                      ? 'The shell exited'
+                      : `The shell exited with code ${state.code}`
+                    : state.kind === 'error'
+                      ? `${label} unavailable`
+                      : `${label} disconnected`}
                 </h3>
-                <p>{state.kind === 'closed' ? state.reason : state.kind === 'error' ? state.message : 'Open a new session to keep working.'}</p>
+                <p>{state.kind === 'closed' ? state.reason : state.kind === 'error' ? state.message : 'Start a new shell to keep working.'}</p>
                 <button type="button" class="btn btn-primary" mix={on('click', () => session?.reconnect() ?? open())}>
-                  <Icon name="restart" size={14} />
-                  Reconnect
+                  <Icon name={state.kind === 'exited' ? 'plus' : 'restart'} size={14} />
+                  {state.kind === 'exited' ? 'New shell' : 'Reconnect'}
                 </button>
               </div>
             ) : null}
