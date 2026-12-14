@@ -2622,6 +2622,12 @@ a.tab {
   border-color: var(--accent);
 }
 
+@media not ((pointer: coarse) and (max-width: 900px)) {
+  .console.opens-full .console-bar {
+    display: none;
+  }
+}
+
 @media (pointer: coarse) and (max-width: 900px) {
   .console:not(.maximized) {
     height: min(48vh, 400px);
@@ -2631,6 +2637,17 @@ a.tab {
     height: auto;
     min-height: 0;
     aspect-ratio: 16 / 9;
+  }
+  .console.opens-full {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    box-sizing: border-box;
+    height: 100dvh;
+    min-height: 0;
+    padding-top: env(safe-area-inset-top);
+    border: 0;
+    border-radius: 0;
   }
 }
 

@@ -73,6 +73,7 @@ export function ConsolePane(
   let wasRunning = false
   let wasOffline = false
   let wasActive = false
+  let openedOnce = false
   let opening = false
   let confirmingNewShell = false
   let pastingByHand = false
@@ -258,11 +259,13 @@ export function ConsolePane(
     wasOffline = offline
     if (handle.props.active && !wasActive)
       handle.queueTask(() => {
+        openedOnce = true
         if (phone && kind === 'terminal' && (handle.props.docked || handle.props.sandbox.state === 'running')) expand()
         else session?.focus()
       })
     wasActive = handle.props.active
     let label = kind === 'terminal' ? 'Terminal' : 'Desktop'
+    let opensFull = kind === 'terminal' && !docked && handle.props.active && running && !maximized && !openedOnce
     let statusText =
       state.kind === 'connected'
         ? 'Connected'
@@ -359,10 +362,10 @@ export function ConsolePane(
           )}
         </div>
         <div
-          class={['console', kind === 'desktop' && 'console-vnc', fullscreen && 'fullscreen', maximized && 'maximized'].filter(Boolean).join(' ')}
+          class={['console', kind === 'desktop' && 'console-vnc', fullscreen && 'fullscreen', maximized && 'maximized', opensFull && 'opens-full'].filter(Boolean).join(' ')}
           mix={ref((node) => (frame = node))}
         >
-          {maximized && (
+          {(maximized || opensFull) && (
             <div class="console-bar">
               <button
                 type="button"
@@ -458,6 +461,42 @@ export function ConsolePane(
                 ↓ Latest
               </button>
             )}
+            {!running ? (
+              <div class="console-overlay">
+                <Icon name={kind === 'terminal' ? 'terminal' : 'monitor'} size={28} />
+                <h3>{sandbox.state === 'stopped' || sandbox.state === 'error' ? `${sandbox.name} is ${sandbox.state}` : `${sandbox.name} is ${sandbox.state}…`}</h3>
+                <p>
+                  {(sandbox.state === 'stopped' || sandbox.state === 'error') && offline
+                    ? `${sandbox.nodeName || 'Its worker'} is offline. You can start ${sandbox.name} once it is back.`
+                    : sandbox.state === 'stopped' || sandbox.state === 'error'
+                    ? `Start the sandbox to open the ${label.toLowerCase()}.`
+                    : `The ${label.toLowerCase()} connects automatically once the sandbox is running.`}
+                </p>
+                {(sandbox.state === 'stopped' || sandbox.state === 'error') && (
+                  <button type="button" class="btn btn-primary" disabled={offline} mix={on('click', () => handle.props.onStart())}>
+                    <Icon name="play" size={14} />
+                    Start sandbox
+                  </button>
+                )}
+              </div>
+            ) : state.kind === 'connecting' ? (
+              <div class="console-overlay">
+                <Spinner size={22} />
+                <h3>Connecting to {label.toLowerCase()}…</h3>
+              </div>
+            ) : state.kind !== 'connected' ? (
+              <div class="console-overlay">
+                <Icon name={state.kind === 'exited' ? 'terminal' : 'plug'} size={28} />
+                <h3>
+                  {state.kind === 'exited' ? `Session exited with code ${state.code}` : state.kind === 'error' ? `${label} unavailable` : `${label} disconnected`}
+                </h3>
+                <p>{state.kind === 'closed' ? state.reason : state.kind === 'error' ? state.message : 'Open a new session to keep working.'}</p>
+                <button type="button" class="btn btn-primary" mix={on('click', () => session?.reconnect() ?? open())}>
+                  <Icon name="restart" size={14} />
+                  Reconnect
+                </button>
+              </div>
+            ) : null}
             {phone && kind === 'terminal' && running && state.kind === 'connected' && !maximized && (
               <button type="button" class="console-open" mix={on('click', () => expand())}>
                 <span class="console-open-pill">
@@ -507,42 +546,6 @@ export function ConsolePane(
               <span>Exit</span>
             </button>
           )}
-          {!running ? (
-            <div class="console-overlay">
-              <Icon name={kind === 'terminal' ? 'terminal' : 'monitor'} size={28} />
-              <h3>{sandbox.state === 'stopped' || sandbox.state === 'error' ? `${sandbox.name} is ${sandbox.state}` : `${sandbox.name} is ${sandbox.state}…`}</h3>
-              <p>
-                {(sandbox.state === 'stopped' || sandbox.state === 'error') && offline
-                  ? `${sandbox.nodeName || 'Its worker'} is offline. You can start ${sandbox.name} once it is back.`
-                  : sandbox.state === 'stopped' || sandbox.state === 'error'
-                  ? `Start the sandbox to open the ${label.toLowerCase()}.`
-                  : `The ${label.toLowerCase()} connects automatically once the sandbox is running.`}
-              </p>
-              {(sandbox.state === 'stopped' || sandbox.state === 'error') && (
-                <button type="button" class="btn btn-primary" disabled={offline} mix={on('click', () => handle.props.onStart())}>
-                  <Icon name="play" size={14} />
-                  Start sandbox
-                </button>
-              )}
-            </div>
-          ) : state.kind === 'connecting' ? (
-            <div class="console-overlay">
-              <Spinner size={22} />
-              <h3>Connecting to {label.toLowerCase()}…</h3>
-            </div>
-          ) : state.kind !== 'connected' ? (
-            <div class="console-overlay">
-              <Icon name={state.kind === 'exited' ? 'terminal' : 'plug'} size={28} />
-              <h3>
-                {state.kind === 'exited' ? `Session exited with code ${state.code}` : state.kind === 'error' ? `${label} unavailable` : `${label} disconnected`}
-              </h3>
-              <p>{state.kind === 'closed' ? state.reason : state.kind === 'error' ? state.message : 'Open a new session to keep working.'}</p>
-              <button type="button" class="btn btn-primary" mix={on('click', () => session?.reconnect() ?? open())}>
-                <Icon name="restart" size={14} />
-                Reconnect
-              </button>
-            </div>
-          ) : null}
         </div>
         {running && !docked && (
           <p class="hint console-hint" id={hintId}>
