@@ -26,7 +26,7 @@ func registerWorker(t *testing.T, s *Server, id, group string, memoryMB int, fea
 	if err := s.store.CreateNode(ctx, api.Node{ID: id, Name: "worker-" + id, Group: group, State: api.NodeOnline, Info: info, CreatedAt: time.Now()}, "hash-"+id); err != nil {
 		t.Fatal(err)
 	}
-	stats := api.NodeStats{DiskFreeGB: 100}
+	stats := api.NodeStats{DiskFreeGB: 500}
 	image := api.ImageStatus{State: api.ImageReady}
 	if err := s.store.UpdateNodeRuntime(ctx, id, nil, &stats, &image, ""); err != nil {
 		t.Fatal(err)
@@ -268,7 +268,7 @@ func TestForkOfARunningSandboxOnAFullWorkerSaysToStopItWhenAnotherWorkerHasRoom(
 	if err == nil {
 		t.Fatal("a fork of a running sandbox left its full worker")
 	}
-	want := "a copy of running " + src.Name + " needs 4 GB of memory on its own worker, and worker-full has 3072 MB memory free. Stop " + src.Name + " and fork it again to copy it to worker-roomy, which has room"
+	want := "a copy of running " + src.Name + " needs 4 GB of memory on its own worker, and worker-full has 1639 MB memory free. Stop " + src.Name + " and fork it again to copy it to worker-roomy, which has room"
 	if err.Error() != want {
 		t.Fatalf("got %q\nwant %q", err.Error(), want)
 	}
@@ -294,7 +294,7 @@ func TestStartWithNoRoomAnywhereNamesEachWorkersShortfall(t *testing.T) {
 	placedSandbox(t, s, "other", api.SandboxRunning, 12288)
 	stopped := placedSandbox(t, s, "full", api.SandboxStopped, 8192)
 	_, _, err := s.startSandbox(t.Context(), stopped)
-	want := "no worker has room to start " + stopped.Name + ": worker-full has 3072 MB memory free; worker-other has 3072 MB memory free"
+	want := "no worker has room to start " + stopped.Name + ": worker-full has 1639 MB memory free; worker-other has 1639 MB memory free"
 	if err == nil || err.Error() != want {
 		t.Fatalf("got %v\nwant %s", err, want)
 	}
@@ -333,7 +333,7 @@ func TestForkOfAStoppedSandboxWithNoRoomAnywhereNamesEveryWorkersShortfall(t *te
 	if err == nil {
 		t.Fatal("a fork found room that is not there")
 	}
-	want := "no worker has room for a copy of " + src.Name + ", which needs 4 GB of memory: worker-full has 3072 MB memory free; worker-other has 3072 MB memory free"
+	want := "no worker has room for a copy of " + src.Name + ", which needs 4 GB of memory: worker-full has 1639 MB memory free; worker-other has 1639 MB memory free"
 	if err.Error() != want {
 		t.Fatalf("got %q\nwant %q", err.Error(), want)
 	}
@@ -354,7 +354,7 @@ func TestAFullPickedWorkerPointsToTheWorkerThatHasRoom(t *testing.T) {
 		t.Fatal("a full worker took the sandbox")
 	}
 	got := s.pinnedWorkerProblem(ctx, err, want, "", at)
-	if got != "the worker you picked cannot take this sandbox: worker-full has 3072 MB memory free. worker-roomy has room: pick it, or let ent choose the worker" {
+	if got != "the worker you picked cannot take this sandbox: worker-full has 1639 MB memory free. worker-roomy has room: pick it, or let ent choose the worker" {
 		t.Fatalf("got %q", got)
 	}
 	if got := s.pinnedWorkerProblem(ctx, err, want, "", inGroup("")); got != err.Error() {

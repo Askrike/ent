@@ -661,3 +661,28 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	}
 	return err
 }
+
+func (m *Manager) DiskUseMB() map[string]int {
+	m.mu.Lock()
+	ids := make([]string, 0, len(m.vms))
+	for id := range m.vms {
+		ids = append(ids, id)
+	}
+	m.mu.Unlock()
+	use := make(map[string]int, len(ids))
+	for _, id := range ids {
+		use[id] = allocatedMB(m.dir(id), "disk.qcow2", "disk.raw")
+	}
+	return use
+}
+
+func allocatedMB(dir string, names ...string) int {
+	var bytes int64
+	for _, name := range names {
+		var st syscall.Stat_t
+		if syscall.Stat(filepath.Join(dir, name), &st) == nil {
+			bytes += st.Blocks * 512
+		}
+	}
+	return int(bytes >> 20)
+}

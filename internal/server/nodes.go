@@ -49,6 +49,7 @@ func (s *Server) decorateNode(n *api.Node, recs []store.SandboxRecord) {
 		if r.TemplateCopy() {
 			continue
 		}
+		n.DiskGrowthMB += n.DiskGrowthOf(r.ID, r.DiskGB)
 		n.Sandboxes++
 		if r.State == api.SandboxRunning {
 			n.Running++
@@ -58,6 +59,8 @@ func (s *Server) decorateNode(n *api.Node, recs []store.SandboxRecord) {
 			n.AllocMemMB += r.MemoryMB
 		}
 	}
+	n.ReservedMemMB = n.HostMemoryMB()
+	n.Stats.SandboxDiskMB = nil
 	n.Schedulable = n.Unavailable() == ""
 }
 
@@ -129,6 +132,12 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "state must be online or draining")
 		return
 	}
+	if req.ReservedMemoryMB != nil {
+		if problem := reservedMemoryProblem(*req.ReservedMemoryMB, n.Info.MemoryMB); problem != "" {
+			writeError(w, http.StatusBadRequest, problem)
+			return
+		}
+	}
 	if err := s.store.UpdateNode(r.Context(), n.ID, req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -136,6 +145,18 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 	s.publishNode(n.ID)
 	view, _ := s.nodeView(r.Context(), n.ID)
 	writeJSON(w, http.StatusOK, view)
+}
+
+func reservedMemoryProblem(mb, totalMB int) string {
+	switch {
+	case mb < 0:
+		return "the memory kept for the host cannot be negative; use 0 for the worker's own setting"
+	case mb > 0 && mb < api.MinReservedMemoryMB/4:
+		return fmt.Sprintf("keep at least %d MB of memory for the host", api.MinReservedMemoryMB/4)
+	case totalMB > 0 && mb >= totalMB:
+		return fmt.Sprintf("the worker has %d MB of memory; keep less than that for the host", totalMB)
+	}
+	return ""
 }
 
 func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {

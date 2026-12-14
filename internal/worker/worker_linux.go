@@ -46,6 +46,9 @@ func Run(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := hostReserveFor(p); err != nil {
+		return err
+	}
 	w := &Worker{paths: p, cfg: cfg, net: n, log: slog.Default()}
 	if !kvmAvailable() {
 		w.log.Warn("/dev/kvm is not available; this worker cannot run sandboxes")

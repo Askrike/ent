@@ -167,10 +167,11 @@ func receiveFiles(dir string, r io.Reader) (transferManifestData, error) {
 }
 
 func ensureRoom(dir string, size int64) error {
-	_, freeGB := diskGB(dir)
-	need := size>>30 + api.NodeReservedDiskGB
-	if int64(freeGB) < need {
-		return fmt.Errorf("this worker has %d GB disk free and the disk needs %d GB plus %d GB to spare", freeGB, size>>30, api.NodeReservedDiskGB)
+	totalGB, freeGB := diskGB(dir)
+	totalKB, _ := memInfo()
+	spare := int64(reserveOrDefault(totalKB/1024, totalGB).DiskGB)
+	if int64(freeGB) < size>>30+spare {
+		return fmt.Errorf("this worker has %d GB disk free and the disk needs %d GB plus %d GB to spare", freeGB, size>>30, spare)
 	}
 	return nil
 }

@@ -558,7 +558,7 @@ flowchart LR
 
 `ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data`, `--url` and `--secret-key-file`.
 
-`ent worker join` flags: `--url`, `--token` (or the `BAT_JOIN_TOKEN` environment variable, or `--token -` to read it from stdin), `--name`, `--subnet` (default `10.77.0.0/16`), `--insecure-http` (allow a plain `http://` URL that is not on this machine) and `--data` (default `/var/lib/bat`).
+`ent worker join` flags: `--url`, `--token` (or the `BAT_JOIN_TOKEN` environment variable, or `--token -` to read it from stdin), `--name`, `--subnet` (default `10.77.0.0/16`), `--insecure-http` (allow a plain `http://` URL that is not on this machine) and `--data` (default `/var/lib/bat`). On the worker, `BAT_RESERVED_MEMORY_MB` (default 15% of memory, at least 2048) and `BAT_RESERVED_DISK_GB` (default 5) set what sandboxes never get, and `ent worker reserve <worker> <memory|auto>` overrides the memory from the control plane (see [Self-hosting](docs/self-hosting.md#memory-and-disk-kept-for-the-host)).
 
 Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB, the default) and `large` (8 vCPU, 16 GB, 100 GB), or any size with `--cpus`, `--memory` and `--disk` from 1 vCPU, 1 GB and 20 GB. The desktop and Chrome want at least 2 GB.
 

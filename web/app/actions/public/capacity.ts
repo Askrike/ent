@@ -1,7 +1,6 @@
 import { cliQuote, formatMemory } from './format.ts'
 import type { Sandbox, Size, Worker } from './types.ts'
 
-export const reservedMemoryMB = 1024
 export const defaultGroup = 'default'
 export const groupPrefix = 'group:'
 
@@ -13,10 +12,10 @@ export const nearlyFullMemoryMB = 4096
 export const minimumSize = { cpus: 1, memoryMB: 1024, diskGB: 20 }
 export const maximumCpus = 64
 
-type Capacity = Pick<Worker, 'info' | 'allocMemoryMB'>
+type Capacity = Pick<Worker, 'info' | 'allocMemoryMB' | 'reservedMemoryMB'>
 
 export function freeMemoryMB(worker: Capacity) {
-  return Math.max(0, worker.info.memoryMB - reservedMemoryMB - worker.allocMemoryMB)
+  return Math.max(0, worker.info.memoryMB - worker.reservedMemoryMB - worker.allocMemoryMB)
 }
 
 export function formatFreeMemory(megabytes: number) {

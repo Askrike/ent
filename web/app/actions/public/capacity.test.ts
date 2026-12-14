@@ -18,15 +18,17 @@ import {
   quotaRoom,
 } from './capacity.ts'
 
-function worker(memoryMB: number, allocMemoryMB: number) {
-  return { info: { memoryMB } as never, allocMemoryMB }
+function worker(memoryMB: number, allocMemoryMB: number, reservedMemoryMB = 1024) {
+  return { info: { memoryMB } as never, allocMemoryMB, reservedMemoryMB }
 }
 
 describe('freeMemoryMB', () => {
-  it('keeps a gigabyte back for the worker and never goes below zero', () => {
+  it('keeps back the memory the worker reserves for its host and never goes below zero', () => {
     assert.equal(freeMemoryMB(worker(32768, 8192)), 23552)
     assert.equal(freeMemoryMB(worker(32052, 30208)), 820)
     assert.equal(freeMemoryMB(worker(8192, 16384)), 0)
+    assert.equal(freeMemoryMB(worker(31744, 26000, 4761)), 983)
+    assert.equal(freeMemoryMB(worker(31744, 30720, 4761)), 0)
   })
 
   it('picks the roomiest worker', () => {
@@ -165,7 +167,7 @@ describe('fittingCustomSize', () => {
 })
 
 describe('forkRoomProblem', () => {
-  let placed = (id: string, memoryMB: number, allocMemoryMB: number) => ({ id, group: 'default', schedulable: true, info: { memoryMB } as never, allocMemoryMB })
+  let placed = (id: string, memoryMB: number, allocMemoryMB: number) => ({ id, group: 'default', schedulable: true, info: { memoryMB } as never, allocMemoryMB, reservedMemoryMB: 1024 })
   let full = placed('full', 16384, 15000)
   let roomy = placed('roomy', 16384, 2048)
 

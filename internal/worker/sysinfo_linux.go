@@ -115,20 +115,29 @@ func nodeInfo(p Paths) api.NodeInfo {
 	host, _ := os.Hostname()
 	total, _ := memInfo()
 	disk, _ := diskGB(p.Root)
+	reserve := reserveOrDefault(total/1024, disk)
 	return api.NodeInfo{
-		Hostname:   host,
-		OS:         osName(),
-		Kernel:     kernel(),
-		Arch:       runtime.GOARCH,
-		CPUModel:   cpuModel(),
-		CPUs:       runtime.NumCPU(),
-		MemoryMB:   total / 1024,
-		DiskGB:     disk,
-		KVM:        kvmAvailable(),
-		Hypervisor: hypervisorVersion(p),
-		Version:    version.Version,
-		Features:   []string{api.FeatureFork, api.FeatureTemplate, api.FeatureMove},
+		Hostname:         host,
+		OS:               osName(),
+		Kernel:           kernel(),
+		Arch:             runtime.GOARCH,
+		CPUModel:         cpuModel(),
+		CPUs:             runtime.NumCPU(),
+		MemoryMB:         total / 1024,
+		DiskGB:           disk,
+		KVM:              kvmAvailable(),
+		Hypervisor:       hypervisorVersion(p),
+		Version:          version.Version,
+		Features:         []string{api.FeatureFork, api.FeatureTemplate, api.FeatureMove},
+		ReservedMemoryMB: reserve.MemoryMB,
+		ReservedDiskGB:   reserve.DiskGB,
 	}
+}
+
+func hostReserveFor(p Paths) (hostReserve, error) {
+	total, _ := memInfo()
+	disk, _ := diskGB(p.Root)
+	return reserveFromEnv(total/1024, disk)
 }
 
 type cpuSampler struct {
@@ -176,9 +185,10 @@ func (w *Worker) stats() api.NodeStats {
 		}
 	}
 	return api.NodeStats{
-		CPUPercent: w.cpu.percent(),
-		Load1:      load,
-		MemUsedMB:  (total - avail) / 1024,
-		DiskFreeGB: free,
+		CPUPercent:    w.cpu.percent(),
+		Load1:         load,
+		MemUsedMB:     (total - avail) / 1024,
+		DiskFreeGB:    free,
+		SandboxDiskMB: w.vms.DiskUseMB(),
 	}
 }
