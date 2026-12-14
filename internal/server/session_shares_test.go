@@ -44,7 +44,7 @@ func TestSessionShareLinks(t *testing.T) {
 	res := shareCall(s, "PUT", sharePath, ownerToken.Token, `{"access":"members"}`)
 	var share api.SessionShare
 	json.Unmarshal(res.Body.Bytes(), &share)
-	if res.Code != http.StatusOK || share.URL != "https://bat.example.com/share/"+share.ID || share.Access != api.ShareMembers {
+	if res.Code != http.StatusOK || share.URL != "https://ent.example.com/share/"+share.ID || share.Access != api.ShareMembers {
 		t.Fatalf("share: %d %+v", res.Code, share)
 	}
 

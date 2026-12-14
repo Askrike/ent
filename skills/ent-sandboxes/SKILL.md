@@ -17,7 +17,7 @@ Sandboxes never time out. They keep running until stopped or deleted, and their 
 
 ## Commands
 
-The CLI is `bat`. When stdout is not a terminal, every command prints JSON. Add `--json` to force it.
+The CLI is `ent`. When stdout is not a terminal, every command prints JSON. Add `--json` to force it.
 
 ```sh
 ent new [name] [--size small|medium|large] [--repo owner/name]... [-e KEY=VALUE]...   # waits until running
@@ -52,4 +52,4 @@ Sandboxes are addressed by name (for example `mossy-oak`) or id (`sb...`).
 - Stop sandboxes that are idle (`ent stop`). Delete them only when the user agrees, because deletion destroys the disk.
 - To reuse a prepared environment (dependencies installed, database seeded, apps signed in), save it with `ent template save <sandbox> <name>` and create new sandboxes with `ent new --from <name>`. A template is frozen: later changes to the sandbox only reach it when you save again, which makes the next version. Use `--setup` for steps every new sandbox needs, like `cd ~/app && git pull && npm ci`; it runs once as `user` after the first boot, and `ent new` shows its output if it fails.
 - For work that should happen on a schedule, at a later time or on every push, make a routine (`ent routine create`, see `ent routine --help`): `--cron`, `--every`, `--at` or `--webhook`, in `--sandbox`, `--fork` or `--template`, or `--session` to message an existing session. Call a webhook routine's `/hooks/r/…` URL from GitHub Actions. If a turn of yours is part of a routine run, finish with the Ent plugin's `report_run` tool (pass or fail and a short summary).
-- If `bat` reports `not logged in`, ask the user to run `ent login <their-server-url>`.
+- If `ent` reports `not logged in`, ask the user to run `ent login <their-server-url>`.

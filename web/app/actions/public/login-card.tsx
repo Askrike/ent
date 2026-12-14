@@ -401,8 +401,8 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
   }
 
   function importDescription(browser: string) {
-    if ((request.needsAccess ?? []).includes(browser)) return 'Needs Full Disk Access for your terminal first. bat shows you how'
-    return `bat on your computer copies only ${siteName(request.site)}’s cookies`
+    if ((request.needsAccess ?? []).includes(browser)) return 'Needs Full Disk Access for your terminal first. ent shows you how'
+    return `ent on your computer copies only ${siteName(request.site)}’s cookies`
   }
 
   function fullDiskAccessSteps() {
@@ -501,7 +501,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
             <div class="login-routes" role="group" aria-label="Other ways to sign in">
               {route('monitor', 'Sign in here', hereDescription(site), { action: 'here' })}
               {otherBrowsers(request).map((browser) =>
-                route('download', `Copy from ${browser}`, `bat on your computer copies only ${siteName(site)}’s cookies`, { action: 'import', browser }, browser),
+                route('download', `Copy from ${browser}`, `ent on your computer copies only ${siteName(site)}’s cookies`, { action: 'import', browser }, browser),
               )}
               {otherBrowsers(request).length === 0 &&
                 (request.terminals ?? []).length === 0 &&
@@ -538,7 +538,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
             <LoginHead icon="download" busy title="Waiting for your computer" site={site} />
             {attached ? (
               <p class="login-detail">
-                bat on your computer is copying {siteName(site)}’s cookies{request.browser ? ` from ${request.browser}` : ''} into the sandbox’s Chrome. Your browser may ask
+                ent on your computer is copying {siteName(site)}’s cookies{request.browser ? ` from ${request.browser}` : ''} into the sandbox’s Chrome. Your browser may ask
                 you to allow it.
               </p>
             ) : (
@@ -552,7 +552,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
                   <CopyButton value={signinCommand(request)} label="Copy" />
                 </div>
                 <p class="login-note">
-                  No bat yet? <code>curl -fsSL {location.origin}/install-cli.sh | sh</code>, or on Windows in PowerShell <code>irm {location.origin}/install-cli.ps1 | iex</code>
+                  No ent CLI yet? <code>curl -fsSL {location.origin}/install-cli.sh | sh</code>, or on Windows in PowerShell <code>irm {location.origin}/install-cli.ps1 | iex</code>
                 </p>
               </>
             )}

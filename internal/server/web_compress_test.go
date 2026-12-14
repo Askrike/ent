@@ -18,7 +18,7 @@ func newWebProxyServer(t *testing.T, upstream http.Handler) *httptest.Server {
 	t.Helper()
 	up := httptest.NewServer(upstream)
 	t.Cleanup(up.Close)
-	s, err := New(Config{BaseURL: "https://bat.example.com", DataDir: t.TempDir(), Addr: ":0", WebUpstream: up.URL})
+	s, err := New(Config{BaseURL: "https://ent.example.com", DataDir: t.TempDir(), Addr: ":0", WebUpstream: up.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

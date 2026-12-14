@@ -238,7 +238,7 @@ func TestSandboxNamedFirst(t *testing.T) {
 	defer srv.Close()
 	c := &client.Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}
 	ctx := context.Background()
-	for _, args := range [][]string{{"mossy-oak", "fix the tests"}, {"-r", "mossy-oak"}, {"-c", "mossy-oak"}, {"--bg", "mossy-oak", "x"}, {"Salty-Sloop", "hi"}} {
+	for _, args := range [][]string{{"mossy-oak", "fix the tests"}, {"-r", "mossy-oak"}, {"-c", "mossy-oak"}, {"--bg", "mossy-oak", "x"}, {"Mossy-Oak", "hi"}} {
 		sb, rest, err := sandboxNamedFirst(ctx, c, args)
 		if err != nil || sb.Name != "mossy-oak" || slices.ContainsFunc(rest, func(arg string) bool { return strings.EqualFold(arg, "mossy-oak") }) || len(rest) != len(args)-1 {
 			t.Fatalf("%q: named sandbox not picked: %+v %q %v", args, sb, rest, err)

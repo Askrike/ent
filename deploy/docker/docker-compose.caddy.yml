@@ -1,9 +1,9 @@
 services:
-  bat:
+  ent:
     image: ghcr.io/askrike/ent:latest
     restart: unless-stopped
     environment:
-      BAT_PUBLIC_URL: https://bat.example.com
+      BAT_PUBLIC_URL: https://ent.example.com
     volumes:
       - bat-data:/data
 

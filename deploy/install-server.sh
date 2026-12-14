@@ -13,9 +13,9 @@ usage() {
   cat <<USAGE
 Install the Ent control plane on this server.
 
-  curl -fsSL https://raw.githubusercontent.com/$REPO/main/deploy/install-server.sh | sudo sh -s -- bat.example.com
+  curl -fsSL https://raw.githubusercontent.com/$REPO/main/deploy/install-server.sh | sudo sh -s -- ent.example.com
 
-Point bat.example.com and *.bat.example.com at this server first.
+Point ent.example.com and *.ent.example.com at this server first.
 
 Options:
   --admin <github-user>  only this GitHub account can become the admin
@@ -63,7 +63,7 @@ fi
 if [ -z "$TARGET" ]; then
   can_ask || { usage >&2; exit 1; }
   printf '%sWhich domain should Ent use?%s It and every name under it must point at this server.\n' "$BOLD" "$RESET" >/dev/tty
-  ask "Domain (e.g. bat.example.com): "
+  ask "Domain (e.g. ent.example.com): "
   TARGET="$REPLY"
 fi
 
@@ -123,7 +123,7 @@ else
 fi
 
 if [ -f "$DIR/docker-compose.yml" ] && command -v docker >/dev/null 2>&1; then
-  docker compose -f "$DIR/docker-compose.yml" stop bat >/dev/null 2>&1 || true
+  docker compose -f "$DIR/docker-compose.yml" stop >/dev/null 2>&1 || true
 fi
 for port in $PORTS; do
   owner="$(listener_on "$port")"
@@ -149,7 +149,7 @@ elif docker image inspect "$IMAGE" >/dev/null 2>&1; then
   ok "using $IMAGE, already on this machine"
 else
   say "No published image to pull; building Ent from source instead, which takes about five minutes"
-  IMAGE="bat:local"
+  IMAGE="ent:local"
   docker build -q -t "$IMAGE" "https://github.com/$REPO.git#main" >/dev/null || die "could not build Ent from https://github.com/$REPO"
   ok "built $IMAGE"
 fi
@@ -165,7 +165,7 @@ chmod 600 .env
 if [ "$TLS" = 1 ]; then
   cat > docker-compose.yml <<'YAML'
 services:
-  bat:
+  ent:
     image: ${BAT_IMAGE}
     restart: unless-stopped
     ports:
@@ -186,7 +186,7 @@ YAML
 else
   cat > docker-compose.yml <<YAML
 services:
-  bat:
+  ent:
     image: \${BAT_IMAGE}
     restart: unless-stopped
     ports:
@@ -203,7 +203,7 @@ YAML
 fi
 
 say "Starting Ent"
-docker compose up -d --remove-orphans >/dev/null 2>&1 || die "docker compose up failed; see: docker compose -f $DIR/docker-compose.yml logs bat"
+docker compose up -d --remove-orphans >/dev/null 2>&1 || die "docker compose up failed; see: docker compose -f $DIR/docker-compose.yml logs ent"
 
 reachable() {
   curl -fsS --max-time 10 "$URL/api/v1/status" 2>/dev/null | grep -q '"version"'
@@ -219,16 +219,16 @@ until reachable; do
   tries=$((tries + 1))
   if [ "$tries" -ge 40 ]; then
     if [ "$TLS" = 1 ] && curl -fsSk --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "$URL/api/v1/status" >/dev/null 2>&1; then
-      die "Ent is running, but $URL does not work from outside yet: Let's Encrypt could not get a certificate. Check that ports 80 and 443 are open to the internet in your firewall or cloud security group and that $DOMAIN points at this server, then run this again. Logs: docker compose -f $DIR/docker-compose.yml logs bat"
+      die "Ent is running, but $URL does not work from outside yet: Let's Encrypt could not get a certificate. Check that ports 80 and 443 are open to the internet in your firewall or cloud security group and that $DOMAIN points at this server, then run this again. Logs: docker compose -f $DIR/docker-compose.yml logs ent"
     fi
-    docker compose logs --tail 20 bat >&2 || true
+    docker compose logs --tail 20 ent >&2 || true
     die "Ent did not start; the last lines of its log are above"
   fi
   sleep 3
 done
 ok "$URL answers"
 
-SETUP_LINK="$(docker compose exec -T bat ent server setup-link 2>/dev/null || true)"
+SETUP_LINK="$(docker compose exec -T ent ent server setup-link 2>/dev/null || true)"
 
 worker_state=""
 if [ -f /var/lib/bat/worker.json ]; then
@@ -249,7 +249,7 @@ elif [ "$WORKER" != no ]; then
     fi
     if [ "$WORKER" != no ]; then
       say "Adding this machine as a worker"
-      JOIN="$(docker compose exec -T bat ent server join-command)"
+      JOIN="$(docker compose exec -T ent ent server join-command)"
       TOKEN="${JOIN##* }"
       if curl -fsSL "$URL/install.sh" | sh -s -- --token "$TOKEN" >/tmp/bat-worker-install.log 2>&1; then
         worker_state=joined

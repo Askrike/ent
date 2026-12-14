@@ -22,7 +22,7 @@ func updateCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "update",
 		GroupID: "admin",
-		Short:   "Update this bat binary to the version your server runs",
+		Short:   "Update this ent binary to the version your server runs",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := client.LoadConfig()
@@ -50,6 +50,7 @@ func updateCmd() *cobra.Command {
 			if err := replaceBinary(exe, resp.Body); err != nil {
 				return err
 			}
+			addEntAlias(exe)
 			var status api.Status
 			if client.Public(cmd.Context(), cfg.URL, http.MethodGet, "/api/v1/status", nil, &status) == nil && status.Version != "" {
 				success("updated %s (%s → %s)", exe, version.Version, status.Version)
@@ -58,6 +59,16 @@ func updateCmd() *cobra.Command {
 			success("updated %s (was %s)", exe, version.Version)
 			return nil
 		},
+	}
+}
+
+func addEntAlias(exe string) {
+	if runtime.GOOS == "windows" || filepath.Base(exe) != "bat" {
+		return
+	}
+	alias := filepath.Join(filepath.Dir(exe), "ent")
+	if _, err := os.Lstat(alias); errors.Is(err, fs.ErrNotExist) {
+		os.Symlink("bat", alias)
 	}
 }
 

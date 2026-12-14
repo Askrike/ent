@@ -91,7 +91,7 @@ export function ImageStatusPanel(handle: Handle<{ worker: Worker }>) {
 }
 
 export function workerProblem(worker: Worker) {
-  if (!worker.connected) return 'Offline: its bat agent is not connected, so its sandboxes cannot be reached and no new ones go here. They come back when it reconnects.'
+  if (!worker.connected) return 'Offline: its Ent agent is not connected, so its sandboxes cannot be reached and no new ones go here. They come back when it reconnects.'
   if (!worker.info.kvm) return 'KVM is not available on this server, so it cannot run sandboxes.'
   if (worker.state === 'draining') return 'Draining. No new sandboxes are scheduled here, and stopped ones move to another worker in the group when started.'
   if (worker.image.state !== 'ready') return 'Not ready until the base image is built.'

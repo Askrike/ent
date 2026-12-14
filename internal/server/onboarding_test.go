@@ -11,7 +11,7 @@ import (
 func TestInstallScriptSignsInWithGitHubThenRunsSetup(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
-	for _, want := range []string{`BAT_URL="https://bat.example.com"`, `bat$EXE" login "$BAT_URL" </dev/tty`, `bat$EXE" setup </dev/tty`} {
+	for _, want := range []string{`BAT_URL="https://ent.example.com"`, `ent$EXE" login "$BAT_URL" </dev/tty`, `ent$EXE" setup </dev/tty`} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("install script lacks %q:\n%s", want, script)
 		}
@@ -24,7 +24,7 @@ func TestInstallScriptSignsInWithGitHubThenRunsSetup(t *testing.T) {
 func TestInstallScriptInstallsTheWindowsBinaryFromGitBash(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
-	for _, want := range []string{`MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe`, `/download/bat-$OS-$ARCH$EXE`, `RUN=winpty`, `$RUN "$DIR/bat$EXE" setup </dev/tty`, `mv -f "$DIR/bat$EXE" "$OLD"`} {
+	for _, want := range []string{`MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe`, `/download/bat-$OS-$ARCH$EXE`, `RUN=winpty`, `$RUN "$DIR/ent$EXE" setup </dev/tty`, `mv -f "$DIR/$NAME$EXE" "$OLD"`, `ln -sfn ent "$DIR/bat"`} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("install script lacks %q:\n%s", want, script)
 		}
@@ -34,7 +34,7 @@ func TestInstallScriptInstallsTheWindowsBinaryFromGitBash(t *testing.T) {
 func TestPowerShellInstallScriptSignsInThenRunsSetup(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.ps1", "", "").Body.String()
-	for _, want := range []string{`$BatUrl = 'https://bat.example.com'`, `/download/bat-windows-$Arch.exe`, `& $Exe login $BatUrl`, `& $Exe setup`} {
+	for _, want := range []string{`$BatUrl = 'https://ent.example.com'`, `/download/bat-windows-$Arch.exe`, `& $Exe login $BatUrl`, `& $Exe setup`} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("powershell install script lacks %q:\n%s", want, script)
 		}
@@ -56,7 +56,7 @@ func TestClaudeShortLinkRedirectsToTheAuthorizePage(t *testing.T) {
 	s := newTestServer(t)
 	alice := addUser(t, s, "alice", false)
 	start := decode[api.ClaudeLoginStart](t, callBody(s, "POST", "/api/v1/integrations/claude/login", userToken(t, s, alice), ""))
-	if start.ShortURL != "https://bat.example.com/auth/claude/"+start.State {
+	if start.ShortURL != "https://ent.example.com/auth/claude/"+start.State {
 		t.Fatalf("short url %q", start.ShortURL)
 	}
 	rec := callBody(s, "GET", "/auth/claude/"+start.State, "", "")

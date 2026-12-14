@@ -23,8 +23,8 @@ import (
 )
 
 var (
-	adjectives = []string{"brisk", "calm", "salty", "swift", "misty", "sunny", "breezy", "steady", "nimble", "quiet", "bold", "bright", "gentle", "lucky", "merry", "rapid", "silver", "golden", "amber", "coral", "azure", "foggy", "frosty", "wild", "clever", "happy", "plucky", "jolly", "keen", "proud"}
-	vessels    = []string{"skiff", "ketch", "sloop", "dory", "raft", "canoe", "kayak", "barge", "ferry", "yacht", "punt", "tug", "schooner", "cutter", "galleon", "dinghy", "trawler", "clipper", "junk", "brig", "catboat", "gondola", "longship", "frigate", "lugger", "pinnace", "yawl", "coracle", "umiak", "felucca"}
+	adjectives = []string{"brisk", "calm", "mossy", "swift", "misty", "sunny", "leafy", "steady", "nimble", "quiet", "bold", "bright", "gentle", "lucky", "merry", "rapid", "silver", "golden", "amber", "russet", "ancient", "foggy", "frosty", "wild", "clever", "happy", "plucky", "jolly", "keen", "proud"}
+	trees      = []string{"oak", "ash", "elm", "birch", "alder", "aspen", "beech", "cedar", "fir", "larch", "maple", "pine", "rowan", "spruce", "willow", "yew", "linden", "hazel", "holly", "juniper", "cypress", "sequoia", "redwood", "hemlock", "poplar", "sycamore", "hawthorn", "baobab", "banyan", "olive"}
 	repoRe     = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 	envKeyRe   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
@@ -36,7 +36,7 @@ func pick(list []string) string {
 
 func (s *Server) generateName(ctx context.Context) string {
 	for i := 0; i < 50; i++ {
-		name := pick(adjectives) + "-" + pick(vessels)
+		name := pick(adjectives) + "-" + pick(trees)
 		if taken, _ := s.store.SandboxNameTaken(ctx, name); !taken {
 			return name
 		}
@@ -157,7 +157,7 @@ const reconnectGrace = time.Minute
 
 func (s *Server) offline(worker string) string {
 	if time.Since(s.started) < reconnectGrace {
-		return worker + " is reconnecting after a Ent update; try again in a few seconds"
+		return worker + " is reconnecting after an Ent update; try again in a few seconds"
 	}
 	return worker + " is offline"
 }

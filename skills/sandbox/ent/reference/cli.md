@@ -8,7 +8,7 @@
 | `share <file>` | print a 7-day download link for a file (`dashboard.md`, Files) |
 | `bat-android start / open <url> / stop` | the Android phone, when that tool is on |
 | `bat-agent version` | the Ent commit this sandbox's agent was built from |
-| `bat …` | only with Ent in sandboxes or an admin sandbox (`automation.md`) |
+| `ent …` | only with Ent in sandboxes or an admin sandbox (`automation.md`) |
 
 ## The `ent` CLI on the user's computer
 
@@ -27,4 +27,4 @@ The user installs it with `curl -fsSL $BAT_URL/install-cli.sh | sh` (macOS, Linu
 | Agents | `agents` or `skills install` (teach local Claude Code, Cursor, Gemini CLI or Codex to use Ent), `mcp` (the Ent MCP server) |
 | Admin | `users`, `worker`, `admin <sandbox>`, `dashboard-link`, `server` |
 
-`bat <command> --help` documents each. The CLI is not in this sandbox unless Ent in sandboxes is on, so when the user should run one of these, tell them to run it on their own computer.
+`ent <command> --help` documents each. The CLI is not in this sandbox unless Ent in sandboxes is on, so when the user should run one of these, tell them to run it on their own computer.

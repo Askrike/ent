@@ -18,7 +18,7 @@ func TestSetupNeedsTheLinkTheServerPrinted(t *testing.T) {
 		}
 	}
 	link, err := url.Parse(s.setupLink())
-	if err != nil || link.Host != "bat.example.com" || link.Path != "/setup" {
+	if err != nil || link.Host != "ent.example.com" || link.Path != "/setup" {
 		t.Fatalf("setup link: %s", s.setupLink())
 	}
 	if rec := send(s, "POST", "/api/v1/integrations/github/manifest", `{"token":"`+link.Query().Get("token")+`"}`, nil); rec.Code != http.StatusOK {
@@ -72,7 +72,7 @@ func TestReturnFromInstallingTheAppSignsTheSetterUpStraightIn(t *testing.T) {
 	req.AddCookie(setupClaim(t, s))
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
-	if loc := rec.Header().Get("Location"); loc != "https://bat.example.com/auth/github?next=%2Fsandboxes" {
+	if loc := rec.Header().Get("Location"); loc != "https://ent.example.com/auth/github?next=%2Fsandboxes" {
 		t.Fatalf("with the claim: %d %s", rec.Code, loc)
 	}
 	rec = send(s, "GET", "/api/v1/integrations/github/setup?installation_id=1&setup_action=install", "", nil)
@@ -83,7 +83,7 @@ func TestReturnFromInstallingTheAppSignsTheSetterUpStraightIn(t *testing.T) {
 
 func TestSetupLinkAndJoinCommandFromTheCommandLine(t *testing.T) {
 	dir := t.TempDir()
-	cfg := Config{BaseURL: "https://bat.example.com/", DataDir: dir}
+	cfg := Config{BaseURL: "https://ent.example.com/", DataDir: dir}
 	link, err := SetupLink(t.Context(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +100,7 @@ func TestSetupLinkAndJoinCommandFromTheCommandLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(command, "curl -fsSL https://bat.example.com/install.sh | sudo sh -s -- --token batjoin_") {
+	if !strings.HasPrefix(command, "curl -fsSL https://ent.example.com/install.sh | sudo sh -s -- --token batjoin_") {
 		t.Fatalf("join command: %s", command)
 	}
 	token := command[strings.LastIndex(command, " ")+1:]

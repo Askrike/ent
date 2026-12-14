@@ -1,5 +1,5 @@
 ---
-name: bat
+name: ent
 description: How Ent works - this sandbox, the dashboard, sessions, previews, files, accounts, GitHub, Claude subscriptions, sizes, templates, forks, routines, the CLI and Ent's source code. Read it whenever a request touches Ent or this environment, whenever the user asks what is possible here or how to do something, and before telling the user about any Ent feature, button or limit.
 ---
 

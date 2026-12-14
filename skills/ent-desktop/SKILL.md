@@ -1,6 +1,6 @@
 ---
 name: ent-desktop
-description: Use the desktop and Chrome inside a Ent sandbox, for browser automation, end-to-end checks, screenshots, or logging in to websites. Use when a task needs a real browser or GUI in the sandbox, or when the user mentions the desktop or VNC.
+description: Use the desktop and Chrome inside an Ent sandbox, for browser automation, end-to-end checks, screenshots, or logging in to websites. Use when a task needs a real browser or GUI in the sandbox, or when the user mentions the desktop or VNC.
 ---
 
 # Desktop and browser in a sandbox

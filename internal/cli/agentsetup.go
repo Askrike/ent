@@ -193,7 +193,19 @@ func batSkillNames() []string {
 	return names
 }
 
+var retiredSkillNames = []string{"ent-desktop", "ent-parallel-agents", "ent-preview-apps", "ent-sandboxes"}
+
+func removeRetiredSkills(dir string) {
+	for _, name := range retiredSkillNames {
+		skill, err := os.ReadFile(filepath.Join(dir, name, "SKILL.md"))
+		if err == nil && strings.Contains(string(skill), "Ent") {
+			os.RemoveAll(filepath.Join(dir, name))
+		}
+	}
+}
+
 func writeBatSkills(dir string) error {
+	removeRetiredSkills(dir)
 	for _, name := range batSkillNames() {
 		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
 			return err
@@ -248,7 +260,7 @@ func agentsCmd() *cobra.Command {
 			return output(map[string]any{"agents": results, "skillDirs": dirs}, func() {
 				reportAgents(results, dirs)
 				if len(results) > 0 {
-					info("restart your agent, then ask it: %s", bold("\"start a Ent sandbox and run the tests there\""))
+					info("restart your agent, then ask it: %s", bold("\"start an Ent sandbox and run the tests there\""))
 				}
 			})
 		},

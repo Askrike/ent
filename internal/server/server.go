@@ -73,7 +73,7 @@ type Server struct {
 
 func New(cfg Config) (*Server, error) {
 	if cfg.BaseURL == "" {
-		return nil, errors.New("base URL is required (e.g. https://bat.example.com)")
+		return nil, errors.New("base URL is required (e.g. https://ent.example.com)")
 	}
 	base, err := url.Parse(strings.TrimRight(cfg.BaseURL, "/"))
 	if err != nil || base.Host == "" {

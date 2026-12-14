@@ -5,12 +5,12 @@ This guide covers what the install script does, running the control plane withou
 ## The install script
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-server.sh | sudo sh -s -- bat.example.com
+curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-server.sh | sudo sh -s -- ent.example.com
 ```
 
-1. Checks that `bat.example.com` and `*.bat.example.com` resolve, and that ports 80 and 443 are free.
+1. Checks that `ent.example.com` and `*.ent.example.com` resolve, and that ports 80 and 443 are free.
 2. Installs Docker if it is missing, pulls `ghcr.io/askrike/ent:latest` (or builds it from source when there is no image to pull), and writes `docker-compose.yml` and `.env` to `/opt/bat`.
-3. Starts the control plane and waits until `https://bat.example.com` answers with a Let's Encrypt certificate. If it does not, it tells you whether DNS, the firewall or the server is at fault.
+3. Starts the control plane and waits until `https://ent.example.com` answers with a Let's Encrypt certificate. If it does not, it tells you whether DNS, the firewall or the server is at fault.
 4. If the machine has `/dev/kvm`, asks whether it should run sandboxes too, and installs the worker on it.
 5. Prints the one-time setup link and the command that installs the CLI.
 
@@ -23,10 +23,10 @@ Until someone creates the GitHub App, the server prints a one-time link when it 
 ```text
   Ent is not set up yet. Open this link to set it up:
 
-    https://bat.example.com/setup?token=3845c14d…
+    https://ent.example.com/setup?token=3845c14d…
 ```
 
-Only that link can create the GitHub App, and whoever finishes it is signed in as the admin. Print it again with `docker compose exec bat ent server setup-link` next to your `docker-compose.yml`, or `sudo ent server setup-link --data /var/lib/bat-server --url https://bat.example.com` without Docker. It stops working once the server is set up.
+Only that link can create the GitHub App, and whoever finishes it is signed in as the admin. Print it again with `docker compose exec ent ent server setup-link` next to your `docker-compose.yml`, or `sudo ent server setup-link --data /var/lib/bat-server --url https://ent.example.com` without Docker. It stops working once the server is set up.
 
 ## Control plane on a plain Linux server
 
@@ -50,7 +50,7 @@ Wants=network-online.target
 
 [Service]
 ExecStart=/usr/local/bin/bat server \
-  --url https://bat.example.com \
+  --url https://ent.example.com \
   --addr :443 --tls \
   --data /var/lib/bat-server \
   --dist-dir /opt/bat/src/dist \
@@ -65,11 +65,11 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload && sudo systemctl enable --now bat-server
 ```
 
-DNS needs two records pointing at the server: `bat.example.com` and `*.bat.example.com`. Open ports 80 (ACME challenges and redirects) and 443. Then get the setup link with `sudo ent server setup-link --data /var/lib/bat-server --url https://bat.example.com`, or from `journalctl -u bat-server`.
+DNS needs two records pointing at the server: `ent.example.com` and `*.ent.example.com`. Open ports 80 (ACME challenges and redirects) and 443. Then get the setup link with `sudo ent server setup-link --data /var/lib/bat-server --url https://ent.example.com`, or from `journalctl -u bat-server`.
 
 ### Behind a reverse proxy
 
-Run `ent server --url https://bat.example.com --addr :8080` without `--tls` and proxy both `bat.example.com` and `*.bat.example.com` to it with WebSockets enabled. [`deploy/docker/docker-compose.caddy.yml`](../deploy/docker/docker-compose.caddy.yml) does this with Caddy and on-demand TLS: Caddy asks `/api/v1/tls/ask` before it gets a certificate, so it only gets them for real sandboxes. Cloudflare's free certificates cover one level of subdomain, so `*.bat.example.com` needs Advanced Certificate Manager or DNS only (grey cloud) records.
+Run `ent server --url https://ent.example.com --addr :8080` without `--tls` and proxy both `ent.example.com` and `*.ent.example.com` to it with WebSockets enabled. [`deploy/docker/docker-compose.caddy.yml`](../deploy/docker/docker-compose.caddy.yml) does this with Caddy and on-demand TLS: Caddy asks `/api/v1/tls/ask` before it gets a certificate, so it only gets them for real sandboxes. Cloudflare's free certificates cover one level of subdomain, so `*.ent.example.com` needs Advanced Certificate Manager or DNS only (grey cloud) records.
 
 The control plane and a worker can share one machine. Run the server as above, then add the same machine as a worker.
 
@@ -131,7 +131,7 @@ Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.s
 On the machine you ran `install-server.sh` on, run that command again: it updates the server and its own worker. On other workers, run the install command again without `--token` to replace the binary and restart the worker:
 
 ```sh
-curl -fsSL https://bat.example.com/install.sh | sudo sh
+curl -fsSL https://ent.example.com/install.sh | sudo sh
 ```
 
 ## GitHub App

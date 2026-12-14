@@ -425,7 +425,7 @@ func (w *loginWatcher) askForFullDiskAccess(ctx context.Context, r api.SiteLogin
 }
 
 func (w *loginWatcher) fullDiskAccessScript(blocked api.CookieImport) string {
-	lines := wrap(blocked.Error+" "+strings.Join(fullDiskAccessSteps(blocked.App, "bat\u00a0claude\u00a0-c"), " "), popupWidth-6)
+	lines := wrap(blocked.Error+" "+strings.Join(fullDiskAccessSteps(blocked.App, "ent\u00a0claude\u00a0-c"), " "), popupWidth-6)
 	for i := range lines {
 		lines[i] = strings.ReplaceAll(lines[i], "\u00a0", " ")
 	}

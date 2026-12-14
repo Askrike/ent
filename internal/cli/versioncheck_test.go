@@ -27,7 +27,7 @@ func TestOutdatedComparesWithTheServer(t *testing.T) {
 }
 
 func TestVersionCheckSkipsLocalCommands(t *testing.T) {
-	root := &cobra.Command{Use: "bat"}
+	root := &cobra.Command{Use: "ent"}
 	worker := &cobra.Command{Use: "worker"}
 	join := &cobra.Command{Use: "join"}
 	ls := &cobra.Command{Use: "ls"}

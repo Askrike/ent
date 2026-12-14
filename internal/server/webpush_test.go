@@ -89,7 +89,7 @@ func TestVAPIDTokenIsSignedForThePushOrigin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, err := vapidJWT(keys, "https://fcm.googleapis.com/fcm/send/abc", "https://bat.example.com", time.Unix(1000, 0))
+	token, err := vapidJWT(keys, "https://fcm.googleapis.com/fcm/send/abc", "https://ent.example.com", time.Unix(1000, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestVAPIDTokenIsSignedForThePushOrigin(t *testing.T) {
 		Sub string `json:"sub"`
 	}
 	json.Unmarshal(claims, &c)
-	if c.Aud != "https://fcm.googleapis.com" || c.Exp != 1000+12*3600 || c.Sub != "https://bat.example.com" {
+	if c.Aud != "https://fcm.googleapis.com" || c.Exp != 1000+12*3600 || c.Sub != "https://ent.example.com" {
 		t.Fatalf("claims %+v", c)
 	}
 	pub, _ := unb64(keys.Public)

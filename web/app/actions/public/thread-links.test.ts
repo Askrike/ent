@@ -3,11 +3,11 @@ import { describe, it } from 'node:test'
 
 import { matchesThread, threadLink } from './thread-links.ts'
 
-const origin = 'https://bat.example.com'
+const origin = 'https://ent.example.com'
 
 describe('threadLink', () => {
   it('recognises session pages on the dashboard', () => {
-    assert.deepEqual(threadLink('https://bat.example.com/sandboxes/web-app/sessions/3f9a1c22-aaaa', origin), {
+    assert.deepEqual(threadLink('https://ent.example.com/sandboxes/web-app/sessions/3f9a1c22-aaaa', origin), {
       sandbox: 'web-app',
       sessionId: '3f9a1c22-aaaa',
       href: '/sandboxes/web-app/sessions/3f9a1c22-aaaa',
@@ -20,9 +20,9 @@ describe('threadLink', () => {
   })
   it('leaves other links alone', () => {
     assert.equal(threadLink('https://elsewhere.com/sandboxes/a/sessions/b', origin), null)
-    assert.equal(threadLink('https://bat.example.com/sandboxes/a', origin), null)
-    assert.equal(threadLink('https://bat.example.com/sandboxes/a/sessions/b/images/c', origin), null)
-    assert.equal(threadLink('https://bat.example.com/sandboxes/%E0%A4%A/sessions/b', origin), null)
+    assert.equal(threadLink('https://ent.example.com/sandboxes/a', origin), null)
+    assert.equal(threadLink('https://ent.example.com/sandboxes/a/sessions/b/images/c', origin), null)
+    assert.equal(threadLink('https://ent.example.com/sandboxes/%E0%A4%A/sessions/b', origin), null)
   })
 })
 

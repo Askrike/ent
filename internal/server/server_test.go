@@ -10,7 +10,7 @@ import (
 )
 
 func newTestServer(t *testing.T) *Server {
-	s, err := New(Config{BaseURL: "https://bat.example.com", DataDir: t.TempDir(), Addr: ":0"})
+	s, err := New(Config{BaseURL: "https://ent.example.com", DataDir: t.TempDir(), Addr: ":0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,14 +26,14 @@ func TestPreviewTarget(t *testing.T) {
 		port int
 		ok   bool
 	}{
-		{"sbabc123-3000.bat.example.com", "sbabc123", 3000, true},
-		{"sbabc123-3000.bat.example.com:443", "sbabc123", 3000, true},
-		{"SBABC123-8080.BAT.EXAMPLE.COM", "sbabc123", 8080, true},
-		{"bat.example.com", "", 0, false},
+		{"sbabc123-3000.ent.example.com", "sbabc123", 3000, true},
+		{"sbabc123-3000.ent.example.com:443", "sbabc123", 3000, true},
+		{"SBABC123-8080.ENT.EXAMPLE.COM", "sbabc123", 8080, true},
+		{"ent.example.com", "", 0, false},
 		{"sbabc123-3000.evil.com", "", 0, false},
-		{"sbabc123-3000.x.bat.example.com", "", 0, false},
-		{"sbabc123-99999.bat.example.com", "", 0, false},
-		{"nope-3000.bat.example.com", "", 0, false},
+		{"sbabc123-3000.x.ent.example.com", "", 0, false},
+		{"sbabc123-99999.ent.example.com", "", 0, false},
+		{"nope-3000.ent.example.com", "", 0, false},
 	}
 	for _, c := range cases {
 		id, port, ok := s.previewTarget(c.host)
@@ -84,9 +84,9 @@ func TestCookieRejectedFromPreviewOrigin(t *testing.T) {
 	s := newTestServer(t)
 	h := s.Handler()
 	cookie := sessionFor(t, s, addUser(t, s, "admin", true))
-	for _, origin := range []string{"https://sbabc-3000.bat.example.com", "https://evil.com"} {
+	for _, origin := range []string{"https://sbabc-3000.ent.example.com", "https://evil.com"} {
 		req := httptest.NewRequest("GET", "/api/v1/sandboxes", nil)
-		req.Host = "bat.example.com"
+		req.Host = "ent.example.com"
 		req.Header.Set("Origin", origin)
 		req.AddCookie(cookie)
 		rec := httptest.NewRecorder()
@@ -96,8 +96,8 @@ func TestCookieRejectedFromPreviewOrigin(t *testing.T) {
 		}
 	}
 	req := httptest.NewRequest("GET", "/api/v1/sandboxes", nil)
-	req.Host = "bat.example.com"
-	req.Header.Set("Origin", "https://bat.example.com")
+	req.Host = "ent.example.com"
+	req.Header.Set("Origin", "https://ent.example.com")
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)

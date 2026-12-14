@@ -12,7 +12,7 @@ import (
 
 func newRetryServer(t *testing.T, dir string) *Server {
 	t.Helper()
-	s, err := New(Config{BaseURL: "https://bat.example.com", DataDir: dir, Addr: ":0"})
+	s, err := New(Config{BaseURL: "https://ent.example.com", DataDir: dir, Addr: ":0"})
 	if err != nil {
 		t.Fatal(err)
 	}

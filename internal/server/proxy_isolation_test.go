@@ -80,9 +80,9 @@ func TestSignedLinkRedirectStaysOnThePreviewHost(t *testing.T) {
 
 func TestPreviewCookiesStayOnTheirOwnHost(t *testing.T) {
 	h := http.Header{}
-	h.Add("Set-Cookie", "theme=dark; Domain=bat.example.com; Path=/; Secure")
+	h.Add("Set-Cookie", "theme=dark; Domain=ent.example.com; Path=/; Secure")
 	h.Add("Set-Cookie", "__Host-bat_session=stolen; Path=/; Secure")
-	h.Add("Set-Cookie", "bat_session=stolen; Domain=.bat.example.com; Path=/api/v1/env")
+	h.Add("Set-Cookie", "bat_session=stolen; Domain=.ent.example.com; Path=/api/v1/env")
 	keepCookiesOnThisHost(h)
 	if got := h.Values("Set-Cookie"); len(got) != 1 || got[0] != "theme=dark; Path=/; Secure" {
 		t.Fatalf("Set-Cookie after filtering: %q", got)

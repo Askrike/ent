@@ -8,7 +8,7 @@ import {
   filePreview,
 } from "./file-links.ts";
 
-const origin = "https://bat.example.com";
+const origin = "https://ent.example.com";
 const token = "0123456789abcdef0123456789abcdef";
 
 describe("fileLinkTarget", () => {

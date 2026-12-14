@@ -68,13 +68,13 @@ func TestEverySandboxGetsTheBatSkillWithEveryReferenceItLists(t *testing.T) {
 		}
 		byPath[f.Path] = string(f.Content)
 	}
-	skillDir := path.Join(sandboxSkillsDir, "bat")
+	skillDir := path.Join(sandboxSkillsDir, "ent")
 	skill, ok := byPath[path.Join(skillDir, "SKILL.md")]
 	if !ok {
 		t.Fatalf("no %s/SKILL.md among %d files", skillDir, len(files))
 	}
-	if !strings.HasPrefix(skill, "---\nname: bat\ndescription: ") {
-		t.Error("the bat skill does not start with frontmatter naming it")
+	if !strings.HasPrefix(skill, "---\nname: ent\ndescription: ") {
+		t.Error("the ent skill does not start with frontmatter naming it")
 	}
 	for p := range byPath {
 		if strings.HasPrefix(p, skillDir+"/reference/") && !strings.Contains(skill, "`"+strings.TrimPrefix(p, skillDir+"/")+"`") {
@@ -87,18 +87,18 @@ func TestEverySandboxGetsTheBatSkillWithEveryReferenceItLists(t *testing.T) {
 		}
 	}
 	if !strings.Contains(sandboxMemory(store.SandboxRecord{}), "`~/.claude/skills/ent`") {
-		t.Error("the sandbox CLAUDE.md never points to the bat skill")
+		t.Error("the sandbox CLAUDE.md never points to the ent skill")
 	}
-	if slices.Contains(retiredSandboxSkills, "bat") {
-		t.Error("the bat skill is listed as retired, so every configure would delete it")
+	if slices.Contains(retiredSandboxSkills, "ent") {
+		t.Error("the ent skill is listed as retired, so every configure would delete it")
 	}
 }
 
 func TestSandboxLinksAreWrittenOutForThisSandbox(t *testing.T) {
 	rec := store.SandboxRecord{Sandbox: api.Sandbox{ID: "sb123", Name: "mossy-oak"}}
-	placeholders := sandboxPlaceholders("https://bat.example.com", "bat.example.com", rec)
+	placeholders := sandboxPlaceholders("https://ent.example.com", "ent.example.com", rec)
 	memory := placeholders.Replace(sandboxMemory(rec))
-	if !strings.Contains(memory, "https://bat.example.com/sandboxes/mossy-oak?tab=desktop") {
+	if !strings.Contains(memory, "https://ent.example.com/sandboxes/mossy-oak?tab=desktop") {
 		t.Error("the CLAUDE.md desktop link is not written out for this sandbox")
 	}
 	for _, f := range append(sandboxSkillFiles(placeholders), agentproto.File{Path: "CLAUDE.md", Content: []byte(memory)}) {

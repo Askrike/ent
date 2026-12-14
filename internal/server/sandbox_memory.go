@@ -11,7 +11,7 @@ import (
 	sandboxskills "github.com/Askrike/ent/skills/sandbox"
 )
 
-const sandboxIntro = `# You are running inside a Ent sandbox
+const sandboxIntro = `# You are running inside an Ent sandbox
 
 This machine is a persistent Ubuntu 24.04 microVM that belongs to the user. You have passwordless sudo, Docker, Node, Go, Rust, Python, git and gh.
 
@@ -62,7 +62,7 @@ The user talks to you from the Ent dashboard at ` + "`$BAT_URL`" + ` or from Cla
 - You cannot see the user's own computer either. When they mention a file on it (their desktop, Downloads, a resume, a photo), do not search this sandbox for it: say you cannot see their computer and ask them to attach it with the paperclip in the message box, or to paste or drop it there. Attached files land in ` + "`~/.bat/uploads/`" + `.
 - API keys and other secrets for their apps belong in Settings → Environment, which puts them in the environment of every sandbox they own within seconds, running ones included: new shells and restarted programs see them, no sandbox restart needed. Point the user there and never ask for a key in the chat.
 - There are no texts or emails. To be told when you finish or need them, the user turns on push notifications in Settings → Notifications.
-- The ` + "`bat`" + ` CLI is installed on the user's own computer, not in this sandbox, which only has ` + "`bat-android`" + `. When the user pastes a ` + "`bat`" + ` command, tell them to run it in a terminal on their computer, or do what it asks yourself if you can. ` + "`ent sessions`" + ` picks a session and attaches to it, ` + "`ent desktop <sandbox>`" + ` opens the screen in their browser, ` + "`ent ssh <sandbox>`" + ` opens a shell here, ` + "`ent open`" + ` opens the dashboard, and ` + "`curl -fsSL $BAT_URL/install-cli.sh | sh`" + ` installs it (on Windows also ` + "`irm $BAT_URL/install-cli.ps1 | iex`" + ` in PowerShell).
+- The ` + "`ent`" + ` CLI is installed on the user's own computer, not in this sandbox, which only has ` + "`bat-android`" + `. When the user pastes a ` + "`ent`" + ` command, tell them to run it in a terminal on their computer, or do what it asks yourself if you can. ` + "`ent sessions`" + ` picks a session and attaches to it, ` + "`ent desktop <sandbox>`" + ` opens the screen in their browser, ` + "`ent ssh <sandbox>`" + ` opens a shell here, ` + "`ent open`" + ` opens the dashboard, and ` + "`curl -fsSL $BAT_URL/install-cli.sh | sh`" + ` installs it (on Windows also ` + "`irm $BAT_URL/install-cli.ps1 | iex`" + ` in PowerShell).
 
 ## Previews
 
@@ -70,7 +70,7 @@ To show the user something running on a port, run ` + "`expose <port>`" + `. It 
 
 ## Files
 
-To give the user a file, run ` + "`share <file>`" + ` and put the link it prints in your reply on its own line, not in a code span. The dashboard shows it as a card with a preview and a Download button, a browser opens a page with a preview and a Download button, and ` + "`curl -fLOJ <link>`" + ` saves it from any terminal. Mention the curl command when the user works in a terminal. Links work without signing in for 7 days, so anyone who has one can download the file. Archive folders first with ` + "`tar czf`" + `. If ` + "`share`" + ` is not found, this sandbox's agent is still updating itself, which takes a few minutes after a Ent update: wait a minute and try again.
+To give the user a file, run ` + "`share <file>`" + ` and put the link it prints in your reply on its own line, not in a code span. The dashboard shows it as a card with a preview and a Download button, a browser opens a page with a preview and a Download button, and ` + "`curl -fLOJ <link>`" + ` saves it from any terminal. Mention the curl command when the user works in a terminal. Links work without signing in for 7 days, so anyone who has one can download the file. Archive folders first with ` + "`tar czf`" + `. If ` + "`share`" + ` is not found, this sandbox's agent is still updating itself, which takes a few minutes after an Ent update: wait a minute and try again.
 
 ## Linking to sessions
 
@@ -111,7 +111,7 @@ func sandboxMemory(rec store.SandboxRecord) string {
 
 const sandboxSkillsDir = "/home/user/.claude/skills"
 
-var retiredSandboxSkills = []string{"bat-about", "bat-share-ports", "bat-keep-running", "bat-source-code", "bat-files", "bat-github", "bat-claude", "bat-machine", "bat-secrets-and-logins", "bat-sharing"}
+var retiredSandboxSkills = []string{"bat-about", "bat-share-ports", "bat-keep-running", "bat-source-code", "bat-files", "bat-github", "bat-claude", "bat-machine", "bat-secrets-and-logins", "bat-sharing", "bat", "ent-desktop", "ent-parallel-agents", "ent-preview-apps", "ent-sandboxes"}
 
 func removeRetiredSandboxSkills() string {
 	paths := make([]string, len(retiredSandboxSkills))

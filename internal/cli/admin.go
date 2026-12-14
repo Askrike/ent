@@ -43,8 +43,8 @@ func loginCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "login [url]",
 		GroupID: "admin",
-		Short:   "Log the CLI in to a Ent server",
-		Example: "  ent login bat.example.com\n  ent login https://bat.example.com --token bat_...",
+		Short:   "Log the CLI in to an Ent server",
+		Example: "  ent login ent.example.com\n  ent login https://ent.example.com --token bat_...",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, _ := client.LoadConfig()
@@ -52,7 +52,7 @@ func loginCmd() *cobra.Command {
 				cfg.URL = normalizeURL(args[0])
 			}
 			if cfg.URL == "" {
-				return errors.New("pass the URL of your Ent server, e.g. ent login bat.example.com")
+				return errors.New("pass the URL of your Ent server, e.g. ent login ent.example.com")
 			}
 			ctx := cmd.Context()
 			var status api.Status

@@ -8,7 +8,7 @@ import (
 )
 
 func commandTree(sub *cobra.Command) *cobra.Command {
-	root := &cobra.Command{Use: "bat"}
+	root := &cobra.Command{Use: "ent"}
 	root.AddCommand(sub)
 	acceptCurrent(root)
 	return sub
@@ -45,7 +45,7 @@ func TestExplicitSandboxCommandsNeedTheName(t *testing.T) {
 func TestArgumentErrorsNameWhatIsMissing(t *testing.T) {
 	set := commandTree(&cobra.Command{Use: "set KEY=VALUE...", Args: cobra.MinimumNArgs(1), RunE: noop})
 	err := set.Args(set, nil)
-	if err == nil || !strings.HasPrefix(err.Error(), "missing KEY=VALUE...\nusage: bat set KEY=VALUE...") {
+	if err == nil || !strings.HasPrefix(err.Error(), "missing KEY=VALUE...\nusage: ent set KEY=VALUE...") {
 		t.Fatalf("set with no arguments: %v", err)
 	}
 	exec := commandTree(&cobra.Command{Use: "exec [sandbox] -- <command...>", Args: cobra.MinimumNArgs(2), RunE: noop})

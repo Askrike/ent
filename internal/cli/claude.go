@@ -167,7 +167,7 @@ func shownArg(arg string) string {
 }
 
 func claudeHelpText(cmd *cobra.Command) error {
-	fmt.Printf("%s\n\nUsage:\n  bat %s\n\nExamples:\n%s\n", cmd.Long, cmd.Use, cmd.Example)
+	fmt.Printf("%s\n\nUsage:\n  ent %s\n\nExamples:\n%s\n", cmd.Long, cmd.Use, cmd.Example)
 	name, err := selectedName("")
 	if err != nil || name == "" {
 		return nil

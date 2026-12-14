@@ -74,7 +74,7 @@ case "$(uname -s)" in
   Linux) OS=linux ;;
   Darwin) OS=darwin ;;
   MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe ;;
-  *) echo "bat runs on Linux, macOS and Windows, not $(uname -s)" >&2; exit 1 ;;
+  *) echo "Ent runs on Linux, macOS and Windows, not $(uname -s)" >&2; exit 1 ;;
 esac
 
 case "$(uname -m)" in
@@ -88,14 +88,22 @@ mkdir -p "$DIR"
 TMP="$(mktemp)"
 curl -fsSL "$BAT_URL/download/bat-$OS-$ARCH$EXE" -o "$TMP"
 chmod +x "$TMP"
-if [ "$OS" = windows ] && [ -e "$DIR/bat$EXE" ]; then
-  rm -f "$DIR/bat$EXE.old" "$DIR/bat$EXE".*.old 2>/dev/null || true
-  OLD="$DIR/bat$EXE.old"
-  [ -e "$OLD" ] && OLD="$DIR/bat$EXE.$$.old"
-  mv -f "$DIR/bat$EXE" "$OLD" 2>/dev/null || true
+if [ "$OS" = windows ]; then
+  for NAME in ent bat; do
+    [ -e "$DIR/$NAME$EXE" ] || continue
+    rm -f "$DIR/$NAME$EXE.old" "$DIR/$NAME$EXE".*.old 2>/dev/null || true
+    OLD="$DIR/$NAME$EXE.old"
+    [ -e "$OLD" ] && OLD="$DIR/$NAME$EXE.$$.old"
+    mv -f "$DIR/$NAME$EXE" "$OLD" 2>/dev/null || true
+  done
 fi
-mv -f "$TMP" "$DIR/bat$EXE"
-printf '\033[32m✓\033[0m installed bat to %s\n' "$DIR/bat$EXE"
+mv -f "$TMP" "$DIR/ent$EXE"
+if [ "$OS" = windows ]; then
+  cp -f "$DIR/ent$EXE" "$DIR/bat$EXE"
+else
+  ln -sfn ent "$DIR/bat"
+fi
+printf '\033[32m✓\033[0m installed ent to %s\n' "$DIR/ent$EXE"
 
 if [ "$OS" = windows ] && command -v powershell.exe >/dev/null 2>&1; then
   WINDIR_BAT="$(cygpath -w "$DIR")"
@@ -133,8 +141,8 @@ if [ "$OS" = windows ]; then
   esac
 fi
 
-$RUN "$DIR/bat$EXE" login "$BAT_URL" </dev/tty
-exec $RUN "$DIR/bat$EXE" setup </dev/tty
+$RUN "$DIR/ent$EXE" login "$BAT_URL" </dev/tty
+exec $RUN "$DIR/ent$EXE" setup </dev/tty
 `
 
 const installCLIPowerShellScript = `& {
@@ -143,16 +151,17 @@ $ProgressPreference = 'SilentlyContinue'
 
 $BatUrl = '__BAT_URL__'
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
-$Dir = if ($env:BAT_INSTALL_DIR) { $env:BAT_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\bat' }
+$Dir = if ($env:BAT_INSTALL_DIR) { $env:BAT_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\ent' }
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
-$Exe = Join-Path $Dir 'bat.exe'
+$Exe = Join-Path $Dir 'ent.exe'
 $Tmp = "$Exe.download"
 Invoke-WebRequest -UseBasicParsing -Uri "$BatUrl/download/bat-windows-$Arch.exe" -OutFile $Tmp
 Remove-Item -Force -ErrorAction SilentlyContinue "$Exe.old", "$Exe.*.old"
 $Old = if (Test-Path "$Exe.old") { "$Exe.$PID.old" } else { "$Exe.old" }
 if (Test-Path $Exe) { Move-Item $Exe $Old }
 Move-Item $Tmp $Exe
-Write-Host "installed bat to $Exe"
+Copy-Item -Force $Exe (Join-Path $Dir 'bat.exe')
+Write-Host "installed ent to $Exe"
 
 $UserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if (($UserPath -split ';') -notcontains $Dir) {

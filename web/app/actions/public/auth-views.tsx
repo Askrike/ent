@@ -15,7 +15,7 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
   return () => {
     let { token } = handle.props
     if (!token) {
-      let origin = typeof location === 'undefined' ? 'https://bat.example.com' : location.origin
+      let origin = typeof location === 'undefined' ? 'https://ent.example.com' : location.origin
       return (
         <div class="auth-card">
           <h1>Welcome aboard</h1>
@@ -25,7 +25,7 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
           </p>
           <div class="stack">
             <span class="hint">To print it again, run this next to your docker-compose.yml:</span>
-            <CodeBlock code="docker compose exec bat ent server setup-link" wrap />
+            <CodeBlock code="docker compose exec ent ent server setup-link" wrap />
             <span class="hint">Or, without Docker:</span>
             <CodeBlock code={`sudo ent server setup-link --data /var/lib/bat-server --url ${origin}`} wrap />
           </div>

@@ -19,11 +19,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 COPY --from=go /src/dist /app/dist
 COPY --from=web /app/web /app/web
-RUN ARCH="$(dpkg --print-architecture)" && install -m 0755 "/app/dist/bat-linux-$ARCH" /usr/local/bin/bat
+RUN ARCH="$(dpkg --print-architecture)" && install -m 0755 "/app/dist/bat-linux-$ARCH" /usr/local/bin/bat && ln -s bat /usr/local/bin/ent
 ENV BAT_DATA_DIR=/data \
     BAT_WEB_DIR=/app/web \
     BAT_DIST_DIR=/app/dist \
     BAT_ADDR=:8080
 VOLUME /data
 EXPOSE 8080
-ENTRYPOINT ["/usr/bin/tini", "--", "bat", "server"]
+ENTRYPOINT ["/usr/bin/tini", "--", "ent", "server"]

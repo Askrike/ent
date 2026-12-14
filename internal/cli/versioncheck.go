@@ -24,7 +24,7 @@ type versionCheck struct {
 var skipVersionCheck = map[string]bool{
 	"ent server": true, "ent worker join": true, "ent worker run": true, "ent worker leave": true,
 	"ent mcp": true, "ent update": true, "ent version": true, "ent login": true, "ent logout": true,
-	"ent help": true, "ent completion": true, "bat __complete": true, "bat __completeNoDesc": true,
+	"ent help": true, "ent completion": true, "ent __complete": true, "ent __completeNoDesc": true,
 }
 
 func versionCheckPath() string {

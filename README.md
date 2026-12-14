@@ -68,7 +68,7 @@ $ ent routine create nightly --cron '0 3 * * *' -s mossy-oak --cwd app --prompt 
 - **One command to install.** `install-server.sh` checks your DNS and ports, starts the control plane with HTTPS, makes the same machine a worker and hands you a one-time setup link.
 - **Self-registering workers.** `curl …/install.sh | sudo sh -s -- --token …` turns any KVM-capable Linux box into a worker. Workers only connect outward, so they work behind NAT or at home.
 - **Teams with quotas.** People sign in with GitHub. The admin decides who may, and how many vCPUs, how much memory and how much disk each person gets. Everyone brings their own Claude and GitHub, so sandboxes carry only their owner's credentials.
-- **One binary.** `bat` is the CLI, the control plane and the worker. Go and SQLite, no Kubernetes.
+- **One binary.** `ent` is the CLI, the control plane and the worker. Go and SQLite, no Kubernetes.
 
 <table>
   <tr>
@@ -156,9 +156,9 @@ The install script writes a [`docker-compose.yml`](deploy/docker/docker-compose.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/docker/docker-compose.yml -o docker-compose.yml
-sed -i 's/bat.example.com/bat.yourdomain.com/' docker-compose.yml
+sed -i 's/ent.example.com/bat.yourdomain.com/' docker-compose.yml
 docker compose up -d
-docker compose exec bat ent server setup-link
+docker compose exec ent ent server setup-link
 ```
 
 Without Docker, the dashboard needs Node 24 and a systemd unit; see [`docs/self-hosting.md`](docs/self-hosting.md#control-plane-on-a-plain-linux-server). Behind your own proxy, run `ent server --url https://bat.yourdomain.com --addr :8080` and proxy both `bat.yourdomain.com` and `*.bat.yourdomain.com` to it with WebSockets enabled; see [Behind a reverse proxy](docs/self-hosting.md#behind-a-reverse-proxy).
@@ -301,7 +301,7 @@ jobs:
 
 </details>
 
-The webhook answers `202` with `{"runs":[…]}`, each run with its `id`. A repeated `Idempotency-Key` (or GitHub's own `X-GitHub-Delivery`) returns the same run instead of starting another. `GET /api/v1/runs/<id>` reports a run's `status` (`queued`, `running`, then `succeeded`, `failed`, `skipped` and so on), `summary` and `session`; it accepts an API token or the webhook's own token as a bearer token, so the job polls without a Ent login. From a terminal, `ent routine run qa --wait` prints Claude's summary and exits 1 if the run failed, and `ent routine runs qa` lists recent runs.
+The webhook answers `202` with `{"runs":[…]}`, each run with its `id`. A repeated `Idempotency-Key` (or GitHub's own `X-GitHub-Delivery`) returns the same run instead of starting another. `GET /api/v1/runs/<id>` reports a run's `status` (`queued`, `running`, then `succeeded`, `failed`, `skipped` and so on), `summary` and `session`; it accepts an API token or the webhook's own token as a bearer token, so the job polls without an Ent login. From a terminal, `ent routine run qa --wait` prints Claude's summary and exits 1 if the run failed, and `ent routine runs qa` lists recent runs.
 
 Ent tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common user flows, and a routine fired every day walks through them on the live dashboard and pushes fixes for what it finds broken.
 
@@ -312,7 +312,7 @@ Ent tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common u
 | OS | Ubuntu 24.04, user `user` with passwordless sudo, systemd |
 | Languages | Node 24 (pnpm, bun), Python 3.12 (uv, pipx), Go, Rust |
 | Tools | Docker + Compose, git, gh, ripgrep, jq, ffmpeg, tmux, build-essential |
-| Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome, `desktop` MCP for any GUI app, a Ent plugin with `schedule` and `create_routine` so Claude can do things later or on a schedule, and `request_login` so you sign its Chrome in to a site from the dashboard |
+| Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome, `desktop` MCP for any GUI app, an Ent plugin with `schedule` and `create_routine` so Claude can do things later or on a schedule, and `request_login` so you sign its Chrome in to a site from the dashboard |
 | Desktop | XFCE at 1920×1080, Google Chrome |
 | Network | Private IP, outbound internet, cloud metadata blocked, sandboxes isolated from each other |
 | Helpers | `expose <port>` prints a preview URL and `share <file>` a download link that shows as a file card in the session; Claude gets a `ent` skill describing how Ent works (the machine, dashboard, previews, accounts, GitHub, Claude subscriptions, templates, routines, the CLI) and where its source is, so it can help with anything Ent offers; with **Ent in sandboxes** on (Settings), the `ent` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
@@ -428,7 +428,7 @@ flowchart LR
   subgraph cp[Control plane: ent server]
     api[REST + WebSocket API]
     db[(SQLite)]
-    proxy[Preview proxy<br/>*.bat.example.com]
+    proxy[Preview proxy<br/>*.ent.example.com]
     web[Dashboard<br/>Remix 3]
   end
   subgraph w1[Worker: ent worker]

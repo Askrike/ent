@@ -87,7 +87,7 @@ func signIn(t *testing.T, s *Server, login string, cookies ...*http.Cookie) (*ht
 		t.Fatalf("start sign-in: %d", rec.Code)
 	}
 	loc, _ := url.Parse(rec.Header().Get("Location"))
-	if loc.Query().Get("client_id") != "cid" || loc.Query().Get("redirect_uri") != "https://bat.example.com/auth/github/callback" {
+	if loc.Query().Get("client_id") != "cid" || loc.Query().Get("redirect_uri") != "https://ent.example.com/auth/github/callback" {
 		t.Fatalf("authorize URL: %s", loc)
 	}
 	callback := httptest.NewRequest("GET", "/auth/github/callback?code="+login+"&state="+loc.Query().Get("state"), nil)
@@ -118,7 +118,7 @@ func statusWith(t *testing.T, s *Server, cookie *http.Cookie) api.Status {
 
 func send(s *Server, method, path, body string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	req.Host = "bat.example.com"
+	req.Host = "ent.example.com"
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
@@ -209,7 +209,7 @@ func TestFirstSignInBecomesAdminAndOthersNeedAnInvite(t *testing.T) {
 }
 
 func TestPinnedAdminCannotBeClaimedByAnotherAccount(t *testing.T) {
-	s, err := New(Config{BaseURL: "https://bat.example.com", DataDir: t.TempDir(), AdminGitHub: "alice"})
+	s, err := New(Config{BaseURL: "https://ent.example.com", DataDir: t.TempDir(), AdminGitHub: "alice"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,7 +240,7 @@ func TestLegacyPasswordServerMigratesToAdmin(t *testing.T) {
 	st, _ = store.Open(dir)
 	st.Close()
 
-	s, err := New(Config{BaseURL: "https://bat.example.com", DataDir: dir})
+	s, err := New(Config{BaseURL: "https://ent.example.com", DataDir: dir})
 	if err != nil {
 		t.Fatal(err)
 	}

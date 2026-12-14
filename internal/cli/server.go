@@ -22,7 +22,7 @@ func serverCmd() *cobra.Command {
 		Use:     "server",
 		GroupID: "admin",
 		Short:   "Run the Ent control plane (API, dashboard, worker gateway)",
-		Example: "  ent server --url https://bat.example.com --data /var/lib/bat\n  ent server --url https://bat.example.com --addr :443 --tls",
+		Example: "  ent server --url https://ent.example.com --data /var/lib/bat\n  ent server --url https://ent.example.com --addr :443 --tls",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cfg.WebDir != "" && cfg.WebUpstream == "" {
 				cfg.WebUpstream = "http://127.0.0.1:44200"
@@ -40,7 +40,7 @@ func serverCmd() *cobra.Command {
 	}
 	persistent := cmd.PersistentFlags()
 	persistent.StringVar(&cfg.DataDir, "data", envOr("BAT_DATA_DIR", "./bat-data"), "data directory for the database and certificates (env BAT_DATA_DIR)")
-	persistent.StringVar(&cfg.BaseURL, "url", os.Getenv("BAT_PUBLIC_URL"), "public URL of this server, e.g. https://bat.example.com (env BAT_PUBLIC_URL)")
+	persistent.StringVar(&cfg.BaseURL, "url", os.Getenv("BAT_PUBLIC_URL"), "public URL of this server, e.g. https://ent.example.com (env BAT_PUBLIC_URL)")
 	f := cmd.Flags()
 	f.StringVar(&cfg.Addr, "addr", envOr("BAT_ADDR", ":8080"), "listen address (env BAT_ADDR)")
 	f.StringVar(&cfg.AdminGitHub, "admin-github", os.Getenv("BAT_ADMIN_GITHUB"), "GitHub username of the admin; only that account can claim or keep the admin role (env BAT_ADMIN_GITHUB)")

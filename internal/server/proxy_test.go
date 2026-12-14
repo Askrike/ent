@@ -143,7 +143,7 @@ func TestPreviewPresentsSameOriginRequestsAsLocal(t *testing.T) {
 	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return net.Dial("tcp", backend.Listener.Addr().String())
 	}}
-	preview := "sbdev-3000.bat.example.com"
+	preview := "sbdev-3000.ent.example.com"
 	send := func(method, upgrade, origin string) {
 		req := httptest.NewRequest(method, "https://"+preview+"/_next/hmr", nil)
 		if upgrade != "" {
@@ -178,8 +178,8 @@ func TestPreviewPresentsSameOriginRequestsAsLocal(t *testing.T) {
 }
 
 func TestDevServerHostEnv(t *testing.T) {
-	env := devServerHostEnv("bat.example.com")
-	if env["__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS"] != ".bat.example.com" || env["RAILS_DEVELOPMENT_HOSTS"] != ".bat.example.com" {
+	env := devServerHostEnv("ent.example.com")
+	if env["__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS"] != ".ent.example.com" || env["RAILS_DEVELOPMENT_HOSTS"] != ".ent.example.com" {
 		t.Fatal(env)
 	}
 	if devServerHostEnv("") != nil {

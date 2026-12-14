@@ -108,7 +108,7 @@ func TestSharingAFileGivesALinkThatDownloadsItWithoutSigningIn(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("share: %d %s", code, raw)
 	}
-	if !strings.HasPrefix(link.URL, "https://bat.example.com/files/") || !strings.HasSuffix(link.URL, "/report%20v2.txt") {
+	if !strings.HasPrefix(link.URL, "https://ent.example.com/files/") || !strings.HasSuffix(link.URL, "/report%20v2.txt") {
 		t.Fatalf("unexpected url %q", link.URL)
 	}
 	if link.Name != "report v2.txt" || link.Size != 23 || link.State != api.FileReady || link.SandboxName != rec.Name {
@@ -123,7 +123,7 @@ func TestSharingAFileGivesALinkThatDownloadsItWithoutSigningIn(t *testing.T) {
 
 	srv := httptest.NewServer(s.Handler())
 	defer srv.Close()
-	path := strings.TrimPrefix(link.URL, "https://bat.example.com")
+	path := strings.TrimPrefix(link.URL, "https://ent.example.com")
 	res, err := http.Get(srv.URL + path)
 	if err != nil {
 		t.Fatal(err)
@@ -172,7 +172,7 @@ func TestBrowsersOpeningAFileLinkGetThePreviewPage(t *testing.T) {
 		served = append(served, r.URL.Path)
 		io.WriteString(w, "<html>preview</html>")
 	})
-	path := strings.TrimPrefix(link.URL, "https://bat.example.com")
+	path := strings.TrimPrefix(link.URL, "https://ent.example.com")
 
 	page := httptest.NewRequest("GET", path, nil)
 	page.Header.Set("Sec-Fetch-Dest", "document")
@@ -233,7 +233,7 @@ func TestFileLinksStopWorkingWhenExpiredUnknownOrStopped(t *testing.T) {
 	if err := s.store.SetSandboxState(t.Context(), rec.ID, api.SandboxStopped, nil, ""); err != nil {
 		t.Fatal(err)
 	}
-	path := strings.TrimPrefix(link.URL, "https://bat.example.com")
+	path := strings.TrimPrefix(link.URL, "https://ent.example.com")
 	if out := get(path); out.Code != http.StatusServiceUnavailable || !strings.Contains(out.Body.String(), "stopped") {
 		t.Fatalf("stopped: %d %s", out.Code, out.Body)
 	}

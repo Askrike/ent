@@ -20,7 +20,7 @@ var runningMove = regexp.MustCompile(`^(\S+) is running; stop it before moving i
 
 var freeMemory = regexp.MustCompile(`(\d+) MB memory free`)
 
-var unknownTopCommand = regexp.MustCompile(`^unknown command "[^"]*" for "bat"$`)
+var unknownTopCommand = regexp.MustCompile(`^unknown command "[^"]*" for "ent"$`)
 
 func errorHint(err error) string {
 	if unknownTopCommand.MatchString(err.Error()) {

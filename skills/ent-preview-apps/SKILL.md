@@ -1,6 +1,6 @@
 ---
 name: ent-preview-apps
-description: Run a web app or API inside a Ent sandbox and share it through an HTTPS preview URL. Use when the user wants to see, demo, test or share something running in a sandbox (dev servers, Storybook, Jupyter, APIs, webhooks).
+description: Run a web app or API inside an Ent sandbox and share it through an HTTPS preview URL. Use when the user wants to see, demo, test or share something running in a sandbox (dev servers, Storybook, Jupyter, APIs, webhooks).
 ---
 
 # Previewing apps from a sandbox
