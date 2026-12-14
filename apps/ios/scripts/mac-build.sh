@@ -10,7 +10,7 @@ need() {
   command -v "$1" >/dev/null 2>&1 || { echo "$1 is required: $2" >&2; exit 1; }
 }
 
-need xcodebuild "install Xcode 16 or newer from the App Store, then run xcode-select -s /Applications/Xcode.app"
+need xcodebuild "install Xcode 26 or newer from the App Store, then run xcode-select -s /Applications/Xcode.app"
 if ! command -v xcodegen >/dev/null 2>&1; then
   need brew "install Homebrew from https://brew.sh or XcodeGen from https://github.com/yonaskolb/XcodeGen"
   brew install xcodegen

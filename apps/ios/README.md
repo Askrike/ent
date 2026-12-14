@@ -7,6 +7,7 @@ A native iPhone and iPad app for following and steering Claude sessions in ent s
 - **Sign in** to any ent server with the same device flow as `ent login`: the app opens the server's `/device` page in an `ASWebAuthenticationSession`, you sign in with GitHub and approve the code, and the app receives a `bat_` API token that it keeps in the Keychain. An API token can be pasted instead. Signing out revokes the token on the server.
 - **Sessions inbox**: every session across your sandboxes, grouped into Needs you, Working and Recent, with search, unread dots, pull to refresh, swipe to archive and a badge on the tab for sessions that need you. Sub-sessions fold into their parent as `+N`.
 - **Live transcript**: opens instantly from a disk cache, then streams the session over server-sent events. Tool calls collapse into one expandable row per run of steps, each step opens its input and result. Markdown, code, links and images are rendered natively.
+- **Dictate**: the mic in the composer and in New Session turns speech into text with Apple's `SpeechAnalyzer` and `SpeechTranscriber`, entirely on the device, writing words into the field as you speak. Tap it again to stop. The first use in a language downloads Apple's speech model for it.
 - **Steer**: send messages (queued while Claude works, or long-press Send to interrupt), cancel or retry queued messages, interrupt Claude, and start a new session in any sandbox, folder and model.
 - **Answer what needs you**: Claude's multiple-choice questions, permission prompts (Bash, edits, plan approval and so on, including free-text answers) and sign-in requests, where you can use a saved login, fill in the fields Claude asked for (a username and password with iOS Password AutoFill, or a PIN, customer number and the like), open the sandbox desktop, or decline.
 - **Sandboxes**: state, start and stop, the sandbox's sessions, and its listening ports, which open as private preview links in Safari View Controller.
@@ -51,7 +52,7 @@ Add `ENT_LIVE_E2E=1` to also run the end-to-end test: it creates a small sandbox
 
 ### Mac
 
-On any Mac with Xcode 16 or newer:
+On any Mac with Xcode 26 or newer (the app needs iOS 26):
 
 ```sh
 apps/ios/scripts/mac-build.sh
