@@ -3097,6 +3097,10 @@ html[data-console-maximized] body {
   scrollbar-width: thin;
 }
 
+.console .xterm .xterm-viewport {
+  background-color: var(--console);
+}
+
 .ports-form {
   display: flex;
   align-items: flex-end;
