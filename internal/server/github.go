@@ -231,7 +231,7 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimSpace(req.Name)
 	if name == "" {
-		name = "bat-" + randomID(6)
+		name = "ent-" + randomID(6)
 	}
 	exp := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)
 	purpose := "github-manifest"
