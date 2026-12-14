@@ -71,6 +71,9 @@ func TestLoginLinkFlow(t *testing.T) {
 	if !s.authenticated(probe) {
 		t.Fatal("session from login link is not valid")
 	}
+	if u, err := s.store.User(t.Context(), admin.ID); err != nil || u.LastLoginAt == nil {
+		t.Fatalf("sign-in through a link was not recorded as the last sign-in: %+v %v", u.LastLoginAt, err)
+	}
 
 	again := httptest.NewRecorder()
 	h.ServeHTTP(again, httptest.NewRequest(http.MethodGet, path, nil))

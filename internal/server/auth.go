@@ -188,6 +188,9 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID str
 	if err := s.store.CreateSession(r.Context(), hashToken(id), userID, sessionTTL); err != nil {
 		return err
 	}
+	if err := s.store.TouchLogin(r.Context(), userID); err != nil {
+		s.log.Warn("record sign-in", "user", userID, "err", err)
+	}
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.sessionCookieName(),
 		Value:    id,

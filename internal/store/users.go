@@ -94,6 +94,11 @@ func (s *Store) RecordLogin(ctx context.Context, id string, githubID int64, logi
 	return err
 }
 
+func (s *Store) TouchLogin(ctx context.Context, id string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ?`, time.Now().Unix(), id)
+	return err
+}
+
 func (s *Store) RebindUser(ctx context.Context, id, login string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE users SET github_id = NULL, login = ? WHERE id = ?`, login, id)
 	return err
