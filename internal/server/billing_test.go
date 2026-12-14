@@ -109,7 +109,7 @@ func TestBillingSignatureAcceptsOnlyFreshExactSignatures(t *testing.T) {
 func TestBillingTicketIsSignedAndExpiresInAMinute(t *testing.T) {
 	secret := []byte(testBillingSecret)
 	now := time.Now()
-	ticket := makeBillingTicket(secret, api.User{ID: "u1", Login: "octocat"}, now)
+	ticket := makeBillingTicket(secret, api.User{ID: "u1", Login: "octocat", Admin: true}, now)
 	payload, mac, ok := strings.Cut(ticket, ".")
 	if !ok || mac != billingMAC(secret, payload) {
 		t.Fatalf("ticket %q is not payload.hmac", ticket)
@@ -120,7 +120,7 @@ func TestBillingTicketIsSignedAndExpiresInAMinute(t *testing.T) {
 	}
 	var got billingTicket
 	json.Unmarshal(raw, &got)
-	if got.UID != "u1" || got.Login != "octocat" || got.Exp != now.Add(time.Minute).Unix() {
+	if got.UID != "u1" || got.Login != "octocat" || !got.Admin || got.Exp != now.Add(time.Minute).Unix() {
 		t.Fatalf("ticket payload %+v", got)
 	}
 }
@@ -408,7 +408,7 @@ func TestBillingPortalRedirectsWithATicket(t *testing.T) {
 	raw, _ := base64.RawURLEncoding.DecodeString(payload)
 	var ticket billingTicket
 	json.Unmarshal(raw, &ticket)
-	if mac != billingMAC([]byte(testBillingSecret), payload) || ticket.UID != u.ID || ticket.Exp-time.Now().Unix() > 60 {
+	if mac != billingMAC([]byte(testBillingSecret), payload) || ticket.UID != u.ID || ticket.Admin || ticket.Exp-time.Now().Unix() > 60 {
 		t.Fatalf("ticket %+v", ticket)
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" {

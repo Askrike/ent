@@ -111,11 +111,12 @@ func verifyBillingSignature(secret []byte, header string, body []byte, now time.
 type billingTicket struct {
 	UID   string `json:"uid"`
 	Login string `json:"login"`
+	Admin bool   `json:"admin"`
 	Exp   int64  `json:"exp"`
 }
 
 func makeBillingTicket(secret []byte, u api.User, now time.Time) string {
-	raw, _ := json.Marshal(billingTicket{UID: u.ID, Login: u.Login, Exp: now.Add(billingTicketTTL).Unix()})
+	raw, _ := json.Marshal(billingTicket{UID: u.ID, Login: u.Login, Admin: u.Admin, Exp: now.Add(billingTicketTTL).Unix()})
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	return payload + "." + billingMAC(secret, payload)
 }
