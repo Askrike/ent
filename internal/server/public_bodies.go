@@ -12,6 +12,7 @@ var publicBodyLimits = map[string]int64{
 	"POST /api/v1/auth/logout":                  16 << 10,
 	"POST /api/v1/auth/device":                  16 << 10,
 	"POST /api/v1/auth/device/poll":             16 << 10,
+	"POST /auth/link":                           16 << 10,
 	"POST /api/v1/workers/register":             256 << 10,
 	"POST /api/v1/integrations/github/manifest": 16 << 10,
 	"POST /hooks/r/{token}":                     webhookBodyLimit + 1,

@@ -192,7 +192,7 @@ function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger
               </button>
             </div>
           )}
-          {secret ? (
+          {secret && (
             <>
               <div class="callout warn">
                 <Icon name="key" />
@@ -206,25 +206,24 @@ function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger
                 <CopyButton value={secret} label="Copy" />
               </div>
             </>
-          ) : (
-            <div class="row routine-webhook-hidden">
-              <p class="muted small">
-                {requiresSignature
-                  ? 'Calls must be signed with the webhook secret, as GitHub signs its webhooks (X-Hub-Signature-256).'
-                  : 'Anyone with the link can call it. Require a signature so a leaked link alone is not enough.'}
-              </p>
-              <span class="spacer" />
-              {requiresSignature && (
-                <button type="button" class="btn btn-sm btn-ghost" disabled={signing} mix={on('click', () => setSigning(false))}>
-                  Stop requiring
-                </button>
-              )}
-              <button type="button" class="btn btn-sm" disabled={signing} mix={on('click', () => setSigning(true))}>
-                {signing ? <Spinner /> : <Icon name="key" size={13} />}
-                {requiresSignature ? 'Make a new secret' : 'Require a signature'}
-              </button>
-            </div>
           )}
+          <div class="row routine-webhook-hidden">
+            <p class="muted small">
+              {requiresSignature
+                ? 'Calls must be signed with the webhook secret, as GitHub signs its webhooks (X-Hub-Signature-256).'
+                : 'Anyone with the link can call it. Require a signature so a leaked link alone is not enough.'}
+            </p>
+            <span class="spacer" />
+            {requiresSignature && (
+              <button type="button" class="btn btn-sm btn-ghost" disabled={signing} mix={on('click', () => setSigning(false))}>
+                Stop requiring
+              </button>
+            )}
+            <button type="button" class="btn btn-sm" disabled={signing} mix={on('click', () => setSigning(true))}>
+              {signing ? <Spinner /> : <Icon name="key" size={13} />}
+              {requiresSignature ? 'Make a new secret' : 'Require a signature'}
+            </button>
+          </div>
           <ErrorText message={signingError} />
           <div class="field">
             <span class="label">1. Store the link{requiresSignature ? ', its secret' : ''} and an ent API token as repository secrets</span>

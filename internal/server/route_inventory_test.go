@@ -30,6 +30,7 @@ var publicRoutes = map[string]publicRoute{
 	"POST /api/v1/auth/device":                 {reason: "the CLI starts device sign-in before it has a token"},
 	"POST /api/v1/auth/device/poll":            {reason: "the CLI polls with the secret device code it was given and learns nothing without it"},
 	"GET /auth/link":                           {reason: "redeems a one-time login link"},
+	"POST /auth/link":                          {reason: "confirms a one-time login link opened from another site; only accepted from the dashboard origin"},
 	"GET /auth/github/connect":                 {reason: "sends strangers to sign-in and checks the session itself"},
 	"GET /auth/claude/{state}":                 {reason: "redirects to Claude sign-in only for a state ent created", refuses: true},
 	"GET /api/v1/shared/{token}":               {reason: "read-only session share, authorized by its secret token", refuses: true},

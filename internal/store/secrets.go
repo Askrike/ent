@@ -367,6 +367,11 @@ func (s *Store) encryptStoredSecrets(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("encrypt port secrets: %w", err)
 	}
+	if err := s.resealRows(ctx, tx, `SELECT id, signing_secret FROM routine_triggers`, `UPDATE routine_triggers SET signing_secret = ? WHERE id = ?`, func(_, secret string) bool {
+		return secret != ""
+	}); err != nil {
+		return fmt.Errorf("encrypt webhook signing secrets: %w", err)
+	}
 	return tx.Commit()
 }
 

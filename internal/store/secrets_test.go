@@ -385,3 +385,43 @@ func TestPreviewPortSecretsAreEncryptedAtRest(t *testing.T) {
 		t.Fatalf("legacy port secret was not encrypted on startup: %q", raw)
 	}
 }
+
+func TestWebhookSigningSecretsAreEncryptedAtRest(t *testing.T) {
+	dir := t.TempDir()
+	s := openDir(t, dir, "")
+	ctx := t.Context()
+	s.Close()
+	rawExec(t, dir,
+		`INSERT INTO routines (id, user_id, name, prompt, action, timezone, created_by, created_at, updated_at) VALUES ('r1', 'u1', 'hook', 'p', 'new_session', 'UTC', 'user', 0, 0)`,
+		`INSERT INTO routine_triggers (id, routine_id, kind, signing_secret) VALUES ('t1', 'r1', 'webhook', 'whs_legacy')`,
+		`INSERT INTO routine_triggers (id, routine_id, kind) VALUES ('t2', 'r1', 'webhook')`,
+	)
+	s = openDir(t, dir, "")
+	if raw := rawValue(t, dir, `SELECT signing_secret FROM routine_triggers WHERE id = 't1'`); !IsSealed(raw) || strings.Contains(raw, "whs_legacy") {
+		t.Fatalf("legacy signing secret not encrypted on startup: %q", raw)
+	}
+	if tr, err := s.Trigger(ctx, "t1"); err != nil || tr.Signing != "whs_legacy" {
+		t.Fatalf("legacy trigger: %q %v", tr.Signing, err)
+	}
+	if err := s.SetTriggerSigning(ctx, "t2", "whs_new"); err != nil {
+		t.Fatal(err)
+	}
+	if raw := rawValue(t, dir, `SELECT signing_secret FROM routine_triggers WHERE id = 't2'`); !IsSealed(raw) || strings.Contains(raw, "whs_new") {
+		t.Fatalf("signing secret stored as %q", raw)
+	}
+	triggers, err := s.RoutineTriggers(ctx, "r1")
+	if err != nil || len(triggers) != 2 || triggers[1].Signing != "whs_new" {
+		t.Fatalf("triggers %+v %v", triggers, err)
+	}
+	r, err := s.Routine(ctx, "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UpdateRoutine(ctx, r, triggers); err != nil {
+		t.Fatal(err)
+	}
+	if tr, err := s.Trigger(ctx, "t2"); err != nil || tr.Signing != "whs_new" {
+		t.Fatalf("after an update the signing secret reads %q %v", tr.Signing, err)
+	}
+	s.Close()
+}
