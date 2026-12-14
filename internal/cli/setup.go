@@ -88,6 +88,14 @@ func createFirstSandbox(ctx context.Context, c *client.Client) (api.Sandbox, err
 		return sb, err
 	}
 	sb, err = c.CreateSandbox(ctx, api.CreateSandboxRequest{Size: api.Sizes[0].Name})
+	if err == nil || !noRoom(err) {
+		return sb, err
+	}
+	var refusal *client.APIError
+	if errors.As(err, &refusal) && refusal.Fits != nil {
+		fit := refusal.Fits
+		sb, err = c.CreateSandbox(ctx, api.CreateSandboxRequest{CPUs: fit.CPUs, MemoryMB: fit.MemoryMB, DiskGB: fit.DiskGB})
+	}
 	if err != nil && noRoom(err) {
 		return sb, errServerFull
 	}

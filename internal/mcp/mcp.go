@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -312,7 +313,7 @@ func newServer(c *client.Client) *sdk.Server {
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
 			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, Group: in.Group, From: in.From, Tools: toolSwitches(nil, in.Without)})
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, withLargestFit(err)
 			}
 			wctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 			defer cancel()
@@ -801,4 +802,13 @@ func toolSwitches(on, off []string) map[string]bool {
 		switches[tool] = false
 	}
 	return switches
+}
+
+func withLargestFit(err error) error {
+	var refusal *client.APIError
+	if !errors.As(err, &refusal) || refusal.Fits == nil {
+		return err
+	}
+	fit := refusal.Fits
+	return fmt.Errorf("%w. The largest size that fits now is cpus %d, memoryMB %d, diskGB %d", err, fit.CPUs, fit.MemoryMB, fit.DiskGB)
 }
