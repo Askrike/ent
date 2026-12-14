@@ -5,17 +5,19 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 ## What it does
 
 - **Sign in** with the same device-code flow as `ent login` (approve a code in your browser), or reuse the ent CLI's existing sign-in. The token goes to the system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux), never a plain file. Signing out deletes it, and revokes it on the server when the app created it.
+- **Home** opens on a message box: describe a task, pick a running sandbox, press Return, and the new session opens.
 - **Sidebar** with what needs you, every sandbox with its state, and each running sandbox's sessions, all updated live from `/api/v1/events`.
 - **Sessions**: open one to follow its transcript live (`/sessions/{id}/events`), with markdown, collapsible tool calls, a queue of pending messages, a composer (Enter sends, Shift+Enter adds a line), Interrupt, and Load earlier messages.
 - **Needs you**: Claude's questions and approvals show as a card with numbered options (Alt+1…9, Alt+Esc cancels); sign-in requests can be answered on the sandbox desktop, copied from your browser with `ent signin`, or declined.
 - **Sandboxes**: create (name and size), start, stop, rename; previews list configured and listening ports and open private links in your browser; Terminal opens your terminal app with `ent ssh <sandbox>` (or the dashboard's terminal when the CLI is missing).
 - **Routines and reminders**: schedule, next run, last run with its session, and Run now.
 - **Keyboard first**: a command palette (Ctrl/⌘K) with fuzzy search over sessions, sandboxes, previews, routines and commands, plus the shortcuts below. Light and dark themes (following the system by default).
+- **Updates itself**: every deploy publishes the Linux build at `/download/ent-desktop-linux-x86_64` on your server. The app compares that file's checksum with its own 8 seconds after it connects and every 6 hours, downloads a new build in the background, verifies it and swaps it in, then shows Restart to update in the sidebar. Set `ENT_DESKTOP_AUTO_UPDATE=0` to turn it off; builds run from a `target` folder never update themselves.
 - **Starts instantly** from a cached snapshot of your sandboxes and sessions while the network catches up; reconnects with backoff and resyncs after a drop.
 
 | Shortcut | Action |
 |---|---|
-| Ctrl/⌘ K, Ctrl/⌘ Shift P | Command palette |
+| Ctrl/⌘ K, Ctrl/⌘ Shift P | Command palette (also Check for updates) |
 | Ctrl/⌘ N | New Claude session |
 | Ctrl/⌘ Shift N | New sandbox |
 | Ctrl/⌘ J | Jump to the next thing that needs you |
@@ -38,7 +40,9 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 - `transcript.rs`: the transcript is a GPUI `list` (virtualized, variable height, tail-following). Markdown is parsed once per message; new events splice rows in and tool results remeasure only their row, so streaming never re-renders the whole transcript.
 - `input.rs`: a multi-line text input with IME support, built on GPUI's input handler.
 - `palette.rs`, `dialogs.rs`, `signin.rs`, `views.rs`, `workspace.rs`: the screens.
-- Fonts (Inter and JetBrains Mono, OFL) are bundled so the app looks the same everywhere.
+- Fonts (Geist and Geist Mono, OFL) are bundled so the app looks the same everywhere.
+
+The look follows modern agent apps (Conductor, Linear, Raycast AI, Perplexity): warm neutral greys, a black (or, in dark mode, white) primary, hairline separators, quiet status dots instead of pills, and runs of tool calls collapsed into one line.
 
 `gpui-component` was considered and left out: its current release pins its own fork of GPUI (`gpui-pre` 0.3.16) rather than `gpui` 0.3.0, which would mean building on a fork and compiling GPUI twice, and the app needs only a handful of small widgets.
 

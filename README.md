@@ -136,6 +136,7 @@ Routines run Claude on a cron schedule, an interval, once at a set time, or on a
 
 **Keeping an eye on it**
 - **Sessions.** Every Claude Code session in every sandbox on one page, streamed live with tool calls. Type into a running session from the browser; messages sent while Claude works queue and arrive as their own turns.
+- **On your desktop.** A native app with live transcripts, keyboard shortcuts and auto-updates. See [Desktop app](#desktop-app).
 - **On your phone.** The dashboard installs as a web app, and notifications tell you when a session needs you or finishes.
 
 **Running it**
@@ -194,6 +195,8 @@ On Windows, run `irm https://ent.yourdomain.com/install-cli.ps1 | iex` in PowerS
 
 It installs `ent`, signs you in through your browser, then `ent setup` connects GitHub and Claude, gives Claude Code on your computer the ent MCP server and skills, and starts your first sandbox. The admin sends the same command to everyone they add on the **Users** page.
 
+The CLI keeps itself up to date: when it notices that your server runs a newer version, it downloads that version in the background and the next command runs it. Set `ENT_AUTO_UPDATE=0` to turn that off and get a reminder to run `ent update` instead.
+
 ### 4. Add more workers
 
 In the dashboard open **Workers → Add worker**, or run `ent worker add`, and run the command it shows on another Linux server with KVM:
@@ -240,6 +243,25 @@ ent exec current -- npm test    # "current" works anywhere a sandbox name does
 ent desktop current             # watch the desktop in your browser
 ent host current 3000           # an HTTPS URL for the app on port 3000
 ```
+
+## Desktop app
+
+A native desktop app (Rust and [GPUI](https://gpui.rs), the framework Zed is built on) for day-to-day work: your sandboxes and sessions in a sidebar, transcripts that stream live, Claude's questions and sign-in requests to answer, previews, a terminal and routines, all on the keyboard (`Ctrl/⌘ K` searches everything).
+
+Install it on Linux (x86_64) from your own server:
+
+```sh
+mkdir -p ~/.local/bin
+curl -fL https://ent.yourdomain.com/download/ent-desktop-linux-x86_64 -o ~/.local/bin/ent-desktop
+chmod +x ~/.local/bin/ent-desktop
+ent-desktop
+```
+
+It signs in through your browser, or reuses the CLI's sign-in, and keeps the token in the system keychain. It updates itself: every server deploy publishes the latest build, and the app downloads it in the background and offers **Restart to update**.
+
+It needs the system libraries most desktops already have: `libxkbcommon-x11`, `libwayland-client`, `fontconfig`, `libvulkan1` (or Mesa's OpenGL) and a Secret Service keyring such as GNOME Keyring or KWallet. On Ubuntu: `sudo apt install libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers gnome-keyring`.
+
+macOS and Windows builds come from the same code: `make desktop-macos` on a Mac with Xcode, and `make desktop-windows` with the Direct3D shaders described in [`apps/desktop/README.md`](apps/desktop/README.md), which also covers shortcuts, the architecture and benchmarks.
 
 ## Templates and forks
 
@@ -558,6 +580,7 @@ internal/mcp       MCP server
 skills/            agent skills
 web/               dashboard (Remix 3)
 apps/ios           native iOS app (SwiftUI and UIKit) and EntKit, its Swift package
+apps/desktop       native desktop app (Rust and GPUI)
 ```
 
 The iOS app follows and steers Claude sessions from a phone. [`apps/ios/README.md`](apps/ios/README.md) explains how to build and test it: EntKit builds and tests on Linux with `apps/ios/scripts/test-linux.sh`, and `apps/ios/scripts/mac-build.sh` builds the app, runs its UI tests and saves screenshots on any Mac with Xcode.

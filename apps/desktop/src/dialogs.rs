@@ -6,7 +6,7 @@ use gpui::{
 use crate::api::Size;
 use crate::input::{InputEvent, TextInput};
 use crate::theme::ActiveTheme;
-use crate::ui::{self, button};
+use crate::ui::button;
 
 actions!(dialog, [NextChoice, PreviousChoice]);
 
@@ -135,92 +135,105 @@ impl Focusable for Dialog {
 impl Render for Dialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
-        let (title, action, choice_label, shortcut) = match &self.kind {
-            Kind::NewSession => ("New Claude session", "Start session", "Sandbox", "enter"),
-            Kind::NewSandbox => ("New sandbox", "Create sandbox", "Size", "enter"),
-            Kind::Rename { .. } => ("Rename sandbox", "Rename", "", "enter"),
+        let (title, subtitle, action, choice_label) = match &self.kind {
+            Kind::NewSession => ("New Claude session", "Claude starts in the sandbox you pick and works on your prompt.", "Start Session", "Sandbox"),
+            Kind::NewSandbox => ("New sandbox", "A fresh Linux computer with Claude Code, Chrome and your GitHub access.", "Create Sandbox", "Size"),
+            Kind::Rename { .. } => ("Rename sandbox", "", "Rename", ""),
         };
         let multiline = matches!(self.kind, Kind::NewSession);
+        let choices = div()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .child(div().flex_1().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.muted).child(choice_label))
+                    .child(div().text_size(px(11.5)).text_color(theme.faint).child("Tab to switch")),
+            )
+            .child(div().flex().flex_wrap().gap_1p5().children(self.choices.iter().enumerate().map(|(i, choice)| {
+                let selected = i == self.selected;
+                div()
+                    .id(("choice", i))
+                    .px_3()
+                    .py_1p5()
+                    .rounded(px(8.))
+                    .bg(if selected { theme.accent } else { theme.field })
+                    .cursor_pointer()
+                    .when(!selected, |d| d.hover(|s| s.bg(theme.selected)))
+                    .flex()
+                    .flex_col()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.selected = i;
+                        cx.notify();
+                    }))
+                    .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(if selected { theme.accent_text } else { theme.text }).child(choice.label.clone()))
+                    .when(!choice.detail.is_empty(), |d| {
+                        d.child(div().text_size(px(11.)).text_color(if selected { theme.accent_text.opacity(0.8) } else { theme.faint }).child(choice.detail.clone()))
+                    })
+            })));
+        let field = div()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(theme.focus_ring)
+            .bg(theme.app)
+            .px_3()
+            .py_2()
+            .when(multiline, |d| d.min_h(px(96.)))
+            .text_size(px(14.))
+            .line_height(px(20.))
+            .text_color(theme.text)
+            .child(self.input.clone());
+        let has_choices = !self.choices.is_empty();
+        let mut parts: Vec<gpui::AnyElement> = Vec::new();
+        if multiline {
+            parts.push(field.into_any_element());
+            if has_choices {
+                parts.push(choices.into_any_element());
+            }
+        } else {
+            if has_choices {
+                parts.push(choices.into_any_element());
+            }
+            parts.push(field.into_any_element());
+        }
         div()
             .key_context("Dialog")
             .on_action(cx.listener(|this, _: &NextChoice, _, cx| this.cycle(1, cx)))
             .on_action(cx.listener(|this, _: &PreviousChoice, _, cx| this.cycle(-1, cx)))
-            .w(px(560.))
-            .rounded(px(12.))
+            .w(px(540.))
+            .rounded(px(14.))
             .border_1()
             .border_color(theme.border_strong)
             .bg(theme.elevated)
-            .shadow_lg()
+            .shadow_2xl()
             .p_5()
             .flex()
             .flex_col()
             .gap_4()
-            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(title))
-            .when(!self.choices.is_empty(), |d| {
-                d.child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap_2()
-                                .child(ui::section_label(choice_label, cx))
-                                .child(div().flex_1())
-                                .child(div().text_size(px(11.)).text_color(theme.faint).child("Tab to switch")),
-                        )
-                        .child(div().flex().flex_wrap().gap_1p5().children(self.choices.iter().enumerate().map(|(i, choice)| {
-                            let selected = i == self.selected;
-                            div()
-                                .id(("choice", i))
-                                .px_2p5()
-                                .py_1()
-                                .rounded(px(6.))
-                                .border_1()
-                                .border_color(if selected { theme.accent } else { theme.border })
-                                .bg(if selected { theme.selected } else { theme.surface })
-                                .cursor_pointer()
-                                .hover(|s| s.border_color(theme.border_strong))
-                                .flex()
-                                .flex_col()
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.selected = i;
-                                    cx.notify();
-                                }))
-                                .child(div().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(choice.label.clone()))
-                                .when(!choice.detail.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(theme.faint).child(choice.detail.clone())))
-                        }))),
-                )
-            })
             .child(
                 div()
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(theme.focus_ring)
-                    .bg(theme.surface)
-                    .px_3()
-                    .py_2()
-                    .when(multiline, |d| d.min_h(px(88.)))
-                    .text_size(px(13.5))
-                    .line_height(px(20.))
-                    .text_color(theme.text)
-                    .child(self.input.clone()),
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(div().text_size(px(15.)).font_weight(FontWeight::BOLD).text_color(theme.text).child(title))
+                    .when(!subtitle.is_empty(), |d| d.child(div().text_size(px(12.5)).text_color(theme.muted).child(subtitle))),
             )
+            .children(parts)
             .when_some(self.note.clone(), |d, note| d.child(div().text_size(px(12.5)).text_color(theme.warning).child(note)))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().text_size(px(11.5)).text_color(theme.faint).child(if multiline { "Shift+Enter for a new line" } else { "" }))
+                    .pt_1()
+                    .child(div().text_size(px(11.5)).text_color(theme.faint).child(if multiline { "Shift-Return for a new line" } else { "" }))
                     .child(div().flex_1())
-                    .child(button("dialog-cancel", "Cancel").ghost().shortcut("escape").on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismiss))))
+                    .child(button("dialog-cancel", "Cancel").on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismiss))))
                     .child(
                         button("dialog-confirm", action)
                             .primary()
-                            .shortcut(shortcut)
                             .disabled(matches!(self.kind, Kind::NewSession) && self.choices.is_empty())
                             .on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
                     ),

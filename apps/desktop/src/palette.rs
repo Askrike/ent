@@ -7,7 +7,7 @@ use gpui::{
 
 use crate::input::{InputEvent, TextInput};
 use crate::theme::ActiveTheme;
-use crate::ui;
+use crate::ui::{self, Icon};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -31,6 +31,8 @@ pub enum Command {
     OpenPreview(String, u16),
     RunRoutine(String),
     OpenDashboard,
+    CheckForUpdates,
+    RestartToUpdate,
     Quit,
 }
 
@@ -136,19 +138,27 @@ impl Palette {
                     .iter()
                     .filter_map(|p| {
                         let end = item.label[*p..].chars().next().map(|c| p + c.len_utf8())?;
-                        Some((*p..end, gpui::HighlightStyle { color: Some(theme.accent), font_weight: Some(FontWeight::SEMIBOLD), ..Default::default() }))
+                        Some((*p..end, gpui::HighlightStyle { font_weight: Some(FontWeight::BOLD), ..Default::default() }))
                     })
                     .collect();
-                Some(div().w_full().px_1p5().child(
+                let which = match item.group {
+                    "Sandbox" => Icon::Sandbox,
+                    "Session" | "Needs you" => Icon::Message,
+                    "Routine" => Icon::Repeat,
+                    "Preview" => Icon::Globe,
+                    _ => Icon::ChevronRight,
+                };
+                let (fg, sub, icon_color) = (theme.text, theme.faint, if item.group == "Needs you" { theme.warning } else { theme.muted });
+                Some(div().w_full().px_2().child(
                     div()
                         .id(("palette-row", row))
                         .w_full()
-                        .h(px(34.))
+                        .h(px(36.))
                         .px_2p5()
                         .flex()
                         .items_center()
-                        .gap_3()
-                        .rounded(px(6.))
+                        .gap_2p5()
+                        .rounded(px(8.))
                         .cursor_pointer()
                         .when(selected, |d| d.bg(theme.selected))
                         .when(!selected, |d| d.hover(|s| s.bg(theme.hover)))
@@ -156,14 +166,7 @@ impl Palette {
                             this.selected = row;
                             this.confirm(cx);
                         }))
-                        .child(
-                            div()
-                                .flex_none()
-                                .w(px(64.))
-                                .text_size(px(11.))
-                                .text_color(theme.faint)
-                                .child(item.group),
-                        )
+                        .child(ui::icon(which, 15., icon_color))
                         .child(
                             div()
                                 .flex_1()
@@ -174,15 +177,15 @@ impl Palette {
                                 .child(
                                     div()
                                         .flex_none()
-                                        .max_w(px(360.))
+                                        .max_w(px(380.))
                                         .truncate()
-                                        .text_size(px(13.))
-                                        .text_color(theme.text)
+                                        .text_size(px(13.5))
+                                        .text_color(fg)
                                         .child(gpui::StyledText::new(item.label.clone()).with_highlights(highlights)),
                                 )
-                                .child(div().flex_1().min_w_0().truncate().text_size(px(12.)).text_color(theme.faint).child(item.detail.clone())),
+                                .child(div().flex_1().min_w_0().truncate().text_size(px(12.)).text_color(sub).child(item.detail.clone())),
                         )
-                        .when_some(item.shortcut, |d, keys| d.child(ui::kbd(keys, cx))),
+                        .when_some(item.shortcut, |d, keys| d.child(div().flex_none().text_size(px(12.)).text_color(sub).child(ui::shortcut_label(keys)))),
                 ).into_any_element())
             })
             .collect()
@@ -250,34 +253,35 @@ impl Render for Palette {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
         let count = self.matches.len();
-        let height = (count.min(10) as f32 * 34.).max(34.) + 8.;
+        let height = (count.min(10) as f32 * 36.).max(36.) + 12.;
         div()
             .w(px(640.))
-            .rounded(px(12.))
+            .rounded(px(14.))
             .border_1()
             .border_color(theme.border_strong)
             .bg(theme.elevated)
-            .shadow_lg()
+            .shadow_2xl()
             .overflow_hidden()
             .flex()
             .flex_col()
             .child(
                 div()
+                    .h(px(54.))
                     .px_4()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .text_size(px(14.))
-                    .line_height(px(20.))
-                    .text_color(theme.text)
-                    .child(self.input.clone()),
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(ui::icon(Icon::Search, 18., theme.faint))
+                    .child(div().flex_1().text_size(px(17.)).line_height(px(24.)).text_color(theme.text).child(self.input.clone())),
             )
+            .child(div().h(px(1.)).bg(theme.border))
             .child(if count == 0 {
-                div().h(px(48.)).flex().items_center().justify_center().text_size(px(13.)).text_color(theme.faint).child("No matches").into_any_element()
+                div().h(px(56.)).flex().items_center().justify_center().text_size(px(13.)).text_color(theme.faint).child("No results").into_any_element()
             } else {
                 div()
-                    .h(px(height)).overflow_hidden()
-                    .py_1()
+                    .h(px(height))
+                    .overflow_hidden()
+                    .py_1p5()
                     .child(
                         uniform_list("palette", count, cx.processor(|this, range, window, cx| this.render_rows(range, window, cx)))
                             .track_scroll(&self.scroll)
@@ -285,21 +289,6 @@ impl Render for Palette {
                     )
                     .into_any_element()
             })
-            .child(
-                div()
-                    .h(px(30.))
-                    .px_3()
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .border_t_1()
-                    .border_color(theme.border)
-                    .text_size(px(11.))
-                    .text_color(theme.faint)
-                    .child("↑↓ to move")
-                    .child("↵ to run")
-                    .child("Esc to close"),
-            )
     }
 }
 

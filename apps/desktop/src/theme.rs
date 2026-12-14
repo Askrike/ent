@@ -2,16 +2,19 @@ use gpui::{App, Global, Hsla, Rgba, WindowAppearance, rgb, rgba};
 
 use crate::settings::ThemeChoice;
 
-pub const UI_FONT: &str = "Inter";
-pub const MONO_FONT: &str = "JetBrains Mono";
+pub const UI_FONT: &str = if cfg!(target_os = "macos") { ".SystemUIFont" } else { "Geist" };
+pub const MONO_FONT: &str = if cfg!(target_os = "macos") { "Menlo" } else { "Geist Mono" };
 
 #[derive(Clone, Copy)]
 pub struct Theme {
     pub dark: bool,
     pub app: Hsla,
+    pub page: Hsla,
     pub sidebar: Hsla,
     pub surface: Hsla,
     pub elevated: Hsla,
+    pub control: Hsla,
+    pub field: Hsla,
     pub border: Hsla,
     pub border_strong: Hsla,
     pub text: Hsla,
@@ -29,6 +32,7 @@ pub struct Theme {
     pub user_bg: Hsla,
     pub overlay: Hsla,
     pub focus_ring: Hsla,
+    pub link: Hsla,
 }
 
 fn c(value: u32) -> Hsla {
@@ -43,54 +47,62 @@ impl Theme {
     pub fn dark() -> Self {
         Self {
             dark: true,
-            app: c(0x1f2228),
-            sidebar: c(0x1a1c21),
-            surface: c(0x272a31),
-            elevated: c(0x2c3038),
-            border: c(0x31353d),
-            border_strong: c(0x40454f),
-            text: c(0xdfe2e7),
-            muted: c(0x9aa1ad),
-            faint: c(0x6b717c),
-            accent: c(0x74ade8),
-            accent_text: c(0x10151c),
-            accent_soft: ca(0x74ade82e),
-            hover: ca(0xffffff0d),
-            selected: ca(0x74ade824),
-            success: c(0x8fc27e),
-            warning: c(0xe0b45f),
-            danger: c(0xe5737a),
-            code_bg: c(0x181a1f),
-            user_bg: c(0x2a2e36),
-            overlay: ca(0x0000008c),
-            focus_ring: ca(0x74ade899),
+            app: c(0x151517),
+            page: c(0x151517),
+            sidebar: c(0x111113),
+            surface: c(0x1a1a1d),
+            elevated: c(0x1e1e21),
+            control: c(0x232327),
+            field: ca(0xffffff0d),
+            border: ca(0xffffff12),
+            border_strong: ca(0xffffff1f),
+            text: c(0xe6e6e8),
+            muted: c(0x9b9ba1),
+            faint: c(0x67676d),
+            accent: c(0xe6e6e8),
+            accent_text: c(0x151517),
+            accent_soft: ca(0x8fa8ff26),
+            hover: ca(0xffffff0a),
+            selected: ca(0xffffff12),
+            success: c(0x4cc38a),
+            warning: c(0xf0a43a),
+            danger: c(0xf0645a),
+            code_bg: c(0x101012),
+            user_bg: c(0x202024),
+            overlay: ca(0x00000080),
+            focus_ring: ca(0xffffff2e),
+            link: c(0x8fa8ff),
         }
     }
 
     pub fn light() -> Self {
         Self {
             dark: false,
-            app: c(0xfbfbfa),
-            sidebar: c(0xf2f2f0),
+            app: c(0xffffff),
+            page: c(0xffffff),
+            sidebar: c(0xfafaf9),
             surface: c(0xffffff),
             elevated: c(0xffffff),
-            border: c(0xe3e3e0),
-            border_strong: c(0xcfcfcb),
-            text: c(0x1f2126),
-            muted: c(0x5f636b),
-            faint: c(0x8e9199),
-            accent: c(0x3b6fd6),
+            control: c(0xffffff),
+            field: ca(0x1c1c1a0a),
+            border: ca(0x1c1c1a14),
+            border_strong: ca(0x1c1c1a24),
+            text: c(0x1c1c1a),
+            muted: c(0x6b6b67),
+            faint: c(0x9d9d98),
+            accent: c(0x1c1c1a),
             accent_text: c(0xffffff),
-            accent_soft: ca(0x3b6fd61f),
-            hover: ca(0x0000000a),
-            selected: ca(0x3b6fd61a),
-            success: c(0x3f8f3a),
-            warning: c(0xa8740a),
-            danger: c(0xc8423f),
-            code_bg: c(0xf4f4f2),
-            user_bg: c(0xf1f1ee),
-            overlay: ca(0x00000052),
-            focus_ring: ca(0x3b6fd680),
+            accent_soft: ca(0x2e6bd91a),
+            hover: ca(0x1c1c1a08),
+            selected: ca(0x1c1c1a0f),
+            success: c(0x3a8f4e),
+            warning: c(0xc27a14),
+            danger: c(0xd1453b),
+            code_bg: c(0xf7f7f5),
+            user_bg: c(0xf3f3f1),
+            overlay: ca(0x1c1c1a33),
+            focus_ring: ca(0x1c1c1a40),
+            link: c(0x2e6bd9),
         }
     }
 
@@ -118,3 +130,4 @@ impl ActiveTheme for App {
         self.global::<Theme>()
     }
 }
+pub const MAC: bool = cfg!(target_os = "macos");

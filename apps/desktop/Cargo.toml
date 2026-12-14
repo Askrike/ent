@@ -20,6 +20,7 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 pulldown-cmark = { version = "0.13", default-features = false }
 unicode-segmentation = "1"
 log = "0.4"
+sha2 = "0.11"
 env_logger = { version = "0.11", default-features = false, features = ["auto-color"] }
 
 [profile.release]

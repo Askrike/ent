@@ -31,6 +31,13 @@ pub struct Toast {
     pub error: bool,
 }
 
+#[derive(Clone, PartialEq)]
+pub enum UpdateState {
+    Idle,
+    Ready,
+    Available(String),
+}
+
 pub enum StoreEvent {
     Unauthorized,
     SessionStarted(Session),
@@ -60,6 +67,8 @@ pub struct Store {
     pub toast: Option<Toast>,
     pub revision: u64,
     pub busy: HashSet<String>,
+    pub update: UpdateState,
+    update_task: Option<Task<()>>,
     needs_resync: bool,
     toast_seq: u64,
     stream_stop: Option<Arc<AtomicBool>>,
@@ -95,6 +104,8 @@ impl Store {
             toast: None,
             revision: 0,
             busy: HashSet::new(),
+            update: UpdateState::Idle,
+            update_task: None,
             needs_resync: false,
             toast_seq: 0,
             stream_stop: None,
@@ -122,7 +133,62 @@ impl Store {
         self.link = Link::Connecting;
         self.reload(cx);
         self.start_events(cx);
+        self.start_update_checks(cx);
         cx.notify();
+    }
+
+    fn start_update_checks(&mut self, cx: &mut Context<Self>) {
+        if !crate::updater::enabled() || self.update_task.is_some() {
+            return;
+        }
+        self.update_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(8)).await;
+            loop {
+                let Ok(check) = this.update(cx, |this, cx| this.check_for_update(false, cx)) else { return };
+                check.await;
+                cx.background_executor().timer(Duration::from_secs(6 * 3600)).await;
+            }
+        }));
+    }
+
+    pub fn check_for_update(&mut self, manual: bool, cx: &mut Context<Self>) -> Task<()> {
+        if self.update == UpdateState::Ready || self.server.is_empty() {
+            if manual && self.update == UpdateState::Ready {
+                self.toast("An update is ready", Some("Restart ent to use it.".into()), false, cx);
+            }
+            return Task::ready(());
+        }
+        let server = self.server.clone();
+        let work = cx.background_executor().spawn(async move { crate::updater::check_and_install(&server) });
+        cx.spawn(async move |this, cx| {
+            let result = work.await;
+            this.update(cx, |this, cx| {
+                match result {
+                    Ok(crate::updater::Outcome::Installed) => {
+                        this.update = UpdateState::Ready;
+                        this.toast("Update installed", Some("Restart ent to use the new version.".into()), false, cx);
+                    }
+                    Ok(crate::updater::Outcome::Available(url)) => {
+                        this.update = UpdateState::Available(url);
+                        if manual {
+                            this.toast("A new version is available", Some("Download it from your server.".into()), false, cx);
+                        }
+                    }
+                    Ok(crate::updater::Outcome::UpToDate) => {
+                        if manual {
+                            this.toast("ent is up to date", None, false, cx);
+                        }
+                    }
+                    Err(error) => {
+                        if manual {
+                            this.toast("Could not check for updates", Some(error), true, cx);
+                        }
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
     }
 
     pub fn disconnect(&mut self, cx: &mut Context<Self>) {

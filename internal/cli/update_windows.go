@@ -4,8 +4,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
+	"syscall"
 )
 
 const executableSuffix = ".exe"
@@ -32,4 +34,8 @@ func freeOldName(exe string) string {
 		return previous
 	}
 	return exe + "." + strconv.Itoa(os.Getpid()) + ".old"
+}
+
+func detach(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000008 | 0x00000200, HideWindow: true}
 }

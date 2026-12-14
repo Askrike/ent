@@ -12,10 +12,10 @@ use crate::dialogs::{Choice, Dialog, DialogEvent};
 use crate::palette::{Command, Palette, PaletteEvent, PaletteItem};
 use crate::settings::{Settings, ThemeChoice, TokenOrigin};
 use crate::signin::{SignIn, SignInEvent};
-use crate::store::{Link, Store, StoreEvent, sessions_of};
+use crate::store::{Link, Store, StoreEvent, UpdateState, sessions_of};
 use crate::theme::{ActiveTheme, Theme};
 use crate::transcript::SessionView;
-use crate::ui::{self, button};
+use crate::ui::{self, Icon};
 
 actions!(
     workspace,
@@ -86,6 +86,8 @@ enum Row {
 }
 
 const ROW_HEIGHT: f32 = 30.;
+pub const TOOLBAR_HEIGHT: f32 = 52.;
+const SIDEBAR_WIDTH: f32 = 260.;
 const SESSIONS_SHOWN: usize = 6;
 const KEEP_SESSION_VIEWS: usize = 6;
 
@@ -103,6 +105,8 @@ pub struct Workspace {
     focus_handle: FocusHandle,
     authenticating: bool,
     origin: TokenOrigin,
+    pub home_composer: Entity<crate::input::TextInput>,
+    pub home_sandbox: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -119,7 +123,15 @@ impl Workspace {
             }),
         ];
         subscriptions.shrink_to_fit();
+        let home_composer = cx.new(|cx| crate::input::TextInput::new(cx, "Describe a task for Claude…").multiline(10));
+        subscriptions.push(cx.subscribe_in(&home_composer, window, |this: &mut Self, _, event: &crate::input::InputEvent, window, cx| match event {
+            crate::input::InputEvent::Submit => this.start_from_home(window, cx),
+            crate::input::InputEvent::Changed => cx.notify(),
+            _ => {}
+        }));
         let mut workspace = Self {
+            home_composer,
+            home_sandbox: None,
             store,
             route: Route::Home,
             views: Vec::new(),
@@ -334,7 +346,6 @@ impl Workspace {
                 rows.push(Row::Login(login.id.clone()));
             }
         }
-        rows.push(Row::Label("Sandboxes"));
         if store.sandboxes.is_empty() {
             rows.push(Row::Empty(if store.loaded { "No sandboxes yet" } else { "Loading…" }));
         }
@@ -517,6 +528,10 @@ impl Workspace {
             items.push(item("Command", "Toggle sidebar".into(), String::new(), Some("secondary-b"), Command::ToggleSidebar));
             items.push(item("Command", "Refresh".into(), String::new(), Some("secondary-r"), Command::Refresh));
             items.push(item("Command", "Open the web dashboard".into(), String::new(), None, Command::OpenDashboard));
+            items.push(item("Command", "Check for updates".into(), String::new(), None, Command::CheckForUpdates));
+            if store.update == crate::store::UpdateState::Ready {
+                items.push(item("Command", "Restart to update".into(), String::new(), None, Command::RestartToUpdate));
+            }
             items.push(item("Command", "Sign out".into(), store.server.clone(), None, Command::SignOut));
             items.push(item("Command", "Quit".into(), String::new(), Some("secondary-q"), Command::Quit));
         }
@@ -592,6 +607,14 @@ impl Workspace {
                 cx.open_url(&url);
             }
             Command::Quit => cx.quit(),
+            Command::CheckForUpdates => {
+                self.store.update(cx, |store, cx| store.check_for_update(true, cx)).detach();
+            }
+            Command::RestartToUpdate => {
+                if crate::updater::relaunch() {
+                    cx.quit();
+                }
+            }
         }
     }
 
@@ -631,6 +654,50 @@ impl Workspace {
         }));
         self.modal = Some(Modal::Dialog(dialog));
         cx.notify();
+    }
+
+    pub fn home_sandbox_choice(&self, cx: &App) -> Option<(String, String)> {
+        let store = self.store.read(cx);
+        let running: Vec<_> = store.sandboxes.iter().filter(|s| s.running()).collect();
+        self.home_sandbox
+            .as_ref()
+            .and_then(|id| running.iter().find(|s| &s.id == id))
+            .or_else(|| {
+                self.settings
+                    .last_session
+                    .as_ref()
+                    .and_then(|(id, _)| running.iter().find(|s| &s.id == id))
+            })
+            .or(running.first())
+            .map(|s| (s.id.clone(), s.name.clone()))
+    }
+
+    pub fn cycle_home_sandbox(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let running: Vec<String> = store.sandboxes.iter().filter(|s| s.running()).map(|s| s.id.clone()).collect();
+        if running.is_empty() {
+            return;
+        }
+        let current = self.home_sandbox_choice(cx).map(|(id, _)| id);
+        let index = current.and_then(|id| running.iter().position(|r| *r == id)).map(|i| (i + 1) % running.len()).unwrap_or(0);
+        self.home_sandbox = Some(running[index].clone());
+        cx.notify();
+    }
+
+    pub fn start_from_home(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        let prompt = self.home_composer.read(cx).text().trim().to_string();
+        if prompt.is_empty() {
+            return;
+        }
+        let Some((sandbox_id, _)) = self.home_sandbox_choice(cx) else {
+            self.store.update(cx, |store, cx| store.toast("No sandbox is running", Some("Start one first, then try again.".into()), true, cx));
+            return;
+        };
+        self.home_composer.update(cx, |c, cx| c.set_text("", cx));
+        self.store.update(cx, |store, cx| {
+            store.toast("Starting Claude…", None, false, cx);
+            store.start_session(sandbox_id, prompt, cx)
+        });
     }
 
     fn open_new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -687,13 +754,14 @@ impl Workspace {
                 .gap_2()
                 .rounded(px(6.))
                 .text_size(px(13.))
-                .when(selected, |d| d.bg(theme.selected))
+                .text_color(theme.muted)
+                .when(selected, |d| d.bg(theme.selected).text_color(theme.text))
                 .when(!selected, |d| d.hover(|s| s.bg(theme.hover)));
             let element = match &row {
                 Row::Label(label) => div()
                     .h(px(ROW_HEIGHT))
                     .px_2()
-                    .pt_2()
+                    .pt_3()
                     .flex()
                     .items_center()
                     .child(ui::section_label(*label, cx))
@@ -705,33 +773,23 @@ impl Workspace {
                         continue;
                     };
                     let attention = matches!(row, Row::Attention(..));
-                    let indicator: AnyElement = if session.needs_you() {
-                        ui::dot(theme.warning).into_any_element()
+                    let indicator: Option<AnyElement> = if session.needs_you() {
+                        Some(ui::dot(theme.warning).into_any_element())
                     } else if session.working || session.starting {
-                        ui::dot(theme.accent).into_any_element()
-                    } else if session.running {
-                        ui::ring(theme.success).into_any_element()
+                        Some(ui::dot(theme.link).into_any_element())
                     } else {
-                        ui::ring(theme.faint).into_any_element()
+                        None
                     };
+                    let unread = session.unread && !selected;
                     let title: SharedString = session.display_title().to_string().into();
                     let meta: SharedString = if attention { session.sandbox_name.clone().into() } else { crate::time::ago(&session.updated_at).into() };
-                    let unread = session.unread && !selected;
                     let route = Route::Session(sandbox_id.clone(), session_id.clone());
-                    base.pl(px(if attention { 8. } else { 22. }))
-                        .cursor_pointer()
+                    base.cursor_pointer()
                         .on_click(cx.listener(move |this, _, window, cx| this.navigate(route.clone(), window, cx)))
-                        .child(div().flex_none().w(px(10.)).flex().justify_center().child(indicator))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .truncate()
-                                .text_color(if selected || unread { theme.text } else { theme.muted })
-                                .when(unread, |d| d.font_weight(FontWeight::SEMIBOLD))
-                                .child(title),
-                        )
-                        .child(div().flex_none().text_size(px(11.)).text_color(theme.faint).child(meta))
+                        .when(unread, |d| d.text_color(theme.text).font_weight(FontWeight::MEDIUM))
+                        .child(div().flex_1().min_w_0().truncate().child(title))
+                        .children(indicator)
+                        .child(div().flex_none().text_size(px(11.5)).font_weight(FontWeight::NORMAL).text_color(theme.faint).child(meta))
                         .into_any_element()
                 }
                 Row::Login(id) => {
@@ -740,12 +798,11 @@ impl Workspace {
                         continue;
                     };
                     let route = Route::Sandbox(login.sandbox_id.clone());
-                    base.pl(px(8.))
-                        .cursor_pointer()
+                    base.cursor_pointer()
                         .on_click(cx.listener(move |this, _, window, cx| this.navigate(route.clone(), window, cx)))
-                        .child(div().flex_none().w(px(10.)).flex().justify_center().child(ui::dot(theme.warning)))
-                        .child(div().flex_1().min_w_0().truncate().text_color(theme.text).child(format!("Sign in to {}", login.site)))
-                        .child(div().flex_none().text_size(px(11.)).text_color(theme.faint).child(login.sandbox_name.clone()))
+                        .child(div().flex_1().min_w_0().truncate().child(format!("Sign in to {}", login.site)))
+                        .child(ui::dot(theme.warning))
+                        .child(div().flex_none().text_size(px(11.5)).text_color(theme.faint).child(login.sandbox_name.clone()))
                         .into_any_element()
                 }
                 Row::Sandbox(id) => {
@@ -755,21 +812,53 @@ impl Workspace {
                     };
                     let collapsed = self.settings.collapsed.contains(id);
                     let running = sandbox.running();
-                    let color = ui::sandbox_state_color(&sandbox.state, cx);
-                    let count = if running { sessions_of(&store.sessions, id).len() } else { 0 };
+                    let busy = sandbox.busy() || store.busy.contains(id);
                     let toggle_id = id.clone();
                     let route = Route::Sandbox(id.clone());
-                    base.cursor_pointer()
+                    let state: SharedString = if busy {
+                        format!("{}…", sandbox.state).into()
+                    } else if running {
+                        SharedString::default()
+                    } else {
+                        sandbox.state.clone().into()
+                    };
+                    let group: SharedString = format!("sandbox-{index}").into();
+                    div()
+                        .id(("sandbox-row", index))
+                        .group(group.clone())
+                        .h(px(ROW_HEIGHT))
+                        .mt_2()
+                        .w_full()
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .gap_1p5()
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .text_size(px(11.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(if selected { theme.text } else { theme.faint })
+                        .when(selected, |d| d.bg(theme.selected))
+                        .when(!selected, |d| d.hover(|s| s.bg(theme.hover).text_color(theme.muted)))
                         .on_click(cx.listener(move |this, _, window, cx| this.navigate(route.clone(), window, cx)))
-                        .child(
-                            div()
-                                .id(("toggle", index))
-                                .flex_none()
-                                .w(px(10.))
-                                .text_size(px(9.))
-                                .text_color(theme.faint)
-                                .when(running, |d| {
-                                    d.child(if collapsed { "▸" } else { "▾" }).on_click(cx.listener(move |this, _, _, cx| {
+                        .child(div().flex_1().min_w_0().truncate().child(sandbox.name.clone()))
+                        .when(sandbox.state == "error", |d| d.child(ui::dot(theme.danger)))
+                        .when(!state.is_empty(), |d| d.child(div().flex_none().font_weight(FontWeight::NORMAL).child(state)))
+                        .when(running, |d| {
+                            d.child(
+                                div()
+                                    .id(("toggle", index))
+                                    .flex_none()
+                                    .size(px(18.))
+                                    .rounded(px(4.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .invisible()
+                                    .group_hover(group, |s| s.visible())
+                                    .hover(|s| s.bg(theme.hover))
+                                    .child(ui::icon(if collapsed { Icon::ChevronRight } else { Icon::ChevronDown }, 12., theme.faint))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
                                         cx.stop_propagation();
                                         if let Some(i) = this.settings.collapsed.iter().position(|c| c == &toggle_id) {
                                             this.settings.collapsed.remove(i);
@@ -779,28 +868,14 @@ impl Workspace {
                                         this.settings.save();
                                         this.rows_revision = None;
                                         cx.notify();
-                                    }))
-                                }),
-                        )
-                        .child(ui::dot(color))
-                        .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight::MEDIUM).text_color(if running { theme.text } else { theme.muted }).child(sandbox.name.clone()))
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_size(px(11.))
-                                .text_color(theme.faint)
-                                .child(if running {
-                                    if count > 0 { count.to_string() } else { String::new() }
-                                } else {
-                                    sandbox.state.clone()
-                                }),
-                        )
+                                    })),
+                            )
+                        })
                         .into_any_element()
                 }
                 Row::More(id, hidden) => {
                     let id = id.clone();
-                    base.pl(px(40.))
-                        .cursor_pointer()
+                    base.cursor_pointer()
                         .text_size(px(12.))
                         .text_color(theme.faint)
                         .on_click(cx.listener(move |this, _, _, cx| {
@@ -808,11 +883,11 @@ impl Workspace {
                             this.rows_revision = None;
                             cx.notify();
                         }))
-                        .child(format!("Show {hidden} more"))
+                        .child(format!("View all ({})", hidden + SESSIONS_SHOWN))
                         .into_any_element()
                 }
             };
-            out.push(div().w(px(271.)).px_2().child(element).into_any_element());
+            out.push(div().w(px(SIDEBAR_WIDTH)).px_2p5().child(element).into_any_element());
         }
         out
     }
@@ -821,67 +896,51 @@ impl Workspace {
         let theme = *cx.theme();
         self.rebuild_rows(cx);
         let store = self.store.read(cx);
-        let host = api::host_of(&store.server);
         let routines_selected = self.route == Route::Routines;
         let home_selected = self.route == Route::Home;
         let attention = store.attention_count();
+        let (link_color, link_label): (gpui::Hsla, String) = match &store.link {
+            Link::Live => (theme.success, "Live".into()),
+            Link::Connecting => (theme.warning, "Connecting…".into()),
+            Link::Retrying { attempt, .. } => (theme.danger, format!("Reconnecting ({attempt})")),
+            Link::Idle => (theme.faint, "Offline".into()),
+        };
+        let link_detail = match &store.link {
+            Link::Retrying { error, .. } => Some(error.clone()),
+            _ => store.load_error.clone(),
+        };
+        let host = api::host_of(&store.server);
+        let update = store.update.clone();
         div()
             .flex_none()
-            .w(px(272.))
+            .w(px(SIDEBAR_WIDTH))
             .h_full()
             .flex()
             .flex_col()
             .bg(theme.sidebar)
             .border_r_1()
             .border_color(theme.border)
+            .when(crate::theme::MAC, |d| {
+                d.child(div().id("sidebar-toolbar").h(px(TOOLBAR_HEIGHT)).flex_none().on_click(|event, window, _| {
+                    if event.click_count() == 2 {
+                        window.titlebar_double_click();
+                    }
+                }))
+            })
             .child(
                 div()
-                    .h(px(48.))
-                    .px_4()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("ent"))
-                    .child(div().flex_1().min_w_0().truncate().text_size(px(12.)).text_color(theme.faint).child(host))
-                    .child(
-                        button("sidebar-new", "New")
-                            .small()
-                            .on_click(cx.listener(|this, _, window, cx| this.open_new_session(window, cx))),
-                    ),
-            )
-            .child(
-                div().p_2().flex().flex_col().gap_0p5().child(
-                    div()
-                        .id("search")
-                        .h(px(30.))
-                        .px_2()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .rounded(px(6.))
-                        .border_1()
-                        .border_color(theme.border)
-                        .bg(theme.app)
-                        .cursor_pointer()
-                        .hover(|s| s.border_color(theme.border_strong))
-                        .on_click(cx.listener(|this, _, window, cx| this.open_palette(false, window, cx)))
-                        .child(div().flex_1().text_size(px(12.5)).text_color(theme.faint).child("Search or run a command"))
-                        .child(ui::kbd("secondary-k", cx)),
-                ),
-            )
-            .child(
-                div()
-                    .px_2()
+                    .px_2p5()
+                    .pt(px(if crate::theme::MAC { 0. } else { 10. }))
+                    .pb_1()
                     .flex()
                     .flex_col()
-                    .child(nav_row("nav-home", "Home", home_selected, if attention > 0 { Some(attention.to_string()) } else { None }, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Home, window, cx))))
-                    .child(
-                        nav_row("nav-routines", "Routines", routines_selected, (!store.routines.is_empty()).then(|| store.routines.len().to_string()), &theme)
-                            .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Routines, window, cx))),
-                    ),
+                    .gap_px()
+                    .child(nav_row("nav-home", Icon::Overview, "Home", home_selected, if attention > 0 { Some(attention.to_string()) } else { None }, None, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Home, window, cx))))
+                    .child(nav_row("nav-new", Icon::Plus, "New session", false, None, Some("secondary-n"), &theme).on_click(cx.listener(|this, _, window, cx| this.open_new_session(window, cx))))
+                    .child(nav_row("nav-search", Icon::Search, "Search", false, None, Some("secondary-k"), &theme).on_click(cx.listener(|this, _, window, cx| this.open_palette(false, window, cx))))
+                    .child(nav_row("nav-routines", Icon::Repeat, "Routines", routines_selected, None, None, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Routines, window, cx)))),
             )
+            .child(div().mx_4().my_1().h(px(1.)).bg(theme.border))
             .child(
                 div().flex_1().min_h_0().overflow_hidden().child(
                     uniform_list("sidebar", self.rows.len(), cx.processor(|this, range, window, cx| this.render_sidebar_rows(range, window, cx)))
@@ -890,37 +949,33 @@ impl Workspace {
                         .pb_2(),
                 ),
             )
-            .into_any_element()
-    }
-
-    fn render_status_bar(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = *cx.theme();
-        let store = self.store.read(cx);
-        let (color, label): (gpui::Hsla, String) = match &store.link {
-            Link::Live => (theme.success, "Live".into()),
-            Link::Connecting => (theme.warning, "Connecting…".into()),
-            Link::Retrying { attempt, error } => (theme.danger, format!("Reconnecting (attempt {attempt}) · {error}")),
-            Link::Idle => (theme.faint, "Offline".into()),
-        };
-        let user = store.me.as_ref().map(|m| format!("@{}", m.login)).unwrap_or_default();
-        div()
-            .flex_none()
-            .h(px(26.))
-            .px_3()
-            .flex()
-            .items_center()
-            .gap_2()
-            .border_t_1()
-            .border_color(theme.border)
-            .bg(theme.sidebar)
-            .text_size(px(11.5))
-            .text_color(theme.faint)
-            .child(ui::dot(color))
-            .child(div().min_w_0().truncate().child(label))
-            .when_some(store.load_error.clone(), |d, error| d.child(div().text_color(theme.danger).truncate().child(error)))
-            .child(div().flex_1())
-            .child(user)
-            .child(div().child(format!("{} commands", ui::shortcut_label("secondary-k"))))
+            .when(update == UpdateState::Ready, |d| {
+                d.child(
+                    div().px_2p5().pb_2().child(
+                        ui::button("restart-update", "Restart to update").small().primary().full_width().on_click(cx.listener(|this, _, window, cx| this.run(Command::RestartToUpdate, window, cx))),
+                    ),
+                )
+            })
+            .when_some(if let UpdateState::Available(url) = update.clone() { Some(url) } else { None }, |d, url| {
+                d.child(div().px_2p5().pb_2().child(ui::button("download-update", "Download the update").small().full_width().on_click(move |_, _, cx| cx.open_url(&url))))
+            })
+            .child(
+                div()
+                    .id("sidebar-footer")
+                    .flex_none()
+                    .h(px(36.))
+                    .px_4()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .text_size(px(12.))
+                    .text_color(theme.muted)
+                    .child(ui::dot(link_color))
+                    .child(div().flex_none().child(link_label))
+                    .child(div().flex_1().min_w_0().truncate().text_color(theme.faint).child(link_detail.unwrap_or(host))),
+            )
             .into_any_element()
     }
 
@@ -929,26 +984,41 @@ impl Workspace {
         let toast = self.store.read(cx).toast.clone()?;
         let store = self.store.clone();
         Some(
-            div().absolute().top(px(58.)).right(px(16.)).child(
-                div()
-                    .id("toast")
-                    .max_w(px(380.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(if toast.error { theme.danger.opacity(0.5) } else { theme.border_strong })
-                    .bg(theme.elevated)
-                    .shadow_lg()
-                    .px_4()
-                    .py_3()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .cursor_pointer()
-                    .on_click(move |_, _, cx| store.update(cx, |store, cx| store.dismiss_toast(cx)))
-                    .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(if toast.error { theme.danger } else { theme.text }).child(toast.title))
-                    .when_some(toast.detail, |d, detail| d.child(div().text_size(px(12.)).text_color(theme.muted).child(detail))),
-            )
-            .into_any_element(),
+            div()
+                .absolute()
+                .top(px(TOOLBAR_HEIGHT + 8.))
+                .w_full()
+                .flex()
+                .justify_end()
+                .px_4()
+                .child(
+                    div()
+                        .id("toast")
+                        .max_w(px(360.))
+                        .rounded(px(12.))
+                        .border_1()
+                        .border_color(theme.border)
+                        .bg(theme.elevated)
+                        .shadow_lg()
+                        .px_3p5()
+                        .py_2p5()
+                        .flex()
+                        .gap_2p5()
+                        .cursor_pointer()
+                        .on_click(move |_, _, cx| store.update(cx, |store, cx| store.dismiss_toast(cx)))
+                        .child(div().pt_0p5().child(ui::icon(if toast.error { Icon::X } else { Icon::Check }, 15., if toast.error { theme.danger } else { theme.success })))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(toast.title))
+                                .when_some(toast.detail, |d, detail| d.child(div().text_size(px(12.)).line_height(px(17.)).text_color(theme.muted).child(detail))),
+                        ),
+                )
+                .into_any_element(),
         )
     }
 
@@ -973,22 +1043,48 @@ fn focus_composer(view: &Entity<SessionView>, window: &mut Window, cx: &mut App)
     handle.focus(window, cx);
 }
 
-fn nav_row(id: &'static str, label: &'static str, selected: bool, badge: Option<String>, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+fn nav_row(id: &'static str, which: Icon, label: &'static str, selected: bool, badge: Option<String>, keys: Option<&'static str>, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+    let group: SharedString = format!("{id}-group").into();
     div()
         .id(id)
+        .group(group.clone())
         .h(px(ROW_HEIGHT))
         .px_2()
         .flex()
         .items_center()
-        .gap_2()
+        .gap_2p5()
         .rounded(px(6.))
         .text_size(px(13.))
         .cursor_pointer()
         .text_color(if selected { theme.text } else { theme.muted })
         .when(selected, |d| d.bg(theme.selected))
-        .when(!selected, |d| d.hover(|s| s.bg(theme.hover)))
-        .child(div().flex_1().font_weight(FontWeight::MEDIUM).child(label))
-        .when_some(badge, |d, badge| d.child(div().text_size(px(11.)).text_color(theme.faint).child(badge)))
+        .when(!selected, |d| d.hover(|s| s.bg(theme.hover).text_color(theme.text)))
+        .child(ui::icon(which, 15., if selected { theme.text } else { theme.muted }))
+        .child(div().flex_1().child(label))
+        .when_some(badge, |d, badge| d.child(ui::chip(badge, theme.warning)))
+        .when_some(keys, |d, keys| {
+            d.child(div().invisible().group_hover(group, |s| s.visible()).text_size(px(11.5)).text_color(theme.faint).child(ui::shortcut_label(keys)))
+        })
+}
+
+pub struct Tip(pub &'static str);
+
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.theme();
+        div()
+            .px_2()
+            .py_1()
+            .rounded(px(6.))
+            .bg(theme.elevated)
+            .border_1()
+            .border_color(theme.border_strong)
+            .shadow_md()
+            .text_size(px(12.))
+            .text_color(theme.text)
+            .font_family(crate::theme::UI_FONT)
+            .child(self.0)
+    }
 }
 
 impl Focusable for Workspace {
@@ -1027,7 +1123,6 @@ impl Render for Workspace {
         let main = self.render_main(window, cx);
         let toast = self.render_toast(cx);
         let sidebar = (!sidebar_hidden).then(|| self.render_sidebar(cx));
-        let status = self.render_status_bar(cx);
         let modal = self.modal.as_ref().map(|modal| match modal {
             Modal::Palette(p) => p.clone().into_any_element(),
             Modal::Dialog(d) => d.clone().into_any_element(),
@@ -1064,7 +1159,6 @@ impl Render for Workspace {
                     .children(sidebar)
                     .child(div().flex_1().min_w_0().h_full().child(main)),
             )
-            .child(status)
             .when_some(toast, |d, toast| d.child(toast))
             .when_some(modal, |d, modal| {
                 d.child(
