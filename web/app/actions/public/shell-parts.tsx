@@ -184,11 +184,28 @@ function readInbox() {
   }
 }
 
-function writeInbox(sessions: ClaudeSession[]) {
+const inboxWriteDelayMs = 5000
+let inboxWrite: ReturnType<typeof setTimeout> | undefined
+let inboxToWrite: (() => ClaudeSession[]) | null = null
+
+function writeInbox(snapshot: () => ClaudeSession[]) {
+  inboxToWrite = snapshot
+  if (inboxWrite) return
+  inboxWrite = setTimeout(flushInbox, inboxWriteDelayMs)
+}
+
+function flushInbox() {
+  clearTimeout(inboxWrite)
+  inboxWrite = undefined
+  let snapshot = inboxToWrite
+  inboxToWrite = null
+  if (!snapshot) return
   try {
-    sessionStorage.setItem(inboxKey, JSON.stringify(sessions))
+    sessionStorage.setItem(inboxKey, JSON.stringify(snapshot()))
   } catch {}
 }
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushInbox)
 
 let inboxCount: number | undefined
 const inboxCountListeners = new Set<(count: number) => void>()
@@ -303,7 +320,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
   handle.queueTask(() => {
     openFamilies = readOpenFamilies()
     let listener = () => {
-      writeInbox(inboxSnapshot(withSessionChanges(sessions, fetchedAt)))
+      writeInbox(() => inboxSnapshot(withSessionChanges(sessions, fetchedAt)))
       handle.update()
     }
     sessionChangeListeners.add(listener)
@@ -326,7 +343,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
       sessions = fresh
       publishSessions(sessions)
       fetchedAt = startedAt
-      writeInbox(inboxSnapshot(withSessionChanges(sessions, fetchedAt)))
+      writeInbox(() => inboxSnapshot(withSessionChanges(sessions, fetchedAt)))
       handle.update()
     }, handle.signal)
   })
