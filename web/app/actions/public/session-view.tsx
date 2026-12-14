@@ -1103,6 +1103,9 @@ export const SessionView = clientEntry(
                 </div>
               </div>
             ))}
+            {sandboxRunning && !session.running && !working && !waiting && backlogSettled && pending.length === 0 && endsUnfinished(log.events) && (
+              <div class="transcript-notice">Claude stopped before finishing this turn. Send a message to pick it up again.</div>
+            )}
             {working && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={turnStartedAt(log.events, turnSentAt)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
             {question && (
               <div class="transcript-waiting" role="status">
@@ -1373,6 +1376,15 @@ export function TranscriptEvent(handle: Handle<{ event: SessionEvent }>) {
     if (event.kind === 'notice') return <div class="transcript-notice">{withInlineCode(event.text ?? '')}</div>
     return null
   }
+}
+
+function endsUnfinished(events: SessionEvent[]) {
+  for (let index = events.length - 1; index >= 0; index--) {
+    let event = events[index]
+    if (event.kind === 'assistant' || event.kind === 'notice' || event.kind === 'rewound') return false
+    if (event.kind === 'user' || event.kind === 'tool_use' || event.kind === 'tool_result') return true
+  }
+  return false
 }
 
 function endsInterrupted(events: SessionEvent[]) {
