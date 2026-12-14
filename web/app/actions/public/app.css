@@ -6524,11 +6524,26 @@ html[data-terminal-docked] {
   font-family: var(--mono);
   font-size: 12px;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
-.quick-key:hover {
+@media (hover: hover) {
+  .quick-key:hover {
+    border-color: var(--border-hover);
+    background: var(--hover);
+  }
+}
+
+.quick-key:active {
   border-color: var(--border-hover);
   background: var(--hover);
+}
+
+@media (pointer: coarse) {
+  .quick-key {
+    height: 36px;
+  }
 }
 
 .transcript-bar {
