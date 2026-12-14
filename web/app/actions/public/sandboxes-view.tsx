@@ -14,6 +14,7 @@ import { quotaRoom } from './capacity.ts'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { Integrations, Sandbox, Size, User, Worker } from './types.ts'
 import { CodeBlock, ConfirmDialog, SandboxStatusPill } from './ui.tsx'
+import { deletionNotice } from './auto-stop.ts'
 import { every } from './poll.ts'
 
 function ownedByMe(sandbox: Sandbox, user: User | undefined) {
@@ -310,6 +311,8 @@ export const SandboxesView = clientEntry(
                       </div>
                       {sandbox.state === 'error' && sandbox.error ? (
                         <div class="list-row-note danger-text truncate">{sandbox.error}</div>
+                      ) : deletionNotice(sandbox) ? (
+                        <div class="list-row-note warn-text truncate">{deletionNotice(sandbox)}</div>
                       ) : (
                         <div class="list-row-meta">
                           <span class="list-row-size">{sandbox.size || 'custom'}</span>

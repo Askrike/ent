@@ -59,6 +59,14 @@ export interface Sandbox {
   templateVersion?: number
   setup?: SandboxSetup
   forkedFrom?: { id: string; name: string; deleted?: boolean }
+  autoStop?: string
+  autoStopSeconds?: number
+  autoStopFrom?: 'sandbox' | 'user' | 'server'
+  idleSince?: string
+  stoppedAt?: string
+  stopReason?: string
+  deleteAt?: string
+  deleteWarning?: boolean
 }
 
 export type SetupState = 'pending' | 'running' | 'done' | 'failed'
@@ -305,6 +313,13 @@ export interface Integrations {
   sessionModel: SessionModelSettings
   aiSearch?: { enabled: boolean }
   git: GitIdentity
+  autoStop?: AutoStopSettings
+}
+
+export interface AutoStopSettings {
+  autoStop?: string
+  serverDefault: string
+  stoppedRetention?: string
 }
 
 export interface EnvVar {

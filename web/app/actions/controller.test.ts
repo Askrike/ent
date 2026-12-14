@@ -469,6 +469,26 @@ describe('dashboard routes', () => {
     for (let key of ['template', 'templateId', 'templateVersion', 'setup']) delete (sandbox as Record<string, unknown>)[key]
   })
 
+  it('says why a sandbox stopped, when it will be deleted, and how long it may idle', async () => {
+    Object.assign(sandbox, {
+      state: 'stopped',
+      autoStopSeconds: 3600,
+      autoStopFrom: 'server',
+      stopReason: 'Stopped after 1 h idle',
+      deleteAt: '2026-12-28T09:00:00Z',
+      deleteWarning: true,
+    })
+    let page = await (await get('/sandboxes/mossy-oak')).text()
+    assert.match(page, /Stopped after 1 h idle\. Start it to pick up where it left off\./)
+    assert.match(page, /Deleted on 28 Dec unless started/)
+    assert.match(page, /Stops after 1 h idle \(server default\)/)
+    assert.match(page, /Default \(after 1 h idle\)/)
+    let list = await (await get('/sandboxes')).text()
+    assert.match(list, /Deleted on 28 Dec unless started/)
+    Object.assign(sandbox, { state: 'running' })
+    for (let key of ['autoStopSeconds', 'autoStopFrom', 'stopReason', 'deleteAt', 'deleteWarning']) delete (sandbox as Record<string, unknown>)[key]
+  })
+
   it('lists routines with when and where in words and keeps a healthy scheduler quiet', async () => {
     let list = await (await get('/routines')).text()
     assert.match(list, /Every weekday at 09:00/)

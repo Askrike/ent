@@ -19,6 +19,7 @@ import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSa
 import { UsageChart } from './usage-chart.tsx'
 import { mergeUsage, usageRanges, type UsageRangeKey } from './usage-data.ts'
 import { every } from './poll.ts'
+import { autoStopOptions, autoStopSummary, defaultAutoStopLabel, deletionNotice, idleNote } from './auto-stop.ts'
 import {
   CodeBlock,
   ConfirmDialog,
@@ -269,6 +270,21 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             <span>{sandbox.error}</span>
           </div>
         )}
+        {deletionNotice(sandbox, handle.props.zone) && (
+          <div class="callout warn" style={{ marginBottom: '20px' }} role="status">
+            <Icon name="alert" size={14} />
+            <span>
+              <strong>{deletionNotice(sandbox, handle.props.zone)}</strong>
+              {' · This server deletes sandboxes that stay stopped too long. Starting it resets the clock.'}
+            </span>
+          </div>
+        )}
+        {sandbox.state === 'stopped' && sandbox.stopReason && !sandbox.error && (
+          <div class="callout" style={{ marginBottom: '20px' }}>
+            <Icon name="clock" size={14} />
+            <span>{`${sandbox.stopReason}. Start it to pick up where it left off.`}</span>
+          </div>
+        )}
 
         <div
           class="tabs"
@@ -498,6 +514,78 @@ function ToolsCard(handle: Handle<{ sandbox: Sandbox; onSandbox: (sandbox: Sandb
               </div>
             )
           })}
+          <ErrorText message={error} />
+        </div>
+      </section>
+    )
+  }
+}
+
+function AutoStopCard(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox: (sandbox: Sandbox) => void }>) {
+  let busy = false
+  let error: string | null = null
+
+  async function setAutoStop(autoStop: string) {
+    busy = true
+    error = null
+    handle.update()
+    try {
+      let updated = await api<Sandbox>(`/api/v1/sandboxes/${handle.props.sandbox.id}`, { method: 'PATCH', body: { autoStop } })
+      handle.props.onSandbox(updated)
+      toast.success('Auto-stop saved', autoStopSummary(updated))
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
+    busy = false
+    handle.update()
+  }
+
+  return () => {
+    let sandbox = handle.props.sandbox
+    let own = sandbox.autoStop ?? ''
+    let idle = idleNote(sandbox, handle.props.now)
+    return (
+      <section class="card" aria-labelledby="sandbox-auto-stop-title">
+        <div class="card-header">
+          <h2 class="card-title" id="sandbox-auto-stop-title">
+            Auto-stop
+          </h2>
+          <span class="muted small">{idle ?? autoStopSummary(sandbox)}</span>
+        </div>
+        <div class="card-body stack">
+          <div class="tool-row">
+            <div class="integration-logo">
+              <Icon name="clock" size={18} />
+            </div>
+            <div class="spacer">
+              <p class="muted small">
+                Stops this sandbox cleanly once nothing has used it for this long: no Claude session working or waiting on a timer, no terminal or
+                desktop open, no API calls, preview traffic or routine runs, and CPU under 10%. Its disk is kept.
+              </p>
+            </div>
+            {busy && <Spinner />}
+            <select
+              class="select"
+              style={{ width: 'auto', flex: 'none' }}
+              aria-label="Auto-stop for this sandbox"
+              disabled={busy}
+              mix={on('change', (event) => {
+                let select = event.currentTarget
+                setAutoStop(select.value).then(() => {
+                  select.value = handle.props.sandbox.autoStop || 'default'
+                })
+              })}
+            >
+              <option value="default" selected={!own}>
+                {defaultAutoStopLabel(sandbox)}
+              </option>
+              {autoStopOptions(own).map((option) => (
+                <option key={option.value} value={option.value} selected={option.value === own}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <ErrorText message={error} />
         </div>
       </section>
@@ -803,6 +891,11 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
                 {running ? formatDate(sandbox.startedAt, handle.props.zone) : '—'}
                 {running && uptime && <span class="muted">{` · up ${uptime}`}</span>}
               </dd>
+              <dt>Auto-stop</dt>
+              <dd>
+                {autoStopSummary(sandbox)}
+                {idleNote(sandbox, now) && <span class="muted">{` · ${idleNote(sandbox, now)}`}</span>}
+              </dd>
               {stats && (
                 <>
                   <dt>Load</dt>
@@ -824,6 +917,8 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
         {sandbox.template && <TemplateOrigin sandbox={sandbox} />}
 
         <ToolsCard sandbox={sandbox} onSandbox={handle.props.onSandbox} />
+
+        <AutoStopCard sandbox={sandbox} now={now} onSandbox={handle.props.onSandbox} />
 
         <ToggleCard icon="key" title="Admin sandbox" enabled={sandbox.admin} busy={adminBusy} error={adminError} onChange={(admin) => setAdmin(admin)}>
           Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the

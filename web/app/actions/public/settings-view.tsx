@@ -16,6 +16,7 @@ import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, Clau
 import { TimezoneCard } from './timezone-card.tsx'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
 import { every } from './poll.ts'
+import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
 
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
@@ -24,6 +25,7 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'timezone', label: 'Time zone', icon: 'clock' },
   { id: 'notifications', label: 'Notifications', icon: 'bell' },
   { id: 'session-model', label: 'Session model', icon: 'asterisk' },
+  { id: 'auto-stop', label: 'Auto-stop', icon: 'clock' },
   { id: 'sandbox-access', label: 'ent in sandboxes', icon: 'sandbox' },
   { id: 'git', label: 'Git identity', icon: 'branch' },
   { id: 'env', label: 'Environment', icon: 'braces' },
@@ -881,6 +883,57 @@ export const SettingsView = clientEntry(
                     </select>
                   </div>
                   <ErrorText message={errors['session-model']} />
+                </div>
+              </section>
+
+              <section id="auto-stop" class="card settings-section" aria-labelledby="auto-stop-title">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <div class="integration-logo">
+                      <Icon name="clock" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <h2 class="integration-title" id="auto-stop-title">Auto-stop</h2>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        Stops your sandboxes cleanly after they sit idle this long: no Claude session working or waiting on a timer, no terminal or desktop
+                        open, no API calls, preview traffic or routine runs, and CPU under 10%. Their disks are kept and they start again as usual. A sandbox
+                        can override this on its page.
+                      </p>
+                      {integrations.autoStop?.stoppedRetention && (
+                        <p class="muted small" style={{ marginTop: '4px' }}>
+                          {`This server deletes sandboxes that stay stopped for ${humanAutoStop(autoStopSeconds(integrations.autoStop.stoppedRetention))}, with a warning 3 days before. Templates are kept.`}
+                        </p>
+                      )}
+                    </div>
+                    {busy.has('auto-stop') && <Spinner />}
+                    <select
+                      class="select"
+                      style={{ width: 'auto', flex: 'none' }}
+                      aria-label="Auto-stop"
+                      disabled={busy.has('auto-stop')}
+                      mix={on('change', (event) => {
+                        let select = event.currentTarget
+                        let autoStop = select.value
+                        task('auto-stop', async () => {
+                          let saved = await api<NonNullable<Integrations['autoStop']>>('/api/v1/integrations/auto-stop', { method: 'PUT', body: { autoStop } })
+                          integrations = { ...integrations, autoStop: saved }
+                          toast.success('Auto-stop saved', 'Sandboxes without their own setting follow it.')
+                        }).then(() => {
+                          select.value = integrations.autoStop?.autoStop || 'default'
+                        })
+                      })}
+                    >
+                      <option value="default" selected={!integrations.autoStop?.autoStop}>
+                        {`Server default (${autoStopLabel(integrations.autoStop?.serverDefault || 'never').toLowerCase()})`}
+                      </option>
+                      {autoStopOptions(integrations.autoStop?.autoStop ?? '').map((option) => (
+                        <option key={option.value} value={option.value} selected={option.value === integrations.autoStop?.autoStop}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <ErrorText message={errors['auto-stop']} />
                 </div>
               </section>
 
