@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
   <img src="https://img.shields.io/badge/microVMs-Cloud%20Hypervisor-5b6b3a" alt="Cloud Hypervisor microVMs">
   <img src="https://img.shields.io/badge/self--hosted-one%20binary-a16207" alt="Self-hosted, one binary">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT license"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-lightgrey" alt="Apache-2.0 license"></a>
 </p>
 
 <p align="center">
@@ -564,4 +564,4 @@ The iOS app follows and steers Claude sessions from a phone. [`apps/ios/README.m
 
 ## License
 
-MIT
+[Apache-2.0](LICENSE)

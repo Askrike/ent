@@ -1,6 +1,6 @@
 # ent's source code
 
-ent is open source: https://github.com/Askrike/ent (MIT). When these reference files do not answer a question, read the code instead of guessing. The code is the truth; these files are a summary of it.
+ent is open source: https://github.com/Askrike/ent (Apache-2.0). When these reference files do not answer a question, read the code instead of guessing. The code is the truth; these files are a summary of it.
 
 ## Get it
 
