@@ -515,8 +515,22 @@ export interface SavedLogin {
   fields?: LoginField[]
   filled?: string[]
   sandboxes: string[]
+  label?: string
+  createdBy?: LoginCreator
   createdAt: string
   refreshedAt?: string
+}
+
+export interface LoginCreator {
+  sandboxId: string
+  sandboxName: string
+  generated?: boolean
+  at: string
+}
+
+export interface SavedLoginSecret {
+  value: string
+  kind?: LoginFieldKind
 }
 
 export type SessionShareAccess = 'members' | 'public'

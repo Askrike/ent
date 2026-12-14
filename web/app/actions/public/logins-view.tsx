@@ -2,29 +2,32 @@ import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { timeAgo } from './format.ts'
+import { formatDate, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
 import {
+  claudeCreator,
   collapsedByDefault,
   defaultLoginFields,
   displayField,
   forgetsText,
   grantableSandboxes,
   isFilled,
+  lowerLabel,
   loginAccount,
   loginChanges,
   newField,
   newLoginBody,
   ownSandboxes,
+  revealPath,
   savedFields,
   sortLogins,
 } from './saved-logins.ts'
 import { siteName } from './session-format.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { toast } from './toast.ts'
-import type { LoginField, Sandbox, SavedLogin } from './types.ts'
-import { ConfirmDialog, Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
+import type { LoginField, Sandbox, SavedLogin, SavedLoginSecret } from './types.ts'
+import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 type Pending = { kind: 'delete'; login: SavedLogin } | { kind: 'revoke'; login: SavedLogin; sandboxId: string }
 
@@ -59,6 +62,8 @@ export const LoginsView = clientEntry(
     let pending: Pending | null = null
     let editing: Editing | null = null
     let opened = new Set<string>()
+    let revealed = new Map<string, string>()
+    let revealing: string | null = null
     let draft: LoginField[] = defaultLoginFields
     let composing = false
     let composeHidden = true
@@ -81,6 +86,8 @@ export const LoginsView = clientEntry(
     function open(next: Editing) {
       editing = next
       opened = new Set()
+      revealed = new Map()
+      revealing = null
       draft = defaultLoginFields
       composing = false
       composeHidden = true
@@ -91,7 +98,64 @@ export const LoginsView = clientEntry(
     function close() {
       if (saving) return
       editing = null
+      revealed = new Map()
       handle.update()
+    }
+
+    async function reveal(login: SavedLogin, entry: LoginField) {
+      if (revealed.has(entry.name)) {
+        revealed.delete(entry.name)
+        handle.update()
+        return
+      }
+      revealing = entry.name
+      error = null
+      handle.update()
+      try {
+        let secret = await api<SavedLoginSecret>(revealPath(login), { method: 'POST', body: { field: entry.name } })
+        revealed.set(entry.name, secret.value)
+      } catch (caught) {
+        error = errorMessage(caught)
+      }
+      revealing = null
+      handle.update()
+    }
+
+    function RevealRow(login: SavedLogin, entry: LoginField) {
+      let value = revealed.get(entry.name)
+      return (
+        <div key={`reveal:${entry.name}`} class="login-reveal">
+          <button
+            type="button"
+            class="link login-reveal-toggle"
+            aria-label={`${value === undefined ? 'Show' : 'Hide'} the ${lowerLabel(entry.label)}`}
+            disabled={revealing === entry.name}
+            mix={on('click', () => reveal(login, entry))}
+          >
+            <Icon name={value === undefined ? 'eye' : 'x'} size={12} />
+            {value === undefined ? `Show the ${lowerLabel(entry.label)}` : `Hide the ${lowerLabel(entry.label)}`}
+          </button>
+          {value !== undefined && (
+            <div class="login-revealed">
+              <code class="mono">{value}</code>
+              <CopyButton value={value} name={`Copy the ${lowerLabel(entry.label)}`} />
+            </div>
+          )}
+        </div>
+      )
+    }
+
+    function CreatedByClaude(login: SavedLogin) {
+      let creator = claudeCreator(login, handle.props.sandboxes)
+      if (!creator) return null
+      return (
+        <div class="sub login-created-by" title={`${creator.text} on ${formatDate(creator.at)}`}>
+          <Icon name="sparkles" size={11} />
+          <span class="truncate">
+            {creator.text} · {timeAgo(creator.at, now)}
+          </span>
+        </div>
+      )
     }
 
     async function save(form: HTMLFormElement) {
@@ -170,6 +234,8 @@ export const LoginsView = clientEntry(
     }
 
     function dialogDescription(target: Editing | null) {
+      if (target?.mode === 'edit' && target.login.createdBy?.generated)
+        return 'Claude created this account, and ent made its password. Show it to sign in yourself. Leave a field empty to keep its current value.'
       if (target?.mode === 'edit') return 'Leave a field empty to keep its current value. Sandboxes that are signed in stay signed in.'
       if (target?.mode === 'grant') return `Claude in that sandbox can then have ent type ${loginAccount(target.login)} when the site asks it to sign in.`
       return 'Add the fields the site asks for. ent types them into a sandbox’s Chrome when Claude there has to sign in. Claude never sees them.'
@@ -274,6 +340,7 @@ export const LoginsView = clientEntry(
                 return (
                   <>
                     {LoginFieldInput(entry, { placeholder: 'Unchanged' })}
+                    {RevealRow(login, entry)}
                     {entry.optional && (
                       <label key={`remove:${entry.name}`} class="check">
                         <input type="checkbox" name={`remove:${entry.name}`} />
@@ -377,6 +444,8 @@ export const LoginsView = clientEntry(
                             {loginAccount(login)}
                             {login.hasTotp && <span class="badge login-badge">2FA</span>}
                           </div>
+                          {login.label && <div class="sub truncate">{login.label}</div>}
+                          {CreatedByClaude(login)}
                         </div>
                       </div>
                     </td>

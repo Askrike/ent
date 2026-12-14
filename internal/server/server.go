@@ -278,6 +278,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/logins/{lid}", s.auth(s.handleDeleteLogin))
 	mux.HandleFunc("PUT /api/v1/logins/{lid}/sandboxes/{sid}", s.auth(s.handleGrantLoginSandbox))
 	mux.HandleFunc("DELETE /api/v1/logins/{lid}/sandboxes/{sid}", s.auth(s.handleRevokeLoginSandbox))
+	mux.HandleFunc("POST /api/v1/logins/{lid}/reveal", s.auth(s.handleRevealLogin))
 
 	mux.HandleFunc("GET /api/v1/nodes", s.sandboxAuth(s.handleListNodes))
 	mux.HandleFunc("GET /api/v1/nodes/{id}", s.adminAuth(s.handleGetNode))
@@ -326,6 +327,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/meta/login-requests/{rid}", s.meta(s.handleMetaWaitLoginRequest))
 	mux.HandleFunc("POST /api/v1/meta/login-requests/{rid}", s.meta(s.handleMetaLoginProgress))
 	mux.HandleFunc("GET /api/v1/meta/logins", s.meta(s.handleMetaListLogins))
+	mux.HandleFunc("POST /api/v1/meta/logins", s.meta(s.handleMetaSaveLogin))
+	mux.HandleFunc("POST /api/v1/meta/logins/generate", s.meta(s.handleMetaGenerateLogin))
 	mux.HandleFunc("GET /api/v1/meta/logins/{lid}/{field}", s.meta(s.handleMetaLoginSecret))
 	mux.HandleFunc("GET /api/v1/files/{token}", s.handleFileLinkInfo)
 	mux.HandleFunc("GET /files/{token}/{name}", s.handleFileLinkDownload)
