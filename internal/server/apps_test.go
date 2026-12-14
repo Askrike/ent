@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -26,10 +28,11 @@ type fakeApp struct {
 	refreshes atomic.Int32
 	expiresIn int
 	registers atomic.Int32
+	callArgs  chan json.RawMessage
 }
 
 func newFakeApp(t *testing.T) *fakeApp {
-	f := &fakeApp{valid: map[string]bool{}, expiresIn: 3600}
+	f := &fakeApp{valid: map[string]bool{}, expiresIn: 3600, callArgs: make(chan json.RawMessage, 8)}
 	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "fake", Version: "1"}, nil)
 	mcp.AddTool(mcpServer, &mcp.Tool{Name: "echo", Description: "Echo the text back."}, func(ctx context.Context, req *mcp.CallToolRequest, in struct {
 		Text string `json:"text"`
@@ -47,6 +50,22 @@ func newFakeApp(t *testing.T) *fakeApp {
 			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+f.URL+`/.well-known/oauth-protected-resource/mcp"`)
 			w.WriteHeader(http.StatusUnauthorized)
 			return
+		}
+		if r.Method == http.MethodPost {
+			body, _ := io.ReadAll(r.Body)
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			var msg struct {
+				Method string `json:"method"`
+				Params struct {
+					Arguments json.RawMessage `json:"arguments"`
+				} `json:"params"`
+			}
+			if json.Unmarshal(body, &msg) == nil && msg.Method == "tools/call" {
+				select {
+				case f.callArgs <- msg.Params.Arguments:
+				default:
+				}
+			}
 		}
 		streamable.ServeHTTP(w, r)
 	})
@@ -222,6 +241,27 @@ func TestAppTokensRefreshWhenRejected(t *testing.T) {
 	}
 	if f.refreshes.Load() < 1 {
 		t.Fatal("token was not refreshed")
+	}
+}
+
+func TestAppToolCallWithoutArgumentsSendsEmptyObject(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if cb := signInFake(t, s, admin, ""); cb.Code != http.StatusOK {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	for _, raw := range []json.RawMessage{nil, json.RawMessage(`null`)} {
+		s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "faketracker_echo", Arguments: raw})
+		select {
+		case got := <-f.callArgs:
+			if string(got) != "{}" {
+				t.Fatalf("arguments %q were sent as %s, want {}", raw, got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the app never received the call")
+		}
 	}
 }
 
