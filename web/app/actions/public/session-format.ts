@@ -214,7 +214,7 @@ export class EventLog {
   }
 }
 
-export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'login' | 'report' | 'agent' | 'web' | 'other'
+export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'login' | 'report' | 'agent' | 'web' | 'message' | 'other'
 
 export function toolKind(tool: string | undefined): ToolKind {
   if (tool && /screenshot/i.test(tool)) return 'screenshot'
@@ -248,6 +248,8 @@ export function toolKind(tool: string | undefined): ToolKind {
     case 'WebFetch':
     case 'WebSearch':
       return 'web'
+    case 'SendMessage':
+      return 'message'
     default:
       return 'other'
   }
@@ -437,9 +439,17 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
       return toolDescription(event.input) || (active ? 'Running subagent' : 'Ran subagent')
     case 'web':
       return `${active ? 'Fetching' : 'Fetched'} ${toolSummary(event.input)}`.trim()
+    case 'message':
+      return messageRecipient(event.input) ? `${active ? 'Sending' : 'Sent'} a message to ${messageRecipient(event.input)}` : active ? 'Sending a message' : 'Sent a message'
     default:
       return `${active ? 'Running' : 'Ran'} ${toolLabel(event.tool)}`
   }
+}
+
+function messageRecipient(input: string | undefined) {
+  let parsed = parseToolInput(input)
+  let to = parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>).to : undefined
+  return typeof to === 'string' ? oneLine(to) : ''
 }
 
 export function reportedOutcome(input: string | undefined) {
@@ -492,6 +502,7 @@ export function groupSummary(events: SessionEvent[]) {
     else if (kind === 'search') bump('search')
     else if (kind === 'web') bump('web request')
     else if (kind === 'agent') bump('subagent')
+    else if (kind === 'message') bump('message')
     else bump('tool call')
   }
   let parts: string[] = []

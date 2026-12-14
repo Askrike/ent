@@ -307,6 +307,9 @@ describe('tool rendering helpers', () => {
     assert.equal(groupSummary([event('s', 'tool_use', { tool: 'ToolSearch' }), report]), '1 search, reported the run as failed')
     assert.equal(groupSummary([event('p', 'tool_use', { tool: 'mcp__plugin_bat_bat__report_run', input: JSON.stringify({ outcome: 'pass', summary: 'ok' }) })]), 'Reported the run as passed')
     assert.equal(toolPhrase(report, 'done'), 'Reported the run as failed')
+    let peer = { id: 'p', kind: 'tool_use', time: '', tool: 'SendMessage', input: JSON.stringify({ to: 'A2 ready', message: 'ping' }) } as SessionEvent
+    assert.equal(toolPhrase(peer, 'done'), 'Sent a message to A2 ready')
+    assert.equal(groupSummary([peer, peer]), '2 messages')
     let list = event('l', 'tool_use', { tool: 'mcp__plugin_bat_bat__list_routines' })
     let cancel = event('c', 'tool_use', { tool: 'mcp__plugin_bat_bat__cancel_routine' })
     assert.equal(groupSummary([list, cancel, event('b', 'tool_use', { tool: 'Bash' })]), 'Looked up routines, cancelled a routine, 1 command')

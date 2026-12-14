@@ -54,6 +54,7 @@ const kindIcons: Record<ToolKind, IconName> = {
   report: 'listChecks',
   agent: 'bot',
   web: 'globe',
+  message: 'message',
   other: 'wrench',
 }
 
