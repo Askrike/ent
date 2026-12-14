@@ -88,7 +88,7 @@ func (s *Server) handleSlackEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	sec, ok := s.slackSecrets(s.slackOrg(r.Context()))
 	if !ok {
-		writeError(w, http.StatusServiceUnavailable, errSlackNotSetUp.Error())
+		writeError(w, http.StatusNotFound, errSlackNotSetUp.Error())
 		return
 	}
 	if err := slack.Verify(sec.SigningSecret, r.Header, body, time.Now()); err != nil {

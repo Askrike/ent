@@ -17,6 +17,8 @@ var publicBodyLimits = map[string]int64{
 	"POST /api/v1/integrations/github/manifest": 16 << 10,
 	"POST /hooks/r/{token}":                     webhookBodyLimit + 1,
 	"POST /hooks/{token}":                       16 << 10,
+	"POST /hooks/slack/events":                  1 << 20,
+	"POST /hooks/slack/interactive":             1 << 20,
 }
 
 func limitPublicBodies(mux *http.ServeMux) http.Handler {

@@ -11,15 +11,18 @@ const (
 )
 
 var settingClasses = map[string]SettingClass{
-	"secret":          SettingSecret,
-	"github":          SettingSecret,
-	"password":        SettingSecret,
-	"push_vapid":      SettingSecret,
-	"claude":          SettingSecret,
-	"claude_accounts": SettingSecret,
-	"github_pat":      SettingSecret,
-	"github_user":     SettingSecret,
-	"logins":          SettingSecret,
+	"secret":           SettingSecret,
+	"github":           SettingSecret,
+	"password":         SettingSecret,
+	"push_vapid":       SettingSecret,
+	"claude":           SettingSecret,
+	"claude_accounts":  SettingSecret,
+	"github_pat":       SettingSecret,
+	"github_user":      SettingSecret,
+	"logins":           SettingSecret,
+	"apps.org":         SettingSecret,
+	"apps.connections": SettingSecret,
+	"slack.org":        SettingSecret,
 
 	schemaVersionKey:         SettingPlain,
 	"admin_pin_applied":      SettingPlain,
@@ -30,6 +33,9 @@ var settingClasses = map[string]SettingClass{
 	"sessionModel":           SettingPlain,
 	"sandbox_access":         SettingPlain,
 	"ai_search":              SettingPlain,
+	"slack.links":            SettingPlain,
+	"slack.thread:":          SettingPlain,
+	"slack.reply:":           SettingPlain,
 }
 
 var secretLookingWords = []string{"token", "secret", "key", "password", "passwd", "pem", "credential", "private", "auth"}

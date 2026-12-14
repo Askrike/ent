@@ -52,6 +52,13 @@ var publicRoutes = map[string]publicRoute{
 	"POST /hooks/r/{token}":                    {reason: "routine webhook, authorized by its secret token", refuses: true},
 	"GET /hooks/r/{token}":                     {reason: "explains a routine webhook opened in a browser, authorized by its secret token", refuses: true},
 	"POST /hooks/{token}":                      {reason: "retired webhook URL that only answers 410 Gone", refuses: true},
+	"GET /api/v1/apps/{app}/authorize":         {reason: "sends strangers to sign-in and checks the session itself"},
+	"GET /api/v1/slack/install":                {reason: "sends strangers to sign-in and checks the session and admin role itself"},
+	"GET /api/v1/slack/link":                   {reason: "sends strangers to sign-in and checks the session itself"},
+	"GET /api/v1/apps/callback":                {reason: "an app's OAuth sign-in returns here and the handler only accepts a state ent created for a signed-in user", refuses: true},
+	"GET /api/v1/slack/oauth/callback":         {reason: "Slack install and Sign in with Slack return here and the handler only accepts a state ent created for a signed-in user", refuses: true},
+	"POST /hooks/slack/events":                 {reason: "Slack Events API, verified with the app's signing secret", refuses: true},
+	"POST /hooks/slack/interactive":            {reason: "Slack interactivity, verified with the app's signing secret", refuses: true},
 	"/api/":                                    {reason: "answers 404 for unknown API paths", refuses: true},
 	"/":                                        {reason: "the dashboard app, which calls the API with the user's session"},
 }
