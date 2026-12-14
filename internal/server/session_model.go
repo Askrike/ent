@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
@@ -66,6 +67,14 @@ func (s *Server) handleSessionModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "a valid model is required")
 		return
 	}
+	switching := s.modelSwitchLock(rec.ID, sid)
+	switching.Lock()
+	held := true
+	defer func() {
+		if held {
+			switching.Unlock()
+		}
+	}()
 	ctx, cancel := context.WithTimeout(r.Context(), sessionInputTimeout)
 	defer cancel()
 	pane, ok := s.livePane(ctx, w, rec.ID, sid)
@@ -94,8 +103,13 @@ func (s *Server) handleSessionModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	s.awaitCommandTaken(ctx, rec.ID, pane)
 	if draft != "" {
-		go s.restoreDraft(context.WithoutCancel(ctx), rec.ID, pane, draft)
+		held = false
+		go func() {
+			defer switching.Unlock()
+			s.restoreDraft(context.WithoutCancel(ctx), rec.ID, pane, draft)
+		}()
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -125,7 +139,28 @@ func (s *Server) restoreDraft(ctx context.Context, sandboxID, pane, draft string
 	}
 }
 
+func (s *Server) modelSwitchLock(sandboxID, sessionID string) *sync.Mutex {
+	lock, _ := s.modelSwitches.LoadOrStore(sandboxID+"/"+sessionID, &sync.Mutex{})
+	return lock.(*sync.Mutex)
+}
+
+func (s *Server) awaitCommandTaken(ctx context.Context, sandboxID, pane string) {
+	deadline := time.Now().Add(commandTakenWithin)
+	for time.Now().Before(deadline) {
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(commandTakenPoll):
+		}
+		if draft, ok := s.paneDraft(ctx, sandboxID, pane); ok && draft == "" {
+			return
+		}
+	}
+}
+
 const (
+	commandTakenPoll        = 250 * time.Millisecond
+	commandTakenWithin      = 3 * time.Second
 	draftRestorePoll        = 700 * time.Millisecond
 	draftRestoreSteadyPolls = 2
 	draftRestoreWithin      = 2 * time.Minute

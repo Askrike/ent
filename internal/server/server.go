@@ -43,6 +43,7 @@ type Server struct {
 	sandboxOwners sync.Map
 	diskCopies    sync.Map
 	quotaLocks    sync.Map
+	modelSwitches sync.Map
 	restarting    sync.Map
 	previewConns  previewConns
 	slashCommands commandCache
