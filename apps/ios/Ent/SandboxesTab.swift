@@ -801,7 +801,7 @@ struct SandboxDetailView: View {
 struct PreviewPort {
     var port: Int
     var process: String
-    var hosted: Port?
+    var hosted: EntKit.Port?
 }
 
 struct PortRow: View {
