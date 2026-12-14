@@ -200,6 +200,7 @@ func analyze(dir string, threshold time.Duration) (report, error) {
 			steps.labels = append(steps.labels, e.Label)
 		}
 	}
+	inShot := screenshotWindows(events)
 	rep.Frames = len(frames)
 	if len(frames) > 1 {
 		rep.DurationMs = frames[len(frames)-1].T - frames[0].T
@@ -217,7 +218,7 @@ func analyze(dir string, threshold time.Duration) (report, error) {
 	os.MkdirAll(outDir, 0o755)
 	for i := 1; i < len(frames); i++ {
 		change := diff(sigs[i-1], sigs[i])
-		if change.count < 2 {
+		if change.count < 2 || inShot(frames[i].T) {
 			continue
 		}
 		for j := i + 1; j < len(frames) && frames[j].T-frames[i].T <= limit; j++ {
@@ -259,6 +260,31 @@ func analyze(dir string, threshold time.Duration) (report, error) {
 		rep.Logs = append(rep.Logs, finding{Kind: l.K, T: l.T, Step: steps.at(l.T), Detail: strings.TrimSpace(l.Msg + " " + l.URL)})
 	}
 	return rep, nil
+}
+
+const screenshotSettle = 100
+
+func screenshotWindows(events []event) func(float64) bool {
+	type window struct{ from, to float64 }
+	var windows []window
+	start := -1.0
+	for _, e := range events {
+		switch {
+		case e.K == "step" && strings.HasPrefix(e.Label, "shot "):
+			start = e.T
+		case e.K == "shot-done" && start >= 0:
+			windows = append(windows, window{start, e.T + screenshotSettle})
+			start = -1
+		}
+	}
+	return func(t float64) bool {
+		for _, w := range windows {
+			if t >= w.from && t <= w.to {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 func strOr(p *string) string {

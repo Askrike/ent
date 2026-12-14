@@ -42,4 +42,6 @@ sh ent stop my-sandbox
 waitfor text=Stopped 30000
 ```
 
+A `shot` step is marked in `events.jsonl` when it starts and ends (`shot-done`), and transients that start while Chrome is taking the screenshot are left out: in phone emulation Chrome paints the page at device scale for the capture, which looked like a full-screen zoom for one frame.
+
 Read `report.md` first, then open the `transients/NNN-*.png` triples for anything a person would notice. A state that recurs many times in one place is usually a caret or a spinner and is marked as such.

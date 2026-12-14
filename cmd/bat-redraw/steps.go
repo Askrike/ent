@@ -377,6 +377,7 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 		if err := r.conn.call(ctx, r.session, "Page.captureScreenshot", map[string]any{"format": "png"}, &shot); err != nil {
 			return err
 		}
+		r.mark("shot-done", rest)
 		data, _ := base64.StdEncoding.DecodeString(shot.Data)
 		os.MkdirAll(filepath.Join(r.out, "shots"), 0o755)
 		return os.WriteFile(filepath.Join(r.out, "shots", rest+".png"), data, 0o644)
