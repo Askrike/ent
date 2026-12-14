@@ -259,6 +259,26 @@ func (c *cdpConn) shareSignIn(ctx context.Context, domains []string) {
 	}
 }
 
+func (c *cdpConn) focus(ctx context.Context, targetID string) pageFocus {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	session, err := c.attach(ctx, targetID)
+	if err != nil {
+		return pageFocus{}
+	}
+	defer c.call(context.WithoutCancel(ctx), "", "Target.detachFromTarget", map[string]any{"sessionId": session}, nil)
+	var res struct {
+		Result struct {
+			Value pageFocus `json:"value"`
+		} `json:"result"`
+	}
+	expr := "({focused: document.hasFocus(), visible: document.visibilityState === 'visible'})"
+	if c.call(ctx, session, "Runtime.evaluate", map[string]any{"expression": expr, "returnByValue": true}, &res) != nil {
+		return pageFocus{}
+	}
+	return res.Result.Value
+}
+
 func (c *cdpConn) reload(ctx context.Context, targetID string) error {
 	session, err := c.attach(ctx, targetID)
 	if err != nil {

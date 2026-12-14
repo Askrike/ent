@@ -12,6 +12,7 @@ import (
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/claudeplugin"
 	"github.com/Askrike/ent/internal/sandboxtools"
+	"github.com/Askrike/ent/internal/secretredact"
 	"github.com/Askrike/ent/internal/store"
 )
 
@@ -143,6 +144,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/home/user/.claude/settings.json", Mode: 0o644, Owner: "user", Content: settingsJSON, MergeJSON: true})
 
 	cfg.Files = append(cfg.Files, chromePolicyFiles()...)
+	cfg.Files = append(cfg.Files, browserCLIShims()...)
 	cfg.Commands = append(cfg.Commands, browserStorageStateCommand())
 
 	placeholders := sandboxPlaceholders(s.cfg.BaseURL, s.cfg.PreviewDomain, rec)
@@ -196,7 +198,7 @@ const appsMCPServer = "apps"
 func toolMCPServers(rec store.SandboxRecord) map[string]any {
 	servers := map[string]any{}
 	for tool, server := range map[string]map[string]any{
-		api.ToolBrowser:  stdioMCP("/usr/local/bin/bat-browser-mcp", "--storage-state", sandboxtools.BrowserStorageState),
+		api.ToolBrowser:  stdioMCP("/usr/local/bin/bat-agent", "browser-mcp", "--storage-state", sandboxtools.BrowserStorageState),
 		api.ToolDevTools: stdioMCP("/usr/local/bin/bat-agent", "devtools-mcp"),
 		api.ToolDesktop:  stdioMCP("/usr/local/bin/bat-agent", "desktop-mcp"),
 	} {
@@ -211,18 +213,29 @@ func toolMCPServers(rec store.SandboxRecord) map[string]any {
 
 var toolPackages = []struct {
 	tool, command, pkg string
+	redactFiles        []string
 }{
-	{api.ToolBrowser, "agent-browser", "agent-browser@latest"},
-	{api.ToolBrowser, "playwright-cli", "@playwright/cli@latest"},
-	{api.ToolDevTools, "chrome-devtools-mcp", "chrome-devtools-mcp@latest"},
-	{api.ToolAndroid, "agent-device", "agent-device@latest"},
+	{api.ToolBrowser, "agent-browser", "agent-browser@latest", nil},
+	{api.ToolBrowser, "playwright-cli", "@playwright/cli@latest", []string{".playwright-cli"}},
+	{api.ToolDevTools, "chrome-devtools-mcp", "chrome-devtools-mcp@latest", nil},
+	{api.ToolAndroid, "agent-device", "agent-device@latest", nil},
+}
+
+func browserCLIShims() []agentproto.File {
+	var files []agentproto.File
+	for _, p := range toolPackages {
+		if p.tool == api.ToolBrowser {
+			files = append(files, agentproto.File{Path: "/usr/local/bin/" + p.command, Mode: 0o755, Content: []byte(secretredact.Shim(p.command, p.redactFiles...))})
+		}
+	}
+	return files
 }
 
 func missingToolsCommand(rec store.SandboxRecord) string {
 	var checks []string
 	for _, p := range toolPackages {
 		if rec.ToolEnabled(p.tool) {
-			checks = append(checks, fmt.Sprintf("command -v %s >/dev/null || npm install -g %s", p.command, p.pkg))
+			checks = append(checks, fmt.Sprintf("[ -x \"$(npm prefix -g)/bin/%s\" ] || npm install -g %s", p.command, p.pkg))
 		}
 	}
 	if len(checks) == 0 {

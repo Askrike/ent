@@ -9,6 +9,7 @@ import (
 
 	"github.com/Askrike/ent/internal/claudelive"
 	"github.com/Askrike/ent/internal/metadata"
+	"github.com/Askrike/ent/internal/secretredact"
 )
 
 func Run() error {
@@ -17,6 +18,9 @@ func Run() error {
 	pid := env.ClaudeAncestor(parent)
 	if pid == 0 {
 		pid = parent
+	}
+	if holder, err := secretredact.Hold(secretredact.Dir()); err == nil {
+		defer holder.Close()
 	}
 	s := &Server{Env: env, ClaudePID: pid, Post: metadata.RequestContext, Out: os.Stdout}
 	ln, err := s.Listen()

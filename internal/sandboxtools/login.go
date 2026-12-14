@@ -17,9 +17,10 @@ import (
 
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/metadata"
+	"github.com/Askrike/ent/internal/secretredact"
 )
 
-const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the ent dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a login that you never see. Look at the sign-in page first and pass request_login the fields it really asks for (only a password, a customer number and a PIN, an email and a security answer, and so on), so the user's form matches the site. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type each field it lists with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests. When you sign up on a website for an account you will own (a test account for an app you build, or a service the user asked you to register for), call create_login with the site and the username before the password step: ent generates a strong password, saves the login in the user's Settings → Logins marked as created by you, and you type it into the form with fill_secret (field "password", once per password input), so it never appears in this conversation. Never make up, print or write down a password yourself. When a site shows you a secret that account needs later (an API key, recovery codes, a 2FA setup key), save it with save_login and do not repeat it in your replies.`
+const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the ent dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a login that you never see. Look at the sign-in page first and pass request_login the fields it really asks for (only a password, a customer number and a PIN, an email and a security answer, and so on), so the user's form matches the site. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type each field it lists with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests. After fill_secret, look at that page with screenshots rather than snapshots until the form is submitted: snapshots, evaluated scripts and network logs show input values, and ent masks the typed values there as •••• only as a safety net. When you sign up on a website for an account you will own (a test account for an app you build, or a service the user asked you to register for), call create_login with the site and the username before the password step: ent generates a strong password, saves the login in the user's Settings → Logins marked as created by you, and you type it into the form with fill_secret (field "password", once per password input), so it never appears in this conversation. Never make up, print or write down a password yourself. When a site shows you a secret that account needs later (an API key, recovery codes, a 2FA setup key), save it with save_login and do not repeat it in your replies.`
 
 const (
 	loginWaitTimeout = 20 * time.Minute
@@ -675,6 +676,9 @@ func FillSecret(ctx context.Context, in FillSecretInput) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if in.Field != api.FieldUsername {
+		secretredact.Remember(secret.Value)
+	}
 	if err := cdp.insertText(ctx, target, in.Selector, secret.Value, expectedInput(in.Field, secret.Kind), in.Submit); err != nil {
 		return "", err
 	}
@@ -682,7 +686,7 @@ func FillSecret(ctx context.Context, in FillSecretInput) (string, error) {
 	if in.Field == api.FieldTOTP || secret.Kind == api.FieldTOTP {
 		what = "the current 2FA code"
 	}
-	return fmt.Sprintf("Typed %s of login %s into Chrome. Its value is not shown to you.", what, in.Login), nil
+	return fmt.Sprintf("Typed %s of login %s into Chrome. Its value is not shown to you: until the form is submitted, check this page with screenshots rather than snapshots.", what, in.Login), nil
 }
 
 func expectedInput(field, kind string) string {
@@ -708,27 +712,63 @@ func loginTarget(ctx context.Context, cdp *cdpConn, domains []string) (string, e
 	if len(pages) == 0 {
 		return "", errors.New("Chrome has no open page")
 	}
+	contexts, _ := cdp.otherContexts(ctx)
+	for _, tier := range loginTargetTiers(pages, contexts, signInWindows, domains) {
+		if len(tier) > 0 {
+			return frontmost(tier, func(id string) pageFocus { return cdp.focus(ctx, id) }), nil
+		}
+	}
+	return pages[0].TargetID, nil
+}
+
+func loginTargetTiers(pages []cdpTarget, contexts, signInWindows, domains []string) [][]string {
 	onSite := func(p cdpTarget) bool {
 		u, err := url.Parse(p.URL)
 		return err == nil && hostIn(u.Hostname(), domains)
 	}
-	contexts, _ := cdp.otherContexts(ctx)
+	var toolOnSite, windows, anyOnSite, all []string
 	for _, p := range slices.Backward(pages) {
 		if onSite(p) && slices.Contains(contexts, p.BrowserContextID) {
-			return p.TargetID, nil
+			toolOnSite = append(toolOnSite, p.TargetID)
 		}
 	}
 	for _, id := range slices.Backward(signInWindows) {
-		if i := slices.IndexFunc(pages, func(p cdpTarget) bool { return p.TargetID == id }); i >= 0 {
-			return id, nil
+		if slices.ContainsFunc(pages, func(p cdpTarget) bool { return p.TargetID == id }) {
+			windows = append(windows, id)
 		}
 	}
 	for _, p := range pages {
 		if onSite(p) {
-			return p.TargetID, nil
+			anyOnSite = append(anyOnSite, p.TargetID)
+		}
+		all = append(all, p.TargetID)
+	}
+	return [][]string{toolOnSite, windows, anyOnSite, all}
+}
+
+type pageFocus struct {
+	Focused bool `json:"focused"`
+	Visible bool `json:"visible"`
+}
+
+func frontmost(ids []string, focusOf func(string) pageFocus) string {
+	if len(ids) == 1 {
+		return ids[0]
+	}
+	visible := ""
+	for _, id := range ids {
+		f := focusOf(id)
+		if f.Focused {
+			return id
+		}
+		if f.Visible && visible == "" {
+			visible = id
 		}
 	}
-	return pages[0].TargetID, nil
+	if visible != "" {
+		return visible
+	}
+	return ids[0]
 }
 
 func frameExtents(bounds windowBounds) (left, right, top, bottom int) {
