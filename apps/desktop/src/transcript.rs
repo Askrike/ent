@@ -792,7 +792,14 @@ impl SessionView {
     }
 
     fn mailbox_row(&self, index: usize, message: api::QueuedMessage, busy: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let meta = format!("{} · {}", message.sender(), message.state_text());
+        let label = if message.status == "delivering" {
+            "Sending"
+        } else if message.interrupts() {
+            "Next"
+        } else {
+            "Queued"
+        };
+        let from = (message.kind != "person").then(|| message.sender());
         let pending = message.pending();
         let send_now = pending && !message.interrupts();
         let (now_id, cancel_id) = (message.id.clone(), message.id.clone());
@@ -800,23 +807,18 @@ impl SessionView {
             .flex()
             .items_center()
             .gap_2()
-            .px_3()
-            .py_1p5()
+            .pl_3()
+            .pr_1()
+            .min_h(px(32.))
             .rounded(px(10.))
             .bg(theme.user_bg)
             .child(ui::icon(Icon::Clock, 13., theme.faint))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(div().truncate().text_size(px(12.5)).text_color(theme.text).child(message.text.clone()))
-                    .child(div().truncate().text_size(px(11.5)).text_color(theme.faint).child(meta)),
-            )
-            .when(busy, |d| d.child(div().flex_none().text_size(px(12.)).text_color(theme.faint).child("Working…")))
+            .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.muted).child(label))
+            .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(message.text.clone()))
+            .when_some(from, |d, from| d.child(div().flex_none().max_w(px(180.)).truncate().text_size(px(12.)).text_color(theme.faint).child(from)))
+            .when(busy, |d| d.child(div().flex_none().px_2().text_size(px(12.)).text_color(theme.faint).child("…")))
             .when(!busy && send_now, |d| {
-                d.child(button(("queued-now", index), "Send now").small().on_click(cx.listener(move |this, _, _, cx| this.send_now(now_id.clone(), cx))))
+                d.child(button(("queued-now", index), "Send now").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.send_now(now_id.clone(), cx))))
             })
             .when(!busy && pending, |d| {
                 d.child(button(("queued-cancel", index), "Cancel").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.cancel_queued(cancel_id.clone(), cx))))

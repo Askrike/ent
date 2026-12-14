@@ -8123,26 +8123,12 @@ html[data-terminal-docked] {
 .mailbox {
   align-self: stretch;
   margin-bottom: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-}
-
-.mailbox-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-.mailbox-title {
-  font-size: 13px;
-  font-weight: 600;
 }
 
 .mailbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   max-height: 32vh;
   margin: 0;
   padding: 0;
@@ -8151,75 +8137,71 @@ html[data-terminal-docked] {
 }
 
 .mailbox-item {
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-.mailbox-item:last-child {
-  border-bottom: 0;
-}
-
-.mailbox-index {
-  align-self: start;
-  padding-top: 1px;
-  font-size: 12.5px;
-  color: var(--text-3);
-  font-variant-numeric: tabular-nums;
-}
-
-.mailbox-item[data-status='expired'] .mailbox-index {
-  color: var(--warn);
-}
-
-.mailbox-item[data-status='failed'] .mailbox-index {
-  color: var(--danger);
-}
-
-.mailbox-body {
-  min-width: 0;
-}
-
-.mailbox-text {
   display: flex;
   align-items: center;
-  gap: 6px;
-  overflow: hidden;
-  font-size: 13.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: 8px;
+  min-height: 34px;
+  padding: 3px 4px 3px 12px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  font-size: 12.5px;
+  color: var(--text-2);
 }
 
-.mailbox-text .icon {
+.mailbox-item > .icon {
   flex: none;
   color: var(--text-3);
 }
 
-.mailbox-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0 4px;
-  margin-top: 2px;
+.mailbox-label {
+  flex: none;
   font-size: 12px;
-  color: var(--text-3);
+  font-weight: 500;
 }
 
-.mailbox-meta[data-tone='warn'] {
+.mailbox-item[data-status='expired'] > .icon,
+.mailbox-item[data-status='expired'] .mailbox-label {
   color: var(--warn);
 }
 
-.mailbox-meta[data-tone='error'] {
+.mailbox-item[data-status='failed'] > .icon,
+.mailbox-item[data-status='failed'] .mailbox-label {
   color: var(--danger);
+}
+
+.mailbox-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mailbox-from {
+  flex: none;
+  max-width: 30%;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mailbox-actions {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
+}
+
+.mailbox-actions .btn-ghost {
+  color: var(--text-2);
+}
+
+@media (max-width: 520px) {
+  .mailbox-label {
+    display: none;
+  }
 }
 
 .routine-card {
@@ -8352,11 +8334,8 @@ html[data-terminal-docked] {
 }
 
 @media (max-width: 760px) {
-  .mailbox-item {
-    grid-template-columns: 18px minmax(0, 1fr);
-  }
-  .mailbox-actions {
-    grid-column: 2;
+  .mailbox-from {
+    display: none;
   }
   .mailbox-list {
     max-height: 24vh;

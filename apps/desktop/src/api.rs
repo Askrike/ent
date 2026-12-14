@@ -565,19 +565,6 @@ impl QueuedMessage {
             _ => self.author.clone(),
         }
     }
-
-    pub fn state_text(&self) -> String {
-        if !self.state_detail.is_empty() {
-            return self.state_detail.clone();
-        }
-        if self.status == "delivering" {
-            "Sending…".into()
-        } else if self.interrupts() {
-            "Interrupting Claude".into()
-        } else {
-            "Waits for the current turn".into()
-        }
-    }
 }
 
 pub fn waiting_in_order(messages: &[QueuedMessage]) -> Vec<QueuedMessage> {
@@ -823,19 +810,14 @@ mod queued_message_tests {
     }
 
     #[test]
-    fn describes_sender_and_state() {
+    fn describes_the_sender() {
         let mut m = message("a", 1, "pending", "queue");
         assert_eq!(m.sender(), "you");
-        assert_eq!(m.state_text(), "Waits for the current turn");
         m.kind = "routine".into();
         m.routine_name = "nightly".into();
         assert_eq!(m.sender(), "routine nightly");
         m.reminder = true;
         assert_eq!(m.sender(), "reminder");
-        m.mode = "interrupt".into();
-        assert_eq!(m.state_text(), "Interrupting Claude");
-        m.state_detail = "Claude is busy".into();
-        assert_eq!(m.state_text(), "Claude is busy");
     }
 
     #[test]
