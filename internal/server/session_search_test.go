@@ -51,15 +51,15 @@ func TestAskClaudeForSessions(t *testing.T) {
 		}
 		var body struct {
 			Model    string            `json:"model"`
-			Thinking map[string]string `json:"thinking"`
+			Output   map[string]string `json:"output_config"`
 			Messages []struct {
 				Content string `json:"content"`
 			} `json:"messages"`
 		}
 		json.NewDecoder(r.Body).Decode(&body)
 		models = append(models, body.Model)
-		if (body.Thinking["type"] == "disabled") != (body.Model == sessionSearchModels[0]) {
-			t.Errorf("%s: thinking %v", body.Model, body.Thinking)
+		if (body.Output["effort"] == "low") != (body.Model == sessionSearchModels[0]) {
+			t.Errorf("%s: output_config %v", body.Model, body.Output)
 		}
 		if len(models) == 1 {
 			w.WriteHeader(http.StatusNotFound)

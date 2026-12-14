@@ -23,7 +23,7 @@ const (
 	sessionSearchFieldLen  = 240
 	sessionSearchQueryLen  = 300
 	sessionSearchTimeout   = 20 * time.Second
-	sessionSearchMaxTokens = 1024
+	sessionSearchMaxTokens = 4096
 )
 
 var sessionSearchModels = []string{"claude-haiku-5-5", "claude-haiku-4-5"}
@@ -192,8 +192,7 @@ func claudeMessage(ctx context.Context, token, model, instructions, prompt strin
 		},
 		"messages": []map[string]string{{"role": "user", "content": prompt}},
 	}
-	if thinksByDefault(model) {
-		request["thinking"] = map[string]string{"type": "disabled"}
+	if takesEffort(model) {
 		request["output_config"] = map[string]string{"effort": "low"}
 	}
 	body, _ := json.Marshal(request)
@@ -242,7 +241,7 @@ func claudeMessage(ctx context.Context, token, model, instructions, prompt strin
 	return text.String(), resp.StatusCode, nil
 }
 
-func thinksByDefault(model string) bool {
+func takesEffort(model string) bool {
 	return !strings.HasPrefix(model, "claude-haiku-4")
 }
 
