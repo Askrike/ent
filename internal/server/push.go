@@ -320,7 +320,7 @@ func (s *Server) notifySession(ctx context.Context, sb api.Sandbox, live liveSes
 			title = summary.Title
 		}
 		if what == "finished" {
-			body = summary.LastMessage
+			body = preview(summary.LastMessage)
 		}
 	}
 	if what == "needs you" {

@@ -368,7 +368,7 @@ func parseSessionRecord(header, body string) (api.ClaudeSession, bool) {
 				s.Model = line.Message.Model
 			}
 			if text := assistantText(line.Message.Content); text != "" {
-				s.LastMessage = preview(text)
+				s.LastMessage = replyPreview(text)
 				if !line.Timestamp.IsZero() {
 					s.LastReplyAt = line.Timestamp.UTC()
 				}
@@ -449,6 +449,16 @@ func commandName(text string) string {
 func preview(text string) string {
 	text = strings.Join(strings.Fields(text), " ")
 	return clip(text, sessionPreviewLength)
+}
+
+func replyPreview(text string) string {
+	var lines []string
+	for line := range strings.Lines(text) {
+		if line = strings.Join(strings.Fields(line), " "); line != "" {
+			lines = append(lines, line)
+		}
+	}
+	return clip(strings.Join(lines, "\n"), sessionPreviewLength)
 }
 
 func clip(text string, limit int) string {

@@ -338,7 +338,8 @@ describe('plainText', () => {
 
   it('cleans up markers cut off by truncation and tables', () => {
     assert.equal(plainText('**What yo'), 'What yo')
-    assert.equal(plainText('| a | b |\n|---|---|\n| 1 | 2 |'), 'a · b 1 · 2')
+    assert.equal(plainText('| a | b |\n|---|---|\n| 1 | 2 |'), '1 · 2')
+    assert.equal(plainText('All done.\n\n| # | Step |\n|---|---|\n| 1 | Todo |'), 'All done. 1 · Todo')
     assert.equal(plainText(''), '')
   })
 })

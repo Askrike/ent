@@ -187,7 +187,7 @@ export function plainText(source: string) {
   return source
     .replace(/\r\n?/g, '\n')
     .split('\n')
-    .filter((line) => !fencePattern.test(line) && !rulePattern.test(line) && !tableSeparator.test(line))
+    .filter((line, index, lines) => !fencePattern.test(line) && !rulePattern.test(line) && !tableSeparator.test(line) && !tableSeparator.test(lines[index + 1] ?? ''))
     .map((line) => line.replace(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+(\[[ xX]\]\s+)?|\d{1,9}[.)]\s+)/, '').replace(/^\s*\|(.*)\|\s*$/, '$1').replace(/\s*\|\s*/g, ' · '))
     .map((line) => inlineText(parseInline(line)).replace(/\*\*|__|`/g, '').trim())
     .filter(Boolean)
