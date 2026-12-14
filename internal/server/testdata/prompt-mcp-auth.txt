@@ -1,0 +1,48 @@
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Haiku 5.5 · Claude API
+ ▝▝   ▝▝   /home/user
+
+⚠ 1 MCP server needs authentication · run /mcp
+
+  Fable 5.2 is here for your longest and toughest coding tasks. It draws down usage faster than Opus 5.5. Switch with /model.
+
+❯ /mcp
+  ⎿  MCP dialog dismissed
+
+❯ Reply with exactly: ALPHA
+
+● ALPHA
+
+✻ Cogitated for 0s · done 5:08 PM
+
+∷ Auto now compacts near 400k tokens · /autocompact 1m to opt out
+
+❯ /mcp
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Authenticate with linear
+
+  ✻ Waiting for you to sign in with your browser…
+
+  Browser didn't open? Use the URL below to sign in (c to copy)
+
+https://mcp.linear.app/authorize?response_type=code&client_id=xxxxx%xx%xx%xxxxxxxx.xx%xxxxxxx%xxxxxxxx-xxxx-xxxxxx-xxxxxxxx&code_challenge=xxxxxxxxxxxxxxxxxxxxx
+xxxxxxxxxxxxxxx-xxxxxx&code_challenge_method=S256&redirect_uri=http%3A%2F%2Flocalhost%3A54419%2Fcallback&state=xxx_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx-xx&scope
+=read+write&resource=https%3A%2F%2Fmcp.linear.app%2Fmcp
+
+  If the redirect page shows a connection error, paste the URL from your browser's address bar
+  >
+
+  Enter to submit · Esc to go back
+
+
+
+
+
+
+
+
+
+
+
+

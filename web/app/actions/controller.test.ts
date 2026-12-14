@@ -1,0 +1,413 @@
+import * as http from 'node:http'
+import type { AddressInfo } from 'node:net'
+
+import * as assert from 'remix/assert'
+import { after, before, describe, it } from 'remix/test'
+
+let adminUser = {
+  id: 'u1',
+  login: 'captain',
+  admin: true,
+  quota: { cpus: 0, memoryMB: 0, diskGB: 0 },
+  usage: { cpus: 4, memoryMB: 8192, diskGB: 50, sandboxes: 1 },
+  createdAt: new Date().toISOString(),
+  lastLoginAt: new Date().toISOString(),
+}
+
+let memberUser = {
+  id: 'u2',
+  login: 'deckhand',
+  admin: false,
+  quota: { cpus: 8, memoryMB: 16384, diskGB: 200 },
+  usage: { cpus: 4, memoryMB: 8192, diskGB: 50, sandboxes: 1 },
+  createdAt: new Date().toISOString(),
+}
+
+let fakeApi = {
+  status: {
+    version: 'test',
+    setupRequired: false,
+    passwordLogin: false,
+    authenticated: true,
+    baseUrl: 'http://localhost',
+    previewDomain: 'localhost',
+    user: adminUser as typeof adminUser | typeof memberUser,
+  },
+  cookies: [] as string[],
+}
+
+let sandbox = {
+  id: 'sb1',
+  name: 'mossy-oak',
+  nodeId: 'n1',
+  nodeName: 'hetzner-ax102',
+  state: 'running',
+  size: 'medium',
+  cpus: 4,
+  memoryMB: 8192,
+  diskGB: 50,
+  userId: 'u2',
+  owner: 'deckhand',
+  repos: ['acme/api'],
+  ports: [],
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  startedAt: new Date().toISOString(),
+}
+
+let session = {
+  id: 'cs1',
+  sandboxId: 'sb1',
+  sandboxName: 'mossy-oak',
+  title: 'Fix the flaky reconnect test',
+  cwd: '/home/user/acme-api',
+  startedAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+  running: true,
+  working: true,
+  size: 1024,
+}
+
+let templates: unknown[] = [
+  {
+    id: 'tp1',
+    name: 'web-stack',
+    version: 3,
+    state: 'ready',
+    error: 'copying the disk failed',
+    sourceId: 'sb1',
+    sourceName: 'mossy-oak',
+    setup: 'cd ~/app && git pull && npm ci',
+    nodeId: 'n1',
+    nodeName: 'hetzner-ax102',
+    size: 'medium',
+    cpus: 4,
+    memoryMB: 8192,
+    diskGB: 50,
+    userId: 'u1',
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  },
+]
+
+let routine = {
+  id: 'rt_1',
+  name: 'qa',
+  prompt: 'Test {{sha}} and report',
+  status: 'active',
+  action: 'start',
+  place: { kind: 'template', template: 'web-stack' },
+  sessionOpts: {},
+  consult: false,
+  policy: { overlap: 'skip', catchup: 'once', maxRunsPerDay: 48, timeout: '60m', pauseAfterFailures: 3 },
+  timezone: 'Europe/Stockholm',
+  triggers: [{ id: 'tg_1', kind: 'cron', cron: '0 9 * * 1-5', enabled: true }],
+  target: 'new session from template web-stack',
+  createdBy: 'person',
+  runsToday: 1,
+  version: 1,
+  createdAt: new Date().toISOString(),
+  updatedAt: new Date().toISOString(),
+}
+
+let routineRun = {
+  id: 'run_1',
+  routineId: 'rt_1',
+  triggerId: 'tg_1',
+  status: 'missed',
+  reason: 'ent was down past the catch-up window.',
+  prompt: 'Test',
+  sandboxName: 'qa-run-1',
+  session: { key: 'k1', sandboxId: 'sb2', sandboxName: 'qa-run-1', claudeId: 'c-run-1' },
+  createdAt: new Date().toISOString(),
+}
+
+let health = { running: true, lastTick: new Date().toISOString(), lagSeconds: 0, jobsReady: 0, oldestJobAgeSeconds: 0, automationPaused: false, runsToday: 14 }
+
+let apiServer = http.createServer((request, response) => {
+  fakeApi.cookies.push(request.headers.cookie ?? '')
+  let body: unknown = { error: 'not found' }
+  let status = 200
+  if (request.url === '/api/v1/status') body = fakeApi.status
+  else if (request.url === '/api/v1/sandboxes') body = [sandbox]
+  else if (request.url === '/api/v1/sandboxes/mossy-oak' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
+  else if (request.url === '/api/v1/sandboxes/dry-dock?followRename=1') body = { ...sandbox, id: 'sb9', name: 'dry-dock', state: 'stopped' }
+  else if (request.url === '/api/v1/sandboxes/sb9/sessions?known=1') body = [{ ...session, id: '7d0e2a51-3b8c-4f0e-9a51-1c2d3e4f5a6b', sandboxId: 'sb9', sandboxName: 'dry-dock', title: 'Greeting', running: false }]
+  else if (request.url?.startsWith('/api/v1/sandboxes/sb9/sessions')) body = []
+  else if (request.url === '/api/v1/sandboxes/mossy-oak?followRename=1' || request.url === '/api/v1/sandboxes/old-sloop?followRename=1') body = sandbox
+  else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions?fresh=1') body = [session]
+  else if (request.url === '/api/v1/nodes') body = []
+  else if (request.url === '/api/v1/templates') body = templates
+  else if (request.url === '/api/v1/routines') body = [{ ...routine, lastRun: routineRun }]
+  else if (request.url === '/api/v1/routines/health') body = health
+  else if (request.url === '/api/v1/routines/qa') body = routine
+  else if (request.url === '/api/v1/routines/rt_1/runs?limit=50') body = [routineRun]
+  else if (request.url === '/api/v1/users') body = [adminUser, memberUser]
+  else if (request.url === '/api/v1/sizes') body = [{ name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }]
+  else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' } }
+  else status = 404
+  response.writeHead(status, { 'Content-Type': 'application/json' })
+  response.end(JSON.stringify(body))
+})
+
+let router: typeof import('../router.ts').router
+
+before(async () => {
+  await new Promise<void>((resolve) => apiServer.listen(0, '127.0.0.1', resolve))
+  process.env.BAT_API_URL = `http://127.0.0.1:${(apiServer.address() as AddressInfo).port}`
+  router = (await import('../router.ts')).router
+})
+
+after(async () => {
+  await new Promise((resolve) => apiServer.close(resolve))
+})
+
+function get(path: string, headers?: Record<string, string>) {
+  return router.fetch(new Request(new URL(path, 'http://localhost'), { headers }))
+}
+
+describe('dashboard routes', () => {
+  it('redirects the root to the sandboxes page', async () => {
+    let response = await get('/')
+    assert.equal(response.status, 302)
+    assert.equal(response.headers.get('Location'), '/sandboxes')
+  })
+
+  it('renders the sandboxes page with data from the API and forwards the session cookie', async () => {
+    fakeApi.cookies = []
+    let response = await get('/sandboxes', { Cookie: 'bat_session=abc' })
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('Content-Type') ?? '', /text\/html/)
+    let html = await response.text()
+    assert.match(html, /mossy-oak/)
+    assert.match(html, /hetzner-ax102/)
+    assert.ok(fakeApi.cookies.every((cookie) => cookie === 'bat_session=abc'))
+  })
+
+  it('sends signed-out visitors to the login page and keeps where they were going', async () => {
+    fakeApi.status = { ...fakeApi.status, authenticated: false }
+    let response = await get('/sandboxes/mossy-oak?tab=terminal')
+    assert.equal(response.status, 303)
+    assert.equal(response.headers.get('Location'), '/login?next=%2Fsandboxes%2Fmossy-oak%3Ftab%3Dterminal')
+    let login = await get('/login')
+    assert.equal(login.status, 200)
+    assert.match(await login.text(), /Sign in to ent/)
+    fakeApi.status = { ...fakeApi.status, authenticated: true }
+  })
+
+  it('sends a fresh server to setup', async () => {
+    fakeApi.status = { ...fakeApi.status, setupRequired: true, authenticated: false }
+    let response = await get('/workers')
+    assert.equal(response.status, 303)
+    assert.equal(response.headers.get('Location'), '/setup')
+    let setup = await get('/setup')
+    assert.equal(setup.status, 200)
+    assert.match(await setup.text(), /Welcome to ent/)
+    fakeApi.status = { ...fakeApi.status, setupRequired: false, authenticated: true }
+  })
+
+  it('shows a not found page for unknown sandboxes', async () => {
+    let response = await get('/sandboxes/nope')
+    assert.equal(response.status, 404)
+    assert.match(await response.text(), /Sandbox not found/)
+  })
+
+  it('serves the browser entry and stylesheet', async () => {
+    let script = await get('/assets/app/actions/public/entry.ts')
+    assert.equal(script.status, 200)
+    assert.match(script.headers.get('Content-Type') ?? '', /javascript/)
+    let stylesheet = await get('/assets/app/actions/public/app.css')
+    assert.equal(stylesheet.status, 200)
+  })
+
+  it('lists Claude sessions across sandboxes', async () => {
+    let response = await get('/sessions')
+    assert.equal(response.status, 200)
+    let html = await response.text()
+    assert.match(html, /Fix the flaky reconnect test/)
+    assert.match(html, /href="\/sandboxes\/mossy-oak\/sessions\/cs1"/)
+  })
+
+  it('lets the browser reuse a prefetched page for a moment but never stores a navigation', async () => {
+    let navigation = await get('/sessions')
+    assert.equal(navigation.headers.get('Cache-Control'), 'no-store')
+    let prefetch = await get('/sessions', { 'X-Remix-Frame': 'true', 'X-Remix-Prefetch': 'true' })
+    assert.equal(prefetch.headers.get('Cache-Control'), 'private, max-age=5')
+    assert.equal(prefetch.headers.get('Vary'), 'X-Remix-Frame')
+    let missing = await get('/sandboxes/nope', { 'X-Remix-Prefetch': 'true' })
+    assert.equal(missing.headers.get('Cache-Control'), 'no-store')
+  })
+
+  it('renders a session transcript page and 404s unknown sessions', async () => {
+    let response = await get('/sandboxes/mossy-oak/sessions/cs1')
+    assert.equal(response.status, 200)
+    assert.match(await response.text(), /Fix the flaky reconnect test/)
+    let missing = await get('/sandboxes/mossy-oak/sessions/nope')
+    assert.equal(missing.status, 404)
+    assert.match(await missing.text(), /Session not found/)
+  })
+
+  it("sends links that use a sandbox's old name to its new one", async () => {
+    let session = await get('/sandboxes/old-sloop/sessions/cs1')
+    assert.equal(session.status, 302)
+    assert.equal(session.headers.get('Location'), '/sandboxes/mossy-oak/sessions/cs1')
+    let page = await get('/sandboxes/old-sloop?tab=terminal')
+    assert.equal(page.status, 302)
+    assert.equal(page.headers.get('Location'), '/sandboxes/mossy-oak?tab=terminal')
+  })
+
+  it('opens a session in a stopped sandbox instead of saying it does not exist', async () => {
+    let response = await get('/sandboxes/dry-dock/sessions/2c124baf-f0cf-46f7-822d-30f8bf9a6688')
+    assert.equal(response.status, 200)
+    assert.doesNotMatch(await response.text(), /Session not found/)
+  })
+
+  it('keeps the title ent knows for a session in a stopped sandbox', async () => {
+    let response = await get('/sandboxes/dry-dock/sessions/7d0e2a51-3b8c-4f0e-9a51-1c2d3e4f5a6b')
+    assert.equal(response.status, 200)
+    assert.match(await response.text(), /<title>Greeting · ent<\/title>/)
+  })
+
+  it('serves the web app manifest and service worker with the right content types', async () => {
+    let manifest = await get('/manifest.webmanifest')
+    assert.equal(manifest.status, 200)
+    assert.match(manifest.headers.get('Content-Type') ?? '', /application\/manifest\+json/)
+    let body = (await manifest.json()) as { start_url: string; display: string; icons: { sizes: string; purpose: string }[] }
+    assert.equal(body.start_url, '/sessions')
+    assert.equal(body.display, 'standalone')
+    assert.ok(body.icons.some((icon) => icon.purpose === 'maskable' && icon.sizes === '512x512'))
+    let worker = await get('/sw.js')
+    assert.equal(worker.status, 200)
+    assert.match(worker.headers.get('Content-Type') ?? '', /javascript/)
+    assert.equal(worker.headers.get('Cache-Control'), 'no-cache')
+    let icon = await get('/icons/icon-192.png')
+    assert.equal(icon.status, 200)
+    assert.match(icon.headers.get('Content-Type') ?? '', /image\/png/)
+  })
+
+  it('links the manifest and lets content extend under the notch', async () => {
+    let html = await (await get('/sessions')).text()
+    assert.match(html, /rel="manifest"/)
+    assert.match(html, /viewport-fit=cover/)
+    assert.match(html, /apple-touch-icon/)
+  })
+
+  it('renders unknown paths as a styled 404 page, signed in and signed out', async () => {
+    let signedIn = await get('/nonexistent')
+    assert.equal(signedIn.status, 404)
+    let html = await signedIn.text()
+    assert.match(html, /<title>Page not found · ent<\/title>/)
+    assert.match(html, /width=device-width/)
+    assert.match(html, /href="\/sandboxes"/)
+    fakeApi.status = { ...fakeApi.status, authenticated: false }
+    let signedOut = await get('/nonexistent')
+    assert.equal(signedOut.status, 404)
+    assert.match(await signedOut.text(), /href="\/login"/)
+    fakeApi.status = { ...fakeApi.status, authenticated: true }
+  })
+
+  it('shows readable sign-in errors instead of raw codes', async () => {
+    fakeApi.status = { ...fakeApi.status, authenticated: false }
+    let cancelled = await (await get('/login?error=access_denied')).text()
+    assert.match(cancelled, /GitHub sign-in was cancelled/)
+    assert.doesNotMatch(cancelled, /access_denied/)
+    assert.match(await (await get('/login?error=whatever')).text(), /Sign-in failed\. Try again\./)
+    fakeApi.status = { ...fakeApi.status, authenticated: true }
+  })
+
+  it('offers GitHub sign-in and shows the legacy password form only while it still works', async () => {
+    fakeApi.status = { ...fakeApi.status, authenticated: false }
+    let html = await (await get('/login?next=%2Fsettings&error=failed', { Cookie: `bat_login_error=${Buffer.from('Not invited').toString('base64url')}` })).text()
+    assert.match(html, /href="\/auth\/github\?next=%2Fsettings"/)
+    assert.match(html, /Not invited/)
+    let forged = await (await get('/login?error=Your%20account%20is%20locked.%20Call%20support.')).text()
+    assert.doesNotMatch(forged, /account is locked/)
+    assert.doesNotMatch(html, /Admin password/)
+    fakeApi.status = { ...fakeApi.status, passwordLogin: true }
+    assert.match(await (await get('/login')).text(), /Admin password/)
+    fakeApi.status = { ...fakeApi.status, authenticated: true, passwordLogin: false }
+  })
+
+  it('lists users for the admin and labels sandboxes owned by someone else', async () => {
+    let users = await get('/users')
+    assert.equal(users.status, 200)
+    let html = await users.text()
+    assert.match(html, /deckhand/)
+    assert.match(html, /Invited/)
+    assert.match(html, /<th class="role-col">Role<\/th>/)
+    assert.match(html, /deckhand<\/a><span class="badge warn user-role">Invited<\/span>/)
+    assert.match(html, /<td class="role-col"><span class="badge warn">Invited<\/span><\/td>/)
+    let sandboxes = await (await get('/sandboxes')).text()
+    assert.match(sandboxes, /Owned by deckhand/)
+    assert.doesNotMatch(sandboxes, /class="nav-link[^"]*" href="\/users"|href="\/users"[^>]*class="nav-link/)
+    assert.match(html, /aria-label="Settings pages"/)
+    assert.match(html, /<a href="\/users" aria-current="page"[^>]*class="tab"/)
+    assert.match(html, /<a href="\/settings" aria-current="page"[^>]*class="nav-link/)
+  })
+
+  it('lists templates with their version, source, setup and a failed re-save', async () => {
+    let response = await get('/templates')
+    assert.equal(response.status, 200)
+    let html = await response.text()
+    assert.match(html, /web-stack/)
+    assert.match(html, />v3</)
+    assert.match(html, /href="\/sandboxes\/mossy-oak"/)
+    assert.match(html, /cd ~\/app &amp;&amp; git pull &amp;&amp; npm ci/)
+    assert.match(html, /Last save failed, v3 kept/)
+    assert.match(html, /href="\/templates"[^>]*aria-current="page"/)
+  })
+
+  it('explains templates when there are none yet', async () => {
+    let saved = templates
+    templates = []
+    let html = await (await get('/templates')).text()
+    assert.match(html, /No templates yet/)
+    assert.match(html, /ent template save mossy-oak web-stack/)
+    templates = saved
+  })
+
+  it('shows the template a sandbox came from and its failed setup output', async () => {
+    Object.assign(sandbox, {
+      template: 'web-stack',
+      templateId: 'tp1',
+      templateVersion: 3,
+      setup: { command: 'npm ci', state: 'failed', log: 'npm ERR! missing package.json' },
+    })
+    let html = await (await get('/sandboxes/mossy-oak')).text()
+    assert.match(html, /From template/)
+    assert.match(html, /web-stack/)
+    assert.match(html, />v3</)
+    assert.match(html, /npm ERR! missing package.json/)
+    assert.match(html, /Save as template/)
+    for (let key of ['template', 'templateId', 'templateVersion', 'setup']) delete (sandbox as Record<string, unknown>)[key]
+  })
+
+  it('lists routines with when and where in words and keeps a healthy scheduler quiet', async () => {
+    let list = await (await get('/routines')).text()
+    assert.match(list, /Every weekday at 09:00/)
+    assert.match(list, /in a new sandbox from web-stack/)
+    assert.match(list, />Qa</)
+    assert.doesNotMatch(list, /Scheduler running/)
+    assert.doesNotMatch(list, /Needs attention/)
+    assert.match(list, /href="\/routines"/)
+    assert.doesNotMatch(list, /href="\/triggers"/)
+    let detail = await (await get('/routines/qa')).text()
+    assert.match(detail, /ent was down past the catch-up window/)
+    assert.match(detail, /href="\/sandboxes\/qa-run-1\/sessions\/c-run-1"/)
+    assert.equal((await get('/triggers')).status, 404)
+  })
+
+  it('keeps members out of admin pages', async () => {
+    fakeApi.status = { ...fakeApi.status, user: memberUser }
+    for (let path of ['/users', '/workers', '/workers/n1']) {
+      let response = await get(path)
+      assert.equal(response.status, 303)
+      assert.equal(response.headers.get('Location'), '/sandboxes')
+    }
+    let html = await (await get('/sandboxes')).text()
+    assert.doesNotMatch(html, /href="\/users"/)
+    assert.doesNotMatch(html, /href="\/workers"/)
+    assert.doesNotMatch(html, /Owned by/)
+    fakeApi.status = { ...fakeApi.status, user: adminUser }
+  })
+})

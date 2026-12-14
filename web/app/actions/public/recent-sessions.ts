@@ -1,0 +1,64 @@
+import { api } from './api.ts'
+import { byUpdated } from './session-format.ts'
+import type { ClaudeSession } from './types.ts'
+
+const opensKey = 'bat-session-opens'
+const openLimit = 100
+
+type SessionRef = Pick<ClaudeSession, 'sandboxId' | 'id'>
+
+let knownSessions: ClaudeSession[] = []
+
+function keyOf(session: SessionRef) {
+  return `${session.sandboxId}/${session.id}`
+}
+
+function readOpens(): Record<string, number> {
+  try {
+    let stored = JSON.parse(localStorage.getItem(opensKey) ?? '{}')
+    return stored && typeof stored === 'object' ? stored : {}
+  } catch {
+    return {}
+  }
+}
+
+export function recordSessionOpen(session: SessionRef) {
+  try {
+    let opens = { ...readOpens(), [keyOf(session)]: Date.now() }
+    let newest = Object.entries(opens)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, openLimit)
+    localStorage.setItem(opensKey, JSON.stringify(Object.fromEntries(newest)))
+  } catch {}
+}
+
+export function openedTime(session: ClaudeSession, opens = readOpens()) {
+  let remote = session.openedAt ? Date.parse(session.openedAt) : 0
+  return Math.max(Number.isNaN(remote) ? 0 : remote, opens[keyOf(session)] ?? 0)
+}
+
+export function sortByRecentlyOpened(sessions: ClaudeSession[]) {
+  let opens = readOpens()
+  let times = new Map(sessions.map((session) => [session, openedTime(session, opens)]))
+  return [...sessions].sort((a, b) => times.get(b)! - times.get(a)! || byUpdated(a, b))
+}
+
+export function isCurrentSession(session: SessionRef) {
+  if (typeof location === 'undefined') return false
+  let path = location.pathname
+  return path.endsWith(`/sessions/${encodeURIComponent(session.id)}`) || path.endsWith(`/sessions/${session.id}`)
+}
+
+export function publishSessions(sessions: ClaudeSession[]) {
+  knownSessions = sessions
+}
+
+export function recentSessions() {
+  return sortByRecentlyOpened(knownSessions.filter((session) => !session.archived && !isCurrentSession(session)))
+}
+
+export async function refreshSessions(signal?: AbortSignal) {
+  let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
+  knownSessions = fresh ?? []
+  return recentSessions()
+}

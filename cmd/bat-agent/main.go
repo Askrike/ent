@@ -1,0 +1,327 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/Askrike/ent/internal/agent"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/batchannel"
+	"github.com/Askrike/ent/internal/claudelive"
+	"github.com/Askrike/ent/internal/claudeplugin"
+	"github.com/Askrike/ent/internal/desktop"
+	"github.com/Askrike/ent/internal/sandboxtools"
+	"github.com/Askrike/ent/internal/selfupdate"
+	"github.com/Askrike/ent/internal/version"
+)
+
+func main() {
+	if agent.IsHandoverLauncher() {
+		if err := agent.LaunchHandover(); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent: could not start the new agent:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	name := filepath.Base(os.Args[0])
+	args := os.Args[1:]
+	switch name {
+	case "expose":
+		args = append([]string{"expose"}, args...)
+	case "share":
+		args = append([]string{"share"}, args...)
+	case "bat-android":
+		args = append([]string{"android"}, args...)
+	}
+	if len(args) == 0 {
+		usage()
+	}
+	switch args[0] {
+	case "serve":
+		serve(args[1:])
+	case "init":
+		if err := agent.Init(); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent init:", err)
+			os.Exit(1)
+		}
+	case selfupdate.SignalHandoverCommand:
+		if err := selfupdate.SignalHandover(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent:", err)
+			os.Exit(1)
+		}
+	case "git-credential":
+		agent.GitCredential(args[1:], os.Stdin, os.Stdout)
+	case "expose":
+		expose(args[1:])
+	case "share":
+		share(args[1:])
+	case "desktop-mcp":
+		if err := desktop.ServeLocal(context.Background()); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent desktop-mcp:", err)
+			os.Exit(1)
+		}
+	case "devtools-mcp":
+		if err := sandboxtools.ServeDevToolsMCP(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent devtools-mcp:", err)
+			os.Exit(1)
+		}
+	case "android":
+		if err := sandboxtools.Android(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-android:", err)
+			os.Exit(1)
+		}
+	case "hook":
+		batchannel.RunHook(os.Stdin, os.Getppid())
+	case "channel":
+		if err := batchannel.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent channel:", err)
+			os.Exit(1)
+		}
+	case "channel-flag":
+		if flag := claudeplugin.AwaitChannelFlag(claudelive.DefaultEnv().Home, claudeplugin.ManagedSettings, pluginInstallGrace(), 250*time.Millisecond); flag != "" {
+			fmt.Println(flag)
+		}
+	case "session":
+		session(args[1:])
+	case "version":
+		fmt.Println(version.Version)
+	case selfupdate.InstallCommand:
+		installUpdate(args[1:])
+	default:
+		usage()
+	}
+}
+
+func usage() {
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | devtools-mcp | android <command> | hook | channel | channel-flag | session deliver | session status <file> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
+	os.Exit(2)
+}
+
+func serve(args []string) {
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	if dir := os.Getenv("BAT_AGENT_DRAIN_DIR"); dir != "" {
+		agent.DrainDir = dir
+	}
+	a := agent.New()
+	inherited, err := agent.InheritListener()
+	if err != nil {
+		slog.Error("could not take over the listener", "err", err)
+		os.Exit(1)
+	}
+	var ln *agent.Listener
+	switch {
+	case inherited != nil:
+		ln = inherited.Listener
+	case len(args) == 2 && args[0] == "--tcp":
+		ln, err = agent.ListenTCP(args[1])
+	default:
+		ln, err = agent.ListenVsock(agentproto.VsockPort)
+	}
+	if err != nil {
+		slog.Error("listen failed", "err", err)
+		os.Exit(1)
+	}
+	go agent.GrowRootFS()
+	go agent.EnsureSSHHostKeys()
+	go a.RefreshGitHubLoop()
+	go a.RecordUsageLoop()
+	if agent.ManagesBootFiles() {
+		ensureBootFiles()
+		agent.LinkAgentCommands()
+		go func() {
+			if err := agent.AnswerClaudeAutocompactOffer(); err != nil {
+				slog.Warn("could not mark Claude's autocompact offer as answered", "err", err)
+			}
+		}()
+	}
+	handedOver := make(chan struct{})
+	go handOverOnHangup(a, ln, handedOver)
+	if inherited != nil {
+		if err := inherited.Ready(); err != nil {
+			slog.Error("could not take over from the previous agent", "err", err)
+			os.Exit(1)
+		}
+	} else {
+		agent.NotifyStarted()
+	}
+	slog.Info("bat-agent listening", "addr", ln.Addr().String(), "version", version.Version, "inherited", inherited != nil)
+	err = a.Serve(ln)
+	select {
+	case <-handedOver:
+		slog.Info("draining open streams before exiting", "streams", a.OpenStreams())
+		a.Drain()
+		slog.Info("drained, exiting")
+		os.Exit(0)
+	default:
+	}
+	slog.Error("serve failed", "err", err)
+	os.Exit(1)
+}
+
+func ensureBootFiles() {
+	if changed, err := selfupdate.EnsureLoadAgent(selfupdate.LoadAgentPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("could not update the boot loader script", "path", selfupdate.LoadAgentPath, "err", err)
+	} else if changed {
+		slog.Info("updated the boot loader script", "path", selfupdate.LoadAgentPath)
+	}
+	if changed, err := selfupdate.EnsureUnitDropIn(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		slog.Warn("could not update the agent unit", "err", err)
+	} else if changed {
+		slog.Info("updated the agent unit for graceful handover")
+	}
+	if changed, err := agent.EnsurePaneOOMPolicy(); err != nil {
+		slog.Warn("could not keep tmux panes alive after an OOM kill", "err", err)
+	} else if changed {
+		slog.Info("tmux panes now survive OOM kills of their processes")
+	}
+}
+
+func handOverOnHangup(a *agent.Agent, ln *agent.Listener, handedOver chan struct{}) {
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	if err := selfupdate.MarkHandoverReady(os.Getpid()); err != nil {
+		slog.Warn("could not mark this agent ready for handover", "err", err)
+	}
+	for range hup {
+		slog.Info("starting the new agent and handing over the listener")
+		pid, err := a.Handover(ln, os.Args[1:])
+		if err != nil {
+			slog.Error("handover failed, keeping this agent", "err", err)
+			continue
+		}
+		slog.Info("the new agent took over", "pid", pid)
+		signal.Ignore(syscall.SIGHUP)
+		close(handedOver)
+		ln.Close()
+		return
+	}
+}
+
+const exposeUsage = `usage: expose <port> [--public]
+
+Prints an HTTPS link to a port of this sandbox. Without --public the link is private: it carries a signed token that works for 7 days. With --public the plain URL opens for anyone, no sign-in needed.
+A port is either private or public, so give the user one link. Running expose again with the other setting switches the port and stops earlier private links from working. Stop sharing in the dashboard's Ports tab.`
+
+func expose(args []string) {
+	public := false
+	port := 0
+	for _, a := range args {
+		if a == "-h" || a == "--help" || a == "help" {
+			fmt.Println(exposeUsage)
+			return
+		}
+		if a == "--public" {
+			public = true
+			continue
+		}
+		if n, err := strconv.Atoi(a); err == nil {
+			port = n
+		}
+	}
+	if port == 0 {
+		fmt.Fprintln(os.Stderr, exposeUsage)
+		os.Exit(2)
+	}
+	p, err := agent.Expose(port, public)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	fmt.Println(p.URL)
+	if public {
+		fmt.Fprintln(os.Stderr, "Public link: anyone can open it, no sign-in needed.")
+	} else {
+		fmt.Fprintln(os.Stderr, "Private link: it opens without signing in, on any device, for 7 days, for anyone who has the whole link. Give the user the link exactly as printed.")
+	}
+}
+
+const shareUsage = "usage: share <file>\n\nPrints a link that downloads the file: in the dashboard it shows as a file card, in a browser it opens a page with a preview and a Download button, and curl -fLOJ <link> saves it from any terminal. No sign-in is needed, so anyone with the link can download the file for 7 days. Archive folders first with tar czf."
+
+func share(args []string) {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help" || args[0] == "help") {
+		fmt.Println(shareUsage)
+		return
+	}
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		fmt.Fprintln(os.Stderr, shareUsage)
+		os.Exit(2)
+	}
+	file, err := filepath.Abs(args[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	link, err := agent.ShareFile(file)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "error:", err)
+		os.Exit(1)
+	}
+	fmt.Println(link.URL)
+}
+
+func installUpdate(args []string) {
+	in, err := selfupdate.ParseInstallArgs(args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(2)
+	}
+	if err := in.Run(version.Version, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, "bat-agent "+selfupdate.InstallCommand+":", err)
+		os.Exit(1)
+	}
+}
+
+func session(args []string) {
+	if len(args) == 2 && args[0] == "status" {
+		line, err := claudelive.DefaultEnv().SessionLine(args[1])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent session status:", err)
+			os.Exit(1)
+		}
+		fmt.Println(string(line))
+		return
+	}
+	if len(args) != 1 || args[0] != "deliver" {
+		fmt.Fprintln(os.Stderr, "usage: bat-agent session deliver < request.json | session status <session.json>")
+		os.Exit(2)
+	}
+	var req api.DeliverRequest
+	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
+		fmt.Fprintln(os.Stderr, "bat-agent session deliver: invalid request:", err)
+		os.Exit(2)
+	}
+	if err := claudelive.ValidateDeliver(req); err != nil {
+		fmt.Fprintln(os.Stderr, "bat-agent session deliver:", err)
+		os.Exit(2)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	json.NewEncoder(os.Stdout).Encode(claudelive.NewDeliverer().Deliver(ctx, req))
+}
+
+func pluginInstallGrace() time.Duration {
+	b, err := os.ReadFile("/proc/uptime")
+	if err != nil {
+		return 0
+	}
+	fields := strings.Fields(string(b))
+	if len(fields) == 0 {
+		return 0
+	}
+	up, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil || up > 180 {
+		return 0
+	}
+	return 20 * time.Second
+}

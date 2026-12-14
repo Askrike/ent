@@ -1,0 +1,40 @@
+[38;5;174m ▝▝   ▝▝ [39m  [38;5;246m/home/user[39m
+
+[2m▎[0m [38;5;246mChannels (experimental) messages from [39m
+[2m▎[0m [38;5;246mplugin:bat@bat inject directly in this [39m
+[2m▎[0m [38;5;246msession · restart without --channels to [39m
+[2m▎[0m [38;5;246mstop[39m
+
+[38;5;246m[48;5;237m❯ [38;5;231mRun: mkdir -p [39m
+  [38;5;231m/home/user/permdir/nested/deeper && touch [39m
+  [38;5;231m/home/user/permdir/nested/deeper/a.txt[39m
+
+[38;5;246m[49m [39m Creating nested directories and an empty
+  file
+[38;5;246m  ⎿  $ mkdir -p [39m
+     [38;5;246m/home/user/permdir/nested/deeper && [39m
+     [38;5;246mtouch [39m
+     [38;5;246m/home/user/permdir/nested/deeper/a.txt[39m
+
+[38;5;153m─────────────────────────────────────────────
+[39m [1m[38;5;153mBash command[0m
+ [38;5;246mCreate nested directories and an empty file[39m
+
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+[39m [2m│[0m mkdir -p /home/user/permdir/nested/deeper
+ [2m│[0m  && touch
+ [2m│[0m  /home/user/permdir/nested/deeper/a.txt
+[38;5;239m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+[39m Do you want to proceed?
+ [38;5;153m❯[39m [38;5;246m1. [38;5;153mYes[39m
+   [38;5;246m2. [39mYes, and don't ask again for [1mmkdir -p [0m
+      [1m/home/user/permdir/nested/deeper[0m and
+      [1mtouch [0m
+      [1m/home/user/permdir/nested/deeper/a.txt[0m
+      commands in [1m/home/user[0m
+   [38;5;246m3. [39mYes, and switch to auto mode[38;5;246m · auto [39m
+      [38;5;246mmode handles these prompts for you[39m
+   [38;5;246m4. [39mNo
+
+ [38;5;246mtab to amend · esc to cancel[39m

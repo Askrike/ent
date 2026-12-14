@@ -1,0 +1,7 @@
+.build/
+*.xcodeproj/
+build/
+DerivedData/
+screenshots/
+*.xcresult/
+Ent/Info.plist

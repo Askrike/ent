@@ -1,0 +1,321 @@
+import Foundation
+import Observation
+
+public enum LoadState: Equatable, Sendable {
+    case idle
+    case loading
+    case loaded
+    case failed(String)
+}
+
+public enum Connection: Equatable, Sendable {
+    case connecting
+    case live
+    case offline(String)
+}
+
+@MainActor
+@Observable
+public final class Account {
+    public let client: APIClient
+    public let credentials: Credentials
+    public private(set) var user: User?
+    public private(set) var sandboxes: [Sandbox] = []
+    public private(set) var sessions: [ClaudeSession] = []
+    public private(set) var loadState: LoadState = .idle
+    public private(set) var connection: Connection = .connecting
+    public private(set) var lastRefresh: Date?
+    public private(set) var messages: [String: Message] = [:]
+    public private(set) var loginRequests: [String: SiteLoginRequest] = [:]
+    public private(set) var busySandboxes: Set<String> = []
+    public var onUnauthorized: (@MainActor () -> Void)?
+
+    @ObservationIgnored public let cache: DiskCache
+    @ObservationIgnored private var feedTask: Task<Void, Never>?
+    @ObservationIgnored private var sandboxRefreshes: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var saveTask: Task<Void, Never>?
+
+    public init(credentials: Credentials, transport: any HTTPTransport, cache: DiskCache? = nil) {
+        self.credentials = credentials
+        client = APIClient(baseURL: credentials.server, token: credentials.token, transport: transport)
+        self.cache = cache ?? DiskCache.standard(for: credentials.server)
+    }
+
+    public func restoreCache() async {
+        let cache = cache
+        let state = await Task.detached(priority: .userInitiated) { cache.loadState() }.value
+        guard let state, sessions.isEmpty, sandboxes.isEmpty else { return }
+        sandboxes = state.sandboxes
+        sessions = state.sessions
+        user = state.user
+        lastRefresh = state.savedAt
+    }
+
+    public func activate() {
+        if feedTask == nil { connect() }
+        refresh()
+    }
+
+    public func deactivate() {
+        feedTask?.cancel()
+        feedTask = nil
+        connection = .connecting
+        persistSoon(delay: .zero)
+    }
+
+    public func refresh() {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in await self?.reload() }
+    }
+
+    public func reload() async {
+        if sessions.isEmpty && sandboxes.isEmpty { loadState = .loading }
+        do {
+            async let fetchedSandboxes = client.sandboxes()
+            async let fetchedSessions = client.allSessions()
+            async let fetchedUser = client.me()
+            let (newSandboxes, newSessions) = try await (fetchedSandboxes, fetchedSessions)
+            if let me = try? await fetchedUser { user = me }
+            apply(sandboxes: newSandboxes)
+            apply(sessions: newSessions)
+            lastRefresh = Date()
+            loadState = .loaded
+            persistSoon()
+        } catch is CancellationError {
+            return
+        } catch let error as APIError where error.isUnauthorized {
+            onUnauthorized?()
+        } catch {
+            if Task.isCancelled { return }
+            loadState = .failed(Account.describe(error))
+        }
+    }
+
+    private func apply(sandboxes fresh: [Sandbox]) {
+        if fresh != sandboxes { sandboxes = fresh }
+    }
+
+    private func apply(sessions fresh: [ClaudeSession]) {
+        if fresh != sessions { sessions = fresh }
+    }
+
+    private func connect() {
+        connection = .connecting
+        let stream = ServerFeed.events(client: client)
+        feedTask = Task { [weak self] in
+            for await event in stream {
+                guard let self else { return }
+                self.handle(event)
+            }
+        }
+    }
+
+    private func handle(_ feed: ServerFeedEvent) {
+        switch feed {
+        case .connected:
+            let wasOffline = connection != .live
+            connection = .live
+            if wasOffline, lastRefresh.map({ Date().timeIntervalSince($0) > 2 }) ?? true { refresh() }
+        case .failed(.unauthorized, _):
+            onUnauthorized?()
+        case .failed(let failure, _):
+            if case .offline(let reason) = failure { connection = .offline(reason) }
+        case .event(let event):
+            handle(event)
+        }
+    }
+
+    public func handle(_ event: ServerEvent) {
+        switch event.type {
+        case "sandbox":
+            guard let sandbox = event.sandbox else { return }
+            upsert(sandbox)
+        case "sandbox.deleted":
+            sandboxes.removeAll { $0.id == event.deleted }
+            sessions.removeAll { $0.sandboxId == event.deleted }
+        case "sessions":
+            if !event.sandboxId.isEmpty { refreshSessions(sandboxId: event.sandboxId) }
+        case "session.deleted":
+            sessions.removeAll { $0.id == event.deleted && (event.sandboxId.isEmpty || $0.sandboxId == event.sandboxId) }
+        case "message":
+            guard let message = event.message else { return }
+            messages[message.id] = message
+        case "login_request":
+            guard let request = event.loginRequest else { return }
+            loginRequests[request.id] = request
+        default:
+            return
+        }
+    }
+
+    public func upsert(_ sandbox: Sandbox) {
+        if let index = sandboxes.firstIndex(where: { $0.id == sandbox.id }) {
+            let wasRunning = sandboxes[index].state == .running
+            if sandboxes[index] != sandbox { sandboxes[index] = sandbox }
+            if wasRunning != (sandbox.state == .running) { refreshSessions(sandboxId: sandbox.id) }
+        } else {
+            sandboxes.append(sandbox)
+        }
+        persistSoon()
+    }
+
+    public func refreshSessions(sandboxId: String, delay: Duration = .milliseconds(250)) {
+        sandboxRefreshes[sandboxId]?.cancel()
+        sandboxRefreshes[sandboxId] = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            await self.reloadSessions(sandboxId: sandboxId)
+        }
+    }
+
+    public func reloadSessions(sandboxId: String) async {
+        let running = sandboxes.first { $0.id == sandboxId }?.state == .running
+        do {
+            let fresh = running ? try await client.sessions(sandboxId: sandboxId) : []
+            merge(fresh, for: sandboxId)
+            persistSoon()
+        } catch let error as APIError where error.isUnauthorized {
+            onUnauthorized?()
+        } catch {}
+    }
+
+    func merge(_ fresh: [ClaudeSession], for sandboxId: String) {
+        var next = sessions.filter { $0.sandboxId != sandboxId }
+        next.append(contentsOf: fresh)
+        apply(sessions: next)
+    }
+
+    public func session(_ key: SessionKey) -> ClaudeSession? {
+        sessions.first { $0.id == key.sessionId && $0.sandboxId == key.sandboxId }
+    }
+
+    public func sandbox(_ id: String) -> Sandbox? {
+        sandboxes.first { $0.id == id }
+    }
+
+    public func sandbox(named name: String) -> Sandbox? {
+        sandboxes.first { $0.name == name }
+    }
+
+    public func update(_ key: SessionKey, _ change: (inout ClaudeSession) -> Void) {
+        guard let index = sessions.firstIndex(where: { $0.id == key.sessionId && $0.sandboxId == key.sandboxId }) else { return }
+        var session = sessions[index]
+        change(&session)
+        if session != sessions[index] { sessions[index] = session }
+    }
+
+    public func insert(_ session: ClaudeSession) {
+        sessions.removeAll { $0.id == session.id && $0.sandboxId == session.sandboxId }
+        sessions.append(session)
+    }
+
+    public func record(_ message: Message) {
+        messages[message.id] = message
+    }
+
+    public func record(_ request: SiteLoginRequest) {
+        loginRequests[request.id] = request
+    }
+
+    public var sessionsNeedingYou: Int {
+        Inbox.badgeCount(sessions)
+    }
+
+    public func start(_ sandbox: Sandbox) async throws {
+        try await transition(sandbox, to: .starting) { try await $0.startSandbox(sandbox.id) }
+    }
+
+    public func stop(_ sandbox: Sandbox) async throws {
+        try await transition(sandbox, to: .stopping) { try await $0.stopSandbox(sandbox.id) }
+    }
+
+    private func transition(_ sandbox: Sandbox, to state: SandboxState, _ call: @Sendable (APIClient) async throws -> Sandbox) async throws {
+        busySandboxes.insert(sandbox.id)
+        defer { busySandboxes.remove(sandbox.id) }
+        let previous = sandbox.state
+        setState(sandbox.id, state)
+        do {
+            let updated = try await call(client)
+            upsert(updated)
+        } catch {
+            setState(sandbox.id, previous)
+            throw error
+        }
+    }
+
+    private func setState(_ id: String, _ state: SandboxState) {
+        guard let index = sandboxes.firstIndex(where: { $0.id == id }) else { return }
+        sandboxes[index].state = state
+    }
+
+    public func archive(_ session: ClaudeSession) async throws {
+        update(session.key) {
+            $0.archived = true
+            $0.running = false
+            $0.working = false
+            $0.waiting = false
+        }
+        do {
+            try await client.archive(session.key)
+        } catch {
+            update(session.key) { $0 = session }
+            throw error
+        }
+        refreshSessions(sandboxId: session.sandboxId, delay: .milliseconds(800))
+    }
+
+    public func restore(_ session: ClaudeSession) async throws {
+        update(session.key) { $0.archived = false }
+        try await client.restore(session.key)
+        refreshSessions(sandboxId: session.sandboxId, delay: .milliseconds(800))
+    }
+
+    public func markRead(_ key: SessionKey, through: Date?) {
+        update(key) { $0.unread = false }
+        let client = client
+        Task.detached { try? await client.markRead(key, through: through) }
+    }
+
+    public func previewURL(sandboxId: String, port: Int) async throws -> URL {
+        let access = try await client.previewURL(sandboxId: sandboxId, port: port)
+        guard let url = URL(string: access.url) else { throw APIError(status: 0, message: "The server returned an unreadable link.") }
+        return url
+    }
+
+    public func sessionURL(_ session: ClaudeSession) -> URL {
+        client.dashboardURL("/sandboxes/\(APIClient.segment(session.sandboxName))/sessions/\(APIClient.segment(session.id))")
+    }
+
+    public func desktopURL(sandboxName: String) -> URL {
+        var components = URLComponents(url: client.dashboardURL("/sandboxes/\(APIClient.segment(sandboxName))"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "tab", value: "desktop")]
+        return components.url!
+    }
+
+    private func persistSoon(delay: Duration = .seconds(1)) {
+        saveTask?.cancel()
+        let state = CachedState(sandboxes: sandboxes, sessions: sessions, user: user)
+        let cache = cache
+        saveTask = Task.detached(priority: .background) {
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled else { return }
+            cache.saveState(state)
+        }
+    }
+
+    public static func describe(_ error: any Error) -> String {
+        if let api = error as? APIError { return api.message }
+        if let url = error as? URLError {
+            switch url.code {
+            case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed: return "You're offline."
+            case .timedOut: return "The server took too long to answer."
+            case .cannotFindHost, .dnsLookupFailed: return "Couldn't find that server."
+            case .cannotConnectToHost: return "Couldn't connect to the server."
+            case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate: return "The server's certificate isn't trusted."
+            default: return url.localizedDescription
+            }
+        }
+        return error.localizedDescription
+    }
+}

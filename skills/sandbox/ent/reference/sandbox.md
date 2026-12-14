@@ -1,0 +1,83 @@
+# The sandbox
+
+## Software
+
+- Ubuntu 24.04, user `user` (home `/home/user`) with passwordless `sudo`, systemd.
+- Docker with Compose; Node 24 with pnpm and bun; Python 3.12 with uv and pipx; Go; Rust; build-essential.
+- git, gh, ripgrep, jq, ffmpeg, tmux, curl, zip.
+- Claude Code, signed in, with auto mode and `/` as an additional directory.
+- An XFCE desktop at 1920x1080 on display `:1` with Google Chrome, streamed to the dashboard over noVNC.
+
+## Tools that can be switched per sandbox
+
+On the sandbox's Overview page (or `ent tools`), each can be on or off. When one is off, its MCP server and CLAUDE.md section are absent.
+
+| Tool | What it gives Claude |
+|---|---|
+| Browser | Playwright MCP (`browser`) on the desktop Chrome, plus `agent-browser` and `playwright-cli` (WebKit and Firefox engines) |
+| Chrome DevTools | DevTools MCP (`devtools`): console, network, performance traces, Lighthouse, emulation |
+| Android | an Android 14 phone in Docker (`bat-android start`), driven with `agent-device` and `adb`, shown on the desktop |
+| Desktop | MCP server (`desktop`) that sees the whole screen and uses mouse and keyboard |
+
+## Chrome
+
+Chrome listens for DevTools on `127.0.0.1:9222`. Its own profile is `~/.config/bat-chrome` and keeps cookies and sign-ins across sessions and restarts. The `browser` MCP server opens isolated windows, so what happens there (sign-ins included) lasts only for that session; `agent-browser connect 9222` and ordinary Chrome windows use the persistent profile. Several sessions share the one Chrome.
+
+## Lifecycle
+
+| Event | Files on disk | Running processes | Shared ports | Sessions |
+|---|---|---|---|---|
+| User closes the dashboard or laptop | kept | keep running | kept | keep working |
+| Stop, then start | kept | end | kept | transcripts kept; can be resumed |
+| Restart (reboot) | kept | end | kept | same |
+| Worker server reboots | kept | end; sandboxes that were running boot again | kept | same |
+| Delete | gone | gone | gone | gone |
+
+Start takes about three seconds. A stopped sandbox uses disk only. Services that should come back after a boot belong in systemd (or Docker with a restart policy); tmux sessions do not survive.
+
+## Sizes
+
+| Size | vCPU | Memory | Disk |
+|---|---|---|---|
+| small | 2 | 4 GB | 30 GB |
+| medium (default) | 4 | 8 GB | 50 GB |
+| large | 8 | 16 GB | 100 GB |
+
+Custom sizes can be chosen when creating a sandbox. Every user has a quota of vCPUs, memory and disk set by the admin. Size is fixed when a sandbox is created: to move to a bigger one, save it as a template and create a new sandbox from the template with a larger size, or `ent new --from <template> --size large`. There is no swap by default. When memory runs out, the kernel kills the biggest process, usually the runaway one. Only that process dies: Claude Code sessions in tmux, including one whose own command ran out of memory, keep running, because each tmux pane is a systemd scope set to `OOMPolicy=continue`. `journalctl --user | grep -i oom` and `sudo dmesg | grep -i 'killed process'` show what was killed.
+
+## Undo
+
+There are no automatic snapshots or point-in-time restores. The ways back are git, a fork taken before a risky change (an exact copy of the disk at that moment), or a template version saved earlier.
+
+## Network
+
+Outbound internet works. Sandboxes cannot reach each other, the cloud metadata service, or the user's machine. Inbound traffic arrives only through the preview proxy for shared ports (`previews.md`), download links for files made with `share` (`dashboard.md`), the dashboard terminal and desktop, and `ent ssh`.
+
+## Environment
+
+These variables are set for every login shell (from `/etc/bat/env`, loaded by `/etc/profile.d/bat.sh`):
+
+| Variable | Meaning |
+|---|---|
+| `BAT_URL` | the dashboard, $BAT_URL |
+| `BAT_SANDBOX_NAME`, `BAT_SANDBOX_ID` | this sandbox ($BAT_SANDBOX_NAME, $BAT_SANDBOX_ID) |
+| `BAT_PREVIEW_DOMAIN` | the domain previews live under ($BAT_PREVIEW_DOMAIN) |
+| `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`, `RAILS_DEVELOPMENT_HOSTS` | let Vite and Rails dev servers accept preview hostnames |
+| `ANDROID_SERIAL` | the Android phone, when that tool is on |
+| `BAT_SANDBOX_TOKEN` | only with ent in sandboxes or admin sandboxes (`automation.md`) |
+| the user's own variables | from Settings → Environment |
+
+Claude Code also sets `CLAUDE_CODE_SESSION_ID` for the current session. A systemd service gets these by running its command through `bash -lc`.
+
+## Where things are
+
+- `~/.bat/uploads/<folder>/<name>`: files the user attached in the dashboard.
+- `~/.claude/projects/*/<session-id>.jsonl`: Claude session transcripts, which the dashboard reads.
+- `~/.claude/skills/`: skills, including this one, rewritten by ent each time the sandbox is configured.
+- `/etc/claude-code/CLAUDE.md`: the instructions ent gives every Claude here.
+- `/etc/bat/env`: the environment above.
+- Repositories chosen when the sandbox was created are cloned into `/home/user/<repo>`.
+
+## The agent
+
+`bat-agent` runs as a service. The control plane sends it configuration on every boot and whenever settings change (tools, Claude account, environment variables, rename). A rename changes the hostname, `/etc/hostname` and `/etc/hosts` right away, without a restart, and `$BAT_SANDBOX_NAME` in new shells; Chrome keeps running. `bat-agent version` prints the ent commit it was built from. It updates itself when the control plane is deployed.

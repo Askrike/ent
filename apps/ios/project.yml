@@ -1,0 +1,99 @@
+name: Ent
+options:
+  bundleIdPrefix: com.askrike
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+packages:
+  EntKit:
+    path: EntKit
+settings:
+  base:
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    DEAD_CODE_STRIPPING: YES
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+  configs:
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_OPTIMIZATION_LEVEL: -O
+targets:
+  Ent:
+    type: application
+    platform: iOS
+    sources:
+      - path: Ent
+    dependencies:
+      - package: EntKit
+    info:
+      path: Ent/Info.plist
+      properties:
+        CFBundleDisplayName: ent
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.askrike.ent.refresh
+        CFBundleURLTypes:
+          - CFBundleURLName: com.askrike.ent
+            CFBundleURLSchemes:
+              - ent
+        CADisableMinimumFrameDurationOnPhone: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.askrike.ent
+        PRODUCT_NAME: ent
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_PREVIEWS: YES
+        GENERATE_INFOPLIST_FILE: NO
+  EntUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: EntUITests
+    dependencies:
+      - target: Ent
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.askrike.ent.uitests
+        TEST_TARGET_NAME: Ent
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Ent:
+    build:
+      targets:
+        Ent: all
+        EntUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - EntUITests
+    profile:
+      config: Release
+    archive:
+      config: Release

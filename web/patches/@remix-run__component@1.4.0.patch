@@ -1,0 +1,81 @@
+diff --git a/dist/runtime/mixins/mixin.js b/dist/runtime/mixins/mixin.js
+index 26b66d8fa9cbad131a4e4e7180f1b95fc4bde687..16726c0320317136a6270ee46952d28864d8b002 100644
+--- a/dist/runtime/mixins/mixin.js
++++ b/dist/runtime/mixins/mixin.js
+@@ -26,7 +26,14 @@ const mixinDriver = {
+         return null;
+     },
+     resolve(node, parent, frame, scheduler, state) {
+-        state ??= createMixinRuntime(node.type, frame, scheduler, (type) => typeof type === 'function' ? findContextFromAncestry(parent, type) : undefined);
++        if (!state) {
++            let ancestry = { parent };
++            state = createMixinRuntime(node.type, frame, scheduler, (type) => typeof type === 'function' ? findContextFromAncestry(ancestry.parent, type) : undefined);
++            state._ancestry = ancestry;
++        }
++        else if (state._ancestry) {
++            state._ancestry.parent = parent;
++        }
+         node._mix = state;
+         return state.resolve(node.type, node.props);
+     },
+diff --git a/dist/runtime/prefetch.js b/dist/runtime/prefetch.js
+index e974f6ca6f853f0515d2fde405c55bff1f3387cb..15eadd2d9280105d5d58edd484c7e749edb4842b 100644
+--- a/dist/runtime/prefetch.js
++++ b/dist/runtime/prefetch.js
+@@ -1,6 +1,8 @@
+ import { pendingPrefetchLinks } from './frame-runtime.js';
+ import { appFrames, getInterceptableNavigation, getSameOriginUrl, hasNoReferrer, isObject, } from './navigation.js';
+ const INTENT_DELAY_MS = 100;
++const INTENT_REPEAT_MS = 300000;
++const recentIntentPrefetches = new Map();
+ const SCROLL_SETTLE_MS = 150;
+ const IDLE_TIMEOUT_MS = 1000;
+ const PRELOAD_DESTINATIONS = ['fetch', 'font', 'image', 'script', 'style'];
+@@ -193,6 +195,13 @@ export function startPrefetching(signal, prefetchOverride) {
+             return;
+         }
+         intent.prefetched = true;
++        let href = intent.anchor.href;
++        let now = performance.now();
++        if (now - (recentIntentPrefetches.get(href) ?? -Infinity) < INTENT_REPEAT_MS)
++            return;
++        recentIntentPrefetches.set(href, now);
++        if (recentIntentPrefetches.size > 200)
++            recentIntentPrefetches.delete(recentIntentPrefetches.keys().next().value);
+         let request = getAnchorPrefetchRequest(intent.anchor);
+         if (request && hasPrefetchTarget(request))
+             prefetchAnchor(request, intent.anchor, true);
+@@ -215,6 +224,7 @@ export function startPrefetching(signal, prefetchOverride) {
+     document.addEventListener('pointerdown', (event) => {
+         // Other buttons and modifier keys open new tabs, which can't reuse the prefetch.
+         let opensHere = event.isPrimary &&
++            event.pointerType !== 'touch' &&
+             event.button === 0 &&
+             !event.altKey &&
+             !event.ctrlKey &&
+diff --git a/dist/runtime/vdom.js b/dist/runtime/vdom.js
+index 8ee724d269319e4365eaf64c48599c45c02719b9..6b08192e6b3a816b167cdc0e3f9ec2837c9020ba 100644
+--- a/dist/runtime/vdom.js
++++ b/dist/runtime/vdom.js
+@@ -855,16 +855,20 @@ export function reconcileVNodes(curr, node, domParent, vParent, context, fragmen
+                     vParent._hid = undefined;
+                 else
+                     id = `c${++idCounter}`;
++                let ancestry = { parent: vParent };
+                 handle = createComponent({
+                     id,
+                     frame,
+                     type: node.type,
+-                    getContext: (type) => findContextFromAncestry(vParent, type),
++                    getContext: (type) => findContextFromAncestry(ancestry.parent, type),
+                     frames: getFrameFrames(frame),
+                 });
++                handle._ancestry = ancestry;
+             }
+             else {
+                 handle = curr._handle;
++                if (handle._ancestry)
++                    handle._ancestry.parent = vParent;
+             }
+             let mounting = node;
+             mounting._handle = handle;

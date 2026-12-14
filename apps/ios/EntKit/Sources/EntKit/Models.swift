@@ -1,0 +1,838 @@
+import Foundation
+
+public struct ServerStatus: Codable, Sendable, Equatable {
+    public var version: String
+    public var setupRequired: Bool
+    public var passwordLogin: Bool
+    public var authenticated: Bool
+    public var baseUrl: String
+    public var previewDomain: String
+
+    enum CodingKeys: String, CodingKey {
+        case version, setupRequired, passwordLogin, authenticated, baseUrl, previewDomain
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = c.value(.version, or: "")
+        setupRequired = c.value(.setupRequired, or: false)
+        passwordLogin = c.value(.passwordLogin, or: false)
+        authenticated = c.value(.authenticated, or: false)
+        baseUrl = c.value(.baseUrl, or: "")
+        previewDomain = c.value(.previewDomain, or: "")
+    }
+}
+
+public struct User: Codable, Sendable, Equatable {
+    public var id: String
+    public var login: String
+    public var name: String
+    public var avatarUrl: String
+    public var admin: Bool
+    public var timezone: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, login, name, avatarUrl, admin, timezone
+    }
+
+    public init(id: String, login: String, name: String = "", avatarUrl: String = "", admin: Bool = false, timezone: String = "") {
+        self.id = id
+        self.login = login
+        self.name = name
+        self.avatarUrl = avatarUrl
+        self.admin = admin
+        self.timezone = timezone
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        login = c.value(.login, or: "")
+        name = c.value(.name, or: "")
+        avatarUrl = c.value(.avatarUrl, or: "")
+        admin = c.value(.admin, or: false)
+        timezone = c.value(.timezone, or: "")
+    }
+
+    public var displayName: String {
+        name.isEmpty ? login : name
+    }
+}
+
+public enum SandboxState: String, Codable, Sendable, CaseIterable {
+    case pending, creating, starting, running, stopping, moving, stopped, deleting, error, unknown
+
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = SandboxState(rawValue: raw) ?? .unknown
+    }
+
+    public var isTransitioning: Bool {
+        switch self {
+        case .pending, .creating, .starting, .stopping, .moving, .deleting: true
+        default: false
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .pending: "Pending"
+        case .creating: "Creating"
+        case .starting: "Starting"
+        case .running: "Running"
+        case .stopping: "Stopping"
+        case .moving: "Moving"
+        case .stopped: "Stopped"
+        case .deleting: "Deleting"
+        case .error: "Error"
+        case .unknown: "Unknown"
+        }
+    }
+}
+
+public struct Port: Codable, Sendable, Equatable, Hashable {
+    public var port: Int
+    public var isPublic: Bool
+    public var url: String
+
+    enum CodingKeys: String, CodingKey {
+        case port
+        case isPublic = "public"
+        case url
+    }
+
+    public init(port: Int, isPublic: Bool = false, url: String = "") {
+        self.port = port
+        self.isPublic = isPublic
+        self.url = url
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        port = try c.decode(Int.self, forKey: .port)
+        isPublic = c.value(.isPublic, or: false)
+        url = c.value(.url, or: "")
+    }
+}
+
+public struct ListeningPort: Codable, Sendable, Equatable, Hashable {
+    public var port: Int
+    public var address: String
+    public var process: String
+
+    enum CodingKeys: String, CodingKey {
+        case port, address, process
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        port = try c.decode(Int.self, forKey: .port)
+        address = c.value(.address, or: "")
+        process = c.value(.process, or: "")
+    }
+}
+
+public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    public var state: SandboxState
+    public var size: String
+    public var cpus: Int
+    public var memoryMB: Int
+    public var diskGB: Int
+    public var repos: [String]
+    public var ports: [Port]
+    public var error: String
+    public var createdAt: Date?
+    public var updatedAt: Date?
+    public var startedAt: Date?
+    public var admin: Bool
+    public var owner: String
+    public var workerOffline: Bool
+    public var template: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, state, size, cpus, memoryMB, diskGB, repos, ports, error, createdAt, updatedAt, startedAt, admin, owner, workerOffline, template
+    }
+
+    public init(id: String, name: String, state: SandboxState, size: String = "medium", ports: [Port] = []) {
+        self.id = id
+        self.name = name
+        self.state = state
+        self.size = size
+        cpus = 0
+        memoryMB = 0
+        diskGB = 0
+        repos = []
+        self.ports = ports
+        error = ""
+        admin = false
+        owner = ""
+        workerOffline = false
+        template = ""
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = c.value(.name, or: id)
+        state = c.value(.state, or: .unknown)
+        size = c.value(.size, or: "")
+        cpus = c.value(.cpus, or: 0)
+        memoryMB = c.value(.memoryMB, or: 0)
+        diskGB = c.value(.diskGB, or: 0)
+        repos = c.value(.repos, or: [])
+        ports = c.value(.ports, or: [])
+        error = c.value(.error, or: "")
+        createdAt = c.date(.createdAt)
+        updatedAt = c.date(.updatedAt)
+        startedAt = c.date(.startedAt)
+        admin = c.value(.admin, or: false)
+        owner = c.value(.owner, or: "")
+        workerOffline = c.value(.workerOffline, or: false)
+        template = c.value(.template, or: "")
+    }
+}
+
+public struct SessionOrigin: Codable, Sendable, Equatable {
+    public var kind: String
+    public var id: String
+    public var name: String
+
+    enum CodingKeys: String, CodingKey {
+        case kind, id, name
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = c.value(.kind, or: "")
+        id = c.value(.id, or: "")
+        name = c.value(.name, or: "")
+    }
+}
+
+public struct ClaudeSession: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var sandboxId: String
+    public var sandboxName: String
+    public var title: String
+    public var parentId: String
+    public var parentSandboxId: String
+    public var cwd: String
+    public var firstPrompt: String
+    public var lastPrompt: String
+    public var lastMessage: String
+    public var model: String
+    public var startedAt: Date?
+    public var updatedAt: Date?
+    public var running: Bool
+    public var working: Bool
+    public var waiting: Bool
+    public var waitingFor: String
+    public var signIn: String
+    public var starting: Bool
+    public var archived: Bool
+    public var attached: Bool
+    public var lastReplyAt: Date?
+    public var unread: Bool
+    public var openedAt: Date?
+    public var origin: SessionOrigin?
+    public var pending: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, sandboxId, sandboxName, title, parentId, parentSandboxId, cwd, firstPrompt, lastPrompt, lastMessage, model, startedAt, updatedAt, running, working, waiting, waitingFor, signIn, starting, archived, attached, lastReplyAt, unread, openedAt, origin, pending
+    }
+
+    public init(id: String, sandboxId: String, sandboxName: String, title: String = "", running: Bool = false, working: Bool = false, waiting: Bool = false, updatedAt: Date? = nil, startedAt: Date? = nil) {
+        self.id = id
+        self.sandboxId = sandboxId
+        self.sandboxName = sandboxName
+        self.title = title
+        parentId = ""
+        parentSandboxId = ""
+        cwd = ""
+        firstPrompt = ""
+        lastPrompt = ""
+        lastMessage = ""
+        model = ""
+        self.startedAt = startedAt
+        self.updatedAt = updatedAt
+        self.running = running
+        self.working = working
+        self.waiting = waiting
+        waitingFor = ""
+        signIn = ""
+        starting = false
+        archived = false
+        attached = false
+        unread = false
+        pending = 0
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        sandboxId = c.value(.sandboxId, or: "")
+        sandboxName = c.value(.sandboxName, or: "")
+        title = c.value(.title, or: "")
+        parentId = c.value(.parentId, or: "")
+        parentSandboxId = c.value(.parentSandboxId, or: "")
+        cwd = c.value(.cwd, or: "")
+        firstPrompt = c.value(.firstPrompt, or: "")
+        lastPrompt = c.value(.lastPrompt, or: "")
+        lastMessage = c.value(.lastMessage, or: "")
+        model = c.value(.model, or: "")
+        startedAt = c.date(.startedAt)
+        updatedAt = c.date(.updatedAt)
+        running = c.value(.running, or: false)
+        working = c.value(.working, or: false)
+        waiting = c.value(.waiting, or: false)
+        waitingFor = c.value(.waitingFor, or: "")
+        signIn = c.value(.signIn, or: "")
+        starting = c.value(.starting, or: false)
+        archived = c.value(.archived, or: false)
+        attached = c.value(.attached, or: false)
+        lastReplyAt = c.date(.lastReplyAt)
+        unread = c.value(.unread, or: false)
+        openedAt = c.date(.openedAt)
+        origin = c.optional(.origin)
+        pending = c.value(.pending, or: 0)
+    }
+
+    public var key: SessionKey {
+        SessionKey(sandboxId: sandboxId, sessionId: id)
+    }
+}
+
+public struct SessionKey: Hashable, Sendable, Codable {
+    public var sandboxId: String
+    public var sessionId: String
+
+    public init(sandboxId: String, sessionId: String) {
+        self.sandboxId = sandboxId
+        self.sessionId = sessionId
+    }
+}
+
+public enum SessionEventKind: String, Codable, Sendable {
+    case user, assistant
+    case toolUse = "tool_use"
+    case toolResult = "tool_result"
+    case notice, queued, dequeued, unqueued, rewound, unknown
+
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = SessionEventKind(rawValue: raw) ?? .unknown
+    }
+}
+
+public struct SessionImage: Codable, Sendable, Equatable, Hashable {
+    public var mediaType: String
+    public var ref: String
+    public var size: Int
+
+    enum CodingKeys: String, CodingKey {
+        case mediaType, ref, size
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        mediaType = c.value(.mediaType, or: "image/png")
+        ref = c.value(.ref, or: "")
+        size = c.value(.size, or: 0)
+    }
+}
+
+public struct MessageFrom: Codable, Sendable, Equatable, Hashable {
+    public var kind: String
+    public var sender: String
+    public var routine: String
+
+    enum CodingKeys: String, CodingKey {
+        case kind, sender, routine
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = c.value(.kind, or: "")
+        sender = c.value(.sender, or: "")
+        routine = c.value(.routine, or: "")
+    }
+}
+
+public struct SessionEvent: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var time: Date
+    public var kind: SessionEventKind
+    public var text: String
+    public var tool: String
+    public var input: String
+    public var toolUseId: String
+    public var isError: Bool
+    public var truncated: Bool
+    public var images: [SessionImage]
+    public var removed: [String]
+    public var from: MessageFrom?
+
+    enum CodingKeys: String, CodingKey {
+        case id, time, kind, text, tool, input, toolUseId, isError, truncated, images, removed, from
+    }
+
+    public init(id: String, time: Date = Date(timeIntervalSince1970: 0), kind: SessionEventKind, text: String = "", tool: String = "", input: String = "", toolUseId: String = "", isError: Bool = false, removed: [String] = []) {
+        self.id = id
+        self.time = time
+        self.kind = kind
+        self.text = text
+        self.tool = tool
+        self.input = input
+        self.toolUseId = toolUseId
+        self.isError = isError
+        truncated = false
+        images = []
+        self.removed = removed
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        time = c.date(.time) ?? Date(timeIntervalSince1970: 0)
+        kind = c.value(.kind, or: .unknown)
+        text = c.value(.text, or: "")
+        tool = c.value(.tool, or: "")
+        input = c.value(.input, or: "")
+        toolUseId = c.value(.toolUseId, or: "")
+        isError = c.value(.isError, or: false)
+        truncated = c.value(.truncated, or: false)
+        images = c.value(.images, or: [])
+        removed = c.value(.removed, or: [])
+        from = c.optional(.from)
+    }
+}
+
+public struct SessionPromptOption: Codable, Sendable, Equatable, Hashable {
+    public var key: String
+    public var label: String
+    public var keys: [String]
+    public var selected: Bool
+    public var detail: String
+
+    enum CodingKeys: String, CodingKey {
+        case key, label, keys, selected, detail
+    }
+
+    public init(key: String = "", label: String, keys: [String] = [], selected: Bool = false, detail: String = "") {
+        self.key = key
+        self.label = label
+        self.keys = keys
+        self.selected = selected
+        self.detail = detail
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = c.value(.key, or: "")
+        label = c.value(.label, or: "")
+        keys = c.value(.keys, or: [])
+        selected = c.value(.selected, or: false)
+        detail = c.value(.detail, or: "")
+    }
+}
+
+public struct SessionPrompt: Codable, Sendable, Equatable {
+    public var title: String
+    public var body: [String]
+    public var question: String
+    public var closesIn: Int
+    public var options: [SessionPromptOption]
+    public var input: Bool
+    public var links: [String]
+    public var screen: [String]
+    public var draft: String
+    public var problem: String
+
+    enum CodingKeys: String, CodingKey {
+        case title, body, question, closesIn, options, input, links, screen, draft, problem
+    }
+
+    public init(title: String = "", body: [String] = [], question: String = "", options: [SessionPromptOption] = [], input: Bool = false, links: [String] = [], screen: [String] = []) {
+        self.title = title
+        self.body = body
+        self.question = question
+        closesIn = 0
+        self.options = options
+        self.input = input
+        self.links = links
+        self.screen = screen
+        draft = ""
+        problem = ""
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        title = c.value(.title, or: "")
+        body = c.value(.body, or: [])
+        question = c.value(.question, or: "")
+        closesIn = c.value(.closesIn, or: 0)
+        options = c.value(.options, or: [])
+        input = c.value(.input, or: false)
+        links = c.value(.links, or: [])
+        screen = c.value(.screen, or: [])
+        draft = c.value(.draft, or: "")
+        problem = c.value(.problem, or: "")
+    }
+
+    public var signature: String {
+        if !options.isEmpty { return ([title, question] + options.map(\.label)).joined(separator: "\n") }
+        if input { return ["input", title, question, problem].joined(separator: "\n") }
+        if !screen.isEmpty { return (["screen"] + screen).joined(separator: "\n") }
+        return ""
+    }
+
+    public var isEmpty: Bool { signature.isEmpty }
+
+    public var onScreen: PromptOnScreen? {
+        options.isEmpty ? nil : PromptOnScreen(title: title, question: question, options: options.map(\.label))
+    }
+
+    public var signInLink: String? {
+        links.first { link in
+            let lower = link.lowercased()
+            return lower.contains("redirect_uri=http%3a%2f%2flocalhost") || lower.contains("redirect_uri=http%3a%2f%2f127.0.0.1") || lower.contains("redirect_uri=https%3a%2f%2flocalhost")
+        }
+    }
+}
+
+public struct PromptOnScreen: Codable, Sendable, Equatable {
+    public var title: String
+    public var question: String
+    public var options: [String]
+
+    public init(title: String, question: String, options: [String]) {
+        self.title = title
+        self.question = question
+        self.options = options
+    }
+}
+
+public enum MessageStatus: String, Codable, Sendable {
+    case pending, delivering, delivered, answered, cancelled, expired, failed, unknown
+
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = MessageStatus(rawValue: raw) ?? .unknown
+    }
+
+    public var settled: Bool {
+        switch self {
+        case .answered, .cancelled, .expired, .failed: true
+        default: false
+        }
+    }
+}
+
+public enum MessageMode: String, Codable, Sendable {
+    case queue, interrupt
+}
+
+public struct Message: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var sandboxId: String
+    public var claudeId: String
+    public var seq: Int
+    public var kind: String
+    public var author: String
+    public var text: String
+    public var mode: MessageMode
+    public var status: MessageStatus
+    public var error: String
+    public var createdAt: Date?
+    public var deliveredAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, sandboxId, claudeId, seq, kind, author, text, mode, status, error, createdAt, deliveredAt
+    }
+
+    public init(id: String, sandboxId: String, claudeId: String, text: String, status: MessageStatus, mode: MessageMode = .queue, createdAt: Date? = nil) {
+        self.id = id
+        self.sandboxId = sandboxId
+        self.claudeId = claudeId
+        seq = 0
+        kind = "person"
+        author = ""
+        self.text = text
+        self.mode = mode
+        self.status = status
+        error = ""
+        self.createdAt = createdAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        sandboxId = c.value(.sandboxId, or: "")
+        claudeId = c.value(.claudeId, or: "")
+        seq = c.value(.seq, or: 0)
+        kind = c.value(.kind, or: "")
+        author = c.value(.author, or: "")
+        text = c.value(.text, or: "")
+        mode = c.value(.mode, or: .queue)
+        status = c.value(.status, or: .unknown)
+        error = c.value(.error, or: "")
+        createdAt = c.date(.createdAt)
+        deliveredAt = c.date(.deliveredAt)
+    }
+}
+
+public struct SendResult: Decodable, Sendable {
+    public var message: Message?
+}
+
+public struct DeviceCode: Decodable, Sendable, Equatable {
+    public var code: String
+    public var userCode: String
+    public var verifyURL: String
+    public var expiresAt: Date?
+    public var intervalMS: Int
+
+    enum CodingKeys: String, CodingKey {
+        case code, userCode
+        case verifyURL = "verifyUrl"
+        case expiresAt
+        case intervalMS = "intervalMs"
+    }
+
+    public init(code: String, userCode: String, verifyURL: String, expiresAt: Date? = nil, intervalMS: Int = 1500) {
+        self.code = code
+        self.userCode = userCode
+        self.verifyURL = verifyURL
+        self.expiresAt = expiresAt
+        self.intervalMS = intervalMS
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = try c.decode(String.self, forKey: .code)
+        userCode = c.value(.userCode, or: "")
+        verifyURL = c.value(.verifyURL, or: "")
+        expiresAt = c.date(.expiresAt)
+        intervalMS = c.value(.intervalMS, or: 1500)
+    }
+}
+
+public struct DevicePoll: Decodable, Sendable {
+    public var status: String
+    public var token: String
+
+    enum CodingKeys: String, CodingKey {
+        case status, token
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = c.value(.status, or: "")
+        token = c.value(.token, or: "")
+    }
+}
+
+public struct APIToken: Decodable, Sendable, Identifiable {
+    public var id: String
+    public var name: String
+    public var prefix: String
+}
+
+public struct AccessURL: Decodable, Sendable {
+    public var url: String
+    public var expiresAt: Date?
+}
+
+public struct SessionFolders: Decodable, Sendable, Equatable {
+    public var home: String
+    public var folders: [String]
+
+    enum CodingKeys: String, CodingKey {
+        case home, folders
+    }
+
+    public init(home: String, folders: [String]) {
+        self.home = home
+        self.folders = folders
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        home = c.value(.home, or: "/home/user")
+        folders = c.value(.folders, or: [])
+    }
+}
+
+public enum LoginState: String, Codable, Sendable {
+    case asking
+    case signingIn = "signing_in"
+    case importing, verifying, credentials
+    case signedIn = "signed_in"
+    case declined, failed, unknown
+
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = LoginState(rawValue: raw) ?? .unknown
+    }
+
+    public var settled: Bool {
+        switch self {
+        case .signedIn, .declined, .failed, .credentials: true
+        default: false
+        }
+    }
+}
+
+public struct SiteLoginRequest: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var sandboxId: String
+    public var sandboxName: String
+    public var toolUseId: String
+    public var claudeId: String
+    public var site: String
+    public var reason: String
+    public var url: String
+    public var state: LoginState
+    public var method: String
+    public var detail: String
+    public var failure: String
+    public var createdAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, sandboxId, sandboxName, toolUseId, claudeId, site, reason, url, state, method, detail, failure, createdAt
+    }
+
+    public init(id: String, sandboxId: String, site: String, state: LoginState, toolUseId: String = "", claudeId: String = "") {
+        self.id = id
+        self.sandboxId = sandboxId
+        sandboxName = ""
+        self.toolUseId = toolUseId
+        self.claudeId = claudeId
+        self.site = site
+        reason = ""
+        url = ""
+        self.state = state
+        method = ""
+        detail = ""
+        failure = ""
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        sandboxId = c.value(.sandboxId, or: "")
+        sandboxName = c.value(.sandboxName, or: "")
+        toolUseId = c.value(.toolUseId, or: "")
+        claudeId = c.value(.claudeId, or: "")
+        site = c.value(.site, or: "")
+        reason = c.value(.reason, or: "")
+        url = c.value(.url, or: "")
+        state = c.value(.state, or: .unknown)
+        method = c.value(.method, or: "")
+        detail = c.value(.detail, or: "")
+        failure = c.value(.failure, or: "")
+        createdAt = c.date(.createdAt)
+    }
+
+    public var siteName: String {
+        LoginSite.name(site)
+    }
+}
+
+public enum LoginSite {
+    public static func name(_ site: String) -> String {
+        var value = site.trimmingCharacters(in: .whitespaces)
+        for prefix in ["https://", "http://"] where value.lowercased().hasPrefix(prefix) {
+            value = String(value.dropFirst(prefix.count))
+        }
+        if value.lowercased().hasPrefix("www.") { value = String(value.dropFirst(4)) }
+        let host = value.split(separator: "/", maxSplits: 1).first.map(String.init) ?? value
+        return host.isEmpty ? site : host
+    }
+
+    public static func host(_ site: String) -> String {
+        name(site).lowercased().split(separator: ":").first.map(String.init) ?? ""
+    }
+}
+
+public struct SavedLogin: Decodable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var site: String
+    public var username: String
+    public var hasTotp: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, site, username, hasTotp
+    }
+
+    public init(id: String, site: String, username: String, hasTotp: Bool = false) {
+        self.id = id
+        self.site = site
+        self.username = username
+        self.hasTotp = hasTotp
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        site = c.value(.site, or: "")
+        username = c.value(.username, or: "")
+        hasTotp = c.value(.hasTotp, or: false)
+    }
+}
+
+public struct SiteLoginAnswer: Encodable, Sendable, Equatable {
+    public var action: String
+    public var username: String?
+    public var password: String?
+    public var totp: String?
+    public var save: Bool?
+    public var loginId: String?
+
+    public static let decline = SiteLoginAnswer(action: "decline")
+    public static let done = SiteLoginAnswer(action: "done")
+    public static let here = SiteLoginAnswer(action: "here")
+    public static let retry = SiteLoginAnswer(action: "retry")
+
+    public static func saved(_ loginId: String) -> SiteLoginAnswer {
+        SiteLoginAnswer(action: "password", loginId: loginId)
+    }
+
+    public static func password(username: String, password: String, totp: String?, save: Bool) -> SiteLoginAnswer {
+        SiteLoginAnswer(action: "password", username: username, password: password, totp: totp, save: save)
+    }
+
+    init(action: String, username: String? = nil, password: String? = nil, totp: String? = nil, save: Bool? = nil, loginId: String? = nil) {
+        self.action = action
+        self.username = username
+        self.password = password
+        self.totp = totp
+        self.save = save
+        self.loginId = loginId
+    }
+}
+
+public struct ServerEvent: Decodable, Sendable {
+    public var type: String
+    public var sandbox: Sandbox?
+    public var message: Message?
+    public var loginRequest: SiteLoginRequest?
+    public var deleted: String
+    public var sandboxId: String
+
+    enum CodingKeys: String, CodingKey {
+        case type, sandbox, message, loginRequest, deleted, sandboxId
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        type = c.value(.type, or: "")
+        sandbox = c.optional(.sandbox)
+        message = c.optional(.message)
+        loginRequest = c.optional(.loginRequest)
+        deleted = c.value(.deleted, or: "")
+        sandboxId = c.value(.sandboxId, or: "")
+    }
+}

@@ -1,0 +1,83 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Askrike/ent/internal/server"
+)
+
+func envOr(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func serverCmd() *cobra.Command {
+	var cfg server.Config
+	cmd := &cobra.Command{
+		Use:     "server",
+		GroupID: "admin",
+		Short:   "Run the ent control plane (API, dashboard, worker gateway)",
+		Example: "  ent server --url https://ent.example.com --data /var/lib/bat\n  ent server --url https://ent.example.com --addr :443 --tls",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if cfg.WebDir != "" && cfg.WebUpstream == "" {
+				cfg.WebUpstream = "http://127.0.0.1:44200"
+			}
+			s, err := server.New(cfg)
+			if err != nil {
+				return err
+			}
+			defer s.Close()
+			if err := s.StartWeb(cmd.Context()); err != nil {
+				return err
+			}
+			return s.Run(cmd.Context())
+		},
+	}
+	persistent := cmd.PersistentFlags()
+	persistent.StringVar(&cfg.DataDir, "data", envOr("BAT_DATA_DIR", "./bat-data"), "data directory for the database and certificates (env BAT_DATA_DIR)")
+	persistent.StringVar(&cfg.BaseURL, "url", os.Getenv("BAT_PUBLIC_URL"), "public URL of this server, e.g. https://ent.example.com (env BAT_PUBLIC_URL)")
+	f := cmd.Flags()
+	f.StringVar(&cfg.Addr, "addr", envOr("BAT_ADDR", ":8080"), "listen address (env BAT_ADDR)")
+	f.StringVar(&cfg.AdminGitHub, "admin-github", os.Getenv("BAT_ADMIN_GITHUB"), "GitHub username of the admin; only that account can claim or keep the admin role (env BAT_ADMIN_GITHUB)")
+	f.StringVar(&cfg.PreviewDomain, "preview-domain", os.Getenv("BAT_PREVIEW_DOMAIN"), "domain for preview URLs like <sandbox>-<port>.<domain>; defaults to the URL's host (env BAT_PREVIEW_DOMAIN)")
+	f.StringVar(&cfg.WebDir, "web-dir", os.Getenv("BAT_WEB_DIR"), "directory of the dashboard app to run with Node (env BAT_WEB_DIR)")
+	f.StringVar(&cfg.WebUpstream, "web-upstream", os.Getenv("BAT_WEB_UPSTREAM"), "URL of an already running dashboard (env BAT_WEB_UPSTREAM)")
+	f.StringVar(&cfg.DistDir, "dist-dir", os.Getenv("BAT_DIST_DIR"), "directory with bat and bat-agent binaries served to workers (env BAT_DIST_DIR)")
+	f.BoolVar(&cfg.AutoTLS, "tls", os.Getenv("BAT_TLS") == "1" || os.Getenv("BAT_TLS") == "true", "serve HTTPS with automatic Let's Encrypt certificates for the URL host and preview hosts; listens on --addr (use :443) and :80 (env BAT_TLS)")
+	f.StringVar(&cfg.ACMEEmail, "acme-email", os.Getenv("BAT_ACME_EMAIL"), "optional contact email for Let's Encrypt (env BAT_ACME_EMAIL)")
+	f.StringVar(&cfg.ACMEAddr, "acme-http-addr", envOr("BAT_ACME_HTTP_ADDR", ":80"), "HTTP listener used for redirects and ACME challenges")
+	cmd.AddCommand(
+		&cobra.Command{
+			Use:   "setup-link",
+			Short: "Print the one-time link that sets up a fresh server",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				link, err := server.SetupLink(cmd.Context(), cfg)
+				if err != nil {
+					return err
+				}
+				fmt.Println(link)
+				return nil
+			},
+		},
+		&cobra.Command{
+			Use:   "join-command",
+			Short: "Print a one-time command that adds a worker, without signing in",
+			Args:  cobra.NoArgs,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				command, err := server.WorkerJoinCommand(cmd.Context(), cfg)
+				if err != nil {
+					return err
+				}
+				fmt.Println(command)
+				return nil
+			},
+		},
+	)
+	return cmd
+}

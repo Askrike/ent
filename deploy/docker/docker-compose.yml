@@ -1,0 +1,17 @@
+services:
+  ent:
+    image: ghcr.io/askrike/ent:latest
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      BAT_PUBLIC_URL: https://ent.example.com
+      BAT_ADDR: ":443"
+      BAT_TLS: "1"
+      BAT_ADMIN_GITHUB: ""
+    volumes:
+      - bat-data:/data
+
+volumes:
+  bat-data:

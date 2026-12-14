@@ -1,0 +1,732 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"fmt"
+	"maps"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+	"golang.org/x/term"
+
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
+	"github.com/Askrike/ent/internal/version"
+	"github.com/Askrike/ent/internal/worker"
+)
+
+func apiExec(script string) api.ExecRequest {
+	return api.ExecRequest{Command: script, Timeout: 60}
+}
+
+func adminCommands() []*cobra.Command {
+	return []*cobra.Command{loginCmd(), setupCmd(), dashboardLinkCmd(), logoutCmd(), statusCmd(), workerCmd(), usersCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
+}
+
+func normalizeURL(u string) string {
+	u = strings.TrimRight(strings.TrimSpace(u), "/")
+	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
+		u = "https://" + u
+	}
+	return u
+}
+
+func serverOrigin(u string) string {
+	parsed, err := url.Parse(u)
+	if err != nil || parsed.Host == "" {
+		return u
+	}
+	return parsed.Scheme + "://" + parsed.Host
+}
+
+func loginCmd() *cobra.Command {
+	var token string
+	cmd := &cobra.Command{
+		Use:     "login [url]",
+		GroupID: "admin",
+		Short:   "Log the CLI in to an ent server",
+		Example: "  ent login ent.example.com\n  ent login https://ent.example.com --token bat_...",
+		Args:    cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, _ := client.LoadConfig()
+			if len(args) == 1 {
+				cfg.URL = normalizeURL(args[0])
+			}
+			if cfg.URL == "" {
+				return errors.New("pass the URL of your ent server, e.g. ent login ent.example.com")
+			}
+			ctx := cmd.Context()
+			var status api.Status
+			err := client.Public(ctx, cfg.URL, http.MethodGet, "/api/v1/status", nil, &status)
+			if origin := serverOrigin(cfg.URL); err != nil && origin != cfg.URL && client.Public(ctx, origin, http.MethodGet, "/api/v1/status", nil, &status) == nil {
+				cfg.URL, err = origin, nil
+			}
+			if err != nil {
+				return fmt.Errorf("could not reach %s: %w", cfg.URL, err)
+			}
+			if status.SetupRequired {
+				return fmt.Errorf("%s is not set up yet: open it in a browser, create the GitHub App and sign in first", cfg.URL)
+			}
+			if token == "" {
+				host, _ := os.Hostname()
+				var dc api.DeviceCode
+				if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/device", map[string]string{"name": loginTokenNamePrefix + host}, &dc); err != nil {
+					return err
+				}
+				fmt.Fprintf(os.Stderr, "\n%s Sign in with GitHub in your browser, then approve the code %s\n", bold("›"), bold(dc.UserCode))
+				fmt.Fprintf(os.Stderr, "  %s\n  %s\n", dim("Browser didn't open? Go to"), cyan(dc.VerifyURL))
+				openBrowser(dc.VerifyURL)
+				deadline := time.Now().Add(10 * time.Minute)
+				for {
+					if time.Now().After(deadline) {
+						return errors.New("login timed out")
+					}
+					select {
+					case <-ctx.Done():
+						return ctx.Err()
+					case <-time.After(time.Duration(dc.IntervalMS) * time.Millisecond):
+					}
+					var poll api.DevicePoll
+					if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/device/poll", map[string]string{"code": dc.Code}, &poll); err != nil {
+						return err
+					}
+					if poll.Status == "approved" {
+						token = poll.Token
+						break
+					}
+					if poll.Status == "expired" {
+						return errors.New("the login code expired; run ent login again")
+					}
+				}
+			}
+			cfg.Token = token
+			c, err := client.New(cfg)
+			if err != nil {
+				return err
+			}
+			if _, err := c.ListNodes(ctx); err != nil {
+				return err
+			}
+			me, _ := c.Me(ctx)
+			if err := client.SaveConfig(cfg); err != nil {
+				return err
+			}
+			if me.Login != "" {
+				success("logged in to %s as %s", bold(cfg.URL), bold("@"+me.Login))
+			} else {
+				success("logged in to %s", bold(cfg.URL))
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&token, "token", "", "use an API token instead of the browser flow")
+	return cmd
+}
+
+func logoutCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "logout",
+		GroupID: "admin",
+		Short:   "Sign the CLI out and revoke the token ent login made",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, _ := client.LoadConfig()
+			revokeLoginToken(cmd.Context(), cfg)
+			cfg.Token = ""
+			if err := client.SaveConfig(cfg); err != nil {
+				return err
+			}
+			success("logged out")
+			if os.Getenv("BAT_SANDBOX_TOKEN") != "" {
+				fmt.Fprintln(os.Stderr, dim("  ent keeps working here with this sandbox's own access."))
+			}
+			return nil
+		},
+	}
+}
+
+const loginTokenNamePrefix = "CLI on "
+
+func revokeLoginToken(ctx context.Context, cfg client.Config) {
+	if cfg.URL == "" || len(cfg.Token) < 10 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	c, err := client.New(cfg)
+	if err != nil {
+		return
+	}
+	tokens, err := c.ListAPITokens(ctx)
+	if err != nil {
+		return
+	}
+	for _, t := range tokens {
+		if t.Prefix == cfg.Token[:10] && strings.HasPrefix(t.Name, loginTokenNamePrefix) {
+			c.DeleteAPIToken(ctx, t.ID)
+			return
+		}
+	}
+}
+
+func statusCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "status",
+		Aliases: []string{"whoami"},
+		GroupID: "admin",
+		Short:   "Show the server, workers and integrations at a glance",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			ctx := cmd.Context()
+			st, err := c.Status(ctx)
+			if err != nil {
+				return err
+			}
+			nodes, err := c.ListNodes(ctx)
+			if err != nil {
+				return err
+			}
+			integ, err := c.Integrations(ctx)
+			if err != nil {
+				return err
+			}
+			sbs, err := c.ListSandboxes(ctx)
+			if err != nil {
+				return err
+			}
+			out := map[string]any{"server": st, "cli": version.Version, "workers": nodes, "integrations": integ, "sandboxes": len(sbs)}
+			return output(out, func() {
+				fmt.Printf("%s %s %s\n\n", bold("ent"), c.URL, dim("v"+st.Version))
+				if outdated(st.Version) {
+					fmt.Printf("  %s cli          v%s, server runs v%s (ent update)\n", yellow("!"), version.Version, st.Version)
+				} else {
+					fmt.Printf("  %s cli          v%s\n", green("✓"), version.Version)
+				}
+				online := 0
+				var offline []string
+				for _, n := range nodes {
+					if n.Connected {
+						online++
+					} else {
+						offline = append(offline, n.Name)
+					}
+				}
+				switch {
+				case online > 0 && len(offline) > 0:
+					fmt.Printf("  %s workers      %d online of %d, offline: %s\n", yellow("!"), online, len(nodes), strings.Join(offline, ", "))
+				default:
+					fmt.Printf("  %s workers      %d online of %d\n", check(online > 0), online, len(nodes))
+				}
+				if roomiest, ok := roomiestWorker(nodes); ok {
+					free := max(roomiest.FreeMemoryMB(), 0)
+					line := fmt.Sprintf("%s memory free on %s", gb(free)+" GB", roomiest.Name)
+					smallest := api.Sizes[0]
+					if free < smallest.MemoryMB {
+						line += fmt.Sprintf(" (a %s sandbox needs %s)", smallest.Name, gb(smallest.MemoryMB)+" GB")
+					}
+					fmt.Printf("  %s capacity     %s\n", check(free >= smallest.MemoryMB), line)
+				}
+				gh := "not connected (Settings → GitHub)"
+				if integ.GitHub.Installed {
+					gh = "app installed on " + integ.GitHub.Account
+				} else if integ.GitHub.Configured {
+					gh = "app created but not installed"
+				}
+				fmt.Printf("  %s github       %s\n", check(integ.GitHub.Installed), gh)
+				cl := "not signed in (ent config claude)"
+				if integ.Claude.Configured {
+					cl = "signed in " + firstNonEmpty(integ.Claude.Label, integ.Claude.Account, integ.Claude.Hint)
+					if integ.Claude.ExpiresAt != nil {
+						cl += dim(" until " + integ.Claude.ExpiresAt.Local().Format("2 Jan 2006"))
+					}
+				}
+				fmt.Printf("  %s claude code  %s\n", check(integ.Claude.Configured), cl)
+				accessState := "off (ent config sandbox-access on)"
+				if integ.SandboxAccess.Enabled {
+					accessState = "on, sandboxes can create and manage their own sandboxes"
+				}
+				fmt.Printf("  %s ent access   %s\n", check(integ.SandboxAccess.Enabled), accessState)
+				fmt.Printf("  %s sandboxes    %d\n", check(true), len(sbs))
+			})
+		},
+	}
+}
+
+func versionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the version",
+		Args:  cobra.NoArgs,
+		Run: func(cmd *cobra.Command, args []string) {
+			fmt.Println(version.Version)
+		},
+	}
+}
+
+func workerCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "worker",
+		Aliases: []string{"workers", "node"},
+		GroupID: "admin",
+		Short:   "Manage the servers that run your sandboxes",
+	}
+	var dataDir string
+	addCmd := &cobra.Command{
+		Use:   "add",
+		Short: "Print the command that registers a new server",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			t, err := c.CreateJoinToken(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(t, func() {
+				fmt.Fprintln(os.Stderr, "Run this on the Linux server you want to add (needs root and KVM):")
+				fmt.Println()
+				fmt.Println("  " + cyan(t.Command))
+				fmt.Println()
+				fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› single use, expires %s", t.ExpiresAt.Local().Format("15:04"))))
+			})
+		},
+	}
+	lsCmd := &cobra.Command{
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   "List workers",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			nodes, err := c.ListNodes(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(nodes, func() {
+				if len(nodes) == 0 {
+					fmt.Println(dim("No workers yet. Add one with ") + cyan("ent worker add"))
+					return
+				}
+				rows := [][]string{}
+				for _, n := range nodes {
+					image := string(n.Image.State)
+					if n.Image.State == api.ImageBuilding {
+						image = fmt.Sprintf("building %d%%", n.Image.Progress)
+					}
+					rows = append(rows, []string{bold(n.Name), n.Group, stateColor(string(n.State)), fmt.Sprintf("%d/%d", n.AllocCPUs, n.Info.CPUs), fmt.Sprintf("%s/%sG", gb(n.AllocMemMB), gb(n.Info.MemoryMB)), fmt.Sprintf("%dG free", n.Stats.DiskFreeGB), fmt.Sprint(n.Sandboxes), image, n.Info.Version})
+				}
+				table([]string{"name", "group", "state", "vcpu", "memory", "disk", "sandboxes", "image", "version"}, rows)
+			})
+		},
+	}
+	updateCmd := func(use, short string, update func(args []string) api.UpdateNodeRequest, done func(api.Node) string) *cobra.Command {
+		return &cobra.Command{
+			Use:               use,
+			Short:             short,
+			Args:              cobra.ExactArgs(strings.Count(use, "<")),
+			ValidArgsFunction: completeWorkerThenGroup,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				c, err := mustClient()
+				if err != nil {
+					return err
+				}
+				n, err := c.UpdateNode(cmd.Context(), args[0], update(args))
+				if err != nil {
+					return err
+				}
+				return output(n, func() { success("%s", done(n)) })
+			},
+		}
+	}
+	stateCmd := func(verb, short string, state api.NodeState) *cobra.Command {
+		return updateCmd(verb+" <worker>", short, func([]string) api.UpdateNodeRequest { return api.UpdateNodeRequest{State: &state} },
+			func(n api.Node) string { return fmt.Sprintf("%s is %s", bold(n.Name), n.State) })
+	}
+	groupCmd := updateCmd("group <worker> <group>", "Put a worker in a group; new sandboxes in that group go to its workers",
+		func(args []string) api.UpdateNodeRequest { return api.UpdateNodeRequest{Group: &args[1]} },
+		func(n api.Node) string { return fmt.Sprintf("%s is in group %s", bold(n.Name), bold(n.Group)) })
+	var force bool
+	rmCmd := &cobra.Command{
+		Use:               "rm <worker>",
+		ValidArgsFunction: completeWorker,
+		Short:             "Remove a worker from the control plane",
+		Args:              cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if err := c.DeleteNode(cmd.Context(), args[0], force); err != nil {
+				return err
+			}
+			return output(map[string]string{"deleted": args[0]}, func() { success("removed %s", args[0]) })
+		},
+	}
+	rmCmd.Flags().BoolVar(&force, "force", false, "also forget its sandboxes")
+	rebuildCmd := &cobra.Command{
+		Use:               "rebuild-image <worker>",
+		ValidArgsFunction: completeWorker,
+		Short:             "Rebuild the sandbox base image on a worker",
+		Args:              cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if err := c.RebuildImage(cmd.Context(), args[0]); err != nil {
+				return err
+			}
+			return output(map[string]string{"rebuilding": args[0]}, func() {
+				success("image rebuild started on %s (follow it with ent worker ls)", args[0])
+			})
+		},
+	}
+	var join worker.JoinOptions
+	joinCmd := &cobra.Command{
+		Use:   "join",
+		Short: "Register this Linux server as a worker (run as root on the server)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if join.URL == "" || join.Token == "" {
+				return errors.New("--url and --token are required; get them from 'ent worker add' or the dashboard")
+			}
+			join.Root = dataDir
+			join.URL = normalizeURL(join.URL)
+			return worker.Join(cmd.Context(), join)
+		},
+	}
+	joinCmd.Flags().StringVar(&join.URL, "url", "", "URL of the ent server")
+	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token")
+	joinCmd.Flags().StringVar(&join.Name, "name", "", "worker name (defaults to the hostname)")
+	joinCmd.Flags().StringVar(&join.Group, "group", "", "worker group (default "+api.DefaultGroup+")")
+	joinCmd.Flags().StringVar(&join.Subnet, "subnet", "", "private IPv4 subnet for sandboxes (default "+worker.DefaultSubnet+")")
+	joinCmd.Flags().BoolVar(&join.NoUnit, "no-systemd", false, "do not install and start the systemd service")
+	runCmd := &cobra.Command{
+		Use:   "run",
+		Short: "Run the worker daemon in the foreground (systemd does this for you)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return worker.Run(cmd.Context(), dataDir)
+		},
+	}
+	var purge, yes bool
+	leaveCmd := &cobra.Command{
+		Use:   "leave",
+		Short: "Unregister this server, stop the service and delete its sandboxes",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := confirm(yes, "This deletes every sandbox on this server. Continue?"); err != nil {
+				return err
+			}
+			return worker.Leave(cmd.Context(), dataDir, purge)
+		},
+	}
+	leaveCmd.Flags().BoolVar(&purge, "purge", false, "also delete images and downloads in the data directory")
+	leaveCmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
+	cmd.PersistentFlags().StringVar(&dataDir, "data", worker.DefaultDataDir, "worker data directory")
+	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, rmCmd, rebuildCmd, joinCmd, runCmd, leaveCmd)
+	return cmd
+}
+
+func readSecret(prompt string) (string, error) {
+	if isTTY(os.Stdin) {
+		fmt.Fprint(os.Stderr, prompt)
+		b, err := term.ReadPassword(int(os.Stdin.Fd()))
+		fmt.Fprintln(os.Stderr)
+		return strings.TrimSpace(string(b)), err
+	}
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil && line == "" {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+func hasClaude() bool {
+	_, err := exec.LookPath("claude")
+	return err == nil
+}
+
+func configCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "config",
+		GroupID: "admin",
+		Short:   "Configure the credentials sandboxes receive",
+	}
+	claude := claudeConfigCmd()
+	var ident api.GitIdentity
+	git := &cobra.Command{
+		Use:   "git",
+		Short: "Set the git author name and email used in sandboxes",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if !cmd.Flags().Changed("name") && !cmd.Flags().Changed("email") {
+				return errors.New("pass --name, --email or both")
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			integ, err := c.Integrations(cmd.Context())
+			if err != nil {
+				return err
+			}
+			merged := integ.Git
+			if cmd.Flags().Changed("name") {
+				merged.Name = ident.Name
+			}
+			if cmd.Flags().Changed("email") {
+				merged.Email = ident.Email
+			}
+			if err := c.SetGitIdentity(cmd.Context(), merged); err != nil {
+				return err
+			}
+			return output(merged, func() { success("sandboxes commit as %s <%s>", merged.Name, merged.Email) })
+		},
+	}
+	git.Flags().StringVar(&ident.Name, "name", "", "author name")
+	git.Flags().StringVar(&ident.Email, "email", "", "author email")
+	var ghToken string
+	var ghTokenStdin bool
+	github := &cobra.Command{
+		Use:   "github",
+		Short: "Connect GitHub (opens the dashboard; the GitHub App is created in one click)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			integ, err := c.Integrations(cmd.Context())
+			if err != nil {
+				return err
+			}
+			if ghToken != "" || ghTokenStdin {
+				token := ghToken
+				if ghTokenStdin {
+					if token, err = readSecret("GitHub personal access token: "); err != nil {
+						return err
+					}
+				}
+				g, err := c.SetGitHubToken(cmd.Context(), token)
+				if err != nil {
+					return err
+				}
+				success("sandboxes will use the token of %s", bold(g.Account))
+				return nil
+			}
+			if integ.GitHub.Installed {
+				success("GitHub connected (%s) as %s", integ.GitHub.Mode, bold(integ.GitHub.Account))
+				return nil
+			}
+			url := c.URL + "/settings"
+			fmt.Println(url)
+			openBrowser(url)
+			return nil
+		},
+	}
+	github.Flags().StringVar(&ghToken, "token", "", "use a personal access token instead of a GitHub App")
+	github.Flags().BoolVar(&ghTokenStdin, "token-stdin", false, "read a personal access token from stdin or a prompt")
+	sandboxAccess := toggleCmd("sandbox-access", "Let sandboxes use ent themselves (CLI, MCP server and skills)", "When on, every sandbox gets the ent CLI, the ent MCP server and the ent skills, with a token of its own. That token can only see and manage the sandboxes this sandbox created (and theirs), never your other sandboxes or settings. Turning it off revokes every sandbox token. Running sandboxes are updated right away.", "sandbox access", (*client.Client).SetSandboxAccess)
+	cmd.AddCommand(claude, git, github, sandboxAccess)
+	return cmd
+}
+
+func toggleCmd(name, short, long, what string, set func(*client.Client, context.Context, bool) error) *cobra.Command {
+	return &cobra.Command{
+		Use:       name + " <on|off>",
+		Short:     short,
+		Long:      long,
+		Args:      cobra.ExactArgs(1),
+		ValidArgs: []string{"on", "off"},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			on := args[0] == "on"
+			if !on && args[0] != "off" {
+				return errors.New("use 'on' or 'off'")
+			}
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			if err := set(c, cmd.Context(), on); err != nil {
+				return err
+			}
+			return output(map[string]bool{"enabled": on}, func() {
+				success("%s is %s; running sandboxes are being updated", what, args[0])
+			})
+		},
+	}
+}
+
+func envCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:     "env",
+		GroupID: "admin",
+		Short:   "Manage environment variables given to every sandbox",
+	}
+	ls := &cobra.Command{
+		Use:     "ls",
+		Aliases: []string{"list"},
+		Short:   "List the variables every sandbox gets",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			vars, err := c.ListEnv(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(vars, func() {
+				if len(vars) == 0 {
+					fmt.Println(dim("No variables yet. Add one with ") + cyan("ent env set KEY=VALUE"))
+					return
+				}
+				rows := [][]string{}
+				for _, v := range vars {
+					val := v.Value
+					if v.Secret {
+						val = dim("•••••• (secret)")
+					}
+					rows = append(rows, []string{bold(v.Key), val})
+				}
+				wholeValuesTable([]string{"key", "value"}, rows)
+			})
+		},
+	}
+	var plain bool
+	set := &cobra.Command{
+		Use:     "set KEY=VALUE...",
+		Short:   "Add or change variables (secret unless --plain)",
+		Example: "  ent env set OPENAI_API_KEY=sk-...\n  ent env set --plain NODE_ENV=development",
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			vars, err := parseEnv(args)
+			if err != nil {
+				return err
+			}
+			if err := c.SetEnv(cmd.Context(), vars, !plain); err != nil {
+				return err
+			}
+			keys := slices.Sorted(maps.Keys(vars))
+			return output(map[string][]string{"saved": keys}, func() { success("saved %s", strings.Join(keys, ", ")) })
+		},
+	}
+	set.Flags().BoolVar(&plain, "plain", false, "store as a non-secret (value visible in the dashboard)")
+	rm := &cobra.Command{
+		Use:     "rm KEY...",
+		Aliases: []string{"unset"},
+		Short:   "Remove variables",
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			vars, err := c.ListEnv(cmd.Context())
+			if err != nil {
+				return err
+			}
+			set := map[string]bool{}
+			for _, v := range vars {
+				set[v.Key] = true
+			}
+			removed, missing := []string{}, []string{}
+			for _, k := range args {
+				if !set[k] {
+					missing = append(missing, k)
+					continue
+				}
+				if err := c.DeleteEnv(cmd.Context(), k); err != nil {
+					return err
+				}
+				removed = append(removed, k)
+			}
+			if len(removed) > 0 {
+				if err := output(map[string][]string{"removed": removed}, func() { success("removed %s", strings.Join(removed, ", ")) }); err != nil {
+					return err
+				}
+			}
+			if len(missing) > 0 {
+				return fmt.Errorf("not set: %s (see ent env ls)", strings.Join(missing, ", "))
+			}
+			return nil
+		},
+	}
+	cmd.AddCommand(ls, set, rm)
+	return cmd
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+func dashboardLinkCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "dashboard-link",
+		GroupID: "admin",
+		Short:   "Print a one-time URL that signs a browser in to the dashboard",
+		Long:    "Creates a single-use link, valid for one minute, that signs whichever browser opens it in to the dashboard with full account access. It needs no password: the token of an admin sandbox, or your own login, is the credential.",
+		Example: "  ent dashboard-link",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			link, err := c.CreateLoginLink(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return output(link, func() { fmt.Println(link.URL) })
+		},
+	}
+}
+
+func roomiestWorker(nodes []api.Node) (api.Node, bool) {
+	var best api.Node
+	found := false
+	for _, n := range nodes {
+		if !n.Connected || !n.Schedulable {
+			continue
+		}
+		if !found || n.FreeMemoryMB() > best.FreeMemoryMB() {
+			best, found = n, true
+		}
+	}
+	return best, found
+}
+
+func check(ok bool) string {
+	if ok {
+		return green("✓")
+	}
+	return yellow("○")
+}

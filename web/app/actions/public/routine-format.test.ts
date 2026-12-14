@@ -1,0 +1,308 @@
+import * as assert from 'remix/assert'
+import { describe, it } from 'remix/test'
+
+import {
+  capMatters,
+  createdDirectly,
+  describeCron,
+  describeEvery,
+  describeTrigger,
+  describeWhen,
+  routineLabel,
+  titleFromPrompt,
+  describeWhere,
+  durationWords,
+  formatWhen,
+  fromLabel,
+  githubWorkflow,
+  messageSender,
+  messageStateText,
+  parseDuration,
+  parseRoutineId,
+  parseToolInput,
+  routineToolKind,
+  scheduledInstant,
+  sentBesideTerminal,
+  suggestionPlace,
+  suggestionWhen,
+  upsertMessage,
+  waitingMessages,
+  wallTimeInZone,
+  zonedWallTimeToISO,
+} from './routine-format.ts'
+import type { Message } from './types.ts'
+
+describe('describeCron', () => {
+  it('names common schedules in words', () => {
+    assert.equal(describeCron('0 9 * * 1-5'), 'Every weekday at 09:00')
+    assert.equal(describeCron('30 2 * * *'), 'Every day at 02:30')
+    assert.equal(describeCron('0 10 * * 0,6'), 'Every weekend day at 10:00')
+    assert.equal(describeCron('0 8 * * 1'), 'Every Monday at 08:00')
+    assert.equal(describeCron('0 8 * * 1,3,5'), 'Every Mon, Wed and Fri at 08:00')
+    assert.equal(describeCron('0 9,17 * * *'), 'Every day at 09:00 and 17:00')
+    assert.equal(describeCron('*/15 * * * *'), 'Every 15 minutes')
+    assert.equal(describeCron('5 * * * *'), 'Every hour at :05')
+    assert.equal(describeCron('5 */2 * * *'), 'Every 2 hours at :05')
+    assert.equal(describeCron('0 6 1 * *'), 'Every month on the 1st at 06:00')
+    assert.equal(describeCron('0 6 1,15 * *'), 'Every month on the 1st and 15th at 06:00')
+    assert.equal(describeCron('0 6 1-7 * *'), 'Every month on the 1st–7th at 06:00')
+  })
+
+  it('words months and date ranges', () => {
+    assert.equal(describeCron('15 11 1-24 12 *'), 'Every day at 11:15, Dec 1–24')
+    assert.equal(describeCron('0 9 * 12 *'), 'Every day at 09:00 in December')
+    assert.equal(describeCron('0 9 1 1,7 *'), 'Every month on the 1st at 09:00 in Jan and Jul')
+    assert.equal(describeCron('0 9 25 dec *'), 'Every year on Dec 25 at 09:00')
+    assert.equal(describeCron('0 9 * 6-8 1-5'), 'Every weekday at 09:00 in Jun–Aug')
+  })
+
+  it('treats 7 as Sunday', () => {
+    assert.equal(describeCron('0 9 * * 7'), 'Every Sunday at 09:00')
+  })
+
+  it('falls back to the expression only when there are no words for it', () => {
+    assert.equal(describeCron('0 9 */2 * *'), 'Custom schedule (cron 0 9 */2 * *)')
+    assert.equal(describeCron('nonsense'), 'Custom schedule (cron nonsense)')
+  })
+})
+
+describe('durations', () => {
+  it('parses Go style durations', () => {
+    assert.equal(parseDuration('2h'), 7200)
+    assert.equal(parseDuration('1h30m'), 5400)
+    assert.equal(parseDuration('60m'), 3600)
+    assert.equal(parseDuration('soon'), null)
+  })
+
+  it('reads them in words', () => {
+    assert.equal(durationWords('60m'), '1h')
+    assert.equal(durationWords('15m'), '15m')
+    assert.equal(durationWords('48h'), '2 days')
+    assert.equal(durationWords('90m'), '1h 30m')
+    assert.equal(describeEvery('2h'), 'Every 2 hours')
+    assert.equal(describeEvery('1h'), 'Every hour')
+    assert.equal(describeEvery('30m'), 'Every 30 minutes')
+  })
+})
+
+describe('formatWhen', () => {
+  let now = Date.parse('2026-12-11T12:00:00Z')
+
+  it('says today and tomorrow in the given zone', () => {
+    assert.equal(formatWhen('2026-12-11T15:00:00Z', 'Europe/Stockholm', now), 'today 16:00')
+    assert.equal(formatWhen('2026-12-12T08:00:00Z', 'Europe/Stockholm', now), 'tomorrow 09:00')
+    assert.equal(formatWhen('2026-12-11T23:30:00Z', 'Europe/Stockholm', now), 'tomorrow 00:30')
+    assert.equal(formatWhen('2026-12-11T23:30:00Z', 'UTC', now), 'today 23:30')
+  })
+
+  it('uses the weekday within a week and the date after that', () => {
+    assert.equal(formatWhen('2026-12-14T08:00:00Z', 'UTC', now), 'Mon 08:00')
+    assert.equal(formatWhen('2026-12-25T08:00:00Z', 'UTC', now), 'Dec 25, 08:00')
+    assert.equal(formatWhen('2027-02-01T08:00:00Z', 'UTC', now), 'Feb 1, 2027, 08:00')
+  })
+})
+
+describe('zoned wall times', () => {
+  it('turns a wall time in a zone into an instant and back', () => {
+    assert.equal(zonedWallTimeToISO('2026-12-11T16:00', 'Europe/Stockholm'), '2026-12-11T15:00:00.000Z')
+    assert.equal(zonedWallTimeToISO('2026-07-01T16:00', 'Europe/Stockholm'), '2026-07-01T14:00:00.000Z')
+    assert.equal(zonedWallTimeToISO('2026-12-11T09:30', 'America/New_York'), '2026-12-11T14:30:00.000Z')
+    assert.equal(wallTimeInZone('2026-12-11T15:00:00Z', 'Europe/Stockholm'), '2026-12-11T16:00')
+    assert.equal(zonedWallTimeToISO('tomorrow', 'UTC'), null)
+  })
+})
+
+describe('describeTrigger and describeWhere', () => {
+  let now = Date.parse('2026-12-11T12:00:00Z')
+
+  it('describes each kind in words', () => {
+    assert.equal(describeTrigger({ kind: 'once', at: '2026-12-11T15:00:00Z' }, 'Europe/Stockholm', now), 'Once, today 16:00')
+    assert.equal(describeTrigger({ kind: 'interval', every: '2h' }, 'UTC', now), 'Every 2 hours')
+    assert.equal(describeTrigger({ kind: 'webhook' }, 'UTC', now), 'When its link is called')
+    assert.equal(describeTrigger({ kind: 'cron', cron: '0 9 * * 1-5', describe: 'cron 0 9 * * 1-5 UTC' }, 'UTC', now), 'Every weekday at 09:00')
+  })
+
+  it('names the zone only when the routine has its own', () => {
+    let routine = { timezone: 'Europe/Stockholm', triggers: [{ id: 't', kind: 'cron' as const, cron: '0 9 * * 1-5', enabled: true }] }
+    assert.equal(describeWhen(routine, 'Europe/Stockholm', now), 'Every weekday at 09:00')
+    assert.equal(describeWhen(routine, 'UTC', now), 'Every weekday at 09:00 (GMT+1)')
+    assert.equal(describeWhen({ timezone: 'UTC', triggers: [] }, 'UTC', now), 'Only when run by hand')
+  })
+
+  it('describes the target', () => {
+    assert.equal(describeWhere({ action: 'start', place: { kind: 'sandbox', sandbox: 'sb_1' }, placeName: 'web' }), 'in web')
+    assert.equal(describeWhere({ action: 'start', place: { kind: 'fork', sandbox: 'web' } }), 'in a fresh copy of web')
+    assert.equal(describeWhere({ action: 'start', place: { kind: 'template', template: 'web-stack' } }), 'in a new sandbox from web-stack')
+    assert.equal(
+      describeWhere({ action: 'message', session: { key: 'k', sandboxId: 's', sandboxName: 'salty', claudeId: 'c', title: 'Fix CI' } }),
+      'messages “Fix CI” in salty',
+    )
+  })
+})
+
+describe('routine names', () => {
+  it('prefers the title, then a reminder line, then the slug in words', () => {
+    assert.equal(routineLabel({ title: 'Check CI on main', name: 'check-ci-on-main', prompt: 'x', action: 'start', triggers: [] }), 'Check CI on main')
+    assert.equal(routineLabel({ name: 'djulkalendern-daily', prompt: 'x', action: 'start', triggers: [] }), 'Djulkalendern daily')
+    assert.equal(
+      routineLabel({ name: 'merge-412-at-1600', prompt: 'Merge PR #412 if its checks are green, otherwise tell me which failed.', action: 'message', reminder: true, triggers: [] }),
+      'Reminder: Merge PR #412 if its checks are green, otherwise…',
+    )
+  })
+
+  it('makes a name from the prompt', () => {
+    assert.equal(titleFromPrompt('check CI on main. If anything is red, tell me.'), 'Check CI on main')
+    assert.equal(titleFromPrompt(''), '')
+    assert.equal(titleFromPrompt('Reply with only the word ok, then call report_run with pass.'), 'Reply with only the word ok')
+    assert.equal(titleFromPrompt('Run the tests, fix them'), 'Run the tests, fix them')
+    assert.equal(titleFromPrompt('Go, and then check every single open pull request in the repository'), 'Go, and then check every single open…')
+  })
+})
+
+describe('runs per day', () => {
+  it('shows a daily cap only when the schedule could exceed it', () => {
+    let policy = { overlap: 'skip' as const, catchup: 'once' as const, maxRunsPerDay: 48, timeout: '60m', pauseAfterFailures: 3 }
+    assert.equal(capMatters(policy, [{ kind: 'cron', cron: '0 9 * * 1-5' }]), false)
+    assert.equal(capMatters(policy, [{ kind: 'cron', cron: '*/15 * * * *' }]), true)
+    assert.equal(capMatters(policy, [{ kind: 'interval', every: '30m' }]), false)
+    assert.equal(capMatters(policy, [{ kind: 'webhook' }]), true)
+  })
+})
+
+describe('routine tools in transcripts', () => {
+  it('recognises the ent plugin tools only', () => {
+    assert.equal(routineToolKind('mcp__bat__schedule'), 'schedule')
+    assert.equal(routineToolKind('mcp__plugin_bat_bat__create_routine'), 'suggest')
+    assert.equal(routineToolKind('mcp__plugin_ent_ent__schedule'), 'schedule')
+    assert.equal(routineToolKind('mcp__ent__create_routine'), 'suggest')
+    assert.equal(routineToolKind('mcp__other__schedule'), null)
+    assert.equal(routineToolKind('mcp__bat__list_routines'), null)
+    assert.equal(routineToolKind(undefined), null)
+  })
+
+  it('finds the routine id in the result text', () => {
+    assert.equal(parseRoutineId('Scheduled routine rt_8f3k2 for 16:00 CET (15:00 UTC).'), 'rt_8f3k2')
+    assert.equal(parseRoutineId('Suggested routine rt_ab-C_9; the user must add it.'), 'rt_ab-C_9')
+    assert.equal(parseRoutineId('Scheduled reminder (routine rt_8f3k2) for 16:00 CET.'), 'rt_8f3k2')
+    assert.equal(parseRoutineId('Could not schedule: at is in the past'), null)
+    assert.equal(createdDirectly('Created routine rt_ab (Check CI): every weekday.'), true)
+    assert.equal(createdDirectly('Suggested routine rt_ab (Check CI): every weekday.'), false)
+  })
+
+  it('reads tool input and describes suggestions', () => {
+    let input = parseToolInput<{ prompt?: string }>('{"prompt":"check CI"}')
+    assert.equal(input.prompt, 'check CI')
+    assert.deepEqual(parseToolInput('not json'), {})
+    assert.equal(suggestionWhen({ cron: '0 9 * * 1-5', timezone: 'UTC' }), 'Every weekday at 09:00 (UTC)')
+    assert.equal(suggestionWhen({ every: '2h' }), 'Every 2 hours')
+    assert.equal(suggestionPlace('new_session', 'salty'), 'in salty')
+    assert.equal(suggestionPlace('fork', 'salty'), 'in a fresh copy of salty')
+    assert.equal(suggestionPlace('this_session', 'salty'), 'in this session')
+  })
+})
+
+function message(overrides: Partial<Message>): Message {
+  return {
+    id: 'm1',
+    sessionKey: 'k',
+    sandboxId: 's',
+    claudeId: 'c',
+    seq: 1,
+    source: 'dashboard',
+    kind: 'person',
+    author: 'ana',
+    text: 'hi',
+    mode: 'queue',
+    status: 'pending',
+    createdAt: '2026-12-11T12:00:00Z',
+    ...overrides,
+  }
+}
+
+describe('mailbox helpers', () => {
+  it('keeps messages ordered by sequence when they change', () => {
+    let list = [message({ id: 'a', seq: 1 }), message({ id: 'b', seq: 3 })]
+    list = upsertMessage(list, message({ id: 'c', seq: 2 }))
+    assert.deepEqual(
+      list.map((item) => item.id),
+      ['a', 'c', 'b'],
+    )
+    list = upsertMessage(list, message({ id: 'a', seq: 1, status: 'delivered' }))
+    assert.equal(list[0].status, 'delivered')
+  })
+
+  it('lists waiting messages in the order Claude gets them', () => {
+    let list = [
+      message({ id: 'a', seq: 1 }),
+      message({ id: 'b', seq: 2 }),
+      message({ id: 'done', seq: 3, status: 'delivered' }),
+      message({ id: 'now', seq: 4, mode: 'interrupt' }),
+      message({ id: 'going', seq: 5, status: 'delivering' }),
+    ]
+    assert.deepEqual(
+      waitingMessages(list).map((item) => item.id),
+      ['going', 'now', 'a', 'b'],
+    )
+  })
+
+  it('explains why a message waits', () => {
+    assert.equal(messageStateText(message({ stateDetail: 'Claude is working' })), 'Claude is working')
+    assert.equal(messageStateText(message({})), 'Waits for the current turn')
+    assert.equal(messageStateText(message({ status: 'failed', error: 'sandbox is gone' })), 'Failed: sandbox is gone')
+    assert.equal(messageStateText(message({ status: 'expired' })), 'Expired')
+  })
+
+  it('marks a person’s channel message as sent beside the terminal', () => {
+    assert.equal(sentBesideTerminal({ route: 'channel', kind: 'person' }), true)
+    assert.equal(sentBesideTerminal({ route: 'channel', kind: 'routine' }), false)
+    assert.equal(sentBesideTerminal({ route: 'paste', kind: 'person' }), false)
+  })
+
+  it('labels where a transcript message came from', () => {
+    assert.equal(fromLabel({ kind: 'routine', routine: 'check-ci' }), 'from routine · Check ci')
+    assert.equal(fromLabel({ kind: 'routine', routine: 'Check CI on main' }), 'from routine · Check CI on main')
+    assert.equal(fromLabel({ kind: 'reminder' }), 'from reminder')
+    assert.equal(fromLabel({ kind: 'session', sender: 'A1 ready' }), 'from session · A1 ready')
+    assert.equal(fromLabel({ kind: 'session' }), 'from another session')
+    assert.equal(fromLabel({ kind: 'person', sender: 'ana' }), 'from ana')
+    assert.equal(fromLabel({ kind: 'slack', sender: 'Ana' }), 'from Slack · Ana')
+    assert.equal(fromLabel(undefined), null)
+  })
+})
+
+describe('githubWorkflow', () => {
+  it('fires with an idempotency key and polls the run', () => {
+    let workflow = githubWorkflow('https://ent.example.com/', 'qa')
+    assert.match(workflow, /Idempotency-Key: \$\{\{ github\.run_id \}\}/)
+    assert.match(workflow, /https:\/\/ent\.example\.com\/api\/v1\/runs\/\$\{\{ steps\.fire\.outputs\.run \}\}/)
+    assert.match(workflow, /secrets\.BAT_ROUTINE_URL/)
+  })
+})
+
+describe('messageSender', () => {
+  it('calls a queued reminder a reminder, as the transcript does once it arrives', () => {
+    assert.equal(messageSender(message({ kind: 'routine', routineName: 'scheduled-reply-with-just-s', reminder: true })), 'reminder')
+  })
+
+  it('names the routine a routine message came from', () => {
+    assert.equal(messageSender(message({ kind: 'routine', routineName: 'nightly-check' })), 'routine Nightly check')
+  })
+})
+
+describe('scheduledInstant', () => {
+  it('reads a time without an offset as wall time in the zone the reminder was set in', () => {
+    assert.equal(scheduledInstant({ at: '2026-12-14T06:50:00', timezone: 'Europe/Stockholm' }, 'UTC'), '2026-12-14T05:50:00.000Z')
+  })
+
+  it('falls back to the viewer zone when the reminder named none', () => {
+    assert.equal(scheduledInstant({ at: '2026-07-01T09:00' }, 'Europe/Stockholm'), '2026-07-01T07:00:00.000Z')
+  })
+
+  it('keeps an explicit offset', () => {
+    assert.equal(scheduledInstant({ at: '2026-12-14T06:50:00+01:00', timezone: 'America/New_York' }, 'UTC'), '2026-12-14T05:50:00.000Z')
+  })
+
+  it('gives nothing for relative times it cannot place', () => {
+    assert.equal(scheduledInstant({ at: 'in 2h' }, 'UTC'), undefined)
+  })
+})

@@ -1,0 +1,1213 @@
+import { clientEntry, navigate, on, ref, updateUrl } from 'remix/component'
+import type { Handle } from 'remix/component'
+
+import { ApiError, api, errorMessage } from './api.ts'
+import { formatCopied, formatDate, formatDisk, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
+import { Icon, type IconName } from './icons.tsx'
+import { subscribe } from './live.ts'
+import { ConsolePane } from './console-pane.tsx'
+import { Memories } from './memory-panel.tsx'
+import { Ports } from './ports-panel.tsx'
+import { SandboxSessions } from './session-parts.tsx'
+import { canStart, canStop, deleteSandbox, powerSandbox, reachable, sandboxHref, settledSandbox, type PowerAction } from './sandbox-actions.ts'
+import { defaultGroup, forkRoomProblem } from './capacity.ts'
+import { MoveDialog, canMove } from './move-dialog.tsx'
+import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
+import { replaceInTitle } from './page-title.ts'
+import { toast } from './toast.ts'
+import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample, Worker } from './types.ts'
+import { UsageChart } from './usage-chart.tsx'
+import { mergeUsage, usageRanges, type UsageRangeKey } from './usage-data.ts'
+import {
+  CodeBlock,
+  ConfirmDialog,
+  Dialog,
+  ErrorText,
+  Meter,
+  RenameDialog,
+  Spinner,
+  Switch,
+  StatTile,
+  SandboxStatusPill,
+  ToggleCard,
+  moveRovingFocus,
+  namePattern,
+  prefersAutofocus,
+  revealSelectedTab,
+} from './ui.tsx'
+
+type Tab = 'overview' | 'terminal' | 'desktop' | 'ports' | 'memory'
+
+const tabs: { key: Tab; label: string; icon: IconName }[] = [
+  { key: 'overview', label: 'Overview', icon: 'overview' },
+  { key: 'terminal', label: 'Terminal', icon: 'terminal' },
+  { key: 'desktop', label: 'Desktop', icon: 'monitor' },
+  { key: 'ports', label: 'Ports', icon: 'link' },
+  { key: 'memory', label: 'Memory', icon: 'bot' },
+]
+
+export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; zone: string; admin?: boolean }>) {
+  let sandbox = handle.props.sandbox
+  let tab: Tab = handle.props.tab
+  let visited = new Set<Tab>([tab])
+  let shown = handle.props.sandbox
+
+  function showProps() {
+    shown = handle.props.sandbox
+    sandbox = shown
+    tab = handle.props.tab
+    visited = new Set<Tab>([tab])
+    busy = null
+    confirmDelete = false
+    confirmPower = null
+    renameOpen = false
+    forkOpen = false
+    templateOpen = false
+  }
+  let now = handle.props.now
+  let busy: PowerAction | null = null
+  let confirmDelete = false
+  let deletingHere = false
+  let confirmPower: 'stop' | 'restart' | null = null
+  let renameOpen = false
+  let forkOpen = false
+  let templateOpen = false
+  let tabList: HTMLElement | null = null
+
+  handle.queueTask(() => {
+    revealSelectedTab(tabList)
+    now = Date.now()
+    let timer = setInterval(() => {
+      now = Date.now()
+      handle.update()
+    }, 15_000)
+    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    subscribe((event) => {
+      if (event.type === 'sandbox' && event.sandbox.id === sandbox.id) {
+        followRename(event.sandbox)
+        sandbox = event.sandbox
+        now = Date.now()
+        handle.update()
+      } else if (event.type === 'sandbox.deleted' && event.deleted === sandbox.id) {
+        leaveDeleted()
+      } else if (event.type === 'resync') {
+        api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}`)
+          .then((fresh) => {
+            followRename(fresh)
+            sandbox = fresh
+            now = Date.now()
+            handle.update()
+          })
+          .catch((error) => {
+            if (error instanceof ApiError && error.status === 404) leaveDeleted()
+          })
+      }
+    }, handle.signal)
+    handle.update()
+  })
+
+  function leaveDeleted() {
+    if (deletingHere) return
+    toast.info(`${sandbox.name} was deleted`)
+    navigate('/sandboxes')
+  }
+
+  function followRename(next: Sandbox) {
+    if (next.name === sandbox.name) return
+    let shownPath = sandboxHref(sandbox)
+    replaceInTitle(sandbox.name, next.name)
+    let apply = () => {
+      if (location.pathname !== shownPath) return
+      updateUrl(sandboxHref(next, tab === 'overview' ? undefined : tab), { signal: handle.signal }).catch(() => {})
+    }
+    if (history.state?.batDialog) window.addEventListener('popstate', () => setTimeout(apply), { once: true, signal: handle.signal })
+    else apply()
+  }
+
+  function selectTab(next: Tab) {
+    tab = next
+    visited.add(next)
+    handle.update()
+    handle.queueTask(() => revealSelectedTab(tabList))
+    updateUrl(sandboxHref(sandbox, next === 'overview' ? undefined : next), { signal: handle.signal }).catch(() => {})
+  }
+
+  async function power(action: PowerAction) {
+    busy = action
+    handle.update()
+    let before = sandbox
+    let updated = await powerSandbox(sandbox, action)
+    if (updated) sandbox = settledSandbox(sandbox, before, updated)
+    busy = null
+    handle.update()
+  }
+
+  return () => {
+    if (handle.props.sandbox !== shown) showProps()
+    let running = sandbox.state === 'running'
+    return (
+      <div class="page" key={sandbox.id}>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+          <a href="/sandboxes">Sandboxes</a>
+          <Icon name="chevronRight" size={13} />
+          <span class="truncate">{sandbox.name}</span>
+        </nav>
+        <div class="detail-header">
+          <div class="detail-title">
+            <div style={{ minWidth: 0 }}>
+              <div class="row title-row">
+                <h1 class="truncate" title={sandbox.name}>{sandbox.name}</h1>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  title="Rename"
+                  aria-label="Rename sandbox"
+                  mix={on('click', () => {
+                    renameOpen = true
+                    handle.update()
+                  })}
+                >
+                  <Icon name="pencil" size={14} />
+                </button>
+                <SandboxStatusPill sandbox={sandbox} />
+              </div>
+              <div class="sub sub-line">
+                <span>{sizeSummary(sandbox)} on{'\u00a0'}</span>
+                {handle.props.admin ?? true ? (
+                  <a class="link truncate" title={sandbox.nodeName || undefined} href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                    {sandbox.nodeName || 'unknown worker'}
+                  </a>
+                ) : (
+                  <span class="truncate" title={sandbox.nodeName || undefined}>{sandbox.nodeName || 'unknown worker'}</span>
+                )}
+                {reachable(sandbox) && sandbox.startedAt ? <span>{`\u00a0· up ${since(sandbox.startedAt, now)}`}</span> : null}
+                {sandbox.copiedBytes ? <span>{`\u00a0· ${formatCopied(sandbox.copiedBytes)} copied`}</span> : null}
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            {canStart(sandbox) ? (
+              <button
+                type="button"
+                class="btn btn-primary"
+                disabled={busy !== null || sandbox.workerOffline}
+                title={sandbox.workerOffline ? `${sandbox.nodeName || 'Its worker'} is offline` : undefined}
+                mix={on('click', () => power('start'))}
+              >
+                {busy === 'start' ? <Spinner /> : <Icon name="play" size={14} />}
+                Start
+              </button>
+            ) : (
+              <button type="button" class="btn" disabled={busy !== null || !canStop(sandbox) || sandbox.workerOffline} mix={on('click', () => {
+                  confirmPower = 'stop'
+                  handle.update()
+                })}
+              >
+                {busy === 'stop' ? <Spinner /> : <Icon name="stop" size={14} />}
+                Stop
+              </button>
+            )}
+            <button type="button" class="btn" disabled={busy !== null || !running || sandbox.workerOffline} mix={on('click', () => {
+                confirmPower = 'restart'
+                handle.update()
+              })}
+            >
+              {busy === 'restart' ? <Spinner /> : <Icon name="restart" size={14} />}
+              Restart
+            </button>
+            <button
+              type="button"
+              class="btn"
+              disabled={!canFork(sandbox)}
+              title="Copy this sandbox into a new one"
+              mix={on('click', () => {
+                forkOpen = true
+                handle.update()
+              })}
+            >
+              <Icon name="fork" size={14} />
+              Fork
+            </button>
+            <button
+              type="button"
+              class="btn"
+              disabled={!canFork(sandbox)}
+              title="Save this sandbox as a template new sandboxes can start from"
+              mix={on('click', () => {
+                templateOpen = true
+                handle.update()
+              })}
+            >
+              <Icon name="template" size={14} />
+              Save as template
+            </button>
+            <button
+              type="button"
+              class="btn btn-danger"
+              disabled={sandbox.state === 'deleting' || sandbox.state === 'moving'}
+              title={sandbox.state === 'moving' ? 'It can be deleted once it has moved' : undefined}
+              mix={on('click', () => {
+                confirmDelete = true
+                handle.update()
+              })}
+            >
+              <Icon name="trash" size={14} />
+              Delete
+            </button>
+          </div>
+        </div>
+
+        {sandbox.workerOffline && (
+          <p class="hint" style={{ marginBottom: '20px' }}>
+            {sandbox.state === 'stopped' || sandbox.state === 'error'
+              ? `${sandbox.nodeName || 'Its worker'} is offline and holds this sandbox's disk, so it cannot start, move or be copied until the worker reconnects.`
+              : `${sandbox.nodeName || 'Its worker'} is offline, so this sandbox cannot be reached. It comes back when the worker reconnects.`}
+          </p>
+        )}
+        {(sandbox.state === 'error' || sandbox.state === 'stopped') && sandbox.error && (
+          <div class="error-text" style={{ marginBottom: '20px' }}>
+            <Icon name="alert" size={14} />
+            <span>{sandbox.error}</span>
+          </div>
+        )}
+
+        <div
+          class="tabs"
+          role="tablist"
+          aria-label="Sandbox views"
+          mix={[ref((node) => (tabList = node)), on('keydown', (event) => void moveRovingFocus(event, '[role="tab"]'))]}
+        >
+          {tabs.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              class="tab"
+              id={`sandbox-tab-${item.key}`}
+              aria-controls={`sandbox-panel-${item.key}`}
+              aria-selected={tab === item.key ? 'true' : 'false'}
+              tabIndex={tab === item.key ? 0 : -1}
+              mix={on('click', () => selectTab(item.key))}
+            >
+              <Icon name={item.icon} size={15} />
+              {item.label}
+              {item.key === 'ports' && (sandbox.ports?.length ?? 0) > 0 && <span class="badge">{sandbox.ports?.length}</span>}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'overview' && (
+          <div role="tabpanel" id="sandbox-panel-overview" aria-labelledby="sandbox-tab-overview">
+            <Overview
+              sandbox={sandbox}
+              admin={handle.props.admin ?? true}
+              now={now}
+              zone={handle.props.zone}
+              onSandbox={(next) => {
+                sandbox = next
+                handle.update()
+              }}
+            />
+          </div>
+        )}
+        {visited.has('terminal') && (
+          <div role="tabpanel" id="sandbox-panel-terminal" aria-labelledby="sandbox-tab-terminal" hidden={tab !== 'terminal'}>
+            <ConsolePane kind="terminal" active={tab === 'terminal'} sandbox={sandbox} onStart={() => power('start')} />
+          </div>
+        )}
+        {visited.has('desktop') && (
+          <div role="tabpanel" id="sandbox-panel-desktop" aria-labelledby="sandbox-tab-desktop" hidden={tab !== 'desktop'}>
+            <ConsolePane kind="desktop" active={tab === 'desktop'} sandbox={sandbox} onStart={() => power('start')} />
+          </div>
+        )}
+        {tab === 'ports' && (
+          <div role="tabpanel" id="sandbox-panel-ports" aria-labelledby="sandbox-tab-ports">
+            <Ports
+              sandbox={sandbox}
+              onChange={(ports) => {
+                sandbox = { ...sandbox, ports }
+                handle.update()
+              }}
+            />
+          </div>
+        )}
+
+        {tab === 'memory' && (
+          <div role="tabpanel" id="sandbox-panel-memory" aria-labelledby="sandbox-tab-memory">
+            <Memories sandbox={sandbox} onStart={() => power('start')} />
+          </div>
+        )}
+
+        <RenameDialog
+          open={renameOpen}
+          title="Rename sandbox"
+          description="CLI commands use the new name right away; dashboard links with the old name still open it."
+          name={sandbox.name}
+          hint="Lowercase letters, digits and dashes, up to 40 characters."
+          onClose={() => {
+            renameOpen = false
+            handle.update()
+          }}
+          onRename={async (name) => {
+            let renamed = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}`, { method: 'PATCH', body: { name } })
+            toast.success(`Renamed to ${renamed.name}`)
+            followRename(renamed)
+            sandbox = renamed
+            renameOpen = false
+            handle.update()
+          }}
+        />
+        <ForkDialog
+          open={forkOpen}
+          sandbox={sandbox}
+          onClose={() => {
+            forkOpen = false
+            handle.update()
+          }}
+        />
+        <SaveTemplateDialog
+          open={templateOpen}
+          sandbox={sandbox}
+          onClose={() => {
+            templateOpen = false
+            handle.update()
+          }}
+        />
+        <ConfirmDialog
+          open={confirmPower !== null}
+          title={confirmPower === 'restart' ? `Restart ${sandbox.name}?` : `Stop ${sandbox.name}?`}
+          body={
+            confirmPower === 'restart'
+              ? 'This reboots the VM and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.'
+              : 'This shuts down the VM and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.'
+          }
+          confirmLabel={confirmPower === 'restart' ? 'Restart sandbox' : 'Stop sandbox'}
+          confirmIcon={confirmPower === 'restart' ? 'restart' : 'stop'}
+          onClose={() => {
+            confirmPower = null
+            handle.update()
+          }}
+          onConfirm={() => {
+            let action = confirmPower
+            confirmPower = null
+            handle.update()
+            if (action) power(action)
+          }}
+        />
+        <ConfirmDialog
+          open={confirmDelete}
+          title={`Delete ${sandbox.name}?`}
+          body={
+            sandbox.workerOffline
+              ? `This permanently destroys the VM and its disk, including any uncommitted work. Pushed branches on GitHub are not affected. ${sandbox.nodeName} is offline, so the sandbox shows as deleting until it reconnects.`
+              : 'This permanently destroys the VM and its disk, including any uncommitted work. Pushed branches on GitHub are not affected.'
+          }
+          confirmLabel="Delete sandbox"
+          onClose={() => {
+            confirmDelete = false
+            handle.update()
+          }}
+          onConfirm={async () => {
+            deletingHere = true
+            if (await deleteSandbox(sandbox)) {
+              confirmDelete = false
+              navigate('/sandboxes')
+            } else {
+              deletingHere = false
+            }
+          }}
+        />
+      </div>
+    )
+  }
+})
+
+const sandboxTools: { id: string; name: string; icon: IconName; description: string }[] = [
+  {
+    id: 'browser',
+    name: 'Browser',
+    icon: 'globe',
+    description: 'Playwright drives the Chrome window on the desktop. agent-browser and playwright-cli add WebKit and Firefox, for Safari and Firefox bugs.',
+  },
+  {
+    id: 'devtools',
+    name: 'Chrome DevTools',
+    icon: 'wrench',
+    description: 'Console with stack traces, network requests, performance traces, Lighthouse audits and device emulation on the same Chrome.',
+  },
+  {
+    id: 'android',
+    name: 'Android',
+    icon: 'phone',
+    description: 'An Android 14 phone inside the sandbox, started on demand and mirrored on the desktop. Claude drives it with agent-device.',
+  },
+  {
+    id: 'desktop',
+    name: 'Desktop',
+    icon: 'monitor',
+    description: 'Sees the whole screen and uses the mouse and keyboard, so Claude can operate any app, not only the browser.',
+  },
+]
+
+function ToolsCard(handle: Handle<{ sandbox: Sandbox; onSandbox: (sandbox: Sandbox) => void }>) {
+  let busy = new Map<string, boolean>()
+  let error: string | null = null
+
+  async function setTool(id: string, name: string, enabled: boolean) {
+    busy.set(id, enabled)
+    error = null
+    handle.update()
+    try {
+      let updated = await api<Sandbox>(`/api/v1/sandboxes/${handle.props.sandbox.id}`, { method: 'PATCH', body: { tools: { [id]: enabled } } })
+      handle.props.onSandbox(updated)
+      toast.success(`${name} turned ${enabled ? 'on' : 'off'}`, 'New Claude Code sessions in this sandbox pick it up.')
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
+    busy.delete(id)
+    handle.update()
+  }
+
+  return () => {
+    let tools = handle.props.sandbox.tools ?? {}
+    return (
+      <section class="card" aria-labelledby="sandbox-tools-title">
+        <div class="card-header">
+          <h2 class="card-title" id="sandbox-tools-title">
+            Tools
+          </h2>
+          <span class="muted small">What Claude Code gets in this sandbox</span>
+        </div>
+        <div class="card-body stack">
+          {sandboxTools.map((tool) => {
+            let enabled = busy.get(tool.id) ?? tools[tool.id] ?? true
+            return (
+              <div class="tool-row" key={tool.id}>
+                <div class="integration-logo">
+                  <Icon name={tool.icon} size={18} />
+                </div>
+                <div class="spacer">
+                  <div class="tool-name">{tool.name}</div>
+                  <p class="muted small">{tool.description}</p>
+                </div>
+                {busy.has(tool.id) && (
+                  <span class="reveal-late">
+                    <Spinner />
+                  </span>
+                )}
+                <Switch checked={enabled} label={tool.name} onChange={(next) => busy.has(tool.id) || setTool(tool.id, tool.name, next)} />
+              </div>
+            )
+          })}
+          <ErrorText message={error} />
+        </div>
+      </section>
+    )
+  }
+}
+
+const usageRangeKey = 'bat.usageRange'
+
+function readUsageRange(): UsageRangeKey {
+  try {
+    let stored = localStorage.getItem(usageRangeKey)
+    let match = usageRanges.find((range) => range.key === stored)
+    if (match) return match.key
+  } catch {}
+  return usageRanges[0].key
+}
+
+function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
+  let moveOpen = false
+  let adminBusy = false
+  let adminError: string | null = null
+
+  async function setAdmin(admin: boolean) {
+    adminBusy = true
+    adminError = null
+    handle.update()
+    try {
+      let updated = await api<Sandbox>(`/api/v1/sandboxes/${handle.props.sandbox.id}`, { method: 'PATCH', body: { admin } })
+      handle.props.onSandbox(updated)
+      toast.success(admin ? 'Admin sandbox turned on' : 'Admin sandbox turned off', 'The sandbox is being updated.')
+    } catch (caught) {
+      adminError = errorMessage(caught)
+    }
+    adminBusy = false
+    handle.update()
+  }
+
+  let stats: SandboxStats | null = null
+  let statsError: string | null = null
+  let polling: AbortController | null = null
+  let usage: UsageSample[] = []
+  let usageRange: UsageRangeKey = readUsageRange()
+
+  function chooseUsageRange(range: UsageRangeKey) {
+    usageRange = range
+    try {
+      localStorage.setItem(usageRangeKey, range)
+    } catch {}
+    handle.update()
+  }
+
+  function startPolling() {
+    polling?.abort()
+    polling = new AbortController()
+    usage = []
+    let signal = polling.signal
+    let poll = async () => {
+      while (!signal.aborted) {
+        try {
+          let from = usage.length ? usage[usage.length - 1].t : 0
+          stats = await api<SandboxStats>(`/api/v1/sandboxes/${handle.props.sandbox.id}/stats?usageFrom=${from}`, { signal })
+          usage = mergeUsage(usage, stats.usage ?? [], Date.now() / 1000)
+          statsError = null
+        } catch (error) {
+          if (signal.aborted) return
+          statsError = errorMessage(error)
+        }
+        handle.update()
+        await new Promise((resolve) => setTimeout(resolve, 5000))
+      }
+    }
+    poll()
+  }
+
+  handle.signal.addEventListener('abort', () => polling?.abort())
+  let wasRunning = false
+
+  return () => {
+    let { sandbox, now } = handle.props
+    let running = reachable(sandbox)
+    if (running && !wasRunning) handle.queueTask(startPolling)
+    if (!running && wasRunning) {
+      polling?.abort()
+      stats = null
+      statsError = null
+    }
+    wasRunning = running
+    let showUsageCharts = stats?.cpu !== undefined && usage.length > 0
+    let usageTo = usage.length ? usage[usage.length - 1].t : 0
+    let usageWindow = { from: usageTo - (usageRanges.find((range) => range.key === usageRange) ?? usageRanges[0]).seconds, to: usageTo }
+    let repos = sandbox.repos ?? []
+    let name = sandbox.name
+
+    return (
+      <div class="stack">
+        <div class="stat-tiles">
+          <StatTile label="vCPUs">
+            {sandbox.cpus}
+            {stats && <span>load {stats.load1.toFixed(2)}</span>}
+          </StatTile>
+          <StatTile label="Memory">{formatMemory(sandbox.memoryMB)}</StatTile>
+          <StatTile label="Disk">{formatDisk(sandbox.diskGB)}</StatTile>
+          <StatTile label="Uptime">{running ? (since(sandbox.startedAt, now) ?? (stats ? formatDuration(stats.uptime) : '—')) : '—'}</StatTile>
+        </div>
+
+        <div class="grid-2">
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">
+                Details
+              </h2>
+            </div>
+            <div class="card-body">
+              <dl class="kv">
+                <dt>ID</dt>
+                <dd class="mono">{sandbox.id}</dd>
+                <dt>Status</dt>
+                <dd>
+                  <SandboxStatusPill sandbox={sandbox} />
+                </dd>
+                <dt>Size</dt>
+                <dd style={{ textTransform: 'capitalize' }}>{sandbox.size || 'custom'}</dd>
+                <dt>Worker</dt>
+                <dd>
+                  <div class="row-wrap">
+                    {handle.props.admin ? (
+                      <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                        {sandbox.nodeName || sandbox.nodeId}
+                      </a>
+                    ) : (
+                      sandbox.nodeName || sandbox.nodeId
+                    )}
+                    {sandbox.group && sandbox.group !== defaultGroup && <span class="badge">{sandbox.group}</span>}
+                    {canMove(sandbox) && (
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        title="Copy this stopped sandbox to another worker"
+                        mix={on('click', () => {
+                          moveOpen = true
+                          handle.update()
+                        })}
+                      >
+                        <Icon name="arrowRight" size={13} />
+                        Move
+                      </button>
+                    )}
+                  </div>
+                  <MoveDialog
+                    open={moveOpen}
+                    sandbox={sandbox}
+                    onClose={() => {
+                      moveOpen = false
+                      handle.update()
+                    }}
+                    onMoved={handle.props.onSandbox}
+                  />
+                </dd>
+                {sandbox.owner && (
+                  <>
+                    <dt>Owner</dt>
+                    <dd>
+                      <a class="link" href={`https://github.com/${encodeURIComponent(sandbox.owner)}`} target="_blank" rel="noopener">
+                        {sandbox.owner}
+                      </a>
+                    </dd>
+                  </>
+                )}
+                <dt>IP address</dt>
+                <dd class="mono">{sandbox.ip || '—'}</dd>
+                <dt>Repositories</dt>
+                <dd>
+                  {repos.length === 0 ? (
+                    <span class="faint">None</span>
+                  ) : (
+                    <div class="row-wrap">
+                      {repos.map((repo) => (
+                        <a key={repo} class="chip" href={`https://github.com/${repo}`} target="_blank" rel="noopener">
+                          <Icon name="github" size={11} />
+                          {repo}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </dd>
+                <dt>Created</dt>
+                <dd>
+                  {formatDate(sandbox.createdAt, handle.props.zone)}
+                  {sandbox.forkedFrom && <ForkOrigin origin={sandbox.forkedFrom} />}
+                </dd>
+                <dt>Started</dt>
+                <dd>{running ? formatDate(sandbox.startedAt, handle.props.zone) : '—'}</dd>
+              </dl>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <h2 class="card-title">
+                Usage
+              </h2>
+              {running && !stats && !statsError && (
+                <span class="reveal-late">
+                  <Spinner />
+                </span>
+              )}
+              {showUsageCharts && (
+                <div class="usage-ranges" role="radiogroup" aria-label="Usage history range">
+                  {usageRanges.map((range) => (
+                    <button
+                      type="button"
+                      role="radio"
+                      class="usage-range"
+                      aria-checked={range.key === usageRange ? 'true' : 'false'}
+                      mix={on('click', () => chooseUsageRange(range.key))}
+                    >
+                      {range.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div class="card-body stack">
+              {sandbox.workerOffline ? (
+                <p class="muted">Usage is shown while the worker is online.</p>
+              ) : !running ? (
+                <p class="muted">Usage is shown while the sandbox is running.</p>
+              ) : statsError && !stats ? (
+                <ErrorText message={`Stats unavailable: ${statsError}`} />
+              ) : stats ? (
+                <>
+                  {showUsageCharts && stats.cpu !== undefined ? (
+                    <>
+                      <UsageChart
+                        label="CPU"
+                        icon="cpu"
+                        points={usage.map((sample) => ({ t: sample.t, v: sample.cpu }))}
+                        from={usageWindow.from}
+                        to={usageWindow.to}
+                        zone={handle.props.zone}
+                        max={100}
+                        format={(value) => `${Math.round(value)}%`}
+                        display={
+                          <>
+                            {Math.round(stats.cpu)}% <span>of {sandbox.cpus} vCPU</span>
+                          </>
+                        }
+                      />
+                      <UsageChart
+                        label="Memory"
+                        icon="memory"
+                        points={usage.map((sample) => ({ t: sample.t, v: sample.memUsedMB }))}
+                        from={usageWindow.from}
+                        to={usageWindow.to}
+                        zone={handle.props.zone}
+                        max={stats.memTotalMB}
+                        format={formatMemory}
+                        display={
+                          <>
+                            {formatMemory(stats.memUsedMB)} <span>/ {formatMemory(stats.memTotalMB)}</span>
+                          </>
+                        }
+                      />
+                    </>
+                  ) : (
+                    <Meter
+                      label="Memory"
+                      icon="memory"
+                      value={stats.memUsedMB}
+                      max={stats.memTotalMB}
+                      display={
+                        <>
+                          {formatMemory(stats.memUsedMB)} <span>/ {formatMemory(stats.memTotalMB)}</span>
+                        </>
+                      }
+                    />
+                  )}
+                  <Meter
+                    label="Disk"
+                    icon="disk"
+                    value={stats.diskUsedGB}
+                    max={stats.diskTotalGB}
+                    display={
+                      <>
+                        {stats.diskUsedGB.toFixed(1)} GB <span>/ {stats.diskTotalGB.toFixed(0)} GB</span>
+                      </>
+                    }
+                  />
+                  {!showUsageCharts && (
+                    <Meter
+                      label="Load (1 min)"
+                      icon="cpu"
+                      value={stats.load1}
+                      max={sandbox.cpus}
+                      display={
+                        <>
+                          {stats.load1.toFixed(2)} <span>/ {sandbox.cpus}</span>
+                        </>
+                      }
+                    />
+                  )}
+                  <div class="row small muted">
+                    <Icon name="monitor" size={13} />
+                    Desktop {stats.desktop ? 'running' : 'not running'}
+                  </div>
+                </>
+              ) : (
+                <div class="stack reveal-late">
+                  <span class="skeleton" style={{ height: '28px' }} />
+                  <span class="skeleton" style={{ height: '28px' }} />
+                  <span class="skeleton" style={{ height: '28px' }} />
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {sandbox.template && <TemplateOrigin sandbox={sandbox} />}
+
+        <ToolsCard sandbox={sandbox} onSandbox={handle.props.onSandbox} />
+
+        <ToggleCard icon="key" title="Admin sandbox" enabled={sandbox.admin} busy={adminBusy} error={adminError} onChange={(admin) => setAdmin(admin)}>
+          Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the
+          dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
+        </ToggleCard>
+
+        <div class="overview-sessions">
+          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={reachable(sandbox)} now={now} />
+        </div>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">
+              Connect from your machine
+            </h2>
+            <a class="btn btn-ghost btn-sm" href="https://github.com/Askrike/ent#cli" target="_blank" rel="noopener">
+              <Icon name="book" size={13} />
+              CLI docs
+            </a>
+          </div>
+          <div class="card-body grid-2">
+            <div class="stack-sm">
+              <span class="label">Shell</span>
+              <CodeBlock code={`ent ssh ${name}`} />
+            </div>
+            <div class="stack-sm">
+              <span class="label">Claude Code</span>
+              <CodeBlock code={`ent use ${name}\nent claude`} />
+            </div>
+            <div class="stack-sm">
+              <span class="label">Start a session</span>
+              <CodeBlock code={`ent sessions start -s ${name} "fix the failing tests"`} />
+            </div>
+            <div class="stack-sm">
+              <span class="label">Run a command</span>
+              <CodeBlock code={`ent exec ${name} -- git status`} />
+            </div>
+            <div class="stack-sm">
+              <span class="label">Desktop</span>
+              <CodeBlock code={`ent desktop ${name}`} />
+            </div>
+            <div class="stack-sm">
+              <span class="label">Forward a port to localhost</span>
+              <CodeBlock code={`ent forward ${name} 3000`} />
+            </div>
+          </div>
+        </section>
+      </div>
+    )
+  }
+}
+
+function canFork(sandbox: Sandbox) {
+  return !sandbox.workerOffline && (sandbox.state === 'running' || sandbox.state === 'stopped')
+}
+
+function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void }>) {
+  let error: string | null = null
+  let pending = false
+  let wasOpen = false
+  let workers: Worker[] | null = null
+
+  async function loadWorkers() {
+    workers = null
+    try {
+      workers = (await api<Worker[]>('/api/v1/nodes', { signal: handle.signal })) ?? []
+    } catch {
+      workers = []
+    }
+    handle.update()
+  }
+
+  function close() {
+    if (!pending) handle.props.onClose()
+  }
+
+  return () => {
+    let { open, sandbox } = handle.props
+    if (open && !wasOpen) {
+      error = null
+      handle.queueTask(loadWorkers)
+    }
+    wasOpen = open
+    let noRoom = workers ? forkRoomProblem(sandbox, workers) : null
+    return (
+      <Dialog
+        open={open}
+        onClose={close}
+        icon="fork"
+        title={`Fork ${sandbox.name}`}
+        description={
+          sandbox.state === 'running'
+            ? "Copies the disk into a new sandbox on the same worker. Files, packages and Claude history carry over; running processes don't. Anything writing to this sandbox's disk waits until the copy is made, which takes a minute or more with several GB of data; stop it first to avoid that."
+            : "Copies the disk into a new sandbox on the same worker, or on another worker in its group when that one is full. Files, packages and Claude history carry over."
+        }
+        footer={
+          <>
+            <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
+              Cancel
+            </button>
+            <button type="submit" form="fork-form" class="btn btn-primary" disabled={pending || workers === null || noRoom !== null}>
+              {pending ? <Spinner /> : <Icon name="fork" size={14} />}
+              Fork sandbox
+            </button>
+          </>
+        }
+      >
+        <form
+          id="fork-form"
+          class="stack"
+          mix={on('submit', async (event) => {
+            event.preventDefault()
+            let name = String(new FormData(event.currentTarget).get('name') ?? '').trim()
+            error = null
+            pending = true
+            handle.update()
+            try {
+              let forked = await api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}/fork`, { method: 'POST', body: name ? { name } : {} })
+              toast.success(`Forking ${sandbox.name} into ${forked.name}`)
+              navigate(sandboxHref(forked))
+              return
+            } catch (caught) {
+              error = errorMessage(caught)
+            }
+            pending = false
+            handle.update()
+          })}
+        >
+          <label class="field">
+            <span class="label">Name</span>
+            <input class="input" name="name" placeholder={`${sandbox.name}-fork`} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" />
+            <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
+          </label>
+          {noRoom && <p class="hint warn-text">{noRoom}</p>}
+          <ErrorText message={error} />
+        </form>
+      </Dialog>
+    )
+  }
+}
+
+const setupLabels: Record<SetupState, string> = {
+  pending: 'Waiting for first boot',
+  running: 'Running',
+  done: 'Done',
+  failed: 'Failed',
+}
+
+const setupTones: Record<SetupState, string> = {
+  pending: 'pending',
+  running: 'starting',
+  done: 'success',
+  failed: 'error',
+}
+
+function SetupStatus(handle: Handle<{ setup: SandboxSetup }>) {
+  return () => {
+    let { setup } = handle.props
+    return (
+      <span class={`pill tone-${setupTones[setup.state]}`} data-transitional={setup.state === 'pending' || setup.state === 'running' ? '' : undefined}>
+        <span class="dot" />
+        {setupLabels[setup.state] ?? setup.state}
+      </span>
+    )
+  }
+}
+
+function ForkOrigin(handle: Handle<{ origin: NonNullable<Sandbox['forkedFrom']> }>) {
+  return () => {
+    let { origin } = handle.props
+    return (
+      <div class="muted small">
+        {'Forked from '}
+        {origin.deleted ? (
+          `${origin.name} (deleted)`
+        ) : (
+          <a class="link" href={`/sandboxes/${encodeURIComponent(origin.name)}`}>
+            {origin.name}
+          </a>
+        )}
+      </div>
+    )
+  }
+}
+
+function TemplateOrigin(handle: Handle<{ sandbox: Sandbox }>) {
+  return () => {
+    let { sandbox } = handle.props
+    let setup = sandbox.setup
+    let log = logTail(setup?.log, 80)
+    let titleId = `template-origin-${handle.id}`
+    return (
+      <section class="card" aria-labelledby={titleId}>
+        <div class="card-header">
+          <h2 class="card-title" id={titleId}>
+            <Icon name="template" size={15} />
+            <span>
+              From template{' '}
+              <a class="link mono" href="/templates">
+                {sandbox.template}
+              </a>{' '}
+              <span class="muted">{versionLabel(sandbox.templateVersion)}</span>
+            </span>
+          </h2>
+          {setup && <SetupStatus setup={setup} />}
+        </div>
+        <div class="card-body stack">
+          {setup ? (
+            <>
+              <div class="field">
+                <span class="label">Setup command</span>
+                <pre class="trigger-prompt-text">{setup.command}</pre>
+                <span class="hint">
+                  Runs once as user <code>user</code> in the home folder after the first boot.
+                </span>
+              </div>
+              {log && setup.state === 'failed' && (
+                <div class="field">
+                  <span class="label">Output</span>
+                  <pre class="trigger-prompt-text setup-log">{log}</pre>
+                </div>
+              )}
+              {log && setup.state !== 'failed' && (
+                <details class="setup-details">
+                  <summary>Show output</summary>
+                  <pre class="trigger-prompt-text setup-log">{log}</pre>
+                </details>
+              )}
+            </>
+          ) : (
+            <p class="muted">The template has no setup command, so this sandbox started exactly as the template was saved.</p>
+          )}
+        </div>
+      </section>
+    )
+  }
+}
+
+function SaveTemplateDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void }>) {
+  let name = ''
+  let setup = ''
+  let setupEdited = false
+  let templates: Template[] = []
+  let error: string | null = null
+  let pending = false
+  let wasOpen = false
+  let formId = `save-template-${handle.id}`
+
+  function existing() {
+    return templates.find((template) => template.name === name.trim())
+  }
+
+  function prefillSetup() {
+    if (setupEdited) return
+    setup = existing()?.setup ?? ''
+  }
+
+  async function loadTemplates() {
+    try {
+      templates = (await api<Template[]>('/api/v1/templates', { signal: handle.signal })) ?? []
+      prefillSetup()
+      handle.update()
+    } catch {}
+  }
+
+  function close() {
+    if (!pending) handle.props.onClose()
+  }
+
+  async function submit() {
+    let { sandbox } = handle.props
+    error = null
+    pending = true
+    handle.update()
+    try {
+      let saved = await api<Template>('/api/v1/templates', { method: 'POST', body: { name: name.trim(), sandbox: sandbox.id, setup: setup.trim() } })
+      toast.success(
+        `Saving ${saved.name} ${versionLabel(saved.version + 1)}`,
+        `Copying the disk of ${sandbox.name}. The template is ready in a minute or two.`,
+        { href: '/templates', label: 'View templates' },
+      )
+      pending = false
+      handle.props.onClose()
+      return
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
+    pending = false
+    handle.update()
+  }
+
+  return () => {
+    let { open, sandbox } = handle.props
+    if (open && !wasOpen) {
+      error = null
+      name = sandbox.template ?? sandbox.name
+      setup = ''
+      setupEdited = false
+      handle.queueTask(loadTemplates)
+    }
+    wasOpen = open
+    let current = existing()
+    return (
+      <Dialog
+        open={open}
+        onClose={close}
+        wide
+        icon="template"
+        title={`Save ${sandbox.name} as a template`}
+        description="New sandboxes and routine runs can start from a frozen copy of this disk, with your repositories, packages and logins already in place."
+        footer={
+          <>
+            <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
+              Cancel
+            </button>
+            <button type="submit" form={formId} class="btn btn-primary" disabled={pending}>
+              {pending ? <Spinner /> : <Icon name="template" size={14} />}
+              {current && current.version > 0 ? `Save as ${versionLabel(current.version + 1)}` : 'Save template'}
+            </button>
+          </>
+        }
+      >
+        <form
+          id={formId}
+          class="stack"
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            submit()
+          })}
+        >
+          <label class="field">
+            <span class="label">Template name</span>
+            <input
+              class="input"
+              name="name"
+              value={name}
+              required
+              autofocus={prefersAutofocus()}
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck={false}
+              pattern={namePattern} maxLength={40}
+              title="Lowercase letters, digits and dashes, with at least one letter"
+              mix={on('input', (event) => {
+                name = event.currentTarget.value.toLowerCase()
+                prefillSetup()
+                handle.update()
+              })}
+            />
+            <span class="hint">
+              {current && current.version > 0
+                ? `${current.name} exists at ${versionLabel(current.version)}. Saving makes ${versionLabel(current.version + 1)}; sandboxes made from older versions are unaffected.`
+                : 'Saving under an existing template name creates a new version. Sandboxes made from older versions are unaffected.'}
+            </span>
+          </label>
+          <label class="field">
+            <span class="label">
+              Setup command <span class="faint">(optional)</span>
+            </span>
+            <textarea
+              class="textarea mono"
+              name="setup"
+              rows={3}
+              value={setup}
+              placeholder="cd ~/app && git pull && npm ci"
+              mix={on('input', (event) => {
+                setup = event.currentTarget.value
+                setupEdited = true
+                handle.update()
+              })}
+            />
+            <span class="hint">Runs once as user <code>user</code> after each new sandbox’s first boot, to bring the copy up to date.</span>
+          </label>
+          <div class="callout">
+            <Icon name="info" />
+            <span>
+              {sandbox.state === 'running'
+                ? `${sandbox.name} is paused for a moment while its disk is copied, then keeps running.`
+                : 'The disk is copied in the background; the template is ready when the copy finishes.'}
+            </span>
+          </div>
+          <ErrorText message={error} />
+          <div class="field">
+            <span class="label faint">Or from your terminal</span>
+            <CodeBlock code={saveTemplateCommand(sandbox.name, name, setup)} wrap />
+          </div>
+        </form>
+      </Dialog>
+    )
+  }
+}

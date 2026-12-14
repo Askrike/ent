@@ -1,0 +1,219 @@
+import Foundation
+import Synchronization
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+public final class DemoTransport: HTTPTransport {
+    public static let server = URL(string: "https://demo.ent.invalid")!
+    public static let credentials = Credentials(server: server, token: "bat_demo", login: "demo")
+
+    private struct State {
+        var sent: [String] = []
+        var sandboxStates: [String: String] = ["sb-web": "running", "sb-data": "running", "sb-old": "stopped"]
+        var answered = false
+    }
+
+    private let state = Mutex(State())
+    private let start: Date
+
+    public init(now: Date = Date()) {
+        start = now
+    }
+
+    private func stamp(_ minutesAgo: Double) -> String {
+        JSON.formatDate(start.addingTimeInterval(-minutesAgo * 60))
+    }
+
+    public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try await Task.sleep(for: .milliseconds(120))
+        let method = request.httpMethod ?? "GET"
+        let path = request.url?.path ?? ""
+        let (status, body) = route(method, path, request.httpBody)
+        return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "application/json"])!)
+    }
+
+    public func stream(_ request: URLRequest) -> AsyncThrowingStream<StreamChunk, any Error> {
+        let path = request.url?.path ?? ""
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        let lines: [String]
+        if path == "/api/v1/events" {
+            lines = [": connected\n\nevent: hello\ndata: {\"version\":\"demo\"}\n\n"]
+        } else if let session = path.split(separator: "/").dropLast().last.map(String.init) {
+            lines = [transcript(session).map { "data: \($0)\n\n" }.joined() + "event: ready\ndata: {}\n\n"]
+        } else {
+            lines = []
+        }
+        return AsyncThrowingStream { continuation in
+            continuation.yield(.response(response))
+            for line in lines { continuation.yield(.data(Data(line.utf8))) }
+            let task = Task {
+                try? await Task.sleep(for: .seconds(3600))
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private func route(_ method: String, _ path: String, _ body: Data?) -> (Int, String) {
+        switch (method, path) {
+        case ("GET", "/api/v1/status"):
+            return (200, #"{"version":"demo","setupRequired":false,"baseUrl":"https://demo.ent.invalid","previewDomain":"demo.ent.invalid"}"#)
+        case ("GET", "/api/v1/me"):
+            return (200, #"{"id":"u-demo","login":"demo","name":"Demo User","admin":false}"#)
+        case ("GET", "/api/v1/sandboxes"):
+            return (200, "[" + ["sb-web", "sb-data", "sb-old"].map(sandbox).joined(separator: ",") + "]")
+        case ("GET", "/api/v1/sessions"):
+            return (200, "[" + sessions().joined(separator: ",") + "]")
+        case ("POST", "/api/v1/auth/device"):
+            return (200, #"{"code":"demo","userCode":"BCDF-GHJK","verifyUrl":"https://demo.ent.invalid/device?code=BCDF-GHJK","expiresAt":"2099-01-01T00:00:00Z","intervalMs":1500}"#)
+        case ("POST", "/api/v1/auth/device/poll"):
+            return (200, #"{"status":"pending"}"#)
+        case ("GET", "/api/v1/tokens"):
+            return (200, "[]")
+        case ("GET", "/api/v1/logins"):
+            return (200, "[]")
+        default:
+            break
+        }
+        let parts = path.split(separator: "/").map(String.init)
+        if parts.count >= 4, parts[2] == "sandboxes" {
+            let id = parts[3]
+            if parts.count == 4, method == "GET" { return (200, sandbox(id)) }
+            if parts.count == 5 {
+                switch (method, parts[4]) {
+                case ("POST", "start"):
+                    state.withLock { $0.sandboxStates[id] = "running" }
+                    return (200, sandbox(id))
+                case ("POST", "stop"):
+                    state.withLock { $0.sandboxStates[id] = "stopped" }
+                    return (200, sandbox(id))
+                case ("GET", "sessions"):
+                    return (200, "[" + sessions().filter { $0.contains("\"sandboxId\":\"\(id)\"") }.joined(separator: ",") + "]")
+                case ("GET", "folders"):
+                    return (200, #"{"home":"/home/user","folders":["/home/user/web","/home/user/api"]}"#)
+                case ("GET", "listening"):
+                    return (200, #"[{"port":3000,"address":"0.0.0.0","process":"node"},{"port":5432,"address":"127.0.0.1","process":"postgres"}]"#)
+                case ("GET", "login-requests"):
+                    return (200, "[]")
+                case ("POST", "sessions"):
+                    return (201, session(id: "demo-new", sandbox: id, title: "New session", minutes: 0, extra: #""running":false,"starting":true"#))
+                default:
+                    break
+                }
+            }
+            if parts.count == 7, parts[4] == "ports", parts[6] == "url" {
+                return (200, #"{"url":"https://example.com/","expiresAt":"2099-01-01T00:00:00Z"}"#)
+            }
+            if parts.count >= 7, parts[4] == "sessions" {
+                switch (method, parts.count > 6 ? parts[6] : "") {
+                case ("GET", "messages"):
+                    return (200, "[]")
+                case ("POST", "messages"):
+                    let text = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["text"] as? String ?? ""
+                    state.withLock { $0.sent.append(text) }
+                    return (201, #"{"message":{"id":"m-\#(UUID().uuidString)","claudeId":"\#(parts[5])","sandboxId":"\#(id)","text":"\#(text)","status":"pending","mode":"queue"}}"#)
+                case ("GET", "prompt"):
+                    if parts[5] == "demo-approve", !state.withLock({ $0.answered }) {
+                        return (200, #"{"title":"Bash command","body":["rm -rf build && npm run build","Clean and rebuild the web app"],"question":"Do you want to proceed?","options":[{"label":"Yes","keys":["1"]},{"label":"Yes, and don't ask again for rm commands","keys":["2"]},{"label":"No, and tell Claude what to do differently","keys":["Escape"]}]}"#)
+                    }
+                    return (200, #"{"options":[]}"#)
+                case ("POST", "keys"), ("POST", "input"):
+                    state.withLock { $0.answered = true }
+                    return (204, "")
+                case ("POST", _), ("DELETE", _):
+                    return (204, "")
+                default:
+                    break
+                }
+            }
+        }
+        return (404, #"{"error":"not found"}"#)
+    }
+
+    private func sandbox(_ id: String) -> String {
+        let names = ["sb-web": ("web-app", "medium", 4, 8192), "sb-data": ("data-pipeline", "large", 8, 16384), "sb-old": ("prototype", "small", 2, 4096)]
+        let (name, size, cpus, memory) = names[id] ?? (id, "small", 2, 4096)
+        let current = state.withLock { $0.sandboxStates[id] } ?? "stopped"
+        let ports = id == "sb-web" ? #"[{"port":3000,"public":false,"url":"https://example.com/"}]"# : "[]"
+        return #"{"id":"\#(id)","name":"\#(name)","state":"\#(current)","size":"\#(size)","cpus":\#(cpus),"memoryMB":\#(memory),"diskGB":50,"repos":["acme/\#(name)"],"ports":\#(ports),"createdAt":"\#(stamp(6000))","updatedAt":"\#(stamp(30))","admin":false}"#
+    }
+
+    private func session(id: String, sandbox: String, title: String, minutes: Double, extra: String) -> String {
+        let name = sandbox == "sb-web" ? "web-app" : sandbox == "sb-data" ? "data-pipeline" : "prototype"
+        return #"{"id":"\#(id)","sandboxId":"\#(sandbox)","sandboxName":"\#(name)","title":"\#(title)","cwd":"/home/user/\#(name)","firstPrompt":"\#(title)","model":"claude-opus-5-5","startedAt":"\#(stamp(minutes + 20))","updatedAt":"\#(stamp(minutes))","lastReplyAt":"\#(stamp(minutes))","size":2048,\#(extra)}"#
+    }
+
+    private func sessions() -> [String] {
+        let answered = state.withLock { $0.answered }
+        return [
+            session(id: "demo-approve", sandbox: "sb-web", title: "Clean rebuild before the release", minutes: 1, extra: answered ? #""running":true,"working":true"# : #""running":true,"waiting":true,"waitingFor":"Bash: rm -rf build && npm run build","unread":true"#),
+            session(id: "demo-question", sandbox: "sb-data", title: "Choose a database for the ingest job", minutes: 4, extra: #""running":true,"working":true,"lastMessage":"Which database should I use?""#),
+            session(id: "demo-working", sandbox: "sb-web", title: "Fix the flaky checkout test", minutes: 0.2, extra: #""running":true,"working":true,"lastMessage":"Running the test suite again with the retry removed.""#),
+            session(id: "demo-done", sandbox: "sb-web", title: "Add dark mode to the settings page", minutes: 95, extra: #""running":false,"lastMessage":"Dark mode is in. The settings page follows the system appearance and the toggle overrides it.""#),
+            session(id: "demo-long", sandbox: "sb-web", title: "Refactor the billing module", minutes: 300, extra: #""running":false,"lastMessage":"The billing module now has one entry point and every path is covered by tests.""#),
+            session(id: "demo-old", sandbox: "sb-data", title: "Summarize last week's failed runs", minutes: 1500, extra: #""running":false,"lastMessage":"Three runs failed, all on the same malformed CSV.""#)
+        ]
+    }
+
+    private func transcript(_ session: String) -> [String] {
+        var lines: [String] = []
+        func add(_ id: String, _ minutes: Double, _ body: String) {
+            lines.append(#"{"id":"\#(id)","time":"\#(stamp(minutes))",\#(body)}"#)
+        }
+        switch session {
+        case "demo-long":
+            return DemoTransport.longTranscript(start: start)
+        case "demo-question":
+            add("q1", 6, #""kind":"user","text":"Set up the ingest job for the new events feed.""#)
+            add("q2", 5.8, #""kind":"assistant","text":"I'll look at the current pipeline first.""#)
+            add("q3", 5.6, #""kind":"tool_use","tool":"Glob","input":"{\"pattern\":\"pipeline/**/*.py\"}","toolUseId":"g1""#)
+            add("q4", 5.5, #""kind":"tool_result","text":"pipeline/ingest.py\npipeline/schema.py","toolUseId":"g1""#)
+            add("q5", 5.4, #""kind":"tool_use","tool":"Read","input":"{\"file_path\":\"/home/user/data-pipeline/pipeline/ingest.py\"}","toolUseId":"r1""#)
+            add("q6", 5.3, #""kind":"tool_result","text":"import csv\n...","toolUseId":"r1""#)
+            add("q7", 4.2, #""kind":"tool_use","tool":"AskUserQuestion","input":"{\"questions\":[{\"question\":\"Which database should the ingest job write to?\",\"header\":\"Database\",\"multiSelect\":false,\"options\":[{\"label\":\"Postgres\",\"description\":\"Already used by the API, easy joins\"},{\"label\":\"ClickHouse\",\"description\":\"Faster for wide event analytics\"},{\"label\":\"SQLite\",\"description\":\"Simplest, single file\"}]}]}","toolUseId":"ask1""#)
+        case "demo-approve":
+            add("p1", 12, #""kind":"user","text":"Do a clean rebuild of the web app before we tag the release.""#)
+            add("p2", 11, #""kind":"assistant","text":"I'll clear the old build output and rebuild from scratch.""#)
+            add("p3", 2, #""kind":"tool_use","tool":"Bash","input":"{\"command\":\"rm -rf build && npm run build\",\"description\":\"Clean and rebuild the web app\"}","toolUseId":"b1""#)
+        default:
+            add("w1", 30, #""kind":"user","text":"The checkout test fails about one run in five. Find out why and fix it.""#)
+            add("w2", 29.5, #""kind":"assistant","text":"I'll run it a few times to reproduce the failure, then read the test.""#)
+            add("w3", 29, #""kind":"tool_use","tool":"Bash","input":"{\"command\":\"for i in 1 2 3 4 5; do npm test -- checkout; done\",\"description\":\"Run the checkout test five times\"}","toolUseId":"t1""#)
+            add("w4", 27, #""kind":"tool_result","text":"PASS\nPASS\nFAIL checkout.spec.ts › applies coupon\n  Timeout waiting for #total\nPASS\nPASS","toolUseId":"t1""#)
+            add("w5", 26.5, #""kind":"tool_use","tool":"Read","input":"{\"file_path\":\"/home/user/web-app/tests/checkout.spec.ts\"}","toolUseId":"t2""#)
+            add("w6", 26.4, #""kind":"tool_result","text":"test('applies coupon', async () => { ... })","toolUseId":"t2""#)
+            add("w7", 25, #""kind":"assistant","text":"Found it. The test reads **#total** before the coupon request settles:\n\n```ts\nawait page.click('#apply')\nexpect(await page.textContent('#total')).toBe('$90')\n```\n\nThe fix is to wait for the response instead of a fixed delay:\n\n- wait for `/api/coupon` to answer\n- then assert on the total\n- remove the `retry: 2` workaround""#)
+            add("w8", 24, #""kind":"tool_use","tool":"Edit","input":"{\"file_path\":\"/home/user/web-app/tests/checkout.spec.ts\",\"old_string\":\"retry: 2\",\"new_string\":\"\"}","toolUseId":"t3""#)
+            add("w9", 23.9, #""kind":"tool_result","text":"The file was updated.","toolUseId":"t3""#)
+            add("w10", 1, #""kind":"user","text":"Run it 20 times to be sure.""#)
+            add("w11", 0.5, #""kind":"tool_use","tool":"Bash","input":"{\"command\":\"for i in $(seq 20); do npm test -- checkout || exit 1; done\",\"description\":\"Run the checkout test 20 times\"}","toolUseId":"t4""#)
+        }
+        return lines
+    }
+
+    static func longTranscript(start: Date, turns: Int = 250) -> [String] {
+        var lines: [String] = []
+        var minute = Double(turns) * 2 + 300
+        func stamp() -> String {
+            minute -= 0.3
+            return JSON.formatDate(start.addingTimeInterval(-minute * 60))
+        }
+        let files = ["billing/invoice.go", "billing/tax.go", "billing/refund.go", "api/handlers.go", "web/src/Checkout.tsx"]
+        for turn in 0..<turns {
+            let file = files[turn % files.count]
+            lines.append(#"{"id":"L\#(turn)u","time":"\#(stamp())","kind":"user","text":"Step \#(turn + 1): tidy up \#(file) and keep the tests green."}"#)
+            lines.append(#"{"id":"L\#(turn)a","time":"\#(stamp())","kind":"assistant","text":"Working on **\#(file)**. I'll read it, make the change and run `go test ./...`."}"#)
+            lines.append(#"{"id":"L\#(turn)t1","time":"\#(stamp())","kind":"tool_use","tool":"Read","input":"{\"file_path\":\"/home/user/web-app/\#(file)\"}","toolUseId":"L\#(turn)r"}"#)
+            lines.append(#"{"id":"L\#(turn)r1","time":"\#(stamp())","kind":"tool_result","text":"package billing","toolUseId":"L\#(turn)r"}"#)
+            lines.append(#"{"id":"L\#(turn)t2","time":"\#(stamp())","kind":"tool_use","tool":"Bash","input":"{\"command\":\"go test ./...\",\"description\":\"Run the tests\"}","toolUseId":"L\#(turn)b"}"#)
+            lines.append(#"{"id":"L\#(turn)r2","time":"\#(stamp())","kind":"tool_result","text":"ok  billing 0.41s","toolUseId":"L\#(turn)b"}"#)
+            lines.append(#"{"id":"L\#(turn)d","time":"\#(stamp())","kind":"assistant","text":"Done with step \#(turn + 1).\n\n- moved the rounding into one helper\n- removed a duplicate branch\n\n```go\nfunc round(c int64) int64 { return (c + 50) / 100 * 100 }\n```"}"#)
+        }
+        return lines
+    }
+
+    public var sentMessages: [String] {
+        state.withLock { $0.sent }
+    }
+}

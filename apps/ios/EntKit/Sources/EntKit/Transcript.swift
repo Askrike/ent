@@ -1,0 +1,265 @@
+import Foundation
+
+public enum ToolStatus: String, Sendable, Hashable {
+    case running, done, error, idle
+}
+
+public struct ToolCall: Sendable, Hashable, Identifiable {
+    public var id: String
+    public var toolUseId: String
+    public var tool: String
+    public var input: String
+    public var result: String?
+    public var resultTruncated: Bool
+    public var status: ToolStatus
+    public var images: [SessionImage]
+
+    public var kind: ToolKind { ToolKind(tool: tool) }
+
+    public var phrase: String {
+        ToolLabel.phrase(tool: tool, input: input, running: status == .running)
+    }
+
+    public var detail: String {
+        switch kind {
+        case .bash: ToolInput.string(input, "command")
+        default: ToolInput.summary(input)
+        }
+    }
+}
+
+public struct TranscriptItem: Sendable, Hashable, Identifiable {
+    public enum Content: Sendable, Hashable {
+        case user(text: String, images: [SessionImage], from: String)
+        case assistant(text: String)
+        case tools([ToolCall])
+        case notice(text: String)
+    }
+
+    public var id: String
+    public var time: Date
+    public var content: Content
+
+    public var tools: [ToolCall] {
+        if case .tools(let calls) = content { return calls }
+        return []
+    }
+}
+
+public struct TranscriptLog: Sendable {
+    public private(set) var events: [SessionEvent] = []
+    public private(set) var results: [String: SessionEvent] = [:]
+    public private(set) var queue: [String] = []
+    public var earlierAvailable = false
+    private var seen: Set<String> = []
+    private var toolUseIds: Set<String> = []
+
+    public static let limit = 3000
+
+    public init(events: [SessionEvent] = []) {
+        for event in events { add(event) }
+    }
+
+    public var isEmpty: Bool { events.isEmpty }
+
+    public func has(_ id: String) -> Bool { seen.contains(id) }
+
+    @discardableResult
+    public mutating func add(_ event: SessionEvent) -> Bool {
+        guard !seen.contains(event.id) else { return false }
+        seen.insert(event.id)
+        switch event.kind {
+        case .queued:
+            queue.append(event.text)
+            return true
+        case .dequeued:
+            if !queue.isEmpty { queue.removeFirst() }
+            return true
+        case .unqueued:
+            if let index = queue.firstIndex(of: event.text) {
+                queue.remove(at: index)
+            } else if !queue.isEmpty {
+                queue.removeFirst()
+            }
+            return true
+        case .rewound:
+            drop(Set(event.removed))
+            return true
+        case .unknown:
+            return false
+        default:
+            break
+        }
+        if event.kind == .notice, event.text == "Interrupted" { queue.removeAll() }
+        if event.kind == .toolResult, !event.toolUseId.isEmpty { results[event.toolUseId] = event }
+        if event.kind == .toolUse, !event.toolUseId.isEmpty { toolUseIds.insert(event.toolUseId) }
+        events.append(event)
+        if events.count > TranscriptLog.limit { trimOldest() }
+        return true
+    }
+
+    private mutating func trimOldest() {
+        let overflow = events.count - TranscriptLog.limit
+        events.removeFirst(overflow)
+        earlierAvailable = true
+        reindex()
+    }
+
+    private mutating func drop(_ lines: Set<String>) {
+        guard !lines.isEmpty else { return }
+        events.removeAll { lines.contains(TranscriptLog.line(of: $0.id)) }
+        reindex()
+    }
+
+    private mutating func reindex() {
+        results = [:]
+        toolUseIds = []
+        for event in events {
+            if event.kind == .toolResult, !event.toolUseId.isEmpty { results[event.toolUseId] = event }
+            if event.kind == .toolUse, !event.toolUseId.isEmpty { toolUseIds.insert(event.toolUseId) }
+        }
+    }
+
+    static func line(of id: String) -> String {
+        id.split(separator: ":", maxSplits: 1).first.map(String.init) ?? id
+    }
+
+    public enum Merge: Equatable, Sendable {
+        case continued(added: Int)
+        case replaced
+    }
+
+    @discardableResult
+    public mutating func merge(backlog: [SessionEvent], earlier: Bool) -> Merge {
+        let anchor = events.last?.id
+        if let anchor, let index = backlog.firstIndex(where: { $0.id == anchor }) {
+            var added = 0
+            for event in backlog[backlog.index(after: index)...] where add(event) { added += 1 }
+            return .continued(added: added)
+        }
+        if events.isEmpty == false, backlog.isEmpty {
+            return .continued(added: 0)
+        }
+        var fresh = TranscriptLog(events: backlog)
+        fresh.earlierAvailable = earlier
+        self = fresh
+        return .replaced
+    }
+
+    public var lastActivity: Date? {
+        events.last?.time
+    }
+
+    public var currentActivity: SessionEvent? {
+        for event in events.reversed() {
+            if event.kind == .toolUse, !event.toolUseId.isEmpty, results[event.toolUseId] == nil { return event }
+            if event.kind == .user || event.kind == .assistant { return nil }
+        }
+        return nil
+    }
+
+    public func pendingQuestion(working: Bool) -> (event: SessionEvent, questions: [Question])? {
+        guard working, let event = currentActivity, ToolKind(tool: event.tool) == .question, let questions = Question.parse(event.input) else { return nil }
+        return (event, questions)
+    }
+
+    public func pendingLogin(working: Bool) -> SessionEvent? {
+        guard working, let event = currentActivity, ToolKind(tool: event.tool) == .login else { return nil }
+        return event
+    }
+
+    public var userPrompts: [String] {
+        var prompts: [String] = []
+        for event in events where event.kind == .user && !event.text.isEmpty && prompts.last != event.text {
+            prompts.append(event.text)
+        }
+        return prompts
+    }
+
+    public var endsUnfinished: Bool {
+        guard let last = events.last(where: { $0.kind != .notice }) else { return false }
+        return last.kind == .user || last.kind == .toolUse || last.kind == .toolResult
+    }
+
+    public func items(working: Bool) -> [TranscriptItem] {
+        var items: [TranscriptItem] = []
+        items.reserveCapacity(events.count / 2 + 1)
+        var group: [ToolCall] = []
+        var groupStart: SessionEvent?
+
+        func flush() {
+            if let start = groupStart, !group.isEmpty {
+                items.append(TranscriptItem(id: start.id, time: start.time, content: .tools(group)))
+            }
+            group = []
+            groupStart = nil
+        }
+
+        for event in events {
+            switch event.kind {
+            case .toolUse:
+                let result = event.toolUseId.isEmpty ? nil : results[event.toolUseId]
+                let status: ToolStatus
+                if let result {
+                    status = result.isError || TranscriptLog.reportsFailure(result.text) ? .error : .done
+                } else {
+                    status = working ? .running : .idle
+                }
+                if groupStart == nil { groupStart = event }
+                group.append(ToolCall(id: event.id, toolUseId: event.toolUseId, tool: event.tool, input: event.input, result: result?.text, resultTruncated: result?.truncated ?? false, status: status, images: result?.images ?? []))
+            case .toolResult:
+                continue
+            case .user:
+                flush()
+                let text = TranscriptLog.trimmed(event.text)
+                guard !text.isEmpty || !event.images.isEmpty else { continue }
+                items.append(TranscriptItem(id: event.id, time: event.time, content: .user(text: text, images: event.images, from: TranscriptLog.sender(event.from))))
+            case .assistant:
+                let text = TranscriptLog.trimmed(event.text)
+                guard !text.isEmpty else { continue }
+                flush()
+                items.append(TranscriptItem(id: event.id, time: event.time, content: .assistant(text: text)))
+            case .notice:
+                flush()
+                let text = TranscriptLog.trimmed(event.text)
+                guard !text.isEmpty else { continue }
+                items.append(TranscriptItem(id: event.id, time: event.time, content: .notice(text: text)))
+            default:
+                continue
+            }
+        }
+        flush()
+        return items
+    }
+
+    static func trimmed(_ text: String) -> String {
+        guard let first = text.first, let last = text.last else { return text }
+        if first.isWhitespace || last.isWhitespace { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return text
+    }
+
+    static func reportsFailure(_ text: String) -> Bool {
+        let trimmed = text.drop(while: { $0.isWhitespace })
+        guard trimmed.hasPrefix("{\"success\":false") else { return false }
+        return (ToolInput.object(String(trimmed))?["success"] as? Bool) == false
+    }
+
+    public static func sender(_ from: MessageFrom?) -> String {
+        guard let from else { return "" }
+        switch from.kind {
+        case "reminder": return "from reminder"
+        case "routine": return from.routine.isEmpty ? "from a routine" : "from routine · \(humanName(from.routine))"
+        case "slack": return from.sender.isEmpty ? "from Slack" : "from Slack · \(from.sender)"
+        case "session": return from.sender.isEmpty ? "from another session" : "from session · \(from.sender)"
+        default:
+            if !from.sender.isEmpty { return "from \(from.sender)" }
+            return from.kind == "api" ? "from the API" : ""
+        }
+    }
+
+    static func humanName(_ name: String) -> String {
+        let words = name.split(whereSeparator: { $0 == "-" || $0 == "_" }).joined(separator: " ")
+        guard let first = words.first else { return name }
+        return first.uppercased() + words.dropFirst()
+    }
+}

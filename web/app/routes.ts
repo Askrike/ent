@@ -1,0 +1,27 @@
+import { get, route } from 'remix/routes'
+
+export const routes = route({
+  assets: get('/assets/*path'),
+  api: '/api/*path',
+  home: get('/'),
+  setup: get('/setup'),
+  login: get('/login'),
+  device: get('/device'),
+  sandboxes: get('/sandboxes'),
+  sandbox: get('/sandboxes/:sandboxId'),
+  templates: get('/templates'),
+  sessions: get('/sessions'),
+  routines: get('/routines'),
+  routine: get('/routines/:routineId'),
+  session: get('/sandboxes/:sandboxId/sessions/:sessionId'),
+  siteLogin: get('/sandboxes/:sandboxId/logins/:requestId'),
+  logins: get('/settings/logins'),
+  share: get('/share/:token'),
+  file: get('/files/:token/*name'),
+  manifest: get('/manifest.webmanifest'),
+  serviceWorker: get('/sw.js'),
+  workers: get('/workers'),
+  worker: get('/workers/:workerId'),
+  users: get('/users'),
+  settings: get('/settings'),
+})

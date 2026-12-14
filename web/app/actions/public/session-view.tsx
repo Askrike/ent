@@ -1,0 +1,1479 @@
+import { clientEntry, navigate, on } from 'remix/component'
+import type { Handle } from 'remix/component'
+
+import { api, errorMessage } from './api.ts'
+import { Icon } from './icons.tsx'
+import { SentAttachments } from './attachments.tsx'
+import { parseMarkdown, type Block } from './markdown.ts'
+import { Composer } from './session-composer.tsx'
+import { ImageStrip, LightboxHost, setImageBase } from './session-images.tsx'
+import {
+  EventLog,
+  byUpdated,
+  continuesFrom,
+  currentActivity,
+  formatElapsed,
+  turnStartedAt,
+  groupTranscript,
+  pendingQuestion,
+  sessionHref,
+  sessionState,
+  sessionTitle,
+  splitAttachments,
+  shortenPath,
+  toolKind,
+  toolPhrase,
+  withEarlierEvents,
+} from './session-format.ts'
+import { changeModel, fetchPrompt, listMessages, markOpened, markRead } from './session-input.ts'
+import { recordSessionOpen } from './recent-sessions.ts'
+import { subscribe } from './live.ts'
+import { fromLabel, humanName, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
+import { MessageQueue, RoutineToolCard, SessionRoutines } from './session-mailbox.tsx'
+import { sessionMoved, slashQuery } from './slash-commands.ts'
+import { clearTitlePart, setTitlePart } from './page-title.ts'
+import { Markdown } from './session-markdown.tsx'
+import { modelFamily, modelLabel, modelOptions, modelVersion } from './session-models.ts'
+import { pollWhileVisible } from './poll.ts'
+import { watchAllSessions } from './all-sessions.ts'
+import { childrenOf, parentOf } from './session-family.ts'
+import { ResumeDialog } from './resume-dialog.tsx'
+import { SessionStatus, runSessionAction, type SessionAction } from './session-parts.tsx'
+import { reportSessionChange } from './shell-parts.tsx'
+import { ShareDialog } from './session-share.tsx'
+import { SessionTerminal } from './session-terminal.tsx'
+import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
+import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
+import { LoginToolCard } from './login-card.tsx'
+import type { ClaudeSession, Message, MessageMode, Routine, SandboxState, SessionEvent } from './types.ts'
+import { historyEntryKey, loadedByBackOrForward, readingPosition, rememberReadingPosition } from './reading-position.ts'
+import { toast } from './toast.ts'
+import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
+
+const bottomSlack = 96
+const headerScrollDepth = 140
+const navigationScrollSettleMs = 700
+const archiveHint = 'Stop Claude and hide this session from the list. Sending a message brings it back.'
+const resolvingMaxMs = 6000
+export const backlogSettleMs = 300
+export const backlogPatienceMs = 2000
+const idleDeliveryGraceMs = 1500
+const queuedEchoDelayMs = 500
+const streamDotGraceMs = 1500
+const earlierTail = 2000
+const anchorHoldMs = 3000
+const startingDeliveryGraceMs = 20000
+const settleWindowMs = 15000
+const recentTranscriptLimit = 8
+const recentTranscripts = new Map<string, EventLog>()
+
+function recentTranscript(key: string, log = recentTranscripts.get(key) ?? new EventLog()) {
+  recentTranscripts.delete(key)
+  recentTranscripts.set(key, log)
+  for (let oldest of recentTranscripts.keys()) {
+    if (recentTranscripts.size <= recentTranscriptLimit) break
+    recentTranscripts.delete(oldest)
+  }
+  return log
+}
+
+interface PendingMessage {
+  id: number
+  text: string
+  starting: boolean
+  answering: boolean
+  mode: MessageMode
+  beside: boolean
+  toIdle: boolean
+  sentAt: number
+}
+
+function echoesInTranscript(message: PendingMessage, now: number) {
+  return message.toIdle || message.starting || message.answering || message.beside || now - message.sentAt >= queuedEchoDelayMs
+}
+
+export const SessionView = clientEntry(
+  import.meta.url,
+  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string; sandboxState?: SandboxState }>) {
+    let session = handle.props.session
+    let sandboxState: SandboxState = handle.props.sandboxState ?? 'running'
+    let sandboxRunning = sandboxState === 'running'
+    let listener: AbortController | null = null
+    let chosenModel: { sessionId: string; model: string; from: string; at: number } | null = null
+    let log = new EventLog()
+    let expanded = new Set<string>()
+    let pending: PendingMessage[] = []
+    let messages: Message[] = []
+    let pendingId = 0
+    let streamState: StreamState = 'connecting'
+    let dotConnecting = false
+    let earlier: '' | 'available' | 'loading' | 'cut' = ''
+    let heldAnchor: { element: Element; top: number; until: number } | null = null
+    let dotTimer: ReturnType<typeof setTimeout> | undefined
+    let streamProblem = ''
+    let shownStarting = false
+    let backlogLoaded = false
+    let backlogSettled = false
+    let backlogOverdue = false
+    let settleTimer: ReturnType<typeof setTimeout> | undefined
+    let patienceTimer: ReturnType<typeof setTimeout> | undefined
+    let stuck = true
+    let unseen = 0
+    let renderQueued = false
+    let connection: AbortController | null = null
+    let connectedTo = ''
+    let confirmingOverlap = false
+    let readTimer: ReturnType<typeof setTimeout> | undefined
+    let scrolledPast = false
+    let lastScrollY = 0
+    let navigating = false
+    let traversedTo = ''
+    let connectedOnce = false
+    let restoringTo: number | undefined
+    let resolvingSince = 0
+    let turnSentAt = 0
+    let freshFrom = 0
+    let deliveringNow = new Set<string>()
+    let lastToggle: Element | null = null
+    let restored: { text: string; at: number } | undefined
+    let followed = ''
+    let allSessions: ClaudeSession[] = handle.props.relatives ?? []
+
+    async function pickUpRestoredDraft() {
+      try {
+        let screen = await fetchPrompt({ sandboxId: handle.props.sandboxId, sessionId: session.id })
+        let draft = screen.draft?.trim()
+        if (!draft || !log.userPrompts().includes(draft)) return
+        restored = { text: draft, at: Date.now() }
+        toast.success('Your message is back in the box', 'Edit it and send it again, or clear it.')
+        scheduleRender()
+      } catch {}
+    }
+
+    function followMovedSession(fresh: ClaudeSession, sessions: ClaudeSession[]) {
+      let next = sessionMoved({ id: fresh.id, running: fresh.running, archived: fresh.archived, startedAt: fresh.startedAt, tmux: fresh.tmux || session.tmux }, sessions)
+      if (!next || next === followed) return
+      followed = next
+      toast.success('Claude moved to a new session', 'Following it here.')
+      location.assign(`/sandboxes/${encodeURIComponent(currentSandboxName())}/sessions/${encodeURIComponent(next)}`)
+    }
+
+    function isAtBottom() {
+      return window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - bottomSlack
+    }
+
+    function scrollToBottom(behavior: ScrollBehavior = 'auto') {
+      window.scrollTo({ top: Math.max(0, document.documentElement.scrollHeight - window.innerHeight), behavior })
+    }
+
+    function isPastHeader() {
+      return window.scrollY > headerScrollDepth
+    }
+
+    function arrivedByTraversal(entry: string) {
+      if (traversedTo) return traversedTo === entry
+      if (connectedOnce) return false
+      if (typeof navigation !== 'undefined' && navigation.transition) return navigation.transition.navigationType === 'traverse'
+      return loadedByBackOrForward()
+    }
+
+    function rememberWhereReading() {
+      if (!connectedTo || restoringTo !== undefined) return
+      rememberReadingPosition(historyEntryKey(), stuck ? null : window.scrollY)
+    }
+
+    function restoreReadingPosition() {
+      if (restoringTo === undefined) return
+      let reachable = document.documentElement.scrollHeight - window.innerHeight
+      window.scrollTo({ top: Math.min(restoringTo, Math.max(0, reachable)), behavior: 'instant' })
+      lastScrollY = window.scrollY
+      if (backlogSettled && !navigating) restoringTo = undefined
+    }
+
+    function stopRestoring() {
+      restoringTo = undefined
+    }
+
+    function scrollToBottomWithBar() {
+      scrollToBottom()
+      let past = isPastHeader()
+      if (past === scrolledPast) return
+      scrolledPast = past
+      handle.update()
+    }
+
+    function scheduleRender() {
+      if (renderQueued) return
+      renderQueued = true
+      requestAnimationFrame(() => {
+        renderQueued = false
+        handle.update()
+        if (stuck) handle.queueTask(scrollToBottomWithBar)
+        else if (restoringTo !== undefined) handle.queueTask(restoreReadingPosition)
+      })
+    }
+
+    function settlePending(event: SessionEvent) {
+      if (event.kind === 'tool_result') {
+        pending = pending.filter((message) => !message.answering)
+        return
+      }
+      if ((event.kind !== 'user' && event.kind !== 'queued') || !event.text) return
+      let text = event.text.trim()
+      let index = pending.findIndex((message) => message.text === text)
+      if (index >= 0) pending.splice(index, 1)
+    }
+
+    let renamedTo = ''
+
+    function currentSandboxName() {
+      return renamedTo || handle.props.sandboxName
+    }
+
+    function followRename(name: string) {
+      if (!name || name === currentSandboxName()) return
+      let previous = `/sandboxes/${encodeURIComponent(currentSandboxName())}/`
+      renamedTo = name
+      if (location.pathname.startsWith(previous)) {
+        history.replaceState(history.state, '', `/sandboxes/${encodeURIComponent(name)}/${location.pathname.slice(previous.length)}${location.search}${location.hash}`)
+      }
+      scheduleRender()
+    }
+
+    function ownsMessage(message: Message) {
+      return message.sandboxId === handle.props.sandboxId && (message.claudeId === session.id || Boolean(session.key && message.sessionKey === session.key))
+    }
+
+    async function loadMessages(signal: AbortSignal) {
+      try {
+        let fresh = await listMessages({ sandboxId: handle.props.sandboxId, sessionId: session.id }, signal)
+        if (signal.aborted) return
+        messages = fresh.reduce((list, message) => upsertMessage(list, message), [] as Message[])
+        scheduleRender()
+      } catch {}
+    }
+
+    function settleSent(message: Message | undefined, local: PendingMessage) {
+      if (!message) return
+      messages = upsertMessage(messages, message)
+      if (message.status !== 'pending') local.beside = sentBesideTerminal(message)
+      else if (local.toIdle) holdWhileDelivering(message, local)
+      else pending = pending.filter((candidate) => candidate !== local)
+      scheduleRender()
+    }
+
+    function showEarlier() {
+      if (earlier !== 'available' || !connection) return
+      earlier = 'loading'
+      scheduleRender()
+      let fetching = new AbortController()
+      connection.signal.addEventListener('abort', () => fetching.abort())
+      let collected: SessionEvent[] = []
+      let more = false
+      streamSessionEvents(
+        sessionEventsUrl(handle.props.sandboxId, session.id, earlierTail),
+        {
+          onEvent(event) {
+            collected.push(event)
+          },
+          onEarlier() {
+            more = true
+          },
+          onState() {},
+          onReady() {
+            fetching.abort()
+            prependEarlier(collected, more)
+          },
+        },
+        fetching.signal,
+      )
+    }
+
+    function prependEarlier(events: SessionEvent[], more: boolean) {
+      earlier = more ? 'cut' : ''
+      let merged = withEarlierEvents(log, events)
+      if (merged) log = recentTranscript(connectedTo, merged)
+      log.earlierLoaded = true
+      log.olderCut = more
+      let anchor = document.querySelector('.transcript-earlier')?.nextElementSibling
+      let before = anchor?.getBoundingClientRect().top
+      stuck = false
+      handle.update()
+      if (anchor && before !== undefined) heldAnchor = { element: anchor, top: before, until: performance.now() + anchorHoldMs }
+      handle.queueTask(keepAnchorInPlace)
+    }
+
+    function keepToastsAboveDock() {
+      let dock = document.querySelector('.transcript-dock')
+      if (!dock) return
+      let box = dock.getBoundingClientRect()
+      let docked = box.bottom > window.innerHeight - dock.clientHeight
+      document.documentElement.style.setProperty('--dock-clearance', `${docked ? Math.max(0, Math.round(window.innerHeight - box.top)) : 0}px`)
+    }
+
+    function keepAnchorInPlace() {
+      if (!heldAnchor) return
+      if (!heldAnchor.element.isConnected || performance.now() > heldAnchor.until) {
+        heldAnchor = null
+        return
+      }
+      let drift = heldAnchor.element.getBoundingClientRect().top - heldAnchor.top
+      if (Math.abs(drift) >= 1) window.scrollBy(0, drift)
+    }
+
+    function earlierMessages() {
+      if (!earlier) return null
+      return (
+        <div key="earlier" class="transcript-notice transcript-earlier">
+          {earlier === 'cut' ? (
+            'Older messages are not shown'
+          ) : (
+            <button type="button" class="btn btn-ghost btn-sm" disabled={earlier === 'loading'} mix={on('click', showEarlier)}>
+              {earlier === 'loading' ? 'Loading earlier messages…' : 'Show earlier messages'}
+            </button>
+          )}
+        </div>
+      )
+    }
+
+    function showStreamDot(state: StreamState) {
+      if (state === 'live') {
+        clearTimeout(dotTimer)
+        dotTimer = undefined
+        dotConnecting = false
+        return
+      }
+      dotTimer ??= setTimeout(() => {
+        dotTimer = undefined
+        dotConnecting = streamState !== 'live'
+        scheduleRender()
+      }, streamDotGraceMs)
+    }
+
+    function followSandbox(state: SandboxState) {
+      if (state === sandboxState) return
+      sandboxState = state
+      sandboxRunning = state === 'running'
+      if (!sandboxRunning) {
+        listener?.abort()
+        listener = null
+      } else if (connection && !listener) listen(connection.signal, handle.props.sandboxId, session.id)
+      scheduleRender()
+    }
+
+    function handOverToQueue(message: Message) {
+      if (message.status !== 'pending') return
+      pending = pending.filter((candidate) => candidate.toIdle || candidate.text !== message.text)
+    }
+
+    function holdWhileIdleTakesIt(message: Message) {
+      if (message.status !== 'pending' || !session.running || session.working || session.waiting) return
+      deliveringNow.add(message.id)
+      setTimeout(() => {
+        deliveringNow.delete(message.id)
+        scheduleRender()
+      }, idleDeliveryGraceMs)
+    }
+
+    function holdWhileDelivering(message: Message, local: PendingMessage) {
+      deliveringNow.add(message.id)
+      setTimeout(() => {
+        deliveringNow.delete(message.id)
+        let current = messages.find((candidate) => candidate.id === message.id)
+        if (current && waitingMessages([current]).length > 0) pending = pending.filter((candidate) => candidate !== local)
+        scheduleRender()
+      }, local.starting ? startingDeliveryGraceMs : idleDeliveryGraceMs)
+    }
+
+    function connect() {
+      connection?.abort()
+      connection = new AbortController()
+      let signal = connection.signal
+      let { sandboxId } = handle.props
+      let sessionId = session.id
+      connectedTo = `${sandboxId}/${sessionId}`
+      setImageBase(sandboxId, sessionId)
+      log = recentTranscript(connectedTo)
+      expanded = new Set()
+      pending = []
+      unseen = 0
+      let entry = historyEntryKey()
+      restoringTo = arrivedByTraversal(entry) ? readingPosition(entry) : undefined
+      connectedOnce = true
+      stuck = restoringTo === undefined
+      streamProblem = ''
+      shownStarting = false
+      earlier = log.olderCut ? 'cut' : log.earlierAvailable && !log.earlierLoaded ? 'available' : ''
+      backlogLoaded = log.events.length > 0
+      backlogSettled = false
+      backlogOverdue = false
+      clearTimeout(settleTimer)
+      settleTimer = undefined
+      messages = []
+      loadMessages(signal)
+      listener = null
+      if (sandboxRunning) listen(signal, sandboxId, sessionId)
+    }
+
+    function listen(connectionSignal: AbortSignal, sandboxId: string, sessionId: string) {
+      let current = new AbortController()
+      listener = current
+      connectionSignal.addEventListener('abort', () => current.abort())
+      let signal = current.signal
+      if (!backlogLoaded) {
+        backlogOverdue = false
+        clearTimeout(patienceTimer)
+        patienceTimer = setTimeout(giveUpWaitingForBacklog, backlogPatienceMs)
+      }
+      streamSessionEvents(
+        sessionEventsUrl(sandboxId, sessionId),
+        {
+          onEvent(event) {
+            if (confirmingOverlap) {
+              confirmingOverlap = false
+              if (!continuesFrom(log, event)) {
+                log = recentTranscript(connectedTo, new EventLog())
+                expanded = new Set()
+              }
+            }
+            if (!log.add(event)) return
+            if (chosenModel && keptModel(event, chosenModel.at)) chosenModel = null
+            settlePending(event)
+            let visible = event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use' || event.kind === 'notice'
+            if (!stuck && visible) unseen++
+            if (backlogLoaded) refreshAfter(event)
+            if (event.kind === 'assistant') markSeen()
+            scheduleRender()
+          },
+          onReady() {
+            backlogLoaded = true
+            scheduleRender()
+          },
+          onEarlier() {
+            log.earlierAvailable = true
+            if (log.earlierLoaded || earlier) return
+            earlier = 'available'
+            scheduleRender()
+          },
+          onProblem(problem) {
+            streamProblem = problem
+            scheduleRender()
+          },
+          onState(next) {
+            if (next === 'live' && streamState !== 'live' && backlogLoaded) loadMessages(signal)
+            if (next === 'live') confirmingOverlap = true
+            streamState = next
+            if (next === 'live') markSeen()
+            showStreamDot(next)
+            scheduleRender()
+          },
+        },
+        signal,
+      )
+      pollWhileVisible(() => (session.waiting ? 5000 : 15000), (pollSignal) => refreshSession(sandboxId, sessionId, signal, pollSignal), signal)
+    }
+
+    let acting: SessionAction | null = null
+    let confirmDelete = false
+    let confirmArchive = false
+    let sharing = false
+    let resuming = false
+    let terminalOpen = false
+
+    function toggleTerminal() {
+      terminalOpen = !terminalOpen
+      handle.update()
+    }
+
+    function openShare() {
+      sharing = true
+      handle.update()
+    }
+
+    function askArchive() {
+      if (session.running && session.attached) {
+        confirmArchive = true
+        handle.update()
+        return
+      }
+      act('archive').catch(() => {})
+    }
+
+    function askDelete() {
+      confirmDelete = true
+      handle.update()
+    }
+
+    function leaveDeleted() {
+      if (acting === 'delete') return
+      toast.info(`${sessionTitle(session)} was deleted`)
+      navigate('/sessions')
+    }
+
+    async function act(action: SessionAction) {
+      if (acting) return
+      acting = action
+      handle.update()
+      let ok = await runSessionAction(session, action)
+      acting = null
+      if (ok && action === 'delete') {
+        location.href = '/sessions'
+        return
+      }
+      if (ok) changeLocally({ archived: action === 'archive', ...(action === 'archive' ? { running: false, working: false, waiting: false } : {}) })
+      handle.update()
+      refreshSoon(800)
+    }
+
+    function changeLocally(change: Partial<ClaudeSession>) {
+      freshFrom = Date.now()
+      session = { ...session, ...change }
+      reportSessionChange(session)
+    }
+
+    function shownModelFamily() {
+      if (chosenModel && (chosenModel.sessionId !== session.id || (session.model ?? '') !== chosenModel.from)) chosenModel = null
+      return chosenModel?.model ?? modelFamily(session.model)
+    }
+
+    async function refreshSession(sandboxId: string, sessionId: string, signal: AbortSignal, pollSignal?: AbortSignal) {
+      let startedAt = Date.now()
+      let sessions = await api<ClaudeSession[]>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, { signal: pollSignal })
+      let fresh = (sessions ?? []).find((candidate) => candidate.id === sessionId)
+      if (!fresh || signal.aborted || startedAt < freshFrom) return
+      followMovedSession(fresh, sessions ?? [])
+      freshFrom = startedAt
+      session = fresh
+      reportSessionChange(fresh)
+      if (resolvingSince && startedAt >= resolvingSince && !fresh.waiting) resolvingSince = 0
+      if (settling()) refreshSoon(1000)
+      scheduleRender()
+    }
+
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined
+
+    function refreshAfter(event: SessionEvent) {
+      if (event.kind === 'tool_result' && session.waiting) {
+        resolvingSince = Date.now()
+        refreshSoon(300)
+      } else if (event.kind === 'assistant' || event.kind === 'notice' || event.kind === 'user') refreshSoon(900)
+    }
+
+    function settling() {
+      let last = log.events[log.events.length - 1]
+      return session.working && last?.kind === 'assistant' && Date.now() - Date.parse(last.time) < settleWindowMs
+    }
+
+    function refreshSoon(delay: number) {
+      let { sandboxId } = handle.props
+      let sessionId = session.id
+      let signal = connection?.signal
+      if (!signal) return
+      clearTimeout(refreshTimer)
+      refreshTimer = setTimeout(() => {
+        if (document.visibilityState !== 'visible') return
+        refreshSession(sandboxId, sessionId, signal).catch(() => {})
+      }, delay)
+    }
+
+    function markSeen() {
+      clearTimeout(readTimer)
+      readTimer = setTimeout(() => {
+        if (document.visibilityState !== 'visible') return
+        let latestEvent = log.events.length > 0 ? log.events[log.events.length - 1]!.time : undefined
+        let newest = Math.max(...[latestEvent, session.lastReplyAt].map((time) => (time ? Date.parse(time) : NaN)).filter((time) => !Number.isNaN(time)), 0)
+        let through = newest > 0 ? new Date(newest).toISOString() : undefined
+        markRead({ sandboxId: handle.props.sandboxId, sessionId: session.id }, through)
+          .then(() => {
+            session = { ...session, unread: false }
+            reportSessionChange(session)
+          })
+          .catch(() => {})
+      }, 800)
+    }
+
+    handle.signal.addEventListener('abort', () => {
+      connection?.abort()
+      clearTimeout(readTimer)
+      clearTimeout(refreshTimer)
+      clearTimeout(dotTimer)
+      clearTimeout(settleTimer)
+      clearTimeout(patienceTimer)
+      clearTitlePart('state')
+    })
+
+    handle.queueTask(() => {
+      watchAllSessions((sessions) => {
+        allSessions = sessions
+        scheduleRender()
+      }, handle.signal)
+      document.addEventListener(
+        'keydown',
+        (event) => {
+          if (event.key !== '`' || !event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+          event.preventDefault()
+          toggleTerminal()
+        },
+        { signal: handle.signal },
+      )
+      document.addEventListener(
+        'visibilitychange',
+        () => {
+          if (document.visibilityState === 'visible') markSeen()
+        },
+        { signal: handle.signal },
+      )
+      window.addEventListener(
+        'scroll',
+        () => {
+          let past = isPastHeader()
+          let scrolledUp = window.scrollY < lastScrollY
+          lastScrollY = window.scrollY
+          let next = restoringTo === undefined && (isAtBottom() || (stuck && (navigating || !scrolledUp)))
+          if (next === stuck && past === scrolledPast) return
+          stuck = next
+          scrolledPast = past
+          if (stuck) unseen = 0
+          handle.update()
+        },
+        { signal: handle.signal, passive: true },
+      )
+      let navigationSettleTimer: ReturnType<typeof setTimeout> | undefined
+      function holdBottomThroughNavigation(event?: NavigateEvent) {
+        if (event) rememberWhereReading()
+        if (event?.navigationType === 'traverse') traversedTo = `entry:${event.destination.key}`
+        else if (event) traversedTo = ''
+        clearTimeout(navigationSettleTimer)
+        navigating = true
+      }
+      function stopHoldingBottom() {
+        if (!navigating) return
+        clearTimeout(navigationSettleTimer)
+        navigating = false
+        lastScrollY = window.scrollY
+      }
+      function releaseAfterNavigation() {
+        requestAnimationFrame(() => {
+          if (navigating && stuck) scrollToBottom()
+          restoreReadingPosition()
+        })
+        navigationSettleTimer = setTimeout(() => {
+          if (navigating && stuck) scrollToBottom()
+          stopHoldingBottom()
+          restoreReadingPosition()
+        }, navigationScrollSettleMs)
+      }
+      for (let type of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+        window.addEventListener(type, stopHoldingBottom, { signal: handle.signal, capture: true, passive: true })
+        window.addEventListener(type, stopRestoring, { signal: handle.signal, capture: true, passive: true })
+      }
+      window.addEventListener('pagehide', rememberWhereReading, { signal: handle.signal })
+      handle.signal.addEventListener('abort', () => clearTimeout(navigationSettleTimer))
+      if (typeof navigation !== 'undefined') {
+        navigation.addEventListener('navigate', holdBottomThroughNavigation, { signal: handle.signal })
+        navigation.addEventListener('navigatesuccess', releaseAfterNavigation, { signal: handle.signal })
+        navigation.addEventListener('navigateerror', releaseAfterNavigation, { signal: handle.signal })
+        if (navigation.transition) holdBottomThroughNavigation()
+      }
+      let contentResized = new ResizeObserver(() => {
+        if (stuck) scrollToBottom()
+        else if (restoringTo !== undefined) restoreReadingPosition()
+        else keepAnchorInPlace()
+        keepToastsAboveDock()
+      })
+      let dock = document.querySelector('.transcript-dock')
+      let dockResized = new ResizeObserver(keepToastsAboveDock)
+      if (dock) dockResized.observe(dock)
+      window.addEventListener('resize', keepToastsAboveDock, { signal: handle.signal })
+      handle.signal.addEventListener('abort', () => {
+        dockResized.disconnect()
+        document.documentElement.style.removeProperty('--dock-clearance')
+      })
+      for (let input of ['wheel', 'touchstart', 'keydown'] as const) {
+        window.addEventListener(input, () => (heldAnchor = null), { signal: handle.signal, passive: true })
+      }
+      contentResized.observe(document.body)
+      handle.signal.addEventListener('abort', () => contentResized.disconnect())
+      document.addEventListener(
+        'click',
+        (event) => {
+          lastToggle = event.target instanceof Element ? event.target.closest('.tool-head, .tool-group-head') : null
+        },
+        { signal: handle.signal, capture: true },
+      )
+      document.addEventListener(
+        'load',
+        (event) => {
+          if (stuck && event.target instanceof HTMLImageElement) scrollToBottom()
+          else if (event.target instanceof HTMLImageElement) keepAnchorInPlace()
+        },
+        { signal: handle.signal, capture: true },
+      )
+      subscribe((event) => {
+        if (event.type === 'message' && ownsMessage(event.message)) {
+          let arriving = !messages.some((message) => message.id === event.message.id)
+          messages = upsertMessage(messages, event.message)
+          handOverToQueue(event.message)
+          if (arriving) holdWhileIdleTakesIt(event.message)
+          scheduleRender()
+        }
+        if (event.type === 'resync' && connection) loadMessages(connection.signal)
+        if (event.type === 'sessions' && event.sandboxId === handle.props.sandboxId) refreshSoon(0)
+        if (event.type === 'session.deleted' && event.sandboxId === handle.props.sandboxId && event.deleted === session.id) leaveDeleted()
+        if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followSandbox(event.sandbox.state)
+        if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followRename(event.sandbox.name)
+      }, handle.signal)
+      connect()
+    })
+
+    function toggle(id: string) {
+      if (expanded.has(id)) expanded.delete(id)
+      else expanded.add(id)
+      let anchor = lastToggle?.isConnected ? lastToggle : null
+      let before = anchor?.getBoundingClientRect().top
+      handle.update()
+      if (!anchor || before === undefined) return
+      handle.queueTask(() => {
+        if (!anchor.isConnected) return
+        window.scrollBy({ top: anchor.getBoundingClientRect().top - before, behavior: 'instant' })
+        stuck = isAtBottom()
+      })
+    }
+
+    let openedKey = ''
+
+    function noteOpened() {
+      let key = `${handle.props.sandboxId}/${session.id}`
+      if (key === openedKey) return
+      openedKey = key
+      recordSessionOpen(session)
+      markOpened({ sandboxId: handle.props.sandboxId, sessionId: session.id }).catch(() => {})
+    }
+
+    function giveUpWaitingForBacklog() {
+      backlogOverdue = true
+      scheduleRender()
+    }
+
+    function settleBacklog() {
+      backlogSettled = true
+      if (restoringTo !== undefined) handle.queueTask(restoreReadingPosition)
+      scheduleRender()
+    }
+
+    function syncTitle(prefix: string) {
+      setTitlePart('state', prefix)
+    }
+
+    return () => {
+      let { sandboxId } = handle.props
+      let sandboxName = currentSandboxName()
+      if (handle.props.session.id !== session.id) session = handle.props.session
+      if (openedKey !== `${sandboxId}/${session.id}`) handle.queueTask(noteOpened)
+      if (connectedTo && connectedTo !== `${sandboxId}/${session.id}`) handle.queueTask(connect)
+      let state = sessionState({ ...session, signIn: undefined })
+      if (state === 'working' && endsInterrupted(log.events)) state = 'ready'
+      let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
+      let working = state === 'working' || resolving
+      let waiting = state === 'waiting' && !resolving
+      let items = groupTranscript(log.events.filter((event) => !log.isPairedResult(event)))
+      let sandboxHref = `/sandboxes/${encodeURIComponent(sandboxName || sandboxId)}`
+      let target = { sandboxId, sessionId: session.id }
+      let question = pendingQuestion(log.events, log.results, working || waiting)
+      let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
+      let queue = log.visibleQueue()
+      let outgoing = [
+        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false, answering: false, beside: false, from: item.from })),
+        ...pending
+          .filter((message) => echoesInTranscript(message, Date.now()))
+          .map((message) => ({
+            key: `p${message.id}`,
+            text: message.text,
+            queued: false,
+            starting: message.starting,
+            answering: message.answering,
+            beside: message.beside,
+            from: undefined,
+          })),
+      ]
+      let sendingToIdle = new Set(pending.filter((message) => message.toIdle).map((message) => message.text.trim()))
+      let mailboxMessages =
+        deliveringNow.size > 0 || sendingToIdle.size > 0 ? messages.filter((message) => !deliveringNow.has(message.id) && !sendingToIdle.has(message.text.trim())) : messages
+      let mailboxWaiting = waitingMessages(mailboxMessages).length
+      let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
+      let signingIn = activity !== undefined && toolKind(activity.tool) === 'login'
+      let emptySoFar = items.length === 0 && outgoing.length === 0
+      if (!emptySoFar || backlogSettled) shownStarting = false
+      let starting = emptySoFar && (session.starting || shownStarting)
+      if (starting) shownStarting = true
+      let loadingTranscript = sandboxRunning && !backlogLoaded && !backlogOverdue && !starting && outgoing.length === 0
+      if (backlogLoaded && !backlogSettled && !settleTimer) settleTimer = setTimeout(settleBacklog, backlogSettleMs)
+      syncTitle(question || waiting || signingIn ? '❓' : working ? '●' : '')
+
+      return (
+        <div class="page transcript-page" data-quiet={backlogSettled ? undefined : ''}>
+          <div class="transcript-bar" data-visible={scrolledPast ? '' : undefined} inert={!scrolledPast}>
+            <SessionStatus session={session} compact />
+            <span class="transcript-bar-title">{sessionTitle(session)}</span>
+            <span class="live" data-state={!sandboxRunning ? 'stopped' : dotConnecting ? 'connecting' : 'live'}>
+              <span class="live-dot" />
+            </span>
+            <span class="transcript-bar-actions">
+              <button
+                type="button"
+                class="icon-btn"
+                aria-label="Terminal"
+                aria-pressed={terminalOpen ? 'true' : 'false'}
+                title="Open a terminal in this sandbox (Ctrl+`)"
+                mix={on('click', toggleTerminal)}
+              >
+                <Icon name="terminal" size={14} />
+              </button>
+              <a class="icon-btn wide-only" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
+                <Icon name="monitor" size={14} />
+              </a>
+              <button type="button" class="icon-btn wide-only" aria-label="Share" title="Create a read-only link to this session" mix={on('click', openShare)}>
+                <Icon name="link" size={14} />
+              </button>
+              {session.archived ? (
+                <>
+                  <button type="button" class="icon-btn" aria-label="Restore" title="Restore" disabled={acting !== null} mix={on('click', () => act('restore'))}>
+                    {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
+                  </button>
+                  <button type="button" class="icon-btn danger" aria-label="Delete" title="Delete" disabled={acting !== null} mix={on('click', askDelete)}>
+                    {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
+                  </button>
+                </>
+              ) : (
+                <button type="button" class="icon-btn" aria-label="Archive" title={archiveHint} disabled={acting !== null} mix={on('click', askArchive)}>
+                  {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
+                </button>
+              )}
+            </span>
+            <button type="button" class="icon-btn" aria-label="Scroll to top" mix={on('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }))}>
+              <Icon name="arrowUp" size={14} />
+            </button>
+          </div>
+          <header class="transcript-header">
+            <nav class="breadcrumb" aria-label="Breadcrumb">
+              <a href="/sessions">Sessions</a>
+              <Icon name="chevronRight" size={13} />
+              <a href={sandboxHref}>
+                {sandboxName || sandboxId}
+              </a>
+            </nav>
+            <h1 class="transcript-title">{sessionTitle(session)}</h1>
+            <SessionRelatives session={session} sessions={allSessions} />
+            <div class="transcript-meta">
+              {session.cwd && (
+                <span class="session-meta-item mono" title={session.cwd}>
+                  <Icon name="folder" size={13} />
+                  <span class="truncate">{shortenPath(session.cwd)}</span>
+                </span>
+              )}
+              {session.running && session.model ? (
+                <select
+                  class="select select-compact"
+                  aria-label="Model"
+                  title={session.model}
+                  value={shownModelFamily()}
+                  mix={on('change', async (event) => {
+                    let select = event.currentTarget
+                    let model = select.value
+                    if (!model) return
+                    try {
+                      await changeModel(target, model)
+                      chosenModel = { sessionId: session.id, model, from: session.model ?? '', at: Date.now() }
+                      toast.success(`Switching to ${modelLabel(model)}`)
+                      refreshSoon(2500)
+                    } catch (caught) {
+                      select.value = shownModelFamily()
+                      toast.error('Could not change the model', errorMessage(caught))
+                    }
+                    handle.update()
+                  })}
+                >
+                  {!shownModelFamily() && <option value="">{session.model}</option>}
+                  {modelOptions.map((option) => (
+                    <option key={option.value} value={option.value} selected={option.value === shownModelFamily()}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                session.model && <span class="session-meta-item hide-sm" title={session.model}>{modelVersion(session.model)}</span>
+              )}
+              <SessionRoutines claudeId={session.id} sandboxId={sandboxId} initial={handle.props.routines} zone={handle.props.zone} />
+              {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (
+                <a class="origin-badge" href={routineHref({ id: session.origin.id ?? '', name: session.origin.name ?? '' })} title="This session was started by a routine">
+                  <Icon name="repeat" size={12} />
+                  Started by routine <strong>{session.origin.name ? humanName(session.origin.name) : session.origin.id}</strong>
+                </a>
+              )}
+              {session.archived && (
+                <span class="pill session-pill tone-archived">
+                  <Icon name="archive" size={11} />
+                  Archived
+                </span>
+              )}
+              {streamState === 'reconnecting' && sandboxRunning && (
+                <span class="live" data-state="connecting" role="status" aria-label="Reconnecting" title={streamProblem ? `Transcript stream: ${streamProblem}` : 'Transcript stream'}>
+                  <span class="live-dot" />
+                  <span class="hide-sm">Reconnecting…</span>
+                </span>
+              )}
+              <span class="transcript-meta-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  aria-label="Terminal"
+                  aria-pressed={terminalOpen ? 'true' : 'false'}
+                  title="Open a terminal in this sandbox (Ctrl+`)"
+                  mix={on('click', toggleTerminal)}
+                >
+                  <Icon name="terminal" size={14} />
+                  <span class="hide-sm">Terminal</span>
+                </button>
+                <a class="btn btn-sm btn-ghost" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
+                  <Icon name="monitor" size={14} />
+                  <span class="hide-sm">Desktop</span>
+                </a>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost hide-sm"
+                  title="Open this session from your own terminal"
+                  mix={on('click', () => {
+                    resuming = true
+                    handle.update()
+                  })}
+                >
+                  <Icon name="terminal" size={14} />
+                  Resume in terminal
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  aria-label="Share"
+                  title="Create a read-only link to this session"
+                  mix={on('click', openShare)}
+                >
+                  <Icon name="link" size={14} />
+                  <span class="hide-sm">Share</span>
+                </button>
+                {session.archived ? (
+                  <>
+                    <button type="button" class="btn btn-sm btn-ghost" aria-label="Restore" disabled={acting !== null} mix={on('click', () => act('restore'))}>
+                      {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
+                      <span class="hide-sm">Restore</span>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost btn-danger"
+                      aria-label="Delete"
+                      disabled={acting !== null}
+                      mix={on('click', askDelete)}
+                    >
+                      {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
+                      <span class="hide-sm">Delete</span>
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost"
+                    aria-label="Archive"
+                    title={archiveHint}
+                    disabled={acting !== null}
+                    mix={on('click', askArchive)}
+                  >
+                    {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
+                    <span class="hide-sm">Archive</span>
+                  </button>
+                )}
+              </span>
+            </div>
+          </header>
+
+          <div class="transcript" role="log" aria-live="polite" aria-busy={working ? 'true' : 'false'}>
+            {starting ? (
+              <>
+                {session.firstPrompt && (
+                  <div class="msg-user outgoing">
+                    <div class="msg-user-stack">
+                      <UserBubble text={session.firstPrompt} />
+                    </div>
+                  </div>
+                )}
+                <div class="transcript-loading">
+                  <Spinner />
+                  Starting Claude in {sandboxName || 'the sandbox'}…
+                </div>
+              </>
+            ) : loadingTranscript ? (
+              <div class="transcript-loading loading-late">
+                <Spinner />
+                {streamProblem ? `Can’t load the transcript yet: ${streamProblem}. Retrying…` : 'Loading transcript…'}
+              </div>
+            ) : items.length === 0 && outgoing.length === 0 && !backlogLoaded && !sandboxRunning ? (
+              <div class="transcript-empty">
+                <Icon name="message" size={22} />
+                <p>
+                  {sandboxName || 'The sandbox'} is {sandboxState === 'stopped' || sandboxState === 'error' ? 'stopped' : sandboxState === 'stopping' ? 'stopping' : 'starting'}
+                </p>
+                <span>Its transcript shows once it runs.{sandboxState === 'stopped' && mailboxWaiting === 0 ? ' A message sent below starts it.' : ''}</span>
+              </div>
+            ) : items.length === 0 && outgoing.length === 0 ? (
+              <div class="transcript-empty">
+                <Icon name="message" size={22} />
+                <p>No messages yet</p>
+                <span>Say something below to get Claude going.</span>
+              </div>
+            ) : (
+              [earlierMessages(), ...items.map((item) => {
+                if (item.kind === 'tools') {
+                  return (
+                    <ToolGroup key={item.id} id={item.id} events={item.events} results={log.results} working={working || waiting} open={expanded} onToggle={toggle} />
+                  )
+                }
+                let { event } = item
+                if (event.kind === 'tool_use' && toolKind(event.tool) === 'todo') {
+                  return <PlanCard key={event.id} event={event} latest={event.id === lastPlan?.id} />
+                }
+                if (event.kind === 'tool_use' && routineToolKind(event.tool)) {
+                  return (
+                    <RoutineToolCard
+                      key={event.id}
+                      event={event}
+                      result={event.toolUseId ? log.results.get(event.toolUseId) : undefined}
+                      sandboxName={sandboxName || sandboxId}
+                    />
+                  )
+                }
+                if (event.kind === 'tool_use' && toolKind(event.tool) === 'login') {
+                  return <LoginToolCard key={event.id} event={event} result={event.toolUseId ? log.results.get(event.toolUseId) : undefined} sandboxId={sandboxId} />
+                }
+                if (event.kind === 'tool_use') {
+                  return (
+                    <AnsweredCard
+                      key={event.id}
+                      event={event}
+                      result={event.toolUseId ? log.results.get(event.toolUseId) : undefined}
+                      pending={question?.event.id === event.id}
+                      target={target}
+                    />
+                  )
+                }
+                if (event.kind === 'tool_result') {
+                  return <ResultCard key={event.id} event={event} open={expanded.has(event.id)} onToggle={() => toggle(event.id)} />
+                }
+                return <TranscriptEvent key={event.id} event={event} />
+              })]
+            )}
+            {outgoing.map((message) => (
+              <div key={message.key} class="msg-user outgoing" data-from={message.from?.kind}>
+                <div class="msg-user-stack">
+                  {message.from && message.from.kind !== 'person' && (
+                    <span class="msg-user-from">
+                      <Icon name="cornerDownLeft" size={11} />
+                      {fromLabel(message.from)}
+                    </span>
+                  )}
+                  <UserBubble text={message.text} />
+                  <span class="msg-user-state">
+                    {message.beside ? (
+                      <>
+                        <Icon name="check" size={11} />
+                        Sent
+                      </>
+                    ) : message.starting ? (
+                      <>
+                        <Spinner size={10} />
+                        Starting Claude…
+                      </>
+                    ) : message.answering ? (
+                      <>
+                        <Spinner size={10} />
+                        Answering Claude’s question…
+                      </>
+                    ) : message.queued ? (
+                      <>
+                        <Icon name="clock" size={11} />
+                        Queued
+                      </>
+                    ) : (
+                      <>
+                        <Spinner size={10} />
+                        Sending…
+                      </>
+                    )}
+                  </span>
+                </div>
+              </div>
+            ))}
+            {sandboxRunning && !session.running && !working && !waiting && backlogSettled && pending.length === 0 && endsUnfinished(log.events) && (
+              <div class="transcript-notice">Claude stopped before finishing this turn. Send a message to pick it up again.</div>
+            )}
+            {working && !question && !signingIn && !loadingTranscript && !starting && <WorkingIndicator since={turnStartedAt(log.events, turnSentAt)} activity={activity ? toolPhrase(activity, 'running') : ''} />}
+            {question && (
+              <div class="transcript-waiting" role="status">
+                <Icon name="help" size={13} />
+                Waiting for your answer
+              </div>
+            )}
+            {waiting && !question && (
+              <PromptBanner
+                target={target}
+                detail={session.waitingFor}
+                tool={activity}
+                concealed={loadingTranscript}
+                onSettled={() => {
+                  refreshSoon(250)
+                  setTimeout(pickUpRestoredDraft, 900)
+                }}
+                onResize={() => {
+                  if (stuck) scrollToBottom()
+                }}
+              />
+            )}
+          </div>
+
+          <div class="transcript-dock">
+            {!stuck && items.length > 0 && (
+              <button
+                type="button"
+                class="jump-latest"
+                mix={on('click', () => {
+                  stuck = true
+                  unseen = 0
+                  scrollToBottom('smooth')
+                  handle.update()
+                })}
+              >
+                <Icon name="arrowDown" size={14} />
+                {unseen > 0 ? `${unseen} new` : 'Jump to latest'}
+              </button>
+            )}
+            <MessageQueue
+              messages={mailboxMessages}
+              target={target}
+              onChange={(message) => {
+                messages = upsertMessage(messages, message)
+                scheduleRender()
+              }}
+            />
+            <Composer
+              target={target}
+              working={working}
+              waiting={waiting}
+              queued={queue.length + pending.filter((message) => !message.toIdle).length + mailboxWaiting}
+              history={[...log.userPrompts(), ...outgoing.map((message) => message.text)]}
+              cwd={session.cwd}
+              fill={restored}
+              onStopped={() => refreshSoon(1200)}
+              onSent={(text, sent) => {
+                let local = pending.find((message) => message.text === text)
+                if (local) settleSent(sent, local)
+                if (!slashQuery(text.split(/\s/)[0] ?? '')) return
+                pending = pending.filter((message) => message.text !== text)
+                scheduleRender()
+              }}
+              onSubmit={(text, mode) => {
+                let starting = !session.running
+                refreshSoon(starting ? 4000 : 2500)
+                let toIdle = !working && !waiting && !question
+                let message: PendingMessage = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting, mode, beside: false, toIdle, sentAt: Date.now() }
+                if (!echoesInTranscript(message, message.sentAt)) setTimeout(scheduleRender, queuedEchoDelayMs)
+                let before = session
+                if (toIdle || mode === 'interrupt') turnSentAt = Date.now()
+                pending.push(message)
+                changeLocally({ working: true, archived: false })
+                stuck = true
+                scheduleRender()
+                return () => {
+                  pending = pending.filter((candidate) => candidate !== message)
+                  changeLocally({ working: before.working, archived: before.archived })
+                  scheduleRender()
+                }
+              }}
+            />
+          </div>
+          {terminalOpen && (
+            <SessionTerminal
+              key={sandboxId}
+              sandboxId={sandboxId}
+              onClose={() => {
+                terminalOpen = false
+                handle.update()
+              }}
+            />
+          )}
+          <ResumeDialog
+            open={resuming}
+            sandbox={sandboxName || sandboxId}
+            sessionId={session.id}
+            onClose={() => {
+              resuming = false
+              handle.update()
+            }}
+          />
+          <LightboxHost />
+          <ShareDialog
+            open={sharing}
+            target={target}
+            onClose={() => {
+              sharing = false
+              handle.update()
+            }}
+          />
+          <ConfirmDialog
+            open={confirmArchive}
+            title="Archive while it is open in a terminal?"
+            body="Someone has this session open in a terminal with ent claude. Archiving stops Claude there too; sending a message later brings it back."
+            confirmLabel="Archive"
+            confirmIcon="archive"
+            onClose={() => {
+              confirmArchive = false
+              handle.update()
+            }}
+            onConfirm={async () => {
+              confirmArchive = false
+              await act('archive')
+            }}
+          />
+          <ConfirmDialog
+            open={confirmDelete}
+            title="Delete this session?"
+            body="The session and its transcript are removed from the sandbox for good. This can't be undone."
+            confirmLabel="Delete session"
+            onClose={() => {
+              confirmDelete = false
+              handle.update()
+            }}
+            onConfirm={async () => {
+              confirmDelete = false
+              await act('delete')
+            }}
+          />
+        </div>
+      )
+    }
+  },
+)
+
+export function WorkingIndicator(handle: Handle<{ since?: number; activity: string }>) {
+  let timer: ReturnType<typeof setInterval> | undefined
+  handle.queueTask(() => {
+    timer = setInterval(() => handle.update(), 1000)
+  })
+  handle.signal.addEventListener('abort', () => clearInterval(timer))
+
+  return () => {
+    let { since, activity } = handle.props
+    let elapsed = since && !Number.isNaN(since) ? formatElapsed(Date.now() - since) : ''
+    return (
+      <div class="transcript-working" role="status">
+        <span class="working-dots" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </span>
+        <span class="working-activity">{activity || 'Claude is working…'}</span>
+        {elapsed && <span class="working-elapsed">{elapsed}</span>}
+      </div>
+    )
+  }
+}
+
+const eventTimes = new Map<string, string | undefined>()
+
+function localTimestamp(date: Date) {
+  let two = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ${two(date.getHours())}:${two(date.getMinutes())}:${two(date.getSeconds())}`
+}
+
+function eventTime(event: SessionEvent) {
+  let known = eventTimes.get(event.time)
+  if (known !== undefined || eventTimes.has(event.time)) return known
+  if (eventTimes.size >= 5000) eventTimes.clear()
+  let time = Date.parse(event.time)
+  let shown = Number.isNaN(time) ? undefined : localTimestamp(new Date(time))
+  eventTimes.set(event.time, shown)
+  return shown
+}
+
+const collapsedUserLines = 14
+
+function isLongPrompt(text: string) {
+  return text.split('\n').length > collapsedUserLines || text.length > 1200
+}
+
+function UserBubble(handle: Handle<{ text: string }>) {
+  return () => {
+    let { text, files } = splitAttachments(handle.props.text)
+    return (
+      <>
+        {files.length > 0 && <SentAttachments files={files} />}
+        {text && (
+          <div class="msg-user-bubble" data-clamped={isLongPrompt(text) ? '' : undefined}>
+            <span class="msg-user-text">{text}</span>
+          </div>
+        )}
+      </>
+    )
+  }
+}
+
+function UserMessage(handle: Handle<{ event: SessionEvent }>) {
+  let showAll = false
+  return () => {
+    let { event } = handle.props
+    let { text, files } = splitAttachments(event.text ?? '')
+    let long = isLongPrompt(text)
+    let clamped = long && !showAll
+    let label = event.from?.kind === 'person' ? null : fromLabel(event.from)
+    return (
+      <div class="msg-user" title={eventTime(event)} data-from={event.from?.kind}>
+        <div class="msg-user-stack">
+          {label && (
+            <span class="msg-user-from">
+              <Icon name={event.from?.kind === 'routine' ? 'repeat' : event.from?.kind === 'reminder' ? 'clock' : 'cornerDownLeft'} size={11} />
+              {label}
+            </span>
+          )}
+          {event.images?.length ? <ImageStrip images={event.images} /> : null}
+          {files.length > 0 && <SentAttachments files={files} />}
+          {text && (
+            <div class="msg-user-bubble" data-clamped={clamped ? '' : undefined}>
+              <span class="msg-user-text">{text}</span>
+            </div>
+          )}
+          {long && (
+            <button
+              type="button"
+              class="msg-user-more"
+              mix={on('click', () => {
+                showAll = !showAll
+                handle.update()
+              })}
+            >
+              {showAll ? 'Show less' : 'Show more'}
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+}
+
+function AssistantMessage(handle: Handle<{ event: SessionEvent }>) {
+  let blocks: Block[] | null = null
+  let parsedText: string | undefined
+  return () => {
+    let { event } = handle.props
+    if (parsedText !== event.text) {
+      parsedText = event.text
+      blocks = parseMarkdown(event.text ?? '')
+    }
+    return (
+      <div class="msg-assistant-wrap" title={eventTime(event)}>
+        <div class="msg-assistant md">
+          <Markdown blocks={blocks ?? []} />
+        </div>
+        <div class="msg-actions">
+          <CopyButton value={event.text ?? ''} name="Copy Claude's reply" />
+        </div>
+      </div>
+    )
+  }
+}
+
+export function TranscriptEvent(handle: Handle<{ event: SessionEvent }>) {
+  return () => {
+    let { event } = handle.props
+    if (event.kind === 'user') return <UserMessage event={event} />
+    if (event.kind === 'assistant') return <AssistantMessage event={event} />
+    if (event.kind === 'notice') return <div class="transcript-notice">{withInlineCode(event.text ?? '')}</div>
+    return null
+  }
+}
+
+function endsUnfinished(events: SessionEvent[]) {
+  for (let index = events.length - 1; index >= 0; index--) {
+    let event = events[index]
+    if (event.kind === 'assistant' || event.kind === 'notice' || event.kind === 'rewound') return false
+    if (event.kind === 'user' || event.kind === 'tool_use' || event.kind === 'tool_result') return true
+  }
+  return false
+}
+
+function endsInterrupted(events: SessionEvent[]) {
+  for (let index = events.length - 1; index >= 0; index--) {
+    let event = events[index]
+    if (event.kind === 'notice' && event.text === 'Interrupted') return true
+    if (event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use') return false
+  }
+  return false
+}
+
+function withInlineCode(text: string) {
+  return text.split(/`([^`\n]+)`/).map((part, index) => (index % 2 === 1 ? <code>{part}</code> : part))
+}
+
+function keptModel(event: SessionEvent, since: number) {
+  return event.kind === 'notice' && /^Kept model as\b/.test(event.text ?? '') && Date.parse(event.time) >= since - 5000
+}
+
+const shownRelatives = 4
+
+function SessionRelatives(handle: Handle<{ session: ClaudeSession; sessions: ClaudeSession[] }>) {
+  let showAll = false
+  return () => {
+    let { session, sessions } = handle.props
+    let parent = parentOf(session, sessions)
+    let children = childrenOf(session, sessions).sort(byUpdated)
+    if (!session.parentId && children.length === 0) return null
+    let parentHref = parent
+      ? sessionHref(parent)
+      : `/sandboxes/${encodeURIComponent(session.parentSandboxId || session.sandboxId)}/sessions/${encodeURIComponent(session.parentId ?? '')}`
+    let visible = showAll ? children : children.slice(0, shownRelatives)
+    return (
+      <div class="session-relatives">
+        {session.parentId && (
+          <span class="session-relative-line">
+            Started by
+            <a class="session-relative" href={parentHref} data-rmx-prefetch="intent">
+              {parent ? sessionTitle(parent) : `session ${session.parentId.slice(0, 8)}`}
+            </a>
+          </span>
+        )}
+        {children.length > 0 && (
+          <span class="session-relative-line">
+            Started {children.length} session{children.length === 1 ? '' : 's'}
+            {visible.map((child) => (
+              <a key={`${child.sandboxId}/${child.id}`} class="session-relative" href={sessionHref(child)} data-state={sessionState(child)} data-rmx-prefetch="intent">
+                {sessionState(child) !== 'ready' && (
+                  <span class={`pill session-pill tone-${sessionState(child)}`} data-transitional="">
+                    <span class="dot" />
+                  </span>
+                )}
+                {sessionTitle(child)}
+              </a>
+            ))}
+            {children.length > visible.length && (
+              <button
+                type="button"
+                class="session-relative session-relative-more"
+                mix={on('click', () => {
+                  showAll = true
+                  handle.update()
+                })}
+              >
+                {children.length - visible.length} more
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+    )
+  }
+}

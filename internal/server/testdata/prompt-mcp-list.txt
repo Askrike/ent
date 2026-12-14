@@ -1,0 +1,48 @@
+ ▐▛███▛█   Claude Code v2.1.337
+▝▜██████▀  Haiku 5.5 · Claude API
+ ▝▝   ▝▝   /home/user
+
+⚠ 1 MCP server needs authentication · run /mcp
+
+  Fable 5.2 is here for your longest and toughest coding tasks. It draws down usage faster than Opus 5.5. Switch with /model.
+
+❯ /mcp
+  ⎿  MCP dialog dismissed
+
+❯ Reply with exactly: ALPHA
+
+● ALPHA
+
+✻ Cogitated for 0s · done 5:08 PM
+
+∷ Auto now compacts near 400k tokens · /autocompact 1m to opt out
+
+❯ /mcp
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  MCP servers
+  5 servers
+
+    User MCPs (/home/user/.claude.json)
+  ❯ ✔ bat                29 tools
+    ✔ browser            32 tools
+    ✔ desktop            10 tools
+    ⚠ linear             needs sign-in
+
+    Other MCPs
+    ✔ claude-artifacts   42 tools
+
+  Learn more: https://code.claude.com/docs/en/mcp
+
+  ↑/↓ to navigate · Enter to view · Esc to close
+
+
+
+
+
+
+
+
+
+
+

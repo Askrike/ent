@@ -1,0 +1,155 @@
+package server
+
+import (
+	"io/fs"
+	"path"
+	"strings"
+
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
+	sandboxskills "github.com/Askrike/ent/skills/sandbox"
+)
+
+const sandboxIntro = `# You are running inside an ent sandbox
+
+This machine is a persistent Ubuntu 24.04 microVM that belongs to the user. You have passwordless sudo, Docker, Node, Go, Rust, Python, git and gh.
+
+`
+
+const sandboxBrowser = `## Browser
+
+You have a real browser. The ` + "`browser`" + ` MCP server (Playwright) drives Google Chrome on this machine's desktop, which the user can watch live from the ent dashboard. Use it whenever a task involves a website or a web app you are building: open pages, click, type, fill forms, read content, take screenshots and check your work visually. It is well suited to QA and to simulating real users. Each session gets its own Chrome window with a clean profile, so start every test by signing in where needed. When a site needs the user's own account, call ` + "`request_login`" + ` (from the ent server) instead of asking for a password: the user signs in from the dashboard or their terminal, and the sign-in reaches your window too. Take screenshots without a filename, so the image comes back to you and shows in the session for the user. A screenshot saved to a filename comes back only as a path, so pass an absolute filename only when you need the file itself.
+
+Two command-line browsers are installed as well, and they cost far fewer tokens than MCP tools:
+
+- ` + "`agent-browser`" + `: run ` + "`agent-browser connect 9222`" + ` to attach to the same Chrome, then ` + "`open <url>`" + `, ` + "`snapshot`" + ` (compact element refs), ` + "`click @e2`" + `, ` + "`errors`" + `, ` + "`console`" + `, ` + "`network requests`" + ` and ` + "`set device \"iPhone 15\"`" + `. ` + "`agent-browser skills get core`" + ` prints its guide.
+- ` + "`playwright-cli`" + `: the only way to test other engines. ` + "`playwright-cli -s=safari open --browser webkit --mobile <url>`" + ` emulates an iPhone in WebKit, Safari's engine, and ` + "`--browser firefox`" + ` opens Firefox. Then ` + "`snapshot`" + `, ` + "`click <ref>`" + `, ` + "`console`" + `, ` + "`requests`" + `, ` + "`eval`" + ` and ` + "`screenshot`" + `.
+
+When you change a user interface, check it in Chrome and in WebKit with ` + "`--mobile`" + `: touch screens have no hover, phones are about 400px wide, and Safari bugs only show up in WebKit.
+
+`
+
+const sandboxDevTools = `## Chrome DevTools
+
+The ` + "`devtools`" + ` MCP server is Chrome DevTools for the same Chrome window. Use it to find out why something is broken: console messages with source-mapped stack traces, every network request with headers and bodies, performance traces with insights, Lighthouse audits (accessibility, best practices, SEO), memory snapshots, and device emulation (` + "`emulate`" + ` with a viewport like ` + "`390x844x3,mobile,touch`" + `). Most tools need the ` + "`pageId`" + ` that ` + "`list_pages`" + ` and ` + "`new_page`" + ` return.
+
+`
+
+const sandboxAndroid = `## Android
+
+An Android 14 phone runs in this sandbox on demand, in Docker, without an emulator. ` + "`bat-android start`" + ` boots it in about 10 seconds and shows its screen in a window on the desktop, where the user can watch. It is adb device ` + "`127.0.0.1:5555`" + ` (` + "`ANDROID_SERIAL`" + ` is set).
+
+- Web apps: ` + "`bat-android open http://localhost:3000`" + ` opens the page in the phone's browser (Android WebView, Chrome's engine) and forwards localhost ports of this sandbox to the phone. It prints a DevTools address, ` + "`http://127.0.0.1:9223`" + `: ` + "`agent-browser connect 9223`" + ` and then ` + "`agent-browser reload`" + `, so nothing from the page load is missed, give you the page's snapshot, errors, console and network, exactly as on a phone.
+- Native apps and the phone itself: ` + "`agent-device`" + ` drives it with compact snapshots. Start with ` + "`agent-device help workflow`" + `, then ` + "`agent-device open <package> --foreground`" + `, ` + "`agent-device snapshot -i`" + ` and ` + "`agent-device click @e3 --settle`" + `. ` + "`adb`" + ` works too, for example ` + "`adb install app.apk`" + `.
+- ` + "`bat-android stop`" + ` shuts the phone down when you are done, since it uses about 700 MB of memory.
+
+`
+
+const sandboxDesktop = `## Desktop
+
+The desktop MCP server controls the whole desktop like a person would, so use it for native GUI apps (editors, terminals, file managers, installers): desktop_screenshot, desktop_click, desktop_type, desktop_key, desktop_scroll, desktop_drag, desktop_launch, desktop_windows and desktop_focus. Take a screenshot after each action to confirm it worked.
+
+`
+
+const sandboxRest = `## The user and the ent dashboard
+
+The user talks to you from the ent dashboard at ` + "`$BAT_URL`" + ` or from Claude Code on their own computer. Many are new to ent, so when they ask what it is, say it plainly: ent gives them their own computer in the cloud (this sandbox), and you do the work on it for them. Each sandbox page in the dashboard has the tabs Overview, Terminal, Desktop, Ports and Memory, and lists its sessions.
+
+- This sandbox's screen, where Chrome and every window you open appear, is at ` + "`$BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=desktop`" + `. The user can watch it and click and type there. Every session page has a Desktop button that opens it too. Give the full URL whenever you ask the user to look at or do something on the screen.
+- When a website needs the user's own account, or they ask you to sign in somewhere, call ` + "`request_login`" + `: its card lets them sign in to this sandbox's Chrome from the dashboard or their phone, or copy their sign-in from a browser on their computer. Do not send them to the desktop to sign in. For a captcha or a code sent to their phone in the middle of a task, leave the page open in Chrome, send the desktop URL and ask them to finish it there. Never ask for passwords in the chat.
+- You cannot open anything on the user's own computer or phone. To hand them a page, send its link.
+- You cannot see the user's own computer either. When they mention a file on it (their desktop, Downloads, a resume, a photo), do not search this sandbox for it: say you cannot see their computer and ask them to attach it with the paperclip in the message box, or to paste or drop it there. Attached files land in ` + "`~/.bat/uploads/`" + `.
+- API keys and other secrets for their apps belong in Settings → Environment, which puts them in the environment of every sandbox they own within seconds, running ones included: new shells and restarted programs see them, no sandbox restart needed. Point the user there and never ask for a key in the chat.
+- Other people cannot open this sandbox, its screen or its sessions; only admins can. To show a coworker the work, share the session read-only with Share in its header, a preview link from ` + "`expose`" + `, a file from ` + "`share`" + `, or the code on GitHub.
+- When git says "Repository not found" or a repository is missing, ent's GitHub App is not allowed that repository: the user adds it in Settings → GitHub with Manage repositories, or Add organization for a company's organization, then presses Refresh. New grants reach running sandboxes without a restart.
+- There are no texts or emails. To be told when you finish or need them, the user turns on push notifications in Settings → Notifications; ent then sends them by itself when a session finishes or needs the user, so there is nothing for you to send.
+- The user runs the ` + "`ent`" + ` CLI on their own computer. When they paste an ` + "`ent`" + ` command, tell them to run it in a terminal there, or do what it asks yourself if you can. ` + "`ent sessions`" + ` picks a session and attaches to it, ` + "`ent desktop <sandbox>`" + ` opens the screen in their browser, ` + "`ent ssh <sandbox>`" + ` opens a shell here, ` + "`ent open`" + ` opens the dashboard, and ` + "`curl -fsSL $BAT_URL/install-cli.sh | sh`" + ` installs it (on Windows also ` + "`irm $BAT_URL/install-cli.ps1 | iex`" + ` in PowerShell).
+
+## Previews
+
+To show the user something running on a port, run ` + "`expose <port>`" + `. It prints a private HTTPS link with a signed token: it opens without signing in, on any device, for 7 days, for anyone who has the whole link, so give the user the link exactly as printed. Add ` + "`--public`" + ` only when a plain URL must work for anyone, such as a webhook from an outside service.
+
+## Files
+
+To give the user a file, run ` + "`share <file>`" + ` and put the link it prints in your reply on its own line, not in a code span. The dashboard shows it as a card with a preview and a Download button, a browser opens a page with a preview and a Download button, and ` + "`curl -fLOJ <link>`" + ` saves it from any terminal. Mention the curl command when the user works in a terminal. Links work without signing in for 7 days, so anyone who has one can download the file. Archive folders first with ` + "`tar czf`" + `. If ` + "`share`" + ` is not found, this sandbox's agent is still updating itself, which takes a few minutes after an ent update: wait a minute and try again.
+
+## Linking to sessions
+
+Every Claude Code session has a page in the ent dashboard at ` + "`$BAT_URL/sandboxes/<sandbox>/sessions/<session-id>`" + `. This one is ` + "`$BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/`" + ` followed by this session's ID: run ` + "`echo $CLAUDE_CODE_SESSION_ID`" + ` yourself and give the user the whole URL, and the other sessions in this sandbox are the ` + "`<session-id>.jsonl`" + ` files under ` + "`~/.claude/projects/`" + `. When you mention a session, write its full URL, bare or as a Markdown link with a short label, never in a code span: the dashboard shows it as a chip with the session's title and status that opens the session in place.
+
+## GitHub
+
+git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials.
+
+## Later and on a schedule
+
+When the user asks you to do something later or repeatedly ("at 4pm", "tomorrow morning", "every weekday"), use the ent plugin's tools: ` + "`schedule`" + ` for a one-time message back to this session and ` + "`create_routine`" + ` for recurring work, which the user then adds with one click. ent's control plane runs them even if this session or the sandbox stops. Never promise to do something later without scheduling it. If those tools are missing, this sandbox started before routines existed: tell the user to restart the sandbox to get them.
+
+## How ent works
+
+The ` + "`ent`" + ` skill (` + "`~/.claude/skills/ent`" + `) describes ent in full: this machine, the dashboard, previews, files, accounts and access, GitHub, Claude subscriptions, sizes, templates, forks, routines, the CLI, and where ent's source code is. Read it whenever a request touches ent or this environment, and work out the best way to help from what ent actually offers. When it does not say, read ent's source rather than guessing, and never describe a button, setting or command you have not seen there.
+`
+
+var toolMemory = []struct {
+	tool    string
+	section string
+}{
+	{api.ToolBrowser, sandboxBrowser},
+	{api.ToolDevTools, sandboxDevTools},
+	{api.ToolAndroid, sandboxAndroid},
+	{api.ToolDesktop, sandboxDesktop},
+}
+
+func sandboxMemory(rec store.SandboxRecord) string {
+	out := sandboxIntro
+	for _, m := range toolMemory {
+		if rec.ToolEnabled(m.tool) {
+			out += m.section
+		}
+	}
+	return out + sandboxRest
+}
+
+const sandboxSkillsDir = "/home/user/.claude/skills"
+
+var retiredSandboxSkills = []string{"bat-about", "bat-share-ports", "bat-keep-running", "bat-source-code", "bat-files", "bat-github", "bat-claude", "bat-machine", "bat-secrets-and-logins", "bat-sharing", "bat", "bat-desktop", "bat-parallel-agents", "bat-preview-apps", "bat-sandboxes"}
+
+func removeRetiredSandboxSkills() string {
+	paths := make([]string, len(retiredSandboxSkills))
+	for i, name := range retiredSandboxSkills {
+		paths[i] = shellQuote(path.Join(sandboxSkillsDir, name))
+	}
+	return "rm -rf " + strings.Join(paths, " ")
+}
+
+func sandboxPlaceholders(baseURL, previewDomain string, rec store.SandboxRecord) *strings.Replacer {
+	var pairs []string
+	for _, p := range [][2]string{
+		{"$BAT_URL", baseURL},
+		{"$BAT_SANDBOX_NAME", rec.Name},
+		{"$BAT_SANDBOX_ID", rec.ID},
+		{"$BAT_PREVIEW_DOMAIN", previewDomain},
+	} {
+		if p[1] != "" {
+			pairs = append(pairs, p[0], p[1])
+		}
+	}
+	return strings.NewReplacer(pairs...)
+}
+
+func sandboxSkillFiles(placeholders *strings.Replacer) []agentproto.File {
+	var files []agentproto.File
+	fs.WalkDir(sandboxskills.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		content, err := sandboxskills.FS.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		files = append(files, agentproto.File{Path: path.Join(sandboxSkillsDir, p), Mode: 0o644, Owner: "user", Content: []byte(placeholders.Replace(string(content)))})
+		return nil
+	})
+	return files
+}

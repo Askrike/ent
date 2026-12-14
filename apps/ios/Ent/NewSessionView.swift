@@ -1,0 +1,113 @@
+import SwiftUI
+import EntKit
+
+struct NewSessionView: View {
+    @State private var model: NewSessionModel
+    let onStarted: (ClaudeSession) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var promptFocused: Bool
+    @State private var started = 0
+
+    init(model: NewSessionModel, onStarted: @escaping (ClaudeSession) -> Void) {
+        _model = State(initialValue: model)
+        self.onStarted = onStarted
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What should Claude do?", text: $model.prompt, axis: .vertical)
+                        .lineLimit(4...12)
+                        .focused($promptFocused)
+                        .accessibilityIdentifier("newSessionPrompt")
+                }
+                Section("Sandbox") {
+                    Picker("Sandbox", selection: sandboxSelection) {
+                        ForEach(model.choices) { sandbox in
+                            HStack {
+                                Text(sandbox.name)
+                                if sandbox.state != .running {
+                                    Text(sandbox.state.label).foregroundStyle(.secondary)
+                                }
+                            }
+                            .tag(Optional(sandbox.id))
+                        }
+                    }
+                    if let sandbox = model.sandbox, sandbox.state != .running {
+                        Button {
+                            Task { await model.startSandbox() }
+                        } label: {
+                            HStack {
+                                Text(model.startingSandbox || sandbox.state.isTransitioning ? "Starting \(sandbox.name)…" : "Start \(sandbox.name)")
+                                Spacer()
+                                if model.startingSandbox || sandbox.state.isTransitioning { ProgressView() }
+                            }
+                        }
+                        .disabled(model.startingSandbox || sandbox.state.isTransitioning)
+                    }
+                }
+                Section("Folder") {
+                    Picker("Folder", selection: $model.folder) {
+                        Text("Home").tag("")
+                        ForEach(model.folders, id: \.self) { folder in
+                            Text(model.folderLabel(folder)).tag(folder)
+                        }
+                    }
+                    .disabled(model.loadingFolders)
+                }
+                Section {
+                    Picker("Model", selection: $model.model) {
+                        ForEach(ModelChoice.all) { choice in
+                            Text(choice.label).tag(choice.value)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("Model")
+                } footer: {
+                    if let error = model.error {
+                        Text(error).foregroundStyle(.red)
+                    }
+                }
+            }
+            .navigationTitle("New Session")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if model.starting {
+                        ProgressView()
+                    } else {
+                        Button("Start") {
+                            Task {
+                                if let session = await model.start() {
+                                    started += 1
+                                    onStarted(session)
+                                }
+                            }
+                        }
+                        .disabled(!model.canStart)
+                        .accessibilityIdentifier("startSession")
+                    }
+                }
+            }
+            .onAppear {
+                promptFocused = true
+                model.loadFolders()
+            }
+            .sensoryFeedback(.success, trigger: started)
+        }
+        .presentationDetents([.large])
+    }
+
+    private var sandboxSelection: Binding<String?> {
+        Binding {
+            model.sandboxId
+        } set: { id in
+            if let id { model.selectSandbox(id) }
+        }
+    }
+}

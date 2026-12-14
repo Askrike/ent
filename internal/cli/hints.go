@@ -1,0 +1,168 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
+)
+
+var stoppedSandbox = regexp.MustCompile(`^sandbox (\S+) is stopped$`)
+
+var runningMove = regexp.MustCompile(`^(\S+) is running; stop it before moving it$`)
+
+var freeMemory = regexp.MustCompile(`(\d+) MB memory free`)
+
+var unknownTopCommand = regexp.MustCompile(`^unknown command "[^"]*" for "ent"$`)
+
+func errorHint(err error) string {
+	if unknownTopCommand.MatchString(err.Error()) {
+		return "ent --help lists every command"
+	}
+	if m := stoppedSandbox.FindStringSubmatch(err.Error()); m != nil {
+		return "start it with: ent start " + m[1]
+	}
+	if m := runningMove.FindStringSubmatch(err.Error()); m != nil {
+		return "ent stop " + m[1] + " && ent move " + m[1]
+	}
+	if strings.HasPrefix(err.Error(), "a copy of running ") {
+		if strings.Contains(err.Error(), "fork it again") {
+			return ""
+		}
+		return "stop a sandbox you are not using on that worker (ent ls, ent stop NAME), or stop this one and fork it again"
+	}
+	if strings.HasPrefix(err.Error(), "no worker has room to start ") || strings.HasPrefix(err.Error(), "no worker has room for a copy of ") || strings.Contains(err.Error(), " cannot start because ") && strings.Contains(err.Error(), "no other worker can take ") {
+		return "stop a sandbox you are not using to make room (ent ls, ent stop NAME)"
+	}
+	if strings.Contains(err.Error(), "no other worker can take ") {
+		if strings.Contains(err.Error(), " is offline") {
+			return "stop a sandbox you are not using on another worker (ent ls, ent stop NAME) or wait until the offline worker is back (ent worker ls)"
+		}
+		return "stop a sandbox you are not using on another worker to make room (ent ls, ent stop NAME)"
+	}
+	if strings.Contains(err.Error(), "no worker can take this sandbox") {
+		var refusal *client.APIError
+		if errors.As(err, &refusal) && refusal.Fits != nil {
+			fit := refusal.Fits
+			return fmt.Sprintf("a smaller sandbox fits: --cpus %d --memory %d --disk %d, or stop a sandbox you are not using (ent ls, ent stop NAME)", fit.CPUs, fit.MemoryMB, fit.DiskGB)
+		}
+		if strings.Contains(err.Error(), " is offline") {
+			return "stop a sandbox you are not using (ent ls, ent stop NAME) or wait until the offline worker is back (ent worker ls)"
+		}
+		if noSizeFits(err.Error()) {
+			return "no worker has the 1 GB of memory the smallest sandbox needs; stop a sandbox you are not using (ent ls, ent stop NAME)"
+		}
+		return "stop a sandbox you are not using (ent ls, ent stop NAME) or pick a smaller --size"
+	}
+	var ae *client.APIError
+	if errors.As(err, &ae) && ae.Status == http.StatusNotFound && strings.HasPrefix(ae.Message, "routine \"") {
+		return "ent routine ls lists your routines"
+	}
+	hasSandbox := errors.As(err, &ae) && ae.Sandbox != ""
+	if strings.Contains(err.Error(), "worker is offline") {
+		if hasSandbox {
+			if worker := sandboxWorker(ae.Sandbox); worker != "" {
+				return "its worker " + worker + " is offline; ent worker ls shows when it is back"
+			}
+		}
+		return "its worker is offline; ent worker ls shows when it is back"
+	}
+	if !hasSandbox {
+		return ""
+	}
+	switch {
+	case ae.Status == http.StatusNotFound && ae.Message == fmt.Sprintf("sandbox %q not found", ae.Sandbox):
+		if os.Getenv("BAT_SANDBOX_TOKEN") != "" && ae.Sandbox == os.Getenv("BAT_SANDBOX_NAME") {
+			return ae.Sandbox + " is this sandbox, and the ent CLI here only reaches sandboxes created from it; run claude or other commands here directly"
+		}
+		if name := closestSandbox(ae.Sandbox); name != "" {
+			return "did you mean " + name + "? (ent ls lists your sandboxes)"
+		}
+		return "ent ls lists your sandboxes"
+	case ae.Status == http.StatusConflict && (ae.Message == "sandbox is not running" || strings.HasSuffix(ae.Message, " is stopped; start it first")):
+		return "start it with: ent start " + ae.Sandbox
+	}
+	return ""
+}
+
+func sandboxWorker(name string) string {
+	c, err := mustClient()
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	s, err := c.GetSandbox(ctx, name)
+	if err != nil {
+		return ""
+	}
+	return s.NodeName
+}
+
+func closestSandbox(name string) string {
+	c, err := mustClient()
+	if err != nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	list, err := c.ListSandboxes(ctx)
+	if err != nil {
+		return ""
+	}
+	return closestName(name, list)
+}
+
+func closestName(name string, list []api.Sandbox) string {
+	best, bestDistance := "", max(2, len([]rune(name))/3)+1
+	for _, s := range list {
+		d := editDistance(name, s.Name)
+		if d < bestDistance {
+			best, bestDistance = s.Name, d
+		}
+	}
+	return best
+}
+
+func editDistance(a, b string) int {
+	ra, rb := []rune(a), []rune(b)
+	prev := make([]int, len(rb)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(ra); i++ {
+		cur := make([]int, len(rb)+1)
+		cur[0] = i
+		for j := 1; j <= len(rb); j++ {
+			cost := 1
+			if ra[i-1] == rb[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(rb)]
+}
+
+func noSizeFits(message string) bool {
+	shortfalls := strings.Split(strings.TrimPrefix(message, "no worker can take this sandbox: "), "; ")
+	for _, shortfall := range shortfalls {
+		m := freeMemory.FindStringSubmatch(shortfall)
+		if m == nil {
+			return false
+		}
+		if mb, err := strconv.Atoi(m[1]); err != nil || mb >= 1024 {
+			return false
+		}
+	}
+	return len(shortfalls) > 0
+}

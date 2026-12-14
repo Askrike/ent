@@ -1,0 +1,476 @@
+import Foundation
+import Observation
+
+public enum FeedState: Equatable, Sendable {
+    case connecting
+    case live
+    case retrying(String)
+    case unavailable(String)
+}
+
+public struct OutgoingMessage: Identifiable, Equatable, Sendable {
+    public enum State: Equatable, Sendable {
+        case sending
+        case queued
+        case failed(String)
+    }
+
+    public var id: String
+    public var text: String
+    public var mode: MessageMode
+    public var state: State
+    public var messageId: String?
+    public var idempotencyKey: String
+}
+
+@MainActor
+@Observable
+public final class SessionModel {
+    public let key: SessionKey
+    public let account: Account
+    public private(set) var log = TranscriptLog()
+    public private(set) var items: [TranscriptItem] = []
+    public private(set) var feed: FeedState = .connecting
+    public private(set) var backlogLoaded = false
+    public private(set) var loadingEarlier = false
+    public private(set) var prompt: SessionPrompt?
+    public private(set) var answering = false
+    public private(set) var outgoing: [OutgoingMessage] = []
+    public private(set) var serverQueue: [Message] = []
+    public private(set) var savedLogins: [SavedLogin] = []
+    public private(set) var lastError: String?
+    public private(set) var newEventsWhileAway = 0
+    public var isVisible = false {
+        didSet {
+            guard isVisible != oldValue else { return }
+            if isVisible {
+                newEventsWhileAway = 0
+                markSeen()
+                watchPrompt()
+            }
+        }
+    }
+
+    @ObservationIgnored private var feedTask: Task<Void, Never>?
+    @ObservationIgnored private var promptTask: Task<Void, Never>?
+    @ObservationIgnored private var readTask: Task<Void, Never>?
+    @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var requestedTail: Int?
+    @ObservationIgnored private var answeredSignature: String?
+    @ObservationIgnored private var rebuildGeneration = 0
+
+    public init(key: SessionKey, account: Account) {
+        self.key = key
+        self.account = account
+    }
+
+    public var session: ClaudeSession? { account.session(key) }
+
+    public var sandbox: Sandbox? { account.sandbox(key.sandboxId) }
+
+    public var working: Bool {
+        guard let session else { return false }
+        return session.activity == .working || session.activity == .starting
+    }
+
+    public var waiting: Bool {
+        session?.activity == .needsYou
+    }
+
+    public var pendingQuestion: (event: SessionEvent, questions: [Question])? {
+        log.pendingQuestion(working: working || waiting)
+    }
+
+    public var pendingLoginEvent: SessionEvent? {
+        log.pendingLogin(working: working || waiting)
+    }
+
+    public var loginRequest: SiteLoginRequest? {
+        let candidates = account.loginRequests.values.filter { $0.sandboxId == key.sandboxId && !$0.state.settled }
+        if let event = pendingLoginEvent {
+            if let match = account.loginRequests.values.first(where: { $0.sandboxId == key.sandboxId && $0.toolUseId == event.toolUseId }) {
+                return match.state.settled ? nil : match
+            }
+            return candidates.filter { $0.claudeId.isEmpty || $0.claudeId == key.sessionId }.max { ($0.createdAt ?? .distantPast) < ($1.createdAt ?? .distantPast) }
+        }
+        return candidates.first { $0.claudeId == key.sessionId }
+    }
+
+    public var shownPrompt: SessionPrompt? {
+        guard waiting, pendingQuestion == nil, let prompt, !prompt.isEmpty else { return nil }
+        if let answeredSignature, answeredSignature == prompt.signature { return nil }
+        return prompt
+    }
+
+    public var currentActivity: ToolCall? {
+        guard working, let event = log.currentActivity else { return nil }
+        return ToolCall(id: event.id, toolUseId: event.toolUseId, tool: event.tool, input: event.input, result: nil, resultTruncated: false, status: .running, images: [])
+    }
+
+    public var workingSince: Date? {
+        guard working else { return nil }
+        return log.events.last(where: { $0.kind == .user })?.time
+    }
+
+    public var queuedTexts: [String] {
+        let local = outgoing.map(\.text)
+        let remote = serverQueue.filter { message in !outgoing.contains { $0.messageId == message.id } }.map(\.text)
+        return remote + local
+    }
+
+    public var showsUnfinishedNotice: Bool {
+        guard let session, backlogLoaded, !session.running, outgoing.isEmpty, sandbox?.state == .running else { return false }
+        return log.endsUnfinished
+    }
+
+    public func start() {
+        guard feedTask == nil else { return }
+        if log.isEmpty, let cached = account.cache.loadTranscript(key), !cached.isEmpty {
+            log = TranscriptLog(events: cached)
+            rebuild()
+        }
+        connect()
+        loadQueue()
+    }
+
+    public func stop() {
+        feedTask?.cancel()
+        feedTask = nil
+        promptTask?.cancel()
+        promptTask = nil
+        persist()
+    }
+
+    public func reconnect() {
+        feedTask?.cancel()
+        feedTask = nil
+        connect()
+        loadQueue()
+    }
+
+    public func loadEarlier() {
+        guard log.earlierAvailable, !loadingEarlier else { return }
+        loadingEarlier = true
+        requestedTail = min(2000, log.events.count + 400)
+        reconnect()
+    }
+
+    private func connect() {
+        feed = .connecting
+        let initialTail = log.isEmpty ? 300 : 120
+        let stream = SessionFeed.events(client: account.client, key: key) { [weak self] in
+            await self?.takeTail() ?? initialTail
+        }
+        feedTask = Task { [weak self] in
+            for await event in stream {
+                guard let self else { return }
+                self.handle(event)
+            }
+        }
+    }
+
+    private func takeTail() -> Int {
+        if let requestedTail { return requestedTail }
+        return log.isEmpty ? 300 : 120
+    }
+
+    func handle(_ event: SessionFeedEvent) {
+        switch event {
+        case .connecting:
+            if feed != .live { feed = .connecting }
+        case .backlog(let events, let earlier):
+            if let requested = requestedTail {
+                var fresh = TranscriptLog(events: events)
+                fresh.earlierAvailable = earlier && requested < 2000
+                log = fresh
+                requestedTail = nil
+                loadingEarlier = false
+            } else {
+                log.merge(backlog: events, earlier: earlier)
+            }
+            backlogLoaded = true
+            feed = .live
+            rebuild()
+            refreshSession(after: .milliseconds(100))
+            markSeen()
+            watchPrompt()
+        case .live(let events):
+            var changed = false
+            var shouldRefresh = false
+            for event in events where log.add(event) {
+                changed = true
+                switch event.kind {
+                case .assistant, .notice, .user, .toolResult: shouldRefresh = true
+                default: break
+                }
+                if event.kind == .user { settleOutgoing(matching: event.text) }
+            }
+            guard changed else { return }
+            if !isVisible { newEventsWhileAway += events.count }
+            rebuild()
+            if shouldRefresh { refreshSession(after: .milliseconds(700)) }
+            markSeen()
+            watchPrompt()
+        case .failed(.unauthorized, _):
+            account.onUnauthorized?()
+        case .failed(.gone(let reason), _):
+            feed = .unavailable(reason)
+            loadingEarlier = false
+        case .failed(.offline(let reason), _):
+            feed = .retrying(reason)
+        }
+    }
+
+    private func rebuild() {
+        rebuildGeneration += 1
+        let generation = rebuildGeneration
+        let snapshot = log
+        let working = working
+        guard snapshot.events.count > SessionModel.inlineRebuildLimit else {
+            items = snapshot.items(working: working)
+            return
+        }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let built = snapshot.items(working: working)
+            await self?.finishRebuild(built, generation: generation)
+        }
+    }
+
+    static let inlineRebuildLimit = 300
+
+    private func finishRebuild(_ built: [TranscriptItem], generation: Int) {
+        guard generation == rebuildGeneration else { return }
+        items = built
+    }
+
+    public func sessionDidChange() {
+        rebuild()
+        watchPrompt()
+    }
+
+    private func refreshSession(after delay: Duration) {
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
+            await self.account.reloadSessions(sandboxId: self.key.sandboxId)
+            self.sessionDidChange()
+        }
+    }
+
+    private func markSeen() {
+        guard isVisible, session?.unread == true || backlogLoaded else { return }
+        readTask?.cancel()
+        readTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(800))
+            guard let self, !Task.isCancelled, self.isVisible else { return }
+            let newest = [self.log.lastActivity, self.session?.lastReplyAt].compactMap { $0 }.max()
+            self.account.markRead(self.key, through: newest)
+        }
+    }
+
+    private func watchPrompt() {
+        guard isVisible, waiting, pendingQuestion == nil else {
+            if !waiting { prompt = nil }
+            return
+        }
+        guard promptTask == nil else { return }
+        promptTask = Task { [weak self] in
+            while let self, !Task.isCancelled, self.isVisible, self.waiting, self.pendingQuestion == nil {
+                await self.loadPrompt()
+                try? await Task.sleep(for: .milliseconds(1500))
+            }
+            self?.promptTask = nil
+        }
+    }
+
+    public func loadPrompt() async {
+        do {
+            let next = try await account.client.prompt(key)
+            if next.signature != prompt?.signature {
+                if next.isEmpty { answeredSignature = nil }
+                prompt = next
+            }
+        } catch {}
+    }
+
+    private func loadQueue() {
+        Task { [weak self] in
+            guard let self else { return }
+            if let queue = try? await self.account.client.messages(self.key) {
+                self.serverQueue = queue.filter { !$0.status.settled && $0.status != .delivered }
+                for message in queue { self.account.record(message) }
+            }
+        }
+    }
+
+    public func messagesDidChange() {
+        let mine = account.messages.values.filter { $0.claudeId == key.sessionId && $0.sandboxId == key.sandboxId }
+        serverQueue = mine.filter { $0.status == .pending || $0.status == .delivering }.sorted { $0.seq < $1.seq }
+        for message in mine where message.status != .pending {
+            outgoing.removeAll { $0.messageId == message.id && message.status != .failed }
+        }
+    }
+
+    private func settleOutgoing(matching text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let index = outgoing.firstIndex(where: { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed }) {
+            let sent = outgoing.remove(at: index)
+            serverQueue.removeAll { $0.id == sent.messageId }
+        }
+    }
+
+    public func send(_ text: String, mode: MessageMode = .queue) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let message = OutgoingMessage(id: UUID().uuidString, text: trimmed, mode: mode, state: .sending, messageId: nil, idempotencyKey: UUID().uuidString)
+        outgoing.append(message)
+        deliver(message)
+    }
+
+    public func retry(_ id: String) {
+        guard let index = outgoing.firstIndex(where: { $0.id == id }) else { return }
+        outgoing[index].state = .sending
+        deliver(outgoing[index])
+    }
+
+    public func discard(_ id: String) {
+        guard let message = outgoing.first(where: { $0.id == id }) else { return }
+        outgoing.removeAll { $0.id == id }
+        if let messageId = message.messageId {
+            let client = account.client
+            let key = key
+            Task { try? await client.cancelMessage(key, messageId: messageId) }
+        }
+    }
+
+    public func cancelQueued(_ message: Message) async {
+        do {
+            try await account.client.cancelMessage(key, messageId: message.id)
+            serverQueue.removeAll { $0.id == message.id }
+        } catch {
+            lastError = Account.describe(error)
+        }
+    }
+
+    private func deliver(_ message: OutgoingMessage) {
+        let client = account.client
+        let key = key
+        Task { [weak self] in
+            do {
+                let sent = try await client.sendMessage(key, text: message.text, mode: message.mode, idempotencyKey: message.idempotencyKey)
+                guard let self else { return }
+                if let index = self.outgoing.firstIndex(where: { $0.id == message.id }) {
+                    self.outgoing[index].messageId = sent?.id
+                    self.outgoing[index].state = .queued
+                }
+                if let sent { self.account.record(sent) }
+                self.account.update(key) { $0.pending += 1 }
+                self.refreshSession(after: .milliseconds(600))
+            } catch {
+                guard let self else { return }
+                if let index = self.outgoing.firstIndex(where: { $0.id == message.id }) {
+                    self.outgoing[index].state = .failed(Account.describe(error))
+                }
+            }
+        }
+    }
+
+    public func interrupt() async {
+        do {
+            try await account.client.interrupt(key)
+            refreshSession(after: .milliseconds(500))
+        } catch {
+            lastError = Account.describe(error)
+        }
+    }
+
+    public func choose(_ option: SessionPromptOption) async -> Bool {
+        guard let prompt, !answering else { return false }
+        answering = true
+        defer { answering = false }
+        do {
+            let keys = option.keys.isEmpty ? [option.key].filter { !$0.isEmpty } : option.keys
+            try await account.client.sendKeys(key, keys: keys, expect: prompt.onScreen)
+            answeredSignature = prompt.signature
+            refreshSession(after: .milliseconds(300))
+            return true
+        } catch {
+            lastError = Account.describe(error)
+            await loadPrompt()
+            return false
+        }
+    }
+
+    public func reply(toPrompt text: String) async -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let prompt, !trimmed.isEmpty, !answering else { return false }
+        answering = true
+        defer { answering = false }
+        do {
+            try await account.client.sendText(key, text: trimmed, expect: prompt.onScreen)
+            answeredSignature = prompt.signature
+            refreshSession(after: .milliseconds(300))
+            return true
+        } catch {
+            lastError = Account.describe(error)
+            return false
+        }
+    }
+
+    public func answer(_ questions: [Question], with answers: [QuestionAnswer]) async -> Bool {
+        guard !answering else { return false }
+        answering = true
+        defer { answering = false }
+        do {
+            try await account.client.run(AnswerPlan.steps(questions, answers), in: key)
+            refreshSession(after: .milliseconds(600))
+            return true
+        } catch {
+            lastError = Account.describe(error)
+            return false
+        }
+    }
+
+    public func loadLoginRequests() async {
+        if let requests = try? await account.client.loginRequests(sandboxId: key.sandboxId) {
+            for request in requests { account.record(request) }
+        }
+        if let logins = try? await account.client.savedLogins() {
+            savedLogins = logins
+        }
+    }
+
+    public func savedLogins(for request: SiteLoginRequest) -> [SavedLogin] {
+        let host = LoginSite.host(request.site)
+        return savedLogins.filter { LoginSite.host($0.site) == host }
+    }
+
+    public func answer(_ request: SiteLoginRequest, _ answer: SiteLoginAnswer) async -> Bool {
+        guard !answering else { return false }
+        answering = true
+        defer { answering = false }
+        do {
+            let updated = try await account.client.answerLogin(request, answer)
+            account.record(updated)
+            return true
+        } catch {
+            lastError = Account.describe(error)
+            return false
+        }
+    }
+
+    public func clearError() {
+        lastError = nil
+    }
+
+    private func persist() {
+        let events = log.events
+        let cache = account.cache
+        let key = key
+        guard !events.isEmpty else { return }
+        Task.detached(priority: .background) {
+            cache.saveTranscript(key, events: events)
+        }
+    }
+}

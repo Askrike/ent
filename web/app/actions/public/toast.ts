@@ -1,0 +1,46 @@
+export type ToastTone = 'success' | 'error' | 'info'
+
+export interface Toast {
+  id: number
+  tone: ToastTone
+  title: string
+  detail?: string
+  link?: ToastLink
+}
+
+export interface ToastLink {
+  href: string
+  label: string
+}
+
+const listeners = new Set<(toasts: Toast[]) => void>()
+let toasts: Toast[] = []
+let nextId = 1
+
+function publish() {
+  for (let listener of listeners) listener(toasts)
+}
+
+export function dismissToast(id: number) {
+  toasts = toasts.filter((toast) => toast.id !== id)
+  publish()
+}
+
+export function showToast(tone: ToastTone, title: string, detail?: string, link?: ToastLink, durationMs?: number) {
+  let toast = { id: nextId++, tone, title, detail, link }
+  toasts = [...toasts.slice(-3), toast]
+  publish()
+  setTimeout(() => dismissToast(toast.id), durationMs ?? (tone === 'error' ? 7000 : 4000))
+}
+
+export const toast = {
+  success: (title: string, detail?: string, link?: ToastLink) => showToast('success', title, detail, link),
+  error: (title: string, detail?: string, link?: ToastLink) => showToast('error', title, detail, link),
+  info: (title: string, detail?: string, link?: ToastLink) => showToast('info', title, detail, link),
+}
+
+export function watchToasts(listener: (toasts: Toast[]) => void, signal: AbortSignal) {
+  listeners.add(listener)
+  listener(toasts)
+  signal.addEventListener('abort', () => listeners.delete(listener))
+}

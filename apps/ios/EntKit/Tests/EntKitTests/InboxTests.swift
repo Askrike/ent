@@ -1,0 +1,81 @@
+import Foundation
+import Testing
+@testable import EntKit
+
+@Suite struct InboxTests {
+    @Test func sortsSessionsIntoSections() throws {
+        let sessions = try Fixture.decode([ClaudeSession].self, "sessions.json")
+        let sections = Inbox.sections(sessions)
+        #expect(sections.map(\.kind) == [.needsYou, .working, .recent])
+        #expect(sections[0].sessions.map(\.id) == ["s-waiting", "s-signin"])
+        #expect(sections[1].sessions.map(\.id) == ["s-working"])
+        #expect(sections[2].sessions.map(\.id) == ["s-idle"])
+        #expect(Inbox.children(of: sessions[0], in: sessions).map(\.id) == ["s-child"])
+        #expect(Inbox.badgeCount(sessions) == 2)
+    }
+
+    @Test func searchesAcrossChildrenAndFields() throws {
+        let sessions = try Fixture.decode([ClaudeSession].self, "sessions.json")
+        #expect(Inbox.sections(sessions, query: "child").flatMap(\.sessions).map(\.id) == ["s-child"])
+        #expect(Inbox.sections(sessions, query: "AUTH.GO").flatMap(\.sessions).map(\.id) == ["s-working"])
+        #expect(Inbox.sections(sessions, includeArchived: true).last?.kind == .archived)
+    }
+
+    @Test func describesSessions() throws {
+        let sessions = try Fixture.decode([ClaudeSession].self, "sessions.json")
+        #expect(sessions[2].displayTitle == "Write a README with sections")
+        #expect(sessions[1].preview == "Allow Bash: rm -rf build?")
+        #expect(sessions[5].preview == "Sign in to example.com")
+        #expect(sessions[0].preview == "Looking at auth.go now")
+        #expect(sessions[0].folderName == "~/web")
+        #expect(sessions[1].activity.label == "Needs you")
+    }
+
+    @Test func ordersWorkingSessionsByStart() {
+        let older = ClaudeSession(id: "a", sandboxId: "s", sandboxName: "s", running: true, working: true, updatedAt: Date(timeIntervalSince1970: 500), startedAt: Date(timeIntervalSince1970: 100))
+        let newer = ClaudeSession(id: "b", sandboxId: "s", sandboxName: "s", running: true, working: true, updatedAt: Date(timeIntervalSince1970: 200), startedAt: Date(timeIntervalSince1970: 150))
+        #expect(Inbox.sections([older, newer]).first?.sessions.map(\.id) == ["b", "a"])
+    }
+
+    @Test func raisesAlertsOnTransitions() throws {
+        let sessions = try Fixture.decode([ClaudeSession].self, "sessions.json")
+        var before = SessionWatch(sessions)
+        before.activities["sb1/s-waiting"] = SessionActivity.working.rawValue
+        before.activities["sb1/s-idle"] = SessionActivity.working.rawValue
+        let alerts = before.alerts(for: sessions)
+        #expect(alerts.map(\.reason) == [.needsYou, .finished])
+        #expect(alerts[0].body == "Claude needs you · alpha\nAllow Bash: rm -rf build?")
+        #expect(SessionWatch(sessions).alerts(for: sessions).isEmpty)
+    }
+
+    @Test func formatsModels() {
+        #expect(ModelChoice.version("claude-opus-5-5") == "Opus 5.5")
+        #expect(ModelChoice.version("claude-sonnet-4-20250514") == "Sonnet 4")
+        #expect(ModelChoice.version("gpt") == "gpt")
+    }
+}
+
+@Suite struct RelativeTimeTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    @Test func formatsLikeMail() {
+        let locale = Locale(identifier: "en_US")
+        #expect(RelativeTime.short(now.addingTimeInterval(-20), now: now, calendar: calendar, locale: locale) == "now")
+        #expect(RelativeTime.short(now.addingTimeInterval(-300), now: now, calendar: calendar, locale: locale) == "5m")
+        #expect(RelativeTime.short(now.addingTimeInterval(-3 * 3600), now: now, calendar: calendar, locale: locale) == "3h")
+        #expect(RelativeTime.short(now.addingTimeInterval(-86400), now: now, calendar: calendar, locale: locale) == "Yesterday")
+        #expect(RelativeTime.short(now.addingTimeInterval(-3 * 86400), now: now, calendar: calendar, locale: locale).count == 3)
+        #expect(RelativeTime.short(nil, now: now) == "")
+    }
+
+    @Test func formatsElapsedTime() {
+        #expect(RelativeTime.elapsed(since: now.addingTimeInterval(-42), now: now) == "42s")
+        #expect(RelativeTime.elapsed(since: now.addingTimeInterval(-125), now: now) == "2m 05s")
+        #expect(RelativeTime.elapsed(since: now.addingTimeInterval(-3725), now: now) == "1h 02m")
+    }
+}

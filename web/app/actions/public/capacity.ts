@@ -1,0 +1,137 @@
+import { cliQuote, formatMemory } from './format.ts'
+import type { Sandbox, Size, Worker } from './types.ts'
+
+export const reservedMemoryMB = 1024
+export const defaultGroup = 'default'
+export const groupPrefix = 'group:'
+
+export function workerGroups(workers: Pick<Worker, 'group'>[]) {
+  let groups = [...new Set(workers.map((worker) => worker.group))]
+  return groups.sort((a, b) => (a === defaultGroup ? -1 : b === defaultGroup ? 1 : a.localeCompare(b)))
+}
+export const nearlyFullMemoryMB = 4096
+export const minimumSize = { cpus: 1, memoryMB: 1024, diskGB: 20 }
+export const maximumCpus = 64
+
+type Capacity = Pick<Worker, 'info' | 'allocMemoryMB'>
+
+export function freeMemoryMB(worker: Capacity) {
+  return Math.max(0, worker.info.memoryMB - reservedMemoryMB - worker.allocMemoryMB)
+}
+
+export function formatFreeMemory(megabytes: number) {
+  return `${(Math.max(0, megabytes) / 1024).toFixed(1)} GB`
+}
+
+export function mostFreeMemoryMB(workers: Capacity[]) {
+  return workers.reduce((most, worker) => Math.max(most, freeMemoryMB(worker)), 0)
+}
+
+export function overcommit(allocated: number, threads: number) {
+  if (threads <= 0 || allocated <= threads) return null
+  return Math.round((allocated / threads) * 10) / 10
+}
+
+export type QuotaRoom = { cpus: number; memoryMB: number; diskGB: number }
+
+export function quotaRoom(quota: QuotaRoom, usage: QuotaRoom): QuotaRoom {
+  let left = (limit: number, used: number) => (limit > 0 ? Math.max(0, limit - used) : Infinity)
+  return { cpus: left(quota.cpus, usage.cpus), memoryMB: left(quota.memoryMB, usage.memoryMB), diskGB: left(quota.diskGB, usage.diskGB) }
+}
+
+export function quotaProblem(size: QuotaRoom, room: QuotaRoom | null | undefined) {
+  if (!room) return null
+  if (size.cpus > room.cpus) return `Over your quota: ${room.cpus} vCPU left`
+  if (size.memoryMB > room.memoryMB) return `Over your quota: ${formatMemory(room.memoryMB)} memory left`
+  if (size.diskGB > room.diskGB) return `Over your quota: ${room.diskGB} GB disk left`
+  return null
+}
+
+export function fitProblem(memoryMB: number, workers: Capacity[]) {
+  if (workers.length === 0) return null
+  let free = mostFreeMemoryMB(workers)
+  if (free >= memoryMB) return null
+  return `Needs ${formatMemory(memoryMB)}, ${formatFreeMemory(free)} free`
+}
+
+export function fitAdvice(memoryMB: number, workers: Capacity[]) {
+  if (!fitProblem(memoryMB, workers)) return null
+  return `No worker has ${formatMemory(memoryMB)} of memory free right now (${formatFreeMemory(mostFreeMemoryMB(workers))} at most). Stop a sandbox you are not using to make room.`
+}
+
+export const defaultSizeName = 'medium'
+
+export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | 'diskGB'>[], workers: Capacity[], room?: QuotaRoom | null) {
+  let fallback = sizes.some((option) => option.name === defaultSizeName) ? defaultSizeName : (sizes[0]?.name ?? defaultSizeName)
+  if (workers.length === 0 && !room) return fallback
+  let fitting = sizes.filter((option) => !quotaProblem(option, room) && (workers.length === 0 || !fitProblem(option.memoryMB, workers)))
+  if (fitting.some((option) => option.name === fallback)) return fallback
+  if (fitting.length === 0) {
+    let smallest = sizes.reduce<(typeof sizes)[number] | undefined>((least, option) => (!least || option.memoryMB < least.memoryMB ? option : least), undefined)
+    let customFits = !quotaProblem(minimumSize, room) && (workers.length === 0 || !fitProblem(minimumSize.memoryMB, workers))
+    return customFits || !smallest ? 'custom' : smallest.name
+  }
+  return fitting.reduce((largest, option) => (option.memoryMB > largest.memoryMB ? option : largest)).name
+}
+
+export function fittingCustomSize(workers: Capacity[], room?: QuotaRoom | null, wanted?: QuotaRoom) {
+  let free = Math.min(workers.length === 0 ? Infinity : mostFreeMemoryMB(workers), room?.memoryMB ?? Infinity)
+  let memoryMB = Math.max(minimumSize.memoryMB, Math.min(wanted?.memoryMB ?? 2048, Math.floor(free / 512) * 512))
+  if (!wanted) return { cpus: minimumSize.cpus, memoryMB, diskGB: minimumSize.diskGB }
+  return {
+    cpus: Math.max(minimumSize.cpus, Math.min(wanted.cpus, room?.cpus ?? Infinity)),
+    memoryMB,
+    diskGB: Math.max(minimumSize.diskGB, Math.min(wanted.diskGB, room?.diskGB ?? Infinity)),
+  }
+}
+
+export function customSizeProblem(size: { cpus: number; memoryMB: number; diskGB: number }) {
+  if (!Number.isInteger(size.cpus) || size.cpus < minimumSize.cpus || size.cpus > maximumCpus) return `vCPUs must be a whole number from ${minimumSize.cpus} to ${maximumCpus}.`
+  if (!Number.isFinite(size.memoryMB) || size.memoryMB < minimumSize.memoryMB) return 'Memory must be at least 1 GB.'
+  if (!Number.isInteger(size.diskGB) || size.diskGB < minimumSize.diskGB) return `Disk must be a whole number of at least ${minimumSize.diskGB} GB.`
+  return null
+}
+
+export interface NewSandboxCommand {
+  name: string
+  size: Size | { name: 'custom'; cpus: number; memoryMB: number; diskGB: number }
+  node: string
+  group?: string
+  repos: string[]
+  env: { key: string; value: string }[]
+  from?: string
+}
+
+export function newSandboxCommand(command: NewSandboxCommand) {
+  let parts = ['ent new']
+  if (command.name.trim()) parts.push(cliQuote(command.name.trim()))
+  if (command.from) parts.push(`--from ${cliQuote(command.from)}`)
+  if (command.size.name === 'custom') parts.push(`--cpus ${command.size.cpus} --memory ${command.size.memoryMB} --disk ${command.size.diskGB}`)
+  else parts.push(`--size ${command.size.name}`)
+  if (command.from) return parts.join(' ')
+  if (command.node) parts.push(`--worker ${cliQuote(command.node)}`)
+  if (command.group) parts.push(`--group ${cliQuote(command.group)}`)
+  for (let repo of command.repos) parts.push(`--repo ${repo}`)
+  for (let row of command.env) if (row.key.trim()) parts.push(`--env ${cliQuote(`${row.key.trim()}=${row.value}`)}`)
+  return parts.join(' ')
+}
+
+export function forkRoomProblem(sandbox: Pick<Sandbox, 'name' | 'state' | 'nodeId' | 'group' | 'memoryMB'>, workers: (Capacity & Pick<Worker, 'id' | 'group' | 'schedulable'>)[]) {
+  let own = workers.filter((worker) => worker.id === sandbox.nodeId)
+  let pool = sandbox.state === 'running' ? own : [...own, ...workers.filter((worker) => worker.id !== sandbox.nodeId && worker.schedulable && worker.group === (sandbox.group || defaultGroup))]
+  if (pool.length === 0 || mostFreeMemoryMB(pool) >= sandbox.memoryMB) return null
+  let most = formatFreeMemory(mostFreeMemoryMB(pool))
+  if (sandbox.state === 'running') {
+    let others = workers.filter((worker) => worker.id !== sandbox.nodeId && worker.schedulable && worker.group === (sandbox.group || defaultGroup))
+    let roomElsewhere = others.length > 0 && mostFreeMemoryMB(others) >= sandbox.memoryMB
+    return roomElsewhere
+      ? `A copy of a running sandbox stays on its worker, which has ${most} of memory free; it needs ${formatMemory(sandbox.memoryMB)}. Stop ${sandbox.name} first and the copy goes to a worker with room.`
+      : `A copy needs ${formatMemory(sandbox.memoryMB)} of memory and its worker has ${most} free. Stop a sandbox you are not using there, or stop ${sandbox.name} and fork it then.`
+  }
+  return `No worker has ${formatMemory(sandbox.memoryMB)} of memory free for the copy right now (${most} at most). Stop a sandbox you are not using to make room.`
+}
+
+export function withRoomAdvice(message: string) {
+  let full = message.startsWith('no worker has room to start ') || (message.includes(' cannot start because ') && message.includes('no other worker can take '))
+  return full ? `${message}. Stop a sandbox you are not using to make room.` : message
+}

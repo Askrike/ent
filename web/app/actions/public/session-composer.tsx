@@ -1,0 +1,511 @@
+import { on, ref } from 'remix/component'
+import type { Handle } from 'remix/component'
+
+import { api, errorMessage } from './api.ts'
+import { AttachMenu } from './attach-menu.tsx'
+import { AttachmentList, AttachmentStrip, clipboardFiles, watchPageDrops, withAttachments } from './attachments.tsx'
+import { Icon } from './icons.tsx'
+import { trackKeyboardCapture } from './keyboard-capture.ts'
+import { interruptSession, sendKeys, sendMessage, type SessionTarget } from './session-input.ts'
+import { matchCommands, slashQuery } from './slash-commands.ts'
+import { toast } from './toast.ts'
+import type { Message, MessageMode, SlashCommand } from './types.ts'
+import { Spinner } from './ui.tsx'
+
+const maxHeight = 220
+const draftSaveDelayMs = 400
+
+function draftKey(sessionId: string) {
+  return `bat-draft:${sessionId}`
+}
+
+function readDraft(sessionId: string) {
+  try {
+    return sessionStorage.getItem(draftKey(sessionId)) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeDraft(sessionId: string, text: string) {
+  try {
+    if (text) sessionStorage.setItem(draftKey(sessionId), text)
+    else sessionStorage.removeItem(draftKey(sessionId))
+  } catch {}
+}
+
+const quickKeys: { label: string; keys: string[]; title: string }[] = [
+  { label: 'Esc', keys: ['Escape'], title: 'Interrupt or cancel' },
+  { label: '↑', keys: ['Up'], title: 'Move selection up' },
+  { label: '↓', keys: ['Down'], title: 'Move selection down' },
+  { label: 'Enter', keys: ['Enter'], title: 'Confirm' },
+  { label: '1', keys: ['1'], title: 'Choose option 1 (usually Yes)' },
+  { label: '2', keys: ['2'], title: 'Choose option 2' },
+  { label: '3', keys: ['3'], title: 'Choose option 3 (usually No)' },
+]
+
+export function Composer(
+  handle: Handle<{
+    target: SessionTarget
+    working: boolean
+    waiting: boolean
+    queued: number
+    history: string[]
+    cwd?: string
+    fill?: { text: string; at: number }
+    onSubmit: (text: string, mode: MessageMode) => () => void
+    onSent?: (text: string, message?: Message) => void
+    onStopped: () => void
+  }>,
+) {
+  let text = readDraft(handle.props.target.sessionId)
+  let uploading = false
+  let inFlight = 0
+  let delivered: Promise<void> = Promise.resolve()
+  let unsent: string[] = []
+  let stopping = false
+  let keysOpen = false
+  let field: HTMLTextAreaElement | null = null
+  let recall = -1
+  let draftSession = handle.props.target.sessionId
+  let filledAt = handle.props.fill?.at ?? 0
+  let commands: SlashCommand[] | null = null
+  let loadingCommands = false
+  let menuIndex = 0
+  let menuDismissedFor: string | null = null
+  let menuId = `slash-menu-${handle.id}`
+  let attachments = new AttachmentList(() => handle.update())
+  let dragging = false
+
+  function attach(files: File[]) {
+    attachments.add(files, handle.props.target.sandboxId)
+    field?.focus()
+  }
+
+  async function loadCommands() {
+    if (commands || loadingCommands) return
+    loadingCommands = true
+    let { target, cwd } = handle.props
+    try {
+      let query = cwd ? `?cwd=${encodeURIComponent(cwd)}` : ''
+      commands = (await api<SlashCommand[]>(`/api/v1/sandboxes/${encodeURIComponent(target.sandboxId)}/commands${query}`, { signal: handle.signal })) ?? []
+    } catch {
+      commands = []
+    }
+    loadingCommands = false
+    handle.update()
+  }
+
+  function menuMatches() {
+    let query = slashQuery(text)
+    if (query === null || menuDismissedFor === text) return null
+    if (!commands) {
+      loadCommands()
+      return []
+    }
+    return matchCommands(commands, query)
+  }
+
+  function chooseCommand(command: SlashCommand) {
+    menuIndex = 0
+    setText(`/${command.name} `)
+    field?.focus()
+  }
+
+  let draftTimer: ReturnType<typeof setTimeout> | undefined
+  let pendingDraft: (() => void) | null = null
+  let measuredLength = 0
+
+  function saveDraftSoon() {
+    let sessionId = handle.props.target.sessionId
+    let value = text
+    clearTimeout(draftTimer)
+    pendingDraft = () => writeDraft(sessionId, value)
+    draftTimer = setTimeout(flushDraft, draftSaveDelayMs)
+  }
+
+  function flushDraft() {
+    clearTimeout(draftTimer)
+    let save = pendingDraft
+    pendingDraft = null
+    save?.()
+  }
+
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', flushDraft, { signal: handle.signal })
+  handle.signal.addEventListener('abort', flushDraft)
+
+  function resize() {
+    if (!field) return
+    let grown = field.value.length >= measuredLength
+    measuredLength = field.value.length
+    if (grown && field.style.overflowY === 'auto') return
+    field.style.height = 'auto'
+    field.style.height = `${Math.min(field.scrollHeight, maxHeight)}px`
+    field.style.overflowY = field.scrollHeight > maxHeight ? 'auto' : 'hidden'
+  }
+
+  function setText(next: string) {
+    text = next
+    if (field) field.value = next
+    clearTimeout(draftTimer)
+    pendingDraft = null
+    writeDraft(handle.props.target.sessionId, next)
+    resize()
+    handle.update()
+  }
+
+  async function send(mode: MessageMode = 'queue') {
+    let typed = text.trim()
+    if ((!typed && attachments.items.length === 0) || uploading) return
+    let prompt = typed
+    if (attachments.items.length > 0) {
+      uploading = true
+      handle.update()
+      try {
+        prompt = withAttachments(typed, await attachments.paths(handle.props.target.sandboxId))
+      } catch (error) {
+        uploading = false
+        handle.update()
+        toast.error('Could not attach files', errorMessage(error))
+        return
+      }
+      uploading = false
+    }
+    if (new TextEncoder().encode(prompt).length > messageLimitBytes) {
+      toast.error('This message is too long to send', 'Messages can be up to 100 KB. Attach long text as a file instead.')
+      return
+    }
+    let sentAttachments = attachments.items
+    let rollback = handle.props.onSubmit(prompt, mode)
+    let target = handle.props.target
+    recall = -1
+    setText('')
+    attachments.items = []
+    inFlight++
+    handle.update()
+    let previous = delivered
+    let delivery = previous.then(async () => {
+      if (unsent.length > 0) {
+        rollback()
+        unsent.push(typed)
+        return
+      }
+      try {
+        let message = await sendMessage(target, prompt, mode)
+        handle.props.onSent?.(prompt, message)
+        for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
+      } catch (error) {
+        rollback()
+        unsent.push(typed)
+        if (attachments.items.length === 0 && target.sessionId === handle.props.target.sessionId) attachments.items = sentAttachments
+        toast.error('Could not send message', errorMessage(error))
+      }
+    })
+    delivered = delivery
+    await delivery
+    inFlight--
+    if (inFlight === 0 && unsent.length > 0) restoreUnsent(target.sessionId)
+    handle.update()
+    focusUnlessCaptured()
+  }
+
+  function restoreUnsent(sessionId: string) {
+    let here = sessionId === handle.props.target.sessionId
+    let typedSince = here ? text.trim() : readDraft(sessionId).trim()
+    let restored = [...unsent.filter(Boolean), typedSince].filter(Boolean).join('\n\n')
+    unsent = []
+    if (here) setText(restored)
+    else writeDraft(sessionId, restored)
+  }
+
+  async function stop() {
+    if (stopping) return
+    stopping = true
+    handle.update()
+    try {
+      await interruptSession(handle.props.target)
+      handle.props.onStopped()
+    } catch (error) {
+      toast.error('Could not interrupt Claude', errorMessage(error))
+    }
+    stopping = false
+    handle.update()
+  }
+
+  async function pressKey(keys: string[]) {
+    try {
+      await sendKeys(handle.props.target, keys)
+    } catch (error) {
+      toast.error('Could not send the key', errorMessage(error))
+    }
+  }
+
+  let keyboardCaptured = () => false
+
+  function focusUnlessCaptured() {
+    if (!keyboardCaptured()) field?.focus()
+  }
+
+  function focusIfDesktop() {
+    if (!usesTouchKeyboard()) focusUnlessCaptured()
+  }
+
+  handle.queueTask(() => {
+    keyboardCaptured = trackKeyboardCapture(handle.signal)
+    resize()
+    focusIfDesktop()
+    watchPageDrops(
+      handle.signal,
+      (next) => {
+        dragging = next
+        handle.update()
+      },
+      attach,
+    )
+    document.addEventListener(
+      'keydown',
+      (event) => {
+        let target = event.target as HTMLElement | null
+        let typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+        if (event.key === '/' && !typing && !keyboardCaptured() && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          event.preventDefault()
+          field?.focus()
+        }
+      },
+      { signal: handle.signal },
+    )
+  })
+
+  return () => {
+    let { working, waiting, queued, target, fill } = handle.props
+    if (fill && fill.at !== filledAt) {
+      filledAt = fill.at
+      if (!text.trim()) handle.queueTask(() => {
+        setText(fill.text)
+        focusUnlessCaptured()
+      })
+    }
+    let matches = menuMatches()
+    let menuOpen = matches !== null
+    let active = matches && matches.length > 0 ? Math.min(menuIndex, matches.length - 1) : -1
+    if (draftSession !== target.sessionId) {
+      flushDraft()
+      draftSession = target.sessionId
+      text = readDraft(target.sessionId)
+      recall = -1
+      menuDismissedFor = null
+      handle.queueTask(() => {
+        if (attachments.items.length > 0) attachments.clear()
+        if (field) field.value = text
+        resize()
+      })
+    }
+    let hasText = text.trim().length > 0 || attachments.items.length > 0
+    let busy = working || waiting
+    let placeholder = queued > 0 ? `${queued} queued · add another…` : busy ? 'Queue a message…' : 'Message Claude…'
+
+    return (
+      <div class="composer-wrap">
+        {menuOpen && (
+          <div class="slash-menu" id={menuId} role="listbox" aria-label="Commands">
+            {matches!.length === 0 ? (
+              <div class="slash-menu-empty">{commands ? 'No matching command. Send it anyway to let Claude Code decide.' : 'Loading commands…'}</div>
+            ) : (
+              matches!.map((command, index) => (
+                <button
+                  key={command.name}
+                  id={`${menuId}-${index}`}
+                  type="button"
+                  role="option"
+                  aria-selected={index === active ? 'true' : 'false'}
+                  class="slash-option"
+                  mix={[on('pointerdown', (event) => event.preventDefault()), on('click', () => chooseCommand(command))]}
+                >
+                  <span class="slash-option-name">/{command.name}</span>
+                  {command.source !== 'built-in' && <span class="slash-option-source">{command.source}</span>}
+                  {command.description && <span class="slash-option-description">{command.description}</span>}
+                </button>
+              ))
+            )}
+          </div>
+        )}
+        {keysOpen && (
+          <div class="quick-keys" role="toolbar" aria-label="Send a key to the terminal">
+            <span class="quick-keys-label">Send key</span>
+            {quickKeys.map((key) => (
+              <button key={key.label} type="button" class="quick-key" title={key.title} mix={on('click', () => pressKey(key.keys))}>
+                {key.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <form
+          class="composer"
+          data-working={working ? '' : undefined}
+          data-dragging={dragging ? '' : undefined}
+          data-attachments={attachments.items.length > 0 ? '' : undefined}
+          mix={on('submit', (event) => {
+            event.preventDefault()
+            send()
+          })}
+        >
+          <AttachmentStrip
+            items={attachments.items}
+            onRemove={(id) => {
+              attachments.remove(id)
+              field?.focus()
+            }}
+            onRetry={(id) => attachments.retry(id, handle.props.target.sandboxId)}
+          />
+          <textarea
+            class="composer-input"
+            rows={1}
+            value={text}
+            placeholder={placeholder}
+            aria-label="Message Claude"
+            aria-autocomplete="list"
+            aria-controls={menuOpen ? menuId : undefined}
+            aria-activedescendant={active >= 0 ? `${menuId}-${active}` : undefined}
+            enterkeyhint={usesTouchKeyboard() ? 'enter' : 'send'}
+            mix={[
+              ref((node) => {
+                field = node
+              }),
+              on('input', (event) => {
+                text = event.currentTarget.value
+                recall = -1
+                menuIndex = 0
+                saveDraftSoon()
+                resize()
+                handle.update()
+              }),
+              on('paste', (event) => {
+                let files = clipboardFiles(event)
+                if (files.length === 0) return
+                event.preventDefault()
+                attach(files)
+              }),
+              on('keydown', (event) => {
+                if (event.isComposing) return
+                let matches = menuMatches()
+                if (matches && matches.length > 0) {
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                    event.preventDefault()
+                    menuIndex = (menuIndex + (event.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length
+                    handle.update()
+                    handle.queueTask(() => document.getElementById(`${menuId}-${menuIndex}`)?.scrollIntoView({ block: 'nearest' }))
+                    return
+                  }
+                  if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+                    let chosen = matches[Math.min(menuIndex, matches.length - 1)]
+                    if (event.key === 'Tab' || `/${chosen.name}` !== text) {
+                      event.preventDefault()
+                      chooseCommand(chosen)
+                      return
+                    }
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault()
+                    menuDismissedFor = text
+                    handle.update()
+                    return
+                  }
+                }
+                if (event.key === 'Escape' && (handle.props.working || handle.props.waiting) && !text) {
+                  event.preventDefault()
+                  stop()
+                  return
+                }
+                if (event.key === 'ArrowUp' && (!text || recall >= 0) && !event.shiftKey) {
+                  let prompts = handle.props.history
+                  if (prompts.length === 0) return
+                  event.preventDefault()
+                  recall = Math.min(prompts.length - 1, recall + 1)
+                  setText(prompts[prompts.length - 1 - recall])
+                  return
+                }
+                if (event.key === 'ArrowDown' && recall >= 0) {
+                  event.preventDefault()
+                  recall--
+                  setText(recall >= 0 ? handle.props.history[handle.props.history.length - 1 - recall] : '')
+                  return
+                }
+                if (event.key !== 'Enter' || event.shiftKey) return
+                if (usesTouchKeyboard() && !event.metaKey && !event.ctrlKey) return
+                event.preventDefault()
+                send(event.metaKey || event.ctrlKey ? 'interrupt' : 'queue')
+              }),
+            ]}
+          />
+          <div class="composer-actions">
+            <AttachMenu variant="composer" onFiles={attach} />
+            <button
+              type="button"
+              class="composer-tool"
+              aria-pressed={keysOpen ? 'true' : 'false'}
+              aria-label="Send a key to the terminal"
+              title="Send a key to the terminal, for permission prompts and menus"
+              mix={on('click', () => {
+                keysOpen = !keysOpen
+                handle.update()
+              })}
+            >
+              <Icon name="keyboard" size={16} />
+            </button>
+            {(working || waiting) && (
+              <button type="button" class="composer-stop" aria-label="Interrupt Claude" title="Interrupt Claude (Esc)" disabled={stopping} mix={on('click', stop)}>
+                {stopping ? <Spinner size={13} /> : <Icon name="stop" size={13} />}
+              </button>
+            )}
+            <button
+              type="submit"
+              class="composer-send"
+              aria-label={busy ? 'Queue message' : 'Send message'}
+              title={busy ? 'Queue message (Enter)' : 'Send (Enter)'}
+              disabled={uploading || !hasText}
+            >
+              {uploading || (inFlight > 0 && !hasText) ? <Spinner size={15} /> : <Icon name="arrowUp" size={16} />}
+            </button>
+          </div>
+        </form>
+        <div class="composer-hint">
+          <span>
+            <kbd>Enter</kbd> {busy ? 'queue' : 'send'}
+          </span>
+          <span>
+            <kbd>Shift</kbd>
+            <kbd>Enter</kbd> new line
+          </span>
+          {busy ? (
+            <>
+              <span>
+                <kbd>{isMac() ? '⌘' : 'Ctrl'}</kbd>
+                <kbd>Enter</kbd> interrupt and send
+              </span>
+              <span>
+                <kbd>Esc</kbd> interrupt
+              </span>
+            </>
+          ) : (
+            <span>
+              <kbd>↑</kbd> last message
+            </span>
+          )}
+          <span>
+            <kbd>/</kbd> focus
+          </span>
+        </div>
+      </div>
+    )
+  }
+}
+
+const messageLimitBytes = 100 << 10
+
+function isMac() {
+  return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+}
+
+function usesTouchKeyboard() {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+}

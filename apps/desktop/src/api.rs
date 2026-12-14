@@ -1,0 +1,600 @@
+use std::io::{BufRead, BufReader};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use ureq::http;
+
+#[derive(Clone, Debug)]
+pub struct ApiError {
+    pub status: u16,
+    pub message: String,
+}
+
+impl ApiError {
+    fn network(error: impl std::fmt::Display) -> Self {
+        Self {
+            status: 0,
+            message: format!("Could not reach the ent server: {error}"),
+        }
+    }
+
+    pub fn unauthorized(&self) -> bool {
+        self.status == 401
+    }
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+pub type ApiResult<T> = Result<T, ApiError>;
+
+#[derive(Clone)]
+pub struct Client {
+    pub base: Arc<str>,
+    token: Arc<str>,
+    agent: ureq::Agent,
+    stream_agent: ureq::Agent,
+}
+
+fn agent(timeout: Option<Duration>) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(timeout)
+        .timeout_connect(Some(Duration::from_secs(10)))
+        .user_agent(concat!("ent-desktop/", env!("CARGO_PKG_VERSION")))
+        .build()
+        .into()
+}
+
+pub fn normalize_server(input: &str) -> String {
+    let trimmed = input.trim().trim_end_matches('/');
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    if trimmed.starts_with("http://") || trimmed.starts_with("https://") {
+        trimmed.to_string()
+    } else {
+        format!("https://{trimmed}")
+    }
+}
+
+pub fn host_of(url: &str) -> String {
+    url.trim_start_matches("https://")
+        .trim_start_matches("http://")
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+pub fn escape(segment: &str) -> String {
+    let mut out = String::with_capacity(segment.len());
+    for byte in segment.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+fn read_response<T: DeserializeOwned>(
+    response: ureq::http::Response<ureq::Body>,
+) -> ApiResult<T> {
+    let status = response.status().as_u16();
+    let body = response
+        .into_body()
+        .into_with_config()
+        .limit(64 << 20)
+        .read_to_string()
+        .map_err(ApiError::network)?;
+    if !(200..300).contains(&status) {
+        let message = serde_json::from_str::<ErrorBody>(&body)
+            .ok()
+            .map(|e| e.error)
+            .filter(|m| !m.is_empty())
+            .unwrap_or_else(|| match status {
+                401 => "Your sign-in expired. Sign in again.".to_string(),
+                404 => "Not found".to_string(),
+                _ if body.trim().is_empty() => format!("Request failed ({status})"),
+                _ => body.trim().chars().take(200).collect(),
+            });
+        return Err(ApiError { status, message });
+    }
+    let text = if body.trim().is_empty() { "null" } else { &body };
+    serde_json::from_str(text).map_err(|e| ApiError {
+        status,
+        message: format!("Unexpected answer from the server: {e}"),
+    })
+}
+
+#[derive(Deserialize)]
+struct ErrorBody {
+    #[serde(default)]
+    error: String,
+}
+
+pub fn public_get<T: DeserializeOwned>(base: &str, path: &str) -> ApiResult<T> {
+    let response = agent(Some(Duration::from_secs(15)))
+        .get(format!("{base}{path}"))
+        .call()
+        .map_err(ApiError::network)?;
+    read_response(response)
+}
+
+pub fn public_post<B: Serialize, T: DeserializeOwned>(base: &str, path: &str, body: &B) -> ApiResult<T> {
+    let response = agent(Some(Duration::from_secs(15)))
+        .post(format!("{base}{path}"))
+        .send_json(body)
+        .map_err(ApiError::network)?;
+    read_response(response)
+}
+
+pub enum StreamEnd {
+    Stopped,
+    Closed,
+}
+
+impl Client {
+    pub fn new(base: &str, token: &str) -> Self {
+        Self {
+            base: base.into(),
+            token: token.into(),
+            agent: agent(Some(Duration::from_secs(45))),
+            stream_agent: agent(None),
+        }
+    }
+
+    pub fn token(&self) -> &str {
+        &self.token
+    }
+
+    fn request(&self, method: http::Method, path: &str, body: Option<Vec<u8>>) -> ApiResult<http::Response<ureq::Body>> {
+        let mut builder = http::Request::builder()
+            .method(method)
+            .uri(format!("{}{}", self.base, path))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/json");
+        if body.is_some() {
+            builder = builder.header("Content-Type", "application/json");
+        }
+        let request = builder
+            .body(body.unwrap_or_default())
+            .map_err(ApiError::network)?;
+        self.agent.run(request).map_err(ApiError::network)
+    }
+
+    pub fn get<T: DeserializeOwned>(&self, path: &str) -> ApiResult<T> {
+        read_response(self.request(http::Method::GET, path, None)?)
+    }
+
+    pub fn send<T: DeserializeOwned>(&self, method: http::Method, path: &str, body: Option<serde_json::Value>) -> ApiResult<T> {
+        let bytes = body.map(|b| serde_json::to_vec(&b).unwrap_or_default());
+        read_response(self.request(method, path, bytes)?)
+    }
+
+    pub fn post<T: DeserializeOwned>(&self, path: &str, body: serde_json::Value) -> ApiResult<T> {
+        self.send(http::Method::POST, path, Some(body))
+    }
+
+    pub fn post_unit(&self, path: &str, body: serde_json::Value) -> ApiResult<()> {
+        self.post::<serde_json::Value>(path, body).map(|_| ())
+    }
+
+    pub fn patch<T: DeserializeOwned>(&self, path: &str, body: serde_json::Value) -> ApiResult<T> {
+        self.send(http::Method::PATCH, path, Some(body))
+    }
+
+    pub fn delete(&self, path: &str) -> ApiResult<()> {
+        self.send::<serde_json::Value>(http::Method::DELETE, path, None).map(|_| ())
+    }
+
+    pub fn stream(
+        &self,
+        path: &str,
+        stop: &AtomicBool,
+        mut on_event: impl FnMut(&str, &str),
+    ) -> ApiResult<StreamEnd> {
+        let request = http::Request::builder()
+            .method(http::Method::GET)
+            .uri(format!("{}{}", self.base, path))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "text/event-stream")
+            .body(Vec::new())
+            .map_err(ApiError::network)?;
+        let response = self.stream_agent.run(request).map_err(ApiError::network)?;
+        let status = response.status().as_u16();
+        if !(200..300).contains(&status) {
+            return read_response::<serde_json::Value>(response).map(|_| StreamEnd::Closed);
+        }
+        let reader = response.into_body().into_with_config().limit(u64::MAX).reader();
+        let mut reader = BufReader::with_capacity(1 << 16, reader);
+        let mut event = String::new();
+        let mut data = String::new();
+        let mut line = String::new();
+        loop {
+            if stop.load(Ordering::Relaxed) {
+                return Ok(StreamEnd::Stopped);
+            }
+            line.clear();
+            let read = reader.read_line(&mut line).map_err(ApiError::network)?;
+            if read == 0 {
+                return Ok(StreamEnd::Closed);
+            }
+            let content = line.trim_end_matches(['\n', '\r']);
+            if content.is_empty() {
+                if !data.is_empty() || !event.is_empty() {
+                    let name = if event.is_empty() { "message" } else { event.as_str() };
+                    on_event(name, &data);
+                }
+                event.clear();
+                data.clear();
+            } else if let Some(rest) = content.strip_prefix("data:") {
+                if !data.is_empty() {
+                    data.push('\n');
+                }
+                data.push_str(rest.strip_prefix(' ').unwrap_or(rest));
+            } else if let Some(rest) = content.strip_prefix("event:") {
+                event = rest.trim().to_string();
+            }
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Status {
+    pub version: String,
+    pub setup_required: bool,
+    pub authenticated: bool,
+    pub base_url: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DeviceCode {
+    pub code: String,
+    pub user_code: String,
+    pub verify_url: String,
+    pub interval_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DevicePoll {
+    pub status: String,
+    pub token: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Me {
+    pub id: String,
+    pub login: String,
+    pub name: String,
+    pub admin: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Port {
+    pub port: u16,
+    pub public: bool,
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ListeningPort {
+    pub port: u16,
+    pub address: String,
+    pub process: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Sandbox {
+    pub id: String,
+    pub name: String,
+    pub node_name: String,
+    pub state: String,
+    pub size: String,
+    pub cpus: u32,
+    #[serde(rename = "memoryMB")]
+    pub memory_mb: u32,
+    #[serde(rename = "diskGB")]
+    pub disk_gb: u32,
+    pub ports: Option<Vec<Port>>,
+    pub error: String,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub admin: bool,
+    pub worker_offline: bool,
+    pub template: String,
+    pub owner: String,
+}
+
+impl Sandbox {
+    pub fn running(&self) -> bool {
+        self.state == "running"
+    }
+
+    pub fn busy(&self) -> bool {
+        matches!(
+            self.state.as_str(),
+            "pending" | "creating" | "starting" | "stopping" | "moving" | "deleting"
+        )
+    }
+
+    pub fn ports(&self) -> &[Port] {
+        self.ports.as_deref().unwrap_or_default()
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Session {
+    pub id: String,
+    pub sandbox_id: String,
+    pub sandbox_name: String,
+    pub title: String,
+    pub parent_id: String,
+    pub cwd: String,
+    pub first_prompt: String,
+    pub last_prompt: String,
+    pub last_message: String,
+    pub model: String,
+    pub started_at: String,
+    pub updated_at: String,
+    pub running: bool,
+    pub working: bool,
+    pub waiting: bool,
+    pub waiting_for: String,
+    pub sign_in: String,
+    pub starting: bool,
+    pub archived: bool,
+    pub unread: bool,
+    pub pending: u32,
+}
+
+impl Session {
+    pub fn display_title(&self) -> &str {
+        [&self.title, &self.first_prompt, &self.last_prompt]
+            .into_iter()
+            .map(|s| s.trim())
+            .find(|s| !s.is_empty())
+            .unwrap_or("Untitled session")
+    }
+
+    pub fn needs_you(&self) -> bool {
+        self.running && (self.waiting || !self.sign_in.is_empty())
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionImage {
+    pub media_type: String,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MessageFrom {
+    pub kind: String,
+    pub sender: String,
+    pub routine: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionEvent {
+    pub id: String,
+    pub time: String,
+    pub kind: String,
+    pub text: String,
+    pub tool: String,
+    pub input: String,
+    pub tool_use_id: String,
+    pub is_error: bool,
+    pub truncated: bool,
+    pub images: Vec<SessionImage>,
+    pub removed: Vec<String>,
+    pub from: Option<MessageFrom>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PromptOption {
+    pub key: String,
+    pub label: String,
+    pub keys: Option<Vec<String>>,
+    pub selected: bool,
+    pub detail: String,
+}
+
+impl PromptOption {
+    pub fn keys(&self) -> Vec<String> {
+        match &self.keys {
+            Some(keys) if !keys.is_empty() => keys.clone(),
+            _ if self.key.chars().count() == 1 => vec![self.key.clone()],
+            _ => Vec::new(),
+        }
+    }
+
+    pub fn typed(&self) -> bool {
+        let label = self.label.trim().to_lowercase();
+        label.starts_with("type something") || label.starts_with("tell claude what to change")
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionPrompt {
+    pub title: String,
+    pub body: Vec<String>,
+    pub question: String,
+    pub closes_in: u32,
+    pub options: Vec<PromptOption>,
+    pub input: bool,
+    pub screen: Vec<String>,
+    pub draft: String,
+    pub problem: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LoginRequest {
+    pub id: String,
+    pub sandbox_id: String,
+    pub sandbox_name: String,
+    pub claude_id: String,
+    pub site: String,
+    pub reason: String,
+    pub url: String,
+    pub state: String,
+    pub method: String,
+    pub detail: String,
+    pub failure: String,
+    pub created_at: String,
+}
+
+impl LoginRequest {
+    pub fn open(&self) -> bool {
+        matches!(
+            self.state.as_str(),
+            "asking" | "signing_in" | "importing" | "verifying" | "failed"
+        )
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionRef {
+    pub sandbox_id: String,
+    pub sandbox_name: String,
+    pub claude_id: String,
+    pub title: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Run {
+    pub id: String,
+    pub routine_id: String,
+    pub routine_name: String,
+    pub status: String,
+    pub reason: String,
+    pub outcome: String,
+    pub summary: String,
+    pub sandbox_name: String,
+    pub session: Option<SessionRef>,
+    pub manual: bool,
+    pub created_at: String,
+    pub started_at: Option<String>,
+    pub finished_at: Option<String>,
+}
+
+impl Run {
+    pub fn active(&self) -> bool {
+        matches!(
+            self.status.as_str(),
+            "queued" | "starting" | "delivering" | "running"
+        )
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Trigger {
+    pub id: String,
+    pub kind: String,
+    pub describe: String,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Routine {
+    pub id: String,
+    pub name: String,
+    pub title: String,
+    pub reminder: bool,
+    pub prompt: String,
+    pub status: String,
+    pub status_reason: String,
+    pub describe: String,
+    pub place_name: String,
+    pub session: Option<SessionRef>,
+    pub next_fire_at: Option<String>,
+    pub last_run: Option<Run>,
+    pub runs_today: u32,
+    pub triggers: Vec<Trigger>,
+    pub updated_at: String,
+}
+
+impl Routine {
+    pub fn display_name(&self) -> &str {
+        if self.title.trim().is_empty() {
+            &self.name
+        } else {
+            &self.title
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Size {
+    pub name: String,
+    pub cpus: u32,
+    #[serde(rename = "memoryMB")]
+    pub memory_mb: u32,
+    #[serde(rename = "diskGB")]
+    pub disk_gb: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AccessUrl {
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ApiToken {
+    pub id: String,
+    pub name: String,
+    pub prefix: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct LiveEvent {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub sandbox: Option<Sandbox>,
+    pub routine: Option<Routine>,
+    pub run: Option<Run>,
+    #[serde(rename = "loginRequest")]
+    pub login_request: Option<LoginRequest>,
+    pub deleted: String,
+    #[serde(rename = "sandboxId")]
+    pub sandbox_id: String,
+}
+
+pub fn sandbox_path(id: &str) -> String {
+    format!("/api/v1/sandboxes/{}", escape(id))
+}
+
+pub fn session_path(sandbox_id: &str, session_id: &str) -> String {
+    format!("{}/sessions/{}", sandbox_path(sandbox_id), escape(session_id))
+}

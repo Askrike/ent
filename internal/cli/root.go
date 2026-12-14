@@ -1,0 +1,102 @@
+package cli
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Askrike/ent/internal/version"
+)
+
+var jsonOutput bool
+
+const interruptedExitCode = 130
+
+func Execute() int {
+	root := &cobra.Command{
+		Use:           "ent",
+		Short:         "ent: self-hosted cloud sandboxes for coding agents",
+		Long:          "ent runs persistent Linux microVMs on your own servers, with GitHub and Claude Code ready inside.",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+		Version:       version.Version,
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			warnIfOutdated(cmd)
+		},
+	}
+	root.PersistentFlags().BoolVar(&jsonOutput, "json", false, "print machine-readable JSON")
+	root.AddGroup(
+		&cobra.Group{ID: "sandbox", Title: "Sandboxes:"},
+		&cobra.Group{ID: "access", Title: "Working inside a sandbox:"},
+		&cobra.Group{ID: "admin", Title: "Setup and administration:"},
+	)
+	addCommands(root)
+	acceptCurrent(root)
+	rejectUnknownSubcommands(root)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	if err := root.ExecuteContext(ctx); err != nil {
+		var ee exitError
+		if errors.As(err, &ee) {
+			return int(ee)
+		}
+		if ctx.Err() != nil {
+			return interruptedExitCode
+		}
+		if errors.Is(err, errPickCancelled) {
+			return 1
+		}
+		hint := errorHint(err)
+		if jsonOutput {
+			out := map[string]string{"error": err.Error()}
+			if hint != "" {
+				out["hint"] = hint
+			}
+			printJSON(out)
+		} else {
+			fmt.Fprintln(os.Stderr, red("error: ")+err.Error())
+			if hint != "" {
+				fmt.Fprintln(os.Stderr, dim("› "+hint))
+			}
+		}
+		return 1
+	}
+	return 0
+}
+
+type exitError int
+
+func (e exitError) Error() string {
+	return fmt.Sprintf("exit status %d", int(e))
+}
+
+func rejectUnknownSubcommands(cmd *cobra.Command) {
+	for _, sub := range cmd.Commands() {
+		rejectUnknownSubcommands(sub)
+	}
+	if !cmd.HasParent() || !cmd.HasSubCommands() || cmd.Runnable() {
+		return
+	}
+	cmd.RunE = func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			return cmd.Help()
+		}
+		return unknownSubcommand(cmd, args[0])
+	}
+}
+
+func unknownSubcommand(cmd *cobra.Command, name string) error {
+	cmd.SuggestionsMinimumDistance = cmp.Or(cmd.SuggestionsMinimumDistance, 1)
+	msg := fmt.Sprintf("unknown command %q for %q", name, cmd.CommandPath())
+	if suggestions := cmd.SuggestionsFor(name); len(suggestions) > 0 {
+		return fmt.Errorf("%s; did you mean %s?", msg, strings.Join(suggestions, " or "))
+	}
+	return fmt.Errorf("%s; see '%s --help'", msg, cmd.CommandPath())
+}

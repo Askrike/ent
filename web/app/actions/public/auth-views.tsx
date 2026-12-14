@@ -1,0 +1,290 @@
+import { clientEntry, on } from 'remix/component'
+import type { Handle } from 'remix/component'
+
+import { ApiError, api, errorMessage } from './api.ts'
+import { createGitHubApp, githubSignInHref } from './github-app.ts'
+import { safeNext } from './safe-next.ts'
+import { Icon } from './icons.tsx'
+import { CodeBlock, ErrorText, Spinner } from './ui.tsx'
+
+export const SetupView = clientEntry(import.meta.url, function SetupView(handle: Handle<{ token: string }>) {
+  let error: string | null = null
+  let pending = false
+  let org = ''
+
+  return () => {
+    let { token } = handle.props
+    if (!token) {
+      let origin = typeof location === 'undefined' ? 'https://ent.example.com' : location.origin
+      return (
+        <div class="auth-card">
+          <h1>Welcome to ent</h1>
+          <p class="auth-sub">
+            This server is not set up yet. So that only you can set it up, open the one-time setup link it printed when it started. The install
+            script shows it at the end.
+          </p>
+          <div class="stack">
+            <span class="hint">To print it again, run this next to your docker-compose.yml:</span>
+            <CodeBlock code="docker compose exec ent ent server setup-link" wrap />
+            <span class="hint">Or, without Docker:</span>
+            <CodeBlock code={`sudo ent server setup-link --data /var/lib/bat-server --url ${origin}`} wrap />
+          </div>
+        </div>
+      )
+    }
+    return (
+      <div class="auth-card">
+        <h1>Welcome to ent</h1>
+        <p class="auth-sub">
+          Everyone signs in to ent with GitHub. ent first creates a GitHub App for this server, which handles sign-in and gives sandboxes
+          short-lived tokens for the repositories each person grants.
+        </p>
+        <form
+          method="post"
+          mix={on('submit', async (event) => {
+            event.preventDefault()
+            error = null
+            pending = true
+            handle.update()
+            try {
+              await createGitHubApp(org, token)
+            } catch (caught) {
+              error = errorMessage(caught)
+              pending = false
+              handle.update()
+            }
+          })}
+        >
+          <label class="field">
+            <span class="label">Organization (optional)</span>
+            <input
+              class="input"
+              name="org"
+              placeholder="Leave empty for your personal account"
+              autocomplete="off"
+              value={org}
+              mix={on('input', (event) => {
+                org = event.currentTarget.value
+              })}
+            />
+          </label>
+          <ErrorText message={error} />
+          <button type="submit" class="btn btn-primary btn-lg" disabled={pending}>
+            {pending ? <Spinner /> : <Icon name="github" size={15} />}
+            Create GitHub App
+          </button>
+        </form>
+        <div class="callout" style={{ marginTop: '20px' }}>
+          <Icon name="shield" />
+          <span>
+            <strong>You become the admin.</strong> The admin decides who else may sign in and how much CPU, memory and disk each person gets.
+          </span>
+        </div>
+        <p class="auth-foot">You confirm the app on GitHub and pick the repositories it may use, then land back here signed in.</p>
+      </div>
+    )
+  }
+})
+
+export const LoginView = clientEntry(
+  import.meta.url,
+  function LoginView(handle: Handle<{ next?: string; error?: string; passwordLogin: boolean }>) {
+    let error: string | null = null
+    let pending = false
+
+    return () => {
+      let { next, passwordLogin } = handle.props
+      return (
+        <div class="auth-card">
+          <h1>Sign in to ent</h1>
+          <p class="auth-sub">
+            {next?.startsWith('/share/')
+              ? 'This session is shared with people who have an account on this server. Sign in with the GitHub account your admin added to see it.'
+              : 'Use the GitHub account your admin added to this server.'}
+          </p>
+          <div class="stack">
+            <ErrorText message={handle.props.error} />
+            <a class="btn btn-primary btn-lg" href={githubSignInHref(next)} data-rmx-document="">
+              <Icon name="github" size={15} />
+              Sign in with GitHub
+            </a>
+          </div>
+          {passwordLogin && (
+            <form
+              method="post"
+              class="auth-legacy"
+              mix={on('submit', async (event) => {
+                event.preventDefault()
+                let password = String(new FormData(event.currentTarget).get('password') ?? '')
+                error = null
+                pending = true
+                handle.update()
+                try {
+                  await api('/api/v1/auth/login', { method: 'POST', body: { password } })
+                  location.href = safeNext(next)
+                } catch (caught) {
+                  error = errorMessage(caught)
+                  pending = false
+                  handle.update()
+                }
+              })}
+            >
+              <p class="hint">
+                Admin password sign-in still works on this server until the admin links a GitHub account in Settings. After that, it is turned off.
+              </p>
+              <label class="field">
+                <span class="label">Admin password</span>
+                <input class="input" type="password" name="password" required autocomplete="current-password" placeholder="••••••••" />
+              </label>
+              <ErrorText message={error} />
+              <button type="submit" class="btn" disabled={pending}>
+                {pending && <Spinner />}
+                Sign in with password
+              </button>
+            </form>
+          )}
+          <p class="auth-foot">Not added yet? Ask the admin of this server to add your GitHub username.</p>
+        </div>
+      )
+    }
+  },
+)
+
+function normalizeDeviceCode(raw: string) {
+  let compact = raw.toUpperCase().replace(/[^A-Z0-9]/g, '')
+  return compact.length === 8 ? `${compact.slice(0, 4)}-${compact.slice(4)}` : raw.trim().toUpperCase()
+}
+
+export const DeviceApproval = clientEntry(import.meta.url, function DeviceApproval(handle: Handle<{ code: string; login?: string }>) {
+  let code = normalizeDeviceCode(handle.props.code)
+  let stale = false
+  let error: string | null = null
+  let pending = false
+  let approved: string | null = null
+  let declined = false
+
+  async function approve() {
+    error = null
+    pending = true
+    handle.update()
+    try {
+      let result = await api<{ name: string }>('/api/v1/auth/device/approve', { method: 'POST', body: { userCode: code } })
+      approved = result.name || 'cli'
+    } catch (caught) {
+      stale = caught instanceof ApiError && caught.status === 404
+      error = stale ? 'This code has expired or was already used. Run ent login again for a new one.' : errorMessage(caught)
+    }
+    pending = false
+    handle.update()
+  }
+
+  return () => {
+    if (approved) {
+      return (
+        <div class="auth-card">
+          <div class="success-mark">
+            <Icon name="check" size={18} />
+          </div>
+          <h1>CLI authorized</h1>
+          <p class="auth-sub">
+            <span class="mono">{approved}</span> can now use this server. You can close this tab and return to your terminal.
+          </p>
+          <a class="btn" href="/sandboxes">
+            Go to dashboard
+          </a>
+        </div>
+      )
+    }
+    if (declined) {
+      return (
+        <div class="auth-card">
+          <h1>Request ignored</h1>
+          <p class="auth-sub">Nothing was authorized. The code expires on its own in a few minutes.</p>
+          <a class="btn" href="/sandboxes">
+            Go to dashboard
+          </a>
+        </div>
+      )
+    }
+    let groups = code.includes('-') ? code.split('-') : [code]
+    return (
+      <div class="auth-card">
+        <h1>Authorize the ent CLI?</h1>
+        <p class="auth-sub">
+          Make sure this code matches the one shown in your terminal after running <code>ent login</code>.
+          {handle.props.login && (
+            <>
+              {' '}It signs the CLI in as <strong>@{handle.props.login}</strong>.
+            </>
+          )}
+        </p>
+        {code ? (
+          <div class="device-code" aria-label="Device code">
+            {groups.map((group, index) => (
+              <span key={index}>{group}</span>
+            ))}
+          </div>
+        ) : (
+          <form
+            class="stack"
+            mix={on('submit', (event) => {
+              event.preventDefault()
+              code = normalizeDeviceCode(String(new FormData(event.currentTarget).get('code') ?? ''))
+              error = null
+              stale = false
+              handle.update()
+            })}
+          >
+            <label class="field">
+              <span class="label">Code from your terminal</span>
+              <input class="input mono" name="code" placeholder="XXXX-XXXX" required autofocus autocomplete="off" />
+            </label>
+            <button type="submit" class="btn">
+              Continue
+            </button>
+          </form>
+        )}
+        {code && (
+          <div class="stack">
+            <div class="callout warn">
+              <Icon name="alert" />
+              <span>This grants full access to your ent account and sandboxes. Only approve if you started this sign-in yourself.</span>
+            </div>
+            <ErrorText message={error} />
+            {stale ? (
+              <button
+                type="button"
+                class="btn btn-lg"
+                mix={on('click', () => {
+                  code = ''
+                  error = null
+                  stale = false
+                  handle.update()
+                })}
+              >
+                Enter another code
+              </button>
+            ) : (
+              <>
+                <button type="button" class="btn btn-primary btn-lg" disabled={pending} mix={on('click', approve)}>
+                  {pending && <Spinner />}
+                  Authorize CLI
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost"
+                  mix={on('click', () => {
+                    declined = true
+                    handle.update()
+                  })}
+                >
+                  Cancel
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+})

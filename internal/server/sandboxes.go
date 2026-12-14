@@ -1,0 +1,956 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/big"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
+)
+
+var (
+	adjectives = []string{"brisk", "calm", "mossy", "swift", "misty", "sunny", "leafy", "steady", "nimble", "quiet", "bold", "bright", "gentle", "lucky", "merry", "rapid", "silver", "golden", "amber", "russet", "ancient", "foggy", "frosty", "wild", "clever", "happy", "plucky", "jolly", "keen", "proud"}
+	trees      = []string{"oak", "ash", "elm", "birch", "alder", "aspen", "beech", "cedar", "fir", "larch", "maple", "pine", "rowan", "spruce", "willow", "yew", "linden", "hazel", "holly", "juniper", "cypress", "sequoia", "redwood", "hemlock", "poplar", "sycamore", "hawthorn", "baobab", "banyan", "olive"}
+	repoRe     = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
+	envKeyRe   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
+
+func pick(list []string) string {
+	n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(list))))
+	return list[n.Int64()]
+}
+
+func (s *Server) generateName(ctx context.Context) string {
+	for i := 0; i < 50; i++ {
+		name := pick(adjectives) + "-" + pick(trees)
+		if taken, _ := s.store.SandboxNameTaken(ctx, name); !taken {
+			return name
+		}
+	}
+	return "sandbox-" + randomID(6)
+}
+
+func (s *Server) previewURL(id string, port int) string {
+	return fmt.Sprintf("%s://%s-%d.%s", s.base.Scheme, id, port, s.cfg.PreviewDomain)
+}
+
+func (s *Server) sandboxView(rec store.SandboxRecord) api.Sandbox {
+	sb := rec.Sandbox
+	for i := range sb.Ports {
+		sb.Ports[i].URL = s.previewURL(sb.ID, sb.Ports[i].Port)
+	}
+	if sb.Repos == nil {
+		sb.Repos = []string{}
+	}
+	sb.WorkerOffline = !s.hub.Connected(rec.NodeID)
+	if copied, ok := s.diskCopies.Load(rec.ID); ok {
+		sb.CopiedBytes = copied.(*atomic.Int64).Load()
+	}
+	return sb
+}
+
+func (s *Server) lookupSandbox(w http.ResponseWriter, r *http.Request) (store.SandboxRecord, bool) {
+	rec, err := s.store.Sandbox(r.Context(), r.PathValue("id"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeError(w, http.StatusNotFound, "sandbox not found")
+		return rec, false
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return rec, false
+	}
+	if rec.TemplateCopy() || !s.manages(r.Context(), principalFrom(r.Context()), rec) {
+		writeError(w, http.StatusNotFound, "sandbox not found")
+		return rec, false
+	}
+	return rec, true
+}
+
+func (s *Server) visibleSandboxes(ctx context.Context) ([]store.SandboxRecord, error) {
+	recs, err := s.store.ListSandboxes(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	p := principalFrom(ctx)
+	visible := recs[:0]
+	for _, rec := range recs {
+		if !rec.TemplateCopy() && s.manages(ctx, p, rec) {
+			visible = append(visible, rec)
+		}
+	}
+	return visible, nil
+}
+
+func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request) {
+	recs, err := s.visibleSandboxes(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	out := make([]api.Sandbox, 0, len(recs))
+	for _, rec := range recs {
+		out = append(out, s.sandboxView(rec))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleGetSandbox(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("followRename") == "1" {
+		if _, err := s.store.Sandbox(r.Context(), r.PathValue("id")); errors.Is(err, store.ErrNotFound) {
+			if id, _ := s.store.Setting(r.Context(), previousNameKey(r.PathValue("id"))); id != "" {
+				r.SetPathValue("id", id)
+			}
+		}
+	}
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, s.sandboxView(rec))
+}
+
+const (
+	minCPUs     = 1
+	maxCPUs     = 64
+	minMemoryMB = 1024
+	minDiskGB   = 20
+)
+
+func sizeProblem(size api.Size) string {
+	switch {
+	case size.CPUs < minCPUs || size.CPUs > maxCPUs:
+		return fmt.Sprintf("a sandbox has from %d to %d vCPUs, not %d", minCPUs, maxCPUs, size.CPUs)
+	case size.MemoryMB < minMemoryMB:
+		return fmt.Sprintf("a sandbox needs at least %d MB of memory, not %d", minMemoryMB, size.MemoryMB)
+	case size.DiskGB < minDiskGB:
+		return fmt.Sprintf("a sandbox needs at least %d GB of disk, not %d", minDiskGB, size.DiskGB)
+	}
+	return ""
+}
+
+func (s *Server) pinnedWorkerProblem(ctx context.Context, err error, size api.Size, group string, at placement) string {
+	if at.node == "" || !strings.HasPrefix(err.Error(), noRoomPrefix) {
+		return err.Error()
+	}
+	other, oerr := s.schedule(ctx, size, inGroup(group))
+	if oerr != nil {
+		return err.Error()
+	}
+	return fmt.Sprintf("the worker you picked cannot take this sandbox: %s. %s has room: pick it, or let ent choose the worker", strings.TrimPrefix(err.Error(), noRoomPrefix), other.Name)
+}
+
+const reconnectGrace = time.Minute
+
+func (s *Server) offline(worker string) string {
+	if time.Since(s.started) < reconnectGrace {
+		return worker + " is reconnecting after an ent update; try again in a few seconds"
+	}
+	return worker + " is offline"
+}
+
+func previousNameKey(name string) string {
+	return "sandbox-previous-name:" + name
+}
+
+func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
+	var req api.CreateSandboxRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ctx := r.Context()
+	if err := api.ValidateTools(req.Tools); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(req.From) != "" {
+		s.createFromTemplate(w, r, req)
+		return
+	}
+	if req.Size == "" {
+		req.Size = api.DefaultSize
+	}
+	size, ok := api.SizeByName(req.Size)
+	if !ok {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown size %q; choose %s", req.Size, api.SizeChoices()))
+		return
+	}
+	if req.CPUs > 0 {
+		size.CPUs = req.CPUs
+		size.Name = "custom"
+	}
+	if req.MemoryMB > 0 {
+		size.MemoryMB = req.MemoryMB
+		size.Name = "custom"
+	}
+	if req.DiskGB > 0 {
+		size.DiskGB = req.DiskGB
+		size.Name = "custom"
+	}
+	if problem := sizeProblem(size); problem != "" {
+		writeError(w, http.StatusBadRequest, problem)
+		return
+	}
+	for _, repo := range req.Repos {
+		if !repoRe.MatchString(repo) {
+			writeError(w, http.StatusBadRequest, "repos must look like owner/name: "+repo)
+			return
+		}
+	}
+	for k := range req.Env {
+		if !envKeyRe.MatchString(k) {
+			writeError(w, http.StatusBadRequest, "invalid environment variable name "+k+": use letters, digits and _, not starting with a digit")
+			return
+		}
+		if sandboxOwnedEnv(k) {
+			writeError(w, http.StatusBadRequest, k+" is set by the sandbox itself and cannot be overridden; pick another name")
+			return
+		}
+	}
+	name, ok := s.claimSandboxName(ctx, w, req.Name, s.generateName)
+	if !ok {
+		return
+	}
+	owner := principalFrom(ctx).user
+	release, err := s.reserveQuota(ctx, owner.ID, size.CPUs, size.MemoryMB, size.DiskGB)
+	if err != nil {
+		writeQuotaOrError(w, err)
+		return
+	}
+	defer release()
+	at := inGroup(req.Group)
+	if node := strings.TrimSpace(req.Node); node != "" {
+		at = onNode(node)
+	}
+	node, err := s.schedule(ctx, size, at)
+	if err != nil {
+		problem := s.pinnedWorkerProblem(ctx, err, size, req.Group, at)
+		refusal := api.Error{Error: problem}
+		if problem == err.Error() {
+			refusal.Fits = fitsOf(err)
+		}
+		writeJSON(w, http.StatusServiceUnavailable, refusal)
+		return
+	}
+	rec := store.SandboxRecord{
+		Sandbox: api.Sandbox{
+			ID:        "sb" + randomID(10),
+			Name:      name,
+			NodeID:    node.ID,
+			State:     api.SandboxCreating,
+			Size:      size.Name,
+			CPUs:      size.CPUs,
+			MemoryMB:  size.MemoryMB,
+			DiskGB:    size.DiskGB,
+			Repos:     req.Repos,
+			CreatedAt: time.Now().UTC(),
+			ParentID:  principalFrom(r.Context()).sandboxID,
+			UserID:    owner.ID,
+		},
+		Env:           req.Env,
+		DisabledTools: api.ApplyTools(nil, req.Tools),
+	}
+	if rec.Repos == nil {
+		rec.Repos = []string{}
+	}
+	if err := s.store.CreateSandbox(ctx, rec); err != nil {
+		writeFailure(w, nameTakenOr(err, rec.Name))
+		return
+	}
+	s.publishSandbox(rec.ID)
+	s.publishNode(node.ID)
+	go s.workerCall(rec.ID, node.ID, api.MsgCreateSandbox, api.SandboxSpec{
+		ID: rec.ID, Name: rec.Name, CPUs: rec.CPUs, MemoryMB: rec.MemoryMB, DiskGB: rec.DiskGB,
+	}, 15*time.Minute)
+	created, _ := s.store.Sandbox(ctx, rec.ID)
+	writeJSON(w, http.StatusCreated, s.sandboxView(created))
+}
+
+func requireRunning(w http.ResponseWriter, sb api.Sandbox) bool {
+	if sb.State == api.SandboxRunning {
+		return true
+	}
+	writeError(w, http.StatusConflict, notRunningMessage(sb))
+	return false
+}
+
+func notRunningMessage(sb api.Sandbox) string {
+	switch sb.State {
+	case api.SandboxStopped:
+		return sb.Name + " is stopped; start it first"
+	case api.SandboxCreating, api.SandboxStarting:
+		return sb.Name + " is still starting; try again in a few seconds"
+	case api.SandboxError:
+		return sb.Name + " is in an error state; restart it first"
+	}
+	return fmt.Sprintf("%s is %s", sb.Name, sb.State)
+}
+
+const sandboxNameRule = "names may contain lowercase letters, digits and dashes (max 40) and need at least one letter, so they never look like a port number"
+
+func validSandboxName(name string) bool {
+	return nameRe.MatchString(name) && strings.ContainsFunc(name, func(r rune) bool { return r >= 'a' && r <= 'z' })
+}
+
+func (s *Server) claimSandboxName(ctx context.Context, w http.ResponseWriter, requested string, generate func(context.Context) string) (string, bool) {
+	name := strings.ToLower(strings.TrimSpace(requested))
+	if name == "" {
+		return generate(ctx), true
+	}
+	if !validSandboxName(name) {
+		writeError(w, http.StatusBadRequest, sandboxNameRule)
+		return "", false
+	}
+	if taken, _ := s.store.SandboxNameTaken(ctx, name); taken {
+		writeError(w, http.StatusConflict, "a sandbox named "+name+" already exists")
+		return "", false
+	}
+	return name, true
+}
+
+func (s *Server) workerCall(sandboxID, nodeID, typ string, payload any, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	raw, err := s.hub.Request(ctx, nodeID, typ, payload)
+	if err != nil {
+		s.log.Warn("worker call failed", "type", typ, "sandbox", sandboxID, "err", err)
+		s.failSandbox(sandboxID, err)
+		return err
+	}
+	var ws api.WorkerSandbox
+	if json.Unmarshal(raw, &ws) == nil && ws.ID != "" {
+		s.applyWorkerSandbox(nodeID, ws)
+	}
+	return nil
+}
+
+func (s *Server) failSandbox(sandboxID string, err error) {
+	ctx := context.Background()
+	if rec, gerr := s.store.Sandbox(ctx, sandboxID); gerr == nil && rec.State != api.SandboxDeleting {
+		s.store.SetSandboxState(ctx, sandboxID, api.SandboxError, nil, err.Error())
+		s.publishSandbox(sandboxID)
+		s.settleTemplateCopy(ctx, sandboxID)
+	}
+}
+
+func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	var req api.UpdateSandboxRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if req.Name != nil {
+		name := strings.ToLower(strings.TrimSpace(*req.Name))
+		if !validSandboxName(name) {
+			writeError(w, http.StatusBadRequest, sandboxNameRule)
+			return
+		}
+		if name != rec.Name {
+			if taken, _ := s.store.SandboxNameTaken(r.Context(), name); taken {
+				writeError(w, http.StatusConflict, "a sandbox named "+name+" already exists")
+				return
+			}
+			if err := s.store.RenameSandbox(r.Context(), rec.ID, name); err != nil {
+				writeError(w, http.StatusInternalServerError, err.Error())
+				return
+			}
+			s.store.SetSetting(r.Context(), previousNameKey(rec.Name), rec.ID)
+			rec.Name = name
+			s.reconfigureIfRunning(rec)
+		}
+	}
+	if err := api.ValidateTools(req.Tools); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if len(req.Tools) > 0 {
+		if err := s.setSandboxTools(r.Context(), rec, api.ApplyTools(rec.DisabledTools, req.Tools)); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	if req.Admin != nil && *req.Admin != rec.Admin {
+		if principalFrom(r.Context()).scoped() {
+			writeError(w, http.StatusForbidden, "sandbox tokens cannot change admin access")
+			return
+		}
+		if err := s.setSandboxAdmin(r.Context(), rec, *req.Admin); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	s.publishSandbox(rec.ID)
+	updated, _ := s.store.Sandbox(r.Context(), rec.ID)
+	writeJSON(w, http.StatusOK, s.sandboxView(updated))
+}
+
+func (s *Server) reconfigureIfRunning(rec store.SandboxRecord) {
+	if rec.State != api.SandboxRunning {
+		return
+	}
+	go func() {
+		if err := s.configure(context.Background(), rec); err != nil {
+			s.log.Warn("reconfigure failed", "sandbox", rec.Name, "err", err)
+		}
+	}()
+}
+
+func (s *Server) setSandboxTools(ctx context.Context, rec store.SandboxRecord, disabled []string) error {
+	if slices.Equal(disabled, rec.DisabledTools) {
+		return nil
+	}
+	if err := s.store.SetSandboxTools(ctx, rec.ID, disabled); err != nil {
+		return err
+	}
+	rec.DisabledTools = disabled
+	s.reconfigureIfRunning(rec)
+	return nil
+}
+
+func (s *Server) setSandboxAdmin(ctx context.Context, rec store.SandboxRecord, admin bool) error {
+	if err := s.store.SetSandboxAdmin(ctx, rec.ID, admin); err != nil {
+		return err
+	}
+	if !admin && !s.sandboxAccessEnabled(ctx, rec.UserID) {
+		if err := s.store.DeleteSandboxTokens(ctx, rec.ID); err != nil {
+			return err
+		}
+	}
+	rec.Admin = admin
+	s.reconfigureIfRunning(rec)
+	return nil
+}
+
+func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	updated, started, err := s.startSandbox(r.Context(), rec)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	status := http.StatusOK
+	if started {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, s.sandboxView(updated))
+}
+
+func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (store.SandboxRecord, bool, error) {
+	if rec.State == api.SandboxRunning || rec.State == api.SandboxStarting {
+		return rec, false, nil
+	}
+	if rec.State != api.SandboxStopped && rec.State != api.SandboxError {
+		return rec, false, failWith(http.StatusConflict, "sandbox is "+string(rec.State))
+	}
+	if !s.hub.Connected(rec.NodeID) {
+		return rec, false, failWith(http.StatusServiceUnavailable, s.offline("the worker "+rec.NodeName))
+	}
+	defer s.lockQuota(rec.UserID)()
+	current, err := s.store.Sandbox(ctx, rec.ID)
+	if err != nil || current.State != rec.State {
+		return current, false, err
+	}
+	if err := s.checkQuota(ctx, rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
+		return rec, false, err
+	}
+	home, err := s.nodeView(ctx, rec.NodeID)
+	if err != nil {
+		return rec, false, err
+	}
+	shortfall := home.Shortfall(sizeOf(rec))
+	if shortfall != "" || home.State == api.NodeDraining {
+		target, err := s.elsewhere(ctx, rec, sizeOf(rec), "")
+		if err == nil {
+			if err := s.beginMove(ctx, rec, target, s.launch); err != nil {
+				return rec, false, err
+			}
+			updated, err := s.store.Sandbox(ctx, rec.ID)
+			return updated, true, err
+		}
+		if shortfall != "" {
+			if others, ok := strings.CutPrefix(err.Error(), "no other worker can take "+rec.Name+": "); ok {
+				return rec, false, failWith(http.StatusServiceUnavailable, fmt.Sprintf("no worker has room to start %s: %s; %s", rec.Name, shortfall, others))
+			}
+			return rec, false, failWith(http.StatusServiceUnavailable, fmt.Sprintf("%s cannot start because %s, and it cannot move: %v", rec.Name, shortfall, err))
+		}
+	}
+	s.launch(rec)
+	updated, err := s.store.Sandbox(ctx, rec.ID)
+	return updated, true, err
+}
+
+func (s *Server) launch(rec store.SandboxRecord) {
+	s.store.SetSandboxState(context.Background(), rec.ID, api.SandboxStarting, nil, "")
+	s.publishSandbox(rec.ID)
+	go s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID, Name: rec.Name}, 10*time.Minute)
+}
+
+func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	updated, stopping, err := s.stopSandbox(r.Context(), rec, r.URL.Query().Get("force") == "true")
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	status := http.StatusOK
+	if stopping {
+		status = http.StatusAccepted
+	}
+	writeJSON(w, status, s.sandboxView(updated))
+}
+
+func (s *Server) stopSandbox(ctx context.Context, rec store.SandboxRecord, force bool) (store.SandboxRecord, bool, error) {
+	if rec.State == api.SandboxStopped {
+		return rec, false, nil
+	}
+	if busy(rec.State) {
+		return rec, false, failWith(http.StatusConflict, "sandbox is "+string(rec.State))
+	}
+	if !s.hub.Connected(rec.NodeID) {
+		return rec, false, failWith(http.StatusServiceUnavailable, s.offline("the worker "+rec.NodeName))
+	}
+	s.store.SetSandboxState(ctx, rec.ID, api.SandboxStopping, nil, "")
+	s.publishSandbox(rec.ID)
+	go s.workerCall(rec.ID, rec.NodeID, api.MsgStopSandbox, api.SandboxRef{ID: rec.ID, Force: force}, 3*time.Minute)
+	updated, err := s.store.Sandbox(ctx, rec.ID)
+	return updated, true, err
+}
+
+func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	if !allocates(rec.State) {
+		s.handleStartSandbox(w, r)
+		return
+	}
+	if busy(rec.State) {
+		writeError(w, http.StatusConflict, "sandbox is "+string(rec.State))
+		return
+	}
+	if !s.hub.Connected(rec.NodeID) {
+		writeError(w, http.StatusServiceUnavailable, s.offline("the worker "+rec.NodeName))
+		return
+	}
+	defer s.lockQuota(rec.UserID)()
+	current, err := s.store.Sandbox(r.Context(), rec.ID)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	if busy(current.State) {
+		writeError(w, http.StatusConflict, "sandbox is "+string(current.State))
+		return
+	}
+	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStopping, nil, "")
+	s.publishSandbox(rec.ID)
+	s.restarting.Store(rec.ID, true)
+	go func() {
+		err := s.workerCall(rec.ID, rec.NodeID, api.MsgStopSandbox, api.SandboxRef{ID: rec.ID}, 3*time.Minute)
+		s.restarting.Delete(rec.ID)
+		if err != nil {
+			return
+		}
+		s.store.SetSandboxState(context.Background(), rec.ID, api.SandboxStarting, nil, "")
+		s.publishSandbox(rec.ID)
+		s.workerCall(rec.ID, rec.NodeID, api.MsgStartSandbox, api.SandboxRef{ID: rec.ID, Name: rec.Name}, 10*time.Minute)
+	}()
+	updated, _ := s.store.Sandbox(r.Context(), rec.ID)
+	writeJSON(w, http.StatusAccepted, s.sandboxView(updated))
+}
+
+func busy(st api.SandboxState) bool {
+	return st == api.SandboxCreating || st == api.SandboxPending || st == api.SandboxDeleting || st == api.SandboxMoving
+}
+
+func (s *Server) handleDeleteSandbox(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	if rec.State == api.SandboxMoving {
+		writeError(w, http.StatusConflict, rec.Name+" is moving to another worker; delete it once it has arrived")
+		return
+	}
+	if s.removeSandbox(r.Context(), rec, r.URL.Query().Get("force") == "true") {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func (s *Server) removeSandbox(ctx context.Context, rec store.SandboxRecord, force bool) (gone bool) {
+	if _, err := s.store.Node(ctx, rec.NodeID); errors.Is(err, store.ErrNotFound) || force && !s.hub.Connected(rec.NodeID) {
+		s.pauseRoutinesIn(ctx, rec)
+		s.store.DeleteSandbox(ctx, rec.ID)
+		s.publishSandbox(rec.ID)
+		return true
+	}
+	s.store.SetSandboxState(ctx, rec.ID, api.SandboxDeleting, nil, "")
+	s.publishSandbox(rec.ID)
+	go s.finishDelete(rec.ID)
+	return false
+}
+
+func (s *Server) finishDelete(id string) {
+	rec, err := s.store.Sandbox(context.Background(), id)
+	if err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	if _, err := s.hub.Request(ctx, rec.NodeID, api.MsgDeleteSandbox, api.SandboxRef{ID: id, Force: true}); err != nil {
+		s.log.Warn("delete pending until worker is reachable", "sandbox", rec.Name, "err", err)
+		return
+	}
+	s.pauseRoutinesIn(context.Background(), rec)
+	s.store.DeleteSandbox(context.Background(), id)
+	s.publishSandbox(id)
+	s.publishNode(rec.NodeID)
+}
+
+func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	var req api.ExecRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Command) == "" {
+		writeError(w, http.StatusBadRequest, "command is required")
+		return
+	}
+	timeout := time.Duration(req.Timeout) * time.Second
+	if timeout <= 0 {
+		timeout = 60 * time.Second
+	}
+	if timeout > 30*time.Minute {
+		timeout = 30 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
+	defer cancel()
+	conn, err := s.hub.DialSandbox(ctx, rec.ID)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	defer conn.Close()
+	go func() {
+		<-ctx.Done()
+		conn.Close()
+	}()
+	var stdout, stderr limitedBuffer
+	stdout.limit, stderr.limit = 4<<20, 4<<20
+	code, err := agentproto.RunExec(conn, agentproto.Exec{Shell: req.Command, Cwd: req.Cwd, Env: req.Env, User: req.User}, agentproto.ExecIO{Stdout: &stdout, Stderr: &stderr})
+	res := api.ExecResult{ExitCode: code, Stdout: stdout.String(), Stderr: stderr.String()}
+	switch {
+	case ctx.Err() != nil:
+		res.TimedOut = true
+		res.ExitCode = 124
+	case err != nil:
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+type limitedBuffer struct {
+	bytes.Buffer
+	limit int
+}
+
+func (b *limitedBuffer) Write(p []byte) (int, error) {
+	if room := b.limit - b.Len(); room > 0 {
+		if len(p) > room {
+			b.Buffer.Write(p[:room])
+		} else {
+			b.Buffer.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (s *Server) handleSandboxStats(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	req := agentproto.Request{Op: agentproto.OpStats}
+	if from := r.URL.Query().Get("usageFrom"); from != "" {
+		t, err := strconv.ParseInt(from, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "usageFrom must be a unix time in seconds")
+			return
+		}
+		req.UsageFrom = &t
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	conn, err := s.hub.DialSandbox(ctx, rec.ID)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	_, resp, err := agentproto.Handshake(conn, req)
+	if err == nil && resp.Stats == nil {
+		err = errors.New("the sandbox agent returned no stats")
+	}
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, resp.Stats)
+}
+
+func (s *Server) handleListeningPorts(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	if !requireRunning(w, rec.Sandbox) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	conn, err := s.hub.DialSandbox(ctx, rec.ID)
+	if err != nil {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(10 * time.Second))
+	_, resp, err := agentproto.Handshake(conn, agentproto.Request{Op: agentproto.OpListening})
+	if err != nil {
+		if strings.Contains(resp.Error, "unknown op") {
+			writeError(w, http.StatusNotImplemented, "the sandbox agent is too old to detect ports: restart the sandbox to update it")
+			return
+		}
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	if resp.Listening == nil {
+		resp.Listening = []api.ListeningPort{}
+	}
+	writeJSON(w, http.StatusOK, resp.Listening)
+}
+
+func (s *Server) handleHostPort(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	s.serveHostPort(w, r, rec)
+}
+
+func (s *Server) serveHostPort(w http.ResponseWriter, r *http.Request, rec store.SandboxRecord) {
+	var req api.HostPortRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	port, err := s.hostPort(r.Context(), rec, req)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, port)
+}
+
+func (s *Server) hostPort(ctx context.Context, rec store.SandboxRecord, req api.HostPortRequest) (api.Port, error) {
+	if req.Port < 1 || req.Port > 65535 {
+		return api.Port{}, errors.New("port must be between 1 and 65535")
+	}
+	before, err := s.store.PortAccess(ctx, rec.ID, req.Port)
+	if err := s.store.SetPort(ctx, rec.ID, req.Port, req.Public, randomHex(16)); err != nil {
+		return api.Port{}, err
+	}
+	if err == nil && before.Public != req.Public {
+		s.previewConns.closePort(rec.ID, req.Port)
+	}
+	s.publishSandbox(rec.ID)
+	s.warmPreviewCertificate(rec.ID, req.Port)
+	p := api.Port{Port: req.Port, Public: req.Public, URL: s.previewURL(rec.ID, req.Port)}
+	if !req.Public {
+		access, err := s.store.PortAccess(ctx, rec.ID, req.Port)
+		if err != nil {
+			return api.Port{}, err
+		}
+		p.URL = s.signedPreviewURL(rec.ID, req.Port, access.Secret, previewLinkTTL)
+	}
+	return p, nil
+}
+
+func (s *Server) handleUnhostPort(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	port, _ := strconv.Atoi(r.PathValue("port"))
+	if err := s.store.DeletePort(r.Context(), rec.ID, port); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.previewConns.closePort(rec.ID, port)
+	s.publishSandbox(rec.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handlePortURL(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	port, err := strconv.Atoi(r.PathValue("port"))
+	if err != nil || port < 1 || port > 65535 {
+		writeError(w, http.StatusBadRequest, "invalid port")
+		return
+	}
+	link, err := s.privatePortLink(r.Context(), rec.ID, port)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, api.AccessURL{URL: link, ExpiresAt: time.Now().Add(previewLinkTTL).UTC()})
+}
+
+func (s *Server) privatePortLink(ctx context.Context, sandboxID string, port int) (string, error) {
+	added, err := s.store.AddPrivatePort(ctx, sandboxID, port, randomHex(16))
+	if err != nil {
+		return "", err
+	}
+	if added {
+		s.publishSandbox(sandboxID)
+	}
+	access, err := s.store.PortAccess(ctx, sandboxID, port)
+	if err != nil {
+		return "", err
+	}
+	return s.signedPreviewURL(sandboxID, port, access.Secret, previewLinkTTL), nil
+}
+
+func (s *Server) handleOpenPort(w http.ResponseWriter, r *http.Request) {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+		writeError(w, http.StatusForbidden, "open ports from the ent dashboard")
+		return
+	}
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	port, err := strconv.Atoi(r.PathValue("port"))
+	if err != nil || port < 1 || port > 65535 {
+		writeError(w, http.StatusBadRequest, "invalid port")
+		return
+	}
+	link, err := s.privatePortLink(r.Context(), rec.ID, port)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	http.Redirect(w, r, previewLinkAt(link, r.URL.Query().Get("path")), http.StatusFound)
+}
+
+func previewLinkAt(link, target string) string {
+	u, err := url.Parse(link)
+	if err != nil {
+		return link
+	}
+	dest, err := url.Parse(target)
+	if err != nil || !strings.HasPrefix(dest.Path, "/") || strings.HasPrefix(dest.Path, "//") || dest.Host != "" || dest.Scheme != "" || hasDotSegment(dest.Path) {
+		return link
+	}
+	query := dest.Query()
+	query.Set(previewTokenParam, previewTokenFrom(u.Query()))
+	u.Path = dest.Path
+	u.RawQuery = query.Encode()
+	u.Fragment = dest.Fragment
+	return u.String()
+}
+
+const previewLinkTTL = 7 * 24 * time.Hour
+
+func (s *Server) previewSignature(id string, port int, secret, exp string) string {
+	parts := []string{"preview", id, strconv.Itoa(port), exp}
+	if secret != "" {
+		parts = append(parts, secret)
+	}
+	return s.sign(parts...)
+}
+
+func (s *Server) signedPreviewURL(id string, port int, secret string, ttl time.Duration) string {
+	exp := strconv.FormatInt(time.Now().Add(ttl).Unix(), 10)
+	return s.previewURL(id, port) + "/?" + previewTokenParam + "=" + exp + "." + s.previewSignature(id, port, secret, exp)
+}
+
+const (
+	previewTokenParam       = "_ent"
+	legacyPreviewTokenParam = "_bat"
+)
+
+func previewTokenFrom(query url.Values) string {
+	if token := query.Get(previewTokenParam); token != "" {
+		return token
+	}
+	return query.Get(legacyPreviewTokenParam)
+}
+
+func (s *Server) handleReprovision(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	if !requireRunning(w, rec.Sandbox) {
+		return
+	}
+	if err := s.configureSandbox(r.Context(), rec, true); err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func nameTakenOr(err error, name string) error {
+	if errors.Is(err, store.ErrNameTaken) {
+		return failWith(http.StatusConflict, "a sandbox named "+name+" already exists")
+	}
+	return err
+}
+
+func hasDotSegment(p string) bool {
+	for _, segment := range strings.Split(p, "/") {
+		if segment == "." || segment == ".." {
+			return true
+		}
+	}
+	return false
+}

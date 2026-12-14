@@ -1,0 +1,1181 @@
+import { clientEntry, on, updateUrl } from 'remix/component'
+import type { Handle } from 'remix/component'
+
+import { api, errorMessage } from './api.ts'
+import { formatDate, timeAgo, timeUntil } from './format.ts'
+import { Avatar, Icon, type IconName } from './icons.tsx'
+import { accountDefaultModel, modelOptions } from './session-models.ts'
+import { toast } from './toast.ts'
+import { createGitHubApp, githubSignInHref } from './github-app.ts'
+import { SettingsTabs } from './settings-tabs.tsx'
+import { NotificationsCard } from './notifications-card.tsx'
+import { QuotaMeters, hasQuota } from './quota.tsx'
+import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
+import { TimezoneCard } from './timezone-card.tsx'
+import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
+
+const sections: { id: string; label: string; icon: IconName }[] = [
+  { id: 'account', label: 'Account', icon: 'user' },
+  { id: 'github', label: 'GitHub', icon: 'github' },
+  { id: 'claude', label: 'Claude Code', icon: 'asterisk' },
+  { id: 'timezone', label: 'Time zone', icon: 'clock' },
+  { id: 'notifications', label: 'Notifications', icon: 'bell' },
+  { id: 'session-model', label: 'Session model', icon: 'asterisk' },
+  { id: 'sandbox-access', label: 'ent in sandboxes', icon: 'sandbox' },
+  { id: 'git', label: 'Git identity', icon: 'branch' },
+  { id: 'env', label: 'Environment', icon: 'braces' },
+  { id: 'tokens', label: 'API tokens', icon: 'key' },
+]
+
+function appSettingsUrl(github: GitHubIntegration) {
+  return github.settingsUrl || github.visibilityUrl?.replace(/\/advanced$/, '') || github.appUrl
+}
+
+type Confirm = { title: string; body: string; label: string; action: () => Promise<void> }
+
+export const SettingsView = clientEntry(
+  import.meta.url,
+  function SettingsView(
+    handle: Handle<{
+      integrations: Integrations
+      env: EnvVar[]
+      tokens: ApiToken[]
+      baseUrl: string
+      user?: User
+      repos?: Pick<Repo, 'fullName' | 'private'>[] | null
+      passwordLogin: boolean
+      now: number
+    }>,
+  ) {
+    let integrations = handle.props.integrations
+    let env = handle.props.env
+    let tokens = handle.props.tokens
+    let now = handle.props.now
+    let confirm: Confirm | null = null
+    let busy = new Set<string>()
+    let errors: Record<string, string | null> = {}
+    let repos: Pick<Repo, 'fullName' | 'private'>[] | null = handle.props.repos ?? null
+    let reposError: string | null = null
+    let githubOrg = ''
+    let claudeEditing = false
+    let claudePasteToken = false
+    let claudeLogin: ClaudeLoginStart | null = null
+    let claudeAccounts: ClaudeAccount[] | null = null
+    let claudeAccountsError: string | null = null
+    let claudeRenaming: string | null = null
+    let newToken: ApiToken | null = null
+    let envSecret = true
+    let currentSection: string | null = null
+    let pinnedSection = false
+
+    function followVisibleSection() {
+      let frame = 0
+      let pick = () => {
+        frame = 0
+        if (pinnedSection) return
+        let sections = Array.from(document.querySelectorAll<HTMLElement>('.settings-section[id]'))
+        let scroller = sections[0] && scrollParent(sections[0])
+        let atEnd = scroller ? scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2 : false
+        let top = scroller && scroller !== document.scrollingElement ? scroller.getBoundingClientRect().top : 0
+        let line = top + Math.min(160, window.innerHeight * 0.3)
+        let next = atEnd ? sections.at(-1) : sections.filter((section) => section.getBoundingClientRect().top <= line).at(-1) ?? sections[0]
+        if (!next || next.id === currentSection) return
+        currentSection = next.id
+        handle.update()
+      }
+      let schedule = () => {
+        if (!frame) frame = requestAnimationFrame(pick)
+      }
+      let unpin = () => {
+        pinnedSection = false
+      }
+      document.addEventListener('scroll', schedule, { capture: true, passive: true, signal: handle.signal })
+      for (let type of ['wheel', 'touchstart', 'keydown', 'pointerdown']) document.addEventListener(type, unpin, { capture: true, passive: true, signal: handle.signal })
+      window.addEventListener('resize', schedule, { signal: handle.signal })
+      handle.signal.addEventListener('abort', () => cancelAnimationFrame(frame))
+      pick()
+    }
+
+    function scrollParent(element: HTMLElement) {
+      for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+        let overflow = getComputedStyle(parent).overflowY
+        if ((overflow === 'auto' || overflow === 'scroll') && parent.scrollHeight > parent.clientHeight) return parent
+      }
+      return document.scrollingElement as HTMLElement | null
+    }
+
+    handle.queueTask(() => {
+      now = Date.now()
+      followVisibleSection()
+      if (location.search.includes('github=')) updateUrl('/settings' + location.hash, { signal: handle.signal }).catch(() => {})
+      if (integrations.github.installed) loadRepos()
+      if (integrations.claude.configured) loadClaudeAccounts(false)
+      let usageTimer = setInterval(() => {
+        now = Date.now()
+        if (integrations.claude.configured && document.visibilityState === 'visible') loadClaudeAccounts(false)
+      }, 60_000)
+      handle.signal.addEventListener('abort', () => clearInterval(usageTimer))
+      handle.update()
+    })
+
+    async function loadClaudeAccounts(refresh: boolean) {
+      busy.add('claude-usage')
+      handle.update()
+      try {
+        claudeAccounts = (await api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts${refresh ? '?refresh=1' : ''}`, { signal: handle.signal })) ?? []
+        claudeAccountsError = null
+        now = Date.now()
+      } catch (error) {
+        if (handle.signal.aborted) return
+        claudeAccountsError = errorMessage(error)
+      }
+      busy.delete('claude-usage')
+      handle.update()
+    }
+
+    function mergeClaudeAccounts(next: ClaudeAccount[]) {
+      let usage = new Map((claudeAccounts ?? []).map((account) => [account.id, account.usage]))
+      claudeAccounts = next.map((account) => ({ ...account, usage: account.usage ?? usage.get(account.id) }))
+    }
+
+    function claudeAccountCount() {
+      return claudeAccounts?.length ?? (integrations.claude.configured ? 1 : 0)
+    }
+
+    function claudeCheckedAt() {
+      let times = (claudeAccounts ?? []).map((account) => account.usage?.checkedAt).filter((value): value is string => Boolean(value))
+      return times.sort()[0]
+    }
+
+    function claudeAccountName(account: { label?: string; account?: string; hint?: string }) {
+      return account.label || account.account || account.hint || 'Claude account'
+    }
+
+    function announceClaudeAccount(result: ClaudeIntegration) {
+      let name = claudeAccountName(result)
+      if (result.id && result.id === integrations.claude.id) {
+        toast.success('Claude Code signed in', `As ${name}. Running sandboxes are being updated.`)
+      } else {
+        toast.success('Claude account added', `${name} is ready. Press Use on it to switch sandboxes over.`)
+      }
+      loadClaudeAccounts(false)
+    }
+
+    function changeClaudeAccount(work: () => Promise<ClaudeAccount[]>, message?: string) {
+      return task('claude-account', async () => {
+        mergeClaudeAccounts(await work())
+        await refreshIntegrations()
+        if (message) toast.success(message, 'Running Claude sessions switch on their next message.')
+      })
+    }
+
+    function claudeTone(account: ClaudeAccount) {
+      let windows = account.usage?.windows ?? []
+      if (account.usage?.status === 'rejected' || windows.some((window) => window.utilization >= 100)) return 'limit'
+      if (account.usage?.status === 'allowed_warning' || windows.some((window) => window.utilization >= 80)) return 'low'
+      return 'ok'
+    }
+
+    function renderUsageWindow(window: ClaudeUsageWindow) {
+      let resets = timeUntil(window.resetsAt, now)
+      return (
+        <Meter
+          label={window.label}
+          value={window.utilization}
+          max={100}
+          display={
+            <>
+              {Math.round(window.utilization)}%{resets && <span> · resets {resets}</span>}
+            </>
+          }
+        />
+      )
+    }
+
+    function renderClaudeAccount(account: ClaudeAccount, index: number) {
+      let name = claudeAccountName(account)
+      let tone = claudeTone(account)
+      let windows = account.usage?.windows ?? []
+      return (
+        <div class="claude-account" data-active={account.active ? '' : undefined} key={account.id}>
+          <div class="claude-account-head">
+            <span class="claude-account-index">{index + 1}</span>
+            <div class="spacer claude-account-name">
+              {claudeRenaming === account.id ? (
+                <form
+                  class="input-group"
+                  mix={on('submit', (event) => {
+                    event.preventDefault()
+                    let label = String(new FormData(event.currentTarget).get('label') ?? '').trim()
+                    claudeRenaming = null
+                    changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'PATCH', body: { label } }))
+                  })}
+                >
+                  <input class="input" name="label" placeholder="Work, personal…" aria-label="Account label" />
+                  <button type="submit" class="btn btn-sm btn-primary">
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost"
+                    mix={on('click', () => {
+                      claudeRenaming = null
+                      handle.update()
+                    })}
+                  >
+                    Cancel
+                  </button>
+                </form>
+              ) : (
+                <>
+                  <strong>{name}</strong>
+                  {account.label && account.account && <span class="muted small">{account.account}</span>}
+                  {account.active && <span class="badge success">In use</span>}
+                  {tone === 'limit' && <span class="badge warn">Limit reached</span>}
+                  {tone === 'low' && <span class="badge warn">Running low</span>}
+                </>
+              )}
+            </div>
+            {claudeRenaming !== account.id && (
+              <div class="row claude-account-actions">
+                {!account.active && (
+                  <button
+                    type="button"
+                    class="btn btn-sm"
+                    disabled={busy.has('claude-account')}
+                    mix={on('click', () => changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}/activate`, { method: 'POST' }), `Sandboxes now use ${name}`))}
+                  >
+                    Use
+                  </button>
+                )}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost"
+                  aria-label={`Rename ${name}`}
+                  title="Rename"
+                  mix={on('click', () => {
+                    claudeRenaming = account.id
+                    handle.queueTask(() => {
+                      let input = document.querySelector<HTMLInputElement>('.claude-account-name input[name=label]')
+                      if (!input) return
+                      if (!input.value) input.value = account.label ?? ''
+                      input.focus()
+                      input.select()
+                    })
+                    handle.update()
+                  })}
+                >
+                  <Icon name="pencil" size={13} />
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost btn-danger"
+                  aria-label={`Remove ${name}`}
+                  title="Remove"
+                  mix={on('click', () => {
+                    let last = (claudeAccounts?.length ?? 1) <= 1
+                    confirm = {
+                      title: `Remove ${name}?`,
+                      body: last
+                        ? 'This is the only Claude account. New and restarted sandboxes will not be signed in to Claude Code until you add one.'
+                        : account.active
+                          ? 'Sandboxes will switch to the next account.'
+                          : 'The server forgets this account’s token.',
+                      label: 'Remove',
+                      action: async () => {
+                        mergeClaudeAccounts(await api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'DELETE' }))
+                        await refreshIntegrations()
+                        toast.success(`Removed ${name}`)
+                      },
+                    }
+                    handle.update()
+                  })}
+                >
+                  <Icon name="trash" size={13} />
+                </button>
+              </div>
+            )}
+          </div>
+          {windows.length > 0 && <div class="claude-usage">{windows.map((window) => renderUsageWindow(window))}</div>}
+          {account.usage?.error && <p class="hint claude-usage-error">{account.usage.error}</p>}
+          {!account.usage && <p class="hint">Usage not loaded yet</p>}
+        </div>
+      )
+    }
+
+    function reposCacheKey() {
+      return `bat:github-repos:${handle.props.user?.id ?? ''}`
+    }
+
+    function cachedRepos(): Pick<Repo, 'fullName' | 'private'>[] | null {
+      try {
+        let cached = JSON.parse(localStorage.getItem(reposCacheKey()) ?? 'null')
+        return Array.isArray(cached) ? cached : null
+      } catch {
+        return null
+      }
+    }
+
+    async function loadRepos() {
+      reposError = null
+      repos ??= cachedRepos()
+      try {
+        repos = (await api<Repo[]>('/api/v1/github/repos', { signal: handle.signal })) ?? []
+        try {
+          localStorage.setItem(reposCacheKey(), JSON.stringify(repos.map(({ fullName, private: isPrivate }) => ({ fullName, private: isPrivate }))))
+        } catch {}
+      } catch (error) {
+        if (handle.signal.aborted) return
+        reposError = errorMessage(error)
+      }
+      handle.update()
+    }
+
+    async function task(key: string, work: () => Promise<void>) {
+      busy.add(key)
+      errors[key] = null
+      handle.update()
+      try {
+        await work()
+      } catch (error) {
+        errors[key] = errorMessage(error)
+      }
+      busy.delete(key)
+      handle.update()
+    }
+
+    async function refreshIntegrations() {
+      integrations = await api<Integrations>('/api/v1/integrations')
+    }
+
+    function connectGitHub() {
+      return task('github', () => createGitHubApp(githubOrg))
+    }
+
+    function signInClaude() {
+      let tab = window.open('', '_blank')
+      return task('claude', async () => {
+        try {
+          claudeLogin = await api<ClaudeLoginStart>('/api/v1/integrations/claude/login', { method: 'POST' })
+        } catch (error) {
+          tab?.close()
+          throw error
+        }
+        if (tab) {
+          tab.opener = null
+          tab.location.href = claudeLogin.url
+        }
+      })
+    }
+
+    function syncGitHub() {
+      return task('github', async () => {
+        let github = await api<GitHubIntegration>('/api/v1/integrations/github/sync', { method: 'POST' })
+        integrations = { ...integrations, github }
+        toast.success('GitHub refreshed', github.account ? `Installed on ${github.account}.` : undefined)
+        if (github.installed) loadRepos()
+      })
+    }
+
+    return () => {
+      let { github, claude, git } = integrations
+      let { user, passwordLogin } = handle.props
+      let admin = !user || user.admin
+      return (
+        <div class="page">
+          <div class="page-header settings-header">
+            <h1 class="page-title">Settings</h1>
+          </div>
+          <SettingsTabs current="general" admin={admin} />
+          <div class="page-header settings-intro">
+            <p class="page-subtitle">Your integrations and defaults, applied to every sandbox you create.</p>
+          </div>
+          <div class="settings-layout">
+            <nav class="settings-nav" aria-label="Settings sections">
+              {sections.map((section) => (
+                <a
+                  key={section.id}
+                  href={`#${section.id}`}
+                  data-rmx-document=""
+                  aria-current={section.id === currentSection ? 'location' : undefined}
+                  mix={on('click', () => {
+                    pinnedSection = true
+                    currentSection = section.id
+                    handle.update()
+                  })}
+                >
+                  <Icon name={section.icon} size={14} />
+                  {section.label}
+                </a>
+              ))}
+            </nav>
+            <div class="stack" style={{ gap: '20px' }}>
+              <section id="account" class="card settings-section" aria-labelledby="account-title">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <Avatar login={user?.login ?? ''} avatarUrl={user?.avatarUrl} size={40} />
+                    <div class="spacer">
+                      <h2 class="integration-title" id="account-title">
+                        {user?.login || 'Admin'}
+                        {admin ? <span class="badge success">Admin</span> : <span class="badge">Member</span>}
+                      </h2>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        {admin
+                          ? 'You manage this server: its workers, the GitHub App and who may sign in. Your own sandboxes have no quota.'
+                          : 'You sign in with GitHub. The admin of this server sets how much CPU, memory and disk your sandboxes may use.'}
+                      </p>
+                    </div>
+                  </div>
+                  {user && !admin && (hasQuota(user.quota) ? <QuotaMeters quota={user.quota} usage={user.usage} /> : <span class="hint">Your account has no quota.</span>)}
+                  {admin && passwordLogin && (
+                    <div class="callout warn">
+                      <Icon name="alert" />
+                      <div class="stack-sm">
+                        <span>
+                          <strong>Link your GitHub account.</strong> This server still signs you in with a password. Linking makes your GitHub account the
+                          admin and turns password sign-in off.
+                        </span>
+                        {github.configured ? (
+                          <>
+                            <span>
+                              First add this as a Callback URL in{' '}
+                              {github.appUrl ? (
+                                <a class="link" href={appSettingsUrl(github)} target="_blank" rel="noopener">
+                                  the GitHub App settings
+                                </a>
+                              ) : (
+                                'the GitHub App settings'
+                              )}
+                              , then save:
+                            </span>
+                            {github.callbackUrl && <CodeBlock code={github.callbackUrl} prompt={false} />}
+                            <div>
+                              <a class="btn btn-primary btn-sm" href={githubSignInHref('/settings')} data-rmx-document="">
+                                <Icon name="github" size={14} />
+                                Link GitHub
+                              </a>
+                            </div>
+                          </>
+                        ) : (
+                          <span>Create the GitHub App below first, then sign in with GitHub to link it.</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section id="github" class="card settings-section" aria-labelledby="github-title">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <div class="integration-logo">
+                      <Icon name="github" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <h2 class="integration-title" id="github-title">
+                        GitHub
+                        {github.installed ? (
+                          <span class="badge success">Connected</span>
+                        ) : github.configured ? (
+                          <span class="badge warn">{admin ? 'App created, not installed' : 'Not installed'}</span>
+                        ) : (
+                          <span class="badge">Not connected</span>
+                        )}
+                      </h2>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        This server has one GitHub App, used for sign-in and for repository access. Install it on your account or your organizations, and
+                        your sandboxes get short-lived tokens to clone, push and open pull requests on repositories you can push to, and nothing else.
+                      </p>
+                    </div>
+                  </div>
+
+                  {!github.configured && !admin && (
+                    <div class="callout">
+                      <Icon name="info" />
+                      <span>The admin of this server has not set up the GitHub App yet.</span>
+                    </div>
+                  )}
+
+                  {github.configured && github.signInNeeded && (
+                    <div class="callout warn">
+                      <Icon name="alert" />
+                      <div class="stack-sm">
+                        <span>Sign in with GitHub again so ent can see which repositories your sandboxes may use.</span>
+                        <div>
+                          <a class="btn btn-sm" href={githubSignInHref('/settings#github')} data-rmx-document="">
+                            <Icon name="github" size={14} />
+                            Sign in with GitHub
+                          </a>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {!github.configured && admin && (
+                    <div class="stack-sm">
+                      <div class="input-group" style={{ maxWidth: '560px' }}>
+                        <input
+                          class="input"
+                          placeholder="Organization (optional, defaults to your personal account)"
+                          aria-label="GitHub organization"
+                          value={githubOrg}
+                          mix={on('input', (event) => {
+                            githubOrg = event.currentTarget.value
+                            handle.update()
+                          })}
+                        />
+                        <button type="button" class="btn btn-primary" disabled={busy.has('github')} mix={on('click', connectGitHub)}>
+                          {busy.has('github') ? <Spinner /> : <Icon name="github" size={15} />}
+                          Connect GitHub
+                        </button>
+                      </div>
+                      <span class="hint">You’ll confirm the app on GitHub, pick repositories, and land back here.</span>
+                    </div>
+                  )}
+
+                  {github.configured && !github.installed && (
+                    <div class="row-wrap">
+                      <a class="btn btn-primary" href={github.installUrl} data-rmx-document="">
+                        <Icon name="plug" size={14} />
+                        Install on your account
+                      </a>
+                      <button type="button" class="btn" disabled={busy.has('github')} mix={on('click', syncGitHub)}>
+                        {busy.has('github') ? <Spinner /> : <Icon name="restart" size={14} />}
+                        I installed it, refresh
+                      </button>
+                    </div>
+                  )}
+
+                  {github.installed && (
+                    <>
+                      <dl class="kv">
+                        <dt>{(github.accounts?.length ?? 0) > 1 ? 'Accounts' : 'Account'}</dt>
+                        <dd>
+                          <div class="row-wrap">
+                            {(github.accounts?.length ? github.accounts : [github.account]).map((account) => (
+                              <a key={account} class="link" href={`https://github.com/${account}`} target="_blank" rel="noopener">
+                                {account}
+                              </a>
+                            ))}
+                          </div>
+                        </dd>
+                        <dt>App</dt>
+                        <dd>
+                          {github.appUrl ? (
+                            <a class="link mono small" href={github.appUrl} target="_blank" rel="noopener">
+                              {github.appSlug}
+                            </a>
+                          ) : (
+                            <span class="mono small">{github.appSlug}</span>
+                          )}
+                        </dd>
+                        <dt class="kv-stack">Repositories</dt>
+                        <dd class="kv-stack">
+                          {reposError ? (
+                            <span class="faint">{reposError}</span>
+                          ) : repos === null ? (
+                            <span class="skeleton" style={{ height: '16px', width: '220px' }} />
+                          ) : repos.length === 0 ? (
+                            <span class="faint">None granted yet</span>
+                          ) : (
+                            <div class="row-wrap">
+                              {repos.slice(0, 12).map((repo) => (
+                                <a key={repo.fullName} class="chip" href={`https://github.com/${repo.fullName}`} target="_blank" rel="noopener">
+                                  <Icon name={repo.private ? 'lock' : 'github'} size={11} />
+                                  <span class="truncate">{repo.fullName}</span>
+                                </a>
+                              ))}
+                              {repos.length > 12 && <span class="chip">+{repos.length - 12} more</span>}
+                            </div>
+                          )}
+                        </dd>
+                      </dl>
+                      {github.private && (
+                        <div class="callout warn">
+                          <Icon name="alert" />
+                          <span>
+                            {admin
+                              ? `The GitHub App is private, so GitHub only lets ${github.owner || 'its owner'} install it, and other people cannot sign in or add their accounts. Make it public under Advanced in the app settings, then press Refresh.`
+                              : `The GitHub App is private, so only ${github.owner || 'its owner'} can install it. Ask the admin to make it public.`}
+                          </span>
+                        </div>
+                      )}
+                      <div class="row-wrap">
+                        {admin && github.private && github.visibilityUrl && (
+                          <a class="btn btn-primary" href={github.visibilityUrl} target="_blank" rel="noopener">
+                            <Icon name="external" size={14} />
+                            Make the app public
+                          </a>
+                        )}
+                        <a class="btn" href={github.installUrl} target="_blank" rel="noopener">
+                          <Icon name="external" size={14} />
+                          Manage repositories
+                        </a>
+                        {!github.private && (
+                          <a class="btn" href={github.installUrl} target="_blank" rel="noopener" title="Install the app on an organization so sandboxes can clone its repositories">
+                            <Icon name="plus" size={14} />
+                            Add organization
+                          </a>
+                        )}
+                        <button type="button" class="btn" disabled={busy.has('github')} mix={on('click', syncGitHub)}>
+                          {busy.has('github') ? <Spinner /> : <Icon name="restart" size={14} />}
+                          Refresh
+                        </button>
+                        <span class="spacer" />
+                        {admin && <button
+                          type="button"
+                          class="btn btn-ghost btn-danger"
+                          mix={on('click', () => {
+                            confirm = {
+                              title: 'Remove the GitHub App from ent?',
+                              body: 'Nobody can sign in with GitHub any more, and every sandbox loses repository access, until you create a new app. The app stays on GitHub; delete it there if you no longer need it.',
+                              label: 'Remove app',
+                              action: async () => {
+                                await api('/api/v1/integrations/github', { method: 'DELETE' })
+                                await refreshIntegrations()
+                                repos = null
+                                localStorage.removeItem(reposCacheKey())
+                                toast.success('GitHub disconnected')
+                              },
+                            }
+                            handle.update()
+                          })}
+                        >
+                          Remove app
+                        </button>}
+                      </div>
+                    </>
+                  )}
+                  <ErrorText message={errors.github} />
+                </div>
+              </section>
+
+              <section id="claude" class="card settings-section" aria-labelledby="claude-title">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <div class="integration-logo claude">
+                      <Icon name="asterisk" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <h2 class="integration-title" id="claude-title">
+                        Claude Code
+                        {claude.configured ? (
+                          <span class="badge success">{claudeAccountCount() > 1 ? `${claudeAccountCount()} accounts` : 'Signed in'}</span>
+                        ) : (
+                          <span class="badge">Not configured</span>
+                        )}
+                      </h2>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        Add every Claude subscription you have. Sandboxes are signed in to the one in use; when it runs low, switch to another. Tokens stay on this server and are handed to sandboxes when they boot.
+                      </p>
+                    </div>
+                  </div>
+                  {claude.configured && (
+                    <div class="claude-accounts">
+                      {claudeAccounts === null ? (
+                        claudeAccountsError ? (
+                          <ErrorText message={claudeAccountsError} />
+                        ) : (
+                          <div class="row muted small">
+                            <Spinner /> Checking usage…
+                          </div>
+                        )
+                      ) : (
+                        claudeAccounts.map((account, index) => renderClaudeAccount(account, index))
+                      )}
+                      {claudeAccounts !== null && (
+                        <div class="row-wrap claude-accounts-foot">
+                          <span class="hint">
+                            {claudeCheckedAt() ? `Usage checked ${timeAgo(claudeCheckedAt(), now)}` : 'Usage not checked yet'}
+                          </span>
+                          <button type="button" class="btn btn-sm btn-ghost" disabled={busy.has('claude-usage')} mix={on('click', () => loadClaudeAccounts(true))}>
+                            {busy.has('claude-usage') ? <Spinner /> : <Icon name="restart" size={13} />}
+                            Refresh
+                          </button>
+                          <span class="spacer" />
+                          <span class="hint">Running Claude sessions switch on their next message.</span>
+                        </div>
+                      )}
+                      <ErrorText message={errors['claude-account']} />
+                    </div>
+                  )}
+                  {claude.configured && !claudeEditing ? (
+                    <div class="row-wrap">
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        mix={on('click', () => {
+                          claudeEditing = true
+                          claudeLogin = null
+                          handle.update()
+                        })}
+                      >
+                        <Icon name="plus" size={13} />
+                        Add another account
+                      </button>
+                    </div>
+                  ) : claudePasteToken ? (
+                    <form
+                      class="stack-sm"
+                      mix={on('submit', (event) => {
+                        event.preventDefault()
+                        let form = event.currentTarget
+                        let token = String(new FormData(form).get('token') ?? '').trim()
+                        task('claude', async () => {
+                          let result = await api<ClaudeIntegration>('/api/v1/integrations/claude', { method: 'PUT', body: { token } })
+                          await refreshIntegrations()
+                          claudeEditing = false
+                          claudePasteToken = false
+                          announceClaudeAccount(result)
+                        })
+                      })}
+                    >
+                      <span class="label">Paste a token from <code>claude setup-token</code></span>
+                      <div class="input-group" style={{ maxWidth: '640px' }}>
+                        <input class="input mono" name="token" type="password" placeholder="sk-ant-oat01-…" required autocomplete="off" aria-label="Claude token" />
+                        <button type="submit" class="btn btn-primary" disabled={busy.has('claude')}>
+                          {busy.has('claude') && <Spinner />}
+                          Save token
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost"
+                          mix={on('click', () => {
+                            claudePasteToken = false
+                            handle.update()
+                          })}
+                        >
+                          Back
+                        </button>
+                      </div>
+                      <ErrorText message={errors.claude} />
+                    </form>
+                  ) : claudeLogin ? (
+                    <form
+                      class="stack-sm"
+                      mix={on('submit', (event) => {
+                        event.preventDefault()
+                        let form = event.currentTarget
+                        let code = String(new FormData(form).get('code') ?? '').trim()
+                        let state = claudeLogin?.state
+                        task('claude', async () => {
+                          let result = await api<ClaudeIntegration>('/api/v1/integrations/claude/login/complete', { method: 'POST', body: { code, state } })
+                          await refreshIntegrations()
+                          claudeLogin = null
+                          claudeEditing = false
+                          announceClaudeAccount(result)
+                        })
+                      })}
+                    >
+                      <span class="label">Approve access in the Claude tab, then paste the code it shows</span>
+                      <div class="input-group" style={{ maxWidth: '640px' }}>
+                        <input class="input mono" name="code" type="text" placeholder="Authentication code" required autocomplete="off" spellcheck={false} aria-label="Claude authentication code" />
+                        <button type="submit" class="btn btn-primary" disabled={busy.has('claude')}>
+                          {busy.has('claude') && <Spinner />}
+                          Finish sign-in
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost"
+                          mix={on('click', () => {
+                            claudeLogin = null
+                            handle.update()
+                          })}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      <span class="hint">
+                        Tab didn't open?{' '}
+                        <a href={claudeLogin.url} target="_blank" rel="noopener noreferrer">
+                          Open the Claude sign-in page
+                        </a>
+                      </span>
+                      <ErrorText message={errors.claude} />
+                    </form>
+                  ) : (
+                    <div class="stack-sm">
+                      <div class="row-wrap">
+                        <button type="button" class="btn btn-primary" disabled={busy.has('claude')} mix={on('click', () => signInClaude())}>
+                          {busy.has('claude') ? <Spinner /> : <Icon name="asterisk" size={14} />}
+                          Sign in with Claude
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost"
+                          mix={on('click', () => {
+                            claudePasteToken = true
+                            handle.update()
+                          })}
+                        >
+                          Paste a token instead
+                        </button>
+                        {claudeEditing && (
+                          <button
+                            type="button"
+                            class="btn btn-ghost"
+                            mix={on('click', () => {
+                              claudeEditing = false
+                              handle.update()
+                            })}
+                          >
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                      <span class="hint">
+                        {claude.configured
+                          ? 'Sign in with the other account in the Claude tab. If claude.ai opens signed in to the current account, switch accounts there first.'
+                          : 'Uses your Pro or Max subscription.'}{' '}
+                        You can also run <code>ent config claude</code>.
+                      </span>
+                      <ErrorText message={errors.claude} />
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <TimezoneCard id="timezone" timezone={user?.timezone} />
+
+              <NotificationsCard id="notifications" />
+
+              <section id="session-model" class="card settings-section" aria-labelledby="session-model-title">
+                <div class="card-body stack">
+                  <div class="integration-head">
+                    <div class="integration-logo">
+                      <Icon name="asterisk" size={20} />
+                    </div>
+                    <div class="spacer">
+                      <h2 class="integration-title" id="session-model-title">Session model</h2>
+                      <p class="muted small" style={{ marginTop: '4px' }}>
+                        The model new Claude sessions start with. You can pick another one when starting a session, and change it from inside a running session.
+                      </p>
+                    </div>
+                    {busy.has('session-model') && <Spinner />}
+                    <select
+                      class="select"
+                      style={{ width: 'auto', flex: 'none' }}
+                      aria-label="Session model"
+                      value={integrations.sessionModel.model}
+                      disabled={busy.has('session-model')}
+                      mix={on('change', (event) => {
+                        let select = event.currentTarget
+                        let model = select.value
+                        task('session-model', async () => {
+                          await api('/api/v1/integrations/session-model', { method: 'PUT', body: { model } })
+                          integrations = { ...integrations, sessionModel: { model } }
+                          toast.success('Session model saved', 'New sessions will start with it.')
+                        }).then(() => {
+                          select.value = integrations.sessionModel.model
+                        })
+                      })}
+                    >
+                      {[...modelOptions, accountDefaultModel].map((option) => (
+                        <option key={option.value} value={option.value} selected={option.value === integrations.sessionModel.model}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <ErrorText message={errors['session-model']} />
+                </div>
+              </section>
+
+              <ToggleCard
+                id="sandbox-access"
+                icon="sandbox"
+                title="ent in sandboxes"
+                enabled={Boolean(integrations.sandboxAccess?.enabled)}
+                busy={busy.has('sandbox-access')}
+                error={errors['sandbox-access']}
+                onChange={(enabled) =>
+                  task('sandbox-access', async () => {
+                    await api('/api/v1/integrations/sandbox-access', { method: 'PUT', body: { enabled } })
+                    integrations = { ...integrations, sandboxAccess: { enabled } }
+                    toast.success(enabled ? 'Sandboxes can use ent' : 'Sandbox access turned off', enabled ? 'Running sandboxes are being updated.' : 'Every sandbox token was revoked.')
+                  })
+                }
+              >
+                Sandboxes get the ent CLI, the ent MCP server and the ent skills, so Claude Code can spin up more sandboxes and fan out work.
+                Each sandbox has its own token that only reaches the sandboxes it created, never your other sandboxes or these settings.
+                Turning this off revokes every sandbox token.
+              </ToggleCard>
+
+              <section id="git" class="card settings-section" aria-labelledby="git-title">
+                <form
+                  mix={on('submit', (event) => {
+                    event.preventDefault()
+                    let data = new FormData(event.currentTarget)
+                    task('git', async () => {
+                      let saved = await api<Integrations['git']>('/api/v1/integrations/git', {
+                        method: 'PUT',
+                        body: { name: String(data.get('name') ?? ''), email: String(data.get('email') ?? '') },
+                      })
+                      integrations = { ...integrations, git: saved }
+                      toast.success('Git identity saved')
+                    })
+                  })}
+                >
+                  <div class="card-header">
+                    <div>
+                      <h2 class="card-title" id="git-title">
+                        Git identity
+                      </h2>
+                      <p class="hint" style={{ marginTop: '4px' }}>
+                        The author name and email for commits made inside sandboxes. Empty fields use your GitHub login and its noreply address.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="card-body stack">
+                    <div class="grid-2">
+                      <label class="field">
+                        <span class="label">Name</span>
+                        <input class="input" name="name" defaultValue={git.name} placeholder={user?.login || 'Ada Lovelace'} autocomplete="name" />
+                      </label>
+                      <label class="field">
+                        <span class="label">Email</span>
+                        <input class="input" name="email" type="email" defaultValue={git.email} placeholder={user?.githubId ? `${user.githubId}+${user.login}@users.noreply.github.com` : 'ada@example.com'} autocomplete="email" />
+                      </label>
+                    </div>
+                    <ErrorText message={errors.git} />
+                  </div>
+                  <div class="card-footer">
+                    <button type="submit" class="btn btn-primary" disabled={busy.has('git')}>
+                      {busy.has('git') && <Spinner />}
+                      Save
+                    </button>
+                  </div>
+                </form>
+              </section>
+
+              <section id="env" class="card settings-section" aria-labelledby="env-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="env-title">
+                      Environment variables
+                    </h2>
+                    <p class="hint" style={{ marginTop: '4px' }}>
+                      Set in every sandbox. Secret values are write-only and never shown again.
+                    </p>
+                  </div>
+                </div>
+                {env.length > 0 && (
+                  <table class="table">
+                    <thead>
+                      <tr>
+                        <th>Key</th>
+                        <th>Value</th>
+                        <th class="actions">
+                          <span class="sr-only">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {env.map((variable) => (
+                        <tr key={variable.key}>
+                          <td class="mono small">{variable.key}</td>
+                          <td class="mono small muted truncate" style={{ maxWidth: '360px' }}>
+                            {variable.secret ? (
+                              <span class="row">
+                                <Icon name="lock" size={12} />
+                                ••••••••••••
+                              </span>
+                            ) : (
+                              variable.value
+                            )}
+                          </td>
+                          <td class="actions">
+                            <button
+                              type="button"
+                              class="icon-btn danger"
+                              aria-label={`Delete ${variable.key}`}
+                              mix={on('click', () => {
+                                confirm = {
+                                  title: `Delete ${variable.key}?`,
+                                  body: 'Running sandboxes keep their current value until they restart.',
+                                  label: 'Delete variable',
+                                  action: async () => {
+                                    await api(`/api/v1/env/${encodeURIComponent(variable.key)}`, { method: 'DELETE' })
+                                    env = env.filter((other) => other.key !== variable.key)
+                                    toast.success(`Deleted ${variable.key}`)
+                                  },
+                                }
+                                handle.update()
+                              })}
+                            >
+                              <Icon name="trash" size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                <form
+                  class="card-footer"
+                  style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}
+                  mix={on('submit', (event) => {
+                    event.preventDefault()
+                    let form = event.currentTarget
+                    let data = new FormData(form)
+                    let key = String(data.get('key') ?? '').trim()
+                    let value = String(data.get('value') ?? '')
+                    task('env', async () => {
+                      env = (await api<EnvVar[]>('/api/v1/env', { method: 'PUT', body: { vars: { [key]: value }, secret: envSecret } })) ?? []
+                      form.reset()
+                      toast.success(`Saved ${key}`)
+                    })
+                  })}
+                >
+                  <input class="input mono" name="key" placeholder="KEY" required pattern="[A-Za-z_][A-Za-z0-9_]*" title="Letters, digits and _, not starting with a digit" style={{ width: '200px' }} aria-label="Key" />
+                  <input class="input mono" name="value" placeholder="value" style={{ flex: '1', minWidth: '200px' }} aria-label="Value" />
+                  <label class="check">
+                    <Switch
+                      checked={envSecret}
+                      label="Secret"
+                      onChange={(checked) => {
+                        envSecret = checked
+                        handle.update()
+                      }}
+                    />
+                    Secret
+                  </label>
+                  <button type="submit" class="btn btn-primary" disabled={busy.has('env')}>
+                    {busy.has('env') ? <Spinner /> : <Icon name="plus" size={14} />}
+                    Add
+                  </button>
+                  {errors.env && (
+                    <div style={{ width: '100%' }}>
+                      <ErrorText message={errors.env} />
+                    </div>
+                  )}
+                </form>
+              </section>
+
+              <section id="tokens" class="card settings-section" aria-labelledby="tokens-title">
+                <div class="card-header">
+                  <div>
+                    <h2 class="card-title" id="tokens-title">
+                      API tokens
+                    </h2>
+                    <p class="hint" style={{ marginTop: '4px' }}>
+                      For the CLI, MCP server and scripts. <code>ent login</code> creates one for you.
+                    </p>
+                  </div>
+                </div>
+                {newToken?.token && (
+                  <div class="card-body" style={{ paddingBottom: 0 }}>
+                    <div class="token-reveal">
+                      <div class="row">
+                        <Icon name="circleCheck" size={16} class="tone-success" />
+                        <strong>Token “{newToken.name}” created.</strong>
+                        <span class="muted small">Copy it now. You won’t see it again.</span>
+                      </div>
+                      <CodeBlock code={newToken.token} prompt={false} />
+                    </div>
+                  </div>
+                )}
+                {tokens.length > 0 && (
+                  <table class="table" style={{ marginTop: newToken ? '16px' : 0 }}>
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Token</th>
+                        <th class="hide-sm">Created</th>
+                        <th class="hide-sm">Last used</th>
+                        <th class="actions">
+                          <span class="sr-only">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {tokens.map((token) => (
+                        <tr key={token.id}>
+                          <td>{token.name}</td>
+                          <td class="mono small muted">{token.prefix}…</td>
+                          <td class="hide-sm muted small">{formatDate(token.createdAt, handle.props.user?.timezone || 'UTC')}</td>
+                          <td class="hide-sm muted small">{timeAgo(token.lastUsedAt, now)}</td>
+                          <td class="actions">
+                            <button
+                              type="button"
+                              class="icon-btn danger"
+                              aria-label={`Revoke ${token.name}`}
+                              title="Revoke"
+                              mix={on('click', () => {
+                                confirm = {
+                                  title: `Revoke “${token.name}”?`,
+                                  body: 'Anything using this token stops working immediately.',
+                                  label: 'Revoke token',
+                                  action: async () => {
+                                    await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' })
+                                    tokens = tokens.filter((other) => other.id !== token.id)
+                                    if (newToken?.id === token.id) newToken = null
+                                    toast.success(`Revoked ${token.name}`)
+                                  },
+                                }
+                                handle.update()
+                              })}
+                            >
+                              <Icon name="trash" size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                <form
+                  class="card-footer"
+                  style={{ justifyContent: 'flex-start', flexWrap: 'wrap' }}
+                  mix={on('submit', (event) => {
+                    event.preventDefault()
+                    let form = event.currentTarget
+                    let name = String(new FormData(form).get('name') ?? '').trim()
+                    task('tokens', async () => {
+                      let created = await api<ApiToken>('/api/v1/tokens', { method: 'POST', body: { name } })
+                      newToken = created
+                      tokens = [{ ...created, token: undefined }, ...tokens]
+                      form.reset()
+                    })
+                  })}
+                >
+                  <input class="input" name="name" placeholder="Token name, e.g. laptop or ci" required maxLength={100} style={{ width: '280px' }} aria-label="Token name" />
+                  <button type="submit" class="btn btn-primary" disabled={busy.has('tokens')}>
+                    {busy.has('tokens') ? <Spinner /> : <Icon name="plus" size={14} />}
+                    Create token
+                  </button>
+                  {errors.tokens && (
+                    <div style={{ width: '100%' }}>
+                      <ErrorText message={errors.tokens} />
+                    </div>
+                  )}
+                </form>
+              </section>
+            </div>
+          </div>
+
+          <ConfirmDialog
+            open={confirm !== null}
+            title={confirm?.title ?? ''}
+            body={confirm?.body ?? ''}
+            confirmLabel={confirm?.label ?? 'Confirm'}
+            onClose={() => {
+              confirm = null
+              handle.update()
+            }}
+            onConfirm={async () => {
+              if (!confirm) return
+              try {
+                await confirm.action()
+                confirm = null
+              } catch (error) {
+                toast.error('Something went wrong', errorMessage(error))
+              }
+              handle.update()
+            }}
+          />
+        </div>
+      )
+    }
+  },
+)
