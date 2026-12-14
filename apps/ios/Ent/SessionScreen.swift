@@ -9,6 +9,7 @@ struct SessionScreen: View {
     @State private var stuck = true
     @State private var jumpRequest = 0
     @State private var confirmArchive = false
+    @State private var resumeWhenActive = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(Router.self) private var router
@@ -52,9 +53,13 @@ struct SessionScreen: View {
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
+                guard resumeWhenActive else { return }
+                resumeWhenActive = false
                 model.isVisible = true
                 model.reconnect()
             case .background:
+                guard model.isVisible else { return }
+                resumeWhenActive = true
                 model.isVisible = false
                 model.stop()
             default:

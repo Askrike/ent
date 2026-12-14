@@ -26,7 +26,7 @@ struct TranscriptView: UIViewControllerRepresentable {
         controller.update(items: model.items, earlier: model.log.earlierAvailable, loadingEarlier: model.loadingEarlier)
         if controller.jumpRequest != jumpRequest {
             controller.jumpRequest = jumpRequest
-            controller.scrollToBottom(animated: true)
+            DispatchQueue.main.async { controller.scrollToBottom(animated: true) }
         }
     }
 }

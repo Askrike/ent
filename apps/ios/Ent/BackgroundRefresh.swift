@@ -67,7 +67,7 @@ enum BackgroundRefresh {
         content.body = alert.body
         content.sound = .default
         content.threadIdentifier = alert.threadIdentifier
-        content.interruptionLevel = alert.reason == .needsYou ? .timeSensitive : .active
+        content.interruptionLevel = .active
         content.userInfo = ["sandboxId": alert.key.sandboxId, "sessionId": alert.key.sessionId]
         let request = UNNotificationRequest(identifier: alert.threadIdentifier + "/" + alert.reason.rawValue, content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)

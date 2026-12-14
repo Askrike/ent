@@ -34,9 +34,14 @@ public final class SignInModel {
         }
     }
 
+    @ObservationIgnored private var lastCode: DeviceCode?
+
     public var userCode: String? {
-        if case .approving(let code) = phase { return code.userCode }
-        return nil
+        switch phase {
+        case .approving(let code): code.userCode
+        case .finishing: lastCode?.userCode
+        default: nil
+        }
     }
 
     public func resolveServer() async throws -> URL {
@@ -74,6 +79,7 @@ public final class SignInModel {
             resolved = server
             let client = APIClient(baseURL: server, token: nil, transport: transport)
             let code = try await client.startDeviceSignIn(name: deviceName)
+            lastCode = code
             phase = .approving(code)
             poll(code, client: client)
             return URL(string: code.verifyURL)
@@ -116,6 +122,7 @@ public final class SignInModel {
             return
         }
         cancel()
+        lastCode = nil
         phase = .checking
         do {
             resolved = try await resolveServer()

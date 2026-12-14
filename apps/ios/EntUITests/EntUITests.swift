@@ -79,7 +79,7 @@ final class EntUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForExistence(timeout: 10))
         snap("05-approval")
         app.buttons["promptOption0"].tap()
-        XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForNonExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForNonExistence(withTimeout: 10))
         back(app)
 
         app.buttons["newSession"].tap()
@@ -114,7 +114,7 @@ final class EntUITests: XCTestCase {
         XCTAssertTrue(labelled("Done with step 250.", in: app).waitForExistence(timeout: 15))
         let options = XCTMeasureOptions()
         options.iterationCount = 3
-        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric], options: options) {
+        measure(metrics: [XCTOSSignpostMetric.scrollDecelerationMetric, XCTOSSignpostMetric.scrollDraggingMetric], options: options) {
             transcript.swipeDown(velocity: .fast)
             transcript.swipeDown(velocity: .fast)
             transcript.swipeUp(velocity: .fast)

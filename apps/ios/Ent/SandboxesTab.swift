@@ -29,6 +29,7 @@ struct SandboxesTab: View {
                     SandboxDetailView(account: account, sandboxId: id)
                 case .session(let key):
                     SessionScreen(account: account, key: key)
+                        .id(key)
                 }
             }
             .alert("Couldn't Do That", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {

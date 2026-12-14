@@ -59,6 +59,7 @@ struct SessionsTab: View {
         switch route {
         case .session(let key):
             SessionScreen(account: account, key: key)
+                .id(key)
         case .sandbox(let id):
             SandboxDetailView(account: account, sandboxId: id)
         }
