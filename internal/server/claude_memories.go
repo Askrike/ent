@@ -35,6 +35,10 @@ ls -td -- */ 2>/dev/null | head -n ` + strconv.Itoa(memoryProjectLimit) + ` | wh
     cwd=$(grep -m1 -o '"cwd":"[^"]*"' -- "$latest" | cut -d'"' -f4)
     active=$(stat -c %Y -- "$latest")
   fi
+  if [ -z "$cwd" ]; then
+    guess=$(printf '%s' "$d" | tr '-' '/')
+    [ -d "$guess" ] && cwd=$guess
+  fi
   printf '\036project\t%s\t%s\t%s\n' "$d" "$active" "$cwd"
   for m in "$PWD/$d"/memory/*.md; do emit auto "$d" "$m"; done
   if [ -n "$cwd" ] && [ -d "$cwd" ]; then

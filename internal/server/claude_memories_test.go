@@ -143,3 +143,23 @@ func TestValidMemoryTarget(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoryListScriptFindsTheFolderOfAProjectWithoutSessions(t *testing.T) {
+	home := t.TempDir()
+	notes := filepath.Join(home, "notes")
+	writeTestFile(t, filepath.Join(notes, "CLAUDE.md"), "Use pnpm.\n")
+	project := filepath.Join(home, ".claude", "projects", strings.ReplaceAll(notes, "/", "-"))
+	writeTestFile(t, filepath.Join(project, "memory", "MEMORY.md"), "- [Deploy day](deploy-day.md) — Fridays\n")
+
+	out, err := runScript(t, home, memoryListScript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listing := parseMemoryListing(string(out))
+	if len(listing.Projects) != 1 || listing.Projects[0].Dir != notes {
+		t.Fatalf("got projects %+v", listing.Projects)
+	}
+	if len(listing.Projects[0].Memories) != 2 {
+		t.Fatalf("CLAUDE.md of the guessed folder is missing: %+v", listing.Projects[0].Memories)
+	}
+}
