@@ -7,7 +7,7 @@ import { trackSoftKeyboard } from './keyboard.ts'
 import { hideTabbarOnScroll } from './tabbar.ts'
 import { subscribe, watchLiveState, watchServerVersion, type LiveState } from './live.ts'
 import { loginPageHref } from './login-card.tsx'
-import { byUpdated, isSessionPath, sessionHref, sessionTitle, shortenPath } from './session-format.ts'
+import { byUpdated, isSessionPath, sessionHref, sessionTitle, shortenPath, workingThroughQueue } from './session-format.ts'
 import { dismissToast, showToast, toast, watchToasts, type Toast } from './toast.ts'
 import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
@@ -238,7 +238,7 @@ export function reportSessionChange(session: ClaudeSession) {
 }
 
 function needsAttention(session: ClaudeSession) {
-  return !session.archived && ((session.running && (session.working || session.waiting || session.signIn)) || session.unread)
+  return !session.archived && (workingThroughQueue(session) || (session.running && (session.waiting || session.signIn)) || session.unread)
 }
 
 export function inboxEntries(list: ClaudeSession[], current: string) {
@@ -293,7 +293,7 @@ function inboxState(session: ClaudeSession): InboxState {
   if (session.archived) return 'idle'
   if (session.running && session.signIn) return 'waiting'
   if (session.running && session.waiting && !session.working) return 'waiting'
-  if (session.running && session.working) return 'working'
+  if (workingThroughQueue(session)) return 'working'
   return session.unread ? 'unread' : 'idle'
 }
 

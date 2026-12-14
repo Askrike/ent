@@ -2,7 +2,7 @@ import { clientEntry, navigate, on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { recentSessions, refreshSessions } from './recent-sessions.ts'
-import { sessionHref, sessionTitle, shortenPath } from './session-format.ts'
+import { sessionHref, sessionTitle, shortenPath, workingThroughQueue } from './session-format.ts'
 import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
 import type { ClaudeSession } from './types.ts'
 
@@ -11,7 +11,7 @@ const numberedRows = 9
 function sessionState(session: ClaudeSession) {
   if (session.running && session.signIn) return 'waiting'
   if (session.waiting && !session.working) return 'waiting'
-  if (session.running && session.working) return 'working'
+  if (workingThroughQueue(session)) return 'working'
   if (session.unread) return 'unread'
   return 'idle'
 }

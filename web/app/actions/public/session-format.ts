@@ -3,11 +3,16 @@ import type { ClaudeSession, MessageFrom, SessionEvent, SessionPrompt } from './
 
 export type SessionState = 'working' | 'waiting' | 'ready'
 
-export function sessionState(session: Pick<ClaudeSession, 'running' | 'working' | 'waiting' | 'signIn'>): SessionState {
+export function sessionState(session: Pick<ClaudeSession, 'running' | 'working' | 'waiting' | 'signIn' | 'pending'>): SessionState {
   if (!session.running) return 'ready'
   if (session.signIn) return 'waiting'
   if (session.working) return 'working'
-  return session.waiting ? 'waiting' : 'ready'
+  if (session.waiting) return 'waiting'
+  return workingThroughQueue(session) ? 'working' : 'ready'
+}
+
+export function workingThroughQueue(session: Pick<ClaudeSession, 'running' | 'working' | 'waiting' | 'pending'>) {
+  return Boolean(session.running && (session.working || (!session.waiting && (session.pending ?? 0) > 0)))
 }
 
 export type TimeBucket = 'today' | 'yesterday' | 'week' | 'older'

@@ -39,6 +39,9 @@ describe('session formatting', () => {
     assert.equal(sessionState({ running: true, working: false }), 'ready')
     assert.equal(sessionState({ running: true, working: false, waiting: true }), 'waiting')
     assert.equal(sessionState({ running: false, working: true }), 'ready')
+    assert.equal(sessionState({ running: true, working: false, pending: 2 }), 'working')
+    assert.equal(sessionState({ running: true, working: false, waiting: true, pending: 2 }), 'waiting')
+    assert.equal(sessionState({ running: false, working: false, pending: 2 }), 'ready')
   })
 
   it('buckets sessions by day like a history list', () => {
