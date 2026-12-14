@@ -269,7 +269,7 @@ func sanitizeName(in string) string {
 	return out
 }
 
-var downloadRe = regexp.MustCompile(`^(bat(-agent)?-(linux|darwin)-(amd64|arm64)|bat-windows-(amd64|arm64)\.exe)$`)
+var downloadRe = regexp.MustCompile(`^(bat(-agent)?-(linux|darwin)-(amd64|arm64)|bat-windows-(amd64|arm64)\.exe|ent-desktop-(linux-(x86_64|aarch64)|windows-(x86_64|aarch64)\.exe|macos-universal))$`)
 
 func (s *Server) resolveDownload(name string) (string, bool) {
 	if !downloadRe.MatchString(name) {

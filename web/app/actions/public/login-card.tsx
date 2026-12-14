@@ -9,8 +9,10 @@ import { loginInput, loginOutcome, movedToBackground, siteName, type LoginOutcom
 import { pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
 import type { ConsoleState } from './terminal-session.ts'
-import type { SavedLogin, ScreenRect, SessionEvent, SiteLoginAnswer, SiteLoginRequest } from './types.ts'
-import { CopyButton, ErrorText, Spinner, Switch } from './ui.tsx'
+import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
+import { collapsedByDefault, fieldValues, fieldsTitle, loginAccount, requestFields } from './saved-logins.ts'
+import type { LoginField, SavedLogin, ScreenRect, SessionEvent, SiteLoginAnswer, SiteLoginRequest } from './types.ts'
+import { CopyButton, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
 type LoginWindow = ReturnType<typeof import('./login-window.ts').openLoginWindow>
 
@@ -210,27 +212,25 @@ function LiveWindow(handle: Handle<{ sandboxId: string; rect: ScreenRect; full?:
 }
 
 function PasswordForm(
-  handle: Handle<{ site: string; saved: SavedLogin[]; busy: boolean; onSubmit: (answer: SiteLoginAnswer) => void; onBack: () => void }>,
+  handle: Handle<{ site: string; fields: LoginField[]; saved: SavedLogin[]; busy: boolean; onSubmit: (answer: SiteLoginAnswer) => void; onBack: () => void; onInvalid: (message: string) => void }>,
 ) {
   let save = true
-  let withTotp = false
+  let opened = new Set<string>()
 
   return () => {
-    let { site, saved, busy, onSubmit, onBack } = handle.props
+    let { site, fields, saved, busy, onSubmit, onBack, onInvalid } = handle.props
+    let firstRequired = fields.find((entry) => !entry.optional)?.name
     return (
       <form
         class="login-form"
         autocomplete="on"
         mix={on('submit', (event) => {
           event.preventDefault()
-          let data = new FormData(event.currentTarget)
-          onSubmit({
-            action: 'password',
-            username: String(data.get('username') ?? '').trim(),
-            password: String(data.get('password') ?? ''),
-            totp: String(data.get('totp') ?? '').trim() || undefined,
-            save,
-          })
+          try {
+            onSubmit({ action: 'password', values: fieldValues(fields, new FormData(event.currentTarget)), save })
+          } catch (caught) {
+            onInvalid(errorMessage(caught))
+          }
         })}
       >
         {saved.length > 0 && (
@@ -248,7 +248,7 @@ function PasswordForm(
                 </span>
                 <span class="login-route-body">
                   <span class="login-route-label">Use saved login</span>
-                  <span class="login-route-description">{login.username}</span>
+                  <span class="login-route-description">{loginAccount(login)}</span>
                 </span>
                 <Icon name="chevronRight" size={14} class="login-route-chevron" />
               </button>
@@ -257,43 +257,13 @@ function PasswordForm(
           </div>
         )}
         <input type="hidden" name="site" value={siteName(site)} autocomplete="url" />
-        <label class="field">
-          <span class="label">Username or email</span>
-          <input class="input" name="username" type="text" required autocomplete="username" autocapitalize="off" spellcheck={false} disabled={busy} />
-        </label>
-        <label class="field">
-          <span class="label">Password</span>
-          <input class="input" name="password" type="password" required autocomplete="current-password" disabled={busy} />
-        </label>
-        {withTotp ? (
-          <label class="field">
-            <span class="label">
-              2FA secret <span class="faint">optional</span>
-            </span>
-            <input
-              class="input mono"
-              name="totp"
-              type="text"
-              autocomplete="off"
-              autocapitalize="characters"
-              spellcheck={false}
-              placeholder="JBSW Y3DP EHPK 3PXP"
-              disabled={busy}
-            />
-            <span class="hint">The setup key behind the QR code. ent makes the six-digit codes, so Claude can sign in again later.</span>
-          </label>
-        ) : (
-          <button
-            type="button"
-            class="link login-add-totp"
-            mix={on('click', () => {
-              withTotp = true
-              handle.update()
-            })}
-          >
-            <Icon name="plus" size={12} />
-            Add a 2FA secret
-          </button>
+        {fields.map((entry) =>
+          collapsedByDefault(entry) && !opened.has(entry.name)
+            ? AddFieldLink(`Add a ${entry.label}`, () => {
+                opened.add(entry.name)
+                handle.update()
+              })
+            : LoginFieldInput(entry, { disabled: busy, required: !entry.optional, optionalNote: entry.optional, autofocus: entry.name === firstRequired && saved.length === 0 && prefersAutofocus() }),
         )}
         <label class="check login-save">
           <Switch
@@ -454,7 +424,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
             <Icon name="key" size={15} />
           </span>
           <span class="login-route-body">
-            <span class="login-route-label">Username and password</span>
+            <span class="login-route-label">{fieldsTitle(requestFields(request))}</span>
             <span class="login-route-description">{saved.length ? `${saved.length} saved for ${siteName(request.site)}, or add one` : 'Saved encrypted in ent. Claude never sees them'}</span>
           </span>
           <Icon name="chevronRight" size={14} class="login-route-chevron" />
@@ -597,9 +567,14 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
             {view === 'password' ? (
               <PasswordForm
                 site={site}
+                fields={requestFields(request)}
                 saved={saved}
                 busy={busy}
                 onSubmit={answer}
+                onInvalid={(message) => {
+                  error = message
+                  handle.update()
+                }}
                 onBack={() => {
                   view = 'routes'
                   error = null

@@ -780,7 +780,7 @@ func sortSessions(sessions []api.ClaudeSession) {
 }
 
 func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
-	all, err := fromRunningSandboxes(r.Context(), s, "list claude sessions", s.cachedSandboxSessions)
+	all, err := fromRunningSandboxes(r.Context(), s, requestedScope(r), "list claude sessions", s.cachedSandboxSessions)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -792,8 +792,8 @@ func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, all)
 }
 
-func fromRunningSandboxes[T any](ctx context.Context, s *Server, what string, list func(context.Context, api.Sandbox) ([]T, error)) ([]T, error) {
-	recs, err := s.visibleSandboxes(ctx)
+func fromRunningSandboxes[T any](ctx context.Context, s *Server, scope sandboxScope, what string, list func(context.Context, api.Sandbox) ([]T, error)) ([]T, error) {
+	recs, err := s.scopedSandboxes(ctx, scope)
 	if err != nil {
 		return nil, err
 	}
@@ -1316,7 +1316,7 @@ func (s *Server) serveSessionImage(w http.ResponseWriter, r *http.Request, sandb
 	w.Header().Set("Content-Type", string(mediaType))
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox; frame-ancestors 'none'")
 	w.Write(body)
 }
 

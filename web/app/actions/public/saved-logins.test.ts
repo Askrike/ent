@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { grantableSandboxes, loginChanges, newLoginBody, ownSandboxes, sortLogins } from './saved-logins.ts'
+import { defaultLoginFields, fieldsTitle, grantableSandboxes, loginAccount, loginChanges, newField, newLoginBody, ownSandboxes, sortLogins } from './saved-logins.ts'
 import type { Sandbox, SavedLogin } from './types.ts'
 
 function sandbox(id: string, name: string, userId: string | undefined, state: Sandbox['state'] = 'running') {
@@ -44,30 +44,48 @@ describe('saved logins', () => {
     )
   })
 
-  it('builds the body for a new login', () => {
+  it('builds the body for a new login from its fields', () => {
     let body = newLoginBody(
+      defaultLoginFields,
       form([
         ['site', ' example.test '],
-        ['username', ' flow@example.test '],
-        ['password', ' made up '],
-        ['totp', ''],
+        ['field:username', ' flow@example.test '],
+        ['field:password', ' made up '],
+        ['field:totp', ''],
         ['sandboxes', 'sb_a'],
         ['sandboxes', 'sb_b'],
       ]),
     )
-    assert.deepEqual(body, { site: 'example.test', username: 'flow@example.test', password: ' made up ', sandboxes: ['sb_a', 'sb_b'] })
-    assert.equal(newLoginBody(form([['site', 'a.test'], ['username', 'u'], ['password', 'p'], ['totp', ' JBSW Y3DP ']])).totp, 'JBSW Y3DP')
-    assert.throws(() => newLoginBody(form([['site', 'a.test'], ['username', 'u']])))
+    assert.deepEqual(body, { site: 'example.test', fields: defaultLoginFields, values: { username: 'flow@example.test', password: ' made up ' }, sandboxes: ['sb_a', 'sb_b'] })
+    assert.throws(() => newLoginBody(defaultLoginFields, form([['site', 'a.test'], ['field:username', 'u']])))
+    let pinOnly = [newField('PIN', 'secret', [])]
+    assert.deepEqual(newLoginBody(pinOnly, form([['site', 'bank.test'], ['field:pin', '4711']])).values, { pin: '4711' })
+  })
+
+  it('names new fields and refuses duplicates', () => {
+    assert.deepEqual(newField(' Customer number ', 'text', []), { name: 'customer_number', label: 'Customer number', kind: 'text' })
+    assert.throws(() => newField('Password', 'secret', defaultLoginFields))
+    assert.throws(() => newField(' — ', 'text', []))
+  })
+
+  it('titles the route after the fields Claude asked for', () => {
+    assert.equal(fieldsTitle(defaultLoginFields), 'Username and password')
+    assert.equal(fieldsTitle([{ name: 'customer_number', label: 'Customer number', kind: 'text' }, { name: 'pin', label: 'PIN', kind: 'secret' }]), 'Customer number and PIN')
+    assert.equal(fieldsTitle([{ name: 'password', label: 'Password', kind: 'secret' }]), 'Password')
+  })
+
+  it('shows an account without a username by its fields', () => {
+    let pinLogin: SavedLogin = { ...login, username: '', hasTotp: false, fields: [{ name: 'pin', label: 'PIN', kind: 'secret' }], filled: ['pin'] }
+    assert.equal(loginAccount(pinLogin), 'PIN')
+    assert.equal(loginAccount(login), 'flow@example.test')
   })
 
   it('sends only what changed when editing', () => {
-    assert.deepEqual(loginChanges(login, form([['username', 'flow@example.test'], ['password', ''], ['totp', '']])), {})
-    assert.deepEqual(loginChanges(login, form([['username', 'other@example.test'], ['password', 'new one'], ['totp', 'JBSWY3DP']])), {
-      username: 'other@example.test',
-      password: 'new one',
-      totp: 'JBSWY3DP',
+    assert.deepEqual(loginChanges(login, form([['field:username', 'flow@example.test'], ['field:password', ''], ['field:totp', '']])), {})
+    assert.deepEqual(loginChanges(login, form([['field:username', 'other@example.test'], ['field:password', 'new one'], ['field:totp', 'JBSWY3DP']])), {
+      values: { username: 'other@example.test', password: 'new one', totp: 'JBSWY3DP' },
     })
-    assert.deepEqual(loginChanges(login, form([['username', 'flow@example.test'], ['password', ''], ['totp', 'JBSWY3DP'], ['removeTotp', 'on']])), { totp: '' })
-    assert.throws(() => loginChanges(login, form([['username', ' ']])))
+    assert.deepEqual(loginChanges(login, form([['field:username', 'flow@example.test'], ['field:totp', 'JBSWY3DP'], ['remove:totp', 'on']])), { values: { totp: '' } })
+    assert.throws(() => loginChanges(login, form([['field:username', ' ']])))
   })
 })

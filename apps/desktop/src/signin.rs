@@ -10,7 +10,7 @@ use crate::api::{self, Client, DeviceCode, DevicePoll, Status};
 use crate::input::{InputEvent, TextInput};
 use crate::settings::{TokenOrigin, cli_config};
 use crate::theme::{ActiveTheme, MONO_FONT};
-use crate::ui::{self, button};
+use crate::ui::{self, Icon, button};
 
 pub enum SignInEvent {
     SignedIn { client: Client, origin: TokenOrigin },
@@ -187,13 +187,15 @@ impl Render for SignIn {
         let cli = cli_config();
         let busy = !matches!(self.phase, Phase::Idle);
         let card = div()
-            .w(px(440.))
-            .rounded(px(14.))
+            .w(px(400.))
+            .rounded(px(16.))
             .border_1()
             .border_color(theme.border)
             .bg(theme.surface)
             .shadow_lg()
-            .p_8()
+            .px_8()
+            .pt_8()
+            .pb_6()
             .flex()
             .flex_col()
             .gap_4()
@@ -201,9 +203,22 @@ impl Render for SignIn {
                 div()
                     .flex()
                     .flex_col()
-                    .gap_1()
-                    .child(div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("Sign in to ent"))
-                    .child(div().text_size(px(13.)).text_color(theme.muted).child("Your sandboxes and Claude sessions, in a fast native window.")),
+                    .items_center()
+                    .gap_2()
+                    .pb_2()
+                    .child(
+                        div()
+                            .size(px(56.))
+                            .rounded(px(14.))
+                            .bg(theme.accent)
+                            .shadow_md()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(ui::icon(Icon::Sandbox, 30., theme.accent_text)),
+                    )
+                    .child(div().pt_2().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(theme.text).child("Welcome to ent"))
+                    .child(div().text_center().text_size(px(13.)).line_height(px(18.)).text_color(theme.muted).child("Your sandboxes and Claude sessions, in a fast native window.")),
             )
             .when_some(self.notice.clone(), |d, notice| d.child(div().text_size(px(12.5)).text_color(theme.warning).child(notice)));
         let card = match self.phase.clone() {
@@ -252,8 +267,9 @@ impl Render for SignIn {
                         ),
                 )
                 .child(
-                    button("signin-browser", if busy { "Connecting…" } else { "Continue in your browser" })
+                    button("signin-browser", if busy { "Connecting…" } else { "Continue in Browser" })
                         .primary()
+                        .full_width()
                         .shortcut("enter")
                         .disabled(busy)
                         .on_click(cx.listener(|this, _, _, cx| this.start_browser(cx))),
@@ -266,7 +282,8 @@ impl Render for SignIn {
                             .gap_1p5()
                             .child(div().h(px(1.)).bg(theme.border))
                             .child(
-                                button("signin-cli", format!("Use the ent CLI's sign-in ({})", api::host_of(&cli.url)))
+                                button("signin-cli", format!("Use the ent CLI's Sign-in ({})", api::host_of(&cli.url)))
+                                    .full_width()
                                     .disabled(busy)
                                     .on_click(cx.listener(|this, _, _, cx| this.use_cli(cx))),
                             ),
@@ -276,10 +293,11 @@ impl Render for SignIn {
                 .child(
                     div()
                         .text_size(px(11.5))
+                        .text_center()
                         .text_color(theme.faint)
                         .child("Your sign-in is kept in the system keychain, never in a plain file."),
                 ),
         };
-        div().size_full().flex().items_center().justify_center().bg(theme.app).child(card)
+        div().size_full().flex().items_center().justify_center().bg(theme.page).child(card)
     }
 }

@@ -129,13 +129,13 @@ let apiServer = http.createServer((request, response) => {
   let body: unknown = { error: 'not found' }
   let status = 200
   if (request.url === '/api/v1/status') body = fakeApi.status
-  else if (request.url === '/api/v1/sandboxes') body = [sandbox]
+  else if (request.url === '/api/v1/sandboxes' || request.url === '/api/v1/sandboxes?scope=mine' || request.url === '/api/v1/sandboxes?scope=others') body = [sandbox]
   else if (request.url === '/api/v1/sandboxes/mossy-oak' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
   else if (request.url === '/api/v1/sandboxes/dry-dock?followRename=1') body = { ...sandbox, id: 'sb9', name: 'dry-dock', state: 'stopped' }
   else if (request.url === '/api/v1/sandboxes/sb9/sessions?known=1') body = [{ ...session, id: '7d0e2a51-3b8c-4f0e-9a51-1c2d3e4f5a6b', sandboxId: 'sb9', sandboxName: 'dry-dock', title: 'Greeting', running: false }]
   else if (request.url?.startsWith('/api/v1/sandboxes/sb9/sessions')) body = []
   else if (request.url === '/api/v1/sandboxes/mossy-oak?followRename=1' || request.url === '/api/v1/sandboxes/old-sloop?followRename=1') body = sandbox
-  else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions?fresh=1') body = [session]
+  else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sessions?scope=mine' || request.url === '/api/v1/sessions?scope=others' || request.url === '/api/v1/sandboxes/sb1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions?fresh=1') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
   else if (request.url === '/api/v1/templates') body = templates
   else if (request.url === '/api/v1/routines') body = [{ ...routine, lastRun: routineRun }]
@@ -328,7 +328,7 @@ describe('dashboard routes', () => {
     fakeApi.status = { ...fakeApi.status, authenticated: true, passwordLogin: false }
   })
 
-  it('lists users for the admin and labels sandboxes owned by someone else', async () => {
+  it('lists users for the admin and keeps sandboxes owned by someone else off the Sandboxes page', async () => {
     let users = await get('/users')
     assert.equal(users.status, 200)
     let html = await users.text()
@@ -338,7 +338,13 @@ describe('dashboard routes', () => {
     assert.match(html, /deckhand<\/a><span class="badge warn user-role">Invited<\/span>/)
     assert.match(html, /<td class="role-col"><span class="badge warn">Invited<\/span><\/td>/)
     let sandboxes = await (await get('/sandboxes')).text()
-    assert.match(sandboxes, /Owned by deckhand/)
+    assert.doesNotMatch(sandboxes, /Owned by deckhand/)
+    let everyone = await get('/everyone')
+    assert.equal(everyone.status, 200)
+    let others = await everyone.text()
+    assert.match(others, /<h2 class="everyone-person-name">deckhand<\/h2>/)
+    assert.match(others, /href="\/sandboxes\/mossy-oak"/)
+    assert.match(others, /<a href="\/everyone" aria-current="page"[^>]*class="tab"/)
     assert.doesNotMatch(sandboxes, /class="nav-link[^"]*" href="\/users"|href="\/users"[^>]*class="nav-link/)
     assert.match(html, /aria-label="Settings pages"/)
     assert.match(html, /<a href="\/users" aria-current="page"[^>]*class="tab"/)

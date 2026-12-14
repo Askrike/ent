@@ -8,7 +8,7 @@ use futures::channel::mpsc;
 use gpui::{
     AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, FollowMode, FontStyle,
     FontWeight, HighlightStyle, InteractiveText, ListAlignment, ListState, MouseButton,
-    SharedString, StrikethroughStyle, StyledText, Subscription, Task, UnderlineStyle, Window, actions,
+    SharedString, StrikethroughStyle, StyledText, Subscription, Task, UnderlineStyle, Window, actions, relative,
     div, list, prelude::*, px,
 };
 use serde_json::json;
@@ -18,7 +18,7 @@ use crate::input::{InputEvent, TextInput};
 use crate::markdown::{self, Block, Span, TextKind};
 use crate::store::Store;
 use crate::theme::{ActiveTheme, MONO_FONT, Theme};
-use crate::ui::{self, button, kbd};
+use crate::ui::{self, Icon, button, kbd};
 
 actions!(
     session,
@@ -83,16 +83,22 @@ pub enum Item {
         raw: SharedString,
         blocks: Vec<Block>,
     },
-    Tool {
-        name: SharedString,
-        summary: SharedString,
-        input: SharedString,
-        result: Option<ToolResult>,
+    Tools {
+        entries: Vec<ToolEntry>,
         expanded: bool,
     },
     Notice {
         text: SharedString,
     },
+}
+
+pub struct ToolEntry {
+    kind: Icon,
+    name: SharedString,
+    summary: SharedString,
+    input: SharedString,
+    result: Option<ToolResult>,
+    expanded: bool,
 }
 
 struct Queued {
@@ -123,7 +129,7 @@ pub struct SessionView {
     items: Vec<Item>,
     item_ids: Vec<String>,
     seen: HashSet<String>,
-    tools: HashMap<String, usize>,
+    tools: HashMap<String, (usize, usize)>,
     events: Vec<SessionEvent>,
     queue: Vec<Queued>,
     sending: Vec<(SharedString, Instant)>,
@@ -141,6 +147,7 @@ pub struct SessionView {
     last_session: Option<Session>,
     _subscriptions: Vec<Subscription>,
     pub first_ready: Option<Instant>,
+    composer_empty: bool,
 }
 
 impl SessionView {
@@ -169,7 +176,7 @@ impl SessionView {
     }
 
     fn empty(sandbox_id: String, session_id: String, composer: Entity<TextInput>, cx: &mut Context<Self>) -> Self {
-        let list_state = ListState::new(0, ListAlignment::Bottom, px(600.));
+        let list_state = ListState::new(0, ListAlignment::Top, px(600.));
         list_state.set_follow_mode(FollowMode::Tail);
         Self {
             sandbox_id,
@@ -199,6 +206,7 @@ impl SessionView {
             last_session: None,
             _subscriptions: Vec::new(),
             first_ready: None,
+            composer_empty: true,
         }
     }
 
@@ -462,23 +470,25 @@ impl SessionView {
             }
             "tool_use" => {
                 let (name, summary) = describe_tool(&event.tool, &event.input);
-                let index = self.items.len();
+                let entry = ToolEntry { kind: tool_icon(&event.tool), name, summary, input: pretty_input(&event.input).into(), result: None, expanded: false };
+                let (index, position, changed) = self.push_tool(event, entry);
                 if !event.tool_use_id.is_empty() {
-                    self.tools.insert(event.tool_use_id.clone(), index);
+                    self.tools.insert(event.tool_use_id.clone(), (index, position));
                 }
-                self.add(event, Item::Tool { name, summary, input: pretty_input(&event.input).into(), result: None, expanded: false });
-                None
+                changed
             }
             "tool_result" => {
                 let result = tool_result(event);
-                if let Some(&index) = self.tools.get(&event.tool_use_id) {
-                    if let Some(Item::Tool { result: slot, .. }) = self.items.get_mut(index) {
-                        *slot = Some(result);
-                        return Some(index);
+                if let Some(&(index, position)) = self.tools.get(&event.tool_use_id) {
+                    if let Some(Item::Tools { entries, .. }) = self.items.get_mut(index) {
+                        if let Some(entry) = entries.get_mut(position) {
+                            entry.result = Some(result);
+                            return Some(index);
+                        }
                     }
                 }
-                self.add(event, Item::Tool { name: "Result".into(), summary: first_line(&event.text).into(), input: SharedString::default(), result: Some(result), expanded: false });
-                None
+                let entry = ToolEntry { kind: Icon::Wrench, name: "Result".into(), summary: first_line(&event.text).into(), input: SharedString::default(), result: Some(result), expanded: false };
+                self.push_tool(event, entry).2
             }
             "notice" => {
                 if event.text.trim().is_empty() {
@@ -489,6 +499,17 @@ impl SessionView {
             }
             _ => None,
         }
+    }
+
+    fn push_tool(&mut self, event: &SessionEvent, entry: ToolEntry) -> (usize, usize, Option<usize>) {
+        let last = self.items.len().saturating_sub(1);
+        if let Some(Item::Tools { entries, .. }) = self.items.last_mut() {
+            entries.push(entry);
+            return (last, entries.len() - 1, Some(last));
+        }
+        let index = self.items.len();
+        self.add(event, Item::Tools { entries: vec![entry], expanded: false });
+        (index, 0, None)
     }
 
     fn add(&mut self, event: &SessionEvent, item: Item) {
@@ -547,6 +568,13 @@ impl SessionView {
     fn on_composer_event(&mut self, _: &Entity<TextInput>, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             InputEvent::Submit => self.submit(window, cx),
+            InputEvent::Changed => {
+                let empty = self.composer.read(cx).text().trim().is_empty();
+                if empty != self.composer_empty {
+                    self.composer_empty = empty;
+                    cx.notify();
+                }
+            }
             InputEvent::Cancel => {
                 if self.composer.read(cx).is_empty() {
                     self.focus_handle.focus(window, cx);
@@ -707,11 +735,21 @@ impl SessionView {
         cx.notify();
     }
 
-    fn toggle_tool(&mut self, index: usize, cx: &mut Context<Self>) {
-        if let Some(Item::Tool { expanded, .. }) = self.items.get_mut(index) {
+    fn toggle_group(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(Item::Tools { expanded, .. }) = self.items.get_mut(index) {
             *expanded = !*expanded;
             self.list_state.remeasure_items(index..index + 1);
             cx.notify();
+        }
+    }
+
+    fn toggle_entry(&mut self, index: usize, position: usize, cx: &mut Context<Self>) {
+        if let Some(Item::Tools { entries, .. }) = self.items.get_mut(index) {
+            if let Some(entry) = entries.get_mut(position) {
+                entry.expanded = !entry.expanded;
+                self.list_state.remeasure_items(index..index + 1);
+                cx.notify();
+            }
         }
     }
 
@@ -720,15 +758,12 @@ impl SessionView {
         let Some(item) = self.items.get(index) else {
             return div().into_any_element();
         };
-        let previous_tool = index > 0 && matches!(self.items.get(index - 1), Some(Item::Tool { .. }));
         let content = match item {
             Item::User { text, from, images } => render_user(index, text, from.as_ref(), *images, &theme, cx),
             Item::Assistant { raw, blocks } => render_assistant(index, raw, blocks, &theme, cx),
-            Item::Tool { name, summary, input, result, expanded } => {
+            Item::Tools { entries, expanded } => {
                 let view = cx.entity().downgrade();
-                render_tool(index, name, summary, input, result.as_ref(), *expanded, &theme, move |_, _, cx| {
-                    view.update(cx, |this, cx| this.toggle_tool(index, cx)).ok();
-                })
+                render_tools(index, entries, *expanded, &theme, view)
             }
             Item::Notice { text } => div()
                 .w_full()
@@ -740,14 +775,17 @@ impl SessionView {
                 .child(text.clone())
                 .into_any_element(),
         };
-        let tight = matches!(item, Item::Tool { .. }) && previous_tool;
+        let gap = match item {
+            Item::Tools { .. } | Item::Notice { .. } => 10.,
+            _ => 20.,
+        };
         div()
             .w_full()
             .flex()
             .justify_center()
-            .px_6()
-            .pt(px(if tight { 2. } else { 14. }))
-            .child(div().w_full().max_w(px(780.)).min_w_0().child(content))
+            .px_8()
+            .pt(px(gap))
+            .child(div().w_full().max_w(px(760.)).min_w_0().child(content))
             .into_any_element()
     }
 
@@ -760,36 +798,48 @@ impl SessionView {
         let (label, color) = session_status(session.as_ref(), &theme);
         let working = session.as_ref().is_some_and(|s| s.working);
         div()
+            .id("session-toolbar")
             .flex_none()
-            .h(px(48.))
-            .px_5()
+            .h(px(crate::workspace::TOOLBAR_HEIGHT))
+            .px_4()
             .flex()
             .items_center()
-            .gap_3()
+            .gap_2()
             .border_b_1()
             .border_color(theme.border)
+            .on_click(|event, window, _| {
+                if event.click_count() == 2 {
+                    window.titlebar_double_click();
+                }
+            })
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).truncate().child(title))
+                    .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).truncate().child(title))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap_1p5()
-                            .text_size(px(12.))
-                            .text_color(theme.muted)
+                            .gap_1()
+                            .text_size(px(11.5))
+                            .text_color(theme.faint)
                             .child(sandbox)
                             .when(!model.is_empty(), |d| d.child("·").child(model)),
                     ),
             )
-            .child(ui::chip(label, color))
+            .when(!label.is_empty(), |d| d.child(ui::chip(label, color)))
+            .child(div().w_1())
             .when(working, |d| {
-                d.child(button("interrupt", "Interrupt").small().shortcut("secondary-.").on_click(cx.listener(|this, _, window, cx| this.interrupt(&Interrupt, window, cx))))
+                d.child(button("interrupt", "Stop").icon(Icon::Stop).small().on_click(cx.listener(|this, _, window, cx| this.interrupt(&Interrupt, window, cx))))
             })
+            .child(
+                ui::icon_button("session-terminal", Icon::Terminal, &theme)
+                    .tooltip(|_, cx| cx.new(|_| crate::workspace::Tip("Open a terminal in this sandbox")).into())
+                    .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::workspace::OpenTerminal), cx)),
+            )
             .into_any_element()
     }
 
@@ -806,10 +856,11 @@ impl SessionView {
         let card = div()
             .w_full()
             .max_w(px(780.))
-            .rounded(px(10.))
+            .rounded(px(14.))
             .border_1()
-            .border_color(theme.accent.opacity(0.45))
+            .border_color(theme.border)
             .bg(theme.surface)
+            .shadow_md()
             .p_4()
             .flex()
             .flex_col()
@@ -836,7 +887,7 @@ impl SessionView {
             .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(heading))
             .children(body.into_iter().take(8).map(|line| div().text_size(px(13.)).text_color(theme.muted).child(line)));
         if prompt.input {
-            card = card.child(div().text_size(px(12.)).text_color(theme.accent).child("Type your answer in the message box below and press Enter."));
+            card = card.child(div().text_size(px(12.)).text_color(theme.link).child("Type your answer in the message box below and press Enter."));
         } else if options.is_empty() {
             if !prompt.screen.is_empty() {
                 let screen = prompt.screen.iter().rev().take(14).rev().cloned().collect::<Vec<_>>().join("\n");
@@ -861,14 +912,12 @@ impl SessionView {
                     .id(("prompt-option", i))
                     .flex()
                     .items_center()
-                    .gap_2()
-                    .px_2()
-                    .py_1p5()
-                    .rounded(px(6.))
-                    .border_1()
-                    .border_color(if selected { theme.accent.opacity(0.5) } else { theme.border })
-                    .when(!answering, |d| d.cursor_pointer().hover(|s| s.bg(theme.hover)))
-                    .child(kbd(&format!("alt-{}", i + 1), cx))
+                    .gap_3()
+                    .px_3()
+                    .py_2()
+                    .rounded(px(10.))
+                    .bg(if selected { theme.accent_soft } else { theme.field })
+                    .when(!answering, |d| d.cursor_pointer().hover(|s| s.bg(theme.selected)))
                     .child(
                         div()
                             .flex_1()
@@ -878,6 +927,7 @@ impl SessionView {
                             .child(div().text_size(px(13.)).text_color(theme.text).child(label))
                             .when(!detail.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.muted).child(detail))),
                     )
+                    .child(kbd(&format!("alt-{}", i + 1), cx))
                     .on_click(cx.listener(move |this, _, _, cx| this.answer(i, cx)))
             })));
             card = card.child(
@@ -899,12 +949,11 @@ impl SessionView {
 
 fn session_status(session: Option<&Session>, theme: &Theme) -> (SharedString, gpui::Hsla) {
     match session {
-        None => ("Unknown".into(), theme.faint),
+        None => (SharedString::default(), theme.faint),
         Some(s) if s.needs_you() => ("Needs you".into(), theme.warning),
-        Some(s) if s.starting => ("Starting".into(), theme.accent),
-        Some(s) if s.working => ("Working".into(), theme.accent),
-        Some(s) if s.running => ("Idle".into(), theme.success),
-        Some(_) => ("Ended".into(), theme.faint),
+        Some(s) if s.starting => ("Starting".into(), theme.link),
+        Some(s) if s.working => ("Working".into(), theme.link),
+        Some(_) => (SharedString::default(), theme.faint),
     }
 }
 
@@ -920,10 +969,11 @@ fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, c
     div()
         .w_full()
         .max_w(px(780.))
-        .rounded(px(10.))
+        .rounded(px(14.))
         .border_1()
-        .border_color(theme.warning.opacity(0.5))
+        .border_color(theme.border)
         .bg(theme.surface)
+        .shadow_md()
         .p_4()
         .flex()
         .flex_col()
@@ -963,21 +1013,18 @@ fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, c
 }
 
 fn copy_button(id: impl Into<gpui::ElementId>, text: SharedString, theme: &Theme) -> impl IntoElement {
+    let hover = theme.hover;
     div()
         .id(id.into())
-        .bg(theme.surface)
-        .border_1()
-        .border_color(theme.border)
-        .px_1p5()
-        .h(px(20.))
+        .size(px(24.))
         .flex()
         .items_center()
-        .rounded(px(4.))
-        .text_size(px(11.))
-        .text_color(theme.faint)
+        .justify_center()
+        .rounded(px(6.))
+        .bg(theme.app)
         .cursor_pointer()
-        .hover(|s| s.bg(theme.hover).text_color(theme.text))
-        .child("Copy")
+        .hover(move |s| s.bg(hover))
+        .child(ui::icon(Icon::Copy, 13., theme.faint))
         .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.to_string())))
 }
 
@@ -986,25 +1033,32 @@ fn render_user(index: usize, text: &SharedString, from: Option<&SharedString>, i
     div()
         .group(group.clone())
         .w_full()
-        .rounded(px(10.))
-        .bg(theme.user_bg)
-        .border_1()
-        .border_color(theme.border)
-        .px_4()
-        .py_2p5()
         .flex()
         .flex_col()
+        .items_end()
         .gap_1()
+        .when_some(from.cloned(), |d, from| d.child(div().pr_2().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(theme.faint).child(from)))
         .child(
             div()
                 .flex()
-                .items_center()
-                .h(px(18.))
-                .child(div().flex_1().text_size(px(11.5)).font_weight(FontWeight::SEMIBOLD).text_color(theme.muted).child(from.cloned().unwrap_or_else(|| "You".into())))
-                .child(div().invisible().group_hover(group, |s| s.visible()).child(copy_button(("copy-user", index), text.clone(), theme))),
+                .items_start()
+                .gap_1p5()
+                .max_w(relative(0.85))
+                .child(div().pt_1().invisible().group_hover(group, |s| s.visible()).child(copy_button(("copy-user", index), text.clone(), theme)))
+                .child(
+                    div()
+                        .min_w_0()
+                        .rounded(px(12.))
+                        .bg(theme.user_bg)
+                        .px_4()
+                        .py_2()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .child(div().text_size(px(14.)).line_height(px(21.)).text_color(theme.text).child(text.clone()))
+                        .when(images > 0, |d| d.child(ui::chip(format!("{images} image{}", if images == 1 { "" } else { "s" }), theme.muted))),
+                ),
         )
-        .child(div().text_size(px(13.5)).line_height(px(21.)).text_color(theme.text).child(text.clone()))
-        .when(images > 0, |d| d.child(ui::chip(format!("{images} image{}", if images == 1 { "" } else { "s" }), theme.accent)))
         .into_any_element()
 }
 
@@ -1015,8 +1069,8 @@ fn highlight(span: Span, theme: &Theme) -> HighlightStyle {
         Span::Code => HighlightStyle { background_color: Some(theme.code_bg), color: Some(theme.text), ..Default::default() },
         Span::Strike => HighlightStyle { strikethrough: Some(StrikethroughStyle { thickness: px(1.), color: None }), ..Default::default() },
         Span::Link => HighlightStyle {
-            color: Some(theme.accent),
-            underline: Some(UnderlineStyle { thickness: px(1.), color: Some(theme.accent.opacity(0.4)), wavy: false }),
+            color: Some(theme.link),
+            underline: Some(UnderlineStyle { thickness: px(1.), color: Some(theme.link.opacity(0.4)), wavy: false }),
             ..Default::default()
         },
     }
@@ -1060,12 +1114,12 @@ fn render_block(index: usize, block_ix: usize, block: &Block, theme: &Theme) -> 
                     .into_any_element()
             };
             match kind {
-                TextKind::Paragraph => div().text_size(px(13.5)).line_height(px(22.)).child(body).into_any_element(),
+                TextKind::Paragraph => div().text_size(px(14.)).line_height(px(22.)).child(body).into_any_element(),
                 TextKind::Heading(level) => {
                     let size = match level {
-                        1 => 18.,
-                        2 => 16.,
-                        _ => 14.,
+                        1 => 20.,
+                        2 => 17.,
+                        _ => 15.,
                     };
                     div().pt_1().text_size(px(size)).line_height(px(size * 1.45)).font_weight(FontWeight::SEMIBOLD).child(body).into_any_element()
                 }
@@ -1074,14 +1128,14 @@ fn render_block(index: usize, block_ix: usize, block: &Block, theme: &Theme) -> 
                     .border_l_2()
                     .border_color(theme.border_strong)
                     .text_color(theme.muted)
-                    .text_size(px(13.5))
+                    .text_size(px(14.))
                     .line_height(px(22.))
                     .child(body)
                     .into_any_element(),
                 TextKind::Item { depth, marker } => div()
                     .flex()
                     .pl(px(4. + *depth as f32 * 18.))
-                    .text_size(px(13.5))
+                    .text_size(px(14.))
                     .line_height(px(22.))
                     .child(div().flex_none().w(px(18.)).text_color(theme.faint).child(marker.clone()))
                     .child(div().flex_1().min_w_0().child(body))
@@ -1094,12 +1148,12 @@ fn render_block(index: usize, block_ix: usize, block: &Block, theme: &Theme) -> 
                 .group(group.clone())
                 .relative()
                 .w_full()
-                .rounded(px(8.))
+                .rounded(px(10.))
                 .bg(theme.code_bg)
                 .border_1()
                 .border_color(theme.border)
-                .px_3()
-                .py_2()
+                .px_3p5()
+                .py_2p5()
                 .font_family(MONO_FONT)
                 .text_size(px(12.))
                 .line_height(px(18.))
@@ -1124,47 +1178,115 @@ fn render_block(index: usize, block_ix: usize, block: &Block, theme: &Theme) -> 
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn render_tool(
-    index: usize,
-    name: &SharedString,
-    summary: &SharedString,
-    input: &SharedString,
-    result: Option<&ToolResult>,
-    expanded: bool,
-    theme: &Theme,
-    on_toggle: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let (mark, color) = match result {
-        None => ("○", theme.faint),
-        Some(r) if r.error => ("✕", theme.danger),
-        Some(_) => ("✓", theme.success),
-    };
+fn tool_tally(entries: &[ToolEntry]) -> String {
+    let mut counts: Vec<(Icon, usize)> = Vec::new();
+    for entry in entries {
+        match counts.iter_mut().find(|(k, _)| *k == entry.kind) {
+            Some((_, n)) => *n += 1,
+            None => counts.push((entry.kind, 1)),
+        }
+    }
+    let parts: Vec<String> = counts
+        .into_iter()
+        .map(|(kind, n)| {
+            let plural = |one: &str, many: &str| if n == 1 { format!("{n} {one}") } else { format!("{n} {many}") };
+            match kind {
+                Icon::Terminal => format!("ran {}", plural("command", "commands")),
+                Icon::FileText => format!("read {}", plural("file", "files")),
+                Icon::FilePen => format!("edited {}", plural("file", "files")),
+                Icon::Search => format!("searched {}", if n == 1 { "once".to_string() } else { format!("{n} times") }),
+                Icon::Globe => format!("fetched {}", plural("page", "pages")),
+                Icon::Bot => format!("started {}", plural("agent", "agents")),
+                Icon::Monitor => format!("took {}", plural("screenshot", "screenshots")),
+                Icon::ListChecks => "updated the plan".to_string(),
+                Icon::Help => "asked you".to_string(),
+                _ => format!("used {}", plural("tool", "tools")),
+            }
+        })
+        .collect();
+    let mut text = parts.join(", ");
+    if let Some(first) = text.get(0..1) {
+        text = first.to_uppercase() + &text[1..];
+    }
+    text
+}
+
+fn tool_status(result: Option<&ToolResult>, theme: &Theme) -> Option<AnyElement> {
+    match result {
+        None => Some(ui::dot(theme.link).into_any_element()),
+        Some(r) if r.error => Some(ui::icon(Icon::X, 12., theme.danger).into_any_element()),
+        Some(_) => None,
+    }
+}
+
+fn render_tools(index: usize, entries: &[ToolEntry], expanded: bool, theme: &Theme, view: gpui::WeakEntity<SessionView>) -> AnyElement {
+    if entries.len() == 1 {
+        let view = view.clone();
+        return render_tool(index, 0, &entries[0], theme, move |_, _, cx| {
+            view.update(cx, |this, cx| this.toggle_entry(index, 0, cx)).ok();
+        });
+    }
+    let running = entries.iter().any(|e| e.result.is_none());
+    let failed = entries.iter().filter(|e| e.result.as_ref().is_some_and(|r| r.error)).count();
+    let toggle_view = view.clone();
     let header = div()
-        .id(("tool", index))
+        .id(("tool-group", index))
         .flex()
         .items_center()
         .gap_2()
         .h(px(26.))
-        .px_2()
+        .px_1p5()
+        .rounded(px(6.))
+        .cursor_pointer()
+        .text_size(px(12.5))
+        .text_color(theme.faint)
+        .hover(|s| s.bg(theme.hover).text_color(theme.muted))
+        .on_click(move |_, _, cx| {
+            toggle_view.update(cx, |this, cx| this.toggle_group(index, cx)).ok();
+        })
+        .child(ui::icon(if expanded { Icon::ChevronDown } else { Icon::ChevronRight }, 12., theme.faint))
+        .child(div().flex_none().child(format!("{} tool calls", entries.len())))
+        .child(div().flex_1().min_w_0().truncate().child(tool_tally(entries)))
+        .when(failed > 0, |d| d.child(div().flex_none().text_color(theme.danger).child(format!("{failed} failed"))))
+        .when(running, |d| d.child(ui::dot(theme.link)));
+    if !expanded {
+        return header.into_any_element();
+    }
+    let mut list = div().ml_3().pl_2().border_l_1().border_color(theme.border).flex().flex_col();
+    for (position, entry) in entries.iter().enumerate() {
+        let view = view.clone();
+        list = list.child(render_tool(index, position, entry, theme, move |_, _, cx| {
+            view.update(cx, |this, cx| this.toggle_entry(index, position, cx)).ok();
+        }));
+    }
+    div().flex().flex_col().gap_0p5().child(header).child(list).into_any_element()
+}
+
+fn render_tool(index: usize, position: usize, entry: &ToolEntry, theme: &Theme, on_toggle: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> AnyElement {
+    let header = div()
+        .id(("tool", index * 4096 + position))
+        .flex()
+        .items_center()
+        .gap_2()
+        .h(px(26.))
+        .px_1p5()
         .rounded(px(6.))
         .cursor_pointer()
         .hover(|s| s.bg(theme.hover))
         .on_click(on_toggle)
-        .child(div().flex_none().w(px(12.)).text_size(px(11.)).text_color(color).child(mark))
-        .child(div().flex_none().text_size(px(12.5)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(name.clone()))
-        .child(div().flex_1().min_w_0().font_family(MONO_FONT).text_size(px(11.5)).text_color(theme.muted).truncate().child(summary.clone()))
-        .child(div().flex_none().text_size(px(10.)).text_color(theme.faint).child(if expanded { "▾" } else { "▸" }));
-    if !expanded {
+        .child(ui::icon(entry.kind, 13., theme.faint))
+        .child(div().flex_none().text_size(px(12.5)).text_color(theme.muted).child(entry.name.clone()))
+        .child(div().flex_1().min_w_0().font_family(MONO_FONT).text_size(px(11.5)).text_color(theme.faint).truncate().child(entry.summary.clone()))
+        .children(tool_status(entry.result.as_ref(), theme));
+    if !entry.expanded {
         return header.into_any_element();
     }
-    let mut body = div().ml(px(26.)).mt_1().mb_1().flex().flex_col().gap_2();
-    if !input.is_empty() {
-        body = body.child(code_panel(clip(input, 40), theme, theme.muted));
+    let mut body = div().ml(px(26.)).mt_1().mb_2().flex().flex_col().gap_2();
+    if !entry.input.is_empty() {
+        body = body.child(code_panel(clip(&entry.input, 40), theme, theme.muted));
     }
-    if let Some(result) = result {
-        let shown = clip(&result.text, 80);
-        body = body.child(code_panel(shown, theme, if result.error { theme.danger } else { theme.text }));
+    if let Some(result) = &entry.result {
+        body = body.child(code_panel(clip(&result.text, 80), theme, if result.error { theme.danger } else { theme.text }));
         if result.lines > 80 {
             body = body.child(div().text_size(px(11.5)).text_color(theme.faint).child(format!("{} more lines", result.lines - 80)));
         }
@@ -1246,6 +1368,27 @@ fn pretty_input(input: &str) -> String {
         }
         Ok(other) => other.to_string(),
         Err(_) => input.to_string(),
+    }
+}
+
+fn tool_icon(tool: &str) -> Icon {
+    if tool.to_lowercase().contains("screenshot") {
+        return Icon::Monitor;
+    }
+    if tool.ends_with("__request_login") {
+        return Icon::Key;
+    }
+    match tool {
+        "Bash" | "BashOutput" | "KillShell" => Icon::Terminal,
+        "Edit" | "MultiEdit" | "NotebookEdit" | "Write" => Icon::FilePen,
+        "Read" => Icon::FileText,
+        "Grep" | "Glob" | "LS" | "ToolSearch" => Icon::Search,
+        "TodoWrite" => Icon::ListChecks,
+        "AskUserQuestion" => Icon::Help,
+        "Task" | "Agent" => Icon::Bot,
+        "WebFetch" | "WebSearch" => Icon::Globe,
+        "SendMessage" => Icon::Message,
+        _ => Icon::Wrench,
     }
 }
 
@@ -1367,8 +1510,20 @@ impl Render for SessionView {
             .chain(self.sending.iter().map(|(t, _)| t.clone()))
             .collect();
         let composer_focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
+        let has_text = !self.composer.read(cx).text().trim().is_empty();
         let working = self.last_session.as_ref().is_some_and(|s| s.working);
         let ended = self.last_session.as_ref().is_some_and(|s| !s.running);
+        let composer_hint: SharedString = if ended {
+            "Claude has exited. Sending resumes the session.".into()
+        } else if working {
+            "Claude is working. Messages wait their turn.".into()
+        } else {
+            self.last_session
+                .as_ref()
+                .map(|s| format!("{} · {}", s.sandbox_name, s.model.replace("claude-", "")))
+                .unwrap_or_default()
+                .into()
+        };
         div()
             .key_context("SessionView")
             .track_focus(&self.focus_handle)
@@ -1427,7 +1582,7 @@ impl Render for SessionView {
                         .child(
                             div()
                                 .w_full()
-                                .max_w(px(780.))
+                                .max_w(px(760.))
                                 .flex()
                                 .flex_col()
                                 .gap_1p5()
@@ -1438,45 +1593,58 @@ impl Render for SessionView {
                                             .items_center()
                                             .gap_2()
                                             .px_3()
-                                            .py_1()
-                                            .rounded(px(6.))
-                                            .bg(theme.surface)
-                                            .border_1()
-                                            .border_color(theme.border)
-                                            .child(ui::chip("Queued", theme.accent))
+                                            .py_1p5()
+                                            .rounded(px(10.))
+                                            .bg(theme.user_bg)
+                                            .child(ui::icon(Icon::Clock, 13., theme.faint))
+                                            .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.muted).child("Queued"))
                                             .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(text))
                                     }))
                                 })
                                 .child(
                                     div()
                                         .w_full()
-                                        .rounded(px(10.))
+                                        .rounded(px(12.))
                                         .border_1()
                                         .border_color(if composer_focused { theme.focus_ring } else { theme.border_strong })
                                         .bg(theme.surface)
-                                        .px_3()
-                                        .pt_2p5()
-                                        .pb_2()
+                                        .shadow_xs()
+                                        .px_3p5()
+                                        .pt_3()
+                                        .pb_2p5()
                                         .flex()
                                         .flex_col()
                                         .gap_2()
-                                        .child(div().text_size(px(13.5)).line_height(px(20.)).text_color(theme.text).child(self.composer.clone()))
+                                        .child(
+                                            div()
+                                                .min_h(px(40.))
+                                                .text_size(px(14.))
+                                                .line_height(px(20.))
+                                                .text_color(theme.text)
+                                                .child(self.composer.clone()),
+                                        )
                                         .child(
                                             div()
                                                 .flex()
                                                 .items_center()
-                                                .gap_3()
-                                                .text_size(px(11.5))
+                                                .gap_2()
+                                                .text_size(px(12.))
                                                 .text_color(theme.faint)
-                                                .child(if ended {
-                                                    "Claude has exited. Sending resumes the session."
-                                                } else if working {
-                                                    "Claude is working. Messages wait their turn."
-                                                } else {
-                                                    "Enter to send · Shift+Enter for a new line"
-                                                })
-                                                .child(div().flex_1())
-                                                .child(button("send", "Send").primary().small().on_click(cx.listener(|this, _, window, cx| this.submit(window, cx)))),
+                                                .child(div().flex_1().min_w_0().truncate().child(composer_hint))
+                                                .child(
+                                                    div()
+                                                        .id("send")
+                                                        .flex_none()
+                                                        .size(px(26.))
+                                                        .rounded(px(7.))
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .bg(if has_text { theme.accent } else { theme.field })
+                                                        .when(has_text, |d| d.cursor_pointer().hover(|s| s.opacity(0.85)))
+                                                        .child(ui::icon(Icon::ArrowUp, 14., if has_text { theme.accent_text } else { theme.faint }))
+                                                        .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
+                                                ),
                                         ),
                                 ),
                         ),

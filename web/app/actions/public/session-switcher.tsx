@@ -4,7 +4,8 @@ import type { Handle } from 'remix/component'
 import { recentSessions, refreshSessions } from './recent-sessions.ts'
 import { sessionHref, sessionTitle, shortenPath, workingThroughQueue } from './session-format.ts'
 import { insideKeyboardCapture } from './keyboard-capture.ts'
-import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
+import { createClaudeSearch, learnAISearchSetting, type ClaudeSearch } from './session-search.ts'
+import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSearchShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
 import type { ClaudeSession } from './types.ts'
 
 const numberedRows = 9
@@ -15,12 +16,6 @@ function sessionState(session: ClaudeSession) {
   if (workingThroughQueue(session)) return 'working'
   if (session.unread) return 'unread'
   return 'idle'
-}
-
-function matchesQuery(session: ClaudeSession, query: string) {
-  if (!query) return true
-  let haystack = [sessionTitle(session), session.sandboxName, session.sandboxId, session.cwd].join(' ').toLowerCase()
-  return query.split(/\s+/).every((word) => haystack.includes(word))
 }
 
 function otherDialogOpen(own: Element | null) {
@@ -39,6 +34,32 @@ function quickSwitchStep(event: KeyboardEvent) {
 
 function onlyAltWith(event: KeyboardEvent, allowShift: boolean) {
   return event.altKey && !event.ctrlKey && !event.metaKey && (allowShift || !event.shiftKey)
+}
+
+const searchPosition = -1
+
+function typedLetter(event: KeyboardEvent) {
+  let match = /^Key([A-Z])$/.exec(event.code)
+  if (!match || event.code === quickSwitchShortcut.code || event.code === quickSwitchUpShortcut.code) return ''
+  return event.shiftKey ? match[1] : match[1].toLowerCase()
+}
+
+function ClaudeSearchNote(handle: Handle<{ search: ClaudeSearch; query: string }>) {
+  return () => {
+    let { search, query } = handle.props
+    if (!query.trim()) return null
+    if (search.status === 'asking') return <p class="switcher-note" role="status">Asking Claude…</p>
+    if (search.status === 'failed') return <p class="switcher-note" role="status">{search.error}</p>
+    return null
+  }
+}
+
+function suggestedLabel() {
+  return (
+    <li key="suggested" class="switcher-section" role="presentation">
+      Found by Claude
+    </li>
+  )
 }
 
 function SessionRow(handle: Handle<{ session: ClaudeSession; index: number; selected: boolean; onPick: () => void; onHover: () => void }>) {
@@ -99,15 +120,28 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   let cycling = false
   let cycleSessions: ClaudeSession[] = []
   let cycleIndex = 0
+  let cycleQuery: string | null = null
+  let cycleBox: HTMLElement | null = null
+
+  let claude = createClaudeSearch(() => {
+    if (paletteOpen || cycling) handle.update()
+  })
 
   function go(session: ClaudeSession | undefined) {
     if (!session) return
     navigate(sessionHref(session))
   }
 
+  function paletteResults() {
+    return claude.results(paletteSessions, query)
+  }
+
   function filtered() {
-    let normalized = query.trim().toLowerCase()
-    return paletteSessions.filter((session) => matchesQuery(session, normalized))
+    return paletteResults().rows
+  }
+
+  function cycleResults() {
+    return cycleQuery === null ? { rows: cycleSessions, suggestedFrom: -1 } : claude.results(cycleSessions, cycleQuery)
   }
 
   function revealSelected() {
@@ -117,6 +151,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   function openPalette() {
     paletteSessions = recentSessions()
     query = ''
+    claude.reset()
+    learnAISearchSetting()
     selected = 0
     paletteOpen = true
     rowLimit = firstPaintRows
@@ -147,6 +183,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   function closePalette() {
     if (!paletteOpen) return
     paletteOpen = false
+    claude.reset()
     if (dialog?.open) dialog.close()
     handle.update()
   }
@@ -170,26 +207,59 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
     cycleSessions = recentSessions()
     if (cycleSessions.length === 0) return
     cycling = true
+    cycleQuery = null
+    claude.reset()
+    learnAISearchSetting()
     cycleIndex = step > 0 ? 0 : cycleSessions.length - 1
     handle.update()
     revealCycleSelection()
   }
 
   function stepCycle(step: number) {
-    cycleIndex = (cycleIndex + step + cycleSessions.length) % cycleSessions.length
+    let count = cycleResults().rows.length
+    if (cycleQuery === null) {
+      let positions = count + 1
+      cycleIndex = ((cycleIndex - searchPosition + step + positions) % positions) + searchPosition
+    } else if (count > 0) {
+      cycleIndex = (cycleIndex + step + count) % count
+    }
     handle.update()
     revealCycleSelection()
   }
 
+  function openSearch() {
+    if (!cycling) startCycle(1)
+    if (cycling) searchCycle(cycleQuery ?? '')
+  }
+
+  function searchCycle(next: string) {
+    cycleQuery = next
+    cycleIndex = 0
+    claude.search(next)
+    handle.update()
+    handle.queueTask(() => {
+      let input = cycleBox?.querySelector<HTMLInputElement>('.switcher-search')
+      if (!input) return
+      if (document.activeElement !== input) input.focus()
+      if (input.value !== next) input.value = next
+      input.setSelectionRange(next.length, next.length)
+    })
+  }
+
   function revealCycleSelection() {
-    handle.queueTask(() => cycleList?.querySelector(`#switcher-row-${cycleIndex}`)?.scrollIntoView({ block: 'nearest' }))
+    handle.queueTask(() => {
+      if (cycleIndex === searchPosition) cycleList?.scrollTo({ top: 0 })
+      else cycleList?.querySelector(`#switcher-row-${cycleIndex}`)?.scrollIntoView({ block: 'nearest' })
+    })
   }
 
   function endCycle(commit: boolean) {
     if (!cycling) return
-    let target = cycleSessions[cycleIndex]
+    let target = cycleResults().rows[cycleIndex]
     cycling = false
     cycleSessions = []
+    cycleQuery = null
+    claude.reset()
     handle.update()
     if (commit) go(target)
   }
@@ -197,8 +267,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   function labelSessionsLink() {
     let link = document.querySelector<HTMLAnchorElement>('.nav-link[href="/sessions"]')
     if (!link) return
-    link.title = `Sessions · switch with ${commandModifierLabel()}${sessionSwitcherShortcut.key}, ${altLabel()}${quickSwitchShortcut.key}/${quickSwitchUpShortcut.key} or ${altLabel()}1–9`
-    link.setAttribute('aria-keyshortcuts', `${commandModifierLabel() === '⌘' ? 'Meta' : 'Control'}+K Alt+J Alt+K`)
+    link.title = `Sessions · switch with ${commandModifierLabel()}${sessionSwitcherShortcut.key}, ${altLabel()}${quickSwitchShortcut.key}/${quickSwitchUpShortcut.key} or ${altLabel()}1–9, search with ${altLabel()}${quickSearchShortcut.key}`
+    link.setAttribute('aria-keyshortcuts', `${commandModifierLabel() === '⌘' ? 'Meta' : 'Control'}+K Alt+J Alt+K Alt+/`)
   }
 
   handle.queueTask(() => {
@@ -220,8 +290,21 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
             stepCycle(step)
             return
           }
+          if (onlyAltWith(event, false) && event.code === quickSearchShortcut.code) {
+            event.preventDefault()
+            event.stopPropagation()
+            openSearch()
+            return
+          }
+          let letter = onlyAltWith(event, true) ? typedLetter(event) : ''
+          if (letter) {
+            event.preventDefault()
+            event.stopPropagation()
+            searchCycle((cycleQuery ?? '') + letter)
+            return
+          }
           let digit = onlyAltWith(event, false) ? digitIndex(event) : -1
-          if (digit >= 0 && cycleSessions[digit]) {
+          if (digit >= 0 && cycleResults().rows[digit]) {
             event.preventDefault()
             event.stopPropagation()
             cycleIndex = digit
@@ -239,6 +322,13 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
           return
         }
         if (otherDialogOpen(paletteOpen ? dialog : null)) return
+        if (onlyAltWith(event, false) && !event.repeat && event.code === quickSearchShortcut.code) {
+          event.preventDefault()
+          event.stopPropagation()
+          closePalette()
+          openSearch()
+          return
+        }
         let step = onlyAltWith(event, true) && !event.repeat ? quickSwitchStep(event) : 0
         if (step !== 0) {
           event.preventDefault()
@@ -260,10 +350,18 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
     window.addEventListener(
       'keyup',
       (event) => {
-        if (cycling && event.key === 'Alt') {
+        if (cycling && cycleQuery === null && event.key === 'Alt') {
           event.preventDefault()
-          endCycle(true)
+          if (cycleIndex === searchPosition) searchCycle('')
+          else endCycle(true)
         }
+      },
+      { capture: true, signal: handle.signal },
+    )
+    window.addEventListener(
+      'mousedown',
+      (event) => {
+        if (cycling && cycleQuery !== null && !cycleBox?.contains(event.target as Node)) endCycle(false)
       },
       { capture: true, signal: handle.signal },
     )
@@ -271,8 +369,11 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
   })
 
   return () => {
-    let rows = paletteOpen ? filtered().slice(0, rowLimit) : []
+    let palette = paletteOpen ? paletteResults() : { rows: [], suggestedFrom: -1 }
+    let rows = palette.rows.slice(0, rowLimit)
     if (selected >= rows.length) selected = Math.max(0, rows.length - 1)
+    let cycle = cycling ? cycleResults() : { rows: [], suggestedFrom: -1 }
+    if (cycleIndex >= cycle.rows.length) cycleIndex = Math.max(0, cycle.rows.length - 1)
     return (
       <>
         <dialog
@@ -311,6 +412,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                   on('input', (event) => {
                     query = event.currentTarget.value
                     selected = 0
+                    claude.search(query)
                     handle.update()
                   }),
                   on('keydown', (event) => {
@@ -328,7 +430,9 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                 ]}
               />
               {rows.length === 0 ? (
-                <p class="switcher-empty">{query.trim() ? 'No sessions match.' : 'No other sessions yet.'}</p>
+                claude.status !== 'asking' || !query.trim() ? (
+                  <p class="switcher-empty">{query.trim() ? 'No sessions match.' : 'No other sessions yet.'}</p>
+                ) : null
               ) : (
                 <ul
                   class="switcher-list"
@@ -339,7 +443,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                     list = node
                   })}
                 >
-                  {rows.map((session, index) => (
+                  {rows.map((session, index) => [
+                    index === palette.suggestedFrom && suggestedLabel(),
                     <SessionRow
                       key={`${session.sandboxId}/${session.id}`}
                       session={session}
@@ -351,10 +456,11 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                         selected = index
                         handle.update()
                       }}
-                    />
-                  ))}
+                    />,
+                  ])}
                 </ul>
               )}
+              <ClaudeSearchNote search={claude} query={query} />
               <div class="switcher-hints" aria-hidden="true">
                 <span>
                   <kbd>↑</kbd>
@@ -374,8 +480,55 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
           )}
         </dialog>
         {cycling && (
-          <div class="quick-switch" role="dialog" aria-label="Quick switch session">
+          <div
+            class="quick-switch"
+            role="dialog"
+            aria-label="Quick switch session"
+            mix={ref((node) => {
+              cycleBox = node
+            })}
+          >
+            <div class="quick-switch-search" data-selected={cycleIndex === searchPosition && cycleQuery === null ? '' : undefined}>
+              <input
+                class="switcher-search"
+                type="text"
+                placeholder="Search sessions…"
+                aria-label="Search sessions"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls="quick-switch-list"
+                aria-activedescendant={cycle.rows.length > 0 && cycleIndex >= 0 ? `switcher-row-${cycleIndex}` : undefined}
+                autocomplete="off"
+                spellcheck={false}
+                readOnly={cycleQuery === null}
+                tabIndex={cycleQuery === null ? -1 : 0}
+                value={cycleQuery ?? ''}
+                mix={[
+                  on('mousedown', () => {
+                    if (cycleQuery === null) searchCycle('')
+                  }),
+                  on('input', (event) => searchCycle(event.currentTarget.value)),
+                  on('keydown', (event) => {
+                    if (event.key === 'ArrowDown' || (event.ctrlKey && event.key === 'n')) {
+                      event.preventDefault()
+                      stepCycle(1)
+                    } else if (event.key === 'ArrowUp' || (event.ctrlKey && event.key === 'p')) {
+                      event.preventDefault()
+                      stepCycle(-1)
+                    } else if (event.key === 'Enter') {
+                      event.preventDefault()
+                      endCycle(true)
+                    }
+                  }),
+                ]}
+              />
+              {cycleQuery === null && <kbd class="switcher-key">{`${altLabel()}${quickSearchShortcut.key}`}</kbd>}
+            </div>
+            {cycleQuery !== null && cycle.rows.length === 0 && (claude.status !== 'asking' || !cycleQuery.trim()) && (
+              <p class="switcher-empty">No sessions match.</p>
+            )}
             <ul
+              id="quick-switch-list"
               class="switcher-list"
               role="listbox"
               aria-label="Recently opened sessions"
@@ -383,7 +536,8 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                 cycleList = node
               })}
             >
-              {cycleSessions.map((session, index) => (
+              {cycle.rows.map((session, index) => [
+                index === cycle.suggestedFrom && suggestedLabel(),
                 <SessionRow
                   key={`${session.sandboxId}/${session.id}`}
                   session={session}
@@ -393,12 +547,26 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
                     cycleIndex = index
                     endCycle(true)
                   }}
-                  onHover={() => {}}
-                />
-              ))}
+                  onHover={() => {
+                    if (cycleQuery === null || cycleIndex === index) return
+                    cycleIndex = index
+                    handle.update()
+                  }}
+                />,
+              ])}
             </ul>
+            {cycleQuery !== null && <ClaudeSearchNote search={claude} query={cycleQuery} />}
             <p class="quick-switch-hint">
-              Release <kbd>{altLabel().replace('+', '')}</kbd> to open · <kbd>J</kbd> down · <kbd>K</kbd> up
+              {cycleQuery === null ? (
+                <>
+                  Release <kbd>{altLabel().replace('+', '')}</kbd> to open · <kbd>J</kbd> down · <kbd>K</kbd> up · <kbd>/</kbd> search
+                </>
+              ) : (
+                <>
+                  <kbd>↵</kbd> open · <kbd>↑</kbd>
+                  <kbd>↓</kbd> move · <kbd>esc</kbd> close
+                </>
+              )}
             </p>
           </div>
         )}

@@ -1,7 +1,10 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -35,30 +38,32 @@ const (
 )
 
 type SiteLoginRequest struct {
-	ID           string      `json:"id"`
-	SandboxID    string      `json:"sandboxId"`
-	SandboxName  string      `json:"sandboxName"`
-	ToolUseID    string      `json:"toolUseId,omitempty"`
-	ClaudeID     string      `json:"claudeId,omitempty"`
-	Site         string      `json:"site"`
-	Reason       string      `json:"reason,omitempty"`
-	URL          string      `json:"url,omitempty"`
-	Domains      []string    `json:"domains"`
-	State        string      `json:"state"`
-	Method       string      `json:"method,omitempty"`
-	Browser      string      `json:"browser,omitempty"`
-	Detail       string      `json:"detail,omitempty"`
-	LoginID      string      `json:"loginId,omitempty"`
-	LoginHasTOTP bool        `json:"loginHasTotp,omitempty"`
-	Terminals    []string    `json:"terminals"`
-	NeedsAccess  []string    `json:"needsAccess,omitempty"`
-	Problem      string      `json:"problem,omitempty"`
-	App          string      `json:"app,omitempty"`
-	Alternatives []string    `json:"alternatives,omitempty"`
-	Failure      string      `json:"failure,omitempty"`
-	Window       *ScreenRect `json:"window,omitempty"`
-	CreatedAt    time.Time   `json:"createdAt"`
-	UpdatedAt    time.Time   `json:"updatedAt"`
+	ID           string       `json:"id"`
+	SandboxID    string       `json:"sandboxId"`
+	SandboxName  string       `json:"sandboxName"`
+	ToolUseID    string       `json:"toolUseId,omitempty"`
+	ClaudeID     string       `json:"claudeId,omitempty"`
+	Site         string       `json:"site"`
+	Reason       string       `json:"reason,omitempty"`
+	URL          string       `json:"url,omitempty"`
+	Domains      []string     `json:"domains"`
+	State        string       `json:"state"`
+	Method       string       `json:"method,omitempty"`
+	Browser      string       `json:"browser,omitempty"`
+	Detail       string       `json:"detail,omitempty"`
+	Fields       []LoginField `json:"fields"`
+	LoginID      string       `json:"loginId,omitempty"`
+	LoginHasTOTP bool         `json:"loginHasTotp,omitempty"`
+	LoginFields  []LoginField `json:"loginFields,omitempty"`
+	Terminals    []string     `json:"terminals"`
+	NeedsAccess  []string     `json:"needsAccess,omitempty"`
+	Problem      string       `json:"problem,omitempty"`
+	App          string       `json:"app,omitempty"`
+	Alternatives []string     `json:"alternatives,omitempty"`
+	Failure      string       `json:"failure,omitempty"`
+	Window       *ScreenRect  `json:"window,omitempty"`
+	CreatedAt    time.Time    `json:"createdAt"`
+	UpdatedAt    time.Time    `json:"updatedAt"`
 }
 
 func (r SiteLoginRequest) Settled() bool {
@@ -70,21 +75,65 @@ func (r SiteLoginRequest) Settled() bool {
 }
 
 type SiteLoginCreate struct {
-	Site      string `json:"site"`
-	Reason    string `json:"reason,omitempty"`
-	URL       string `json:"url,omitempty"`
-	ToolUseID string `json:"toolUseId,omitempty"`
-	ClaudeID  string `json:"claudeId,omitempty"`
+	Site      string       `json:"site"`
+	Reason    string       `json:"reason,omitempty"`
+	URL       string       `json:"url,omitempty"`
+	Fields    []LoginField `json:"fields,omitempty"`
+	ToolUseID string       `json:"toolUseId,omitempty"`
+	ClaudeID  string       `json:"claudeId,omitempty"`
 }
 
 type SiteLoginAnswer struct {
-	Action   string `json:"action"`
-	Browser  string `json:"browser,omitempty"`
-	Username string `json:"username,omitempty"`
-	Password string `json:"password,omitempty"`
-	TOTP     string `json:"totp,omitempty"`
-	Save     bool   `json:"save,omitempty"`
-	LoginID  string `json:"loginId,omitempty"`
+	Action   string            `json:"action"`
+	Browser  string            `json:"browser,omitempty"`
+	Values   map[string]string `json:"values,omitempty"`
+	Username string            `json:"username,omitempty"`
+	Password string            `json:"password,omitempty"`
+	TOTP     string            `json:"totp,omitempty"`
+	Save     bool              `json:"save,omitempty"`
+	LoginID  string            `json:"loginId,omitempty"`
+}
+
+func (a SiteLoginAnswer) FieldValues() map[string]string {
+	return LegacyValues(a.Values, a.Username, a.Password, a.TOTP)
+}
+
+func LegacyValues(values map[string]string, username, password, totp string) map[string]string {
+	out := map[string]string{}
+	for name, value := range values {
+		out[name] = value
+	}
+	for name, value := range map[string]string{FieldUsername: username, FieldPassword: password, FieldTOTP: totp} {
+		if _, set := out[name]; !set && value != "" {
+			out[name] = value
+		}
+	}
+	return out
+}
+
+const (
+	FieldText   = "text"
+	FieldSecret = "secret"
+	FieldTOTP   = "totp"
+
+	FieldUsername = "username"
+	FieldPassword = "password"
+)
+
+type LoginField struct {
+	Name     string `json:"name"`
+	Label    string `json:"label"`
+	Kind     string `json:"kind"`
+	Optional bool   `json:"optional,omitempty"`
+	Hint     string `json:"hint,omitempty"`
+}
+
+func DefaultLoginFields() []LoginField {
+	return []LoginField{
+		{Name: FieldUsername, Label: "Username or email", Kind: FieldText},
+		{Name: FieldPassword, Label: "Password", Kind: FieldSecret},
+		{Name: FieldTOTP, Label: "2FA secret", Kind: FieldTOTP, Optional: true},
+	}
 }
 
 type ScreenRect struct {
@@ -144,30 +193,141 @@ type SiteLoginWait struct {
 }
 
 type SavedLogin struct {
-	ID          string     `json:"id"`
-	Site        string     `json:"site"`
-	Username    string     `json:"username"`
-	HasTOTP     bool       `json:"hasTotp"`
-	Sandboxes   []string   `json:"sandboxes"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	RefreshedAt *time.Time `json:"refreshedAt,omitempty"`
+	ID          string       `json:"id"`
+	Site        string       `json:"site"`
+	Username    string       `json:"username"`
+	HasTOTP     bool         `json:"hasTotp"`
+	Fields      []LoginField `json:"fields"`
+	Filled      []string     `json:"filled"`
+	Sandboxes   []string     `json:"sandboxes"`
+	CreatedAt   time.Time    `json:"createdAt"`
+	RefreshedAt *time.Time   `json:"refreshedAt,omitempty"`
 }
 
 type SavedLoginSecret struct {
 	Value   string   `json:"value"`
+	Kind    string   `json:"kind,omitempty"`
 	Domains []string `json:"domains,omitempty"`
 }
 
 type SavedLoginCreate struct {
-	Site      string   `json:"site"`
-	Username  string   `json:"username"`
-	Password  string   `json:"password"`
-	TOTP      string   `json:"totp,omitempty"`
-	Sandboxes []string `json:"sandboxes,omitempty"`
+	Site      string            `json:"site"`
+	Fields    []LoginField      `json:"fields,omitempty"`
+	Values    map[string]string `json:"values,omitempty"`
+	Username  string            `json:"username,omitempty"`
+	Password  string            `json:"password,omitempty"`
+	TOTP      string            `json:"totp,omitempty"`
+	Sandboxes []string          `json:"sandboxes,omitempty"`
 }
 
 type SavedLoginUpdate struct {
-	Username *string `json:"username,omitempty"`
-	Password *string `json:"password,omitempty"`
-	TOTP     *string `json:"totp,omitempty"`
+	Values   map[string]string `json:"values,omitempty"`
+	Username *string           `json:"username,omitempty"`
+	Password *string           `json:"password,omitempty"`
+	TOTP     *string           `json:"totp,omitempty"`
+}
+
+const MaxLoginFields = 12
+
+func NormalizeLoginFields(fields []LoginField) ([]LoginField, error) {
+	if len(fields) == 0 {
+		return DefaultLoginFields(), nil
+	}
+	if len(fields) > MaxLoginFields {
+		return nil, fmt.Errorf("a login has at most %d fields", MaxLoginFields)
+	}
+	out := make([]LoginField, 0, len(fields))
+	seen := map[string]bool{}
+	for _, f := range fields {
+		f.Label = strings.TrimSpace(f.Label)
+		f.Hint = strings.TrimSpace(f.Hint)
+		f.Name = loginFieldName(f.Name)
+		if f.Name == "" {
+			f.Name = loginFieldName(f.Label)
+		}
+		if f.Name == "" {
+			return nil, errors.New("every field needs a name, such as password or pin")
+		}
+		if seen[f.Name] {
+			return nil, fmt.Errorf("the field %s appears twice", f.Name)
+		}
+		seen[f.Name] = true
+		if f.Label == "" {
+			f.Label = fieldLabel(f.Name)
+		}
+		switch f.Kind {
+		case FieldText, FieldSecret, FieldTOTP:
+		case "":
+			f.Kind = defaultFieldKind(f.Name)
+		default:
+			return nil, fmt.Errorf("field %s has kind %q: use text, secret or totp", f.Name, f.Kind)
+		}
+		out = append(out, f)
+	}
+	if !slices.ContainsFunc(out, func(f LoginField) bool { return !f.Optional }) {
+		return nil, errors.New("at least one field must be required")
+	}
+	return out, nil
+}
+
+func loginFieldName(raw string) string {
+	var b strings.Builder
+	gap := false
+	for _, r := range strings.ToLower(strings.TrimSpace(raw)) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			if gap && b.Len() > 0 {
+				b.WriteByte('_')
+			}
+			b.WriteRune(r)
+			gap = false
+			continue
+		}
+		gap = true
+	}
+	name := b.String()
+	if len(name) > 40 {
+		name = name[:40]
+	}
+	return name
+}
+
+var knownFieldLabels = map[string]string{
+	FieldUsername: "Username or email",
+	FieldPassword: "Password",
+	FieldTOTP:     "2FA secret",
+	"pin":         "PIN",
+	"email":       "Email",
+}
+
+func fieldLabel(name string) string {
+	if label, ok := knownFieldLabels[name]; ok {
+		return label
+	}
+	label := strings.ReplaceAll(name, "_", " ")
+	return strings.ToUpper(label[:1]) + label[1:]
+}
+
+func defaultFieldKind(name string) string {
+	if name == FieldTOTP {
+		return FieldTOTP
+	}
+	for _, word := range strings.Split(name, "_") {
+		switch word {
+		case "password", "passphrase", "passcode", "pin", "secret", "pwd":
+			return FieldSecret
+		}
+	}
+	return FieldText
+}
+
+func DisplayField(fields []LoginField) string {
+	if slices.ContainsFunc(fields, func(f LoginField) bool { return f.Name == FieldUsername }) {
+		return FieldUsername
+	}
+	for _, f := range fields {
+		if f.Kind == FieldText {
+			return f.Name
+		}
+	}
+	return ""
 }

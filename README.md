@@ -136,6 +136,7 @@ Routines run Claude on a cron schedule, an interval, once at a set time, or on a
 
 **Keeping an eye on it**
 - **Sessions.** Every Claude Code session in every sandbox on one page, streamed live with tool calls. Type into a running session from the browser; messages sent while Claude works queue and arrive as their own turns.
+- **On your desktop.** A native app with live transcripts, keyboard shortcuts and auto-updates. See [Desktop app](#desktop-app).
 - **On your phone.** The dashboard installs as a web app, and notifications tell you when a session needs you or finishes.
 
 **Running it**
@@ -194,6 +195,8 @@ On Windows, run `irm https://ent.yourdomain.com/install-cli.ps1 | iex` in PowerS
 
 It installs `ent`, signs you in through your browser, then `ent setup` connects GitHub and Claude, gives Claude Code on your computer the ent MCP server and skills, and starts your first sandbox. The admin sends the same command to everyone they add on the **Users** page.
 
+The CLI keeps itself up to date: when it notices that your server runs a newer version, it downloads that version in the background and the next command runs it. Set `ENT_AUTO_UPDATE=0` to turn that off and get a reminder to run `ent update` instead.
+
 ### 4. Add more workers
 
 In the dashboard open **Workers → Add worker**, or run `ent worker add`, and run the command it shows on another Linux server with KVM:
@@ -240,6 +243,35 @@ ent exec current -- npm test    # "current" works anywhere a sandbox name does
 ent desktop current             # watch the desktop in your browser
 ent host current 3000           # an HTTPS URL for the app on port 3000
 ```
+
+## Desktop app
+
+A native desktop app (Rust and [GPUI](https://gpui.rs), the framework Zed is built on) for day-to-day work: your sandboxes and sessions in a sidebar, transcripts that stream live, Claude's questions and sign-in requests to answer, previews, a terminal and routines, all on the keyboard (`Ctrl/⌘ K` searches everything).
+
+Install it on Linux (x86_64) from your own server:
+
+```sh
+mkdir -p ~/.local/bin
+curl -fL https://ent.yourdomain.com/download/ent-desktop-linux-x86_64 -o ~/.local/bin/ent-desktop
+chmod +x ~/.local/bin/ent-desktop
+ent-desktop
+```
+
+On Windows 10 (1903 or later) or 11, in PowerShell:
+
+```powershell
+$dir = "$env:LOCALAPPDATA\Programs\ent"; New-Item -ItemType Directory -Force $dir | Out-Null
+Invoke-WebRequest https://ent.yourdomain.com/download/ent-desktop-windows-x86_64.exe -OutFile "$dir\ent-desktop.exe"
+& "$dir\ent-desktop.exe"
+```
+
+The app is not code-signed yet, so Windows SmartScreen may ask first: choose **More info → Run anyway**. After the first start, **ent** is in the Start menu with its icon.
+
+It signs in through your browser, or reuses the CLI's sign-in, and keeps the token in the system keychain. It updates itself: every server deploy publishes the latest build, and the app downloads it in the background and offers **Restart to update**.
+
+After the first start it adds itself to your desktop's app launcher. It needs the system libraries most desktops already have: `libxkbcommon-x11`, `libwayland-client`, `fontconfig`, `libvulkan1` (or Mesa's OpenGL) and a Secret Service keyring such as GNOME Keyring or KWallet. On Ubuntu: `sudo apt install libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers gnome-keyring`.
+
+The macOS build comes from the same code with `make desktop-macos` on a Mac with Xcode. [`apps/desktop/README.md`](apps/desktop/README.md) covers building every platform, shortcuts, the architecture and benchmarks.
 
 ## Templates and forks
 
@@ -530,9 +562,10 @@ Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB
 ## Security model
 
 - Sign-in is GitHub only, and only accounts the admin added can sign in. A fresh server can only be set up with the one-time link it prints, and the admin is whoever created its GitHub App through that link. The admin manages workers, users and quotas and can see every sandbox, so users have to trust the admin. Users cannot see each other's sandboxes, sessions, templates or settings.
-- Sandboxes are isolated from each other and from the host by hardware virtualization, and on the network by a guard that drops spoofed addresses. Each sandbox carries its owner's Claude login and GitHub access, limited for organization repositories to the ones its owner can push to. Don't run untrusted code in a sandbox that holds those credentials.
+- Sandboxes are isolated from each other and from the host by hardware virtualization, and on the network by a guard that drops spoofed addresses. They reach the internet but not your local network: the worker drops their traffic to private, CGNAT and link-local addresses unless you allow them in `BAT_SANDBOX_ALLOW_NETS` (see [Self-hosting](docs/self-hosting.md#network-access-from-sandboxes)). Each sandbox carries its owner's Claude login and GitHub access, limited for organization repositories to the ones its owner can push to. Don't run untrusted code in a sandbox that holds those credentials.
 - Quotas cap the vCPUs and memory of a user's running sandboxes and the disk of all their sandboxes and templates. They are checked atomically when a sandbox is created, forked or started.
 - Workers authenticate with per-node secrets, the CLI and API clients with revocable tokens, and the dashboard with a `__Host-` session cookie. Sandbox tokens only reach the sandboxes that sandbox created, unless it is an admin sandbox.
+- The dashboard refuses to be framed by other pages. Previews on a separate domain (`--preview-domain`) keep sandbox apps off the dashboard's site entirely, which is what an internet-facing server should use.
 - Preview URLs are private by default. Access needs an HMAC-signed link, which the proxy turns into a cookie for that one host; unsharing a port revokes its links and closes open connections. Your dashboard session never reaches sandbox apps.
 
 ## Development
@@ -558,6 +591,7 @@ internal/mcp       MCP server
 skills/            agent skills
 web/               dashboard (Remix 3)
 apps/ios           native iOS app (SwiftUI and UIKit) and EntKit, its Swift package
+apps/desktop       native desktop app (Rust and GPUI)
 ```
 
 The iOS app follows and steers Claude sessions from a phone. [`apps/ios/README.md`](apps/ios/README.md) explains how to build and test it: EntKit builds and tests on Linux with `apps/ios/scripts/test-linux.sh`, and `apps/ios/scripts/mac-build.sh` builds the app, runs its UI tests and saves screenshots on any Mac with Xcode.

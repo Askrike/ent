@@ -108,20 +108,32 @@ var tools = []tool{
 var loginTools = []tool{
 	{
 		Name:        "request_login",
-		Description: "Ask the user to sign this sandbox's Chrome in to a website: they sign in themselves in the sandbox's Chrome from the card, copy their sign-in from a browser on their computer, or hand over a login. Use it whenever a task needs the user's own account on a site, instead of telling them to sign in on the desktop. Blocks until they have signed in, handed over a login, declined, or stopped after a failed attempt, and returns what happened and why; reload the page afterwards. Returns a saved login straight away when the user granted one for the site to this sandbox.",
+		Description: "Ask the user to sign this sandbox's Chrome in to a website: they sign in themselves in the sandbox's Chrome from the card, copy their sign-in from a browser on their computer, or hand over a login. Use it whenever a task needs the user's own account on a site, instead of telling them to sign in on the desktop. Blocks until they have signed in, handed over a login, declined, or stopped after a failed attempt, and returns what happened and why; reload the page afterwards. Returns a saved login straight away when the user granted one for the site to this sandbox. Look at the sign-in page first and pass fields for what it really asks: only a password, an email and a PIN, a customer number and a password, a security answer, and so on; the user's form shows exactly those fields.",
 		InputSchema: object([]string{"site", "reason"}, map[string]any{
 			"site":   str("The site to sign in to, such as youtube.com."),
 			"reason": str("One sentence the user sees: why you need to be signed in, such as \"YouTube asks to confirm you're not a bot\"."),
 			"url":    str("The sign-in page to open. Leave out to use the site's usual one."),
-			"ask":    boolean("Ask the user even when a saved login for this site exists, for example after it stopped working."),
+			"fields": map[string]any{
+				"type":        "array",
+				"maxItems":    api.MaxLoginFields,
+				"description": "The values the site's sign-in asks for, in the order it asks, as the user's form shows them. Leave out for the usual username, password and optional 2FA secret.",
+				"items": object([]string{"name"}, map[string]any{
+					"name":     str("Short id you pass to fill_secret later, such as username, password, pin, customer_number or security_answer."),
+					"label":    str("What the user sees, such as \"Personal identity number\". Defaults to the name."),
+					"kind":     map[string]any{"type": "string", "enum": []string{api.FieldText, api.FieldSecret, api.FieldTOTP}, "description": "text for values the user may see while typing (usernames, emails, account numbers), secret for hidden ones (passwords, PINs, answers), totp for a 2FA setup key that ent turns into fresh six-digit codes. Guessed from the name when left out."},
+					"optional": boolean("The user may leave it empty."),
+					"hint":     str("A short note under the field, such as \"The 8 digits on your card\"."),
+				}),
+			},
+			"ask": boolean("Ask the user even when a saved login for this site exists, for example after it stopped working or lacks a field the page needs."),
 		}),
 	},
 	{
 		Name:        "fill_secret",
-		Description: "Type the username, password or current 2FA code of a login from request_login into Chrome, without the value ever reaching you. Pass the input's CSS selector, or click the input first and call this only after the click's result is back, never in the same batch: otherwise the value lands in whichever field still has focus.",
+		Description: "Type one field of a login from request_login into Chrome, such as its username, password, PIN or current 2FA code, without the value ever reaching you. Pass the input's CSS selector, or click the input first and call this only after the click's result is back, never in the same batch: otherwise the value lands in whichever field still has focus.",
 		InputSchema: object([]string{"login", "field"}, map[string]any{
 			"login":    str("The login id that request_login returned, such as lg_ab12cd34ef."),
-			"field":    map[string]any{"type": "string", "enum": []string{"username", "password", "totp"}, "description": "Which value to type; totp is the current 2FA code."},
+			"field":    str("The name of the field to type, as request_login listed it, such as username, password or pin. A totp field types the current 2FA code."),
 			"selector": str("CSS selector of the input to fill. Leave out to type into the focused field."),
 			"submit":   boolean("Press Enter after typing, to submit the form."),
 		}),

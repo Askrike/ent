@@ -123,6 +123,25 @@ What the installer sets up:
 
 Restarting `bat-worker` doesn't stop running sandboxes: they are separate processes, and the daemon adopts them again when it comes back. After a host reboot, every sandbox that was running is started again.
 
+### Network access from sandboxes
+
+Sandboxes reach the internet, and nothing else. The worker drops their traffic to private and local addresses (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `100.64.0.0/10` for Tailscale and CGNAT, `127.0.0.0/8`, link-local `169.254.0.0/16` and multicast), so code in a sandbox cannot reach your router, NAS, printers, Docker containers or other machines on your network. Sandboxes cannot reach each other or the worker itself, apart from the worker's metadata port, and they cannot forward IPv6. Each sandbox is held to its own IP and MAC address, so it cannot pretend to be another one.
+
+To let sandboxes reach particular machines on your network, list them in `BAT_SANDBOX_ALLOW_NETS` on the worker, as IPv4 addresses or CIDRs separated by commas, and restart it:
+
+```sh
+sudo systemctl edit bat-worker
+```
+
+```ini
+[Service]
+Environment=BAT_SANDBOX_ALLOW_NETS=192.168.1.20,192.168.50.0/24
+```
+
+```sh
+sudo systemctl restart bat-worker
+```
+
 ### Customising the image
 
 Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.sh), rebuild, deploy the new binary to your workers, and run `ent worker rebuild-image <worker>`. Existing sandboxes keep their disks. New sandboxes use the new image.
@@ -134,6 +153,17 @@ On the machine you ran `install-server.sh` on, run that command again: it update
 ```sh
 curl -fsSL https://ent.example.com/install.sh | sudo sh
 ```
+
+## Running at home
+
+You can run the control plane and a worker on one home server without opening any ports, with [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) in front. The control plane cannot run on Cloudflare Workers or another serverless host: it is a long-running process with a SQLite database, and workers hold a WebSocket open to it.
+
+1. Use two domains in Cloudflare: one for the dashboard, for example `ent.example.com`, and a separate registrable domain for previews, for example `example-preview.net`. Previews run code from sandboxes, so they should not share a site with the dashboard. Cloudflare's free certificates also cover `*.example-preview.net` but not `*.ent.example.com`.
+2. Run the control plane on loopback without `--tls`: `ent server --url https://ent.example.com --preview-domain example-preview.net --addr 127.0.0.1:8080 --data /var/lib/bat-server`. With Docker, publish the port as `127.0.0.1:8080:8080`, because Docker's published ports bypass host firewalls such as ufw.
+3. Create a tunnel with public hostnames `ent.example.com` and `*.example-preview.net`, both pointing at `http://127.0.0.1:8080`. WebSockets work through tunnels without extra settings.
+4. Add the same machine as a worker with the install command from **Add worker**.
+
+The control plane holds everyone's Claude and GitHub credentials and can run code in every sandbox, and the worker runs as root. Whoever controls the control plane controls your server, so keep it on hardware you trust, keep `--data` on an encrypted disk, and back it up only to encrypted storage.
 
 ## GitHub App
 

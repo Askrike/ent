@@ -2,7 +2,7 @@ import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { AddWorkerDialog } from './add-worker-dialog.tsx'
-import { api } from './api.ts'
+import { api, mySandboxesPath } from './api.ts'
 import { since, sizeSummary, transitionalStates } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
@@ -13,10 +13,14 @@ import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { Integrations, Sandbox, Size, User, Worker } from './types.ts'
 import { CodeBlock, ConfirmDialog, SandboxStatusPill } from './ui.tsx'
 
+function ownedByMe(sandbox: Sandbox, user: User | undefined) {
+  return !user || !sandbox.userId || sandbox.userId === user.id
+}
+
 function liveUsage(user: User, sandboxes: Sandbox[]) {
   let usage = { cpus: 0, memoryMB: 0, diskGB: 0, sandboxes: 0 }
   for (let sandbox of sandboxes) {
-    if (sandbox.userId && sandbox.userId !== user.id) continue
+    if (!ownedByMe(sandbox, user)) continue
     if (sandbox.state === 'deleting') continue
     usage.sandboxes++
     usage.diskGB += sandbox.diskGB
@@ -44,7 +48,7 @@ export const SandboxesView = clientEntry(
 
     async function resync() {
       try {
-        let [nextSandboxes, nextWorkers] = await Promise.all([api<Sandbox[]>('/api/v1/sandboxes'), api<Worker[]>('/api/v1/nodes')])
+        let [nextSandboxes, nextWorkers] = await Promise.all([api<Sandbox[]>(mySandboxesPath), api<Worker[]>('/api/v1/nodes')])
         sandboxes = (nextSandboxes ?? []).sort(byNewest)
         workers = nextWorkers ?? []
         handle.update()
@@ -59,7 +63,10 @@ export const SandboxesView = clientEntry(
       }, 15_000)
       handle.signal.addEventListener('abort', () => clearInterval(timer))
       subscribe((event) => {
-        if (event.type === 'sandbox') sandboxes = upsert(sandboxes, event.sandbox, byNewest)
+        if (event.type === 'sandbox') {
+          if (!ownedByMe(event.sandbox, handle.props.user)) return
+          sandboxes = upsert(sandboxes, event.sandbox, byNewest)
+        }
         else if (event.type === 'sandbox.deleted') sandboxes = sandboxes.filter((sandbox) => sandbox.id !== event.deleted)
         else if (event.type === 'node') workers = upsert(workers, event.node)
         else if (event.type === 'node.deleted') workers = workers.filter((worker) => worker.id !== event.deleted)
@@ -276,12 +283,6 @@ export const SandboxesView = clientEntry(
                               <a class="name truncate sandbox-name" href={sandboxHref(sandbox)} title={sandbox.name}>
                                 {sandbox.name}
                               </a>
-                              {admin && user && sandbox.owner && sandbox.userId !== user.id && (
-                                <span class="owner-label" title={`Owned by ${sandbox.owner}`} style={{ marginLeft: '8px' }}>
-                                  <Icon name="user" size={11} />
-                                  {sandbox.owner}
-                                </span>
-                              )}
                               {sandbox.state === 'error' && sandbox.error ? (
                                 <div class="sub truncate" style={{ maxWidth: '240px', color: 'var(--danger)' }}>
                                   {sandbox.error}

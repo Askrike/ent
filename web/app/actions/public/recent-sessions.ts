@@ -1,4 +1,4 @@
-import { api } from './api.ts'
+import { api, mySessionsPath } from './api.ts'
 import { byUpdated } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
 
@@ -58,7 +58,7 @@ export function recentSessions() {
 }
 
 export async function refreshSessions(signal?: AbortSignal) {
-  let fresh = await api<ClaudeSession[]>('/api/v1/sessions', { signal })
+  let fresh = await api<ClaudeSession[]>(mySessionsPath, { signal })
   knownSessions = fresh ?? []
   return recentSessions()
 }

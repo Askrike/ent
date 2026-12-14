@@ -297,6 +297,7 @@ export interface Integrations {
   claude: ClaudeIntegration
   sandboxAccess: SandboxAccessSettings
   sessionModel: SessionModelSettings
+  aiSearch?: { enabled: boolean }
   git: GitIdentity
 }
 
@@ -461,11 +462,13 @@ export interface SiteLoginRequest {
   reason?: string
   url?: string
   domains: string[]
+  fields?: LoginField[]
   state: SiteLoginState
   method?: SiteLoginMethod
   browser?: string
   detail?: string
   loginId?: string
+  loginFields?: LoginField[]
   terminals: string[]
   needsAccess?: string[]
   problem?: 'full_disk_access'
@@ -477,9 +480,20 @@ export interface SiteLoginRequest {
   updatedAt: string
 }
 
+export type LoginFieldKind = 'text' | 'secret' | 'totp'
+
+export interface LoginField {
+  name: string
+  label: string
+  kind: LoginFieldKind
+  optional?: boolean
+  hint?: string
+}
+
 export interface SiteLoginAnswer {
   action: SiteLoginMethod | 'done' | 'decline' | 'retry'
   browser?: string
+  values?: Record<string, string>
   username?: string
   password?: string
   totp?: string
@@ -492,6 +506,8 @@ export interface SavedLogin {
   site: string
   username: string
   hasTotp: boolean
+  fields?: LoginField[]
+  filled?: string[]
   sandboxes: string[]
   createdAt: string
   refreshedAt?: string
@@ -759,14 +775,11 @@ export interface RoutinesHealth {
 
 export interface SavedLoginCreate {
   site: string
-  username: string
-  password: string
-  totp?: string
+  fields: LoginField[]
+  values: Record<string, string>
   sandboxes?: string[]
 }
 
 export interface SavedLoginUpdate {
-  username?: string
-  password?: string
-  totp?: string
+  values?: Record<string, string>
 }

@@ -20,8 +20,9 @@ import (
 )
 
 const (
-	oauthCookie = "bat_oauth"
-	oauthTTL    = 10 * time.Minute
+	adminPinSetting = "admin_pin_applied"
+	oauthCookie     = "bat_oauth"
+	oauthTTL        = 10 * time.Minute
 )
 
 var githubLoginURL = "https://github.com"
@@ -49,7 +50,15 @@ func (s *Server) ensureAdmin(ctx context.Context) error {
 		return err
 	}
 	pin := s.cfg.AdminGitHub
-	if pin == "" || strings.EqualFold(pin, admin.Login) {
+	if pin == "" {
+		return nil
+	}
+	if strings.EqualFold(pin, admin.Login) {
+		return s.store.SetSetting(ctx, adminPinSetting, pin)
+	}
+	applied, _ := s.store.Setting(ctx, adminPinSetting)
+	if admin.GitHubID != 0 && strings.EqualFold(applied, pin) {
+		s.log.Warn("the admin signs in to GitHub as a different login than BAT_ADMIN_GITHUB, probably after a rename; the admin role stays with that GitHub account. Set BAT_ADMIN_GITHUB to its new login, or to another account to move the role", "pinned", pin, "login", admin.Login)
 		return nil
 	}
 	if other, err := s.store.UserByLogin(ctx, pin); err == nil {
@@ -57,10 +66,16 @@ func (s *Server) ensureAdmin(ctx context.Context) error {
 			return err
 		}
 		s.log.Info("moved the admin role", "from", admin.Login, "to", other.Login)
-		return s.store.SetUserAdmin(ctx, admin.ID, false)
+		if err := s.store.SetUserAdmin(ctx, admin.ID, false); err != nil {
+			return err
+		}
+		return s.store.SetSetting(ctx, adminPinSetting, pin)
 	}
 	s.log.Info("the admin role will go to the next GitHub sign-in as the pinned account", "login", pin)
-	return s.store.RebindUser(ctx, admin.ID, pin)
+	if err := s.store.RebindUser(ctx, admin.ID, pin); err != nil {
+		return err
+	}
+	return s.store.SetSetting(ctx, adminPinSetting, pin)
 }
 
 func safeNext(next string) string {
@@ -282,6 +297,11 @@ func (s *Server) resolveSignIn(r *http.Request, profile githubProfile) (api.User
 			return api.User{}, err
 		}
 		s.log.Info("first sign-in: created the admin", "login", profile.Login)
+		if s.cfg.AdminGitHub != "" {
+			if err := s.store.SetSetting(ctx, adminPinSetting, s.cfg.AdminGitHub); err != nil {
+				return api.User{}, err
+			}
+		}
 		return admin, s.store.AdoptUnownedData(ctx, admin.ID)
 	}
 	if err != nil {

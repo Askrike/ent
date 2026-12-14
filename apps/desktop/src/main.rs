@@ -1,8 +1,12 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod api;
+mod app_icon;
 mod bench;
 mod dialogs;
 mod input;
 mod markdown;
+mod pages;
 mod palette;
 mod settings;
 mod signin;
@@ -12,13 +16,14 @@ mod theme;
 mod time;
 mod transcript;
 mod ui;
+mod updater;
 mod views;
 mod workspace;
 
 use std::borrow::Cow;
 use std::time::Instant;
 
-use gpui::{App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
+use gpui::{App, AppContext as _, Bounds, TitlebarOptions, WindowBounds, WindowOptions, point, px, size};
 
 use crate::settings::{Settings, Snapshot};
 use crate::store::Store;
@@ -27,10 +32,10 @@ use crate::workspace::Workspace;
 
 fn load_fonts(cx: &mut App) {
     let fonts: Vec<Cow<'static, [u8]>> = vec![
-        Cow::Borrowed(include_bytes!("../assets/fonts/Inter-Regular.ttf")),
-        Cow::Borrowed(include_bytes!("../assets/fonts/Inter-Medium.ttf")),
-        Cow::Borrowed(include_bytes!("../assets/fonts/Inter-SemiBold.ttf")),
-        Cow::Borrowed(include_bytes!("../assets/fonts/JetBrainsMono-Regular.ttf")),
+        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Regular.ttf")),
+        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-Medium.ttf")),
+        Cow::Borrowed(include_bytes!("../assets/fonts/Geist-SemiBold.ttf")),
+        Cow::Borrowed(include_bytes!("../assets/fonts/GeistMono-Regular.ttf")),
     ];
     if let Err(error) = cx.text_system().add_fonts(fonts) {
         log::warn!("could not load bundled fonts: {error}");
@@ -44,6 +49,7 @@ fn install_crypto() {
 
 fn main() {
     let started = Instant::now();
+    updater::remember_exe();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn")).init();
     install_crypto();
     let args: Vec<String> = std::env::args().collect();
@@ -51,7 +57,7 @@ fn main() {
         println!("ent-desktop {}", env!("CARGO_PKG_VERSION"));
         return;
     }
-    gpui_platform::application().run(move |cx: &mut App| {
+    gpui_platform::application().with_assets(ui::Assets).run(move |cx: &mut App| {
         load_fonts(cx);
         input::bind_keys(cx);
         transcript::bind_keys(cx);
@@ -62,6 +68,7 @@ fn main() {
             bench::run(bench, started, cx);
             return;
         }
+        app_icon::install_launcher_entry();
         let settings = Settings::load();
         let snapshot = if settings.signed_in { Snapshot::load() } else { Snapshot::default() };
         cx.set_global(Theme::resolve(settings.theme, cx.window_appearance()));
@@ -70,9 +77,14 @@ fn main() {
         let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions { title: Some("ent".into()), ..Default::default() }),
+            titlebar: Some(TitlebarOptions {
+                title: Some("ent".into()),
+                appears_transparent: theme::MAC,
+                traffic_light_position: theme::MAC.then(|| point(px(16.), px(18.))),
+            }),
             app_id: Some("ent-desktop".into()),
             window_min_size: Some(size(px(640.), px(420.))),
+            icon: app_icon::window_icon(),
             ..Default::default()
         };
         let opened = cx.open_window(options, move |window, cx| {

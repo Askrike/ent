@@ -95,8 +95,45 @@ func (s *Server) visibleSandboxes(ctx context.Context) ([]store.SandboxRecord, e
 	return visible, nil
 }
 
+type sandboxScope string
+
+const (
+	scopeEveryone sandboxScope = ""
+	scopeMine     sandboxScope = "mine"
+	scopeOthers   sandboxScope = "others"
+)
+
+func requestedScope(r *http.Request) sandboxScope {
+	switch sandboxScope(r.URL.Query().Get("scope")) {
+	case scopeMine:
+		return scopeMine
+	case scopeOthers:
+		return scopeOthers
+	}
+	return scopeEveryone
+}
+
+func ownedByOthers(p principal, rec store.SandboxRecord) bool {
+	return rec.UserID != "" && rec.UserID != p.user.ID
+}
+
+func (s *Server) scopedSandboxes(ctx context.Context, scope sandboxScope) ([]store.SandboxRecord, error) {
+	recs, err := s.visibleSandboxes(ctx)
+	if err != nil || scope == scopeEveryone {
+		return recs, err
+	}
+	p := principalFrom(ctx)
+	kept := recs[:0]
+	for _, rec := range recs {
+		if ownedByOthers(p, rec) == (scope == scopeOthers) {
+			kept = append(kept, rec)
+		}
+	}
+	return kept, nil
+}
+
 func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request) {
-	recs, err := s.visibleSandboxes(r.Context())
+	recs, err := s.scopedSandboxes(r.Context(), requestedScope(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

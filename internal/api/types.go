@@ -502,6 +502,7 @@ type Integrations struct {
 	Claude        ClaudeIntegration     `json:"claude"`
 	SandboxAccess SandboxAccessSettings `json:"sandboxAccess"`
 	SessionModel  SessionModelSettings  `json:"sessionModel"`
+	AISearch      AISearchSettings      `json:"aiSearch"`
 	Git           GitIdentity           `json:"git"`
 }
 

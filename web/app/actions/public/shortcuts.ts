@@ -33,5 +33,6 @@ export const sessionSwitcherShortcut: Shortcut = { key: 'K', code: 'KeyK' }
 
 export const quickSwitchShortcut: Shortcut = { key: 'J', code: 'KeyJ' }
 export const quickSwitchUpShortcut: Shortcut = { key: 'K', code: 'KeyK' }
+export const quickSearchShortcut: Shortcut = { key: '/', code: 'Slash' }
 
 export const newSessionShortcut: Shortcut = { key: 'C', code: 'KeyC' }

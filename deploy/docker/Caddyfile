@@ -1,6 +1,6 @@
 {
 	on_demand_tls {
-		ask http://bat:8080/api/v1/tls/ask
+		ask http://ent:8080/api/v1/tls/ask
 	}
 }
 
@@ -8,5 +8,5 @@ ent.example.com, *.ent.example.com {
 	tls {
 		on_demand
 	}
-	reverse_proxy bat:8080
+	reverse_proxy ent:8080
 }

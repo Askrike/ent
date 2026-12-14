@@ -136,7 +136,7 @@ func (m *Manager) Adopt(ctx context.Context) {
 	for _, v := range vms {
 		v := v
 		if m.alive(v) {
-			if err := guardTap(v.Tap, v.IP); err != nil {
+			if err := guardTap(v.Tap, v.IP, v.MAC); err != nil {
 				slog.Warn("could not bind the sandbox to its address", "sandbox", v.ID, "err", err)
 			}
 			go m.watch(v)
@@ -179,6 +179,12 @@ func (m *Manager) alive(v *VM) bool {
 }
 
 func (m *Manager) reserve(spec api.SandboxSpec) (*VM, error) {
+	if err := checkSandboxID(spec.ID); err != nil {
+		return nil, err
+	}
+	if checkSandboxName(spec.Name) != nil {
+		spec.Name = spec.ID
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if _, exists := m.vms[spec.ID]; exists {
@@ -328,7 +334,7 @@ func (m *Manager) Start(ctx context.Context, id, name string) (api.WorkerSandbox
 		return v.snapshot(), nil
 	}
 	v.Desired = "running"
-	if name != "" {
+	if name != "" && checkSandboxName(name) == nil {
 		v.Name = name
 	}
 	if err := m.start(ctx, v); err != nil {
@@ -384,14 +390,14 @@ func (m *Manager) start(ctx context.Context, v *VM) error {
 	} else if err := m.seed(v); err != nil {
 		return fmt.Errorf("write seed: %w", err)
 	}
-	if err := createTap(v.Tap, v.IP); err != nil {
+	if err := createTap(v.Tap, v.IP, v.MAC); err != nil {
 		return err
 	}
 	os.Remove(filepath.Join(dir, "api.sock"))
 	os.Remove(filepath.Join(dir, "vsock.sock"))
 	pid, err := launchHypervisor(m.paths, dir, v, cmdline)
 	if err != nil {
-		deleteTap(v.Tap, v.IP)
+		deleteTap(v.Tap, v.IP, v.MAC)
 		return err
 	}
 	v.PID = pid
@@ -473,7 +479,7 @@ func (m *Manager) watch(v *VM) {
 			v.mu.Unlock()
 			continue
 		}
-		deleteTap(v.Tap, v.IP)
+		deleteTap(v.Tap, v.IP, v.MAC)
 		v.PID = 0
 		if v.State != api.SandboxDeleting {
 			v.Desired = "stopped"
@@ -586,7 +592,7 @@ func (m *Manager) Stop(ctx context.Context, id string, force bool) (api.WorkerSa
 	defer v.mu.Unlock()
 	v.Desired = "stopped"
 	if !m.alive(v) {
-		deleteTap(v.Tap, v.IP)
+		deleteTap(v.Tap, v.IP, v.MAC)
 		v.PID = 0
 		m.setState(v, api.SandboxStopped, "")
 		return v.snapshot(), nil
@@ -620,13 +626,16 @@ func (m *Manager) halt(v *VM, force bool) {
 		syscall.Kill(v.PID, syscall.SIGKILL)
 		time.Sleep(500 * time.Millisecond)
 	}
-	deleteTap(v.Tap, v.IP)
+	deleteTap(v.Tap, v.IP, v.MAC)
 	v.PID = 0
 }
 
 func (m *Manager) Delete(ctx context.Context, id string) error {
 	v, err := m.get(id)
 	if err != nil {
+		if checkSandboxID(id) != nil {
+			return err
+		}
 		dir := m.dir(id)
 		if _, serr := os.Stat(dir); serr == nil {
 			return os.RemoveAll(dir)
@@ -638,7 +647,7 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 	if m.alive(v) {
 		m.halt(v, true)
 	}
-	deleteTap(v.Tap, v.IP)
+	deleteTap(v.Tap, v.IP, v.MAC)
 	v.mu.Unlock()
 	m.mu.Lock()
 	delete(m.vms, id)

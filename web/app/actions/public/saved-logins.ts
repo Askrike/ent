@@ -1,4 +1,138 @@
-import type { Sandbox, SavedLogin, SavedLoginCreate, SavedLoginUpdate } from './types.ts'
+import type { LoginField, LoginFieldKind, Sandbox, SavedLogin, SavedLoginCreate, SavedLoginUpdate, SiteLoginRequest } from './types.ts'
+
+export const defaultLoginFields: LoginField[] = [
+  { name: 'username', label: 'Username or email', kind: 'text' },
+  { name: 'password', label: 'Password', kind: 'secret' },
+  { name: 'totp', label: '2FA secret', kind: 'totp', optional: true },
+]
+
+export const totpHint = 'The setup key behind the QR code. ent makes the six-digit codes, so Claude can sign in again later.'
+
+export function requestFields(request: Pick<SiteLoginRequest, 'fields'>) {
+  return request.fields?.length ? request.fields : defaultLoginFields
+}
+
+export function savedFields(login: SavedLogin) {
+  return login.fields?.length ? login.fields : defaultLoginFields
+}
+
+export function filledFields(login: SavedLogin) {
+  let fields = savedFields(login)
+  if (!login.filled) return fields.filter((field) => field.kind !== 'totp' || login.hasTotp)
+  return fields.filter((field) => login.filled?.includes(field.name))
+}
+
+export function isFilled(login: SavedLogin, field: LoginField) {
+  return filledFields(login).some((entry) => entry.name === field.name)
+}
+
+export function displayField(fields: LoginField[]) {
+  return fields.find((field) => field.name === 'username') ?? fields.find((field) => field.kind === 'text')
+}
+
+function lowerLabel(label: string) {
+  return /^.[A-Z]/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1)
+}
+
+export function fieldsTitle(fields: LoginField[]) {
+  let shown = fields.filter((field) => !field.optional || field.kind !== 'totp')
+  let names = shown.map((field) => field.name).join(',')
+  if (names === 'username,password') return 'Username and password'
+  if (shown.length === 0 || shown.length > 3) return 'Enter your login details'
+  let labels = shown.map((field, index) => (index === 0 ? field.label : lowerLabel(field.label)))
+  return labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`
+}
+
+export function loginAccount(login: SavedLogin) {
+  if (login.username) return login.username
+  return filledFields(login)
+    .filter((field) => field.kind !== 'totp')
+    .map((field) => field.label)
+    .join(' · ')
+}
+
+export function forgetsText(login: SavedLogin) {
+  let labels = filledFields(login).map((field) => field.label.toLowerCase())
+  let list = labels.length > 1 ? `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}` : (labels[0] ?? 'values')
+  return `ent forgets the ${list} of this login.`
+}
+
+export function fieldName(label: string) {
+  return label
+    .toLowerCase()
+    .trim()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+    .join('_')
+    .slice(0, 40)
+}
+
+export function newField(label: string, kind: LoginFieldKind, existing: LoginField[]): LoginField {
+  let trimmed = label.trim()
+  let name = fieldName(trimmed)
+  if (!name) throw new Error('Name the field, for example PIN or Customer number.')
+  if (existing.some((field) => field.name === name)) throw new Error(`There is already a ${trimmed} field.`)
+  return { name, label: trimmed, kind }
+}
+
+export function inputAttributes(field: LoginField) {
+  if (field.kind === 'secret') return { type: 'password' as const, autocomplete: field.name === 'password' ? 'current-password' : 'off' }
+  if (field.kind === 'totp') return { type: 'text' as const, autocomplete: 'off' }
+  let account = field.name === 'username' || field.name === 'email'
+  return { type: 'text' as const, autocomplete: account ? 'username' : 'off' }
+}
+
+export function fieldHint(field: LoginField) {
+  return field.hint || (field.kind === 'totp' ? totpHint : '')
+}
+
+export function collapsedByDefault(field: LoginField) {
+  return field.optional === true && field.kind === 'totp'
+}
+
+function field(data: FormData, name: string) {
+  return String(data.get(name) ?? '')
+}
+
+function cleanValue(entry: LoginField, raw: string) {
+  return entry.kind === 'secret' ? raw : raw.trim()
+}
+
+export function fieldValues(fields: LoginField[], data: FormData) {
+  let values: Record<string, string> = {}
+  for (let entry of fields) {
+    let value = cleanValue(entry, field(data, `field:${entry.name}`))
+    if (value) values[entry.name] = value
+    else if (!entry.optional) throw new Error(`Enter the ${entry.label.toLowerCase()}.`)
+  }
+  return values
+}
+
+export function newLoginBody(fields: LoginField[], data: FormData): SavedLoginCreate {
+  let site = field(data, 'site').trim()
+  if (!site) throw new Error('Enter the site, for example github.com.')
+  if (!fields.some((entry) => !entry.optional)) throw new Error('Add at least one field.')
+  return { site, fields, values: fieldValues(fields, data), sandboxes: data.getAll('sandboxes').map(String) }
+}
+
+export function loginChanges(login: SavedLogin, data: FormData): SavedLoginUpdate {
+  let values: Record<string, string> = {}
+  let shown = displayField(savedFields(login))
+  for (let entry of savedFields(login)) {
+    if (data.get(`remove:${entry.name}`)) {
+      values[entry.name] = ''
+      continue
+    }
+    let value = cleanValue(entry, field(data, `field:${entry.name}`))
+    if (entry.name === shown?.name && login.username) {
+      if (!value) throw new Error(`The ${entry.label.toLowerCase()} cannot be empty.`)
+      if (value !== login.username) values[entry.name] = value
+      continue
+    }
+    if (value) values[entry.name] = value
+  }
+  return Object.keys(values).length > 0 ? { values } : {}
+}
 
 export function sortLogins(logins: SavedLogin[]) {
   return [...logins].sort((a, b) => a.site.localeCompare(b.site) || a.username.localeCompare(b.username))
@@ -10,31 +144,4 @@ export function ownSandboxes(sandboxes: Sandbox[], userId: string) {
 
 export function grantableSandboxes(login: SavedLogin, own: Sandbox[]) {
   return own.filter((sandbox) => !login.sandboxes.includes(sandbox.id))
-}
-
-function field(data: FormData, name: string) {
-  return String(data.get(name) ?? '')
-}
-
-export function newLoginBody(data: FormData): SavedLoginCreate {
-  let site = field(data, 'site').trim()
-  let username = field(data, 'username').trim()
-  let password = field(data, 'password')
-  if (!site) throw new Error('Enter the site, for example github.com.')
-  if (!username || !password) throw new Error('Enter the username and the password.')
-  let totp = field(data, 'totp').trim()
-  return { site, username, password, ...(totp ? { totp } : {}), sandboxes: data.getAll('sandboxes').map(String) }
-}
-
-export function loginChanges(login: SavedLogin, data: FormData): SavedLoginUpdate {
-  let changes: SavedLoginUpdate = {}
-  let username = field(data, 'username').trim()
-  if (!username) throw new Error('The username cannot be empty.')
-  if (username !== login.username) changes.username = username
-  let password = field(data, 'password')
-  if (password) changes.password = password
-  let totp = field(data, 'totp').trim()
-  if (data.get('removeTotp')) changes.totp = ''
-  else if (totp) changes.totp = totp
-  return changes
 }

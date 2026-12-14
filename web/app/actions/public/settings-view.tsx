@@ -6,6 +6,8 @@ import { formatDate, timeAgo, timeUntil } from './format.ts'
 import { Avatar, Icon, type IconName } from './icons.tsx'
 import { accountDefaultModel, modelOptions } from './session-models.ts'
 import { toast } from './toast.ts'
+import { setAISearchEnabled } from './session-search.ts'
+import { altLabel, commandModifierLabel } from './shortcuts.ts'
 import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
@@ -346,6 +348,7 @@ export const SettingsView = clientEntry(
 
     async function refreshIntegrations() {
       integrations = await api<Integrations>('/api/v1/integrations')
+      setAISearchEnabled(Boolean(integrations.aiSearch?.enabled))
     }
 
     function connectGitHub() {
@@ -899,6 +902,26 @@ export const SettingsView = clientEntry(
                 Sandboxes get the ent CLI, the ent MCP server and the ent skills, so Claude Code can spin up more sandboxes and fan out work.
                 Each sandbox has its own token that only reaches the sandboxes it created, never your other sandboxes or these settings.
                 Turning this off revokes every sandbox token.
+              </ToggleCard>
+
+              <ToggleCard
+                id="ai-search"
+                icon="search"
+                title="Search sessions with Claude"
+                enabled={Boolean(integrations.aiSearch?.enabled)}
+                busy={busy.has('ai-search')}
+                error={errors['ai-search']}
+                onChange={(enabled) =>
+                  task('ai-search', async () => {
+                    await api('/api/v1/integrations/ai-search', { method: 'PUT', body: { enabled } })
+                    integrations = { ...integrations, aiSearch: { enabled } }
+                    setAISearchEnabled(enabled)
+                    toast.success(enabled ? 'Claude searches your sessions' : 'Claude search turned off')
+                  })
+                }
+              >
+                When a session search ({`${commandModifierLabel()}K`}, or typing after {`${altLabel()}J`}) has no exact match, Haiku reads your session titles and prompts and
+                suggests the ones you probably mean. It runs on your active Claude account.
               </ToggleCard>
 
               <section id="git" class="card settings-section" aria-labelledby="git-title">
