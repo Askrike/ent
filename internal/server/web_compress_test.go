@@ -349,3 +349,46 @@ func TestDashboardStartingPageReloadsItself(t *testing.T) {
 		t.Fatalf("page does not reload itself: %s", body)
 	}
 }
+
+func TestCompressAPIGzipsTranscriptStreamsEventByEvent(t *testing.T) {
+	release := make(chan struct{})
+	handler := compressAPI(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: "+strings.Repeat("line ", 400)+"\n\n")
+		w.(http.Flusher).Flush()
+		<-release
+	}))
+	srv := httptest.NewServer(handler)
+	defer srv.Close()
+	defer close(release)
+
+	for _, path := range []string{"/api/v1/sandboxes/sb1/sessions/abc/events", "/api/v1/shared/tok/events"} {
+		res := rawGet(t, srv.URL+path+"?tail=200", map[string]string{"Accept-Encoding": "gzip"})
+		if got := res.Header.Get("Content-Encoding"); got != "gzip" {
+			t.Fatalf("%s content-encoding = %q", path, got)
+		}
+		gz, err := gzip.NewReader(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		line := make(chan string, 1)
+		go func() {
+			s, _ := bufio.NewReader(gz).ReadString('\n')
+			line <- s
+		}()
+		select {
+		case got := <-line:
+			if !strings.HasPrefix(got, "data: line line") {
+				t.Fatalf("%s first event = %.40q", path, got)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: the first event was buffered", path)
+		}
+		res.Body.Close()
+	}
+	res := rawGet(t, srv.URL+"/api/v1/events", map[string]string{"Accept-Encoding": "gzip"})
+	if got := res.Header.Get("Content-Encoding"); got != "" {
+		t.Fatalf("live events content-encoding = %q", got)
+	}
+	res.Body.Close()
+}

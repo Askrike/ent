@@ -29,24 +29,34 @@ var gzipWriters = sync.Pool{New: func() any {
 }}
 
 func compressWeb(next http.Handler) http.Handler {
-	return compressWhen(next, func(r *http.Request) bool { return !isAPIPath(r) })
+	return compressWhen(next, func(r *http.Request) bool { return !isAPIPath(r) }, never)
 }
 
 func compressAPI(next http.Handler) http.Handler {
-	return compressWhen(next, isAPIPath)
+	return compressWhen(next, isAPIPath, isTranscriptStream)
+}
+
+func never(*http.Request) bool { return false }
+
+func isTranscriptStream(r *http.Request) bool {
+	path := r.URL.Path
+	if !strings.HasSuffix(path, "/events") {
+		return false
+	}
+	return strings.HasPrefix(path, "/api/v1/shared/") || strings.HasPrefix(path, "/api/v1/sandboxes/") && strings.Contains(path, "/sessions/")
 }
 
 func isAPIPath(r *http.Request) bool {
 	return strings.HasPrefix(r.URL.Path, "/api/")
 }
 
-func compressWhen(next http.Handler, applies func(*http.Request) bool) http.Handler {
+func compressWhen(next http.Handler, applies, eventStream func(*http.Request) bool) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !applies(r) || r.Header.Get("Upgrade") != "" || r.Header.Get("Range") != "" {
 			next.ServeHTTP(w, r)
 			return
 		}
-		cw := &compressWriter{ResponseWriter: w, gzipAccepted: acceptsGzip(r.Header.Get("Accept-Encoding")), headOnly: r.Method == http.MethodHead}
+		cw := &compressWriter{ResponseWriter: w, gzipAccepted: acceptsGzip(r.Header.Get("Accept-Encoding")), headOnly: r.Method == http.MethodHead, eventStream: eventStream(r)}
 		defer cw.close()
 		next.ServeHTTP(cw, r)
 	})
@@ -74,6 +84,7 @@ type compressWriter struct {
 	http.ResponseWriter
 	gzipAccepted bool
 	headOnly     bool
+	eventStream  bool
 	wroteHeader  bool
 	gz           *gzip.Writer
 }
@@ -105,7 +116,7 @@ func (cw *compressWriter) shouldCompress(code int) bool {
 		return false
 	}
 	mediaType, _, err := mime.ParseMediaType(h.Get("Content-Type"))
-	if err != nil || !compressibleTypes[mediaType] {
+	if err != nil || !compressibleTypes[mediaType] && !(cw.eventStream && mediaType == "text/event-stream") {
 		return false
 	}
 	h.Add("Vary", "Accept-Encoding")
