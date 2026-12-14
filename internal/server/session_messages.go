@@ -178,6 +178,35 @@ func (s *Server) handleCancelMessage(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) handleSendMessageNow(w http.ResponseWriter, r *http.Request) {
+	_, sess, ok := s.messageTarget(w, r)
+	if !ok {
+		return
+	}
+	m, ok := s.messageOf(w, r, sess)
+	if !ok {
+		return
+	}
+	hurried, err := s.store.HurryMessage(r.Context(), m.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !hurried {
+		writeError(w, http.StatusConflict, tooLateToCancel(m.Status))
+		return
+	}
+	s.kickDelivery(r.Context(), sess.ID)
+	s.publishMessage(r.Context(), m.ID)
+	now, err := s.store.Message(r.Context(), m.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	view := shownMessage(now)
+	writeJSON(w, http.StatusOK, api.SendResult{Message: &view})
+}
+
 func (s *Server) handleResendMessage(w http.ResponseWriter, r *http.Request) {
 	_, sess, ok := s.messageTarget(w, r)
 	if !ok {

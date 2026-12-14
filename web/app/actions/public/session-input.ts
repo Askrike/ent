@@ -58,6 +58,11 @@ export async function cancelMessage(target: SessionTarget, messageId: string) {
   await api(`${endpoint(target, 'messages')}/${encodeURIComponent(messageId)}`, { method: 'DELETE' })
 }
 
+export async function sendMessageNow(target: SessionTarget, messageId: string) {
+  let result = await api<SendResult>(`${endpoint(target, 'messages')}/${encodeURIComponent(messageId)}/now`, { method: 'POST' })
+  return result?.message
+}
+
 export async function resendMessage(target: SessionTarget, messageId: string) {
   let result = await api<SendResult>(`${endpoint(target, 'messages')}/${encodeURIComponent(messageId)}/resend`, { method: 'POST' })
   return result?.message

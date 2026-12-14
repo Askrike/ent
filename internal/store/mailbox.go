@@ -310,6 +310,15 @@ func (s *Store) MarkMessageDelivering(ctx context.Context, id string) (bool, err
 	return n == 1, nil
 }
 
+func (s *Store) HurryMessage(ctx context.Context, id string) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE messages SET mode = 'interrupt', priority = 1, state_detail = '' WHERE id = ? AND status = 'pending'`, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n == 1, nil
+}
+
 func (s *Store) MarkMessageWaiting(ctx context.Context, id, detail string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE messages SET status = 'pending', state_detail = ? WHERE id = ? AND status IN ('pending','delivering')`, detail, id)
 	return err

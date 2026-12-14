@@ -766,6 +766,7 @@ func (s *Server) routineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/messages", s.sandboxAuth(s.handleSendMessage))
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}", s.sandboxAuth(s.handleCancelMessage))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}/resend", s.sandboxAuth(s.handleResendMessage))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/messages/{mid}/now", s.sandboxAuth(s.handleSendMessageNow))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/input", s.sandboxAuth(s.handleSessionInput))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/interrupt", s.sandboxAuth(s.handleInterruptSession))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/stop", s.sandboxAuth(s.handleStopSession))

@@ -32,13 +32,12 @@ import {
   scheduledInstant,
   type SuggestInput,
 } from './routine-format.ts'
-import { cancelMessage, resendMessage, sendMessage, type SessionTarget } from './session-input.ts'
+import { cancelMessage, resendMessage, sendMessageNow, type SessionTarget } from './session-input.ts'
 import { toast } from './toast.ts'
 import type { Message, Routine, SessionEvent } from './types.ts'
 import { Spinner, prefersAutofocus } from './ui.tsx'
 
 const dismissedKey = 'bat-dismissed-messages'
-const replacementGraceMs = 1500
 
 function readDismissed() {
   try {
@@ -64,8 +63,6 @@ const sourceLabels: Record<string, string> = {
 
 export function MessageQueue(handle: Handle<{ messages: Message[]; target: SessionTarget; onChange: (message: Message) => void }>) {
   let busy = new Set<string>()
-  let sendingNow = new Map<string, Message>()
-  let failedNow = new Set<string>()
   let dismissed = new Set<string>()
   let now = Date.now()
 
@@ -104,31 +101,7 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
   }
 
   function sendNow(message: Message) {
-    sendingNow.set(message.id, { ...message, mode: 'interrupt', stateDetail: 'Interrupting Claude' })
-    act(
-      message,
-      async () => {
-        await cancelMessage(handle.props.target, message.id).catch((caught) => {
-          failedNow.add(message.id)
-          throw caught
-        })
-        let replacement = await sendMessage(handle.props.target, message.text, 'interrupt').catch((caught) => {
-          failedNow.add(message.id)
-          handle.props.onChange({ ...message, status: 'cancelled' })
-          throw caught
-        })
-        if (replacement) handle.props.onChange(replacement)
-        handle.props.onChange({ ...message, status: 'cancelled' })
-      },
-      'Could not send it now',
-    ).finally(() => {
-      let release = () => {
-        sendingNow.delete(message.id)
-        handle.update()
-      }
-      if (failedNow.has(message.id)) release()
-      else setTimeout(release, replacementGraceMs)
-    })
+    act(message, () => sendMessageNow(handle.props.target, message.id), 'Could not send it now')
   }
 
   function sendAgain(message: Message) {
@@ -152,11 +125,7 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
 
   return () => {
     let { messages } = handle.props
-    let listed = waitingMessages(messages)
-    let held = [...sendingNow.values()].filter(
-      (original) => !listed.some((message) => message.id === original.id || (message.mode === 'interrupt' && message.text === original.text)),
-    )
-    let waiting = held.length > 0 ? waitingMessages([...held, ...listed]) : listed
+    let waiting = waitingMessages(messages)
     let troubled = troubledMessages(messages).filter((message) => !dismissed.has(message.id))
     if (waiting.length === 0 && troubled.length === 0) return null
     return (
