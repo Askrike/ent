@@ -34,3 +34,12 @@ func TestArchivingASessionCancelsTheMessagesWaitingForIt(t *testing.T) {
 		}
 	}
 }
+
+func TestCancellingTooLateSaysClaudeHasTheMessage(t *testing.T) {
+	if got := tooLateToCancel(api.MessageDelivering); got != "Claude already has this message" {
+		t.Fatalf("delivering: %q", got)
+	}
+	if got := tooLateToCancel(api.MessageCancelled); got != "this message was already cancelled" {
+		t.Fatalf("cancelled: %q", got)
+	}
+}

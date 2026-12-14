@@ -172,7 +172,7 @@ func (s *Server) handleCancelMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !cancelled {
-		writeError(w, http.StatusConflict, "this message is already "+string(m.Status))
+		writeError(w, http.StatusConflict, tooLateToCancel(m.Status))
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -269,5 +269,18 @@ func (s *Server) annotateSessions(ctx context.Context, sessions []api.ClaudeSess
 			sessions[i].Origin = &api.Origin{Kind: rec.Origin, ID: rec.OriginID, Name: rec.OriginName}
 		}
 		sessions[i].Pending, _ = s.store.OpenMessageCount(ctx, rec.ID)
+	}
+}
+
+func tooLateToCancel(status api.MessageStatus) string {
+	switch status {
+	case api.MessageDelivering, api.MessageDelivered, api.MessageAnswered:
+		return "Claude already has this message"
+	case api.MessageCancelled:
+		return "this message was already cancelled"
+	case api.MessageExpired:
+		return "this message already expired"
+	default:
+		return "this message could not be delivered"
 	}
 }
