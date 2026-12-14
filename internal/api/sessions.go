@@ -192,3 +192,22 @@ type Upload struct {
 	Path string `json:"path"`
 	Size int    `json:"size"`
 }
+
+type AISearchSettings struct {
+	Enabled bool `json:"enabled"`
+}
+
+type SessionSearchRequest struct {
+	Query string `json:"query"`
+}
+
+type SessionSearchMatch struct {
+	SandboxID string `json:"sandboxId"`
+	ID        string `json:"id"`
+}
+
+type SessionSearchResult struct {
+	Enabled bool                 `json:"enabled"`
+	Matches []SessionSearchMatch `json:"matches"`
+	Error   string               `json:"error,omitempty"`
+}

@@ -265,6 +265,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/integrations/claude/accounts/{id}/activate", s.auth(s.handleActivateClaudeAccount))
 	mux.HandleFunc("PUT /api/v1/integrations/session-model", s.auth(s.handleSetSessionModel))
 	mux.HandleFunc("PUT /api/v1/integrations/sandbox-access", s.auth(s.handleSetSandboxAccess))
+	mux.HandleFunc("PUT /api/v1/integrations/ai-search", s.auth(s.handleSetAISearch))
+	mux.HandleFunc("POST /api/v1/sessions/search", s.auth(s.handleSearchSessions))
 	mux.HandleFunc("POST /api/v1/integrations/claude/login/complete", s.auth(s.handleClaudeLoginComplete))
 	mux.HandleFunc("PUT /api/v1/integrations/git", s.auth(s.handleSetGit))
 	mux.HandleFunc("POST /api/v1/integrations/github/manifest", s.setupOrAdmin(s.handleGitHubManifest))

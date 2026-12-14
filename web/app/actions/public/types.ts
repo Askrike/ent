@@ -297,6 +297,7 @@ export interface Integrations {
   claude: ClaudeIntegration
   sandboxAccess: SandboxAccessSettings
   sessionModel: SessionModelSettings
+  aiSearch?: { enabled: boolean }
   git: GitIdentity
 }
 
