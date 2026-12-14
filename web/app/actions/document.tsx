@@ -94,6 +94,8 @@ function UserBadge(handle: Handle<{ login: string; avatarUrl?: string; admin: bo
   }
 }
 
+const docsUrl = 'https://github.com/Askrike/ent'
+
 export function Shell(
   handle: Handle<{ status: Status; section?: Section; sessions?: ClaudeSession[]; path?: string; sidebarWidth?: number; children?: RemixNode }>,
 ) {
@@ -137,15 +139,16 @@ export function Shell(
               )
             })}
             <NavMore
-              items={navItems
-                .filter((item) => !item.tab)
-                .map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current }))}
+              items={[
+                ...navItems.filter((item) => !item.tab).map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current })),
+                { href: docsUrl, label: 'Docs', icon: 'book', current: false, external: true },
+              ]}
             />
           </nav>
           <NewSessionButton placement="bar" />
           <WorkingSessions sessions={sessions} path={path} />
           <div class="sidebar-footer">
-            <a class="nav-link" href="https://github.com/Askrike/ent" target="_blank" rel="noopener">
+            <a class="nav-link" href={docsUrl} target="_blank" rel="noopener">
               <Icon name="book" />
               Docs
               <Icon name="external" size={12} class="nav-trail" />

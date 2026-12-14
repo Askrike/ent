@@ -450,6 +450,7 @@ export interface NavMoreItem {
   label: string
   icon: IconName
   current: boolean
+  external?: boolean
 }
 
 export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Handle<{ items: NavMoreItem[] }>) {
@@ -488,9 +489,18 @@ export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Han
         </summary>
         <div class="nav-more-menu">
           {items.map((item) => (
-            <a key={item.href} class="nav-more-link" href={item.href} aria-current={item.current ? 'page' : undefined} mix={on('click', close)}>
+            <a
+              key={item.href}
+              class="nav-more-link"
+              href={item.href}
+              target={item.external ? '_blank' : undefined}
+              rel={item.external ? 'noopener' : undefined}
+              aria-current={item.current ? 'page' : undefined}
+              mix={on('click', close)}
+            >
               <Icon name={item.icon} size={16} />
               {item.label}
+              {item.external && <Icon name="external" size={12} class="nav-trail" />}
             </a>
           ))}
         </div>
