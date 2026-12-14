@@ -544,3 +544,16 @@ func (s *Server) slackUserName(ctx context.Context, token, user string) string {
 	s.slack.mu.Unlock()
 	return name
 }
+
+func (s *Server) forgetSlackLinks(ctx context.Context, userID string) {
+	err := s.changeSlackLinks(ctx, func(links map[string]slackLinkRecord) {
+		for key, link := range links {
+			if link.UserID == userID {
+				delete(links, key)
+			}
+		}
+	})
+	if err != nil {
+		s.log.Warn("removing a deleted user's Slack links failed", "user", userID, "err", err)
+	}
+}

@@ -46,6 +46,7 @@ type Config struct {
 	DefaultQuota      api.Quota
 	BillingURL        string
 	BillingSecretFile string
+	Abuse             AbuseThresholds
 }
 
 const internalAddr = "127.0.0.1:44201"
@@ -58,6 +59,8 @@ type Server struct {
 	sandboxOwners   sync.Map
 	diskCopies      sync.Map
 	quotaLocks      sync.Map
+	seen            sync.Map
+	abuse           abuseWatch
 	modelSwitches   sync.Map
 	restarting      sync.Map
 	previewConns    previewConns
@@ -118,6 +121,9 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sandbox block ports: %w", err)
 	}
+	if err := cfg.Abuse.validate(); err != nil {
+		return nil, err
+	}
 	if cfg.Signup, err = signupMode(cfg.Signup); err != nil {
 		return nil, err
 	}
@@ -132,7 +138,10 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	st.RecordUsage(billing != nil)
+	st.RecordUsage(true)
+	if err := st.SetBillingUsageFloor(context.Background(), billing != nil); err != nil {
+		return nil, fmt.Errorf("billing usage: %w", err)
+	}
 	if err := st.MoveAccountToolsToSandboxes(context.Background()); err != nil {
 		return nil, fmt.Errorf("move account tools to sandboxes: %w", err)
 	}
@@ -403,6 +412,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	s.routineRoutes(mux)
+	s.adminRoutes(mux)
 	s.templateRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -422,9 +432,8 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.agentUpdateLoop(ctx)
 	go s.jobs.loop(ctx)
 	go s.runClock(ctx)
-	if s.billing != nil {
-		go s.checkpointUsageLoop(ctx)
-	}
+	go s.abuseLoop(ctx)
+	go s.checkpointUsageLoop(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),

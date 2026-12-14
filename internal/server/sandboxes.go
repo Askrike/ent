@@ -509,6 +509,7 @@ func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
+	s.auditForeignSandbox(r, rec, "sandbox.start", nil)
 	status := http.StatusOK
 	if started {
 		status = http.StatusAccepted
@@ -579,6 +580,7 @@ func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
+	s.auditForeignSandbox(r, rec, "sandbox.stop", nil)
 	status := http.StatusOK
 	if stopping {
 		status = http.StatusAccepted
@@ -637,6 +639,7 @@ func (s *Server) handleRestartSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	s.store.SetSandboxState(r.Context(), rec.ID, api.SandboxStopping, nil, "")
 	s.publishSandbox(rec.ID)
+	s.auditForeignSandbox(r, rec, "sandbox.restart", nil)
 	s.restarting.Store(rec.ID, true)
 	go func() {
 		err := s.workerCall(rec.ID, rec.NodeID, api.MsgStopSandbox, api.SandboxRef{ID: rec.ID}, 3*time.Minute)
@@ -665,6 +668,7 @@ func (s *Server) handleDeleteSandbox(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, rec.Name+" is moving to another worker; delete it once it has arrived")
 		return
 	}
+	s.auditForeignSandbox(r, rec, "sandbox.delete", nil)
 	if s.removeSandbox(r.Context(), rec, r.URL.Query().Get("force") == "true") {
 		w.WriteHeader(http.StatusNoContent)
 		return
@@ -730,6 +734,7 @@ func (s *Server) handleExec(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
+	s.auditForeignSandbox(r, rec, "sandbox.exec", map[string]any{"command": clip(req.Command, 200)})
 	defer conn.Close()
 	go func() {
 		<-ctx.Done()

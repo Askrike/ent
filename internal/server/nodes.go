@@ -61,6 +61,7 @@ func (s *Server) decorateNode(n *api.Node, recs []store.SandboxRecord) {
 	}
 	n.ReservedMemMB = n.HostMemoryMB()
 	n.Stats.SandboxDiskMB = nil
+	n.Stats.SandboxHost = nil
 	n.Schedulable = n.Unavailable() == ""
 }
 
@@ -133,6 +134,8 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	auditTarget(r, "worker", n.ID, n.Name)
+	auditDetail(r, "change", req)
 	if req.Name != nil && !nameRe.MatchString(*req.Name) {
 		writeError(w, http.StatusBadRequest, "names may contain lowercase letters, digits and dashes")
 		return
@@ -178,7 +181,9 @@ func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
+	auditTarget(r, "worker", n.ID, n.Name)
 	recs, _ := s.store.ListSandboxes(r.Context(), n.ID)
+	auditDetail(r, "sandboxes", len(recs))
 	if len(recs) > 0 && r.URL.Query().Get("force") != "true" {
 		writeError(w, http.StatusConflict, fmt.Sprintf("worker still has %d sandboxes; delete them first or pass force=true", len(recs)))
 		return
@@ -204,6 +209,7 @@ func (s *Server) handleRebuildImage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "worker not found")
 		return
 	}
+	auditTarget(r, "worker", n.ID, n.Name)
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	if _, err := s.hub.Request(ctx, n.ID, api.MsgBuildImage, struct{}{}); err != nil {

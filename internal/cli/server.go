@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -32,6 +33,20 @@ func splitList(raw string) []string {
 func envInt(key string, def int) int {
 	if n, err := strconv.Atoi(os.Getenv(key)); err == nil {
 		return n
+	}
+	return def
+}
+
+func envFloat(key string, def float64) float64 {
+	if n, err := strconv.ParseFloat(os.Getenv(key), 64); err == nil {
+		return n
+	}
+	return def
+}
+
+func envDuration(key string, def time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(key)); err == nil {
+		return d
 	}
 	return def
 }
@@ -92,6 +107,13 @@ func serverCmd() *cobra.Command {
 	f.StringVar(&cfg.Signup, "signup", envOr("BAT_SIGNUP", "invite"), "who may create an account: invite (only people the admin added) or open (anyone who signs in with GitHub) (env BAT_SIGNUP)")
 	f.StringVar(&defaultQuota, "default-quota", os.Getenv("BAT_DEFAULT_QUOTA"), "quota for accounts created by open signup, e.g. cpus=4,memory=8,disk=100 (memory and disk in GB); unset means no limit (env BAT_DEFAULT_QUOTA)")
 	f.StringVar(&cfg.BillingURL, "billing-url", os.Getenv("BAT_BILLING_URL"), "URL of a billing service that authorizes every sandbox start and reads usage; unset turns billing off (env BAT_BILLING_URL)")
+	abuse := server.DefaultAbuseThresholds()
+	f.Float64Var(&cfg.Abuse.EgressGBPerDay, "abuse-egress-gb", envFloat("BAT_ABUSE_EGRESS_GB", abuse.EgressGBPerDay), "flag a sandbox that sends more than this many GB in 24 hours; 0 turns it off (env BAT_ABUSE_EGRESS_GB)")
+	f.Float64Var(&cfg.Abuse.NewAccountEgressGB, "abuse-new-account-egress-gb", envFloat("BAT_ABUSE_NEW_ACCOUNT_EGRESS_GB", abuse.NewAccountEgressGB), "flag a sandbox of a new account that sends more than this many GB in 24 hours; 0 turns it off (env BAT_ABUSE_NEW_ACCOUNT_EGRESS_GB)")
+	f.DurationVar(&cfg.Abuse.NewAccountAge, "abuse-new-account-age", envDuration("BAT_ABUSE_NEW_ACCOUNT_AGE", abuse.NewAccountAge), "how long an account counts as new for --abuse-new-account-egress-gb (env BAT_ABUSE_NEW_ACCOUNT_AGE)")
+	f.Float64Var(&cfg.Abuse.CPUPercent, "abuse-cpu-percent", envFloat("BAT_ABUSE_CPU_PERCENT", abuse.CPUPercent), "flag a sandbox whose vCPUs stay busier than this percentage for --abuse-cpu-for; 0 turns it off (env BAT_ABUSE_CPU_PERCENT)")
+	f.DurationVar(&cfg.Abuse.CPUFor, "abuse-cpu-for", envDuration("BAT_ABUSE_CPU_FOR", abuse.CPUFor), "how long CPU must stay above --abuse-cpu-percent before a sandbox is flagged (env BAT_ABUSE_CPU_FOR)")
+	f.IntVar(&cfg.Abuse.SandboxesPerHour, "abuse-sandboxes-per-hour", envInt("BAT_ABUSE_SANDBOXES_PER_HOUR", abuse.SandboxesPerHour), "flag a person who creates this many sandboxes within an hour; 0 turns it off (env BAT_ABUSE_SANDBOXES_PER_HOUR)")
 	f.StringVar(&cfg.BillingSecretFile, "billing-secret-file", os.Getenv("BAT_BILLING_SECRET_FILE"), "file holding the secret (32+ bytes) shared with the billing service; required with --billing-url (env BAT_BILLING_SECRET_FILE)")
 	f.IntVar(&cfg.WebhooksPerMinute, "webhook-rate", envInt("BAT_WEBHOOK_RATE", 60), "webhook calls each routine trigger accepts per minute before answering 429 (env BAT_WEBHOOK_RATE)")
 	f.StringVar(&cfg.SandboxBlockPorts, "sandbox-block-ports", os.Getenv("BAT_SANDBOX_BLOCK_PORTS"), "outbound TCP ports sandboxes may not connect to, comma separated, e.g. 25,465,587 to stop mail spam; every worker drops them (env BAT_SANDBOX_BLOCK_PORTS)")

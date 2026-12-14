@@ -577,6 +577,10 @@ func (s *Server) handleRoutineWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "unknown webhook")
 		return
 	}
+	if err := s.refuseSuspended(ctx, rec.UserID); err != nil {
+		writeFailure(w, err)
+		return
+	}
 	sum := sha256.Sum256(body)
 	bodyHash := hex.EncodeToString(sum[:])
 	now := time.Now().UTC()

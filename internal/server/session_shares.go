@@ -113,6 +113,9 @@ func (s *Server) openShare(w http.ResponseWriter, r *http.Request) (store.Sessio
 	if errors.Is(err, store.ErrNotFound) {
 		return notFound()
 	}
+	if _, suspended := s.ownerSuspended(r.Context(), share.UserID); err == nil && suspended {
+		return notFound()
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return share, store.SandboxRecord{}, false

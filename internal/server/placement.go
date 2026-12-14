@@ -167,6 +167,7 @@ func (s *Server) handleMoveSandbox(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
+	s.auditForeignSandbox(r, rec, "sandbox.move", map[string]any{"to": target.Name})
 	updated, _ := s.store.Sandbox(r.Context(), rec.ID)
 	writeJSON(w, http.StatusAccepted, s.sandboxView(updated))
 }

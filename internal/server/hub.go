@@ -246,6 +246,8 @@ func (s *Server) handleWorkerConnect(w http.ResponseWriter, r *http.Request) {
 		s.log.Info("worker disconnected", "node", node.Name)
 	}()
 
+	s.ingestHostStats(r.Context(), node.ID, hello.Stats.SandboxHost, time.Now())
+	hello.Stats.SandboxHost = nil
 	s.store.UpdateNodeRuntime(r.Context(), node.ID, &hello.Info, &hello.Stats, &hello.Image, s.clientIP(r))
 	s.log.Info("worker connected", "node", node.Name, "version", hello.Info.Version, "sandboxes", len(hello.Sandboxes))
 	s.publishNode(node.ID)
@@ -281,6 +283,9 @@ func (s *Server) handleWorkerMessage(c *workerConn, m api.WorkerMessage) {
 	case api.MsgStats:
 		var st api.NodeStats
 		if json.Unmarshal(m.Payload, &st) == nil {
+			host := st.SandboxHost
+			st.SandboxHost = nil
+			s.ingestHostStats(ctx, c.nodeID, host, time.Now())
 			s.store.UpdateNodeRuntime(ctx, c.nodeID, nil, &st, nil, "")
 			s.publishNode(c.nodeID)
 		}

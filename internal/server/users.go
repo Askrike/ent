@@ -92,6 +92,11 @@ func unsafeInRedirect(r rune) bool {
 const loginErrorCookie = "bat_login_error"
 
 func (s *Server) loginError(w http.ResponseWriter, r *http.Request, msg string) {
+	s.setLoginErrorCookie(w, msg)
+	http.Redirect(w, r, "/login?error=failed", http.StatusFound)
+}
+
+func (s *Server) setLoginErrorCookie(w http.ResponseWriter, msg string) {
 	if runes := []rune(msg); len(runes) > 300 {
 		msg = string(runes[:300])
 	}
@@ -104,7 +109,6 @@ func (s *Server) loginError(w http.ResponseWriter, r *http.Request, msg string) 
 		Secure:   s.secureCookies(),
 		SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, "/login?error=failed", http.StatusFound)
 }
 
 func (s *Server) oauthCookieValue(nonce, next string, exp int64) string {
@@ -207,10 +211,11 @@ func githubOAuthToken(ctx context.Context, form url.Values) (githubTokenResponse
 }
 
 type githubProfile struct {
-	ID        int64  `json:"id"`
-	Login     string `json:"login"`
-	Name      string `json:"name"`
-	AvatarURL string `json:"avatar_url"`
+	ID        int64      `json:"id"`
+	Login     string     `json:"login"`
+	Name      string     `json:"name"`
+	AvatarURL string     `json:"avatar_url"`
+	CreatedAt *time.Time `json:"created_at"`
 }
 
 func (s *Server) handleGitHubSignInCallback(w http.ResponseWriter, r *http.Request) {
@@ -256,6 +261,11 @@ func (s *Server) handleGitHubSignInCallback(w http.ResponseWriter, r *http.Reque
 		s.loginError(w, r, err.Error())
 		return
 	}
+	if user.Suspended() {
+		s.recordSignIn(r, user.ID, "github (refused: suspended)")
+		s.suspendedSignIn(w, r, user)
+		return
+	}
 	if err := s.store.RecordLogin(ctx, user.ID, profile.ID, profile.Login, profile.Name, profile.AvatarURL); err != nil {
 		s.loginError(w, r, err.Error())
 		return
@@ -270,7 +280,10 @@ func (s *Server) handleGitHubSignInCallback(w http.ResponseWriter, r *http.Reque
 		s.store.DeleteUserSessions(ctx, user.ID)
 		s.log.Info("admin linked GitHub; password sign-in is now off", "login", profile.Login)
 	}
-	if err := s.startSession(w, r, user.ID); err != nil {
+	if profile.CreatedAt != nil {
+		s.store.SetGitHubCreated(ctx, user.ID, *profile.CreatedAt)
+	}
+	if err := s.startSession(w, r, user.ID, "github"); err != nil {
 		s.loginError(w, r, err.Error())
 		return
 	}
@@ -343,7 +356,7 @@ func signupMode(mode string) (string, error) {
 }
 
 func (s *Server) signUp(ctx context.Context, profile githubProfile) (api.User, error) {
-	u := api.User{ID: "u" + randomID(10), GitHubID: profile.ID, Login: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL, Quota: s.cfg.DefaultQuota, CreatedAt: time.Now().UTC()}
+	u := api.User{ID: "u" + randomID(10), GitHubID: profile.ID, Login: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL, Quota: s.cfg.DefaultQuota, CreatedAt: time.Now().UTC(), GitHubCreatedAt: profile.CreatedAt}
 	if err := s.store.CreateUser(ctx, u); err != nil {
 		return api.User{}, err
 	}
@@ -658,11 +671,13 @@ func (s *Server) handleAddUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "@"+profile.Login+" already has access")
 		return
 	}
-	u := api.User{ID: "u" + randomID(10), GitHubID: profile.ID, Login: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL, Quota: req.Quota, CreatedAt: time.Now().UTC()}
+	u := api.User{ID: "u" + randomID(10), GitHubID: profile.ID, Login: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL, Quota: req.Quota, CreatedAt: time.Now().UTC(), GitHubCreatedAt: profile.CreatedAt}
 	if err := s.store.CreateUser(ctx, u); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	auditTarget(r, "user", u.ID, u.Login)
+	auditDetail(r, "quota", u.Quota)
 	writeJSON(w, http.StatusCreated, s.userView(ctx, u))
 }
 
@@ -700,6 +715,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	auditTarget(r, "user", u.ID, u.Login)
 	var req api.UpdateUserRequest
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -718,6 +734,8 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
+		auditDetail(r, "from", u.Quota)
+		auditDetail(r, "to", *req.Quota)
 		u.Quota = *req.Quota
 	}
 	writeJSON(w, http.StatusOK, s.userView(r.Context(), u))
@@ -728,6 +746,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	auditTarget(r, "user", u.ID, u.Login)
 	if u.Admin {
 		writeError(w, http.StatusBadRequest, "the admin cannot be removed")
 		return
@@ -746,5 +765,8 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		s.removeSandbox(ctx, rec, true)
 	}
 	s.forgetUserInstallations(u.ID)
+	s.forgetSlackLinks(ctx, u.ID)
+	s.seen.Delete(u.ID)
+	auditDetail(r, "sandboxes", len(recs))
 	w.WriteHeader(http.StatusNoContent)
 }

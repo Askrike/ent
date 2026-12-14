@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -157,7 +158,12 @@ func (s *Server) finishLoginLink(w http.ResponseWriter, r *http.Request, code st
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	if err := s.startSession(w, r, userID); err != nil {
+	if err := s.startSession(w, r, userID, "login link"); err != nil {
+		var suspended suspendedError
+		if errors.As(err, &suspended) {
+			s.suspendedSignIn(w, r, suspended.user)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

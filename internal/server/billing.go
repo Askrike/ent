@@ -183,6 +183,9 @@ func runningOf(recs []store.SandboxRecord, except string) billingRunning {
 }
 
 func (s *Server) authorizeRun(ctx context.Context, action, userID string, sb billingSandbox) error {
+	if err := s.refuseSuspended(ctx, userID); err != nil {
+		return err
+	}
 	if s.billing == nil {
 		return nil
 	}

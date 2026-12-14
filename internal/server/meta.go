@@ -21,6 +21,10 @@ func (s *Server) meta(next http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusNotFound, "unknown sandbox")
 			return
 		}
+		if err := s.refuseSuspended(r.Context(), rec.UserID); err != nil {
+			writeFailure(w, err)
+			return
+		}
 		next(w, r.WithContext(context.WithValue(r.Context(), metaKey{}, rec)))
 	}
 }

@@ -90,9 +90,10 @@ func (s *Server) authenticate(r *http.Request) (principal, bool) {
 		}
 	}
 	user, err := s.store.User(ctx, userID)
-	if err != nil {
+	if err != nil || user.Suspended() {
 		return principal{}, false
 	}
+	s.noteSeen(user.ID)
 	return principal{user: user, sessionHash: sessionHash}, true
 }
 
@@ -136,9 +137,10 @@ func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, b
 		return principal{}, false
 	}
 	user, err := s.store.User(ctx, owner.UserID)
-	if err != nil {
+	if err != nil || user.Suspended() {
 		return principal{}, false
 	}
+	s.noteSeen(user.ID)
 	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin, tokenID: owner.TokenID}, true
 }
 
@@ -158,12 +160,13 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) adminAuth(next http.HandlerFunc) http.HandlerFunc {
+	audited := s.audited(next)
 	return s.auth(func(w http.ResponseWriter, r *http.Request) {
 		if !principalFrom(r.Context()).admin() {
 			writeError(w, http.StatusForbidden, "only the admin can do this")
 			return
 		}
-		next(w, r)
+		audited(w, r)
 	})
 }
 
@@ -236,7 +239,14 @@ func (s *Server) manages(ctx context.Context, p principal, rec store.SandboxReco
 	return false
 }
 
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID string) error {
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID, method string) error {
+	user, err := s.store.User(r.Context(), userID)
+	if err != nil {
+		return err
+	}
+	if user.Suspended() {
+		return suspendedError{user}
+	}
 	id := randomHex(32)
 	if err := s.store.CreateSession(r.Context(), hashToken(id), userID, sessionTTL); err != nil {
 		return err
@@ -244,6 +254,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, userID str
 	if err := s.store.TouchLogin(r.Context(), userID); err != nil {
 		s.log.Warn("record sign-in", "user", userID, "err", err)
 	}
+	s.recordSignIn(r, userID, method)
 	http.SetCookie(w, &http.Cookie{
 		Name:     s.sessionCookieName(),
 		Value:    id,
@@ -280,7 +291,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "wrong password")
 		return
 	}
-	if err := s.startSession(w, r, admin.ID); err != nil {
+	if err := s.startSession(w, r, admin.ID, "password"); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -490,11 +501,16 @@ func (s *Server) handleDevicePoll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, api.DevicePoll{Status: approval.Status})
 		return
 	}
+	if u, err := s.store.User(r.Context(), approval.UserID); err != nil || u.Suspended() {
+		writeError(w, http.StatusForbidden, suspendedMessage(u))
+		return
+	}
 	t, err := s.newAPIToken(r.Context(), approval.UserID, approval.Name, nil)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.recordSignIn(r, approval.UserID, "cli")
 	writeJSON(w, http.StatusOK, api.DevicePoll{Status: approval.Status, Token: t.Token})
 }
 

@@ -367,6 +367,10 @@ func (s *Server) runStartJob(ctx context.Context, payload []byte) (jobOutcome, e
 		s.finishRun(ctx, runID, store.RunExit{Status: api.RunFailed, Reason: "the routine was deleted"})
 		return jobDone(), nil
 	}
+	if owner, suspended := s.ownerSuspended(ctx, rec.UserID); suspended {
+		s.finishRun(ctx, runID, store.RunExit{Status: api.RunFailed, Reason: suspendedMessage(owner)})
+		return jobDone(), nil
+	}
 	if run.Prompt == "" {
 		run.Prompt = runPrompt(rec, run.Event)
 		s.store.UpdateRun(ctx, run)

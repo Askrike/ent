@@ -228,6 +228,10 @@ func (s *Server) handleSlackRequest(ctx context.Context, install slackInstall, t
 		s.slackEphemeral(ctx, token, ev, fmt.Sprintf("I don't know who you are on ent yet. <%s|Link your Slack account> (Settings → Apps → Slack), then mention @%s again.", s.cfg.BaseURL+"/api/v1/slack/link?team="+url.QueryEscape(install.TeamID), o.BotName))
 		return
 	}
+	if owner, suspended := s.ownerSuspended(ctx, link.UserID); suspended {
+		s.slackEphemeral(ctx, token, ev, suspendedMessage(owner))
+		return
+	}
 	text := strings.TrimSpace(slack.PlainText(slack.StripMention(ev.Text, install.BotUserID)))
 	root := slackRoot(ev)
 	author := cmpOr(link.SlackName, s.slackUserName(ctx, token, ev.User))
