@@ -5155,7 +5155,7 @@ html[data-terminal-docked] {
   max-width: 100%;
 }
 
-.msg-user-bubble[data-clamped] {
+.msg-user-bubble[data-clamped] .msg-user-text {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;

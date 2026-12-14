@@ -1315,7 +1315,7 @@ function UserBubble(handle: Handle<{ text: string }>) {
         {files.length > 0 && <SentAttachments files={files} />}
         {text && (
           <div class="msg-user-bubble" data-clamped={isLongPrompt(text) ? '' : undefined}>
-            {text}
+            <span class="msg-user-text">{text}</span>
           </div>
         )}
       </>
@@ -1344,7 +1344,7 @@ function UserMessage(handle: Handle<{ event: SessionEvent }>) {
           {files.length > 0 && <SentAttachments files={files} />}
           {text && (
             <div class="msg-user-bubble" data-clamped={clamped ? '' : undefined}>
-              {text}
+              <span class="msg-user-text">{text}</span>
             </div>
           )}
           {long && (
