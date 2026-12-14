@@ -57,6 +57,8 @@ describe('session formatting', () => {
   it('shortens MCP tool names', () => {
     assert.equal(toolLabel('mcp__browser__browser_navigate'), 'browser navigate')
     assert.equal(toolLabel('mcp__claude-artifacts__guide'), 'claude-artifacts guide')
+    assert.equal(toolLabel('mcp__bat__start_session'), 'Ent start_session')
+    assert.equal(toolLabel('mcp__plugin_bat_bat__schedule'), 'Ent schedule')
     assert.equal(toolLabel('Bash'), 'Bash')
     assert.equal(toolLabel(undefined), 'Tool')
   })

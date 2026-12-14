@@ -78,8 +78,11 @@ export function toolLabel(tool: string | undefined) {
   let mcp = /^mcp__([^_]+(?:_[^_]+)*?)__(.+)$/.exec(tool)
   if (!mcp) return tool
   let [, server, name] = mcp
-  return name.startsWith(server + '_') ? `${server} ${name.slice(server.length + 1)}` : `${server} ${name}`
+  let shown = mcpServerNames[server] ?? server
+  return name.startsWith(server + '_') ? `${shown} ${name.slice(server.length + 1)}` : `${shown} ${name}`
 }
+
+const mcpServerNames: Record<string, string> = { bat: 'Ent', plugin_bat_bat: 'Ent' }
 
 export function shortenPath(path: string | undefined) {
   if (!path) return ''
