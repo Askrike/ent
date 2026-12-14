@@ -20,7 +20,7 @@ pub fn install_launcher_entry() {
     }
     std::thread::spawn(|| {
         let Some(exe) = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()) else { return };
-        if exe.components().any(|c| c.as_os_str() == "target") {
+        if crate::updater::in_build_tree(&exe) {
             return;
         }
         let Some(data) = std::env::var_os("XDG_DATA_HOME")
@@ -53,7 +53,7 @@ pub fn install_launcher_entry() {
 fn install_start_menu_shortcut() {
     std::thread::spawn(|| {
         let Some(exe) = std::env::current_exe().ok() else { return };
-        if exe.components().any(|c| c.as_os_str() == "target") {
+        if crate::updater::in_build_tree(&exe) {
             return;
         }
         let Some(programs) = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Microsoft\\Windows\\Start Menu\\Programs")) else { return };
