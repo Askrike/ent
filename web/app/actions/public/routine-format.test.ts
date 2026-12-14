@@ -21,6 +21,7 @@ import {
   parseRoutineId,
   parseToolInput,
   routineToolKind,
+  scheduledInstant,
   sentBesideTerminal,
   suggestionPlace,
   suggestionWhen,
@@ -283,5 +284,23 @@ describe('messageSender', () => {
 
   it('names the routine a routine message came from', () => {
     assert.equal(messageSender(message({ kind: 'routine', routineName: 'nightly-check' })), 'routine Nightly check')
+  })
+})
+
+describe('scheduledInstant', () => {
+  it('reads a time without an offset as wall time in the zone the reminder was set in', () => {
+    assert.equal(scheduledInstant({ at: '2026-12-14T06:50:00', timezone: 'Europe/Stockholm' }, 'UTC'), '2026-12-14T05:50:00.000Z')
+  })
+
+  it('falls back to the viewer zone when the reminder named none', () => {
+    assert.equal(scheduledInstant({ at: '2026-07-01T09:00' }, 'Europe/Stockholm'), '2026-07-01T07:00:00.000Z')
+  })
+
+  it('keeps an explicit offset', () => {
+    assert.equal(scheduledInstant({ at: '2026-12-14T06:50:00+01:00', timezone: 'America/New_York' }, 'UTC'), '2026-12-14T05:50:00.000Z')
+  })
+
+  it('gives nothing for relative times it cannot place', () => {
+    assert.equal(scheduledInstant({ at: 'in 2h' }, 'UTC'), undefined)
   })
 })

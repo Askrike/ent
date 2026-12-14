@@ -475,6 +475,13 @@ export interface ScheduleInput {
   name?: string
 }
 
+export function scheduledInstant(input: ScheduleInput, fallbackZone: string) {
+  let at = input.at?.trim()
+  if (!at) return undefined
+  if (/(Z|[+-]\d{2}:?\d{2})$/i.test(at)) return Number.isNaN(Date.parse(at)) ? undefined : new Date(at).toISOString()
+  return zonedWallTimeToISO(at, input.timezone || fallbackZone) ?? undefined
+}
+
 export interface SuggestInput {
   name?: string
   confirmed?: boolean

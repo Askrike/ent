@@ -29,6 +29,7 @@ import {
   wallTimeInZone,
   zonedWallTimeToISO,
   type ScheduleInput,
+  scheduledInstant,
   type SuggestInput,
 } from './routine-format.ts'
 import { cancelMessage, resendMessage, sendMessage, type SessionTarget } from './session-input.ts'
@@ -389,7 +390,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
 
     if (kind === 'schedule') {
       let input = parseToolInput<ScheduleInput>(event.input)
-      let at = routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? (input.at && !Number.isNaN(Date.parse(input.at)) ? input.at : undefined)
+      let at = routine?.triggers?.find((trigger) => trigger.at)?.at ?? routine?.nextFireAt ?? scheduledInstant(input, zone)
       let done = routine?.status === 'done'
       let expired = routine?.status === 'expired'
       let waiting = !gone && !done && !expired
