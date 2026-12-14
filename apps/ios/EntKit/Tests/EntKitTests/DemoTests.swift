@@ -59,3 +59,43 @@ import Testing
         #expect(elapsed < .seconds(2))
     }
 }
+
+@MainActor
+@Suite struct DemoParityTests {
+    @Test func servesRoutinesTemplatesStatsAndSettings() async throws {
+        let transport = DemoTransport()
+        let account = Account(credentials: DemoTransport.credentials, transport: transport, cache: temporaryCache())
+        await account.reload()
+        #expect(account.routines.count == 4)
+        #expect(account.sortedRoutines.first?.id == "rt-digest")
+        #expect(account.templates.map(\.name) == ["web-stack"])
+        let runs = try await account.client.runs(routineId: "rt-tests")
+        #expect(runs.map(\.verdict) == ["Passed", "Failed", "Passed"])
+        try await account.setPaused(account.routine("rt-tests")!, true)
+        #expect(account.routine("rt-tests")?.isPaused == true)
+        try await account.runNow(account.routine("rt-deps")!)
+        #expect(account.routine("rt-deps")?.lastRun?.manual == true)
+        var draft = RoutineDraft()
+        draft.prompt = "Check the logs"
+        draft.sandboxId = "sb-web"
+        let created = try await account.create(draft)
+        #expect(created.displayName == "Check the logs")
+        try await account.delete(account.routine("rt-old")!)
+        await account.reloadRoutines()
+        #expect(account.routine("rt-old") == nil)
+
+        let stats = SandboxStatsModel(account: account, sandboxId: "sb-web")
+        await stats.poll()
+        #expect(stats.stats?.memTotalMB == 8192)
+
+        let settings = SettingsModel(account: account)
+        await settings.load()
+        #expect(settings.claudeAccounts.count == 2)
+        #expect(settings.environment.count == 2)
+        #expect(settings.defaultModel == "opus")
+        await settings.activate(settings.claudeAccounts[1])
+        await settings.load()
+        #expect(settings.claudeAccounts.first { $0.active }?.label == "Personal")
+        #expect(settings.error == nil)
+    }
+}

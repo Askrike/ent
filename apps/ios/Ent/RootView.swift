@@ -1,8 +1,39 @@
 import SwiftUI
+import UIKit
 import EntKit
+
+enum Appearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: "System"
+        case .light: "Light"
+        case .dark: "Dark"
+        }
+    }
+
+    var style: UIUserInterfaceStyle {
+        switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    func apply() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows {
+                window.overrideUserInterfaceStyle = style
+            }
+        }
+    }
+}
 
 struct RootView: View {
     @Environment(AppModel.self) private var app
+    @AppStorage("appearance") private var appearance = Appearance.system.rawValue
 
     var body: some View {
         ZStack {
@@ -16,6 +47,9 @@ struct RootView: View {
             }
         }
         .animation(.smooth(duration: 0.25), value: app.account.map { ObjectIdentifier($0) })
+        .onChange(of: appearance, initial: true) { _, value in
+            Appearance(rawValue: value)?.apply()
+        }
     }
 }
 
@@ -32,6 +66,9 @@ struct MainView: View {
             .badge(account.sessionsNeedingYou)
             Tab("Sandboxes", systemImage: "shippingbox", value: AppTab.sandboxes) {
                 SandboxesTab(account: account)
+            }
+            Tab("Routines", systemImage: "clock.arrow.circlepath", value: AppTab.routines) {
+                RoutinesTab(account: account)
             }
             Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
                 SettingsView(account: account)

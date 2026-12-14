@@ -28,6 +28,11 @@ public final class Account {
     public private(set) var messages: [String: Message] = [:]
     public private(set) var loginRequests: [String: SiteLoginRequest] = [:]
     public private(set) var busySandboxes: Set<String> = []
+    public internal(set) var routines: [Routine] = []
+    public internal(set) var routinesLoaded = false
+    public internal(set) var templates: [SandboxTemplate] = []
+    public private(set) var sizes: [SandboxSize] = SandboxSize.defaults
+    public internal(set) var busyRoutines: Set<String> = []
     public var onUnauthorized: (@MainActor () -> Void)?
 
     @ObservationIgnored public let cache: DiskCache
@@ -75,8 +80,17 @@ public final class Account {
             async let fetchedSandboxes = client.sandboxes()
             async let fetchedSessions = client.allSessions()
             async let fetchedUser = client.me()
+            async let fetchedRoutines = client.routines()
+            async let fetchedTemplates = client.templates()
+            async let fetchedSizes = client.sizes()
             let (newSandboxes, newSessions) = try await (fetchedSandboxes, fetchedSessions)
             if let me = try? await fetchedUser { user = me }
+            if let fresh = try? await fetchedRoutines {
+                if fresh != routines { routines = fresh }
+                routinesLoaded = true
+            }
+            if let fresh = try? await fetchedTemplates, fresh != templates { templates = fresh }
+            if let fresh = try? await fetchedSizes, !fresh.isEmpty, fresh != sizes { sizes = fresh }
             apply(sandboxes: newSandboxes)
             apply(sessions: newSessions)
             lastRefresh = Date()
@@ -144,6 +158,19 @@ public final class Account {
         case "login_request":
             guard let request = event.loginRequest else { return }
             loginRequests[request.id] = request
+        case "routine":
+            guard let routine = event.routine else { return }
+            upsert(routine)
+        case "routine.deleted":
+            routines.removeAll { $0.id == event.deleted }
+        case "run":
+            guard let run = event.run else { return }
+            apply(run)
+        case "template":
+            guard let template = event.template else { return }
+            upsert(template)
+        case "template.deleted":
+            templates.removeAll { $0.id == event.deleted }
         default:
             return
         }
@@ -230,6 +257,36 @@ public final class Account {
         try await transition(sandbox, to: .stopping) { try await $0.stopSandbox(sandbox.id) }
     }
 
+    func perform(on sandbox: Sandbox, showing state: SandboxState, _ call: @Sendable (APIClient) async throws -> Sandbox?) async throws {
+        busySandboxes.insert(sandbox.id)
+        defer { busySandboxes.remove(sandbox.id) }
+        let previous = sandbox.state
+        setState(sandbox.id, state)
+        do {
+            if let updated = try await call(client) { upsert(updated) }
+        } catch {
+            setState(sandbox.id, previous)
+            throw error
+        }
+    }
+
+    func renameSessions(in sandboxId: String, to name: String) {
+        for index in sessions.indices where sessions[index].sandboxId == sandboxId {
+            sessions[index].sandboxName = name
+        }
+    }
+
+    func removeSandbox(_ id: String) {
+        sandboxes.removeAll { $0.id == id }
+        sessions.removeAll { $0.sandboxId == id }
+        persistSoon()
+    }
+
+    func removeSession(_ key: SessionKey) {
+        sessions.removeAll { $0.id == key.sessionId && $0.sandboxId == key.sandboxId }
+        persistSoon()
+    }
+
     private func transition(_ sandbox: Sandbox, to state: SandboxState, _ call: @Sendable (APIClient) async throws -> Sandbox) async throws {
         busySandboxes.insert(sandbox.id)
         defer { busySandboxes.remove(sandbox.id) }
@@ -293,7 +350,7 @@ public final class Account {
         return components.url!
     }
 
-    private func persistSoon(delay: Duration = .seconds(1)) {
+    func persistSoon(delay: Duration = .seconds(1)) {
         saveTask?.cancel()
         let state = CachedState(sandboxes: sandboxes, sessions: sessions, user: user)
         let cache = cache

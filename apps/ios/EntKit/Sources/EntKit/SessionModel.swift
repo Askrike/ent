@@ -460,6 +460,33 @@ public final class SessionModel {
         }
     }
 
+    public func setModel(_ model: String) async {
+        do {
+            try await account.client.setSessionModel(key, model: model)
+            refreshSession(after: .milliseconds(800))
+        } catch {
+            lastError = Account.describe(error)
+        }
+    }
+
+    public func shareURL(publicLink: Bool) async -> URL? {
+        do {
+            let share = try await account.client.createShare(key, publicLink: publicLink)
+            return URL(string: share.url)
+        } catch {
+            lastError = Account.describe(error)
+            return nil
+        }
+    }
+
+    public func stopSharing() async {
+        do {
+            try await account.client.deleteShare(key)
+        } catch {
+            lastError = Account.describe(error)
+        }
+    }
+
     public func clearError() {
         lastError = nil
     }

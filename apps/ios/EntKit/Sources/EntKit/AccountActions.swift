@@ -1,0 +1,145 @@
+import Foundation
+
+extension Account {
+    public func upsert(_ routine: Routine) {
+        if let index = routines.firstIndex(where: { $0.id == routine.id }) {
+            if routines[index] != routine { routines[index] = routine }
+        } else {
+            routines.append(routine)
+        }
+    }
+
+    public func apply(_ run: RoutineRun) {
+        guard let index = routines.firstIndex(where: { $0.id == run.routineId }) else { return }
+        if let last = routines[index].lastRun, last.id != run.id, let lastCreated = last.createdAt, let created = run.createdAt, created < lastCreated { return }
+        routines[index].lastRun = run
+    }
+
+    public func upsert(_ template: SandboxTemplate) {
+        if let index = templates.firstIndex(where: { $0.id == template.id }) {
+            if templates[index] != template { templates[index] = template }
+        } else {
+            templates.append(template)
+        }
+    }
+
+    public func routine(_ id: String) -> Routine? {
+        routines.first { $0.id == id }
+    }
+
+    public var sortedRoutines: [Routine] {
+        routines.sorted { lhs, rhs in
+            if lhs.isPaused != rhs.isPaused { return !lhs.isPaused }
+            switch (lhs.nextFireAt, rhs.nextFireAt) {
+            case let (l?, r?): return l < r
+            case (.some, nil): return true
+            case (nil, .some): return false
+            default: return lhs.displayName.localizedStandardCompare(rhs.displayName) == .orderedAscending
+            }
+        }
+    }
+
+    public func reloadRoutines() async {
+        if let fresh = try? await client.routines() {
+            if fresh != routines { routines = fresh }
+            routinesLoaded = true
+        }
+    }
+
+    public func runNow(_ routine: Routine) async throws {
+        busyRoutines.insert(routine.id)
+        defer { busyRoutines.remove(routine.id) }
+        let run = try await client.runRoutine(routine.id)
+        var applied = run
+        if applied.routineId.isEmpty { applied.routineId = routine.id }
+        apply(applied)
+    }
+
+    public func setPaused(_ routine: Routine, _ paused: Bool) async throws {
+        busyRoutines.insert(routine.id)
+        defer { busyRoutines.remove(routine.id) }
+        let updated = try await client.setRoutineStatus(routine.id, paused ? .paused : .active)
+        upsert(updated)
+    }
+
+    public func delete(_ routine: Routine) async throws {
+        let previous = routines
+        routines.removeAll { $0.id == routine.id }
+        do {
+            try await client.deleteRoutine(routine.id)
+        } catch {
+            routines = previous
+            throw error
+        }
+    }
+
+    public func create(_ draft: RoutineDraft) async throws -> Routine {
+        let routine = try await client.createRoutine(draft, timezone: TimeZone.current.identifier)
+        upsert(routine)
+        return routine
+    }
+
+    public func createSandbox(name: String, size: String, template: String?) async throws -> Sandbox {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sandbox = try await client.createSandbox(name: trimmed.isEmpty ? nil : trimmed, size: template == nil ? size : nil, template: template)
+        upsert(sandbox)
+        return sandbox
+    }
+
+    public func restart(_ sandbox: Sandbox) async throws {
+        try await perform(on: sandbox, showing: .starting) { try await $0.restartSandbox(sandbox.id) }
+    }
+
+    public func rename(_ sandbox: Sandbox, to name: String) async throws {
+        let updated = try await client.renameSandbox(sandbox.id, to: name.trimmingCharacters(in: .whitespacesAndNewlines))
+        upsert(updated)
+        renameSessions(in: updated.id, to: updated.name)
+    }
+
+    public func fork(_ sandbox: Sandbox, name: String) async throws -> Sandbox {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let created = try await client.forkSandbox(sandbox.id, name: trimmed.isEmpty ? nil : trimmed)
+        upsert(created)
+        return created
+    }
+
+    public func delete(_ sandbox: Sandbox) async throws {
+        try await perform(on: sandbox, showing: .deleting) { client in
+            try await client.deleteSandbox(sandbox.id)
+            return nil
+        }
+        removeSandbox(sandbox.id)
+    }
+
+    public func saveTemplate(from sandbox: Sandbox, name: String) async throws -> SandboxTemplate {
+        let template = try await client.saveTemplate(name: name.trimmingCharacters(in: .whitespacesAndNewlines), sandboxId: sandbox.id)
+        upsert(template)
+        return template
+    }
+
+    public func deleteTemplate(_ template: SandboxTemplate) async throws {
+        try await client.deleteTemplate(template.id)
+        templates.removeAll { $0.id == template.id }
+    }
+
+    public func setPortPublic(sandbox: Sandbox, port: Int, isPublic: Bool) async throws {
+        _ = try await client.hostPort(sandboxId: sandbox.id, port: port, public: isPublic)
+        if let fresh = try? await client.sandbox(sandbox.id) { upsert(fresh) }
+    }
+
+    public func unhost(sandbox: Sandbox, port: Int) async throws {
+        try await client.unhostPort(sandboxId: sandbox.id, port: port)
+        if let fresh = try? await client.sandbox(sandbox.id) { upsert(fresh) }
+    }
+
+    public func delete(_ session: ClaudeSession) async throws {
+        try await client.deleteSession(session.key)
+        removeSession(session.key)
+    }
+
+    public func terminalURL(sandboxName: String) -> URL {
+        var components = URLComponents(url: client.dashboardURL("/sandboxes/\(APIClient.segment(sandboxName))"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "tab", value: "terminal")]
+        return components.url!
+    }
+}

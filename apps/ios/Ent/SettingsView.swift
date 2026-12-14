@@ -6,9 +6,16 @@ struct SettingsView: View {
     let account: Account
     @Environment(AppModel.self) private var app
     @AppStorage(BackgroundRefresh.enabledKey) private var alerts = false
+    @AppStorage("appearance") private var appearance = Appearance.system.rawValue
+    @State private var settings: SettingsModel
     @State private var confirmSignOut = false
     @State private var signingOut = false
     @State private var denied = false
+
+    init(account: Account) {
+        self.account = account
+        _settings = State(initialValue: SettingsModel(account: account))
+    }
 
     var body: some View {
         NavigationStack {
@@ -27,6 +34,34 @@ struct SettingsView: View {
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
                 }
+                ClaudeAccountsSection(settings: settings)
+                Section {
+                    Picker("Default model", selection: Binding(get: { settings.defaultModel }, set: { value in Task { await settings.saveDefaultModel(value) } })) {
+                        ForEach(ModelChoice.all) { choice in
+                            Text(choice.label).tag(choice.value)
+                        }
+                    }
+                    NavigationLink {
+                        EnvironmentView(settings: settings)
+                    } label: {
+                        LabeledContent("Environment variables", value: settings.environment.isEmpty ? "None" : "\(settings.environment.count)")
+                    }
+                    NavigationLink {
+                        GitIdentityView(settings: settings)
+                    } label: {
+                        LabeledContent("Git identity", value: settings.gitName.isEmpty ? (settings.gitEmail.isEmpty ? "Not set" : settings.gitEmail) : settings.gitName)
+                    }
+                    if let github = settings.integrations?.github {
+                        LabeledContent("GitHub", value: githubText(github))
+                        if let url = URL(string: github.installURL), !github.installURL.isEmpty {
+                            Link("Manage GitHub Repositories", destination: url)
+                        }
+                    }
+                } header: {
+                    Text("Sandboxes")
+                } footer: {
+                    Text("New sessions use the default model. Environment variables reach every sandbox you own within seconds.")
+                }
                 Section {
                     Toggle("Alert Me When Claude Needs Me", isOn: Binding(get: { alerts }, set: setAlerts))
                     if denied {
@@ -41,6 +76,15 @@ struct SettingsView: View {
                 } footer: {
                     Text("The app checks your sessions in the background a few times an hour and tells you when one needs you or finishes. Instant alerts need push support on the server, which is coming.")
                 }
+                Section("Appearance") {
+                    Picker("Appearance", selection: $appearance) {
+                        ForEach(Appearance.allCases) { option in
+                            Text(option.label).tag(option.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                }
                 Section("Connection") {
                     LabeledContent("Live updates", value: connectionText)
                     if let refreshed = account.lastRefresh {
@@ -48,8 +92,8 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Link(destination: account.client.dashboardURL("/sessions")) {
-                        Label("Open Dashboard", systemImage: "safari")
+                    Link(destination: account.client.dashboardURL("/settings")) {
+                        Label("Open Dashboard Settings", systemImage: "safari")
                     }
                     Button(role: .destructive) {
                         confirmSignOut = true
@@ -64,25 +108,39 @@ struct SettingsView: View {
                     }
                     .disabled(signingOut)
                 } footer: {
-                    Text("Signing out revokes this iPhone's token on the server.")
+                    Text("Signing out revokes this iPhone's token on the server. Users, workers and API tokens are managed in the dashboard.")
                 }
                 Section {
                     LabeledContent("Version", value: version)
                 }
             }
             .navigationTitle("Settings")
+            .refreshable { await settings.load() }
             .confirmationDialog("Sign out of \(account.credentials.server.host ?? "this server")?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button("Sign Out", role: .destructive) {
                     signingOut = true
                     Task { await app.signOut() }
                 }
             }
+            .alert("Something Went Wrong", isPresented: Binding(get: { settings.error != nil }, set: { if !$0 { settings.clearError() } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(settings.error ?? "")
+            }
             .task {
-                let settings = await UNUserNotificationCenter.current().notificationSettings()
-                denied = settings.authorizationStatus == .denied
+                await settings.load()
+                let status = await UNUserNotificationCenter.current().notificationSettings()
+                denied = status.authorizationStatus == .denied
                 if denied { alerts = false }
             }
         }
+    }
+
+    private func githubText(_ github: Integrations.GitHub) -> String {
+        if !github.configured { return "Not set up" }
+        if !github.installed { return "Not installed" }
+        let accounts = github.accounts.isEmpty ? [github.account].filter { !$0.isEmpty } : github.accounts
+        return accounts.isEmpty ? "Connected" : accounts.joined(separator: ", ")
     }
 
     private var connectionText: String {
@@ -110,6 +168,221 @@ struct SettingsView: View {
             alerts = granted
             denied = !granted
             if granted { BackgroundRefresh.remember(account.sessions) }
+        }
+    }
+}
+
+struct ClaudeAccountsSection: View {
+    let settings: SettingsModel
+
+    var body: some View {
+        Section {
+            if settings.claudeAccounts.isEmpty {
+                Text(settings.loading ? "Loading…" : "No Claude account is connected. Add one in the dashboard.")
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(settings.claudeAccounts) { claude in
+                Button {
+                    guard !claude.active else { return }
+                    Task { await settings.activate(claude) }
+                } label: {
+                    ClaudeAccountRow(claude: claude)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(claude.active ? [.isSelected] : [])
+                .accessibilityHint(claude.active ? "In use" : "Use this account for new sessions")
+            }
+        } header: {
+            HStack {
+                Text("Claude")
+                Spacer()
+                if settings.refreshingUsage {
+                    ProgressView().controlSize(.mini)
+                } else if !settings.claudeAccounts.isEmpty {
+                    Button("Refresh") { Task { await settings.refreshUsage() } }
+                        .font(.caption)
+                        .textCase(nil)
+                }
+            }
+        } footer: {
+            if settings.claudeAccounts.count > 1 {
+                Text("Tap an account to use it in your sandboxes.")
+            }
+        }
+    }
+}
+
+struct ClaudeAccountRow: View {
+    let claude: ClaudeAccount
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(claude.displayName).foregroundStyle(.primary)
+                    if !claude.account.isEmpty, claude.account != claude.displayName {
+                        Text(claude.account).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+                if claude.active {
+                    Image(systemName: "checkmark").foregroundStyle(.tint).font(.body.weight(.semibold))
+                }
+            }
+            if let usage = claude.usage {
+                ForEach(usage.windows.filter(\.known)) { window in
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack {
+                            Text(window.label.isEmpty ? window.name : window.label).font(.caption)
+                            Spacer()
+                            Text(usageText(window))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        ProgressView(value: window.fraction)
+                            .tint(window.fraction >= 1 ? .red : window.fraction >= 0.8 ? .orange : .accentColor)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if !usage.error.isEmpty {
+                    Text(usage.error).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
+
+    private func usageText(_ window: ClaudeUsageWindow) -> String {
+        let percent = "\(Int(window.utilization.rounded()))%"
+        guard let resets = window.resetsAt else { return percent }
+        return "\(percent) · resets \(resets.formatted(.relative(presentation: .named)))"
+    }
+}
+
+struct EnvironmentView: View {
+    let settings: SettingsModel
+    @State private var adding = false
+    @State private var key = ""
+    @State private var value = ""
+    @State private var formError: String?
+
+    var body: some View {
+        List {
+            Section {
+                if settings.environment.isEmpty {
+                    Text("No variables yet.").foregroundStyle(.secondary)
+                }
+                ForEach(settings.environment) { variable in
+                    HStack {
+                        Text(variable.key).font(.body.monospaced())
+                        Spacer()
+                        Text(variable.secret || variable.value.isEmpty ? "••••••" : variable.value)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .swipeActions {
+                        Button("Delete", systemImage: "trash", role: .destructive) {
+                            Task { await settings.deleteVariable(variable) }
+                        }
+                    }
+                    .contextMenu {
+                        Button("Replace Value", systemImage: "pencil") {
+                            key = variable.key
+                            value = ""
+                            adding = true
+                        }
+                    }
+                }
+            } footer: {
+                Text("API keys and other secrets for your apps. They appear in the environment of every sandbox you own within seconds; restart a program to pick up a change. Values are never shown again.")
+            }
+        }
+        .navigationTitle("Environment")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    key = ""
+                    value = ""
+                    adding = true
+                } label: {
+                    Label("Add Variable", systemImage: "plus")
+                }
+            }
+        }
+        .onChange(of: adding) { _, open in
+            if open { formError = nil }
+        }
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                Form {
+                    TextField("NAME", text: $key)
+                        .font(.body.monospaced())
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                    SecureField("Value", text: $value)
+                    if let formError {
+                        Text(formError).foregroundStyle(.red)
+                    }
+                }
+                .navigationTitle("Variable")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { adding = false }
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Save") {
+                            Task {
+                                formError = await settings.setVariable(key: key, value: value)
+                                if formError == nil { adding = false }
+                            }
+                        }
+                        .disabled(key.isEmpty || value.isEmpty)
+                    }
+                }
+            }
+            .presentationDetents([.medium])
+        }
+    }
+}
+
+struct GitIdentityView: View {
+    @Bindable var settings: SettingsModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var saving = false
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Name", text: $settings.gitName)
+                    .textContentType(.name)
+                TextField("Email", text: $settings.gitEmail)
+                    .textContentType(.emailAddress)
+                    .keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } footer: {
+                Text("Commits made in your sandboxes use this name and email.")
+            }
+        }
+        .navigationTitle("Git Identity")
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                if saving {
+                    ProgressView()
+                } else {
+                    Button("Save") {
+                        saving = true
+                        Task {
+                            await settings.saveGit()
+                            saving = false
+                            if settings.error == nil { dismiss() }
+                        }
+                    }
+                    .disabled(!settings.gitChanged)
+                }
+            }
         }
     }
 }
