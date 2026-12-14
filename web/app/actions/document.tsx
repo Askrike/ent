@@ -2,7 +2,7 @@ import type { Handle, RemixNode } from 'remix/component'
 import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
-import { Avatar, Wordmark, Icon, IconSprite, type IconName } from './public/icons.tsx'
+import { Avatar, Wordmark, entMark, Icon, IconSprite, type IconName } from './public/icons.tsx'
 import { SessionSwitcher } from './public/session-switcher.tsx'
 import { InboxBadge, NavMore, inboxEntries, NewSessionButton, SessionMenu, SidebarResizer, Toaster, WorkingSessions } from './public/shell-parts.tsx'
 import { defaultSidebarWidth } from './public/sidebar-width.ts'
@@ -167,14 +167,30 @@ export function Shell(
   }
 }
 
-const seaLines = Array.from({ length: 8 }, (_, index) => {
-  let y = 34 + index * 15 + index * index * 2.2
-  let amplitude = 3 + index * 2
-  let half = 150 + index * 24
-  let start = -((index * 97) % (half * 2))
-  let d = `M${start} ${y.toFixed(1)} q${half / 2} ${-amplitude} ${half} 0`
-  for (let x = start + half; x < 1440 + half; x += half) d += ` t${half} 0`
-  return { d, opacity: 0.35 + index * 0.09 }
+const forestClearing = { from: 800, to: 960 }
+
+const forestRows = Array.from({ length: 4 }, (_, index) => {
+  let base = 120 + index * 40 + index * index * 4
+  let height = 22 + index * 14
+  let width = height * 0.5
+  let x = -((index * 71) % 120)
+  let silhouette = `M${x} ${base}`
+  let peaks = ''
+  for (let tree = 0; x < 1460; tree++) {
+    let rise = height * (0.72 + ((tree * 37 + index * 11) % 10) / 24)
+    let gap = 4 + ((tree * 29 + index * 7) % 6) * 9 + index * 6
+    let inClearing = index >= 2 && x + width > forestClearing.from && x < forestClearing.to
+    let half = (width / 2).toFixed(1)
+    if (inClearing) {
+      silhouette += ` h${width.toFixed(1)}`
+    } else {
+      silhouette += ` l${half} ${(-rise).toFixed(1)} l${half} ${rise.toFixed(1)}`
+      peaks += ` M${x.toFixed(1)} ${base} l${half} ${(-rise).toFixed(1)} l${half} ${rise.toFixed(1)}`
+    }
+    silhouette += ` h${gap}`
+    x += width + gap
+  }
+  return { silhouette: `${silhouette} V300 H-200 Z`, peaks, opacity: 0.35 + index * 0.17 }
 })
 
 export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
@@ -194,12 +210,13 @@ export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
       <main class="auth-main" id="content" tabIndex={-1}>
         {handle.props.children}
       </main>
-      <svg class="sea" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-        <g transform="translate(1012 13)">
-          <path class="sea-boat" d="M12.6 2.2c3.7 3.5 6.1 8.1 6.6 13.6h-6.6Z M11.2 6v9.8H5.1c.8-3.9 2.9-7.3 6.1-9.8Z M2.8 17.6h18.4l-1.9 2.9a1.6 1.6 0 0 1-1.34.72H6.04a1.6 1.6 0 0 1-1.34-.72Z" />
-        </g>
-        {seaLines.map((line) => (
-          <path key={line.d} class="sea-line" d={line.d} style={{ opacity: String(line.opacity) }} />
+      <svg class="forest" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+        {forestRows.map((row, index) => (
+          <g key={row.peaks}>
+            {index === 3 && <path class="forest-ent" fill-rule="evenodd" transform="translate(862 198) scale(1.45)" d={entMark} />}
+            <path class="forest-ground" d={row.silhouette} />
+            <path class="forest-trees" d={row.peaks} style={{ opacity: String(row.opacity) }} />
+          </g>
         ))}
       </svg>
     </div>
