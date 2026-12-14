@@ -12,6 +12,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -123,6 +125,7 @@ func New(cfg Config) (*Server, error) {
 	if err := s.resealLogins(ctx); err != nil {
 		return nil, err
 	}
+	s.warnAboutKeyInDataDir()
 	if err := s.loadLoginRequests(ctx); err != nil {
 		return nil, fmt.Errorf("login requests: %w", err)
 	}
@@ -132,6 +135,16 @@ func New(cfg Config) (*Server, error) {
 	s.web = s.webHandler()
 	s.announceSetupLink(ctx)
 	return s, nil
+}
+
+func (s *Server) warnAboutKeyInDataDir() {
+	if s.cfg.SecretKeyFile == "" {
+		return
+	}
+	leftover := filepath.Join(s.cfg.DataDir, store.DataDirKeyFile)
+	if _, err := os.Stat(leftover); err == nil {
+		s.log.Warn("secrets are encrypted with the key in BAT_SECRET_KEY_FILE, but the data directory still holds the old key; delete it so a copy of the data directory cannot decrypt anything it held before", "file", leftover)
+	}
 }
 
 func loadSecret(ctx context.Context, st *store.Store) ([]byte, error) {

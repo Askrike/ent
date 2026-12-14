@@ -552,8 +552,9 @@ flowchart LR
 | `--web-upstream` (`BAT_WEB_UPSTREAM`) | | URL of a dashboard that is already running |
 | `--dist-dir` (`BAT_DIST_DIR`) | | Directory with the `bat-*` and `bat-agent-*` binaries served to workers |
 | `--admin-github` (`BAT_ADMIN_GITHUB`) | | GitHub username of the admin; only that account can claim or keep the admin role |
+| `--secret-key-file` (`BAT_SECRET_KEY_FILE`) | `secrets.key` in `--data` | Key that encrypts secrets in the database; keep it outside `--data` (see [Secrets at rest](docs/self-hosting.md#secrets-at-rest)) |
 
-`ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data` and `--url`.
+`ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data`, `--url` and `--secret-key-file`.
 
 `ent worker join` flags: `--url`, `--token`, `--name`, `--subnet` (default `10.77.0.0/16`) and `--data` (default `/var/lib/bat`).
 
@@ -564,6 +565,7 @@ Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB
 - Sign-in is GitHub only, and only accounts the admin added can sign in. A fresh server can only be set up with the one-time link it prints, and the admin is whoever created its GitHub App through that link. The admin manages workers, users and quotas and can see every sandbox, so users have to trust the admin. Users cannot see each other's sandboxes, sessions, templates or settings.
 - Sandboxes are isolated from each other and from the host by hardware virtualization, and on the network by a guard that drops spoofed addresses. They reach the internet but not your local network: the worker drops their traffic to private, CGNAT and link-local addresses unless you allow them in `BAT_SANDBOX_ALLOW_NETS` (see [Self-hosting](docs/self-hosting.md#network-access-from-sandboxes)). Each sandbox carries its owner's Claude login and GitHub access, limited for organization repositories to the ones its owner can push to. Don't run untrusted code in a sandbox that holds those credentials.
 - Quotas cap the vCPUs and memory of a user's running sandboxes and the disk of all their sandboxes and templates. They are checked atomically when a sandbox is created, forked or started.
+- Credentials in the database (the GitHub App key, users' Claude and GitHub tokens, saved logins, environment variables) are encrypted with AES-256-GCM. API, session and worker tokens are stored only as hashes. See [Secrets at rest](docs/self-hosting.md#secrets-at-rest) for where the key lives.
 - Workers authenticate with per-node secrets, the CLI and API clients with revocable tokens, and the dashboard with a `__Host-` session cookie. Sandbox tokens only reach the sandboxes that sandbox created, unless it is an admin sandbox.
 - The dashboard refuses to be framed by other pages. Previews on a separate domain (`--preview-domain`) keep sandbox apps off the dashboard's site entirely, which is what an internet-facing server should use.
 - Preview URLs are private by default. Access needs an HMAC-signed link, which the proxy turns into a cookie for that one host; unsharing a port revokes its links and closes open connections. Your dashboard session never reaches sandbox apps.
