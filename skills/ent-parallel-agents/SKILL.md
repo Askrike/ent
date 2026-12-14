@@ -1,9 +1,9 @@
 ---
 name: ent-parallel-agents
-description: Fan work out to several Claude Code agents, each in its own Ent sandbox, and collect the results (branches, pull requests, reports). Use when the user wants tasks done in parallel, background agents, "spin up N agents", or long-running autonomous work that should not block the current session.
+description: Fan work out to several Claude Code agents, each in its own ent sandbox, and collect the results (branches, pull requests, reports). Use when the user wants tasks done in parallel, background agents, "spin up N agents", or long-running autonomous work that should not block the current session.
 ---
 
-# Parallel agents in Ent sandboxes
+# Parallel agents in ent sandboxes
 
 Each sandbox runs its own Claude Code. It is signed in with the user's subscription, and git/gh push through the user's GitHub App. So you can hand a sandbox a task and let it work on its own.
 

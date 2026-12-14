@@ -1,11 +1,11 @@
 ---
 name: ent-sandboxes
-description: Create and work in Ent sandboxes (persistent Linux microVMs on the user's own servers) with the ent CLI. Use when the user asks to run something in a sandbox, a VM, "on Ent", in an isolated or remote environment, or to try code without touching their machine.
+description: Create and work in ent sandboxes (persistent Linux microVMs on the user's own servers) with the ent CLI. Use when the user asks to run something in a sandbox, a VM, "on ent", in an isolated or remote environment, or to try code without touching their machine.
 ---
 
-# Working with Ent sandboxes
+# Working with ent sandboxes
 
-Ent runs persistent Ubuntu 24.04 microVMs on the user's own servers. Each sandbox has:
+ent runs persistent Ubuntu 24.04 microVMs on the user's own servers. Each sandbox has:
 
 - user `user` (home `/home/user`) with passwordless `sudo`, systemd and Docker
 - Node 24 + pnpm + bun, Python 3.12 + uv, Go, Rust, gh, git, ripgrep, jq, ffmpeg
@@ -51,5 +51,5 @@ Sandboxes are addressed by name (for example `mossy-oak`) or id (`sb...`).
 - Commit and push from inside the sandbox with normal `git` and open pull requests with `gh pr create`. Credentials are already configured. Never ask the user for a token.
 - Stop sandboxes that are idle (`ent stop`). Delete them only when the user agrees, because deletion destroys the disk.
 - To reuse a prepared environment (dependencies installed, database seeded, apps signed in), save it with `ent template save <sandbox> <name>` and create new sandboxes with `ent new --from <name>`. A template is frozen: later changes to the sandbox only reach it when you save again, which makes the next version. Use `--setup` for steps every new sandbox needs, like `cd ~/app && git pull && npm ci`; it runs once as `user` after the first boot, and `ent new` shows its output if it fails.
-- For work that should happen on a schedule, at a later time or on every push, make a routine (`ent routine create`, see `ent routine --help`): `--cron`, `--every`, `--at` or `--webhook`, in `--sandbox`, `--fork` or `--template`, or `--session` to message an existing session. Call a webhook routine's `/hooks/r/…` URL from GitHub Actions. If a turn of yours is part of a routine run, finish with the Ent plugin's `report_run` tool (pass or fail and a short summary).
+- For work that should happen on a schedule, at a later time or on every push, make a routine (`ent routine create`, see `ent routine --help`): `--cron`, `--every`, `--at` or `--webhook`, in `--sandbox`, `--fork` or `--template`, or `--session` to message an existing session. Call a webhook routine's `/hooks/r/…` URL from GitHub Actions. If a turn of yours is part of a routine run, finish with the ent plugin's `report_run` tool (pass or fail and a short summary).
 - If `ent` reports `not logged in`, ask the user to run `ent login <their-server-url>`.

@@ -85,7 +85,7 @@ export const FileView = clientEntry(
             <div>
               <strong>The sandbox {file.sandboxName} is stopped.</strong>
               <p>
-                The file lives inside it. Start the sandbox from the Ent
+                The file lives inside it. Start the sandbox from the ent
                 dashboard, then reload this page.
               </p>
             </div>

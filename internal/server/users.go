@@ -346,7 +346,7 @@ func (s *Server) currentGitHubUserToken(ctx context.Context, userID string) (git
 	return fresh, nil
 }
 
-var errSignInAgain = errors.New("GitHub access for this user has expired; sign in to the Ent dashboard again")
+var errSignInAgain = errors.New("GitHub access for this user has expired; sign in to the ent dashboard again")
 
 func (s *Server) setupRequired(ctx context.Context) bool {
 	if _, ok := s.githubApp(ctx); ok {

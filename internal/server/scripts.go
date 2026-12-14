@@ -21,7 +21,7 @@ done
 say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-[ "$(uname -s)" = "Linux" ] || die "Ent workers run on Linux"
+[ "$(uname -s)" = "Linux" ] || die "ent workers run on Linux"
 [ "$(id -u)" -eq 0 ] || die "run this script as root (pipe it to 'sudo sh')"
 
 case "$(uname -m)" in
@@ -74,7 +74,7 @@ case "$(uname -s)" in
   Linux) OS=linux ;;
   Darwin) OS=darwin ;;
   MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe ;;
-  *) echo "Ent runs on Linux, macOS and Windows, not $(uname -s)" >&2; exit 1 ;;
+  *) echo "ent runs on Linux, macOS and Windows, not $(uname -s)" >&2; exit 1 ;;
 esac
 
 case "$(uname -m)" in

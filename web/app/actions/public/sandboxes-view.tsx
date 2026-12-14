@@ -109,7 +109,7 @@ export const SandboxesView = clientEntry(
           done: integrations.github.installed,
           icon: 'github' as const,
           title: 'Connect GitHub',
-          text: admin ? 'One click creates a GitHub App so sandboxes can clone and push.' : 'Install the Ent GitHub App on your account so sandboxes can clone and push.',
+          text: admin ? 'One click creates a GitHub App so sandboxes can clone and push.' : 'Install the ent GitHub App on your account so sandboxes can clone and push.',
           action: (
             <a class="btn btn-sm" href="/settings#github">
               Connect
@@ -197,7 +197,7 @@ export const SandboxesView = clientEntry(
                   <Icon name="server" size={24} />
                 </div>
                 <h2>No workers yet</h2>
-                <p>Sandboxes run on servers the admin of this Ent server adds. Ask them to add a worker.</p>
+                <p>Sandboxes run on servers the admin of this ent server adds. Ask them to add a worker.</p>
               </div>
             ) : workers.length === 0 ? (
               <div class="card empty">
@@ -206,7 +206,7 @@ export const SandboxesView = clientEntry(
                 </div>
                 <h2>Add your first worker</h2>
                 <p>
-                  Ent runs sandboxes on servers you own. Run one command on any Linux machine with KVM, a Hetzner box or the workstation
+                  ent runs sandboxes on servers you own. Run one command on any Linux machine with KVM, a Hetzner box or the workstation
                   under your desk, and it joins this control plane.
                 </p>
                 <button

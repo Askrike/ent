@@ -4,8 +4,8 @@ export const themeColors = { light: '#ffffff', dark: '#0a0a0a' }
 
 export const manifest = {
   id: '/sessions',
-  name: 'Ent',
-  short_name: 'Ent',
+  name: 'ent',
+  short_name: 'ent',
   description: 'Self-hosted cloud sandboxes for coding agents.',
   start_url: '/sessions',
   scope: '/',

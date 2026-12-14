@@ -32,7 +32,7 @@ server.listen(port, host, () => {
   if (isHmr) {
     import('remix/node-hmr/runtime').then((nodeHmr) => nodeHmr.emitServerReady())
   }
-  console.log(`Ent dashboard listening on http://${host ?? 'localhost'}:${hmrProxyPort ?? port}`)
+  console.log(`ent dashboard listening on http://${host ?? 'localhost'}:${hmrProxyPort ?? port}`)
 })
 
 let shuttingDown = false

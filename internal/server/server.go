@@ -112,7 +112,7 @@ func New(cfg Config) (*Server, error) {
 	if s.secret, err = loadSecret(ctx, st); err != nil {
 		return nil, err
 	}
-	if err := st.FailInterruptedSetups(ctx, "the Ent server restarted while the setup command was running"); err != nil {
+	if err := st.FailInterruptedSetups(ctx, "the ent server restarted while the setup command was running"); err != nil {
 		return nil, err
 	}
 	if err := s.loadLoginRequests(ctx); err != nil {

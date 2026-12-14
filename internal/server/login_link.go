@@ -82,7 +82,7 @@ func (s *Server) handleLoginLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if current, signedIn := s.sessionUserID(r); signedIn && current != userID {
-		previewError(w, http.StatusConflict, "Already signed in", "This browser is signed in to Ent as someone else. Sign out first, then open a new sign-in link.")
+		previewError(w, http.StatusConflict, "Already signed in", "This browser is signed in to ent as someone else. Sign out first, then open a new sign-in link.")
 		return
 	}
 	if err := s.startSession(w, r, userID); err != nil {

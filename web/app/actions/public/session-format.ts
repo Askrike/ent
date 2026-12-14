@@ -82,7 +82,7 @@ export function toolLabel(tool: string | undefined) {
   return name.startsWith(server + '_') ? `${shown} ${name.slice(server.length + 1)}` : `${shown} ${name}`
 }
 
-const mcpServerNames: Record<string, string> = { bat: 'Ent', plugin_bat_bat: 'Ent' }
+const mcpServerNames: Record<string, string> = { bat: 'ent', plugin_bat_bat: 'ent' }
 
 export function shortenPath(path: string | undefined) {
   if (!path) return ''

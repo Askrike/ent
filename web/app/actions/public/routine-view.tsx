@@ -169,7 +169,7 @@ function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger
             </div>
           )}
           <div class="field">
-            <span class="label">1. Store the link and an Ent API token as repository secrets</span>
+            <span class="label">1. Store the link and an ent API token as repository secrets</span>
             <CodeBlock code={`gh secret set ${routineSecretName}\ngh secret set ${tokenSecretName}`} />
             <span class="hint">Make the token under Settings › API tokens. The workflow uses it only to read the run’s status.</span>
           </div>

@@ -232,7 +232,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
         </div>
         {users.length <= 1 && (
           <p class="hint" style={{ marginTop: '14px' }}>
-            Add someone by their GitHub username, then send them the one-line setup command Ent shows you. It installs the ent CLI and walks them through signing in with GitHub and connecting Claude.
+            Add someone by their GitHub username, then send them the one-line setup command ent shows you. It installs the ent CLI and walks them through signing in with GitHub and connecting Claude.
           </p>
         )}
 

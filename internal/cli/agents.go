@@ -22,7 +22,7 @@ func mcpCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "mcp",
 		GroupID: "admin",
-		Short:   "Run the Ent MCP server over stdio (for Claude Code and other agents)",
+		Short:   "Run the ent MCP server over stdio (for Claude Code and other agents)",
 		Long:    "Exposes sandboxes as MCP tools: create, exec, read/write files, host ports, prompt Claude inside a sandbox.\nRegister it with: ent mcp install",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -35,7 +35,7 @@ func mcpCmd() *cobra.Command {
 	var scope string
 	install := &cobra.Command{
 		Use:   "install",
-		Short: "Register the Ent MCP server with Claude Code",
+		Short: "Register the ent MCP server with Claude Code",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			exe, err := os.Executable()
@@ -64,13 +64,13 @@ func skillsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "skills",
 		GroupID: "admin",
-		Short:   "Install agent skills that teach Claude Code how to use Ent",
+		Short:   "Install agent skills that teach Claude Code how to use ent",
 	}
 	var dir string
 	var force bool
 	install := &cobra.Command{
 		Use:   "install",
-		Short: "Write the Ent skills to ~/.claude/skills (or --dir)",
+		Short: "Write the ent skills to ~/.claude/skills (or --dir)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if dir == "" {

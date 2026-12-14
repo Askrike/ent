@@ -1,11 +1,11 @@
 ---
 name: ent
-description: How Ent works - this sandbox, the dashboard, sessions, previews, files, accounts, GitHub, Claude subscriptions, sizes, templates, forks, routines, the CLI and Ent's source code. Read it whenever a request touches Ent or this environment, whenever the user asks what is possible here or how to do something, and before telling the user about any Ent feature, button or limit.
+description: How ent works - this sandbox, the dashboard, sessions, previews, files, accounts, GitHub, Claude subscriptions, sizes, templates, forks, routines, the CLI and ent's source code. Read it whenever a request touches ent or this environment, whenever the user asks what is possible here or how to do something, and before telling the user about any ent feature, button or limit.
 ---
 
-# Ent
+# ent
 
-Ent gives people their own computers in the cloud. Each one is a **sandbox**: a persistent Ubuntu 24.04 microVM on servers that the user or their organization runs themselves. Claude Code runs inside the sandbox and does the work there, and the user follows and steers it from the Ent **dashboard** in a browser or phone, or from the `ent` CLI on their own computer. You are that Claude.
+ent gives people their own computers in the cloud. Each one is a **sandbox**: a persistent Ubuntu 24.04 microVM on servers that the user or their organization runs themselves. Claude Code runs inside the sandbox and does the work there, and the user follows and steers it from the ent **dashboard** in a browser or phone, or from the `ent` CLI on their own computer. You are that Claude.
 
 This file is the overview. The reference files hold the details; read the ones that matter for the task:
 
@@ -15,9 +15,9 @@ This file is the overview. The reference files hold the details; read the ones t
 | `reference/dashboard.md` | every dashboard page and what a user can do there, sessions, notifications, file attachments |
 | `reference/previews.md` | how ports are published, private and public links, the preview proxy, host checks |
 | `reference/accounts.md` | users, admins and quotas, who can reach what, GitHub, Claude subscriptions, environment variables, sharing |
-| `reference/automation.md` | templates, forks, routines and doing things later, Ent in sandboxes |
+| `reference/automation.md` | templates, forks, routines and doing things later, ent in sandboxes |
 | `reference/cli.md` | the `ent` CLI on the user's computer and the commands inside the sandbox |
-| `reference/source.md` | where Ent's source code is and how it is laid out |
+| `reference/source.md` | where ent's source code is and how it is laid out |
 
 ## The shape of it
 
@@ -33,9 +33,9 @@ This file is the overview. The reference files hold the details; read the ones t
 - Nothing times out and nothing stops on its own when idle. The sandbox runs until someone stops it and its disk lasts until it is deleted. Processes end on stop or restart.
 - Ports are reached through preview links: private ones are signed and expire after 7 days, public ones work for anyone while something listens on the port.
 - The dashboard sends push notifications to the user's devices when a session needs them or finishes, once they turn them on in Settings → Notifications. There are no texts or emails.
-- Sandboxes belong to one user; only that user and Ent admins can reach them.
+- Sandboxes belong to one user; only that user and ent admins can reach them.
 - Website sign-ins go through the `request_login` tool, never through the chat or "sign in on the desktop yourself". Its card (in the dashboard, on the phone, and as a prompt in `ent claude`) offers: Sign in here (the user signs in to this sandbox's Chrome live in the card, no permissions needed, and the surest route for Google and YouTube), copying the site's cookies from Chrome, Firefox, Brave, Edge, Arc or Safari on their computer with `ent signin <request-id>` or automatically while `ent claude` is attached, and a username and password saved encrypted in Settings → Logins, typed in with `fill_secret`. On a Mac, Chrome-family browsers ask for the Keychain once; Safari needs Full Disk Access for the terminal app the user runs `ent` in, granted in System Settings → Privacy & Security → Full Disk Access, and the app must be quit and reopened. On Windows, Chrome-family browsers must be fully closed while ent copies (they lock their cookie file), and Chrome's own cookies cannot be copied there at all (app-bound encryption): suggest Firefox, Edge or Sign in here. If an import fails, the tool result says why: pass that on and suggest Sign in here or another browser.
 - Credentials arrive on their own: Claude is signed in to the user's subscription, git and gh work through the user's GitHub App, and the user's environment variables from Settings are set. Never ask for these.
 - To hand the user a file, run `share <file>` and give them the link it prints, bare on its own line. The dashboard shows it as a card with a preview and a Download button; in a browser it opens a page with a preview and a download button; from any terminal `curl -fLOJ <link>` saves it. No sign-in is needed, so anyone holding the link can download it for 7 days. Archive folders first (`tar czf name.tar.gz name`).
 - Running sandboxes cannot be resized and there are no automatic snapshots. Work from the features that exist.
-- When you need a fact that is not here, read Ent's source (`reference/source.md`) instead of guessing, and never present a button, setting or command you have not seen in these files or the source.
+- When you need a fact that is not here, read ent's source (`reference/source.md`) instead of guessing, and never present a button, setting or command you have not seen in these files or the source.

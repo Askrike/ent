@@ -190,7 +190,7 @@ func (s *Server) handleTestPush(w http.ResponseWriter, r *http.Request) {
 		if sub.UserID != userID || sub.Endpoint != req.Endpoint {
 			continue
 		}
-		msg := pushMessage{Title: "Ent notifications are on", Body: "You will hear from Claude here when a session needs you or finishes.", URL: "/sessions", Tag: "bat-test"}
+		msg := pushMessage{Title: "ent notifications are on", Body: "You will hear from Claude here when a session needs you or finishes.", URL: "/sessions", Tag: "bat-test"}
 		if err := s.deliver(r.Context(), sub, msg); err != nil {
 			writeError(w, http.StatusBadGateway, err.Error())
 			return

@@ -43,7 +43,7 @@ func loginCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "login [url]",
 		GroupID: "admin",
-		Short:   "Log the CLI in to an Ent server",
+		Short:   "Log the CLI in to an ent server",
 		Example: "  ent login ent.example.com\n  ent login https://ent.example.com --token bat_...",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -52,7 +52,7 @@ func loginCmd() *cobra.Command {
 				cfg.URL = normalizeURL(args[0])
 			}
 			if cfg.URL == "" {
-				return errors.New("pass the URL of your Ent server, e.g. ent login ent.example.com")
+				return errors.New("pass the URL of your ent server, e.g. ent login ent.example.com")
 			}
 			ctx := cmd.Context()
 			var status api.Status
@@ -192,7 +192,7 @@ func statusCmd() *cobra.Command {
 			}
 			out := map[string]any{"server": st, "cli": version.Version, "workers": nodes, "integrations": integ, "sandboxes": len(sbs)}
 			return output(out, func() {
-				fmt.Printf("%s %s %s\n\n", bold("Ent"), c.URL, dim("v"+st.Version))
+				fmt.Printf("%s %s %s\n\n", bold("ent"), c.URL, dim("v"+st.Version))
 				if outdated(st.Version) {
 					fmt.Printf("  %s cli          v%s, server runs v%s (ent update)\n", yellow("!"), version.Version, st.Version)
 				} else {
@@ -241,7 +241,7 @@ func statusCmd() *cobra.Command {
 				if integ.SandboxAccess.Enabled {
 					accessState = "on, sandboxes can create and manage their own sandboxes"
 				}
-				fmt.Printf("  %s Ent access   %s\n", check(integ.SandboxAccess.Enabled), accessState)
+				fmt.Printf("  %s ent access   %s\n", check(integ.SandboxAccess.Enabled), accessState)
 				fmt.Printf("  %s sandboxes    %d\n", check(true), len(sbs))
 			})
 		},
@@ -396,7 +396,7 @@ func workerCmd() *cobra.Command {
 			return worker.Join(cmd.Context(), join)
 		},
 	}
-	joinCmd.Flags().StringVar(&join.URL, "url", "", "URL of the Ent server")
+	joinCmd.Flags().StringVar(&join.URL, "url", "", "URL of the ent server")
 	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token")
 	joinCmd.Flags().StringVar(&join.Name, "name", "", "worker name (defaults to the hostname)")
 	joinCmd.Flags().StringVar(&join.Group, "group", "", "worker group (default "+api.DefaultGroup+")")
@@ -528,7 +528,7 @@ func configCmd() *cobra.Command {
 	}
 	github.Flags().StringVar(&ghToken, "token", "", "use a personal access token instead of a GitHub App")
 	github.Flags().BoolVar(&ghTokenStdin, "token-stdin", false, "read a personal access token from stdin or a prompt")
-	sandboxAccess := toggleCmd("sandbox-access", "Let sandboxes use Ent themselves (CLI, MCP server and skills)", "When on, every sandbox gets the ent CLI, the Ent MCP server and the Ent skills, with a token of its own. That token can only see and manage the sandboxes this sandbox created (and theirs), never your other sandboxes or settings. Turning it off revokes every sandbox token. Running sandboxes are updated right away.", "sandbox access", (*client.Client).SetSandboxAccess)
+	sandboxAccess := toggleCmd("sandbox-access", "Let sandboxes use ent themselves (CLI, MCP server and skills)", "When on, every sandbox gets the ent CLI, the ent MCP server and the ent skills, with a token of its own. That token can only see and manage the sandboxes this sandbox created (and theirs), never your other sandboxes or settings. Turning it off revokes every sandbox token. Running sandboxes are updated right away.", "sandbox access", (*client.Client).SetSandboxAccess)
 	cmd.AddCommand(claude, git, github, sandboxAccess)
 	return cmd
 }

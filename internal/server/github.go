@@ -226,7 +226,7 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 	}
 	readJSON(r, &req)
 	if s.setupRequired(r.Context()) && !s.validSetupToken(req.Token) {
-		writeError(w, http.StatusForbidden, "this setup link is not valid: open the link the Ent server printed when it started")
+		writeError(w, http.StatusForbidden, "this setup link is not valid: open the link the ent server printed when it started")
 		return
 	}
 	name := strings.TrimSpace(req.Name)
@@ -599,9 +599,9 @@ func (s *Server) githubToken(ctx context.Context, user api.User, owner string) (
 			return pat.Token, time.Now().Add(time.Hour), pat.Account, nil
 		}
 		if owner == "" {
-			return "", time.Time{}, "", errors.New("the GitHub App is not installed on any account you can use; install it from Settings in the Ent dashboard")
+			return "", time.Time{}, "", errors.New("the GitHub App is not installed on any account you can use; install it from Settings in the ent dashboard")
 		}
-		return "", time.Time{}, "", fmt.Errorf("the GitHub App is not installed on %s, or you have no access to it there; use Add organization under GitHub in the Ent dashboard settings", owner)
+		return "", time.Time{}, "", fmt.Errorf("the GitHub App is not installed on %s, or you have no access to it there; use Add organization under GitHub in the ent dashboard settings", owner)
 	}
 	body := map[string]any{}
 	if inst.Account.ID != user.GitHubID && !unlinkedAdmin(user) {

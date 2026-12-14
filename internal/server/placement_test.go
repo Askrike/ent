@@ -354,7 +354,7 @@ func TestAFullPickedWorkerPointsToTheWorkerThatHasRoom(t *testing.T) {
 		t.Fatal("a full worker took the sandbox")
 	}
 	got := s.pinnedWorkerProblem(ctx, err, want, "", at)
-	if got != "the worker you picked cannot take this sandbox: worker-full has 3072 MB memory free. worker-roomy has room: pick it, or let Ent choose the worker" {
+	if got != "the worker you picked cannot take this sandbox: worker-full has 3072 MB memory free. worker-roomy has room: pick it, or let ent choose the worker" {
 		t.Fatalf("got %q", got)
 	}
 	if got := s.pinnedWorkerProblem(ctx, err, want, "", inGroup("")); got != err.Error() {

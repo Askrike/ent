@@ -484,7 +484,7 @@ func sessionsCmd() *cobra.Command {
 		GroupID: "access",
 		Short:   "Pick a Claude Code session to open, or archive and delete them",
 		Long: "Lists the Claude Code sessions in your selected sandbox, including the ones started from the dashboard.\n" +
-			"In a terminal you pick one with the arrow keys and land in it: Ent attaches to Claude if it is still running and resumes it in tmux if not.\n" +
+			"In a terminal you pick one with the arrow keys and land in it: ent attaches to Claude if it is still running and resumes it in tmux if not.\n" +
 			"Archiving stops a session's Claude, cancels the messages still waiting for it and hides it from the list; opening it again restores it. --archived lists the archived ones.\n" +
 			"Give the start of a session id to open it directly. When the output is piped, or with --list, it prints a table.",
 		Example: "  ent sessions\n  ent sessions --all\n  ent sessions 3f9a\n  ent sessions --list\n  ent sessions archive 3f9a\n  ent sessions --archived\n  ent sessions rm 3f9a",
@@ -650,7 +650,7 @@ func sandboxForClaude(ctx context.Context, c *client.Client) (api.Sandbox, error
 	if err != nil || len(list) > 0 {
 		return resolveSandbox(ctx, c, "")
 	}
-	info("you have no sandbox yet, so Ent is starting one for you…")
+	info("you have no sandbox yet, so ent is starting one for you…")
 	sb, err := createFirstSandbox(ctx, c)
 	if err != nil {
 		return sb, err

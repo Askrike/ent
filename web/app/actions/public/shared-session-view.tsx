@@ -156,7 +156,7 @@ export const SharedSessionView = clientEntry(
       return (
         <div class="share-page">
           <header class="share-top">
-            <a href={signedIn ? '/sessions' : '/login'} aria-label="Ent home">
+            <a href={signedIn ? '/sessions' : '/login'} aria-label="ent home">
               <Wordmark size={17} />
             </a>
             <span class="share-badge">

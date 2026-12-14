@@ -1,4 +1,4 @@
-# Self-hosting Ent
+# Self-hosting ent
 
 This guide covers what the install script does, running the control plane without it, preparing workers, and fixing common problems.
 
@@ -21,7 +21,7 @@ Options: `--admin <github-user>` pins the admin, `--email` sets the Let's Encryp
 Until someone creates the GitHub App, the server prints a one-time link when it starts:
 
 ```text
-  Ent is not set up yet. Open this link to set it up:
+  ent is not set up yet. Open this link to set it up:
 
     https://ent.example.com/setup?token=3845c14d…
 ```
@@ -44,7 +44,7 @@ sudo install -m 0755 dist/bat-linux-amd64 /usr/local/bin/bat
 
 ```ini
 [Unit]
-Description=Ent control plane
+Description=ent control plane
 After=network-online.target
 Wants=network-online.target
 
@@ -105,7 +105,7 @@ Every worker belongs to a group, `default` unless you say otherwise. A new sandb
 
 Put a worker in a group when it joins (`--group gpu` on the install command, or the Group field in **Add worker**), or later with `ent worker group <worker> <group>` or the pencil next to Group on the worker's page.
 
-A sandbox's disk lives on its worker. When you start a stopped sandbox and its worker no longer has room, or is draining, Ent moves it to another worker in the same group first: the old worker flattens the disk into a standalone qcow2 file, streams it through the control plane to the new worker, and deletes its copy once the new one is in place. `ent move <sandbox> [--worker <name>]`, or **Move** next to the worker on the sandbox's Overview, does the same for a stopped sandbox on demand. Expect a few minutes for a large disk. A fork or a sandbox from a template goes to another worker the same way when its source is stopped and its own worker is full. A sandbox whose worker is offline cannot move, because its disk is there.
+A sandbox's disk lives on its worker. When you start a stopped sandbox and its worker no longer has room, or is draining, ent moves it to another worker in the same group first: the old worker flattens the disk into a standalone qcow2 file, streams it through the control plane to the new worker, and deletes its copy once the new one is in place. `ent move <sandbox> [--worker <name>]`, or **Move** next to the worker on the sandbox's Overview, does the same for a stopped sandbox on demand. Expect a few minutes for a large disk. A fork or a sandbox from a template goes to another worker the same way when its source is stopped and its own worker is full. A sandbox whose worker is offline cannot move, because its disk is there.
 
 What the installer sets up:
 

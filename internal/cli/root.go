@@ -22,8 +22,8 @@ const interruptedExitCode = 130
 func Execute() int {
 	root := &cobra.Command{
 		Use:           "ent",
-		Short:         "Ent: self-hosted cloud sandboxes for coding agents",
-		Long:          "Ent runs persistent Linux microVMs on your own servers, with GitHub and Claude Code ready inside.",
+		Short:         "ent: self-hosted cloud sandboxes for coding agents",
+		Long:          "ent runs persistent Linux microVMs on your own servers, with GitHub and Claude Code ready inside.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version.Version,

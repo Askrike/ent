@@ -103,7 +103,7 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 	hostHint := "'ent host " + rec.Name + " " + strconv.Itoa(port) + "'"
 	access, err := s.store.PortAccess(r.Context(), id, port)
 	if errors.Is(err, store.ErrNotFound) {
-		previewError(w, http.StatusNotFound, "Port not shared", "Port "+strconv.Itoa(port)+" of "+rec.Name+" is not shared. Share it from the Ent dashboard or with "+hostHint+".")
+		previewError(w, http.StatusNotFound, "Port not shared", "Port "+strconv.Itoa(port)+" of "+rec.Name+" is not shared. Share it from the ent dashboard or with "+hostHint+".")
 		return
 	}
 	if err != nil {
@@ -142,7 +142,7 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 	if !access.Public {
 		c, err := r.Cookie(s.previewCookieName())
 		if err != nil || !s.validPreviewToken(c.Value, id, port, access.Secret) {
-			previewError(w, http.StatusUnauthorized, "Private preview", "This port is private. Open it from the Ent dashboard, or run "+hostHint+" to get a signed link.")
+			previewError(w, http.StatusUnauthorized, "Private preview", "This port is private. Open it from the ent dashboard, or run "+hostHint+" to get a signed link.")
 			return
 		}
 		if !s.requestFromOwnSandbox(r, id) {
@@ -260,7 +260,7 @@ func previewError(w http.ResponseWriter, status int, title, msg string) {
 func errorPage(w http.ResponseWriter, status int, title, msg, head string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">%s<title>%s · Ent</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff;color:#171717;font:14px/1.5 ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}main{max-width:440px;padding:32px}h1{font-size:18px;font-weight:600;letter-spacing:-.01em;margin:0 0 6px}p{color:#5f5f5f;margin:0}.k{display:inline-block;margin-bottom:20px;font-weight:600;color:#171717}@media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#ededed}p{color:#a1a1a1}.k{color:#ededed}}</style></head><body><main><div class="k">Ent</div><h1>%s</h1><p>%s</p></main></body></html>`, head, htmlEscape(title), htmlEscape(title), htmlEscape(msg))
+	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">%s<title>%s · ent</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff;color:#171717;font:14px/1.5 ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}main{max-width:440px;padding:32px}h1{font-size:18px;font-weight:600;letter-spacing:-.01em;margin:0 0 6px}p{color:#5f5f5f;margin:0}.k{display:inline-block;margin-bottom:20px;font-weight:600;color:#171717}@media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#ededed}p{color:#a1a1a1}.k{color:#ededed}}</style></head><body><main><div class="k">ent</div><h1>%s</h1><p>%s</p></main></body></html>`, head, htmlEscape(title), htmlEscape(title), htmlEscape(msg))
 }
 
 func htmlEscape(s string) string {

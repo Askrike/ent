@@ -263,7 +263,7 @@ func (s *Server) handleFileLinkDownload(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if rec.State != api.SandboxRunning {
-		fileProblem(w, http.StatusServiceUnavailable, "The sandbox "+rec.Name+" that holds this file is stopped. Start it from the Ent dashboard and try again.")
+		fileProblem(w, http.StatusServiceUnavailable, "The sandbox "+rec.Name+" that holds this file is stopped. Start it from the ent dashboard and try again.")
 		return
 	}
 	info, err := s.statSandboxFile(r.Context(), rec.ID, link.Path)

@@ -115,7 +115,7 @@ let routineRun = {
   routineId: 'rt_1',
   triggerId: 'tg_1',
   status: 'missed',
-  reason: 'Ent was down past the catch-up window.',
+  reason: 'ent was down past the catch-up window.',
   prompt: 'Test',
   sandboxName: 'qa-run-1',
   session: { key: 'k1', sandboxId: 'sb2', sandboxName: 'qa-run-1', claudeId: 'c-run-1' },
@@ -191,7 +191,7 @@ describe('dashboard routes', () => {
     assert.equal(response.headers.get('Location'), '/login?next=%2Fsandboxes%2Fmossy-oak%3Ftab%3Dterminal')
     let login = await get('/login')
     assert.equal(login.status, 200)
-    assert.match(await login.text(), /Sign in to Ent/)
+    assert.match(await login.text(), /Sign in to ent/)
     fakeApi.status = { ...fakeApi.status, authenticated: true }
   })
 
@@ -202,7 +202,7 @@ describe('dashboard routes', () => {
     assert.equal(response.headers.get('Location'), '/setup')
     let setup = await get('/setup')
     assert.equal(setup.status, 200)
-    assert.match(await setup.text(), /Welcome to Ent/)
+    assert.match(await setup.text(), /Welcome to ent/)
     fakeApi.status = { ...fakeApi.status, setupRequired: false, authenticated: true }
   })
 
@@ -262,10 +262,10 @@ describe('dashboard routes', () => {
     assert.doesNotMatch(await response.text(), /Session not found/)
   })
 
-  it('keeps the title Ent knows for a session in a stopped sandbox', async () => {
+  it('keeps the title ent knows for a session in a stopped sandbox', async () => {
     let response = await get('/sandboxes/dry-dock/sessions/7d0e2a51-3b8c-4f0e-9a51-1c2d3e4f5a6b')
     assert.equal(response.status, 200)
-    assert.match(await response.text(), /<title>Greeting · Ent<\/title>/)
+    assert.match(await response.text(), /<title>Greeting · ent<\/title>/)
   })
 
   it('serves the web app manifest and service worker with the right content types', async () => {
@@ -296,7 +296,7 @@ describe('dashboard routes', () => {
     let signedIn = await get('/nonexistent')
     assert.equal(signedIn.status, 404)
     let html = await signedIn.text()
-    assert.match(html, /<title>Page not found · Ent<\/title>/)
+    assert.match(html, /<title>Page not found · ent<\/title>/)
     assert.match(html, /width=device-width/)
     assert.match(html, /href="\/sandboxes"/)
     fakeApi.status = { ...fakeApi.status, authenticated: false }
@@ -392,7 +392,7 @@ describe('dashboard routes', () => {
     assert.match(list, /href="\/routines"/)
     assert.doesNotMatch(list, /href="\/triggers"/)
     let detail = await (await get('/routines/qa')).text()
-    assert.match(detail, /Ent was down past the catch-up window/)
+    assert.match(detail, /ent was down past the catch-up window/)
     assert.match(detail, /href="\/sandboxes\/qa-run-1\/sessions\/c-run-1"/)
     assert.equal((await get('/triggers')).status, 404)
   })

@@ -21,7 +21,7 @@ const offlinePage = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>Offline · Ent</title>
+<title>Offline · ent</title>
 <style>
 :root { color-scheme: light dark; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: Canvas; color: CanvasText; padding: env(safe-area-inset-top) 24px env(safe-area-inset-bottom); text-align: center; }
@@ -33,7 +33,7 @@ button { font: inherit; font-size: 14px; padding: 8px 16px; border-radius: 6px; 
 <body>
 <main>
 <h1>You are offline</h1>
-<p>Ent needs a connection to reach your sandboxes.</p>
+<p>ent needs a connection to reach your sandboxes.</p>
 <button onclick="location.reload()">Try again</button>
 </main>
 <script>addEventListener('online', () => location.reload())</script>
@@ -167,14 +167,14 @@ self.addEventListener('push', (event) => {
   try {
     message = event.data ? event.data.json() : {}
   } catch {
-    message = { title: 'Ent', body: event.data ? event.data.text() : '' }
+    message = { title: 'ent', body: event.data ? event.data.text() : '' }
   }
   event.waitUntil(
     (async () => {
       let windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       let watching = windows.some((client) => client.focused && message.url && new URL(client.url).pathname === message.url)
       if (watching) return
-      await self.registration.showNotification(message.title || 'Ent', {
+      await self.registration.showNotification(message.title || 'ent', {
         body: message.body || '',
         tag: message.tag || undefined,
         renotify: Boolean(message.tag),

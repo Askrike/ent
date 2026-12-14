@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/hero.svg" alt="Ent — self-hosted cloud sandboxes for coding agents" width="100%">
+  <img src="docs/assets/hero.svg" alt="ent — self-hosted cloud sandboxes for coding agents" width="100%">
 </p>
 
 <p align="center">
@@ -20,7 +20,7 @@
 
 ---
 
-**Ent** (Swedish for *boat*) turns Linux servers you already own into a private cloud of **persistent microVM sandboxes for coding agents**. Each sandbox is a full Ubuntu machine that boots in about three seconds, already set up:
+**ent** (Swedish for *boat*) turns Linux servers you already own into a private cloud of **persistent microVM sandboxes for coding agents**. Each sandbox is a full Ubuntu machine that boots in about three seconds, already set up:
 
 - **Claude Code is signed in** to your subscription.
 - **`git` and `gh` work on your repositories** through your own GitHub App, with short-lived tokens that refresh themselves.
@@ -41,7 +41,7 @@ $ ent routine create nightly --cron '0 3 * * *' -s mossy-oak --cwd app --prompt 
 ```
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-sandboxes.png" alt="The Ent dashboard: sandboxes across two workers, with the session inbox in the sidebar" width="100%">
+  <img src="docs/screenshots/dashboard-sandboxes.png" alt="The ent dashboard: sandboxes across two workers, with the session inbox in the sidebar" width="100%">
 </p>
 
 ## What you get
@@ -98,13 +98,13 @@ curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-ser
 ✓ *.bat.yourdomain.com points there too
 ✓ pulled ghcr.io/askrike/ent:latest
 › Waiting for the HTTPS certificate from Let's Encrypt
-✓ Ent is running at https://bat.yourdomain.com
+✓ ent is running at https://bat.yourdomain.com
 
 This machine can run sandboxes too. Sandboxes are VMs that use its CPU, memory and disk.
 Run sandboxes on this machine? [Y/n]
 ✓ this machine is a worker
 
-✓ Ent is ready at https://bat.yourdomain.com
+✓ ent is ready at https://bat.yourdomain.com
 
   Finish setting up in your browser. This link creates the GitHub App that signs people in and makes you the admin:
 
@@ -129,7 +129,7 @@ curl -fsSL https://bat.yourdomain.com/install-cli.sh | sh
 
 On Windows, run `irm https://bat.yourdomain.com/install-cli.ps1 | iex` in PowerShell (Git Bash works with the command above too).
 
-It installs `bat`, signs you in through your browser, then `ent setup` connects GitHub and Claude, gives Claude Code on your computer the Ent MCP server and skills, and starts your first sandbox. The admin sends the same command to everyone they add on the **Users** page.
+It installs `bat`, signs you in through your browser, then `ent setup` connects GitHub and Claude, gives Claude Code on your computer the ent MCP server and skills, and starts your first sandbox. The admin sends the same command to everyone they add on the **Users** page.
 
 ### 4. Add more workers
 
@@ -251,7 +251,7 @@ Browser QA on every push:
 <summary><code>.github/workflows/bat-qa.yml</code></summary>
 
 ```yaml
-name: Ent QA
+name: ent QA
 on:
   push:
     branches: ['**']
@@ -264,7 +264,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 130
     steps:
-      - name: Run the Ent routine and wait for Claude's verdict
+      - name: Run the ent routine and wait for Claude's verdict
         env:
           BAT_ROUTINE_URL: ${{ secrets.BAT_ROUTINE_URL }}
         run: |
@@ -280,7 +280,7 @@ jobs:
             sleep 15
             if ! next=$(curl -fsS -H "Authorization: Bearer $token" "$base/api/v1/runs/$id"); then
               misses=$((misses + 1))
-              [ "$misses" -lt 20 ] || { echo "::error::Ent has not answered about this run for 5 minutes"; exit 1; }
+              [ "$misses" -lt 20 ] || { echo "::error::ent has not answered about this run for 5 minutes"; exit 1; }
               continue
             fi
             misses=0
@@ -290,20 +290,20 @@ jobs:
           summary=$(echo "$run" | jq -r '.summary // .reason // empty')
           session=$(echo "$run" | jq -r --arg base "$base" 'if .session then "\($base)/sandboxes/\(.session.sandboxName)/sessions/\(.session.claudeId)" else empty end')
           if [ "$status" = skipped ]; then
-            echo "::warning::Ent did not test this commit: $summary"
-            echo "### Ent: not tested, $summary" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::ent did not test this commit: $summary"
+            echo "### ent: not tested, $summary" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           echo "$summary"
-          { echo "### Ent: $status"; echo; echo "$summary"; if [ -n "$session" ]; then echo; echo "[Open the Claude session]($session)"; fi; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### ent: $status"; echo; echo "$summary"; if [ -n "$session" ]; then echo; echo "[Open the Claude session]($session)"; fi; } >> "$GITHUB_STEP_SUMMARY"
           [ "$status" = succeeded ]
 ```
 
 </details>
 
-The webhook answers `202` with `{"runs":[…]}`, each run with its `id`. A repeated `Idempotency-Key` (or GitHub's own `X-GitHub-Delivery`) returns the same run instead of starting another. `GET /api/v1/runs/<id>` reports a run's `status` (`queued`, `running`, then `succeeded`, `failed`, `skipped` and so on), `summary` and `session`; it accepts an API token or the webhook's own token as a bearer token, so the job polls without an Ent login. From a terminal, `ent routine run qa --wait` prints Claude's summary and exits 1 if the run failed, and `ent routine runs qa` lists recent runs.
+The webhook answers `202` with `{"runs":[…]}`, each run with its `id`. A repeated `Idempotency-Key` (or GitHub's own `X-GitHub-Delivery`) returns the same run instead of starting another. `GET /api/v1/runs/<id>` reports a run's `status` (`queued`, `running`, then `succeeded`, `failed`, `skipped` and so on), `summary` and `session`; it accepts an API token or the webhook's own token as a bearer token, so the job polls without an ent login. From a terminal, `ent routine run qa --wait` prints Claude's summary and exits 1 if the run failed, and `ent routine runs qa` lists recent runs.
 
-Ent tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common user flows, and a routine fired every day walks through them on the live dashboard and pushes fixes for what it finds broken.
+ent tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common user flows, and a routine fired every day walks through them on the live dashboard and pushes fixes for what it finds broken.
 
 ## Inside a sandbox
 
@@ -312,10 +312,10 @@ Ent tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common u
 | OS | Ubuntu 24.04, user `user` with passwordless sudo, systemd |
 | Languages | Node 24 (pnpm, bun), Python 3.12 (uv, pipx), Go, Rust |
 | Tools | Docker + Compose, git, gh, ripgrep, jq, ffmpeg, tmux, build-essential |
-| Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome, `desktop` MCP for any GUI app, an Ent plugin with `schedule` and `create_routine` so Claude can do things later or on a schedule, and `request_login` so you sign its Chrome in to a site from the dashboard |
+| Agents | Claude Code (signed in), Playwright MCP wired to the desktop Chrome, `desktop` MCP for any GUI app, an ent plugin with `schedule` and `create_routine` so Claude can do things later or on a schedule, and `request_login` so you sign its Chrome in to a site from the dashboard |
 | Desktop | XFCE at 1920×1080, Google Chrome |
 | Network | Private IP, outbound internet, cloud metadata blocked, sandboxes isolated from each other |
-| Helpers | `expose <port>` prints a preview URL and `share <file>` a download link that shows as a file card in the session; Claude gets a `ent` skill describing how Ent works (the machine, dashboard, previews, accounts, GitHub, Claude subscriptions, templates, routines, the CLI) and where its source is, so it can help with anything Ent offers; with **Ent in sandboxes** on (Settings), the `ent` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
+| Helpers | `expose <port>` prints a preview URL and `share <file>` a download link that shows as a file card in the session; Claude gets an `ent` skill describing how ent works (the machine, dashboard, previews, accounts, GitHub, Claude subscriptions, templates, routines, the CLI) and where its source is, so it can help with anything ent offers; with **ent in sandboxes** on (Settings), the `ent` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
 
 Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boots the same disk in about three seconds. If a worker reboots, sandboxes that were running come back up.
 
@@ -406,7 +406,7 @@ The **MCP server** gives any MCP client:
 - **Routines:** `list_routines`, `create_routine`, `run_routine`, `delete_routine`
 - **Desktop:** `desktop_screenshot`, `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_launch`, `desktop_windows`, `desktop_focus`
 
-The **skills** teach Claude Code to use Ent well:
+The **skills** teach Claude Code to use ent well:
 
 | Skill | What it covers |
 |---|---|
@@ -499,7 +499,7 @@ cd web && pnpm install && pnpm dev
 go run ./cmd/bat server --url http://localhost:8080 --web-upstream http://127.0.0.1:44200
 ```
 
-The VM layer needs Linux with KVM. [`deploy/gcp-dev`](deploy/gcp-dev) has Terraform for a cheap spot VM with nested virtualization and a `deploy.sh` that ships a build to it; that is how Ent is developed.
+The VM layer needs Linux with KVM. [`deploy/gcp-dev`](deploy/gcp-dev) has Terraform for a cheap spot VM with nested virtualization and a `deploy.sh` that ships a build to it; that is how ent is developed.
 
 ```text
 cmd/bat            CLI, control plane and worker in one binary

@@ -45,7 +45,7 @@ func LocalRunner(ctx context.Context, command string) (string, error) {
 const localInstructions = `You can see and control this machine's desktop (display :1, 1920x1080) like a person with a mouse and keyboard, in any GUI application, not only a browser. Take a screenshot, act on what you see, then take another screenshot to confirm. Coordinates are pixels in the screenshot. For websites, prefer the browser tools; use these for native apps such as editors, terminals and file managers.`
 
 func ServeLocal(ctx context.Context) error {
-	s := sdk.NewServer(&sdk.Implementation{Name: "desktop", Title: "Ent desktop", Version: version.Version}, &sdk.ServerOptions{Instructions: localInstructions})
+	s := sdk.NewServer(&sdk.Implementation{Name: "desktop", Title: "ent desktop", Version: version.Version}, &sdk.ServerOptions{Instructions: localInstructions})
 	Register(s, func(context.Context, string) (Desktop, error) {
 		return Desktop{Run: LocalRunner}, nil
 	}, false)

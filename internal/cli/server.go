@@ -21,7 +21,7 @@ func serverCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "server",
 		GroupID: "admin",
-		Short:   "Run the Ent control plane (API, dashboard, worker gateway)",
+		Short:   "Run the ent control plane (API, dashboard, worker gateway)",
 		Example: "  ent server --url https://ent.example.com --data /var/lib/bat\n  ent server --url https://ent.example.com --addr :443 --tls",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cfg.WebDir != "" && cfg.WebUpstream == "" {

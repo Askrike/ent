@@ -21,7 +21,7 @@ import (
 func (s *Server) webHandler() http.Handler {
 	if s.cfg.WebUpstream == "" {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			previewError(w, http.StatusServiceUnavailable, "Dashboard not running", "The Ent API is up, but no dashboard is configured. Start the server with --web-dir or --web-upstream.")
+			previewError(w, http.StatusServiceUnavailable, "Dashboard not running", "The ent API is up, but no dashboard is configured. Start the server with --web-dir or --web-upstream.")
 		})
 	}
 	target, err := url.Parse(s.cfg.WebUpstream)

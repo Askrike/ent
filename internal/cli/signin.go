@@ -440,7 +440,7 @@ func (w *loginWatcher) fullDiskAccessScript(blocked api.CookieImport) string {
 	text := "\n  " + strings.Join(lines, "\n  ")
 	question := fmt.Sprintf("printf '%%s' %s; IFS= read -rsn1 key; %s", shellQuote(text), keys)
 	return w.findClient() + fmt.Sprintf(`[ -n "$tty" ] || exit %d
-exec tmux display-popup -c "$tty" -w %d -h %d -T ' Ent ' -E %s
+exec tmux display-popup -c "$tty" -w %d -h %d -T ' ent ' -E %s
 `, confirmNoClient, popupWidth, len(lines)+4, shellQuote("bash -c "+shellQuote(question)))
 }
 
@@ -492,7 +492,7 @@ func (w *loginWatcher) confirmScript(r api.SiteLoginRequest) string {
 	question := fmt.Sprintf("printf '\\n  Copy your %%s sign-in from %%s\\n  on this computer into %%s?\\n\\n  Only %%s cookies are copied.\\n  Claude never sees them.\\n\\n  y  yes      any other key  no  ' %s %s %s %s; IFS= read -rsn1 key; [ \"$key\" = y ] || [ \"$key\" = Y ]",
 		shellQuote(r.Site), shellQuote(cmpOr(r.Browser, "your browser")), shellQuote(r.SandboxName), shellQuote(r.Site))
 	return w.findClient() + fmt.Sprintf(`[ -n "$tty" ] || exit %d
-exec tmux display-popup -c "$tty" -w %d -h %d -T ' Ent ' -E %s
+exec tmux display-popup -c "$tty" -w %d -h %d -T ' ent ' -E %s
 `, confirmNoClient, popupWidth, popupHeight, shellQuote("bash -c "+shellQuote(question)))
 }
 

@@ -64,7 +64,7 @@ These variables are set for every login shell (from `/etc/bat/env`, loaded by `/
 | `BAT_PREVIEW_DOMAIN` | the domain previews live under ($BAT_PREVIEW_DOMAIN) |
 | `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`, `RAILS_DEVELOPMENT_HOSTS` | let Vite and Rails dev servers accept preview hostnames |
 | `ANDROID_SERIAL` | the Android phone, when that tool is on |
-| `BAT_SANDBOX_TOKEN` | only with Ent in sandboxes or admin sandboxes (`automation.md`) |
+| `BAT_SANDBOX_TOKEN` | only with ent in sandboxes or admin sandboxes (`automation.md`) |
 | the user's own variables | from Settings → Environment |
 
 Claude Code also sets `CLAUDE_CODE_SESSION_ID` for the current session. A systemd service gets these by running its command through `bash -lc`.
@@ -73,11 +73,11 @@ Claude Code also sets `CLAUDE_CODE_SESSION_ID` for the current session. A system
 
 - `~/.bat/uploads/<folder>/<name>`: files the user attached in the dashboard.
 - `~/.claude/projects/*/<session-id>.jsonl`: Claude session transcripts, which the dashboard reads.
-- `~/.claude/skills/`: skills, including this one, rewritten by Ent each time the sandbox is configured.
-- `/etc/claude-code/CLAUDE.md`: the instructions Ent gives every Claude here.
+- `~/.claude/skills/`: skills, including this one, rewritten by ent each time the sandbox is configured.
+- `/etc/claude-code/CLAUDE.md`: the instructions ent gives every Claude here.
 - `/etc/bat/env`: the environment above.
 - Repositories chosen when the sandbox was created are cloned into `/home/user/<repo>`.
 
 ## The agent
 
-`bat-agent` runs as a service. The control plane sends it configuration on every boot and whenever settings change (tools, Claude account, environment variables, rename). A rename changes the hostname, `/etc/hostname` and `/etc/hosts` right away, without a restart, and `$BAT_SANDBOX_NAME` in new shells; Chrome keeps running. `bat-agent version` prints the Ent commit it was built from. It updates itself when the control plane is deployed.
+`bat-agent` runs as a service. The control plane sends it configuration on every boot and whenever settings change (tools, Claude account, environment variables, rename). A rename changes the hostname, `/etc/hostname` and `/etc/hosts` right away, without a restart, and `$BAT_SANDBOX_NAME` in new shells; Chrome keeps running. `bat-agent version` prints the ent commit it was built from. It updates itself when the control plane is deployed.

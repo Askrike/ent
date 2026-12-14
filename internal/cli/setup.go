@@ -136,7 +136,7 @@ func setupGitHub(ctx context.Context, c *client.Client, me api.User) (bool, erro
 		stepWarn("the admin of this server has not set up GitHub yet")
 		return false, nil
 	case gh.Private && !strings.EqualFold(gh.Owner, me.Login):
-		stepWarn("the Ent GitHub App is private, so only @%s can install it.", gh.Owner)
+		stepWarn("the ent GitHub App is private, so only @%s can install it.", gh.Owner)
 		stepText("Ask them to make it public, then run %s", cyan("ent setup"))
 		return false, nil
 	}
@@ -247,7 +247,7 @@ func setupAgents() {
 		if r.MCP {
 			stepDone("%s can now start sandboxes and hand work to them", r.Agent)
 		} else {
-			stepWarn("%s got the Ent skills but not the MCP server: %s", r.Agent, r.Error)
+			stepWarn("%s got the ent skills but not the MCP server: %s", r.Agent, r.Error)
 		}
 	}
 }
@@ -310,13 +310,13 @@ func waitFirstSandbox(ctx context.Context, c *client.Client, pending <-chan firs
 
 func printCheatSheet(baseURL, sandbox string, github, claude bool) {
 	key := func(k string) string { return cyan(fmt.Sprintf("%-14s", k)) }
-	fmt.Fprintf(os.Stderr, "\n%s\n\n", bold("That's it. Use Ent like you use Claude Code:"))
+	fmt.Fprintf(os.Stderr, "\n%s\n\n", bold("That's it. Use ent like you use Claude Code:"))
 	fmt.Fprintf(os.Stderr, "  %s Claude Code, but running in %s, not on this machine\n", key("ent claude"), bold(sandbox))
 	fmt.Fprintf(os.Stderr, "  %s jump back in, from any terminal\n", key("ent claude -c"))
 	fmt.Fprintf(os.Stderr, "  %s end the session\n", key("/exit"))
 	fmt.Fprintf(os.Stderr, "\n  Close the terminal whenever you like. Claude keeps working in %s,\n  even with your laptop shut.\n", bold(sandbox))
 	fmt.Fprintf(os.Stderr, "\n  Watch and steer your sessions from a browser or your phone:\n  %s\n", cyan(baseURL+"/sessions"))
-	fmt.Fprintf(os.Stderr, "\n  Questions? Ask your coding agent, e.g. %s\n", bold("\"what can I do with Ent?\""))
+	fmt.Fprintf(os.Stderr, "\n  Questions? Ask your coding agent, e.g. %s\n", bold("\"what can I do with ent?\""))
 	if !claude {
 		fmt.Fprintf(os.Stderr, "\n  %s Claude isn't signed in yet, so Claude Code will ask you to log in. %s fixes that.\n", yellow("!"), cyan("ent setup"))
 	}
@@ -335,7 +335,7 @@ func setupCmd() *cobra.Command {
 		Use:     "setup",
 		GroupID: "admin",
 		Short:   "Get ready in a minute: connect GitHub and Claude, set up your agents, start a sandbox",
-		Long:    "Walks you through everything Ent needs, skipping what is already done: connect GitHub, sign in to Claude, add the Ent MCP server and skills to the coding agents on this machine, and start your first sandbox. Run it again at any time.",
+		Long:    "Walks you through everything ent needs, skipping what is already done: connect GitHub, sign in to Claude, add the ent MCP server and skills to the coding agents on this machine, and start your first sandbox. Run it again at any time.",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -347,7 +347,7 @@ func setupCmd() *cobra.Command {
 				return errors.New("ent setup asks questions, so run it in a terminal")
 			}
 			me, _ := c.Me(ctx)
-			hello := "Welcome to Ent"
+			hello := "Welcome to ent"
 			if me.Login != "" {
 				hello += ", @" + me.Login
 			}

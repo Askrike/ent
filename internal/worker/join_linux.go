@@ -146,7 +146,7 @@ func InstallUnit(root string) error {
 	}
 	exe, _ = filepath.EvalSymlinks(exe)
 	unit := fmt.Sprintf(`[Unit]
-Description=Ent worker
+Description=ent worker
 After=network-online.target
 Wants=network-online.target
 

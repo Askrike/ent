@@ -858,7 +858,7 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
             </label>
           )}
           <label class="field">
-            <span class="label">If Ent missed a run</span>
+            <span class="label">If ent missed a run</span>
             <select
               class="select"
               value={policy.catchup}

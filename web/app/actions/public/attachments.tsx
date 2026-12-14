@@ -49,7 +49,7 @@ function upload(sandboxId: string, file: File, name: string, onProgress: (fracti
       if (request.status >= 200 && request.status < 300 && data.path) resolve(data.path)
       else reject(new ApiError(request.status, data.error ?? `Upload failed (${request.status})`))
     })
-    request.addEventListener('error', () => reject(new ApiError(0, 'Could not reach the Ent server.')))
+    request.addEventListener('error', () => reject(new ApiError(0, 'Could not reach the ent server.')))
     request.send(file)
   })
 }

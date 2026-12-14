@@ -96,7 +96,7 @@ export const LoginsView = clientEntry(
           await api(`${loginPath(target.login)}/sandboxes/${encodeURIComponent(sandboxId)}`, { method: 'PUT' })
           let login = logins.find((entry) => entry.id === target.login.id) ?? target.login
           replace({ ...login, sandboxes: [...login.sandboxes, sandboxId] })
-          toast.success(`${sandboxName(sandboxId)} can use it now`, 'Claude there can have Ent type this login when a site asks it to sign in.')
+          toast.success(`${sandboxName(sandboxId)} can use it now`, 'Claude there can have ent type this login when a site asks it to sign in.')
         }
         editing = null
       } catch (caught) {
@@ -150,8 +150,8 @@ export const LoginsView = clientEntry(
 
     function dialogDescription(target: Editing | null) {
       if (target?.mode === 'edit') return 'Leave the password empty to keep the current one. Sandboxes that are signed in stay signed in.'
-      if (target?.mode === 'grant') return `Claude in that sandbox can then have Ent type ${target.login.username} when the site asks it to sign in.`
-      return 'Ent types it into a sandbox’s Chrome when Claude there has to sign in. Claude never sees it.'
+      if (target?.mode === 'grant') return `Claude in that sandbox can then have ent type ${target.login.username} when the site asks it to sign in.`
+      return 'ent types it into a sandbox’s Chrome when Claude there has to sign in. Claude never sees it.'
     }
 
     function submitLabel(target: Editing | null) {
@@ -167,7 +167,7 @@ export const LoginsView = clientEntry(
             2FA secret <span class="faint">optional</span>
           </span>
           <input class="input mono" name="totp" type="text" autocomplete="off" autocapitalize="characters" spellcheck={false} placeholder={placeholder} />
-          <span class="hint">The setup key behind the QR code. Ent makes the six-digit codes, so Claude can sign in again later.</span>
+          <span class="hint">The setup key behind the QR code. ent makes the six-digit codes, so Claude can sign in again later.</span>
         </label>
       )
     }
@@ -284,7 +284,7 @@ export const LoginsView = clientEntry(
         </div>
         <SettingsTabs current="logins" admin={handle.props.admin} />
         <div class="page-header settings-intro">
-          <p class="page-subtitle">Logins Ent can type into your sandboxes’ Chrome when Claude has to sign in. They stay encrypted on your Ent server and Claude never sees them.</p>
+          <p class="page-subtitle">Logins ent can type into your sandboxes’ Chrome when Claude has to sign in. They stay encrypted on your ent server and Claude never sees them.</p>
           <button type="button" class="btn btn-primary" mix={on('click', () => open({ mode: 'add' }))}>
             <Icon name="plus" size={15} />
             Add login
@@ -426,7 +426,7 @@ export const LoginsView = clientEntry(
           title={pending?.kind === 'delete' ? `Delete the ${siteName(pending.login.site)} login?` : `Revoke ${pending ? sandboxName(pending.kind === 'revoke' ? pending.sandboxId : '') : ''}?`}
           body={
             pending?.kind === 'delete'
-              ? `Ent forgets ${pending.login.username} and its password${pending.login.hasTotp ? ' and 2FA secret' : ''}. Sandboxes that are signed in stay signed in until the site signs them out.`
+              ? `ent forgets ${pending.login.username} and its password${pending.login.hasTotp ? ' and 2FA secret' : ''}. Sandboxes that are signed in stay signed in until the site signs them out.`
               : 'Claude in that sandbox can no longer type this login. It stays saved for the other sandboxes.'
           }
           confirmLabel={pending?.kind === 'delete' ? 'Delete login' : 'Revoke'}

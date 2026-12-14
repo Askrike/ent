@@ -10,7 +10,7 @@ Each user brings their own Claude subscription and GitHub access. A sandbox carr
 
 ## GitHub
 
-The Ent server has one GitHub App, created by the admin and used for sign-in and repository access. Each user installs it on their account and on any organizations, and chooses which repositories it may use (Settings → GitHub: Install, Manage repositories, Add organization, Refresh). Organizations may need an owner to approve the installation, and SSO or IP allow lists can block it. If the app is private to the admin's account, only the admin's accounts can install it; the admin can make it public.
+The ent server has one GitHub App, created by the admin and used for sign-in and repository access. Each user installs it on their account and on any organizations, and chooses which repositories it may use (Settings → GitHub: Install, Manage repositories, Add organization, Refresh). Organizations may need an owner to approve the installation, and SSO or IP allow lists can block it. If the app is private to the admin's account, only the admin's accounts can install it; the admin can make it public.
 
 In the sandbox:
 
@@ -18,7 +18,7 @@ In the sandbox:
 - `gh` acts as the user with the app's user access token (`gh auth status`), so it reaches what the user can reach where the app is installed.
 - A repository the app is not installed on looks like "Repository not found" to git, because GitHub hides private repositories it will not show.
 - Commits are authored with Settings → Git identity, or the GitHub login and noreply email by default.
-- Instead of the app, a user can give Ent a personal access token with `ent config github --token`, which then supplies the credentials.
+- Instead of the app, a user can give ent a personal access token with `ent config github --token`, which then supplies the credentials.
 
 ## Claude subscriptions
 
@@ -26,7 +26,7 @@ Users sign in with Claude in Settings → Claude Code (or `ent config claude`). 
 
 Settings → Session model sets the default model for new sessions; a session can be started with another model or switched while running.
 
-There is no API key involved and no per-message charge from Ent.
+There is no API key involved and no per-message charge from ent.
 
 ## Environment variables
 
@@ -38,4 +38,4 @@ Settings → API tokens creates tokens for the `ent` CLI and scripts.
 
 ## Cost
 
-Ent has no billing. The servers are the user's or their organization's own, so a running sandbox costs a share of that server's capacity and a stopped one costs only disk. Claude usage counts against the connected Claude plan.
+ent has no billing. The servers are the user's or their organization's own, so a running sandbox costs a share of that server's capacity and a stopped one costs only disk. Claude usage counts against the connected Claude plan.

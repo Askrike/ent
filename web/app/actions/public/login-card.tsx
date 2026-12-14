@@ -280,7 +280,7 @@ function PasswordForm(
               placeholder="JBSW Y3DP EHPK 3PXP"
               disabled={busy}
             />
-            <span class="hint">The setup key behind the QR code. Ent makes the six-digit codes, so Claude can sign in again later.</span>
+            <span class="hint">The setup key behind the QR code. ent makes the six-digit codes, so Claude can sign in again later.</span>
           </label>
         ) : (
           <button
@@ -298,19 +298,19 @@ function PasswordForm(
         <label class="check login-save">
           <Switch
             checked={save}
-            label="Save to Ent Logins"
+            label="Save to ent Logins"
             onChange={(checked) => {
               save = checked
               handle.update()
             }}
           />
           <span>
-            Save to Ent Logins <span class="faint">so Claude can sign in again by itself</span>
+            Save to ent Logins <span class="faint">so Claude can sign in again by itself</span>
           </span>
         </label>
         <p class="login-privacy">
           <Icon name="shield" size={13} />
-          <span>Encrypted on your Ent server. Claude never sees these; it can only have Ent type them into the sandbox’s Chrome.</span>
+          <span>Encrypted on your ent server. Claude never sees these; it can only have ent type them into the sandbox’s Chrome.</span>
         </p>
         <div class="login-actions">
           <button type="button" class="btn btn-ghost btn-sm" disabled={busy} mix={on('click', onBack)}>
@@ -455,7 +455,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
           </span>
           <span class="login-route-body">
             <span class="login-route-label">Username and password</span>
-            <span class="login-route-description">{saved.length ? `${saved.length} saved for ${siteName(request.site)}, or add one` : 'Saved encrypted in Ent. Claude never sees them'}</span>
+            <span class="login-route-description">{saved.length ? `${saved.length} saved for ${siteName(request.site)}, or add one` : 'Saved encrypted in ent. Claude never sees them'}</span>
           </span>
           <Icon name="chevronRight" size={14} class="login-route-chevron" />
         </button>

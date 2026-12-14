@@ -184,7 +184,7 @@ func (s *Server) handleClaudeLoginRedirect(w http.ResponseWriter, r *http.Reques
 	state := r.PathValue("state")
 	verifier, ok := s.claudeLogins.verifier(state)
 	if !ok {
-		previewError(w, http.StatusNotFound, "Sign-in link expired", "Start the Claude sign-in again from your terminal or the Ent dashboard.")
+		previewError(w, http.StatusNotFound, "Sign-in link expired", "Start the Claude sign-in again from your terminal or the ent dashboard.")
 		return
 	}
 	http.Redirect(w, r, claudeAuthorizeLink(state, verifier), http.StatusFound)

@@ -18,7 +18,7 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
       let origin = typeof location === 'undefined' ? 'https://ent.example.com' : location.origin
       return (
         <div class="auth-card">
-          <h1>Welcome to Ent</h1>
+          <h1>Welcome to ent</h1>
           <p class="auth-sub">
             This server is not set up yet. So that only you can set it up, open the one-time setup link it printed when it started. The install
             script shows it at the end.
@@ -34,9 +34,9 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
     }
     return (
       <div class="auth-card">
-        <h1>Welcome to Ent</h1>
+        <h1>Welcome to ent</h1>
         <p class="auth-sub">
-          Everyone signs in to Ent with GitHub. Ent first creates a GitHub App for this server, which handles sign-in and gives sandboxes
+          Everyone signs in to ent with GitHub. ent first creates a GitHub App for this server, which handles sign-in and gives sandboxes
           short-lived tokens for the repositories each person grants.
         </p>
         <form
@@ -96,7 +96,7 @@ export const LoginView = clientEntry(
       let { next, passwordLogin } = handle.props
       return (
         <div class="auth-card">
-          <h1>Sign in to Ent</h1>
+          <h1>Sign in to ent</h1>
           <p class="auth-sub">
             {next?.startsWith('/share/')
               ? 'This session is shared with people who have an account on this server. Sign in with the GitHub account your admin added to see it.'
@@ -209,7 +209,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
     let groups = code.includes('-') ? code.split('-') : [code]
     return (
       <div class="auth-card">
-        <h1>Authorize the Ent CLI?</h1>
+        <h1>Authorize the ent CLI?</h1>
         <p class="auth-sub">
           Make sure this code matches the one shown in your terminal after running <code>ent login</code>.
           {handle.props.login && (
@@ -248,7 +248,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
           <div class="stack">
             <div class="callout warn">
               <Icon name="alert" />
-              <span>This grants full access to your Ent account and sandboxes. Only approve if you started this sign-in yourself.</span>
+              <span>This grants full access to your ent account and sandboxes. Only approve if you started this sign-in yourself.</span>
             </div>
             <ErrorText message={error} />
             {stale ? (

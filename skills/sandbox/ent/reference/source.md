@@ -1,6 +1,6 @@
-# Ent's source code
+# ent's source code
 
-Ent is open source: https://github.com/Askrike/ent (MIT). When these reference files do not answer a question, read the code instead of guessing. The code is the truth; these files are a summary of it.
+ent is open source: https://github.com/Askrike/ent (MIT). When these reference files do not answer a question, read the code instead of guessing. The code is the truth; these files are a summary of it.
 
 ## Get it
 
@@ -31,7 +31,7 @@ If the clone fails with "not found", the repository is not visible to the user's
 | `internal/worker` | worker nodes: Cloud Hypervisor VMs, networking, forks, the sandbox image (`image/provision.sh` lists what is installed) |
 | `internal/cli` | `ent` CLI commands |
 | `internal/mcp` | the MCP server, still registered under its old name `bat` (its tools are `mcp__bat__*`) |
-| `internal/claudeplugin`, `internal/batchannel` | the Ent plugin for Claude Code in each sandbox: the `schedule`, `create_routine`, `list_routines`, `cancel_routine` and `report_run` tools, and delivery of queued messages |
+| `internal/claudeplugin`, `internal/batchannel` | the ent plugin for Claude Code in each sandbox: the `schedule`, `create_routine`, `list_routines`, `cancel_routine` and `report_run` tools, and delivery of queued messages |
 | `internal/desktop`, `internal/sandboxtools` | desktop MCP, DevTools MCP, Android |
 | `internal/store` | SQLite schema and queries |
 | `web/` | the dashboard (Remix 3, TypeScript); `web/app/routes.ts` lists its pages |
@@ -42,4 +42,4 @@ Search with `rg`, for example `rg -n "Port not shared" ~/.cache/bat-source` to f
 
 ## Reporting problems
 
-If you find a bug in Ent, tell the user what you found with file and line references. Open an issue with `gh issue create -R Askrike/ent` only if the user asks you to.
+If you find a bug in ent, tell the user what you found with file and line references. Open an issue with `gh issue create -R Askrike/ent` only if the user asks you to.

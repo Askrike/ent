@@ -1096,7 +1096,7 @@ func (s *Server) sendToPane(ctx context.Context, w http.ResponseWriter, sandboxI
 	w.WriteHeader(http.StatusNoContent)
 }
 
-const notInTmux = "this session isn't running inside tmux, so Ent can't type into it"
+const notInTmux = "this session isn't running inside tmux, so ent can't type into it"
 
 func (s *Server) findLiveSession(ctx context.Context, sandboxID, sid string) (liveSession, bool, error) {
 	var out limitedBuffer

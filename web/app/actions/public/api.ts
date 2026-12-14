@@ -28,7 +28,7 @@ export async function api<T = unknown>(
     })
   } catch (error) {
     if (options.signal?.aborted) throw error
-    throw new ApiError(0, 'Could not reach the Ent server. Check your connection.')
+    throw new ApiError(0, 'Could not reach the ent server. Check your connection.')
   }
   if (response.status === 401 && !path.startsWith('/api/v1/auth/')) {
     location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`

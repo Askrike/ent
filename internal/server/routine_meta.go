@@ -38,7 +38,7 @@ func (s *Server) callerSession(ctx context.Context, rec store.SandboxRecord, c a
 		}
 		return s.ensureSession(ctx, rec, c.ClaudeID)
 	}
-	return store.SessionRecord{}, failWith(http.StatusBadRequest, "Ent could not tell which Claude session this is; try again after your next message")
+	return store.SessionRecord{}, failWith(http.StatusBadRequest, "ent could not tell which Claude session this is; try again after your next message")
 }
 
 func automatedTurn(sess store.SessionRecord) string {
@@ -82,7 +82,7 @@ func (s *Server) checkClaudeMayCreate(ctx context.Context, sess store.SessionRec
 		return err
 	}
 	if n >= claudeRoutinesPerUser {
-		return failWith(http.StatusTooManyRequests, fmt.Sprintf("The user already has %d routines made by Claude. Ask them to remove some in Ent's Routines page first.", n))
+		return failWith(http.StatusTooManyRequests, fmt.Sprintf("The user already has %d routines made by Claude. Ask them to remove some in ent's Routines page first.", n))
 	}
 	return nil
 }
@@ -146,7 +146,7 @@ func (s *Server) handleMetaSchedule(w http.ResponseWriter, r *http.Request) {
 	case !zoneKnown:
 		zone = "UTC"
 	}
-	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s, %s, in %s. At that time Ent will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session and in Ent under Routines, where the user can change or cancel it.", routine.ID, schedule.Echo(at, loc), untilWords(time.Until(at)), zone)
+	text := fmt.Sprintf("Scheduled reminder (routine %s) for %s, %s, in %s. At that time ent will send the prompt to this session as a new message, starting the sandbox and resuming the session if needed. It shows as a reminder card in this session and in ent under Routines, where the user can change or cancel it.", routine.ID, schedule.Echo(at, loc), untilWords(time.Until(at)), zone)
 	if !zoneKnown {
 		text += unknownZoneNote
 	}
@@ -179,7 +179,7 @@ func plural(n int64, unit string) string {
 	return strconv.FormatInt(n, 10) + " " + unit + "s"
 }
 
-const unknownZoneNote = " The user's time zone is not known to Ent yet, so this time is in UTC. If they meant a local time, ask which time zone they are in, cancel this one and call again with timezone set."
+const unknownZoneNote = " The user's time zone is not known to ent yet, so this time is in UTC. If they meant a local time, ask which time zone they are in, cancel this one and call again with timezone set."
 
 var confirmationWords = []string{"yes", "y", "yep", "yeah", "yup", "ok", "okay", "sure", "confirm", "confirmed", "do it", "go ahead", "create it", "please do", "sounds good", "absolutely", "ja", "japp", "gör det", "kör"}
 
@@ -402,14 +402,14 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case honored:
 		s.notifyRoutineCreated(ctx, view, rec.UserID)
-		text = fmt.Sprintf("Created routine %s (%s): %s, %s. It is active now. The user can undo it from the line in this session or on Ent's Routines page.", view.ID, label, view.Describe, where)
+		text = fmt.Sprintf("Created routine %s (%s): %s, %s. It is active now. The user can undo it from the line in this session or on ent's Routines page.", view.ID, label, view.Describe, where)
 		for _, token := range built.tokens {
 			text += fmt.Sprintf(" Its link, shown only now: %s . Give it to the user in full on its own line and say where to add it, such as the repo's Settings → Webhooks; anyone with the link can start a run. Make a new link on the routine's page replaces it.", s.webhookURL(token))
 		}
 	case req.Confirmed:
-		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Not active yet: the user's latest message was not a plain confirmation. Ask them to reply yes, or to click Create routine on the card in Ent.", view.ID, label, view.Describe, where)
+		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Not active yet: the user's latest message was not a plain confirmation. Ask them to reply yes, or to click Create routine on the card in ent.", view.ID, label, view.Describe, where)
 	default:
-		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: it shows as a proposal card in this session and on Ent's Routines page. Ask the user to confirm; when they reply yes, call create_routine again with confirmed: true.", view.ID, label, view.Describe, where)
+		text = fmt.Sprintf("Suggested routine %s (%s): %s, %s. Nothing runs yet: it shows as a proposal card in this session and on ent's Routines page. Ask the user to confirm; when they reply yes, call create_routine again with confirmed: true.", view.ID, label, view.Describe, where)
 	}
 	if req.Webhook && !honored {
 		text += " If the user clicks Create routine on the card instead of replying, its link is made with Make a new link on the routine's page."
@@ -479,7 +479,7 @@ func (s *Server) handleMetaCancelRoutine(w http.ResponseWriter, r *http.Request)
 		inSandbox = inSandbox || rt.ID == routine.ID
 	}
 	if !inSandbox || routine.CreatedBy != "claude" {
-		writeError(w, http.StatusForbidden, "Claude can only cancel routines it created in this sandbox. Ask the user to change this one in Ent's Routines page.")
+		writeError(w, http.StatusForbidden, "Claude can only cancel routines it created in this sandbox. Ask the user to change this one in ent's Routines page.")
 		return
 	}
 	s.deleteRoutine(ctx, routine)
@@ -545,7 +545,7 @@ func (s *Server) handleRoutineWebhookOpened(w http.ResponseWriter, r *http.Reque
 }
 
 func (s *Server) handleRetiredHook(w http.ResponseWriter, r *http.Request) {
-	writeError(w, http.StatusGone, "Ent triggers were replaced by routines. Create a routine with a webhook trigger at "+s.cfg.BaseURL+"/routines and use its new URL.")
+	writeError(w, http.StatusGone, "ent triggers were replaced by routines. Create a routine with a webhook trigger at "+s.cfg.BaseURL+"/routines and use its new URL.")
 }
 
 func (s *Server) handleRoutineWebhook(w http.ResponseWriter, r *http.Request) {

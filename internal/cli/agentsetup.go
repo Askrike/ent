@@ -238,7 +238,7 @@ func reportAgents(results []agentSetupResult, dirs []string) {
 	}
 	for _, r := range results {
 		if r.MCP {
-			success("%s: Ent MCP server and skills added", r.Agent)
+			success("%s: ent MCP server and skills added", r.Agent)
 		} else {
 			fmt.Fprintf(os.Stderr, "%s %s: skills added, MCP server not: %s\n", yellow("!"), r.Agent, r.Error)
 		}
@@ -249,8 +249,8 @@ func agentsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "agents",
 		GroupID: "admin",
-		Short:   "Teach the coding agents on this machine to use Ent (MCP server and skills)",
-		Long:    "Finds Claude Code, Cursor, Gemini CLI and Codex on this machine, registers the Ent MCP server with each and writes the Ent skills where they read them. Run it again after installing another agent or updating ent.",
+		Short:   "Teach the coding agents on this machine to use ent (MCP server and skills)",
+		Long:    "Finds Claude Code, Cursor, Gemini CLI and Codex on this machine, registers the ent MCP server with each and writes the ent skills where they read them. Run it again after installing another agent or updating ent.",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			results, dirs, err := setUpAgents()
@@ -260,7 +260,7 @@ func agentsCmd() *cobra.Command {
 			return output(map[string]any{"agents": results, "skillDirs": dirs}, func() {
 				reportAgents(results, dirs)
 				if len(results) > 0 {
-					info("restart your agent, then ask it: %s", bold("\"start an Ent sandbox and run the tests there\""))
+					info("restart your agent, then ask it: %s", bold("\"start an ent sandbox and run the tests there\""))
 				}
 			})
 		},

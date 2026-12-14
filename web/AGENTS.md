@@ -1,6 +1,6 @@
-# Ent dashboard agent guide
+# ent dashboard agent guide
 
-The web dashboard for Ent, built with Remix 3 (the `remix` package, not React Router or Remix 2). The Go control plane (`ent server`, the rest of this repository) is the public entrypoint: it serves `/api/*`, `/install.sh` and `/download/*` itself and reverse-proxies every other path here.
+The web dashboard for ent, built with Remix 3 (the `remix` package, not React Router or Remix 2). The Go control plane (`ent server`, the rest of this repository) is the public entrypoint: it serves `/api/*`, `/install.sh` and `/download/*` itself and reverse-proxies every other path here.
 
 ## Commands
 

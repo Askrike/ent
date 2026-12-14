@@ -206,7 +206,7 @@ func TestAdminSandboxKeepsTokenWhenSandboxAccessIsOff(t *testing.T) {
 	plain, _ := s.store.Sandbox(ctx, rec.ID)
 	cfg = &agentproto.Configure{Env: map[string]string{}}
 	if s.addSandboxAccess(ctx, plain, cfg) != nil {
-		t.Fatal("demoted sandbox still has Ent access")
+		t.Fatal("demoted sandbox still has ent access")
 	}
 	if _, err := s.store.SandboxTokenID(ctx, rec.ID); err == nil {
 		t.Fatal("token survived demotion with sandbox access off")

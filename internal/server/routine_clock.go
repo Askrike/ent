@@ -150,9 +150,9 @@ func (s *Server) fireTrigger(ctx context.Context, t store.TriggerRecord, now tim
 		if plan.MissedTruncated {
 			count = "over " + count
 		}
-		missed = &store.RunRecord{ID: newRunID(), RoutineID: rec.ID, TriggerID: t.ID, DedupKey: "missed:" + last.Format(time.RFC3339), ScheduledFor: &last, Reason: count + " scheduled runs were missed while Ent was down"}
+		missed = &store.RunRecord{ID: newRunID(), RoutineID: rec.ID, TriggerID: t.ID, DedupKey: "missed:" + last.Format(time.RFC3339), ScheduledFor: &last, Reason: count + " scheduled runs were missed while ent was down"}
 		if plan.MissedCount == 1 {
-			missed.Reason = "missed while Ent was down"
+			missed.Reason = "missed while ent was down"
 		}
 	}
 	for i, slot := range plan.Fire {

@@ -39,7 +39,7 @@ func (s *Server) announceSetupLink(ctx context.Context) {
 	if !s.setupRequired(ctx) {
 		return
 	}
-	fmt.Fprintf(os.Stderr, "\n  Ent is not set up yet. Open this link to set it up:\n\n    %s\n\n", s.setupLink())
+	fmt.Fprintf(os.Stderr, "\n  ent is not set up yet. Open this link to set it up:\n\n    %s\n\n", s.setupLink())
 }
 
 func (s *Server) grantSetupClaim(w http.ResponseWriter) {

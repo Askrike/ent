@@ -42,7 +42,7 @@ func TestFiles(t *testing.T) {
 		t.Fatal("channels off")
 	}
 	if _, ok := managed["permissions"]; ok {
-		t.Fatal("denying tools makes auto mode forbid Ent's own scheduling tools as a workaround")
+		t.Fatal("denying tools makes auto mode forbid ent's own scheduling tools as a workaround")
 	}
 	if env := managed["env"].(map[string]any); env["CLAUDE_CODE_DISABLE_CRON"] != "1" {
 		t.Fatal(env)
