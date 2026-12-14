@@ -88,7 +88,11 @@ func (s *Server) changeSlackOrg(ctx context.Context, change func(*slackOrg) erro
 	if err := change(&o); err != nil {
 		return err
 	}
-	return s.store.SetSettingJSON(ctx, slackOrgSetting, o)
+	if err := s.store.SetSettingJSON(ctx, slackOrgSetting, o); err != nil {
+		return err
+	}
+	s.events.Publish(api.Event{Type: api.EventApps})
+	return nil
 }
 
 func (s *Server) slackSecrets(o slackOrg) (slackSecrets, bool) {
@@ -127,7 +131,11 @@ func (s *Server) changeSlackLinks(ctx context.Context, change func(map[string]sl
 	defer s.slack.linksMu.Unlock()
 	links := s.slackLinks(ctx)
 	change(links)
-	return s.store.SetSettingJSON(ctx, slackLinksSetting, links)
+	if err := s.store.SetSettingJSON(ctx, slackLinksSetting, links); err != nil {
+		return err
+	}
+	s.events.Publish(api.Event{Type: api.EventApps})
+	return nil
 }
 
 func (s *Server) slackLink(ctx context.Context, team, user string) (slackLinkRecord, bool) {
@@ -251,6 +259,7 @@ func (s *Server) handleAdminDeleteSlackApp(w http.ResponseWriter, r *http.Reques
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	s.events.Publish(api.Event{Type: api.EventApps})
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -459,7 +468,6 @@ func (s *Server) saveSlackLink(ctx context.Context, userID string, link api.Slac
 		}
 		links[key] = slackLinkRecord{SlackLink: link, UserID: userID}
 	})
-	s.events.Publish(api.Event{Type: api.EventApps, UserID: userID})
 }
 
 func (s *Server) handleUpdateSlackLink(w http.ResponseWriter, r *http.Request) {
