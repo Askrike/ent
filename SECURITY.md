@@ -20,7 +20,7 @@ Report vulnerabilities privately through GitHub: open [a security advisory](http
 
 Changes must keep all of these. Most have a test that fails when they break.
 
-1. Every route has an auth guard (`s.auth`, `s.sandboxAuth`, `s.adminAuth`, `s.meta`, `s.setupOrAdmin`, or `s.billingAuth`, which accepts only the billing service's HMAC signature, at most 5 minutes old, compared in constant time, and never a user's token) or is listed with a reason in `publicRoutes` in `internal/server/route_inventory_test.go`. Guarded routes answer 401 or 403 without credentials.
+1. Every route has an auth guard (`s.auth`, `s.sandboxAuth`, `s.adminAuth`, `s.meta`, or `s.setupOrAdmin`) or is listed with a reason in `publicRoutes` in `internal/server/route_inventory_test.go`. Guarded routes answer 401 or 403 without credentials.
 2. Public routes that take a body are listed in `publicBodyLimits` with a size limit, and get a read deadline. There is no global write timeout, because streams are long-lived.
 3. The dashboard and API can never be framed: every response carries `X-Frame-Options: DENY` and `frame-ancestors 'none'`, plus `nosniff`.
 4. No API or session token travels in a URL query string. Links that must work without signing in (preview links, file links, session shares, webhooks, login links) carry their own narrow, revocable or expiring secret, never a user's token. Preview links trade their token for a host-only cookie and redirect it out of the URL.
@@ -41,8 +41,9 @@ Changes must keep all of these. Most have a test that fails when they break.
 19. Control plane and worker code never runs a shell, never turns off TLS or Origin checks, never reads credentials from query strings, never creates an `http.Server` without timeouts, never sets a cookie that is not HttpOnly and Secure, and never imports `math/rand`. `internal/archtest` enforces this; its allowlists need a reason for each entry.
 20. Everything the control plane sends a worker passes through `requestDecoders` in `internal/worker/requests.go`, which validates IDs before any handler runs; a test sends hostile IDs through every decoder and fails if the server sends a request the worker has no decoder for. A network namespace test (`TestFirewallNetns…`) sends real packets through the firewall in CI.
 
-21. A suspended person authenticates nowhere: dashboard sessions, API and sandbox tokens, CLI device sign-in, webhooks, routine runs, Slack requests, session share links and their sandboxes' metadata service refuse them, and starting any of their sandboxes is refused before billing is asked. Suspending revokes their sessions and tokens for good.
+21. A suspended person authenticates nowhere: dashboard sessions, API and sandbox tokens, CLI device sign-in, webhooks, routine runs, Slack requests, session share links and their sandboxes' metadata service refuse them, and starting any of their sandboxes is refused before any extension is asked. Suspending revokes their sessions and tokens for good.
 22. Every route an admin uses to change something is written to the audit log with who, what and when (`auditedAdminRoutes` in `internal/server/audit.go`; a test fails on an admin route that is missing), and so is an admin acting on someone else's sandbox. Host-measured traffic and CPU of sandboxes reach admins only, never a member's view of a worker.
+23. Extensions added with `entmain.Main` reach requests only under `/x/<name>/`, and `extensionGuard` applies the auth each route declares before the extension runs; a route that verifies itself gets a capped body. A start check that errors or does not answer refuses the start. Links that extensions hand the dashboard are kept only when they are same-site paths or `http(s)` URLs.
 
 ## Hardening checklist for self-hosters
 

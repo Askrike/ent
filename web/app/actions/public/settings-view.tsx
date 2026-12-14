@@ -2,6 +2,7 @@ import { clientEntry, on, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
+import type { ServerLink } from './api.ts'
 import { formatDate, timeAgo, timeUntil } from './format.ts'
 import { Avatar, Icon, type IconName } from './icons.tsx'
 import { accountDefaultModel, modelOptions } from './session-models.ts'
@@ -18,7 +19,9 @@ import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard
 import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
 
-const billingSection = { id: 'billing', label: 'Billing', icon: 'activity' as IconName }
+function linkSectionId(link: ServerLink) {
+  return `link-${link.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`
+}
 
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
@@ -51,7 +54,7 @@ export const SettingsView = clientEntry(
       user?: User
       repos?: Pick<Repo, 'fullName' | 'private'>[] | null
       passwordLogin: boolean
-      billing?: boolean
+      links?: ServerLink[]
       now: number
     }>,
   ) {
@@ -387,9 +390,10 @@ export const SettingsView = clientEntry(
 
     return () => {
       let { github, claude, git } = integrations
-      let { user, passwordLogin, billing } = handle.props
+      let { user, passwordLogin } = handle.props
+      let links = handle.props.links ?? []
       let admin = !user || user.admin
-      let shownSections = billing ? [sections[0], billingSection, ...sections.slice(1)] : sections
+      let shownSections = [sections[0], ...links.map((link) => ({ id: linkSectionId(link), label: link.label, icon: 'external' as IconName })), ...sections.slice(1)]
       return (
         <div class="page">
           <div class="page-header settings-header">
@@ -474,28 +478,31 @@ export const SettingsView = clientEntry(
                 </div>
               </section>
 
-              {billing && (
-                <section id="billing" class="card settings-section" aria-labelledby="billing-title">
+              {links.map((link) => (
+                <section id={linkSectionId(link)} key={link.href} class="card settings-section" aria-labelledby={`${linkSectionId(link)}-title`}>
                   <div class="card-body stack">
                     <div class="integration-head">
                       <div class="integration-logo">
-                        <Icon name="activity" size={20} />
+                        <Icon name="external" size={20} />
                       </div>
                       <div class="spacer">
-                        <h2 class="integration-title" id="billing-title">Billing</h2>
-                        <p class="muted small" style={{ marginTop: '4px' }}>
-                          Your plan, credit, payment method and invoices. This server checks with billing before a sandbox starts, so this is also where to go when
-                          ent says billing stopped a sandbox.
-                        </p>
+                        <h2 class="integration-title" id={`${linkSectionId(link)}-title`}>
+                          {link.label}
+                        </h2>
+                        {link.description && (
+                          <p class="muted small" style={{ marginTop: '4px' }}>
+                            {link.description}
+                          </p>
+                        )}
                       </div>
-                      <a class="btn btn-primary" href="/billing" data-rmx-document="">
+                      <a class="btn btn-primary" href={link.href} data-rmx-document="">
                         <Icon name="external" size={14} />
-                        Open billing
+                        Open {link.label.toLowerCase()}
                       </a>
                     </div>
                   </div>
                 </section>
-              )}
+              ))}
 
               <section id="github" class="card settings-section" aria-labelledby="github-title">
                 <div class="card-body stack">

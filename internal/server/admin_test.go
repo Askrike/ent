@@ -2,14 +2,13 @@ package server
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Askrike/ent/extend"
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/store"
 )
@@ -90,7 +89,7 @@ func TestSuspensionLocksTheUserOutEverywhere(t *testing.T) {
 	if run, _ := s.store.Run(t.Context(), pendingRun.ID); run.Status != api.RunFailed || !strings.Contains(run.Reason, "suspended") {
 		t.Errorf("a routine run of a suspended user is %s: %q", run.Status, run.Reason)
 	}
-	if err := s.authorizeRun(t.Context(), billingStart, mallory.ID, billingSandboxOf(stopped)); err == nil || !strings.Contains(err.Error(), "suspended") {
+	if err := s.checkStart(t.Context(), extend.ActionStart, mallory.ID, extensionSandbox(stopped)); err == nil || !strings.Contains(err.Error(), "suspended") {
 		t.Errorf("starting a sandbox of a suspended user: %v", err)
 	}
 	adminStart := callBody(s, "POST", "/api/v1/sandboxes/"+stopped.ID+"/start", userToken(t, s, admin), "")
@@ -291,7 +290,7 @@ func TestAdminUsersPageAndDetail(t *testing.T) {
 	ownedSandbox(t, s, erin.User, api.SandboxRunning)
 	s.recordSignIn(httptest.NewRequest("GET", "/", nil), erin.ID, "github")
 	detail := decode[api.AdminUserDetail](t, call(s, "GET", "/api/v1/admin/users/"+erin.ID, token))
-	if detail.Login != "erin" || len(detail.SandboxList) != 1 || detail.SandboxList[0].LastActiveAt == nil || len(detail.HoursByDay) != usageDays || len(detail.SignIns) != 1 || detail.Billing {
+	if detail.Login != "erin" || len(detail.SandboxList) != 1 || detail.SandboxList[0].LastActiveAt == nil || len(detail.HoursByDay) != usageDays || len(detail.SignIns) != 1 || detail.Panels {
 		t.Fatalf("detail %+v", detail)
 	}
 	if got := call(s, "GET", "/api/v1/admin/users/unobody", token); got.Code != http.StatusNotFound {
@@ -301,90 +300,7 @@ func TestAdminUsersPageAndDetail(t *testing.T) {
 	if overview.Users != 4 || overview.RunningCPUs != 1 || overview.Running != 1 || len(overview.Signups) != usageDays || overview.Signups[usageDays-1].Value != 4 {
 		t.Fatalf("overview %+v", overview)
 	}
-	billing := decode[api.AdminBilling](t, call(s, "GET", "/api/v1/admin/users/"+erin.ID+"/billing", token))
-	if billing.Available {
-		t.Fatalf("billing without a billing service: %+v", billing)
-	}
-}
-
-func TestBillingSummaryIsSignedAndFailsSoftly(t *testing.T) {
-	var gotPath, gotSignature string
-	answer := `{"plan":"100","status":"active","credit":41960000,"wallet":-120000,"trial_used":true,"link":"https://billing.example/admin/users/u1"}`
-	fail := false
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		gotPath, gotSignature = r.URL.Path, r.Header.Get(billingSignatureHeader)
-		if verifyBillingSignature([]byte(testBillingSecret), gotSignature, body, time.Now()) != nil || r.Method != "GET" {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		if fail {
-			w.WriteHeader(http.StatusBadGateway)
-			return
-		}
-		w.Write([]byte(answer))
-	}))
-	t.Cleanup(srv.Close)
-	s := newBillingServer(t, srv.URL)
-	admin := addUser(t, s, "boss", true)
-	alice := addUser(t, s, "alice", false)
-	token := userToken(t, s, admin)
-	got := decode[api.AdminBilling](t, call(s, "GET", "/api/v1/admin/users/"+alice.ID+"/billing", token))
-	if gotPath != "/v1/users/"+alice.ID+"/summary" || !strings.HasPrefix(gotSignature, "t=") {
-		t.Fatalf("billing was called at %q with %q", gotPath, gotSignature)
-	}
-	if !got.Available || got.Summary == nil || got.Summary.Plan != "100" || got.Summary.Credit != 41960000 || got.Summary.Wallet != -120000 || !got.Summary.TrialUsed || got.Summary.Link == "" || got.Error != "" {
-		t.Fatalf("summary %+v", got)
-	}
-	answer = `{"plan":"x","link":"javascript:alert(1)"}`
-	got = decode[api.AdminBilling](t, call(s, "GET", "/api/v1/admin/users/"+alice.ID+"/billing", token))
-	if got.Summary == nil || got.Summary.Link != "" {
-		t.Fatalf("an unsafe link was kept: %+v", got.Summary)
-	}
-	fail = true
-	got = decode[api.AdminBilling](t, call(s, "GET", "/api/v1/admin/users/"+alice.ID+"/billing", token))
-	if !got.Available || got.Summary != nil || got.Error != "Billing unavailable" {
-		t.Fatalf("failure %+v", got)
-	}
-	if detail := decode[api.AdminUserDetail](t, call(s, "GET", "/api/v1/admin/users/"+alice.ID, token)); !detail.Billing {
-		t.Fatal("the detail does not say billing is on")
-	}
-}
-
-func TestBillingNeverListsUsageFromBeforeItWasTurnedOn(t *testing.T) {
-	dir := t.TempDir()
-	plain, err := New(Config{BaseURL: "https://ent.example.com", DataDir: dir, Addr: ":0"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sandboxWithDisk(t, plain, "node1", api.SandboxRunning, 30)
-	if err := plain.store.CheckpointUsage(t.Context(), time.Now().Add(5*time.Minute), func(store.SandboxRecord) bool { return false }); err != nil {
-		t.Fatal(err)
-	}
-	if hours, _ := plain.store.TopUsersByRunningHours(t.Context(), time.Now().Add(-time.Hour), time.Now().Add(10*time.Minute), 5); len(hours) != 1 {
-		t.Fatalf("usage is not recorded without billing: %+v", hours)
-	}
-	plain.Close()
-	secretFile := dir + "/billing.secret"
-	if err := os.WriteFile(secretFile, []byte(testBillingSecret), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	billed, err := New(Config{BaseURL: "https://ent.example.com", DataDir: dir, Addr: ":0", BillingURL: "https://billing.example", BillingSecretFile: secretFile})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { billed.Close() })
-	var page billingUsagePage
-	json.Unmarshal(serve(billed, signedBillingRequest("GET", "/api/v1/billing/usage?after=0", "", time.Now())).Body.Bytes(), &page)
-	if len(page.Segments) != 0 {
-		t.Fatalf("billing sees usage from before it was on: %+v", page.Segments)
-	}
-	sandboxWithDisk(t, billed, "node1", api.SandboxRunning, 30)
-	if err := billed.store.CheckpointUsage(t.Context(), time.Now().Add(5*time.Minute), func(store.SandboxRecord) bool { return false }); err != nil {
-		t.Fatal(err)
-	}
-	json.Unmarshal(serve(billed, signedBillingRequest("GET", "/api/v1/billing/usage?after=0", "", time.Now())).Body.Bytes(), &page)
-	if len(page.Segments) != 1 {
-		t.Fatalf("segments made with billing on: %+v", page.Segments)
+	if panels := decode[[]api.AdminPanel](t, call(s, "GET", "/api/v1/admin/users/"+erin.ID+"/panels", token)); len(panels) != 0 {
+		t.Fatalf("panels without extensions: %+v", panels)
 	}
 }

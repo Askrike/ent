@@ -163,6 +163,6 @@ func TestUsageIsNotRecordedUnlessTurnedOn(t *testing.T) {
 	s.RecordUsage(false)
 	usageSandbox(t, s, "sb1", api.SandboxRunning)
 	if openCount(t, s) != 0 {
-		t.Fatal("usage recorded with billing off")
+		t.Fatal("usage recorded while recording is off")
 	}
 }

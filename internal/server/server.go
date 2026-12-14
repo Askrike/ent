@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"golang.org/x/crypto/acme/autocert"
 	"log/slog"
 	"net"
 	"net/http"
@@ -20,6 +19,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"golang.org/x/crypto/acme/autocert"
+
+	"github.com/Askrike/ent/extend"
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/store"
 )
@@ -44,8 +46,7 @@ type Config struct {
 	StoppedRetention  time.Duration
 	Signup            string
 	DefaultQuota      api.Quota
-	BillingURL        string
-	BillingSecretFile string
+	Extensions        []extend.Extension
 	Abuse             AbuseThresholds
 }
 
@@ -98,7 +99,7 @@ type Server struct {
 	activity        activityTracker
 	userAutoStops   sync.Map
 	retentionSince  time.Time
-	billing         *billingClient
+	ext             extensions
 }
 
 func New(cfg Config) (*Server, error) {
@@ -130,7 +131,7 @@ func New(cfg Config) (*Server, error) {
 	if err := validQuota(cfg.DefaultQuota); err != nil {
 		return nil, fmt.Errorf("default quota: %w", err)
 	}
-	billing, err := loadBilling(cfg.BillingURL, cfg.BillingSecretFile)
+	ext, err := loadExtensions(cfg.Extensions)
 	if err != nil {
 		return nil, err
 	}
@@ -139,8 +140,8 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	st.RecordUsage(true)
-	if err := st.SetBillingUsageFloor(context.Background(), billing != nil); err != nil {
-		return nil, fmt.Errorf("billing usage: %w", err)
+	if err := st.SetUsageExportFloor(context.Background(), ext.exportUsage); err != nil {
+		return nil, fmt.Errorf("usage export: %w", err)
 	}
 	if err := st.MoveAccountToolsToSandboxes(context.Background()); err != nil {
 		return nil, fmt.Errorf("move account tools to sandboxes: %w", err)
@@ -156,7 +157,7 @@ func New(cfg Config) (*Server, error) {
 		trustedProxies: trusted,
 		networkPolicy:  networkPolicy,
 		gates:          newGates(webhookRate(cfg.WebhooksPerMinute)),
-		billing:        billing,
+		ext:            ext,
 	}
 	s.hub = NewHub(s)
 	s.jobs = newJobRunner(st)
@@ -187,6 +188,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.web = s.webHandler()
 	s.announceSetupLink(ctx)
+	for _, e := range cfg.Extensions {
+		if err := e.Attach(extensionHost{s}); err != nil {
+			st.Close()
+			return nil, fmt.Errorf("extension %s: %w", e.Name(), err)
+		}
+	}
 	return s, nil
 }
 
@@ -405,10 +412,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /install-cli.ps1", s.handleInstallCLIPowerShell)
 	mux.HandleFunc("GET /download/{name}", s.handleDownload)
 	mux.HandleFunc("GET /api/v1/tls/ask", s.handleTLSAsk)
-	mux.HandleFunc("GET /billing", s.browserAuth(s.handleBillingPortal))
-	mux.HandleFunc("GET /api/v1/billing/usage", s.billingAuth(s.handleBillingUsage))
-	mux.HandleFunc("GET /api/v1/billing/users/{id}", s.billingAuth(s.handleBillingUser))
-	mux.HandleFunc("POST /api/v1/billing/users/{id}/stop", s.billingAuth(s.handleBillingStopUser))
+	mux.HandleFunc("/x/", s.handleExtensionRoute)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	s.routineRoutes(mux)
@@ -479,12 +483,14 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		PasswordLogin: s.passwordSet(ctx),
 		BaseURL:       s.cfg.BaseURL,
 		PreviewDomain: s.cfg.PreviewDomain,
-		Billing:       s.billing != nil,
 	}
 	if p, ok := s.authenticate(r); ok {
 		status.Authenticated = true
 		user := s.userView(ctx, p.user)
 		status.User = &user
+		if p.user.ID != "" && !p.scoped() {
+			status.SettingsLinks = s.settingsLinks(ctx, p.user)
+		}
 	}
 	writeJSON(w, http.StatusOK, status)
 }

@@ -452,8 +452,8 @@ type Status struct {
 	Authenticated bool   `json:"authenticated"`
 	BaseURL       string `json:"baseUrl"`
 	PreviewDomain string `json:"previewDomain"`
-	Billing       bool   `json:"billing,omitempty"`
 	User          *User  `json:"user,omitempty"`
+	SettingsLinks []Link `json:"settingsLinks,omitempty"`
 }
 
 type Quota struct {
@@ -690,12 +690,19 @@ type Event struct {
 	SandboxID    string            `json:"sandboxId,omitempty"`
 }
 
-const ErrorBillingRequired = "billing_required"
+const ErrorStartRefused = "start_refused"
+
+type Link struct {
+	Label       string `json:"label"`
+	Href        string `json:"href"`
+	Description string `json:"description,omitempty"`
+}
 
 type Error struct {
 	Error string `json:"error"`
 	Code  string `json:"code,omitempty"`
 	Fits  *Size  `json:"fits,omitempty"`
+	Link  *Link  `json:"link,omitempty"`
 }
 
 type FileLinkRequest struct {

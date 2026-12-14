@@ -192,24 +192,24 @@ func (s *Store) CloseNodeUsage(ctx context.Context, nodeID string, now time.Time
 	return tx.Commit()
 }
 
-const BillingUsageFloorKey = "billing_usage_floor"
+const UsageExportFloorKey = "usage_export_floor"
 
-func (s *Store) SetBillingUsageFloor(ctx context.Context, billing bool) error {
-	if !billing {
-		return s.DeleteSetting(ctx, BillingUsageFloorKey)
+func (s *Store) SetUsageExportFloor(ctx context.Context, exported bool) error {
+	if !exported {
+		return s.DeleteSetting(ctx, UsageExportFloorKey)
 	}
-	if floor, err := s.Setting(ctx, BillingUsageFloorKey); err != nil || floor != "" {
+	if floor, err := s.Setting(ctx, UsageExportFloorKey); err != nil || floor != "" {
 		return err
 	}
 	var top int64
 	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM usage_segments`).Scan(&top); err != nil {
 		return err
 	}
-	return s.SetSetting(ctx, BillingUsageFloorKey, strconv.FormatInt(top, 10))
+	return s.SetSetting(ctx, UsageExportFloorKey, strconv.FormatInt(top, 10))
 }
 
-func (s *Store) billingUsageFloor(ctx context.Context) int64 {
-	raw, _ := s.Setting(ctx, BillingUsageFloorKey)
+func (s *Store) usageExportFloor(ctx context.Context) int64 {
+	raw, _ := s.Setting(ctx, UsageExportFloorKey)
 	floor, _ := strconv.ParseInt(raw, 10, 64)
 	return floor
 }
@@ -220,7 +220,7 @@ func (s *Store) PruneUsage(ctx context.Context, before time.Time) error {
 }
 
 func (s *Store) UsageSegments(ctx context.Context, after int64, limit int) ([]UsageSegment, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, user_id, sandbox_id, size, cpus, memory_mb, disk_gb, started_at, ended_at FROM usage_segments WHERE id > ? ORDER BY id LIMIT ?`, max(after, s.billingUsageFloor(ctx)), limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, user_id, sandbox_id, size, cpus, memory_mb, disk_gb, started_at, ended_at FROM usage_segments WHERE id > ? ORDER BY id LIMIT ?`, max(after, s.usageExportFloor(ctx)), limit)
 	if err != nil {
 		return nil, err
 	}

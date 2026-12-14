@@ -171,6 +171,9 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 				e.Error = resp.Status
 			}
 		}
+		if e.Link != nil {
+			e.Error += " " + e.Link.Label + ": " + e.Link.Href
+		}
 		if resp.StatusCode == http.StatusUnauthorized {
 			e.Error = "unauthorized: your token is invalid or was revoked; run 'ent login' again"
 		}

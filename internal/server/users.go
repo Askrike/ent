@@ -531,9 +531,9 @@ func gb(mb int) string {
 }
 
 func writeQuotaOrError(w http.ResponseWriter, err error) {
-	var be billingError
-	if errors.As(err, &be) {
-		writeJSON(w, http.StatusPaymentRequired, api.Error{Error: be.msg, Code: api.ErrorBillingRequired})
+	var refused startRefusal
+	if errors.As(err, &refused) {
+		writeJSON(w, http.StatusForbidden, api.Error{Error: refused.msg, Code: api.ErrorStartRefused, Link: refused.link})
 		return
 	}
 	var qe quotaError

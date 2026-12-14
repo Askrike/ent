@@ -69,7 +69,7 @@ type AdminUserDetail struct {
 	HoursByDay  []DayCount     `json:"hoursByDay"`
 	SignIns     []SignIn       `json:"signIns"`
 	Flags       []AbuseFlag    `json:"flags"`
-	Billing     bool           `json:"billing"`
+	Panels      bool           `json:"panels"`
 }
 
 type SuspendRequest struct {
@@ -153,19 +153,16 @@ type AuditPage struct {
 	Actions []string     `json:"actions"`
 }
 
-type BillingSummary struct {
-	Plan      string `json:"plan"`
-	Status    string `json:"status"`
-	Credit    int64  `json:"credit"`
-	Wallet    int64  `json:"wallet"`
-	TrialUsed bool   `json:"trial_used"`
-	Link      string `json:"link"`
+type AdminPanelRow struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
 }
 
-type AdminBilling struct {
-	Available bool            `json:"available"`
-	Summary   *BillingSummary `json:"summary,omitempty"`
-	Error     string          `json:"error,omitempty"`
+type AdminPanel struct {
+	Title string          `json:"title"`
+	Rows  []AdminPanelRow `json:"rows"`
+	Link  *Link           `json:"link,omitempty"`
+	Error string          `json:"error,omitempty"`
 }
 
 type SandboxHostStats struct {

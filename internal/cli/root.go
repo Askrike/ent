@@ -12,12 +12,20 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Askrike/ent/extend"
 	"github.com/Askrike/ent/internal/version"
 )
 
 var jsonOutput bool
 
 const interruptedExitCode = 130
+
+var serverExtensions []extend.Extension
+
+func ExecuteWith(extensions []extend.Extension) int {
+	serverExtensions = extensions
+	return Execute()
+}
 
 func Execute() int {
 	root := &cobra.Command{

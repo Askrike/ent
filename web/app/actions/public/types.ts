@@ -1,3 +1,5 @@
+import type { ServerLink } from './api.ts'
+
 export type SandboxState =
   | 'pending'
   | 'creating'
@@ -203,8 +205,8 @@ export interface Status {
   authenticated: boolean
   baseUrl: string
   previewDomain: string
-  billing?: boolean
   user?: User
+  settingsLinks?: ServerLink[]
 }
 
 export interface Quota {
@@ -303,7 +305,7 @@ export interface AdminUserDetail extends AdminUser {
   hoursByDay: DayCount[]
   signIns: SignIn[]
   flags: AbuseFlag[]
-  billing: boolean
+  panels: boolean
 }
 
 export interface TopUser {
@@ -360,18 +362,10 @@ export interface AuditPage {
   actions: string[]
 }
 
-export interface BillingSummary {
-  plan: string
-  status: string
-  credit: number
-  wallet: number
-  trial_used: boolean
-  link: string
-}
-
-export interface AdminBilling {
-  available: boolean
-  summary?: BillingSummary
+export interface AdminPanel {
+  title: string
+  rows: { label: string; value: string }[]
+  link?: ServerLink
   error?: string
 }
 

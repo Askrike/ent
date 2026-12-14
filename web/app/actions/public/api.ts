@@ -1,6 +1,8 @@
 import { showToast } from './toast.ts'
 
-export const billingRequiredCode = 'billing_required'
+export const startRefusedCode = 'start_refused'
+
+export type ServerLink = { label: string; href: string; description?: string }
 
 export type SizeThatFits = { name: string; cpus: number; memoryMB: number; diskGB: number }
 
@@ -15,10 +17,6 @@ export class ApiError extends Error {
     this.fits = fits
     this.code = code
   }
-}
-
-export function billingReason(message: string) {
-  return message.replace(/\s*Manage billing at \S+$/, '')
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -63,12 +61,17 @@ export async function api<T = unknown>(
           : `Request failed (${response.status})`
     let fits = data && typeof data === 'object' && 'fits' in data && data.fits && typeof data.fits === 'object' ? (data.fits as SizeThatFits) : undefined
     let code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
-    if (code === billingRequiredCode) {
-      showToast('error', 'Billing stopped this', billingReason(message), { href: '/billing', label: 'Open billing', document: true }, 15000)
+    let link = data && typeof data === 'object' && 'link' in data && isServerLink(data.link) ? data.link : undefined
+    if (code === startRefusedCode) {
+      showToast('error', "This sandbox can't start", message, link && { href: link.href, label: link.label, document: true }, 15000)
     }
     throw new ApiError(response.status, message, fits, code)
   }
   return data as T
+}
+
+function isServerLink(value: unknown): value is ServerLink {
+  return Boolean(value) && typeof value === 'object' && typeof (value as ServerLink).href === 'string' && typeof (value as ServerLink).label === 'string'
 }
 
 export function errorMessage(error: unknown) {

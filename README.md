@@ -562,8 +562,6 @@ flowchart LR
 | `--stopped-retention` (`BAT_STOPPED_RETENTION`) | `0` (forever) | Delete sandboxes stopped this long, warning in the dashboard 3 days before; templates are kept |
 | `--signup` (`BAT_SIGNUP`) | `invite` | `open` gives anyone who signs in with GitHub a member account (see [Open signup](docs/self-hosting.md#open-signup)) |
 | `--default-quota` (`BAT_DEFAULT_QUOTA`) | no limit | Quota for accounts made by open signup, like `cpus=4,memory=8,disk=100` (GB) |
-| `--billing-url` (`BAT_BILLING_URL`) | off | Billing service asked before any sandbox runs (see [Billing hooks](docs/self-hosting.md#billing-hooks)) |
-| `--billing-secret-file` (`BAT_BILLING_SECRET_FILE`) | | Secret of 32+ bytes shared with the billing service; required with `--billing-url` |
 
 `ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data`, `--url` and `--secret-key-file`.
 

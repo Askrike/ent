@@ -21,6 +21,8 @@ var hostPackages = []string{
 	"internal/metadata",
 	"internal/selfupdate",
 	"internal/api",
+	"extend",
+	"entmain",
 }
 
 type sourceFile struct {

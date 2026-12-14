@@ -8,70 +8,71 @@ import { formatDate, formatMemory, timeAgo } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { QuotaMeters } from './quota.tsx'
 import { toast } from './toast.ts'
-import type { AdminBilling, AdminUser, AdminUserDetail } from './types.ts'
+import type { AdminPanel, AdminUser, AdminUserDetail } from './types.ts'
 import { CodeBlock, Dialog, ErrorText, Spinner, StatusPill, prefersAutofocus } from './ui.tsx'
 import { QuotaFields, readQuota } from './users-view.tsx'
 
-function money(micros: number) {
-  return (micros / 1_000_000).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
-}
-
-const billingStatuses: Record<string, string> = {
-  none: 'No plan',
-  trialing: 'Trial',
-  active: 'Active',
-  past_due: 'Payment failed, retrying',
-  canceled: 'Canceled',
-  exempt: 'Exempt',
-}
-
-function BillingPanel(handle: Handle<{ userId: string }>) {
-  let billing: AdminBilling | null = null
+function ExtensionPanels(handle: Handle<{ userId: string }>) {
+  let panels: AdminPanel[] | null = null
+  let failed = false
   handle.queueTask(async () => {
     try {
-      billing = await api<AdminBilling>(`/api/v1/admin/users/${encodeURIComponent(handle.props.userId)}/billing`)
+      panels = await api<AdminPanel[]>(`/api/v1/admin/users/${encodeURIComponent(handle.props.userId)}/panels`)
     } catch {
-      billing = { available: true, error: 'Billing unavailable' }
+      failed = true
     }
     handle.update()
   })
   return () => {
-    let summary = billing?.summary
-    return (
-      <section class="card">
-        <div class="card-header">
-          <h2 class="card-title">
-            <Icon name="wallet" size={15} />
-            Billing
-          </h2>
-          {summary?.link && (
-            <a class="btn btn-sm btn-ghost" href={summary.link} target="_blank" rel="noopener">
-              Open in billing
-              <Icon name="external" size={12} />
-            </a>
-          )}
-        </div>
-        <div class="card-body">
-          {!billing ? (
+    if (failed) {
+      return (
+        <section class="card">
+          <div class="card-body muted">Could not load this user's extra panels.</div>
+        </section>
+      )
+    }
+    if (!panels) {
+      return (
+        <section class="card">
+          <div class="card-body">
             <Spinner />
-          ) : summary ? (
-            <dl class="facts">
-              <dt>Plan</dt>
-              <dd>{summary.plan ? `${money(Number(summary.plan) * 1_000_000)} a month` : 'None'}</dd>
-              <dt>Status</dt>
-              <dd>{billingStatuses[summary.status] ?? summary.status}</dd>
-              <dt>Credit</dt>
-              <dd>{money(summary.credit)}</dd>
-              <dt>Wallet</dt>
-              <dd>{money(summary.wallet)}</dd>
-              <dt>Trial</dt>
-              <dd>{summary.trial_used ? 'Used' : 'Not used'}</dd>
-            </dl>
-          ) : (
-            <p class="muted">{billing.error || 'Billing unavailable'}</p>
-          )}
-        </div>
-      </section>
+          </div>
+        </section>
+      )
+    }
+    return (
+      <>
+        {panels.map((panel) => (
+          <section class="card" key={panel.title}>
+            <div class="card-header">
+              <h2 class="card-title">
+                <Icon name="wallet" size={15} />
+                {panel.title}
+              </h2>
+              {panel.link && (
+                <a class="btn btn-sm btn-ghost" href={panel.link.href} target="_blank" rel="noopener">
+                  {panel.link.label}
+                  <Icon name="external" size={12} />
+                </a>
+              )}
+            </div>
+            <div class="card-body">
+              {panel.error ? (
+                <p class="muted">{panel.error}</p>
+              ) : (
+                <dl class="facts">
+                  {panel.rows.map((row) => (
+                    <>
+                      <dt>{row.label}</dt>
+                      <dd>{row.value}</dd>
+                    </>
+                  ))}
+                </dl>
+              )}
+            </div>
+          </section>
+        ))}
+      </>
     )
   }
 }
@@ -360,7 +361,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
           </div>
         )}
 
-        <div class={u.billing ? 'grid-2 admin-grid admin-grid-tail' : 'admin-grid-tail'}>
+        <div class={u.panels ? 'grid-2 admin-grid admin-grid-tail' : 'admin-grid-tail'}>
           <section class="card">
             <div class="card-header">
               <h2 class="card-title">
@@ -388,7 +389,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
               </ul>
             )}
           </section>
-          {u.billing && <BillingPanel userId={u.id} />}
+          {u.panels && <ExtensionPanels userId={u.id} />}
         </div>
 
         <SuspendDialog

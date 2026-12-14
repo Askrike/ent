@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Askrike/ent/extend"
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/store"
 )
@@ -87,11 +88,11 @@ func (c sandboxCopy) cpus() int {
 	return c.size.CPUs
 }
 
-func (c sandboxCopy) billingAction() string {
+func (c sandboxCopy) startAction() extend.Action {
 	if c.fork {
-		return billingFork
+		return extend.ActionFork
 	}
-	return billingCreate
+	return extend.ActionCreate
 }
 
 func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxRecord, error) {
@@ -122,7 +123,7 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 		c.id = "sb" + randomID(10)
 	}
 	if !c.noBoot {
-		if err := s.authorizeRun(ctx, c.billingAction(), c.owner.ID, billingSandbox{ID: c.id, Name: c.name, Size: c.size.Name, CPUs: c.size.CPUs, MemoryMB: c.size.MemoryMB, DiskGB: c.size.DiskGB}); err != nil {
+		if err := s.checkStart(ctx, c.startAction(), c.owner.ID, extend.Sandbox{ID: c.id, Name: c.name, Size: c.size.Name, CPUs: c.size.CPUs, MemoryMB: c.size.MemoryMB, DiskGB: c.size.DiskGB}); err != nil {
 			return store.SandboxRecord{}, err
 		}
 	}

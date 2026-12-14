@@ -1,13 +1,8 @@
 package server
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -28,7 +23,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/users/{id}", s.adminAuth(s.handleAdminUserDetail))
 	mux.HandleFunc("PATCH /api/v1/admin/users/{id}", s.adminAuth(s.handleUpdateUser))
 	mux.HandleFunc("DELETE /api/v1/admin/users/{id}", s.adminAuth(s.handleAdminDeleteUser))
-	mux.HandleFunc("GET /api/v1/admin/users/{id}/billing", s.adminAuth(s.handleAdminUserBilling))
+	mux.HandleFunc("GET /api/v1/admin/users/{id}/panels", s.adminAuth(s.handleAdminUserPanels))
 	mux.HandleFunc("POST /api/v1/admin/users/{id}/suspend", s.adminAuth(s.handleSuspendUser))
 	mux.HandleFunc("POST /api/v1/admin/users/{id}/unsuspend", s.adminAuth(s.handleUnsuspendUser))
 	mux.HandleFunc("GET /api/v1/admin/flags", s.adminAuth(s.handleAdminFlags))
@@ -182,7 +177,7 @@ func (s *Server) handleAdminUserDetail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	out := api.AdminUserDetail{AdminUser: row, Billing: s.billing != nil, SandboxList: []api.AdminSandbox{}}
+	out := api.AdminUserDetail{AdminUser: row, Panels: len(s.ext.panels) > 0, SandboxList: []api.AdminSandbox{}}
 	out.User = s.userView(ctx, out.User)
 	recs, err := s.store.ListUserSandboxes(ctx, row.ID)
 	if err != nil {
@@ -265,51 +260,4 @@ func (s *Server) handleDismissFlag(w http.ResponseWriter, r *http.Request) {
 	auditDetail(r, "reason", flag.Reason)
 	auditDetail(r, "owner", flag.Login)
 	writeJSON(w, http.StatusOK, flag)
-}
-
-func (s *Server) handleAdminUserBilling(w http.ResponseWriter, r *http.Request) {
-	u, ok := s.targetUser(w, r)
-	if !ok {
-		return
-	}
-	if s.billing == nil {
-		writeJSON(w, http.StatusOK, api.AdminBilling{})
-		return
-	}
-	summary, err := s.billing.userSummary(r.Context(), u.ID)
-	if err != nil {
-		s.log.Warn("billing summary failed", "user", u.Login, "err", err)
-		writeJSON(w, http.StatusOK, api.AdminBilling{Available: true, Error: "Billing unavailable"})
-		return
-	}
-	writeJSON(w, http.StatusOK, api.AdminBilling{Available: true, Summary: &summary})
-}
-
-func (b *billingClient) userSummary(ctx context.Context, userID string) (api.BillingSummary, error) {
-	var out api.BillingSummary
-	ctx, cancel := context.WithTimeout(ctx, billingAuthorizeWait)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, b.url+"/v1/users/"+url.PathEscape(userID)+"/summary", nil)
-	if err != nil {
-		return out, err
-	}
-	req.Header.Set(billingSignatureHeader, signBilling(b.secret, time.Now(), nil))
-	resp, err := b.http.Do(req)
-	if err != nil {
-		return out, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return out, fmt.Errorf("billing answered %s", resp.Status)
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, billingBodyLimit)).Decode(&out); err != nil {
-		return out, fmt.Errorf("billing summary: %w", err)
-	}
-	if out.Link != "" {
-		link, err := url.Parse(out.Link)
-		if err != nil || (link.Scheme != "https" && link.Scheme != "http") || link.Host == "" {
-			out.Link = ""
-		}
-	}
-	return out, nil
 }

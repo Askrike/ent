@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Askrike/ent/extend"
 	"github.com/Askrike/ent/internal/agentproto"
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/store"
@@ -276,7 +277,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	sandboxID := "sb" + randomID(10)
-	if err := s.authorizeRun(ctx, billingCreate, owner.ID, billingSandbox{ID: sandboxID, Name: name, Size: size.Name, CPUs: size.CPUs, MemoryMB: size.MemoryMB, DiskGB: size.DiskGB}); err != nil {
+	if err := s.checkStart(ctx, extend.ActionCreate, owner.ID, extend.Sandbox{ID: sandboxID, Name: name, Size: size.Name, CPUs: size.CPUs, MemoryMB: size.MemoryMB, DiskGB: size.DiskGB}); err != nil {
 		writeFailure(w, err)
 		return
 	}
@@ -535,7 +536,7 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 	if err := s.checkQuota(ctx, rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
 		return rec, false, err
 	}
-	if err := s.authorizeRun(ctx, billingStart, rec.UserID, billingSandboxOf(rec)); err != nil {
+	if err := s.checkStart(ctx, extend.ActionStart, rec.UserID, extensionSandbox(rec)); err != nil {
 		return rec, false, err
 	}
 	home, err := s.nodeView(ctx, rec.NodeID)

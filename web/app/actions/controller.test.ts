@@ -31,8 +31,8 @@ let fakeApi = {
     authenticated: true,
     baseUrl: 'http://localhost',
     previewDomain: 'localhost',
-    billing: false,
     user: adminUser as typeof adminUser | typeof memberUser,
+    settingsLinks: undefined as { label: string; href: string; description?: string }[] | undefined,
   },
   cookies: [] as string[],
 }
@@ -149,7 +149,7 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/routines/rt_1/runs?limit=50') body = [routineRun]
   else if (request.url === '/api/v1/users') body = [adminUser, memberUser]
   else if (request.url?.startsWith('/api/v1/admin/users?')) body = { users: [{ ...adminUser, status: 'active', running: 1, sandboxes: 1, runningHours30d: 12.5, openFlags: 0 }, adminDeckhand], total: 2, offset: 0, limit: 50 }
-  else if (request.url === '/api/v1/admin/users/u2') body = { ...adminDeckhand, sandboxList: [{ id: 'sb1', name: 'mossy-oak', state: 'running', size: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50, nodeName: 'big-box', createdAt: new Date().toISOString(), lastActiveAt: new Date().toISOString(), sentBytes24h: 6 * 1024 ** 3 }], hoursByDay: Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10), value: i % 3 })), signIns: [{ at: new Date().toISOString(), ip: '203.0.113.9', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0 Safari/537.36', method: 'github' }], flags: [openFlag], billing: false }
+  else if (request.url === '/api/v1/admin/users/u2') body = { ...adminDeckhand, sandboxList: [{ id: 'sb1', name: 'mossy-oak', state: 'running', size: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50, nodeName: 'big-box', createdAt: new Date().toISOString(), lastActiveAt: new Date().toISOString(), sentBytes24h: 6 * 1024 ** 3 }], hoursByDay: Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10), value: i % 3 })), signIns: [{ at: new Date().toISOString(), ip: '203.0.113.9', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0 Safari/537.36', method: 'github' }], flags: [openFlag], panels: false }
   else if (request.url === '/api/v1/admin/overview') body = { signups: Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10), value: i % 4 })), users: 2, active7d: 1, active30d: 2, suspended: 0, running: 1, runningCPUs: 4, runningMemoryMB: 8192, capacityCPUs: 32, capacityMemoryMB: 65536, workers: 1, workersOnline: 1, startedToday: 3, createdToday: 1, topUsers: [{ id: 'u2', login: 'deckhand', hours: 20 }], flags: [openFlag], thresholds: { egressGBPerDay: 50, newAccountEgressGB: 5, newAccountDays: 7, cpuPercent: 90, cpuMinutes: 120, sandboxesPerHour: 10 } }
   else if (request.url?.startsWith('/api/v1/admin/audit')) body = { entries: [{ id: 7, at: new Date().toISOString(), actorId: 'u1', actorLogin: 'captain', action: 'user.suspend', targetKind: 'user', targetId: 'u2', targetLabel: 'deckhand', details: { reason: 'Crypto mining' } }], actions: ['user.suspend'] }
   else if (request.url === '/api/v1/sizes') body = [{ name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }]
@@ -560,15 +560,16 @@ describe('dashboard routes', () => {
     fakeApi.status = { ...fakeApi.status, user: adminUser }
   })
 
-  it('shows Settings > Billing only when the server has billing', async () => {
+  it('shows the server extension links in Settings only when there are some', async () => {
     let without = await (await get('/settings')).text()
-    assert.doesNotMatch(without, /id="billing"/)
-    fakeApi.status = { ...fakeApi.status, billing: true }
+    assert.doesNotMatch(without, /id="link-billing"/)
+    fakeApi.status = { ...fakeApi.status, settingsLinks: [{ label: 'Billing', href: 'https://ent.example.com/x/billing/portal', description: 'Plan and invoices.' }] }
     let response = await get('/settings')
     assert.equal(response.status, 200)
     let html = await response.text()
-    assert.match(html, /href="#billing"/)
-    assert.match(html, /<a href="\/billing" data-rmx-document=""/)
-    fakeApi.status = { ...fakeApi.status, billing: false }
+    assert.match(html, /href="#link-billing"/)
+    assert.match(html, /<a href="https:\/\/ent.example.com\/x\/billing\/portal" data-rmx-document=""/)
+    assert.match(html, /Plan and invoices\./)
+    fakeApi.status = { ...fakeApi.status, settingsLinks: undefined }
   })
 })

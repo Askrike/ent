@@ -687,7 +687,7 @@ export default createController(routes, {
             user={me ?? status.user}
             repos={repos}
             passwordLogin={status.passwordLogin}
-            billing={Boolean(status.billing)}
+            links={status.settingsLinks}
             now={Date.now()}
           />,
           { flash },

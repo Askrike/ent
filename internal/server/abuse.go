@@ -237,7 +237,7 @@ func (s *Server) checkAbuse(ctx context.Context, now time.Time) {
 	if err := s.store.PruneSandboxCreations(ctx, now.Add(-24*time.Hour)); err != nil {
 		s.log.Warn("pruning admin history failed", "err", err)
 	}
-	if s.billing == nil {
+	if !s.ext.exportUsage {
 		if err := s.store.PruneUsage(ctx, now.Add(-usageKept)); err != nil {
 			s.log.Warn("pruning usage failed", "err", err)
 		}
