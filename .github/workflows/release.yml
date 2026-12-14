@@ -69,5 +69,5 @@ jobs:
           secrets: |
             ent_release_signing_key=${{ secrets.ENT_RELEASE_SIGNING_KEY }}
           tags: |
-            ghcr.io/${{ github.repository_owner }}/bat:${{ github.ref_name }}
-            ghcr.io/${{ github.repository_owner }}/bat:latest
+            ghcr.io/askrike/ent:${{ github.ref_name }}
+            ghcr.io/askrike/ent:latest
