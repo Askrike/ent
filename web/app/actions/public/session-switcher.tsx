@@ -3,6 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { recentSessions, refreshSessions } from './recent-sessions.ts'
 import { sessionHref, sessionTitle, shortenPath, workingThroughQueue } from './session-format.ts'
+import { insideKeyboardCapture } from './keyboard-capture.ts'
 import { altLabel, commandModifierLabel, matchesCommandShortcut, quickSwitchShortcut, quickSwitchUpShortcut, sessionSwitcherShortcut } from './shortcuts.ts'
 import type { ClaudeSession } from './types.ts'
 
@@ -228,6 +229,7 @@ export const SessionSwitcher = clientEntry(import.meta.url, function SessionSwit
           }
           return
         }
+        if (insideKeyboardCapture(event.target)) return
         if (matchesCommandShortcut(event, sessionSwitcherShortcut)) {
           if (!paletteOpen && otherDialogOpen(dialog)) return
           event.preventDefault()

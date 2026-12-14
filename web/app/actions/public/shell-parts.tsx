@@ -16,6 +16,7 @@ import { forgetThisAccount } from './signed-in-account.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
 import { FamilyToggle, familyState } from './family-toggle.tsx'
 import { publishSessions } from './recent-sessions.ts'
+import { insideKeyboardCapture } from './keyboard-capture.ts'
 import { altShortcutLabel, matchesAltShortcut, newSessionShortcut } from './shortcuts.ts'
 import { followAllSessions } from './all-sessions.ts'
 import { sessionFamilies, sessionKey as familyKey } from './session-family.ts'
@@ -523,7 +524,7 @@ export const NewSessionButton = clientEntry(import.meta.url, function NewSession
     document.addEventListener(
       'keydown',
       (event) => {
-        if (!matchesAltShortcut(event, newSessionShortcut) || event.repeat) return
+        if (!matchesAltShortcut(event, newSessionShortcut) || event.repeat || insideKeyboardCapture(event.target)) return
         if (!button || button.getClientRects().length === 0) return
         event.preventDefault()
         if (!open && !document.querySelector('dialog[open]')) show()
