@@ -252,7 +252,8 @@ export function Composer(
       })
     }
     let hasText = text.trim().length > 0 || attachments.items.length > 0
-    let placeholder = !working && !waiting ? 'Message Claude…' : queued > 0 ? `${queued} queued · add another…` : 'Queue a message…'
+    let busy = working || waiting
+    let placeholder = !busy ? 'Message Claude…' : queued > 0 ? `${queued} queued · add another…` : 'Queue a message…'
 
     return (
       <div class="composer-wrap">
@@ -410,8 +411,8 @@ export function Composer(
             <button
               type="submit"
               class="composer-send"
-              aria-label={working ? 'Queue message' : 'Send message'}
-              title={working ? 'Queue message (Enter)' : 'Send (Enter)'}
+              aria-label={busy ? 'Queue message' : 'Send message'}
+              title={busy ? 'Queue message (Enter)' : 'Send (Enter)'}
               disabled={uploading || !hasText}
             >
               {uploading || (inFlight > 0 && !hasText) ? <Spinner size={15} /> : <Icon name="arrowUp" size={16} />}
@@ -420,13 +421,13 @@ export function Composer(
         </form>
         <div class="composer-hint">
           <span>
-            <kbd>Enter</kbd> {working ? 'queue' : 'send'}
+            <kbd>Enter</kbd> {busy ? 'queue' : 'send'}
           </span>
           <span>
             <kbd>Shift</kbd>
             <kbd>Enter</kbd> new line
           </span>
-          {working ? (
+          {busy ? (
             <>
               <span>
                 <kbd>{isMac() ? '⌘' : 'Ctrl'}</kbd>

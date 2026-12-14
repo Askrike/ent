@@ -533,6 +533,8 @@ func lineEvents(line transcriptLine) []api.SessionEvent {
 			if json.Unmarshal(line.Message.Content, &text) == nil {
 				if e, ok := channelEvent(text); ok {
 					add(e)
+				} else if e, ok := peerMessageEvent(text); ok {
+					add(e)
 				}
 			}
 			return events

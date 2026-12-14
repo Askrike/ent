@@ -24,3 +24,16 @@ func TestChannelMessagesBecomeLabelledUserEvents(t *testing.T) {
 		t.Fatal("other meta entries must stay hidden")
 	}
 }
+
+func TestMessagesFromOtherSessionsShowWhoSentThem(t *testing.T) {
+	content := "Another Claude session sent a message:\n<cross-session-message from=\"uds:/run/user/1001/cc-socks/15916.sock\" from-name=\"A1 ready\" from-mode=\"prompting\">\nping from A1\n</cross-session-message>\n\nThis came from another Claude session."
+	raw, _ := json.Marshal(map[string]any{
+		"type": "user", "uuid": "u1", "isMeta": true, "timestamp": "2026-12-14T01:16:43Z",
+		"origin":  map[string]any{"kind": "peer", "name": "A1 ready"},
+		"message": map[string]any{"role": "user", "content": content},
+	})
+	events := transcriptEvents(raw)
+	if len(events) != 1 || events[0].Text != "ping from A1" || events[0].From == nil || events[0].From.Kind != "session" || events[0].From.Sender != "A1 ready" {
+		t.Fatalf("events %+v", events)
+	}
+}

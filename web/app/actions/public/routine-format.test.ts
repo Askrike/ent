@@ -258,6 +258,8 @@ describe('mailbox helpers', () => {
     assert.equal(fromLabel({ kind: 'routine', routine: 'check-ci' }), 'from routine · Check ci')
     assert.equal(fromLabel({ kind: 'routine', routine: 'Check CI on main' }), 'from routine · Check CI on main')
     assert.equal(fromLabel({ kind: 'reminder' }), 'from reminder')
+    assert.equal(fromLabel({ kind: 'session', sender: 'A1 ready' }), 'from session · A1 ready')
+    assert.equal(fromLabel({ kind: 'session' }), 'from another session')
     assert.equal(fromLabel({ kind: 'person', sender: 'ana' }), 'from ana')
     assert.equal(fromLabel({ kind: 'slack', sender: 'Ana' }), 'from Slack · Ana')
     assert.equal(fromLabel(undefined), null)

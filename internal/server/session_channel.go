@@ -9,7 +9,8 @@ import (
 
 var (
 	channelTagPattern  = regexp.MustCompile(`(?s)^<channel source="(?:bat|plugin:bat:bat)"([^>]*)>\n?(.*?)\n?</channel>$`)
-	channelAttrPattern = regexp.MustCompile(`([a-z_]+)="([^"]*)"`)
+	channelAttrPattern = regexp.MustCompile(`([a-z_-]+)="([^"]*)"`)
+	peerMessagePattern = regexp.MustCompile(`(?s)<cross-session-message([^>]*)>\n?(.*?)\n?</cross-session-message>`)
 	unattendedPrefix   = "(Unattended: nobody is watching this turn. Make reasonable decisions yourself, and explain them in your reply.) "
 	consultPrefix      = "(The user asked to be consulted: ask before acting on anything that matters, and wait for the answer.) "
 )
@@ -28,6 +29,21 @@ func channelMessage(text string) (string, api.MessageFrom, bool) {
 		from.Kind = "api"
 	}
 	return m[2], from, true
+}
+
+func peerMessageEvent(text string) (api.SessionEvent, bool) {
+	m := peerMessagePattern.FindStringSubmatch(text)
+	if m == nil {
+		return api.SessionEvent{}, false
+	}
+	from := api.MessageFrom{Kind: "session"}
+	for _, a := range channelAttrPattern.FindAllStringSubmatch(m[1], -1) {
+		if a[1] == "from-name" {
+			from.Sender = unescapeAttr(a[2])
+		}
+	}
+	out, truncated := limitText(strings.TrimSpace(m[2]), sessionTextLimit)
+	return api.SessionEvent{Kind: api.SessionUser, Text: out, Truncated: truncated, From: &from}, true
 }
 
 func unescapeAttr(v string) string {

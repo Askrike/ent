@@ -563,6 +563,7 @@ export function fromLabel(from: { kind: string; sender?: string; routine?: strin
   if (from.kind === 'reminder') return 'from reminder'
   if (from.kind === 'routine') return from.routine ? `from routine · ${humanName(from.routine)}` : 'from a routine'
   if (from.kind === 'slack') return from.sender ? `from Slack · ${from.sender}` : 'from Slack'
+  if (from.kind === 'session') return from.sender ? `from session · ${from.sender}` : 'from another session'
   if (from.sender) return `from ${from.sender}`
   if (from.kind === 'api') return 'from the API'
   return null

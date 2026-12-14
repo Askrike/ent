@@ -8212,7 +8212,8 @@ html[data-terminal-docked] {
 }
 
 .msg-user[data-from='routine'] .msg-user-bubble,
-.msg-user[data-from='reminder'] .msg-user-bubble {
+.msg-user[data-from='reminder'] .msg-user-bubble,
+.msg-user[data-from='session'] .msg-user-bubble {
   border-color: color-mix(in srgb, var(--accent) 25%, var(--border));
   background: var(--accent-soft);
 }
