@@ -377,6 +377,8 @@ export function NewSessionComposer(
     if (!sandboxId) {
       error = running?.length ? 'Choose a sandbox for this session.' : 'Start a sandbox first.'
       handle.update()
+      let picker = form?.querySelector<HTMLSelectElement>(`select[data-shortcut="${shortcuts.sandbox.key}"]`)
+      if (running?.length && picker && !picker.disabled) openPicker(picker)
       return
     }
     if (!prompt.trim() && attachments.items.length === 0) {
