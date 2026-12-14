@@ -277,6 +277,7 @@ const (
 	ReservedMemoryPercent = 15
 	NodeReservedDiskGB    = 5
 	CPUOvercommit         = 4
+	DiskOvercommit        = 2
 )
 
 func DefaultReservedMemoryMB(totalMB int) int {
@@ -365,7 +366,11 @@ func (n Node) DiskShortfall(wantGB int) string {
 	if wantGB <= 0 {
 		return ""
 	}
-	room := (n.Stats.DiskFreeGB-reserve)*1024 - n.DiskGrowthMB
+	usable := n.Stats.DiskFreeGB - reserve
+	if wantGB > usable {
+		return fmt.Sprintf("%s has %d GB disk free", n.Name, n.Stats.DiskFreeGB)
+	}
+	room := usable*1024*DiskOvercommit - n.DiskGrowthMB
 	if room >= wantGB*1024 {
 		return ""
 	}

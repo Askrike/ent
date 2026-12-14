@@ -76,27 +76,27 @@ func TestAnOlderWorkerThatReportsNoReservationGetsTheDefault(t *testing.T) {
 func TestDiskCountsWhatExistingSandboxesMayStillWrite(t *testing.T) {
 	n := readyNode(65536, 0, 100)
 	n.Stats.SandboxDiskMB = map[string]int{"a": 2048, "b": 10 * 1024}
-	n.DiskGrowthMB = n.DiskGrowthOf("a", 50) + n.DiskGrowthOf("b", 30)
-	if n.DiskGrowthMB != 48*1024+20*1024 {
+	n.DiskGrowthMB = n.DiskGrowthOf("a", 100) + n.DiskGrowthOf("b", 60)
+	if n.DiskGrowthMB != 98*1024+50*1024 {
 		t.Fatalf("growth = %d MB", n.DiskGrowthMB)
 	}
-	if problem := n.Shortfall(Size{CPUs: 2, MemoryMB: 4096, DiskGB: 27}); problem != "" {
-		t.Fatalf("27 GB fits in 100 - 5 - 68: %s", problem)
+	if problem := n.Shortfall(Size{CPUs: 2, MemoryMB: 4096, DiskGB: 42}); problem != "" {
+		t.Fatalf("42 GB fits in (100 - 5) x 2 - 148: %s", problem)
 	}
-	problem := n.Shortfall(Size{CPUs: 2, MemoryMB: 4096, DiskGB: 28})
-	if problem != "home has 100 GB disk free, and its sandboxes can still grow by 68 GB" {
+	problem := n.Shortfall(Size{CPUs: 2, MemoryMB: 4096, DiskGB: 43})
+	if problem != "home has 100 GB disk free, and its sandboxes can still grow by 148 GB" {
 		t.Fatalf("shortfall = %q", problem)
 	}
 }
 
 func TestDiskOvercommitOfThinOverlaysIsRefused(t *testing.T) {
 	n := readyNode(262144, 0, 120)
-	for _, id := range []string{"a", "b"} {
+	for _, id := range []string{"a", "b", "c", "d"} {
 		n.Stats.SandboxDiskMB[id] = 100
 		n.DiskGrowthMB += n.DiskGrowthOf(id, 50)
 	}
 	if problem := n.Shortfall(Size{CPUs: 2, MemoryMB: 4096, DiskGB: 50}); problem == "" {
-		t.Fatal("a third 50 GB sandbox was placed on 120 GB that two 50 GB sandboxes may still fill")
+		t.Fatal("a fifth 50 GB sandbox was placed on 120 GB that four 50 GB sandboxes may still fill")
 	}
 	if problem := n.Shortfall(Size{CPUs: 2, MemoryMB: 4096, DiskGB: 15}); problem != "" {
 		t.Fatalf("a 15 GB sandbox fits: %s", problem)
@@ -137,8 +137,8 @@ func TestStartingASandboxOnItsOwnWorkerDoesNotCountItsDiskTwice(t *testing.T) {
 	if problem := n.Shortfall(size.AlreadyOnDisk()); problem != "" {
 		t.Fatalf("start at home refused: %s", problem)
 	}
-	if problem := n.Shortfall(size); !strings.Contains(problem, "disk free") {
-		t.Fatalf("a second 30 GB disk fit in 40 GB: %q", problem)
+	if problem := n.Shortfall(Size{CPUs: 2, MemoryMB: 4096, DiskGB: 36}); !strings.Contains(problem, "disk free") {
+		t.Fatalf("a 36 GB disk fit in the 35 GB left above the reserve: %q", problem)
 	}
 }
 

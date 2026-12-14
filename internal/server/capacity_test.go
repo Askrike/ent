@@ -35,7 +35,7 @@ func sandboxWithDisk(t *testing.T, s *Server, nodeID string, state api.SandboxSt
 	return stored
 }
 
-func TestAWorkerViewCountsTheDiskItsSandboxesMayStillWriteAndHidesTheirIDs(t *testing.T) {
+func TestAWorkerViewCountsTheDiskItsRunningSandboxesMayStillWriteAndHidesTheirIDs(t *testing.T) {
 	s := newTestServer(t)
 	registerWorker(t, s, "a", "", 65536, allFeatures...)
 	connectWorker(t, s, "a")
@@ -47,7 +47,7 @@ func TestAWorkerViewCountsTheDiskItsSandboxesMayStillWriteAndHidesTheirIDs(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := 46*1024 + 30*1024; n.DiskGrowthMB != want {
+	if want := 46 * 1024; n.DiskGrowthMB != want {
 		t.Fatalf("growth = %d MB, want %d", n.DiskGrowthMB, want)
 	}
 	b, _ := json.Marshal(n)
@@ -65,11 +65,11 @@ func TestPlacementRefusesAWorkerWhoseThinDisksCouldFillIt(t *testing.T) {
 	connectWorker(t, s, "a")
 	first := sandboxWithDisk(t, s, "a", api.SandboxRunning, 50)
 	second := sandboxWithDisk(t, s, "a", api.SandboxRunning, 50)
-	reportDisk(t, s, "a", 120, map[string]int{first.ID: 100, second.ID: 100})
+	reportDisk(t, s, "a", 70, map[string]int{first.ID: 100, second.ID: 100})
 
 	_, err := s.schedule(t.Context(), api.Sizes[1], inGroup(""))
-	if err == nil || !strings.Contains(err.Error(), "worker-a has 120 GB disk free, and its sandboxes can still grow by 100 GB") {
-		t.Fatalf("a 50 GB sandbox went onto 120 GB that two 50 GB sandboxes may still fill: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "worker-a has 70 GB disk free, and its sandboxes can still grow by 100 GB") {
+		t.Fatalf("a 50 GB sandbox went onto 70 GB that two 50 GB sandboxes may still fill past twice over: %v", err)
 	}
 	small := api.Size{Name: "custom", CPUs: 2, MemoryMB: 4096, DiskGB: 15}
 	if _, err := s.schedule(t.Context(), small, inGroup("")); err != nil {
@@ -83,14 +83,14 @@ func TestStartingOnItsOwnWorkerDoesNotCountTheSandboxsDiskTwice(t *testing.T) {
 	connectWorker(t, s, "a")
 	running := sandboxWithDisk(t, s, "a", api.SandboxRunning, 20)
 	stopped := sandboxWithDisk(t, s, "a", api.SandboxStopped, 20)
-	reportDisk(t, s, "a", 45, map[string]int{running.ID: 0, stopped.ID: 1024})
+	reportDisk(t, s, "a", 30, map[string]int{running.ID: 0, stopped.ID: 1024})
 
 	started, ok, err := s.startSandbox(t.Context(), stopped)
 	if err != nil || !ok || started.State == api.SandboxMoving {
 		t.Fatalf("start on its own worker = %s, %v, %v", started.State, ok, err)
 	}
 	if _, err := s.schedule(t.Context(), api.Size{CPUs: 1, MemoryMB: 1024, DiskGB: 20}, inGroup("")); err == nil {
-		t.Fatal("a new 20 GB disk fit in 45 GB that holds 39 GB of promised growth")
+		t.Fatal("a new 20 GB disk fit in 30 GB that holds 39 GB of promised growth")
 	}
 }
 
@@ -99,15 +99,15 @@ func TestSavingATemplateNeedsOnlyTheDiskItsSourceUses(t *testing.T) {
 	registerWorker(t, s, "a", "", 65536, allFeatures...)
 	connectWorker(t, s, "a")
 	src := sandboxWithDisk(t, s, "a", api.SandboxStopped, 50)
-	reportDisk(t, s, "a", 60, map[string]int{src.ID: 3 * 1024})
+	reportDisk(t, s, "a", 40, map[string]int{src.ID: 3 * 1024})
 
 	tpl := store.TemplateRecord{}
 	tpl.ID, tpl.Name = "tpl1", "web-base"
 	if _, err := s.placeCopy(t.Context(), sandboxCopy{src: src, size: sizeOf(src), template: &tpl, noBoot: true, backingFor: tpl.ID}); err != nil {
-		t.Fatalf("a 3 GB template copy did not fit in 60 GB: %v", err)
+		t.Fatalf("a 3 GB template copy did not fit in 40 GB: %v", err)
 	}
 	if _, err := s.placeCopy(t.Context(), sandboxCopy{src: src, size: sizeOf(src), fork: true}); err == nil {
-		t.Fatal("a fork that may grow to 50 GB fit next to a source that may grow by 47 GB in 60 GB")
+		t.Fatal("a fork that may grow to 50 GB fit in 40 GB")
 	}
 }
 
@@ -157,15 +157,15 @@ func TestAMoveCountsTheWholeDiskOnTheNewWorker(t *testing.T) {
 	connectWorker(t, s, "from")
 	connectWorker(t, s, "to")
 	moving := sandboxWithDisk(t, s, "from", api.SandboxStopped, 50)
-	there := sandboxWithDisk(t, s, "to", api.SandboxRunning, 50)
+	there := sandboxWithDisk(t, s, "to", api.SandboxRunning, 100)
 	reportDisk(t, s, "from", 500, map[string]int{moving.ID: 2048})
-	reportDisk(t, s, "to", 90, map[string]int{there.ID: 10 * 1024})
+	reportDisk(t, s, "to", 70, map[string]int{there.ID: 10 * 1024})
 
 	_, err := s.elsewhere(t.Context(), moving, sizeOf(moving), "")
-	if err == nil || !strings.Contains(err.Error(), "worker-to has 90 GB disk free, and its sandboxes can still grow by 40 GB") {
-		t.Fatalf("a 50 GB disk moved onto 90 GB that already holds 40 GB of growth: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "worker-to has 70 GB disk free, and its sandboxes can still grow by 90 GB") {
+		t.Fatalf("a 50 GB disk moved onto 70 GB that already holds 90 GB of growth: %v", err)
 	}
-	reportDisk(t, s, "to", 100, map[string]int{there.ID: 10 * 1024})
+	reportDisk(t, s, "to", 80, map[string]int{there.ID: 10 * 1024})
 	if n, err := s.elsewhere(t.Context(), moving, sizeOf(moving), ""); err != nil || n.ID != "to" {
 		t.Fatalf("with room the move went to %q: %v", n.ID, err)
 	}

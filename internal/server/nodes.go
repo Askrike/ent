@@ -49,12 +49,12 @@ func (s *Server) decorateNode(n *api.Node, recs []store.SandboxRecord) {
 		if r.TemplateCopy() {
 			continue
 		}
-		n.DiskGrowthMB += n.DiskGrowthOf(r.ID, r.DiskGB)
 		n.Sandboxes++
 		if r.State == api.SandboxRunning {
 			n.Running++
 		}
 		if allocates(r.State) {
+			n.DiskGrowthMB += n.DiskGrowthOf(r.ID, r.DiskGB)
 			n.AllocCPUs += r.CPUs
 			n.AllocMemMB += r.MemoryMB
 		}

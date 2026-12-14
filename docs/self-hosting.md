@@ -137,7 +137,7 @@ Servers set up before GitHub sign-in keep the admin password until the admin lin
 Requirements:
 
 - Linux with systemd and `/dev/kvm`. Bare metal works out of the box. VMs need nested virtualization: on GCP use `enable_nested_virtualization`, on Proxmox use CPU type `host`.
-- About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Sandbox disks are qcow2 overlays on the shared base image, so a new 50 GB sandbox takes a few MB until it writes data. Placement still counts the full 50 GB, because the sandbox can fill it later.
+- About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Sandbox disks are qcow2 overlays on the shared base image, so a new 50 GB sandbox takes a few MB until it writes data. Placement still counts most of the 50 GB, because the sandbox can fill it later.
 - Outbound HTTPS to the control plane, GitHub, Ubuntu mirrors and the package registries. No inbound ports are needed.
 
 ### Groups and placement
@@ -151,7 +151,7 @@ Put a worker in a group when it joins (`--group gpu` on the install command, or 
 Each worker keeps part of its server for the operating system, the worker itself and anything else running there, such as the control plane on a home server. Sandboxes never get that part:
 
 - Memory: 15% of the server's memory, and at least 2 GB. A 32 GB server keeps 4.8 GB and has 27.2 GB for sandboxes. Free memory is total memory minus that share minus the memory of every running sandbox.
-- Disk: 5 GB, plus what the sandboxes on the worker may still write. A sandbox's disk starts small and can grow to its full size, so a new sandbox fits only when free disk covers the reserve, the full size of the new disk, and the rest of every disk already on the worker (its size minus what it uses now). Templates count only what they use, because they never grow. Starting a stopped sandbox on its own worker does not count its disk again.
+- Disk: 5 GB, never given to sandboxes. A sandbox's disk starts small and can grow to its full size. A new disk fits when it is no larger than the free disk above the reserve, and when what the running sandboxes may still write (each disk's size minus what it uses now), plus the new disk, is at most twice that free disk. Sandboxes rarely fill their disks, so this overcommit lets a worker hold more sandboxes, as with vCPUs. Stopped sandboxes are not counted, because they cannot write. Templates count only what they use, because they never grow. Starting a stopped sandbox needs only the 5 GB reserve to be free.
 
 To keep more for the host, for example on a server that also runs other services, set these on the worker and restart it:
 
@@ -300,7 +300,7 @@ To change the repository selection later, use **Manage installation** in Setting
 | The install script says Let's Encrypt could not get a certificate | Ports 80 and 443 have to be reachable from the internet. Open them in the firewall or the cloud provider's security group, check that the domain points at this server, and run the script again. |
 | Worker image shows `error` | Click **Rebuild image**. Its error shows the last lines of the build log. The full log is in `/var/lib/bat/images/build/serial.log` and inside the disk at `/var/log/bat-build.log`. |
 | Sandbox stuck in `starting`, then `error` | Look at `/var/lib/bat/vms/<id>/serial.log` and `hypervisor.log` on the worker, and `systemctl status bat-vm-<id>`. |
-| `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or not enough disk. `… has N GB disk free, and its sandboxes can still grow by M GB` means the disks already on that worker may fill it: delete sandboxes you no longer need, or ask for a smaller `--disk`. See [Memory and disk kept for the host](#memory-and-disk-kept-for-the-host). |
+| `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or not enough disk. `… has N GB disk free, and its sandboxes can still grow by M GB` means the running sandboxes on that worker may fill it: delete sandboxes you no longer need, or ask for a smaller `--disk`. See [Memory and disk kept for the host](#memory-and-disk-kept-for-the-host). |
 | `no worker has room to start …`, `no worker has room for a copy of …`, `no other worker can take …` | The same per-worker reasons for a start, a fork of a stopped sandbox or a move. Stop a sandbox you are not using, or add a worker to the group. |
 | `a copy of running … needs … of memory on its own worker` | A running sandbox is forked on its own worker. Stop it and fork it again: a stopped sandbox's copy may go to another worker, and stopping frees the memory the copy needs. |
 | `the worker you picked cannot take this sandbox` | The worker named with `--worker` or picked in the dialog is full; the message names one that has room. |
