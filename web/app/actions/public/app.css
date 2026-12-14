@@ -1333,7 +1333,7 @@ button.chip:hover {
 
 .code.wrap pre {
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .code .prompt {
