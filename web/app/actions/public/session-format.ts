@@ -407,9 +407,18 @@ export type ToolStatus = 'error' | 'done' | 'running' | 'idle'
 
 export function toolStatus(event: SessionEvent, results: Map<string, SessionEvent>, working: boolean): ToolStatus {
   let result = event.toolUseId ? results.get(event.toolUseId) : undefined
-  if (result?.isError) return 'error'
+  if (result?.isError || reportsFailure(result?.text)) return 'error'
   if (result) return 'done'
   return working ? 'running' : 'idle'
+}
+
+function reportsFailure(text: string | undefined) {
+  if (!text?.trimStart().startsWith('{"success":false')) return false
+  try {
+    return (JSON.parse(text) as { success?: unknown }).success === false
+  } catch {
+    return false
+  }
 }
 
 export function toolSearchPhrase(input: string | undefined, active: boolean) {
@@ -455,6 +464,7 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
     case 'web':
       return `${active ? 'Fetching' : 'Fetched'} ${toolSummary(event.input)}`.trim()
     case 'message':
+      if (status === 'error') return `Could not send a message to ${messageRecipient(event.input) || 'another session'}`
       return messageRecipient(event.input) ? `${active ? 'Sending' : 'Sent'} a message to ${messageRecipient(event.input)}` : active ? 'Sending a message' : 'Sent a message'
     default:
       return `${active ? 'Running' : 'Ran'} ${toolLabel(event.tool)}`

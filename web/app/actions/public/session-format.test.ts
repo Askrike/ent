@@ -27,6 +27,7 @@ import {
   splitAttachments,
   toolLabel,
   toolPhrase,
+  toolStatus,
   toolSummary,
   timeBucket,
   withEarlierEvents,
@@ -315,6 +316,10 @@ describe('tool rendering helpers', () => {
     assert.equal(groupSummary([peer, peer]), '2 messages')
     let reply = { ...peer, input: JSON.stringify({ to: 'uds:/run/user/1001/cc-socks/15916.sock', message: 'pong' }) }
     assert.equal(toolPhrase(reply, 'done'), 'Sent a message to another session')
+    let refused = { id: 'r', kind: 'tool_result', time: '', toolUseId: 'peer', text: '{"success":false,"message":"No agent named \'A4 ready\' is reachable."}' } as SessionEvent
+    let sent = { ...peer, toolUseId: 'peer' }
+    assert.equal(toolStatus(sent, new Map([['peer', refused]]), false), 'error')
+    assert.equal(toolPhrase(sent, 'error'), 'Could not send a message to A2 ready')
     let list = event('l', 'tool_use', { tool: 'mcp__plugin_bat_bat__list_routines' })
     let cancel = event('c', 'tool_use', { tool: 'mcp__plugin_bat_bat__cancel_routine' })
     assert.equal(groupSummary([list, cancel, event('b', 'tool_use', { tool: 'Bash' })]), 'Looked up routines, cancelled a routine, 1 command')
