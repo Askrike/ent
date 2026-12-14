@@ -58,7 +58,9 @@ export function Composer(
   }>,
 ) {
   let text = readDraft(handle.props.target.sessionId)
-  let sending = false
+  let uploading = false
+  let inFlight = 0
+  let delivered: Promise<void> = Promise.resolve()
   let stopping = false
   let keysOpen = false
   let field: HTMLTextAreaElement | null = null
@@ -125,36 +127,45 @@ export function Composer(
 
   async function send(mode: MessageMode = 'queue') {
     let typed = text.trim()
-    if ((!typed && attachments.items.length === 0) || sending) return
-    sending = true
-    handle.update()
+    if ((!typed && attachments.items.length === 0) || uploading) return
     let prompt = typed
     if (attachments.items.length > 0) {
+      uploading = true
+      handle.update()
       try {
         prompt = withAttachments(typed, await attachments.paths(handle.props.target.sandboxId))
       } catch (error) {
-        sending = false
+        uploading = false
         handle.update()
         toast.error('Could not attach files', errorMessage(error))
         return
       }
+      uploading = false
     }
     let sentAttachments = attachments.items
     let rollback = handle.props.onSubmit(prompt, mode)
+    let target = handle.props.target
     recall = -1
     setText('')
     attachments.items = []
-    try {
-      let message = await sendMessage(handle.props.target, prompt, mode)
-      handle.props.onSent?.(prompt, message)
-      for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
-    } catch (error) {
-      rollback()
-      if (!text) setText(typed)
-      if (attachments.items.length === 0) attachments.items = sentAttachments
-      toast.error('Could not send message', errorMessage(error))
-    }
-    sending = false
+    inFlight++
+    handle.update()
+    let previous = delivered
+    let delivery = previous.then(async () => {
+      try {
+        let message = await sendMessage(target, prompt, mode)
+        handle.props.onSent?.(prompt, message)
+        for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
+      } catch (error) {
+        rollback()
+        if (!text) setText(typed)
+        if (attachments.items.length === 0) attachments.items = sentAttachments
+        toast.error('Could not send message', errorMessage(error))
+      }
+    })
+    delivered = delivery
+    await delivery
+    inFlight--
     handle.update()
     focusUnlessCaptured()
   }
@@ -401,9 +412,9 @@ export function Composer(
               class="composer-send"
               aria-label={working ? 'Queue message' : 'Send message'}
               title={working ? 'Queue message (Enter)' : 'Send (Enter)'}
-              disabled={sending || !hasText}
+              disabled={uploading || !hasText}
             >
-              {sending ? <Spinner size={15} /> : <Icon name="arrowUp" size={16} />}
+              {uploading || (inFlight > 0 && !hasText) ? <Spinner size={15} /> : <Icon name="arrowUp" size={16} />}
             </button>
           </div>
         </form>

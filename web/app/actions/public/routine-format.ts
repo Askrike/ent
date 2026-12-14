@@ -512,8 +512,17 @@ export function lowerFirst(text: string) {
   return text ? text.charAt(0).toLowerCase() + text.slice(1) : text
 }
 
+function deliveryRank(message: Message) {
+  if (message.status === 'delivering') return 0
+  return message.mode === 'interrupt' ? 1 : 2
+}
+
 export function waitingMessages(messages: Message[]) {
-  return messages.filter((message) => message.status === 'pending' || message.status === 'delivering')
+  return messages
+    .filter((message) => message.status === 'pending' || message.status === 'delivering')
+    .map((message, index) => ({ message, index }))
+    .sort((a, b) => deliveryRank(a.message) - deliveryRank(b.message) || a.index - b.index)
+    .map(({ message }) => message)
 }
 
 export function troubledMessages(messages: Message[]) {

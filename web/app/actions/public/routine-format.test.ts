@@ -24,6 +24,7 @@ import {
   suggestionPlace,
   suggestionWhen,
   upsertMessage,
+  waitingMessages,
   wallTimeInZone,
   zonedWallTimeToISO,
 } from './routine-format.ts'
@@ -224,6 +225,20 @@ describe('mailbox helpers', () => {
     )
     list = upsertMessage(list, message({ id: 'a', seq: 1, status: 'delivered' }))
     assert.equal(list[0].status, 'delivered')
+  })
+
+  it('lists waiting messages in the order Claude gets them', () => {
+    let list = [
+      message({ id: 'a', seq: 1 }),
+      message({ id: 'b', seq: 2 }),
+      message({ id: 'done', seq: 3, status: 'delivered' }),
+      message({ id: 'now', seq: 4, mode: 'interrupt' }),
+      message({ id: 'going', seq: 5, status: 'delivering' }),
+    ]
+    assert.deepEqual(
+      waitingMessages(list).map((item) => item.id),
+      ['going', 'now', 'a', 'b'],
+    )
   })
 
   it('explains why a message waits', () => {
