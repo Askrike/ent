@@ -606,6 +606,9 @@ func sessionActionCmd(use string, aliases []string, short, done string, act func
 				return err
 			}
 			sessions, err := sessionsIn(ctx, c, sandboxFlag, false)
+			if errors.Is(err, errNoSandboxSelected) {
+				sessions, err = sessionsIn(ctx, c, "", true)
+			}
 			if err != nil {
 				return err
 			}
