@@ -739,6 +739,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
                         points={usage.map((sample) => ({ t: sample.t, v: sample.cpu }))}
                         from={usageWindow.from}
                         to={usageWindow.to}
+                        zone={handle.props.zone}
                         max={100}
                         format={(value) => `${Math.round(value)}%`}
                         display={
@@ -753,6 +754,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
                         points={usage.map((sample) => ({ t: sample.t, v: sample.memUsedMB }))}
                         from={usageWindow.from}
                         to={usageWindow.to}
+                        zone={handle.props.zone}
                         max={stats.memTotalMB}
                         format={formatMemory}
                         display={

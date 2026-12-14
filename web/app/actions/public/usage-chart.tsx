@@ -7,8 +7,8 @@ import { bucketPeaks, gapSeconds, maxBuckets, usageRanges, usageSegments, type U
 const width = 1000
 const height = 100
 
-function formatClock(t: number) {
-  return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+function formatClock(t: number, zone: string) {
+  return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zone })
 }
 
 export function UsageChart(
@@ -21,6 +21,7 @@ export function UsageChart(
     max: number
     display: RemixNode
     format: (value: number) => string
+    zone: string
   }>,
 ) {
   let plot: Element | null = null
@@ -43,7 +44,7 @@ export function UsageChart(
   }
 
   return () => {
-    let { label, icon, points, from, to, max, display, format } = handle.props
+    let { label, icon, points, from, to, max, display, format, zone } = handle.props
     let span = Math.max(1, to - from)
     let ceiling = Math.max(max, ...points.map((point) => point.v), 1)
     let peaks = bucketPeaks(points, from, to)
@@ -75,7 +76,7 @@ export function UsageChart(
           <span class="meter-value">
             {hovered ? (
               <>
-                {format(hovered.v)} <span>at {formatClock(hovered.t)}</span>
+                {format(hovered.v)} <span>at {formatClock(hovered.t, zone)}</span>
               </>
             ) : (
               display
