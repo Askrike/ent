@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -108,6 +110,25 @@ func TestCertificatesOnlyForSharedPorts(t *testing.T) {
 	hostPrivatePort(t, s, token, sb.ID, 8000)
 	if err := s.allowedTLSHost(t.Context(), host("8000")); err != nil {
 		t.Fatalf("shared port refused: %v", err)
+	}
+}
+
+func TestUnsharedPortWithACertificateStillGetsTLS(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	sb := runningSandbox(t, s, alice, "node1")
+	host := sb.ID + "-8000." + s.cfg.PreviewDomain
+	if err := os.MkdirAll(s.certDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.certDir(), host), []byte("cert"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.allowedTLSHost(t.Context(), host); err != nil {
+		t.Fatalf("a port shared before lost its certificate, so its old links show a TLS error instead of the not-shared page: %v", err)
+	}
+	if s.allowedTLSHost(t.Context(), sb.ID+"-8001."+s.cfg.PreviewDomain) == nil {
+		t.Fatal("a certificate would be issued for a port nobody shared")
 	}
 }
 

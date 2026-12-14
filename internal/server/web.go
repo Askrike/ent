@@ -101,7 +101,7 @@ func (s *Server) runTLS(ctx context.Context, srv *http.Server) error {
 	m := &autocert.Manager{
 		Prompt:     autocert.AcceptTOS,
 		Email:      s.cfg.ACMEEmail,
-		Cache:      autocert.DirCache(filepath.Join(s.cfg.DataDir, "certs")),
+		Cache:      autocert.DirCache(s.certDir()),
 		HostPolicy: s.allowedTLSHost,
 	}
 	httpAddr := s.cfg.ACMEAddr
@@ -142,8 +142,23 @@ func (s *Server) allowedTLSHost(ctx context.Context, host string) error {
 		if _, err := s.store.PortAccess(ctx, id, port); err == nil {
 			return nil
 		}
+		if s.hasCachedCertificate(host) {
+			return nil
+		}
 	}
 	return errors.New("host not allowed: " + host)
+}
+
+func (s *Server) certDir() string {
+	return filepath.Join(s.cfg.DataDir, "certs")
+}
+
+func (s *Server) hasCachedCertificate(host string) bool {
+	if strings.ContainsAny(host, `/\`) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(s.certDir(), host))
+	return err == nil
 }
 
 func (s *Server) handleTLSAsk(w http.ResponseWriter, r *http.Request) {
