@@ -133,6 +133,50 @@ export function appInitial(name: string) {
   return letter.toUpperCase()
 }
 
+const appLogoFiles: Record<string, string> = {
+  asana: 'asana.svg',
+  atlassian: 'atlassian.svg',
+  box: 'box.svg',
+  canva: 'canva.svg',
+  clickup: 'clickup.svg',
+  close: 'close.png',
+  cloudflare: 'cloudflare.svg',
+  figma: 'figma.svg',
+  gmail: 'gmail.svg',
+  granola: 'granola.svg',
+  hubspot: 'hubspot.svg',
+  intercom: 'intercom.svg',
+  linear: 'linear.svg',
+  neon: 'neon.svg',
+  notion: 'notion.svg',
+  outlook: 'outlook.svg',
+  paypal: 'paypal.svg',
+  'paypal-sandbox': 'paypal.svg',
+  posthog: 'posthog.svg',
+  sentry: 'sentry.svg',
+  slack: 'slack.svg',
+  stripe: 'stripe.svg',
+  supabase: 'supabase.svg',
+  vercel: 'vercel.svg',
+  webflow: 'webflow.svg',
+  zapier: 'zapier.svg',
+}
+
+export function appLogo(id: string) {
+  let file = Object.hasOwn(appLogoFiles, id) ? appLogoFiles[id] : undefined
+  return file ? `/app-logos/${file}` : undefined
+}
+
+export interface AppCategory {
+  key: string
+  title: string
+  count: number
+}
+
+export function appCategories(groups: AppGroup[]): AppCategory[] {
+  return groups.map((group) => ({ key: group.key, title: group.title, count: group.apps.length }))
+}
+
 export function appHue(id: string) {
   let hash = 0
   for (let char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0

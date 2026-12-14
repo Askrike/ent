@@ -4,6 +4,7 @@ import { describe, it } from 'remix/test'
 import {
   appActions,
   appInitial,
+  appLogo,
   appSettingsBody,
   appStatus,
   appToolLabel,
@@ -147,5 +148,17 @@ describe('admin forms', () => {
     assert.deepEqual(appSettingsBody(current, form({ clientId: 'old', clientSecret: '' })), {})
     assert.deepEqual(appSettingsBody(current, form({ clientId: 'new', clientSecret: 's' })), { clientId: 'new', clientSecret: 's' })
     assert.deepEqual(appSettingsBody(current, form({ clientId: '' })), { clientId: '' })
+  })
+
+  it('finds a bundled logo for catalog apps and none for custom ones', async () => {
+    let { readdir } = await import('node:fs/promises')
+    let files = new Set(await readdir(new URL('../../../public/app-logos/', import.meta.url)))
+    for (let id of ['linear', 'gmail', 'outlook', 'close', 'paypal-sandbox', 'slack', 'zapier']) {
+      let logo = appLogo(id)
+      assert.ok(logo, id)
+      assert.ok(files.has(logo!.replace('/app-logos/', '')), logo)
+    }
+    assert.equal(appLogo('acme-crm'), undefined)
+    assert.equal(appLogo('constructor'), undefined)
   })
 })

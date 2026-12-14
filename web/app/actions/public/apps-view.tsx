@@ -5,6 +5,7 @@ import { api, errorMessage } from './api.ts'
 import { AppMark } from './app-card.tsx'
 import {
   appActions,
+  appCategories,
   appSettingsBody,
   appStatus,
   authorizeHref,
@@ -16,6 +17,7 @@ import {
   takesPersonalKey,
   takesSharedKey,
 } from './app-catalog.ts'
+import type { AppGroup } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
@@ -35,11 +37,22 @@ function adminPath(app: App) {
   return `/api/v1/admin/apps/${encodeURIComponent(app.id)}`
 }
 
+function withAllApps(groups: AppGroup[]): AppGroup[] {
+  let connected = groups.filter((group) => group.key === 'connected')
+  let rest = groups
+    .filter((group) => group.key !== 'connected')
+    .flatMap((group) => group.apps)
+    .sort((a, b) => a.name.localeCompare(b.name))
+  if (rest.length === 0) return connected
+  return [...connected, { key: 'all', title: connected.length ? 'More apps' : 'All apps', apps: rest }]
+}
+
 export const AppsView = clientEntry(
   import.meta.url,
   function AppsView(handle: Handle<{ list: AppsList; admin: boolean; focus: string; request?: AppRequest; slack?: SlackStatus | null; sandboxes?: Sandbox[] }>) {
     let list = handle.props.list
     let query = ''
+    let category = ''
     let focus = handle.props.focus
     let request = handle.props.request
     let focusedApp = list.apps.find((app) => app.id === focus)
@@ -253,6 +266,7 @@ export const AppsView = clientEntry(
             saveSettings(app, event.currentTarget)
           })}
         >
+          {app.needsAdmin && app.enabled && <p class="app-row-note">{app.needsAdmin}</p>}
           {takesClient(app) && (
             <>
               <p class="hint">
@@ -325,28 +339,29 @@ export const AppsView = clientEntry(
       )
     }
 
-    function Row(app: App) {
+    function Tile(app: App) {
       let status = appStatus(app)
       let manageable = list.admin
+      let open = managing.has(app.id) || (keyOpen.has(app.id) && takesPersonalKey(app))
       return (
-        <li key={app.id} id={`app-${app.id}`} class="app-row" data-focused={app.id === focus ? '' : undefined} data-off={app.enabled ? undefined : ''}>
-          <div class="app-row-main">
-            <AppMark id={app.id} name={app.name} />
-            <div class="app-row-text">
-              <div class="app-row-name">
+        <li
+          key={app.id}
+          id={`app-${app.id}`}
+          class="app-tile"
+          data-focused={app.id === focus ? '' : undefined}
+          data-off={app.enabled ? undefined : ''}
+          data-open={open ? '' : undefined}
+          data-connected={app.connection?.status === 'connected' ? '' : undefined}
+        >
+          <div class="app-tile-main">
+            <div class="app-tile-head">
+              <AppMark id={app.id} name={app.name} large />
+              <div class="app-tile-title">
                 <span class="name">{app.name}</span>
-                {status && <span class={`badge ${status.tone === 'muted' ? '' : status.tone}`}>{status.label}</span>}
-                {app.source === 'custom' && <span class="badge">Custom</span>}
+                <span class="app-tile-category">{app.source === 'custom' ? 'Custom app' : app.category || 'Other'}</span>
               </div>
-              {app.description && <div class="app-row-desc">{app.description}</div>}
-              {app.needsAdmin && app.enabled && <div class="app-row-note">{app.needsAdmin}</div>}
-              {app.connection?.error && <div class="app-row-note">{app.connection.error}</div>}
-            </div>
-            <div class="app-row-actions">
-              {busy.has(app.id) && <Spinner />}
-              {Actions(app)}
               {manageable && (
-                <>
+                <div class="app-tile-admin">
                   <button
                     type="button"
                     class="icon-btn"
@@ -358,14 +373,56 @@ export const AppsView = clientEntry(
                     <Icon name="settings" size={14} />
                   </button>
                   <Switch checked={app.enabled} label={`${app.name} is ${app.enabled ? 'on' : 'off'} for everyone`} disabled={busy.has(app.id)} onChange={(checked) => setEnabled(app, checked)} />
-                </>
+                </div>
               )}
             </div>
+            {app.description && <p class="app-tile-desc">{app.description}</p>}
+            {app.needsAdmin && app.enabled && !manageable && <p class="app-tile-hint">An admin has to set up {app.name} before anyone can connect it.</p>}
+            {app.connection?.error && <div class="app-row-note">{app.connection.error}</div>}
+            <div class="app-tile-foot">
+              {status ? (
+                <span class={`badge ${status.tone === 'muted' ? '' : status.tone}`} title={app.needsAdmin && app.enabled ? app.needsAdmin : undefined}>
+                  {status.label}
+                </span>
+              ) : (
+                <span />
+              )}
+              <div class="app-row-actions">
+                {busy.has(app.id) && <Spinner />}
+                {Actions(app)}
+              </div>
+            </div>
           </div>
-          {!managing.has(app.id) && !keyOpen.has(app.id) && <ErrorText message={errors.get(app.id)} />}
+          {!open && <ErrorText message={errors.get(app.id)} />}
           {keyOpen.has(app.id) && takesPersonalKey(app) && KeyForm(app)}
           {managing.has(app.id) && AdminPanel(app)}
         </li>
+      )
+    }
+
+    function CategoryChips(groups: ReturnType<typeof groupApps>) {
+      if (groups.length < 2) return null
+      let total = groups.reduce((sum, group) => sum + (group.key === 'connected' ? 0 : group.apps.length), 0)
+      let chip = (key: string, title: string, count: number) => (
+        <button
+          key={key}
+          type="button"
+          class="app-chip"
+          aria-pressed={category === key ? 'true' : 'false'}
+          mix={on('click', () => {
+            category = key
+            handle.update()
+          })}
+        >
+          {title}
+          <span class="app-chip-count">{count}</span>
+        </button>
+      )
+      return (
+        <div class="app-chips" role="group" aria-label="Filter apps by category">
+          {chip('', 'All', total + (groups.find((group) => group.key === 'connected')?.apps.length ?? 0))}
+          {appCategories(groups).map((entry) => chip(entry.key, entry.title, entry.count))}
+        </div>
       )
     }
 
@@ -541,7 +598,9 @@ export const AppsView = clientEntry(
     }
 
     return () => {
-      let groups = groupApps(list.apps, query)
+      let allGroups = groupApps(list.apps, query)
+      if (category && !allGroups.some((group) => group.key === category)) category = ''
+      let groups = category ? allGroups.filter((group) => group.key === category) : withAllApps(allGroups)
       return (
         <div class="page">
           <div class="page-header settings-header">
@@ -573,7 +632,8 @@ export const AppsView = clientEntry(
             </label>
           </div>
           {RequestBanner()}
-          {handle.props.slack && slackMatches(query) && <SlackCard status={handle.props.slack} sandboxes={handle.props.sandboxes ?? []} />}
+          {CategoryChips(allGroups)}
+          {!category && handle.props.slack && slackMatches(query) && <SlackCard status={handle.props.slack} sandboxes={handle.props.sandboxes ?? []} />}
           {groups.length === 0 ? (
             <div class="card logins-empty">
               <Icon name="plug" size={20} />
@@ -587,7 +647,7 @@ export const AppsView = clientEntry(
                   {group.title}
                   <span class="faint">{group.apps.length}</span>
                 </h2>
-                <ul class="card app-list">{group.apps.map(Row)}</ul>
+                <ul class="app-grid">{group.apps.map(Tile)}</ul>
               </section>
             ))
           )}

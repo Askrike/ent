@@ -2,7 +2,7 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { appHue, appInitial, authorizeHref, connectHint, connectInput, findAppRequest } from './app-catalog.ts'
+import { appHue, appInitial, appLogo, authorizeHref, connectHint, connectInput, findAppRequest } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
@@ -10,12 +10,24 @@ import { toast } from './toast.ts'
 import type { AppRequest, SessionEvent } from './types.ts'
 import { ErrorText, Spinner } from './ui.tsx'
 
-export function AppMark(handle: Handle<{ id: string; name: string; small?: boolean }>) {
-  return () => (
-    <span class={handle.props.small ? 'app-mark small' : 'app-mark'} style={{ '--app-hue': String(appHue(handle.props.id)) }} aria-hidden="true">
-      {appInitial(handle.props.name)}
-    </span>
-  )
+export function AppMark(handle: Handle<{ id: string; name: string; small?: boolean; large?: boolean }>) {
+  return () => {
+    let { id, name, small, large } = handle.props
+    let size = small ? ' small' : large ? ' large' : ''
+    let logo = appLogo(id)
+    if (logo) {
+      return (
+        <span class={`app-mark app-logo${size}`} aria-hidden="true">
+          <img src={logo} alt="" width={20} height={20} loading="lazy" decoding="async" />
+        </span>
+      )
+    }
+    return (
+      <span class={`app-mark${size}`} style={{ '--app-hue': String(appHue(id)) }} aria-hidden="true">
+        {appInitial(name)}
+      </span>
+    )
+  }
 }
 
 function settledText(request: AppRequest) {

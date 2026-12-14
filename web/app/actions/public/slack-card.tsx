@@ -34,6 +34,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
   let status = handle.props.status
   let sandboxes = handle.props.sandboxes
   let byHand = false
+  let settingUp = false
   let saving = false
   let setupError: string | null = null
   let busy = new Set<string>()
@@ -460,12 +461,16 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
     return <span class="badge">Not linked</span>
   }
 
+  function folded() {
+    return status.admin && slackStage(status) === 'create' && !settingUp
+  }
+
   return () => (
-    <section id="slack" class="card settings-section slack-card" aria-labelledby="slack-title">
+    <section id="slack" class="card settings-section slack-card" data-folded={folded() ? '' : undefined} aria-labelledby="slack-title">
       <div class="card-body stack">
         <div class="integration-head">
           <div class="integration-logo slack-logo">
-            <Icon name="slack" size={20} />
+            <img src="/app-logos/slack.svg" alt="" width={20} height={20} />
           </div>
           <div class="spacer">
             <h2 class="integration-title" id="slack-title">
@@ -476,9 +481,21 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
               Ask Claude from Slack. It works in your sandbox and posts the answer in the thread. Linked members also give Claude tools to read and post in Slack.
             </p>
           </div>
+          {folded() && (
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              mix={on('click', () => {
+                settingUp = true
+                handle.update()
+              })}
+            >
+              Set up Slack
+            </button>
+          )}
         </div>
-        {Body()}
-        {AdminDetails()}
+        {!folded() && Body()}
+        {!folded() && AdminDetails()}
       </div>
       <ConfirmDialog
         open={pending !== null}
