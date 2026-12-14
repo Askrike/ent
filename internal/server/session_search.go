@@ -30,8 +30,9 @@ var sessionSearchModels = []string{"claude-haiku-5-5", "claude-haiku-4-5"}
 
 const sessionSearchInstructions = `You help a developer find one of their Claude Code sessions (threads) from a short search.
 You get the search and a numbered list of sessions with their title, sandbox, working directory, first prompt, last prompt and last reply.
-Pick the sessions the developer most likely means, judging by meaning and not only exact words: topic, project, feature, bug or tool.
-Answer with JSON only, no prose: {"matches":[numbers]} with at most 8 session numbers, best match first. Answer {"matches":[]} when nothing fits.`
+Return the sessions the search is about, judging by meaning and not only exact words: a synonym, a related term or the same feature, bug, project or tool counts. The title says most about a session; the prompts and replies help when the title is vague.
+Return only sessions that clearly fit, best first. Usually that is one to three. Never add weak or unrelated sessions to fill the list; an empty list is a fine answer.
+Answer with JSON only, no prose: {"matches":[numbers]} with at most 8 session numbers.`
 
 var errNoSearchAccount = errors.New("connect a Claude account in Settings to search with Claude")
 
