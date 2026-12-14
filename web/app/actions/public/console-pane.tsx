@@ -54,7 +54,7 @@ const keyRepeatInterval = 70
 
 
 const desktopHint = '1920×1080 XFCE with Chrome. Claude Code can drive this browser through its browser MCP.'
-const terminalHint = 'Shell as the sandbox user in /home/user. It keeps running while you are away.'
+const terminalHint = 'Shell in /home/user. It keeps running while you are away.'
 function terminalFontLoaded() {
   let loading = document.fonts?.load("16px 'Geist Mono'").catch(() => [])
   if (!loading) return Promise.resolve()
