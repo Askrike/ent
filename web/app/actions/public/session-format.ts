@@ -1,5 +1,5 @@
 import { routineToolKind } from './routine-format.ts'
-import type { ClaudeSession, SessionEvent, SessionPrompt } from './types.ts'
+import type { ClaudeSession, MessageFrom, SessionEvent, SessionPrompt } from './types.ts'
 
 export type SessionState = 'working' | 'waiting' | 'ready'
 
@@ -131,6 +131,7 @@ export function prettyToolInput(input: string | undefined) {
 export interface QueuedMessage {
   id: string
   text: string
+  from?: MessageFrom
 }
 
 export function continuesFrom(log: EventLog, first: SessionEvent) {
@@ -155,7 +156,7 @@ export class EventLog {
     if (this.seen.has(event.id)) return false
     this.seen.add(event.id)
     if (event.kind === 'queued') {
-      this.queue.push({ id: event.id, text: event.text ?? '' })
+      this.queue.push({ id: event.id, text: event.text ?? '', from: event.from })
       return true
     }
     if (event.kind === 'dequeued') {

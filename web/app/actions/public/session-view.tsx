@@ -783,7 +783,7 @@ export const SessionView = clientEntry(
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
       let queue = log.visibleQueue()
       let outgoing = [
-        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false, answering: false, beside: false })),
+        ...queue.map((item) => ({ key: item.id, text: item.text, queued: true, starting: false, answering: false, beside: false, from: item.from })),
         ...pending
           .filter((message) => echoesInTranscript(message, Date.now()))
           .map((message) => ({
@@ -793,6 +793,7 @@ export const SessionView = clientEntry(
             starting: message.starting,
             answering: message.answering,
             beside: message.beside,
+            from: undefined,
           })),
       ]
       let sendingToIdle = new Set(pending.filter((message) => message.toIdle).map((message) => message.text.trim()))
@@ -1069,8 +1070,14 @@ export const SessionView = clientEntry(
               })]
             )}
             {outgoing.map((message) => (
-              <div key={message.key} class="msg-user outgoing">
+              <div key={message.key} class="msg-user outgoing" data-from={message.from?.kind}>
                 <div class="msg-user-stack">
+                  {message.from && message.from.kind !== 'person' && (
+                    <span class="msg-user-from">
+                      <Icon name="cornerDownLeft" size={11} />
+                      {fromLabel(message.from)}
+                    </span>
+                  )}
                   <UserBubble text={message.text} />
                   <span class="msg-user-state">
                     {message.beside ? (

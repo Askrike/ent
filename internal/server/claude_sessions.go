@@ -610,13 +610,16 @@ func queueEvents(line transcriptLine) []api.SessionEvent {
 	}
 	var text string
 	json.Unmarshal(line.Content, &text)
+	at := line.Timestamp.UTC()
+	id := "q:" + strconv.FormatInt(at.UnixNano(), 10) + ":" + line.Operation
+	if peer, ok := peerMessageEvent(text); ok {
+		return []api.SessionEvent{{ID: id, Time: at, Kind: kind, Text: peer.Text, From: peer.From}}
+	}
 	text = unwrapPastedContent(text)
 	if strings.HasPrefix(strings.TrimSpace(text), "<") {
 		text = ""
 	}
-	at := line.Timestamp.UTC()
 	text, _ = limitText(text, sessionTextLimit)
-	id := "q:" + strconv.FormatInt(at.UnixNano(), 10) + ":" + line.Operation
 	return []api.SessionEvent{{ID: id, Time: at, Kind: kind, Text: text}}
 }
 

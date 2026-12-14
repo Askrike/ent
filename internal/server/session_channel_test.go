@@ -37,3 +37,14 @@ func TestMessagesFromOtherSessionsShowWhoSentThem(t *testing.T) {
 		t.Fatalf("events %+v", events)
 	}
 }
+
+func TestAQueuedMessageFromAnotherSessionShowsItsText(t *testing.T) {
+	raw, _ := json.Marshal(map[string]any{
+		"type": "queue-operation", "operation": "enqueue", "timestamp": "2026-12-14T02:04:29Z",
+		"content": "<cross-session-message from=\"uds:/run/x.sock\" from-name=\"A1 ready\" from-mode=\"prompting\">\nsecond ping\n</cross-session-message>",
+	})
+	events := transcriptEvents(raw)
+	if len(events) != 1 || events[0].Text != "second ping" || events[0].From == nil || events[0].From.Sender != "A1 ready" {
+		t.Fatalf("events %+v", events)
+	}
+}
