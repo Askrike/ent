@@ -352,3 +352,36 @@ func TestSecretKeyFormats(t *testing.T) {
 		t.Error("accepted a short key")
 	}
 }
+
+func TestPreviewPortSecretsAreEncryptedAtRest(t *testing.T) {
+	dir := t.TempDir()
+	s := openDir(t, dir, "")
+	ctx := t.Context()
+	if err := s.SetPort(ctx, "sb1", 3000, false, "port-secret-3000"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AddPrivatePort(ctx, "sb1", 4000, "port-secret-4000"); err != nil {
+		t.Fatal(err)
+	}
+	for port, want := range map[int]string{3000: "port-secret-3000", 4000: "port-secret-4000"} {
+		access, err := s.PortAccess(ctx, "sb1", port)
+		if err != nil || access.Secret != want {
+			t.Fatalf("port %d: %q %v", port, access.Secret, err)
+		}
+	}
+	s.Close()
+	if raw := rawValue(t, dir, `SELECT secret FROM ports WHERE port = 3000`); !IsSealed(raw) || strings.Contains(raw, "port-secret") {
+		t.Fatalf("port secret stored as %q", raw)
+	}
+
+	rawExec(t, dir, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES ('sb1', 5000, 0, 'legacy-port-secret')`)
+	s = openDir(t, dir, "")
+	access, err := s.PortAccess(ctx, "sb1", 5000)
+	if err != nil || access.Secret != "legacy-port-secret" {
+		t.Fatalf("legacy port: %q %v", access.Secret, err)
+	}
+	s.Close()
+	if raw := rawValue(t, dir, `SELECT secret FROM ports WHERE port = 5000`); !IsSealed(raw) {
+		t.Fatalf("legacy port secret was not encrypted on startup: %q", raw)
+	}
+}

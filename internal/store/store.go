@@ -858,12 +858,12 @@ func (s *Store) SetPort(ctx context.Context, sandboxID string, port int, public 
 	if public {
 		pub = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, ?, ?) ON CONFLICT(sandbox_id, port) DO UPDATE SET secret = CASE WHEN ports.public = excluded.public THEN ports.secret ELSE excluded.secret END, public = excluded.public`, sandboxID, port, pub, secret)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, ?, ?) ON CONFLICT(sandbox_id, port) DO UPDATE SET secret = CASE WHEN ports.public = excluded.public THEN ports.secret ELSE excluded.secret END, public = excluded.public`, sandboxID, port, pub, s.sealPortSecret(secret))
 	return err
 }
 
 func (s *Store) AddPrivatePort(ctx context.Context, sandboxID string, port int, secret string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, 0, ?) ON CONFLICT(sandbox_id, port) DO NOTHING`, sandboxID, port, secret)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, 0, ?) ON CONFLICT(sandbox_id, port) DO NOTHING`, sandboxID, port, s.sealPortSecret(secret))
 	if err != nil {
 		return false, err
 	}
@@ -888,8 +888,19 @@ func (s *Store) PortAccess(ctx context.Context, sandboxID string, port int) (Por
 	if errors.Is(err, sql.ErrNoRows) {
 		return access, ErrNotFound
 	}
+	if err != nil {
+		return access, err
+	}
 	access.Public = pub == 1
+	access.Secret, err = s.secrets.OpenString(access.Secret)
 	return access, err
+}
+
+func (s *Store) sealPortSecret(secret string) string {
+	if secret == "" {
+		return ""
+	}
+	return s.secrets.SealString(secret)
 }
 
 func (s *Store) EnvVars(ctx context.Context, userID string) ([]api.EnvVar, error) {

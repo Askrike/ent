@@ -362,6 +362,11 @@ func (s *Store) encryptStoredSecrets(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("encrypt sandbox env: %w", err)
 	}
+	if err := s.resealRows(ctx, tx, `SELECT sandbox_id || char(0) || port, secret FROM ports`, `UPDATE ports SET secret = ? WHERE sandbox_id || char(0) || port = ?`, func(_, secret string) bool {
+		return secret != ""
+	}); err != nil {
+		return fmt.Errorf("encrypt port secrets: %w", err)
+	}
 	return tx.Commit()
 }
 
