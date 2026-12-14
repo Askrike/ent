@@ -328,6 +328,11 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
               </ul>
             </div>
           )}
+          {stopped && ports.length > 0 && (
+            <div class="card-body">
+              <p class="hint">{sandbox.name} is {sandbox.state}. {ports.length === 1 ? 'Its link opens' : 'Their links open'} again once it is running.</p>
+            </div>
+          )}
           {detectUnavailable && (
             <div class="card-body">
               <p class="hint">{detectUnavailable}</p>
