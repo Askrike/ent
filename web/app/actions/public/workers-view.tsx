@@ -51,11 +51,12 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
 
     return (
       <div class="page">
-        <div class="page-header">
-          <div>
-            <h1 class="page-title">Settings</h1>
-            <p class="page-subtitle">Servers that run your sandboxes. Add as many as you like; Ent places each sandbox on the roomiest worker in its group.</p>
-          </div>
+        <div class="page-header settings-header">
+          <h1 class="page-title">Settings</h1>
+        </div>
+        <SettingsTabs current="workers" />
+        <div class="page-header settings-intro">
+          <p class="page-subtitle">Servers that run your sandboxes. Add as many as you like; Ent places each sandbox on the roomiest worker in its group.</p>
           <button
             type="button"
             class="btn btn-primary"
@@ -68,7 +69,6 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
             Add worker
           </button>
         </div>
-        <SettingsTabs current="workers" />
 
         {workers.length > 0 && (
           <div class="stat-tiles" style={{ marginBottom: '20px' }}>

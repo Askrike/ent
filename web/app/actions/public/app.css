@@ -584,6 +584,20 @@ html[data-sidebar-resizing] canvas {
   color: var(--text-2);
 }
 
+.settings-header {
+  margin-bottom: 20px;
+}
+
+.settings-intro {
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.settings-intro .page-subtitle {
+  margin-top: 0;
+  max-width: 680px;
+}
+
 .breadcrumb {
   display: flex;
   align-items: center;

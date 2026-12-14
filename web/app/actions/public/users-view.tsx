@@ -127,17 +127,17 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
     let quota = editing?.mode === 'edit' ? editing.user.quota : defaultQuota
     return (
       <div class="page">
-        <div class="page-header">
-          <div>
-            <h1 class="page-title">Settings</h1>
-            <p class="page-subtitle">People who can sign in with GitHub, and how much of your workers each of them may use.</p>
-          </div>
+        <div class="page-header settings-header">
+          <h1 class="page-title">Settings</h1>
+        </div>
+        <SettingsTabs current="users" />
+        <div class="page-header settings-intro">
+          <p class="page-subtitle">People who can sign in with GitHub, and how much of your workers each of them may use.</p>
           <button type="button" class="btn btn-primary" mix={on('click', () => open({ mode: 'add' }))}>
             <Icon name="plus" size={15} />
             Add user
           </button>
         </div>
-        <SettingsTabs current="users" />
 
         <div class="card table-card">
           <table class="table users-table">

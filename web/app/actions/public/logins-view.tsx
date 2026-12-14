@@ -279,17 +279,17 @@ export const LoginsView = clientEntry(
 
     return () => (
       <div class="page">
-        <div class="page-header">
-          <div>
-            <h1 class="page-title">Settings</h1>
-            <p class="page-subtitle">Logins Ent can type into your sandboxes’ Chrome when Claude has to sign in. They stay encrypted on your Ent server and Claude never sees them.</p>
-          </div>
+        <div class="page-header settings-header">
+          <h1 class="page-title">Settings</h1>
+        </div>
+        <SettingsTabs current="logins" admin={handle.props.admin} />
+        <div class="page-header settings-intro">
+          <p class="page-subtitle">Logins Ent can type into your sandboxes’ Chrome when Claude has to sign in. They stay encrypted on your Ent server and Claude never sees them.</p>
           <button type="button" class="btn btn-primary" mix={on('click', () => open({ mode: 'add' }))}>
             <Icon name="plus" size={15} />
             Add login
           </button>
         </div>
-        <SettingsTabs current="logins" admin={handle.props.admin} />
 
         {logins.length === 0 ? (
           <div class="card logins-empty">

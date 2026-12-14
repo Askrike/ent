@@ -383,13 +383,13 @@ export const SettingsView = clientEntry(
       let admin = !user || user.admin
       return (
         <div class="page">
-          <div class="page-header">
-            <div>
-              <h1 class="page-title">Settings</h1>
-              <p class="page-subtitle">Your integrations and defaults, applied to every sandbox you create.</p>
-            </div>
+          <div class="page-header settings-header">
+            <h1 class="page-title">Settings</h1>
           </div>
           <SettingsTabs current="general" admin={admin} />
+          <div class="page-header settings-intro">
+            <p class="page-subtitle">Your integrations and defaults, applied to every sandbox you create.</p>
+          </div>
           <div class="settings-layout">
             <nav class="settings-nav" aria-label="Settings sections">
               {sections.map((section) => (
