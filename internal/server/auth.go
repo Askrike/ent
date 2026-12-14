@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -155,7 +156,41 @@ func (s *Server) sandboxAuth(next http.HandlerFunc) http.HandlerFunc {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)))
+		ctx, cancel := context.WithCancel(context.WithValue(r.Context(), principalKey{}, p))
+		defer cancel()
+		stop := s.endWhenSignedOut(r, p, cancel)
+		defer stop()
+		next(w, r.WithContext(ctx))
+	}
+}
+
+var credentialRecheck = 15 * time.Second
+
+func (s *Server) endWhenSignedOut(r *http.Request, p principal, end context.CancelFunc) func() {
+	var mu sync.Mutex
+	finished := false
+	var timer *time.Timer
+	mu.Lock()
+	defer mu.Unlock()
+	timer = time.AfterFunc(credentialRecheck, func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		now, ok := s.authenticate(r.Clone(ctx))
+		if !ok || now.user.ID != p.user.ID || now.admin() != p.admin() {
+			end()
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if !finished {
+			timer.Reset(credentialRecheck)
+		}
+	})
+	return func() {
+		mu.Lock()
+		finished = true
+		mu.Unlock()
+		timer.Stop()
 	}
 }
 

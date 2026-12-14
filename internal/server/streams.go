@@ -29,6 +29,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	defer context.AfterFunc(r.Context(), cancel)()
 	tunnel.Pipe(tunnel.WSConn(ctx, ws), conn)
 }
 
@@ -56,6 +57,7 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 	ws.SetReadLimit(1 << 20)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	defer context.AfterFunc(r.Context(), cancel)()
 	closeCode, closeReason := websocket.StatusNormalClosure, ""
 	defer func() { ws.Close(closeCode, closeReason) }()
 	stop := context.AfterFunc(ctx, func() { abandon(conn) })
@@ -145,6 +147,7 @@ func (s *Server) handleVNC(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	defer context.AfterFunc(r.Context(), cancel)()
 	tunnel.Pipe(tunnel.WSConn(ctx, ws), ac)
 }
 
