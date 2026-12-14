@@ -3848,6 +3848,12 @@ kbd {
   display: none;
 }
 
+.needs-you-more {
+  align-self: flex-start;
+  margin-top: -12px;
+  color: var(--text-2);
+}
+
 .session-group-head {
   display: flex;
   align-items: center;

@@ -13,6 +13,8 @@ import { familyIsUnread, familyNeedsInput, isUnread, unreadFamilies } from './un
 import type { ClaudeSession } from './types.ts'
 import { CodeBlock, Spinner, moveRovingFocus, revealSelectedTab } from './ui.tsx'
 
+const pinnedUnreadRows = 3
+
 type Filter = 'all' | 'unread' | 'waiting' | 'working' | 'archived'
 
 const filters: { key: Filter; label: string }[] = [
@@ -271,7 +273,21 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
           </div>
         </div>
 
-        {pinned.length > 0 && <div class="session-groups needs-you-first">{pinned.map((group) => renderGroup(group, membersOf))}</div>}
+        {pinned.length > 0 && (
+          <div class="session-groups needs-you-first">
+            {pinned.map((group) => {
+              let capped = group.key === 'unread' && group.rows.length > pinnedUnreadRows
+              return [
+                renderGroup(group, membersOf, false, capped ? group.rows.slice(0, pinnedUnreadRows) : group.rows),
+                capped && isOpen(group) && (
+                  <button key="unread-more" type="button" class="btn btn-sm btn-ghost needs-you-more" mix={on('click', () => selectFilter('unread'))}>
+                    All {group.rows.length} unread
+                  </button>
+                ),
+              ]
+            })}
+          </div>
+        )}
 
         <NewSessionComposer sessions={sessions} running={handle.props.running} defaultModel={handle.props.defaultModel} remembered={handle.props.remembered} inline />
 
