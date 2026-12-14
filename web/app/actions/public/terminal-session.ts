@@ -254,6 +254,11 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
 
   let observer = new ResizeObserver(() => safeFit())
   observer.observe(container)
+  let fitAfterFontsLoad = () => requestAnimationFrame(() => {
+    if (!disposed) safeFit()
+  })
+  document.fonts?.addEventListener('loadingdone', fitAfterFontsLoad)
+  document.fonts?.ready.then(fitAfterFontsLoad)
 
   let silentAttempts = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -382,6 +387,7 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
       stopTouch()
       container.removeEventListener('contextmenu', preventMenu)
       observer.disconnect()
+      document.fonts?.removeEventListener('loadingdone', fitAfterFontsLoad)
       socket?.close()
       terminal.dispose()
     },
