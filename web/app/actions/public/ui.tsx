@@ -549,10 +549,9 @@ export interface MenuItem {
   onSelect?: () => void
 }
 
-export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; children?: RemixNode }>) {
-  let details: HTMLDetailsElement | null = null
-
+export function dismissOnOutside(handle: Pick<Handle, 'queueTask' | 'signal'>, current: () => HTMLDetailsElement | null) {
   function close() {
+    let details = current()
     if (details) details.open = false
   }
 
@@ -560,6 +559,7 @@ export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; chil
     document.addEventListener(
       'pointerdown',
       (event) => {
+        let details = current()
         if (details?.open && !details.contains(event.target as Node)) close()
       },
       { signal: handle.signal },
@@ -567,6 +567,7 @@ export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; chil
     document.addEventListener(
       'keydown',
       (event) => {
+        let details = current()
         if (event.key !== 'Escape' || !details?.open) return
         close()
         details.querySelector('summary')?.focus()
@@ -574,6 +575,13 @@ export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; chil
       { signal: handle.signal },
     )
   })
+
+  return close
+}
+
+export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; children?: RemixNode }>) {
+  let details: HTMLDetailsElement | null = null
+  let close = dismissOnOutside(handle, () => details)
 
   return () => {
     let { label, items, children } = handle.props

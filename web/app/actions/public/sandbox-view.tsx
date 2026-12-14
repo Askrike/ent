@@ -18,6 +18,7 @@ import { toast } from './toast.ts'
 import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample, Worker } from './types.ts'
 import { UsageChart } from './usage-chart.tsx'
 import { mergeUsage, usageRanges, type UsageRangeKey } from './usage-data.ts'
+import { every } from './poll.ts'
 import {
   CodeBlock,
   ConfirmDialog,
@@ -27,7 +28,6 @@ import {
   RenameDialog,
   Spinner,
   Switch,
-  StatTile,
   SandboxStatusPill,
   ToggleCard,
   moveRovingFocus,
@@ -77,11 +77,10 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   handle.queueTask(() => {
     revealSelectedTab(tabList)
     now = Date.now()
-    let timer = setInterval(() => {
+    every(15_000, handle.signal, () => {
       now = Date.now()
       handle.update()
-    }, 15_000)
-    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    })
     subscribe((event) => {
       if (event.type === 'sandbox' && event.sandbox.id === sandbox.id) {
         followRename(event.sandbox)
@@ -592,191 +591,109 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
     let usageWindow = { from: usageTo - (usageRanges.find((range) => range.key === usageRange) ?? usageRanges[0]).seconds, to: usageTo }
     let repos = sandbox.repos ?? []
     let name = sandbox.name
+    let uptime = running ? (since(sandbox.startedAt, now) ?? (stats ? formatDuration(stats.uptime) : null)) : null
+    let usageNote = sandbox.workerOffline ? 'Shown while the worker is online' : !running ? 'Shown while running' : null
 
     return (
       <div class="stack">
-        <div class="stat-tiles">
-          <StatTile label="vCPUs">
-            {sandbox.cpus}
-            {stats && <span>load {stats.load1.toFixed(2)}</span>}
-          </StatTile>
-          <StatTile label="Memory">{formatMemory(sandbox.memoryMB)}</StatTile>
-          <StatTile label="Disk">{formatDisk(sandbox.diskGB)}</StatTile>
-          <StatTile label="Uptime">{running ? (since(sandbox.startedAt, now) ?? (stats ? formatDuration(stats.uptime) : '—')) : '—'}</StatTile>
-        </div>
-
-        <div class="grid-2">
-          <section class="card">
-            <div class="card-header">
-              <h2 class="card-title">
-                Details
-              </h2>
+        <section class="usage-section" aria-label="Usage">
+          <div class="section-head">
+            <h2 class="section-label">Usage</h2>
+            {running && !stats && !statsError && (
+              <span class="reveal-late">
+                <Spinner />
+              </span>
+            )}
+            {showUsageCharts && (
+              <div class="usage-ranges" role="radiogroup" aria-label="Usage history range">
+                {usageRanges.map((range) => (
+                  <button
+                    type="button"
+                    role="radio"
+                    class="usage-range"
+                    aria-checked={range.key === usageRange ? 'true' : 'false'}
+                    mix={on('click', () => chooseUsageRange(range.key))}
+                  >
+                    {range.label}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {statsError && !stats && running ? (
+            <div class="card card-body">
+              <ErrorText message={`Stats unavailable: ${statsError}`} />
             </div>
-            <div class="card-body">
-              <dl class="kv">
-                <dt>ID</dt>
-                <dd class="mono">{sandbox.id}</dd>
-                <dt>Status</dt>
-                <dd>
-                  <SandboxStatusPill sandbox={sandbox} />
-                </dd>
-                <dt>Size</dt>
-                <dd style={{ textTransform: 'capitalize' }}>{sandbox.size || 'custom'}</dd>
-                <dt>Worker</dt>
-                <dd>
-                  <div class="row-wrap">
-                    {handle.props.admin ? (
-                      <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
-                        {sandbox.nodeName || sandbox.nodeId}
-                      </a>
-                    ) : (
-                      sandbox.nodeName || sandbox.nodeId
-                    )}
-                    {sandbox.group && sandbox.group !== defaultGroup && <span class="badge">{sandbox.group}</span>}
-                    {canMove(sandbox) && (
-                      <button
-                        type="button"
-                        class="btn btn-sm"
-                        title="Copy this stopped sandbox to another worker"
-                        mix={on('click', () => {
-                          moveOpen = true
-                          handle.update()
-                        })}
-                      >
-                        <Icon name="arrowRight" size={13} />
-                        Move
-                      </button>
-                    )}
-                  </div>
-                  <MoveDialog
-                    open={moveOpen}
-                    sandbox={sandbox}
-                    onClose={() => {
-                      moveOpen = false
-                      handle.update()
-                    }}
-                    onMoved={handle.props.onSandbox}
+          ) : (
+            <div class="usage-meters">
+              <div class="card usage-meter">
+                {stats && showUsageCharts && stats.cpu !== undefined ? (
+                  <UsageChart
+                    label="CPU"
+                    icon="cpu"
+                    points={usage.map((sample) => ({ t: sample.t, v: sample.cpu }))}
+                    from={usageWindow.from}
+                    to={usageWindow.to}
+                    zone={handle.props.zone}
+                    max={100}
+                    format={(value) => `${Math.round(value)}%`}
+                    display={
+                      <>
+                        {Math.round(stats.cpu)}% <span>of {sandbox.cpus} vCPU</span>
+                      </>
+                    }
                   />
-                </dd>
-                {sandbox.owner && (
-                  <>
-                    <dt>Owner</dt>
-                    <dd>
-                      <a class="link" href={`https://github.com/${encodeURIComponent(sandbox.owner)}`} target="_blank" rel="noopener">
-                        {sandbox.owner}
-                      </a>
-                    </dd>
-                  </>
+                ) : stats ? (
+                  <Meter
+                    label="Load (1 min)"
+                    icon="cpu"
+                    value={stats.load1}
+                    max={sandbox.cpus}
+                    display={
+                      <>
+                        {stats.load1.toFixed(2)} <span>/ {sandbox.cpus}</span>
+                      </>
+                    }
+                  />
+                ) : (
+                  <IdleMeter label="CPU" icon="cpu" value={`${sandbox.cpus} vCPU`} note={usageNote} loading={running} />
                 )}
-                <dt>IP address</dt>
-                <dd class="mono">{sandbox.ip || '—'}</dd>
-                <dt>Repositories</dt>
-                <dd>
-                  {repos.length === 0 ? (
-                    <span class="faint">None</span>
-                  ) : (
-                    <div class="row-wrap">
-                      {repos.map((repo) => (
-                        <a key={repo} class="chip" href={`https://github.com/${repo}`} target="_blank" rel="noopener">
-                          <Icon name="github" size={11} />
-                          {repo}
-                        </a>
-                      ))}
-                    </div>
-                  )}
-                </dd>
-                <dt>Created</dt>
-                <dd>
-                  {formatDate(sandbox.createdAt, handle.props.zone)}
-                  {sandbox.forkedFrom && <ForkOrigin origin={sandbox.forkedFrom} />}
-                </dd>
-                <dt>Started</dt>
-                <dd>{running ? formatDate(sandbox.startedAt, handle.props.zone) : '—'}</dd>
-              </dl>
-            </div>
-          </section>
-
-          <section class="card">
-            <div class="card-header">
-              <h2 class="card-title">
-                Usage
-              </h2>
-              {running && !stats && !statsError && (
-                <span class="reveal-late">
-                  <Spinner />
-                </span>
-              )}
-              {showUsageCharts && (
-                <div class="usage-ranges" role="radiogroup" aria-label="Usage history range">
-                  {usageRanges.map((range) => (
-                    <button
-                      type="button"
-                      role="radio"
-                      class="usage-range"
-                      aria-checked={range.key === usageRange ? 'true' : 'false'}
-                      mix={on('click', () => chooseUsageRange(range.key))}
-                    >
-                      {range.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div class="card-body stack">
-              {sandbox.workerOffline ? (
-                <p class="muted">Usage is shown while the worker is online.</p>
-              ) : !running ? (
-                <p class="muted">Usage is shown while the sandbox is running.</p>
-              ) : statsError && !stats ? (
-                <ErrorText message={`Stats unavailable: ${statsError}`} />
-              ) : stats ? (
-                <>
-                  {showUsageCharts && stats.cpu !== undefined ? (
-                    <>
-                      <UsageChart
-                        label="CPU"
-                        icon="cpu"
-                        points={usage.map((sample) => ({ t: sample.t, v: sample.cpu }))}
-                        from={usageWindow.from}
-                        to={usageWindow.to}
-                        zone={handle.props.zone}
-                        max={100}
-                        format={(value) => `${Math.round(value)}%`}
-                        display={
-                          <>
-                            {Math.round(stats.cpu)}% <span>of {sandbox.cpus} vCPU</span>
-                          </>
-                        }
-                      />
-                      <UsageChart
-                        label="Memory"
-                        icon="memory"
-                        points={usage.map((sample) => ({ t: sample.t, v: sample.memUsedMB }))}
-                        from={usageWindow.from}
-                        to={usageWindow.to}
-                        zone={handle.props.zone}
-                        max={stats.memTotalMB}
-                        format={formatMemory}
-                        display={
-                          <>
-                            {formatMemory(stats.memUsedMB)} <span>/ {formatMemory(stats.memTotalMB)}</span>
-                          </>
-                        }
-                      />
-                    </>
-                  ) : (
-                    <Meter
-                      label="Memory"
-                      icon="memory"
-                      value={stats.memUsedMB}
-                      max={stats.memTotalMB}
-                      display={
-                        <>
-                          {formatMemory(stats.memUsedMB)} <span>/ {formatMemory(stats.memTotalMB)}</span>
-                        </>
-                      }
-                    />
-                  )}
+              </div>
+              <div class="card usage-meter">
+                {stats && showUsageCharts ? (
+                  <UsageChart
+                    label="Memory"
+                    icon="memory"
+                    points={usage.map((sample) => ({ t: sample.t, v: sample.memUsedMB }))}
+                    from={usageWindow.from}
+                    to={usageWindow.to}
+                    zone={handle.props.zone}
+                    max={stats.memTotalMB}
+                    format={formatMemory}
+                    display={
+                      <>
+                        {formatMemory(stats.memUsedMB)} <span>of {formatMemory(stats.memTotalMB)}</span>
+                      </>
+                    }
+                  />
+                ) : stats ? (
+                  <Meter
+                    label="Memory"
+                    icon="memory"
+                    value={stats.memUsedMB}
+                    max={stats.memTotalMB}
+                    display={
+                      <>
+                        {formatMemory(stats.memUsedMB)} <span>of {formatMemory(stats.memTotalMB)}</span>
+                      </>
+                    }
+                  />
+                ) : (
+                  <IdleMeter label="Memory" icon="memory" value={formatMemory(sandbox.memoryMB)} note={usageNote} loading={running} />
+                )}
+              </div>
+              <div class="card usage-meter">
+                {stats ? (
                   <Meter
                     label="Disk"
                     icon="disk"
@@ -784,37 +701,124 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
                     max={stats.diskTotalGB}
                     display={
                       <>
-                        {stats.diskUsedGB.toFixed(1)} GB <span>/ {stats.diskTotalGB.toFixed(0)} GB</span>
+                        {stats.diskUsedGB.toFixed(1)} GB <span>of {stats.diskTotalGB.toFixed(0)} GB</span>
                       </>
                     }
                   />
-                  {!showUsageCharts && (
-                    <Meter
-                      label="Load (1 min)"
-                      icon="cpu"
-                      value={stats.load1}
-                      max={sandbox.cpus}
-                      display={
-                        <>
-                          {stats.load1.toFixed(2)} <span>/ {sandbox.cpus}</span>
-                        </>
-                      }
-                    />
-                  )}
-                  <div class="row small muted">
-                    <Icon name="monitor" size={13} />
-                    Desktop {stats.desktop ? 'running' : 'not running'}
-                  </div>
-                </>
-              ) : (
-                <div class="stack reveal-late">
-                  <span class="skeleton" style={{ height: '28px' }} />
-                  <span class="skeleton" style={{ height: '28px' }} />
-                  <span class="skeleton" style={{ height: '28px' }} />
-                </div>
-              )}
+                ) : (
+                  <IdleMeter label="Disk" icon="disk" value={formatDisk(sandbox.diskGB)} note={usageNote} loading={running} />
+                )}
+              </div>
             </div>
-          </section>
+          )}
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Details</h2>
+          </div>
+          <div class="card-body">
+            <dl class="kv kv-pairs">
+              <dt>ID</dt>
+              <dd class="mono">{sandbox.id}</dd>
+              <dt>Status</dt>
+              <dd>
+                <SandboxStatusPill sandbox={sandbox} />
+              </dd>
+              <dt>Size</dt>
+              <dd>
+                <span style={{ textTransform: 'capitalize' }}>{sandbox.size || 'custom'}</span>
+                <span class="muted num">{` · ${sizeSummary(sandbox)}`}</span>
+              </dd>
+              <dt>Worker</dt>
+              <dd>
+                <div class="row-wrap">
+                  {handle.props.admin ? (
+                    <a class="link" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                      {sandbox.nodeName || sandbox.nodeId}
+                    </a>
+                  ) : (
+                    sandbox.nodeName || sandbox.nodeId
+                  )}
+                  {sandbox.group && sandbox.group !== defaultGroup && <span class="badge">{sandbox.group}</span>}
+                  {canMove(sandbox) && (
+                    <button
+                      type="button"
+                      class="btn btn-sm"
+                      title="Copy this stopped sandbox to another worker"
+                      mix={on('click', () => {
+                        moveOpen = true
+                        handle.update()
+                      })}
+                    >
+                      <Icon name="arrowRight" size={13} />
+                      Move
+                    </button>
+                  )}
+                </div>
+                <MoveDialog
+                  open={moveOpen}
+                  sandbox={sandbox}
+                  onClose={() => {
+                    moveOpen = false
+                    handle.update()
+                  }}
+                  onMoved={handle.props.onSandbox}
+                />
+              </dd>
+              {sandbox.owner && (
+                <>
+                  <dt>Owner</dt>
+                  <dd>
+                    <a class="link" href={`https://github.com/${encodeURIComponent(sandbox.owner)}`} target="_blank" rel="noopener">
+                      {sandbox.owner}
+                    </a>
+                  </dd>
+                </>
+              )}
+              <dt>IP address</dt>
+              <dd class="mono">{sandbox.ip || '—'}</dd>
+              <dt>Repositories</dt>
+              <dd>
+                {repos.length === 0 ? (
+                  <span class="faint">None</span>
+                ) : (
+                  <div class="row-wrap">
+                    {repos.map((repo) => (
+                      <a key={repo} class="chip" href={`https://github.com/${repo}`} target="_blank" rel="noopener">
+                        <Icon name="github" size={11} />
+                        {repo}
+                      </a>
+                    ))}
+                  </div>
+                )}
+              </dd>
+              <dt>Created</dt>
+              <dd>
+                {formatDate(sandbox.createdAt, handle.props.zone)}
+                {sandbox.forkedFrom && <ForkOrigin origin={sandbox.forkedFrom} />}
+              </dd>
+              <dt>Started</dt>
+              <dd>
+                {running ? formatDate(sandbox.startedAt, handle.props.zone) : '—'}
+                {running && uptime && <span class="muted">{` · up ${uptime}`}</span>}
+              </dd>
+              {stats && (
+                <>
+                  <dt>Load</dt>
+                  <dd class="num">
+                    {stats.load1.toFixed(2)} <span class="muted">on {sandbox.cpus} vCPU</span>
+                  </dd>
+                  <dt>Desktop</dt>
+                  <dd>{stats.desktop ? 'Running' : 'Not running'}</dd>
+                </>
+              )}
+            </dl>
+          </div>
+        </section>
+
+        <div class="overview-sessions">
+          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={reachable(sandbox)} now={now} />
         </div>
 
         {sandbox.template && <TemplateOrigin sandbox={sandbox} />}
@@ -826,9 +830,6 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
           dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
         </ToggleCard>
 
-        <div class="overview-sessions">
-          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={reachable(sandbox)} now={now} />
-        </div>
 
         <section class="card">
           <div class="card-header">
@@ -867,6 +868,24 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
             </div>
           </div>
         </section>
+      </div>
+    )
+  }
+}
+
+function IdleMeter(handle: Handle<{ label: string; icon: IconName; value: string; note: string | null; loading: boolean }>) {
+  return () => {
+    let { label, icon, value, note, loading } = handle.props
+    return (
+      <div class="usage-chart">
+        <div class="meter-head">
+          <span class="meter-label">
+            <Icon name={icon} size={13} />
+            {label}
+          </span>
+          <span class="meter-value">{value}</span>
+        </div>
+        {loading ? <span class="skeleton usage-idle" /> : <span class="usage-idle muted small">{note}</span>}
       </div>
     )
   }

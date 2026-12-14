@@ -9,6 +9,7 @@ import { byTemplateName, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
 import type { Template } from './types.ts'
 import { CodeBlock, ConfirmDialog } from './ui.tsx'
+import { every } from './poll.ts'
 
 function TemplateState(handle: Handle<{ template: Template }>) {
   return () => {
@@ -60,11 +61,10 @@ export const TemplatesView = clientEntry(
           reload()
         }
       }, handle.signal)
-      let timer = setInterval(() => {
+      every(30_000, handle.signal, () => {
         now = Date.now()
         handle.update()
-      }, 30_000)
-      handle.signal.addEventListener('abort', () => clearInterval(timer))
+      })
       handle.update()
     })
 
@@ -90,7 +90,7 @@ export const TemplatesView = clientEntry(
     return () => {
       let { admin } = handle.props
       return (
-        <div class="page templates-page">
+        <div class="page page-narrow templates-page">
           <div class="page-header">
             <div>
               <h1 class="page-title">Templates</h1>
@@ -115,111 +115,77 @@ export const TemplatesView = clientEntry(
               <CodeBlock code={'ent template save mossy-oak web-stack\nent new --from web-stack'} />
             </div>
           ) : (
-            <div class="card table-card">
-              <table class="table template-table">
-                <thead>
-                  <tr>
-                    <th>Name</th>
-                    <th>Version</th>
-                    <th class="hide-sm">Source</th>
-                    <th class="hide-md">Size</th>
-                    <th class="hide-md worker-col">Worker</th>
-                    <th class="hide-md">Setup</th>
-                    <th class="hide-sm">Updated</th>
-                    <th class="actions">
-                      <span class="faint">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {templates.map((template) => (
-                    <tr key={template.id}>
-                      <td>
-                        <div class="name-cell">
-                          <div class="trigger-icon">
-                            <Icon name="template" size={15} />
-                          </div>
-                          <div style={{ minWidth: 0 }}>
-                            <div class="row">
-                              <span class="name">{template.name}</span>
-                              <TemplateState template={template} />
-                            </div>
-                            {template.error && (
-                              <div class="sub template-error" title={template.error}>
-                                {template.state === 'failed' ? template.error : `Last save failed, ${versionLabel(template.version)} kept: ${template.error}`}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td class="num nowrap">{versionLabel(template.version)}</td>
-                      <td class="hide-sm nowrap">
-                        {template.sourceName ? (
+            <ul class="card row-list template-list" aria-label="Templates">
+              {templates.map((template) => (
+                <li key={template.id} class="list-row template-row">
+                  <span class="list-row-icon">
+                    <Icon name="template" size={15} />
+                  </span>
+                  <div class="list-row-main">
+                    <div class="list-row-title">
+                      <span class="list-row-name truncate">{template.name}</span>
+                      <TemplateState template={template} />
+                    </div>
+                    <div class="list-row-meta">
+                      <span class="num">{versionLabel(template.version)}</span>
+                      {hasSize(template) && <span class="list-row-size">{template.size || 'custom'}</span>}
+                      {hasSize(template) && (
+                        <span class="num">{sizeSummary({ cpus: template.cpus ?? 0, memoryMB: template.memoryMB ?? 0, diskGB: template.diskGB ?? 0 })}</span>
+                      )}
+                      {template.sourceName && (
+                        <span>
+                          {'from '}
                           <a class="link" href={`/sandboxes/${encodeURIComponent(template.sourceName)}`}>
                             {template.sourceName}
                           </a>
-                        ) : (
-                          <span class="faint">—</span>
-                        )}
-                      </td>
-                      <td class="hide-md">
-                        {hasSize(template) ? (
-                          <>
-                            <div class="nowrap" style={{ textTransform: 'capitalize' }}>
-                              {template.size || 'custom'}
-                            </div>
-                            <div class="sub num nowrap">{sizeSummary({ cpus: template.cpus ?? 0, memoryMB: template.memoryMB ?? 0, diskGB: template.diskGB ?? 0 })}</div>
-                          </>
-                        ) : (
-                          <span class="faint">—</span>
-                        )}
-                      </td>
-                      <td class="hide-md worker-col">
-                        {!template.nodeName ? (
-                          <span class="faint">—</span>
-                        ) : admin ? (
-                          <a class="muted truncate worker-cell" href={`/workers/${encodeURIComponent(template.nodeName)}`} title={template.nodeName}>
+                        </span>
+                      )}
+                      {template.nodeName &&
+                        (admin ? (
+                          <a class="truncate worker-cell" href={`/workers/${encodeURIComponent(template.nodeName)}`} title={template.nodeName}>
                             {template.nodeName}
                           </a>
                         ) : (
-                          <span class="muted truncate worker-cell" title={template.nodeName}>
+                          <span class="truncate worker-cell" title={template.nodeName}>
                             {template.nodeName}
                           </span>
-                        )}
-                      </td>
-                      <td class="hide-md">
-                        {template.setup ? (
-                          <code class="template-setup truncate" title={template.setup}>
-                            {template.setup}
-                          </code>
-                        ) : (
-                          <span class="faint">None</span>
-                        )}
-                      </td>
-                      <td class="hide-sm nowrap muted" title={formatDate(template.updatedAt, handle.props.zone)}>
-                        {timeAgo(template.updatedAt, now)}
-                      </td>
-                      <td class="actions">
-                        <div class="row-actions">
-                          <button
-                            type="button"
-                            class="icon-btn danger"
-                            title="Delete"
-                            aria-label={`Delete ${template.name}`}
-                            mix={on('click', () => {
-                              deleting = template
-                              handle.update()
-                            })}
-                          >
-                            <Icon name="trash" size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                        ))}
+                      <span title={formatDate(template.updatedAt, handle.props.zone)}>updated {timeAgo(template.updatedAt, now)}</span>
+                    </div>
+                    {template.setup && (
+                      <code class="template-setup truncate" title={template.setup}>
+                        {template.setup}
+                      </code>
+                    )}
+                    {template.error && (
+                      <div class="list-row-meta danger-text template-error" title={template.error}>
+                        {template.state === 'failed' ? template.error : `Last save failed, ${versionLabel(template.version)} kept: ${template.error}`}
+                      </div>
+                    )}
+                  </div>
+                  <div class="row-actions">
+                    <button
+                      type="button"
+                      class="icon-btn danger"
+                      title="Delete"
+                      aria-label={`Delete ${template.name}`}
+                      mix={on('click', () => {
+                        deleting = template
+                        handle.update()
+                      })}
+                    >
+                      <Icon name="trash" size={15} />
+                    </button>
+                    {template.version > 0 && (
+                      <a class="btn btn-sm" href={`/sandboxes?from=${encodeURIComponent(template.name)}`}>
+                        <Icon name="plus" size={13} />
+                        New sandbox
+                      </a>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
           )}
 
           <ConfirmDialog

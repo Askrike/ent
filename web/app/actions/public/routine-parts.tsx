@@ -2,7 +2,7 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage, mySandboxesPath } from './api.ts'
-import { Icon, type IconName } from './icons.tsx'
+import { Icon } from './icons.tsx'
 import {
   advancedSummary,
   createInput,
@@ -74,13 +74,6 @@ export function When(handle: Handle<{ iso?: string; zone: string; now: number; p
       </time>
     )
   }
-}
-
-export const triggerIcons: Record<TriggerKind, IconName> = {
-  once: 'clock',
-  cron: 'calendar',
-  interval: 'repeat',
-  webhook: 'zap',
 }
 
 const triggerKindLabels: Record<TriggerKind, string> = {

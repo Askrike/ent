@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 
-export const themeColors = { light: '#ffffff', dark: '#0a0a0a' }
+export const themeColors = { light: '#ffffff', dark: '#151517' }
 
 export const manifest = {
   id: '/sessions',

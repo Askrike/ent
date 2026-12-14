@@ -36,6 +36,7 @@ import { cancelMessage, resendMessage, sendMessageNow, type SessionTarget } from
 import { toast } from './toast.ts'
 import type { Message, Routine, SessionEvent } from './types.ts'
 import { Spinner, prefersAutofocus } from './ui.tsx'
+import { every } from './poll.ts'
 
 const dismissedKey = 'bat-dismissed-messages'
 
@@ -68,11 +69,10 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
 
   handle.queueTask(() => {
     dismissed = readDismissed()
-    let timer = setInterval(() => {
+    every(30_000, handle.signal, () => {
       now = Date.now()
       handle.update()
-    }, 30_000)
-    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    })
     handle.update()
   })
 
@@ -287,11 +287,10 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
       else return
       handle.update()
     }, handle.signal)
-    let timer = setInterval(() => {
+    every(30_000, handle.signal, () => {
       now = Date.now()
       handle.update()
-    }, 30_000)
-    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    })
   })
 
   async function change(work: () => Promise<void>, failure: string) {

@@ -1,4 +1,4 @@
-import { capMatters, defaultPolicy, describeCron, durationWords, parseDuration, retrySummary, routineLabel, titleFromPrompt, wallTimeInZone, zonedWallTimeToISO } from './routine-format.ts'
+import { capMatters, defaultPolicy, durationWords, parseDuration, retrySummary, routineLabel, titleFromPrompt, wallTimeInZone, zonedWallTimeToISO } from './routine-format.ts'
 import type { PlaceKind, Policy, Routine, RoutineAction, RoutineInput, RoutineStatus, RoutineTriggerInput, TriggerKind } from './types.ts'
 
 export interface DraftTrigger {
@@ -321,10 +321,6 @@ export function draftProblem(draft: RoutineDraft) {
   if (draft.action === 'start' && draft.placeKind === 'template' && !draft.placeTemplate) return 'Pick a template.'
   if (draft.action === 'start' && draft.placeKind !== 'template' && !draft.placeSandbox) return 'Pick a sandbox.'
   return null
-}
-
-export function cronHint(draft: RoutineDraft) {
-  return draft.repeat === 'custom' ? describeCron(draft.cron) : ''
 }
 
 export function draftToInput(draft: RoutineDraft, zone: string): RoutineInput {

@@ -10,6 +10,7 @@ import { toast } from './toast.ts'
 import type { NodeState, Sandbox, Worker } from './types.ts'
 import { ConfirmDialog, ErrorText, RenameDialog, Spinner, StatTile, StatusPill } from './ui.tsx'
 import { ImageStatusPanel, SchedulingBadge, WorkerCapacity, workerHref, workerProblem } from './worker-parts.tsx'
+import { every } from './poll.ts'
 
 export const WorkerView = clientEntry(import.meta.url, function WorkerView(handle: Handle<{ worker: Worker; sandboxes: Sandbox[]; now: number; zone: string }>) {
   let worker = handle.props.worker
@@ -23,11 +24,10 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
 
   handle.queueTask(() => {
     now = Date.now()
-    let timer = setInterval(() => {
+    every(15_000, handle.signal, () => {
       now = Date.now()
       handle.update()
-    }, 15_000)
-    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    })
     subscribe((event) => {
       if (event.type === 'node' && event.node.id === worker.id) worker = event.node
       else if (event.type === 'node.deleted' && event.deleted === worker.id) {

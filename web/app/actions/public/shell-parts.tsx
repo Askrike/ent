@@ -11,7 +11,7 @@ import { byUpdated, isSessionPath, sessionHref, sessionTitle, shortenPath, worki
 import { dismissToast, showToast, toast, watchToasts, type Toast } from './toast.ts'
 import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
-import { ConfirmDialog } from './ui.tsx'
+import { ConfirmDialog, dismissOnOutside } from './ui.tsx'
 import { forgetThisAccount } from './signed-in-account.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
 import { FamilyToggle, familyState } from './family-toggle.tsx'
@@ -461,29 +461,7 @@ export interface NavMoreItem {
 
 export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Handle<{ items: NavMoreItem[] }>) {
   let details: HTMLDetailsElement | null = null
-
-  function close() {
-    if (details) details.open = false
-  }
-
-  handle.queueTask(() => {
-    document.addEventListener(
-      'pointerdown',
-      (event) => {
-        if (details?.open && !details.contains(event.target as Node)) close()
-      },
-      { signal: handle.signal },
-    )
-    document.addEventListener(
-      'keydown',
-      (event) => {
-        if (event.key !== 'Escape' || !details?.open) return
-        close()
-        details.querySelector('summary')?.focus()
-      },
-      { signal: handle.signal },
-    )
-  })
+  let close = dismissOnOutside(handle, () => details)
 
   return () => {
     let { items } = handle.props

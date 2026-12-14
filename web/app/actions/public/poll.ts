@@ -45,3 +45,8 @@ export function pollWhileVisible(
   else timer = setTimeout(tick, typeof intervalMs === 'number' ? intervalMs : intervalMs())
   return { refresh: () => tick() }
 }
+
+export function every(intervalMs: number, signal: AbortSignal, run: () => void) {
+  let timer = setInterval(run, intervalMs)
+  signal.addEventListener('abort', () => clearInterval(timer))
+}

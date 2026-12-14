@@ -11,6 +11,45 @@ function formatClock(t: number, zone: string) {
   return new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: zone })
 }
 
+function usagePaths(points: UsagePoint[], from: number, to: number, max: number) {
+  let span = Math.max(1, to - from)
+  let ceiling = Math.max(max, ...points.map((point) => point.v), 1)
+  let peaks = bucketPeaks(points, from, to)
+  let x = (t: number) => ((t - from) / span) * width
+  let y = (v: number) => height - (Math.max(0, v) / ceiling) * height
+  let segments = usageSegments(peaks, Math.max(gapSeconds, (span / maxBuckets) * 3))
+  let lines = segments.map((segment) => segment.map((point, i) => `${i ? 'L' : 'M'}${x(point.t).toFixed(1)},${y(point.v).toFixed(1)}`).join(''))
+  let areas = segments.map(
+    (segment, i) => `${lines[i]}L${x(segment[segment.length - 1].t).toFixed(1)},${height}L${x(segment[0].t).toFixed(1)},${height}Z`,
+  )
+  return { peaks, lines, areas, x, y }
+}
+
+function UsagePaths(handle: Handle<{ lines: string[]; areas: string[] }>) {
+  return () => (
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+      {handle.props.areas.map((d) => (
+        <path class="usage-area" d={d} />
+      ))}
+      {handle.props.lines.map((d) => (
+        <path class="usage-line" d={d} />
+      ))}
+    </svg>
+  )
+}
+
+export function Sparkline(handle: Handle<{ points: UsagePoint[]; from: number; to: number; max: number; label: string }>) {
+  return () => {
+    let { points, from, to, max, label } = handle.props
+    let { lines, areas } = usagePaths(points, from, to, max)
+    return (
+      <span class="sparkline" role="img" aria-label={label}>
+        <UsagePaths lines={lines} areas={areas} />
+      </span>
+    )
+  }
+}
+
 export function UsageChart(
   handle: Handle<{
     label: string
@@ -46,15 +85,7 @@ export function UsageChart(
   return () => {
     let { label, icon, points, from, to, max, display, format, zone } = handle.props
     let span = Math.max(1, to - from)
-    let ceiling = Math.max(max, ...points.map((point) => point.v), 1)
-    let peaks = bucketPeaks(points, from, to)
-    let x = (t: number) => ((t - from) / span) * width
-    let y = (v: number) => height - (Math.max(0, v) / ceiling) * height
-    let segments = usageSegments(peaks, Math.max(gapSeconds, (span / maxBuckets) * 3))
-    let lines = segments.map((segment) => segment.map((point, i) => `${i ? 'L' : 'M'}${x(point.t).toFixed(1)},${y(point.v).toFixed(1)}`).join(''))
-    let areas = segments.map(
-      (segment, i) => `${lines[i]}L${x(segment[segment.length - 1].t).toFixed(1)},${height}L${x(segment[0].t).toFixed(1)},${height}Z`,
-    )
+    let { peaks, lines, areas, x, y } = usagePaths(points, from, to, max)
     let hovered: UsagePoint | null = null
     if (hoverT !== null && peaks.length) {
       let target = hoverT
@@ -96,14 +127,7 @@ export function UsageChart(
             on<HTMLDivElement, 'pointerleave'>('pointerleave', leave),
           ]}
         >
-          <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
-            {areas.map((d) => (
-              <path class="usage-area" d={d} />
-            ))}
-            {lines.map((d) => (
-              <path class="usage-line" d={d} />
-            ))}
-          </svg>
+          <UsagePaths lines={lines} areas={areas} />
           {hovered && (
             <>
               <span class="usage-cursor" style={{ left: `${hoverX}%` }} />

@@ -276,12 +276,15 @@ export function SessionList(
   }
 }
 
+const sandboxSessionsShown = 8
+
 export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName: string; running: boolean; now: number }>) {
   let sessions: ClaudeSession[] | null = null
   let error: string | null = null
   let polling: AbortController | null = null
   let wasRunning = false
   let newOpen = false
+  let showAll = false
 
   function start() {
     polling?.abort()
@@ -362,15 +365,30 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
             </p>
           </div>
         ) : (
-          <SessionList
-            sessions={active}
-            now={now}
-            showSandbox={false}
-            onAction={(session, action) => {
-              sessions = applySessionAction(sessions ?? [], session, action)
-              handle.update()
-            }}
-          />
+          <>
+            <SessionList
+              sessions={showAll ? active : active.slice(0, sandboxSessionsShown)}
+              now={now}
+              showSandbox={false}
+              onAction={(session, action) => {
+                sessions = applySessionAction(sessions ?? [], session, action)
+                handle.update()
+              }}
+            />
+            {active.length > sandboxSessionsShown && (
+              <button
+                type="button"
+                class="list-more"
+                aria-expanded={showAll ? 'true' : 'false'}
+                mix={on('click', () => {
+                  showAll = !showAll
+                  handle.update()
+                })}
+              >
+                {showAll ? 'Show fewer' : `Show all ${active.length}`}
+              </button>
+            )}
+          </>
         )}
         <NewSessionDialog
           open={newOpen}

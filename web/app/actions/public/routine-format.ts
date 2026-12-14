@@ -25,15 +25,6 @@ export function userZone(fallback?: string) {
   return 'UTC'
 }
 
-export function validZone(zone: string) {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone })
-    return true
-  } catch {
-    return false
-  }
-}
-
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
 function formatter(options: Intl.DateTimeFormatOptions) {

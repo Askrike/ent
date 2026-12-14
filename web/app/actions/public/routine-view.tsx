@@ -5,7 +5,7 @@ import { api, errorMessage } from './api.ts'
 import { timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
-import { pollWhileVisible } from './poll.ts'
+import { every, pollWhileVisible } from './poll.ts'
 import { copyDraft, draftFromRoutine, draftProblem, draftToInput, type RoutineDraft } from './routine-draft.ts'
 import {
   activeRun,
@@ -302,11 +302,10 @@ export const RoutineView = clientEntry(
         handle.update()
       }, handle.signal)
       pollWhileVisible(() => (runs.some((run) => activeRun(run)) ? 10_000 : 60_000), loadRuns, handle.signal, { immediate: false })
-      let timer = setInterval(() => {
+      every(30_000, handle.signal, () => {
         now = Date.now()
         handle.update()
-      }, 30_000)
-      handle.signal.addEventListener('abort', () => clearInterval(timer))
+      })
     })
 
     async function save() {

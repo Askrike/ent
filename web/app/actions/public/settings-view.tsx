@@ -15,6 +15,7 @@ import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
+import { every } from './poll.ts'
 
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
@@ -112,11 +113,10 @@ export const SettingsView = clientEntry(
       if (location.search.includes('github=')) updateUrl('/settings' + location.hash, { signal: handle.signal }).catch(() => {})
       if (integrations.github.installed) loadRepos()
       if (integrations.claude.configured) loadClaudeAccounts(false)
-      let usageTimer = setInterval(() => {
+      every(60_000, handle.signal, () => {
         now = Date.now()
         if (integrations.claude.configured && document.visibilityState === 'visible') loadClaudeAccounts(false)
-      }, 60_000)
-      handle.signal.addEventListener('abort', () => clearInterval(usageTimer))
+      })
       handle.update()
     })
 
