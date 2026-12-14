@@ -39,6 +39,7 @@ type Config struct {
 	TrustedProxies    []string
 	WebhooksPerMinute int
 	SecretKeyFile     string
+	SandboxBlockPorts string
 }
 
 const internalAddr = "127.0.0.1:44201"
@@ -82,6 +83,7 @@ type Server struct {
 	loginsMu        sync.Mutex
 	ephemeralLogins sync.Map
 	trustedProxies  []netip.Prefix
+	networkPolicy   api.NetworkPolicy
 	gates           gates
 	manifestStates  manifestStates
 }
@@ -102,6 +104,10 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("trusted proxies: %w", err)
 	}
+	networkPolicy, err := parseNetworkPolicy(cfg.SandboxBlockPorts)
+	if err != nil {
+		return nil, fmt.Errorf("sandbox block ports: %w", err)
+	}
 	st, err := store.OpenWithSecretKey(cfg.DataDir, cfg.SecretKeyFile)
 	if err != nil {
 		return nil, err
@@ -118,6 +124,7 @@ func New(cfg Config) (*Server, error) {
 		base:    base,
 
 		trustedProxies: trusted,
+		networkPolicy:  networkPolicy,
 		gates:          newGates(webhookRate(cfg.WebhooksPerMinute)),
 	}
 	s.hub = NewHub(s)

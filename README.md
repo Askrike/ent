@@ -557,6 +557,7 @@ flowchart LR
 | `--secret-key-file` (`BAT_SECRET_KEY_FILE`) | `secrets.key` in `--data` | Key that encrypts secrets in the database; keep it outside `--data` (see [Secrets at rest](docs/self-hosting.md#secrets-at-rest)) |
 | `--trusted-proxy` (`BAT_TRUSTED_PROXIES`) | loopback only | IPs or CIDRs of reverse proxies whose `X-Forwarded-For` names the client, for rate limits and worker addresses |
 | `--webhook-rate` (`BAT_WEBHOOK_RATE`) | `60` | Calls a minute each routine webhook accepts before answering 429 |
+| `--sandbox-block-ports` (`BAT_SANDBOX_BLOCK_PORTS`) | none | Outbound TCP ports every worker stops sandboxes from connecting to, e.g. `25,465,587` against mail spam (see [Network access from sandboxes](docs/self-hosting.md#network-access-from-sandboxes)) |
 
 `ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data`, `--url` and `--secret-key-file`.
 

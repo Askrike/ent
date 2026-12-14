@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 )
 
@@ -70,7 +71,7 @@ func linkExists(name string) bool {
 	return err == nil
 }
 
-func (n Network) Setup() error {
+func (n Network) Setup(blockedPorts []int) error {
 	if err := enableForwarding(); err != nil {
 		return err
 	}
@@ -89,7 +90,7 @@ func (n Network) Setup() error {
 	if err := run("ip", "link", "set", BridgeName, "up"); err != nil {
 		return err
 	}
-	if err := n.firewall(); err != nil {
+	if err := n.firewall(blockedPorts); err != nil {
 		return err
 	}
 	n.dockerCompat()
@@ -128,7 +129,7 @@ func sandboxAllowedNets() ([]string, error) {
 	return nets, nil
 }
 
-func (n Network) firewall() error {
+func (n Network) firewall(blockedPorts []int) error {
 	allowed, err := sandboxAllowedNets()
 	if err != nil {
 		return err
@@ -136,10 +137,39 @@ func (n Network) firewall() error {
 	exec.Command("nft", "delete", "table", "inet", "bat").Run()
 	exec.Command("nft", "delete", "table", "ip", "batnat").Run()
 	exec.Command("nft", "delete", "table", "bridge", "bat_guard").Run()
-	return runInput(n.firewallRules(allowed), "nft", "-f", "-")
+	return runInput(n.firewallRules(allowed, blockedPorts), "nft", "-f", "-")
 }
 
-func (n Network) firewallRules(allowed []string) string {
+const blockedPortsSet = "blocked_tcp_ports"
+
+func portList(ports []int) string {
+	parts := make([]string, len(ports))
+	for i, port := range ports {
+		parts[i] = strconv.Itoa(port)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func blockedPortsElements(ports []int) string {
+	if len(ports) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("\n\t\telements = { %s }", portList(ports))
+}
+
+func blockedPortsUpdate(ports []int) string {
+	script := fmt.Sprintf("flush set inet bat %s\n", blockedPortsSet)
+	if len(ports) > 0 {
+		script += fmt.Sprintf("add element inet bat %s { %s }\n", blockedPortsSet, portList(ports))
+	}
+	return script
+}
+
+func setBlockedPorts(ports []int) error {
+	return runInput(blockedPortsUpdate(ports), "nft", "-f", "-")
+}
+
+func (n Network) firewallRules(allowed []string, blockedPorts []int) string {
 	allowRule := ""
 	if len(allowed) > 0 {
 		allowRule = fmt.Sprintf("\n\t\tiifname \"%s\" ip daddr { %s } accept", BridgeName, strings.Join(allowed, ", "))
@@ -165,6 +195,9 @@ func (n Network) firewallRules(allowed []string) string {
 	}
 }
 table inet bat {
+	set %[7]s {
+		type inet_service%[8]s
+	}
 	chain input {
 		type filter hook input priority -10; policy accept;
 		iifname "%[1]s" ct state established,related accept
@@ -175,7 +208,8 @@ table inet bat {
 	chain forward {
 		type filter hook forward priority -10; policy accept;
 		iifname "%[1]s" oifname "%[1]s" drop
-		iifname "%[1]s" meta nfproto ipv6 drop%[5]s
+		iifname "%[1]s" meta nfproto ipv6 drop
+		iifname "%[1]s" tcp dport @%[7]s drop%[5]s
 		iifname "%[1]s" ip daddr { %[6]s } drop
 		iifname "%[1]s" accept
 		oifname "%[1]s" ct state established,related accept
@@ -188,7 +222,7 @@ table ip batnat {
 		ip saddr %[4]s oifname != "%[1]s" masquerade
 	}
 }
-`, BridgeName, n.Gateway, 7777, n.Subnet.String(), allowRule, strings.Join(sandboxBlockedNets, ", "))
+`, BridgeName, n.Gateway, 7777, n.Subnet.String(), allowRule, strings.Join(sandboxBlockedNets, ", "), blockedPortsSet, blockedPortsElements(blockedPorts))
 }
 
 func (n Network) dockerCompat() {

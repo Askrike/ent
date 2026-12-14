@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
+	"sort"
 	"time"
 )
 
@@ -16,6 +18,7 @@ const (
 	MsgStopSandbox   = "sandbox.stop"
 	MsgDeleteSandbox = "sandbox.delete"
 	MsgBuildImage    = "image.build"
+	MsgNetworkPolicy = "network.policy"
 )
 
 type WorkerMessage struct {
@@ -66,6 +69,31 @@ type SandboxRef struct {
 	ID    string `json:"id"`
 	Name  string `json:"name,omitempty"`
 	Force bool   `json:"force,omitempty"`
+}
+
+type NetworkPolicy struct {
+	BlockedTCPPorts []int `json:"blockedTcpPorts,omitempty"`
+}
+
+const MaxBlockedPorts = 64
+
+func (p NetworkPolicy) Normalized() (NetworkPolicy, error) {
+	if len(p.BlockedTCPPorts) > MaxBlockedPorts {
+		return NetworkPolicy{}, fmt.Errorf("%d blocked ports; at most %d are allowed", len(p.BlockedTCPPorts), MaxBlockedPorts)
+	}
+	seen := map[int]bool{}
+	var ports []int
+	for _, port := range p.BlockedTCPPorts {
+		if port < 1 || port > 65535 {
+			return NetworkPolicy{}, fmt.Errorf("blocked port %d is not between 1 and 65535", port)
+		}
+		if !seen[port] {
+			seen[port] = true
+			ports = append(ports, port)
+		}
+	}
+	sort.Ints(ports)
+	return NetworkPolicy{BlockedTCPPorts: ports}, nil
 }
 
 type StreamHeader struct {

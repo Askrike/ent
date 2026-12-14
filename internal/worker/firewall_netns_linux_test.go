@@ -115,7 +115,7 @@ func TestFirewallNetnsKeepsSandboxesOffLocalNetworks(t *testing.T) {
 	l.must("net", "ip", "link", "set", "lo", "up")
 	l.must("net", "ip", "route", "add", "10.77.0.0/24", "via", "192.168.1.2")
 
-	rules := n.firewallRules([]string{"192.168.1.1/32"})
+	rules := n.firewallRules([]string{"192.168.1.1/32"}, []int{25, 465})
 	cmd := exec.Command("ip", "netns", "exec", l.ns("host"), "nft", "-f", "-")
 	cmd.Stdin = strings.NewReader(rules)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -137,6 +137,8 @@ func TestFirewallNetnsKeepsSandboxesOffLocalNetworks(t *testing.T) {
 	listen("host", "0.0.0.0", 22)
 	listen("host", "10.77.0.1", 7777)
 	listen("net", "0.0.0.0", 80)
+	listen("net", "0.0.0.0", 25)
+	listen("net", "0.0.0.0", 587)
 	time.Sleep(500 * time.Millisecond)
 
 	if !l.reaches("sb1", "203.0.113.7") || !l.connects("sb1", "203.0.113.7", 80) {
@@ -157,6 +159,35 @@ func TestFirewallNetnsKeepsSandboxesOffLocalNetworks(t *testing.T) {
 	if !l.connects("sb1", "10.77.0.1", 7777) {
 		t.Error("a sandbox cannot reach the metadata port")
 	}
+
+	if l.connects("sb1", "203.0.113.7", 25) {
+		t.Error("a sandbox connected to a blocked port on the internet")
+	}
+	if l.connects("sb1", "192.168.1.1", 25) {
+		t.Error("a sandbox connected to a blocked port on an allowed address")
+	}
+	if !l.connects("sb1", "203.0.113.7", 587) {
+		t.Error("a port that is not blocked is unreachable")
+	}
+	updatePorts := func(ports []int) {
+		update := exec.Command("ip", "netns", "exec", l.ns("host"), "nft", "-f", "-")
+		update.Stdin = strings.NewReader(blockedPortsUpdate(ports))
+		if out, err := update.CombinedOutput(); err != nil {
+			t.Fatalf("update blocked ports: %v: %s", err, out)
+		}
+	}
+	updatePorts([]int{587})
+	if !l.connects("sb1", "203.0.113.7", 25) {
+		t.Error("unblocking a port did not take effect on a running sandbox")
+	}
+	if l.connects("sb1", "203.0.113.7", 587) {
+		t.Error("blocking a port did not take effect on a running sandbox")
+	}
+	updatePorts(nil)
+	if !l.connects("sb1", "203.0.113.7", 587) {
+		t.Error("clearing the blocked ports left a port blocked")
+	}
+	updatePorts([]int{25, 465})
 
 	l.must("sb1", "ip", "addr", "flush", "dev", "eth0")
 	l.must("sb1", "ip", "addr", "add", "10.77.0.11/24", "dev", "eth0")

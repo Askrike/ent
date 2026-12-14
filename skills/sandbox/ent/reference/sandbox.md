@@ -51,7 +51,7 @@ There are no automatic snapshots or point-in-time restores. The ways back are gi
 
 ## Network
 
-Outbound internet works. Sandboxes cannot reach each other, the cloud metadata service, or the user's machine. Inbound traffic arrives only through the preview proxy for shared ports (`previews.md`), download links for files made with `share` (`dashboard.md`), the dashboard terminal and desktop, and `ent ssh`.
+Outbound internet works, except TCP ports the ent admin blocked for all sandboxes (a hosted instance often blocks the mail ports 25, 465 and 587; connections to them time out, so send mail through an HTTPS API instead). Sandboxes cannot reach each other, the cloud metadata service, or the user's machine. Inbound traffic arrives only through the preview proxy for shared ports (`previews.md`), download links for files made with `share` (`dashboard.md`), the dashboard terminal and desktop, and `ent ssh`.
 
 ## Environment
 

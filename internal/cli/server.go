@@ -73,6 +73,7 @@ func serverCmd() *cobra.Command {
 	f.StringVar(&cfg.ACMEAddr, "acme-http-addr", envOr("BAT_ACME_HTTP_ADDR", ":80"), "HTTP listener used for redirects and ACME challenges")
 	f.StringSliceVar(&cfg.TrustedProxies, "trusted-proxy", splitList(os.Getenv("BAT_TRUSTED_PROXIES")), "IP or CIDR of a reverse proxy in front of the server whose X-Forwarded-For is believed; loopback is always trusted (repeatable, env BAT_TRUSTED_PROXIES)")
 	f.IntVar(&cfg.WebhooksPerMinute, "webhook-rate", envInt("BAT_WEBHOOK_RATE", 60), "webhook calls each routine trigger accepts per minute before answering 429 (env BAT_WEBHOOK_RATE)")
+	f.StringVar(&cfg.SandboxBlockPorts, "sandbox-block-ports", os.Getenv("BAT_SANDBOX_BLOCK_PORTS"), "outbound TCP ports sandboxes may not connect to, comma separated, e.g. 25,465,587 to stop mail spam; every worker drops them (env BAT_SANDBOX_BLOCK_PORTS)")
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:   "setup-link",

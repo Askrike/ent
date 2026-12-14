@@ -245,6 +245,7 @@ func (s *Server) handleWorkerConnect(w http.ResponseWriter, r *http.Request) {
 	s.publishNode(node.ID)
 	s.publishNodeSandboxes(node.ID)
 	go func() {
+		s.sendNetworkPolicy(node.ID)
 		s.reconcile(node.ID, hello.Sandboxes)
 		s.reconfigureNode(node.ID)
 	}()

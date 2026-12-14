@@ -29,7 +29,7 @@ Changes must keep all of these. Most have a test that fails when they break.
 7. A member never sees another member's sandboxes, sessions, logins, environment or routines. Only admins see everything.
 8. The admin pinned with `BAT_ADMIN_GITHUB` is bound once; renaming on GitHub never hands the admin role to whoever takes the old name.
 9. The worker validates every sandbox ID and name from the control plane (`internal/worker/ids.go`) before using it in a path or command, so an ID can never leave `vms/`. Imported disks with backing or data files are refused.
-10. Sandboxes reach the internet and nothing else: no private, CGNAT, loopback, link-local or multicast addresses, no forwarded IPv6, no other sandboxes, and of the worker only its metadata port, which forwards clean `/v1/` paths only. Each tap is bound to its IP and MAC.
+10. Sandboxes reach the internet and nothing else: no private, CGNAT, loopback, link-local or multicast addresses, no forwarded IPv6, no other sandboxes, and of the worker only its metadata port, which forwards clean `/v1/` paths only. Each tap is bound to its IP and MAC. TCP ports listed in `--sandbox-block-ports` are dropped for every destination, allowed networks included; the control plane sends the list to each worker when it connects, the worker checks it (ports 1-65535, at most 64) and updates its firewall set in place, and it keeps the last list on disk so the block holds from the moment the worker restarts.
 11. Previews cannot reach past their own host: ent drops `Domain` and reserved cookies, and `Clear-Site-Data`, `Alt-Svc` and similar headers, from their responses, and strips ent's own cookies from requests to them.
 12. A private preview only answers its owner's signed cookie, and refuses requests started by other sites or sandboxes, except top-level navigations. Another preview cannot fetch it, post to it, open a WebSocket to it or frame it.
 13. Certificates are only requested for shared ports, a sandbox shares at most 20 ports and a person 60, and ent asks for at most 20 new preview certificates an hour and 45 a week.
@@ -49,5 +49,6 @@ Changes must keep all of these. Most have a test that fails when they break.
 - Keep the data directory on an encrypted disk, and back it up only to encrypted storage. It holds everyone's credentials.
 - Do not use admin sandboxes for untrusted work: their token has full access to your account.
 - Use `BAT_SANDBOX_ALLOW_NETS` only for hosts sandboxes really need on your network.
+- If other people use your instance, block outgoing mail with `--sandbox-block-ports 25,465,587` (`BAT_SANDBOX_BLOCK_PORTS`), so sandboxes cannot send spam from your workers' addresses.
 - Run plain HTTP only on localhost. Over a network, sign-in cookies and tokens would travel unencrypted.
 - Update regularly: run `install-server.sh` again, and the worker install command on other workers.

@@ -55,6 +55,7 @@ func (p Paths) BaseImageMeta() string { return filepath.Join(p.Root, "images", "
 func (p Paths) VMs() string           { return filepath.Join(p.Root, "vms") }
 func (p Paths) VM(id string) string   { return filepath.Join(p.Root, "vms", id) }
 func (p Paths) Agent() string         { return filepath.Join(p.Root, "bin", "bat-agent") }
+func (p Paths) NetworkPolicy() string { return filepath.Join(p.Root, "network-policy.json") }
 
 func LoadConfig(p Paths) (Config, error) {
 	var cfg Config

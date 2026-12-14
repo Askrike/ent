@@ -224,6 +224,14 @@ Environment=BAT_SANDBOX_ALLOW_NETS=192.168.1.20,192.168.50.0/24
 sudo systemctl restart bat-worker
 ```
 
+To stop sandboxes from connecting to particular TCP ports anywhere, for example to keep a shared instance from sending mail spam, start the control plane with `--sandbox-block-ports` or `BAT_SANDBOX_BLOCK_PORTS`, a comma separated list of at most 64 ports:
+
+```sh
+ent server --sandbox-block-ports 25,465,587
+```
+
+The control plane sends the list to every worker when it connects, and the worker drops traffic to those ports from all sandboxes, to the internet and to addresses in `BAT_SANDBOX_ALLOW_NETS` alike. Changing the list takes a control plane restart; workers reconnect and update their firewall in place, without restarting sandboxes. The default is empty, which blocks no ports.
+
 ### Customising the image
 
 Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.sh), rebuild, deploy the new binary to your workers, and run `ent worker rebuild-image <worker>`. Existing sandboxes keep their disks. New sandboxes use the new image.

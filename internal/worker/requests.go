@@ -15,6 +15,7 @@ var requestDecoders = map[string]func(json.RawMessage) (any, error){
 	api.MsgStopSandbox:   decodeRef,
 	api.MsgDeleteSandbox: decodeRef,
 	api.MsgBuildImage:    func(json.RawMessage) (any, error) { return buildImageRequest{}, nil },
+	api.MsgNetworkPolicy: decodeNetworkPolicy,
 }
 
 func decodeRequest(m api.WorkerMessage) (any, error) {
@@ -31,6 +32,14 @@ func decodeSpec(payload json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return spec, checkSpec(spec)
+}
+
+func decodeNetworkPolicy(payload json.RawMessage) (any, error) {
+	var policy api.NetworkPolicy
+	if err := json.Unmarshal(payload, &policy); err != nil {
+		return nil, err
+	}
+	return policy.Normalized()
 }
 
 func decodeRef(payload json.RawMessage) (any, error) {

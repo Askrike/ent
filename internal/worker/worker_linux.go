@@ -34,6 +34,7 @@ type Worker struct {
 	cpu    cpuSampler
 	ctrlMu sync.Mutex
 	ctrl   net.Conn
+	policy sync.Mutex
 }
 
 func Run(ctx context.Context, root string) error {
@@ -63,7 +64,7 @@ func Run(ctx context.Context, root string) error {
 	if err := secureHostLayout(p); err != nil {
 		return fmt.Errorf("secure the data directory: %w", err)
 	}
-	if err := n.Setup(); err != nil {
+	if err := n.Setup(loadNetworkPolicy(p, w.log).BlockedTCPPorts); err != nil {
 		return fmt.Errorf("network setup: %w", err)
 	}
 	w.vms = NewManager(p, n, func(ws api.WorkerSandbox) { w.send(api.MsgSandbox, ws) })
@@ -265,6 +266,8 @@ func (w *Worker) handleRequest(ctx context.Context, m api.WorkerMessage) {
 		default:
 			w.reply(m.ID, nil, fmt.Errorf("unhandled request %q", m.Type))
 		}
+	case api.NetworkPolicy:
+		w.reply(m.ID, nil, w.applyNetworkPolicy(req))
 	case buildImageRequest:
 		if !w.images.Rebuild(ctx) {
 			w.reply(m.ID, nil, errors.New("an image build is already running"))

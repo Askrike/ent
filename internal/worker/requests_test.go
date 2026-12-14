@@ -2,10 +2,12 @@ package worker
 
 import (
 	"encoding/json"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -13,7 +15,8 @@ import (
 )
 
 var requestsWithoutSandbox = map[string]bool{
-	api.MsgBuildImage: true,
+	api.MsgBuildImage:    true,
+	api.MsgNetworkPolicy: true,
 }
 
 var hostileIDs = []string{"", "..", "../../../..", "../../../../etc/cron.d", "/etc", "sb1/../..", "sb 1", "SB1", "sb1\n"}
@@ -42,6 +45,42 @@ func TestEveryRequestRejectsHostileSandboxIDs(t *testing.T) {
 		if _, err := decode(raw); err != nil {
 			t.Errorf("%s refused a valid id: %v", msgType, err)
 		}
+	}
+}
+
+func TestNetworkPolicyDecoderRejectsHostilePorts(t *testing.T) {
+	decode := requestDecoders[api.MsgNetworkPolicy]
+	tooMany := make([]string, api.MaxBlockedPorts+1)
+	for i := range tooMany {
+		tooMany[i] = strconv.Itoa(i + 1)
+	}
+	for _, payload := range []string{
+		`{"blockedTcpPorts":[0]}`,
+		`{"blockedTcpPorts":[-25]}`,
+		`{"blockedTcpPorts":[65536]}`,
+		`{"blockedTcpPorts":[25,4294967321]}`,
+		`{"blockedTcpPorts":[99999999999999999999]}`,
+		`{"blockedTcpPorts":[25.5]}`,
+		`{"blockedTcpPorts":["25 } accept; iifname"]}`,
+		`{"blockedTcpPorts":"25"}`,
+		`{"blockedTcpPorts":[` + strings.Join(tooMany, ",") + `]}`,
+		`[25]`,
+		`{`,
+	} {
+		if policy, err := decode(json.RawMessage(payload)); err == nil {
+			t.Errorf("accepted %s as %+v", payload, policy)
+		}
+	}
+	got, err := decode(json.RawMessage(`{"blockedTcpPorts":[587,25,465,25,65535,1]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ports := got.(api.NetworkPolicy).BlockedTCPPorts; fmt.Sprint(ports) != "[1 25 465 587 65535]" {
+		t.Errorf("got %v", ports)
+	}
+	empty, err := decode(json.RawMessage(`{}`))
+	if err != nil || len(empty.(api.NetworkPolicy).BlockedTCPPorts) != 0 {
+		t.Errorf("an empty policy gave %+v, %v", empty, err)
 	}
 }
 
@@ -104,6 +143,7 @@ func TestWorkerDecodesEveryRequestTheServerSends(t *testing.T) {
 		"MsgStopSandbox":   api.MsgStopSandbox,
 		"MsgDeleteSandbox": api.MsgDeleteSandbox,
 		"MsgBuildImage":    api.MsgBuildImage,
+		"MsgNetworkPolicy": api.MsgNetworkPolicy,
 	}
 	for name := range sent {
 		value, known := names[name]
