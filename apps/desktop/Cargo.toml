@@ -1,0 +1,49 @@
+[package]
+name = "ent-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Native desktop client for ent"
+
+[[bin]]
+name = "ent-desktop"
+path = "src/main.rs"
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["x11", "wayland"] }
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ureq = { version = "3", default-features = false, features = ["json", "gzip", "rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+pulldown-cmark = { version = "0.13", default-features = false }
+unicode-segmentation = "1"
+log = "0.4"
+env_logger = { version = "0.11", default-features = false, features = ["auto-color"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+debug = false
+incremental = false
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[workspace]
+
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
+[profile.wincheck]
+inherits = "dev"
+opt-level = 1
+debug = false

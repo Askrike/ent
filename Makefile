@@ -1,7 +1,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X github.com/Askrike/ent/internal/version.Version=$(VERSION)
 
-.PHONY: build dist test vet web
+.PHONY: build dist test vet web desktop desktop-windows desktop-macos desktop-bench
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o bin/bat ./cmd/bat
@@ -29,3 +29,15 @@ vet:
 
 web:
 	cd web && pnpm install --frozen-lockfile
+
+desktop:
+	apps/desktop/scripts/build.sh linux
+
+desktop-windows:
+	apps/desktop/scripts/build.sh windows
+
+desktop-macos:
+	apps/desktop/scripts/build.sh macos
+
+desktop-bench:
+	apps/desktop/scripts/build.sh bench --events $(EVENTS) --copies 5 --seconds 10

@@ -1,0 +1,707 @@
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use futures::StreamExt;
+use futures::channel::mpsc;
+use gpui::{Context, EventEmitter, SharedString, Task};
+use serde_json::json;
+
+use crate::api::{
+    self, AccessUrl, ApiError, ApiResult, Client, ListeningPort, LiveEvent, LoginRequest, Me, Routine,
+    Run, Sandbox, Session, Size,
+};
+use crate::settings::Snapshot;
+use crate::time::parse_rfc3339;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Link {
+    Idle,
+    Connecting,
+    Live,
+    Retrying { attempt: u32, error: String },
+}
+
+#[derive(Clone)]
+pub struct Toast {
+    pub id: u64,
+    pub title: SharedString,
+    pub detail: Option<SharedString>,
+    pub error: bool,
+}
+
+pub enum StoreEvent {
+    Unauthorized,
+    SessionStarted(Session),
+}
+
+enum Feed {
+    Hello,
+    Event(Box<LiveEvent>),
+    Down { attempt: u32, error: String },
+    Unauthorized,
+}
+
+pub struct Store {
+    pub client: Option<Client>,
+    pub server: String,
+    pub me: Option<Me>,
+    pub sandboxes: Vec<Sandbox>,
+    pub sessions: Vec<Session>,
+    pub routines: Vec<Routine>,
+    pub logins: Vec<LoginRequest>,
+    pub sizes: Vec<Size>,
+    pub listening: std::collections::HashMap<String, Vec<ListeningPort>>,
+    pub loaded: bool,
+    pub routines_loaded: bool,
+    pub load_error: Option<String>,
+    pub link: Link,
+    pub toast: Option<Toast>,
+    pub revision: u64,
+    pub busy: HashSet<String>,
+    needs_resync: bool,
+    toast_seq: u64,
+    stream_stop: Option<Arc<AtomicBool>>,
+    session_refresh: HashSet<String>,
+    session_refresh_task: Option<Task<()>>,
+    snapshot_task: Option<Task<()>>,
+    toast_task: Option<Task<()>>,
+    events_task: Option<Task<()>>,
+}
+
+impl EventEmitter<StoreEvent> for Store {}
+
+pub fn sort_sessions(sessions: &mut [Session]) {
+    sessions.sort_by_cached_key(|s| std::cmp::Reverse(parse_rfc3339(&s.updated_at).unwrap_or_default()));
+}
+
+impl Store {
+    pub fn new(snapshot: Snapshot) -> Self {
+        Self {
+            client: None,
+            server: snapshot.server,
+            me: snapshot.me,
+            sandboxes: snapshot.sandboxes,
+            sessions: snapshot.sessions,
+            routines: snapshot.routines,
+            logins: Vec::new(),
+            sizes: Vec::new(),
+            listening: Default::default(),
+            loaded: false,
+            routines_loaded: false,
+            load_error: None,
+            link: Link::Idle,
+            toast: None,
+            revision: 0,
+            busy: HashSet::new(),
+            needs_resync: false,
+            toast_seq: 0,
+            stream_stop: None,
+            session_refresh: HashSet::new(),
+            session_refresh_task: None,
+            snapshot_task: None,
+            toast_task: None,
+            events_task: None,
+        }
+    }
+
+    pub fn has_cached_data(&self) -> bool {
+        !self.sandboxes.is_empty()
+    }
+
+    pub fn connect(&mut self, client: Client, cx: &mut Context<Self>) {
+        if self.server != client.base.as_ref() {
+            self.sandboxes.clear();
+            self.sessions.clear();
+            self.routines.clear();
+            self.me = None;
+        }
+        self.server = client.base.to_string();
+        self.client = Some(client);
+        self.link = Link::Connecting;
+        self.reload(cx);
+        self.start_events(cx);
+        cx.notify();
+    }
+
+    pub fn disconnect(&mut self, cx: &mut Context<Self>) {
+        if let Some(stop) = self.stream_stop.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
+        self.events_task = None;
+        self.client = None;
+        self.me = None;
+        self.sandboxes.clear();
+        self.sessions.clear();
+        self.routines.clear();
+        self.logins.clear();
+        self.loaded = false;
+        self.routines_loaded = false;
+        self.link = Link::Idle;
+        Snapshot::clear();
+        cx.notify();
+    }
+
+    pub fn call<T, F>(&self, cx: &mut Context<Self>, f: F) -> Task<ApiResult<T>>
+    where
+        F: FnOnce(&Client) -> ApiResult<T> + Send + 'static,
+        T: Send + 'static,
+    {
+        let client = self.client.clone();
+        cx.background_executor().spawn(async move {
+            match client {
+                Some(client) => f(&client),
+                None => Err(ApiError { status: 401, message: "You are signed out".into() }),
+            }
+        })
+    }
+
+    pub fn act<T, F, G>(&mut self, cx: &mut Context<Self>, what: &'static str, f: F, done: G)
+    where
+        F: FnOnce(&Client) -> ApiResult<T> + Send + 'static,
+        T: Send + 'static,
+        G: FnOnce(&mut Self, T, &mut Context<Self>) + 'static,
+    {
+        let task = self.call(cx, f);
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| match result {
+                Ok(value) => done(this, value, cx),
+                Err(error) => this.fail(what, error, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn fail(&mut self, what: &str, error: ApiError, cx: &mut Context<Self>) {
+        if error.unauthorized() {
+            cx.emit(StoreEvent::Unauthorized);
+            return;
+        }
+        self.toast(what.to_string(), Some(error.message), true, cx);
+    }
+
+    pub fn toast(&mut self, title: impl Into<SharedString>, detail: Option<String>, error: bool, cx: &mut Context<Self>) {
+        self.toast_seq += 1;
+        let id = self.toast_seq;
+        self.toast = Some(Toast { id, title: title.into(), detail: detail.map(Into::into), error });
+        let wait = if error { 7 } else { 3 };
+        self.toast_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_secs(wait)).await;
+            this.update(cx, |this, cx| {
+                if this.toast.as_ref().is_some_and(|t| t.id == id) {
+                    this.toast = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    pub fn dismiss_toast(&mut self, cx: &mut Context<Self>) {
+        if self.toast.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.revision += 1;
+        cx.notify();
+        if self.snapshot_task.is_none() {
+            self.snapshot_task = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(Duration::from_secs(2)).await;
+                this.update(cx, |this, _| {
+                    this.snapshot_task = None;
+                    Snapshot {
+                        server: this.server.clone(),
+                        me: this.me.clone(),
+                        sandboxes: this.sandboxes.clone(),
+                        sessions: this.sessions.clone(),
+                        routines: this.routines.clone(),
+                    }
+                    .save();
+                })
+                .ok();
+            }));
+        }
+    }
+
+    pub fn reload(&mut self, cx: &mut Context<Self>) {
+        let load = self.call(cx, |c| {
+            std::thread::scope(|scope| {
+                let me = scope.spawn(|| c.get::<Me>("/api/v1/me"));
+                let sandboxes = scope.spawn(|| c.get::<Vec<Sandbox>>("/api/v1/sandboxes"));
+                let sessions = scope.spawn(|| c.get::<Vec<Session>>("/api/v1/sessions"));
+                let sizes = scope.spawn(|| c.get::<Vec<Size>>("/api/v1/sizes").unwrap_or_default());
+                let me = me.join().unwrap_or_else(|_| Err(panic_error()));
+                let sandboxes = sandboxes.join().unwrap_or_else(|_| Err(panic_error()));
+                let sessions = sessions.join().unwrap_or_else(|_| Err(panic_error()));
+                let sizes = sizes.join().unwrap_or_default();
+                Ok((me?, sandboxes?, sessions?, sizes))
+            })
+        });
+        cx.spawn(async move |this, cx| {
+            let result = load.await;
+            this.update(cx, |this, cx| match result {
+                Ok((me, mut sandboxes, mut sessions, sizes)) => {
+                    sandboxes.sort_by(|a, b| a.name.cmp(&b.name));
+                    sort_sessions(&mut sessions);
+                    this.me = Some(me);
+                    this.sandboxes = sandboxes;
+                    this.sessions = sessions;
+                    this.sizes = sizes;
+                    this.loaded = true;
+                    this.load_error = None;
+                    this.load_logins(cx);
+                    this.changed(cx);
+                }
+                Err(error) if error.unauthorized() => cx.emit(StoreEvent::Unauthorized),
+                Err(error) => {
+                    this.load_error = Some(error.message);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+        self.load_routines(cx);
+    }
+
+    pub fn load_routines(&mut self, cx: &mut Context<Self>) {
+        self.act(cx, "Could not load routines", |c| c.get::<Vec<Routine>>("/api/v1/routines"), |this, routines, cx| {
+            this.routines = routines;
+            this.routines_loaded = true;
+            this.changed(cx);
+        });
+    }
+
+    fn load_logins(&mut self, cx: &mut Context<Self>) {
+        let ids: Vec<String> = self.sandboxes.iter().filter(|s| s.running()).map(|s| s.id.clone()).collect();
+        let task = self.call(cx, move |c| {
+            let found: Vec<LoginRequest> = std::thread::scope(|scope| {
+                let handles: Vec<_> = ids
+                    .iter()
+                    .map(|id| scope.spawn(move || c.get::<Vec<LoginRequest>>(&format!("{}/login-requests", api::sandbox_path(id))).unwrap_or_default()))
+                    .collect();
+                handles.into_iter().flat_map(|h| h.join().unwrap_or_default()).collect()
+            });
+            Ok(found)
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(found) = task.await {
+                this.update(cx, |this, cx| {
+                    this.logins = found.into_iter().filter(|l| l.open()).collect();
+                    this.changed(cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn start_events(&mut self, cx: &mut Context<Self>) {
+        if let Some(stop) = self.stream_stop.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
+        let Some(client) = self.client.clone() else {
+            return;
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        self.stream_stop = Some(stop.clone());
+        let (tx, mut rx) = mpsc::unbounded::<Feed>();
+        std::thread::Builder::new()
+            .name("ent-events".into())
+            .spawn(move || {
+                let mut attempt = 0u32;
+                loop {
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let mut greeted = false;
+                    let result = client.stream("/api/v1/events", &stop, |name, data| match name {
+                        "hello" => {
+                            greeted = true;
+                            let _ = tx.unbounded_send(Feed::Hello);
+                        }
+                        "ping" => {}
+                        _ => {
+                            if let Ok(event) = serde_json::from_str::<LiveEvent>(data) {
+                                let _ = tx.unbounded_send(Feed::Event(Box::new(event)));
+                            }
+                        }
+                    });
+                    if stop.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let error = match result {
+                        Err(error) if error.unauthorized() => {
+                            let _ = tx.unbounded_send(Feed::Unauthorized);
+                            return;
+                        }
+                        Err(error) => error.message,
+                        Ok(_) => "The connection closed".to_string(),
+                    };
+                    attempt = if greeted { 1 } else { attempt + 1 };
+                    if tx.unbounded_send(Feed::Down { attempt, error }).is_err() {
+                        return;
+                    }
+                    let wait = Duration::from_millis(500 * 2u64.pow(attempt.min(5))).min(Duration::from_secs(15));
+                    let until = std::time::Instant::now() + wait;
+                    while std::time::Instant::now() < until {
+                        if stop.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                }
+            })
+            .ok();
+        self.events_task = Some(cx.spawn(async move |this, cx| {
+            while let Some(first) = rx.next().await {
+                let mut batch = vec![first];
+                while let Ok(more) = rx.try_recv() {
+                    batch.push(more);
+                }
+                if this.update(cx, |this, cx| this.apply_feed(batch, cx)).is_err() {
+                    break;
+                }
+            }
+        }));
+    }
+
+    fn apply_feed(&mut self, batch: Vec<Feed>, cx: &mut Context<Self>) {
+        let mut touched = false;
+        for feed in batch {
+            match feed {
+                Feed::Hello => {
+                    self.link = Link::Live;
+                    if self.needs_resync {
+                        self.needs_resync = false;
+                        self.reload(cx);
+                    }
+                    cx.notify();
+                }
+                Feed::Down { attempt, error } => {
+                    self.link = Link::Retrying { attempt, error };
+                    self.needs_resync = true;
+                    cx.notify();
+                }
+                Feed::Unauthorized => cx.emit(StoreEvent::Unauthorized),
+                Feed::Event(event) => touched |= self.apply_event(*event, cx),
+            }
+        }
+        if touched {
+            self.changed(cx);
+        }
+    }
+
+    fn apply_event(&mut self, event: LiveEvent, cx: &mut Context<Self>) -> bool {
+        match event.kind.as_str() {
+            "sandbox" => {
+                let Some(sandbox) = event.sandbox else { return false };
+                let was_running = self.sandbox(&sandbox.id).map(|s| s.running());
+                let now_running = sandbox.running();
+                let id = sandbox.id.clone();
+                match self.sandboxes.iter_mut().find(|s| s.id == sandbox.id) {
+                    Some(existing) if *existing == sandbox => return false,
+                    Some(existing) => *existing = sandbox,
+                    None => {
+                        self.sandboxes.push(sandbox);
+                        self.sandboxes.sort_by(|a, b| a.name.cmp(&b.name));
+                    }
+                }
+                if !now_running {
+                    self.sessions.retain(|s| s.sandbox_id != id);
+                    self.logins.retain(|l| l.sandbox_id != id);
+                    self.listening.remove(&id);
+                } else if was_running != Some(true) {
+                    self.refresh_sessions(&id, cx);
+                }
+                self.busy.remove(&id);
+                true
+            }
+            "sandbox.deleted" => {
+                self.sandboxes.retain(|s| s.id != event.deleted);
+                self.sessions.retain(|s| s.sandbox_id != event.deleted);
+                true
+            }
+            "sessions" => {
+                if !event.sandbox_id.is_empty() {
+                    self.refresh_sessions(&event.sandbox_id.clone(), cx);
+                }
+                false
+            }
+            "session.deleted" => {
+                let before = self.sessions.len();
+                self.sessions.retain(|s| !(s.id == event.deleted && s.sandbox_id == event.sandbox_id));
+                before != self.sessions.len()
+            }
+            "routine" => {
+                let Some(routine) = event.routine else { return false };
+                match self.routines.iter_mut().find(|r| r.id == routine.id) {
+                    Some(existing) => *existing = routine,
+                    None => self.routines.push(routine),
+                }
+                true
+            }
+            "routine.deleted" => {
+                self.routines.retain(|r| r.id != event.deleted);
+                true
+            }
+            "run" => {
+                let Some(run) = event.run else { return false };
+                self.apply_run(run);
+                true
+            }
+            "login_request" => {
+                let Some(request) = event.login_request else { return false };
+                self.logins.retain(|l| l.id != request.id);
+                if request.open() {
+                    self.logins.push(request);
+                }
+                true
+            }
+            "resync" => {
+                self.reload(cx);
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn apply_run(&mut self, run: Run) {
+        if let Some(routine) = self.routines.iter_mut().find(|r| r.id == run.routine_id) {
+            let newer = routine.last_run.as_ref().is_none_or(|last| last.id == run.id || last.created_at <= run.created_at);
+            if newer {
+                routine.last_run = Some(run);
+            }
+        }
+    }
+
+    pub fn refresh_sessions(&mut self, sandbox_id: &str, cx: &mut Context<Self>) {
+        self.session_refresh.insert(sandbox_id.to_string());
+        if self.session_refresh_task.is_some() {
+            return;
+        }
+        self.session_refresh_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(Duration::from_millis(200)).await;
+            let Ok((ids, task)) = this.update(cx, |this, cx| {
+                let ids: Vec<String> = this.session_refresh.drain().collect();
+                let fetch_ids = ids.clone();
+                let task = this.call(cx, move |c| {
+                    Ok(std::thread::scope(|scope| {
+                        let handles: Vec<_> = fetch_ids
+                            .iter()
+                            .map(|id| {
+                                scope.spawn(move || (id.clone(), c.get::<Vec<Session>>(&format!("{}/sessions", api::sandbox_path(id)))))
+                            })
+                            .collect();
+                        handles.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>()
+                    }))
+                });
+                (ids, task)
+            }) else {
+                return;
+            };
+            let results = task.await.unwrap_or_default();
+            this.update(cx, |this, cx| {
+                this.session_refresh_task = None;
+                let mut changed = false;
+                for (id, result) in results {
+                    if let Ok(fresh) = result {
+                        let old: Vec<&Session> = this.sessions.iter().filter(|s| s.sandbox_id == id).collect();
+                        let same = old.len() == fresh.len() && old.iter().zip(fresh.iter()).all(|(a, b)| *a == b);
+                        if !same {
+                            this.sessions.retain(|s| s.sandbox_id != id);
+                            this.sessions.extend(fresh);
+                            changed = true;
+                        }
+                    }
+                }
+                let _ = ids;
+                if changed {
+                    sort_sessions(&mut this.sessions);
+                    this.changed(cx);
+                }
+                if !this.session_refresh.is_empty() {
+                    let pending: Vec<String> = this.session_refresh.drain().collect();
+                    for id in pending {
+                        this.refresh_sessions(&id, cx);
+                    }
+                }
+            })
+            .ok();
+        }));
+    }
+
+    pub fn sandbox(&self, id: &str) -> Option<&Sandbox> {
+        self.sandboxes.iter().find(|s| s.id == id)
+    }
+
+    pub fn session(&self, sandbox_id: &str, session_id: &str) -> Option<&Session> {
+        self.sessions.iter().find(|s| s.id == session_id && s.sandbox_id == sandbox_id)
+    }
+
+    pub fn login_for_session(&self, session: &Session) -> Option<&LoginRequest> {
+        self.logins
+            .iter()
+            .find(|l| l.sandbox_id == session.sandbox_id && (l.claude_id == session.id || l.claude_id.is_empty()))
+    }
+
+    pub fn needs_you(&self) -> Vec<&Session> {
+        self.sessions.iter().filter(|s| !s.archived && s.needs_you()).collect()
+    }
+
+    pub fn attention_count(&self) -> usize {
+        let sessions = self.needs_you();
+        let orphan_logins = self
+            .logins
+            .iter()
+            .filter(|l| !sessions.iter().any(|s| s.sandbox_id == l.sandbox_id && s.id == l.claude_id))
+            .count();
+        sessions.len() + orphan_logins
+    }
+
+    fn set_sandbox_state(&mut self, id: &str, state: &str, cx: &mut Context<Self>) {
+        if let Some(sandbox) = self.sandboxes.iter_mut().find(|s| s.id == id) {
+            sandbox.state = state.to_string();
+        }
+        self.busy.insert(id.to_string());
+        self.changed(cx);
+    }
+
+    pub fn start_sandbox(&mut self, id: String, cx: &mut Context<Self>) {
+        self.set_sandbox_state(&id, "starting", cx);
+        let path = format!("{}/start", api::sandbox_path(&id));
+        self.act(cx, "Could not start the sandbox", move |c| c.post::<Sandbox>(&path, json!({})), |this, sandbox, cx| {
+            this.upsert_sandbox(sandbox, cx);
+        });
+    }
+
+    pub fn stop_sandbox(&mut self, id: String, cx: &mut Context<Self>) {
+        self.set_sandbox_state(&id, "stopping", cx);
+        let path = format!("{}/stop", api::sandbox_path(&id));
+        self.act(cx, "Could not stop the sandbox", move |c| c.post::<Sandbox>(&path, json!({})), |this, sandbox, cx| {
+            this.upsert_sandbox(sandbox, cx);
+        });
+    }
+
+    pub fn rename_sandbox(&mut self, id: String, name: String, cx: &mut Context<Self>) {
+        let path = api::sandbox_path(&id);
+        self.act(cx, "Could not rename the sandbox", move |c| c.patch::<Sandbox>(&path, json!({ "name": name })), |this, sandbox, cx| {
+            for session in this.sessions.iter_mut().filter(|s| s.sandbox_id == sandbox.id) {
+                session.sandbox_name = sandbox.name.clone();
+            }
+            this.toast(format!("Renamed to {}", sandbox.name), None, false, cx);
+            this.upsert_sandbox(sandbox, cx);
+        });
+    }
+
+    pub fn create_sandbox(&mut self, name: String, size: String, cx: &mut Context<Self>, done: impl FnOnce(&mut Self, Sandbox, &mut Context<Self>) + 'static) {
+        let mut body = serde_json::Map::new();
+        if !name.trim().is_empty() {
+            body.insert("name".into(), json!(name.trim()));
+        }
+        if !size.is_empty() {
+            body.insert("size".into(), json!(size));
+        }
+        self.act(cx, "Could not create the sandbox", move |c| c.post::<Sandbox>("/api/v1/sandboxes", serde_json::Value::Object(body)), move |this, sandbox, cx| {
+            this.upsert_sandbox(sandbox.clone(), cx);
+            done(this, sandbox, cx);
+        });
+    }
+
+    fn upsert_sandbox(&mut self, sandbox: Sandbox, cx: &mut Context<Self>) {
+        match self.sandboxes.iter_mut().find(|s| s.id == sandbox.id) {
+            Some(existing) => *existing = sandbox,
+            None => {
+                self.sandboxes.push(sandbox);
+                self.sandboxes.sort_by(|a, b| a.name.cmp(&b.name));
+            }
+        }
+        self.changed(cx);
+    }
+
+    pub fn start_session(&mut self, sandbox_id: String, prompt: String, cx: &mut Context<Self>) {
+        let path = format!("{}/sessions", api::sandbox_path(&sandbox_id));
+        self.act(cx, "Could not start the session", move |c| c.post::<Session>(&path, json!({ "prompt": prompt })), |this, session, cx| {
+            if !this.sessions.iter().any(|s| s.id == session.id) {
+                this.sessions.insert(0, session.clone());
+            }
+            this.refresh_sessions(&session.sandbox_id.clone(), cx);
+            this.changed(cx);
+            cx.emit(StoreEvent::SessionStarted(session));
+        });
+    }
+
+    pub fn open_port(&mut self, sandbox_id: String, port: u16, cx: &mut Context<Self>) {
+        let path = format!("{}/ports/{}/url", api::sandbox_path(&sandbox_id), port);
+        self.act(cx, "Could not open the preview", move |c| c.post::<AccessUrl>(&path, json!({})), |this, access, cx| {
+            cx.open_url(&access.url);
+            this.toast("Opened the preview in your browser", None, false, cx);
+        });
+    }
+
+    pub fn load_listening(&mut self, sandbox_id: String, cx: &mut Context<Self>) {
+        let path = format!("{}/listening", api::sandbox_path(&sandbox_id));
+        let task = self.call(cx, move |c| c.get::<Vec<ListeningPort>>(&path));
+        cx.spawn(async move |this, cx| {
+            if let Ok(ports) = task.await {
+                this.update(cx, |this, cx| {
+                    this.listening.insert(sandbox_id, ports);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    pub fn run_routine(&mut self, id: String, cx: &mut Context<Self>) {
+        let path = format!("/api/v1/routines/{}/run", api::escape(&id));
+        self.busy.insert(id.clone());
+        cx.notify();
+        self.act(cx, "Could not run the routine", move |c| c.post::<serde_json::Value>(&path, json!({})), move |this, value, cx| {
+            this.busy.remove(&id);
+            if let Ok(run) = serde_json::from_value::<Run>(value.get("run").cloned().unwrap_or(value.clone())) {
+                if !run.id.is_empty() {
+                    this.apply_run(run);
+                }
+            }
+            this.toast("Routine started", None, false, cx);
+            this.changed(cx);
+        });
+    }
+
+    pub fn answer_login(&mut self, request: LoginRequest, action: &'static str, cx: &mut Context<Self>) {
+        let path = format!("{}/login-requests/{}/answer", api::sandbox_path(&request.sandbox_id), api::escape(&request.id));
+        self.act(cx, "Could not answer the sign-in request", move |c| c.post::<LoginRequest>(&path, json!({ "action": action })), |this, updated, cx| {
+            this.logins.retain(|l| l.id != updated.id);
+            if updated.open() {
+                this.logins.push(updated);
+            }
+            this.changed(cx);
+        });
+    }
+
+    pub fn desktop_url(&self, sandbox_name: &str) -> String {
+        format!("{}/sandboxes/{}?tab=desktop", self.server, api::escape(sandbox_name))
+    }
+
+    pub fn dashboard_url(&self, path: &str) -> String {
+        format!("{}{}", self.server, path)
+    }
+}
+
+fn panic_error() -> ApiError {
+    ApiError { status: 0, message: "request failed".into() }
+}
+
+pub fn sessions_of<'a>(sessions: &'a [Session], sandbox_id: &str) -> Vec<&'a Session> {
+    let mut list: Vec<&Session> = sessions.iter().filter(|s| s.sandbox_id == sandbox_id && !s.archived).collect();
+    list.sort_by_cached_key(|s| std::cmp::Reverse(parse_rfc3339(&s.started_at).unwrap_or_default()));
+    list
+}
