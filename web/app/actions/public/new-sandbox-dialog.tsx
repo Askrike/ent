@@ -353,7 +353,7 @@ export function NewSandboxDialog(
             <label class="field">
               <span class="label">Name</span>
               <input
-                class="input mono"
+                class="input"
                 name="name"
                 value={name}
                 placeholder="optional, like mossy-oak"
