@@ -182,6 +182,9 @@ func (m *Manager) reserve(spec api.SandboxSpec) (*VM, error) {
 	if err := checkSandboxID(spec.ID); err != nil {
 		return nil, err
 	}
+	if err := checkSandboxResources(spec, currentHostLimits(m.paths.Root)); err != nil {
+		return nil, err
+	}
 	if checkSandboxName(spec.Name) != nil {
 		spec.Name = spec.ID
 	}

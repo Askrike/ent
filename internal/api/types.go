@@ -293,6 +293,9 @@ func (n Node) Shortfall(want Size) string {
 	if free := n.FreeMemoryMB(); want.MemoryMB > 0 && free < want.MemoryMB {
 		return fmt.Sprintf("%s has %d MB memory free", n.Name, max(free, 0))
 	}
+	if n.Info.CPUs > 0 && want.CPUs > n.Info.CPUs {
+		return fmt.Sprintf("%s has %d threads, fewer than %d vCPUs", n.Name, n.Info.CPUs, want.CPUs)
+	}
 	if limit := n.Info.CPUs * CPUOvercommit; want.CPUs > 0 && limit > 0 && n.AllocCPUs+want.CPUs > limit {
 		return fmt.Sprintf("%s already has %d vCPUs allocated on %d threads", n.Name, n.AllocCPUs, n.Info.CPUs)
 	}

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -404,16 +405,25 @@ func workerCmd() *cobra.Command {
 		Short: "Register this Linux server as a worker (run as root on the server)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if join.URL == "" || join.Token == "" {
-				return errors.New("--url and --token are required; get them from 'ent worker add' or the dashboard")
+			token, err := joinToken(join.Token, os.Stdin)
+			if err != nil {
+				return err
 			}
+			if join.URL == "" || token == "" {
+				return errors.New("--url and a join token are required; get them from 'ent worker add' or the dashboard and pass the token in BAT_JOIN_TOKEN")
+			}
+			join.Token = token
 			join.Root = dataDir
 			join.URL = normalizeURL(join.URL)
+			if err := worker.CheckControlPlaneURL(join.URL, join.InsecureHTTP); err != nil {
+				return err
+			}
 			return worker.Join(cmd.Context(), join)
 		},
 	}
 	joinCmd.Flags().StringVar(&join.URL, "url", "", "URL of the ent server")
-	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token")
+	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token; prefer the BAT_JOIN_TOKEN environment variable, or pass - to read it from stdin")
+	joinCmd.Flags().BoolVar(&join.InsecureHTTP, "insecure-http", false, "allow a plain http:// server URL that is not on this machine (sends the worker token unencrypted)")
 	joinCmd.Flags().StringVar(&join.Name, "name", "", "worker name (defaults to the hostname)")
 	joinCmd.Flags().StringVar(&join.Group, "group", "", "worker group (default "+api.DefaultGroup+")")
 	joinCmd.Flags().StringVar(&join.Subnet, "subnet", "", "private IPv4 subnet for sandboxes (default "+worker.DefaultSubnet+")")
@@ -443,6 +453,20 @@ func workerCmd() *cobra.Command {
 	cmd.PersistentFlags().StringVar(&dataDir, "data", worker.DefaultDataDir, "worker data directory")
 	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, rmCmd, rebuildCmd, joinCmd, runCmd, leaveCmd)
 	return cmd
+}
+
+func joinToken(flag string, stdin io.Reader) (string, error) {
+	if flag == "-" {
+		line, err := bufio.NewReader(stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return "", fmt.Errorf("read the join token from stdin: %w", err)
+		}
+		return strings.TrimSpace(line), nil
+	}
+	if flag != "" {
+		return strings.TrimSpace(flag), nil
+	}
+	return strings.TrimSpace(os.Getenv("BAT_JOIN_TOKEN")), nil
 }
 
 func readSecret(prompt string) (string, error) {

@@ -4,7 +4,12 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 ARG VERSION=dev
-RUN make dist VERSION=$VERSION
+ARG RELEASE_PUBLIC_KEY=
+RUN --mount=type=secret,id=ent_release_signing_key \
+    make dist VERSION="$VERSION" RELEASE_PUBLIC_KEY="$RELEASE_PUBLIC_KEY" && \
+    if [ -n "$RELEASE_PUBLIC_KEY" ]; then \
+      ENT_RELEASE_SIGNING_KEY="$(cat /run/secrets/ent_release_signing_key)" make sign VERSION="$VERSION" RELEASE_PUBLIC_KEY="$RELEASE_PUBLIC_KEY"; \
+    fi
 
 FROM node:24.23.0-bookworm-slim AS web
 RUN corepack enable

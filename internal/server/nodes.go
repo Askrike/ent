@@ -180,7 +180,7 @@ func (s *Server) handleRebuildImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) joinCommand(token string) string {
-	return fmt.Sprintf("curl -fsSL %s/install.sh | sudo sh -s -- --token %s", s.cfg.BaseURL, token)
+	return fmt.Sprintf("export BAT_JOIN_TOKEN=%s; curl -fsSL %s/install.sh | sudo --preserve-env=BAT_JOIN_TOKEN sh -s --", token, s.cfg.BaseURL)
 }
 
 func (s *Server) handleCreateJoinToken(w http.ResponseWriter, r *http.Request) {
@@ -269,7 +269,7 @@ func sanitizeName(in string) string {
 	return out
 }
 
-var downloadRe = regexp.MustCompile(`^(bat(-agent)?-(linux|darwin)-(amd64|arm64)|bat-windows-(amd64|arm64)\.exe|ent-desktop-(linux-(x86_64|aarch64)|windows-(x86_64|aarch64)\.exe|macos-universal))$`)
+var downloadRe = regexp.MustCompile(`^((bat(-agent)?-(linux|darwin)-(amd64|arm64)|bat-windows-(amd64|arm64)\.exe)(\.sig)?|ent-desktop-(linux-(x86_64|aarch64)|windows-(x86_64|aarch64)\.exe|macos-universal))$`)
 
 func (s *Server) resolveDownload(name string) (string, bool) {
 	if !downloadRe.MatchString(name) {

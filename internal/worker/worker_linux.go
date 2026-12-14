@@ -50,6 +50,9 @@ func Run(ctx context.Context, root string) error {
 	if !kvmAvailable() {
 		w.log.Warn("/dev/kvm is not available; this worker cannot run sandboxes")
 	}
+	if err := CheckControlPlaneURL(cfg.URL, cfg.InsecureHTTP); err != nil {
+		w.log.Warn("the control plane URL is not secure; re-register over https", "err", err)
+	}
 	if err := EnsureHostDeps(ctx, p); err != nil {
 		return err
 	}

@@ -1,7 +1,8 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X github.com/Askrike/ent/internal/version.Version=$(VERSION)
+RELEASE_PUBLIC_KEY ?=
+LDFLAGS := -s -w -X github.com/Askrike/ent/internal/version.Version=$(VERSION) -X github.com/Askrike/ent/internal/release.PublicKey=$(RELEASE_PUBLIC_KEY)
 
-.PHONY: build dist test vet web desktop desktop-windows desktop-macos desktop-bench
+.PHONY: build dist sign test vet web desktop desktop-windows desktop-macos desktop-bench
 
 build:
 	go build -ldflags "$(LDFLAGS)" -o bin/bat ./cmd/bat
@@ -18,6 +19,9 @@ dist:
 	for arch in amd64 arm64; do \
 		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/bat-agent-linux-$$arch ./cmd/bat-agent || exit 1; \
 	done
+
+sign:
+	go run -ldflags "$(LDFLAGS)" ./cmd/bat release sign $(filter-out %.sig,$(wildcard dist/bat-*))
 
 test:
 	go test ./...

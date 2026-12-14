@@ -4,9 +4,10 @@ const installWorkerScript = `#!/bin/sh
 set -eu
 
 BAT_URL="__BAT_URL__"
-TOKEN=""
+TOKEN="${BAT_JOIN_TOKEN:-}"
 NAME=""
 GROUP=""
+INSECURE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -14,12 +15,20 @@ while [ $# -gt 0 ]; do
     --name) NAME="$2"; shift 2 ;;
     --group) GROUP="$2"; shift 2 ;;
     --url) BAT_URL="$2"; shift 2 ;;
+    --insecure-http) INSECURE=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 1 ;;
   esac
 done
 
 say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+case "$BAT_URL" in
+  https://*) ;;
+  http://localhost|http://localhost[:/]*|http://127.*|http://\[::1\]*) ;;
+  http://*) [ -n "$INSECURE" ] || die "$BAT_URL uses plain http, so the binary and this worker's token would cross the network unencrypted. Use https, or add --insecure-http if the network in between is trusted." ;;
+  *) die "$BAT_URL must start with https://" ;;
+esac
 
 [ "$(uname -s)" = "Linux" ] || die "ent workers run on Linux"
 [ "$(id -u)" -eq 0 ] || die "run this script as root (pipe it to 'sudo sh')"
@@ -56,9 +65,9 @@ rm -f "$TMP"
 
 if [ -n "$TOKEN" ]; then
   say "Registering this server"
-  /usr/local/bin/bat worker join --url "$BAT_URL" --token "$TOKEN" ${NAME:+--name "$NAME"} ${GROUP:+--group "$GROUP"}
+  BAT_JOIN_TOKEN="$TOKEN" /usr/local/bin/bat worker join --url "$BAT_URL" ${INSECURE:+--insecure-http} ${NAME:+--name "$NAME"} ${GROUP:+--group "$GROUP"}
 else
-  say "No --token given; updating the binary only"
+  say "No join token given; updating the binary only"
   systemctl restart bat-worker 2>/dev/null || true
 fi
 
