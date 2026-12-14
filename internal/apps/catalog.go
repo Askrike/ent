@@ -119,7 +119,7 @@ var Builtin = []Def{
 	{ID: "notion", Name: "Notion", Category: "Docs", Domain: "notion.so", MCPURL: "https://mcp.notion.com/mcp", Description: "Search, read and write pages and databases."},
 	{ID: "sentry", Name: "Sentry", Category: "Engineering", Domain: "sentry.io", MCPURL: "https://mcp.sentry.dev/mcp", Description: "Errors, issues, traces and releases."},
 	{ID: "atlassian", Name: "Atlassian", Category: "Engineering", Domain: "atlassian.com", MCPURL: "https://mcp.atlassian.com/v2/mcp", Description: "Jira issues and Confluence pages.", Aliases: []string{"jira", "confluence"}},
-	{ID: "figma", Name: "Figma", Category: "Design", Domain: "figma.com", MCPURL: "https://mcp.figma.com/mcp", Description: "Designs, frames, components and variables."},
+	{ID: "figma", Name: "Figma", Category: "Design", Domain: "figma.com", MCPURL: "https://mcp.figma.com/mcp", Description: "Designs, frames, components and variables.", Auth: Auth{Kind: AuthOAuth, SetupURL: "https://www.figma.com/developers/apps"}},
 	{ID: "canva", Name: "Canva", Category: "Design", Domain: "canva.com", MCPURL: "https://mcp.canva.com/mcp", Description: "Designs, brand kits and exports."},
 	{ID: "vercel", Name: "Vercel", Category: "Engineering", Domain: "vercel.com", MCPURL: "https://mcp.vercel.com", Description: "Projects, deployments and logs."},
 	{ID: "supabase", Name: "Supabase", Category: "Engineering", Domain: "supabase.com", MCPURL: "https://mcp.supabase.com/mcp", Description: "Projects, databases, SQL and edge functions."},
@@ -132,6 +132,7 @@ var Builtin = []Def{
 	{ID: "webflow", Name: "Webflow", Category: "Web", Domain: "webflow.com", MCPURL: "https://mcp.webflow.com/mcp", Description: "Sites, pages and CMS collections."},
 	{ID: "zapier", Name: "Zapier", Category: "Automation", Domain: "zapier.com", MCPURL: "https://mcp.zapier.com/api/mcp/mcp", Description: "Actions in thousands of apps through Zapier."},
 	{ID: "paypal", Name: "PayPal", Category: "Payments", Domain: "paypal.com", MCPURL: "https://mcp.paypal.com/mcp", Description: "Invoices, orders and transactions."},
+	{ID: "paypal-sandbox", Name: "PayPal (Sandbox)", Category: "Payments", Domain: "sandbox.paypal.com", MCPURL: "https://mcp.sandbox.paypal.com/mcp", Description: "Test invoices, orders and transactions against PayPal's sandbox."},
 	{ID: "close", Name: "Close", Category: "Sales", Domain: "close.com", MCPURL: "https://mcp.close.com/mcp", Description: "Leads, contacts and opportunities."},
 	{ID: "stripe", Name: "Stripe", Category: "Payments", Domain: "stripe.com", MCPURL: "https://mcp.stripe.com", Description: "Customers, payments, subscriptions and docs."},
 	{ID: "hubspot", Name: "HubSpot", Category: "Sales", Domain: "hubspot.com", MCPURL: "https://mcp.hubspot.com/", Description: "CRM contacts, companies and deals.", Auth: Auth{Kind: AuthOAuth, SetupURL: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server"}},
@@ -177,7 +178,7 @@ var mailApps = []Def{
 	},
 }
 
-var NeedsClient = []string{"hubspot", "asana", "box", "gmail", "outlook"}
+var NeedsClient = []string{"hubspot", "asana", "box", "figma", "gmail", "outlook"}
 
 func init() {
 	Builtin = append(Builtin, mailApps...)

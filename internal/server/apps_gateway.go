@@ -35,9 +35,10 @@ type remoteApp struct {
 }
 
 type authTransport struct {
-	base  http.RoundTripper
-	fixed *credential
-	cred  func(ctx context.Context, force bool) (credential, error)
+	base   http.RoundTripper
+	fixed  *credential
+	cred   func(ctx context.Context, force bool) (credential, error)
+	stepUp func(ctx context.Context, scopes []string)
 }
 
 func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -65,6 +66,13 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return t.base.RoundTrip(out)
 	}
 	resp, err := send(false)
+	if err == nil && resp.StatusCode == http.StatusForbidden && t.stepUp != nil {
+		if ch := apps.ParseScopeChallenge(resp.Header.Values("WWW-Authenticate")); ch.Error == "insufficient_scope" {
+			resp.Body.Close()
+			t.stepUp(req.Context(), ch.Scopes)
+			return nil, errNeedsReconnect
+		}
+	}
 	if err != nil || resp.StatusCode != http.StatusUnauthorized || t.fixed != nil || req.GetBody == nil {
 		return resp, err
 	}
@@ -182,6 +190,8 @@ func (s *Server) remoteSession(ctx context.Context, userID string, a resolvedApp
 	}
 	transport := &authTransport{base: http.DefaultTransport, cred: func(ctx context.Context, force bool) (credential, error) {
 		return s.appCredential(context.WithoutCancel(ctx), userID, a, force)
+	}, stepUp: func(ctx context.Context, scopes []string) {
+		s.requireStepUp(context.WithoutCancel(ctx), userID, a, scopes)
 	}}
 	session, err := s.openRemote(context.WithoutCancel(ctx), a, transport, func() {
 		go func() {

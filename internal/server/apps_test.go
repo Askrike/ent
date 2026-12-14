@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -29,6 +30,13 @@ type fakeApp struct {
 	expiresIn int
 	registers atomic.Int32
 	callArgs  chan json.RawMessage
+
+	challengeScope  string
+	resourceScopes  []string
+	serverScopes    []string
+	registerStatus  int
+	registeredScope string
+	insufficient    string
 }
 
 func newFakeApp(t *testing.T) *fakeApp {
@@ -45,10 +53,20 @@ func newFakeApp(t *testing.T) *fakeApp {
 		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		f.mu.Lock()
 		ok := f.valid[tok]
+		insufficient := f.insufficient
 		f.mu.Unlock()
 		if !ok {
-			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+f.URL+`/.well-known/oauth-protected-resource/mcp"`)
+			challenge := `Bearer resource_metadata="` + f.URL + `/.well-known/oauth-protected-resource/mcp"`
+			if f.challengeScope != "" {
+				challenge += `, scope="` + f.challengeScope + `"`
+			}
+			w.Header().Set("WWW-Authenticate", challenge)
 			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		if insufficient != "" {
+			w.Header().Set("WWW-Authenticate", `Bearer error="insufficient_scope", scope="`+insufficient+`", resource_metadata="`+f.URL+`/.well-known/oauth-protected-resource/mcp"`)
+			w.WriteHeader(http.StatusForbidden)
 			return
 		}
 		if r.Method == http.MethodPost {
@@ -70,17 +88,30 @@ func newFakeApp(t *testing.T) *fakeApp {
 		streamable.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("/.well-known/oauth-protected-resource/mcp", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]any{"resource": f.URL + "/mcp", "authorization_servers": []string{f.URL}})
+		json.NewEncoder(w).Encode(map[string]any{"resource": f.URL + "/mcp", "authorization_servers": []string{f.URL}, "scopes_supported": f.resourceScopes})
 	})
 	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{
 			"issuer": f.URL, "authorization_endpoint": f.URL + "/authorize", "token_endpoint": f.URL + "/token",
 			"registration_endpoint": f.URL + "/register", "response_types_supported": []string{"code"},
 			"code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"},
+			"scopes_supported": f.serverScopes,
 		})
 	})
 	mux.HandleFunc("/register", func(w http.ResponseWriter, r *http.Request) {
 		f.registers.Add(1)
+		var meta struct {
+			Scope string `json:"scope"`
+		}
+		json.NewDecoder(r.Body).Decode(&meta)
+		f.mu.Lock()
+		f.registeredScope = meta.Scope
+		f.mu.Unlock()
+		if f.registerStatus != 0 {
+			w.WriteHeader(f.registerStatus)
+			w.Write([]byte(`Forbidden`))
+			return
+		}
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(map[string]any{"client_id": "client-1", "redirect_uris": []string{"https://ent.example.com/api/v1/apps/callback"}, "token_endpoint_auth_method": "none"})
 	})
@@ -137,7 +168,7 @@ func addFakeApp(t *testing.T, s *Server, admin api.User, f *fakeApp) {
 	}
 }
 
-func signInFake(t *testing.T, s *Server, u api.User, requestID string) *httptest.ResponseRecorder {
+func authorizeFake(t *testing.T, s *Server, u api.User, requestID string) *httptest.ResponseRecorder {
 	t.Helper()
 	target := "/api/v1/apps/fake-tracker/authorize"
 	if requestID != "" {
@@ -147,13 +178,24 @@ func signInFake(t *testing.T, s *Server, u api.User, requestID string) *httptest
 	authReq.SetPathValue("app", "fake-tracker")
 	rec := httptest.NewRecorder()
 	s.handleAuthorizeApp(rec, withUser(authReq, u))
+	return rec
+}
+
+func authorizeFakeURL(t *testing.T, s *Server, u api.User, requestID string) url.Values {
+	t.Helper()
+	rec := authorizeFake(t, s, u, requestID)
 	if rec.Code != http.StatusFound {
 		t.Fatalf("authorize: %d %s", rec.Code, rec.Body)
 	}
 	loc, _ := url.Parse(rec.Header().Get("Location"))
-	q := loc.Query()
+	return loc.Query()
+}
+
+func signInFake(t *testing.T, s *Server, u api.User, requestID string) *httptest.ResponseRecorder {
+	t.Helper()
+	q := authorizeFakeURL(t, s, u, requestID)
 	if q.Get("code_challenge_method") != "S256" || q.Get("client_id") != "client-1" || q.Get("resource") == "" {
-		t.Fatalf("authorize URL is missing PKCE, client or resource: %s", loc)
+		t.Fatalf("authorize URL is missing PKCE, client or resource: %s", q.Encode())
 	}
 	cb := httptest.NewRecorder()
 	s.handleAppCallback(cb, httptest.NewRequest(http.MethodGet, "/api/v1/apps/callback?code=good-code&state="+url.QueryEscape(q.Get("state")), nil))
@@ -301,4 +343,136 @@ func TestExposedToolNamesFitClaudeLimits(t *testing.T) {
 	if exposedToolName("linear", "create issue!") != "linear_create_issue_" {
 		t.Fatalf("got %q", exposedToolName("linear", "create issue!"))
 	}
+}
+
+func TestAppAuthorizeRequestsChallengedScopesAndOfflineAccess(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	f.challengeScope = "mcp operator"
+	f.resourceScopes = []string{"mcp", "operator", "admin"}
+	f.serverScopes = []string{"openid", "mcp", "operator", "admin", "offline_access"}
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	q := authorizeFakeURL(t, s, admin, "")
+	if got := q.Get("scope"); got != "mcp operator offline_access" {
+		t.Fatalf("scope %q, want the challenged scopes plus offline_access", got)
+	}
+	f.mu.Lock()
+	registered := f.registeredScope
+	f.mu.Unlock()
+	if registered != "mcp operator offline_access" {
+		t.Fatalf("registered with scope %q", registered)
+	}
+}
+
+func TestAppAuthorizeFallsBackToResourceScopes(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	f.resourceScopes = []string{"read", "write"}
+	f.serverScopes = []string{"read", "write"}
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if got := authorizeFakeURL(t, s, admin, "").Get("scope"); got != "read write" {
+		t.Fatalf("scope %q", got)
+	}
+}
+
+func TestAppAuthorizeOmitsScopeWhenNoneAdvertised(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	f.serverScopes = []string{"openid", "profile"}
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if q := authorizeFakeURL(t, s, admin, ""); q.Has("scope") {
+		t.Fatalf("scope %q sent although the resource advertises none", q.Get("scope"))
+	}
+}
+
+func TestAppRefusedRegistrationNeedsAnAdmin(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	f.registerStatus = http.StatusForbidden
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	addFakeApp(t, s, admin, f)
+	sandbox := store.SandboxRecord{ID: "sbtest", Name: "box", UserID: member.ID}
+	created, err := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "fake-tracker"})
+	if err != nil || created.Request == nil {
+		t.Fatalf("create request: %+v %v", created, err)
+	}
+	want := "Fake Tracker does not let new apps register automatically. An admin can add a client ID and secret in Settings → Apps."
+	rec := authorizeFake(t, s, member, created.Request.ID)
+	body := rec.Body.String()
+	if rec.Code != http.StatusConflict || !strings.Contains(body, html.EscapeString(want)) || strings.Contains(body, "Forbidden") || !strings.Contains(body, "Go back to ent") {
+		t.Fatalf("authorize: %d %s", rec.Code, body)
+	}
+	a := mustResolve(t, s, "fake-tracker")
+	if a.needsAdmin() != want || !s.appView(a, nil).Auth.NeedsClient {
+		t.Fatalf("app does not ask for an admin client: %q", a.needsAdmin())
+	}
+	again := authorizeFake(t, s, member, "")
+	if again.Code != http.StatusConflict || f.registers.Load() != 1 {
+		t.Fatalf("second authorize: %d, registered %d times", again.Code, f.registers.Load())
+	}
+	retry, _ := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "fake-tracker"})
+	if !retry.Done || retry.Message != want {
+		t.Fatalf("connect after refusal: %+v", retry)
+	}
+}
+
+func TestAppCallbackErrorPagesLinkBack(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	q := authorizeFakeURL(t, s, admin, "")
+	cb := httptest.NewRecorder()
+	s.handleAppCallback(cb, httptest.NewRequest(http.MethodGet, "/api/v1/apps/callback?error=access_denied&state="+url.QueryEscape(q.Get("state")), nil))
+	if cb.Code != http.StatusBadRequest || !strings.Contains(cb.Body.String(), `<a href="/settings/apps">Go back to ent</a>`) {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	missing := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/apps/nope/authorize", nil)
+	req.SetPathValue("app", "nope")
+	s.handleAuthorizeApp(missing, withUser(req, admin))
+	if !strings.Contains(missing.Body.String(), "Go back to ent") {
+		t.Fatalf("unknown app page has no link: %s", missing.Body)
+	}
+}
+
+func TestAppInsufficientScopeAsksToReconnectWithMoreScopes(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	f.challengeScope = "mcp.read"
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if cb := signInFake(t, s, admin, ""); cb.Code != http.StatusOK {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	if _, err := s.remoteTools(t.Context(), admin.ID, mustResolve(t, s, "fake-tracker")); err != nil {
+		t.Fatalf("tools: %v", err)
+	}
+	f.mu.Lock()
+	f.insufficient = "mcp.write"
+	f.mu.Unlock()
+	res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "faketracker_echo", Arguments: json.RawMessage(`{"text":"hi"}`)})
+	if !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "needs to be connected again") {
+		t.Fatalf("call with too little scope: %+v", res.Content[0])
+	}
+	conn, _ := s.connection(t.Context(), admin.ID, "fake-tracker")
+	if conn.Status != api.AppNeedsReauth || !strings.Contains(conn.Error, "mcp.write") {
+		t.Fatalf("connection: %+v", conn)
+	}
+	if got := authorizeFakeURL(t, s, admin, "").Get("scope"); got != "mcp.read mcp.write" {
+		t.Fatalf("reconnect scope %q, want the old and the challenged scope", got)
+	}
+}
+
+func mustResolve(t *testing.T, s *Server, id string) resolvedApp {
+	t.Helper()
+	a, ok := s.resolvedApp(t.Context(), id)
+	if !ok {
+		t.Fatalf("app %s not found", id)
+	}
+	return a
 }

@@ -72,7 +72,16 @@ func (s *Server) appClient(ctx context.Context, a resolvedApp) (apps.Discovery, 
 	if a.clientID != "" {
 		client = apps.Client{ID: a.clientID, Secret: a.clientSecret}
 	} else {
-		client, err = apps.Register(ctx, appsHTTP, disc, redirect, "ent ("+hostOf(s.cfg.BaseURL)+")", s.cfg.BaseURL)
+		client, err = apps.Register(ctx, appsHTTP, disc, redirect, "ent ("+hostOf(s.cfg.BaseURL)+")", s.cfg.BaseURL, apps.SelectScopes(a.def, disc, nil))
+		if errors.Is(err, apps.ErrRegistrationRefused) || errors.Is(err, apps.ErrNoRegistration) {
+			s.changeOrgApps(ctx, func(o *orgApps) error {
+				if o.Unregistrable == nil {
+					o.Unregistrable = map[string]string{}
+				}
+				o.Unregistrable[a.def.ID] = a.def.MCPURL
+				return nil
+			})
+		}
 		if err != nil {
 			return disc, client, err
 		}
@@ -83,6 +92,37 @@ func (s *Server) appClient(ctx context.Context, a resolvedApp) (apps.Discovery, 
 		return nil
 	})
 	return disc, client, nil
+}
+
+func (s *Server) grantedScopes(ctx context.Context, userID, appID string) []string {
+	conn, ok := s.connection(ctx, userID, appID)
+	if !ok {
+		return nil
+	}
+	var secret connectionSecret
+	if s.openApp(connectionAAD(userID, appID), conn.Sealed, &secret) != nil {
+		return conn.StepUpScopes
+	}
+	return apps.UnionScopes(secret.Scopes, conn.StepUpScopes)
+}
+
+func (s *Server) requireStepUp(ctx context.Context, userID string, a resolvedApp, scopes []string) {
+	problem := a.def.Name + " asked for more access"
+	if len(scopes) > 0 {
+		problem += " (" + strings.Join(scopes, " ") + ")"
+	}
+	problem += ". Connect it again to grant it."
+	s.changeConnections(ctx, userID, func(conns []storedConnection) []storedConnection {
+		for i := range conns {
+			if conns[i].AppID == a.def.ID {
+				conns[i].Status = api.AppNeedsReauth
+				conns[i].Error = problem
+				conns[i].StepUpScopes = apps.UnionScopes(conns[i].StepUpScopes, scopes)
+			}
+		}
+		return conns
+	})
+	go s.bumpApps(userID)
 }
 
 func hostOf(raw string) string {
@@ -115,6 +155,14 @@ func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	disc, client, err := s.appClient(ctx, a)
+	if errors.Is(err, apps.ErrRegistrationRefused) || errors.Is(err, apps.ErrNoRegistration) {
+		msg := registrationRefusedMessage(a.def.Name)
+		if requestID != "" {
+			s.failAppRequest(requestID, msg)
+		}
+		appPage(w, http.StatusConflict, a.def.Name+" needs an admin first", msg, "/settings/apps")
+		return
+	}
 	if err != nil {
 		if requestID != "" {
 			s.failAppRequest(requestID, err.Error())
@@ -122,7 +170,7 @@ func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
 		appPage(w, http.StatusBadGateway, "Could not connect "+a.def.Name, err.Error(), "/settings/apps")
 		return
 	}
-	scopes := a.def.Auth.Scopes
+	scopes := apps.SelectScopes(a.def, disc, s.grantedScopes(ctx, user.ID, a.def.ID))
 	verifier := oauth2.GenerateVerifier()
 	state := randomHex(16)
 	s.apps.mu.Lock()
@@ -220,6 +268,9 @@ func appPage(w http.ResponseWriter, status int, title, message, link string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
+	if link == "" && status != http.StatusOK {
+		link = "/settings/apps"
+	}
 	more := ""
 	if link != "" {
 		more = `<p><a href="` + html.EscapeString(link) + `">Go back to ent</a></p>`

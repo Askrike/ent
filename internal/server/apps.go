@@ -27,6 +27,7 @@ type orgApps struct {
 	Custom        []customApp                `json:"custom,omitempty"`
 	Settings      map[string]orgAppSetting   `json:"settings,omitempty"`
 	Registrations map[string]appRegistration `json:"registrations,omitempty"`
+	Unregistrable map[string]string          `json:"unregistrable,omitempty"`
 }
 
 type customApp struct {
@@ -56,12 +57,13 @@ type appRegistration struct {
 }
 
 type storedConnection struct {
-	AppID       string    `json:"appId"`
-	Sealed      []byte    `json:"sealed"`
-	Status      string    `json:"status"`
-	Error       string    `json:"error,omitempty"`
-	Tools       int       `json:"tools"`
-	ConnectedAt time.Time `json:"connectedAt"`
+	AppID        string    `json:"appId"`
+	Sealed       []byte    `json:"sealed"`
+	Status       string    `json:"status"`
+	Error        string    `json:"error,omitempty"`
+	Tools        int       `json:"tools"`
+	ConnectedAt  time.Time `json:"connectedAt"`
+	StepUpScopes []string  `json:"stepUpScopes,omitempty"`
 }
 
 type connectionSecret struct {
@@ -73,11 +75,12 @@ type connectionSecret struct {
 }
 
 type resolvedApp struct {
-	def          apps.Def
-	enabled      bool
-	clientID     string
-	clientSecret string
-	sharedKey    string
+	def           apps.Def
+	enabled       bool
+	clientID      string
+	clientSecret  string
+	sharedKey     string
+	unregistrable bool
 }
 
 type appsState struct {
@@ -210,6 +213,7 @@ func (s *Server) resolvedApps(ctx context.Context) ([]resolvedApp, []string) {
 		}
 	}
 	for i := range out {
+		out[i].unregistrable = o.Unregistrable[out[i].def.ID] == out[i].def.MCPURL
 		out[i].def.Auth.ClientSecret = ""
 		out[i].def.Auth.Key = ""
 	}
@@ -226,11 +230,22 @@ func (s *Server) resolvedApp(ctx context.Context, id string) (resolvedApp, bool)
 	return resolvedApp{}, false
 }
 
+func registrationRefusedMessage(name string) string {
+	return name + " does not let new apps register automatically. An admin can add a client ID and secret in Settings → Apps."
+}
+
+func (a resolvedApp) needsClient() bool {
+	return a.def.Auth.Kind == apps.AuthOAuth && (a.unregistrable || slices.Contains(apps.NeedsClient, a.def.ID))
+}
+
 func (a resolvedApp) needsAdmin() string {
 	switch a.def.Auth.Kind {
 	case apps.AuthOAuth:
 		if a.clientID == "" && slices.Contains(apps.NeedsClient, a.def.ID) {
-			return a.def.Name + "'s sign-in server does not let ent register itself, so an admin must first create an OAuth app there and enter its client ID and secret in Settings → Apps."
+			return a.def.Name + " does not let new apps register automatically, so an admin must first create an OAuth app there and enter its client ID and secret in Settings → Apps."
+		}
+		if a.clientID == "" && a.unregistrable {
+			return registrationRefusedMessage(a.def.Name)
 		}
 	case apps.AuthKey:
 		if a.def.Auth.Shared && a.sharedKey == "" {
@@ -258,7 +273,7 @@ func (s *Server) appView(a resolvedApp, conn *storedConnection) api.App {
 			HasClientSecret: a.clientSecret != "",
 			SetupURL:        a.def.Auth.SetupURL,
 			SetupHint:       a.def.Auth.SetupHint,
-			NeedsClient:     a.def.Auth.Kind == apps.AuthOAuth && slices.Contains(apps.NeedsClient, a.def.ID),
+			NeedsClient:     a.needsClient(),
 			Header:          a.def.Auth.Header,
 			Prefix:          a.def.Auth.Prefix,
 			KeyURL:          a.def.Auth.KeyURL,

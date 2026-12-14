@@ -22,7 +22,9 @@ type Discovery struct {
 	AuthorizationEndpoint string   `json:"authorizationEndpoint"`
 	TokenEndpoint         string   `json:"tokenEndpoint"`
 	RegistrationEndpoint  string   `json:"registrationEndpoint,omitempty"`
-	Scopes                []string `json:"scopes,omitempty"`
+	ChallengeScopes       []string `json:"challengeScopes,omitempty"`
+	ResourceScopes        []string `json:"resourceScopes,omitempty"`
+	ServerScopes          []string `json:"serverScopes,omitempty"`
 	AuthMethods           []string `json:"authMethods,omitempty"`
 }
 
@@ -32,10 +34,60 @@ type Client struct {
 	AuthMethod string `json:"authMethod,omitempty"`
 }
 
-var ErrNoRegistration = errors.New("this app's sign-in server does not let ent register itself; an admin must enter an OAuth client ID for it")
+var ErrNoRegistration = errors.New("this app's sign-in server does not let new apps register automatically; an admin must enter an OAuth client ID for it")
+
+const offlineAccess = "offline_access"
+
+func SelectScopes(def Def, d Discovery, granted []string) []string {
+	var base []string
+	switch {
+	case len(def.Auth.Scopes) > 0:
+		base = def.Auth.Scopes
+	case len(d.ChallengeScopes) > 0:
+		base = d.ChallengeScopes
+	default:
+		base = d.ResourceScopes
+	}
+	out := UnionScopes(base, granted)
+	if slices.Contains(d.ServerScopes, offlineAccess) && !slices.Contains(out, offlineAccess) {
+		out = append(out, offlineAccess)
+	}
+	return out
+}
+
+func UnionScopes(lists ...[]string) []string {
+	var out []string
+	for _, list := range lists {
+		for _, s := range list {
+			if s != "" && !slices.Contains(out, s) {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+type ScopeChallenge struct {
+	Error  string
+	Scopes []string
+}
+
+func ParseScopeChallenge(headers []string) ScopeChallenge {
+	challenges, err := oauthex.ParseWWWAuthenticate(headers)
+	if err != nil {
+		return ScopeChallenge{}
+	}
+	for _, ch := range challenges {
+		if ch.Scheme != "bearer" {
+			continue
+		}
+		return ScopeChallenge{Error: ch.Params["error"], Scopes: strings.Fields(ch.Params["scope"])}
+	}
+	return ScopeChallenge{}
+}
 
 func Discover(ctx context.Context, c *http.Client, mcpURL string) (Discovery, error) {
-	resourceMeta := probeResourceMetadata(ctx, c, mcpURL)
+	resourceMeta, challengeScopes := probeResourceMetadata(ctx, c, mcpURL)
 	var prm *oauthex.ProtectedResourceMetadata
 	for _, u := range resourceMeta {
 		if m, err := getJSON[oauthex.ProtectedResourceMetadata](ctx, c, u); err == nil && len(m.AuthorizationServers) > 0 {
@@ -43,14 +95,14 @@ func Discover(ctx context.Context, c *http.Client, mcpURL string) (Discovery, er
 			break
 		}
 	}
-	d := Discovery{Resource: mcpURL}
+	d := Discovery{Resource: mcpURL, ChallengeScopes: challengeScopes}
 	issuers := []string{origin(mcpURL)}
 	if prm != nil {
 		issuers = prm.AuthorizationServers
 		if prm.Resource != "" {
 			d.Resource = prm.Resource
 		}
-		d.Scopes = prm.ScopesSupported
+		d.ResourceScopes = prm.ScopesSupported
 	}
 	var lastErr error
 	for _, issuer := range issuers {
@@ -68,9 +120,7 @@ func Discover(ctx context.Context, c *http.Client, mcpURL string) (Discovery, er
 			d.TokenEndpoint = asm.TokenEndpoint
 			d.RegistrationEndpoint = asm.RegistrationEndpoint
 			d.AuthMethods = asm.TokenEndpointAuthMethodsSupported
-			if len(d.Scopes) == 0 {
-				d.Scopes = asm.ScopesSupported
-			}
+			d.ServerScopes = asm.ScopesSupported
 			return d, nil
 		}
 	}
@@ -80,8 +130,8 @@ func Discover(ctx context.Context, c *http.Client, mcpURL string) (Discovery, er
 	return d, fmt.Errorf("could not find how to sign in to %s: %v", mcpURL, lastErr)
 }
 
-func probeResourceMetadata(ctx context.Context, c *http.Client, mcpURL string) []string {
-	var urls []string
+func probeResourceMetadata(ctx context.Context, c *http.Client, mcpURL string) ([]string, []string) {
+	var urls, scopes []string
 	body := []byte(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ent","version":"1"}}}`)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, mcpURL, bytes.NewReader(body))
 	if err == nil {
@@ -95,19 +145,22 @@ func probeResourceMetadata(ctx context.Context, c *http.Client, mcpURL string) [
 					if u := ch.Params["resource_metadata"]; u != "" {
 						urls = append(urls, u)
 					}
+					if len(scopes) == 0 && resp.StatusCode == http.StatusUnauthorized {
+						scopes = strings.Fields(ch.Params["scope"])
+					}
 				}
 			}
 		}
 	}
 	u, err := url.Parse(mcpURL)
 	if err != nil {
-		return urls
+		return urls, scopes
 	}
 	base := u.Scheme + "://" + u.Host + "/.well-known/oauth-protected-resource"
 	if p := strings.TrimSuffix(u.Path, "/"); p != "" {
 		urls = append(urls, base+p)
 	}
-	return append(urls, base)
+	return append(urls, base), scopes
 }
 
 func authServerMetadataURLs(issuer string) []string {
@@ -157,10 +210,32 @@ func getJSON[T any](ctx context.Context, c *http.Client, u string) (*T, error) {
 	return &out, nil
 }
 
-func Register(ctx context.Context, c *http.Client, d Discovery, redirectURI, clientName, clientURI string) (Client, error) {
+var ErrRegistrationRefused = errors.New("the app's sign-in server refused to register ent")
+
+type statusRecorder struct {
+	base   http.RoundTripper
+	status int
+}
+
+func (r *statusRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := r.base.RoundTrip(req)
+	if err == nil {
+		r.status = resp.StatusCode
+	}
+	return resp, err
+}
+
+func Register(ctx context.Context, c *http.Client, d Discovery, redirectURI, clientName, clientURI string, scopes []string) (Client, error) {
 	if d.RegistrationEndpoint == "" {
 		return Client{}, ErrNoRegistration
 	}
+	base := c.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	recorder := &statusRecorder{base: base}
+	recorded := *c
+	recorded.Transport = recorder
 	method := "none"
 	if len(d.AuthMethods) > 0 && !slices.Contains(d.AuthMethods, "none") {
 		method = d.AuthMethods[0]
@@ -172,8 +247,12 @@ func Register(ctx context.Context, c *http.Client, d Discovery, redirectURI, cli
 		ResponseTypes:           []string{"code"},
 		ClientName:              clientName,
 		ClientURI:               clientURI,
-	}, c)
+		Scope:                   strings.Join(scopes, " "),
+	}, &recorded)
 	if err != nil {
+		if recorder.status == http.StatusUnauthorized || recorder.status == http.StatusForbidden {
+			return Client{}, fmt.Errorf("%w: %v", ErrRegistrationRefused, err)
+		}
 		return Client{}, fmt.Errorf("registering ent with the app's sign-in server failed: %v", err)
 	}
 	if resp.TokenEndpointAuthMethod != "" {
