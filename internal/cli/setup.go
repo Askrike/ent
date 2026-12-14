@@ -177,7 +177,7 @@ func setupClaude(ctx context.Context, c *client.Client) (bool, error) {
 		return false, err
 	}
 	if integ.Claude.Configured {
-		stepDone("signed in as %s", bold(firstNonEmpty(integ.Claude.Label, integ.Claude.Account, integ.Claude.Hint)))
+		stepDone("%s", claudeSignedIn(integ.Claude.Label, integ.Claude.Account, integ.Claude.Hint))
 		return true, nil
 	}
 	stepText("Sandboxes run Claude Code on your own Claude subscription.")
@@ -209,9 +209,19 @@ func setupClaude(ctx context.Context, c *client.Client) (bool, error) {
 			stepWarn("%v", err)
 			continue
 		}
-		stepDone("signed in as %s", bold(firstNonEmpty(added.Label, added.Account, added.Hint)))
+		stepDone("%s", claudeSignedIn(added.Label, added.Account, added.Hint))
 		return true, nil
 	}
+}
+
+func claudeSignedIn(label, account, hint string) string {
+	if who := firstNonEmpty(label, account); who != "" {
+		return "signed in as " + bold(who)
+	}
+	if hint != "" {
+		return "signed in " + dim("(token "+hint+")")
+	}
+	return "signed in"
 }
 
 func readAnswerCase() (string, error) {
