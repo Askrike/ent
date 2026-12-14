@@ -575,6 +575,7 @@ export interface Message {
   runId?: string
   routineId?: string
   routineName?: string
+  reminder?: boolean
   status: MessageStatus
   route?: MessageRoute
   stateDetail?: string

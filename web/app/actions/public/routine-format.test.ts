@@ -15,6 +15,7 @@ import {
   formatWhen,
   fromLabel,
   githubWorkflow,
+  messageSender,
   messageStateText,
   parseDuration,
   parseRoutineId,
@@ -272,5 +273,15 @@ describe('githubWorkflow', () => {
     assert.match(workflow, /Idempotency-Key: \$\{\{ github\.run_id \}\}/)
     assert.match(workflow, /https:\/\/ent\.example\.com\/api\/v1\/runs\/\$\{\{ steps\.fire\.outputs\.run \}\}/)
     assert.match(workflow, /secrets\.BAT_ROUTINE_URL/)
+  })
+})
+
+describe('messageSender', () => {
+  it('calls a queued reminder a reminder, as the transcript does once it arrives', () => {
+    assert.equal(messageSender(message({ kind: 'routine', routineName: 'scheduled-reply-with-just-s', reminder: true })), 'reminder')
+  })
+
+  it('names the routine a routine message came from', () => {
+    assert.equal(messageSender(message({ kind: 'routine', routineName: 'nightly-check' })), 'routine Nightly check')
   })
 })

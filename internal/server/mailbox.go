@@ -50,8 +50,10 @@ func (s *Server) ensureSession(ctx context.Context, rec store.SandboxRecord, cla
 	return s.store.EnsureSession(ctx, store.SessionRecord{ID: newSessionKey(), ClaudeID: claudeID, UserID: rec.UserID, SandboxID: rec.ID, Origin: "terminal"})
 }
 
-func (s *Server) messageView(m store.MessageRecord) api.Message {
-	return shownMessage(m)
+func (s *Server) messageView(ctx context.Context, m store.MessageRecord) api.Message {
+	view := shownMessage(m)
+	view.Reminder = s.fromReminder(ctx, m)
+	return view
 }
 
 func shownMessage(m store.MessageRecord) api.Message {
@@ -65,7 +67,7 @@ func (s *Server) publishMessage(ctx context.Context, id string) {
 	if err != nil {
 		return
 	}
-	view := s.messageView(m)
+	view := s.messageView(ctx, m)
 	s.events.Publish(api.Event{Type: "message", Message: &view, UserID: m.UserID})
 }
 

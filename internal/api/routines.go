@@ -61,6 +61,7 @@ type Message struct {
 	RunID       string        `json:"runId,omitempty"`
 	RoutineID   string        `json:"routineId,omitempty"`
 	RoutineName string        `json:"routineName,omitempty"`
+	Reminder    bool          `json:"reminder,omitempty"`
 	Status      MessageStatus `json:"status"`
 	Route       string        `json:"route,omitempty"`
 	StateDetail string        `json:"stateDetail,omitempty"`

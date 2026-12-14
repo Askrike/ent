@@ -29,10 +29,20 @@ func (s *Server) messageTarget(w http.ResponseWriter, r *http.Request) (store.Sa
 	return rec, sess, true
 }
 
-func messageViews(ms []store.MessageRecord) []api.Message {
+func (s *Server) messageViews(ctx context.Context, ms []store.MessageRecord) []api.Message {
+	reminders := map[string]bool{}
 	out := make([]api.Message, 0, len(ms))
 	for _, m := range ms {
-		out = append(out, shownMessage(m))
+		view := shownMessage(m)
+		if m.RoutineID != "" {
+			reminder, known := reminders[m.RoutineID]
+			if !known {
+				reminder = s.fromReminder(ctx, m)
+				reminders[m.RoutineID] = reminder
+			}
+			view.Reminder = reminder
+		}
+		out = append(out, view)
 	}
 	return out
 }
@@ -47,7 +57,7 @@ func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, messageViews(ms))
+	writeJSON(w, http.StatusOK, s.messageViews(r.Context(), ms))
 }
 
 func requestSource(r *http.Request) string {

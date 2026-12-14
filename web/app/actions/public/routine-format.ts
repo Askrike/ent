@@ -540,6 +540,7 @@ export function upsertMessage(messages: Message[], message: Message) {
 }
 
 export function messageSender(message: Message) {
+  if (message.kind === 'routine' && message.reminder) return 'reminder'
   if (message.kind === 'routine') return message.routineName ? `routine ${humanName(message.routineName)}` : 'a routine'
   if (message.kind === 'person') return message.author ? `${message.author}` : 'you'
   if (message.kind === 'slack') return `Slack · ${message.author}`
