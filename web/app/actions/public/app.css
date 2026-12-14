@@ -7926,6 +7926,7 @@ html[data-terminal-docked] {
 }
 
 .session-routines > summary {
+  display: flex;
   cursor: pointer;
 }
 
