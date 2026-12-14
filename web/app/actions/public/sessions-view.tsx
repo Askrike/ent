@@ -290,95 +290,97 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
           </div>
         ) : (
           <>
-            <div class="session-toolbar">
-              <div
-                class="session-filters"
-                role="tablist"
-                aria-label="Filter sessions"
-                mix={[
-                  ref((node) => (filterList = node)),
-                  on('keydown', (event) => {
-                    let next = moveRovingFocus(event, '[role="tab"]')
-                    if (next) selectFilter(next.dataset.tone as Filter)
-                  }),
-                ]}
-              >
-                {filters.map((item) => {
-                  let count = counts[item.key]
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      role="tab"
-                      class="session-filter"
-                      id={`session-filter-${item.key}`}
-                      aria-controls="session-filter-panel"
-                      data-tone={count > 0 ? item.key : undefined}
-                      aria-selected={filter === item.key ? 'true' : 'false'}
-                      tabIndex={filter === item.key ? 0 : -1}
-                      mix={on('click', () => selectFilter(item.key))}
-                    >
-                      {item.label}
-                      <span class="session-filter-count">{count}</span>
-                    </button>
-                  )
-                })}
-              </div>
-              {sessions.some(isUnread) && (
-                <button type="button" class="btn btn-sm btn-ghost session-mark-read" aria-label="Mark all read" mix={on('click', markAllRead)}>
-                  <Icon name="check" size={14} />
-                  <span class="session-mark-read-long">Mark all read</span>
-                  <span class="session-mark-read-short">Read all</span>
-                </button>
-              )}
-              <label class="session-sort" title="Sort sessions">
-                <Icon name="sort" size={13} />
-                <span class="session-sort-value">{sorts.find((item) => item.key === sort)?.label}</span>
-                <Icon name="chevronDown" size={12} />
-                <select
-                  class="session-sort-select"
-                  aria-label="Sort sessions"
-                  mix={on('change', (event) => {
-                    sort = event.currentTarget.value === 'opened' ? 'opened' : 'updated'
-                    writeSort(sort)
-                    paintFewRowsFirst()
-                    handle.update()
-                  })}
-                >
-                  {sorts.map((item) => (
-                    <option key={item.key} value={item.key} selected={item.key === sort}>
-                      {item.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label class="session-search">
-                <Icon name="search" size={14} />
-                <input
-                  type="search"
-                  placeholder="Search sessions"
-                  aria-label="Search sessions"
-                  value={query}
+            <div class="session-toolbar-wrap">
+              <div class="session-toolbar">
+                <div
+                  class="session-filters"
+                  role="tablist"
+                  aria-label="Filter sessions"
                   mix={[
-                    ref((node) => {
-                      search = node
-                    }),
-                    on('input', (event) => {
-                      query = event.currentTarget.value
-                      paintFewRowsWhileTyping()
-                      handle.update()
-                    }),
+                    ref((node) => (filterList = node)),
                     on('keydown', (event) => {
-                      if (event.key !== 'Escape') return
-                      if (query) paintFewRowsFirst()
-                      query = ''
-                      event.currentTarget.blur()
-                      handle.update()
+                      let next = moveRovingFocus(event, '[role="tab"]')
+                      if (next) selectFilter(next.dataset.tone as Filter)
                     }),
                   ]}
-                />
-                <kbd class="session-search-key">/</kbd>
-              </label>
+                >
+                  {filters.map((item) => {
+                    let count = counts[item.key]
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="tab"
+                        class="session-filter"
+                        id={`session-filter-${item.key}`}
+                        aria-controls="session-filter-panel"
+                        data-tone={count > 0 ? item.key : undefined}
+                        aria-selected={filter === item.key ? 'true' : 'false'}
+                        tabIndex={filter === item.key ? 0 : -1}
+                        mix={on('click', () => selectFilter(item.key))}
+                      >
+                        {item.label}
+                        <span class="session-filter-count">{count}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                {sessions.some(isUnread) && (
+                  <button type="button" class="btn btn-sm btn-ghost session-mark-read" aria-label="Mark all read" mix={on('click', markAllRead)}>
+                    <Icon name="check" size={14} />
+                    <span class="session-mark-read-long">Mark all read</span>
+                    <span class="session-mark-read-short">Read all</span>
+                  </button>
+                )}
+                <label class="session-sort" title="Sort sessions">
+                  <Icon name="sort" size={13} />
+                  <span class="session-sort-value">{sorts.find((item) => item.key === sort)?.label}</span>
+                  <Icon name="chevronDown" size={12} />
+                  <select
+                    class="session-sort-select"
+                    aria-label="Sort sessions"
+                    mix={on('change', (event) => {
+                      sort = event.currentTarget.value === 'opened' ? 'opened' : 'updated'
+                      writeSort(sort)
+                      paintFewRowsFirst()
+                      handle.update()
+                    })}
+                  >
+                    {sorts.map((item) => (
+                      <option key={item.key} value={item.key} selected={item.key === sort}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label class="session-search">
+                  <Icon name="search" size={14} />
+                  <input
+                    type="search"
+                    placeholder="Search sessions"
+                    aria-label="Search sessions"
+                    value={query}
+                    mix={[
+                      ref((node) => {
+                        search = node
+                      }),
+                      on('input', (event) => {
+                        query = event.currentTarget.value
+                        paintFewRowsWhileTyping()
+                        handle.update()
+                      }),
+                      on('keydown', (event) => {
+                        if (event.key !== 'Escape') return
+                        if (query) paintFewRowsFirst()
+                        query = ''
+                        event.currentTarget.blur()
+                        handle.update()
+                      }),
+                    ]}
+                  />
+                  <kbd class="session-search-key">/</kbd>
+                </label>
+              </div>
             </div>
 
             <div role="tabpanel" id="session-filter-panel" aria-labelledby={`session-filter-${filter}`}>
