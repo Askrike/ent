@@ -122,7 +122,7 @@ struct SettingsView: View {
                     Task { await app.signOut() }
                 }
             }
-            .alert("Couldn't Save", isPresented: Binding(get: { settings.error != nil }, set: { if !$0 { settings.clearError() } })) {
+            .alert("Something Went Wrong", isPresented: Binding(get: { settings.error != nil }, set: { if !$0 { settings.clearError() } })) {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text(settings.error ?? "")
@@ -265,6 +265,7 @@ struct EnvironmentView: View {
     @State private var adding = false
     @State private var key = ""
     @State private var value = ""
+    @State private var formError: String?
 
     var body: some View {
         List {
@@ -309,6 +310,9 @@ struct EnvironmentView: View {
                 }
             }
         }
+        .onChange(of: adding) { _, open in
+            if open { formError = nil }
+        }
         .sheet(isPresented: $adding) {
             NavigationStack {
                 Form {
@@ -317,6 +321,9 @@ struct EnvironmentView: View {
                         .textInputAutocapitalization(.characters)
                         .autocorrectionDisabled()
                     SecureField("Value", text: $value)
+                    if let formError {
+                        Text(formError).foregroundStyle(.red)
+                    }
                 }
                 .navigationTitle("Variable")
                 .navigationBarTitleDisplayMode(.inline)
@@ -327,7 +334,8 @@ struct EnvironmentView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Save") {
                             Task {
-                                if await settings.setVariable(key: key, value: value) { adding = false }
+                                formError = await settings.setVariable(key: key, value: value)
+                                if formError == nil { adding = false }
                             }
                         }
                         .disabled(key.isEmpty || value.isEmpty)

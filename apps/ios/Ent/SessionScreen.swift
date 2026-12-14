@@ -130,7 +130,7 @@ struct SessionScreen: View {
                 }
                 if !session.archived, session.running || model.working {
                     Picker(selection: Binding(get: { ModelChoice.family(session.model) }, set: { value in Task { await model.setModel(value) } })) {
-                        ForEach(ModelChoice.all.filter { !$0.value.isEmpty }) { choice in
+                        ForEach(ModelChoice.all) { choice in
                             Text(choice.label).tag(choice.value)
                         }
                     } label: {

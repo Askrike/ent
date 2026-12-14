@@ -554,12 +554,14 @@ struct SandboxDetailView: View {
         case .fork:
             act {
                 let created = try await account.fork(sandbox, name: text)
+                try await Task.sleep(for: .milliseconds(400))
                 notice = "Forking into \(created.name). It shows under Sandboxes while it copies."
             }
         case .template:
             guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
             act {
                 let template = try await account.saveTemplate(from: sandbox, name: text)
+                try await Task.sleep(for: .milliseconds(400))
                 notice = "Saving template \(template.name). It shows under Templates when it's ready."
             }
         }

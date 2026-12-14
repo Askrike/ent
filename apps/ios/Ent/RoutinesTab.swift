@@ -21,12 +21,14 @@ struct RoutinesTab: View {
                                 Button("Run Now", systemImage: "play.fill") { act { try await account.runNow(routine) } }
                                     .tint(.accentColor)
                             }
-                            .swipeActions(edge: .trailing) {
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button("Delete", systemImage: "trash", role: .destructive) { act { try await account.delete(routine) } }
-                                Button(routine.isPaused ? "Resume" : "Pause", systemImage: routine.isPaused ? "play.circle" : "pause.circle") {
-                                    act { try await account.setPaused(routine, !routine.isPaused) }
+                                if routine.status != .done && routine.status != .expired {
+                                    Button(routine.isPaused ? "Resume" : "Pause", systemImage: routine.isPaused ? "play.circle" : "pause.circle") {
+                                        act { try await account.setPaused(routine, !routine.isPaused) }
+                                    }
+                                    .tint(.orange)
                                 }
-                                .tint(.orange)
                             }
                         }
                     }

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import EntKit
 
 enum Appearance: String, CaseIterable, Identifiable {
@@ -13,11 +14,19 @@ enum Appearance: String, CaseIterable, Identifiable {
         }
     }
 
-    var scheme: ColorScheme? {
+    var style: UIUserInterfaceStyle {
         switch self {
-        case .system: nil
+        case .system: .unspecified
         case .light: .light
         case .dark: .dark
+        }
+    }
+
+    func apply() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows {
+                window.overrideUserInterfaceStyle = style
+            }
         }
     }
 }
@@ -38,7 +47,9 @@ struct RootView: View {
             }
         }
         .animation(.smooth(duration: 0.25), value: app.account.map { ObjectIdentifier($0) })
-        .preferredColorScheme(Appearance(rawValue: appearance)?.scheme)
+        .onChange(of: appearance, initial: true) { _, value in
+            Appearance(rawValue: value)?.apply()
+        }
     }
 }
 

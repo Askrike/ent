@@ -93,11 +93,10 @@ public final class SettingsModel {
         return key.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "_" }
     }
 
-    public func setVariable(key: String, value: String) async -> Bool {
+    public func setVariable(key: String, value: String) async -> String? {
         let name = key.trimmingCharacters(in: .whitespaces)
         guard SettingsModel.validKey(name) else {
-            error = "Names use letters, digits and underscores, and don't start with a digit."
-            return false
+            return "Names use letters, digits and underscores, and don't start with a digit."
         }
         do {
             try await account.client.setEnvironment([name: value])
@@ -105,10 +104,9 @@ public final class SettingsModel {
             environment.append(EnvVar(key: name, value: "", secret: true))
             environment.sort { $0.key < $1.key }
             if let fresh = try? await account.client.environment() { environment = fresh.sorted { $0.key < $1.key } }
-            return true
+            return nil
         } catch {
-            self.error = Account.describe(error)
-            return false
+            return Account.describe(error)
         }
     }
 

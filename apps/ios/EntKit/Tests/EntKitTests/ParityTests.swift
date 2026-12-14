@@ -211,10 +211,8 @@ import Testing
         #expect(model.claudeAccounts.map(\.active) == [false, true])
         await model.saveDefaultModel("sonnet")
         #expect(model.defaultModel == "sonnet")
-        #expect(await model.setVariable(key: "1BAD", value: "x") == false)
-        #expect(model.error != nil)
-        model.clearError()
-        #expect(await model.setVariable(key: "NEW_ONE", value: "secret"))
+        #expect(await model.setVariable(key: "1BAD", value: "x") != nil)
+        #expect(await model.setVariable(key: "NEW_ONE", value: "secret") == nil)
         await model.deleteVariable(model.environment.first { $0.key == "ZED" }!)
         #expect(!model.environment.contains { $0.key == "ZED" })
         model.gitEmail = "new@example.com"

@@ -16,7 +16,7 @@ A native iPhone and iPad app for following and steering Claude sessions in ent s
 - **Settings** (your own, not the server's): Claude accounts with their usage limits and which one is in use (tap to switch), the default model for new sessions, environment variables for every sandbox, Git identity, GitHub connection, and light, dark or system appearance.
 - **Alerts**: optional local notifications when a session that was working needs you or finishes, from Background App Refresh (see Notifications below for push).
 
-This matches the desktop app (`apps/desktop`) feature for feature, except its command palette and keyboard shortcuts, and the terminal, which on a phone opens the dashboard's terminal in the browser. Admin features (users, workers, quotas, tokens, org settings) stay in the web dashboard.
+This matches the desktop app (`apps/desktop`) feature for feature, except its command palette and keyboard shortcuts, and the terminal and live desktop view, which on a phone open the dashboard's terminal and desktop in the browser. Admin features (users, workers, quotas, tokens, org settings) stay in the web dashboard.
 
 ## Layout
 
