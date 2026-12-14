@@ -914,11 +914,14 @@ public struct ServerEvent: Decodable, Sendable {
     public var sandbox: Sandbox?
     public var message: Message?
     public var loginRequest: SiteLoginRequest?
+    public var routine: Routine?
+    public var run: RoutineRun?
+    public var template: SandboxTemplate?
     public var deleted: String
     public var sandboxId: String
 
     enum CodingKeys: String, CodingKey {
-        case type, sandbox, message, loginRequest, deleted, sandboxId
+        case type, sandbox, message, loginRequest, routine, run, template, deleted, sandboxId
     }
 
     public init(from decoder: any Decoder) throws {
@@ -927,6 +930,9 @@ public struct ServerEvent: Decodable, Sendable {
         sandbox = c.optional(.sandbox)
         message = c.optional(.message)
         loginRequest = c.optional(.loginRequest)
+        routine = c.optional(.routine)
+        run = c.optional(.run)
+        template = c.optional(.template)
         deleted = c.value(.deleted, or: "")
         sandboxId = c.value(.sandboxId, or: "")
     }

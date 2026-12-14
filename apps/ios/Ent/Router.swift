@@ -5,11 +5,13 @@ import EntKit
 enum Route: Hashable {
     case session(SessionKey)
     case sandbox(String)
+    case routine(String)
 }
 
 enum AppTab: Hashable {
     case sessions
     case sandboxes
+    case routines
     case settings
 }
 

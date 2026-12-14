@@ -9,6 +9,10 @@ struct SessionScreen: View {
     @State private var stuck = true
     @State private var jumpRequest = 0
     @State private var confirmArchive = false
+    @State private var confirmDelete = false
+    @State private var sharedLink: SharedLink?
+    @State private var deleteError: String?
+    @Environment(\.dismiss) private var dismiss
     @State private var resumeWhenActive = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -82,6 +86,30 @@ struct SessionScreen: View {
         } message: {
             Text("Claude stops working in it. You can restore it from the archive.")
         }
+        .confirmationDialog("Delete this session?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Session", role: .destructive) {
+                guard let session = model.session else { return }
+                Task {
+                    do {
+                        try await account.delete(session)
+                        dismiss()
+                    } catch {
+                        deleteError = Account.describe(error)
+                    }
+                }
+            }
+        } message: {
+            Text("Its transcript is removed from the sandbox for good.")
+        }
+        .sheet(item: $sharedLink) { link in
+            ShareSheet(items: [link.url])
+                .presentationDetents([.medium, .large])
+        }
+        .alert("Couldn't Delete", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteError ?? "")
+        }
         .alert("Something Went Wrong", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.clearError() } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -100,8 +128,27 @@ struct SessionScreen: View {
                         }
                     }
                 }
+                if !session.archived, session.running || model.working {
+                    Picker(selection: Binding(get: { ModelChoice.family(session.model) }, set: { value in Task { await model.setModel(value) } })) {
+                        ForEach(ModelChoice.all.filter { !$0.value.isEmpty }) { choice in
+                            Text(choice.label).tag(choice.value)
+                        }
+                    } label: {
+                        Label("Model", systemImage: "cpu")
+                    }
+                    .pickerStyle(.menu)
+                }
+                Menu {
+                    Button("Anyone with the Link", systemImage: "globe") { share(publicLink: true) }
+                    Button("People on This Server", systemImage: "person.2") { share(publicLink: false) }
+                    Button("Stop Sharing", systemImage: "xmark.circle", role: .destructive) {
+                        Task { await model.stopSharing() }
+                    }
+                } label: {
+                    Label("Share Read-Only", systemImage: "eye")
+                }
                 ShareLink(item: account.sessionURL(session)) {
-                    Label("Share Link", systemImage: "square.and.arrow.up")
+                    Label("Send Link", systemImage: "square.and.arrow.up")
                 }
                 Link(destination: account.sessionURL(session)) {
                     Label("Open in Browser", systemImage: "safari")
@@ -111,15 +158,28 @@ struct SessionScreen: View {
                         Task { await model.interrupt() }
                     }
                 }
-                if !session.archived {
-                    Button("Archive", systemImage: "archivebox", role: .destructive) { confirmArchive = true }
+                if session.archived {
+                    Button("Restore", systemImage: "tray.and.arrow.up") {
+                        Task { try? await account.restore(session) }
+                    }
+                } else {
+                    Button("Archive", systemImage: "archivebox") { confirmArchive = true }
                 }
+                Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
             }
             Button("Reconnect", systemImage: "arrow.clockwise") { model.reconnect() }
         } label: {
             Label("More", systemImage: "ellipsis.circle")
         }
         .accessibilityIdentifier("sessionMenu")
+    }
+
+    private func share(publicLink: Bool) {
+        Task {
+            if let url = await model.shareURL(publicLink: publicLink) {
+                sharedLink = SharedLink(url: url)
+            }
+        }
     }
 
     private func open(_ url: URL) {
@@ -276,4 +336,19 @@ struct ImageViewer: View {
             }
         }
     }
+}
+
+struct SharedLink: Identifiable {
+    let url: URL
+    var id: String { url.absoluteString }
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }

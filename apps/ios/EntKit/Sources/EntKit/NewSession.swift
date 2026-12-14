@@ -13,6 +13,11 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
         ModelChoice(value: "haiku", label: "Haiku")
     ]
 
+    public static func family(_ model: String) -> String {
+        let lower = model.lowercased()
+        return all.first { !$0.value.isEmpty && lower.contains($0.value) }?.value ?? ""
+    }
+
     public static func version(_ model: String) -> String {
         let lower = model.lowercased()
         for family in ["opus", "sonnet", "haiku", "fable"] {

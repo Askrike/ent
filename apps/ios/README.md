@@ -8,12 +8,15 @@ A native iPhone and iPad app for following and steering Claude sessions in ent s
 - **Sessions inbox**: every session across your sandboxes, grouped into Needs you, Working and Recent, with search, unread dots, pull to refresh, swipe to archive and a badge on the tab for sessions that need you. Sub-sessions fold into their parent as `+N`.
 - **Live transcript**: opens instantly from a disk cache, then streams the session over server-sent events. Tool calls collapse into one expandable row per run of steps, each step opens its input and result. Markdown, code, links and images are rendered natively.
 - **Dictate**: the mic in the composer and in New Session turns speech into text with Apple's `SpeechAnalyzer` and `SpeechTranscriber`, entirely on the device, writing words into the field as you speak. Tap it again to stop. The first use in a language downloads Apple's speech model for it.
-- **Steer**: send messages (queued while Claude works, or long-press Send to interrupt), cancel or retry queued messages, interrupt Claude, and start a new session in any sandbox, folder and model.
+- **Steer**: send messages (queued while Claude works, or long-press Send to interrupt), cancel or retry queued messages, interrupt Claude, switch the session's model, share it read-only (publicly or with people on the server), archive, restore or delete it, and start a new session in any sandbox, folder and model.
 - **Answer what needs you**: Claude's multiple-choice questions, permission prompts (Bash, edits, plan approval and so on, including free-text answers) and sign-in requests, where you can use a saved login, fill in the fields Claude asked for (a username and password with iOS Password AutoFill, or a PIN, customer number and the like), open the sandbox desktop, or decline.
-- **Sandboxes**: state, start and stop, the sandbox's sessions, and its listening ports, which open as private preview links in Safari View Controller.
+- **Sandboxes**: create one (name and size, or from a template), start, stop, restart, rename, fork, save as a template and delete; live CPU (with a sparkline), memory and disk; the sandbox's sessions; and its ports, which open as private preview links in Safari View Controller or can be made public, shared and unshared. Terminal and desktop open in the browser.
+- **Templates**: start a sandbox from any ready template, or delete one.
+- **Routines and reminders**: scheduled, paused and finished routines with their schedule, next run and last result; each routine's runs with their summaries, opening the run's session; Run now, pause and resume, delete, and create a routine (once, daily, weekdays, weekly or every few hours; in a sandbox, a fresh fork, a template, or by messaging an existing session). Webhooks, retries and several triggers per routine are edited in the dashboard.
+- **Settings** (your own, not the server's): Claude accounts with their usage limits and which one is in use (tap to switch), the default model for new sessions, environment variables for every sandbox, Git identity, GitHub connection, and light, dark or system appearance.
 - **Alerts**: optional local notifications when a session that was working needs you or finishes, from Background App Refresh (see Notifications below for push).
 
-Admin features (users, workers, quotas, tokens, org settings) stay in the web dashboard.
+This matches the desktop app (`apps/desktop`) feature for feature, except its command palette and keyboard shortcuts, and the terminal, which on a phone opens the dashboard's terminal in the browser. Admin features (users, workers, quotas, tokens, org settings) stay in the web dashboard.
 
 ## Layout
 

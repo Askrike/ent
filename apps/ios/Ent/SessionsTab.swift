@@ -54,15 +54,8 @@ struct SessionsTab: View {
         .onAppear(perform: followRouter)
     }
 
-    @ViewBuilder
     private func destination(_ route: Route) -> some View {
-        switch route {
-        case .session(let key):
-            SessionScreen(account: account, key: key)
-                .id(key)
-        case .sandbox(let id):
-            SandboxDetailView(account: account, sandboxId: id)
-        }
+        RouteView(account: account, route: route)
     }
 
     private func followRouter() {
