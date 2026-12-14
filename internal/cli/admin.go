@@ -65,7 +65,7 @@ func loginCmd() *cobra.Command {
 			if token == "" {
 				host, _ := os.Hostname()
 				var dc api.DeviceCode
-				if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/device", map[string]string{"name": "CLI on " + host}, &dc); err != nil {
+				if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/device", map[string]string{"name": loginTokenNamePrefix + host}, &dc); err != nil {
 					return err
 				}
 				fmt.Fprintf(os.Stderr, "\n%s Sign in with GitHub in your browser, then approve the code %s\n", bold("›"), bold(dc.UserCode))
@@ -126,6 +126,7 @@ func logoutCmd() *cobra.Command {
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, _ := client.LoadConfig()
+			revokeLoginToken(cmd.Context(), cfg)
 			cfg.Token = ""
 			if err := client.SaveConfig(cfg); err != nil {
 				return err
@@ -133,6 +134,30 @@ func logoutCmd() *cobra.Command {
 			success("logged out")
 			return nil
 		},
+	}
+}
+
+const loginTokenNamePrefix = "CLI on "
+
+func revokeLoginToken(ctx context.Context, cfg client.Config) {
+	if cfg.URL == "" || len(cfg.Token) < 10 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	c, err := client.New(cfg)
+	if err != nil {
+		return
+	}
+	tokens, err := c.ListAPITokens(ctx)
+	if err != nil {
+		return
+	}
+	for _, t := range tokens {
+		if t.Prefix == cfg.Token[:10] && strings.HasPrefix(t.Name, loginTokenNamePrefix) {
+			c.DeleteAPIToken(ctx, t.ID)
+			return
+		}
 	}
 }
 

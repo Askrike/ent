@@ -378,6 +378,15 @@ func (c *Client) Me(ctx context.Context) (api.User, error) {
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/me", nil, &out)
 }
 
+func (c *Client) ListAPITokens(ctx context.Context) ([]api.APIToken, error) {
+	var out []api.APIToken
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/tokens", nil, &out)
+}
+
+func (c *Client) DeleteAPIToken(ctx context.Context, id string) error {
+	return c.Do(ctx, http.MethodDelete, "/api/v1/tokens/"+url.PathEscape(id), nil, nil)
+}
+
 func (c *Client) UpdateUser(ctx context.Context, id string, req api.UpdateUserRequest) (api.User, error) {
 	var out api.User
 	return out, c.Do(ctx, http.MethodPatch, "/api/v1/users/"+url.PathEscape(id), req, &out)
