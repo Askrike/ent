@@ -1,4 +1,4 @@
-const version = 'v2'
+const version = 'v3'
 const shellCache = `bat-shell-${version}`
 const assetCache = `bat-assets-${version}`
 const pageCache = `bat-pages-${version}`
