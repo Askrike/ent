@@ -215,7 +215,7 @@ func appPage(w http.ResponseWriter, status int, title, message, link string) {
 	w.WriteHeader(status)
 	more := ""
 	if link != "" {
-		more = `<p><a href="` + html.EscapeString(link) + `">Open Settings → Apps</a></p>`
+		more = `<p><a href="` + html.EscapeString(link) + `">Go back to ent</a></p>`
 	}
 	closer := ""
 	if status == http.StatusOK {

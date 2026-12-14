@@ -440,6 +440,9 @@ func (s *Server) onTurnStopped(ctx context.Context, sess store.SessionRecord, ev
 	if err == nil && m.Status == api.MessageDelivered {
 		if ok, _ := s.store.MarkMessageAnswered(ctx, m.ID, clip(ev.LastAssistantMessage, 20000), time.Now()); ok {
 			s.publishMessage(ctx, m.ID)
+			if m.Kind == api.KindSlack {
+				go s.slackDeliverReply(context.WithoutCancel(ctx), sess, m, ev.LastAssistantMessage)
+			}
 			if m.RunID != "" {
 				s.runAnswered(ctx, m.RunID, ev.LastAssistantMessage)
 				s.quietPassedRun(ctx, sess, m.RunID)

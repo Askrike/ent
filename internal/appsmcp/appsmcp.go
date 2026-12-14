@@ -86,7 +86,7 @@ func Run() error {
 	b.addConnectTool(nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	first, cancelFirst := context.WithTimeout(ctx, 20*time.Second)
+	first, cancelFirst := context.WithTimeout(ctx, 3*time.Second)
 	b.refresh(first, "")
 	cancelFirst()
 	go b.watch(ctx)

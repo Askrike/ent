@@ -539,6 +539,10 @@ func (s *Server) handleAdminAddApp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if def.ID == "slack" {
+		writeError(w, http.StatusBadRequest, "slack is ent's own Slack app; set it up under Slack instead")
+		return
+	}
 	sealed, err := s.sealApp("app-custom:"+def.ID, orgAppSecrets{ClientSecret: strings.TrimSpace(req.ClientSecret), SharedKey: strings.TrimSpace(req.SharedKey)})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

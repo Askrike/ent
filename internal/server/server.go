@@ -72,6 +72,7 @@ type Server struct {
 	downloadSums    fileSums
 	logins          loginRequests
 	apps            appsState
+	slack           slackState
 	loginsMu        sync.Mutex
 	ephemeralLogins sync.Map
 }
@@ -180,6 +181,17 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/admin/apps", s.adminAuth(s.handleAdminAddApp))
 	mux.HandleFunc("PUT /api/v1/admin/apps/{app}", s.adminAuth(s.handleAdminSetApp))
 	mux.HandleFunc("DELETE /api/v1/admin/apps/{app}", s.adminAuth(s.handleAdminDeleteApp))
+	mux.HandleFunc("GET /api/v1/slack", s.auth(s.handleSlackStatus))
+	mux.HandleFunc("GET /api/v1/slack/install", s.browserAuth(s.handleSlackInstall))
+	mux.HandleFunc("GET /api/v1/slack/link", s.browserAuth(s.handleSlackLinkStart))
+	mux.HandleFunc("GET /api/v1/slack/oauth/callback", s.handleSlackCallback)
+	mux.HandleFunc("PUT /api/v1/slack/links/{team}/{user}", s.auth(s.handleUpdateSlackLink))
+	mux.HandleFunc("DELETE /api/v1/slack/links/{team}/{user}", s.auth(s.handleDeleteSlackLink))
+	mux.HandleFunc("POST /api/v1/admin/slack/app", s.adminAuth(s.handleAdminSlackApp))
+	mux.HandleFunc("DELETE /api/v1/admin/slack/app", s.adminAuth(s.handleAdminDeleteSlackApp))
+	mux.HandleFunc("DELETE /api/v1/admin/slack/installations/{team}", s.adminAuth(s.handleAdminDeleteSlackInstall))
+	mux.HandleFunc("POST /hooks/slack/events", s.handleSlackEvents)
+	mux.HandleFunc("POST /hooks/slack/interactive", s.handleSlackInteractive)
 	mux.HandleFunc("POST /api/v1/users", s.adminAuth(s.handleAddUser))
 	mux.HandleFunc("PATCH /api/v1/users/{id}", s.adminAuth(s.handleUpdateUser))
 	mux.HandleFunc("DELETE /api/v1/users/{id}", s.adminAuth(s.handleDeleteUser))

@@ -317,6 +317,10 @@ func (s *Server) appTools(ctx context.Context, userID string) api.AppToolList {
 			})
 		}
 	}
+	if slackTools := s.slackAppTools(ctx, userID); len(slackTools) > 0 {
+		out.Apps = append(out.Apps, "slack")
+		out.Tools = append(out.Tools, slackTools...)
+	}
 	sort.Slice(out.Tools, func(i, j int) bool { return out.Tools[i].Name < out.Tools[j].Name })
 	return out
 }
@@ -324,6 +328,9 @@ func (s *Server) appTools(ctx context.Context, userID string) api.AppToolList {
 func (s *Server) callAppTool(ctx context.Context, userID string, call api.AppToolCall) *mcp.CallToolResult {
 	fail := func(msg string) *mcp.CallToolResult {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg}}}
+	}
+	if res, ok := s.callSlackTool(ctx, userID, call); ok {
+		return res
 	}
 	for _, c := range s.connectedApps(ctx, userID) {
 		prefix := strings.ReplaceAll(c.app.def.ID, "-", "") + "_"

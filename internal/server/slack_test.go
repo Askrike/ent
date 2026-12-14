@@ -1,0 +1,264 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/slack"
+	"github.com/Askrike/ent/internal/store"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+type fakeSlack struct {
+	*httptest.Server
+	mu    sync.Mutex
+	calls []fakeSlackCall
+}
+
+type fakeSlackCall struct {
+	method string
+	params map[string]any
+}
+
+func newFakeSlack(t *testing.T) *fakeSlack {
+	f := &fakeSlack{}
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method := strings.TrimPrefix(r.URL.Path, "/api/")
+		params := map[string]any{}
+		raw, _ := io.ReadAll(r.Body)
+		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			json.Unmarshal(raw, &params)
+		} else {
+			form, _ := url.ParseQuery(string(raw))
+			for k := range form {
+				params[k] = form.Get(k)
+			}
+		}
+		f.mu.Lock()
+		f.calls = append(f.calls, fakeSlackCall{method: method, params: params})
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch method {
+		case "chat.postMessage":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "ts": "1700000099.000100"})
+		case "users.info":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "user": map[string]any{"name": "karl", "profile": map[string]any{"display_name": "Karl"}}})
+		case "conversations.list":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "channels": []map[string]any{{"id": "CFEEDBACK1", "name": "feedback", "is_member": true}}})
+		case "conversations.history":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "messages": []map[string]any{
+				{"user": "UOTHER", "text": "the &lt;login&gt; button is broken", "ts": "1700000002.000200", "reply_count": 2},
+				{"user": "UOTHER", "text": "dark mode please", "ts": "1700000001.000100"},
+			}})
+		default:
+			json.NewEncoder(w).Encode(map[string]any{"ok": true})
+		}
+	}))
+	old := slack.APIBase
+	slack.APIBase = f.URL + "/api/"
+	t.Cleanup(func() {
+		slack.APIBase = old
+		f.Close()
+	})
+	return f
+}
+
+func (f *fakeSlack) called(method string) []map[string]any {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []map[string]any
+	for _, c := range f.calls {
+		if c.method == method {
+			out = append(out, c.params)
+		}
+	}
+	return out
+}
+
+func (f *fakeSlack) waitFor(t *testing.T, method string, n int) []map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if got := f.called(method); len(got) >= n {
+			return got
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("Slack %s was called %d times, want %d", method, len(f.called(method)), n)
+	return nil
+}
+
+const testSigningSecret = "signing-secret"
+
+func setupSlack(t *testing.T, s *Server, admin api.User) {
+	t.Helper()
+	body := `{"appId":"A1","clientId":"111.222","clientSecret":"client-secret","signingSecret":"` + testSigningSecret + `"}`
+	rec := httptest.NewRecorder()
+	s.handleAdminSlackApp(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/slack/app", strings.NewReader(body)), admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("configure Slack: %d %s", rec.Code, rec.Body)
+	}
+	sealed, _ := s.sealApp("slack-install:T1", "xoxb-test")
+	s.changeSlackOrg(t.Context(), func(o *slackOrg) error {
+		o.Installations = append(o.Installations, slackInstall{SlackInstallation: api.SlackInstallation{TeamID: "T1", TeamName: "Acme", TeamDomain: "acme", BotUserID: "UBOT"}, Sealed: sealed})
+		return nil
+	})
+}
+
+func signedSlackRequest(t *testing.T, body string) *http.Request {
+	t.Helper()
+	ts := time.Now().Unix()
+	req := httptest.NewRequest(http.MethodPost, "/hooks/slack/events", bytes.NewBufferString(body))
+	req.Header.Set("X-Slack-Request-Timestamp", strconv.FormatInt(ts, 10))
+	req.Header.Set("X-Slack-Signature", slack.Sign(testSigningSecret, ts, []byte(body)))
+	return req
+}
+
+func TestSlackURLVerificationAndSignatures(t *testing.T) {
+	s := newTestServer(t)
+	rec := httptest.NewRecorder()
+	s.handleSlackEvents(rec, httptest.NewRequest(http.MethodPost, "/hooks/slack/events", strings.NewReader(`{"type":"url_verification","challenge":"abc123"}`)))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "abc123") {
+		t.Fatalf("challenge: %d %s", rec.Code, rec.Body)
+	}
+	newFakeSlack(t)
+	setupSlack(t, s, addUser(t, s, "admin", true))
+	forged := httptest.NewRequest(http.MethodPost, "/hooks/slack/events", strings.NewReader(`{"type":"event_callback"}`))
+	forged.Header.Set("X-Slack-Request-Timestamp", strconv.FormatInt(time.Now().Unix(), 10))
+	forged.Header.Set("X-Slack-Signature", "v0=deadbeef")
+	rec = httptest.NewRecorder()
+	s.handleSlackEvents(rec, forged)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("forged request got %d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	s.handleSlackEvents(rec, signedSlackRequest(t, `{"type":"event_callback","team_id":"T1","event_id":"Ev0","event":{"type":"reaction_added","user":"U1"}}`))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("signed request got %d", rec.Code)
+	}
+}
+
+func TestSlackMentionFromUnlinkedUserAsksToLink(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeSlack(t)
+	setupSlack(t, s, addUser(t, s, "admin", true))
+	rec := httptest.NewRecorder()
+	s.handleSlackEvents(rec, signedSlackRequest(t, `{"type":"event_callback","team_id":"T1","event_id":"Ev1","event":{"type":"app_mention","user":"UNKNOWN","text":"<@UBOT> fix it","channel":"C1","ts":"1700000000.000100"}}`))
+	got := f.waitFor(t, "chat.postEphemeral", 1)
+	if got[0]["user"] != "UNKNOWN" || !strings.Contains(got[0]["text"].(string), "/api/v1/slack/link?team=T1") {
+		t.Fatalf("ephemeral: %+v", got[0])
+	}
+	rec = httptest.NewRecorder()
+	s.handleSlackEvents(rec, signedSlackRequest(t, `{"type":"event_callback","team_id":"T1","event_id":"Ev1","event":{"type":"app_mention","user":"UNKNOWN","text":"<@UBOT> fix it","channel":"C1","ts":"1700000000.000100"}}`))
+	time.Sleep(100 * time.Millisecond)
+	if n := len(f.called("chat.postEphemeral")); n != 1 {
+		t.Fatalf("a retried event was handled again: %d", n)
+	}
+}
+
+func TestSlackThreadReplyGoesToSessionAndAnswerComesBack(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeSlack(t)
+	admin := addUser(t, s, "admin", true)
+	setupSlack(t, s, admin)
+	s.saveSlackLink(t.Context(), admin.ID, api.SlackLink{TeamID: "T1", SlackUserID: "UKARL", SlackName: "Karl"})
+	sb := store.SandboxRecord{Sandbox: api.Sandbox{ID: "sbslack", Name: "box", UserID: admin.ID, State: api.SandboxRunning, CreatedAt: time.Now()}}
+	if err := s.store.CreateSandbox(t.Context(), sb); err != nil {
+		t.Fatal(err)
+	}
+	sess, err := s.store.EnsureSession(t.Context(), store.SessionRecord{ID: newSessionKey(), ClaudeID: "claude-1", UserID: admin.ID, SandboxID: sb.ID, Origin: slackOrigin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.store.SetSettingJSON(t.Context(), slackThreadKey("T1", "C1", "1700000000.000100", admin.ID), slackThread{Team: "T1", Channel: "C1", Root: "1700000000.000100", UserID: admin.ID, SandboxID: sb.ID, ClaudeID: "claude-1", SessionKey: sess.ID})
+
+	rec := httptest.NewRecorder()
+	s.handleSlackEvents(rec, signedSlackRequest(t, `{"type":"event_callback","team_id":"T1","event_id":"Ev2","event":{"type":"message","channel_type":"channel","user":"UKARL","text":"also check the footer","channel":"C1","ts":"1700000005.000100","thread_ts":"1700000000.000100"}}`))
+	f.waitFor(t, "reactions.add", 1)
+	var m store.MessageRecord
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		msgs, _ := s.store.SessionMessages(t.Context(), sess.ID, 10)
+		if len(msgs) == 1 {
+			m = msgs[0]
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if m.Kind != api.KindSlack || m.Text != "also check the footer" || m.Author != "Karl" {
+		t.Fatalf("queued message: %+v", m.Message)
+	}
+
+	m.Status = api.MessageDelivered
+	s.slackDeliverReply(t.Context(), sess, m, "Fixed **the footer**. See [the PR](https://github.com/x/y/pull/1).")
+	posts := f.called("chat.postMessage")
+	if len(posts) != 1 {
+		t.Fatalf("posts: %+v", posts)
+	}
+	text := posts[0]["text"].(string)
+	if posts[0]["thread_ts"] != "1700000000.000100" || !strings.Contains(text, "*the footer*") || !strings.Contains(text, "<https://github.com/x/y/pull/1|the PR>") || !strings.Contains(text, "/sandboxes/box/sessions/claude-1") {
+		t.Fatalf("reply: %+v", posts[0])
+	}
+	s.slackDeliverReply(t.Context(), sess, m, "again")
+	if len(f.called("chat.postMessage")) != 1 {
+		t.Fatal("the same message was answered in Slack twice")
+	}
+}
+
+func TestSlackToolsReadAndPost(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeSlack(t)
+	admin := addUser(t, s, "admin", true)
+	other := addUser(t, s, "other", false)
+	setupSlack(t, s, admin)
+	if tools := s.appTools(t.Context(), admin.ID); len(tools.Tools) != 0 {
+		t.Fatalf("Slack tools before linking: %+v", tools.Tools)
+	}
+	s.saveSlackLink(t.Context(), admin.ID, api.SlackLink{TeamID: "T1", SlackUserID: "UKARL"})
+	tools := s.appTools(t.Context(), admin.ID)
+	if len(tools.Tools) != len(slackTools) || tools.Tools[0].Name != "slack_add_reaction" {
+		t.Fatalf("Slack tools: %+v", tools.Tools)
+	}
+	if len(s.appTools(t.Context(), other.ID).Tools) != 0 {
+		t.Fatal("an unlinked user got Slack tools")
+	}
+	res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "slack_read_channel", Arguments: json.RawMessage(`{"channel":"#feedback"}`)})
+	if res.IsError {
+		t.Fatalf("read: %+v", res.Content)
+	}
+	raw := res.Content[0].(*mcp.TextContent).Text
+	if !strings.Contains(raw, "dark mode please") || strings.Index(raw, "dark mode") > strings.Index(raw, "button is broken") || !strings.Contains(raw, "the <login> button") {
+		t.Fatalf("read output: %s", raw)
+	}
+	if hist := f.called("conversations.history"); hist[0]["channel"] != "CFEEDBACK1" {
+		t.Fatalf("history channel: %+v", hist[0])
+	}
+	res = s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "slack_post_message", Arguments: json.RawMessage(`{"channel":"CFEEDBACK1","text":"Shipped the fix","thread_ts":"1700000002.000200"}`)})
+	if res.IsError {
+		t.Fatalf("post: %+v", res.Content)
+	}
+	if post := f.called("chat.postMessage"); post[0]["thread_ts"] != "1700000002.000200" || post[0]["channel"] != "CFEEDBACK1" {
+		t.Fatalf("post params: %+v", post[0])
+	}
+}
+
+func TestSplitSandboxPrefix(t *testing.T) {
+	name, rest := splitSandboxPrefix("in claude-home: fix the login")
+	if name != "claude-home" || rest != "fix the login" {
+		t.Fatalf("got %q %q", name, rest)
+	}
+	name, rest = splitSandboxPrefix("in the login page the button is gone")
+	if name != "" || rest != "in the login page the button is gone" {
+		t.Fatalf("got %q %q", name, rest)
+	}
+}
