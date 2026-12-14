@@ -180,6 +180,7 @@ export interface ApiToken {
   token?: string
   createdAt: string
   lastUsedAt?: string
+  expiresAt?: string
 }
 
 export interface Status {
@@ -659,6 +660,8 @@ export interface RoutineTrigger {
   cron?: string
   every?: string
   url?: string
+  signed?: boolean
+  secret?: string
   describe?: string
   nextFireAt?: string
   lastFireAt?: string

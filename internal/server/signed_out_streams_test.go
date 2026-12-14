@@ -67,7 +67,7 @@ func TestOpenStreamsEndWhenTheirSignInIsRevoked(t *testing.T) {
 	})
 
 	t.Run("revoked API token", func(t *testing.T) {
-		token, err := s.newAPIToken(t.Context(), alice.ID, "cli")
+		token, err := s.newAPIToken(t.Context(), alice.ID, "cli", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -31,11 +31,11 @@ func TestSandboxListScopes(t *testing.T) {
 	member := addUser(t, s, "member", false)
 	addSandbox(t, s, admin.ID, "sbmine", "")
 	addSandbox(t, s, member.ID, "sbtheirs", "")
-	adminToken, err := s.newAPIToken(ctx, admin.ID, "admin")
+	adminToken, err := s.newAPIToken(ctx, admin.ID, "admin", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	memberToken, err := s.newAPIToken(ctx, member.ID, "member")
+	memberToken, err := s.newAPIToken(ctx, member.ID, "member", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

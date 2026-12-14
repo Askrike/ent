@@ -72,6 +72,8 @@ DNS needs two records pointing at the server: `ent.example.com` and `*.ent.examp
 
 Run `ent server --url https://ent.example.com --addr :8080` without `--tls` and proxy both `ent.example.com` and `*.ent.example.com` to it with WebSockets enabled. [`deploy/docker/docker-compose.caddy.yml`](../deploy/docker/docker-compose.caddy.yml) does this with Caddy and on-demand TLS: Caddy asks `/api/v1/tls/ask` before it gets a certificate, so it only gets them for real sandboxes. Cloudflare's free certificates cover one level of subdomain, so `*.ent.example.com` needs Advanced Certificate Manager or DNS only (grey cloud) records.
 
+ent rate-limits sign-in, device login, one-time links and worker registration per client address. It believes `X-Forwarded-For` only from loopback, so when the proxy reaches ent over a network, pass its address with `--trusted-proxy 10.0.0.5` or `BAT_TRUSTED_PROXIES=10.0.0.0/8` (the Caddy compose file trusts the private Docker ranges). Without it, every visitor counts as the proxy.
+
 The control plane and a worker can share one machine. Run the server as above, then add the same machine as a worker.
 
 ### Backups

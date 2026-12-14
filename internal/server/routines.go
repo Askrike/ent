@@ -202,6 +202,16 @@ func (s *Server) buildTriggers(inputs []api.RoutineTriggerInput, existing []stor
 				t.SecretHash = hashToken(token)
 				out.tokens[t.ID] = token
 			}
+			if in.Secret != nil {
+				secret, err := webhookSigningSecret(*in.Secret)
+				if err != nil {
+					return out, err
+				}
+				t.Signing = secret
+				if secret != "" {
+					out.tokens[signingKey(t.ID)] = secret
+				}
+			}
 		default:
 			return out, failWith(http.StatusBadRequest, "trigger kind must be once, cron, interval or webhook")
 		}
@@ -661,6 +671,8 @@ func (s *Server) routineView(ctx context.Context, r store.RoutineRecord, tokens 
 		if token, ok := tokens[t.ID]; ok {
 			rt.URL = s.webhookURL(token)
 		}
+		rt.Signed = t.Signing != ""
+		rt.Secret = tokens[signingKey(t.ID)]
 		if len(words) > 0 {
 			words = append(words, lowerFirst(rt.Describe))
 		} else {
@@ -753,6 +765,8 @@ func (s *Server) routineRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/routines/{id}/run", s.auth(s.handleRunRoutine))
 	mux.HandleFunc("GET /api/v1/routines/{id}/runs", s.auth(s.handleListRuns))
 	mux.HandleFunc("POST /api/v1/routines/{id}/triggers/{tid}/rotate", s.auth(s.handleRotateTrigger))
+	mux.HandleFunc("PUT /api/v1/routines/{id}/triggers/{tid}/signing", s.auth(s.handleSetWebhookSigning))
+	mux.HandleFunc("DELETE /api/v1/routines/{id}/triggers/{tid}/signing", s.auth(s.handleSetWebhookSigning))
 	mux.HandleFunc("GET /api/v1/runs/{id}", s.handleGetRun)
 	mux.HandleFunc("POST /api/v1/runs/{id}/cancel", s.auth(s.handleCancelRun))
 	mux.HandleFunc("POST /api/v1/runs/{id}/retry", s.auth(s.handleRetryRun))
@@ -967,6 +981,42 @@ func (s *Server) handleRotateTrigger(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, api.RoutineTrigger{ID: t.ID, Kind: t.Kind, URL: s.webhookURL(token), Describe: "On webhook", Enabled: t.Enabled})
 }
 
+func (s *Server) handleSetWebhookSigning(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupRoutine(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	t, err := s.store.Trigger(ctx, r.PathValue("tid"))
+	if err != nil || t.RoutineID != rec.ID || t.Kind != api.TriggerWebhook {
+		writeError(w, http.StatusNotFound, "no such webhook trigger")
+		return
+	}
+	secret := ""
+	if r.Method == http.MethodPut {
+		var req api.WebhookSigningRequest
+		if r.ContentLength != 0 {
+			if err := readJSON(r, &req); err != nil {
+				writeError(w, http.StatusBadRequest, err.Error())
+				return
+			}
+		}
+		if req.Secret == "" {
+			req.Secret = api.GenerateWebhookSecret
+		}
+		if secret, err = webhookSigningSecret(req.Secret); err != nil {
+			writeFailure(w, err)
+			return
+		}
+	}
+	if err := s.store.SetTriggerSigning(ctx, t.ID, secret); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.publishRoutine(ctx, rec.ID)
+	writeJSON(w, http.StatusOK, api.RoutineTrigger{ID: t.ID, Kind: t.Kind, Signed: secret != "", Secret: secret, Describe: "On webhook", Enabled: t.Enabled})
+}
+
 func (s *Server) runForCaller(w http.ResponseWriter, r *http.Request) (store.RunRecord, bool) {
 	ctx := r.Context()
 	run, err := s.store.Run(ctx, r.PathValue("id"))
@@ -974,7 +1024,7 @@ func (s *Server) runForCaller(w http.ResponseWriter, r *http.Request) (store.Run
 		writeError(w, http.StatusNotFound, "run not found")
 		return run, false
 	}
-	if p, ok := s.authenticate(r); ok && (p.admin() || p.user.ID == run.UserID) {
+	if p, ok := s.authenticate(r); ok && (p.admin() || p.user.ID == run.UserID && s.runInReach(ctx, p, run)) {
 		return run, true
 	}
 	token := r.URL.Query().Get("token")
@@ -988,6 +1038,17 @@ func (s *Server) runForCaller(w http.ResponseWriter, r *http.Request) (store.Run
 	}
 	writeError(w, http.StatusNotFound, "run not found")
 	return run, false
+}
+
+func (s *Server) runInReach(ctx context.Context, p principal, run store.RunRecord) bool {
+	if !p.scoped() {
+		return true
+	}
+	if s.inLineage(ctx, p, run.SandboxID) {
+		return true
+	}
+	rec, err := s.store.Routine(ctx, run.RoutineID)
+	return err == nil && s.inLineage(ctx, p, rec.CreatedSandbox)
 }
 
 func (s *Server) handleGetRun(w http.ResponseWriter, r *http.Request) {

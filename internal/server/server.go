@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -22,18 +23,19 @@ import (
 )
 
 type Config struct {
-	Addr          string
-	DataDir       string
-	BaseURL       string
-	PreviewDomain string
-	WebUpstream   string
-	WebDir        string
-	DistDir       string
-	AdminGitHub   string
-	AutoTLS       bool
-	ACMEEmail     string
-	ACMEAddr      string
-	TrustProxy    bool
+	Addr              string
+	DataDir           string
+	BaseURL           string
+	PreviewDomain     string
+	WebUpstream       string
+	WebDir            string
+	DistDir           string
+	AdminGitHub       string
+	AutoTLS           bool
+	ACMEEmail         string
+	ACMEAddr          string
+	TrustedProxies    []string
+	WebhooksPerMinute int
 }
 
 const internalAddr = "127.0.0.1:44201"
@@ -73,6 +75,9 @@ type Server struct {
 	logins          loginRequests
 	loginsMu        sync.Mutex
 	ephemeralLogins sync.Map
+	trustedProxies  []netip.Prefix
+	gates           gates
+	manifestStates  manifestStates
 }
 
 func New(cfg Config) (*Server, error) {
@@ -86,6 +91,10 @@ func New(cfg Config) (*Server, error) {
 	cfg.BaseURL = base.String()
 	if cfg.PreviewDomain == "" {
 		cfg.PreviewDomain = base.Hostname()
+	}
+	trusted, err := parseTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		return nil, fmt.Errorf("trusted proxies: %w", err)
 	}
 	st, err := store.Open(cfg.DataDir)
 	if err != nil {
@@ -101,6 +110,9 @@ func New(cfg Config) (*Server, error) {
 		events:  NewBroker(),
 		log:     slog.Default(),
 		base:    base,
+
+		trustedProxies: trusted,
+		gates:          newGates(webhookRate(cfg.WebhooksPerMinute)),
 	}
 	s.hub = NewHub(s)
 	s.jobs = newJobRunner(st)
@@ -158,13 +170,16 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/status", s.handleStatus)
 	mux.HandleFunc("GET /auth/github", s.handleGitHubSignIn)
 	mux.HandleFunc("GET /auth/github/callback", s.handleGitHubSignInCallback)
-	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/v1/auth/login", s.limited(s.gates.login, s.handleLogin))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
-	mux.HandleFunc("POST /api/v1/auth/device", s.handleDeviceStart)
-	mux.HandleFunc("POST /api/v1/auth/device/poll", s.handleDevicePoll)
+	mux.HandleFunc("POST /api/v1/auth/device", s.limited(s.gates.device, s.handleDeviceStart))
+	mux.HandleFunc("POST /api/v1/auth/device/poll", s.limited(s.gates.poll, s.handleDevicePoll))
+	mux.HandleFunc("GET /api/v1/auth/device/info", s.auth(s.handleDeviceInfo))
 	mux.HandleFunc("POST /api/v1/auth/device/approve", s.auth(s.handleDeviceApprove))
+	mux.HandleFunc("POST /api/v1/auth/sign-out-everywhere", s.auth(s.handleSignOutEverywhere))
 	mux.HandleFunc("POST /api/v1/auth/login-link", s.sandboxAuth(s.handleCreateLoginLink))
-	mux.HandleFunc("GET /auth/link", s.handleLoginLink)
+	mux.HandleFunc("GET /auth/link", s.limited(s.gates.link, s.handleLoginLink))
+	mux.HandleFunc("POST /auth/link", s.limited(s.gates.link, s.handleConfirmLoginLink))
 	mux.HandleFunc("GET /api/v1/me", s.auth(s.handleMe))
 	mux.HandleFunc("PUT /api/v1/me/timezone", s.auth(s.handleSetTimezone))
 	mux.HandleFunc("GET /api/v1/users", s.adminAuth(s.handleListUsers))
@@ -282,7 +297,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/env", s.auth(s.handleSetEnv))
 	mux.HandleFunc("DELETE /api/v1/env/{key}", s.auth(s.handleDeleteEnv))
 
-	mux.HandleFunc("POST /api/v1/workers/register", s.handleRegister)
+	mux.HandleFunc("POST /api/v1/workers/register", s.limited(s.gates.register, s.handleRegister))
 	mux.HandleFunc("GET /api/v1/workers/connect", s.handleWorkerConnect)
 	mux.HandleFunc("GET /api/v1/meta/github-token", s.meta(s.handleMetaGitHubToken))
 	mux.HandleFunc("GET /api/v1/meta/github-user-token", s.meta(s.handleMetaGitHubUserToken))

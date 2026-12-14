@@ -139,6 +139,8 @@ type RoutineTrigger struct {
 	Cron       string      `json:"cron,omitempty"`
 	Every      string      `json:"every,omitempty"`
 	URL        string      `json:"url,omitempty"`
+	Signed     bool        `json:"signed,omitempty"`
+	Secret     string      `json:"secret,omitempty"`
 	Describe   string      `json:"describe,omitempty"`
 	NextFireAt *time.Time  `json:"nextFireAt,omitempty"`
 	LastFireAt *time.Time  `json:"lastFireAt,omitempty"`
@@ -195,12 +197,19 @@ type Routine struct {
 }
 
 type RoutineTriggerInput struct {
-	ID    string      `json:"id,omitempty"`
-	Kind  TriggerKind `json:"kind"`
-	At    string      `json:"at,omitempty"`
-	Cron  string      `json:"cron,omitempty"`
-	Every string      `json:"every,omitempty"`
+	ID     string      `json:"id,omitempty"`
+	Kind   TriggerKind `json:"kind"`
+	At     string      `json:"at,omitempty"`
+	Cron   string      `json:"cron,omitempty"`
+	Every  string      `json:"every,omitempty"`
+	Secret *string     `json:"secret,omitempty"`
 }
+
+type WebhookSigningRequest struct {
+	Secret string `json:"secret,omitempty"`
+}
+
+const GenerateWebhookSecret = "random"
 
 type RoutineInput struct {
 	Name        *string               `json:"name,omitempty"`

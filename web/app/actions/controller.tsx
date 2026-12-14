@@ -344,7 +344,7 @@ export default createController(routes, {
       } catch (error) {
         return unreachablePage(context, error)
       }
-      return withSession(context, async (session) => authPage(context, 'Authorize CLI', <DeviceApproval code={context.url.searchParams.get('code') ?? ''} login={session.status.user?.login} />))
+      return withSession(context, async (session) => authPage(context, 'Authorize CLI', <DeviceApproval login={session.status.user?.login} />))
     },
     sandboxes(context) {
       return withSession(context, async ({ api, status }) => {

@@ -3,6 +3,8 @@ package cli
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -12,6 +14,23 @@ import (
 func envOr(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
+	}
+	return def
+}
+
+func splitList(raw string) []string {
+	var out []string
+	for _, item := range strings.Split(raw, ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
+}
+
+func envInt(key string, def int) int {
+	if n, err := strconv.Atoi(os.Getenv(key)); err == nil {
+		return n
 	}
 	return def
 }
@@ -51,6 +70,8 @@ func serverCmd() *cobra.Command {
 	f.BoolVar(&cfg.AutoTLS, "tls", os.Getenv("BAT_TLS") == "1" || os.Getenv("BAT_TLS") == "true", "serve HTTPS with automatic Let's Encrypt certificates for the URL host and preview hosts; listens on --addr (use :443) and :80 (env BAT_TLS)")
 	f.StringVar(&cfg.ACMEEmail, "acme-email", os.Getenv("BAT_ACME_EMAIL"), "optional contact email for Let's Encrypt (env BAT_ACME_EMAIL)")
 	f.StringVar(&cfg.ACMEAddr, "acme-http-addr", envOr("BAT_ACME_HTTP_ADDR", ":80"), "HTTP listener used for redirects and ACME challenges")
+	f.StringSliceVar(&cfg.TrustedProxies, "trusted-proxy", splitList(os.Getenv("BAT_TRUSTED_PROXIES")), "IP or CIDR of a reverse proxy in front of the server whose X-Forwarded-For is believed; loopback is always trusted (repeatable, env BAT_TRUSTED_PROXIES)")
+	f.IntVar(&cfg.WebhooksPerMinute, "webhook-rate", envInt("BAT_WEBHOOK_RATE", 60), "webhook calls each routine trigger accepts per minute before answering 429 (env BAT_WEBHOOK_RATE)")
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:   "setup-link",

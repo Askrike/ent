@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/hmac"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/schedule"
 	"github.com/Askrike/ent/internal/store"
 	"github.com/Askrike/ent/internal/version"
 )
@@ -47,9 +49,11 @@ func (s *Server) passwordSet(ctx context.Context) bool {
 }
 
 type principal struct {
-	user       api.User
-	sandboxID  string
-	fullAccess bool
+	user        api.User
+	sandboxID   string
+	fullAccess  bool
+	tokenID     string
+	sessionHash string
 }
 
 func (p principal) scoped() bool {
@@ -72,7 +76,10 @@ func (s *Server) authenticate(r *http.Request) (principal, bool) {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return s.tokenPrincipal(ctx, strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")))
 	}
-	userID, ok := s.sessionUserID(r)
+	if !cookieRequestAllowed(r) {
+		return principal{}, false
+	}
+	sessionHash, userID, ok := s.cookieSession(r)
 	if !ok {
 		return principal{}, false
 	}
@@ -86,7 +93,15 @@ func (s *Server) authenticate(r *http.Request) (principal, bool) {
 	if err != nil {
 		return principal{}, false
 	}
-	return principal{user: user}, true
+	return principal{user: user, sessionHash: sessionHash}, true
+}
+
+func cookieRequestAllowed(r *http.Request) bool {
+	switch r.Header.Get("Sec-Fetch-Site") {
+	case "same-site", "cross-site":
+		return r.Method == http.MethodGet && r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") != "iframe" && r.Header.Get("Sec-Fetch-Dest") != "frame"
+	}
+	return true
 }
 
 func (s *Server) secureCookies() bool {
@@ -101,12 +116,18 @@ func (s *Server) sessionCookieName() string {
 }
 
 func (s *Server) sessionUserID(r *http.Request) (string, bool) {
+	_, userID, ok := s.cookieSession(r)
+	return userID, ok
+}
+
+func (s *Server) cookieSession(r *http.Request) (string, string, bool) {
 	c, err := r.Cookie(s.sessionCookieName())
 	if err != nil || c.Value == "" {
-		return "", false
+		return "", "", false
 	}
-	userID, err := s.store.SessionUser(r.Context(), hashToken(c.Value))
-	return userID, err == nil
+	hash := hashToken(c.Value)
+	userID, err := s.store.SessionUser(r.Context(), hash)
+	return hash, userID, err == nil
 }
 
 func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, bool) {
@@ -118,7 +139,7 @@ func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, b
 	if err != nil {
 		return principal{}, false
 	}
-	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin}, true
+	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin, tokenID: owner.TokenID}, true
 }
 
 func (s *Server) authenticated(r *http.Request) bool {
@@ -274,7 +295,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (s *Server) newAPIToken(ctx context.Context, userID, name string) (api.APIToken, error) {
+const maxTokenLifetime = 5 * 365 * 24 * time.Hour
+
+func (s *Server) newAPIToken(ctx context.Context, userID, name string, expiresAt *time.Time) (api.APIToken, error) {
 	raw := "bat_" + randomHex(24)
 	t := api.APIToken{
 		ID:        randomID(10),
@@ -282,11 +305,52 @@ func (s *Server) newAPIToken(ctx context.Context, userID, name string) (api.APIT
 		Prefix:    raw[:10],
 		Token:     raw,
 		CreatedAt: time.Now().UTC(),
+		ExpiresAt: expiresAt,
 	}
 	if err := s.store.CreateAPIToken(ctx, t, hashToken(raw), userID); err != nil {
 		return t, err
 	}
 	return t, nil
+}
+
+func tokenExpiry(expiresIn string, now time.Time) (*time.Time, error) {
+	expiresIn = strings.TrimSpace(expiresIn)
+	if expiresIn == "" || expiresIn == "never" {
+		return nil, nil
+	}
+	d, err := schedule.ParseEvery(expiresIn)
+	if err != nil {
+		return nil, errors.New("expiresIn must look like 12h, 30d or 365d")
+	}
+	if d < time.Hour || d > maxTokenLifetime {
+		return nil, errors.New("tokens can expire after at least 1 hour and at most 5 years")
+	}
+	at := now.Add(d).UTC().Truncate(time.Second)
+	return &at, nil
+}
+
+func (s *Server) handleSignOutEverywhere(w http.ResponseWriter, r *http.Request) {
+	var req api.SignOutEverywhereRequest
+	if r.ContentLength != 0 {
+		if err := readJSON(r, &req); err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	p := principalFrom(r.Context())
+	keepSession, keepToken := "", ""
+	if req.KeepCurrent {
+		keepSession, keepToken = p.sessionHash, p.tokenID
+	}
+	sessions, tokens, err := s.store.SignOutEverywhere(r.Context(), p.user.ID, keepSession, keepToken)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !req.KeepCurrent && p.sessionHash != "" {
+		http.SetCookie(w, &http.Cookie{Name: s.sessionCookieName(), Value: "", Path: "/", MaxAge: -1, Secure: s.secureCookies()})
+	}
+	writeJSON(w, http.StatusOK, api.SignOutEverywhereResult{EndedSessions: sessions, RevokedTokens: tokens})
 }
 
 func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request) {
@@ -312,7 +376,12 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "token names are at most 100 characters")
 		return
 	}
-	t, err := s.newAPIToken(r.Context(), principalFrom(r.Context()).user.ID, req.Name)
+	expiresAt, err := tokenExpiry(req.ExpiresIn, time.Now())
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	t, err := s.newAPIToken(r.Context(), principalFrom(r.Context()).user.ID, req.Name, expiresAt)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -332,15 +401,43 @@ func (s *Server) handleDeleteToken(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+const (
+	userCodeAlphabet = "BCDFGHJKLMNPQRSTVWXZ"
+	userCodeGroups   = 3
+	userCodeGroupLen = 4
+	deviceNameLimit  = 100
+)
+
 func userCode() string {
-	const alphabet = "BCDFGHJKLMNPQRSTVWXZ"
-	b := []byte(randomHex(8))
-	out := make([]byte, 0, 9)
-	for i := 0; i < 8; i++ {
-		if i == 4 {
+	out := make([]byte, 0, userCodeGroups*(userCodeGroupLen+1))
+	for len(out) < cap(out)-1 {
+		if len(out)%(userCodeGroupLen+1) == userCodeGroupLen {
+			out = append(out, '-')
+			continue
+		}
+		var b [1]byte
+		rand.Read(b[:])
+		if int(b[0]) >= 256-256%len(userCodeAlphabet) {
+			continue
+		}
+		out = append(out, userCodeAlphabet[int(b[0])%len(userCodeAlphabet)])
+	}
+	return string(out)
+}
+
+func normalizeUserCode(raw string) string {
+	var compact []byte
+	for _, c := range strings.ToUpper(raw) {
+		if c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' {
+			compact = append(compact, byte(c))
+		}
+	}
+	var out []byte
+	for i, c := range compact {
+		if i > 0 && i%userCodeGroupLen == 0 {
 			out = append(out, '-')
 		}
-		out = append(out, alphabet[int(b[i]+byte(i*7))%len(alphabet)])
+		out = append(out, c)
 	}
 	return string(out)
 }
@@ -350,19 +447,27 @@ func (s *Server) handleDeviceStart(w http.ResponseWriter, r *http.Request) {
 		Name string `json:"name"`
 	}
 	readJSON(r, &req)
+	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
 		req.Name = "cli"
+	}
+	if len([]rune(req.Name)) > deviceNameLimit {
+		req.Name = string([]rune(req.Name)[:deviceNameLimit])
 	}
 	code := randomHex(24)
 	uc := userCode()
 	if err := s.store.CreateDeviceCode(r.Context(), hashToken(code), uc, req.Name, deviceTTL); err != nil {
+		if errors.Is(err, store.ErrTooManyDeviceCodes) {
+			tooManyRequests(w, time.Minute)
+			return
+		}
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, api.DeviceCode{
 		Code:       code,
 		UserCode:   uc,
-		VerifyURL:  s.cfg.BaseURL + "/device?code=" + uc,
+		VerifyURL:  s.cfg.BaseURL + "/device",
 		ExpiresAt:  time.Now().Add(deviceTTL).UTC(),
 		IntervalMS: 1500,
 	})
@@ -376,12 +481,31 @@ func (s *Server) handleDevicePoll(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	status, token, err := s.store.PollDeviceCode(r.Context(), hashToken(req.Code))
+	approval, err := s.store.PollDeviceCode(r.Context(), hashToken(req.Code))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, api.DevicePoll{Status: status, Token: token})
+	if approval.Status != "approved" {
+		writeJSON(w, http.StatusOK, api.DevicePoll{Status: approval.Status})
+		return
+	}
+	t, err := s.newAPIToken(r.Context(), approval.UserID, approval.Name, nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, api.DevicePoll{Status: approval.Status, Token: t.Token})
+}
+
+func (s *Server) handleDeviceInfo(w http.ResponseWriter, r *http.Request) {
+	uc := normalizeUserCode(r.URL.Query().Get("code"))
+	name, err := s.store.DeviceCodeName(r.Context(), uc)
+	if err != nil {
+		writeError(w, http.StatusNotFound, "code not found or expired")
+		return
+	}
+	writeJSON(w, http.StatusOK, api.DeviceInfo{UserCode: uc, Name: name})
 }
 
 func (s *Server) handleDeviceApprove(w http.ResponseWriter, r *http.Request) {
@@ -390,19 +514,13 @@ func (s *Server) handleDeviceApprove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	uc := strings.ToUpper(strings.TrimSpace(req.UserCode))
+	uc := normalizeUserCode(req.UserCode)
 	name, err := s.store.DeviceCodeName(r.Context(), uc)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "code not found or expired")
 		return
 	}
-	t, err := s.newAPIToken(r.Context(), principalFrom(r.Context()).user.ID, name)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if err := s.store.ApproveDeviceCode(r.Context(), uc, t.Token); err != nil {
-		s.store.DeleteAPIToken(r.Context(), t.ID, principalFrom(r.Context()).user.ID)
+	if err := s.store.ApproveDeviceCode(r.Context(), uc, principalFrom(r.Context()).user.ID); err != nil {
 		writeError(w, http.StatusNotFound, "code not found or expired")
 		return
 	}

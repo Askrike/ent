@@ -28,7 +28,7 @@ func apiExec(script string) api.ExecRequest {
 }
 
 func adminCommands() []*cobra.Command {
-	return []*cobra.Command{loginCmd(), setupCmd(), dashboardLinkCmd(), logoutCmd(), statusCmd(), workerCmd(), usersCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
+	return []*cobra.Command{loginCmd(), setupCmd(), dashboardLinkCmd(), logoutCmd(), tokensCmd(), statusCmd(), workerCmd(), usersCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
 }
 
 func normalizeURL(u string) string {
@@ -81,7 +81,7 @@ func loginCmd() *cobra.Command {
 				if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/device", map[string]string{"name": loginTokenNamePrefix + host}, &dc); err != nil {
 					return err
 				}
-				fmt.Fprintf(os.Stderr, "\n%s Sign in with GitHub in your browser, then approve the code %s\n", bold("›"), bold(dc.UserCode))
+				fmt.Fprintf(os.Stderr, "\n%s Sign in with GitHub in your browser, then type the code %s there\n", bold("›"), bold(dc.UserCode))
 				fmt.Fprintf(os.Stderr, "  %s\n  %s\n", dim("Browser didn't open? Go to"), cyan(dc.VerifyURL))
 				openBrowser(dc.VerifyURL)
 				deadline := time.Now().Add(10 * time.Minute)

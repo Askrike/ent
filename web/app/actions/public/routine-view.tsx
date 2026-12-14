@@ -17,6 +17,7 @@ import {
   routineHref,
   routineLabel,
   routineSecretName,
+  signingSecretName,
   runDuration,
   runSessionHref,
   tokenSecretName,
@@ -118,8 +119,31 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
 function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger; url: string | null; baseUrl: string; onRotate: () => void }>) {
   let expanded = false
   let shownUrl: string | null = null
+  let signed: boolean | null = null
+  let secret: string | null = null
+  let signing = false
+  let signingError: string | null = null
+
+  async function setSigning(require: boolean) {
+    let { routine, trigger } = handle.props
+    signing = true
+    signingError = null
+    handle.update()
+    try {
+      let path = `/api/v1/routines/${encodeURIComponent(routine.id)}/triggers/${encodeURIComponent(trigger.id)}/signing`
+      let result = await api<RoutineTrigger>(path, require ? { method: 'PUT', body: {} } : { method: 'DELETE' })
+      signed = !!result.signed
+      secret = result.secret ?? null
+    } catch (caught) {
+      signingError = errorMessage(caught)
+    }
+    signing = false
+    handle.update()
+  }
+
   return () => {
     let { routine, trigger, url, baseUrl, onRotate } = handle.props
+    let requiresSignature = signed ?? !!trigger.signed
     if (url && url !== shownUrl) {
       shownUrl = url
       expanded = true
@@ -168,14 +192,48 @@ function WebhookSetup(handle: Handle<{ routine: Routine; trigger: RoutineTrigger
               </button>
             </div>
           )}
+          {secret ? (
+            <>
+              <div class="callout warn">
+                <Icon name="key" />
+                <span>
+                  <strong>This secret is shown only now.</strong> Store it as the repository secret <code>{signingSecretName}</code>. Calls without a matching{' '}
+                  <code>X-Hub-Signature-256</code> header are refused.
+                </span>
+              </div>
+              <div class="input-group">
+                <input class="input mono" readOnly value={secret} aria-label="Webhook secret" mix={on('focus', (event) => event.currentTarget.select())} />
+                <CopyButton value={secret} label="Copy" />
+              </div>
+            </>
+          ) : (
+            <div class="row routine-webhook-hidden">
+              <p class="muted small">
+                {requiresSignature
+                  ? 'Calls must be signed with the webhook secret, as GitHub signs its webhooks (X-Hub-Signature-256).'
+                  : 'Anyone with the link can call it. Require a signature so a leaked link alone is not enough.'}
+              </p>
+              <span class="spacer" />
+              {requiresSignature && (
+                <button type="button" class="btn btn-sm btn-ghost" disabled={signing} mix={on('click', () => setSigning(false))}>
+                  Stop requiring
+                </button>
+              )}
+              <button type="button" class="btn btn-sm" disabled={signing} mix={on('click', () => setSigning(true))}>
+                {signing ? <Spinner /> : <Icon name="key" size={13} />}
+                {requiresSignature ? 'Make a new secret' : 'Require a signature'}
+              </button>
+            </div>
+          )}
+          <ErrorText message={signingError} />
           <div class="field">
-            <span class="label">1. Store the link and an ent API token as repository secrets</span>
-            <CodeBlock code={`gh secret set ${routineSecretName}\ngh secret set ${tokenSecretName}`} />
+            <span class="label">1. Store the link{requiresSignature ? ', its secret' : ''} and an ent API token as repository secrets</span>
+            <CodeBlock code={`gh secret set ${routineSecretName}\n${requiresSignature ? `gh secret set ${signingSecretName}\n` : ''}gh secret set ${tokenSecretName}`} />
             <span class="hint">Make the token under Settings › API tokens. The workflow uses it only to read the run’s status.</span>
           </div>
           <div class="field">
             <span class="label">2. Commit a GitHub Actions workflow</span>
-            <CodeBlock code={githubWorkflow(baseUrl, routine.name)} prompt={false} />
+            <CodeBlock code={githubWorkflow(baseUrl, routine.name, requiresSignature)} prompt={false} />
             <span class="hint">Runs the routine on every push, then waits for Claude and fails the check if the run fails.</span>
           </div>
         </div>

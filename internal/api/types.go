@@ -332,10 +332,21 @@ type APIToken struct {
 	Token      string     `json:"token,omitempty"`
 	CreatedAt  time.Time  `json:"createdAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
 }
 
 type CreateAPITokenRequest struct {
-	Name string `json:"name"`
+	Name      string `json:"name"`
+	ExpiresIn string `json:"expiresIn,omitempty"`
+}
+
+type SignOutEverywhereRequest struct {
+	KeepCurrent bool `json:"keepCurrent"`
+}
+
+type SignOutEverywhereResult struct {
+	EndedSessions int `json:"endedSessions"`
+	RevokedTokens int `json:"revokedTokens"`
 }
 
 type Status struct {
@@ -399,6 +410,11 @@ type DeviceCode struct {
 type DevicePoll struct {
 	Status string `json:"status"`
 	Token  string `json:"token,omitempty"`
+}
+
+type DeviceInfo struct {
+	UserCode string `json:"userCode"`
+	Name     string `json:"name"`
 }
 
 type DeviceApproveRequest struct {

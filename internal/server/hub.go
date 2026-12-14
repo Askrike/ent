@@ -240,11 +240,7 @@ func (s *Server) handleWorkerConnect(w http.ResponseWriter, r *http.Request) {
 		s.log.Info("worker disconnected", "node", node.Name)
 	}()
 
-	addr := r.Header.Get("X-Forwarded-For")
-	if addr == "" {
-		addr, _, _ = net.SplitHostPort(r.RemoteAddr)
-	}
-	s.store.UpdateNodeRuntime(r.Context(), node.ID, &hello.Info, &hello.Stats, &hello.Image, strings.TrimSpace(strings.Split(addr, ",")[0]))
+	s.store.UpdateNodeRuntime(r.Context(), node.ID, &hello.Info, &hello.Stats, &hello.Image, s.clientIP(r))
 	s.log.Info("worker connected", "node", node.Name, "version", hello.Info.Version, "sandboxes", len(hello.Sandboxes))
 	s.publishNode(node.ID)
 	s.publishNodeSandboxes(node.ID)

@@ -132,7 +132,7 @@ func TestAdminSandboxTokenHasFullAccess(t *testing.T) {
 	other := addSandbox(t, s, user.ID, "sbother", "")
 	addSandbox(t, s, user.ID, "sbstranger", "")
 
-	owner, err := s.newAPIToken(ctx, user.ID, "owner")
+	owner, err := s.newAPIToken(ctx, user.ID, "owner", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestAdminSandboxKeepsTokenWhenSandboxAccessIsOff(t *testing.T) {
 	ctx := context.Background()
 	admin := addUser(t, s, "admin", true)
 	rec := addSandbox(t, s, admin.ID, "sbadmin", "")
-	owner, _ := s.newAPIToken(ctx, admin.ID, "owner")
+	owner, _ := s.newAPIToken(ctx, admin.ID, "owner", nil)
 
 	patchAdmin(s, rec.ID, owner.Token, true)
 	updated, _ := s.store.Sandbox(ctx, rec.ID)
