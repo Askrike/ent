@@ -10,12 +10,14 @@ import { ErrorText, Spinner, Switch } from './ui.tsx'
 export function NotificationsCard(handle: Handle<{ id: string }>) {
   let support = typeof window === 'undefined' ? null : pushSupport()
   let enabled = false
+  let known = false
   let busy = false
   let error: string | null = null
 
   handle.queueTask(async () => {
     support = pushSupport()
     if (support.supported) enabled = Boolean(await currentSubscription().catch(() => null))
+    known = true
     handle.update()
   })
 
@@ -65,7 +67,7 @@ export function NotificationsCard(handle: Handle<{ id: string }>) {
             <div class="spacer">
               <h2 class="integration-title" id={`${handle.props.id}-title`}>
                 Notifications
-                {enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>}
+                {known && (enabled ? <span class="badge success">On</span> : <span class="badge">Off</span>)}
               </h2>
               <p class="muted small" style={{ marginTop: '4px' }}>
                 Get a notification on this device when a Claude session in one of your sandboxes needs you or finishes its turn, unless you are already
