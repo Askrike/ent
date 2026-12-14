@@ -359,7 +359,7 @@ export interface ClaudeSession {
   channel?: boolean
 }
 
-export type OriginKind = 'routine' | 'terminal' | 'dashboard' | 'api'
+export type OriginKind = 'routine' | 'terminal' | 'dashboard' | 'api' | 'slack'
 
 export interface Origin {
   kind: OriginKind
@@ -873,4 +873,46 @@ export interface AppRequest {
   error?: string
   createdAt: string
   updatedAt: string
+}
+
+export interface SlackInstallation {
+  teamId: string
+  teamName: string
+  teamDomain?: string
+  botUserId: string
+  installedBy?: string
+  installedAt: string
+}
+
+export interface SlackLink {
+  teamId: string
+  teamName?: string
+  slackUserId: string
+  slackName?: string
+  defaultSandbox?: string
+  linkedAt: string
+}
+
+export interface SlackStatus {
+  configured: boolean
+  appId?: string
+  botName: string
+  installations: SlackInstallation[]
+  links: SlackLink[]
+  admin: boolean
+  createAppUrl?: string
+  manifest?: string
+  installUrl?: string
+  linkUrl?: string
+  eventsUrl: string
+  redirectUrl: string
+}
+
+export interface SlackAppRequest {
+  configToken?: string
+  appId?: string
+  clientId?: string
+  clientSecret?: string
+  signingSecret?: string
+  botName?: string
 }

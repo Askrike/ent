@@ -9,6 +9,7 @@ import { plainText } from './markdown.ts'
 import { modelVersion } from './session-models.ts'
 import type { IconName } from './icons.tsx'
 import { byUpdated, promptSummary, sessionHref, sessionState, sessionTitle, shortenPath, type SessionState } from './session-format.ts'
+import { slackOriginLabel } from './slack-format.ts'
 import type { ClaudeSession } from './types.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
 import { archiveSession, deleteSession, interruptSession, restoreSession } from './session-input.ts'
@@ -206,6 +207,12 @@ export function SessionList(
                       <span class="session-chip session-chip-routine" title={session.origin.name ? `Started by routine ${session.origin.name}` : 'Started by a routine'}>
                         <Icon name="repeat" size={12} />
                         routine
+                      </span>
+                    )}
+                    {session.origin?.kind === 'slack' && (
+                      <span class="session-chip session-chip-slack" title={`Started from Slack in ${slackOriginLabel(session.origin)}`}>
+                        <Icon name="slack" size={12} />
+                        <span class="session-chip-text">{slackOriginLabel(session.origin)}</span>
                       </span>
                     )}
                   </span>

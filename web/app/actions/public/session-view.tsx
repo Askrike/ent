@@ -32,6 +32,7 @@ import { subscribe } from './live.ts'
 import { fromLabel, humanName, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
 import { MessageQueue, RoutineToolCard, SessionRoutines } from './session-mailbox.tsx'
 import { sessionMoved, slashQuery } from './slash-commands.ts'
+import { slackOriginHref, slackOriginLabel } from './slack-format.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
 import { modelFamily, modelLabel, modelOptions, modelVersion } from './session-models.ts'
@@ -46,7 +47,7 @@ import { SessionTerminal } from './session-terminal.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import { LoginToolCard } from './login-card.tsx'
-import type { ClaudeSession, Message, MessageMode, Routine, SandboxState, SessionEvent } from './types.ts'
+import type { ClaudeSession, Message, MessageMode, Origin, Routine, SandboxState, SessionEvent } from './types.ts'
 import { historyEntryKey, loadedByBackOrForward, readingPosition, rememberReadingPosition } from './reading-position.ts'
 import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
@@ -911,6 +912,7 @@ export const SessionView = clientEntry(
                   Started by routine <strong>{session.origin.name ? humanName(session.origin.name) : session.origin.id}</strong>
                 </a>
               )}
+              {session.origin?.kind === 'slack' && SlackOrigin(session.origin)}
               {session.archived && (
                 <span class="pill session-pill tone-archived">
                   <Icon name="archive" size={11} />
@@ -1340,7 +1342,7 @@ function UserMessage(handle: Handle<{ event: SessionEvent }>) {
         <div class="msg-user-stack">
           {label && (
             <span class="msg-user-from">
-              <Icon name={event.from?.kind === 'routine' ? 'repeat' : event.from?.kind === 'reminder' ? 'clock' : 'cornerDownLeft'} size={11} />
+              <Icon name={event.from?.kind === 'routine' ? 'repeat' : event.from?.kind === 'reminder' ? 'clock' : event.from?.kind === 'slack' ? 'slack' : 'cornerDownLeft'} size={11} />
               {label}
             </span>
           )}
@@ -1480,4 +1482,23 @@ function SessionRelatives(handle: Handle<{ session: ClaudeSession; sessions: Cla
       </div>
     )
   }
+}
+
+function SlackOrigin(origin: Origin) {
+  let href = slackOriginHref(origin)
+  let content = (
+    <>
+      <Icon name="slack" size={12} />
+      From Slack <strong>{slackOriginLabel(origin)}</strong>
+    </>
+  )
+  return href ? (
+    <a class="origin-badge" href={href} target="_blank" rel="noopener noreferrer" title="This session was started from Slack. Replies in the Slack thread come here.">
+      {content}
+    </a>
+  ) : (
+    <span class="origin-badge" title="This session was started from Slack. Replies in the Slack thread come here.">
+      {content}
+    </span>
+  )
 }

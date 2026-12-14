@@ -8371,7 +8371,8 @@ html[data-terminal-docked] {
   border-color: var(--accent);
 }
 
-.session-chip-routine {
+.session-chip-routine,
+.session-chip-slack {
   color: var(--accent);
   background: var(--accent-soft);
 }
@@ -11042,4 +11043,267 @@ video.file-media {
 
 .list-row-note {
   font-size: 12.5px;
+}
+
+.slack-card {
+  margin-bottom: 24px;
+}
+
+.slack-logo {
+  color: #611f69;
+}
+
+@media (prefers-color-scheme: dark) {
+  .slack-logo {
+    color: #e0b3e4;
+  }
+}
+
+.slack-steps {
+  gap: 18px;
+}
+
+.slack-steps > li + li::after {
+  top: -14px;
+  height: 10px;
+}
+
+.slack-steps > li.done::before {
+  border-color: color-mix(in srgb, var(--success) 50%, transparent);
+  color: var(--success);
+}
+
+.slack-steps .step-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.slack-step-done {
+  color: var(--success);
+}
+
+.slack-steps .hint,
+.slack-form .hint {
+  margin: 0;
+}
+
+.slack-steps code,
+.slack-howto code {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.slack-form {
+  gap: 12px;
+  max-width: 560px;
+}
+
+.slack-form .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.slack-form-foot {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.slack-block {
+  gap: 8px;
+}
+
+.slack-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.slack-block-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.slack-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.slack-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+
+.slack-item + .slack-item {
+  border-top: 1px solid var(--border);
+}
+
+.slack-item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.slack-item-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.slack-item-name .faint {
+  font-weight: 400;
+}
+
+.slack-item-meta {
+  font-size: 12.5px;
+  color: var(--text-3);
+  overflow-wrap: anywhere;
+}
+
+.slack-item-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+}
+
+.slack-default {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.slack-default-label {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.slack-default .select {
+  width: 200px;
+  max-width: 100%;
+}
+
+.slack-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+
+.slack-empty .hint,
+.slack-howto,
+.slack-waiting {
+  margin: 0;
+}
+
+.slack-howto {
+  line-height: 1.7;
+}
+
+.slack-admin {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.slack-admin > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.slack-admin > summary::-webkit-details-marker {
+  display: none;
+}
+
+.slack-admin > summary:hover {
+  color: var(--text);
+}
+
+.slack-admin-chevron {
+  transition: transform 0.15s ease;
+}
+
+.slack-admin[open] .slack-admin-chevron {
+  transform: rotate(90deg);
+}
+
+.slack-admin-body {
+  margin-top: 12px;
+  gap: 12px;
+}
+
+.slack-manifest > summary {
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.slack-manifest-body {
+  position: relative;
+  margin-top: 8px;
+}
+
+.slack-manifest-body pre {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.slack-manifest-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--panel);
+}
+
+@media (max-width: 640px) {
+  .slack-item.slack-link {
+    flex-wrap: wrap;
+  }
+  .slack-item.slack-link .slack-item-text {
+    flex: 1 1 100%;
+  }
+  .slack-default {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .slack-default .select {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+  }
 }

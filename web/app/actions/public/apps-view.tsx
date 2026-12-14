@@ -19,8 +19,10 @@ import {
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
+import { SlackCard } from './slack-card.tsx'
+import { slackMatches } from './slack-format.ts'
 import { toast } from './toast.ts'
-import type { App, AppAuthKind, AppRequest, AppsList } from './types.ts'
+import type { App, AppAuthKind, AppRequest, AppsList, Sandbox, SlackStatus } from './types.ts'
 import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
 type Pending = { kind: 'disconnect'; app: App } | { kind: 'remove'; app: App }
@@ -35,7 +37,7 @@ function adminPath(app: App) {
 
 export const AppsView = clientEntry(
   import.meta.url,
-  function AppsView(handle: Handle<{ list: AppsList; admin: boolean; focus: string; request?: AppRequest }>) {
+  function AppsView(handle: Handle<{ list: AppsList; admin: boolean; focus: string; request?: AppRequest; slack?: SlackStatus | null; sandboxes?: Sandbox[] }>) {
     let list = handle.props.list
     let query = ''
     let focus = handle.props.focus
@@ -570,6 +572,7 @@ export const AppsView = clientEntry(
             </label>
           </div>
           {RequestBanner()}
+          {handle.props.slack && slackMatches(query) && <SlackCard status={handle.props.slack} sandboxes={handle.props.sandboxes ?? []} />}
           {groups.length === 0 ? (
             <div class="card logins-empty">
               <Icon name="plug" size={20} />
