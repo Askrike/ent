@@ -80,6 +80,7 @@ export function ConsolePane(
   let maximized = false
   let ctrl = false
   let wasRunning = false
+  let waitedToRun = false
   let wasOffline = false
   let wasActive = false
   let openedOnce = false
@@ -297,6 +298,8 @@ export function ConsolePane(
     let { kind, sandbox, docked, onClose } = handle.props
     let running = sandbox.state === 'running'
     if (running && !wasRunning) handle.queueTask(open)
+    if (running && !wasRunning && waitedToRun && handle.props.active && phone && kind === 'terminal' && !maximized) handle.queueTask(expand)
+    waitedToRun = !running && (waitedToRun || handle.props.active)
     if (!running && wasRunning) {
       close()
       state = { kind: 'connecting' }
