@@ -166,6 +166,10 @@ import Testing
         #expect(bodies.count == 2)
         #expect(bodies[0]["idempotencyKey"] as? String == bodies[1]["idempotencyKey"] as? String)
         #expect(bodies[0]["text"] as? String == "hello")
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages/m1/now", json: #"{"message":{"id":"m1","status":"delivering","mode":"interrupt"}}"#)
+        await model.sendOutgoingNow(model.outgoing[0].id)
+        #expect(transport.requests("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages/m1/now").count == 1)
+        #expect(model.outgoing.first?.mode == .interrupt)
         model.handle(.live([event("u9:0", .user, text: "hello")]))
         #expect(model.outgoing.isEmpty)
     }

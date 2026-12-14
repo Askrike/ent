@@ -344,6 +344,16 @@ public final class SessionModel {
         }
     }
 
+    public func sendOutgoingNow(_ id: String) async {
+        guard let messageId = outgoing.first(where: { $0.id == id })?.messageId else { return }
+        do {
+            try await account.client.sendMessageNow(key, messageId: messageId)
+            if let index = outgoing.firstIndex(where: { $0.id == id }) { outgoing[index].mode = .interrupt }
+        } catch {
+            lastError = Account.describe(error)
+        }
+    }
+
     public func sendNow(_ message: Message) async {
         do {
             try await account.client.sendMessageNow(key, messageId: message.id)

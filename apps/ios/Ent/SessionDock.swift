@@ -508,57 +508,89 @@ struct QueueStrip: View {
                 ForEach(remote) { message in
                     QueueRow(
                         text: message.text,
-                        detail: message.status == .delivering ? "Sending…" : "Queued",
+                        label: message.status == .delivering ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
                         systemImage: "clock",
-                        onSendNow: sendNowAction(message)
+                        onSendNow: remoteSendNow(message)
                     ) {
                         Task { await model.cancelQueued(message) }
                     }
                 }
                 ForEach(waiting) { message in
-                    QueueRow(text: message.text, detail: message.state == .sending ? "Sending…" : "Queued", systemImage: message.state == .sending ? "arrow.up.circle" : "clock") {
+                    QueueRow(
+                        text: message.text,
+                        label: message.state == .sending ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
+                        systemImage: "clock",
+                        onSendNow: ownSendNow(message)
+                    ) {
                         model.discard(message.id)
                     }
                 }
                 ForEach(failed) { message in
-                    HStack {
-                        QueueRow(text: message.text, detail: failureText(message), systemImage: "exclamationmark.circle", tint: Color.entDanger) {
-                            model.discard(message.id)
-                        }
-                        Button("Retry") { model.retry(message.id) }
-                            .font(.footnote.weight(.semibold))
+                    QueueRow(
+                        text: message.text,
+                        label: "Not sent",
+                        systemImage: "exclamationmark.circle",
+                        tint: Color.entDanger,
+                        note: failureReason(message),
+                        retry: { model.retry(message.id) }
+                    ) {
+                        model.discard(message.id)
                     }
                 }
             }
         }
     }
 
-    private func sendNowAction(_ message: Message) -> (() -> Void)? {
+    private func remoteSendNow(_ message: Message) -> (() -> Void)? {
         guard message.status == .pending, message.mode == .queue else { return nil }
         return { Task { await model.sendNow(message) } }
     }
 
-    private func failureText(_ message: OutgoingMessage) -> String {
-        if case .failed(let reason) = message.state { return "Not sent · \(reason)" }
-        return ""
+    private func ownSendNow(_ message: OutgoingMessage) -> (() -> Void)? {
+        guard message.state == .queued, message.mode == .queue, message.messageId != nil else { return nil }
+        return { Task { await model.sendOutgoingNow(message.id) } }
+    }
+
+    private func failureReason(_ message: OutgoingMessage) -> String? {
+        if case .failed(let reason) = message.state, !reason.isEmpty { return reason }
+        return nil
     }
 }
 
 struct QueueRow: View {
     let text: String
-    let detail: String
+    let label: String
     let systemImage: String
     var tint: Color = .secondary
+    var note: String?
     var onSendNow: (() -> Void)?
+    var retry: (() -> Void)?
     let onCancel: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: systemImage).foregroundStyle(tint)
+            Image(systemName: systemImage)
+                .font(.footnote)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(text).font(.footnote).lineLimit(2)
-                Text(detail).font(.caption2).foregroundStyle(tint == .secondary ? Color.secondary : tint).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(label)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(tint)
+                    Text(text)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if let note {
+                    Text(note)
+                        .font(.caption2)
+                        .foregroundStyle(tint)
+                        .lineLimit(1)
+                }
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
             if let onSendNow {
                 Button("Send Now", action: onSendNow)
@@ -566,14 +598,24 @@ struct QueueRow: View {
                     .buttonStyle(.borderless)
                     .accessibilityHint("Interrupts Claude and sends this message now")
             }
+            if let retry {
+                Button("Retry", action: retry)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderless)
+            }
             Button(action: onCancel) {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Cancel message")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
+        .frame(minHeight: 36)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         .accessibilityElement(children: .contain)
     }
