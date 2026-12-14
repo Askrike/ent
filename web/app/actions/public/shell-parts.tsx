@@ -308,6 +308,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
   publishSessions(sessions)
   let fetchedAt = 0
   let openFamilies = new Set<string>()
+  let showingCache = false
 
   function toggleFamily(key: string) {
     if (openFamilies.has(key)) openFamilies.delete(key)
@@ -328,6 +329,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
     let cached = handle.props.sessions ? null : readInbox()
     if (cached) {
       sessions = cached
+      showingCache = true
       handle.update()
     }
     let lastFetched = ''
@@ -339,6 +341,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
         return
       }
       lastFetched = fetched
+      showingCache = false
       sessions = fresh
       publishSessions(sessions)
       fetchedAt = startedAt
@@ -394,7 +397,7 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
           {entries.map(({ family, children }) => {
             let key = familyKey(family.root)
             let holdsCurrent = children.some((child) => isSessionPath(child, current))
-            let open = openFamilies.has(key) || holdsCurrent
+            let open = openFamilies.has(key) || (holdsCurrent && !showingCache)
             return (
               <li key={key} class="working-family" data-parent={children.length > 0 ? '' : undefined} data-open={open && children.length > 0 ? 'true' : 'false'}>
                 {renderRow(family.root, current, false)}
