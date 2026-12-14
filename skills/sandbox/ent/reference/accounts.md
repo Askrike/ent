@@ -32,6 +32,16 @@ There is no API key involved and no per-message charge from ent.
 
 Settings → Environment (or `ent env`) holds name and value pairs that reach every sandbox of the user, in `/etc/bat/env` and every login shell, updated in running sandboxes within seconds. This is where API keys and other secrets for apps belong, so they never pass through a chat. Open a new shell or restart a program to see a change.
 
+## Apps
+
+ent connects third-party apps (Linear, Notion, Sentry, Figma, Jira, Supabase, Neon, Stripe and more) through their remote MCP servers. The control plane holds each user's sign-in, encrypted, refreshes its tokens and calls the app for the sandbox, so no app token ever reaches a sandbox. Each user connects their own accounts; a connection serves every sandbox of that user.
+
+- In a session the tools come from the `apps` MCP server, named `mcp__apps__<app>_<tool>` (the app ID without dashes, such as `mcp__apps__linear_create_issue`). The list follows the user's connections live, without a restart.
+- `connect_app` (from the same server) takes an app's name, website or alias ("jira", "notion.so") and shows a Connect card in the session in the dashboard; the user signs in on the app's own page and the tool returns once the app is connected, or after 10 minutes with the card left waiting. If the app is already connected, turned off, unknown or needs an admin first, it says so straight away.
+- Settings → Apps (`$BAT_URL/settings/apps`) lists the catalogue: Connect, a key form for apps that sign in with an API key, Disconnect, and Sign in again when an app's sign-in expired.
+- Admins see For admins at the bottom: a switch per app (an app turned off is hidden from members and refused), a gear for an OAuth client ID and secret (HubSpot, Asana and Box need one, since they do not let ent register itself; the redirect URL is `$BAT_URL/api/v1/apps/callback`) or a shared key, and Add a custom app for any remote MCP server with sign-in OAuth, API key (per user, or one shared key for everyone) or none. MCP URLs must be `https://`.
+- Admins who run the server can also drop JSON files into the `apps/` folder of the server's data directory, or the folder named by `$ENT_APPS_DIR`. Each `*.json` file holds one app or an array of apps, such as `{"id":"atlassian","name":"Atlassian","mcpUrl":"https://mcp.atlassian.com/v2/mcp","aliases":["jira"],"auth":{"kind":"oauth","clientId":"$ATLASSIAN_CLIENT_ID","clientSecret":"$ATLASSIAN_CLIENT_SECRET"}}`; `clientId`, `clientSecret` and `key` may name environment variables of the server with `$NAME`. Files are read on every request, an app in a file replaces a built-in app with the same ID, and problems in a file show under For admins.
+
 ## API tokens
 
 Settings → API tokens creates tokens for the `ent` CLI and scripts.

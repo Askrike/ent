@@ -345,7 +345,7 @@ func (s *Server) callAppTool(ctx context.Context, userID string, call api.AppToo
 			if exposedToolName(c.app.def.ID, t.Name) != call.Name {
 				continue
 			}
-			var args map[string]any
+			args := map[string]any{}
 			if len(call.Arguments) > 0 && string(call.Arguments) != "null" {
 				if err := json.Unmarshal(call.Arguments, &args); err != nil {
 					return fail("arguments must be a JSON object: " + err.Error())
