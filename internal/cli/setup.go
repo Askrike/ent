@@ -316,7 +316,7 @@ func printCheatSheet(baseURL, sandbox string, github, claude bool) {
 	fmt.Fprintf(os.Stderr, "  %s end the session\n", key("/exit"))
 	fmt.Fprintf(os.Stderr, "\n  Close the terminal whenever you like. Claude keeps working in %s,\n  even with your laptop shut.\n", bold(sandbox))
 	fmt.Fprintf(os.Stderr, "\n  Watch and steer your sessions from a browser or your phone:\n  %s\n", cyan(baseURL+"/sessions"))
-	fmt.Fprintf(os.Stderr, "\n  Questions? Ask your coding agent, e.g. %s\n", bold("\"what can I do with ent?\""))
+	fmt.Fprintf(os.Stderr, "\n  Questions? Ask Claude in %s, e.g. %s\n", cyan("ent claude"), bold("\"what can I do with ent?\""))
 	if !claude {
 		fmt.Fprintf(os.Stderr, "\n  %s Claude isn't signed in yet, so Claude Code will ask you to log in. %s fixes that.\n", yellow("!"), cyan("ent setup"))
 	}
