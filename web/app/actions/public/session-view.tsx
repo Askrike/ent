@@ -571,6 +571,7 @@ export const SessionView = clientEntry(
       if (!signal) return
       clearTimeout(refreshTimer)
       refreshTimer = setTimeout(() => {
+        if (document.visibilityState !== 'visible') return
         refreshSession(sandboxId, sessionId, signal).catch(() => {})
       }, delay)
     }
