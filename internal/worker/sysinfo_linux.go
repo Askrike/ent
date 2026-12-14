@@ -190,5 +190,6 @@ func (w *Worker) stats() api.NodeStats {
 		MemUsedMB:     (total - avail) / 1024,
 		DiskFreeGB:    free,
 		SandboxDiskMB: w.vms.DiskUseMB(),
+		SandboxHost:   w.vms.HostStats(),
 	}
 }
