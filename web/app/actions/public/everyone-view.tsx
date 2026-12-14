@@ -8,7 +8,7 @@ import { pollWhileVisible } from './poll.ts'
 import { byNewest, sandboxHref } from './sandbox-actions.ts'
 import { byUpdated } from './session-format.ts'
 import { SessionList, applySessionAction } from './session-parts.tsx'
-import { SettingsTabs } from './settings-tabs.tsx'
+import { AdminTabs } from './admin-parts.tsx'
 import type { ClaudeSession, Sandbox } from './types.ts'
 import { SandboxStatusPill } from './ui.tsx'
 
@@ -80,10 +80,7 @@ export const EveryoneView = clientEntry(
       let everyone = people(sandboxes, sessions)
       return (
         <div class="page">
-          <div class="page-header settings-header">
-            <h1 class="page-title">Settings</h1>
-          </div>
-          <SettingsTabs current="everyone" />
+          <AdminTabs current="everyone" />
           <div class="page-header settings-intro">
             <p class="page-subtitle">
               Sandboxes and Claude sessions that belong to other people on this ent server. Only admins see this page; your own work stays on Sandboxes

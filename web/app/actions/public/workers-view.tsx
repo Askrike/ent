@@ -1,7 +1,7 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { SettingsTabs } from './settings-tabs.tsx'
+import { AdminTabs } from './admin-parts.tsx'
 import { AddWorkerDialog } from './add-worker-dialog.tsx'
 import { api } from './api.ts'
 import { workerGroups } from './capacity.ts'
@@ -51,10 +51,7 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
 
     return (
       <div class="page">
-        <div class="page-header settings-header">
-          <h1 class="page-title">Settings</h1>
-        </div>
-        <SettingsTabs current="workers" />
+        <AdminTabs current="workers" />
         <div class="page-header settings-intro">
           <p class="page-subtitle">Servers that run your sandboxes. Add as many as you like; ent places each sandbox on the roomiest worker in its group.</p>
           <button

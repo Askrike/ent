@@ -255,7 +255,7 @@ func (s *Store) RecordSignIn(ctx context.Context, userID string, in api.SignIn) 
 }
 
 func (s *Store) SignIns(ctx context.Context, userID string) ([]api.SignIn, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT at, ip, user_agent, method FROM sign_ins WHERE user_id = ? ORDER BY id DESC LIMIT ?`, userID, SignInsKept)
+	rows, err := s.db.QueryContext(ctx, `SELECT at, ip, user_agent, method FROM sign_ins WHERE user_id = ? ORDER BY at DESC, id DESC LIMIT ?`, userID, SignInsKept)
 	if err != nil {
 		return nil, err
 	}

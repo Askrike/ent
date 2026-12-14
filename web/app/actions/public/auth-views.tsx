@@ -88,12 +88,24 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
 
 export const LoginView = clientEntry(
   import.meta.url,
-  function LoginView(handle: Handle<{ next?: string; error?: string; passwordLogin: boolean }>) {
+  function LoginView(handle: Handle<{ next?: string; error?: string; suspended?: boolean; passwordLogin: boolean }>) {
     let error: string | null = null
     let pending = false
 
     return () => {
-      let { next, passwordLogin } = handle.props
+      let { next, passwordLogin, suspended } = handle.props
+      if (suspended) {
+        return (
+          <div class="auth-card">
+            <h1>Account suspended</h1>
+            <p class="auth-sub">The admin of this ent server suspended this account. Your sandboxes are stopped and nothing was deleted.</p>
+            <div class="callout danger">
+              <Icon name="lock" />
+              <span>{handle.props.error}</span>
+            </div>
+          </div>
+        )
+      }
       return (
         <div class="auth-card">
           <h1>Sign in to ent</h1>

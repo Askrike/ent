@@ -65,20 +65,21 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
 
 const renderBlocking: Record<string, string> = { blocking: 'render' }
 
-export type Section = 'sandboxes' | 'templates' | 'sessions' | 'routines' | 'workers' | 'users' | 'everyone' | 'settings'
+export type Section = 'sandboxes' | 'templates' | 'sessions' | 'routines' | 'admin' | 'workers' | 'users' | 'everyone' | 'settings'
 
-const navItems: { section: Section; href: string; label: string; icon: IconName; tab?: boolean }[] = [
+const navItems: { section: Section; href: string; label: string; icon: IconName; tab?: boolean; admin?: boolean }[] = [
   { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox', tab: true },
   { section: 'templates', href: '/templates', label: 'Templates', icon: 'template', tab: true },
   { section: 'sessions', href: '/sessions', label: 'Sessions', icon: 'message', tab: true },
   { section: 'routines', href: '/routines', label: 'Routines', icon: 'repeat', tab: true },
+  { section: 'admin', href: '/admin', label: 'Admin', icon: 'shield', admin: true },
   { section: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },
 ]
 
-const settingsSections: Section[] = ['settings', 'workers', 'users', 'everyone']
+const adminSections: Section[] = ['admin', 'workers', 'users', 'everyone']
 
 function navSection(section: Section | undefined) {
-  return section && settingsSections.includes(section) ? 'settings' : section
+  return section && adminSections.includes(section) ? 'admin' : section
 }
 
 function UserBadge(handle: Handle<{ login: string; avatarUrl?: string; admin: boolean }>) {
@@ -102,6 +103,7 @@ export function Shell(
   return () => {
     let { status, section, sessions, path = '', sidebarWidth = defaultSidebarWidth, children } = handle.props
     let current = navSection(section)
+    let items = navItems.filter((item) => !item.admin || status.user?.admin)
     return (
       <div
         class="app"
@@ -117,7 +119,7 @@ export function Shell(
             <Wordmark size={17} />
           </a>
           <nav class="nav" aria-label="Main">
-            {navItems.map((item) => {
+            {items.map((item) => {
               let link = (
                 <a
                   key={item.section}
@@ -141,7 +143,7 @@ export function Shell(
             })}
             <NavMore
               items={[
-                ...navItems.filter((item) => !item.tab).map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current })),
+                ...items.filter((item) => !item.tab).map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current })),
                 { href: docsUrl, label: 'Docs', icon: 'book', current: false, external: true },
               ]}
             />

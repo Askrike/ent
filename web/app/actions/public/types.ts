@@ -232,6 +232,147 @@ export interface User {
   createdAt: string
   lastLoginAt?: string
   timezone?: string
+  lastSeenAt?: string
+  suspendedAt?: string
+  suspendReason?: string
+  githubCreatedAt?: string
+}
+
+export type UserStatus = 'active' | 'invited' | 'suspended'
+
+export interface AdminUser extends User {
+  status: UserStatus
+  running: number
+  sandboxes: number
+  runningHours30d: number
+  openFlags: number
+}
+
+export interface AdminUserPage {
+  users: AdminUser[]
+  total: number
+  offset: number
+  limit: number
+}
+
+export interface DayCount {
+  day: string
+  value: number
+}
+
+export interface SignIn {
+  at: string
+  ip: string
+  userAgent: string
+  method: string
+}
+
+export interface AdminSandbox {
+  id: string
+  name: string
+  state: SandboxState
+  size: string
+  cpus: number
+  memoryMB: number
+  diskGB: number
+  nodeName: string
+  createdAt: string
+  lastActiveAt?: string
+  sentBytes24h: number
+  template?: boolean
+}
+
+export interface AbuseFlag {
+  id: number
+  sandboxId: string
+  sandboxName: string
+  sandboxGone?: boolean
+  state?: string
+  userId: string
+  login: string
+  suspended?: boolean
+  kind: string
+  reason: string
+  firstAt: string
+  lastAt: string
+  dismissedAt?: string
+}
+
+export interface AdminUserDetail extends AdminUser {
+  sandboxList: AdminSandbox[]
+  hoursByDay: DayCount[]
+  signIns: SignIn[]
+  flags: AbuseFlag[]
+  billing: boolean
+}
+
+export interface TopUser {
+  id: string
+  login: string
+  avatarUrl?: string
+  hours: number
+}
+
+export interface AbuseThresholds {
+  egressGBPerDay: number
+  newAccountEgressGB: number
+  newAccountDays: number
+  cpuPercent: number
+  cpuMinutes: number
+  sandboxesPerHour: number
+}
+
+export interface AdminOverview {
+  signups: DayCount[]
+  users: number
+  active7d: number
+  active30d: number
+  suspended: number
+  running: number
+  runningCPUs: number
+  runningMemoryMB: number
+  capacityCPUs: number
+  capacityMemoryMB: number
+  workers: number
+  workersOnline: number
+  startedToday: number
+  createdToday: number
+  topUsers: TopUser[]
+  flags: AbuseFlag[]
+  thresholds: AbuseThresholds
+}
+
+export interface AuditEntry {
+  id: number
+  at: string
+  actorId: string
+  actorLogin: string
+  action: string
+  targetKind?: string
+  targetId?: string
+  targetLabel?: string
+  details?: Record<string, string | number | boolean | null | Record<string, string | number | boolean | null>>
+}
+
+export interface AuditPage {
+  entries: AuditEntry[]
+  next?: number
+  actions: string[]
+}
+
+export interface BillingSummary {
+  plan: string
+  status: string
+  credit: number
+  wallet: number
+  trial_used: boolean
+  link: string
+}
+
+export interface AdminBilling {
+  available: boolean
+  summary?: BillingSummary
+  error?: string
 }
 
 export interface GitHubIntegration {
@@ -463,6 +604,7 @@ export type LiveEvent =
   | { type: 'apps' }
   | { type: 'sessions'; sandboxId: string }
   | { type: 'session.deleted'; sandboxId: string; deleted: string }
+  | { type: 'admin.flag' }
   | { type: 'resync' }
 
 export type SiteLoginState = 'asking' | 'signing_in' | 'importing' | 'verifying' | 'credentials' | 'signed_in' | 'declined' | 'failed'

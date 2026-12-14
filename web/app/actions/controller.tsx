@@ -34,8 +34,12 @@ import { TemplatesView } from './public/templates-view.tsx'
 import { RoutineView } from './public/routine-view.tsx'
 import { routineLabel } from './public/routine-format.ts'
 import { RoutinesView } from './public/routines-view.tsx'
-import type { ApiToken, AppRequest, AppsList, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, SlackStatus, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
+import type { ApiToken, AppRequest, AppsList, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, SlackStatus, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker, AdminOverview, AdminUserDetail, AdminUserPage, AuditPage } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
+import { UserView } from './public/user-view.tsx'
+import { AdminOverviewView } from './public/admin-overview-view.tsx'
+import { AuditView, auditFiltersFrom, auditQuery } from './public/audit-view.tsx'
+import { parseUserFilters, usersApiPath } from './public/admin-format.ts'
 import { EveryoneView } from './public/everyone-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
@@ -309,7 +313,8 @@ export default createController(routes, {
     async login(context) {
       let next = context.url.searchParams.get('next') ?? undefined
       let code = context.url.searchParams.get('error')
-      let error = code ? loginErrorMessage(code, loginErrorFromCookies(context.request.headers.get('Cookie'))) : undefined
+      let fromServer = loginErrorFromCookies(context.request.headers.get('Cookie'))
+      let error = code ? loginErrorMessage(code, fromServer) : undefined
       let status: Status
       try {
         status = (await loadStatus(context)).status
@@ -318,7 +323,7 @@ export default createController(routes, {
       } catch (caught) {
         return unreachablePage(context, caught)
       }
-      return authPage(context, 'Sign in', <LoginView next={next} error={error} passwordLogin={status.passwordLogin} />)
+      return authPage(context, 'Sign in', <LoginView next={next} error={error} suspended={code === 'suspended' && Boolean(fromServer)} passwordLogin={status.passwordLogin} />)
     },
     async device(context) {
       try {
@@ -617,8 +622,34 @@ export default createController(routes, {
     },
     users(context) {
       return withAdmin(context, async ({ api, status }) => {
-        let users = (await api<User[]>('/api/v1/users')) ?? []
-        return page(context, status, 'users', 'Users', <UsersView users={users} currentUserId={status.user?.id ?? ''} now={Date.now()} />)
+        let filters = parseUserFilters(context.url.searchParams)
+        let users = (await api<AdminUserPage>(usersApiPath(filters))) ?? { users: [], total: 0, offset: 0, limit: 50 }
+        return page(context, status, 'users', 'Users', <UsersView page={users} filters={filters} zone={userZone(status)} now={Date.now()} />)
+      })
+    },
+    user(context) {
+      return withAdmin(context, async ({ api, status }) => {
+        let detail: AdminUserDetail
+        try {
+          detail = await api<AdminUserDetail>(`/api/v1/admin/users/${encodeURIComponent(context.params.userId)}`)
+        } catch (error) {
+          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'users', 'User', routes.users.href())
+          throw error
+        }
+        return page(context, status, 'users', detail.login || 'User', <UserView detail={detail} currentUserId={status.user?.id ?? ''} zone={userZone(status)} now={Date.now()} />)
+      })
+    },
+    admin(context) {
+      return withAdmin(context, async ({ api, status }) => {
+        let overview = await api<AdminOverview>('/api/v1/admin/overview')
+        return page(context, status, 'admin', 'Admin', <AdminOverviewView overview={overview} now={Date.now()} />)
+      })
+    },
+    audit(context) {
+      return withAdmin(context, async ({ api, status }) => {
+        let filters = auditFiltersFrom(context.url.searchParams)
+        let audit = (await api<AuditPage>(`/api/v1/admin/audit?${auditQuery(filters)}`)) ?? { entries: [], actions: [] }
+        return page(context, status, 'admin', 'Audit log', <AuditView page={audit} filters={filters} zone={userZone(status)} now={Date.now()} />)
       })
     },
     everyone(context) {

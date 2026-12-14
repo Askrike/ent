@@ -69,7 +69,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
     return (
       <div class="page">
         <nav class="breadcrumb" aria-label="Breadcrumb">
-          <a href="/settings">Settings</a>
+          <a href="/admin">Admin</a>
           <Icon name="chevronRight" size={13} />
           <a href="/workers">Workers</a>
           <Icon name="chevronRight" size={13} />

@@ -111,6 +111,10 @@ let routine = {
   updatedAt: new Date().toISOString(),
 }
 
+let adminDeckhand = { ...memberUser, status: 'invited', running: 1, sandboxes: 1, runningHours30d: 3.5, openFlags: 1, githubCreatedAt: new Date(Date.now() - 5 * 86_400_000).toISOString() }
+
+let openFlag = { id: 3, sandboxId: 'sb1', sandboxName: 'mossy-oak', state: 'running', userId: 'u2', login: 'deckhand', kind: 'sustained_cpu', reason: 'CPU above 90% of its 4 vCPU for 2h 5m', firstAt: new Date().toISOString(), lastAt: new Date().toISOString() }
+
 let routineRun = {
   id: 'run_1',
   routineId: 'rt_1',
@@ -144,6 +148,10 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/routines/qa') body = routine
   else if (request.url === '/api/v1/routines/rt_1/runs?limit=50') body = [routineRun]
   else if (request.url === '/api/v1/users') body = [adminUser, memberUser]
+  else if (request.url?.startsWith('/api/v1/admin/users?')) body = { users: [{ ...adminUser, status: 'active', running: 1, sandboxes: 1, runningHours30d: 12.5, openFlags: 0 }, adminDeckhand], total: 2, offset: 0, limit: 50 }
+  else if (request.url === '/api/v1/admin/users/u2') body = { ...adminDeckhand, sandboxList: [{ id: 'sb1', name: 'mossy-oak', state: 'running', size: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50, nodeName: 'big-box', createdAt: new Date().toISOString(), lastActiveAt: new Date().toISOString(), sentBytes24h: 6 * 1024 ** 3 }], hoursByDay: Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10), value: i % 3 })), signIns: [{ at: new Date().toISOString(), ip: '203.0.113.9', userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0 Safari/537.36', method: 'github' }], flags: [openFlag], billing: false }
+  else if (request.url === '/api/v1/admin/overview') body = { signups: Array.from({ length: 30 }, (_, i) => ({ day: new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10), value: i % 4 })), users: 2, active7d: 1, active30d: 2, suspended: 0, running: 1, runningCPUs: 4, runningMemoryMB: 8192, capacityCPUs: 32, capacityMemoryMB: 65536, workers: 1, workersOnline: 1, startedToday: 3, createdToday: 1, topUsers: [{ id: 'u2', login: 'deckhand', hours: 20 }], flags: [openFlag], thresholds: { egressGBPerDay: 50, newAccountEgressGB: 5, newAccountDays: 7, cpuPercent: 90, cpuMinutes: 120, sandboxesPerHour: 10 } }
+  else if (request.url?.startsWith('/api/v1/admin/audit')) body = { entries: [{ id: 7, at: new Date().toISOString(), actorId: 'u1', actorLogin: 'captain', action: 'user.suspend', targetKind: 'user', targetId: 'u2', targetLabel: 'deckhand', details: { reason: 'Crypto mining' } }], actions: ['user.suspend'] }
   else if (request.url === '/api/v1/sizes') body = [{ name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }]
   else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' }, sessionModel: { model: '' }, sandboxAccess: { enabled: false } }
   else if (request.url === '/api/v1/apps') body = appsList
@@ -357,6 +365,12 @@ describe('dashboard routes', () => {
     assert.match(cancelled, /GitHub sign-in was cancelled/)
     assert.doesNotMatch(cancelled, /access_denied/)
     assert.match(await (await get('/login?error=whatever')).text(), /Sign-in failed\. Try again\./)
+    let message = 'This ent account is suspended. Reason: Crypto mining. Contact the admin of this server.'
+    let suspended = await (await get('/login?error=suspended', { Cookie: `bat_login_error=${Buffer.from(message).toString('base64url')}` })).text()
+    assert.match(suspended, /Account suspended/)
+    assert.match(suspended, /Reason: Crypto mining/)
+    assert.doesNotMatch(suspended, /Sign in with GitHub/)
+    assert.doesNotMatch(await (await get('/login?error=suspended')).text(), /Account suspended/)
     fakeApi.status = { ...fakeApi.status, authenticated: true }
   })
 
@@ -379,9 +393,11 @@ describe('dashboard routes', () => {
     let html = await users.text()
     assert.match(html, /deckhand/)
     assert.match(html, /Invited/)
-    assert.match(html, /<th class="role-col">Role<\/th>/)
-    assert.match(html, /deckhand<\/a><span class="badge warn user-role">Invited<\/span>/)
+    assert.match(html, /<th class="role-col">Status<\/th>/)
+    assert.match(html, /href="\/users\/u2"/)
     assert.match(html, /<td class="role-col"><span class="badge warn">Invited<\/span><\/td>/)
+    assert.match(html, /12\.5 h|13 h/)
+    assert.match(html, /1–2 of 2/)
     let sandboxes = await (await get('/sandboxes')).text()
     assert.doesNotMatch(sandboxes, /Owned by deckhand/)
     let everyone = await get('/everyone')
@@ -391,9 +407,32 @@ describe('dashboard routes', () => {
     assert.match(others, /href="\/sandboxes\/mossy-oak"/)
     assert.match(others, /<a href="\/everyone" aria-current="page"[^>]*class="tab"/)
     assert.doesNotMatch(sandboxes, /class="nav-link[^"]*" href="\/users"|href="\/users"[^>]*class="nav-link/)
-    assert.match(html, /aria-label="Settings pages"/)
+    assert.match(html, /aria-label="Admin pages"/)
     assert.match(html, /<a href="\/users" aria-current="page"[^>]*class="tab"/)
-    assert.match(html, /<a href="\/settings" aria-current="page"[^>]*class="nav-link/)
+    assert.match(html, /<a href="\/admin" aria-current="page"[^>]*class="nav-link/)
+  })
+
+  it('shows the admin overview, a user and the audit log', async () => {
+    let overview = await (await get('/admin')).text()
+    assert.match(overview, /Sign-ups per day/)
+    assert.match(overview, /Sustained CPU/)
+    assert.match(overview, /Suspend user/)
+    assert.match(overview, /Stop sandbox/)
+    assert.match(overview, /href="\/users\/u2"/)
+    let user = await get('/users/u2')
+    assert.equal(user.status, 200)
+    let detail = await user.text()
+    assert.match(detail, /github\.com\/deckhand/)
+    assert.match(detail, /On GitHub for 5 days/)
+    assert.match(detail, /203\.0\.113\.9/)
+    assert.match(detail, /Chrome on macOS/)
+    assert.match(detail, /6\.0 GB/)
+    assert.match(detail, /Running hours per day/)
+    assert.equal((await get('/users/nobody')).status, 404)
+    let audit = await (await get('/admin/audit?action=user.suspend')).text()
+    assert.match(audit, /user\.suspend/)
+    assert.match(audit, /reason: Crypto mining/)
+    assert.match(audit, /href="\/users\/u2"/)
   })
 
   it('lists apps connected first and passes a chat request through to Connect', async () => {
@@ -508,7 +547,7 @@ describe('dashboard routes', () => {
 
   it('keeps members out of admin pages', async () => {
     fakeApi.status = { ...fakeApi.status, user: memberUser }
-    for (let path of ['/users', '/workers', '/workers/n1']) {
+    for (let path of ['/users', '/users/u2', '/admin', '/admin/audit', '/workers', '/workers/n1']) {
       let response = await get(path)
       assert.equal(response.status, 303)
       assert.equal(response.headers.get('Location'), '/sandboxes')
@@ -516,6 +555,7 @@ describe('dashboard routes', () => {
     let html = await (await get('/sandboxes')).text()
     assert.doesNotMatch(html, /href="\/users"/)
     assert.doesNotMatch(html, /href="\/workers"/)
+    assert.doesNotMatch(html, /href="\/admin"/)
     assert.doesNotMatch(html, /Owned by/)
     fakeApi.status = { ...fakeApi.status, user: adminUser }
   })
