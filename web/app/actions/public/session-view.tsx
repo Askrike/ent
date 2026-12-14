@@ -871,7 +871,7 @@ export const SessionView = clientEntry(
               )}
               {session.running && session.model ? (
                 <select
-                  class="select select-compact mono"
+                  class="select select-compact"
                   aria-label="Model"
                   title={session.model}
                   value={shownModelFamily()}
