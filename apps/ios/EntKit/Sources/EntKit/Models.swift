@@ -698,10 +698,11 @@ public struct SiteLoginRequest: Codable, Sendable, Equatable, Identifiable {
     public var method: String
     public var detail: String
     public var failure: String
+    public var fields: [LoginField]
     public var createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, sandboxId, sandboxName, toolUseId, claudeId, site, reason, url, state, method, detail, failure, createdAt
+        case id, sandboxId, sandboxName, toolUseId, claudeId, site, reason, url, state, method, detail, failure, fields, createdAt
     }
 
     public init(id: String, sandboxId: String, site: String, state: LoginState, toolUseId: String = "", claudeId: String = "") {
@@ -717,6 +718,7 @@ public struct SiteLoginRequest: Codable, Sendable, Equatable, Identifiable {
         method = ""
         detail = ""
         failure = ""
+        fields = []
     }
 
     public init(from decoder: any Decoder) throws {
@@ -733,11 +735,89 @@ public struct SiteLoginRequest: Codable, Sendable, Equatable, Identifiable {
         method = c.value(.method, or: "")
         detail = c.value(.detail, or: "")
         failure = c.value(.failure, or: "")
+        fields = c.value(.fields, or: [])
         createdAt = c.date(.createdAt)
     }
 
     public var siteName: String {
         LoginSite.name(site)
+    }
+
+    public var formFields: [LoginField] {
+        fields.isEmpty ? LoginField.defaults : fields
+    }
+
+    public var formTitle: String {
+        LoginField.title(formFields)
+    }
+}
+
+public struct LoginField: Codable, Sendable, Equatable, Identifiable {
+    public var name: String
+    public var label: String
+    public var kind: String
+    public var optional: Bool
+    public var hint: String
+
+    public var id: String { name }
+    public var isHidden: Bool { kind == "secret" }
+    public var isTOTP: Bool { kind == "totp" }
+    public var startsCollapsed: Bool { optional && isTOTP }
+
+    public var helpText: String {
+        if !hint.isEmpty { return hint }
+        return isTOTP ? "The setup key behind the QR code. ent makes the six-digit codes, so Claude can sign in again later." : ""
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, label, kind, optional, hint
+    }
+
+    public init(name: String, label: String, kind: String, optional: Bool = false, hint: String = "") {
+        self.name = name
+        self.label = label
+        self.kind = kind
+        self.optional = optional
+        self.hint = hint
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        label = c.value(.label, or: name)
+        kind = c.value(.kind, or: "text")
+        optional = c.value(.optional, or: false)
+        hint = c.value(.hint, or: "")
+    }
+
+    public static let defaults = [
+        LoginField(name: "username", label: "Username or email", kind: "text"),
+        LoginField(name: "password", label: "Password", kind: "secret"),
+        LoginField(name: "totp", label: "2FA secret", kind: "totp", optional: true),
+    ]
+
+    public static func title(_ fields: [LoginField]) -> String {
+        let shown = fields.filter { !$0.startsCollapsed }
+        if shown.map(\.name) == ["username", "password"] { return "Username and Password" }
+        if shown.isEmpty || shown.count > 3 { return "Login Details" }
+        let labels = shown.map(\.label)
+        if labels.count == 1 { return labels[0] }
+        return labels.dropLast().joined(separator: ", ") + " and " + labels[labels.count - 1]
+    }
+
+    public static func cleaned(_ fields: [LoginField], _ entered: [String: String]) -> [String: String] {
+        var values: [String: String] = [:]
+        for field in fields {
+            let raw = entered[field.name] ?? ""
+            let value = field.isHidden ? raw : raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !value.isEmpty { values[field.name] = value }
+        }
+        return values
+    }
+
+    public static func missing(_ fields: [LoginField], _ entered: [String: String]) -> LoginField? {
+        let values = cleaned(fields, entered)
+        return fields.first { !$0.optional && values[$0.name] == nil }
     }
 }
 
@@ -762,16 +842,27 @@ public struct SavedLogin: Decodable, Sendable, Equatable, Identifiable {
     public var site: String
     public var username: String
     public var hasTotp: Bool
+    public var fields: [LoginField]
+    public var filled: [String]?
 
     enum CodingKeys: String, CodingKey {
-        case id, site, username, hasTotp
+        case id, site, username, hasTotp, fields, filled
     }
 
-    public init(id: String, site: String, username: String, hasTotp: Bool = false) {
+    public init(id: String, site: String, username: String, hasTotp: Bool = false, fields: [LoginField] = [], filled: [String]? = nil) {
         self.id = id
         self.site = site
         self.username = username
         self.hasTotp = hasTotp
+        self.fields = fields
+        self.filled = filled
+    }
+
+    public var account: String {
+        if !username.isEmpty { return username }
+        let names = filled ?? []
+        let labels = (fields.isEmpty ? LoginField.defaults : fields).filter { names.contains($0.name) && !$0.isTOTP }.map(\.label)
+        return labels.isEmpty ? "saved login" : labels.joined(separator: " · ")
     }
 
     public init(from decoder: any Decoder) throws {
@@ -780,11 +871,14 @@ public struct SavedLogin: Decodable, Sendable, Equatable, Identifiable {
         site = c.value(.site, or: "")
         username = c.value(.username, or: "")
         hasTotp = c.value(.hasTotp, or: false)
+        fields = c.value(.fields, or: [])
+        filled = c.optional(.filled)
     }
 }
 
 public struct SiteLoginAnswer: Encodable, Sendable, Equatable {
     public var action: String
+    public var values: [String: String]?
     public var username: String?
     public var password: String?
     public var totp: String?
@@ -800,12 +894,13 @@ public struct SiteLoginAnswer: Encodable, Sendable, Equatable {
         SiteLoginAnswer(action: "password", loginId: loginId)
     }
 
-    public static func password(username: String, password: String, totp: String?, save: Bool) -> SiteLoginAnswer {
-        SiteLoginAnswer(action: "password", username: username, password: password, totp: totp, save: save)
+    public static func fields(_ values: [String: String], save: Bool) -> SiteLoginAnswer {
+        SiteLoginAnswer(action: "password", values: values, save: save)
     }
 
-    init(action: String, username: String? = nil, password: String? = nil, totp: String? = nil, save: Bool? = nil, loginId: String? = nil) {
+    init(action: String, values: [String: String]? = nil, username: String? = nil, password: String? = nil, totp: String? = nil, save: Bool? = nil, loginId: String? = nil) {
         self.action = action
+        self.values = values
         self.username = username
         self.password = password
         self.totp = totp

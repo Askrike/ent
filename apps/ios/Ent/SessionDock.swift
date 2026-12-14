@@ -366,14 +366,14 @@ struct LoginCard: View {
             Button {
                 Task { await model.answer(request, .saved(login.id)) }
             } label: {
-                Label("Use \(login.username)", systemImage: "key.fill").frame(maxWidth: .infinity, alignment: .leading)
+                Label("Use \(login.account)", systemImage: "key.fill").frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(PromptOptionStyle(prominent: true))
         }
         Button {
             showingForm = true
         } label: {
-            Label("Enter Username and Password", systemImage: "person.text.rectangle").frame(maxWidth: .infinity, alignment: .leading)
+            Label("Enter \(request.formTitle)", systemImage: "person.text.rectangle").frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(PromptOptionStyle(prominent: saved.isEmpty))
         if request.state == .signingIn {
@@ -402,7 +402,7 @@ struct LoginCard: View {
         }
         .padding(.top, 2)
         .disabled(model.answering)
-        Text("Passwords are saved encrypted on your ent server. Claude never sees them.")
+        Text("Logins are saved encrypted on your ent server. Claude never sees them.")
             .font(.caption)
             .foregroundStyle(.secondary)
     }
@@ -411,35 +411,33 @@ struct LoginCard: View {
 struct LoginFormView: View {
     let model: SessionModel
     let request: SiteLoginRequest
-    @State private var username = ""
-    @State private var password = ""
-    @State private var totp = ""
+    @State private var values: [String: String] = [:]
+    @State private var opened: Set<String> = []
     @State private var save = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let fields = request.formFields
         NavigationStack {
             Form {
                 Section {
-                    TextField("Username or email", text: $username)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("Password", text: $password)
-                        .textContentType(.password)
+                    ForEach(fields.filter { !$0.startsCollapsed || opened.contains($0.name) }) { field in
+                        fieldRow(field)
+                    }
+                    ForEach(fields.filter { $0.startsCollapsed && !opened.contains($0.name) }) { field in
+                        Button {
+                            opened.insert(field.name)
+                        } label: {
+                            Label("Add a \(field.label)", systemImage: "plus")
+                        }
+                    }
                 } header: {
                     Text(request.siteName)
                 } footer: {
                     Text("Claude signs in with these in the sandbox's browser. They're stored encrypted on your server and never shown to Claude.")
                 }
                 Section {
-                    TextField("2FA setup key (optional)", text: $totp)
-                        .textInputAutocapitalization(.characters)
-                        .autocorrectionDisabled()
-                        .font(.system(.body, design: .monospaced))
                     Toggle("Save for next time", isOn: $save)
-                } footer: {
-                    Text("The setup key is the secret behind the QR code. ent makes the six-digit codes so Claude can sign in again later.")
                 }
             }
             .navigationTitle("Sign In")
@@ -450,13 +448,49 @@ struct LoginFormView: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Send") {
-                        let answer = SiteLoginAnswer.password(username: username.trimmingCharacters(in: .whitespaces), password: password, totp: totp.isEmpty ? nil : totp, save: save)
+                        let answer = SiteLoginAnswer.fields(LoginField.cleaned(fields, values), save: save)
                         Task {
                             if await model.answer(request, answer) { dismiss() }
                         }
                     }
-                    .disabled(username.isEmpty || password.isEmpty || model.answering)
+                    .disabled(LoginField.missing(fields, values) != nil || model.answering)
                 }
+            }
+        }
+    }
+
+    private func binding(_ field: LoginField) -> Binding<String> {
+        Binding(
+            get: { values[field.name] ?? "" },
+            set: { values[field.name] = $0 }
+        )
+    }
+
+    private func placeholder(_ field: LoginField) -> String {
+        field.optional ? "\(field.label) (optional)" : field.label
+    }
+
+    @ViewBuilder
+    private func fieldRow(_ field: LoginField) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if field.isHidden {
+                SecureField(placeholder(field), text: binding(field))
+                    .textContentType(field.name == "password" ? .password : nil)
+            } else if field.isTOTP {
+                TextField(placeholder(field), text: binding(field))
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .font(.system(.body, design: .monospaced))
+            } else {
+                TextField(placeholder(field), text: binding(field))
+                    .textContentType(field.name == "username" || field.name == "email" ? .username : nil)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            }
+            if !field.helpText.isEmpty {
+                Text(field.helpText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         }
     }
