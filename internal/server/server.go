@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"golang.org/x/crypto/acme/autocert"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
@@ -40,6 +42,7 @@ const unknownOwner = "unknown owner"
 
 type Server struct {
 	started       time.Time
+	certificates  atomic.Pointer[autocert.Manager]
 	sandboxOwners sync.Map
 	diskCopies    sync.Map
 	quotaLocks    sync.Map

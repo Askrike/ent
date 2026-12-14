@@ -104,6 +104,7 @@ func (s *Server) runTLS(ctx context.Context, srv *http.Server) error {
 		Cache:      autocert.DirCache(s.certDir()),
 		HostPolicy: s.allowedTLSHost,
 	}
+	s.certificates.Store(m)
 	httpAddr := s.cfg.ACMEAddr
 	if httpAddr == "" {
 		httpAddr = ":80"
@@ -147,6 +148,20 @@ func (s *Server) allowedTLSHost(ctx context.Context, host string) error {
 		}
 	}
 	return errors.New("host not allowed: " + host)
+}
+
+func (s *Server) warmPreviewCertificate(id string, port int) {
+	m := s.certificates.Load()
+	if m == nil {
+		return
+	}
+	host := fmt.Sprintf("%s-%d.%s", id, port, s.cfg.PreviewDomain)
+	go m.GetCertificate(&tls.ClientHelloInfo{
+		ServerName:       host,
+		SupportedCurves:  []tls.CurveID{tls.CurveP256},
+		SignatureSchemes: []tls.SignatureScheme{tls.ECDSAWithP256AndSHA256},
+		CipherSuites:     []uint16{tls.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256},
+	})
 }
 
 func (s *Server) certDir() string {

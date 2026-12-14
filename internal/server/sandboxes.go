@@ -798,6 +798,7 @@ func (s *Server) hostPort(ctx context.Context, rec store.SandboxRecord, req api.
 		s.previewConns.closePort(rec.ID, req.Port)
 	}
 	s.publishSandbox(rec.ID)
+	s.warmPreviewCertificate(rec.ID, req.Port)
 	p := api.Port{Port: req.Port, Public: req.Public, URL: s.previewURL(rec.ID, req.Port)}
 	if !req.Public {
 		access, err := s.store.PortAccess(ctx, rec.ID, req.Port)
