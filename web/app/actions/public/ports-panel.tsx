@@ -232,9 +232,9 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
                               handle.update()
                             }}
                           />
-                          <span class={port.public ? 'badge accent hide-sm' : 'badge hide-sm'}>
+                          <span class={port.public ? 'badge accent' : 'badge'} title={port.public ? 'Public' : 'Private'}>
                             <Icon name={port.public ? 'globe' : 'lock'} size={11} />
-                            {port.public ? 'Public' : 'Private'}
+                            <span class="hide-sm">{port.public ? 'Public' : 'Private'}</span>
                           </span>
                         </div>
                       </td>
