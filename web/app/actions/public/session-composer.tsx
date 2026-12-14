@@ -61,6 +61,7 @@ export function Composer(
   let uploading = false
   let inFlight = 0
   let delivered: Promise<void> = Promise.resolve()
+  let unsent: string[] = []
   let stopping = false
   let keysOpen = false
   let field: HTMLTextAreaElement | null = null
@@ -156,22 +157,37 @@ export function Composer(
     handle.update()
     let previous = delivered
     let delivery = previous.then(async () => {
+      if (unsent.length > 0) {
+        rollback()
+        unsent.push(typed)
+        return
+      }
       try {
         let message = await sendMessage(target, prompt, mode)
         handle.props.onSent?.(prompt, message)
         for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
       } catch (error) {
         rollback()
-        if (!text) setText(typed)
-        if (attachments.items.length === 0) attachments.items = sentAttachments
+        unsent.push(typed)
+        if (attachments.items.length === 0 && target.sessionId === handle.props.target.sessionId) attachments.items = sentAttachments
         toast.error('Could not send message', errorMessage(error))
       }
     })
     delivered = delivery
     await delivery
     inFlight--
+    if (inFlight === 0 && unsent.length > 0) restoreUnsent(target.sessionId)
     handle.update()
     focusUnlessCaptured()
+  }
+
+  function restoreUnsent(sessionId: string) {
+    let here = sessionId === handle.props.target.sessionId
+    let typedSince = here ? text.trim() : readDraft(sessionId).trim()
+    let restored = [...unsent.filter(Boolean), typedSince].filter(Boolean).join('\n\n')
+    unsent = []
+    if (here) setText(restored)
+    else writeDraft(sessionId, restored)
   }
 
   async function stop() {
