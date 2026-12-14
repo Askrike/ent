@@ -95,7 +95,7 @@ func sessionSendCmd() *cobra.Command {
 				case res.Message != nil && res.Message.Reply != "":
 					fmt.Println(res.Message.Reply)
 				case res.Message != nil:
-					success("message %s", string(res.Message.Status))
+					success("%s", sentMessageStatus(res.Message.Status))
 				}
 			})
 		},
@@ -664,4 +664,16 @@ func routineRemoveCmd() *cobra.Command {
 	}
 	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	return cmd
+}
+
+func sentMessageStatus(status api.MessageStatus) string {
+	switch status {
+	case api.MessagePending:
+		return "queued: Claude gets it as its own turn when it is idle"
+	case api.MessageDelivering, api.MessageDelivered:
+		return "sent to Claude"
+	case api.MessageAnswered:
+		return "Claude answered"
+	}
+	return "message " + string(status)
 }
