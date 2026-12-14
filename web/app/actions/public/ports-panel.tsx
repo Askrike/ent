@@ -155,6 +155,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
     let suggested = suggestedPort(listening, ports)
     let example = snippetPort(suggested, ports)
     let inputValue = typedPort ?? (suggested ? String(suggested) : '')
+    let stopped = sandbox.state !== 'running'
     return (
       <div class="stack">
         <section class="card">
@@ -169,9 +170,13 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
           {ports.length === 0 ? (
             <div class="card-body">
               <p class="muted">
-                {detected.length > 0 ? 'No ports hosted yet. Share a detected port below, or add one by number.' : 'No ports hosted yet. Add one below, or run this inside the sandbox:'}
+                {stopped
+                  ? 'No ports hosted yet. Add one below; its link works once the sandbox is running.'
+                  : detected.length > 0
+                    ? 'No ports hosted yet. Share a detected port below, or add one by number.'
+                    : 'No ports hosted yet. Add one below, or run this inside the sandbox:'}
               </p>
-              {detected.length === 0 && (
+              {detected.length === 0 && !stopped && (
                 <div style={{ marginTop: '12px', maxWidth: '420px' }}>
                   <CodeBlock code={`expose ${example}${makePublic ? ' --public' : ''}`} />
                 </div>
