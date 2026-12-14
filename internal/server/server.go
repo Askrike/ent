@@ -42,6 +42,10 @@ type Config struct {
 	SandboxBlockPorts string
 	AutoStopDefault   time.Duration
 	StoppedRetention  time.Duration
+	Signup            string
+	DefaultQuota      api.Quota
+	BillingURL        string
+	BillingSecretFile string
 }
 
 const internalAddr = "127.0.0.1:44201"
@@ -91,6 +95,7 @@ type Server struct {
 	activity        activityTracker
 	userAutoStops   sync.Map
 	retentionSince  time.Time
+	billing         *billingClient
 }
 
 func New(cfg Config) (*Server, error) {
@@ -113,10 +118,21 @@ func New(cfg Config) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("sandbox block ports: %w", err)
 	}
+	if cfg.Signup, err = signupMode(cfg.Signup); err != nil {
+		return nil, err
+	}
+	if err := validQuota(cfg.DefaultQuota); err != nil {
+		return nil, fmt.Errorf("default quota: %w", err)
+	}
+	billing, err := loadBilling(cfg.BillingURL, cfg.BillingSecretFile)
+	if err != nil {
+		return nil, err
+	}
 	st, err := store.OpenWithSecretKey(cfg.DataDir, cfg.SecretKeyFile)
 	if err != nil {
 		return nil, err
 	}
+	st.RecordUsage(billing != nil)
 	if err := st.MoveAccountToolsToSandboxes(context.Background()); err != nil {
 		return nil, fmt.Errorf("move account tools to sandboxes: %w", err)
 	}
@@ -131,6 +147,7 @@ func New(cfg Config) (*Server, error) {
 		trustedProxies: trusted,
 		networkPolicy:  networkPolicy,
 		gates:          newGates(webhookRate(cfg.WebhooksPerMinute)),
+		billing:        billing,
 	}
 	s.hub = NewHub(s)
 	s.jobs = newJobRunner(st)
@@ -379,6 +396,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /install-cli.ps1", s.handleInstallCLIPowerShell)
 	mux.HandleFunc("GET /download/{name}", s.handleDownload)
 	mux.HandleFunc("GET /api/v1/tls/ask", s.handleTLSAsk)
+	mux.HandleFunc("GET /billing", s.browserAuth(s.handleBillingPortal))
+	mux.HandleFunc("GET /api/v1/billing/usage", s.billingAuth(s.handleBillingUsage))
+	mux.HandleFunc("GET /api/v1/billing/users/{id}", s.billingAuth(s.handleBillingUser))
+	mux.HandleFunc("POST /api/v1/billing/users/{id}/stop", s.billingAuth(s.handleBillingStopUser))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	s.routineRoutes(mux)
@@ -401,6 +422,9 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.agentUpdateLoop(ctx)
 	go s.jobs.loop(ctx)
 	go s.runClock(ctx)
+	if s.billing != nil {
+		go s.checkpointUsageLoop(ctx)
+	}
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,
 		Handler:           s.Handler(),
@@ -446,6 +470,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		PasswordLogin: s.passwordSet(ctx),
 		BaseURL:       s.cfg.BaseURL,
 		PreviewDomain: s.cfg.PreviewDomain,
+		Billing:       s.billing != nil,
 	}
 	if p, ok := s.authenticate(r); ok {
 		status.Authenticated = true

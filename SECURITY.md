@@ -20,7 +20,7 @@ Report vulnerabilities privately through GitHub: open [a security advisory](http
 
 Changes must keep all of these. Most have a test that fails when they break.
 
-1. Every route has an auth guard (`s.auth`, `s.sandboxAuth`, `s.adminAuth`, `s.meta`, `s.setupOrAdmin`) or is listed with a reason in `publicRoutes` in `internal/server/route_inventory_test.go`. Guarded routes answer 401 or 403 without credentials.
+1. Every route has an auth guard (`s.auth`, `s.sandboxAuth`, `s.adminAuth`, `s.meta`, `s.setupOrAdmin`, or `s.billingAuth`, which accepts only the billing service's HMAC signature, at most 5 minutes old, compared in constant time, and never a user's token) or is listed with a reason in `publicRoutes` in `internal/server/route_inventory_test.go`. Guarded routes answer 401 or 403 without credentials.
 2. Public routes that take a body are listed in `publicBodyLimits` with a size limit, and get a read deadline. There is no global write timeout, because streams are long-lived.
 3. The dashboard and API can never be framed: every response carries `X-Frame-Options: DENY` and `frame-ancestors 'none'`, plus `nosniff`.
 4. No API or session token travels in a URL query string. Links that must work without signing in (preview links, file links, session shares, webhooks, login links) carry their own narrow, revocable or expiring secret, never a user's token. Preview links trade their token for a host-only cookie and redirect it out of the URL.

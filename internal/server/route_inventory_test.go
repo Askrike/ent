@@ -48,6 +48,7 @@ var publicRoutes = map[string]publicRoute{
 	"GET /download/{name}":                     {reason: "public release binaries"},
 	"GET /api/v1/tls/ask":                      {reason: "Caddy asks whether a host may get a certificate"},
 	"GET /healthz":                             {reason: "load balancer health check"},
+	"GET /billing":                             {reason: "sends strangers to sign-in and checks the session itself before handing out a one-minute billing ticket"},
 	"GET /api/v1/runs/{id}":                    {reason: "the handler accepts the owner's session or the run's own webhook token", refuses: true},
 	"POST /hooks/r/{token}":                    {reason: "routine webhook, authorized by its secret token", refuses: true},
 	"GET /hooks/r/{token}":                     {reason: "explains a routine webhook opened in a browser, authorized by its secret token", refuses: true},
@@ -63,7 +64,7 @@ var publicRoutes = map[string]publicRoute{
 	"/":                                        {reason: "the dashboard app, which calls the API with the user's session"},
 }
 
-var authGuards = map[string]bool{"auth": true, "sandboxAuth": true, "adminAuth": true, "meta": true, "setupOrAdmin": true}
+var authGuards = map[string]bool{"auth": true, "sandboxAuth": true, "adminAuth": true, "meta": true, "setupOrAdmin": true, "billingAuth": true}
 
 type registeredRoute struct {
 	pattern string

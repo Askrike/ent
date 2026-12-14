@@ -230,10 +230,16 @@ func (s *Server) handleWorkerConnect(w http.ResponseWriter, r *http.Request) {
 	s.hub.mu.Unlock()
 	defer func() {
 		s.hub.mu.Lock()
-		if s.hub.conns[node.ID] == c {
+		lost := s.hub.conns[node.ID] == c
+		if lost {
 			delete(s.hub.conns, node.ID)
 		}
 		s.hub.mu.Unlock()
+		if lost {
+			if err := s.store.CloseNodeUsage(context.Background(), node.ID, time.Now()); err != nil {
+				s.log.Warn("closing usage of a lost worker failed", "node", node.Name, "err", err)
+			}
+		}
 		s.store.UpdateNodeRuntime(context.Background(), node.ID, nil, nil, nil, "")
 		s.publishNode(node.ID)
 		s.publishNodeSandboxes(node.ID)

@@ -275,6 +275,11 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
+	sandboxID := "sb" + randomID(10)
+	if err := s.authorizeRun(ctx, billingCreate, owner.ID, billingSandbox{ID: sandboxID, Name: name, Size: size.Name, CPUs: size.CPUs, MemoryMB: size.MemoryMB, DiskGB: size.DiskGB}); err != nil {
+		writeFailure(w, err)
+		return
+	}
 	at := inGroup(req.Group)
 	if node := strings.TrimSpace(req.Node); node != "" {
 		at = onNode(node)
@@ -291,7 +296,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	rec := store.SandboxRecord{
 		Sandbox: api.Sandbox{
-			ID:        "sb" + randomID(10),
+			ID:        sandboxID,
 			Name:      name,
 			NodeID:    node.ID,
 			State:     api.SandboxCreating,
@@ -527,6 +532,9 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 		return current, false, err
 	}
 	if err := s.checkQuota(ctx, rec.UserID, rec.CPUs, rec.MemoryMB, 0); err != nil {
+		return rec, false, err
+	}
+	if err := s.authorizeRun(ctx, billingStart, rec.UserID, billingSandboxOf(rec)); err != nil {
 		return rec, false, err
 	}
 	home, err := s.nodeView(ctx, rec.NodeID)

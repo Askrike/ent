@@ -450,6 +450,7 @@ type Status struct {
 	Authenticated bool   `json:"authenticated"`
 	BaseURL       string `json:"baseUrl"`
 	PreviewDomain string `json:"previewDomain"`
+	Billing       bool   `json:"billing,omitempty"`
 	User          *User  `json:"user,omitempty"`
 }
 
@@ -676,6 +677,8 @@ type Event struct {
 	Deleted      string            `json:"deleted,omitempty"`
 	SandboxID    string            `json:"sandboxId,omitempty"`
 }
+
+const ErrorBillingRequired = "billing_required"
 
 type Error struct {
 	Error string `json:"error"`

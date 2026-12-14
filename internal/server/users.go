@@ -318,10 +318,63 @@ func (s *Server) resolveSignIn(r *http.Request, profile githubProfile) (api.User
 			return admin, nil
 		}
 	}
+	if s.cfg.Signup == signupOpen {
+		return s.signUp(ctx, profile)
+	}
 	if admin.GitHubID == 0 && admin.Login == "" {
 		return api.User{}, fmt.Errorf("@%s has not been added to this server. If you are the admin, sign in with your password first, then link GitHub from Settings.", profile.Login)
 	}
 	return api.User{}, fmt.Errorf("@%s has not been added to this server. Ask the admin to add your GitHub username.", profile.Login)
+}
+
+const (
+	signupInvite = "invite"
+	signupOpen   = "open"
+)
+
+func signupMode(mode string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "", signupInvite:
+		return signupInvite, nil
+	case signupOpen:
+		return signupOpen, nil
+	}
+	return "", fmt.Errorf("signup must be invite or open, not %q", mode)
+}
+
+func (s *Server) signUp(ctx context.Context, profile githubProfile) (api.User, error) {
+	u := api.User{ID: "u" + randomID(10), GitHubID: profile.ID, Login: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL, Quota: s.cfg.DefaultQuota, CreatedAt: time.Now().UTC()}
+	if err := s.store.CreateUser(ctx, u); err != nil {
+		return api.User{}, err
+	}
+	s.log.Info("open signup: created an account", "login", profile.Login)
+	return u, nil
+}
+
+func ParseQuota(raw string) (api.Quota, error) {
+	var q api.Quota
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		key, value, ok := strings.Cut(part, "=")
+		n, err := strconv.Atoi(strings.TrimSpace(value))
+		if !ok || err != nil || n < 0 {
+			return q, fmt.Errorf("quota part %q must look like cpus=4", part)
+		}
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case "cpus":
+			q.CPUs = n
+		case "memory":
+			q.MemoryMB = n * 1024
+		case "disk":
+			q.DiskGB = n
+		default:
+			return q, fmt.Errorf("unknown quota %q; use cpus, memory (GB) and disk (GB)", key)
+		}
+	}
+	return q, nil
 }
 
 func (s *Server) saveGitHubUserToken(ctx context.Context, userID string, t githubUserToken) error {
@@ -465,6 +518,11 @@ func gb(mb int) string {
 }
 
 func writeQuotaOrError(w http.ResponseWriter, err error) {
+	var be billingError
+	if errors.As(err, &be) {
+		writeJSON(w, http.StatusPaymentRequired, api.Error{Error: be.msg, Code: api.ErrorBillingRequired})
+		return
+	}
 	var qe quotaError
 	if errors.As(err, &qe) {
 		writeJSON(w, http.StatusForbidden, api.Error{Error: qe.msg, Code: "quota_exceeded"})

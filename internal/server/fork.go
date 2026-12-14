@@ -87,6 +87,13 @@ func (c sandboxCopy) cpus() int {
 	return c.size.CPUs
 }
 
+func (c sandboxCopy) billingAction() string {
+	if c.fork {
+		return billingFork
+	}
+	return billingCreate
+}
+
 func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxRecord, error) {
 	src := c.src
 	if err := forkable(src); err != nil {
@@ -111,12 +118,17 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 		return store.SandboxRecord{}, err
 	}
 	defer release()
+	if c.id == "" {
+		c.id = "sb" + randomID(10)
+	}
+	if !c.noBoot {
+		if err := s.authorizeRun(ctx, c.billingAction(), c.owner.ID, billingSandbox{ID: c.id, Name: c.name, Size: c.size.Name, CPUs: c.size.CPUs, MemoryMB: c.size.MemoryMB, DiskGB: c.size.DiskGB}); err != nil {
+			return store.SandboxRecord{}, err
+		}
+	}
 	target, err := s.placeCopy(ctx, c)
 	if err != nil {
 		return store.SandboxRecord{}, err
-	}
-	if c.id == "" {
-		c.id = "sb" + randomID(10)
 	}
 	rec := store.SandboxRecord{
 		Sandbox: api.Sandbox{

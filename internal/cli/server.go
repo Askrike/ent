@@ -38,7 +38,7 @@ func envInt(key string, def int) int {
 
 func serverCmd() *cobra.Command {
 	var cfg server.Config
-	var autoStop, retention string
+	var autoStop, retention, defaultQuota string
 	cmd := &cobra.Command{
 		Use:     "server",
 		GroupID: "admin",
@@ -55,6 +55,11 @@ func serverCmd() *cobra.Command {
 			if cfg.StoppedRetention, err = api.ParseServerDuration(retention); err != nil {
 				return fmt.Errorf("--stopped-retention: %w", err)
 			}
+			quota, err := server.ParseQuota(defaultQuota)
+			if err != nil {
+				return fmt.Errorf("--default-quota: %w", err)
+			}
+			cfg.DefaultQuota = quota
 			if cfg.WebDir != "" && cfg.WebUpstream == "" {
 				cfg.WebUpstream = "http://127.0.0.1:44200"
 			}
@@ -84,6 +89,10 @@ func serverCmd() *cobra.Command {
 	f.StringVar(&cfg.ACMEEmail, "acme-email", os.Getenv("BAT_ACME_EMAIL"), "optional contact email for Let's Encrypt (env BAT_ACME_EMAIL)")
 	f.StringVar(&cfg.ACMEAddr, "acme-http-addr", envOr("BAT_ACME_HTTP_ADDR", ":80"), "HTTP listener used for redirects and ACME challenges")
 	f.StringSliceVar(&cfg.TrustedProxies, "trusted-proxy", splitList(os.Getenv("BAT_TRUSTED_PROXIES")), "IP or CIDR of a reverse proxy in front of the server whose X-Forwarded-For is believed; loopback is always trusted (repeatable, env BAT_TRUSTED_PROXIES)")
+	f.StringVar(&cfg.Signup, "signup", envOr("BAT_SIGNUP", "invite"), "who may create an account: invite (only people the admin added) or open (anyone who signs in with GitHub) (env BAT_SIGNUP)")
+	f.StringVar(&defaultQuota, "default-quota", os.Getenv("BAT_DEFAULT_QUOTA"), "quota for accounts created by open signup, e.g. cpus=4,memory=8,disk=100 (memory and disk in GB); unset means no limit (env BAT_DEFAULT_QUOTA)")
+	f.StringVar(&cfg.BillingURL, "billing-url", os.Getenv("BAT_BILLING_URL"), "URL of a billing service that authorizes every sandbox start and reads usage; unset turns billing off (env BAT_BILLING_URL)")
+	f.StringVar(&cfg.BillingSecretFile, "billing-secret-file", os.Getenv("BAT_BILLING_SECRET_FILE"), "file holding the secret (32+ bytes) shared with the billing service; required with --billing-url (env BAT_BILLING_SECRET_FILE)")
 	f.IntVar(&cfg.WebhooksPerMinute, "webhook-rate", envInt("BAT_WEBHOOK_RATE", 60), "webhook calls each routine trigger accepts per minute before answering 429 (env BAT_WEBHOOK_RATE)")
 	f.StringVar(&cfg.SandboxBlockPorts, "sandbox-block-ports", os.Getenv("BAT_SANDBOX_BLOCK_PORTS"), "outbound TCP ports sandboxes may not connect to, comma separated, e.g. 25,465,587 to stop mail spam; every worker drops them (env BAT_SANDBOX_BLOCK_PORTS)")
 	f.StringVar(&autoStop, "auto-stop-default", envOr("BAT_AUTO_STOP_DEFAULT", "0"), "idle time after which a sandbox stops, such as 1h or 2d, unless its owner or the sandbox sets another; 0 means never (env BAT_AUTO_STOP_DEFAULT)")
