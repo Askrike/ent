@@ -14,7 +14,7 @@ curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-ser
 4. If the machine has `/dev/kvm`, asks whether it should run sandboxes too, and installs the worker on it.
 5. Prints the one-time setup link and the command that installs the CLI.
 
-Options: `--admin <github-user>` pins the admin, `--email` sets the Let's Encrypt contact, `--worker` or `--no-worker` answers the worker question ahead of time, and `--dir` keeps the files somewhere other than `/opt/bat`. `http://localhost:8080` instead of a domain runs it without HTTPS, to look around. Run the same command again to update the server and the worker on the machine.
+Options: `--admin <github-user>` pins the admin, `--email` sets the Let's Encrypt contact, `--worker` or `--no-worker` answers the worker question ahead of time, and `--dir` keeps the files somewhere other than `/opt/bat`. `http://localhost:8080` instead of a domain runs it without HTTPS, to look around, and publishes the port on `127.0.0.1` only, so nothing else on your network can reach it. Run the same command again to update the server and the worker on the machine.
 
 ## The setup link
 
@@ -152,6 +152,12 @@ On the machine you ran `install-server.sh` on, run that command again: it update
 
 ```sh
 curl -fsSL https://ent.example.com/install.sh | sudo sh
+```
+
+The image runs the control plane as the unprivileged user `ent` (uid 10001), and the binary carries the `cap_net_bind_service` capability so `--tls` can still listen on ports 80 and 443. `install-server.sh` hands the data volume to that user when it updates. If you run your own `docker-compose.yml` and update from an image that ran as root, do it once yourself, and add `cap_add: [NET_BIND_SERVICE]` if you drop all capabilities:
+
+```sh
+docker compose run --rm --no-deps --user 0 --entrypoint chown ent -R 10001:10001 /data
 ```
 
 ## Running at home

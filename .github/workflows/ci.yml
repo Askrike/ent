@@ -14,6 +14,7 @@ jobs:
         with:
           go-version-file: go.mod
       - run: make vet
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: go test ./...
       - run: make dist
 
@@ -33,5 +34,6 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level=high
       - run: pnpm typecheck
       - run: pnpm test
