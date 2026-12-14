@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/store"
 )
 
@@ -244,5 +245,9 @@ func TestPromptSummaryNamesTheOpenDialog(t *testing.T) {
 	}
 	if got := promptSummary(parsePrompt("")); got != "" {
 		t.Errorf("an empty screen summarized as %q", got)
+	}
+	asked := api.SessionPrompt{Title: "Ask · Drink", Question: "Do you prefer tea or coffee?"}
+	if got := promptSummary(asked); got != "Do you prefer tea or coffee?" {
+		t.Errorf("a question's tab strip summarized as %q", got)
 	}
 }

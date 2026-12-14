@@ -354,7 +354,11 @@ func (s *Server) openDialog(ctx context.Context, sb api.Sandbox, live liveSessio
 }
 
 func promptSummary(p api.SessionPrompt) string {
-	for _, text := range []string{p.Title, p.Question} {
+	title := p.Title
+	if strings.HasPrefix(title, "Ask · ") && strings.TrimSpace(p.Question) != "" {
+		title = ""
+	}
+	for _, text := range []string{title, p.Question} {
 		if text = strings.TrimSpace(text); text != "" {
 			return text
 		}
