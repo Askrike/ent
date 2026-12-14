@@ -7,6 +7,7 @@ A native iPhone and iPad app for following and steering Claude sessions in ent s
 - **Sign in** to any ent server with the same device flow as `ent login`: the app opens the server's `/device` page in an `ASWebAuthenticationSession`, you sign in with GitHub and approve the code, and the app receives a `bat_` API token that it keeps in the Keychain. An API token can be pasted instead. Signing out revokes the token on the server.
 - **Sessions inbox**: every session across your sandboxes, grouped into Needs you, Working and Recent, with search, unread dots, pull to refresh, swipe to archive and a badge on the tab for sessions that need you. Sub-sessions fold into their parent as `+N`.
 - **Live transcript**: opens instantly from a disk cache, then streams the session over server-sent events. Tool calls collapse into one expandable row per run of steps, each step opens its input and result. Markdown, code, links and images are rendered natively.
+- **Dictate**: the mic in the composer and in New Session turns speech into text with Apple's `SpeechAnalyzer` and `SpeechTranscriber`, entirely on the device, writing words into the field as you speak. Tap it again to stop. The first use in a language downloads Apple's speech model for it.
 - **Steer**: send messages (queued while Claude works, or long-press Send to interrupt), cancel or retry queued messages, interrupt Claude, and start a new session in any sandbox, folder and model.
 - **Answer what needs you**: Claude's multiple-choice questions, permission prompts (Bash, edits, plan approval and so on, including free-text answers) and sign-in requests, where you can use a saved login, fill in the fields Claude asked for (a username and password with iOS Password AutoFill, or a PIN, customer number and the like), open the sandbox desktop, or decline.
 - **Sandboxes**: state, start and stop, the sandbox's sessions, and its listening ports, which open as private preview links in Safari View Controller.
@@ -51,7 +52,7 @@ Add `ENT_LIVE_E2E=1` to also run the end-to-end test: it creates a small sandbox
 
 ### Mac
 
-On any Mac with Xcode 16 or newer:
+On any Mac with Xcode 26 or newer (the app needs iOS 26):
 
 ```sh
 apps/ios/scripts/mac-build.sh
@@ -84,13 +85,22 @@ The server sends Web Push today (`internal/server/push.go`, VAPID). Native iOS p
 
 ## Signing and TestFlight
 
-Not done yet: Apple Developer enrollment for Askrike AI AB is pending. Once it is approved:
+TestFlight needs a paid Apple Developer Program team; a free Personal Team cannot upload. One-time setup in the browser:
 
-1. Set `DEVELOPMENT_TEAM` in `project.yml` to the team ID and register the bundle IDs `com.askrike.ent` and `com.askrike.ent.uitests`.
-2. Create the app record in App Store Connect (name "ent", primary language English), with a privacy policy URL and the App Privacy answers (the app stores a server URL and token on device and sends nothing to third parties).
-3. Archive with `xcodebuild archive -scheme Ent -configuration Release` and upload with `xcodebuild -exportArchive` and an `ExportOptions.plist` for `app-store-connect`, or from Xcode's Organizer. An App Store Connect API key makes this scriptable.
-4. For push later: enable the Push Notifications capability and create the APNs key described above.
+1. In App Store Connect › Users and Access › Integrations › App Store Connect API, create a Team key with the App Manager role. Download the `AuthKey_<KEY ID>.p8` (it can be downloaded only once) and note the key ID and the issuer ID.
+2. In App Store Connect › Apps, create a new iOS app: name "ent", primary language English, bundle ID `com.askrike.ent` (if it is not listed yet, run the script below once: automatic signing registers it, then create the app and run the script again), SKU `ent-ios`.
+3. Under the app's App Privacy, add a privacy policy URL and answer that the app collects no data: it keeps a server URL and token on the device and talks only to the ent server the person signs in to. `Ent/PrivacyInfo.xcprivacy` declares the same, plus the reasons for UserDefaults and file timestamp use.
 
-## What is not verified yet
+Then, on a Mac with Xcode, every upload is one command:
 
-Everything in EntKit is built and tested on Linux, including against the live server. The app target has not been compiled yet, because that needs a Mac with Xcode; `scripts/mac-build.sh` is the first thing to run on one.
+```sh
+TEAM_ID=XXXXXXXXXX ASC_KEY_ID=XXXXXXXXXX ASC_ISSUER_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx ASC_KEY_PATH=~/.appstoreconnect/private_keys/AuthKey_XXXXXXXXXX.p8 apps/ios/scripts/testflight.sh
+```
+
+It generates the project, archives a Release build signed for the team (creating certificates and profiles through the API key as needed), and uploads it. The build number is the UTC time (`BUILD_NUMBER` overrides it); the version is `MARKETING_VERSION` in `project.yml`. `DESTINATION=export` writes the `.ipa` to `apps/ios/build/release/export` instead of uploading.
+
+After processing (5 to 15 minutes) the build shows in TestFlight. Internal testers (members of the App Store Connect team, up to 100) can install it at once; external testers need a public link or invitations and a short Beta App Review of the first build. For push later, enable the Push Notifications capability and create the APNs key described above.
+
+## What is verified
+
+EntKit is built and tested on Linux and macOS, including against the live server. The app target builds for devices and the iOS Simulator with Xcode 26, and `scripts/mac-build.sh` passes its UI tests in light mode, dark mode and at the largest accessibility text size. Not yet run: a signed build on a physical device and a TestFlight upload, which wait for the Apple Developer team.

@@ -2,8 +2,8 @@ use gpui::{App, Global, Hsla, Rgba, WindowAppearance, rgb, rgba};
 
 use crate::settings::ThemeChoice;
 
-pub const UI_FONT: &str = if cfg!(target_os = "macos") { ".SystemUIFont" } else { "Geist" };
-pub const MONO_FONT: &str = if cfg!(target_os = "macos") { "Menlo" } else { "Geist Mono" };
+pub const UI_FONT: &str = "Geist";
+pub const MONO_FONT: &str = "Geist Mono";
 
 #[derive(Clone, Copy)]
 pub struct Theme {

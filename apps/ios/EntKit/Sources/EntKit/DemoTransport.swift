@@ -119,7 +119,7 @@ public final class DemoTransport: HTTPTransport {
                     }
                     return (200, #"{"options":[]}"#)
                 case ("POST", "keys"), ("POST", "input"):
-                    state.withLock { $0.answered = true }
+                    if parts[5] == "demo-approve" { state.withLock { $0.answered = true } }
                     return (204, "")
                 case ("POST", _), ("DELETE", _):
                     return (204, "")

@@ -655,17 +655,23 @@ struct Composer: View {
     let model: SessionModel
     @State private var draft = ""
     @State private var sent = 0
+    @State private var dictation = Dictation()
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField(model.working ? "Queue a message for Claude" : "Message Claude", text: $draft, axis: .vertical)
-                .lineLimit(1...6)
-                .focused($focused)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .accessibilityIdentifier("composer")
+            HStack(alignment: .bottom, spacing: 4) {
+                TextField(model.working ? "Queue a message for Claude" : "Message Claude", text: $draft, axis: .vertical)
+                    .lineLimit(1...6)
+                    .focused($focused)
+                    .padding(.vertical, 9)
+                    .accessibilityIdentifier("composer")
+                DictationButton(dictation: dictation, text: $draft)
+                    .padding(.bottom, 5)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.working {
                 Button {
                     Task { await model.interrupt() }
@@ -698,6 +704,7 @@ struct Composer: View {
     private func send(_ mode: MessageMode) {
         let text = draft
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        dictation.cancel()
         model.send(text, mode: mode)
         draft = ""
         Drafts.save("", for: model.key)

@@ -72,6 +72,7 @@ pub enum Route {
     Sandboxes,
     Templates,
     Settings,
+    Desktop(String),
 }
 
 enum Modal {
@@ -112,6 +113,7 @@ pub struct Workspace {
     origin: TokenOrigin,
     pub home_composer: Entity<crate::input::TextInput>,
     pub home_sandbox: Option<String>,
+    pub desktop: Option<Entity<crate::desktop_view::DesktopView>>,
     stats_task: Option<gpui::Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -138,6 +140,7 @@ impl Workspace {
         let mut workspace = Self {
             home_composer,
             home_sandbox: None,
+            desktop: None,
             stats_task: None,
             store,
             route: Route::Home,
@@ -364,7 +367,7 @@ impl Workspace {
 
     fn current_sandbox_id(&self, cx: &App) -> Option<String> {
         match &self.route {
-            Route::Sandbox(id) | Route::Session(id, _) => Some(id.clone()),
+            Route::Sandbox(id) | Route::Session(id, _) | Route::Desktop(id) => Some(id.clone()),
             _ => {
                 let store = self.store.read(cx);
                 store.sandboxes.iter().find(|s| s.running()).map(|s| s.id.clone())
@@ -571,7 +574,8 @@ impl Workspace {
             if let Some(sandbox) = current.and_then(|id| store.sandbox(&id)) {
                 let name = sandbox.name.clone();
                 items.push(item("Sandbox", format!("Open terminal in {name}"), String::new(), Some("secondary-t"), Command::OpenTerminal(sandbox.id.clone())));
-                items.push(item("Sandbox", format!("Open desktop of {name}"), "in your browser".into(), None, Command::OpenDesktop(sandbox.id.clone())));
+                items.push(item("Sandbox", format!("Show desktop of {name}"), String::new(), None, Command::OpenDesktop(sandbox.id.clone())));
+                items.push(item("Sandbox", format!("Open desktop of {name}"), "in your browser".into(), None, Command::OpenDesktopInBrowser(sandbox.id.clone())));
                 items.push(item("Sandbox", format!("Rename {name}"), String::new(), None, Command::RenameSandbox(sandbox.id.clone())));
                 items.push(item("Sandbox", format!("Fork {name}"), String::new(), None, Command::ForkSandbox(sandbox.id.clone())));
                 items.push(item("Sandbox", format!("Save {name} as a template"), String::new(), None, Command::SaveTemplate(sandbox.id.clone())));
@@ -658,7 +662,8 @@ impl Workspace {
             Command::StopSandbox(id) => self.store.update(cx, |store, cx| store.stop_sandbox(id, cx)),
             Command::RenameSandbox(id) => self.open_rename(id, window, cx),
             Command::OpenTerminal(id) => self.open_terminal(Some(id), cx),
-            Command::OpenDesktop(id) => {
+            Command::OpenDesktop(id) => self.navigate(Route::Desktop(id), window, cx),
+            Command::OpenDesktopInBrowser(id) => {
                 let store = self.store.read(cx);
                 if let Some(sandbox) = store.sandbox(&id) {
                     let url = store.desktop_url(&sandbox.name);
@@ -1164,6 +1169,9 @@ impl Workspace {
     }
 
     fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if !matches!(self.route, Route::Desktop(_)) {
+            self.desktop = None;
+        }
         match self.route.clone() {
             Route::Session(..) => match self.current_view(cx) {
                 Some(view) => view.into_any_element(),
@@ -1178,6 +1186,7 @@ impl Workspace {
             Route::Sandboxes => self.render_sandboxes(window, cx).into_any_element(),
             Route::Templates => self.render_templates(window, cx).into_any_element(),
             Route::Settings => self.render_settings(window, cx).into_any_element(),
+            Route::Desktop(id) => self.render_desktop(&id, window, cx),
         }
     }
 }

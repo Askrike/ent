@@ -41,7 +41,7 @@ pub fn enabled() -> bool {
     let off = std::env::var("ENT_DESKTOP_AUTO_UPDATE")
         .map(|v| matches!(v.trim().to_lowercase().as_str(), "0" | "off" | "false" | "no"))
         .unwrap_or(false);
-    let from_build_tree = current_exe().is_some_and(|p| p.components().any(|c| c.as_os_str() == "target"));
+    let from_build_tree = current_exe().is_some_and(|p| in_build_tree(&p));
     !off && !from_build_tree
 }
 
@@ -174,4 +174,8 @@ pub fn version_label() -> String {
     } else {
         format!("{} ({BUILD}, built {date} UTC)", env!("CARGO_PKG_VERSION"))
     }
+}
+
+pub fn in_build_tree(path: &std::path::Path) -> bool {
+    path.components().any(|c| c.as_os_str().to_string_lossy().ends_with("target"))
 }

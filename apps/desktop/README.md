@@ -10,6 +10,7 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 - **Sessions**: open one to follow its transcript live (`/sessions/{id}/events`), with markdown, collapsible tool calls, a queue of pending messages, a composer (Enter sends, Shift+Enter adds a line), Interrupt, and Load earlier messages.
 - **Needs you**: Claude's questions and approvals show as a card with numbered options (Alt+1…9, Alt+Esc cancels); sign-in requests can be answered on the sandbox desktop, copied from your browser with `ent signin`, or declined.
 - **Sandboxes**: an overview of all of them with live CPU and memory, and per sandbox: live CPU, memory and disk, details, create (name and size, or from a template), start, stop, restart, rename, fork, save as template, delete, and public or private preview links; previews list configured and listening ports and open private links in your browser; Terminal opens your terminal app with `ent ssh <sandbox>` (or the dashboard's terminal when the CLI is missing).
+- **Desktop**: the sandbox page's Desktop button shows the sandbox's screen live inside the app, with mouse, wheel and keyboard passed through. Click the screen to type into it (Escape and app shortcuts then go to the sandbox too); Ctrl+Alt+Shift+Esc, Release keyboard or a click outside the screen gives the keyboard back. The toolbar shows the connection state, resolution and bandwidth, and opens the same desktop in your browser.
 - **Templates**: start a sandbox from any ready template.
 - **Settings** (your own, not the server's): Claude accounts with their usage limits and which one is in use, the default model for new sessions, environment variables for every sandbox, GitHub and Git identity, appearance and updates. Workers, users, quotas and API tokens stay in the web dashboard.
 - **Routines and reminders**: schedule, next run, last run with its session, and Run now.
@@ -35,6 +36,7 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 | Ctrl/⌘ Shift T | Light or dark theme |
 | Ctrl/⌘ B | Toggle the sidebar |
 | Ctrl/⌘ R | Refresh |
+| Ctrl Alt Shift Esc | Release the keyboard from a sandbox's desktop |
 
 ## How it is built
 
@@ -42,6 +44,7 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 - `store.rs`: one entity with sandboxes, sessions, routines and sign-in requests, patched in place from live events; per-sandbox session refreshes are debounced.
 - `transcript.rs`: the transcript is a GPUI `list` (virtualized, variable height, tail-following). Markdown is parsed once per message; new events splice rows in and tool results remeasure only their row, so streaming never re-renders the whole transcript.
 - `input.rs`: a multi-line text input with IME support, built on GPUI's input handler.
+- `vnc.rs`, `desktop_view.rs`: the desktop view. A dedicated thread speaks RFB 3.8 to the sandbox's TigerVNC over `/api/v1/sandboxes/{id}/vnc` (a WebSocket via `tungstenite` on rustls), decodes ZRLE, CopyRect and Raw into a BGRA framebuffer, and hands the UI thread a finished `RenderImage` at most once per frame; the view scales it to fit and maps pointer and keys (as X11 keysyms) back.
 - `palette.rs`, `dialogs.rs`, `signin.rs`, `views.rs`, `workspace.rs`: the screens.
 - Settings → This app shows the running version (commit and build time). After the app restarts into an update, it says so and names the new version.
 - The app icon is the ent tree from the dashboard: embedded in the Windows `.exe`, set as the window icon, added to the Start menu on Windows and to the app launcher on Linux on first start, and bundled as `ent.icns` in the macOS `ent.app`.
@@ -65,7 +68,7 @@ Linux needs `libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-d
 
 **Windows**: `make desktop-windows` cross-compiles with mingw. GPUI's Direct3D 11 renderer embeds shaders that only Microsoft's HLSL compiler produces, so they are checked in, compiled, under `assets/d3d11-shaders/`. When gpui is updated, `scripts/build.sh windows --recompile-shaders` rebuilds them under Wine with Microsoft's redistributable `D3DCompiler_43.dll` from its official `Microsoft.DXSDK.D3DX` NuGet package and `tools/hlslc.c`. Deploys publish the Windows build at `/download/ent-desktop-windows-x86_64.exe`, so Windows installs update themselves too. Under Wine the app gets as far as creating its Direct3D renderer, but Wine has no DirectManipulation, which gpui needs for a window, so test on real Windows 10 1903+ or 11.
 
-**macOS**: needs Apple's SDK to link AppKit and Metal, and `xcrun` to compile GPUI's Metal shaders. Apple licenses those only on Apple hardware, so run `make desktop-macos` on a Mac.
+**macOS**: needs Apple's SDK to link AppKit and Metal, and `xcrun` to compile GPUI's Metal shaders. Apple licenses those only on Apple hardware, so run `make desktop-macos` on a Mac. It writes `apps/desktop/dist/ent.app` (ad-hoc signed, or with `MACOS_SIGNING_IDENTITY`), which you can drag to Applications. With rustup it is universal; with Homebrew's Rust it is built for the Mac's own architecture.
 
 ## Benchmark
 
