@@ -650,7 +650,7 @@ func sshConfigCmd() *cobra.Command {
 		Use:               "ssh-config <sandbox>",
 		GroupID:           "access",
 		Short:             "Install your SSH public key in a sandbox and print an OpenSSH config entry for it (VS Code / Cursor Remote-SSH)",
-		Example:           "  ent ssh-config mossy-oak >> ~/.ssh/config\n  code --remote ssh-remote+bat-mossy-oak /home/user",
+		Example:           "  ent ssh-config mossy-oak >> ~/.ssh/config\n  code --remote ssh-remote+ent-mossy-oak /home/user",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -689,9 +689,9 @@ func sshConfigCmd() *cobra.Command {
 				return fmt.Errorf("installing key failed: %s", res.Stderr)
 			}
 			exe, _ := os.Executable()
-			fmt.Printf("Host bat-%s\n  HostName %s\n  User user\n  ProxyCommand %s ssh --stdio %s\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n", sb.Name, sb.Name, exe, sb.ID)
+			fmt.Printf("Host ent-%s\n  HostName %s\n  User user\n  ProxyCommand %s ssh --stdio %s\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n", sb.Name, sb.Name, exe, sb.ID)
 			if isTTY(os.Stdout) {
-				fmt.Fprintln(os.Stderr, dim("› append this to ~/.ssh/config, then: ssh bat-"+sb.Name))
+				fmt.Fprintln(os.Stderr, dim("› append this to ~/.ssh/config, then: ssh ent-"+sb.Name))
 			}
 			return nil
 		},
