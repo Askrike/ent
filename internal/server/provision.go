@@ -60,8 +60,8 @@ func (s *Server) configureSandbox(ctx context.Context, rec store.SandboxRecord, 
 	if err != nil {
 		return err
 	}
+	cfg.Files = append(cfg.Files, claudeplugin.Files(agentBinaryPath)...)
 	if boot {
-		cfg.Files = append(cfg.Files, claudeplugin.Files(agentBinaryPath)...)
 		cfg.Commands = append(cfg.Commands, claudeplugin.InstallScript(agentBinaryPath))
 	}
 	dctx, cancel := context.WithTimeout(ctx, 30*time.Second)
