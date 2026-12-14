@@ -597,10 +597,9 @@ func mergeJSON(dst, src map[string]any) map[string]any {
 			continue
 		}
 		if sv, ok := v.(map[string]any); ok {
-			if dv, ok := dst[k].(map[string]any); ok {
-				dst[k] = mergeJSON(dv, sv)
-				continue
-			}
+			dv, _ := dst[k].(map[string]any)
+			dst[k] = mergeJSON(dv, sv)
+			continue
 		}
 		dst[k] = v
 	}

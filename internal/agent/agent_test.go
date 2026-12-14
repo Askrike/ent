@@ -172,6 +172,14 @@ func TestMergeJSONDeletesNull(t *testing.T) {
 	}
 }
 
+func TestMergeJSONNeverWritesNullIntoANewObject(t *testing.T) {
+	got := mergeJSON(map[string]any{}, map[string]any{"mcpServers": map[string]any{"bat": nil, "ent": map[string]any{"command": "x"}}})
+	servers := got["mcpServers"].(map[string]any)
+	if _, ok := servers["bat"]; ok || servers["ent"] == nil {
+		t.Fatalf("unexpected merge result %v", servers)
+	}
+}
+
 func TestTakeOverIdentityResetsOnlyOnce(t *testing.T) {
 	root := t.TempDir()
 	os.MkdirAll(filepath.Join(root, "etc/ssh"), 0o755)
