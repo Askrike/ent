@@ -247,15 +247,7 @@ chmod 0755 /usr/local/bin/bat-chrome
 
 cat > /usr/local/bin/bat-browser-mcp <<'SH'
 #!/bin/sh
-export DISPLAY="${DISPLAY:-:1}"
-if ! curl -fsS --max-time 1 http://127.0.0.1:9222/json/version >/dev/null 2>&1; then
-  nohup /usr/local/bin/bat-chrome >/dev/null 2>&1 &
-  for i in $(seq 1 60); do
-    curl -fsS --max-time 1 http://127.0.0.1:9222/json/version >/dev/null 2>&1 && break
-    sleep 0.5
-  done
-fi
-exec playwright-mcp --cdp-endpoint http://127.0.0.1:9222 --isolated --timeout-action 15000 --caps vision,pdf --init-page /usr/local/lib/bat/browser-init-page.ts --output-dir "$HOME/.cache/bat-browser" "$@"
+exec /usr/local/bin/bat-agent browser-mcp "$@"
 SH
 chmod 0755 /usr/local/bin/bat-browser-mcp
 

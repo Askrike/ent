@@ -23,6 +23,7 @@ import (
 	"github.com/Askrike/ent/internal/claudeplugin"
 	"github.com/Askrike/ent/internal/desktop"
 	"github.com/Askrike/ent/internal/sandboxtools"
+	"github.com/Askrike/ent/internal/secretredact"
 	"github.com/Askrike/ent/internal/selfupdate"
 	"github.com/Askrike/ent/internal/version"
 )
@@ -82,6 +83,13 @@ func main() {
 			fmt.Fprintln(os.Stderr, "bat-agent devtools-mcp:", err)
 			os.Exit(1)
 		}
+	case "browser-mcp":
+		if err := sandboxtools.ServeBrowserMCP(args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent browser-mcp:", err)
+			os.Exit(1)
+		}
+	case "redact-run":
+		redactRun(args[1:])
 	case "android":
 		if err := sandboxtools.Android(args[1:]); err != nil {
 			fmt.Fprintln(os.Stderr, "bat-android:", err)
@@ -110,8 +118,23 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | devtools-mcp | android <command> | hook | channel | channel-flag | session deliver | session status <file> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
+	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | browser-mcp | devtools-mcp | redact-run [--files dir] <command> [args] | android <command> | hook | channel | channel-flag | session deliver | session status <file> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
 	os.Exit(2)
+}
+
+func redactRun(args []string) {
+	var fileDirs []string
+	for len(args) >= 2 && args[0] == "--files" {
+		fileDirs = append(fileDirs, args[1])
+		args = args[2:]
+	}
+	if len(args) == 0 {
+		usage()
+	}
+	if err := secretredact.RunRedacted(args[0], args[1:], fileDirs); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(127)
+	}
 }
 
 func serve(args []string) {

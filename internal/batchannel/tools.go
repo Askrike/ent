@@ -130,7 +130,7 @@ var loginTools = []tool{
 	},
 	{
 		Name:        "fill_secret",
-		Description: "Type one field of a login from request_login into Chrome, such as its username, password, PIN or current 2FA code, without the value ever reaching you. Pass the input's CSS selector, or click the input first and call this only after the click's result is back, never in the same batch: otherwise the value lands in whichever field still has focus.",
+		Description: "Type one field of a login from request_login into Chrome, such as its username, password, PIN or current 2FA code, without the value ever reaching you. Pass the input's CSS selector, or click the input first and call this only after the click's result is back, never in the same batch: otherwise the value lands in whichever field still has focus. Afterwards check the page with screenshots rather than snapshots until the form is submitted.",
 		InputSchema: object([]string{"login", "field"}, map[string]any{
 			"login":    str("The login id that request_login returned, such as lg_ab12cd34ef."),
 			"field":    str("The name of the field to type, as request_login listed it, such as username, password or pin. A totp field types the current 2FA code."),
