@@ -1,6 +1,10 @@
 package server
 
 import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -53,5 +57,22 @@ func TestSessionStartScriptName(t *testing.T) {
 	}
 	if strings.Contains(sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{}, []byte("{}")), "--name") {
 		t.Fatal("unexpected name flag")
+	}
+}
+
+func TestSessionStartRefusesWhenTheSandboxIsOutOfMemory(t *testing.T) {
+	script := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/", "hi", launchOptions{}, []byte("{}"))
+	check, _, _ := strings.Cut(script, "state=")
+	for available, want := range map[int]int{150 * 1024: exitOutOfMemory, 2048 * 1024: 0} {
+		meminfo := filepath.Join(t.TempDir(), "meminfo")
+		os.WriteFile(meminfo, []byte(fmt.Sprintf("MemTotal:        4010000 kB\nMemAvailable:    %d kB\n", available)), 0o644)
+		err := exec.Command("bash", "-c", strings.ReplaceAll(check, "/proc/meminfo", meminfo)).Run()
+		code := 0
+		if exit, ok := err.(*exec.ExitError); ok {
+			code = exit.ExitCode()
+		}
+		if code != want {
+			t.Fatalf("with %d kB available the start script exited %d, want %d", available, code, want)
+		}
 	}
 }

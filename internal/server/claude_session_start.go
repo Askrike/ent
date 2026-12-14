@@ -19,10 +19,12 @@ import (
 )
 
 const (
-	sandboxHome         = "/home/user"
-	sessionStartTimeout = 20 * time.Second
-	sessionPromptLimit  = 100 << 10
-	exitFolderMissing   = 5
+	sandboxHome           = "/home/user"
+	sessionStartTimeout   = 20 * time.Second
+	sessionPromptLimit    = 100 << 10
+	exitFolderMissing     = 5
+	exitOutOfMemory       = 7
+	sessionStartMinFreeMB = 200
 )
 
 func newSessionID() string {
@@ -116,6 +118,8 @@ func sessionStartScript(sid, cwd, prompt string, opts launchOptions, placeholder
 	encoded := base64.StdEncoding.EncodeToString([]byte(prompt))
 	dir := shellQuote(cwd)
 	return fmt.Sprintf(`[ -d %[2]s ] || { echo "folder %[2]s does not exist" >&2; exit %[4]d; }
+avail=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)
+[ -z "$avail" ] || [ "$avail" -ge %[11]d ] || exit %[12]d
 state="$HOME/.cache/bat/sessions"
 mkdir -p "$state" || exit 1
 printf %%s '%[3]s' | base64 -d > "$state/%[1]s.prompt" || exit 1
@@ -128,7 +132,7 @@ rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
 %[10]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag, claudelive.InForeground(fmt.Sprintf(`claude %s--session-id %s "$prompt" %s`, modelFlag, sid, channelFlag)))
+setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag, claudelive.InForeground(fmt.Sprintf(`claude %s--session-id %s "$prompt" %s`, modelFlag, sid, channelFlag)), sessionStartMinFreeMB, exitOutOfMemory)
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -242,6 +246,9 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 	code, err := s.runInSandbox(sctx, rec.ID, sessionStartScript(session.ID, cwd, prompt, opts, placeholder), io.Discard)
 	if code == exitFolderMissing {
 		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, fmt.Sprintf("folder %s does not exist in %s", cwd, rec.Name))
+	}
+	if code == exitOutOfMemory {
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusConflict, fmt.Sprintf("%s is almost out of memory, so Claude would not start; stop some of its sessions or programs first", rec.Name))
 	}
 	if err != nil {
 		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadGateway, err.Error())
