@@ -47,7 +47,12 @@ func TestPrivatePortsRefuseRequestsFromOtherSandboxes(t *testing.T) {
 	}{
 		{"direct visit", "GET", map[string]string{"Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate"}, allowed},
 		{"same origin fetch", "POST", map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": s.previewURL(sb.ID, 8000)}, allowed},
-		{"link from another sandbox", "GET", map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Referer": attacker + "/"}, allowed},
+		{"link from another sandbox", "GET", map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document", "Referer": attacker + "/"}, allowed},
+		{"link from another site", "GET", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}, allowed},
+		{"iframe in another sandbox", "GET", map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe", "Referer": attacker + "/"}, blocked},
+		{"iframe on another site", "GET", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"}, blocked},
+		{"embed in another sandbox", "GET", map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "embed", "Referer": attacker + "/"}, blocked},
+		{"iframe in a sibling port of the same sandbox", "GET", map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe", "Referer": sibling + "/"}, allowed},
 		{"form post from another sandbox", "POST", map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "navigate", "Origin": attacker}, blocked},
 		{"fetch from another sandbox", "GET", map[string]string{"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "cors", "Origin": attacker}, blocked},
 		{"websocket from another sandbox", "GET", map[string]string{"Sec-Fetch-Site": "same-site", "Upgrade": "websocket", "Connection": "Upgrade", "Origin": attacker}, blocked},
@@ -61,6 +66,24 @@ func TestPrivatePortsRefuseRequestsFromOtherSandboxes(t *testing.T) {
 		if got := previewRequest(t, s, c.method, target, c.header, cookie); got != c.want {
 			t.Errorf("%s: got %d, want %d", c.name, got, c.want)
 		}
+	}
+}
+
+func TestPreviewsCannotSendHeadersThatReachBeyondTheirHost(t *testing.T) {
+	h := http.Header{}
+	h.Set("Clear-Site-Data", `"cookies", "storage"`)
+	h.Set("Alt-Svc", `h3="evil.example:443"`)
+	h.Set("Set-Cookie2", "a=b")
+	h.Set("Public-Key-Pins", "pin-sha256=x")
+	h.Set("Content-Type", "text/html")
+	dropSiteWideHeaders(h)
+	for _, name := range siteWideHeaders {
+		if h.Get(name) != "" {
+			t.Errorf("%s reached the browser", name)
+		}
+	}
+	if h.Get("Content-Type") != "text/html" {
+		t.Error("ordinary headers were dropped")
 	}
 }
 
