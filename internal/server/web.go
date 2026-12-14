@@ -36,7 +36,8 @@ func (s *Server) webHandler() http.Handler {
 		},
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			previewError(w, http.StatusBadGateway, "Dashboard is starting", "The dashboard process is not answering yet. Refresh in a moment.")
+			w.Header().Set("Retry-After", "3")
+			errorPage(w, http.StatusBadGateway, "Dashboard is starting", "The dashboard is restarting after an update. This page reloads by itself in a few seconds.", `<meta http-equiv="refresh" content="3">`)
 		},
 	})
 }

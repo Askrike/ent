@@ -254,9 +254,13 @@ func keepCookiesOnThisHost(h http.Header) {
 }
 
 func previewError(w http.ResponseWriter, status int, title, msg string) {
+	errorPage(w, status, title, msg, "")
+}
+
+func errorPage(w http.ResponseWriter, status int, title, msg, head string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · Ent</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d10;color:#e6e8eb;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}main{max-width:440px;padding:32px}h1{font-size:20px;margin:0 0 8px}p{color:#9aa3ad;margin:0}.k{display:inline-block;margin-bottom:20px;font-weight:600;letter-spacing:.02em;color:#7dd3fc}</style></head><body><main><div class="k">Ent</div><h1>%s</h1><p>%s</p></main></body></html>`, htmlEscape(title), htmlEscape(title), htmlEscape(msg))
+	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">%s<title>%s · Ent</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d10;color:#e6e8eb;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}main{max-width:440px;padding:32px}h1{font-size:20px;margin:0 0 8px}p{color:#9aa3ad;margin:0}.k{display:inline-block;margin-bottom:20px;font-weight:600;letter-spacing:.02em;color:#7dd3fc}</style></head><body><main><div class="k">Ent</div><h1>%s</h1><p>%s</p></main></body></html>`, head, htmlEscape(title), htmlEscape(title), htmlEscape(msg))
 }
 
 func htmlEscape(s string) string {

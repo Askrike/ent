@@ -326,3 +326,26 @@ func TestCompressAPIGzipsJSONButNotEventStreams(t *testing.T) {
 		res.Body.Close()
 	}
 }
+
+func TestDashboardStartingPageReloadsItself(t *testing.T) {
+	up := httptest.NewServer(http.NotFoundHandler())
+	upstream := up.URL
+	up.Close()
+	s, err := New(Config{BaseURL: "https://ent.example.com", DataDir: t.TempDir(), Addr: ":0", WebUpstream: upstream})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	front := httptest.NewServer(s.Handler())
+	t.Cleanup(front.Close)
+
+	resp := rawGet(t, front.URL+"/sandboxes", nil)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusBadGateway || resp.Header.Get("Retry-After") == "" {
+		t.Fatalf("got %d, Retry-After %q", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if !strings.Contains(string(body), `http-equiv="refresh"`) || !strings.Contains(string(body), "Dashboard is starting") {
+		t.Fatalf("page does not reload itself: %s", body)
+	}
+}
