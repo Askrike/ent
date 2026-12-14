@@ -1,6 +1,6 @@
 import RFB from '@novnc/novnc'
 
-import { desktopKeysyms, keysymFor, type DesktopKey } from './desktop-keys.ts'
+import { desktopKeysyms, isPasteShortcut, keysymFor, modifierKeysyms, type DesktopKey } from './desktop-keys.ts'
 import { silentReconnectDelay } from './terminal-protocol.ts'
 import { websocketUrl, type ConsoleState } from './terminal-session.ts'
 
@@ -64,6 +64,35 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
 
   connect()
 
+  let pasteWithShift = false
+
+  function pasteIntoDesktop(text: string) {
+    let client = rfb
+    if (!client || !text) return
+    client.clipboardPasteFrom(text)
+    client.sendKey(modifierKeysyms.superLeft, 'MetaLeft', false)
+    client.sendKey(modifierKeysyms.control, 'ControlLeft', true)
+    if (pasteWithShift) client.sendKey(modifierKeysyms.shift, 'ShiftLeft', true)
+    client.sendKey(keysymFor('v'), 'KeyV', true)
+    client.sendKey(keysymFor('v'), 'KeyV', false)
+    if (pasteWithShift) client.sendKey(modifierKeysyms.shift, 'ShiftLeft', false)
+    client.sendKey(modifierKeysyms.control, 'ControlLeft', false)
+  }
+
+  let letBrowserPaste = (event: KeyboardEvent) => {
+    if (!isPasteShortcut(event)) return
+    pasteWithShift = event.shiftKey
+    event.stopPropagation()
+  }
+  let pasteFromEvent = (event: ClipboardEvent) => {
+    let text = event.clipboardData?.getData('text/plain') ?? ''
+    if (!text) return
+    event.preventDefault()
+    pasteIntoDesktop(text)
+  }
+  container.addEventListener('keydown', letBrowserPaste, { capture: true })
+  container.addEventListener('paste', pasteFromEvent, { capture: true })
+
   let wentOffline = false
   let noteOffline = () => {
     wentOffline = true
@@ -88,6 +117,8 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     },
     dispose() {
       disposed = true
+      container.removeEventListener('keydown', letBrowserPaste, { capture: true })
+      container.removeEventListener('paste', pasteFromEvent, { capture: true })
       window.removeEventListener('offline', noteOffline)
       window.removeEventListener('online', backOnline)
       clearTimeout(retryTimer)

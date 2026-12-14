@@ -8,3 +8,9 @@ export function keysymFor(char: string) {
   if (code >= 0x20 && code <= 0xff) return code
   return 0x01000000 + code
 }
+
+export const modifierKeysyms = { control: 0xffe3, shift: 0xffe1, superLeft: 0xffeb }
+
+export function isPasteShortcut(event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }) {
+  return event.key.toLowerCase() === 'v' && (event.ctrlKey || event.metaKey) && !event.altKey
+}
