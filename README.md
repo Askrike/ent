@@ -558,6 +558,8 @@ flowchart LR
 | `--trusted-proxy` (`BAT_TRUSTED_PROXIES`) | loopback only | IPs or CIDRs of reverse proxies whose `X-Forwarded-For` names the client, for rate limits and worker addresses |
 | `--webhook-rate` (`BAT_WEBHOOK_RATE`) | `60` | Calls a minute each routine webhook accepts before answering 429 |
 | `--sandbox-block-ports` (`BAT_SANDBOX_BLOCK_PORTS`) | none | Outbound TCP ports every worker stops sandboxes from connecting to, e.g. `25,465,587` against mail spam (see [Network access from sandboxes](docs/self-hosting.md#network-access-from-sandboxes)) |
+| `--auto-stop-default` (`BAT_AUTO_STOP_DEFAULT`) | `0` (never) | Idle time after which a sandbox stops, unless its owner or the sandbox sets another (see [Idle sandboxes](docs/self-hosting.md#idle-sandboxes-and-stopped-ones)) |
+| `--stopped-retention` (`BAT_STOPPED_RETENTION`) | `0` (forever) | Delete sandboxes stopped this long, warning in the dashboard 3 days before; templates are kept |
 
 `ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data`, `--url` and `--secret-key-file`.
 

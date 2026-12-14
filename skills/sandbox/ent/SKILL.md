@@ -30,7 +30,7 @@ This file is the overview. The reference files hold the details; read the ones t
 
 - The sandbox is not the user's computer. You cannot see or reach their machine, phone or local files; everything moves through the dashboard, the CLI, links or GitHub.
 - The user sees what you do: the conversation streams live to the dashboard, and the sandbox's screen (Chrome and every window) is watchable and usable at $BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=desktop.
-- Nothing times out and nothing stops on its own when idle. The sandbox runs until someone stops it and its disk lasts until it is deleted. Processes end on stop or restart.
+- Nothing times out. Unless the server or user set an auto-stop time, nothing stops on its own when idle: the sandbox runs until someone stops it and its disk lasts until it is deleted. With auto-stop, a sandbox where no session works, no terminal or desktop is open, nothing calls it and the CPU stays under 10% is stopped cleanly after that idle time; a server can also delete sandboxes that stay stopped too long. See `reference/sandbox.md` (Lifecycle). Processes end on stop or restart.
 - Ports are reached through preview links: private ones are signed and expire after 7 days, public ones work for anyone while something listens on the port.
 - The dashboard sends push notifications to the user's devices when a session needs them or finishes, once they turn them on in Settings → Notifications. There are no texts or emails.
 - Sandboxes belong to one user; only that user and ent admins can reach them.

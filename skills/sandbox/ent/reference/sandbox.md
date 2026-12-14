@@ -33,7 +33,18 @@ Chrome listens for DevTools on `127.0.0.1:9222`. Its own profile is `~/.config/b
 | Worker server reboots | kept | end; sandboxes that were running boot again | kept | same |
 | Delete | gone | gone | gone | gone |
 
-Start takes about three seconds. A stopped sandbox uses disk only. Services that should come back after a boot belong in systemd (or Docker with a restart policy); tmux sessions do not survive.
+| Idle for its auto-stop time (only when one is set) | kept | end | kept | transcripts kept; can be resumed |
+| Stopped for the server's retention (only when one is set) | gone | gone | gone | gone |
+
+Start takes about three seconds. A stopped sandbox uses disk only.
+
+### Idle auto-stop and retention
+
+What happens to an idle sandbox depends on how the ent server is configured:
+
+- **Auto-stop off (the default for self-hosted servers).** Nothing stops on its own. The sandbox runs until someone stops it.
+- **Auto-stop on.** A server default, the owner's default (Settings → Auto-stop) or the sandbox's own value (its page, `ent auto-stop <sandbox> 2h|never|default`) sets an idle time between 5 minutes and 30 days; the sandbox's value wins over the owner's, which wins over the server's. `ent info <sandbox>` and the sandbox's page show which applies. The sandbox counts as busy while a Claude session in it is working, waits for an answer, runs background tasks or has a pending `ScheduleWakeup` or cron job, while a terminal or the desktop is open, while the CLI, MCP or dashboard calls its exec, file, session or port API, while its previews get traffic, while a routine runs in it, and while its CPU is above 10%. Once none of that happened for the idle time, the control plane shuts it down cleanly, like Stop, and its page says "Stopped after 1 h idle". It starts again as usual, and ent's scheduled messages and routines start it themselves. A long job with no Claude session watching it (a build or training run started with `nohup`) keeps it up only while it uses CPU; for anything that must not be cut off, run `ent auto-stop <sandbox> never` (with the ent CLI) or ask the user to set Auto-stop to Never on the sandbox's page.
+- **Retention on.** A sandbox that stays stopped for the server's retention time is deleted with its disk. Its page warns "Deleted on <date> unless started" from 3 days before, and starting it resets the clock. Templates are never deleted. Services that should come back after a boot belong in systemd (or Docker with a restart policy); tmux sessions do not survive.
 
 ## Sizes
 

@@ -118,6 +118,32 @@ ExecStart=/usr/local/bin/bat server \
 
 `ent server setup-link` and `ent server join-command` open the database too, so pass them the same `--secret-key-file` (`sudo ent server setup-link --data /var/lib/bat-server --secret-key-file /etc/ent/secret.key --url https://ent.example.com`).
 
+### Idle sandboxes and stopped ones
+
+By default a sandbox runs until someone stops it and a stopped sandbox keeps its disk until someone deletes it. Two server options change that:
+
+| Flag | Env | Default | Meaning |
+|---|---|---|---|
+| `--auto-stop-default 1h` | `BAT_AUTO_STOP_DEFAULT` | `0` (never) | idle time after which a sandbox stops, unless its owner or the sandbox says otherwise |
+| `--stopped-retention 336h` | `BAT_STOPPED_RETENTION` | `0` (forever) | a sandbox stopped this long is deleted, with a warning in the dashboard 3 days before |
+
+Durations take Go's units plus days: `90m`, `1h`, `14d`, `1d12h`. Auto-stop must be between 5 minutes and 30 days.
+
+**Auto-stop.** The server default applies to everyone. Each person can choose their own default in Settings → Auto-stop, and each sandbox can override both on its page, with `ent auto-stop <sandbox> 2h|never|default`, `ent new --auto-stop 4h`, the API (`autoStop` on `POST /api/v1/sandboxes` and `PATCH /api/v1/sandboxes/{id}`, `PUT /api/v1/integrations/auto-stop` for the personal default) or the MCP `create_sandbox` tool (`auto_stop`). The sandbox's own value wins, then the person's, then the server's. Forks keep the value of the sandbox they copy.
+
+A sandbox is active while any of these is true, and was last active when the latest of them happened:
+
+- a Claude session in it is working, waits for an answer, has background tasks, or has a pending `ScheduleWakeup` or cron job; a message is waiting to be delivered to one of its sessions
+- a terminal (dashboard or `ent ssh`) or the desktop viewer is connected
+- its exec, upload, session or port API was called, which covers the CLI, the MCP server's exec and file tools and the dashboard's session pages
+- a preview of one of its ports got traffic
+- a routine run is going on in it
+- its CPU use was above 10% (the same 10-second samples as the dashboard's usage chart)
+
+The control plane checks every running sandbox once every 5 minutes, in one loop that runs at most 8 checks at a time and shares its scan with the one that ends idle Claude sessions. When a sandbox has been idle for its auto-stop time it is shut down cleanly, exactly like Stop, and its page says "Stopped after 1 h idle". Starting it again works as usual. Activity is kept in memory, so after the control plane restarts every sandbox counts as active from that moment.
+
+**Retention.** With `--stopped-retention`, a sandbox that has been stopped that long is deleted like a user delete, and the server log records each deletion (`deleting sandbox stopped longer than the retention`). Templates are never deleted. From 3 days before, the sandbox's page and the sandbox list show "Deleted on 28 Dec unless started", and `ent info` shows the date. Starting the sandbox resets the clock. When retention is first turned on, nothing is deleted for 3 days, so sandboxes that were already stopped for long still get their warning first.
+
 ### Users and the admin
 
 Everyone signs in with GitHub through the server's GitHub App. On a fresh server the admin is whoever creates the GitHub App through the setup link: they are signed in straight after installing it. When the app belongs to your personal account, signing in with that account also claims the admin role. To pin the admin to one account anyway, set `BAT_ADMIN_GITHUB=<username>` (or `--admin-github`, or `--admin` on the install script). The admin adds other GitHub usernames on the **Users** page or with `ent users add <username> --cpus 8 --memory 16 --disk 200`, and changes quotas with `ent users quota`. A quota of 0 means no limit, and the admin has none.
