@@ -130,7 +130,7 @@ var Builtin = []Def{
 	{ID: "intercom", Name: "Intercom", Category: "Support", Domain: "intercom.com", MCPURL: "https://mcp.intercom.com/mcp", Description: "Conversations, contacts and help articles."},
 	{ID: "granola", Name: "Granola", Category: "Meetings", Domain: "granola.ai", MCPURL: "https://mcp.granola.ai/mcp", Description: "Meeting notes and transcripts."},
 	{ID: "webflow", Name: "Webflow", Category: "Web", Domain: "webflow.com", MCPURL: "https://mcp.webflow.com/mcp", Description: "Sites, pages and CMS collections."},
-	{ID: "zapier", Name: "Zapier", Category: "Automation", Domain: "zapier.com", MCPURL: "https://mcp.zapier.com/api/mcp/mcp", Description: "Actions in thousands of apps through Zapier."},
+	{ID: "zapier", Name: "Zapier", Category: "Automation", Domain: "zapier.com", MCPURL: "https://mcp.zapier.com/api/v1/connect", Description: "Actions in thousands of apps through Zapier."},
 	{ID: "paypal", Name: "PayPal", Category: "Payments", Domain: "paypal.com", MCPURL: "https://mcp.paypal.com/mcp", Description: "Invoices, orders and transactions."},
 	{ID: "paypal-sandbox", Name: "PayPal (Sandbox)", Category: "Payments", Domain: "sandbox.paypal.com", MCPURL: "https://mcp.sandbox.paypal.com/mcp", Description: "Test invoices, orders and transactions against PayPal's sandbox."},
 	{ID: "close", Name: "Close", Category: "Sales", Domain: "close.com", MCPURL: "https://mcp.close.com/mcp", Description: "Leads, contacts and opportunities."},

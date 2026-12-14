@@ -261,6 +261,10 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, p.returnTo, http.StatusFound)
 		return
 	}
+	if probeErr != nil {
+		appPage(w, http.StatusOK, name+" is connected, but its tools did not load", fmt.Sprintf("The sign-in worked, but listing %s's tools failed: %v", name, probeErr), "")
+		return
+	}
 	appPage(w, http.StatusOK, name+" is connected", fmt.Sprintf("Claude can use %s's %d tools in your sandboxes now, including in sessions that are already running. You can close this tab.", name, tools), "")
 }
 

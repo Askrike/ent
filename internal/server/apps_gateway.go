@@ -304,8 +304,8 @@ func (s *Server) appTools(ctx context.Context, userID string) api.AppToolList {
 			defer cancel()
 			tools, err := s.remoteTools(cctx, userID, c.app)
 			results[i] = result{app: c.app, tools: tools, err: err}
-			if err == nil && c.conn != nil && c.conn.Tools != len(tools) {
-				go s.markConnection(context.WithoutCancel(ctx), userID, c.app.def.ID, api.AppConnected, "", len(tools))
+			if c.conn != nil {
+				go s.noteToolListing(context.WithoutCancel(ctx), userID, c.app.def.ID, len(tools), err)
 			}
 		}()
 	}
@@ -340,6 +340,19 @@ func (s *Server) appTools(ctx context.Context, userID string) api.AppToolList {
 	}
 	sort.Slice(out.Tools, func(i, j int) bool { return out.Tools[i].Name < out.Tools[j].Name })
 	return out
+}
+
+func (s *Server) noteToolListing(ctx context.Context, userID, appID string, tools int, err error) {
+	conn, ok := s.connection(ctx, userID, appID)
+	if !ok || conn.Status != api.AppConnected {
+		return
+	}
+	switch {
+	case err == nil && (conn.Tools != tools || conn.Error != ""):
+		s.markConnection(ctx, userID, appID, api.AppConnected, "", tools)
+	case err != nil && conn.Error == "":
+		s.markConnection(ctx, userID, appID, api.AppConnected, "Listing its tools failed: "+err.Error(), -1)
+	}
 }
 
 func (s *Server) callAppTool(ctx context.Context, userID string, call api.AppToolCall) *mcp.CallToolResult {
