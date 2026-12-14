@@ -1,0 +1,10 @@
+export type DesktopKey = 'backspace' | 'enter' | 'tab' | 'escape'
+
+export const desktopKeysyms: Record<DesktopKey, number> = { backspace: 0xff08, enter: 0xff0d, tab: 0xff09, escape: 0xff1b }
+
+export function keysymFor(char: string) {
+  let code = char.codePointAt(0) ?? 0
+  if (char === '\n') return desktopKeysyms.enter
+  if (code >= 0x20 && code <= 0xff) return code
+  return 0x01000000 + code
+}

@@ -1,5 +1,6 @@
 import RFB from '@novnc/novnc'
 
+import { desktopKeysyms, keysymFor, type DesktopKey } from './desktop-keys.ts'
 import { silentReconnectDelay } from './terminal-protocol.ts'
 import { websocketUrl, type ConsoleState } from './terminal-session.ts'
 
@@ -76,6 +77,12 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
 
   return {
     reconnect: () => connect(),
+    typeText(text: string) {
+      for (let char of text) rfb?.sendKey(keysymFor(char), null)
+    },
+    sendDesktopKey(key: DesktopKey) {
+      rfb?.sendKey(desktopKeysyms[key], null)
+    },
     focus() {
       rfb?.focus()
     },

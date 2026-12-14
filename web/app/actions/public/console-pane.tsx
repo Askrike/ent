@@ -2,6 +2,7 @@ import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
+import type { DesktopKey } from './desktop-keys.ts'
 import { Icon, type IconName } from './icons.tsx'
 import type { ExtraKey } from './terminal-protocol.ts'
 import type { ConsoleState } from './terminal-session.ts'
@@ -23,6 +24,8 @@ type Session = {
   hideKeyboard?(): void
   keyboardShown?(): boolean
   jumpToLatest?(): void
+  typeText?(text: string): void
+  sendDesktopKey?(key: DesktopKey): void
 }
 
 type ConsoleKey = ExtraKey | 'ctrl' | 'paste' | 'keyboard'
@@ -82,6 +85,45 @@ export function ConsolePane(
   let phone = typeof window !== 'undefined' && isPhone()
   let repeatTimer = 0
   let hintId = `console-hint-${handle.id}`
+  let desktopInput: HTMLTextAreaElement | null = null
+  let desktopTyping = false
+  const inputSentinel = '\u00a0'
+
+  function resetDesktopInput() {
+    if (!desktopInput) return
+    desktopInput.value = inputSentinel
+    desktopInput.setSelectionRange(inputSentinel.length, inputSentinel.length)
+  }
+
+  function toggleDesktopKeyboard() {
+    if (!desktopInput) return
+    if (document.activeElement === desktopInput) {
+      desktopInput.blur()
+      return
+    }
+    resetDesktopInput()
+    desktopInput.focus()
+  }
+
+  function typeIntoDesktop() {
+    if (!desktopInput) return
+    let value = desktopInput.value
+    if (value.length < inputSentinel.length) session?.sendDesktopKey?.('backspace')
+    else if (value.startsWith(inputSentinel)) {
+      let typed = value.slice(inputSentinel.length)
+      if (typed) session?.typeText?.(typed)
+    } else session?.typeText?.(value)
+    resetDesktopInput()
+  }
+
+  function desktopKeyDown(event: KeyboardEvent) {
+    let special: Record<string, DesktopKey> = { Backspace: 'backspace', Enter: 'enter', Tab: 'tab', Escape: 'escape' }
+    let key = special[event.key]
+    if (!key || event.isComposing) return
+    event.preventDefault()
+    session?.sendDesktopKey?.(key)
+    resetDesktopInput()
+  }
 
   function leaveOnShiftEscape(event: KeyboardEvent) {
     if (event.key !== 'Escape' || !event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return
@@ -381,6 +423,18 @@ export function ConsolePane(
                 {sandbox.name}
               </span>
               <span class="spacer" />
+              {kind === 'desktop' && phone && (
+                <button
+                  type="button"
+                  class="console-bar-btn"
+                  aria-label="Keyboard"
+                  aria-pressed={desktopTyping ? 'true' : 'false'}
+                  title="Type into the desktop"
+                  mix={[on('pointerdown', (event) => event.preventDefault()), on('click', toggleDesktopKeyboard)]}
+                >
+                  <Icon name="keyboard" size={16} />
+                </button>
+              )}
               {kind === 'terminal' && (
                 <>
                   <button
@@ -533,6 +587,29 @@ export function ConsolePane(
                 </button>
               ))}
             </div>
+          )}
+          {kind === 'desktop' && phone && maximized && (
+            <textarea
+              class="desktop-input"
+              aria-label="Type into the desktop"
+              autocapitalize="off"
+              autocomplete="off"
+              autocorrect="off"
+              spellcheck={false}
+              mix={[
+                ref((node) => (desktopInput = node as HTMLTextAreaElement)),
+                on('input', () => typeIntoDesktop()),
+                on('keydown', (event) => desktopKeyDown(event)),
+                on('focus', () => {
+                  desktopTyping = true
+                  handle.update()
+                }),
+                on('blur', () => {
+                  desktopTyping = false
+                  handle.update()
+                }),
+              ]}
+            />
           )}
           {fullscreen && (
             <button

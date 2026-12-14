@@ -2720,6 +2720,7 @@ a.tab {
   touch-action: manipulation;
 }
 
+.console-bar-btn[aria-pressed='true'],
 .console-bar-btn:active {
   background: rgb(255 255 255 / 0.12);
 }
@@ -2835,6 +2836,20 @@ html[data-console-maximized] body {
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+.desktop-input {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;
+  resize: none;
+  pointer-events: none;
 }
 
 .console-exit {
