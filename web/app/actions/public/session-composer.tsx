@@ -13,6 +13,7 @@ import type { Message, MessageMode, SlashCommand } from './types.ts'
 import { Spinner } from './ui.tsx'
 
 const maxHeight = 220
+const draftSaveDelayMs = 400
 
 function draftKey(sessionId: string) {
   return `bat-draft:${sessionId}`
@@ -111,8 +112,33 @@ export function Composer(
     field?.focus()
   }
 
+  let draftTimer: ReturnType<typeof setTimeout> | undefined
+  let pendingDraft: (() => void) | null = null
+  let measuredLength = 0
+
+  function saveDraftSoon() {
+    let sessionId = handle.props.target.sessionId
+    let value = text
+    clearTimeout(draftTimer)
+    pendingDraft = () => writeDraft(sessionId, value)
+    draftTimer = setTimeout(flushDraft, draftSaveDelayMs)
+  }
+
+  function flushDraft() {
+    clearTimeout(draftTimer)
+    let save = pendingDraft
+    pendingDraft = null
+    save?.()
+  }
+
+  if (typeof window !== 'undefined') window.addEventListener('pagehide', flushDraft, { signal: handle.signal })
+  handle.signal.addEventListener('abort', flushDraft)
+
   function resize() {
     if (!field) return
+    let grown = field.value.length >= measuredLength
+    measuredLength = field.value.length
+    if (grown && field.style.overflowY === 'auto') return
     field.style.height = 'auto'
     field.style.height = `${Math.min(field.scrollHeight, maxHeight)}px`
     field.style.overflowY = field.scrollHeight > maxHeight ? 'auto' : 'hidden'
@@ -121,6 +147,8 @@ export function Composer(
   function setText(next: string) {
     text = next
     if (field) field.value = next
+    clearTimeout(draftTimer)
+    pendingDraft = null
     writeDraft(handle.props.target.sessionId, next)
     resize()
     handle.update()
@@ -261,6 +289,7 @@ export function Composer(
     let menuOpen = matches !== null
     let active = matches && matches.length > 0 ? Math.min(menuIndex, matches.length - 1) : -1
     if (draftSession !== target.sessionId) {
+      flushDraft()
       draftSession = target.sessionId
       text = readDraft(target.sessionId)
       recall = -1
@@ -346,7 +375,7 @@ export function Composer(
                 text = event.currentTarget.value
                 recall = -1
                 menuIndex = 0
-                writeDraft(handle.props.target.sessionId, text)
+                saveDraftSoon()
                 resize()
                 handle.update()
               }),
