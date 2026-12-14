@@ -27,6 +27,7 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		conn.Close()
 		return
 	}
+	defer s.activity.hold(rec.ID, activityTerminal)()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	defer context.AfterFunc(r.Context(), cancel)()
@@ -55,6 +56,7 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ws.SetReadLimit(1 << 20)
+	defer s.activity.hold(rec.ID, activityTerminal)()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	defer context.AfterFunc(r.Context(), cancel)()
@@ -145,6 +147,7 @@ func (s *Server) handleVNC(w http.ResponseWriter, r *http.Request) {
 		ac.Close()
 		return
 	}
+	defer s.activity.hold(rec.ID, activityDesktop)()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	defer context.AfterFunc(r.Context(), cancel)()

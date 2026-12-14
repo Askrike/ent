@@ -290,6 +290,11 @@ func (c *Client) CreateLoginLink(ctx context.Context) (api.LoginLink, error) {
 	return link, err
 }
 
+func (c *Client) SetSandboxAutoStop(ctx context.Context, id, autoStop string) (api.Sandbox, error) {
+	var out api.Sandbox
+	return out, c.Do(ctx, http.MethodPatch, sandboxPath(id), api.UpdateSandboxRequest{AutoStop: &autoStop}, &out)
+}
+
 func (c *Client) RenameSandbox(ctx context.Context, id, name string) (api.Sandbox, error) {
 	var out api.Sandbox
 	return out, c.Do(ctx, http.MethodPatch, sandboxPath(id), api.UpdateSandboxRequest{Name: &name}, &out)

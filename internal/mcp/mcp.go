@@ -21,7 +21,7 @@ import (
 )
 
 const instructions = `ent gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
-Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, start_session to hand a task to Claude Code in the sandbox as a live session the user can watch and join, send_message to talk to a session (or schedule a message with at). Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle. save_template freezes a prepared sandbox's disk as a named, versioned template; create_sandbox with from starts new sandboxes from it, and create_routine runs a prompt on a schedule, once at a time, or on a webhook (for example from GitHub Actions), in a sandbox, a fresh fork, a fresh sandbox from a template, or an existing session.`
+Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, start_session to hand a task to Claude Code in the sandbox as a live session the user can watch and join, send_message to talk to a session (or schedule a message with at). Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted, though a server can be set to stop idle ones and delete ones stopped for long; stop them when idle. save_template freezes a prepared sandbox's disk as a named, versioned template; create_sandbox with from starts new sandboxes from it, and create_routine runs a prompt on a schedule, once at a time, or on a webhook (for example from GitHub Actions), in a sandbox, a fresh fork, a fresh sandbox from a template, or an existing session.`
 
 type sandboxRef struct {
 	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
@@ -39,6 +39,7 @@ type createInput struct {
 	Group    string            `json:"group,omitempty" jsonschema:"optional worker group to place the sandbox in (default: default; see list_workers)"`
 	From     string            `json:"from,omitempty" jsonschema:"optional template name or id to start from (see list_templates); the sandbox gets the template's disk, worker group and size, and repos and env must be left out"`
 	Without  []string          `json:"without,omitempty" jsonschema:"tools to leave out of Claude Code in the sandbox; every tool is on by default: browser, devtools, android, desktop"`
+	AutoStop string            `json:"auto_stop,omitempty" jsonschema:"stop the sandbox after this long idle, such as 30m, 2h or 3d (up to 30d), or never; leave out to follow the user's default"`
 }
 
 type toolsInput struct {
@@ -311,7 +312,7 @@ func newServer(c *client.Client) *sdk.Server {
 
 	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute). Pick a named size or a custom one that fits a worker's free memory (see list_workers)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
-			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, Group: in.Group, From: in.From, Tools: toolSwitches(nil, in.Without)})
+			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, Group: in.Group, From: in.From, Tools: toolSwitches(nil, in.Without), AutoStop: in.AutoStop})
 			if err != nil {
 				return nil, nil, withLargestFit(err)
 			}

@@ -60,6 +60,7 @@ func (s *Server) sandboxView(rec store.SandboxRecord) api.Sandbox {
 	if copied, ok := s.diskCopies.Load(rec.ID); ok {
 		sb.CopiedBytes = copied.(*atomic.Int64).Load()
 	}
+	s.addLifecycle(&sb, rec)
 	return sb
 }
 
@@ -214,6 +215,11 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	autoStop, err := requestedAutoStop(req.AutoStop)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if strings.TrimSpace(req.From) != "" {
 		s.createFromTemplate(w, r, req)
 		return
@@ -300,6 +306,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		},
 		Env:           req.Env,
 		DisabledTools: api.ApplyTools(nil, req.Tools),
+		AutoStop:      autoStop,
 	}
 	if rec.Repos == nil {
 		rec.Repos = []string{}
@@ -420,6 +427,17 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(req.Tools) > 0 {
 		if err := s.setSandboxTools(r.Context(), rec, api.ApplyTools(rec.DisabledTools, req.Tools)); err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+	}
+	if req.AutoStop != nil {
+		autoStop, err := requestedAutoStop(*req.AutoStop)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if err := s.store.SetSandboxAutoStop(r.Context(), rec.ID, autoStop); err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())
 			return
 		}
@@ -561,6 +579,10 @@ func (s *Server) handleStopSandbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stopSandbox(ctx context.Context, rec store.SandboxRecord, force bool) (store.SandboxRecord, bool, error) {
+	return s.stopSandboxBecause(ctx, rec, force, "")
+}
+
+func (s *Server) stopSandboxBecause(ctx context.Context, rec store.SandboxRecord, force bool, reason string) (store.SandboxRecord, bool, error) {
 	if rec.State == api.SandboxStopped {
 		return rec, false, nil
 	}
@@ -571,6 +593,7 @@ func (s *Server) stopSandbox(ctx context.Context, rec store.SandboxRecord, force
 		return rec, false, failWith(http.StatusServiceUnavailable, s.offline("the worker "+rec.NodeName))
 	}
 	s.store.SetSandboxState(ctx, rec.ID, api.SandboxStopping, nil, "")
+	s.store.SetSandboxStopReason(ctx, rec.ID, reason)
 	s.publishSandbox(rec.ID)
 	go s.workerCall(rec.ID, rec.NodeID, api.MsgStopSandbox, api.SandboxRef{ID: rec.ID, Force: force}, 3*time.Minute)
 	updated, err := s.store.Sandbox(ctx, rec.ID)

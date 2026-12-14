@@ -116,11 +116,22 @@ func TestIdleScanReadsTasksAndTimersFromTheTranscript(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan failed: %v %s", err, out)
 	}
-	candidates := parseIdleCandidates(string(out))
-	if len(candidates) != 1 {
-		t.Fatalf("want only the bat-managed session, got %+v", candidates)
+	var c idleCandidate
+	for _, candidate := range parseIdleCandidates(string(out)) {
+		switch candidate.SessionID {
+		case sid:
+			c = candidate
+		case otherSid:
+			if candidate.Transcript || candidate.Status != "idle" {
+				t.Fatalf("a session outside ent's tmux was scanned like a managed one: %+v", candidate)
+			}
+			if stop, _ := idleVerdict(candidate, time.Now()); stop {
+				t.Fatal("a session outside ent's tmux would be stopped")
+			}
+		default:
+			t.Fatalf("unexpected candidate %+v", candidate)
+		}
 	}
-	c := candidates[0]
 	if strings.Join(c.OpenTasks, ",") != "bmon,agentopen" {
 		t.Fatalf("open tasks %v", c.OpenTasks)
 	}

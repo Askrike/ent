@@ -178,11 +178,10 @@ for record in glob.glob(os.path.join(home, ".claude", "sessions", "*.json")):
     if not pid or not os.path.isdir("/proc/%%d" %% pid):
         continue
     session = tmux_session(live.get("tmux", ""))
-    if not session.startswith("bat-"):
-        continue
-    if live.get("status") != "idle" or now_ms - int(live.get("statusUpdatedAt") or now_ms) < min_idle_ms:
-        continue
     sid = live.get("sessionId", "")
+    if not session.startswith("bat-") or live.get("status") != "idle" or now_ms - int(live.get("statusUpdatedAt") or now_ms) < min_idle_ms:
+        print(json.dumps({"sessionId": sid, "pid": pid, "status": live.get("status") or "unknown", "statusUpdatedAt": live.get("statusUpdatedAt") or now_ms}))
+        continue
     transcripts = glob.glob(os.path.join(home, ".claude", "projects", "*", sid + ".jsonl"))
     candidate = {"sessionId": sid, "pid": pid, "status": live.get("status"), "statusUpdatedAt": live.get("statusUpdatedAt") or 0, "attached": attached(session), "transcript": bool(transcripts), "openTasks": [], "crons": [], "wakeupAt": 0}
     if transcripts:
@@ -211,42 +210,9 @@ grep -q '"statusUpdatedAt":%[3]s[,}]' -- "$p" || exit 0
 `, c.PID, c.SessionID, strconv.FormatInt(c.StatusUpdatedAt, 10)) + stopSessionScript(c.SessionID)
 }
 
-func (s *Server) stopIdleSessionsLoop(ctx context.Context) {
-	ticker := time.NewTicker(idleSessionInterval)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			s.stopIdleSessions(ctx)
-		}
-	}
-}
-
-func (s *Server) stopIdleSessions(ctx context.Context) {
-	recs, err := s.store.ListSandboxes(ctx, "")
-	if err != nil {
-		s.log.Warn("idle sessions: list sandboxes", "err", err)
-		return
-	}
-	for _, rec := range recs {
-		if rec.State == api.SandboxRunning {
-			s.stopIdleSessionsIn(ctx, rec.Sandbox)
-		}
-	}
-}
-
-func (s *Server) stopIdleSessionsIn(ctx context.Context, sb api.Sandbox) {
-	ctx, cancel := context.WithTimeout(ctx, idleScanTimeout)
-	defer cancel()
-	out, err := s.sandboxOutput(ctx, sb.ID, idleScanScript(idleSessionTimeout), 1<<20)
-	if err != nil {
-		s.log.Debug("idle sessions: scan", "sandbox", sb.Name, "err", err)
-		return
-	}
+func (s *Server) stopIdleSessionsIn(ctx context.Context, sb api.Sandbox, candidates []idleCandidate) {
 	now := time.Now()
-	for _, c := range parseIdleCandidates(out) {
+	for _, c := range candidates {
 		stop, reason := idleVerdict(c, now)
 		if !stop {
 			s.log.Debug("idle sessions: keeping", "sandbox", sb.Name, "session", c.SessionID, "reason", reason)

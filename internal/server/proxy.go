@@ -169,6 +169,7 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 			previewError(w, http.StatusBadGateway, "Nothing is listening", fmt.Sprintf("Sandbox %s is not serving anything on port %d yet (%v).", rec.Name, port, err))
 		},
 	}
+	defer s.activity.hold(id, activityPreview)()
 	proxy.ServeHTTP(w, r.WithContext(ctx))
 }
 

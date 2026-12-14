@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/server"
 )
 
@@ -37,12 +38,23 @@ func envInt(key string, def int) int {
 
 func serverCmd() *cobra.Command {
 	var cfg server.Config
+	var autoStop, retention string
 	cmd := &cobra.Command{
 		Use:     "server",
 		GroupID: "admin",
 		Short:   "Run the ent control plane (API, dashboard, worker gateway)",
 		Example: "  ent server --url https://ent.example.com --data /var/lib/bat\n  ent server --url https://ent.example.com --addr :443 --tls",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			if cfg.AutoStopDefault, err = api.ParseServerDuration(autoStop); err != nil {
+				return fmt.Errorf("--auto-stop-default: %w", err)
+			}
+			if cfg.AutoStopDefault > 0 && (cfg.AutoStopDefault < api.MinAutoStop || cfg.AutoStopDefault > api.MaxAutoStop) {
+				return fmt.Errorf("--auto-stop-default must be between %s and %s, or 0 for never", api.FormatAutoStop(api.MinAutoStop), api.FormatAutoStop(api.MaxAutoStop))
+			}
+			if cfg.StoppedRetention, err = api.ParseServerDuration(retention); err != nil {
+				return fmt.Errorf("--stopped-retention: %w", err)
+			}
 			if cfg.WebDir != "" && cfg.WebUpstream == "" {
 				cfg.WebUpstream = "http://127.0.0.1:44200"
 			}
@@ -74,6 +86,8 @@ func serverCmd() *cobra.Command {
 	f.StringSliceVar(&cfg.TrustedProxies, "trusted-proxy", splitList(os.Getenv("BAT_TRUSTED_PROXIES")), "IP or CIDR of a reverse proxy in front of the server whose X-Forwarded-For is believed; loopback is always trusted (repeatable, env BAT_TRUSTED_PROXIES)")
 	f.IntVar(&cfg.WebhooksPerMinute, "webhook-rate", envInt("BAT_WEBHOOK_RATE", 60), "webhook calls each routine trigger accepts per minute before answering 429 (env BAT_WEBHOOK_RATE)")
 	f.StringVar(&cfg.SandboxBlockPorts, "sandbox-block-ports", os.Getenv("BAT_SANDBOX_BLOCK_PORTS"), "outbound TCP ports sandboxes may not connect to, comma separated, e.g. 25,465,587 to stop mail spam; every worker drops them (env BAT_SANDBOX_BLOCK_PORTS)")
+	f.StringVar(&autoStop, "auto-stop-default", envOr("BAT_AUTO_STOP_DEFAULT", "0"), "idle time after which a sandbox stops, such as 1h or 2d, unless its owner or the sandbox sets another; 0 means never (env BAT_AUTO_STOP_DEFAULT)")
+	f.StringVar(&retention, "stopped-retention", envOr("BAT_STOPPED_RETENTION", "0"), "delete a sandbox that has been stopped this long, such as 336h or 14d, warning in the dashboard 3 days before; templates are kept; 0 keeps them forever (env BAT_STOPPED_RETENTION)")
 	cmd.AddCommand(
 		&cobra.Command{
 			Use:   "setup-link",

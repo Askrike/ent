@@ -315,7 +315,11 @@ func (s *Server) sandboxFromTemplate(ctx context.Context, tpl store.TemplateReco
 	if err != nil {
 		return backing, err
 	}
-	return s.copySandbox(ctx, sandboxCopy{src: backing, name: name, owner: owner, parentID: parentID, size: size, template: &tpl, tools: req.Tools, node: strings.TrimSpace(req.Node)})
+	autoStop, err := requestedAutoStop(req.AutoStop)
+	if err != nil {
+		return backing, failWith(http.StatusBadRequest, err.Error())
+	}
+	return s.copySandbox(ctx, sandboxCopy{src: backing, name: name, owner: owner, parentID: parentID, size: size, template: &tpl, tools: req.Tools, node: strings.TrimSpace(req.Node), autoStop: autoStop})
 }
 
 func (s *Server) createFromTemplate(w http.ResponseWriter, r *http.Request, req api.CreateSandboxRequest) {

@@ -50,7 +50,7 @@ func forkable(src store.SandboxRecord) error {
 }
 
 func (s *Server) forkSandbox(ctx context.Context, src store.SandboxRecord, name string, owner api.User, parentID string) (store.SandboxRecord, error) {
-	return s.copySandbox(ctx, sandboxCopy{src: src, name: name, owner: owner, parentID: parentID, size: sizeOf(src), fork: true})
+	return s.copySandbox(ctx, sandboxCopy{src: src, name: name, owner: owner, parentID: parentID, size: sizeOf(src), fork: true, autoStop: src.AutoStop})
 }
 
 type sandboxCopy struct {
@@ -66,6 +66,7 @@ type sandboxCopy struct {
 	tools      map[string]bool
 	node       string
 	fork       bool
+	autoStop   *time.Duration
 }
 
 func sizeOf(rec store.SandboxRecord) api.Size {
@@ -135,6 +136,7 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 		Env:           maps.Clone(src.Env),
 		BackingFor:    c.backingFor,
 		DisabledTools: api.ApplyTools(src.DisabledTools, c.tools),
+		AutoStop:      c.autoStop,
 	}
 	if rec.Repos == nil {
 		rec.Repos = []string{}

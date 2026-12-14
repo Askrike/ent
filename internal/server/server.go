@@ -40,6 +40,8 @@ type Config struct {
 	WebhooksPerMinute int
 	SecretKeyFile     string
 	SandboxBlockPorts string
+	AutoStopDefault   time.Duration
+	StoppedRetention  time.Duration
 }
 
 const internalAddr = "127.0.0.1:44201"
@@ -86,6 +88,9 @@ type Server struct {
 	networkPolicy   api.NetworkPolicy
 	gates           gates
 	manifestStates  manifestStates
+	activity        activityTracker
+	userAutoStops   sync.Map
+	retentionSince  time.Time
 }
 
 func New(cfg Config) (*Server, error) {
@@ -259,22 +264,22 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/restart", s.sandboxAuth(s.handleRestartSandbox))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/fork", s.sandboxAuth(s.handleForkSandbox))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/move", s.sandboxAuth(s.handleMoveSandbox))
-	mux.HandleFunc("POST /api/v1/sandboxes/{id}/exec", s.sandboxAuth(s.handleExec))
-	mux.HandleFunc("POST /api/v1/sandboxes/{id}/uploads", s.sandboxAuth(s.handleUpload))
-	mux.HandleFunc("GET /api/v1/sandboxes/{id}/uploads/{dir}/{name}", s.sandboxAuth(s.handleGetUpload))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/exec", s.sandboxAuth(s.touchedBy(activityAPI, s.handleExec)))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/uploads", s.sandboxAuth(s.touchedBy(activityAPI, s.handleUpload)))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/uploads/{dir}/{name}", s.sandboxAuth(s.touchedBy(activityAPI, s.handleGetUpload)))
 	mux.HandleFunc("GET /api/v1/sessions", s.sandboxAuth(s.handleListAllSessions))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions", s.sandboxAuth(s.handleListSandboxSessions))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/commands", s.sandboxAuth(s.handleSlashCommands))
-	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions", s.sandboxAuth(s.handleStartSession))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions", s.sandboxAuth(s.touchedBy(activityAPI, s.handleStartSession)))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/folders", s.sandboxAuth(s.handleSessionFolders))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/events", s.sandboxAuth(s.handleSessionEvents))
-	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/resume", s.sandboxAuth(s.handleResumeSession))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/resume", s.sandboxAuth(s.touchedBy(activityAPI, s.handleResumeSession)))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/read", s.sandboxAuth(s.handleMarkSessionRead))
 	mux.HandleFunc("PUT /api/v1/sandboxes/{id}/sessions/{sid}/parent", s.sandboxAuth(s.handleSetSessionParent))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/archive", s.sandboxAuth(s.handleArchiveSession))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/restore", s.sandboxAuth(s.handleRestoreSession))
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/sessions/{sid}", s.sandboxAuth(s.handleDeleteSession))
-	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/keys", s.sandboxAuth(s.handleSessionKeys))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/keys", s.sandboxAuth(s.touchedBy(activityAPI, s.handleSessionKeys)))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/prompt", s.sandboxAuth(s.handleSessionPrompt))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/sessions/{sid}/model", s.sandboxAuth(s.handleSessionModel))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/sessions/{sid}/images/{ref}", s.sandboxAuth(s.handleSessionImage))
@@ -292,7 +297,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/listening", s.sandboxAuth(s.handleListeningPorts))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/memories", s.sandboxAuth(s.handleListMemories))
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/memories", s.sandboxAuth(s.handleDeleteMemory))
-	mux.HandleFunc("POST /api/v1/sandboxes/{id}/ports", s.sandboxAuth(s.handleHostPort))
+	mux.HandleFunc("POST /api/v1/sandboxes/{id}/ports", s.sandboxAuth(s.touchedBy(activityAPI, s.handleHostPort)))
 	mux.HandleFunc("DELETE /api/v1/sandboxes/{id}/ports/{port}", s.sandboxAuth(s.handleUnhostPort))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/ports/{port}/url", s.sandboxAuth(s.handlePortURL))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/ports/{port}/open", s.sandboxAuth(s.handleOpenPort))
@@ -331,6 +336,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/integrations/session-model", s.auth(s.handleSetSessionModel))
 	mux.HandleFunc("PUT /api/v1/integrations/sandbox-access", s.auth(s.handleSetSandboxAccess))
 	mux.HandleFunc("PUT /api/v1/integrations/ai-search", s.auth(s.handleSetAISearch))
+	mux.HandleFunc("PUT /api/v1/integrations/auto-stop", s.auth(s.handleSetAutoStop))
 	mux.HandleFunc("POST /api/v1/sessions/search", s.auth(s.handleSearchSessions))
 	mux.HandleFunc("POST /api/v1/integrations/claude/login/complete", s.auth(s.handleClaudeLoginComplete))
 	mux.HandleFunc("PUT /api/v1/integrations/git", s.auth(s.handleSetGit))
@@ -386,7 +392,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 func (s *Server) Run(ctx context.Context) error {
 	s.recoverMoves(ctx)
-	go s.stopIdleSessionsLoop(ctx)
+	if err := s.initRetention(ctx); err != nil {
+		return err
+	}
+	go s.scanSandboxesLoop(ctx)
 	go s.watchSessionsLoop(ctx)
 	go s.keepListingsWarmLoop(ctx)
 	go s.agentUpdateLoop(ctx)

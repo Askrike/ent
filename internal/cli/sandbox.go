@@ -32,7 +32,7 @@ func parseEnv(pairs []string) (map[string]string, error) {
 }
 
 func sandboxCommands() []*cobra.Command {
-	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), moveCmd(), useCmd(), rmCmd(), renameCmd(), adminCmd(), toolsCmd()}
+	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), moveCmd(), useCmd(), rmCmd(), renameCmd(), adminCmd(), toolsCmd(), autoStopCmd()}
 }
 
 func newCmd() *cobra.Command {
@@ -91,6 +91,8 @@ func newCmd() *cobra.Command {
 	f.StringVarP(&req.Group, "group", "g", "", "place the sandbox on a worker in this group (default "+api.DefaultGroup+")")
 	f.StringVar(&req.From, "from", "", "start from this template instead of the base image")
 	f.StringArrayVar(&without, "without", nil, "leave out a tool: "+strings.Join(api.ToolIDs(), ", ")+" (repeatable)")
+	f.StringVar(&req.AutoStop, "auto-stop", "", "stop it after this long idle, such as 30m, 2h or 3d, or never; default: your setting, else the server's")
+	cmd.RegisterFlagCompletionFunc("auto-stop", cobra.FixedCompletions([]cobra.Completion{"never", "30m", "1h", "4h", "1d"}, cobra.ShellCompDirectiveNoFileComp))
 	cmd.RegisterFlagCompletionFunc("from", completeTemplateFlag)
 	cmd.RegisterFlagCompletionFunc("without", cobra.FixedCompletions(api.ToolIDs(), cobra.ShellCompDirectiveNoFileComp))
 	cmd.RegisterFlagCompletionFunc("size", cobra.FixedCompletions([]cobra.Completion{"small", "medium", "large"}, cobra.ShellCompDirectiveNoFileComp))
@@ -204,6 +206,17 @@ func infoCmd() *cobra.Command {
 					kv("repos", strings.Join(s.Repos, ", "))
 				}
 				kv("tools", toolSummary(s.Tools))
+				kv("auto-stop", autoStopSummary(s))
+				if s.StopReason != "" && s.State == api.SandboxStopped {
+					kv("stopped", s.StopReason)
+				}
+				if s.DeleteAt != nil {
+					line := "deleted on " + s.DeleteAt.Local().Format("2 Jan 2006 15:04") + " unless started"
+					if s.DeleteWarning {
+						line = yellow(line)
+					}
+					kv("retention", line)
+				}
 				for _, p := range s.Ports {
 					vis := "private"
 					if p.Public {
@@ -627,6 +640,53 @@ func toolSummary(tools map[string]bool) string {
 		summary += dim(" (off: " + strings.Join(off, ", ") + ")")
 	}
 	return summary
+}
+
+func autoStopSummary(s api.Sandbox) string {
+	after := api.FormatAutoStop(time.Duration(s.AutoStopSeconds) * time.Second)
+	if s.AutoStopSeconds > 0 {
+		after = "after " + api.HumanDuration(time.Duration(s.AutoStopSeconds)*time.Second) + " idle"
+	}
+	switch s.AutoStopFrom {
+	case api.AutoStopFromUser:
+		after += dim(" (your default)")
+	case api.AutoStopFromServer:
+		after += dim(" (server default)")
+	}
+	if s.IdleSince != nil {
+		after += dim(", idle for " + api.HumanDuration(time.Since(*s.IdleSince)))
+	}
+	return after
+}
+
+func autoStopCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:               "auto-stop <sandbox> [<duration>|never|default]",
+		GroupID:           "sandbox",
+		Short:             "Show or set how long a sandbox may sit idle before it stops",
+		Long:              "A sandbox counts as idle when no Claude session in it is working or has a timer or cron job waiting, no terminal or desktop viewer is connected, nothing called its exec, file or session API, its previews got no traffic, no routine ran in it and its CPU stayed under 10%. After the idle time it is stopped cleanly, like ent stop, and starts again as usual. Durations go from 5m to 30d. default follows your setting in the dashboard, else the server's.",
+		Example:           "  ent auto-stop my-app\n  ent auto-stop my-app 2h\n  ent auto-stop my-app never\n  ent auto-stop my-app default",
+		Args:              cobra.RangeArgs(1, 2),
+		ValidArgsFunction: completeSandbox,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			var sb api.Sandbox
+			if len(args) == 1 {
+				sb, err = c.GetSandbox(cmd.Context(), args[0])
+			} else {
+				sb, err = c.SetSandboxAutoStop(cmd.Context(), args[0], args[1])
+			}
+			if err != nil {
+				return err
+			}
+			return output(sb, func() {
+				fmt.Printf("%s stops %s\n", bold(sb.Name), autoStopSummary(sb))
+			})
+		},
+	}
 }
 
 func adminCmd() *cobra.Command {
