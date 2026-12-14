@@ -41,9 +41,11 @@ func TestFiles(t *testing.T) {
 	if managed["channelsEnabled"] != true {
 		t.Fatal("channels off")
 	}
-	deny := managed["permissions"].(map[string]any)["deny"].([]any)
-	if len(deny) != 3 || deny[0] != "CronCreate" {
-		t.Fatal(deny)
+	if _, ok := managed["permissions"]; ok {
+		t.Fatal("denying tools makes auto mode forbid Ent's own scheduling tools as a workaround")
+	}
+	if env := managed["env"].(map[string]any); env["CLAUDE_CODE_DISABLE_CRON"] != "1" {
+		t.Fatal(env)
 	}
 	hooks := managed["hooks"].(map[string]any)
 	for _, e := range []string{"UserPromptSubmit", "Stop", "Notification"} {

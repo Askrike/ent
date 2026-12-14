@@ -27,7 +27,7 @@ const (
 
 var hookEvents = []string{"UserPromptSubmit", "Stop", "Notification"}
 
-var deniedTools = []string{"CronCreate", "CronList", "CronDelete"}
+var settingsEnv = map[string]string{"CLAUDE_CODE_DISABLE_CRON": "1"}
 
 type marketplaceOwner struct {
 	Name string `json:"name"`
@@ -75,14 +75,10 @@ type hookMatcher struct {
 	Hooks []hookCommand `json:"hooks"`
 }
 
-type permissions struct {
-	Deny []string `json:"deny"`
-}
-
 type managedSettings struct {
 	ChannelsEnabled       bool                     `json:"channelsEnabled"`
 	AllowedChannelPlugins []allowedChannelPlugin   `json:"allowedChannelPlugins"`
-	Permissions           permissions              `json:"permissions"`
+	Env                   map[string]string        `json:"env"`
 	Hooks                 map[string][]hookMatcher `json:"hooks"`
 }
 
@@ -109,7 +105,7 @@ func Settings(agentBinary string) managedSettings {
 	return managedSettings{
 		ChannelsEnabled:       true,
 		AllowedChannelPlugins: []allowedChannelPlugin{{Marketplace: Marketplace, Plugin: Plugin}},
-		Permissions:           permissions{Deny: deniedTools},
+		Env:                   settingsEnv,
 		Hooks:                 hooks,
 	}
 }
