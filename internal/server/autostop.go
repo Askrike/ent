@@ -138,12 +138,16 @@ type sandboxActivity struct {
 	Sessions     []idleCandidate
 	OpenRuns     int
 	OpenMessages int
+	SetupRunning bool
 	CPUBusyAt    time.Time
 }
 
 func (a sandboxActivity) activeNow(now time.Time) string {
 	if len(a.Holding) > 0 {
 		return "in use: " + strings.Join(a.Holding, ", ")
+	}
+	if a.SetupRunning {
+		return "its template setup command is running"
 	}
 	if a.OpenRuns > 0 {
 		return "a routine is running in it"
@@ -488,7 +492,7 @@ func (s *Server) scanRunningSandbox(ctx context.Context, rec store.SandboxRecord
 }
 
 func (s *Server) activityOf(ctx context.Context, rec store.SandboxRecord, sessions []idleCandidate) sandboxActivity {
-	a := sandboxActivity{Since: s.started, Sessions: sessions}
+	a := sandboxActivity{Since: s.started, Sessions: sessions, SetupRunning: rec.Setup != nil && (rec.Setup.State == api.SetupRunning || rec.Setup.State == api.SetupPending)}
 	if rec.StartedAt != nil && rec.StartedAt.After(a.Since) {
 		a.Since = *rec.StartedAt
 	}

@@ -62,6 +62,7 @@ func TestAutoStopVerdictPerActivitySource(t *testing.T) {
 		{"old API call", func(a *sandboxActivity) { a.LastTouched, a.TouchedBy = old, activityAPI }, true},
 		{"recent preview traffic", func(a *sandboxActivity) { a.LastTouched, a.TouchedBy = recent, activityPreview }, false},
 		{"routine running", func(a *sandboxActivity) { a.OpenRuns = 1 }, false},
+		{"template setup running", func(a *sandboxActivity) { a.SetupRunning = true }, false},
 		{"recent CPU use", func(a *sandboxActivity) { a.CPUBusyAt = recent }, false},
 		{"old CPU use", func(a *sandboxActivity) { a.CPUBusyAt = old }, true},
 	}
