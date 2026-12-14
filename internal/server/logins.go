@@ -131,7 +131,7 @@ func normalizeTOTP(raw string) (string, error) {
 		return "", nil
 	}
 	if _, err := totpCode(totp, time.Now()); err != nil {
-		return "", failWith(http.StatusBadRequest, "the 2FA secret is not a valid base32 key")
+		return "", failWith(http.StatusBadRequest, "that is not a 2FA setup key: copy the key shown under the QR code (letters A–Z and digits 2–7), not the six-digit code")
 	}
 	return totp, nil
 }
