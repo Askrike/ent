@@ -192,7 +192,7 @@ export function Composer(
     try {
       await sendKeys(handle.props.target, keys)
     } catch (error) {
-      toast.error('Could not send key', errorMessage(error))
+      toast.error('Could not send the key', errorMessage(error))
     }
   }
 
