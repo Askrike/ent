@@ -1,8 +1,12 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod api;
+mod app_icon;
 mod bench;
 mod dialogs;
 mod input;
 mod markdown;
+mod pages;
 mod palette;
 mod settings;
 mod signin;
@@ -64,6 +68,7 @@ fn main() {
             bench::run(bench, started, cx);
             return;
         }
+        app_icon::install_launcher_entry();
         let settings = Settings::load();
         let snapshot = if settings.signed_in { Snapshot::load() } else { Snapshot::default() };
         cx.set_global(Theme::resolve(settings.theme, cx.window_appearance()));
@@ -79,6 +84,7 @@ fn main() {
             }),
             app_id: Some("ent-desktop".into()),
             window_min_size: Some(size(px(640.), px(420.))),
+            icon: app_icon::window_icon(),
             ..Default::default()
         };
         let opened = cx.open_window(options, move |window, cx| {

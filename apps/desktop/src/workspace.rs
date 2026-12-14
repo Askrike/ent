@@ -33,6 +33,7 @@ actions!(
         NextAttention,
         OpenTerminal,
         OpenPreview,
+        GoSettings,
         Dismiss,
         Quit,
         SignOut,
@@ -56,6 +57,7 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::bind("secondary-j", NextAttention, ctx),
         crate::ui::bind("secondary-t", OpenTerminal, ctx),
         crate::ui::bind("secondary-shift-o", OpenPreview, ctx),
+        crate::ui::bind("secondary-,", GoSettings, ctx),
         crate::ui::bind("escape", Dismiss, ctx),
         crate::ui::bind("secondary-q", Quit, None),
     ]);
@@ -67,6 +69,9 @@ pub enum Route {
     Sandbox(String),
     Session(String, String),
     Routines,
+    Sandboxes,
+    Templates,
+    Settings,
 }
 
 enum Modal {
@@ -107,6 +112,7 @@ pub struct Workspace {
     origin: TokenOrigin,
     pub home_composer: Entity<crate::input::TextInput>,
     pub home_sandbox: Option<String>,
+    stats_task: Option<gpui::Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -132,6 +138,7 @@ impl Workspace {
         let mut workspace = Self {
             home_composer,
             home_sandbox: None,
+            stats_task: None,
             store,
             route: Route::Home,
             views: Vec::new(),
@@ -294,12 +301,46 @@ impl Workspace {
                 if other == Route::Routines {
                     self.store.update(cx, |store, cx| store.load_routines(cx));
                 }
+                if other == Route::Templates {
+                    self.store.update(cx, |store, cx| store.load_templates(cx));
+                }
+                if other == Route::Settings {
+                    self.store.update(cx, |store, cx| store.load_settings(cx));
+                }
                 self.route = other;
+                self.start_stats_polling(cx);
                 self.focus_handle.focus(window, cx);
                 self.reveal_selection(cx);
                 cx.notify();
             }
         }
+    }
+
+    fn start_stats_polling(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.route, Route::Sandbox(_) | Route::Sandboxes) {
+            self.stats_task = None;
+            return;
+        }
+        self.stats_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let Ok(still) = this.update(cx, |this, cx| {
+                    let ids: Vec<String> = match &this.route {
+                        Route::Sandbox(id) => vec![id.clone()],
+                        Route::Sandboxes => this.store.read(cx).sandboxes.iter().filter(|s| s.running()).map(|s| s.id.clone()).collect(),
+                        _ => return false,
+                    };
+                    let running: Vec<String> = ids.into_iter().filter(|id| this.store.read(cx).sandbox(id).is_some_and(|s| s.running())).collect();
+                    this.store.update(cx, |store, cx| store.load_stats(running, cx));
+                    true
+                }) else {
+                    return;
+                };
+                if !still {
+                    return;
+                }
+                cx.background_executor().timer(std::time::Duration::from_secs(5)).await;
+            }
+        }));
     }
 
     fn current_view(&self, cx: &App) -> Option<Entity<SessionView>> {
@@ -421,7 +462,11 @@ impl Workspace {
         window.refresh();
     }
 
-    fn set_theme(&mut self, choice: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn theme_choice(&self) -> ThemeChoice {
+        self.settings.theme
+    }
+
+    pub fn set_theme(&mut self, choice: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
         self.settings.theme = choice;
         self.settings.save();
         cx.set_global(Theme::resolve(choice, window.appearance()));
@@ -511,12 +556,21 @@ impl Workspace {
             items.push(item("Command", "New sandbox".into(), String::new(), Some("secondary-shift-n"), Command::NewSandbox));
             items.push(item("Command", "Go home".into(), String::new(), Some("secondary-shift-h"), Command::Home));
             items.push(item("Command", "Routines and reminders".into(), String::new(), Some("secondary-shift-r"), Command::Routines));
+            items.push(item("Command", "All sandboxes".into(), String::new(), None, Command::Sandboxes));
+            items.push(item("Command", "Templates".into(), String::new(), None, Command::Templates));
+            items.push(item("Command", "Settings".into(), String::new(), Some("secondary-,"), Command::Settings));
             items.push(item("Command", "Jump to what needs you".into(), String::new(), Some("secondary-j"), Command::NextAttention));
             if let Some(sandbox) = current.and_then(|id| store.sandbox(&id)) {
                 let name = sandbox.name.clone();
                 items.push(item("Sandbox", format!("Open terminal in {name}"), String::new(), Some("secondary-t"), Command::OpenTerminal(sandbox.id.clone())));
                 items.push(item("Sandbox", format!("Open desktop of {name}"), "in your browser".into(), None, Command::OpenDesktop(sandbox.id.clone())));
                 items.push(item("Sandbox", format!("Rename {name}"), String::new(), None, Command::RenameSandbox(sandbox.id.clone())));
+                items.push(item("Sandbox", format!("Fork {name}"), String::new(), None, Command::ForkSandbox(sandbox.id.clone())));
+                items.push(item("Sandbox", format!("Save {name} as a template"), String::new(), None, Command::SaveTemplate(sandbox.id.clone())));
+                if sandbox.running() {
+                    items.push(item("Sandbox", format!("Restart {name}"), String::new(), None, Command::RestartSandbox(sandbox.id.clone())));
+                }
+                items.push(item("Sandbox", format!("Delete {name}…"), String::new(), None, Command::DeleteSandbox(sandbox.id.clone())));
                 if sandbox.running() {
                     items.push(item("Sandbox", format!("Stop {name}"), String::new(), None, Command::StopSandbox(sandbox.id.clone())));
                 } else if !sandbox.busy() {
@@ -560,6 +614,9 @@ impl Workspace {
         for session in store.sessions.iter().filter(|s| !s.archived) {
             items.push(item("Session", session.display_title().to_string(), format!("{} · {}", session.sandbox_name, crate::time::ago(&session.updated_at)), None, Command::OpenSession(session.sandbox_id.clone(), session.id.clone())));
         }
+        for template in store.templates.iter().filter(|t| t.state == "ready") {
+            items.push(item("Template", format!("New sandbox from {}", template.name), format!("v{}", template.version), None, Command::NewFromTemplate(template.name.clone())));
+        }
         for routine in &store.routines {
             items.push(item("Routine", format!("Run {}", routine.display_name()), routine.describe.clone(), None, Command::RunRoutine(routine.id.clone())));
         }
@@ -602,6 +659,20 @@ impl Workspace {
             }
             Command::OpenPreview(id, port) => self.store.update(cx, |store, cx| store.open_port(id, port, cx)),
             Command::RunRoutine(id) => self.store.update(cx, |store, cx| store.run_routine(id, cx)),
+            Command::Sandboxes => self.navigate(Route::Sandboxes, window, cx),
+            Command::Templates => self.navigate(Route::Templates, window, cx),
+            Command::Settings => self.navigate(Route::Settings, window, cx),
+            Command::ForkSandbox(id) => self.open_single(crate::dialogs::Kind::Fork { sandbox_id: id }, "Name (optional)", "", window, cx),
+            Command::RestartSandbox(id) => self.store.update(cx, |store, cx| store.restart_sandbox(id, cx)),
+            Command::DeleteSandbox(id) => {
+                let name = self.store.read(cx).sandbox(&id).map(|s| s.name.clone()).unwrap_or_default();
+                self.open_single(crate::dialogs::Kind::Delete { sandbox_id: id, name: name.clone() }, &name, "", window, cx)
+            }
+            Command::SaveTemplate(id) => {
+                let name = self.store.read(cx).sandbox(&id).map(|s| s.name.clone()).unwrap_or_default();
+                self.open_single(crate::dialogs::Kind::SaveTemplate { sandbox_id: id }, "Template name", &name, window, cx)
+            }
+            Command::NewFromTemplate(template) => self.open_single(crate::dialogs::Kind::FromTemplate { template }, "Name (optional)", "", window, cx),
             Command::OpenDashboard => {
                 let url = self.store.read(cx).server.clone();
                 cx.open_url(&url);
@@ -647,6 +718,54 @@ impl Workspace {
                 DialogEvent::Rename { sandbox_id, name } => {
                     let (id, name) = (sandbox_id.clone(), name.clone());
                     this.store.update(cx, |store, cx| store.rename_sandbox(id, name, cx));
+                }
+                DialogEvent::Fork { sandbox_id, name } => {
+                    let (id, name) = (sandbox_id.clone(), name.clone());
+                    let workspace = cx.entity().downgrade();
+                    this.store.update(cx, |store, cx| {
+                        store.fork_sandbox(id, name, cx, move |_, sandbox, cx| {
+                            workspace
+                                .update(cx, |this, cx| {
+                                    this.route = Route::Sandbox(sandbox.id.clone());
+                                    cx.notify();
+                                })
+                                .ok();
+                        })
+                    });
+                }
+                DialogEvent::SaveTemplate { sandbox_id, name } => {
+                    let (id, name) = (sandbox_id.clone(), name.clone());
+                    this.store.update(cx, |store, cx| store.save_template(id, name, cx));
+                }
+                DialogEvent::Delete { sandbox_id } => {
+                    let id = sandbox_id.clone();
+                    if this.route == Route::Sandbox(id.clone()) {
+                        this.route = Route::Sandboxes;
+                    }
+                    this.views.retain(|v| v.read(cx).sandbox_id != id);
+                    this.store.update(cx, |store, cx| store.delete_sandbox(id, cx));
+                }
+                DialogEvent::FromTemplate { template, name } => {
+                    let (template, name) = (template.clone(), name.clone());
+                    let workspace = cx.entity().downgrade();
+                    this.store.update(cx, |store, cx| {
+                        store.create_from_template(template, name, cx, move |_, sandbox, cx| {
+                            workspace
+                                .update(cx, |this, cx| {
+                                    this.route = Route::Sandbox(sandbox.id.clone());
+                                    cx.notify();
+                                })
+                                .ok();
+                        })
+                    });
+                }
+                DialogEvent::EnvVar { key, value } => {
+                    let (key, value) = (key.clone(), value.clone());
+                    this.store.update(cx, |store, cx| store.set_env(key, value, cx));
+                }
+                DialogEvent::Model { model } => {
+                    let model = model.clone();
+                    this.store.update(cx, |store, cx| store.set_session_model(model, cx));
                 }
                 DialogEvent::Dismiss => {}
             }
@@ -717,6 +836,13 @@ impl Workspace {
     fn open_new_sandbox(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let sizes = self.store.read(cx).sizes.clone();
         let dialog = cx.new(|cx| Dialog::new_sandbox(&sizes, window, cx));
+        self.open_dialog(dialog, window, cx);
+    }
+
+    pub fn open_single(&mut self, kind: crate::dialogs::Kind, placeholder: &str, initial: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let placeholder = placeholder.to_string();
+        let initial = initial.to_string();
+        let dialog = cx.new(|cx| Dialog::single(kind, &placeholder, &initial, window, cx));
         self.open_dialog(dialog, window, cx);
     }
 
@@ -938,6 +1064,8 @@ impl Workspace {
                     .child(nav_row("nav-home", Icon::Overview, "Home", home_selected, if attention > 0 { Some(attention.to_string()) } else { None }, None, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Home, window, cx))))
                     .child(nav_row("nav-new", Icon::Plus, "New session", false, None, Some("secondary-n"), &theme).on_click(cx.listener(|this, _, window, cx| this.open_new_session(window, cx))))
                     .child(nav_row("nav-search", Icon::Search, "Search", false, None, Some("secondary-k"), &theme).on_click(cx.listener(|this, _, window, cx| this.open_palette(false, window, cx))))
+                    .child(nav_row("nav-sandboxes", Icon::Sandbox, "Sandboxes", self.route == Route::Sandboxes, None, None, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Sandboxes, window, cx))))
+                    .child(nav_row("nav-templates", Icon::Template, "Templates", self.route == Route::Templates, None, None, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Templates, window, cx))))
                     .child(nav_row("nav-routines", Icon::Repeat, "Routines", routines_selected, None, None, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Routines, window, cx)))),
             )
             .child(div().mx_4().my_1().h(px(1.)).bg(theme.border))
@@ -974,7 +1102,12 @@ impl Workspace {
                     .text_color(theme.muted)
                     .child(ui::dot(link_color))
                     .child(div().flex_none().child(link_label))
-                    .child(div().flex_1().min_w_0().truncate().text_color(theme.faint).child(link_detail.unwrap_or(host))),
+                    .child(div().flex_1().min_w_0().truncate().text_color(theme.faint).child(link_detail.unwrap_or(host)))
+                    .child(
+                        ui::icon_button("sidebar-settings", Icon::Settings, &theme)
+                            .tooltip(|_, cx| cx.new(|_| Tip("Settings")).into())
+                            .on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Settings, window, cx))),
+                    ),
             )
             .into_any_element()
     }
@@ -1034,6 +1167,9 @@ impl Workspace {
             Route::Home => self.render_home(window, cx).into_any_element(),
             Route::Sandbox(id) => self.render_sandbox(&id, window, cx).into_any_element(),
             Route::Routines => self.render_routines(window, cx).into_any_element(),
+            Route::Sandboxes => self.render_sandboxes(window, cx).into_any_element(),
+            Route::Templates => self.render_templates(window, cx).into_any_element(),
+            Route::Settings => self.render_settings(window, cx).into_any_element(),
         }
     }
 }
@@ -1133,6 +1269,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &NewSandbox, window, cx| this.open_new_sandbox(window, cx)))
             .on_action(cx.listener(|this, _: &GoHome, window, cx| this.navigate(Route::Home, window, cx)))
             .on_action(cx.listener(|this, _: &GoRoutines, window, cx| this.navigate(Route::Routines, window, cx)))
+            .on_action(cx.listener(|this, _: &GoSettings, window, cx| this.navigate(Route::Settings, window, cx)))
             .on_action(cx.listener(|this, _: &ToggleTheme, window, cx| this.toggle_theme(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleSidebar, window, cx| this.run(Command::ToggleSidebar, window, cx)))
             .on_action(cx.listener(|this, _: &Refresh, window, cx| this.run(Command::Refresh, window, cx)))

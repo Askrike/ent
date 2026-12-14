@@ -267,8 +267,65 @@ impl Workspace {
                                 .on_click(cx.listener(move |this, _, window, cx| this.run(Command::StartSandbox(d.clone()), window, cx))),
                         )
                     })
-                    .child(button("sb-rename", "Rename").icon(Icon::Pencil).ghost().on_click(cx.listener(move |this, _, window, cx| this.run(Command::RenameSandbox(e.clone()), window, cx)))),
+                    .child(div().flex_1())
+                    .when(running, |el| {
+                        let id = sid.clone();
+                        el.child(button("sb-restart", "Restart").icon(Icon::Restart).ghost().disabled(busy).on_click(cx.listener(move |this, _, window, cx| this.run(Command::RestartSandbox(id.clone()), window, cx))))
+                    })
+                    .child({
+                        let id = sid.clone();
+                        button("sb-fork", "Fork").icon(Icon::Fork).ghost().on_click(cx.listener(move |this, _, window, cx| this.run(Command::ForkSandbox(id.clone()), window, cx)))
+                    })
+                    .child({
+                        let id = sid.clone();
+                        button("sb-template", "Save as template").icon(Icon::Template).ghost().on_click(cx.listener(move |this, _, window, cx| this.run(Command::SaveTemplate(id.clone()), window, cx)))
+                    })
+                    .child(button("sb-rename", "Rename").icon(Icon::Pencil).ghost().on_click(cx.listener(move |this, _, window, cx| this.run(Command::RenameSandbox(e.clone()), window, cx))))
+                    .child({
+                        let id = sid.clone();
+                        button("sb-delete", "Delete").icon(Icon::Trash).ghost().on_click(cx.listener(move |this, _, window, cx| this.run(Command::DeleteSandbox(id.clone()), window, cx)))
+                    }),
             );
+        if let Some(stats) = store.stats.get(id).filter(|_| running) {
+            body = body.child(
+                div()
+                    .flex()
+                    .gap_3()
+                    .child(meter("CPU", stats.cpu / 100., format!("{:.0}%", stats.cpu), &theme))
+                    .child(meter("Memory", stats.mem_used_mb / stats.mem_total_mb.max(1.), format!("{:.1} of {:.0} GB", stats.mem_used_mb / 1024., stats.mem_total_mb / 1024.), &theme))
+                    .child(meter("Disk", stats.disk_used_gb / stats.disk_total_gb.max(1.), format!("{:.0} of {:.0} GB", stats.disk_used_gb, stats.disk_total_gb), &theme)),
+            );
+        }
+        let mut details: Vec<(&str, String)> = vec![("Created", format!("{} ago", ago(&sandbox.created_at)))];
+        if let Some(started) = sandbox.started_at.as_deref().filter(|_| running) {
+            details.push(("Started", format!("{} ago", ago(started))));
+        }
+        if !sandbox.repos.is_empty() {
+            details.push(("Repositories", sandbox.repos.join(", ")));
+        }
+        if !sandbox.template.is_empty() {
+            details.push(("Template", sandbox.template.clone()));
+        }
+        if let Some(origin) = &sandbox.forked_from {
+            details.push(("Forked from", if origin.deleted { format!("{} (deleted)", origin.name) } else { origin.name.clone() }));
+        }
+        if !sandbox.node_name.is_empty() {
+            details.push(("Worker", sandbox.node_name.clone()));
+        }
+        let mut details_card = card(&theme).px_4().py_1();
+        for (i, (label, value)) in details.into_iter().enumerate() {
+            details_card = details_card.child(
+                div()
+                    .py_2()
+                    .flex()
+                    .gap_4()
+                    .when(i > 0, |d| d.border_t_1().border_color(theme.border))
+                    .text_size(px(13.))
+                    .child(div().w(px(120.)).flex_none().text_color(theme.muted).child(label))
+                    .child(div().flex_1().min_w_0().truncate().text_color(theme.text).child(value)),
+            );
+        }
+        body = body.child(div().flex().flex_col().gap_2p5().child(ui::group_title("Details", cx)).child(details_card));
         if !sandbox.error.is_empty() {
             body = body.child(card(&theme).p_4().border_color(theme.danger.opacity(0.5)).text_size(px(12.5)).text_color(theme.danger).child(sandbox.error.clone()));
         }
@@ -309,10 +366,17 @@ impl Workspace {
             }
             body = body.child(div().flex().flex_col().gap_2p5().child(ui::group_title("Sign-in requests", cx)).child(list));
         }
-        let mut ports: Vec<(u16, String, bool)> = sandbox.ports().iter().map(|p| (p.port, if p.public { "Public link".to_string() } else { "Private link".to_string() }, true)).collect();
+        let mut ports: Vec<(u16, String, bool, bool)> = sandbox
+            .ports()
+            .iter()
+            .map(|p| {
+                let process = listening.iter().find(|l| l.port == p.port).map(|l| l.process.clone()).unwrap_or_default();
+                (p.port, process, true, p.public)
+            })
+            .collect();
         for port in &listening {
-            if !ports.iter().any(|(p, _, _)| *p == port.port) {
-                ports.push((port.port, if port.process.is_empty() { "Listening".into() } else { port.process.clone() }, false));
+            if !ports.iter().any(|(p, ..)| *p == port.port) {
+                ports.push((port.port, port.process.clone(), false, false));
             }
         }
         if running || !ports.is_empty() {
@@ -320,8 +384,15 @@ impl Workspace {
             if ports.is_empty() {
                 list = list.child(div().p_4().text_size(px(12.5)).text_color(theme.faint).child("Nothing is listening on a port yet. Start a server in the sandbox and it shows up here."));
             }
-            for (i, (port, detail, _)) in ports.into_iter().enumerate() {
-                let sid = f.clone();
+            for (i, (port, process, configured, public)) in ports.into_iter().enumerate() {
+                let (open_id, toggle_id, remove_id) = (f.clone(), f.clone(), f.clone());
+                let access = if !configured {
+                    "Not shared yet"
+                } else if public {
+                    "Public link, anyone can open it"
+                } else {
+                    "Private link, signed"
+                };
                 list = list.child(
                     div()
                         .px_4()
@@ -330,10 +401,36 @@ impl Workspace {
                         .items_center()
                         .gap_3()
                         .when(i > 0, |d| d.border_t_1().border_color(theme.border))
+                        .child(ui::icon(if public { Icon::Globe } else { Icon::Lock }, 14., theme.faint))
                         .child(ui::mono(format!(":{port}")).text_color(theme.text))
-                        .child(div().flex_1().text_size(px(12.5)).text_color(theme.muted).child(detail))
-                        
-                        .child(button(("open-port", i), "Open").icon(Icon::External).small().disabled(!running).on_click(cx.listener(move |this, _, window, cx| this.run(Command::OpenPreview(sid.clone(), port), window, cx)))),
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .gap_1p5()
+                                .text_size(px(12.5))
+                                .text_color(theme.muted)
+                                .when(!process.is_empty(), |d| d.child(process.clone()).child("·"))
+                                .child(div().truncate().child(access)),
+                        )
+                        .child(
+                            button(("port-access", i), if public { "Make private" } else { "Make public" })
+                                .small()
+                                .ghost()
+                                .disabled(!running)
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let id = toggle_id.clone();
+                                    this.store.update(cx, |store, cx| store.set_port(id, port, !public, cx));
+                                })),
+                        )
+                        .when(configured, |d| {
+                            d.child(button(("port-remove", i), "Stop sharing").small().ghost().on_click(cx.listener(move |this, _, _, cx| {
+                                let id = remove_id.clone();
+                                this.store.update(cx, |store, cx| store.remove_port(id, port, cx));
+                            })))
+                        })
+                        .child(button(("open-port", i), "Open").icon(Icon::External).small().disabled(!running).on_click(cx.listener(move |this, _, window, cx| this.run(Command::OpenPreview(open_id.clone(), port), window, cx)))),
                 );
             }
             body = body.child(div().flex().flex_col().gap_2p5().child(ui::group_title("Previews", cx)).child(list));
@@ -497,4 +594,37 @@ fn capitalize(value: &str) -> String {
         Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
         None => String::new(),
     }
+}
+
+fn meter(label: &'static str, fraction: f64, value: String, theme: &Theme) -> gpui::Div {
+    let fraction = fraction.clamp(0., 1.) as f32;
+    let color = if fraction > 0.9 { theme.danger } else if fraction > 0.75 { theme.warning } else { theme.text };
+    div()
+        .flex_1()
+        .min_w_0()
+        .rounded(px(10.))
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .px_3p5()
+        .py_3()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(
+            div()
+                .flex()
+                .items_baseline()
+                .gap_2()
+                .child(div().flex_1().text_size(px(12.)).text_color(theme.muted).child(label))
+                .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(value)),
+        )
+        .child(
+            div()
+                .h(px(4.))
+                .w_full()
+                .rounded_full()
+                .bg(theme.field)
+                .child(div().h_full().w(gpui::relative(fraction)).rounded_full().bg(color.opacity(0.85))),
+        )
 }

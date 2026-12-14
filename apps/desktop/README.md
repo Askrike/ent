@@ -9,7 +9,9 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 - **Sidebar** with what needs you, every sandbox with its state, and each running sandbox's sessions, all updated live from `/api/v1/events`.
 - **Sessions**: open one to follow its transcript live (`/sessions/{id}/events`), with markdown, collapsible tool calls, a queue of pending messages, a composer (Enter sends, Shift+Enter adds a line), Interrupt, and Load earlier messages.
 - **Needs you**: Claude's questions and approvals show as a card with numbered options (Alt+1…9, Alt+Esc cancels); sign-in requests can be answered on the sandbox desktop, copied from your browser with `ent signin`, or declined.
-- **Sandboxes**: create (name and size), start, stop, rename; previews list configured and listening ports and open private links in your browser; Terminal opens your terminal app with `ent ssh <sandbox>` (or the dashboard's terminal when the CLI is missing).
+- **Sandboxes**: an overview of all of them with live CPU and memory, and per sandbox: live CPU, memory and disk, details, create (name and size, or from a template), start, stop, restart, rename, fork, save as template, delete, and public or private preview links; previews list configured and listening ports and open private links in your browser; Terminal opens your terminal app with `ent ssh <sandbox>` (or the dashboard's terminal when the CLI is missing).
+- **Templates**: start a sandbox from any ready template.
+- **Settings** (your own, not the server's): Claude accounts with their usage limits and which one is in use, the default model for new sessions, environment variables for every sandbox, GitHub and Git identity, appearance and updates. Workers, users, quotas and API tokens stay in the web dashboard.
 - **Routines and reminders**: schedule, next run, last run with its session, and Run now.
 - **Keyboard first**: a command palette (Ctrl/⌘K) with fuzzy search over sessions, sandboxes, previews, routines and commands, plus the shortcuts below. Light and dark themes (following the system by default).
 - **Updates itself**: every deploy publishes the Linux and Windows builds at `/download/ent-desktop-linux-x86_64` and `/download/ent-desktop-windows-x86_64.exe` on your server. The app compares that file's checksum with its own 8 seconds after it connects and every 6 hours, downloads a new build in the background, verifies it and swaps it in, then shows Restart to update in the sidebar. Set `ENT_DESKTOP_AUTO_UPDATE=0` to turn it off; builds run from a `target` folder never update themselves.
@@ -29,6 +31,7 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 | Alt 1…9, Alt Esc | Answer or cancel Claude's question |
 | Page Up / Page Down, Ctrl/⌘ Home / End | Scroll the transcript |
 | Ctrl/⌘ Shift H, Ctrl/⌘ Shift R | Home, Routines |
+| Ctrl/⌘ , | Settings |
 | Ctrl/⌘ Shift T | Light or dark theme |
 | Ctrl/⌘ B | Toggle the sidebar |
 | Ctrl/⌘ R | Refresh |
@@ -40,6 +43,7 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 - `transcript.rs`: the transcript is a GPUI `list` (virtualized, variable height, tail-following). Markdown is parsed once per message; new events splice rows in and tool results remeasure only their row, so streaming never re-renders the whole transcript.
 - `input.rs`: a multi-line text input with IME support, built on GPUI's input handler.
 - `palette.rs`, `dialogs.rs`, `signin.rs`, `views.rs`, `workspace.rs`: the screens.
+- The app icon is the ent tree from the dashboard: embedded in the Windows `.exe`, set as the window icon, added to the Start menu on Windows and to the app launcher on Linux on first start, and bundled as `ent.icns` in the macOS `ent.app`.
 - Fonts (Geist and Geist Mono, OFL) are bundled so the app looks the same everywhere.
 
 The look follows modern agent apps (Conductor, Linear, Raycast AI, Perplexity): warm neutral greys, a black (or, in dark mode, white) primary, hairline separators, quiet status dots instead of pills, and runs of tool calls collapsed into one line.

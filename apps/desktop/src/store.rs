@@ -59,6 +59,13 @@ pub struct Store {
     pub routines: Vec<Routine>,
     pub logins: Vec<LoginRequest>,
     pub sizes: Vec<Size>,
+    pub templates: Vec<crate::api::Template>,
+    pub templates_loaded: bool,
+    pub stats: std::collections::HashMap<String, crate::api::Stats>,
+    pub env: Vec<crate::api::EnvVar>,
+    pub accounts: Vec<crate::api::ClaudeAccount>,
+    pub integrations: Option<crate::api::Integrations>,
+    pub settings_loaded: bool,
     pub listening: std::collections::HashMap<String, Vec<ListeningPort>>,
     pub loaded: bool,
     pub routines_loaded: bool,
@@ -96,6 +103,13 @@ impl Store {
             routines: snapshot.routines,
             logins: Vec::new(),
             sizes: Vec::new(),
+            templates: Vec::new(),
+            templates_loaded: false,
+            stats: Default::default(),
+            env: Vec::new(),
+            accounts: Vec::new(),
+            integrations: None,
+            settings_loaded: false,
             listening: Default::default(),
             loaded: false,
             routines_loaded: false,
@@ -336,6 +350,168 @@ impl Store {
         self.load_routines(cx);
     }
 
+    pub fn load_templates(&mut self, cx: &mut Context<Self>) {
+        self.act(cx, "Could not load templates", |c| c.get::<Vec<crate::api::Template>>("/api/v1/templates"), |this, templates, cx| {
+            this.templates = templates;
+            this.templates_loaded = true;
+            this.changed(cx);
+        });
+    }
+
+    pub fn load_stats(&mut self, ids: Vec<String>, cx: &mut Context<Self>) {
+        if ids.is_empty() {
+            return;
+        }
+        let task = self.call(cx, move |c| {
+            Ok(std::thread::scope(|scope| {
+                let handles: Vec<_> = ids
+                    .iter()
+                    .map(|id| scope.spawn(move || (id.clone(), c.get::<crate::api::Stats>(&format!("{}/stats", api::sandbox_path(id))))))
+                    .collect();
+                handles.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>()
+            }))
+        });
+        cx.spawn(async move |this, cx| {
+            let results = task.await.unwrap_or_default();
+            this.update(cx, |this, cx| {
+                for (id, stats) in results {
+                    if let Ok(stats) = stats {
+                        this.stats.insert(id, stats);
+                    }
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn load_settings(&mut self, cx: &mut Context<Self>) {
+        let task = self.call(cx, |c| {
+            std::thread::scope(|scope| {
+                let env = scope.spawn(|| c.get::<Vec<crate::api::EnvVar>>("/api/v1/env").unwrap_or_default());
+                let accounts = scope.spawn(|| c.get::<Vec<crate::api::ClaudeAccount>>("/api/v1/integrations/claude/accounts").unwrap_or_default());
+                let integrations = scope.spawn(|| c.get::<crate::api::Integrations>("/api/v1/integrations").ok());
+                let me = scope.spawn(|| c.get::<Me>("/api/v1/me").ok());
+                Ok((env.join().unwrap_or_default(), accounts.join().unwrap_or_default(), integrations.join().ok().flatten(), me.join().ok().flatten()))
+            })
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok((env, accounts, integrations, me)) = task.await {
+                this.update(cx, |this, cx| {
+                    this.env = env;
+                    this.accounts = accounts;
+                    this.integrations = integrations;
+                    if me.is_some() {
+                        this.me = me;
+                    }
+                    this.settings_loaded = true;
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    pub fn restart_sandbox(&mut self, id: String, cx: &mut Context<Self>) {
+        self.set_sandbox_state(&id, "starting", cx);
+        let path = format!("{}/restart", api::sandbox_path(&id));
+        self.act(cx, "Could not restart the sandbox", move |c| c.post::<serde_json::Value>(&path, json!({})), |this, _, cx| {
+            this.toast("Restarting the sandbox", None, false, cx);
+        });
+    }
+
+    pub fn fork_sandbox(&mut self, id: String, name: String, cx: &mut Context<Self>, done: impl FnOnce(&mut Self, Sandbox, &mut Context<Self>) + 'static) {
+        let path = format!("{}/fork", api::sandbox_path(&id));
+        let body = if name.trim().is_empty() { json!({}) } else { json!({ "name": name.trim() }) };
+        self.act(cx, "Could not fork the sandbox", move |c| c.post::<Sandbox>(&path, body), move |this, sandbox, cx| {
+            this.toast(format!("Forking into {}", sandbox.name), Some("It starts with a copy of the disk.".into()), false, cx);
+            this.upsert_sandbox(sandbox.clone(), cx);
+            done(this, sandbox, cx);
+        });
+    }
+
+    pub fn delete_sandbox(&mut self, id: String, cx: &mut Context<Self>) {
+        self.set_sandbox_state(&id, "deleting", cx);
+        let path = api::sandbox_path(&id);
+        self.act(cx, "Could not delete the sandbox", move |c| c.delete(&path), move |this, _, cx| {
+            this.sandboxes.retain(|s| s.id != id);
+            this.sessions.retain(|s| s.sandbox_id != id);
+            this.toast("Sandbox deleted", None, false, cx);
+            this.changed(cx);
+        });
+    }
+
+    pub fn save_template(&mut self, sandbox_id: String, name: String, cx: &mut Context<Self>) {
+        self.act(cx, "Could not save the template", move |c| c.post::<crate::api::Template>("/api/v1/templates", json!({ "name": name.trim(), "sandbox": sandbox_id })), |this, template, cx| {
+            this.toast(format!("Saving template {}", template.name), Some("The sandbox pauses while its disk is copied.".into()), false, cx);
+            this.templates.retain(|t| t.id != template.id);
+            this.templates.push(template);
+            this.changed(cx);
+        });
+    }
+
+    pub fn create_from_template(&mut self, template: String, name: String, cx: &mut Context<Self>, done: impl FnOnce(&mut Self, Sandbox, &mut Context<Self>) + 'static) {
+        let mut body = serde_json::Map::new();
+        body.insert("from".into(), json!(template));
+        if !name.trim().is_empty() {
+            body.insert("name".into(), json!(name.trim()));
+        }
+        self.act(cx, "Could not create the sandbox", move |c| c.post::<Sandbox>("/api/v1/sandboxes", serde_json::Value::Object(body)), move |this, sandbox, cx| {
+            this.toast(format!("Creating {}", sandbox.name), None, false, cx);
+            this.upsert_sandbox(sandbox.clone(), cx);
+            done(this, sandbox, cx);
+        });
+    }
+
+    pub fn set_port(&mut self, sandbox_id: String, port: u16, public: bool, cx: &mut Context<Self>) {
+        let path = format!("{}/ports", api::sandbox_path(&sandbox_id));
+        self.act(cx, "Could not change the port", move |c| c.post::<serde_json::Value>(&path, json!({ "port": port, "public": public })), move |this, _, cx| {
+            this.toast(if public { format!("Port {port} is public") } else { format!("Port {port} is private") }, None, false, cx);
+        });
+    }
+
+    pub fn remove_port(&mut self, sandbox_id: String, port: u16, cx: &mut Context<Self>) {
+        let path = format!("{}/ports/{}", api::sandbox_path(&sandbox_id), port);
+        self.act(cx, "Could not remove the port", move |c| c.delete(&path), move |this, _, cx| {
+            this.toast(format!("Stopped sharing port {port}"), None, false, cx);
+        });
+    }
+
+    pub fn set_env(&mut self, key: String, value: String, cx: &mut Context<Self>) {
+        let mut vars = serde_json::Map::new();
+        vars.insert(key.clone(), json!(value));
+        self.act(cx, "Could not save the variable", move |c| c.send::<serde_json::Value>(ureq::http::Method::PUT, "/api/v1/env", Some(json!({ "vars": vars }))), move |this, _, cx| {
+            this.toast(format!("Saved {key}"), Some("Every sandbox sees it within seconds.".into()), false, cx);
+            this.load_settings(cx);
+        });
+    }
+
+    pub fn delete_env(&mut self, key: String, cx: &mut Context<Self>) {
+        let path = format!("/api/v1/env/{}", api::escape(&key));
+        self.act(cx, "Could not remove the variable", move |c| c.delete(&path), move |this, _, cx| {
+            this.env.retain(|e| e.key != key);
+            this.toast(format!("Removed {key}"), None, false, cx);
+            cx.notify();
+        });
+    }
+
+    pub fn activate_account(&mut self, id: String, cx: &mut Context<Self>) {
+        let path = format!("/api/v1/integrations/claude/accounts/{}/activate", api::escape(&id));
+        self.act(cx, "Could not switch accounts", move |c| c.post::<serde_json::Value>(&path, json!({})), |this, _, cx| {
+            this.toast("Switched Claude account", Some("New sessions use it.".into()), false, cx);
+            this.load_settings(cx);
+        });
+    }
+
+    pub fn set_session_model(&mut self, model: String, cx: &mut Context<Self>) {
+        self.act(cx, "Could not change the model", move |c| c.send::<serde_json::Value>(ureq::http::Method::PUT, "/api/v1/integrations/session-model", Some(json!({ "model": model }))), |this, _, cx| {
+            this.toast("Default model changed", None, false, cx);
+            this.load_settings(cx);
+        });
+    }
+
     pub fn load_routines(&mut self, cx: &mut Context<Self>) {
         self.act(cx, "Could not load routines", |c| c.get::<Vec<Routine>>("/api/v1/routines"), |this, routines, cx| {
             this.routines = routines;
@@ -515,6 +691,18 @@ impl Store {
             }
             "routine.deleted" => {
                 self.routines.retain(|r| r.id != event.deleted);
+                true
+            }
+            "template" => {
+                let Some(template) = event.template else { return false };
+                match self.templates.iter_mut().find(|t| t.id == template.id) {
+                    Some(existing) => *existing = template,
+                    None => self.templates.push(template),
+                }
+                true
+            }
+            "template.deleted" => {
+                self.templates.retain(|t| t.id != event.deleted);
                 true
             }
             "run" => {

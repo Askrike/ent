@@ -281,6 +281,124 @@ pub struct Me {
     pub login: String,
     pub name: String,
     pub admin: bool,
+    pub timezone: String,
+    pub quota: Resources,
+    pub usage: Resources,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Resources {
+    pub cpus: u32,
+    #[serde(rename = "memoryMB")]
+    pub memory_mb: u32,
+    #[serde(rename = "diskGB")]
+    pub disk_gb: u32,
+    pub sandboxes: u32,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Stats {
+    pub uptime: f64,
+    pub load1: f64,
+    #[serde(rename = "memTotalMB")]
+    pub mem_total_mb: f64,
+    #[serde(rename = "memUsedMB")]
+    pub mem_used_mb: f64,
+    #[serde(rename = "diskTotalGB")]
+    pub disk_total_gb: f64,
+    #[serde(rename = "diskUsedGB")]
+    pub disk_used_gb: f64,
+    pub cpu: f64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Template {
+    pub id: String,
+    pub name: String,
+    pub version: u32,
+    pub state: String,
+    pub error: String,
+    pub source_name: String,
+    pub setup: String,
+    pub size: String,
+    pub cpus: u32,
+    #[serde(rename = "memoryMB")]
+    pub memory_mb: u32,
+    #[serde(rename = "diskGB")]
+    pub disk_gb: u32,
+    pub user_id: String,
+    pub owner: String,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct EnvVar {
+    pub key: String,
+    pub secret: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UsageWindow {
+    pub name: String,
+    pub label: String,
+    pub utilization: f64,
+    pub resets_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClaudeUsage {
+    pub status: String,
+    pub windows: Vec<UsageWindow>,
+    pub error: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClaudeAccount {
+    pub id: String,
+    pub label: String,
+    pub account: String,
+    pub hint: String,
+    pub kind: String,
+    pub active: bool,
+    pub usage: Option<ClaudeUsage>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GitHubStatus {
+    pub configured: bool,
+    pub installed: bool,
+    pub account: String,
+    pub accounts: Vec<String>,
+    pub install_url: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ModelSetting {
+    pub model: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GitIdentity {
+    pub name: String,
+    pub email: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Integrations {
+    pub github: GitHubStatus,
+    pub session_model: ModelSetting,
+    pub git: GitIdentity,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -320,6 +438,16 @@ pub struct Sandbox {
     pub worker_offline: bool,
     pub template: String,
     pub owner: String,
+    pub repos: Vec<String>,
+    pub forked_from: Option<ForkOrigin>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ForkOrigin {
+    pub id: String,
+    pub name: String,
+    pub deleted: bool,
 }
 
 impl Sandbox {
@@ -586,6 +714,7 @@ pub struct LiveEvent {
     pub run: Option<Run>,
     #[serde(rename = "loginRequest")]
     pub login_request: Option<LoginRequest>,
+    pub template: Option<Template>,
     pub deleted: String,
     #[serde(rename = "sandboxId")]
     pub sandbox_id: String,

@@ -23,7 +23,7 @@ macro_rules! icons {
 icons!(
     "sandbox", "message", "repeat", "terminal", "monitor", "play", "stop", "plus", "copy", "check", "x",
     "external", "globe", "key", "chevronRight", "chevronDown", "search", "pencil", "arrowUp", "fileText",
-    "filePen", "listChecks", "help", "bot", "wrench", "clock", "overview",
+    "filePen", "listChecks", "help", "bot", "wrench", "clock", "overview", "template", "settings", "fork", "restart", "trash", "lock",
 );
 
 impl AssetSource for Assets {
@@ -65,6 +65,12 @@ pub enum Icon {
     Wrench,
     Clock,
     Overview,
+    Template,
+    Settings,
+    Fork,
+    Restart,
+    Trash,
+    Lock,
 }
 
 impl Icon {
@@ -97,6 +103,12 @@ impl Icon {
             Icon::Wrench => "icons/wrench.svg",
             Icon::Clock => "icons/clock.svg",
             Icon::Overview => "icons/overview.svg",
+            Icon::Template => "icons/template.svg",
+            Icon::Settings => "icons/settings.svg",
+            Icon::Fork => "icons/fork.svg",
+            Icon::Restart => "icons/restart.svg",
+            Icon::Trash => "icons/trash.svg",
+            Icon::Lock => "icons/lock.svg",
         }
     }
 }

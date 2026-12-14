@@ -265,11 +265,11 @@ Invoke-WebRequest https://ent.yourdomain.com/download/ent-desktop-windows-x86_64
 & "$dir\ent-desktop.exe"
 ```
 
-The app is not code-signed yet, so Windows SmartScreen may ask first: choose **More info → Run anyway**.
+The app is not code-signed yet, so Windows SmartScreen may ask first: choose **More info → Run anyway**. After the first start, **ent** is in the Start menu with its icon.
 
 It signs in through your browser, or reuses the CLI's sign-in, and keeps the token in the system keychain. It updates itself: every server deploy publishes the latest build, and the app downloads it in the background and offers **Restart to update**.
 
-It needs the system libraries most desktops already have: `libxkbcommon-x11`, `libwayland-client`, `fontconfig`, `libvulkan1` (or Mesa's OpenGL) and a Secret Service keyring such as GNOME Keyring or KWallet. On Ubuntu: `sudo apt install libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers gnome-keyring`.
+After the first start it adds itself to your desktop's app launcher. It needs the system libraries most desktops already have: `libxkbcommon-x11`, `libwayland-client`, `fontconfig`, `libvulkan1` (or Mesa's OpenGL) and a Secret Service keyring such as GNOME Keyring or KWallet. On Ubuntu: `sudo apt install libxkbcommon-x11-0 libvulkan1 mesa-vulkan-drivers gnome-keyring`.
 
 The macOS build comes from the same code with `make desktop-macos` on a Mac with Xcode. [`apps/desktop/README.md`](apps/desktop/README.md) covers building every platform, shortcuts, the architecture and benchmarks.
 
