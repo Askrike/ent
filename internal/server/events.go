@@ -71,6 +71,9 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			fmt.Fprint(w, "event: ping\ndata: {}\n\n")
 			flusher.Flush()
 		case e := <-ch:
+			if e.AdminOnly && !p.admin() {
+				continue
+			}
 			if e.Sandbox != nil && !p.admin() && e.Sandbox.UserID != p.user.ID {
 				continue
 			}

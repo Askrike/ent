@@ -675,6 +675,7 @@ type SaveTemplateRequest struct {
 }
 
 type Event struct {
+	AdminOnly    bool              `json:"-"`
 	Type         string            `json:"type"`
 	Sandbox      *Sandbox          `json:"sandbox,omitempty"`
 	Node         *Node             `json:"node,omitempty"`

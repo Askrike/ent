@@ -165,7 +165,7 @@ func (s *Server) raiseFlag(ctx context.Context, rec store.SandboxRecord, kind, r
 	}
 	if raised {
 		s.log.Warn("flagged a sandbox", "sandbox", rec.Name, "owner", rec.Owner, "kind", kind, "reason", reason)
-		s.events.Publish(api.Event{Type: "admin.flag", SandboxID: rec.ID})
+		s.events.Publish(api.Event{Type: "admin.flag", AdminOnly: true})
 	}
 }
 

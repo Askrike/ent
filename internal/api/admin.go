@@ -66,7 +66,7 @@ type AdminSandbox struct {
 type AdminUserDetail struct {
 	AdminUser
 	SandboxList []AdminSandbox `json:"sandboxList"`
-	Usage       []DayCount     `json:"usage"`
+	HoursByDay  []DayCount     `json:"hoursByDay"`
 	SignIns     []SignIn       `json:"signIns"`
 	Flags       []AbuseFlag    `json:"flags"`
 	Billing     bool           `json:"billing"`

@@ -290,7 +290,7 @@ func TestAdminUsersPageAndDetail(t *testing.T) {
 	ownedSandbox(t, s, erin.User, api.SandboxRunning)
 	s.recordSignIn(httptest.NewRequest("GET", "/", nil), erin.ID, "github")
 	detail := decode[api.AdminUserDetail](t, call(s, "GET", "/api/v1/admin/users/"+erin.ID, token))
-	if detail.Login != "erin" || len(detail.SandboxList) != 1 || detail.SandboxList[0].LastActiveAt == nil || len(detail.Usage) != usageDays || len(detail.SignIns) != 1 || detail.Billing {
+	if detail.Login != "erin" || len(detail.SandboxList) != 1 || detail.SandboxList[0].LastActiveAt == nil || len(detail.HoursByDay) != usageDays || len(detail.SignIns) != 1 || detail.Billing {
 		t.Fatalf("detail %+v", detail)
 	}
 	if got := call(s, "GET", "/api/v1/admin/users/unobody", token); got.Code != http.StatusNotFound {

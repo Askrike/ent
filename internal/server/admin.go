@@ -200,7 +200,7 @@ func (s *Server) handleAdminUserDetail(w http.ResponseWriter, r *http.Request) {
 			NodeName: rec.NodeName, CreatedAt: rec.CreatedAt, LastActiveAt: lastActive(rec, now), SentBytes24h: sent[rec.ID], Template: rec.TemplateCopy(),
 		})
 	}
-	if out.Usage, err = s.store.UserRunningHoursByDay(ctx, row.ID, usageDays, now); err != nil {
+	if out.HoursByDay, err = s.store.UserRunningHoursByDay(ctx, row.ID, usageDays, now); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
