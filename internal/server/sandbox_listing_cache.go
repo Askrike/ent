@@ -184,13 +184,13 @@ func (s *Server) sessionsChanged(sandboxID string) {
 func (s *Server) sessionListingChanged(sandboxID string, sessions []api.ClaudeSession) {
 	s.rememberSessionTitles(sandboxID, sessions)
 	s.publishSessions(sandboxID)
-	s.deliverToIdleSessions(sandboxID, sessions)
+	s.retryDeliveryOnStatusChange(sandboxID, sessions)
 }
 
-func (s *Server) deliverToIdleSessions(sandboxID string, sessions []api.ClaudeSession) {
+func (s *Server) retryDeliveryOnStatusChange(sandboxID string, sessions []api.ClaudeSession) {
 	ctx := context.Background()
 	for _, session := range sessions {
-		if !session.Running || session.Working || session.Waiting {
+		if !session.Running || (session.Working && !session.Waiting) {
 			continue
 		}
 		rec, err := s.store.SessionByClaude(ctx, sandboxID, session.ID)
