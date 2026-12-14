@@ -363,9 +363,9 @@ impl Workspace {
             .child(
                 row(1, &theme)
                     .child(div().flex_1().text_size(px(13.)).text_color(theme.muted).child(match update {
-                        UpdateState::Ready => "An update is installed and ready".to_string(),
-                        UpdateState::Available(_) => "A new version is available".to_string(),
-                        UpdateState::Idle => format!("ent {} · updates install by themselves", env!("CARGO_PKG_VERSION")),
+                        UpdateState::Ready => format!("Version {} · a newer one is installed, restart to use it", crate::updater::version_label()),
+                        UpdateState::Available(_) => format!("Version {} · a newer one is available", crate::updater::version_label()),
+                        UpdateState::Idle => format!("Version {} · updates install by themselves", crate::updater::version_label()),
                     }))
                     .child(if update == UpdateState::Ready {
                         button("settings-restart", "Restart to update").small().primary().on_click(cx.listener(|this, _, window, cx| this.run(Command::RestartToUpdate, window, cx))).into_any_element()

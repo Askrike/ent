@@ -180,7 +180,7 @@ impl Store {
                 match result {
                     Ok(crate::updater::Outcome::Installed) => {
                         this.update = UpdateState::Ready;
-                        this.toast("Update installed", Some("Restart ent to use the new version.".into()), false, cx);
+                        this.toast("Update installed", Some(format!("Restart ent to use the new version. You are on {} until then.", crate::updater::BUILD)), false, cx);
                     }
                     Ok(crate::updater::Outcome::Available(url)) => {
                         this.update = UpdateState::Available(url);
@@ -190,7 +190,7 @@ impl Store {
                     }
                     Ok(crate::updater::Outcome::UpToDate) => {
                         if manual {
-                            this.toast("ent is up to date", None, false, cx);
+                            this.toast("ent is up to date", Some(format!("You are on {}.", crate::updater::version_label())), false, cx);
                         }
                     }
                     Err(error) => {

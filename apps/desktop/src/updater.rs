@@ -164,3 +164,14 @@ pub fn relaunch() -> bool {
     let Some(exe) = current_exe() else { return false };
     std::process::Command::new(exe).args(std::env::args_os().skip(1)).spawn().is_ok()
 }
+
+pub const BUILD: &str = env!("ENT_BUILD_COMMIT");
+
+pub fn version_label() -> String {
+    let date = env!("ENT_BUILD_DATE");
+    if date.is_empty() {
+        format!("{} ({BUILD})", env!("CARGO_PKG_VERSION"))
+    } else {
+        format!("{} ({BUILD}, built {date} UTC)", env!("CARGO_PKG_VERSION"))
+    }
+}

@@ -267,7 +267,7 @@ impl Workspace {
                                 .on_click(cx.listener(move |this, _, window, cx| this.run(Command::StartSandbox(d.clone()), window, cx))),
                         )
                     })
-                    .child(div().flex_1())
+                    .child(div().w_full().h(px(0.)))
                     .when(running, |el| {
                         let id = sid.clone();
                         el.child(button("sb-restart", "Restart").icon(Icon::Restart).ghost().disabled(busy).on_click(cx.listener(move |this, _, window, cx| this.run(Command::RestartSandbox(id.clone()), window, cx))))

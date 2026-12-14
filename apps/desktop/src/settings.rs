@@ -31,6 +31,7 @@ pub struct Settings {
     pub sidebar_hidden: bool,
     pub collapsed: Vec<String>,
     pub last_session: Option<(String, String)>,
+    pub last_build: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

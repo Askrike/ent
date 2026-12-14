@@ -235,6 +235,14 @@ impl Workspace {
     fn connect(&mut self, client: Client, window: &mut Window, cx: &mut Context<Self>) {
         self.signin = None;
         self.store.update(cx, |store, cx| store.connect(client, cx));
+        if self.settings.last_build != crate::updater::BUILD {
+            if !self.settings.last_build.is_empty() {
+                let label = crate::updater::version_label();
+                self.store.update(cx, |store, cx| store.toast("ent was updated", Some(format!("You are now on {label}.")), false, cx));
+            }
+            self.settings.last_build = crate::updater::BUILD.to_string();
+            self.settings.save();
+        }
         if let Route::Session(sandbox_id, session_id) = self.route.clone() {
             self.open_session(sandbox_id, session_id, window, cx);
         } else {
@@ -582,7 +590,7 @@ impl Workspace {
             items.push(item("Command", "Toggle sidebar".into(), String::new(), Some("secondary-b"), Command::ToggleSidebar));
             items.push(item("Command", "Refresh".into(), String::new(), Some("secondary-r"), Command::Refresh));
             items.push(item("Command", "Open the web dashboard".into(), String::new(), None, Command::OpenDashboard));
-            items.push(item("Command", "Check for updates".into(), String::new(), None, Command::CheckForUpdates));
+            items.push(item("Command", "Check for updates".into(), format!("on {}", crate::updater::BUILD), None, Command::CheckForUpdates));
             if store.update == crate::store::UpdateState::Ready {
                 items.push(item("Command", "Restart to update".into(), String::new(), None, Command::RestartToUpdate));
             }
