@@ -314,7 +314,15 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
       sessions = cached
       handle.update()
     }
+    let lastFetched = ''
     followAllSessions((fresh, startedAt) => {
+      let fetched = JSON.stringify(fresh)
+      let overridden = [...sessionChanges.values()].some((change) => change.at > fetchedAt)
+      if (fetched === lastFetched && !overridden) {
+        fetchedAt = startedAt
+        return
+      }
+      lastFetched = fetched
       sessions = fresh
       publishSessions(sessions)
       fetchedAt = startedAt

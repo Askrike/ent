@@ -25,12 +25,16 @@ export function watchAllSessions(listener: (sessions: ClaudeSession[]) => void, 
 
 function startFeed() {
   let stop = new AbortController()
+  let published = ''
   let polling = pollWhileVisible(
     feedIntervalMs,
     async (signal) => {
       let startedAt = Date.now()
       let fresh = (await api<ClaudeSession[]>('/api/v1/sessions', { signal })) ?? []
       for (let listener of feedListeners) listener(fresh, startedAt)
+      let json = JSON.stringify(fresh)
+      if (json === published && latest) return
+      published = json
       publishAllSessions(fresh)
     },
     stop.signal,
