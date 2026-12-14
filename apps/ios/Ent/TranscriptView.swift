@@ -163,7 +163,7 @@ final class TranscriptViewController: UIViewController, UICollectionViewDelegate
             return
         }
         Task.detached(priority: .userInitiated) {
-            let rendered = needed.map { ($0, TranscriptRenderer.render($0, category: category)) }
+            nonisolated(unsafe) let rendered = needed.map { ($0, TranscriptRenderer.render($0, category: category)) }
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 for (item, text) in rendered where category == self.traitCollection.preferredContentSizeCategory {

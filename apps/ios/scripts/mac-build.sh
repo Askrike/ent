@@ -45,6 +45,14 @@ print(best[1] if best else "")
 ')"
 fi
 if [ -z "$device" ]; then
+  runtime="$(xcrun simctl list runtimes available | awk '/^iOS / {id=$NF} END {print id}')"
+  model="$(xcrun simctl list devicetypes | awk -F'[()]' '/iPhone [0-9]+ Pro \(/ && !id {id=$2} END {print id}')"
+  if [ -n "$runtime" ] && [ -n "$model" ]; then
+    echo "› Creating an iPhone Pro simulator"
+    device="$(xcrun simctl create "iPhone Pro" "$model" "$runtime")"
+  fi
+fi
+if [ -z "$device" ]; then
   echo "No iPhone Pro simulator found. Create one in Xcode › Settings › Platforms, or set SIMULATOR to a simulator UDID." >&2
   exit 1
 fi

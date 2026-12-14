@@ -33,6 +33,14 @@ final class EntUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        for _ in 0..<6 {
+            if element.waitForExistence(timeout: 2), element.isHittable { return true }
+            app.swipeUp()
+        }
+        return element.exists
+    }
+
     private func back(_ app: XCUIApplication) {
         app.navigationBars.buttons.element(boundBy: 0).tap()
     }
@@ -79,7 +87,7 @@ final class EntUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForExistence(timeout: 10))
         snap("05-approval")
         app.buttons["promptOption0"].tap()
-        XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForNonExistence(withTimeout: 10))
+        XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForNonExistence(timeout: 10))
         back(app)
 
         app.buttons["newSession"].tap()
@@ -98,7 +106,7 @@ final class EntUITests: XCTestCase {
         XCTAssertTrue(labelled("web-app", in: app).waitForExistence(timeout: 10))
         snap("07-sandboxes")
         open("web-app", in: app)
-        XCTAssertTrue(app.staticTexts["Previews"].waitForExistence(timeout: 10))
+        XCTAssertTrue(reveal(app.staticTexts["Previews"], in: app))
         snap("08-sandbox")
         back(app)
         app.tabBars.buttons["Settings"].tap()
