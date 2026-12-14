@@ -1,0 +1,586 @@
+package server
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/apps"
+	"golang.org/x/oauth2"
+)
+
+const (
+	orgAppsSetting        = "apps.org"
+	appConnectionsSetting = "apps.connections"
+	appsDirEnv            = "ENT_APPS_DIR"
+)
+
+type orgApps struct {
+	Custom        []customApp                `json:"custom,omitempty"`
+	Settings      map[string]orgAppSetting   `json:"settings,omitempty"`
+	Registrations map[string]appRegistration `json:"registrations,omitempty"`
+}
+
+type customApp struct {
+	Def    apps.Def `json:"def"`
+	Sealed []byte   `json:"sealed,omitempty"`
+}
+
+type orgAppSetting struct {
+	Disabled bool   `json:"disabled,omitempty"`
+	ClientID string `json:"clientId,omitempty"`
+	Sealed   []byte `json:"sealed,omitempty"`
+}
+
+type orgAppSecrets struct {
+	ClientSecret string `json:"clientSecret,omitempty"`
+	SharedKey    string `json:"sharedKey,omitempty"`
+}
+
+type appRegistration struct {
+	MCPURL      string         `json:"mcpUrl"`
+	RedirectURI string         `json:"redirectUri"`
+	Discovery   apps.Discovery `json:"discovery"`
+	ClientID    string         `json:"clientId"`
+	AuthMethod  string         `json:"authMethod,omitempty"`
+	Sealed      []byte         `json:"sealed,omitempty"`
+	At          time.Time      `json:"at"`
+}
+
+type storedConnection struct {
+	AppID       string    `json:"appId"`
+	Sealed      []byte    `json:"sealed"`
+	Status      string    `json:"status"`
+	Error       string    `json:"error,omitempty"`
+	Tools       int       `json:"tools"`
+	ConnectedAt time.Time `json:"connectedAt"`
+}
+
+type connectionSecret struct {
+	Token     *oauth2.Token  `json:"token,omitempty"`
+	Key       string         `json:"key,omitempty"`
+	Client    apps.Client    `json:"client"`
+	Discovery apps.Discovery `json:"discovery"`
+	Scopes    []string       `json:"scopes,omitempty"`
+}
+
+type resolvedApp struct {
+	def          apps.Def
+	enabled      bool
+	clientID     string
+	clientSecret string
+	sharedKey    string
+}
+
+type appsState struct {
+	mu       sync.Mutex
+	epoch    string
+	versions map[string]int64
+	changed  map[string]chan struct{}
+	pending  map[string]pendingAuth
+	requests map[string]*appRequestEntry
+	remotes  map[string]*remoteApp
+	credMu   sync.Mutex
+	orgMu    sync.Mutex
+	connMu   sync.Mutex
+}
+
+func (a *appsState) init() {
+	if a.versions == nil {
+		a.epoch = randomID(6)
+		a.versions = map[string]int64{}
+		a.changed = map[string]chan struct{}{}
+		a.pending = map[string]pendingAuth{}
+		a.requests = map[string]*appRequestEntry{}
+		a.remotes = map[string]*remoteApp{}
+	}
+}
+
+func (s *Server) appsDirs() []string {
+	dirs := []string{filepath.Join(s.cfg.DataDir, "apps")}
+	if d := os.Getenv(appsDirEnv); d != "" {
+		dirs = append(dirs, d)
+	}
+	return dirs
+}
+
+func (s *Server) loadOrgApps(ctx context.Context) orgApps {
+	var o orgApps
+	s.store.SettingJSON(ctx, orgAppsSetting, &o)
+	if o.Settings == nil {
+		o.Settings = map[string]orgAppSetting{}
+	}
+	if o.Registrations == nil {
+		o.Registrations = map[string]appRegistration{}
+	}
+	return o
+}
+
+func (s *Server) changeOrgApps(ctx context.Context, change func(*orgApps) error) error {
+	s.apps.orgMu.Lock()
+	defer s.apps.orgMu.Unlock()
+	o := s.loadOrgApps(ctx)
+	if err := change(&o); err != nil {
+		return err
+	}
+	return s.store.SetSettingJSON(ctx, orgAppsSetting, o)
+}
+
+func (s *Server) sealApp(aad string, v any) ([]byte, error) {
+	aead, err := s.loginsAEAD()
+	if err != nil {
+		return nil, err
+	}
+	plain, _ := json.Marshal(v)
+	nonce := make([]byte, aead.NonceSize())
+	rand.Read(nonce)
+	return aead.Seal(nonce, nonce, plain, []byte(aad)), nil
+}
+
+func (s *Server) openApp(aad string, sealed []byte, out any) error {
+	if len(sealed) == 0 {
+		return nil
+	}
+	aead, err := s.loginsAEAD()
+	if err != nil {
+		return err
+	}
+	if len(sealed) < aead.NonceSize() {
+		return errors.New("sealed app secret is truncated")
+	}
+	plain, err := aead.Open(nil, sealed[:aead.NonceSize()], sealed[aead.NonceSize():], []byte(aad))
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(plain, out)
+}
+
+func (s *Server) fileApps() ([]apps.Def, []string) {
+	var defs []apps.Def
+	var problems []string
+	for _, dir := range s.appsDirs() {
+		d, errs := apps.LoadDir(dir)
+		defs = append(defs, d...)
+		for _, e := range errs {
+			problems = append(problems, e.Error())
+		}
+	}
+	return defs, problems
+}
+
+func (s *Server) resolvedApps(ctx context.Context) ([]resolvedApp, []string) {
+	o := s.loadOrgApps(ctx)
+	byID := map[string]int{}
+	var out []resolvedApp
+	put := func(r resolvedApp) {
+		if i, ok := byID[r.def.ID]; ok {
+			out[i] = r
+			return
+		}
+		byID[r.def.ID] = len(out)
+		out = append(out, r)
+	}
+	for _, d := range apps.Builtin {
+		put(resolvedApp{def: d, enabled: true})
+	}
+	files, problems := s.fileApps()
+	for _, d := range files {
+		put(resolvedApp{def: d, enabled: true, clientID: d.Auth.ClientID, clientSecret: d.Auth.ClientSecret, sharedKey: d.Auth.Key})
+	}
+	for _, c := range o.Custom {
+		var sec orgAppSecrets
+		s.openApp("app-custom:"+c.Def.ID, c.Sealed, &sec)
+		put(resolvedApp{def: c.Def, enabled: true, clientID: c.Def.Auth.ClientID, clientSecret: sec.ClientSecret, sharedKey: sec.SharedKey})
+	}
+	for i := range out {
+		set, ok := o.Settings[out[i].def.ID]
+		if !ok {
+			continue
+		}
+		out[i].enabled = !set.Disabled
+		if set.ClientID != "" {
+			out[i].clientID = set.ClientID
+		}
+		var sec orgAppSecrets
+		if s.openApp("app-setting:"+out[i].def.ID, set.Sealed, &sec) == nil {
+			if sec.ClientSecret != "" {
+				out[i].clientSecret = sec.ClientSecret
+			}
+			if sec.SharedKey != "" {
+				out[i].sharedKey = sec.SharedKey
+			}
+		}
+	}
+	for i := range out {
+		out[i].def.Auth.ClientSecret = ""
+		out[i].def.Auth.Key = ""
+	}
+	return out, problems
+}
+
+func (s *Server) resolvedApp(ctx context.Context, id string) (resolvedApp, bool) {
+	list, _ := s.resolvedApps(ctx)
+	for _, a := range list {
+		if a.def.ID == id {
+			return a, true
+		}
+	}
+	return resolvedApp{}, false
+}
+
+func (a resolvedApp) needsAdmin() string {
+	switch a.def.Auth.Kind {
+	case apps.AuthOAuth:
+		if a.clientID == "" && slices.Contains(apps.NeedsClient, a.def.ID) {
+			return a.def.Name + "'s sign-in server does not let ent register itself, so an admin must first create an OAuth app there and enter its client ID and secret in Settings → Apps."
+		}
+	case apps.AuthKey:
+		if a.def.Auth.Shared && a.sharedKey == "" {
+			return "An admin must enter the shared key for " + a.def.Name + " in Settings → Apps."
+		}
+	}
+	return ""
+}
+
+func (s *Server) appView(a resolvedApp, conn *storedConnection) api.App {
+	v := api.App{
+		ID:          a.def.ID,
+		Name:        a.def.Name,
+		Description: a.def.Description,
+		Category:    a.def.Category,
+		Domain:      a.def.Domain,
+		MCPURL:      a.def.MCPURL,
+		Source:      a.def.Source,
+		Enabled:     a.enabled,
+		NeedsAdmin:  a.needsAdmin(),
+		Auth: api.AppAuth{
+			Kind:            a.def.Auth.Kind,
+			Scopes:          a.def.Auth.Scopes,
+			ClientID:        a.clientID,
+			HasClientSecret: a.clientSecret != "",
+			SetupURL:        a.def.Auth.SetupURL,
+			Header:          a.def.Auth.Header,
+			Prefix:          a.def.Auth.Prefix,
+			KeyURL:          a.def.Auth.KeyURL,
+			Shared:          a.def.Auth.Shared,
+			HasSharedKey:    a.sharedKey != "",
+		},
+	}
+	v.Ready = v.Enabled && v.NeedsAdmin == ""
+	if conn != nil {
+		v.Connection = &api.AppConnection{Status: conn.Status, Error: conn.Error, ConnectedAt: conn.ConnectedAt, Tools: conn.Tools}
+	} else if a.def.Auth.Kind == apps.AuthNone || (a.def.Auth.Kind == apps.AuthKey && a.def.Auth.Shared && a.sharedKey != "") {
+		v.Connection = &api.AppConnection{Status: api.AppConnected}
+	}
+	return v
+}
+
+func (s *Server) connections(ctx context.Context, userID string) []storedConnection {
+	var conns []storedConnection
+	s.userSetting(ctx, userID, appConnectionsSetting, &conns)
+	return conns
+}
+
+func (s *Server) connection(ctx context.Context, userID, appID string) (storedConnection, bool) {
+	for _, c := range s.connections(ctx, userID) {
+		if c.AppID == appID {
+			return c, true
+		}
+	}
+	return storedConnection{}, false
+}
+
+func (s *Server) changeConnections(ctx context.Context, userID string, change func([]storedConnection) []storedConnection) error {
+	s.apps.connMu.Lock()
+	defer s.apps.connMu.Unlock()
+	return s.setUserSetting(ctx, userID, appConnectionsSetting, change(s.connections(ctx, userID)))
+}
+
+func connectionAAD(userID, appID string) string {
+	return "app-connection:" + userID + ":" + appID
+}
+
+func (s *Server) saveConnection(ctx context.Context, userID, appID string, secret connectionSecret, tools int) error {
+	sealed, err := s.sealApp(connectionAAD(userID, appID), secret)
+	if err != nil {
+		return err
+	}
+	err = s.changeConnections(ctx, userID, func(conns []storedConnection) []storedConnection {
+		conns = slices.DeleteFunc(conns, func(c storedConnection) bool { return c.AppID == appID })
+		return append(conns, storedConnection{AppID: appID, Sealed: sealed, Status: api.AppConnected, Tools: tools, ConnectedAt: time.Now().UTC()})
+	})
+	if err == nil {
+		s.dropRemote(userID, appID)
+		s.bumpApps(userID)
+	}
+	return err
+}
+
+func (s *Server) markConnection(ctx context.Context, userID, appID, status, problem string, tools int) {
+	s.changeConnections(ctx, userID, func(conns []storedConnection) []storedConnection {
+		for i := range conns {
+			if conns[i].AppID == appID {
+				changed := conns[i].Status != status
+				conns[i].Status = status
+				conns[i].Error = problem
+				if tools >= 0 {
+					conns[i].Tools = tools
+				}
+				if changed {
+					go s.bumpApps(userID)
+				}
+			}
+		}
+		return conns
+	})
+}
+
+func (s *Server) bumpApps(userID string) {
+	s.apps.mu.Lock()
+	s.apps.init()
+	s.apps.versions[userID]++
+	if ch, ok := s.apps.changed[userID]; ok {
+		close(ch)
+		delete(s.apps.changed, userID)
+	}
+	s.apps.mu.Unlock()
+	s.events.Publish(api.Event{Type: api.EventApps, UserID: userID})
+}
+
+func (s *Server) bumpAllApps(ctx context.Context) {
+	users, err := s.store.Users(ctx)
+	if err != nil {
+		return
+	}
+	for _, u := range users {
+		s.bumpApps(u.ID)
+	}
+}
+
+func (s *Server) appsVersion(userID string) (string, <-chan struct{}) {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.apps.init()
+	ch, ok := s.apps.changed[userID]
+	if !ok {
+		ch = make(chan struct{})
+		s.apps.changed[userID] = ch
+	}
+	return s.apps.epoch + "-" + strconv.FormatInt(s.apps.versions[userID], 10), ch
+}
+
+func (s *Server) appsRedirectURL() string {
+	return s.cfg.BaseURL + "/api/v1/apps/callback"
+}
+
+func (s *Server) handleListApps(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := principalFrom(ctx).user
+	list, problems := s.resolvedApps(ctx)
+	conns := s.connections(ctx, user.ID)
+	out := api.AppsList{Admin: user.Admin, RedirectURL: s.appsRedirectURL(), Apps: []api.App{}}
+	if user.Admin {
+		out.FileErrors = problems
+		out.AppsDir = s.appsDirs()[0]
+	}
+	for _, a := range list {
+		if !a.enabled && !user.Admin {
+			continue
+		}
+		var conn *storedConnection
+		for i := range conns {
+			if conns[i].AppID == a.def.ID {
+				conn = &conns[i]
+			}
+		}
+		out.Apps = append(out.Apps, s.appView(a, conn))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleSetAppKey(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := principalFrom(ctx).user
+	a, ok := s.resolvedApp(ctx, r.PathValue("app"))
+	if !ok || !a.enabled {
+		writeError(w, http.StatusNotFound, "no such app")
+		return
+	}
+	if a.def.Auth.Kind != apps.AuthKey || a.def.Auth.Shared {
+		writeError(w, http.StatusBadRequest, a.def.Name+" does not take a personal key")
+		return
+	}
+	var req api.AppKeyRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	key := strings.TrimSpace(req.Key)
+	if key == "" {
+		writeError(w, http.StatusBadRequest, "paste the key")
+		return
+	}
+	tools, err := s.probeApp(ctx, a, credential{header: a.def.Auth.Header, value: a.def.Auth.Prefix + key})
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "that key did not work: "+err.Error())
+		return
+	}
+	if err := s.saveConnection(ctx, user.ID, a.def.ID, connectionSecret{Key: key}, tools); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.finishAppRequests(user.ID, a.def.ID, api.AppRequestConnected, "")
+	conn, _ := s.connection(ctx, user.ID, a.def.ID)
+	writeJSON(w, http.StatusOK, s.appView(a, &conn))
+}
+
+func (s *Server) handleDeleteAppConnection(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := principalFrom(ctx).user
+	appID := r.PathValue("app")
+	if err := s.changeConnections(ctx, user.ID, func(conns []storedConnection) []storedConnection {
+		return slices.DeleteFunc(conns, func(c storedConnection) bool { return c.AppID == appID })
+	}); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.dropRemote(user.ID, appID)
+	s.bumpApps(user.ID)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleAdminSetApp(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := r.PathValue("app")
+	if _, ok := s.resolvedApp(ctx, id); !ok {
+		writeError(w, http.StatusNotFound, "no such app")
+		return
+	}
+	var req api.AppSettingsRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	err := s.changeOrgApps(ctx, func(o *orgApps) error {
+		set := o.Settings[id]
+		if req.Enabled != nil {
+			set.Disabled = !*req.Enabled
+		}
+		if req.ClientID != nil {
+			if set.ClientID != strings.TrimSpace(*req.ClientID) {
+				delete(o.Registrations, id)
+			}
+			set.ClientID = strings.TrimSpace(*req.ClientID)
+		}
+		if req.ClientSecret != nil || req.SharedKey != nil {
+			var sec orgAppSecrets
+			s.openApp("app-setting:"+id, set.Sealed, &sec)
+			if req.ClientSecret != nil {
+				sec.ClientSecret = strings.TrimSpace(*req.ClientSecret)
+			}
+			if req.SharedKey != nil {
+				sec.SharedKey = strings.TrimSpace(*req.SharedKey)
+			}
+			sealed, err := s.sealApp("app-setting:"+id, sec)
+			if err != nil {
+				return err
+			}
+			set.Sealed = sealed
+		}
+		o.Settings[id] = set
+		return nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.dropRemotesFor(id)
+	s.bumpAllApps(ctx)
+	a, _ := s.resolvedApp(ctx, id)
+	writeJSON(w, http.StatusOK, s.appView(a, nil))
+}
+
+func (s *Server) handleAdminAddApp(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var req api.CustomAppRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	def := apps.Def{
+		ID:          req.ID,
+		Name:        req.Name,
+		Description: strings.TrimSpace(req.Description),
+		Domain:      strings.TrimSpace(req.Domain),
+		Category:    "Custom",
+		MCPURL:      strings.TrimSpace(req.MCPURL),
+		Source:      "custom",
+		Auth: apps.Auth{
+			Kind:     req.AuthKind,
+			Scopes:   req.Scopes,
+			ClientID: strings.TrimSpace(req.ClientID),
+			Header:   strings.TrimSpace(req.Header),
+			Prefix:   req.Prefix,
+			KeyURL:   strings.TrimSpace(req.KeyURL),
+			Shared:   req.Shared,
+		},
+	}
+	if err := def.Validate(); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	sealed, err := s.sealApp("app-custom:"+def.ID, orgAppSecrets{ClientSecret: strings.TrimSpace(req.ClientSecret), SharedKey: strings.TrimSpace(req.SharedKey)})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	err = s.changeOrgApps(ctx, func(o *orgApps) error {
+		o.Custom = slices.DeleteFunc(o.Custom, func(c customApp) bool { return c.Def.ID == def.ID })
+		o.Custom = append(o.Custom, customApp{Def: def, Sealed: sealed})
+		delete(o.Registrations, def.ID)
+		return nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.dropRemotesFor(def.ID)
+	s.bumpAllApps(ctx)
+	a, _ := s.resolvedApp(ctx, def.ID)
+	writeJSON(w, http.StatusOK, s.appView(a, nil))
+}
+
+func (s *Server) handleAdminDeleteApp(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := r.PathValue("app")
+	found := false
+	err := s.changeOrgApps(ctx, func(o *orgApps) error {
+		n := len(o.Custom)
+		o.Custom = slices.DeleteFunc(o.Custom, func(c customApp) bool { return c.Def.ID == id })
+		found = n != len(o.Custom)
+		delete(o.Registrations, id)
+		delete(o.Settings, id)
+		return nil
+	})
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if !found {
+		writeError(w, http.StatusNotFound, "only apps added in the dashboard can be removed here; built-in apps can be turned off, and apps from files are removed by deleting their file")
+		return
+	}
+	s.dropRemotesFor(id)
+	s.bumpAllApps(ctx)
+	w.WriteHeader(http.StatusNoContent)
+}

@@ -71,6 +71,7 @@ type Server struct {
 	clock           *routineClock
 	downloadSums    fileSums
 	logins          loginRequests
+	apps            appsState
 	loginsMu        sync.Mutex
 	ephemeralLogins sync.Map
 }
@@ -145,6 +146,7 @@ func loadSecret(ctx context.Context, st *store.Store) ([]byte, error) {
 }
 
 func (s *Server) Close() error {
+	s.closeRemotes()
 	return s.store.Close()
 }
 
@@ -168,6 +170,16 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/me", s.auth(s.handleMe))
 	mux.HandleFunc("PUT /api/v1/me/timezone", s.auth(s.handleSetTimezone))
 	mux.HandleFunc("GET /api/v1/users", s.adminAuth(s.handleListUsers))
+	mux.HandleFunc("GET /api/v1/apps", s.auth(s.handleListApps))
+	mux.HandleFunc("GET /api/v1/apps/callback", s.handleAppCallback)
+	mux.HandleFunc("GET /api/v1/apps/requests", s.auth(s.handleListAppRequests))
+	mux.HandleFunc("POST /api/v1/apps/requests/{rid}/decline", s.auth(s.handleDeclineAppRequest))
+	mux.HandleFunc("GET /api/v1/apps/{app}/authorize", s.browserAuth(s.handleAuthorizeApp))
+	mux.HandleFunc("POST /api/v1/apps/{app}/key", s.auth(s.handleSetAppKey))
+	mux.HandleFunc("DELETE /api/v1/apps/{app}/connection", s.auth(s.handleDeleteAppConnection))
+	mux.HandleFunc("POST /api/v1/admin/apps", s.adminAuth(s.handleAdminAddApp))
+	mux.HandleFunc("PUT /api/v1/admin/apps/{app}", s.adminAuth(s.handleAdminSetApp))
+	mux.HandleFunc("DELETE /api/v1/admin/apps/{app}", s.adminAuth(s.handleAdminDeleteApp))
 	mux.HandleFunc("POST /api/v1/users", s.adminAuth(s.handleAddUser))
 	mux.HandleFunc("PATCH /api/v1/users/{id}", s.adminAuth(s.handleUpdateUser))
 	mux.HandleFunc("DELETE /api/v1/users/{id}", s.adminAuth(s.handleDeleteUser))
@@ -293,6 +305,10 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/meta/login-requests/{rid}", s.meta(s.handleMetaWaitLoginRequest))
 	mux.HandleFunc("POST /api/v1/meta/login-requests/{rid}", s.meta(s.handleMetaLoginProgress))
 	mux.HandleFunc("GET /api/v1/meta/logins", s.meta(s.handleMetaListLogins))
+	mux.HandleFunc("GET /api/v1/meta/apps/tools", s.meta(s.handleMetaAppTools))
+	mux.HandleFunc("POST /api/v1/meta/apps/call", s.meta(s.handleMetaCallAppTool))
+	mux.HandleFunc("POST /api/v1/meta/apps/requests", s.meta(s.handleMetaCreateAppRequest))
+	mux.HandleFunc("GET /api/v1/meta/apps/requests/{rid}", s.meta(s.handleMetaWaitAppRequest))
 	mux.HandleFunc("GET /api/v1/meta/logins/{lid}/{field}", s.meta(s.handleMetaLoginSecret))
 	mux.HandleFunc("GET /api/v1/files/{token}", s.handleFileLinkInfo)
 	mux.HandleFunc("GET /files/{token}/{name}", s.handleFileLinkDownload)

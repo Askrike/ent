@@ -1,0 +1,292 @@
+package server
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/apps"
+	"github.com/Askrike/ent/internal/store"
+)
+
+const (
+	appRequestTTL  = 24 * time.Hour
+	appRequestWait = 15 * time.Second
+	appRequestPush = 45 * time.Second
+)
+
+type appRequestEntry struct {
+	req     api.AppRequest
+	userID  string
+	changed chan struct{}
+}
+
+func (s *Server) publishAppRequest(e *appRequestEntry) {
+	sb := api.Sandbox{ID: e.req.SandboxID, Name: e.req.SandboxName, UserID: e.userID}
+	req := e.req
+	s.events.Publish(api.Event{Type: api.EventAppRequest, Sandbox: &sb, UserID: e.userID, AppRequest: &req})
+	close(e.changed)
+	e.changed = make(chan struct{})
+}
+
+func (s *Server) appConnectURL(appID, requestID string) string {
+	u := s.cfg.BaseURL + "/api/v1/apps/" + url.PathEscape(appID) + "/authorize"
+	if requestID != "" {
+		u += "?request=" + url.QueryEscape(requestID)
+	}
+	return u
+}
+
+func (s *Server) availableAppNames(list []resolvedApp) string {
+	var names []string
+	for _, a := range list {
+		if a.enabled {
+			names = append(names, a.def.Name+" ("+a.def.ID+")")
+		}
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ")
+}
+
+func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, in api.AppConnectCreate) (api.AppConnectResult, error) {
+	list, _ := s.resolvedApps(ctx)
+	var defs []apps.Def
+	for _, a := range list {
+		defs = append(defs, a.def)
+	}
+	def, ok := apps.Match(defs, in.App)
+	if !ok {
+		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("ent has no app called %q. Apps this ent server offers: %s. An admin can add any other remote MCP server as a custom app in Settings → Apps (%s/settings/apps).", in.App, s.availableAppNames(list), s.cfg.BaseURL)}, nil
+	}
+	var a resolvedApp
+	for _, r := range list {
+		if r.def.ID == def.ID {
+			a = r
+		}
+	}
+	if !a.enabled {
+		return api.AppConnectResult{Done: true, Message: a.def.Name + " is turned off on this ent server. Ask an admin to turn it on in Settings → Apps."}, nil
+	}
+	if msg := a.needsAdmin(); msg != "" {
+		return api.AppConnectResult{Done: true, Message: msg}, nil
+	}
+	if conn, ok := s.connection(ctx, rec.UserID, a.def.ID); ok && conn.Status == api.AppConnected {
+		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("%s is already connected. Its tools are in this session as mcp__apps__%s_*.", a.def.Name, strings.ReplaceAll(a.def.ID, "-", ""))}, nil
+	}
+	if a.def.Auth.Kind == apps.AuthNone || (a.def.Auth.Kind == apps.AuthKey && a.def.Auth.Shared) {
+		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("%s needs no sign-in on this server; its tools are in this session as mcp__apps__%s_*.", a.def.Name, strings.ReplaceAll(a.def.ID, "-", ""))}, nil
+	}
+	now := time.Now().UTC()
+	s.apps.mu.Lock()
+	s.apps.init()
+	for id, e := range s.apps.requests {
+		if now.Sub(e.req.CreatedAt) > appRequestTTL {
+			delete(s.apps.requests, id)
+		}
+	}
+	for _, e := range s.apps.requests {
+		if e.req.SandboxID == rec.ID && e.req.AppID == a.def.ID && e.req.State == api.AppRequestAsking && e.req.ClaudeID == in.ClaudeID {
+			e.req.Reason = strings.TrimSpace(in.Reason)
+			e.req.ToolUseID = in.ToolUseID
+			e.req.UpdatedAt = now
+			s.publishAppRequest(e)
+			req := e.req
+			s.apps.mu.Unlock()
+			return api.AppConnectResult{Request: &req, Message: waitingAppMessage(req)}, nil
+		}
+	}
+	id := "ar_" + randomID(10)
+	e := &appRequestEntry{
+		userID:  rec.UserID,
+		changed: make(chan struct{}),
+		req: api.AppRequest{
+			ID:          id,
+			SandboxID:   rec.ID,
+			SandboxName: rec.Name,
+			ClaudeID:    in.ClaudeID,
+			ToolUseID:   in.ToolUseID,
+			AppID:       a.def.ID,
+			AppName:     a.def.Name,
+			AppDomain:   a.def.Domain,
+			AuthKind:    a.def.Auth.Kind,
+			Reason:      strings.TrimSpace(in.Reason),
+			State:       api.AppRequestAsking,
+			ConnectURL:  s.appConnectURL(a.def.ID, id),
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		},
+	}
+	s.apps.requests[id] = e
+	s.publishAppRequest(e)
+	req := e.req
+	s.apps.mu.Unlock()
+	if req.ClaudeID != "" {
+		go s.publishSessions(req.SandboxID)
+	}
+	go s.notifyAppRequest(context.WithoutCancel(ctx), rec, req)
+	return api.AppConnectResult{Request: &req, Message: waitingAppMessage(req)}, nil
+}
+
+func waitingAppMessage(req api.AppRequest) string {
+	return fmt.Sprintf("Waiting for the user to connect %s. A Connect %s card is showing in this session in the ent dashboard; they can also open %s", req.AppName, req.AppName, req.ConnectURL)
+}
+
+func (s *Server) notifyAppRequest(ctx context.Context, rec store.SandboxRecord, req api.AppRequest) {
+	time.Sleep(appRequestPush)
+	if current, ok := s.appRequest(req.ID); !ok || current.State != api.AppRequestAsking {
+		return
+	}
+	subs, err := s.store.PushSubscriptions(ctx)
+	if err != nil {
+		return
+	}
+	msg := pushMessage{Title: "Connect " + req.AppName, Body: pushBody("wants to use "+req.AppName, rec.Name, req.Reason), URL: req.ConnectURL, Tag: req.ID}
+	for _, sub := range subs {
+		if sub.UserID != rec.UserID {
+			continue
+		}
+		if err := s.deliver(ctx, sub, msg); err != nil {
+			s.log.Warn("app request push failed", "sandbox", rec.Name, "err", err)
+		}
+	}
+}
+
+func (s *Server) appRequest(id string) (api.AppRequest, bool) {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.apps.init()
+	e, ok := s.apps.requests[id]
+	if !ok {
+		return api.AppRequest{}, false
+	}
+	return e.req, true
+}
+
+func (s *Server) updateAppRequest(id string, change func(*api.AppRequest)) {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.apps.init()
+	e, ok := s.apps.requests[id]
+	if !ok {
+		return
+	}
+	change(&e.req)
+	e.req.UpdatedAt = time.Now().UTC()
+	s.publishAppRequest(e)
+}
+
+func (s *Server) failAppRequest(id, problem string) {
+	s.updateAppRequest(id, func(r *api.AppRequest) { r.Error = problem })
+}
+
+func (s *Server) finishAppRequests(userID, appID, state, problem string) {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.apps.init()
+	for _, e := range s.apps.requests {
+		if e.userID == userID && e.req.AppID == appID && e.req.State == api.AppRequestAsking {
+			e.req.State = state
+			e.req.Error = problem
+			e.req.UpdatedAt = time.Now().UTC()
+			s.publishAppRequest(e)
+		}
+	}
+}
+
+func (s *Server) waitAppRequest(ctx context.Context, id, sandboxID, since string) (api.AppRequest, error) {
+	deadline := time.NewTimer(appRequestWait)
+	defer deadline.Stop()
+	for {
+		s.apps.mu.Lock()
+		s.apps.init()
+		e, ok := s.apps.requests[id]
+		if !ok || e.req.SandboxID != sandboxID {
+			s.apps.mu.Unlock()
+			return api.AppRequest{}, failWith(http.StatusNotFound, "this connect request expired; call connect_app again")
+		}
+		out := e.req
+		changed := e.changed
+		s.apps.mu.Unlock()
+		if out.State != since || (out.Error != "" && since == api.AppRequestAsking) {
+			return out, nil
+		}
+		select {
+		case <-ctx.Done():
+			return out, ctx.Err()
+		case <-deadline.C:
+			return out, nil
+		case <-changed:
+		}
+	}
+}
+
+func (s *Server) handleMetaCreateAppRequest(w http.ResponseWriter, r *http.Request) {
+	var in api.AppConnectCreate
+	if err := readJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	out, err := s.createAppRequest(r.Context(), metaSandbox(r), in)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleMetaWaitAppRequest(w http.ResponseWriter, r *http.Request) {
+	out, err := s.waitAppRequest(r.Context(), r.PathValue("rid"), metaSandbox(r).ID, r.URL.Query().Get("since"))
+	if err != nil {
+		if r.Context().Err() != nil {
+			return
+		}
+		writeFailure(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) userAppRequests(userID string) []api.AppRequest {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.apps.init()
+	out := []api.AppRequest{}
+	for _, e := range s.apps.requests {
+		if e.userID == userID {
+			out = append(out, e.req)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].CreatedAt.After(out[j].CreatedAt) })
+	return out
+}
+
+func (s *Server) handleListAppRequests(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.userAppRequests(currentUserID(r)))
+}
+
+func (s *Server) handleDeclineAppRequest(w http.ResponseWriter, r *http.Request) {
+	userID := currentUserID(r)
+	id := r.PathValue("rid")
+	req, ok := s.appRequest(id)
+	if !ok {
+		writeError(w, http.StatusNotFound, "connect request not found")
+		return
+	}
+	s.apps.mu.Lock()
+	owner := s.apps.requests[id].userID
+	s.apps.mu.Unlock()
+	if owner != userID {
+		writeError(w, http.StatusNotFound, "connect request not found")
+		return
+	}
+	if req.State == api.AppRequestAsking {
+		s.updateAppRequest(id, func(r *api.AppRequest) { r.State = api.AppRequestDeclined })
+	}
+	req, _ = s.appRequest(id)
+	writeJSON(w, http.StatusOK, req)
+}

@@ -1,0 +1,264 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+type fakeApp struct {
+	*httptest.Server
+	mu        sync.Mutex
+	valid     map[string]bool
+	issued    atomic.Int32
+	refreshes atomic.Int32
+	expiresIn int
+	registers atomic.Int32
+}
+
+func newFakeApp(t *testing.T) *fakeApp {
+	f := &fakeApp{valid: map[string]bool{}, expiresIn: 3600}
+	mcpServer := mcp.NewServer(&mcp.Implementation{Name: "fake", Version: "1"}, nil)
+	mcp.AddTool(mcpServer, &mcp.Tool{Name: "echo", Description: "Echo the text back."}, func(ctx context.Context, req *mcp.CallToolRequest, in struct {
+		Text string `json:"text"`
+	}) (*mcp.CallToolResult, any, error) {
+		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: "echo: " + in.Text}}}, nil, nil
+	})
+	streamable := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mcpServer }, nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/mcp", func(w http.ResponseWriter, r *http.Request) {
+		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		f.mu.Lock()
+		ok := f.valid[tok]
+		f.mu.Unlock()
+		if !ok {
+			w.Header().Set("WWW-Authenticate", `Bearer resource_metadata="`+f.URL+`/.well-known/oauth-protected-resource/mcp"`)
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		streamable.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("/.well-known/oauth-protected-resource/mcp", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"resource": f.URL + "/mcp", "authorization_servers": []string{f.URL}})
+	})
+	mux.HandleFunc("/.well-known/oauth-authorization-server", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{
+			"issuer": f.URL, "authorization_endpoint": f.URL + "/authorize", "token_endpoint": f.URL + "/token",
+			"registration_endpoint": f.URL + "/register", "response_types_supported": []string{"code"},
+			"code_challenge_methods_supported": []string{"S256"}, "token_endpoint_auth_methods_supported": []string{"none"},
+		})
+	})
+	mux.HandleFunc("/register", func(w http.ResponseWriter, r *http.Request) {
+		f.registers.Add(1)
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]any{"client_id": "client-1", "redirect_uris": []string{"https://ent.example.com/api/v1/apps/callback"}, "token_endpoint_auth_method": "none"})
+	})
+	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		switch r.Form.Get("grant_type") {
+		case "authorization_code":
+			if r.Form.Get("code") != "good-code" || r.Form.Get("code_verifier") == "" || r.Form.Get("resource") != f.URL+"/mcp" {
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"})
+				return
+			}
+		case "refresh_token":
+			if r.Form.Get("refresh_token") != "refresh-1" {
+				w.WriteHeader(http.StatusBadRequest)
+				json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"})
+				return
+			}
+			f.refreshes.Add(1)
+		}
+		tok := fmt.Sprintf("access-%d", f.issued.Add(1))
+		f.mu.Lock()
+		f.valid = map[string]bool{tok: true}
+		f.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{"access_token": tok, "token_type": "Bearer", "refresh_token": "refresh-1", "expires_in": f.expiresIn})
+	})
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/mcp" {
+			w.Header().Set("Content-Type", "application/json")
+		}
+		mux.ServeHTTP(w, r)
+	}))
+	t.Cleanup(func() {
+		f.CloseClientConnections()
+		f.Close()
+	})
+	return f
+}
+
+func (f *fakeApp) revokeAll() {
+	f.mu.Lock()
+	f.valid = map[string]bool{}
+	f.mu.Unlock()
+}
+
+func addFakeApp(t *testing.T, s *Server, admin api.User, f *fakeApp) {
+	t.Helper()
+	body := fmt.Sprintf(`{"name":"Fake Tracker","mcpUrl":%q,"authKind":"oauth"}`, f.URL+"/mcp")
+	rec := httptest.NewRecorder()
+	s.handleAdminAddApp(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/apps", strings.NewReader(body)), admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("add app: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func signInFake(t *testing.T, s *Server, u api.User, requestID string) *httptest.ResponseRecorder {
+	t.Helper()
+	target := "/api/v1/apps/fake-tracker/authorize"
+	if requestID != "" {
+		target += "?request=" + requestID
+	}
+	authReq := httptest.NewRequest(http.MethodGet, target, nil)
+	authReq.SetPathValue("app", "fake-tracker")
+	rec := httptest.NewRecorder()
+	s.handleAuthorizeApp(rec, withUser(authReq, u))
+	if rec.Code != http.StatusFound {
+		t.Fatalf("authorize: %d %s", rec.Code, rec.Body)
+	}
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	q := loc.Query()
+	if q.Get("code_challenge_method") != "S256" || q.Get("client_id") != "client-1" || q.Get("resource") == "" {
+		t.Fatalf("authorize URL is missing PKCE, client or resource: %s", loc)
+	}
+	cb := httptest.NewRecorder()
+	s.handleAppCallback(cb, httptest.NewRequest(http.MethodGet, "/api/v1/apps/callback?code=good-code&state="+url.QueryEscape(q.Get("state")), nil))
+	return cb
+}
+
+func TestAppConnectFromChatEndToEnd(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	addFakeApp(t, s, admin, f)
+	sandbox := store.SandboxRecord{ID: "sbtest", Name: "box", UserID: member.ID}
+
+	before := s.appTools(t.Context(), member.ID)
+	if len(before.Tools) != 0 {
+		t.Fatalf("tools before connecting: %+v", before.Tools)
+	}
+
+	created, err := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "Fake Tracker", Reason: "to file bugs", ToolUseID: "toolu_1", ClaudeID: "c1"})
+	if err != nil || created.Done || created.Request == nil {
+		t.Fatalf("create request: %+v %v", created, err)
+	}
+	if !strings.Contains(created.Request.ConnectURL, "/api/v1/apps/fake-tracker/authorize?request=") {
+		t.Fatalf("connect URL: %s", created.Request.ConnectURL)
+	}
+
+	waited := make(chan api.AppRequest, 1)
+	go func() {
+		out, _ := s.waitAppRequest(context.Background(), created.Request.ID, sandbox.ID, api.AppRequestAsking)
+		waited <- out
+	}()
+
+	cb := signInFake(t, s, member, created.Request.ID)
+	if cb.Code != http.StatusOK || !strings.Contains(cb.Body.String(), "is connected") {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	select {
+	case got := <-waited:
+		if got.State != api.AppRequestConnected {
+			t.Fatalf("request state %q", got.State)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("waiting request did not wake up")
+	}
+
+	after := s.appTools(t.Context(), member.ID)
+	if len(after.Tools) != 1 || after.Tools[0].Name != "faketracker_echo" || after.Version == before.Version {
+		t.Fatalf("tools after connecting: %+v (version %s → %s)", after.Tools, before.Version, after.Version)
+	}
+	res := s.callAppTool(t.Context(), member.ID, api.AppToolCall{Name: "faketracker_echo", Arguments: json.RawMessage(`{"text":"hi"}`)})
+	if res.IsError || res.Content[0].(*mcp.TextContent).Text != "echo: hi" {
+		t.Fatalf("call: %+v", res)
+	}
+
+	if adminTools := s.appTools(t.Context(), admin.ID); len(adminTools.Tools) != 0 {
+		t.Fatalf("another user sees the member's connection: %+v", adminTools.Tools)
+	}
+
+	again, _ := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "fake-tracker"})
+	if !again.Done || !strings.Contains(again.Message, "already connected") {
+		t.Fatalf("second connect: %+v", again)
+	}
+	if n := f.registers.Load(); n != 1 {
+		t.Fatalf("registered %d times", n)
+	}
+}
+
+func TestAppTokensRefreshWhenRejected(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if cb := signInFake(t, s, admin, ""); cb.Code != http.StatusOK {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	if res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "faketracker_echo", Arguments: json.RawMessage(`{"text":"one"}`)}); res.IsError {
+		t.Fatalf("first call: %+v", res.Content)
+	}
+	f.revokeAll()
+	s.dropRemote(admin.ID, "fake-tracker")
+	res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "faketracker_echo", Arguments: json.RawMessage(`{"text":"two"}`)})
+	if res.IsError {
+		t.Fatalf("call after revoke: %+v", res.Content[0])
+	}
+	if f.refreshes.Load() < 1 {
+		t.Fatal("token was not refreshed")
+	}
+}
+
+func TestDisabledAppIsHiddenAndRefused(t *testing.T) {
+	s := newTestServer(t)
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	off := false
+	body, _ := json.Marshal(api.AppSettingsRequest{Enabled: &off})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/apps/linear", strings.NewReader(string(body)))
+	req.SetPathValue("app", "linear")
+	rec := httptest.NewRecorder()
+	s.handleAdminSetApp(rec, withUser(req, admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("disable: %d %s", rec.Code, rec.Body)
+	}
+	list := httptest.NewRecorder()
+	s.handleListApps(list, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/apps", nil), member))
+	if strings.Contains(list.Body.String(), `"id":"linear"`) {
+		t.Fatal("members still see a disabled app")
+	}
+	out, _ := s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sb", UserID: member.ID}, api.AppConnectCreate{App: "linear"})
+	if !out.Done || !strings.Contains(out.Message, "turned off") {
+		t.Fatalf("connect disabled app: %+v", out)
+	}
+	unknown, _ := s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sb", UserID: member.ID}, api.AppConnectCreate{App: "nonexistent-thing"})
+	if !unknown.Done || !strings.Contains(unknown.Message, "Notion (notion)") {
+		t.Fatalf("unknown app: %+v", unknown)
+	}
+}
+
+func TestExposedToolNamesFitClaudeLimits(t *testing.T) {
+	long := exposedToolName("very-long-app-name", strings.Repeat("do_something_", 8))
+	if len("mcp__apps__"+long) > 64 {
+		t.Fatalf("%q is too long", long)
+	}
+	if exposedToolName("linear", "create issue!") != "linear_create_issue_" {
+		t.Fatalf("got %q", exposedToolName("linear", "create issue!"))
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Askrike/ent/internal/appsmcp"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -69,6 +70,11 @@ func main() {
 	case "desktop-mcp":
 		if err := desktop.ServeLocal(context.Background()); err != nil {
 			fmt.Fprintln(os.Stderr, "bat-agent desktop-mcp:", err)
+			os.Exit(1)
+		}
+	case "apps-mcp":
+		if err := appsmcp.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "bat-agent apps-mcp:", err)
 			os.Exit(1)
 		}
 	case "devtools-mcp":

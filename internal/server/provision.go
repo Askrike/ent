@@ -115,6 +115,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 		cfg.Commands = append(cfg.Commands, command)
 	}
 	mcpServers[legacyEntMCPServer] = nil
+	mcpServers[appsMCPServer] = stdioMCP("/usr/local/bin/bat-agent", "apps-mcp")
 	if entMCP := s.addSandboxAccess(ctx, rec, cfg); entMCP != nil {
 		mcpServers[entMCPServer] = entMCP
 	}
@@ -189,6 +190,8 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	}
 	return cfg, nil
 }
+
+const appsMCPServer = "apps"
 
 func toolMCPServers(rec store.SandboxRecord) map[string]any {
 	servers := map[string]any{}

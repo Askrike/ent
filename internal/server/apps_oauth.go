@@ -1,0 +1,297 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"html"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/apps"
+	"golang.org/x/oauth2"
+)
+
+const (
+	appAuthTTL         = 15 * time.Minute
+	appDiscoveryMaxAge = 24 * time.Hour
+)
+
+var errNeedsReconnect = errors.New("needs to be connected again")
+
+var appsHTTP = &http.Client{Timeout: 20 * time.Second}
+
+type pendingAuth struct {
+	userID    string
+	appID     string
+	verifier  string
+	requestID string
+	returnTo  string
+	discovery apps.Discovery
+	client    apps.Client
+	scopes    []string
+	expires   time.Time
+}
+
+type credential struct {
+	header string
+	value  string
+}
+
+func (s *Server) appClient(ctx context.Context, a resolvedApp) (apps.Discovery, apps.Client, error) {
+	redirect := s.appsRedirectURL()
+	o := s.loadOrgApps(ctx)
+	reg, cached := o.Registrations[a.def.ID]
+	fresh := cached && reg.MCPURL == a.def.MCPURL && reg.RedirectURI == redirect && time.Since(reg.At) < appDiscoveryMaxAge
+	if fresh && (a.clientID == "" || a.clientID == reg.ClientID) {
+		client := apps.Client{ID: reg.ClientID, AuthMethod: reg.AuthMethod}
+		var sec orgAppSecrets
+		if err := s.openApp("app-registration:"+a.def.ID, reg.Sealed, &sec); err == nil {
+			client.Secret = sec.ClientSecret
+		}
+		if a.clientID != "" {
+			client.Secret = a.clientSecret
+		}
+		return reg.Discovery, client, nil
+	}
+	disc, err := apps.Discover(ctx, appsHTTP, a.def.MCPURL)
+	if err != nil {
+		return disc, apps.Client{}, err
+	}
+	var client apps.Client
+	if a.clientID != "" {
+		client = apps.Client{ID: a.clientID, Secret: a.clientSecret}
+	} else {
+		client, err = apps.Register(ctx, appsHTTP, disc, redirect, "ent ("+hostOf(s.cfg.BaseURL)+")", s.cfg.BaseURL)
+		if err != nil {
+			return disc, client, err
+		}
+	}
+	sealed, _ := s.sealApp("app-registration:"+a.def.ID, orgAppSecrets{ClientSecret: client.Secret})
+	s.changeOrgApps(ctx, func(o *orgApps) error {
+		o.Registrations[a.def.ID] = appRegistration{MCPURL: a.def.MCPURL, RedirectURI: redirect, Discovery: disc, ClientID: client.ID, AuthMethod: client.AuthMethod, Sealed: sealed, At: time.Now().UTC()}
+		return nil
+	})
+	return disc, client, nil
+}
+
+func hostOf(raw string) string {
+	if u, err := url.Parse(raw); err == nil && u.Host != "" {
+		return u.Host
+	}
+	return raw
+}
+
+func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := principalFrom(ctx).user
+	a, ok := s.resolvedApp(ctx, r.PathValue("app"))
+	if !ok || !a.enabled {
+		appPage(w, http.StatusNotFound, "App not available", "This app is not in your ent server's catalogue, or an admin turned it off.", "")
+		return
+	}
+	requestID := r.URL.Query().Get("request")
+	returnTo := safeReturn(r.URL.Query().Get("return"))
+	if a.def.Auth.Kind != apps.AuthOAuth {
+		target := "/settings/apps?connect=" + url.QueryEscape(a.def.ID)
+		if requestID != "" {
+			target += "&request=" + url.QueryEscape(requestID)
+		}
+		http.Redirect(w, r, target, http.StatusFound)
+		return
+	}
+	if msg := a.needsAdmin(); msg != "" {
+		appPage(w, http.StatusConflict, a.def.Name+" needs an admin first", msg, "/settings/apps")
+		return
+	}
+	disc, client, err := s.appClient(ctx, a)
+	if err != nil {
+		if requestID != "" {
+			s.failAppRequest(requestID, err.Error())
+		}
+		appPage(w, http.StatusBadGateway, "Could not connect "+a.def.Name, err.Error(), "/settings/apps")
+		return
+	}
+	scopes := a.def.Auth.Scopes
+	verifier := oauth2.GenerateVerifier()
+	state := randomHex(16)
+	s.apps.mu.Lock()
+	s.apps.init()
+	now := time.Now()
+	for k, p := range s.apps.pending {
+		if now.After(p.expires) {
+			delete(s.apps.pending, k)
+		}
+	}
+	s.apps.pending[state] = pendingAuth{userID: user.ID, appID: a.def.ID, verifier: verifier, requestID: requestID, returnTo: returnTo, discovery: disc, client: client, scopes: scopes, expires: now.Add(appAuthTTL)}
+	s.apps.mu.Unlock()
+	cfg := apps.Config(disc, client, s.appsRedirectURL(), scopes)
+	http.Redirect(w, r, apps.AuthCodeURL(cfg, disc, state, verifier), http.StatusFound)
+}
+
+func (s *Server) browserAuth(next http.HandlerFunc) http.HandlerFunc {
+	authed := s.auth(next)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := s.authenticate(r); !ok {
+			http.Redirect(w, r, "/login?next="+url.QueryEscape(r.URL.RequestURI()), http.StatusFound)
+			return
+		}
+		authed(w, r)
+	}
+}
+
+func safeReturn(raw string) string {
+	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
+		return raw
+	}
+	return ""
+}
+
+func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	state := q.Get("state")
+	s.apps.mu.Lock()
+	s.apps.init()
+	p, ok := s.apps.pending[state]
+	delete(s.apps.pending, state)
+	s.apps.mu.Unlock()
+	if !ok || time.Now().After(p.expires) {
+		appPage(w, http.StatusBadRequest, "This sign-in link expired", "Start again from Settings → Apps or from the card in your session.", "/settings/apps")
+		return
+	}
+	ctx := r.Context()
+	a, _ := s.resolvedApp(ctx, p.appID)
+	name := a.def.Name
+	if name == "" {
+		name = p.appID
+	}
+	if e := q.Get("error"); e != "" {
+		msg := strings.TrimSpace(e + ": " + q.Get("error_description"))
+		if p.requestID != "" {
+			state := api.AppRequestAsking
+			if e == "access_denied" {
+				state = api.AppRequestDeclined
+			}
+			s.updateAppRequest(p.requestID, func(req *api.AppRequest) {
+				req.State = state
+				req.Error = msg
+			})
+		}
+		appPage(w, http.StatusBadRequest, name+" was not connected", msg, p.returnTo)
+		return
+	}
+	cfg := apps.Config(p.discovery, p.client, s.appsRedirectURL(), p.scopes)
+	tok, err := apps.Exchange(ctx, appsHTTP, cfg, p.discovery, q.Get("code"), p.verifier)
+	if err != nil {
+		if p.requestID != "" {
+			s.failAppRequest(p.requestID, err.Error())
+		}
+		appPage(w, http.StatusBadGateway, name+" was not connected", "Its sign-in server refused the code: "+err.Error(), p.returnTo)
+		return
+	}
+	secret := connectionSecret{Token: tok, Client: p.client, Discovery: p.discovery, Scopes: p.scopes}
+	tools, probeErr := s.probeApp(ctx, a, credential{header: "Authorization", value: "Bearer " + tok.AccessToken})
+	if err := s.saveConnection(ctx, p.userID, p.appID, secret, tools); err != nil {
+		appPage(w, http.StatusInternalServerError, name+" was not connected", err.Error(), p.returnTo)
+		return
+	}
+	if probeErr != nil {
+		s.markConnection(ctx, p.userID, p.appID, api.AppConnected, "Connected, but listing its tools failed: "+probeErr.Error(), -1)
+	}
+	s.finishAppRequests(p.userID, p.appID, api.AppRequestConnected, "")
+	if p.returnTo != "" {
+		http.Redirect(w, r, p.returnTo, http.StatusFound)
+		return
+	}
+	appPage(w, http.StatusOK, name+" is connected", fmt.Sprintf("Claude can use %s's %d tools in your sandboxes now, including in sessions that are already running. You can close this tab.", name, tools), "")
+}
+
+func appPage(w http.ResponseWriter, status int, title, message, link string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	more := ""
+	if link != "" {
+		more = `<p><a href="` + html.EscapeString(link) + `">Open Settings → Apps</a></p>`
+	}
+	closer := ""
+	if status == http.StatusOK {
+		closer = `<script>if(window.opener){try{window.opener.postMessage({type:"ent-app-connected"},location.origin)}catch(e){}setTimeout(function(){window.close()},1200)}</script>`
+	}
+	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem}h1{font-size:1.3rem}a{color:inherit}</style></head><body><h1>%s</h1><p>%s</p>%s%s</body></html>`,
+		html.EscapeString(title), html.EscapeString(title), html.EscapeString(message), more, closer)
+}
+
+func (s *Server) appCredential(ctx context.Context, userID string, a resolvedApp, force bool) (credential, error) {
+	switch a.def.Auth.Kind {
+	case apps.AuthNone:
+		return credential{}, nil
+	case apps.AuthKey:
+		if a.def.Auth.Shared {
+			if a.sharedKey == "" {
+				return credential{}, errors.New(a.needsAdmin())
+			}
+			return credential{header: a.def.Auth.Header, value: a.def.Auth.Prefix + a.sharedKey}, nil
+		}
+	}
+	conn, ok := s.connection(ctx, userID, a.def.ID)
+	if !ok {
+		return credential{}, fmt.Errorf("%s is not connected", a.def.Name)
+	}
+	if conn.Status == api.AppNeedsReauth && !force {
+		return credential{}, errNeedsReconnect
+	}
+	var secret connectionSecret
+	if err := s.openApp(connectionAAD(userID, a.def.ID), conn.Sealed, &secret); err != nil {
+		return credential{}, err
+	}
+	if a.def.Auth.Kind == apps.AuthKey {
+		return credential{header: a.def.Auth.Header, value: a.def.Auth.Prefix + secret.Key}, nil
+	}
+	if secret.Token == nil {
+		return credential{}, errNeedsReconnect
+	}
+	if secret.Token.Valid() && !force {
+		return credential{header: "Authorization", value: "Bearer " + secret.Token.AccessToken}, nil
+	}
+	s.apps.credMu.Lock()
+	defer s.apps.credMu.Unlock()
+	if latest, ok := s.connection(ctx, userID, a.def.ID); ok {
+		var again connectionSecret
+		if s.openApp(connectionAAD(userID, a.def.ID), latest.Sealed, &again) == nil && again.Token != nil && again.Token.AccessToken != secret.Token.AccessToken && again.Token.Valid() {
+			return credential{header: "Authorization", value: "Bearer " + again.Token.AccessToken}, nil
+		}
+	}
+	if secret.Token.RefreshToken == "" {
+		s.markConnection(ctx, userID, a.def.ID, api.AppNeedsReauth, "The sign-in expired.", -1)
+		return credential{}, errNeedsReconnect
+	}
+	cfg := apps.Config(secret.Discovery, secret.Client, s.appsRedirectURL(), secret.Scopes)
+	tok, err := apps.Refresh(ctx, appsHTTP, cfg, secret.Token)
+	if err != nil {
+		s.markConnection(ctx, userID, a.def.ID, api.AppNeedsReauth, "Refreshing the sign-in failed: "+err.Error(), -1)
+		return credential{}, errNeedsReconnect
+	}
+	if tok.RefreshToken == "" {
+		tok.RefreshToken = secret.Token.RefreshToken
+	}
+	secret.Token = tok
+	sealed, err := s.sealApp(connectionAAD(userID, a.def.ID), secret)
+	if err != nil {
+		return credential{}, err
+	}
+	s.changeConnections(ctx, userID, func(conns []storedConnection) []storedConnection {
+		for i := range conns {
+			if conns[i].AppID == a.def.ID {
+				conns[i].Sealed = sealed
+				conns[i].Status = api.AppConnected
+				conns[i].Error = ""
+			}
+		}
+		return conns
+	})
+	return credential{header: "Authorization", value: "Bearer " + tok.AccessToken}, nil
+}

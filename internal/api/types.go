@@ -560,6 +560,7 @@ type Event struct {
 	Run          *Run              `json:"run,omitempty"`
 	Template     *Template         `json:"template,omitempty"`
 	LoginRequest *SiteLoginRequest `json:"loginRequest,omitempty"`
+	AppRequest   *AppRequest       `json:"appRequest,omitempty"`
 	UserID       string            `json:"-"`
 	Deleted      string            `json:"deleted,omitempty"`
 	SandboxID    string            `json:"sandboxId,omitempty"`
