@@ -1277,9 +1277,16 @@ export function WorkingIndicator(handle: Handle<{ since?: number; activity: stri
   }
 }
 
+const eventTimes = new Map<string, string | undefined>()
+
 function eventTime(event: SessionEvent) {
+  let known = eventTimes.get(event.time)
+  if (known !== undefined || eventTimes.has(event.time)) return known
+  if (eventTimes.size >= 5000) eventTimes.clear()
   let time = Date.parse(event.time)
-  return Number.isNaN(time) ? undefined : new Date(time).toLocaleString()
+  let shown = Number.isNaN(time) ? undefined : new Date(time).toLocaleString()
+  eventTimes.set(event.time, shown)
+  return shown
 }
 
 const collapsedUserLines = 14
