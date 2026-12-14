@@ -63,6 +63,17 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
 
   connect()
 
+  let wentOffline = false
+  let noteOffline = () => {
+    wentOffline = true
+  }
+  let backOnline = () => {
+    if (wentOffline && !disposed) connect(true)
+    wentOffline = false
+  }
+  window.addEventListener('offline', noteOffline)
+  window.addEventListener('online', backOnline)
+
   return {
     reconnect: () => connect(),
     focus() {
@@ -70,6 +81,8 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     },
     dispose() {
       disposed = true
+      window.removeEventListener('offline', noteOffline)
+      window.removeEventListener('online', backOnline)
       clearTimeout(retryTimer)
       rfb?.disconnect()
       rfb = null
