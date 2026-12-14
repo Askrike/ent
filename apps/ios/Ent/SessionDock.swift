@@ -506,7 +506,12 @@ struct QueueStrip: View {
         if !failed.isEmpty || !waiting.isEmpty || !remote.isEmpty {
             VStack(spacing: 6) {
                 ForEach(remote) { message in
-                    QueueRow(text: message.text, detail: "Queued", systemImage: "clock") {
+                    QueueRow(
+                        text: message.text,
+                        detail: message.status == .delivering ? "Sending…" : "Queued",
+                        systemImage: "clock",
+                        onSendNow: sendNowAction(message)
+                    ) {
                         Task { await model.cancelQueued(message) }
                     }
                 }
@@ -528,6 +533,11 @@ struct QueueStrip: View {
         }
     }
 
+    private func sendNowAction(_ message: Message) -> (() -> Void)? {
+        guard message.status == .pending, message.mode == .queue else { return nil }
+        return { Task { await model.sendNow(message) } }
+    }
+
     private func failureText(_ message: OutgoingMessage) -> String {
         if case .failed(let reason) = message.state { return "Not sent · \(reason)" }
         return ""
@@ -539,6 +549,7 @@ struct QueueRow: View {
     let detail: String
     let systemImage: String
     var tint: Color = .secondary
+    var onSendNow: (() -> Void)?
     let onCancel: () -> Void
 
     var body: some View {
@@ -549,6 +560,12 @@ struct QueueRow: View {
                 Text(detail).font(.caption2).foregroundStyle(tint == .secondary ? Color.secondary : tint).lineLimit(1)
             }
             Spacer(minLength: 4)
+            if let onSendNow {
+                Button("Send Now", action: onSendNow)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderless)
+                    .accessibilityHint("Interrupts Claude and sends this message now")
+            }
             Button(action: onCancel) {
                 Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
             }
@@ -558,7 +575,7 @@ struct QueueRow: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 

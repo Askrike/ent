@@ -344,6 +344,15 @@ public final class SessionModel {
         }
     }
 
+    public func sendNow(_ message: Message) async {
+        do {
+            try await account.client.sendMessageNow(key, messageId: message.id)
+            loadQueue()
+        } catch {
+            lastError = Account.describe(error)
+        }
+    }
+
     public func cancelQueued(_ message: Message) async {
         do {
             try await account.client.cancelMessage(key, messageId: message.id)

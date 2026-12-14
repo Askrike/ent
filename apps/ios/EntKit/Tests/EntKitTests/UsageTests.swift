@@ -77,6 +77,13 @@ import Testing
         #expect(fleet.live.isEmpty)
     }
 
+    @Test func sendsAQueuedMessageNow() async throws {
+        let transport = MockTransport()
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/c1/messages/m1/now", json: #"{"message":{"id":"m1","status":"delivering"}}"#)
+        try await account(transport).client.sendMessageNow(SessionKey(sandboxId: "sb1", sessionId: "c1"), messageId: "m1")
+        #expect(transport.requests("POST", "/api/v1/sandboxes/sb1/sessions/c1/messages/m1/now").count == 1)
+    }
+
     @Test func demoServerReturnsAnHourOfSamples() throws {
         let json = DemoTransport.demoUsage(seed: "sb-web", now: now)
         let samples = try JSONDecoder().decode([UsageSample].self, from: Data(json.utf8))

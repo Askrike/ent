@@ -514,6 +514,78 @@ pub struct SessionImage {
     pub size: u64,
 }
 
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct QueuedMessage {
+    pub id: String,
+    pub sandbox_id: String,
+    pub claude_id: String,
+    pub seq: i64,
+    pub kind: String,
+    pub author: String,
+    pub text: String,
+    pub mode: String,
+    pub routine_name: String,
+    pub reminder: bool,
+    pub status: String,
+    pub state_detail: String,
+}
+
+impl QueuedMessage {
+    pub fn waiting(&self) -> bool {
+        self.status == "pending" || self.status == "delivering"
+    }
+
+    pub fn pending(&self) -> bool {
+        self.status == "pending"
+    }
+
+    pub fn interrupts(&self) -> bool {
+        self.mode == "interrupt"
+    }
+
+    fn rank(&self) -> u8 {
+        if self.status == "delivering" {
+            0
+        } else if self.interrupts() {
+            1
+        } else {
+            2
+        }
+    }
+
+    pub fn sender(&self) -> String {
+        match self.kind.as_str() {
+            "routine" if self.reminder => "reminder".into(),
+            "routine" if !self.routine_name.is_empty() => format!("routine {}", self.routine_name),
+            "routine" => "a routine".into(),
+            "person" if self.author.is_empty() => "you".into(),
+            "slack" => format!("Slack · {}", self.author),
+            _ if self.author.is_empty() => "API".into(),
+            _ => self.author.clone(),
+        }
+    }
+
+    pub fn state_text(&self) -> String {
+        if !self.state_detail.is_empty() {
+            return self.state_detail.clone();
+        }
+        if self.status == "delivering" {
+            "Sending…".into()
+        } else if self.interrupts() {
+            "Interrupting Claude".into()
+        } else {
+            "Waits for the current turn".into()
+        }
+    }
+}
+
+pub fn waiting_in_order(messages: &[QueuedMessage]) -> Vec<QueuedMessage> {
+    let mut waiting: Vec<QueuedMessage> = messages.iter().filter(|m| m.waiting()).cloned().collect();
+    waiting.sort_by_key(|m| (m.rank(), m.seq));
+    waiting
+}
+
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MessageFrom {
@@ -715,6 +787,7 @@ pub struct LiveEvent {
     #[serde(rename = "loginRequest")]
     pub login_request: Option<LoginRequest>,
     pub template: Option<Template>,
+    pub message: Option<QueuedMessage>,
     pub deleted: String,
     #[serde(rename = "sandboxId")]
     pub sandbox_id: String,
@@ -726,4 +799,49 @@ pub fn sandbox_path(id: &str) -> String {
 
 pub fn session_path(sandbox_id: &str, session_id: &str) -> String {
     format!("{}/sessions/{}", sandbox_path(sandbox_id), escape(session_id))
+}
+
+#[cfg(test)]
+mod queued_message_tests {
+    use super::*;
+
+    fn message(id: &str, seq: i64, status: &str, mode: &str) -> QueuedMessage {
+        QueuedMessage { id: id.into(), seq, status: status.into(), mode: mode.into(), kind: "person".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn orders_like_the_dashboard() {
+        let list = vec![
+            message("queued", 1, "pending", "queue"),
+            message("done", 2, "delivered", "queue"),
+            message("urgent", 3, "pending", "interrupt"),
+            message("sending", 4, "delivering", "queue"),
+            message("later", 5, "pending", "queue"),
+        ];
+        let ids: Vec<String> = waiting_in_order(&list).into_iter().map(|m| m.id).collect();
+        assert_eq!(ids, ["sending", "urgent", "queued", "later"]);
+    }
+
+    #[test]
+    fn describes_sender_and_state() {
+        let mut m = message("a", 1, "pending", "queue");
+        assert_eq!(m.sender(), "you");
+        assert_eq!(m.state_text(), "Waits for the current turn");
+        m.kind = "routine".into();
+        m.routine_name = "nightly".into();
+        assert_eq!(m.sender(), "routine nightly");
+        m.reminder = true;
+        assert_eq!(m.sender(), "reminder");
+        m.mode = "interrupt".into();
+        assert_eq!(m.state_text(), "Interrupting Claude");
+        m.state_detail = "Claude is busy".into();
+        assert_eq!(m.state_text(), "Claude is busy");
+    }
+
+    #[test]
+    fn reads_the_live_event() {
+        let event: LiveEvent = serde_json::from_str(r#"{"type":"message","message":{"id":"m1","sandboxId":"sb","claudeId":"c1","seq":7,"kind":"person","text":"hi","mode":"queue","status":"pending","createdAt":"2026-12-14T10:00:00Z"}}"#).unwrap();
+        let message = event.message.unwrap();
+        assert_eq!((message.claude_id.as_str(), message.seq, message.pending()), ("c1", 7, true));
+    }
 }

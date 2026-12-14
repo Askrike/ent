@@ -161,6 +161,8 @@ impl SessionView {
         view.client = client;
         view._subscriptions = subscriptions;
         view.last_session = store.read(cx).session(&view.sandbox_id, &view.session_id).cloned();
+        let (sandbox_id, session_id) = (view.sandbox_id.clone(), view.session_id.clone());
+        store.update(cx, |store, cx| store.load_messages(&sandbox_id, &session_id, cx));
         view.connect(cx);
         view.refresh_prompt(cx);
         view.mark_read(cx);
@@ -787,6 +789,51 @@ impl SessionView {
             .pt(px(gap))
             .child(div().w_full().max_w(px(760.)).min_w_0().child(content))
             .into_any_element()
+    }
+
+    fn mailbox_row(&self, index: usize, message: api::QueuedMessage, busy: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let meta = format!("{} · {}", message.sender(), message.state_text());
+        let pending = message.pending();
+        let send_now = pending && !message.interrupts();
+        let (now_id, cancel_id) = (message.id.clone(), message.id.clone());
+        div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .px_3()
+            .py_1p5()
+            .rounded(px(10.))
+            .bg(theme.user_bg)
+            .child(ui::icon(Icon::Clock, 13., theme.faint))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().truncate().text_size(px(12.5)).text_color(theme.text).child(message.text.clone()))
+                    .child(div().truncate().text_size(px(11.5)).text_color(theme.faint).child(meta)),
+            )
+            .when(busy, |d| d.child(div().flex_none().text_size(px(12.)).text_color(theme.faint).child("Working…")))
+            .when(!busy && send_now, |d| {
+                d.child(button(("queued-now", index), "Send now").small().on_click(cx.listener(move |this, _, _, cx| this.send_now(now_id.clone(), cx))))
+            })
+            .when(!busy && pending, |d| {
+                d.child(button(("queued-cancel", index), "Cancel").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.cancel_queued(cancel_id.clone(), cx))))
+            })
+            .into_any_element()
+    }
+
+    fn send_now(&mut self, message_id: String, cx: &mut Context<Self>) {
+        let Some(store) = self.store.clone() else { return };
+        let (sandbox_id, session_id) = (self.sandbox_id.clone(), self.session_id.clone());
+        store.update(cx, |store, cx| store.send_message_now(&sandbox_id, &session_id, message_id, cx));
+    }
+
+    fn cancel_queued(&mut self, message_id: String, cx: &mut Context<Self>) {
+        let Some(store) = self.store.clone() else { return };
+        let (sandbox_id, session_id) = (self.sandbox_id.clone(), self.session_id.clone());
+        store.update(cx, |store, cx| store.cancel_message(&sandbox_id, &session_id, message_id, cx));
     }
 
     fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -1502,12 +1549,28 @@ impl Render for SessionView {
                     ),
                 )
             });
+        let (mailbox, mailbox_busy) = match &self.store {
+            Some(store) => {
+                let store = store.read(cx);
+                (store.waiting_messages(&self.session_id), store.message_busy.clone())
+            }
+            None => (Vec::new(), HashSet::new()),
+        };
         let queue: Vec<SharedString> = self
             .queue
             .iter()
             .map(|q| q.text.clone())
             .filter(|t| !t.trim().is_empty())
             .chain(self.sending.iter().map(|(t, _)| t.clone()))
+            .filter(|t| !mailbox.iter().any(|m| m.text.trim() == t.trim()))
+            .collect();
+        let mailbox_rows: Vec<AnyElement> = mailbox
+            .into_iter()
+            .enumerate()
+            .map(|(i, message)| {
+                let busy = mailbox_busy.contains(&message.id);
+                self.mailbox_row(i, message, busy, &theme, cx)
+            })
             .collect();
         let composer_focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let has_text = !self.composer.read(cx).text().trim().is_empty();
@@ -1586,6 +1649,7 @@ impl Render for SessionView {
                                 .flex()
                                 .flex_col()
                                 .gap_1p5()
+                                .children(mailbox_rows)
                                 .when(!queue.is_empty(), |d| {
                                     d.children(queue.into_iter().take(4).map(|text| {
                                         div()
