@@ -95,7 +95,7 @@ func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, 
 }
 
 const sandboxAccessNote = `
-## Ent
+## More sandboxes
 
 You can create and manage more sandboxes. The ` + "`ent`" + ` CLI, the ` + "`bat`" + ` MCP server and the Ent skills are installed and signed in with a token that belongs to this sandbox. It can only see and manage sandboxes created from here (and the ones they create), so ` + "`ent ls`" + ` starts out empty. Use this to fan out work: ` + "`ent new`" + `, ` + "`ent exec`" + `, ` + "`ent sessions start -s <sandbox> --wait`" + `, and delete sandboxes you no longer need with ` + "`ent rm --yes`" + `.
 `
