@@ -51,6 +51,8 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		switch method {
 		case "chat.postMessage":
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "ts": "1700000099.000100"})
+		case "oauth.v2.access":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "access_token": "xoxb-new", "bot_user_id": "UBOT2", "team": map[string]any{"id": "T9", "name": "Beta"}})
 		case "users.info":
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "user": map[string]any{"name": "karl", "profile": map[string]any{"display_name": "Karl"}}})
 		case "conversations.list":

@@ -84,16 +84,17 @@ type resolvedApp struct {
 }
 
 type appsState struct {
-	mu       sync.Mutex
-	epoch    string
-	versions map[string]int64
-	changed  map[string]chan struct{}
-	pending  map[string]pendingAuth
-	requests map[string]*appRequestEntry
-	remotes  map[string]*remoteApp
-	credMu   sync.Mutex
-	orgMu    sync.Mutex
-	connMu   sync.Mutex
+	mu            sync.Mutex
+	epoch         string
+	versions      map[string]int64
+	changed       map[string]chan struct{}
+	pending       map[string]pendingAuth
+	pendingLoaded bool
+	requests      map[string]*appRequestEntry
+	remotes       map[string]*remoteApp
+	credMu        sync.Mutex
+	orgMu         sync.Mutex
+	connMu        sync.Mutex
 }
 
 func (a *appsState) init() {

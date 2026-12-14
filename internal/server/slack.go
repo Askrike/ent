@@ -52,16 +52,18 @@ type slackPending struct {
 	userID   string
 	returnTo string
 	expires  time.Time
+	used     bool
 }
 
 type slackState struct {
-	mu       sync.Mutex
-	pending  map[string]slackPending
-	seen     map[string]time.Time
-	names    map[string]string
-	orgMu    sync.Mutex
-	linksMu  sync.Mutex
-	threadMu sync.Mutex
+	mu            sync.Mutex
+	pending       map[string]slackPending
+	pendingLoaded bool
+	seen          map[string]time.Time
+	names         map[string]string
+	orgMu         sync.Mutex
+	linksMu       sync.Mutex
+	threadMu      sync.Mutex
 }
 
 func (st *slackState) init() {
@@ -276,11 +278,11 @@ func (s *Server) handleAdminDeleteSlackInstall(w http.ResponseWriter, r *http.Re
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) newSlackState(kind, userID, returnTo string) string {
+func (s *Server) newSlackState(ctx context.Context, kind, userID, returnTo string) string {
 	state := randomHex(16)
 	s.slack.mu.Lock()
 	defer s.slack.mu.Unlock()
-	s.slack.init()
+	s.slackPendingLocked(ctx)
 	now := time.Now()
 	for k, p := range s.slack.pending {
 		if now.After(p.expires) {
@@ -288,6 +290,7 @@ func (s *Server) newSlackState(kind, userID, returnTo string) string {
 		}
 	}
 	s.slack.pending[state] = slackPending{kind: kind, userID: userID, returnTo: returnTo, expires: now.Add(slackAuthTTL)}
+	s.saveSlackPendingLocked(ctx)
 	return state
 }
 
@@ -302,7 +305,7 @@ func (s *Server) handleSlackInstall(w http.ResponseWriter, r *http.Request) {
 		appPage(w, http.StatusConflict, "Slack is not set up yet", "Create the Slack app first in Settings → Apps → Slack.", "/settings/apps")
 		return
 	}
-	state := s.newSlackState("install", user.ID, safeReturn(r.URL.Query().Get("return")))
+	state := s.newSlackState(r.Context(), "install", user.ID, safeReturn(r.URL.Query().Get("return")))
 	q := url.Values{
 		"client_id":    {o.ClientID},
 		"scope":        {strings.Join(slack.BotScopes, ",")},
@@ -323,7 +326,7 @@ func (s *Server) handleSlackLinkStart(w http.ResponseWriter, r *http.Request) {
 		appPage(w, http.StatusConflict, "Slack is not set up yet", "An admin must first add the Slack app in Settings → Apps → Slack.", "/settings/apps")
 		return
 	}
-	state := s.newSlackState("link", user.ID, safeReturn(r.URL.Query().Get("return")))
+	state := s.newSlackState(r.Context(), "link", user.ID, safeReturn(r.URL.Query().Get("return")))
 	q := url.Values{
 		"response_type": {"code"},
 		"scope":         {"openid profile email"},
@@ -366,12 +369,21 @@ func (s *Server) handleSlackCallback(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	s.slack.mu.Lock()
-	s.slack.init()
+	s.slackPendingLocked(ctx)
 	p, ok := s.slack.pending[q.Get("state")]
-	delete(s.slack.pending, q.Get("state"))
+	if ok && !p.used {
+		used := p
+		used.used = true
+		s.slack.pending[q.Get("state")] = used
+		s.saveSlackPendingLocked(ctx)
+	}
 	s.slack.mu.Unlock()
 	if !ok || time.Now().After(p.expires) {
-		appPage(w, http.StatusBadRequest, "This Slack link expired", "Start again from Settings → Apps → Slack.", "/settings/apps")
+		s.unknownSlackCallback(w, r)
+		return
+	}
+	if p.used {
+		s.repeatedSlackCallback(w, r, p)
 		return
 	}
 	if e := q.Get("error"); e != "" {
@@ -390,6 +402,59 @@ func (s *Server) handleSlackCallback(w http.ResponseWriter, r *http.Request) {
 	case "link":
 		s.finishSlackLink(w, r, o, sec, p, q.Get("code"))
 	}
+}
+
+func (s *Server) unknownSlackCallback(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if q.Get("code") != "" && q.Get("error") == "" {
+		if who, ok := s.authenticate(r); ok && !who.scoped() && who.user.Admin {
+			if _, configured := s.slackSecrets(s.slackOrg(r.Context())); configured {
+				http.Redirect(w, r, "/api/v1/slack/install?"+url.Values{"return": {"/settings/apps?slack=installed"}}.Encode(), http.StatusFound)
+				return
+			}
+		}
+	}
+	appPage(w, http.StatusBadRequest, "This Slack link expired", "Slack sent you here without a sign-in that ent started. Add ent to Slack with the Add to Slack button in Settings → Apps → Slack, not from Slack's own app settings.", "/settings/apps")
+}
+
+func (s *Server) repeatedSlackCallback(w http.ResponseWriter, r *http.Request, p slackPending) {
+	ctx := r.Context()
+	started := p.expires.Add(-slackAuthTTL)
+	deadline := time.Now().Add(appRepeatWait)
+	for {
+		if title, message, ok := s.slackFinishedSince(ctx, p, started); ok {
+			if p.returnTo != "" {
+				http.Redirect(w, r, p.returnTo, http.StatusFound)
+				return
+			}
+			appPage(w, http.StatusOK, title, message, "")
+			return
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	appPage(w, http.StatusBadRequest, "This Slack link was already used", "Check Slack in Settings → Apps, or start again from there.", "/settings/apps")
+}
+
+func (s *Server) slackFinishedSince(ctx context.Context, p slackPending, started time.Time) (string, string, bool) {
+	o := s.slackOrg(ctx)
+	switch p.kind {
+	case "install":
+		for _, in := range o.Installations {
+			if in.InstalledAt.After(started) {
+				return "@" + o.BotName + " is in " + in.TeamName, "Mention @" + o.BotName + " in a channel (invite it first with /invite @" + o.BotName + ") or send it a direct message.", true
+			}
+		}
+	case "link":
+		for _, link := range s.slackLinks(ctx) {
+			if link.UserID == p.userID && link.LinkedAt.After(started) {
+				return "Slack is linked", "Mention @" + o.BotName + " in Slack and Claude works on it in your sandbox.", true
+			}
+		}
+	}
+	return "", "", false
 }
 
 func (s *Server) finishSlackInstall(w http.ResponseWriter, r *http.Request, o slackOrg, sec slackSecrets, p slackPending, code string) {

@@ -176,7 +176,7 @@ func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
 	verifier := oauth2.GenerateVerifier()
 	state := randomHex(16)
 	s.apps.mu.Lock()
-	s.apps.init()
+	s.appsPendingLocked(ctx)
 	now := time.Now()
 	for k, p := range s.apps.pending {
 		if now.After(p.expires) {
@@ -184,6 +184,7 @@ func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.apps.pending[state] = pendingAuth{userID: user.ID, appID: a.def.ID, verifier: verifier, requestID: requestID, returnTo: returnTo, discovery: disc, client: client, scopes: scopes, expires: now.Add(appAuthTTL)}
+	s.saveAppsPendingLocked(ctx)
 	s.apps.mu.Unlock()
 	cfg := apps.Config(disc, client, s.appsRedirectURL(), scopes)
 	http.Redirect(w, r, apps.AuthCodeURL(cfg, disc, state, verifier, a.def.Auth.Params), http.StatusFound)
@@ -211,12 +212,13 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	state := q.Get("state")
 	s.apps.mu.Lock()
-	s.apps.init()
+	s.appsPendingLocked(r.Context())
 	p, ok := s.apps.pending[state]
 	if ok && !p.used {
 		used := p
 		used.used = true
 		s.apps.pending[state] = used
+		s.saveAppsPendingLocked(r.Context())
 	}
 	s.apps.mu.Unlock()
 	if !ok || time.Now().After(p.expires) {
