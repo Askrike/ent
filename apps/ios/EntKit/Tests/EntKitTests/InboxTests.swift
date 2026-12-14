@@ -54,3 +54,28 @@ import Testing
         #expect(ModelChoice.version("gpt") == "gpt")
     }
 }
+
+@Suite struct RelativeTimeTests {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }
+
+    @Test func formatsLikeMail() {
+        let locale = Locale(identifier: "en_US")
+        #expect(RelativeTime.short(now.addingTimeInterval(-20), now: now, calendar: calendar, locale: locale) == "now")
+        #expect(RelativeTime.short(now.addingTimeInterval(-300), now: now, calendar: calendar, locale: locale) == "5m")
+        #expect(RelativeTime.short(now.addingTimeInterval(-3 * 3600), now: now, calendar: calendar, locale: locale) == "3h")
+        #expect(RelativeTime.short(now.addingTimeInterval(-86400), now: now, calendar: calendar, locale: locale) == "Yesterday")
+        #expect(RelativeTime.short(now.addingTimeInterval(-3 * 86400), now: now, calendar: calendar, locale: locale).count == 3)
+        #expect(RelativeTime.short(nil, now: now) == "")
+    }
+
+    @Test func formatsElapsedTime() {
+        #expect(RelativeTime.elapsed(since: now.addingTimeInterval(-42), now: now) == "42s")
+        #expect(RelativeTime.elapsed(since: now.addingTimeInterval(-125), now: now) == "2m 05s")
+        #expect(RelativeTime.elapsed(since: now.addingTimeInterval(-3725), now: now) == "1h 02m")
+    }
+}

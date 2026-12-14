@@ -43,3 +43,19 @@ import Testing
         #expect(account.session(approve.key)?.activity == .working)
     }
 }
+
+@Suite struct LongTranscriptTests {
+    @Test func decodesAndGroupsQuickly() throws {
+        let lines = DemoTransport.longTranscript(start: Date(), turns: 250)
+        let decoder = JSON.decoder()
+        let clock = ContinuousClock()
+        var log = TranscriptLog()
+        let elapsed = try clock.measure {
+            for line in lines { log.add(try decoder.decode(SessionEvent.self, from: Data(line.utf8))) }
+            _ = log.items(working: false)
+        }
+        #expect(log.events.count == 1750)
+        #expect(log.items(working: false).count == 1000)
+        #expect(elapsed < .seconds(2))
+    }
+}

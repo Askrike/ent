@@ -211,17 +211,17 @@ public struct TranscriptLog: Sendable {
                 continue
             case .user:
                 flush()
-                let text = event.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = TranscriptLog.trimmed(event.text)
                 guard !text.isEmpty || !event.images.isEmpty else { continue }
                 items.append(TranscriptItem(id: event.id, time: event.time, content: .user(text: text, images: event.images, from: TranscriptLog.sender(event.from))))
             case .assistant:
-                let text = event.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = TranscriptLog.trimmed(event.text)
                 guard !text.isEmpty else { continue }
                 flush()
                 items.append(TranscriptItem(id: event.id, time: event.time, content: .assistant(text: text)))
             case .notice:
                 flush()
-                let text = event.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = TranscriptLog.trimmed(event.text)
                 guard !text.isEmpty else { continue }
                 items.append(TranscriptItem(id: event.id, time: event.time, content: .notice(text: text)))
             default:
@@ -230,6 +230,12 @@ public struct TranscriptLog: Sendable {
         }
         flush()
         return items
+    }
+
+    static func trimmed(_ text: String) -> String {
+        guard let first = text.first, let last = text.last else { return text }
+        if first.isWhitespace || last.isWhitespace { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return text
     }
 
     static func reportsFailure(_ text: String) -> Bool {

@@ -65,6 +65,10 @@ public final class DemoTransport: HTTPTransport {
             return (200, "[" + ["sb-web", "sb-data", "sb-old"].map(sandbox).joined(separator: ",") + "]")
         case ("GET", "/api/v1/sessions"):
             return (200, "[" + sessions().joined(separator: ",") + "]")
+        case ("POST", "/api/v1/auth/device"):
+            return (200, #"{"code":"demo","userCode":"BCDF-GHJK","verifyUrl":"https://demo.ent.invalid/device?code=BCDF-GHJK","expiresAt":"2099-01-01T00:00:00Z","intervalMs":1500}"#)
+        case ("POST", "/api/v1/auth/device/poll"):
+            return (200, #"{"status":"pending"}"#)
         case ("GET", "/api/v1/tokens"):
             return (200, "[]")
         case ("GET", "/api/v1/logins"):
@@ -147,6 +151,7 @@ public final class DemoTransport: HTTPTransport {
             session(id: "demo-question", sandbox: "sb-data", title: "Choose a database for the ingest job", minutes: 4, extra: #""running":true,"working":true,"lastMessage":"Which database should I use?""#),
             session(id: "demo-working", sandbox: "sb-web", title: "Fix the flaky checkout test", minutes: 0.2, extra: #""running":true,"working":true,"lastMessage":"Running the test suite again with the retry removed.""#),
             session(id: "demo-done", sandbox: "sb-web", title: "Add dark mode to the settings page", minutes: 95, extra: #""running":false,"lastMessage":"Dark mode is in. The settings page follows the system appearance and the toggle overrides it.""#),
+            session(id: "demo-long", sandbox: "sb-web", title: "Refactor the billing module", minutes: 300, extra: #""running":false,"lastMessage":"The billing module now has one entry point and every path is covered by tests.""#),
             session(id: "demo-old", sandbox: "sb-data", title: "Summarize last week's failed runs", minutes: 1500, extra: #""running":false,"lastMessage":"Three runs failed, all on the same malformed CSV.""#)
         ]
     }
@@ -157,6 +162,8 @@ public final class DemoTransport: HTTPTransport {
             lines.append(#"{"id":"\#(id)","time":"\#(stamp(minutes))",\#(body)}"#)
         }
         switch session {
+        case "demo-long":
+            return DemoTransport.longTranscript(start: start)
         case "demo-question":
             add("q1", 6, #""kind":"user","text":"Set up the ingest job for the new events feed.""#)
             add("q2", 5.8, #""kind":"assistant","text":"I'll look at the current pipeline first.""#)
@@ -181,6 +188,27 @@ public final class DemoTransport: HTTPTransport {
             add("w9", 23.9, #""kind":"tool_result","text":"The file was updated.","toolUseId":"t3""#)
             add("w10", 1, #""kind":"user","text":"Run it 20 times to be sure.""#)
             add("w11", 0.5, #""kind":"tool_use","tool":"Bash","input":"{\"command\":\"for i in $(seq 20); do npm test -- checkout || exit 1; done\",\"description\":\"Run the checkout test 20 times\"}","toolUseId":"t4""#)
+        }
+        return lines
+    }
+
+    static func longTranscript(start: Date, turns: Int = 250) -> [String] {
+        var lines: [String] = []
+        var minute = Double(turns) * 2 + 300
+        func stamp() -> String {
+            minute -= 0.3
+            return JSON.formatDate(start.addingTimeInterval(-minute * 60))
+        }
+        let files = ["billing/invoice.go", "billing/tax.go", "billing/refund.go", "api/handlers.go", "web/src/Checkout.tsx"]
+        for turn in 0..<turns {
+            let file = files[turn % files.count]
+            lines.append(#"{"id":"L\#(turn)u","time":"\#(stamp())","kind":"user","text":"Step \#(turn + 1): tidy up \#(file) and keep the tests green."}"#)
+            lines.append(#"{"id":"L\#(turn)a","time":"\#(stamp())","kind":"assistant","text":"Working on **\#(file)**. I'll read it, make the change and run `go test ./...`."}"#)
+            lines.append(#"{"id":"L\#(turn)t1","time":"\#(stamp())","kind":"tool_use","tool":"Read","input":"{\"file_path\":\"/home/user/web-app/\#(file)\"}","toolUseId":"L\#(turn)r"}"#)
+            lines.append(#"{"id":"L\#(turn)r1","time":"\#(stamp())","kind":"tool_result","text":"package billing","toolUseId":"L\#(turn)r"}"#)
+            lines.append(#"{"id":"L\#(turn)t2","time":"\#(stamp())","kind":"tool_use","tool":"Bash","input":"{\"command\":\"go test ./...\",\"description\":\"Run the tests\"}","toolUseId":"L\#(turn)b"}"#)
+            lines.append(#"{"id":"L\#(turn)r2","time":"\#(stamp())","kind":"tool_result","text":"ok  billing 0.41s","toolUseId":"L\#(turn)b"}"#)
+            lines.append(#"{"id":"L\#(turn)d","time":"\#(stamp())","kind":"assistant","text":"Done with step \#(turn + 1).\n\n- moved the rounding into one helper\n- removed a duplicate branch\n\n```go\nfunc round(c int64) int64 { return (c + 50) / 100 * 100 }\n```"}"#)
         }
         return lines
     }

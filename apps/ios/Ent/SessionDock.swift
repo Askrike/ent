@@ -1,0 +1,690 @@
+import SwiftUI
+import EntKit
+
+struct SessionDock: View {
+    let model: SessionModel
+    let showsJump: Bool
+    let onJump: () -> Void
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if showsJump {
+                Button(action: onJump) {
+                    Label(model.newEventsWhileAway > 0 ? "\(model.newEventsWhileAway) new" : "Latest", systemImage: "arrow.down")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(.regularMaterial, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Color(.separator), lineWidth: 0.5))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Jump to latest")
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            VStack(spacing: 10) {
+                attention
+                QueueStrip(model: model)
+                StatusLine(model: model)
+                if let sandbox = model.sandbox, sandbox.state != .running {
+                    StoppedSandboxBar(model: model, sandbox: sandbox)
+                } else {
+                    Composer(model: model)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(.bar)
+            .overlay(alignment: .top) { Divider() }
+        }
+        .animation(.snappy(duration: 0.25), value: showsJump)
+        .animation(.snappy(duration: 0.25), value: model.shownPrompt?.signature)
+        .animation(.snappy(duration: 0.25), value: model.pendingQuestion?.event.id)
+    }
+
+    @ViewBuilder
+    private var attention: some View {
+        if let pending = model.pendingQuestion {
+            QuestionCard(model: model, questions: pending.questions)
+                .id(pending.event.id)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let prompt = model.shownPrompt {
+            PromptCard(model: model, prompt: prompt)
+                .id(prompt.signature)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if model.pendingLoginEvent != nil || model.loginRequest != nil {
+            LoginCard(model: model)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+}
+
+struct CardContainer<Content: View>: View {
+    let title: String
+    let systemImage: String
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            inner
+            ScrollView { inner }
+                .frame(maxHeight: 380)
+        }
+    }
+
+    private var inner: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label(title, systemImage: systemImage)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.orange)
+            content
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+}
+
+struct QuestionCard: View {
+    let model: SessionModel
+    let questions: [Question]
+    @State private var answers: [QuestionAnswer] = []
+    @State private var sent = false
+    @State private var sendCount = 0
+
+    var body: some View {
+        CardContainer(title: "Claude needs your input", systemImage: "questionmark.bubble.fill") {
+            if sent {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(Array(AnswerPlan.summary(questions, answers).enumerated()), id: \.offset) { _, pair in
+                        Text(pair.question).font(.footnote).foregroundStyle(.secondary)
+                        Text(pair.answer).font(.body.weight(.medium))
+                    }
+                    HStack(spacing: 8) {
+                        ProgressView()
+                        Text("Sending your answer…").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                ForEach(Array(questions.enumerated()), id: \.offset) { index, question in
+                    questionView(index, question)
+                }
+                if !isLone {
+                    Button {
+                        submit()
+                    } label: {
+                        Text("Send Answers").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!ready || model.answering)
+                }
+            }
+        }
+        .onAppear {
+            if answers.count != questions.count { answers = questions.map { _ in QuestionAnswer() } }
+        }
+        .sensoryFeedback(.success, trigger: sendCount)
+    }
+
+    private var isLone: Bool {
+        questions.count == 1 && !questions[0].multiSelect
+    }
+
+    private var ready: Bool {
+        answers.count == questions.count && zip(questions, answers).allSatisfy { $1.isComplete(for: $0) }
+    }
+
+    @ViewBuilder
+    private func questionView(_ index: Int, _ question: Question) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !question.header.isEmpty {
+                Text(question.header.uppercased())
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            Text(question.question)
+                .font(.body.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
+            if question.multiSelect {
+                Text("Select all that apply").font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(Array(question.shownOptions.enumerated()), id: \.offset) { optionIndex, option in
+                optionButton(index, question, optionIndex, option)
+            }
+            if !question.multiSelect {
+                HStack {
+                    TextField("Something else…", text: otherBinding(index), axis: .vertical)
+                        .lineLimit(1...4)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    if isLone, !(answer(index).other.trimmingCharacters(in: .whitespaces).isEmpty) {
+                        Button {
+                            submit()
+                        } label: {
+                            Image(systemName: "arrow.up.circle.fill").font(.title2)
+                        }
+                        .accessibilityLabel("Send answer")
+                    }
+                }
+            }
+        }
+    }
+
+    private func optionButton(_ index: Int, _ question: Question, _ optionIndex: Int, _ option: QuestionOption) -> some View {
+        let selected = answer(index).selected.contains(optionIndex)
+        return Button {
+            choose(index, question, optionIndex)
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: question.multiSelect ? (selected ? "checkmark.square.fill" : "square") : (selected ? "largecircle.fill.circle" : "circle"))
+                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .font(.body)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(option.label).font(.body).foregroundStyle(.primary)
+                    if !option.description.isEmpty {
+                        Text(option.description).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(selected ? Color.accentColor.opacity(0.12) : Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(model.answering)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private func answer(_ index: Int) -> QuestionAnswer {
+        index < answers.count ? answers[index] : QuestionAnswer()
+    }
+
+    private func otherBinding(_ index: Int) -> Binding<String> {
+        Binding {
+            answer(index).other
+        } set: { value in
+            guard index < answers.count else { return }
+            answers[index].other = value
+            if !value.trimmingCharacters(in: .whitespaces).isEmpty { answers[index].selected = [] }
+        }
+    }
+
+    private func choose(_ index: Int, _ question: Question, _ optionIndex: Int) {
+        guard index < answers.count else { return }
+        if question.multiSelect {
+            if let existing = answers[index].selected.firstIndex(of: optionIndex) {
+                answers[index].selected.remove(at: existing)
+            } else {
+                answers[index].selected.append(optionIndex)
+            }
+        } else {
+            answers[index].selected = [optionIndex]
+            answers[index].other = ""
+        }
+        if isLone { submit() }
+    }
+
+    private func submit() {
+        guard ready, !sent else { return }
+        sent = true
+        sendCount += 1
+        Task {
+            let ok = await model.answer(questions, with: answers)
+            if !ok { sent = false }
+        }
+    }
+}
+
+struct PromptCard: View {
+    let model: SessionModel
+    let prompt: SessionPrompt
+    @State private var reply = ""
+    @State private var chosen = 0
+
+    var body: some View {
+        CardContainer(title: prompt.title.isEmpty ? "Claude is waiting for you" : prompt.title, systemImage: "hand.raised.fill") {
+            if !prompt.body.isEmpty {
+                Text(prompt.body.prefix(8).joined(separator: "\n"))
+                    .font(.system(.footnote, design: .monospaced))
+                    .lineLimit(8)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .textSelection(.enabled)
+            }
+            if !prompt.question.isEmpty {
+                Text(prompt.question).font(.body.weight(.medium))
+            }
+            if let link = prompt.signInLink.flatMap({ URL(string: $0) }) {
+                Link(destination: link) {
+                    Label("Open Sign-In Page", systemImage: "safari")
+                }
+                .buttonStyle(.bordered)
+            }
+            ForEach(Array(prompt.options.enumerated()), id: \.offset) { index, option in
+                Button {
+                    chosen += 1
+                    Task { await model.choose(option) }
+                } label: {
+                    Text(option.label)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 2)
+                }
+                .buttonStyle(PromptOptionStyle(prominent: index == 0))
+                .disabled(model.answering)
+                .accessibilityIdentifier("promptOption\(index)")
+            }
+            if prompt.input {
+                HStack {
+                    TextField("Type your answer", text: $reply, axis: .vertical)
+                        .lineLimit(1...4)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 9)
+                        .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Button {
+                        let text = reply
+                        chosen += 1
+                        Task {
+                            if await model.reply(toPrompt: text) { reply = "" }
+                        }
+                    } label: {
+                        Image(systemName: "arrow.up.circle.fill").font(.title2)
+                    }
+                    .disabled(reply.trimmingCharacters(in: .whitespaces).isEmpty || model.answering)
+                    .accessibilityLabel("Send answer")
+                }
+            }
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: chosen)
+    }
+}
+
+struct PromptOptionStyle: ButtonStyle {
+    let prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(prominent ? .semibold : .regular))
+            .foregroundStyle(prominent ? Color.white : Color.primary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(prominent ? Color.accentColor : Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
+struct LoginCard: View {
+    let model: SessionModel
+    @State private var showingForm = false
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let request = model.loginRequest
+        CardContainer(title: "Sign in to \(request?.siteName ?? siteFromTool)", systemImage: "person.badge.key.fill") {
+            if let request {
+                if !request.reason.isEmpty {
+                    Text(request.reason).font(.subheadline)
+                }
+                if !request.detail.isEmpty {
+                    Text(request.detail).font(.footnote).foregroundStyle(.secondary)
+                }
+                if !request.failure.isEmpty {
+                    Text(request.failure).font(.footnote).foregroundStyle(.red)
+                }
+                actions(request)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Loading the sign-in request…").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .task(id: model.pendingLoginEvent?.id) {
+            await model.loadLoginRequests()
+        }
+        .sheet(isPresented: $showingForm) {
+            if let request {
+                LoginFormView(model: model, request: request)
+            }
+        }
+    }
+
+    private var siteFromTool: String {
+        let site = ToolInput.string(model.pendingLoginEvent?.input ?? "", "site")
+        return site.isEmpty ? "a site" : LoginSite.name(site)
+    }
+
+    @ViewBuilder
+    private func actions(_ request: SiteLoginRequest) -> some View {
+        let saved = model.savedLogins(for: request)
+        ForEach(saved) { login in
+            Button {
+                Task { await model.answer(request, .saved(login.id)) }
+            } label: {
+                Label("Use \(login.username)", systemImage: "key.fill").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(PromptOptionStyle(prominent: true))
+        }
+        Button {
+            showingForm = true
+        } label: {
+            Label("Enter Username and Password", systemImage: "person.text.rectangle").frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(PromptOptionStyle(prominent: saved.isEmpty))
+        if request.state == .signingIn {
+            Button {
+                Task { await model.answer(request, .done) }
+            } label: {
+                Label("I've Signed In", systemImage: "checkmark.circle").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(PromptOptionStyle(prominent: false))
+        } else {
+            Button {
+                Task {
+                    if await model.answer(request, .here) {
+                        openURL(model.account.desktopURL(sandboxName: request.sandboxName.isEmpty ? (model.sandbox?.name ?? "") : request.sandboxName))
+                    }
+                }
+            } label: {
+                Label("Sign In on the Sandbox Desktop", systemImage: "display").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(PromptOptionStyle(prominent: false))
+        }
+        Button(role: .destructive) {
+            Task { await model.answer(request, .decline) }
+        } label: {
+            Text("Decline").frame(maxWidth: .infinity)
+        }
+        .padding(.top, 2)
+        .disabled(model.answering)
+        Text("Passwords are saved encrypted on your ent server. Claude never sees them.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+}
+
+struct LoginFormView: View {
+    let model: SessionModel
+    let request: SiteLoginRequest
+    @State private var username = ""
+    @State private var password = ""
+    @State private var totp = ""
+    @State private var save = true
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Username or email", text: $username)
+                        .textContentType(.username)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    SecureField("Password", text: $password)
+                        .textContentType(.password)
+                } header: {
+                    Text(request.siteName)
+                } footer: {
+                    Text("Claude signs in with these in the sandbox's browser. They're stored encrypted on your server and never shown to Claude.")
+                }
+                Section {
+                    TextField("2FA setup key (optional)", text: $totp)
+                        .textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled()
+                        .font(.system(.body, design: .monospaced))
+                    Toggle("Save for next time", isOn: $save)
+                } footer: {
+                    Text("The setup key is the secret behind the QR code. ent makes the six-digit codes so Claude can sign in again later.")
+                }
+            }
+            .navigationTitle("Sign In")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Send") {
+                        let answer = SiteLoginAnswer.password(username: username.trimmingCharacters(in: .whitespaces), password: password, totp: totp.isEmpty ? nil : totp, save: save)
+                        Task {
+                            if await model.answer(request, answer) { dismiss() }
+                        }
+                    }
+                    .disabled(username.isEmpty || password.isEmpty || model.answering)
+                }
+            }
+        }
+    }
+}
+
+struct QueueStrip: View {
+    let model: SessionModel
+
+    var body: some View {
+        let failed = model.outgoing.filter { if case .failed = $0.state { return true } else { return false } }
+        let waiting = model.outgoing.filter { if case .failed = $0.state { return false } else { return true } }
+        let remote = model.serverQueue.filter { message in !model.outgoing.contains { $0.messageId == message.id } }
+        if !failed.isEmpty || !waiting.isEmpty || !remote.isEmpty {
+            VStack(spacing: 6) {
+                ForEach(remote) { message in
+                    QueueRow(text: message.text, detail: "Queued", systemImage: "clock") {
+                        Task { await model.cancelQueued(message) }
+                    }
+                }
+                ForEach(waiting) { message in
+                    QueueRow(text: message.text, detail: message.state == .sending ? "Sending…" : "Queued", systemImage: message.state == .sending ? "arrow.up.circle" : "clock") {
+                        model.discard(message.id)
+                    }
+                }
+                ForEach(failed) { message in
+                    HStack {
+                        QueueRow(text: message.text, detail: failureText(message), systemImage: "exclamationmark.circle", tint: .red) {
+                            model.discard(message.id)
+                        }
+                        Button("Retry") { model.retry(message.id) }
+                            .font(.footnote.weight(.semibold))
+                    }
+                }
+            }
+        }
+    }
+
+    private func failureText(_ message: OutgoingMessage) -> String {
+        if case .failed(let reason) = message.state { return "Not sent · \(reason)" }
+        return ""
+    }
+}
+
+struct QueueRow: View {
+    let text: String
+    let detail: String
+    let systemImage: String
+    var tint: Color = .secondary
+    let onCancel: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: systemImage).foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(text).font(.footnote).lineLimit(2)
+                Text(detail).font(.caption2).foregroundStyle(tint == .secondary ? Color.secondary : tint).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button(action: onCancel) {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Cancel message")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct StatusLine: View {
+    let model: SessionModel
+
+    var body: some View {
+        switch model.feed {
+        case .retrying(let reason):
+            line(systemImage: "wifi.exclamationmark", text: "Reconnecting… \(reason)", tint: .orange)
+        case .unavailable(let reason):
+            HStack {
+                line(systemImage: "exclamationmark.triangle", text: reason, tint: .red)
+                Button("Retry") { model.reconnect() }.font(.footnote.weight(.semibold))
+            }
+        case .connecting where model.items.isEmpty:
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("Loading transcript…").font(.footnote).foregroundStyle(.secondary)
+                Spacer()
+            }
+        default:
+            if model.working, model.pendingQuestion == nil {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text(model.currentActivity?.phrase ?? "Working…")
+                            .font(.footnote)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                        if let since = model.workingSince {
+                            Text(RelativeTime.elapsed(since: since, now: context.date))
+                                .font(.footnote.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            } else if model.showsUnfinishedNotice {
+                line(systemImage: "pause.circle", text: "Claude stopped before finishing. Send a message to pick it up again.", tint: .secondary)
+            }
+        }
+    }
+
+    private func line(systemImage: String, text: String, tint: Color) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: systemImage)
+            Text(text).lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .font(.footnote)
+        .foregroundStyle(tint)
+    }
+}
+
+struct StoppedSandboxBar: View {
+    let model: SessionModel
+    let sandbox: Sandbox
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "moon.zzz")
+                Text(sandbox.state.isTransitioning ? "\(sandbox.name) is \(sandbox.state.label.lowercased())…" : "\(sandbox.name) is \(sandbox.state.label.lowercased()).")
+                    .font(.subheadline)
+                Spacer()
+                if sandbox.state == .stopped || sandbox.state == .error {
+                    Button("Start") {
+                        Task {
+                            do {
+                                try await model.account.start(sandbox)
+                            } catch {
+                                self.error = Account.describe(error)
+                            }
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(model.account.busySandboxes.contains(sandbox.id))
+                } else {
+                    ProgressView()
+                }
+            }
+            if let error {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct Composer: View {
+    let model: SessionModel
+    @State private var draft = ""
+    @State private var sent = 0
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(model.working ? "Queue a message for Claude" : "Message Claude", text: $draft, axis: .vertical)
+                .lineLimit(1...6)
+                .focused($focused)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .accessibilityIdentifier("composer")
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.working {
+                Button {
+                    Task { await model.interrupt() }
+                } label: {
+                    Image(systemName: "stop.circle.fill")
+                        .font(.system(size: 32))
+                        .symbolRenderingMode(.hierarchical)
+                }
+                .accessibilityLabel("Interrupt Claude")
+                .accessibilityIdentifier("interrupt")
+            } else {
+                Menu {
+                    Button("Send Now, Interrupting Claude", systemImage: "bolt") { send(.interrupt) }
+                } label: {
+                    Image(systemName: "arrow.up.circle.fill")
+                        .font(.system(size: 32))
+                } primaryAction: {
+                    send(.queue)
+                }
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel("Send")
+                .accessibilityIdentifier("send")
+            }
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: sent)
+        .onAppear { draft = Drafts.load(model.key) }
+        .onDisappear { Drafts.save(draft, for: model.key) }
+    }
+
+    private func send(_ mode: MessageMode) {
+        let text = draft
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        model.send(text, mode: mode)
+        draft = ""
+        Drafts.save("", for: model.key)
+        sent += 1
+    }
+}
+
+enum Drafts {
+    private static func key(_ session: SessionKey) -> String {
+        "draft.\(session.sandboxId).\(session.sessionId)"
+    }
+
+    static func load(_ session: SessionKey) -> String {
+        UserDefaults.standard.string(forKey: key(session)) ?? ""
+    }
+
+    static func save(_ text: String, for session: SessionKey) {
+        if text.isEmpty {
+            UserDefaults.standard.removeObject(forKey: key(session))
+        } else {
+            UserDefaults.standard.set(text, forKey: key(session))
+        }
+    }
+}

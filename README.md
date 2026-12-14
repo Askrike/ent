@@ -557,7 +557,10 @@ internal/cli       the ent command
 internal/mcp       MCP server
 skills/            agent skills
 web/               dashboard (Remix 3)
+apps/ios           native iOS app (SwiftUI and UIKit) and EntKit, its Swift package
 ```
+
+The iOS app follows and steers Claude sessions from a phone. [`apps/ios/README.md`](apps/ios/README.md) explains how to build and test it: EntKit builds and tests on Linux with `apps/ios/scripts/test-linux.sh`, and `apps/ios/scripts/mac-build.sh` builds the app, runs its UI tests and saves screenshots on any Mac with Xcode.
 
 ## License
 

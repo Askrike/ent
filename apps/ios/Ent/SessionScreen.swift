@@ -1,0 +1,274 @@
+import SwiftUI
+import EntKit
+
+struct SessionScreen: View {
+    let account: Account
+    @State private var model: SessionModel
+    @State private var inspected: ToolCall?
+    @State private var viewedImage: ViewedImage?
+    @State private var stuck = true
+    @State private var jumpRequest = 0
+    @State private var confirmArchive = false
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    @Environment(Router.self) private var router
+
+    init(account: Account, key: SessionKey) {
+        self.account = account
+        _model = State(initialValue: SessionModel(key: key, account: account))
+    }
+
+    var body: some View {
+        TranscriptView(
+            model: model,
+            jumpRequest: jumpRequest,
+            onStuckChange: { stuck = $0 },
+            onInspect: { inspected = $0 },
+            onImage: { viewedImage = ViewedImage(key: model.key, image: $0) },
+            onOpenURL: open
+        )
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            SessionDock(model: model, showsJump: !stuck, onJump: { jumpRequest += 1 })
+        }
+        .background(Color(.systemBackground))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                SessionTitle(session: model.session, feed: model.feed)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                menu
+            }
+        }
+        .toolbarBackground(.visible, for: .navigationBar)
+        .onAppear {
+            model.isVisible = true
+            model.start()
+        }
+        .onDisappear {
+            model.isVisible = false
+            model.stop()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            switch phase {
+            case .active:
+                model.isVisible = true
+                model.reconnect()
+            case .background:
+                model.isVisible = false
+                model.stop()
+            default:
+                break
+            }
+        }
+        .onChange(of: model.session) { _, _ in model.sessionDidChange() }
+        .onChange(of: account.messages) { _, _ in model.messagesDidChange() }
+        .sheet(item: $inspected) { call in
+            ToolDetailView(call: call)
+        }
+        .sheet(item: $viewedImage) { image in
+            ImageViewer(account: account, image: image)
+        }
+        .confirmationDialog("Archive this session?", isPresented: $confirmArchive, titleVisibility: .visible) {
+            Button("Archive", role: .destructive) {
+                guard let session = model.session else { return }
+                Task { try? await account.archive(session) }
+            }
+        } message: {
+            Text("Claude stops working in it. You can restore it from the archive.")
+        }
+        .alert("Something Went Wrong", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.clearError() } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.lastError ?? "")
+        }
+    }
+
+    private var menu: some View {
+        Menu {
+            if let session = model.session {
+                let children = Inbox.children(of: session, in: account.sessions)
+                if !children.isEmpty {
+                    Section("Sub-sessions") {
+                        ForEach(children) { child in
+                            Button(child.displayTitle) { router.show(child.key) }
+                        }
+                    }
+                }
+                ShareLink(item: account.sessionURL(session)) {
+                    Label("Share Link", systemImage: "square.and.arrow.up")
+                }
+                Link(destination: account.sessionURL(session)) {
+                    Label("Open in Browser", systemImage: "safari")
+                }
+                if model.working {
+                    Button("Interrupt Claude", systemImage: "stop.circle") {
+                        Task { await model.interrupt() }
+                    }
+                }
+                if !session.archived {
+                    Button("Archive", systemImage: "archivebox", role: .destructive) { confirmArchive = true }
+                }
+            }
+            Button("Reconnect", systemImage: "arrow.clockwise") { model.reconnect() }
+        } label: {
+            Label("More", systemImage: "ellipsis.circle")
+        }
+        .accessibilityIdentifier("sessionMenu")
+    }
+
+    private func open(_ url: URL) {
+        if SessionLink.parse(url) != nil, url.host == account.client.baseURL.host || url.scheme == "ent" {
+            router.open(url)
+            return
+        }
+        openURL(url)
+    }
+}
+
+struct ViewedImage: Identifiable {
+    let key: SessionKey
+    let image: SessionImage
+    var id: String { image.ref }
+}
+
+struct SessionTitle: View {
+    let session: ClaudeSession?
+    let feed: FeedState
+
+    var body: some View {
+        VStack(spacing: 1) {
+            Text(session?.displayTitle ?? "Session")
+                .font(.headline)
+                .lineLimit(1)
+            HStack(spacing: 4) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 6, height: 6)
+                Text(subtitle)
+                    .lineLimit(1)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var subtitle: String {
+        let sandbox = session?.sandboxName ?? ""
+        switch feed {
+        case .connecting: return sandbox.isEmpty ? "Connecting…" : "\(sandbox) · Connecting…"
+        case .retrying: return "Reconnecting…"
+        case .unavailable: return "\(sandbox) · Offline"
+        case .live:
+            guard let session else { return sandbox }
+            return "\(sandbox) · \(session.activity.label)"
+        }
+    }
+
+    private var dotColor: Color {
+        switch feed {
+        case .live:
+            switch session?.activity {
+            case .needsYou: return .orange
+            case .working, .starting: return .accentColor
+            default: return .green
+            }
+        case .connecting, .retrying: return .yellow
+        case .unavailable: return .red
+        }
+    }
+}
+
+struct ToolDetailView: View {
+    let call: ToolCall
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    section("Input", ToolInput.pretty(call.input))
+                    if let result = call.result {
+                        section(call.status == .error ? "Error" : "Result", result + (call.resultTruncated ? "\n…" : ""))
+                    } else {
+                        Label(call.status == .running ? "Still running" : "No result", systemImage: call.status == .running ? "hourglass" : "minus.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle(call.phrase)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func section(_ title: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                Spacer()
+                Button {
+                    UIPasteboard.general.string = text
+                } label: {
+                    Label("Copy", systemImage: "doc.on.doc").labelStyle(.iconOnly)
+                }
+                .accessibilityLabel("Copy \(title)")
+            }
+            Text(text.isEmpty ? "—" : text)
+                .font(.system(.footnote, design: .monospaced))
+                .textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+    }
+}
+
+struct ImageViewer: View {
+    let account: Account
+    let image: ViewedImage
+    @State private var loaded: UIImage?
+    @State private var failed = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let loaded {
+                    ScrollView([.horizontal, .vertical]) {
+                        Image(uiImage: loaded)
+                            .resizable()
+                            .scaledToFit()
+                            .containerRelativeFrame([.horizontal])
+                    }
+                } else if failed {
+                    ContentUnavailableView("Can't Load Image", systemImage: "photo.badge.exclamationmark")
+                } else {
+                    ProgressView()
+                }
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .task {
+            do {
+                let data = try await account.client.image(image.key, ref: image.image.ref)
+                loaded = UIImage(data: data)
+                failed = loaded == nil
+            } catch {
+                failed = true
+            }
+        }
+    }
+}

@@ -57,6 +57,7 @@ public final class SessionModel {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var requestedTail: Int?
     @ObservationIgnored private var answeredSignature: String?
+    @ObservationIgnored private var rebuildGeneration = 0
 
     public init(key: SessionKey, account: Account) {
         self.key = key
@@ -221,7 +222,25 @@ public final class SessionModel {
     }
 
     private func rebuild() {
-        items = log.items(working: working)
+        rebuildGeneration += 1
+        let generation = rebuildGeneration
+        let snapshot = log
+        let working = working
+        guard snapshot.events.count > SessionModel.inlineRebuildLimit else {
+            items = snapshot.items(working: working)
+            return
+        }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let built = snapshot.items(working: working)
+            await self?.finishRebuild(built, generation: generation)
+        }
+    }
+
+    static let inlineRebuildLimit = 300
+
+    private func finishRebuild(_ built: [TranscriptItem], generation: Int) {
+        guard generation == rebuildGeneration else { return }
+        items = built
     }
 
     public func sessionDidChange() {

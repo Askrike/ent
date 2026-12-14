@@ -1,0 +1,96 @@
+# ent for iOS
+
+A native iPhone and iPad app for following and steering Claude sessions in ent sandboxes. SwiftUI for screens, UIKit for the long streaming transcript, no web views for app UI and no third-party dependencies.
+
+## What it does
+
+- **Sign in** to any ent server with the same device flow as `ent login`: the app opens the server's `/device` page in an `ASWebAuthenticationSession`, you sign in with GitHub and approve the code, and the app receives a `bat_` API token that it keeps in the Keychain. An API token can be pasted instead. Signing out revokes the token on the server.
+- **Sessions inbox**: every session across your sandboxes, grouped into Needs you, Working and Recent, with search, unread dots, pull to refresh, swipe to archive and a badge on the tab for sessions that need you. Sub-sessions fold into their parent as `+N`.
+- **Live transcript**: opens instantly from a disk cache, then streams the session over server-sent events. Tool calls collapse into one expandable row per run of steps, each step opens its input and result. Markdown, code, links and images are rendered natively.
+- **Steer**: send messages (queued while Claude works, or long-press Send to interrupt), cancel or retry queued messages, interrupt Claude, and start a new session in any sandbox, folder and model.
+- **Answer what needs you**: Claude's multiple-choice questions, permission prompts (Bash, edits, plan approval and so on, including free-text answers) and sign-in requests, where you can use a saved login, enter a username and password with iOS Password AutoFill, open the sandbox desktop, or decline.
+- **Sandboxes**: state, start and stop, the sandbox's sessions, and its listening ports, which open as private preview links in Safari View Controller.
+- **Alerts**: optional local notifications when a session that was working needs you or finishes, from Background App Refresh (see Notifications below for push).
+
+Admin features (users, workers, quotas, tokens, org settings) stay in the web dashboard.
+
+## Layout
+
+```text
+apps/ios/
+  project.yml          XcodeGen spec; the .xcodeproj is generated, never edited or committed
+  Ent/                 the app target: SwiftUI screens, the UIKit transcript, background refresh
+  EntUITests/          UI tests that drive the app in demo mode and save screenshots
+  EntKit/              Swift package with everything that is not UI
+    Sources/EntKit/    models, API client, SSE parser, live feeds, transcript log, stores (view models), cache, Keychain
+    Tests/EntKitTests/ unit tests, plus live tests against a real server
+  scripts/
+    test-linux.sh      builds and tests EntKit with the Swift toolchain on Linux
+    mac-build.sh       generates the project, builds, runs unit and UI tests and saves screenshots on a Mac
+```
+
+EntKit holds the networking, models and view-model logic (`Account`, `SessionModel`, `SignInModel`, `NewSessionModel`, `AppModel`, all `@Observable` and `@MainActor`), so it can be built and tested without Xcode. The app target is a thin layer of views on top.
+
+## Build and test
+
+### Linux (no Xcode)
+
+Install Swift 6.0 or newer from <https://www.swift.org/install/linux/>, then:
+
+```sh
+apps/ios/scripts/test-linux.sh
+```
+
+Live tests run against a real server when you set its URL and a token. They only read, except the device-flow test, which creates a sign-in code that expires unused:
+
+```sh
+ENT_LIVE_URL=https://ent.example.com ENT_LIVE_TOKEN=bat_… apps/ios/scripts/test-linux.sh --live
+```
+
+Add `ENT_LIVE_E2E=1` to also run the end-to-end test: it creates a small sandbox, starts a Haiku session through `NewSessionModel`, follows it live through `SessionModel` until Claude answers, sends a follow-up and waits for the reply, then archives and deletes the session and deletes the sandbox.
+
+### Mac
+
+On any Mac with Xcode 16 or newer:
+
+```sh
+apps/ios/scripts/mac-build.sh
+```
+
+It installs XcodeGen with Homebrew if needed, generates `Ent.xcodeproj`, runs the EntKit tests on macOS, builds the app for the iOS Simulator in Release, and runs the UI tests on the newest iPhone Pro simulator (set `SIMULATOR=<udid>` to pick another) in light mode, dark mode and at the largest accessibility text size. Screenshots of every main screen land in `apps/ios/screenshots/{light,dark,large-type}/`, and the result bundles in `apps/ios/build/` hold the launch-time and scroll-hitch metrics.
+
+The UI tests and screenshots use demo mode (`-demo` launch argument): the app runs against `DemoTransport`, a canned server inside EntKit with sessions that need answers, a working session, sandboxes and a 1,750-event transcript, so no server or credentials are needed. `-demo-signed-out` starts at the sign-in screen.
+
+To work in Xcode: `cd apps/ios && xcodegen generate && open Ent.xcodeproj`.
+
+## Performance
+
+- **Cold start**: no work before the first frame beyond reading the Keychain item. The inbox renders from the JSON cache of the last session list (decoded off the main actor), then refreshes over the network; sandboxes, sessions and the profile load in parallel. Static `UILaunchScreen`, no storyboards.
+- **Transcript**: a `UICollectionView` with a diffable data source and self-sizing list cells. Updates are diffed by event id and only changed rows are reconfigured; new rows append with a short animation while the view stays pinned to the bottom, and older history prepends without moving what you are reading. Markdown is parsed into attributed strings on a background task and cached per event, so the main thread only lays out text. Assistant text uses TextKit 2 (`UITextView(usingTextLayoutManager:)`), which lays out lazily. `CADisableMinimumFrameDurationOnPhone` unlocks 120 Hz on ProMotion iPhones.
+- **Streaming**: SSE is parsed incrementally from raw bytes in a detached task; JSON decoding happens there too, and each network chunk becomes one batched update on the main actor. Measured in a release build on the Linux build VM: decoding and grouping a 1,750-event transcript takes about 40 ms, all off the main actor, and rebuilding its rows and diffing them against the previous rows about 1 ms. Transcripts over 300 events rebuild their rows on a background task too, so a live update costs the main thread only the diffable snapshot.
+- **Memory**: the transcript log keeps at most 3,000 events, older ones load on demand; the disk cache keeps the last 400 events of the 40 most recent sessions; rendered strings are dropped when their rows leave the transcript.
+- **Reconnect**: streams use a 45 s idle timeout (the server pings every 20 s) and back off with jitter from 0.5 s to 15 s. Going to the background closes the streams; coming back reconnects at once with `tail=120` and merges by event id, so only what is new crosses the network. The global event stream triggers a single refresh when it comes back, and per-sandbox session refreshes are debounced.
+- **Networking**: `async`/`await` throughout. One `URLSession` for requests and one delegate-based session for streams; the same transport runs on iOS and on Linux, which is how the live tests exercise it.
+
+## Notifications
+
+The server sends Web Push today (`internal/server/push.go`, VAPID). Native iOS push needs APNs, which the server cannot do without admin setup, so the app ships with an interim and a design:
+
+- **Now**: Background App Refresh polls `/api/v1/sessions` a few times an hour (iOS decides when) and posts a local notification when a session that was working needs you or has finished. Tapping it opens the session. It is opt-in in Settings.
+- **For instant alerts**, three pieces are missing:
+  1. An APNs auth key (`.p8`, key ID, team ID) for the app's bundle ID `com.askrike.ent`. It belongs to the Apple Developer account that publishes the app, so self-hosted servers cannot each hold it.
+  2. A small push relay run by whoever publishes the app: it holds the key and accepts `{device token, title, body, session}` from ent servers, the way browser vendors relay Web Push. Servers would authenticate to it with a per-server secret issued on first registration.
+  3. In the control plane, `POST /api/v1/push/apns` to store a device token per user (next to the Web Push subscriptions), and a branch in `notifySession` that sends to the relay for those tokens. The app side is `registerForRemoteNotifications`, the `aps-environment` entitlement and posting the token to that endpoint; the notification payload should carry `sandboxId` and `sessionId` in `userInfo`, which the app already routes.
+
+## Signing and TestFlight
+
+Not done yet: Apple Developer enrollment for Askrike AI AB is pending. Once it is approved:
+
+1. Set `DEVELOPMENT_TEAM` in `project.yml` to the team ID and register the bundle IDs `com.askrike.ent` and `com.askrike.ent.uitests`.
+2. Create the app record in App Store Connect (name "ent", primary language English), with a privacy policy URL and the App Privacy answers (the app stores a server URL and token on device and sends nothing to third parties).
+3. Archive with `xcodebuild archive -scheme Ent -configuration Release` and upload with `xcodebuild -exportArchive` and an `ExportOptions.plist` for `app-store-connect`, or from Xcode's Organizer. An App Store Connect API key makes this scriptable.
+4. For push later: enable the Push Notifications capability and create the APNs key described above.
+
+## What is not verified yet
+
+Everything in EntKit is built and tested on Linux, including against the live server. The app target has not been compiled yet, because that needs a Mac with Xcode; `scripts/mac-build.sh` is the first thing to run on one.
