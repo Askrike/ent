@@ -603,6 +603,9 @@ export function ConsolePane(
               ))}
             </div>
           )}
+          {kind === 'desktop' && phone && maximized && running && state.kind === 'connected' && (
+            <p class="console-rotate-hint">Turn your phone sideways for a bigger desktop</p>
+          )}
           {kind === 'desktop' && phone && maximized && (
             <textarea
               class="desktop-input"
