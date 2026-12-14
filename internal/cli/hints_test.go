@@ -35,6 +35,7 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 		{&client.APIError{Status: 409, Message: "brave-ketch is stopped; start it first", Sandbox: "brave-ketch"}, "start it with: ent start brave-ketch"},
 		{&client.APIError{Status: 409, Message: "brave-ketch is still starting; try again in a few seconds", Sandbox: "brave-ketch"}, ""},
 		{&client.APIError{Status: 404, Message: `sandbox "nope" not found`, Sandbox: "nope"}, "ent ls lists your sandboxes"},
+		{&client.APIError{Status: 404, Message: `routine "nope" not found`}, "ent routine ls lists your routines"},
 		{errors.New(`unknown command "lss" for "ent"`), "ent --help lists every command"},
 		{errors.New(`unknown command "lss" for "ent routine"`), ""},
 		{&client.APIError{Status: 404, Message: "session not found", Sandbox: "nope"}, ""},

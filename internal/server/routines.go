@@ -733,7 +733,7 @@ func (s *Server) lookupRoutine(w http.ResponseWriter, r *http.Request) (store.Ro
 		rec, err = s.store.RoutineByName(ctx, p.user.ID, ref)
 	}
 	if errors.Is(err, store.ErrNotFound) || err == nil && !s.visibleRoutine(ctx, p, rec) {
-		writeError(w, http.StatusNotFound, "routine not found")
+		writeError(w, http.StatusNotFound, fmt.Sprintf("routine %q not found", ref))
 		return rec, false
 	}
 	if err != nil {

@@ -62,6 +62,9 @@ func errorHint(err error) string {
 		return "stop a sandbox you are not using (ent ls, ent stop NAME) or pick a smaller --size"
 	}
 	var ae *client.APIError
+	if errors.As(err, &ae) && ae.Status == http.StatusNotFound && strings.HasPrefix(ae.Message, "routine \"") {
+		return "ent routine ls lists your routines"
+	}
 	hasSandbox := errors.As(err, &ae) && ae.Sandbox != ""
 	if strings.Contains(err.Error(), "worker is offline") {
 		if hasSandbox {
