@@ -34,6 +34,7 @@ type Config struct {
 	ACMEEmail     string
 	ACMEAddr      string
 	TrustProxy    bool
+	SecretKeyFile string
 }
 
 const internalAddr = "127.0.0.1:44201"
@@ -87,7 +88,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.PreviewDomain == "" {
 		cfg.PreviewDomain = base.Hostname()
 	}
-	st, err := store.Open(cfg.DataDir)
+	st, err := store.OpenWithSecretKey(cfg.DataDir, cfg.SecretKeyFile)
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +118,9 @@ func New(cfg Config) (*Server, error) {
 		return nil, err
 	}
 	if err := st.FailInterruptedSetups(ctx, "the ent server restarted while the setup command was running"); err != nil {
+		return nil, err
+	}
+	if err := s.resealLogins(ctx); err != nil {
 		return nil, err
 	}
 	if err := s.loadLoginRequests(ctx); err != nil {

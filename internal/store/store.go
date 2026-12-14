@@ -22,7 +22,8 @@ var ErrNotFound = errors.New("not found")
 var ErrNameTaken = errors.New("name taken")
 
 type Store struct {
-	db *sql.DB
+	db      *sql.DB
+	secrets *Secrets
 }
 
 const schema = `
@@ -173,6 +174,10 @@ var addedColumns = []string{
 }
 
 func Open(dir string) (*Store, error) {
+	return OpenWithSecretKey(dir, "")
+}
+
+func OpenWithSecretKey(dir, secretKeyFile string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -196,7 +201,17 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	os.Chmod(path, 0o600)
-	return &Store{db: db}, nil
+	secrets, err := loadSecrets(context.Background(), db, dir, secretKeyFile)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	s := &Store{db: db, secrets: secrets}
+	if err := s.encryptStoredSecrets(context.Background()); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 func (s *Store) Close() error {
@@ -221,11 +236,22 @@ func (s *Store) Setting(ctx context.Context, key string) (string, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
-	return v, err
+	if err != nil {
+		return "", err
+	}
+	v, err = s.secrets.OpenString(v)
+	if err != nil {
+		return "", fmt.Errorf("setting %s: %w", SettingName(key), err)
+	}
+	return v, nil
 }
 
 func (s *Store) SetSetting(ctx context.Context, key, value string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	stored, err := s.sealSetting(key, value)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, stored)
 	return err
 }
 
@@ -606,7 +632,7 @@ const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), COALESCE(n.w
 
 const sandboxFrom = ` FROM sandboxes s LEFT JOIN nodes n ON n.id = s.node_id LEFT JOIN users u ON u.id = s.user_id LEFT JOIN templates tp ON tp.id = s.from_template_id LEFT JOIN sandboxes fp ON fp.id = s.forked_from_id AND s.forked_from_id != ''`
 
-func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
+func (s *Store) scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var r SandboxRecord
 	var state, repos, env string
 	var created, updated int64
@@ -627,6 +653,10 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	r.State = api.SandboxState(state)
 	r.Repos = []string{}
 	json.Unmarshal([]byte(repos), &r.Repos)
+	env, err := s.secrets.OpenString(env)
+	if err != nil {
+		return r, fmt.Errorf("sandbox %s env: %w", r.Name, err)
+	}
 	json.Unmarshal([]byte(env), &r.Env)
 	r.CreatedAt = time.Unix(created, 0).UTC()
 	r.UpdatedAt = time.Unix(updated, 0).UTC()
@@ -642,7 +672,11 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 
 func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	repos, _ := json.Marshal(r.Repos)
-	env, _ := json.Marshal(r.Env)
+	env := "{}"
+	if len(r.Env) > 0 {
+		raw, _ := json.Marshal(r.Env)
+		env = s.secrets.SealString(string(raw))
+	}
 	disabledTools := toolsJSON(r.DisabledTools)
 	var setup, setupState string
 	if r.Setup != nil {
@@ -653,7 +687,7 @@ func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 		forkedFromID, forkedFromName = r.ForkedFrom.ID, r.ForkedFrom.Name
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id, user_id, template_id, from_template_id, from_template_version, setup, setup_state, disabled_tools, forked_from_id, forked_from_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID, r.BackingFor, r.TemplateID, r.TemplateVersion, setup, setupState, disabledTools, forkedFromID, forkedFromName)
+		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), env, unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID, r.BackingFor, r.TemplateID, r.TemplateVersion, setup, setupState, disabledTools, forkedFromID, forkedFromName)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: sandboxes.name") {
 		return ErrNameTaken
 	}
@@ -661,7 +695,7 @@ func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 }
 
 func (s *Store) Sandbox(ctx context.Context, idOrName string) (SandboxRecord, error) {
-	r, err := scanSandbox(s.db.QueryRowContext(ctx, `SELECT `+sandboxCols+sandboxFrom+` WHERE s.id = ? OR s.name = ?`, idOrName, idOrName))
+	r, err := s.scanSandbox(s.db.QueryRowContext(ctx, `SELECT `+sandboxCols+sandboxFrom+` WHERE s.id = ? OR s.name = ?`, idOrName, idOrName))
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -686,7 +720,7 @@ func (s *Store) ListSandboxes(ctx context.Context, nodeID string) ([]SandboxReco
 	}
 	out := []SandboxRecord{}
 	for rows.Next() {
-		r, err := scanSandbox(rows)
+		r, err := s.scanSandbox(rows)
 		if err != nil {
 			rows.Close()
 			return nil, err
@@ -871,6 +905,11 @@ func (s *Store) EnvVars(ctx context.Context, userID string) ([]api.EnvVar, error
 		if err := rows.Scan(&v.Key, &v.Value, &sec); err != nil {
 			return nil, err
 		}
+		value, err := s.secrets.OpenString(v.Value)
+		if err != nil {
+			return nil, fmt.Errorf("env var %s: %w", v.Key, err)
+		}
+		v.Value = value
 		v.Secret = sec == 1
 		out = append(out, v)
 	}
@@ -882,7 +921,7 @@ func (s *Store) SetEnvVar(ctx context.Context, userID, key, value string, secret
 	if secret {
 		sec = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO user_env_vars (user_id, key, value, secret) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, secret = excluded.secret`, userID, key, value, sec)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO user_env_vars (user_id, key, value, secret) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, secret = excluded.secret`, userID, key, s.secrets.SealString(value), sec)
 	return err
 }
 

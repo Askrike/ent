@@ -2,10 +2,7 @@ package server
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha1"
 	"encoding/base32"
 	"encoding/binary"
@@ -14,8 +11,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -25,7 +20,6 @@ import (
 
 const (
 	loginsSetting = "logins"
-	loginsKeyFile = "logins.key"
 	totpStep      = 30
 )
 
@@ -101,61 +95,54 @@ func (l *storedLogin) setValues(fields []api.LoginField, values map[string]strin
 	l.Username = values[api.DisplayField(fields)]
 }
 
-func (s *Server) loginsKey() ([]byte, error) {
-	path := filepath.Join(s.cfg.DataDir, loginsKeyFile)
-	key, err := os.ReadFile(path)
-	if err == nil && len(key) == 32 {
-		return key, nil
-	}
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
-	key = make([]byte, 32)
-	rand.Read(key)
-	if err := os.WriteFile(path, key, 0o600); err != nil {
-		return nil, err
-	}
-	return key, nil
-}
-
-func (s *Server) loginsAEAD() (cipher.AEAD, error) {
-	key, err := s.loginsKey()
-	if err != nil {
-		return nil, err
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return nil, err
-	}
-	return cipher.NewGCM(block)
-}
-
 func (s *Server) sealLogin(id string, secrets loginSecrets) ([]byte, error) {
-	aead, err := s.loginsAEAD()
+	plain, err := json.Marshal(secrets)
 	if err != nil {
 		return nil, err
 	}
-	plain, _ := json.Marshal(secrets)
-	nonce := make([]byte, aead.NonceSize())
-	rand.Read(nonce)
-	return aead.Seal(nonce, nonce, plain, []byte(id)), nil
+	return s.store.Secrets().Seal(plain, []byte(id)), nil
 }
 
 func (s *Server) openLogin(l storedLogin) (loginSecrets, error) {
-	aead, err := s.loginsAEAD()
-	if err != nil {
-		return loginSecrets{}, err
-	}
-	if len(l.Sealed) < aead.NonceSize() {
-		return loginSecrets{}, errors.New("sealed login is truncated")
-	}
-	plain, err := aead.Open(nil, l.Sealed[:aead.NonceSize()], l.Sealed[aead.NonceSize():], []byte(l.ID))
+	plain, _, err := s.store.Secrets().Open(l.Sealed, []byte(l.ID))
 	if err != nil {
 		return loginSecrets{}, err
 	}
 	var out loginSecrets
 	err = json.Unmarshal(plain, &out)
 	return out, err
+}
+
+func (s *Server) sealedWithRetiredKey(l storedLogin) bool {
+	_, current, err := s.store.Secrets().Open(l.Sealed, []byte(l.ID))
+	return err == nil && !current
+}
+
+func (s *Server) resealLogins(ctx context.Context) error {
+	if !s.store.Secrets().HasRetiredKeys() {
+		return nil
+	}
+	users, err := s.store.Users(ctx)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		if !slices.ContainsFunc(s.storedLogins(ctx, u.ID), s.sealedWithRetiredKey) {
+			continue
+		}
+		err := s.changeLogins(ctx, u.ID, func(logins []storedLogin) ([]storedLogin, error) {
+			for i, l := range logins {
+				if plain, current, err := s.store.Secrets().Open(l.Sealed, []byte(l.ID)); err == nil && !current {
+					logins[i].Sealed = s.store.Secrets().Seal(plain, []byte(l.ID))
+				}
+			}
+			return logins, nil
+		})
+		if err != nil {
+			return fmt.Errorf("re-encrypt saved logins of %s: %w", u.Login, err)
+		}
+	}
+	return nil
 }
 
 func (s *Server) storedLogins(ctx context.Context, userID string) []storedLogin {
