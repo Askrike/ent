@@ -30,7 +30,7 @@ If the clone fails with "not found", the repository is not visible to the user's
 | `internal/agent` | what the agent does in the VM: files, commands, ports, GitHub tokens |
 | `internal/worker` | worker nodes: Cloud Hypervisor VMs, networking, forks, the sandbox image (`image/provision.sh` lists what is installed) |
 | `internal/cli` | `ent` CLI commands |
-| `internal/mcp` | the MCP server, still registered under its old name `bat` (its tools are `mcp__bat__*`) |
+| `internal/mcp` | the MCP server, registered as `ent` (its tools are `mcp__ent__*`; installs from before the rename used `bat`) |
 | `internal/claudeplugin`, `internal/batchannel` | the ent plugin for Claude Code in each sandbox: the `schedule`, `create_routine`, `list_routines`, `cancel_routine` and `report_run` tools, and delivery of queued messages |
 | `internal/desktop`, `internal/sandboxtools` | desktop MCP, DevTools MCP, Android |
 | `internal/store` | SQLite schema and queries |

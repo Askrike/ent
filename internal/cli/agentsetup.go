@@ -102,16 +102,35 @@ func setUpAgents() ([]agentSetupResult, []string, error) {
 	return results, dirs, nil
 }
 
+const (
+	mcpServerName       = "ent"
+	legacyMCPServerName = "bat"
+)
+
 func addClaudeCodeServer(exe string) error {
 	if _, err := exec.LookPath("claude"); err != nil {
 		return errors.New("the claude command is not on your PATH")
 	}
-	exec.Command("claude", "mcp", "remove", "--scope", "user", "bat").Run()
-	out, err := exec.Command("claude", "mcp", "add", "--scope", "user", "bat", "--", exe, "mcp").CombinedOutput()
+	out, err := registerClaudeCodeServer("user", exe)
 	if err != nil {
 		return fmt.Errorf("claude mcp add: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+func registerClaudeCodeServer(scope, exe string) ([]byte, error) {
+	for _, name := range []string{legacyMCPServerName, mcpServerName} {
+		exec.Command("claude", "mcp", "remove", "--scope", scope, name).Run()
+	}
+	return exec.Command("claude", "mcp", "add", "--scope", scope, mcpServerName, "--", exe, "mcp").CombinedOutput()
+}
+
+func isLegacyEntServer(entry any) bool {
+	server, _ := entry.(map[string]any)
+	command, _ := server["command"].(string)
+	args, _ := server["args"].([]any)
+	base := strings.TrimSuffix(filepath.Base(command), ".exe")
+	return (base == "bat" || base == "ent") && len(args) == 1 && args[0] == "mcp"
 }
 
 func mcpServerEntry(exe string) map[string]any {
@@ -146,7 +165,10 @@ func addJSONMCPServer(path, exe string) error {
 	if servers == nil {
 		servers = map[string]any{}
 	}
-	servers["bat"] = mcpServerEntry(exe)
+	if isLegacyEntServer(servers[legacyMCPServerName]) {
+		delete(servers, legacyMCPServerName)
+	}
+	servers[mcpServerName] = mcpServerEntry(exe)
 	cfg["mcpServers"] = servers
 	b, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
@@ -158,19 +180,19 @@ func addJSONMCPServer(path, exe string) error {
 	return os.WriteFile(path, append(b, '\n'), 0o600)
 }
 
-var tomlBatTable = regexp.MustCompile(`(?m)^[ \t]*\[[ \t]*mcp_servers[ \t]*\.[ \t]*("bat"|bat)[ \t]*\][ \t]*(#.*)?\r?\n(([ \t]*[^\[\s].*)?\r?\n)*`)
+var tomlEntTable = regexp.MustCompile(`(?m)^[ \t]*\[[ \t]*mcp_servers[ \t]*\.[ \t]*("ent"|ent|"bat"|bat)[ \t]*\][ \t]*(#.*)?\r?\n(([ \t]*[^\[\s].*)?\r?\n)*`)
 
-var tomlBatElsewhere = regexp.MustCompile(`(?m)^[ \t]*(mcp_servers[ \t]*\.[ \t]*)?("bat"|bat)[ \t]*=`)
+var tomlEntElsewhere = regexp.MustCompile(`(?m)^[ \t]*(mcp_servers[ \t]*\.[ \t]*)?("ent"|ent)[ \t]*=`)
 
 func addTOMLMCPServer(path, exe string) error {
 	old, err := backUpFile(path)
 	if err != nil {
 		return err
 	}
-	table := fmt.Sprintf("[mcp_servers.bat]\ncommand = %q\nargs = [\"mcp\"]\n", exe)
-	rest := tomlBatTable.ReplaceAllString(string(old)+"\n", "")
-	if tomlBatElsewhere.MatchString(rest) {
-		return fmt.Errorf("%s already defines the bat MCP server in a form ent cannot edit; replace it with:\n%s", path, table)
+	table := fmt.Sprintf("[mcp_servers.%s]\ncommand = %q\nargs = [\"mcp\"]\n", mcpServerName, exe)
+	rest := tomlEntTable.ReplaceAllString(string(old)+"\n", "")
+	if tomlEntElsewhere.MatchString(rest) {
+		return fmt.Errorf("%s already defines the ent MCP server in a form ent cannot edit; replace it with:\n%s", path, table)
 	}
 	rest = strings.TrimRight(rest, "\r\n")
 	if rest != "" {

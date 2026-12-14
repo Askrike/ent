@@ -15,7 +15,11 @@ import (
 	"github.com/Askrike/ent/internal/store"
 )
 
-const agentBinaryPath = "/usr/local/bin/bat-agent"
+const (
+	agentBinaryPath    = "/usr/local/bin/bat-agent"
+	entMCPServer       = "ent"
+	legacyEntMCPServer = "bat"
+)
 
 func (s *Server) provision(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -110,8 +114,9 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	if command := missingToolsCommand(rec); command != "" {
 		cfg.Commands = append(cfg.Commands, command)
 	}
-	if batMCP := s.addSandboxAccess(ctx, rec, cfg); batMCP != nil {
-		mcpServers["bat"] = batMCP
+	mcpServers[legacyEntMCPServer] = nil
+	if entMCP := s.addSandboxAccess(ctx, rec, cfg); entMCP != nil {
+		mcpServers[entMCPServer] = entMCP
 	}
 	claudeJSON, _ := json.Marshal(map[string]any{
 		"hasCompletedOnboarding":        true,
@@ -142,7 +147,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	placeholders := sandboxPlaceholders(s.cfg.BaseURL, s.cfg.PreviewDomain, rec)
 	cfg.Files = append(cfg.Files, sandboxSkillFiles(placeholders)...)
 	cfg.Commands = append(cfg.Commands, "chown user:user "+sandboxSkillsDir, removeRetiredSandboxSkills())
-	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(placeholders.Replace(sandboxMemory(rec) + sandboxAccessMemory(mcpServers["bat"] != nil, rec.Admin, owner.Admin)))})
+	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(placeholders.Replace(sandboxMemory(rec) + sandboxAccessMemory(mcpServers[entMCPServer] != nil, rec.Admin, owner.Admin)))})
 
 	var ident api.GitIdentity
 	s.userSetting(ctx, owner.ID, "git", &ident)

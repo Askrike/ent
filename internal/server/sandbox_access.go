@@ -97,19 +97,19 @@ func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, 
 const sandboxAccessNote = `
 ## More sandboxes
 
-You can create and manage more sandboxes. The ` + "`ent`" + ` CLI, the ` + "`bat`" + ` MCP server and the ent skills are installed and signed in with a token that belongs to this sandbox. It can only see and manage sandboxes created from here (and the ones they create), so ` + "`ent ls`" + ` starts out empty. Use this to fan out work: ` + "`ent new`" + `, ` + "`ent exec`" + `, ` + "`ent sessions start -s <sandbox> --wait`" + `, and delete sandboxes you no longer need with ` + "`ent rm --yes`" + `.
+You can create and manage more sandboxes. The ` + "`ent`" + ` CLI, the ` + "`ent`" + ` MCP server and the ent skills are installed and signed in with a token that belongs to this sandbox. It can only see and manage sandboxes created from here (and the ones they create), so ` + "`ent ls`" + ` starts out empty. Use this to fan out work: ` + "`ent new`" + `, ` + "`ent exec`" + `, ` + "`ent sessions start -s <sandbox> --wait`" + `, and delete sandboxes you no longer need with ` + "`ent rm --yes`" + `.
 `
 
 const adminSandboxNote = `
 ## Admin sandbox
 
-This sandbox is an admin sandbox. The ` + "`ent`" + ` CLI, the ` + "`bat`" + ` MCP server and the ent skills are installed and signed in with a token that has full access to the whole account: every sandbox, the settings, API tokens, users and workers. To use the dashboard in a browser, run ` + "`ent dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real instance.
+This sandbox is an admin sandbox. The ` + "`ent`" + ` CLI, the ` + "`ent`" + ` MCP server and the ent skills are installed and signed in with a token that has full access to the whole account: every sandbox, the settings, API tokens, users and workers. To use the dashboard in a browser, run ` + "`ent dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real instance.
 `
 
 const memberAdminSandboxNote = `
 ## Admin sandbox
 
-This sandbox is an admin sandbox. The ` + "`ent`" + ` CLI, the ` + "`bat`" + ` MCP server and the ent skills are installed and signed in with a token that has full access to the user's ent account: all of their sandboxes, their settings and API tokens. To use the dashboard in a browser, run ` + "`ent dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real sandboxes.
+This sandbox is an admin sandbox. The ` + "`ent`" + ` CLI, the ` + "`ent`" + ` MCP server and the ent skills are installed and signed in with a token that has full access to the user's ent account: all of their sandboxes, their settings and API tokens. To use the dashboard in a browser, run ` + "`ent dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real sandboxes.
 `
 
 func sandboxAccessMemory(enabled, admin, ownerIsAdmin bool) string {

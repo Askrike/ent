@@ -63,6 +63,8 @@ describe('session formatting', () => {
     assert.equal(toolLabel('mcp__claude-artifacts__guide'), 'claude-artifacts guide')
     assert.equal(toolLabel('mcp__bat__start_session'), 'ent start_session')
     assert.equal(toolLabel('mcp__plugin_bat_bat__schedule'), 'ent schedule')
+    assert.equal(toolLabel('mcp__ent__start_session'), 'ent start_session')
+    assert.equal(toolLabel('mcp__plugin_ent_ent__schedule'), 'ent schedule')
     assert.equal(toolLabel('Bash'), 'Bash')
     assert.equal(toolLabel(undefined), 'Tool')
   })
@@ -323,6 +325,10 @@ describe('tool rendering helpers', () => {
     let list = event('l', 'tool_use', { tool: 'mcp__plugin_bat_bat__list_routines' })
     let cancel = event('c', 'tool_use', { tool: 'mcp__plugin_bat_bat__cancel_routine' })
     assert.equal(groupSummary([list, cancel, event('b', 'tool_use', { tool: 'Bash' })]), 'Looked up routines, cancelled a routine, 1 command')
+    let entList = event('l', 'tool_use', { tool: 'mcp__plugin_ent_ent__list_routines' })
+    let entCancel = event('c', 'tool_use', { tool: 'mcp__plugin_ent_ent__cancel_routine' })
+    let entReport = event('r', 'tool_use', { tool: 'mcp__plugin_ent_ent__report_run', input: JSON.stringify({ outcome: 'pass', summary: 'ok' }) })
+    assert.equal(groupSummary([entList, entCancel, entReport]), 'Looked up routines, cancelled a routine, reported the run as passed')
   })
 
   it('formats elapsed time', () => {

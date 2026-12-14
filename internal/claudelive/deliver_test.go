@@ -92,7 +92,7 @@ func newHarness(t *testing.T, status string) *harness {
 				return errors.New("connection refused")
 			}
 			h.pushes = append(h.pushes, p)
-			tag := fmt.Sprintf("<channel source=\"plugin:bat:bat\" msg_id=%q kind=%q>\n%s\n</channel>", p.Meta.MsgID, p.Meta.Kind, p.Content)
+			tag := fmt.Sprintf("<channel source=\"plugin:ent:ent\" msg_id=%q kind=%q>\n%s\n</channel>", p.Meta.MsgID, p.Meta.Kind, p.Content)
 			if h.absorb {
 				m.appendEntry(map[string]any{"type": "attachment", "timestamp": time.Now().UTC(), "attachment": map[string]any{"type": "queued_command", "prompt": tag}})
 			} else {

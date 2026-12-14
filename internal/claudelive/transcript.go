@@ -30,9 +30,9 @@ type Wanted struct {
 	Since     time.Time
 }
 
-var channelSources = []string{`<channel source="plugin:bat:bat"`, `<channel source="bat"`}
+var channelSources = []string{`<channel source="plugin:ent:ent"`, `<channel source="plugin:bat:bat"`, `<channel source="ent"`, `<channel source="bat"`}
 
-func isBatChannelTag(head string) bool {
+func isEntChannelTag(head string) bool {
 	for _, prefix := range channelSources {
 		if strings.HasPrefix(strings.TrimSpace(head), prefix) {
 			return true
@@ -92,7 +92,7 @@ func (w Wanted) carriesTag(text string) bool {
 		return false
 	}
 	head, _, _ := strings.Cut(text, ">")
-	return isBatChannelTag(head) && strings.Contains(head, ChannelTagMarker(w.MessageID))
+	return isEntChannelTag(head) && strings.Contains(head, ChannelTagMarker(w.MessageID))
 }
 
 var (

@@ -173,6 +173,8 @@ describe('routine tools in transcripts', () => {
   it('recognises the ent plugin tools only', () => {
     assert.equal(routineToolKind('mcp__bat__schedule'), 'schedule')
     assert.equal(routineToolKind('mcp__plugin_bat_bat__create_routine'), 'suggest')
+    assert.equal(routineToolKind('mcp__plugin_ent_ent__schedule'), 'schedule')
+    assert.equal(routineToolKind('mcp__ent__create_routine'), 'suggest')
     assert.equal(routineToolKind('mcp__other__schedule'), null)
     assert.equal(routineToolKind('mcp__bat__list_routines'), null)
     assert.equal(routineToolKind(undefined), null)

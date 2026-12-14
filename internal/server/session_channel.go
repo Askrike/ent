@@ -8,7 +8,7 @@ import (
 )
 
 var (
-	channelTagPattern  = regexp.MustCompile(`(?s)^<channel source="(?:bat|plugin:bat:bat)"([^>]*)>\n?(.*?)\n?</channel>$`)
+	channelTagPattern  = regexp.MustCompile(`(?s)^<channel source="(?:ent|bat|plugin:ent:ent|plugin:bat:bat)"([^>]*)>\n?(.*?)\n?</channel>$`)
 	channelAttrPattern = regexp.MustCompile(`([a-z_-]+)="([^"]*)"`)
 	peerMessagePattern = regexp.MustCompile(`(?s)<cross-session-message([^>]*)>\n?(.*?)\n?</cross-session-message>`)
 	unattendedPrefix   = "(Unattended: nobody is watching this turn. Make reasonable decisions yourself, and explain them in your reply.) "

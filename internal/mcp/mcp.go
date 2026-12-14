@@ -289,12 +289,12 @@ func staleVersionNote(mine, server string) string {
 	if mine == "dev" || server == "" || server == "dev" || mine == server {
 		return ""
 	}
-	return fmt.Sprintf("note: this bat MCP server is version %s but the ent server runs %s, so some tools may be missing or behave differently; run `ent update` and restart Claude Code", mine, server)
+	return fmt.Sprintf("note: this ent MCP server is version %s but the ent server runs %s, so some tools may be missing or behave differently; run `ent update` and restart Claude Code", mine, server)
 }
 
 func newServer(c *client.Client) *sdk.Server {
 	versions := &versionWatch{c: c}
-	s := sdk.NewServer(&sdk.Implementation{Name: "bat", Title: "ent sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
+	s := sdk.NewServer(&sdk.Implementation{Name: "ent", Title: "ent sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List all sandboxes with their state, size, worker and published ports."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {

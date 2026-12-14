@@ -145,7 +145,7 @@ func (s *Server) handle(ctx context.Context, m rpcMessage) {
 				"tools":        map[string]any{},
 				"experimental": map[string]any{"claude/channel": map[string]any{}},
 			},
-			"serverInfo":   map[string]any{"name": "bat", "version": version.Version},
+			"serverInfo":   map[string]any{"name": "ent", "version": version.Version},
 			"instructions": Instructions,
 		}
 	case "ping":

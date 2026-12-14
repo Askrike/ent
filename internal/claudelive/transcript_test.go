@@ -82,3 +82,14 @@ func TestLocalCommandIsDelivered(t *testing.T) {
 		t.Fatalf("command output counted as the command: %+v", m)
 	}
 }
+
+func TestChannelTagsFromTheEntAndBatPluginsAreBothRecognized(t *testing.T) {
+	for _, source := range []string{"plugin:ent:ent", "plugin:bat:bat", "ent", "bat"} {
+		if !isEntChannelTag(`<channel source="` + source + `" msg_id="m1">`) {
+			t.Fatal(source)
+		}
+	}
+	if isEntChannelTag(`<channel source="plugin:other:other" msg_id="m1">`) {
+		t.Fatal("another plugin's channel")
+	}
+}

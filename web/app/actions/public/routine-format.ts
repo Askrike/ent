@@ -465,8 +465,15 @@ export const defaultPolicy: Policy = {
 
 export type RoutineToolKind = 'schedule' | 'suggest'
 
+export const entMCPServers = ['ent', 'plugin_ent_ent', 'bat', 'plugin_bat_bat']
+
+export function isEntTool(tool: string | undefined, name?: string) {
+  let match = /^mcp__(.+?)__(.+)$/.exec(tool ?? '')
+  return !!match && entMCPServers.includes(match[1]) && (name === undefined || match[2] === name)
+}
+
 export function routineToolKind(tool: string | undefined): RoutineToolKind | null {
-  if (!tool || !/bat/i.test(tool)) return null
+  if (!tool || !isEntTool(tool)) return null
   if (tool.endsWith('__schedule')) return 'schedule'
   if (tool.endsWith('__create_routine')) return 'suggest'
   return null

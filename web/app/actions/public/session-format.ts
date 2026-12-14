@@ -1,4 +1,4 @@
-import { routineToolKind } from './routine-format.ts'
+import { entMCPServers, isEntTool, routineToolKind } from './routine-format.ts'
 import type { ClaudeSession, MessageFrom, SessionEvent, SessionPrompt } from './types.ts'
 
 export type SessionState = 'working' | 'waiting' | 'ready'
@@ -97,7 +97,7 @@ export function toolLabel(tool: string | undefined) {
   return name.startsWith(server + '_') ? `${shown} ${name.slice(server.length + 1)}` : `${shown} ${name}`
 }
 
-const mcpServerNames: Record<string, string> = { bat: 'ent', plugin_bat_bat: 'ent' }
+const mcpServerNames: Record<string, string> = Object.fromEntries(entMCPServers.map((server) => [server, 'ent']))
 
 export function shortenPath(path: string | undefined) {
   if (!path) return ''
@@ -234,7 +234,7 @@ export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'sear
 export function toolKind(tool: string | undefined): ToolKind {
   if (tool && /screenshot/i.test(tool)) return 'screenshot'
   if (tool && /__request_login$/.test(tool)) return 'login'
-  if (tool && /bat.*__report_run$/.test(tool)) return 'report'
+  if (isEntTool(tool, 'report_run')) return 'report'
   switch (tool) {
     case 'Bash':
     case 'BashOutput':
@@ -519,8 +519,8 @@ export function groupSummary(events: SessionEvent[]) {
     if (event.kind !== 'tool_use') continue
     let kind = toolKind(event.tool)
     if (kind === 'report') verdict = `reported the run as ${reportedOutcome(event.input)}`
-    else if (/bat.*__cancel_routine$/.test(event.tool ?? '')) bump('cancelled routine')
-    else if (/bat.*__list_routines$/.test(event.tool ?? '')) bump('routine lookup')
+    else if (isEntTool(event.tool, 'cancel_routine')) bump('cancelled routine')
+    else if (isEntTool(event.tool, 'list_routines')) bump('routine lookup')
     else if (kind === 'bash') bump('command')
     else if (kind === 'screenshot') bump('screenshot')
     else if (kind === 'edit' || kind === 'write') bump('edit')

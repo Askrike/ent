@@ -439,7 +439,7 @@ ent ls | jq -r '.[] | select(.state=="running") | .name'
 ## MCP server and skills
 
 ```sh
-ent mcp install       # claude mcp add --scope user bat -- ent mcp
+ent mcp install       # claude mcp add --scope user ent -- ent mcp
 ent skills install    # writes the skills to ~/.claude/skills
 ```
 

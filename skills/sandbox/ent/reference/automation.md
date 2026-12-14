@@ -36,4 +36,4 @@ A routine is a prompt, a human name (its title; the lowercase name used in URLs 
 
 ## ent in sandboxes
 
-With Settings → ent in sandboxes on (or `ent config sandbox-access`), sandboxes get the `ent` CLI, the `bat` MCP server and skills for driving ent, signed in with a token that sees only sandboxes created from that sandbox. Then Claude can create sandboxes, fork, start Claude sessions in them and collect results. An **admin sandbox** (`ent admin <sandbox>`) gets a token with the owner's full access instead. Without either, the `ent` CLI is not available inside the sandbox.
+With Settings → ent in sandboxes on (or `ent config sandbox-access`), sandboxes get the `ent` CLI, the `ent` MCP server and skills for driving ent, signed in with a token that sees only sandboxes created from that sandbox. Then Claude can create sandboxes, fork, start Claude sessions in them and collect results. An **admin sandbox** (`ent admin <sandbox>`) gets a token with the owner's full access instead. Without either, the `ent` CLI is not available inside the sandbox.

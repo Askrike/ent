@@ -63,3 +63,15 @@ func TestAPeerMessageTakenMidTurnShowsInTheTranscript(t *testing.T) {
 		t.Fatalf("events %+v", events)
 	}
 }
+
+func TestChannelMessagesFromTheEntAndBatPluginsBothShowAsUserMessages(t *testing.T) {
+	for _, source := range []string{"plugin:ent:ent", "plugin:bat:bat"} {
+		text, from, ok := channelMessage("<channel source=\"" + source + "\" msg_id=\"m1\" kind=\"dashboard\">\nhello\n</channel>")
+		if !ok || text != "hello" || from.MessageID != "m1" || from.Kind != "dashboard" {
+			t.Fatalf("%s: %q %+v %v", source, text, from, ok)
+		}
+	}
+	if _, _, ok := channelMessage("<channel source=\"plugin:other:other\">\nhello\n</channel>"); ok {
+		t.Fatal("another plugin's channel is not ent's")
+	}
+}

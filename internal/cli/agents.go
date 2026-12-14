@@ -46,12 +46,12 @@ func mcpCmd() *cobra.Command {
 				fmt.Printf("Claude Code is not on PATH. Add this MCP server manually:\n  command: %s\n  args: [\"mcp\"]\n", exe)
 				return nil
 			}
-			c := exec.Command("claude", "mcp", "add", "--scope", scope, "bat", "--", exe, "mcp")
-			c.Stdout, c.Stderr = os.Stdout, os.Stderr
-			if err := c.Run(); err != nil {
+			out, err := registerClaudeCodeServer(scope, exe)
+			os.Stdout.Write(out)
+			if err != nil {
 				return err
 			}
-			success("registered the bat MCP server (%s scope)", scope)
+			success("registered the ent MCP server (%s scope)", scope)
 			return nil
 		},
 	}

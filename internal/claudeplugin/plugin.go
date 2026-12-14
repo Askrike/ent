@@ -13,16 +13,25 @@ import (
 )
 
 const (
-	Marketplace     = "bat"
-	Plugin          = "bat"
-	ServerName      = "bat"
-	MarketplaceDir  = "/opt/bat/claude-plugins"
-	ManagedSettings = "/etc/claude-code/managed-settings.json"
-	ChannelFlag     = "--channels plugin:" + Plugin + "@" + Marketplace
-	HookTimeoutSecs = 5
-	PluginID        = Plugin + "@" + Marketplace
-	SandboxUser     = "user"
-	SandboxUserHome = "/home/user"
+	Marketplace          = "ent"
+	Plugin               = "ent"
+	ServerName           = "ent"
+	MarketplaceDir       = "/opt/bat/claude-marketplace"
+	ManagedSettings      = "/etc/claude-code/managed-settings.json"
+	ChannelFlag          = "--channels plugin:" + PluginID
+	HookTimeoutSecs      = 5
+	PluginID             = Plugin + "@" + Marketplace
+	SandboxUser          = "user"
+	SandboxUserHome      = "/home/user"
+	LegacyMarketplace    = "bat"
+	LegacyPlugin         = "bat"
+	LegacyMarketplaceDir = "/opt/bat/claude-plugins"
+	LegacyPluginID       = LegacyPlugin + "@" + LegacyMarketplace
+)
+
+var (
+	currentChannelPlugin = allowedChannelPlugin{Marketplace: Marketplace, Plugin: Plugin}
+	legacyChannelPlugin  = allowedChannelPlugin{Marketplace: LegacyMarketplace, Plugin: LegacyPlugin}
 )
 
 var hookEvents = []string{"UserPromptSubmit", "Stop", "Notification"}
@@ -65,6 +74,14 @@ type allowedChannelPlugin struct {
 	Plugin      string `json:"plugin"`
 }
 
+func (p allowedChannelPlugin) id() string {
+	return p.Plugin + "@" + p.Marketplace
+}
+
+func (p allowedChannelPlugin) flag() string {
+	return "--channels plugin:" + p.id()
+}
+
 type hookCommand struct {
 	Type    string `json:"type"`
 	Command string `json:"command"`
@@ -104,7 +121,7 @@ func Settings(agentBinary string) managedSettings {
 	}
 	return managedSettings{
 		ChannelsEnabled:       true,
-		AllowedChannelPlugins: []allowedChannelPlugin{{Marketplace: Marketplace, Plugin: Plugin}},
+		AllowedChannelPlugins: []allowedChannelPlugin{currentChannelPlugin, legacyChannelPlugin},
 		Env:                   settingsEnv,
 		Hooks:                 hooks,
 	}
@@ -141,14 +158,19 @@ claude_bin=$(runuser -u %[1]s -- bash -lc 'command -v claude' 2>/dev/null)
 as_user() { runuser -u %[1]s -- env HOME=%[2]s timeout 60 "$claude_bin" "$@" >/dev/null 2>&1; }
 as_user plugin marketplace add %[3]s --scope user
 as_user plugin install %[4]s --scope user
-) </dev/null >/dev/null 2>&1 || true`, SandboxUser, SandboxUserHome, shellQuote(MarketplaceDir), PluginID)
+grep -q %[5]s %[2]s/.claude/plugins/installed_plugins.json || exit 0
+as_user plugin uninstall %[6]s --scope user
+as_user plugin marketplace remove %[7]s
+rm -rf %[8]s
+) </dev/null >/dev/null 2>&1 || true`, SandboxUser, SandboxUserHome, shellQuote(MarketplaceDir), PluginID,
+		shellQuote(`"`+PluginID+`"`), LegacyPluginID, LegacyMarketplace, shellQuote(LegacyMarketplaceDir))
 }
 
 type installedPlugins struct {
 	Plugins map[string]json.RawMessage `json:"plugins"`
 }
 
-func Installed(home string) bool {
+func installed(home string, p allowedChannelPlugin) bool {
 	b, err := os.ReadFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"))
 	if err != nil {
 		return false
@@ -157,11 +179,15 @@ func Installed(home string) bool {
 	if json.Unmarshal(b, &ip) != nil {
 		return false
 	}
-	_, ok := ip.Plugins[PluginID]
+	_, ok := ip.Plugins[p.id()]
 	return ok
 }
 
-func Allowed(settingsPath string) bool {
+func Installed(home string) bool {
+	return installed(home, currentChannelPlugin)
+}
+
+func allowed(settingsPath string, p allowedChannelPlugin) bool {
 	b, err := os.ReadFile(settingsPath)
 	if err != nil {
 		return false
@@ -170,24 +196,30 @@ func Allowed(settingsPath string) bool {
 	if json.Unmarshal(b, &s) != nil || !s.ChannelsEnabled {
 		return false
 	}
-	return slices.Contains(s.AllowedChannelPlugins, allowedChannelPlugin{Marketplace: Marketplace, Plugin: Plugin})
+	return slices.Contains(s.AllowedChannelPlugins, p)
+}
+
+func Allowed(settingsPath string) bool {
+	return allowed(settingsPath, currentChannelPlugin)
 }
 
 func ChannelFlagFor(home, settingsPath string) string {
-	if Allowed(settingsPath) && Installed(home) {
-		return ChannelFlag
+	for _, p := range []allowedChannelPlugin{currentChannelPlugin, legacyChannelPlugin} {
+		if allowed(settingsPath, p) && installed(home, p) {
+			return p.flag()
+		}
 	}
 	return ""
 }
 
 func AwaitChannelFlag(home, settingsPath string, within, poll time.Duration) string {
 	if !Allowed(settingsPath) {
-		return ""
+		return ChannelFlagFor(home, settingsPath)
 	}
 	deadline := time.Now().Add(within)
 	for !Installed(home) {
 		if !time.Now().Before(deadline) {
-			return ""
+			return ChannelFlagFor(home, settingsPath)
 		}
 		time.Sleep(poll)
 	}
