@@ -39,8 +39,10 @@ export function newIdempotencyKey() {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
+const keepaliveTextLimit = 16 << 10
+
 export async function sendMessage(target: SessionTarget, text: string, mode: MessageMode = 'queue', idempotencyKey = newIdempotencyKey()) {
-  let result = await api<SendResult>(endpoint(target, 'messages'), { method: 'POST', body: { text, mode, idempotencyKey } })
+  let result = await api<SendResult>(endpoint(target, 'messages'), { method: 'POST', body: { text, mode, idempotencyKey }, keepalive: text.length < keepaliveTextLimit })
   return result?.message
 }
 
