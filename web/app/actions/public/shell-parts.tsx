@@ -56,7 +56,7 @@ export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Han
             <div class="toast-title">{item.title}</div>
             {item.detail && <div class="toast-detail">{item.detail}</div>}
             {item.link && (
-              <a class="link toast-link" href={item.link.href}>
+              <a class="link toast-link" href={item.link.href} data-rmx-document={item.link.document ? '' : undefined}>
                 {item.link.label}
               </a>
             )}

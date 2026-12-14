@@ -31,6 +31,7 @@ let fakeApi = {
     authenticated: true,
     baseUrl: 'http://localhost',
     previewDomain: 'localhost',
+    billing: false,
     user: adminUser as typeof adminUser | typeof memberUser,
   },
   cookies: [] as string[],
@@ -144,10 +145,11 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/routines/rt_1/runs?limit=50') body = [routineRun]
   else if (request.url === '/api/v1/users') body = [adminUser, memberUser]
   else if (request.url === '/api/v1/sizes') body = [{ name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }]
-  else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' } }
+  else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' }, sessionModel: { model: '' }, sandboxAccess: { enabled: false } }
   else if (request.url === '/api/v1/apps') body = appsList
   else if (request.url === '/api/v1/apps/requests') body = appRequests
   else if (request.url === '/api/v1/slack') body = slackStatus
+  else if (request.url === '/api/v1/env' || request.url === '/api/v1/tokens') body = []
   else status = 404
   response.writeHead(status, { 'Content-Type': 'application/json' })
   response.end(JSON.stringify(body))
@@ -516,5 +518,17 @@ describe('dashboard routes', () => {
     assert.doesNotMatch(html, /href="\/workers"/)
     assert.doesNotMatch(html, /Owned by/)
     fakeApi.status = { ...fakeApi.status, user: adminUser }
+  })
+
+  it('shows Settings > Billing only when the server has billing', async () => {
+    let without = await (await get('/settings')).text()
+    assert.doesNotMatch(without, /id="billing"/)
+    fakeApi.status = { ...fakeApi.status, billing: true }
+    let response = await get('/settings')
+    assert.equal(response.status, 200)
+    let html = await response.text()
+    assert.match(html, /href="#billing"/)
+    assert.match(html, /<a href="\/billing" data-rmx-document=""/)
+    fakeApi.status = { ...fakeApi.status, billing: false }
   })
 })

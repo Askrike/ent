@@ -203,6 +203,7 @@ export interface Status {
   authenticated: boolean
   baseUrl: string
   previewDomain: string
+  billing?: boolean
   user?: User
 }
 

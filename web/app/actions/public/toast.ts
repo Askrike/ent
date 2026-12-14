@@ -11,6 +11,7 @@ export interface Toast {
 export interface ToastLink {
   href: string
   label: string
+  document?: boolean
 }
 
 const listeners = new Set<(toasts: Toast[]) => void>()

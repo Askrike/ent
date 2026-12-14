@@ -1,14 +1,24 @@
+import { showToast } from './toast.ts'
+
+export const billingRequiredCode = 'billing_required'
+
 export type SizeThatFits = { name: string; cpus: number; memoryMB: number; diskGB: number }
 
 export class ApiError extends Error {
   status: number
   fits?: SizeThatFits
+  code?: string
 
-  constructor(status: number, message: string, fits?: SizeThatFits) {
+  constructor(status: number, message: string, fits?: SizeThatFits, code?: string) {
     super(message)
     this.status = status
     this.fits = fits
+    this.code = code
   }
+}
+
+export function billingReason(message: string) {
+  return message.replace(/\s*Manage billing at \S+$/, '')
 }
 
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -52,7 +62,11 @@ export async function api<T = unknown>(
           ? data
           : `Request failed (${response.status})`
     let fits = data && typeof data === 'object' && 'fits' in data && data.fits && typeof data.fits === 'object' ? (data.fits as SizeThatFits) : undefined
-    throw new ApiError(response.status, message, fits)
+    let code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string' ? data.code : undefined
+    if (code === billingRequiredCode) {
+      showToast('error', 'Billing stopped this', billingReason(message), { href: '/billing', label: 'Open billing', document: true }, 15000)
+    }
+    throw new ApiError(response.status, message, fits, code)
   }
   return data as T
 }

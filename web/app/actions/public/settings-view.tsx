@@ -18,6 +18,8 @@ import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard
 import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
 
+const billingSection = { id: 'billing', label: 'Billing', icon: 'activity' as IconName }
+
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
   { id: 'github', label: 'GitHub', icon: 'github' },
@@ -49,6 +51,7 @@ export const SettingsView = clientEntry(
       user?: User
       repos?: Pick<Repo, 'fullName' | 'private'>[] | null
       passwordLogin: boolean
+      billing?: boolean
       now: number
     }>,
   ) {
@@ -384,8 +387,9 @@ export const SettingsView = clientEntry(
 
     return () => {
       let { github, claude, git } = integrations
-      let { user, passwordLogin } = handle.props
+      let { user, passwordLogin, billing } = handle.props
       let admin = !user || user.admin
+      let shownSections = billing ? [sections[0], billingSection, ...sections.slice(1)] : sections
       return (
         <div class="page">
           <div class="page-header settings-header">
@@ -397,7 +401,7 @@ export const SettingsView = clientEntry(
           </div>
           <div class="settings-layout">
             <nav class="settings-nav" aria-label="Settings sections">
-              {sections.map((section) => (
+              {shownSections.map((section) => (
                 <a
                   key={section.id}
                   href={`#${section.id}`}
@@ -469,6 +473,29 @@ export const SettingsView = clientEntry(
                   )}
                 </div>
               </section>
+
+              {billing && (
+                <section id="billing" class="card settings-section" aria-labelledby="billing-title">
+                  <div class="card-body stack">
+                    <div class="integration-head">
+                      <div class="integration-logo">
+                        <Icon name="activity" size={20} />
+                      </div>
+                      <div class="spacer">
+                        <h2 class="integration-title" id="billing-title">Billing</h2>
+                        <p class="muted small" style={{ marginTop: '4px' }}>
+                          Your plan, credit, payment method and invoices. This server checks with billing before a sandbox starts, so this is also where to go when
+                          ent says billing stopped a sandbox.
+                        </p>
+                      </div>
+                      <a class="btn btn-primary" href="/billing" data-rmx-document="">
+                        <Icon name="external" size={14} />
+                        Open billing
+                      </a>
+                    </div>
+                  </div>
+                </section>
+              )}
 
               <section id="github" class="card settings-section" aria-labelledby="github-title">
                 <div class="card-body stack">
