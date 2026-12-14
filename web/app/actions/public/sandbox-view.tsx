@@ -948,7 +948,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
         >
           <label class="field">
             <span class="label">Name</span>
-            <input class="input mono" name="name" placeholder={`${sandbox.name}-fork`} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" />
+            <input class="input" name="name" placeholder={`${sandbox.name}-fork`} autocomplete="off" autocapitalize="off" spellcheck={false} autofocus={prefersAutofocus()} pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" />
             <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
           </label>
           {noRoom && <p class="hint warn-text">{noRoom}</p>}
@@ -1151,7 +1151,7 @@ function SaveTemplateDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; on
           <label class="field">
             <span class="label">Template name</span>
             <input
-              class="input mono"
+              class="input"
               name="name"
               value={name}
               required

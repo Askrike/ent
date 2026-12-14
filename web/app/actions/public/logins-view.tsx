@@ -28,7 +28,7 @@ function SandboxPicks(handle: Handle<{ sandboxes: Sandbox[] }>) {
         {handle.props.sandboxes.map((sandbox) => (
           <label key={sandbox.id} class="check">
             <input type="checkbox" name="sandboxes" value={sandbox.id} />
-            <span class="mono">{sandbox.name}</span>
+            <span>{sandbox.name}</span>
           </label>
         ))}
       </div>
@@ -332,7 +332,7 @@ export const LoginsView = clientEntry(
                         {login.sandboxes.length === 0 && <span class="muted small">No sandbox</span>}
                         {login.sandboxes.map((sandboxId) => (
                           <span key={sandboxId} class="login-grant">
-                            <a class="mono" href={`/sandboxes/${encodeURIComponent(sandboxName(sandboxId))}`}>
+                            <a href={`/sandboxes/${encodeURIComponent(sandboxName(sandboxId))}`}>
                               {sandboxName(sandboxId)}
                             </a>
                             <button
