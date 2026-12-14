@@ -1,0 +1,216 @@
+import Foundation
+import Testing
+@testable import EntKit
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+enum Live {
+    static let environment = ProcessInfo.processInfo.environment
+    static let url = environment["ENT_LIVE_URL"].flatMap(ServerURL.normalize)
+    static let token = environment["ENT_LIVE_TOKEN"]
+    static let enabled = url != nil && token != nil
+    static let endToEnd = enabled && environment["ENT_LIVE_E2E"] == "1"
+    static let transport = URLSessionTransport()
+
+    static func client() -> APIClient {
+        APIClient(baseURL: url!, token: token, transport: transport)
+    }
+
+    static func credentials() -> Credentials {
+        Credentials(server: url!, token: token!, login: "")
+    }
+}
+
+@MainActor
+func waitFor(_ what: String, timeout: Duration, every interval: Duration = .milliseconds(250), _ condition: @MainActor () async -> Bool) async throws {
+    let clock = ContinuousClock()
+    let deadline = clock.now + timeout
+    while clock.now < deadline {
+        if await condition() { return }
+        try await Task.sleep(for: interval)
+    }
+    throw APIError(status: 0, message: "timed out waiting for \(what)")
+}
+
+@Suite(.enabled(if: Live.enabled), .serialized) struct LiveReadTests {
+    @Test func readsStatusAndProfile() async throws {
+        let client = Live.client()
+        let status = try await client.status()
+        #expect(!status.setupRequired)
+        #expect(ServerURL.normalize(status.baseUrl) != nil)
+        let me = try await client.me()
+        #expect(!me.login.isEmpty)
+    }
+
+    @Test func decodesEveryRealSandboxAndSession() async throws {
+        let client = Live.client()
+        let sandboxes = try await client.sandboxes()
+        #expect(!sandboxes.isEmpty)
+        #expect(sandboxes.allSatisfy { $0.state != .unknown })
+        let sessions = try await client.allSessions()
+        #expect(sessions.allSatisfy { !$0.sandboxId.isEmpty && $0.startedAt != nil })
+        let sections = Inbox.sections(sessions)
+        #expect(sections.flatMap(\.sessions).count <= sessions.count)
+        if let running = sandboxes.first(where: { $0.state == .running }) {
+            _ = try await client.sessions(sandboxId: running.id)
+            let folders = try await client.folders(sandboxId: running.id)
+            #expect(folders.home.hasPrefix("/"))
+            _ = try await client.listeningPorts(running.id)
+            _ = try await client.loginRequests(sandboxId: running.id)
+        }
+        _ = try await client.savedLogins()
+    }
+
+    @Test func streamsARealTranscriptBacklog() async throws {
+        let client = Live.client()
+        let sessions = try await client.allSessions()
+        let candidate = sessions.filter { !$0.archived }.max { $0.sortDate < $1.sortDate }
+        guard let session = candidate else { return }
+        var backlog: [SessionEvent]?
+        let clock = ContinuousClock()
+        let started = clock.now
+        for await event in SessionFeed.events(client: client, key: session.key, tail: { 40 }) {
+            if case .backlog(let events, _) = event {
+                backlog = events
+                break
+            }
+            if case .failed(let failure, _) = event {
+                Issue.record("stream failed: \(failure)")
+                break
+            }
+        }
+        let elapsed = clock.now - started
+        #expect(backlog != nil)
+        #expect(elapsed < .seconds(15))
+        let log = TranscriptLog(events: backlog ?? [])
+        _ = log.items(working: session.working)
+        _ = try await client.messages(session.key)
+        _ = try await client.prompt(session.key)
+    }
+
+    @Test func receivesTheServerFeedHello() async throws {
+        var connected = false
+        for await event in ServerFeed.events(client: Live.client()) {
+            if case .connected = event {
+                connected = true
+                break
+            }
+            if case .failed(let failure, _) = event {
+                Issue.record("feed failed: \(failure)")
+                break
+            }
+        }
+        #expect(connected)
+    }
+
+    @Test func startsADeviceSignInWithoutApprovingIt() async throws {
+        let client = APIClient(baseURL: Live.url!, token: nil, transport: Live.transport)
+        let code = try await client.startDeviceSignIn(name: "ent for iOS tests")
+        #expect(code.userCode.count == 9)
+        #expect(code.verifyURL.contains("/device?code="))
+        let poll = try await client.pollDeviceSignIn(code: code.code)
+        #expect(poll.status == "pending")
+        #expect(poll.token.isEmpty)
+    }
+
+    @Test func rejectsABadToken() async throws {
+        let client = APIClient(baseURL: Live.url!, token: "bat_not_a_real_token", transport: Live.transport)
+        await #expect(throws: APIError.self) { try await client.me() }
+        do {
+            _ = try await client.me()
+        } catch let error as APIError {
+            #expect(error.isUnauthorized)
+        }
+    }
+
+    @MainActor @Test func coldStartsAnAccountQuickly() async throws {
+        let account = Account(credentials: Live.credentials(), transport: Live.transport, cache: temporaryCache())
+        let clock = ContinuousClock()
+        let started = clock.now
+        await account.reload()
+        let elapsed = clock.now - started
+        #expect(account.loadState == .loaded)
+        #expect(elapsed < .seconds(10))
+        account.cache.clear()
+    }
+}
+
+@Suite(.enabled(if: Live.endToEnd), .serialized, .timeLimit(.minutes(15))) struct LiveEndToEndTests {
+    struct NewSandbox: Encodable {
+        var name: String
+        var size: String
+    }
+
+    @MainActor @Test func followsAndSteersARealSession() async throws {
+        let client = Live.client()
+        let name = "ios-e2e-\(Int(Date().timeIntervalSince1970) % 100000)"
+        let created: Sandbox = try await client.send("POST", "/api/v1/sandboxes", body: NewSandbox(name: name, size: "small"))
+        var started: SessionKey?
+        do {
+            try await steer(client: client, sandboxId: created.id) { started = $0 }
+        } catch {
+            await cleanUp(client: client, sandboxId: created.id, session: started)
+            throw error
+        }
+        await cleanUp(client: client, sandboxId: created.id, session: started)
+        let remaining = try await client.sandboxes()
+        #expect(!remaining.contains { $0.id == created.id && $0.state != .deleting })
+    }
+
+    func cleanUp(client: APIClient, sandboxId: String, session: SessionKey?) async {
+        if let session {
+            try? await client.archive(session)
+            try? await client.deleteSession(session)
+        }
+        _ = try? await client.call("DELETE", "/api/v1/sandboxes/\(APIClient.segment(sandboxId))")
+    }
+
+    @MainActor func steer(client: APIClient, sandboxId: String, started: (SessionKey) -> Void) async throws {
+        let account = Account(credentials: Live.credentials(), transport: Live.transport, cache: temporaryCache())
+        defer { account.cache.clear() }
+        await account.reload()
+        try await waitFor("the sandbox to run", timeout: .seconds(240), every: .seconds(3)) {
+            if let fresh = try? await client.sandbox(sandboxId) { account.upsert(fresh) }
+            return account.sandbox(sandboxId)?.state == .running
+        }
+
+        let newSession = NewSessionModel(account: account, sandboxId: sandboxId)
+        newSession.prompt = "Reply with only the word pong."
+        newSession.model = "haiku"
+        guard let session = await newSession.start() else {
+            throw APIError(status: 0, message: newSession.error ?? "could not start a session")
+        }
+        started(session.key)
+        #expect(account.session(session.key) != nil)
+
+        let model = SessionModel(key: session.key, account: account)
+        model.isVisible = true
+        model.start()
+        defer { model.stop() }
+        try await waitFor("pong", timeout: .seconds(180), every: .seconds(1)) {
+            model.items.contains { item in
+                if case .assistant(let text) = item.content { return text.lowercased().contains("pong") }
+                return false
+            }
+        }
+        try await waitFor("the turn to finish", timeout: .seconds(60), every: .seconds(2)) {
+            await account.reloadSessions(sandboxId: sandboxId)
+            return model.session.map { !$0.working } ?? false
+        }
+
+        model.send("Now reply with only the word ping.")
+        try await waitFor("ping", timeout: .seconds(180), every: .seconds(1)) {
+            model.items.contains { item in
+                if case .assistant(let text) = item.content { return text.lowercased().contains("ping") }
+                return false
+            }
+        }
+        let users = model.items.compactMap { item -> String? in
+            if case .user(let text, _, _) = item.content { return text }
+            return nil
+        }
+        #expect(users.contains("Now reply with only the word ping."))
+        try await waitFor("the outgoing message to settle", timeout: .seconds(10)) { model.outgoing.isEmpty }
+    }
+}

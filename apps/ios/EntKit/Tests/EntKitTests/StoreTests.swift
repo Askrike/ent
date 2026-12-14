@@ -1,0 +1,224 @@
+import Foundation
+import Testing
+@testable import EntKit
+
+@MainActor
+@Suite struct StoreTests {
+    let server = URL(string: "https://ent.example.com")!
+
+    func account(_ transport: MockTransport) -> Account {
+        Account(credentials: Credentials(server: server, token: "bat_test", login: "octo"), transport: transport, cache: temporaryCache())
+    }
+
+    func until(_ condition: @MainActor () -> Bool, timeout: Duration = .seconds(5)) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !condition(), clock.now < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    @Test func signsInWithTheDeviceFlow() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", json: #"{"version":"1","setupRequired":false,"baseUrl":"https://ent.example.com"}"#)
+        transport.on("POST", "/api/v1/auth/device", json: #"{"code":"c0de","userCode":"BCDF-GHJK","verifyUrl":"https://ent.example.com/device?code=BCDF-GHJK","expiresAt":"2099-01-01T00:00:00Z","intervalMs":10}"#)
+        transport.on("POST", "/api/v1/auth/device/poll", json: #"{"status":"pending"}"#)
+        transport.on("POST", "/api/v1/auth/device/poll", json: #"{"status":"approved","token":"bat_new"}"#)
+        transport.on("GET", "/api/v1/me", json: #"{"id":"u1","login":"octo","admin":false}"#)
+        let model = SignInModel(server: "ent.example.com/", transport: transport, deviceName: "ent for iPhone")
+        var signedIn: Credentials?
+        model.onSignedIn = { credentials, _ in signedIn = credentials }
+        let verify = await model.begin()
+        #expect(verify?.absoluteString == "https://ent.example.com/device?code=BCDF-GHJK")
+        #expect(model.userCode == "BCDF-GHJK")
+        await until { signedIn != nil }
+        #expect(signedIn == Credentials(server: server, token: "bat_new", login: "octo"))
+        let body = transport.requests("POST", "/api/v1/auth/device").first?.httpBody.map { String(decoding: $0, as: UTF8.self) }
+        #expect(body == #"{"name":"ent for iPhone"}"#)
+        #expect(transport.requests("GET", "/api/v1/me").first?.value(forHTTPHeaderField: "Authorization") == "Bearer bat_new")
+    }
+
+    @Test func rejectsServersThatNeedSetup() async {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", json: #"{"setupRequired":true}"#)
+        let model = SignInModel(server: "ent.example.com", transport: transport, deviceName: "x")
+        _ = await model.begin()
+        guard case .failed(let message) = model.phase else {
+            Issue.record("expected failure, got \(model.phase)")
+            return
+        }
+        #expect(message.contains("isn't set up"))
+    }
+
+    @Test func signsInWithAToken() async {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", json: #"{"baseUrl":"https://ent.example.com"}"#)
+        transport.on("GET", "/api/v1/me", status: 401, json: #"{"error":"unauthorized"}"#)
+        let model = SignInModel(server: "ent.example.com", transport: transport, deviceName: "x")
+        await model.signIn(withToken: "nope")
+        #expect(model.phase == .failed("API tokens start with bat_. Create one in the dashboard under Settings → API tokens."))
+        await model.signIn(withToken: "bat_bad")
+        #expect(model.phase == .failed("That token isn't valid on this server."))
+    }
+
+    @Test func loadsAndAppliesServerEvents() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: String(decoding: try Fixture.data("sandboxes.json"), as: UTF8.self))
+        transport.on("GET", "/api/v1/sessions", json: String(decoding: try Fixture.data("sessions.json"), as: UTF8.self))
+        transport.on("GET", "/api/v1/me", json: #"{"id":"u1","login":"octo"}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: #"[{"id":"fresh","sandboxId":"sb1","sandboxName":"alpha","running":true,"working":true}]"#)
+        let account = account(transport)
+        await account.reload()
+        #expect(account.loadState == .loaded)
+        #expect(account.sessions.count == 6)
+        #expect(account.user?.login == "octo")
+
+        let stopped = try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"sandbox","sandbox":{"id":"sb2","name":"beta","state":"starting"}}"#.utf8))
+        account.handle(stopped)
+        #expect(account.sandbox("sb2")?.state == .starting)
+
+        account.handle(try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"sessions","sandboxId":"sb1"}"#.utf8)))
+        await until { account.sessions.contains { $0.id == "fresh" } }
+        #expect(account.sessions.filter { $0.sandboxId == "sb1" }.map(\.id) == ["fresh"])
+
+        account.handle(try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"sandbox.deleted","deleted":"sb1"}"#.utf8)))
+        #expect(account.sandbox("sb1") == nil)
+        #expect(account.sessions.isEmpty)
+    }
+
+    @Test func reportsExpiredTokens() async {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", status: 401, json: #"{"error":"unauthorized"}"#)
+        transport.on("GET", "/api/v1/sessions", status: 401, json: #"{"error":"unauthorized"}"#)
+        let account = account(transport)
+        var expired = false
+        account.onUnauthorized = { expired = true }
+        await account.reload()
+        #expect(expired)
+    }
+
+    @Test func restoresItsCache() async throws {
+        let transport = MockTransport()
+        let cache = temporaryCache()
+        let sessions = try Fixture.decode([ClaudeSession].self, "sessions.json")
+        cache.saveState(CachedState(sandboxes: [], sessions: sessions, user: nil))
+        let account = Account(credentials: Credentials(server: server, token: "bat_x", login: ""), transport: transport, cache: cache)
+        await account.restoreCache()
+        #expect(account.sessions == sessions)
+        cache.clear()
+    }
+
+    @Test func startsAndStopsSandboxesOptimistically() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb2","name":"beta","state":"stopped"}]"#)
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        transport.on("POST", "/api/v1/sandboxes/sb2/start", status: 409, json: #"{"error":"not enough capacity"}"#)
+        let account = account(transport)
+        await account.reload()
+        await #expect(throws: APIError(status: 409, message: "not enough capacity")) {
+            try await account.start(account.sandbox("sb2")!)
+        }
+        #expect(account.sandbox("sb2")?.state == .stopped)
+    }
+
+    @Test func followsASessionLiveAndMergesReconnects() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        let path = "/api/v1/sandboxes/sb1/sessions/s1/events"
+        transport.onStream(path, chunks: [String(decoding: try Fixture.data("session-events.txt"), as: UTF8.self)])
+        transport.onStream(path, chunks: [
+            "data: {\"id\":\"u2:0\",\"time\":\"2026-12-14T05:01:00Z\",\"kind\":\"user\",\"text\":\"Thanks\"}\n\n",
+            "event: ready\ndata: {}\n\ndata: {\"id\":\"a3:0\",\"time\":\"2026-12-14T05:01:05Z\",\"kind\":\"assistant\",\"text\":\"Welcome\"}\n\n"
+        ])
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions/s1/messages", json: "[]")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: #"[{"id":"s1","sandboxId":"sb1","sandboxName":"alpha","running":true}]"#)
+        let account = account(transport)
+        account.upsert(Sandbox(id: "sb1", name: "alpha", state: .running))
+        let model = SessionModel(key: key, account: account)
+        model.start()
+        await until { model.items.count == 5 }
+        #expect(model.items.map(\.id) == ["u1:0", "a1:0", "t1:0", "a2:0", "u2:0"])
+        #expect(model.items[2].tools.map(\.status) == [.done, .error])
+        #expect(model.log.earlierAvailable)
+        await until { model.items.last?.id == "a3:0" }
+        #expect(model.items.map(\.id) == ["u1:0", "a1:0", "t1:0", "a2:0", "u2:0", "a3:0"])
+        let tails = transport.requests.compactMap { $0.url?.query }.filter { $0.hasPrefix("tail=") }
+        #expect(tails.first == "tail=300")
+        #expect(tails.dropFirst().first == "tail=120")
+        model.stop()
+    }
+
+    @Test func sendsMessagesWithIdempotencyAndRetries() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages", status: 502, json: #"{"error":"sandbox unreachable"}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages", status: 201, json: #"{"message":{"id":"m1","claudeId":"s1","sandboxId":"sb1","text":"hello","status":"pending","mode":"queue","seq":1}}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: "[]")
+        let account = account(transport)
+        let model = SessionModel(key: key, account: account)
+        model.send("  hello  ")
+        await until { model.outgoing.first?.state != .sending }
+        #expect(model.outgoing.first?.state == .failed("sandbox unreachable"))
+        model.retry(model.outgoing[0].id)
+        await until { model.outgoing.first?.state == .queued }
+        #expect(model.outgoing.first?.messageId == "m1")
+        let bodies = transport.requests("POST", "/api/v1/sandboxes/sb1/sessions/s1/messages").compactMap(\.httpBody).compactMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        #expect(bodies.count == 2)
+        #expect(bodies[0]["idempotencyKey"] as? String == bodies[1]["idempotencyKey"] as? String)
+        #expect(bodies[0]["text"] as? String == "hello")
+        model.handle(.live([event("u9:0", .user, text: "hello")]))
+        #expect(model.outgoing.isEmpty)
+    }
+
+    @Test func answersPromptsWithTheExpectedScreen() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions/s1/prompt", json: #"{"title":"Bash command","question":"Do you want to proceed?","options":[{"label":"Yes","keys":["1"]},{"label":"No","keys":["Escape"]}]}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/keys", status: 204, json: "")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: "[]")
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, waiting: true))
+        let model = SessionModel(key: key, account: account)
+        await model.loadPrompt()
+        #expect(model.shownPrompt?.options.count == 2)
+        let ok = await model.choose(model.shownPrompt!.options[0])
+        #expect(ok)
+        #expect(model.shownPrompt == nil)
+        let body = transport.requests("POST", "/api/v1/sandboxes/sb1/sessions/s1/keys").first?.httpBody
+        let json = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+        #expect(json?["keys"] as? [String] == ["1"])
+        #expect((json?["expect"] as? [String: Any])?["question"] as? String == "Do you want to proceed?")
+    }
+
+    @Test func matchesSignInRequestsToTheToolCall() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("POST", "/api/v1/sandboxes/sb1/login-requests/lr1/answer", json: #"{"id":"lr1","sandboxId":"sb1","site":"example.com","state":"declined","toolUseId":"t"}"#)
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, working: true))
+        account.record(SiteLoginRequest(id: "lr0", sandboxId: "sb1", site: "other.com", state: .asking, toolUseId: "old"))
+        account.record(SiteLoginRequest(id: "lr1", sandboxId: "sb1", site: "https://www.example.com/login", state: .asking, toolUseId: "t"))
+        let model = SessionModel(key: key, account: account)
+        model.handle(.backlog([event("1", .user, text: "book"), event("2", .toolUse, tool: "mcp__ent__request_login", input: #"{"site":"example.com"}"#, toolUseId: "t")], earlier: false))
+        #expect(model.loginRequest?.id == "lr1")
+        #expect(model.loginRequest?.siteName == "example.com")
+        let ok = await model.answer(model.loginRequest!, .decline)
+        #expect(ok)
+        #expect(model.loginRequest == nil)
+    }
+
+    @Test func signsOutAndRevokesTheToken() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/tokens", json: #"[{"id":"tk1","name":"ent for iPhone","prefix":"bat_123456"},{"id":"tk2","name":"cli","prefix":"bat_999999"}]"#)
+        transport.on("DELETE", "/api/v1/tokens/tk1", status: 204, json: "")
+        let store = MemoryCredentialStore(Credentials(server: server, token: "bat_1234567890", login: "octo"))
+        let app = AppModel(store: store, transport: transport, deviceName: "x") { _ in temporaryCache() }
+        #expect(app.account != nil)
+        await app.signOut()
+        #expect(app.account == nil)
+        #expect(app.signIn?.serverText == "https://ent.example.com")
+        #expect(store.load() == nil)
+        #expect(transport.requests("DELETE", "/api/v1/tokens/tk1").count == 1)
+        #expect(transport.requests("DELETE", "/api/v1/tokens/tk2").isEmpty)
+    }
+}
