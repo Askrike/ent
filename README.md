@@ -1,26 +1,37 @@
 <p align="center">
-  <img src="docs/assets/hero.svg" alt="ent — self-hosted cloud sandboxes for coding agents" width="100%">
+  <img src="docs/assets/hero.jpg" alt="ent: an old ent in a sunlit forest clearing, with the ent dashboard and CLI in front" width="100%">
+</p>
+
+<h3 align="center">Self-hosted cloud computers for your coding agents.</h3>
+
+<p align="center">
+  Give every Claude Code session its own persistent Linux machine, signed in to Claude and GitHub, with Docker and a real desktop,<br>
+  on servers you already own. Hand it work from your terminal, the dashboard or your phone, and watch it live.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Askrike/ent/stargazers"><img src="https://img.shields.io/github/stars/Askrike/ent?style=flat&logo=github&color=3f6212" alt="GitHub stars"></a>
+  <a href="https://github.com/Askrike/ent/actions/workflows/ci.yml"><img src="https://github.com/Askrike/ent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
+  <img src="https://img.shields.io/badge/microVMs-Cloud%20Hypervisor-5b6b3a" alt="Cloud Hypervisor microVMs">
+  <img src="https://img.shields.io/badge/self--hosted-one%20binary-a16207" alt="Self-hosted, one binary">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT license"></a>
 </p>
 
 <p align="center">
   <a href="#quickstart"><b>Quickstart</b></a> ·
+  <a href="#popular-flows"><b>Tour</b></a> ·
   <a href="#templates-and-forks"><b>Templates</b></a> ·
   <a href="#routines"><b>Routines</b></a> ·
   <a href="#the-cli"><b>CLI</b></a> ·
   <a href="#mcp-server-and-skills"><b>MCP &amp; skills</b></a> ·
-  <a href="#how-it-works"><b>How it works</b></a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Askrike/ent/actions/workflows/ci.yml"><img src="https://github.com/Askrike/ent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
-  <img src="https://img.shields.io/badge/hypervisor-cloud--hypervisor-4da3ff" alt="Cloud Hypervisor">
-  <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="MIT">
+  <a href="#how-it-works"><b>How it works</b></a> ·
+  <a href="docs/self-hosting.md"><b>Self-hosting</b></a>
 </p>
 
 ---
 
-**ent** (Swedish for *boat*) turns Linux servers you already own into a private cloud of **persistent microVM sandboxes for coding agents**. Each sandbox is a full Ubuntu machine that boots in about three seconds, already set up:
+**ent** turns Linux servers you already own into a private cloud of **persistent microVM sandboxes for coding agents**. Each sandbox is a full Ubuntu machine that boots in about three seconds, already set up:
 
 - **Claude Code is signed in** to your subscription.
 - **`git` and `gh` work on your repositories** through your own GitHub App, with short-lived tokens that refresh themselves.
@@ -40,9 +51,72 @@ $ ent routine create nightly --cron '0 3 * * *' -s mossy-oak --cwd app --prompt 
 ✓ created routine nightly: Every day at 03:00 CET · next Sat 03:00 → new session in mossy-oak
 ```
 
-<p align="center">
-  <img src="docs/screenshots/dashboard-sandboxes.png" alt="The ent dashboard: sandboxes across two workers, with the session inbox in the sidebar" width="100%">
-</p>
+## Popular flows
+
+### Hand Claude a task, from anywhere
+
+Type a task into the dashboard, `ent sessions start` in your terminal, or the phone app. Each one starts a Claude Code session in a sandbox, and every session from every sandbox lands in one inbox, sorted by what needs you.
+
+<table>
+  <tr>
+    <td width="76%"><img src="docs/screenshots/sessions.png" alt="The Sessions inbox: Claude Code sessions from several sandboxes, grouped into Needs input, Working and Done"></td>
+    <td width="24%"><img src="docs/screenshots/phone-sessions.png" alt="The same inbox on a phone"></td>
+  </tr>
+</table>
+
+### Watch it work, and step in
+
+Sessions stream live with every tool call. Type into a running session from the browser or your phone; messages you send while Claude works queue up and arrive as their own turns. `ent claude -c` picks the same session up in your terminal.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/session-dark.png">
+  <img src="docs/screenshots/session.png" alt="A Claude Code session transcript with tool calls (Read, Edit, Bash running tests) and the message composer" width="100%">
+</picture>
+
+### A whole computer per agent
+
+Each sandbox is a real VM with its own disk, Docker, a desktop with Chrome, and preview URLs for anything it serves. It keeps running when you close the tab, and it is still there tomorrow.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/sandboxes.png" alt="Sandboxes list with running and stopped sandboxes across two workers"></td>
+    <td width="50%"><img src="docs/screenshots/sandbox.png" alt="A sandbox's Overview tab with its size, live memory, disk and load"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>All your sandboxes, across every worker</sub></td>
+    <td align="center"><sub>One sandbox: Overview, Terminal, Desktop, Ports and Memory</sub></td>
+  </tr>
+</table>
+
+### Start ready, from a template
+
+Set an environment up once, save it as a template, and new sandboxes start from it in seconds with the repo cloned, dependencies installed and Chrome signed in.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/new-sandbox.png" alt="New sandbox dialog with a repository and a template chosen"></td>
+    <td width="50%"><img src="docs/screenshots/templates.png" alt="Templates page listing versioned templates with their source sandbox and size"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>A new sandbox for a repo, from a template</sub></td>
+    <td align="center"><sub>Versioned templates</sub></td>
+  </tr>
+</table>
+
+### Put it on a schedule
+
+Routines run Claude on a cron schedule, an interval, once at a set time, or on a webhook such as every push from GitHub Actions. Each run ends with a pass or fail verdict and a one-line summary.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/routines.png" alt="Routines page listing routines with their schedule in plain words, next run and last result"></td>
+    <td width="50%"><img src="docs/screenshots/routine.png" alt="One routine with its triggers and its recent runs, each with Claude's summary"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Every routine, its next run and its last result</sub></td>
+    <td align="center"><sub>Run history with Claude's verdicts</sub></td>
+  </tr>
+</table>
 
 ## What you get
 
@@ -70,45 +144,34 @@ $ ent routine create nightly --cron '0 3 * * *' -s mossy-oak --cwd app --prompt 
 - **Teams with quotas.** People sign in with GitHub. The admin decides who may, and how many vCPUs, how much memory and how much disk each person gets. Everyone brings their own Claude and GitHub, so sandboxes carry only their owner's credentials.
 - **One binary.** `ent` is the CLI, the control plane and the worker. Go and SQLite, no Kubernetes.
 
-<table>
-  <tr>
-    <td width="78%"><img src="docs/screenshots/dashboard-sessions.png" alt="Sessions page listing Claude Code sessions from several sandboxes, grouped into Needs input, Unread, Working and Today"></td>
-    <td width="22%"><img src="docs/screenshots/dashboard-phone-session.png" alt="A Claude Code session transcript on a phone, with the message composer and the bottom navigation bar"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Every Claude Code session in every sandbox, on one page</sub></td>
-    <td align="center"><sub>A session on your phone</sub></td>
-  </tr>
-</table>
-
 ## Quickstart
 
 You need a Linux server with a domain name. If it has KVM (bare metal, or a VM with nested virtualization), it runs sandboxes too, so one machine is enough to start. x86-64 and arm64 both work.
 
 ### 1. Install the server
 
-Point `bat.yourdomain.com` **and** `*.bat.yourdomain.com` (for preview URLs) at the server, then run:
+Point `ent.yourdomain.com` **and** `*.ent.yourdomain.com` (for preview URLs) at the server, then run:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-server.sh | sudo sh -s -- bat.yourdomain.com
+curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-server.sh | sudo sh -s -- ent.yourdomain.com
 ```
 
 ```console
-✓ bat.yourdomain.com points at 203.0.113.7
-✓ *.bat.yourdomain.com points there too
+✓ ent.yourdomain.com points at 203.0.113.7
+✓ *.ent.yourdomain.com points there too
 ✓ pulled ghcr.io/askrike/ent:latest
 › Waiting for the HTTPS certificate from Let's Encrypt
-✓ ent is running at https://bat.yourdomain.com
+✓ ent is running at https://ent.yourdomain.com
 
 This machine can run sandboxes too. Sandboxes are VMs that use its CPU, memory and disk.
 Run sandboxes on this machine? [Y/n]
 ✓ this machine is a worker
 
-✓ ent is ready at https://bat.yourdomain.com
+✓ ent is ready at https://ent.yourdomain.com
 
   Finish setting up in your browser. This link creates the GitHub App that signs people in and makes you the admin:
 
-    https://bat.yourdomain.com/setup?token=3845c14d…
+    https://ent.yourdomain.com/setup?token=3845c14d…
 ```
 
 The script checks your DNS and ports, installs Docker if it is missing, starts the control plane with Let's Encrypt certificates for the dashboard and every preview host, and adds the machine as a worker. If something is wrong, it says what to fix. Run it again to update.
@@ -124,29 +187,29 @@ While the worker builds its sandbox image, once, in about 10–15 minutes, the d
 On your own computer:
 
 ```sh
-curl -fsSL https://bat.yourdomain.com/install-cli.sh | sh
+curl -fsSL https://ent.yourdomain.com/install-cli.sh | sh
 ```
 
-On Windows, run `irm https://bat.yourdomain.com/install-cli.ps1 | iex` in PowerShell (Git Bash works with the command above too).
+On Windows, run `irm https://ent.yourdomain.com/install-cli.ps1 | iex` in PowerShell (Git Bash works with the command above too).
 
-It installs `bat`, signs you in through your browser, then `ent setup` connects GitHub and Claude, gives Claude Code on your computer the ent MCP server and skills, and starts your first sandbox. The admin sends the same command to everyone they add on the **Users** page.
+It installs `ent`, signs you in through your browser, then `ent setup` connects GitHub and Claude, gives Claude Code on your computer the ent MCP server and skills, and starts your first sandbox. The admin sends the same command to everyone they add on the **Users** page.
 
 ### 4. Add more workers
 
 In the dashboard open **Workers → Add worker**, or run `ent worker add`, and run the command it shows on another Linux server with KVM:
 
 ```sh
-curl -fsSL https://bat.yourdomain.com/install.sh | sudo sh -s -- --token batjoin_…
+curl -fsSL https://ent.yourdomain.com/install.sh | sudo sh -s -- --token batjoin_…
 ```
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-add-worker.png" alt="Add worker dialog with the one-line install command" width="80%">
+  <img src="docs/screenshots/add-worker.png" alt="Add worker dialog with the one-line install command" width="80%">
 </p>
 
 The script installs `qemu-utils`, `nftables` and `bat`, downloads Cloud Hypervisor and its firmware, registers the server and starts the `bat-worker` service. Workers only connect outward, so they work behind NAT or at home. A new worker builds the sandbox image from the Ubuntu 24.04 cloud image, once, in about 10–15 minutes. The Workers page shows the progress.
 
 <p align="center">
-  <img src="docs/screenshots/dashboard-workers.png" alt="Workers page with two online workers and their CPU, memory and disk allocation" width="80%">
+  <img src="docs/screenshots/workers.png" alt="Workers page with two online workers and their CPU, memory and disk allocation" width="80%">
 </p>
 
 <details>
@@ -156,12 +219,12 @@ The install script writes a [`docker-compose.yml`](deploy/docker/docker-compose.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/docker/docker-compose.yml -o docker-compose.yml
-sed -i 's/ent.example.com/bat.yourdomain.com/' docker-compose.yml
+sed -i 's/ent.example.com/ent.yourdomain.com/' docker-compose.yml
 docker compose up -d
 docker compose exec ent ent server setup-link
 ```
 
-Without Docker, the dashboard needs Node 24 and a systemd unit; see [`docs/self-hosting.md`](docs/self-hosting.md#control-plane-on-a-plain-linux-server). Behind your own proxy, run `ent server --url https://bat.yourdomain.com --addr :8080` and proxy both `bat.yourdomain.com` and `*.bat.yourdomain.com` to it with WebSockets enabled; see [Behind a reverse proxy](docs/self-hosting.md#behind-a-reverse-proxy).
+Without Docker, the dashboard needs Node 24 and a systemd unit; see [`docs/self-hosting.md`](docs/self-hosting.md#control-plane-on-a-plain-linux-server). Behind your own proxy, run `ent server --url https://ent.yourdomain.com --addr :8080` and proxy both `ent.yourdomain.com` and `*.ent.yourdomain.com` to it with WebSockets enabled; see [Behind a reverse proxy](docs/self-hosting.md#behind-a-reverse-proxy).
 
 Either way, the server prints the one-time setup link when it starts, and `ent server setup-link` prints it again.
 
@@ -196,16 +259,8 @@ Templates live on the worker they were saved on. Sandboxes made from them run th
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/dashboard-templates.png" alt="Templates page listing versioned templates with their source sandbox, size and setup command"></td>
-    <td width="50%"><img src="docs/screenshots/dashboard-new-from-template.png" alt="New sandbox dialog with a template chosen under Start from"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Templates and their versions</sub></td>
-    <td align="center"><sub>Start a sandbox from a template</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/screenshots/dashboard-save-template.png" alt="Save as template dialog on a sandbox page"></td>
-    <td width="50%"><img src="docs/screenshots/dashboard-fork.png" alt="Fork dialog that copies mossy-oak into a new sandbox"></td>
+    <td width="50%"><img src="docs/screenshots/save-template.png" alt="Save as template dialog on a sandbox page"></td>
+    <td width="50%"><img src="docs/screenshots/fork.png" alt="Fork dialog that copies mossy-oak into a new sandbox"></td>
   </tr>
   <tr>
     <td align="center"><sub>Save any sandbox as a template</sub></td>
@@ -319,25 +374,16 @@ ent tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common u
 
 Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boots the same disk in about three seconds. If a worker reboots, sandboxes that were running come back up.
 
-<p align="center">
-  <img src="docs/screenshots/dashboard-sandbox.png" alt="Sandbox overview with size, live memory, disk and load, and the Stop, Restart, Fork and Delete actions" width="100%">
-</p>
-
 <table>
   <tr>
-    <td width="50%"><img src="docs/screenshots/dashboard-terminal.png" alt="Terminal tab showing git log and a passing test run inside the sandbox"></td>
-    <td width="50%"><img src="docs/screenshots/dashboard-desktop.png" alt="Desktop tab showing the sandbox's XFCE desktop with Chrome open on a checkout page"></td>
+    <td width="50%"><img src="docs/screenshots/terminal.png" alt="Terminal tab showing git log and a passing test run inside the sandbox"></td>
+    <td width="50%"><img src="docs/screenshots/desktop.png" alt="Desktop tab showing the sandbox's XFCE desktop with Chrome open on a checkout page"></td>
   </tr>
   <tr>
     <td align="center"><sub>A shell in the VM, in your browser</sub></td>
     <td align="center"><sub>The desktop, with Chrome driven by Claude</sub></td>
   </tr>
 </table>
-
-<p align="center">
-  <img src="docs/screenshots/dashboard-session.png" alt="A Claude Code session transcript with grouped tool calls, a browser screenshot and the message composer" width="80%"><br>
-  <sub>A live Claude Code session you can type into</sub>
-</p>
 
 **Admin sandbox.** Switch it on for one sandbox you trust (Overview tab, or `ent admin <sandbox> on`) and its token gets your full account access instead of only the sandboxes it created. Inside it, `ent dashboard-link` prints a one-time sign-in URL, so Claude Code can use the dashboard itself.
 
@@ -422,7 +468,7 @@ Ask your local Claude to *"spin up three sandboxes and have each try a different
 ```mermaid
 flowchart LR
   subgraph you[Your machine]
-    cli[bat CLI / MCP]
+    cli[ent CLI / MCP]
     browser[Dashboard in browser]
   end
   subgraph cp[Control plane: ent server]
@@ -512,10 +558,6 @@ internal/mcp       MCP server
 skills/            agent skills
 web/               dashboard (Remix 3)
 ```
-
-## Prior art
-
-Inspired by [boat.dev](https://boat.dev) (hosted sandboxes for agents), [unisrv](https://unisrv.io) (self-registering nodes for a central control plane), [e2b](https://github.com/e2b-dev/infra), [Arrakis](https://github.com/abshkbh/arrakis) and [fly.io Machines](https://fly.io/docs/machines/).
 
 ## License
 

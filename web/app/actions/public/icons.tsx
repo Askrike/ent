@@ -133,15 +133,27 @@ export function IconSprite() {
   return () => <svg class="icon-sprite" aria-hidden="true" focusable="false" innerHTML={unsafeHTML(sprite)} />
 }
 
-export const entMark =
-  'M12 1.6 16.3 7.4H7.7Z M8.6 8.7h6.8l3.6 5.3H5Zm1.6 1.6a.95 1.15 0 1 0 0 2.3.95 1.15 0 0 0 0-2.3Zm3.6 0a.95 1.15 0 1 0 0 2.3.95 1.15 0 0 0 0-2.3Z M6.5 15.3h11l3.3 4.5H3.2Z M9.3 21h2.1v2.2H9.3Zm3.3 0h2.1v2.2h-2.1Z'
+export const entMark = {
+  crown: 'M12 .8c2 0 3.6 1 4.4 2.6 2.2.3 3.9 2.1 3.9 4.3 0 1.3-.5 2.4-1.4 3.2-.6 2.1-2.4 3.6-4.7 3.6-.8 0-1.5-.2-2.2-.5-.7.3-1.4.5-2.2.5-2.3 0-4.1-1.5-4.7-3.6-.9-.8-1.4-1.9-1.4-3.2 0-2.2 1.7-4 3.9-4.3C8.4 1.8 10 .8 12 .8Z M8.4 7.4h2v2.2h-2Zm5.2 0h2v2.2h-2Z',
+  trunk: 'M10.5 12.5h3v4.3c0 .9.8 1.6 2.3 2.1.4.2.3.7-.2.7H8.4c-.5 0-.6-.5-.2-.7 1.5-.5 2.3-1.2 2.3-2.1Z',
+  transform: 'matrix(1.12 0 0 1.12 -1.44 .688)',
+}
+
+export function EntMarkShapes() {
+  return () => (
+    <g transform={entMark.transform}>
+      <path fill-rule="evenodd" d={entMark.crown} />
+      <path d={entMark.trunk} />
+    </g>
+  )
+}
 
 export function Logo(handle: Handle<{ size?: number }>) {
   return () => {
     let size = handle.props.size ?? 20
     return (
       <svg class="logo" width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path fill-rule="evenodd" d={entMark} />
+        <EntMarkShapes />
       </svg>
     )
   }

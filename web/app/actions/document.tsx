@@ -2,7 +2,7 @@ import type { Handle, RemixNode } from 'remix/component'
 import { ImportMap } from 'remix/component/server'
 
 import type { documentAssets } from '../assets.ts'
-import { Avatar, Wordmark, entMark, Icon, IconSprite, type IconName } from './public/icons.tsx'
+import { Avatar, Wordmark, EntMarkShapes, Icon, IconSprite, type IconName } from './public/icons.tsx'
 import { SessionSwitcher } from './public/session-switcher.tsx'
 import { InboxBadge, NavMore, inboxEntries, NewSessionButton, SessionMenu, SidebarResizer, Toaster, WorkingSessions } from './public/shell-parts.tsx'
 import { defaultSidebarWidth } from './public/sidebar-width.ts'
@@ -214,7 +214,9 @@ export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
       <svg class="forest" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
         {forestRows.map((row, index) => (
           <g key={row.peaks}>
-            {index === 3 && <path class="forest-ent" fill-rule="evenodd" transform="translate(862 198) scale(1.45)" d={entMark} />}
+            {index === 3 && <g class="forest-ent" transform="translate(864 204) scale(1.3)">
+                <EntMarkShapes />
+              </g>}
             <path class="forest-ground" d={row.silhouette} />
             <path class="forest-trees" d={row.peaks} style={{ opacity: String(row.opacity) }} />
           </g>
