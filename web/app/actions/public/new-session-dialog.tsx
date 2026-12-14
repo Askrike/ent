@@ -1,7 +1,7 @@
 import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { api, errorMessage, mySandboxesPath } from './api.ts'
 import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
@@ -328,7 +328,7 @@ export function NewSessionComposer(
 
   async function loadSandboxes() {
     try {
-      let all = (await api<Sandbox[]>('/api/v1/sandboxes', { signal: handle.signal })) ?? []
+      let all = (await api<Sandbox[]>(mySandboxesPath, { signal: handle.signal })) ?? []
       running = all.filter((sandbox) => sandbox.state === 'running' && !sandbox.workerOffline).map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
       runningCache = running
       let last = memory().sandboxId

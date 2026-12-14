@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { api, errorMessage, mySandboxesPath } from './api.ts'
 import { Icon, type IconName } from './icons.tsx'
 import {
   advancedSummary,
@@ -115,7 +115,7 @@ let sandboxCache: Promise<Sandbox[]> | null = null
 let templateCache: Promise<Template[]> | null = null
 
 function loadSandboxes() {
-  sandboxCache ??= api<Sandbox[]>('/api/v1/sandboxes')
+  sandboxCache ??= api<Sandbox[]>(mySandboxesPath)
     .then((list) => list ?? [])
     .catch((error) => {
       sandboxCache = null

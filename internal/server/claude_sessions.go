@@ -780,7 +780,7 @@ func sortSessions(sessions []api.ClaudeSession) {
 }
 
 func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
-	all, err := fromRunningSandboxes(r.Context(), s, "list claude sessions", s.cachedSandboxSessions)
+	all, err := fromRunningSandboxes(r.Context(), s, requestedScope(r), "list claude sessions", s.cachedSandboxSessions)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -792,8 +792,8 @@ func (s *Server) handleListAllSessions(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, all)
 }
 
-func fromRunningSandboxes[T any](ctx context.Context, s *Server, what string, list func(context.Context, api.Sandbox) ([]T, error)) ([]T, error) {
-	recs, err := s.visibleSandboxes(ctx)
+func fromRunningSandboxes[T any](ctx context.Context, s *Server, scope sandboxScope, what string, list func(context.Context, api.Sandbox) ([]T, error)) ([]T, error) {
+	recs, err := s.scopedSandboxes(ctx, scope)
 	if err != nil {
 		return nil, err
 	}

@@ -10,7 +10,7 @@ import { loadServiceWorker, manifest } from '../pwa.ts'
 import { routes } from '../routes.ts'
 import { AuthFrame, Document, Shell, type Flash, type Section } from './document.tsx'
 import { loginErrorFromCookies, loginErrorMessage } from './login-error.ts'
-import { errorMessage } from './public/api.ts'
+import { errorMessage, mySandboxesPath, mySessionsPath, othersSandboxesPath, othersSessionsPath } from './public/api.ts'
 import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
 import { FileView } from './public/file-view.tsx'
 import { SiteLoginView } from './public/login-view.tsx'
@@ -35,6 +35,7 @@ import { routineLabel } from './public/routine-format.ts'
 import { RoutinesView } from './public/routines-view.tsx'
 import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
+import { EveryoneView } from './public/everyone-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
 
@@ -122,7 +123,7 @@ async function withSession(context: AppContext, handler: (session: Session) => P
 const inboxes = new WeakMap<AppContext, Promise<ClaudeSession[] | undefined>>()
 
 function startInbox(context: AppContext, api: BatApi) {
-  let inbox = api<ClaudeSession[]>('/api/v1/sessions').then(
+  let inbox = api<ClaudeSession[]>(mySessionsPath).then(
     (sessions) => sessions ?? [],
     () => undefined,
   )
@@ -213,7 +214,7 @@ function unreachableSession(sandbox: Sandbox, sessionId: string): ClaudeSession 
 
 async function sandboxesOrNull(api: BatApi) {
   try {
-    return (await api<Sandbox[]>('/api/v1/sandboxes')) ?? []
+    return (await api<Sandbox[]>(mySandboxesPath)) ?? []
   } catch (error) {
     if (error instanceof BatApiError && error.status !== 401) return null
     throw error
@@ -240,15 +241,6 @@ async function healthOrNull(api: BatApi) {
 
 function userZone(status: Status) {
   return status.user?.timezone || 'UTC'
-}
-
-function otherOwners(sandboxes: Sandbox[], status: Status) {
-  let owners: Record<string, string> = {}
-  if (!isAdmin(status)) return owners
-  for (let sandbox of sandboxes) {
-    if (sandbox.owner && sandbox.userId !== status.user?.id) owners[sandbox.id] = sandbox.owner
-  }
-  return owners
 }
 
 export async function pageNotFound(context: AppContext) {
@@ -357,7 +349,7 @@ export default createController(routes, {
     sandboxes(context) {
       return withSession(context, async ({ api, status }) => {
         let [sandboxes, workers, sizes, integrations] = await Promise.all([
-          api<Sandbox[]>('/api/v1/sandboxes'),
+          api<Sandbox[]>(mySandboxesPath),
           api<Worker[]>('/api/v1/nodes'),
           api<Size[]>('/api/v1/sizes'),
           api<Integrations>('/api/v1/integrations'),
@@ -415,7 +407,7 @@ export default createController(routes, {
     sessions(context) {
       return withSession(context, async ({ api, status }) => {
         let [inbox, sandboxes, defaultModel] = await Promise.all([inboxes.get(context), sandboxesOrNull(api), sessionModelOrUndefined(api)])
-        let sessions = inbox ?? (await sessionsOrUndefined(api, '/api/v1/sessions'))
+        let sessions = inbox ?? (await sessionsOrUndefined(api, mySessionsPath))
         let running = sandboxes?.filter((sandbox) => sandbox.state === 'running' && !sandbox.workerOffline).map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
         return page(
           context,
@@ -424,7 +416,6 @@ export default createController(routes, {
           'Sessions',
           <SessionsView
             sessions={sessions}
-            owners={otherOwners(sandboxes ?? [], status)}
             running={running}
             defaultModel={defaultModel}
             sort={sortFromCookies(context.request.headers.get('Cookie'))}
@@ -617,6 +608,12 @@ export default createController(routes, {
       return withAdmin(context, async ({ api, status }) => {
         let users = (await api<User[]>('/api/v1/users')) ?? []
         return page(context, status, 'users', 'Users', <UsersView users={users} currentUserId={status.user?.id ?? ''} now={Date.now()} />)
+      })
+    },
+    everyone(context) {
+      return withAdmin(context, async ({ api, status }) => {
+        let [sandboxes, sessions] = await Promise.all([api<Sandbox[]>(othersSandboxesPath), sessionsOrUndefined(api, othersSessionsPath)])
+        return page(context, status, 'everyone', 'Everyone else', <EveryoneView sandboxes={sandboxes ?? []} sessions={sessions} now={Date.now()} />)
       })
     },
     settings(context) {

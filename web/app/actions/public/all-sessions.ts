@@ -1,4 +1,4 @@
-import { api } from './api.ts'
+import { api, mySessionsPath } from './api.ts'
 import { subscribe } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
 import type { ClaudeSession } from './types.ts'
@@ -30,7 +30,7 @@ function startFeed() {
     feedIntervalMs,
     async (signal) => {
       let startedAt = Date.now()
-      let fresh = (await api<ClaudeSession[]>('/api/v1/sessions', { signal })) ?? []
+      let fresh = (await api<ClaudeSession[]>(mySessionsPath, { signal })) ?? []
       for (let listener of feedListeners) listener(fresh, startedAt)
       let json = JSON.stringify(fresh)
       if (json === published && latest) return

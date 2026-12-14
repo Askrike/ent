@@ -23,5 +23,6 @@ export const routes = route({
   workers: get('/workers'),
   worker: get('/workers/:workerId'),
   users: get('/users'),
+  everyone: get('/everyone'),
   settings: get('/settings'),
 })

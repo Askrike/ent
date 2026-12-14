@@ -60,3 +60,8 @@ export async function api<T = unknown>(
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
+
+export const mySandboxesPath = '/api/v1/sandboxes?scope=mine'
+export const mySessionsPath = '/api/v1/sessions?scope=mine'
+export const othersSandboxesPath = '/api/v1/sandboxes?scope=others'
+export const othersSessionsPath = '/api/v1/sessions?scope=others'

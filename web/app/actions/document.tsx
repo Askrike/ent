@@ -65,7 +65,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
 
 const renderBlocking: Record<string, string> = { blocking: 'render' }
 
-export type Section = 'sandboxes' | 'templates' | 'sessions' | 'routines' | 'workers' | 'users' | 'settings'
+export type Section = 'sandboxes' | 'templates' | 'sessions' | 'routines' | 'workers' | 'users' | 'everyone' | 'settings'
 
 const navItems: { section: Section; href: string; label: string; icon: IconName; tab?: boolean }[] = [
   { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox', tab: true },
@@ -75,7 +75,7 @@ const navItems: { section: Section; href: string; label: string; icon: IconName;
   { section: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },
 ]
 
-const settingsSections: Section[] = ['settings', 'workers', 'users']
+const settingsSections: Section[] = ['settings', 'workers', 'users', 'everyone']
 
 function navSection(section: Section | undefined) {
   return section && settingsSections.includes(section) ? 'settings' : section
