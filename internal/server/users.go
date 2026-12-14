@@ -543,6 +543,14 @@ func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
 
 var loginDecoration = strings.NewReplacer("@", "", " ", "")
 
+func githubLoginFrom(input string) string {
+	login := strings.TrimSpace(input)
+	for _, prefix := range []string{"https://", "http://", "www.", "github.com/"} {
+		login = strings.TrimPrefix(login, prefix)
+	}
+	return loginDecoration.Replace(strings.TrimSuffix(login, "/"))
+}
+
 func (s *Server) handleAddUser(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var req api.AddUserRequest
@@ -550,9 +558,13 @@ func (s *Server) handleAddUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	login := loginDecoration.Replace(strings.TrimSpace(req.Login))
-	if login == "" || len(login) > 39 || strings.ContainsAny(login, "/?#%") {
+	login := githubLoginFrom(req.Login)
+	if login == "" {
 		writeError(w, http.StatusBadRequest, "enter a GitHub username")
+		return
+	}
+	if len(login) > 39 || strings.ContainsAny(login, "/?#%") {
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("%q is not a GitHub username; use the name from their profile, like octocat", login))
 		return
 	}
 	if err := validQuota(req.Quota); err != nil {

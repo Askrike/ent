@@ -42,3 +42,18 @@ func userToken(t *testing.T, s *Server, u api.User) string {
 	}
 	return tok.Token
 }
+
+func TestGitHubLoginFromWhatAdminsPaste(t *testing.T) {
+	for input, want := range map[string]string{
+		"octocat":                    "octocat",
+		" @octocat ":                 "octocat",
+		"https://github.com/octocat": "octocat",
+		"github.com/octocat/":        "octocat",
+		"https://github.com/o/repo":  "o/repo",
+		"":                           "",
+	} {
+		if got := githubLoginFrom(input); got != want {
+			t.Errorf("githubLoginFrom(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
