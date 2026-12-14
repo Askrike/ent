@@ -18,7 +18,7 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
       let origin = typeof location === 'undefined' ? 'https://ent.example.com' : location.origin
       return (
         <div class="auth-card">
-          <h1>Welcome aboard</h1>
+          <h1>Welcome to Ent</h1>
           <p class="auth-sub">
             This server is not set up yet. So that only you can set it up, open the one-time setup link it printed when it started. The install
             script shows it at the end.
@@ -34,7 +34,7 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
     }
     return (
       <div class="auth-card">
-        <h1>Welcome aboard</h1>
+        <h1>Welcome to Ent</h1>
         <p class="auth-sub">
           Everyone signs in to Ent with GitHub. Ent first creates a GitHub App for this server, which handles sign-in and gives sandboxes
           short-lived tokens for the repositories each person grants.

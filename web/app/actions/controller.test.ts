@@ -202,7 +202,7 @@ describe('dashboard routes', () => {
     assert.equal(response.headers.get('Location'), '/setup')
     let setup = await get('/setup')
     assert.equal(setup.status, 200)
-    assert.match(await setup.text(), /Welcome aboard/)
+    assert.match(await setup.text(), /Welcome to Ent/)
     fakeApi.status = { ...fakeApi.status, setupRequired: false, authenticated: true }
   })
 
