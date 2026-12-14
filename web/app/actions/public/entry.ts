@@ -3,7 +3,9 @@ import { run } from 'remix/component'
 
 import { installQuietTraversals } from './quiet-back.ts'
 import { universalZone } from './routine-format.ts'
+import { forgetOtherAccounts } from './signed-in-account.ts'
 
+forgetOtherAccounts(document.querySelector<HTMLElement>('.app[data-account]')?.dataset.account)
 installQuietTraversals()
 
 const app = run({

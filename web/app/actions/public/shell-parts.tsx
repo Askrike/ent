@@ -12,6 +12,7 @@ import { dismissToast, showToast, toast, watchToasts, type Toast } from './toast
 import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
 import { ConfirmDialog } from './ui.tsx'
+import { forgetThisAccount } from './signed-in-account.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
 import { FamilyToggle, familyState } from './family-toggle.tsx'
 import { publishSessions } from './recent-sessions.ts'
@@ -91,13 +92,10 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
   let serverVersion = ''
 
   async function signOut() {
+    await forgetThisAccount()
     try {
       await api('/api/v1/auth/logout', { method: 'POST' })
     } catch {}
-    try {
-      sessionStorage.clear()
-    } catch {}
-    navigator.serviceWorker?.controller?.postMessage('clear-pages')
     location.href = '/login'
   }
 
@@ -159,7 +157,7 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
         <ConfirmDialog
           open={confirmingSignOut}
           title="Sign out?"
-          body="You will need to sign in with GitHub again to use the dashboard on this device."
+          body="You will need to sign in with GitHub again to use the dashboard on this device, and it stops getting notifications."
           confirmLabel="Sign out"
           confirmIcon="logout"
           onConfirm={signOut}

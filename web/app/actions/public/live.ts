@@ -1,3 +1,4 @@
+import { api } from './api.ts'
 import type { LiveEvent } from './types.ts'
 
 export type LiveState = 'connecting' | 'live' | 'offline'
@@ -99,6 +100,7 @@ function open() {
     setState(navigator.onLine ? 'connecting' : 'offline')
     if (source?.readyState === EventSource.CLOSED) {
       source = null
+      if (navigator.onLine) api('/api/v1/me').catch(() => {})
       let delay = Math.min(maxRetryMs, firstRetryMs * 2 ** failedOpens)
       failedOpens++
       setTimeout(() => {

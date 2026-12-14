@@ -106,6 +106,7 @@ export function Shell(
       <div
         class="app"
         data-timezone={status.user ? status.user.timezone || 'unset' : undefined}
+        data-account={status.user?.id}
         style={{ '--sidebar-width': `${sidebarWidth}px` }}
       >
         <a class="skip-link" href="#content">
