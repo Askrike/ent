@@ -38,6 +38,7 @@ import type { Message, Routine, SessionEvent } from './types.ts'
 import { Spinner, prefersAutofocus } from './ui.tsx'
 
 const dismissedKey = 'bat-dismissed-messages'
+const replacementGraceMs = 1500
 
 function readDismissed() {
   try {
@@ -64,6 +65,7 @@ const sourceLabels: Record<string, string> = {
 export function MessageQueue(handle: Handle<{ messages: Message[]; target: SessionTarget; onChange: (message: Message) => void }>) {
   let busy = new Set<string>()
   let sendingNow = new Map<string, Message>()
+  let failedNow = new Set<string>()
   let dismissed = new Set<string>()
   let now = Date.now()
 
@@ -106,8 +108,12 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
     act(
       message,
       async () => {
-        await cancelMessage(handle.props.target, message.id)
+        await cancelMessage(handle.props.target, message.id).catch((caught) => {
+          failedNow.add(message.id)
+          throw caught
+        })
         let replacement = await sendMessage(handle.props.target, message.text, 'interrupt').catch((caught) => {
+          failedNow.add(message.id)
           handle.props.onChange({ ...message, status: 'cancelled' })
           throw caught
         })
@@ -116,8 +122,12 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
       },
       'Could not send it now',
     ).finally(() => {
-      sendingNow.delete(message.id)
-      handle.update()
+      let release = () => {
+        sendingNow.delete(message.id)
+        handle.update()
+      }
+      if (failedNow.has(message.id)) release()
+      else setTimeout(release, replacementGraceMs)
     })
   }
 
