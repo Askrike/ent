@@ -172,11 +172,20 @@ function notFound(context: AppContext, status: Status, section: Section, what: s
 
 const reposWaitMs = 400
 
-async function quickRepos(api: BatApi) {
+type RepoChip = Pick<Repo, 'fullName' | 'private'>
+
+const lastReposByUser = new Map<string, RepoChip[]>()
+
+async function quickRepos(api: BatApi, userId: string | undefined) {
   let listed = api<Repo[]>('/api/v1/github/repos')
-    .then((repos) => (repos ?? []).map(({ fullName, private: isPrivate }) => ({ fullName, private: isPrivate })))
+    .then((repos) => {
+      let chips = (repos ?? []).map(({ fullName, private: isPrivate }) => ({ fullName, private: isPrivate }))
+      if (userId) lastReposByUser.set(userId, chips)
+      return chips
+    })
     .catch(() => null)
-  return Promise.race([listed, new Promise<null>((resolve) => setTimeout(() => resolve(null), reposWaitMs))])
+  let earlier = userId ? (lastReposByUser.get(userId) ?? null) : null
+  return Promise.race([listed, new Promise<RepoChip[] | null>((resolve) => setTimeout(() => resolve(earlier), reposWaitMs))])
 }
 
 async function sessionsOrUndefined(api: BatApi, path: string) {
@@ -617,7 +626,7 @@ export default createController(routes, {
           api<EnvVar[]>('/api/v1/env'),
           api<ApiToken[]>('/api/v1/tokens'),
           api<User>('/api/v1/me').catch(() => status.user),
-          quickRepos(api),
+          quickRepos(api, status.user?.id),
         ])
         let github = context.url.searchParams.get('github')
         let flash: Flash | undefined =
