@@ -282,7 +282,21 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
     connect(false, true)
   }
 
-  window.addEventListener('online', resumeLost)
+  let wentOffline = false
+
+  function noteOffline() {
+    wentOffline = true
+  }
+
+  function backOnline() {
+    let stale = wentOffline && !lost && socket?.readyState === WebSocket.OPEN
+    wentOffline = false
+    if (stale && !disposed) connect(false, true)
+    else resumeLost()
+  }
+
+  window.addEventListener('offline', noteOffline)
+  window.addEventListener('online', backOnline)
   document.addEventListener('visibilitychange', resumeLost)
 
   function connect(fresh = false, silent = false) {
@@ -381,7 +395,8 @@ export function openTerminal(container: HTMLElement, sandboxId: string, options:
     },
     dispose() {
       disposed = true
-      window.removeEventListener('online', resumeLost)
+      window.removeEventListener('offline', noteOffline)
+      window.removeEventListener('online', backOnline)
       document.removeEventListener('visibilitychange', resumeLost)
       clearTimeout(retryTimer)
       stopTouch()
