@@ -77,6 +77,7 @@ var migrations = []migration{
 		`ALTER TABLE sandboxes ADD COLUMN stop_reason TEXT NOT NULL DEFAULT ''`,
 		`UPDATE sandboxes SET stopped_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE state = 'stopped'`,
 	),
+	execAll(usageSchema),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

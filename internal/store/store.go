@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -24,6 +25,7 @@ var ErrNameTaken = errors.New("name taken")
 type Store struct {
 	db      *sql.DB
 	secrets *Secrets
+	usage   atomic.Bool
 }
 
 const schema = `
@@ -764,7 +766,10 @@ func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: sandboxes.name") {
 		return ErrNameTaken
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return s.syncUsage(ctx, r.ID)
 }
 
 func (s *Store) Sandbox(ctx context.Context, idOrName string) (SandboxRecord, error) {
@@ -855,8 +860,10 @@ func (s *Store) SetSandboxState(ctx context.Context, id string, state api.Sandbo
 		args = append(args, id)
 	}
 	q += ` WHERE id = ?4`
-	_, err := s.db.ExecContext(ctx, q, args...)
-	return err
+	if _, err := s.db.ExecContext(ctx, q, args...); err != nil {
+		return err
+	}
+	return s.syncUsage(ctx, id)
 }
 
 func (s *Store) SwapSandboxState(ctx context.Context, id string, from, to api.SandboxState) (bool, error) {
@@ -865,12 +872,17 @@ func (s *Store) SwapSandboxState(ctx context.Context, id string, from, to api.Sa
 		return false, err
 	}
 	n, err := res.RowsAffected()
-	return n == 1, err
+	if err != nil || n != 1 {
+		return false, err
+	}
+	return true, s.syncUsage(ctx, id)
 }
 
 func (s *Store) MoveSandbox(ctx context.Context, id, nodeID string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE sandboxes SET node_id = ?, ip = '', state = ?, error = '', updated_at = ?3, stopped_at = COALESCE(stopped_at, ?3) WHERE id = ?`, nodeID, string(api.SandboxStopped), time.Now().Unix(), id)
-	return err
+	if _, err := s.db.ExecContext(ctx, `UPDATE sandboxes SET node_id = ?, ip = '', state = ?, error = '', updated_at = ?3, stopped_at = COALESCE(stopped_at, ?3) WHERE id = ?`, nodeID, string(api.SandboxStopped), time.Now().Unix(), id); err != nil {
+		return err
+	}
+	return s.syncUsage(ctx, id)
 }
 
 func (s *Store) SetSandboxProvisioned(ctx context.Context, id string) error {
@@ -902,6 +914,9 @@ func (s *Store) DeleteSandbox(ctx context.Context, id string) error {
 		if _, err := tx.ExecContext(ctx, q, id); err != nil {
 			return err
 		}
+	}
+	if err := closeUsageTx(ctx, tx, id, time.Now()); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
