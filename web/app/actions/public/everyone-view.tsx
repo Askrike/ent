@@ -35,7 +35,6 @@ function people(sandboxes: Sandbox[], sessions: ClaudeSession[]): Person[] {
       byKey.set(key, person)
     }
     person.sandboxes.push(sandbox)
-    if (sandbox.updatedAt > person.latest) person.latest = sandbox.updatedAt
   }
   for (let session of [...sessions].sort(byUpdated)) {
     let person = byKey.get(ownerOf.get(session.sandboxId) ?? '')
@@ -43,7 +42,8 @@ function people(sandboxes: Sandbox[], sessions: ClaudeSession[]): Person[] {
     person.sessions.push(session)
     if (session.updatedAt > person.latest) person.latest = session.updatedAt
   }
-  return [...byKey.values()].sort((a, b) => b.latest.localeCompare(a.latest) || a.login.localeCompare(b.login))
+  let running = (person: Person) => person.sandboxes.filter((sandbox) => sandbox.state === 'running').length
+  return [...byKey.values()].sort((a, b) => b.latest.localeCompare(a.latest) || running(b) - running(a) || a.login.localeCompare(b.login))
 }
 
 export const EveryoneView = clientEntry(
@@ -111,7 +111,7 @@ export const EveryoneView = clientEntry(
                     <h2 class="everyone-person-name">{person.login}</h2>
                     <span class="muted small">
                       {person.sandboxes.length} {person.sandboxes.length === 1 ? 'sandbox' : 'sandboxes'}, {running} running
-                      {person.latest && <> · active {timeAgo(person.latest, now)}</>}
+                      {person.latest && <> · last session {timeAgo(person.latest, now)}</>}
                     </span>
                   </header>
                   <table class="table everyone-sandboxes">
