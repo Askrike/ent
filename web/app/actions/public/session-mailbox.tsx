@@ -133,7 +133,7 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
         {waiting.length > 0 && (
           <div class="mailbox-head">
             <span class="mailbox-title">Queued for this session</span>
-            <span class="hint hide-sm">sent one at a time, after the current turn</span>
+            <span class="hint hide-sm">{waiting.every((message) => message.mode === 'interrupt') ? 'sent as soon as Claude stops' : 'sent one at a time, after the current turn'}</span>
           </div>
         )}
         <ol class="mailbox-list">

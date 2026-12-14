@@ -1184,7 +1184,7 @@ export const SessionView = clientEntry(
                 let message: PendingMessage = { id: ++pendingId, text, starting, answering: Boolean(question) || waiting, mode, beside: false, toIdle, sentAt: Date.now() }
                 if (!echoesInTranscript(message, message.sentAt)) setTimeout(scheduleRender, queuedEchoDelayMs)
                 let before = session
-                if (toIdle) turnSentAt = Date.now()
+                if (toIdle || mode === 'interrupt') turnSentAt = Date.now()
                 pending.push(message)
                 changeLocally({ working: true, archived: false })
                 stuck = true
