@@ -43,6 +43,7 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 - `transcript.rs`: the transcript is a GPUI `list` (virtualized, variable height, tail-following). Markdown is parsed once per message; new events splice rows in and tool results remeasure only their row, so streaming never re-renders the whole transcript.
 - `input.rs`: a multi-line text input with IME support, built on GPUI's input handler.
 - `palette.rs`, `dialogs.rs`, `signin.rs`, `views.rs`, `workspace.rs`: the screens.
+- Settings → This app shows the running version (commit and build time). After the app restarts into an update, it says so and names the new version.
 - The app icon is the ent tree from the dashboard: embedded in the Windows `.exe`, set as the window icon, added to the Start menu on Windows and to the app launcher on Linux on first start, and bundled as `ent.icns` in the macOS `ent.app`.
 - Fonts (Geist and Geist Mono, OFL) are bundled so the app looks the same everywhere.
 
