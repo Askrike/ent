@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 func addSandbox(t *testing.T, s *Server, userID, id, parent string) store.SandboxRecord {
@@ -206,7 +206,7 @@ func TestAdminSandboxKeepsTokenWhenSandboxAccessIsOff(t *testing.T) {
 	plain, _ := s.store.Sandbox(ctx, rec.ID)
 	cfg = &agentproto.Configure{Env: map[string]string{}}
 	if s.addSandboxAccess(ctx, plain, cfg) != nil {
-		t.Fatal("demoted sandbox still has båt access")
+		t.Fatal("demoted sandbox still has Ent access")
 	}
 	if _, err := s.store.SandboxTokenID(ctx, rec.ID); err == nil {
 		t.Fatal("token survived demotion with sandbox access off")

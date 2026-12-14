@@ -103,7 +103,7 @@ export interface NewSandboxCommand {
 }
 
 export function newSandboxCommand(command: NewSandboxCommand) {
-  let parts = ['bat new']
+  let parts = ['ent new']
   if (command.name.trim()) parts.push(cliQuote(command.name.trim()))
   if (command.from) parts.push(`--from ${cliQuote(command.from)}`)
   if (command.size.name === 'custom') parts.push(`--cpus ${command.size.cpus} --memory ${command.size.memoryMB} --disk ${command.size.diskGB}`)

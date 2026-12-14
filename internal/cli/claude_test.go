@@ -3,7 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"github.com/anforsm/bat.dev/internal/claudelive"
+	"github.com/Askrike/ent/internal/claudelive"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func TestFindSession(t *testing.T) {
@@ -49,14 +49,14 @@ func TestSessionStatus(t *testing.T) {
 }
 
 func TestSessionLabel(t *testing.T) {
-	s := api.ClaudeSession{Title: "Fix login", Cwd: "/home/user/app", UpdatedAt: time.Now(), SandboxName: "salty-sloop", Running: true}
+	s := api.ClaudeSession{Title: "Fix login", Cwd: "/home/user/app", UpdatedAt: time.Now(), SandboxName: "mossy-oak", Running: true}
 	label := sessionLabel(s, true, 120)
-	for _, part := range []string{"Fix login", "~/app", "salty-sloop"} {
+	for _, part := range []string{"Fix login", "~/app", "mossy-oak"} {
 		if !strings.Contains(label, part) {
 			t.Errorf("label %q is missing %q", label, part)
 		}
 	}
-	if strings.Contains(sessionLabel(s, false, 120), "salty-sloop") {
+	if strings.Contains(sessionLabel(s, false, 120), "mossy-oak") {
 		t.Error("sandbox name shown without --all")
 	}
 	s.Title = "日本語のテキストを含む非常に長いタイトルのテスト"
@@ -205,7 +205,7 @@ func TestFullDiskAccessPopupParsesAndOffersTheOtherBrowser(t *testing.T) {
 	w := &loginWatcher{terminal: "t_abc"}
 	blocked := api.CookieImport{Browser: "Safari", Error: fullDiskAccessDetail("Visual Studio Code"), App: "Visual Studio Code", Alternatives: []string{"Chrome"}}
 	script := w.fullDiskAccessScript(blocked)
-	for _, want := range []string{"copy from Chrome instead", "open Full Disk Access settings", "bat claude -c", "exit 10", "read all your files"} {
+	for _, want := range []string{"copy from Chrome instead", "open Full Disk Access settings", "ent claude -c", "exit 10", "read all your files"} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("missing %q in %s", want, script)
 		}
@@ -213,7 +213,7 @@ func TestFullDiskAccessPopupParsesAndOffersTheOtherBrowser(t *testing.T) {
 	if out, err := exec.Command("bash", "-n", "-c", script).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	for _, line := range wrap(blocked.Error+" "+strings.Join(fullDiskAccessSteps(blocked.App, "bat claude -c"), " "), popupWidth-6) {
+	for _, line := range wrap(blocked.Error+" "+strings.Join(fullDiskAccessSteps(blocked.App, "ent claude -c"), " "), popupWidth-6) {
 		if len([]rune(line)) > popupWidth-6 {
 			t.Fatalf("line too wide: %q", line)
 		}
@@ -228,8 +228,8 @@ func TestSandboxNamedFirst(t *testing.T) {
 	asked := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked++
-		if r.URL.Path == "/api/v1/sandboxes/salty-sloop" {
-			json.NewEncoder(w).Encode(api.Sandbox{ID: "sb1", Name: "salty-sloop"})
+		if r.URL.Path == "/api/v1/sandboxes/mossy-oak" {
+			json.NewEncoder(w).Encode(api.Sandbox{ID: "sb1", Name: "mossy-oak"})
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -238,9 +238,9 @@ func TestSandboxNamedFirst(t *testing.T) {
 	defer srv.Close()
 	c := &client.Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}
 	ctx := context.Background()
-	for _, args := range [][]string{{"salty-sloop", "fix the tests"}, {"-r", "salty-sloop"}, {"-c", "salty-sloop"}, {"--bg", "salty-sloop", "x"}, {"Salty-Sloop", "hi"}} {
+	for _, args := range [][]string{{"mossy-oak", "fix the tests"}, {"-r", "mossy-oak"}, {"-c", "mossy-oak"}, {"--bg", "mossy-oak", "x"}, {"Salty-Sloop", "hi"}} {
 		sb, rest, err := sandboxNamedFirst(ctx, c, args)
-		if err != nil || sb.Name != "salty-sloop" || slices.ContainsFunc(rest, func(arg string) bool { return strings.EqualFold(arg, "salty-sloop") }) || len(rest) != len(args)-1 {
+		if err != nil || sb.Name != "mossy-oak" || slices.ContainsFunc(rest, func(arg string) bool { return strings.EqualFold(arg, "mossy-oak") }) || len(rest) != len(args)-1 {
 			t.Fatalf("%q: named sandbox not picked: %+v %q %v", args, sb, rest, err)
 		}
 	}
@@ -258,15 +258,15 @@ func TestSandboxNamedFirst(t *testing.T) {
 }
 
 func TestBackInCommandNamesTheSession(t *testing.T) {
-	if got := backInCommand("salty-sloop", "15a38328-e914-4952-894d-5a70414db7a5"); got != "bat claude salty-sloop -r 15a38328" {
+	if got := backInCommand("mossy-oak", "15a38328-e914-4952-894d-5a70414db7a5"); got != "ent claude mossy-oak -r 15a38328" {
 		t.Fatalf("got %q", got)
 	}
 }
 
 func TestSandboxNamedAfterTheFlags(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/sandboxes/salty-sloop" {
-			json.NewEncoder(w).Encode(api.Sandbox{ID: "sb1", Name: "salty-sloop"})
+		if r.URL.Path == "/api/v1/sandboxes/mossy-oak" {
+			json.NewEncoder(w).Encode(api.Sandbox{ID: "sb1", Name: "mossy-oak"})
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -274,13 +274,13 @@ func TestSandboxNamedAfterTheFlags(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := &client.Client{URL: srv.URL, Token: "t", HTTP: srv.Client()}
-	if got := sandboxNamedLater(context.Background(), c, []string{"--model", "haiku", "salty-sloop", "-p", "hi there"}); got != "salty-sloop" {
+	if got := sandboxNamedLater(context.Background(), c, []string{"--model", "haiku", "mossy-oak", "-p", "hi there"}); got != "mossy-oak" {
 		t.Fatalf("got %q", got)
 	}
 	if got := sandboxNamedLater(context.Background(), c, []string{"--model", "haiku", "fix-the-tests"}); got != "" {
 		t.Fatalf("a prompt was taken for a sandbox: %q", got)
 	}
-	if got := strings.Join(withoutArg([]string{"--model", "haiku", "salty-sloop", "-p", "hi there"}, "salty-sloop"), " "); got != "--model haiku -p 'hi there'" {
+	if got := strings.Join(withoutArg([]string{"--model", "haiku", "mossy-oak", "-p", "hi there"}, "mossy-oak"), " "); got != "--model haiku -p 'hi there'" {
 		t.Fatalf("shown as %q", got)
 	}
 }

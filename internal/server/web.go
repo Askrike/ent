@@ -21,7 +21,7 @@ import (
 func (s *Server) webHandler() http.Handler {
 	if s.cfg.WebUpstream == "" {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			previewError(w, http.StatusServiceUnavailable, "Dashboard not running", "The båt API is up, but no dashboard is configured. Start the server with --web-dir or --web-upstream.")
+			previewError(w, http.StatusServiceUnavailable, "Dashboard not running", "The Ent API is up, but no dashboard is configured. Start the server with --web-dir or --web-upstream.")
 		})
 	}
 	target, err := url.Parse(s.cfg.WebUpstream)
@@ -125,7 +125,7 @@ func (s *Server) runTLS(ctx context.Context, srv *http.Server) error {
 		srv.Shutdown(shutdownCtx)
 		httpSrv.Shutdown(shutdownCtx)
 	}()
-	s.log.Info("bat server listening with automatic TLS", "addr", srv.Addr, "url", s.cfg.BaseURL)
+	s.log.Info("ent server listening with automatic TLS", "addr", srv.Addr, "url", s.cfg.BaseURL)
 	err := srv.ListenAndServeTLS("", "")
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil

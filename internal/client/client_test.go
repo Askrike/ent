@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func notFoundServer(t *testing.T, message string) *Client {
@@ -45,7 +45,7 @@ func TestSandboxNotFoundNamesTheSandbox(t *testing.T) {
 
 func TestOtherNotFoundErrorsAreKept(t *testing.T) {
 	c := notFoundServer(t, "session not found")
-	err := c.ArchiveSession(context.Background(), "salty-sloop", "3f9a")
+	err := c.ArchiveSession(context.Background(), "mossy-oak", "3f9a")
 	if err == nil || err.Error() != "session not found" {
 		t.Fatalf("ArchiveSession error = %v", err)
 	}
@@ -59,8 +59,8 @@ func TestReconnectGivesUpOnlyWhenItCannotSucceed(t *testing.T) {
 	}{
 		{401, "sign in again", true},
 		{404, "sandbox not found", true},
-		{409, "sandbox salty-sloop is stopped", true},
-		{409, "sandbox salty-sloop is starting", false},
+		{409, "sandbox mossy-oak is stopped", true},
+		{409, "sandbox mossy-oak is starting", false},
 		{502, "worker is offline", false},
 		{503, "control plane is restarting", false},
 	} {

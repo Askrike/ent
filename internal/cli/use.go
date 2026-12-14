@@ -8,13 +8,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 const sandboxEnv = "BAT_SANDBOX"
 
-var errNoSandboxSelected = errors.New("no sandbox selected: run bat use <sandbox> in this terminal or set $" + sandboxEnv)
+var errNoSandboxSelected = errors.New("no sandbox selected: run ent use <sandbox> in this terminal or set $" + sandboxEnv)
 
 func useCmd() *cobra.Command {
 	var clearSelection bool
@@ -22,8 +22,8 @@ func useCmd() *cobra.Command {
 		Use:               "use [sandbox]",
 		GroupID:           "sandbox",
 		Short:             "Make a sandbox current in this terminal",
-		Long:              "Every terminal has its own current sandbox. bat new makes the new sandbox current; bat use changes it.\nCommands accept current in place of a sandbox name and use it when you leave the name out (bat rm always needs one).\nWithout a current sandbox they use $BAT_SANDBOX, your only sandbox, or let you pick one in a terminal.",
-		Example:           "  bat use salty-sloop\n  bat use\n  bat use --clear",
+		Long:              "Every terminal has its own current sandbox. ent new makes the new sandbox current; ent use changes it.\nCommands accept current in place of a sandbox name and use it when you leave the name out (ent rm always needs one).\nWithout a current sandbox they use $BAT_SANDBOX, your only sandbox, or let you pick one in a terminal.",
+		Example:           "  ent use mossy-oak\n  ent use\n  ent use --clear",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -66,7 +66,7 @@ func useCmd() *cobra.Command {
 			}
 			return output(map[string]string{"current": name}, func() {
 				success("%s is current in this terminal", bold(name))
-				fmt.Printf("\n  %s       %s\n  %s    %s\n", cyan("bat ssh"), dim("open a shell in it"), cyan("bat claude"), dim("start a Claude Code session in it"))
+				fmt.Printf("\n  %s       %s\n  %s    %s\n", cyan("ent ssh"), dim("open a shell in it"), cyan("ent claude"), dim("start a Claude Code session in it"))
 			})
 		},
 	}
@@ -80,7 +80,7 @@ func chooseSandbox(ctx context.Context, c *client.Client, current string) (api.S
 		return api.Sandbox{}, err
 	}
 	if len(list) == 0 {
-		return api.Sandbox{}, errors.New("you have no sandboxes yet: run bat new")
+		return api.Sandbox{}, errors.New("you have no sandboxes yet: run ent new")
 	}
 	items := make([]string, len(list))
 	selected := 0
@@ -128,11 +128,11 @@ func resolveSandbox(ctx context.Context, c *client.Client, explicit string) (api
 	case len(list) == 1:
 		return list[0], nil
 	case len(list) == 0:
-		return api.Sandbox{}, errors.New("you have no sandboxes yet: run bat new")
+		return api.Sandbox{}, errors.New("you have no sandboxes yet: run ent new")
 	case isTTY(os.Stdin) && isTTY(os.Stderr):
 		sb, err := chooseSandbox(ctx, c, "")
 		if err == nil {
-			info("tip: run %s to make it current in this terminal", cyan("bat use "+sb.Name))
+			info("tip: run %s to make it current in this terminal", cyan("ent use "+sb.Name))
 		}
 		return sb, err
 	}

@@ -167,7 +167,7 @@ func (d Desktop) Launch(ctx context.Context, command string) error {
 	if strings.TrimSpace(command) == "" {
 		return fmt.Errorf("command is empty")
 	}
-	_, err := d.run(ctx, "nohup setsid sh -c "+ShellQuote(command)+" >/tmp/bat-desktop-launch.log 2>&1 </dev/null & sleep 0.3")
+	_, err := d.run(ctx, "nohup setsid sh -c "+ShellQuote(command)+" >/tmp/ent-desktop-launch.log 2>&1 </dev/null & sleep 0.3")
 	return err
 }
 

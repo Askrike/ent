@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 type quotaFlags struct {
@@ -47,7 +47,7 @@ func findUser(ctx context.Context, c *client.Client, login string) (api.User, er
 			return u, nil
 		}
 	}
-	return api.User{}, fmt.Errorf("no user called %s; see bat users ls", login)
+	return api.User{}, fmt.Errorf("no user called %s; see ent users ls", login)
 }
 
 func usersCmd() *cobra.Command {
@@ -95,7 +95,7 @@ func usersCmd() *cobra.Command {
 	addCmd := &cobra.Command{
 		Use:     "add <github-username>",
 		Short:   "Let a GitHub account sign in",
-		Example: "  bat users add octocat\n  bat users add octocat --cpus 4 --memory 8 --disk 100",
+		Example: "  ent users add octocat\n  ent users add octocat --cpus 4 --memory 8 --disk 100",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -117,7 +117,7 @@ func usersCmd() *cobra.Command {
 	quotaCmd := &cobra.Command{
 		Use:               "quota <github-username>",
 		Short:             "Change a user's quota",
-		Example:           "  bat users quota octocat --cpus 16 --memory 32 --disk 400",
+		Example:           "  ent users quota octocat --cpus 16 --memory 32 --disk 400",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeUser,
 		RunE: func(cmd *cobra.Command, args []string) error {

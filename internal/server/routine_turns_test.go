@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 func metaPost(t *testing.T, s *Server, sandboxID, path string, req any) (int, string) {

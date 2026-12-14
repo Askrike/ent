@@ -13,7 +13,7 @@ function sharePath(target: SessionTarget) {
 }
 
 const accessChoices: { access: SessionShareAccess; label: string; detail: string }[] = [
-  { access: 'members', label: 'Signed-in members', detail: 'Anyone who can sign in to this båt can read the session.' },
+  { access: 'members', label: 'Signed-in members', detail: 'Anyone who can sign in to this Ent can read the session.' },
   { access: 'public', label: 'Anyone with the link', detail: 'No sign-in needed. Treat the link like a password.' },
 ]
 

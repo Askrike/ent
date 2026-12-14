@@ -12,7 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/version"
 )
 
 var jsonOutput bool
@@ -22,8 +22,8 @@ const interruptedExitCode = 130
 func Execute() int {
 	root := &cobra.Command{
 		Use:           "bat",
-		Short:         "båt: self-hosted cloud sandboxes for coding agents",
-		Long:          "båt runs persistent Linux microVMs on your own servers, with GitHub and Claude Code ready inside.",
+		Short:         "Ent: self-hosted cloud sandboxes for coding agents",
+		Long:          "Ent runs persistent Linux microVMs on your own servers, with GitHub and Claude Code ready inside.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       version.Version,

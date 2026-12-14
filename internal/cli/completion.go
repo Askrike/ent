@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 const completionTimeout = 3 * time.Second

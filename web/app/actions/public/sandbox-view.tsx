@@ -833,7 +833,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
             <h2 class="card-title">
               Connect from your machine
             </h2>
-            <a class="btn btn-ghost btn-sm" href="https://github.com/anforsm/bat.dev#cli" target="_blank" rel="noopener">
+            <a class="btn btn-ghost btn-sm" href="https://github.com/Askrike/ent#cli" target="_blank" rel="noopener">
               <Icon name="book" size={13} />
               CLI docs
             </a>
@@ -841,27 +841,27 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
           <div class="card-body grid-2">
             <div class="stack-sm">
               <span class="label">Shell</span>
-              <CodeBlock code={`bat ssh ${name}`} />
+              <CodeBlock code={`ent ssh ${name}`} />
             </div>
             <div class="stack-sm">
               <span class="label">Claude Code</span>
-              <CodeBlock code={`bat use ${name}\nbat claude`} />
+              <CodeBlock code={`ent use ${name}\nbat claude`} />
             </div>
             <div class="stack-sm">
               <span class="label">Start a session</span>
-              <CodeBlock code={`bat sessions start -s ${name} "fix the failing tests"`} />
+              <CodeBlock code={`ent sessions start -s ${name} "fix the failing tests"`} />
             </div>
             <div class="stack-sm">
               <span class="label">Run a command</span>
-              <CodeBlock code={`bat exec ${name} -- git status`} />
+              <CodeBlock code={`ent exec ${name} -- git status`} />
             </div>
             <div class="stack-sm">
               <span class="label">Desktop</span>
-              <CodeBlock code={`bat desktop ${name}`} />
+              <CodeBlock code={`ent desktop ${name}`} />
             </div>
             <div class="stack-sm">
               <span class="label">Forward a port to localhost</span>
-              <CodeBlock code={`bat forward ${name} 3000`} />
+              <CodeBlock code={`ent forward ${name} 3000`} />
             </div>
           </div>
         </section>

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 const (

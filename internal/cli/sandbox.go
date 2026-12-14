@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func mustClient() (*client.Client, error) {
@@ -45,7 +45,7 @@ func newCmd() *cobra.Command {
 		GroupID: "sandbox",
 		Short:   "Create a sandbox",
 		Long:    "Creates a sandbox from the base image, or with --from from a saved template: a copy of the template's disk, the same size unless you pass a size. It goes to the worker in its group with the most free memory: the default group, the group given with --group, or for a template the group of the template's worker. When the template has a setup command, bat waits for it and shows its result.",
-		Example: "  bat new\n  bat new my-app --size large --repo anforsm/mumis\n  bat new -e DEBUG=1 --worker hetzner-1\n  bat new trainer --group gpu\n  bat create --from web-stack pr-42",
+		Example: "  ent new\n  ent new my-app --size large --repo anforsm/mumis\n  ent new -e DEBUG=1 --worker hetzner-1\n  ent new trainer --group gpu\n  ent create --from web-stack pr-42",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -127,7 +127,7 @@ func listCmd() *cobra.Command {
 			}
 			return output(list, func() {
 				if len(list) == 0 {
-					fmt.Println(dim("No sandboxes yet. Create one with ") + cyan("bat new"))
+					fmt.Println(dim("No sandboxes yet. Create one with ") + cyan("ent new"))
 					return
 				}
 				current, _ := currentSandbox()
@@ -174,7 +174,7 @@ func infoCmd() *cobra.Command {
 				kv := func(k, v string) { fmt.Printf("  %s %s\n", dim(fmt.Sprintf("%-10s", k)), v) }
 				fmt.Println(bold(s.Name) + "  " + sandboxState(s))
 				if s.WorkerOffline {
-					fmt.Println("  " + yellow(fmt.Sprintf("worker %s is offline, so this sandbox cannot be reached until it reconnects (bat worker ls)", s.NodeName)))
+					fmt.Println("  " + yellow(fmt.Sprintf("worker %s is offline, so this sandbox cannot be reached until it reconnects (ent worker ls)", s.NodeName)))
 				}
 				kv("id", s.ID)
 				kv("dashboard", c.URL+"/sandboxes/"+s.ID)
@@ -369,9 +369,9 @@ func waitUntilRunning(ctx context.Context, c *client.Client, sb api.Sandbox, noW
 		}
 		fmt.Println()
 		nextSteps([][2]string{
-			{"bat ssh", "open a shell in it (it is current in this terminal)"},
-			{"bat claude", "start Claude Code in it"},
-			{"bat desktop " + sb.Name, "open the desktop in your browser"},
+			{"ent ssh", "open a shell in it (it is current in this terminal)"},
+			{"ent claude", "start Claude Code in it"},
+			{"ent desktop " + sb.Name, "open the desktop in your browser"},
 		})
 	})
 }
@@ -414,7 +414,7 @@ func moveCmd() *cobra.Command {
 		GroupID:           "sandbox",
 		Short:             "Move a stopped sandbox to another worker",
 		Long:              "Copies a stopped sandbox's disk to another worker and removes it from the old one. Without --worker it goes to the worker in the same group with the most free memory. Starting a sandbox whose worker is full or draining moves it the same way.",
-		Example:           "  bat move my-app\n  bat move my-app --worker hetzner-2",
+		Example:           "  ent move my-app\n  ent move my-app --worker hetzner-2",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -493,7 +493,7 @@ func forkCmd() *cobra.Command {
 		GroupID:           "sandbox",
 		Short:             "Create a copy of a sandbox, disk and all",
 		Long:              "Copies a sandbox's disk into a new sandbox on the same worker, or for a stopped sandbox on another worker in its group when that one is full, with the same size, repositories and environment variables. The copy boots fresh: files, installed packages, git checkouts and Claude Code history carry over, running processes do not.\nForking a running sandbox pauses writes to its disk while it is copied, a minute or more with several GB of data; nothing in it is restarted. Stop it first to avoid the pause.",
-		Example:           "  bat fork my-app\n  bat fork my-app try-postgres-17\n  for i in 1 2 3; do bat fork my-app --no-wait; done",
+		Example:           "  ent fork my-app\n  ent fork my-app try-postgres-17\n  for i in 1 2 3; do ent fork my-app --no-wait; done",
 		Args:              cobra.RangeArgs(1, 2),
 		ValidArgsFunction: completeSandboxes,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -549,13 +549,13 @@ func toolsCmd() *cobra.Command {
 		GroupID:           "sandbox",
 		Short:             "Show or change the tools Claude Code gets in a sandbox",
 		Long:              "Every sandbox starts with every tool on. Turning one off removes its MCP server and its instructions from Claude Code in that sandbox; turning it on adds them back. Running sandboxes are updated right away, and forks and templates keep the tools of the sandbox they copy.\n\nTools:\n" + toolList(),
-		Example:           "  bat tools my-app\n  bat tools my-app off android desktop\n  bat tools on android",
+		Example:           "  ent tools my-app\n  ent tools my-app off android desktop\n  ent tools on android",
 		ValidArgsFunction: completeSandboxThenTools,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 1 || (len(args) >= 3 && (args[1] == "on" || args[1] == "off")) {
 				return nil
 			}
-			return errors.New("use bat tools <sandbox>, or bat tools <sandbox> on|off <tool>...")
+			return errors.New("use ent tools <sandbox>, or ent tools <sandbox> on|off <tool>...")
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()

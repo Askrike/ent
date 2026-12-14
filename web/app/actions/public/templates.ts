@@ -31,7 +31,7 @@ export function templateSizeChoice(template: Template, sizes: Size[]): TemplateS
 }
 
 export function saveTemplateCommand(sandbox: string, name: string, setup: string) {
-  let parts = ['bat template save', cliQuote(sandbox), cliQuote(name.trim() || sandbox)]
+  let parts = ['ent template save', cliQuote(sandbox), cliQuote(name.trim() || sandbox)]
   if (setup.trim()) parts.push(`--setup ${cliQuote(setup.trim())}`)
   return parts.join(' ')
 }

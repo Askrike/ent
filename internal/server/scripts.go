@@ -122,7 +122,7 @@ case ":$PATH:" in
 esac
 
 if ! (: </dev/tty) 2>/dev/null; then
-  echo "Run this next: bat login $BAT_URL"
+  echo "Run this next: ent login $BAT_URL"
   exit 0
 fi
 

@@ -16,9 +16,9 @@ import (
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/tunnel"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/tunnel"
 )
 
 var ErrNodeOffline = errors.New("worker is offline")

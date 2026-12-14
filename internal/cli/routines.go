@@ -7,8 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func sessionStartCmd() *cobra.Command {
@@ -18,9 +18,9 @@ func sessionStartCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "start <prompt>",
 		Short: "Start a Claude session with a first prompt, without attaching to it",
-		Long: "Starts Claude Code in tmux in the sandbox, the same live session you get from bat claude or the dashboard.\n" +
+		Long: "Starts Claude Code in tmux in the sandbox, the same live session you get from ent claude or the dashboard.\n" +
 			"With --wait it prints Claude's answer to the first turn.",
-		Example: "  bat sessions start 'run the tests and fix what fails'\n  bat sessions start --wait --cwd app 'summarize the open TODOs'",
+		Example: "  ent sessions start 'run the tests and fix what fails'\n  ent sessions start --wait --cwd app 'summarize the open TODOs'",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -41,7 +41,7 @@ func sessionStartCmd() *cobra.Command {
 					fmt.Println(s.LastMessage)
 					return
 				}
-				success("started session %s in %s; open it with %s", bold(s.ID[:8]), bold(sb.Name), cyan("bat sessions "+s.ID[:8]))
+				success("started session %s in %s; open it with %s", bold(s.ID[:8]), bold(sb.Name), cyan("ent sessions "+s.ID[:8]))
 			})
 		},
 	}
@@ -64,7 +64,7 @@ func sessionSendCmd() *cobra.Command {
 		Short: "Send a message to a session, now or later",
 		Long: "The message is delivered when Claude is idle, as its own turn, starting the sandbox and resuming the session if needed.\n" +
 			"--interrupt stops the current turn first. --at sends it later instead (16:00, tomorrow 9:00, in 2h or ISO 8601) as a one-shot routine.",
-		Example: "  bat sessions send 3f9a 'also update the changelog'\n  bat sessions send 3f9a --at 16:00 'check whether CI is green and merge if it is'\n  bat sessions send 3f9a --wait 'what is left to do?'",
+		Example: "  ent sessions send 3f9a 'also update the changelog'\n  ent sessions send 3f9a --at 16:00 'check whether CI is green and merge if it is'\n  ent sessions send 3f9a --wait 'what is left to do?'",
 		Args:    cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -91,7 +91,7 @@ func sessionSendCmd() *cobra.Command {
 					if res.Routine.NextFireAt != nil {
 						when = inRoutineZone(*res.Routine.NextFireAt, res.Routine.Timezone).Format("Mon 2 Jan 15:04 MST")
 					}
-					success("scheduled for %s as routine %s; cancel it with %s", bold(when), bold(res.Routine.Name), cyan("bat routine rm "+res.Routine.Name))
+					success("scheduled for %s as routine %s; cancel it with %s", bold(when), bold(res.Routine.Name), cyan("ent routine rm "+res.Routine.Name))
 				case res.Message != nil && res.Message.Reply != "":
 					fmt.Println(res.Message.Reply)
 				case res.Message != nil:
@@ -119,10 +119,10 @@ func routineCmd() *cobra.Command {
 		Long: "A routine runs a prompt when one of its triggers fires: a cron schedule, a fixed interval, a one-time time, or a webhook POST.\n" +
 			"Each run either starts a new Claude session (in a sandbox, a fresh fork of one, or a fresh sandbox from a template) or messages an existing session.\n" +
 			"Runs are unattended: Claude decides on its own and explains, unless --consult is set.",
-		Example: "  bat routine create nightly --cron '0 3 * * *' --sandbox web --prompt 'run the e2e suite and fix what broke'\n" +
-			"  bat routine create qa --webhook --template web-stack --prompt 'test {{sha}} in the browser'\n" +
-			"  bat routine edit nightly --tries 3 --retry-after 1h\n" +
-			"  bat routine run nightly\n  bat routine runs nightly",
+		Example: "  ent routine create nightly --cron '0 3 * * *' --sandbox web --prompt 'run the e2e suite and fix what broke'\n" +
+			"  ent routine create qa --webhook --template web-stack --prompt 'test {{sha}} in the browser'\n" +
+			"  ent routine edit nightly --tries 3 --retry-after 1h\n" +
+			"  ent routine run nightly\n  ent routine runs nightly",
 	}
 	cmd.AddCommand(routineListCmd(), routineCreateCmd(), routineEditCmd(), routineShowCmd(), routineRunCmd(), routineRunsCmd(),
 		routineStatusCmd("pause", "Stop a routine from firing until you resume it", api.RoutinePaused),
@@ -175,7 +175,7 @@ func routineListCmd() *cobra.Command {
 			}
 			return output(list, func() {
 				if len(list) == 0 {
-					info("no routines yet: create one with %s", cyan("bat routine create"))
+					info("no routines yet: create one with %s", cyan("ent routine create"))
 					return
 				}
 				rows := make([][]string, 0, len(list))
@@ -217,8 +217,8 @@ func routineCreateCmd() *cobra.Command {
 			"--sandbox starts a new session in that sandbox, --fork in a fresh fork of it, --template in a fresh sandbox from a template,\n" +
 			"and --session (with --sandbox) messages an existing session instead.\n" +
 			"Times use your time zone (set in the dashboard's Settings) unless --timezone is given. A webhook URL is printed only once.",
-		Example: "  bat routine create standup --cron '0 9 * * 1-5' --sandbox web --prompt 'summarize yesterday’s commits'\n" +
-			"  bat routine create reminder --at 'tomorrow 9:00' --sandbox web --session 3f9a --prompt 'check the deploy'",
+		Example: "  ent routine create standup --cron '0 9 * * 1-5' --sandbox web --prompt 'summarize yesterday’s commits'\n" +
+			"  ent routine create reminder --at 'tomorrow 9:00' --sandbox web --session 3f9a --prompt 'check the deploy'",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -348,7 +348,7 @@ func routineEditCmd() *cobra.Command {
 		Short:   "Change a routine's prompt, title, schedule, time zone or policy",
 		Long: "Only the flags you give change; everything else stays as it is.\n" +
 			"--cron, --every and --at together replace its schedule; its webhook stays. --webhook adds a webhook, and --new-link makes a new URL for it, which stops the old one.",
-		Example: "  bat routine edit nightly --tries 3 --retry-after 1h\n  bat routine edit nightly --cron '0 7 * * 1-5' --timezone Europe/Stockholm\n  bat routine edit deploy-check --new-link",
+		Example: "  ent routine edit nightly --tries 3 --retry-after 1h\n  ent routine edit nightly --cron '0 7 * * 1-5' --timezone Europe/Stockholm\n  ent routine edit deploy-check --new-link",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()

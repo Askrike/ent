@@ -277,7 +277,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           name={worker.name}
           hint={
             <>
-              Lowercase letters, digits and dashes. Used by <code>bat new --worker</code>.
+              Lowercase letters, digits and dashes. Used by <code>ent new --worker</code>.
             </>
           }
           onClose={() => {
@@ -302,7 +302,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
           submitLabel="Save"
           hint={
             <>
-              Lowercase letters, digits and dashes. Used by <code>bat new --group</code>.
+              Lowercase letters, digits and dashes. Used by <code>ent new --group</code>.
             </>
           }
           onClose={() => {

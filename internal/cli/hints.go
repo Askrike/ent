@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 var stoppedSandbox = regexp.MustCompile(`^sandbox (\S+) is stopped$`)
@@ -24,52 +24,52 @@ var unknownTopCommand = regexp.MustCompile(`^unknown command "[^"]*" for "bat"$`
 
 func errorHint(err error) string {
 	if unknownTopCommand.MatchString(err.Error()) {
-		return "bat --help lists every command"
+		return "ent --help lists every command"
 	}
 	if m := stoppedSandbox.FindStringSubmatch(err.Error()); m != nil {
-		return "start it with: bat start " + m[1]
+		return "start it with: ent start " + m[1]
 	}
 	if m := runningMove.FindStringSubmatch(err.Error()); m != nil {
-		return "bat stop " + m[1] + " && bat move " + m[1]
+		return "ent stop " + m[1] + " && ent move " + m[1]
 	}
 	if strings.HasPrefix(err.Error(), "a copy of running ") {
 		if strings.Contains(err.Error(), "fork it again") {
 			return ""
 		}
-		return "stop a sandbox you are not using on that worker (bat ls, bat stop NAME), or stop this one and fork it again"
+		return "stop a sandbox you are not using on that worker (ent ls, ent stop NAME), or stop this one and fork it again"
 	}
 	if strings.HasPrefix(err.Error(), "no worker has room to start ") || strings.HasPrefix(err.Error(), "no worker has room for a copy of ") || strings.Contains(err.Error(), " cannot start because ") && strings.Contains(err.Error(), "no other worker can take ") {
-		return "stop a sandbox you are not using to make room (bat ls, bat stop NAME)"
+		return "stop a sandbox you are not using to make room (ent ls, ent stop NAME)"
 	}
 	if strings.Contains(err.Error(), "no other worker can take ") {
 		if strings.Contains(err.Error(), " is offline") {
-			return "stop a sandbox you are not using on another worker (bat ls, bat stop NAME) or wait until the offline worker is back (bat worker ls)"
+			return "stop a sandbox you are not using on another worker (ent ls, ent stop NAME) or wait until the offline worker is back (ent worker ls)"
 		}
-		return "stop a sandbox you are not using on another worker to make room (bat ls, bat stop NAME)"
+		return "stop a sandbox you are not using on another worker to make room (ent ls, ent stop NAME)"
 	}
 	if strings.Contains(err.Error(), "no worker can take this sandbox") {
 		var refusal *client.APIError
 		if errors.As(err, &refusal) && refusal.Fits != nil {
 			fit := refusal.Fits
-			return fmt.Sprintf("a smaller sandbox fits: --cpus %d --memory %d --disk %d, or stop a sandbox you are not using (bat ls, bat stop NAME)", fit.CPUs, fit.MemoryMB, fit.DiskGB)
+			return fmt.Sprintf("a smaller sandbox fits: --cpus %d --memory %d --disk %d, or stop a sandbox you are not using (ent ls, ent stop NAME)", fit.CPUs, fit.MemoryMB, fit.DiskGB)
 		}
 		if strings.Contains(err.Error(), " is offline") {
-			return "stop a sandbox you are not using (bat ls, bat stop NAME) or wait until the offline worker is back (bat worker ls)"
+			return "stop a sandbox you are not using (ent ls, ent stop NAME) or wait until the offline worker is back (ent worker ls)"
 		}
 		if noSizeFits(err.Error()) {
-			return "no worker has the 1 GB of memory the smallest sandbox needs; stop a sandbox you are not using (bat ls, bat stop NAME)"
+			return "no worker has the 1 GB of memory the smallest sandbox needs; stop a sandbox you are not using (ent ls, ent stop NAME)"
 		}
-		return "stop a sandbox you are not using (bat ls, bat stop NAME) or pick a smaller --size"
+		return "stop a sandbox you are not using (ent ls, ent stop NAME) or pick a smaller --size"
 	}
 	var ae *client.APIError
 	hasSandbox := errors.As(err, &ae) && ae.Sandbox != ""
 	if strings.Contains(err.Error(), "worker is offline") {
 		if hasSandbox {
 			if worker := sandboxWorker(ae.Sandbox); worker != "" {
-				return "its worker " + worker + " is offline; bat worker ls shows when it is back"
+				return "its worker " + worker + " is offline; ent worker ls shows when it is back"
 			}
 		}
-		return "its worker is offline; bat worker ls shows when it is back"
+		return "its worker is offline; ent worker ls shows when it is back"
 	}
 	if !hasSandbox {
 		return ""
@@ -77,11 +77,11 @@ func errorHint(err error) string {
 	switch {
 	case ae.Status == http.StatusNotFound && ae.Message == fmt.Sprintf("sandbox %q not found", ae.Sandbox):
 		if name := closestSandbox(ae.Sandbox); name != "" {
-			return "did you mean " + name + "? (bat ls lists your sandboxes)"
+			return "did you mean " + name + "? (ent ls lists your sandboxes)"
 		}
-		return "bat ls lists your sandboxes"
+		return "ent ls lists your sandboxes"
 	case ae.Status == http.StatusConflict && (ae.Message == "sandbox is not running" || strings.HasSuffix(ae.Message, " is stopped; start it first")):
-		return "start it with: bat start " + ae.Sandbox
+		return "start it with: ent start " + ae.Sandbox
 	}
 	return ""
 }

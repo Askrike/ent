@@ -389,7 +389,7 @@ export function Ports(handle: Handle<{ sandbox: Sandbox; onChange: (ports: Port[
           <div class="card-body grid-2">
             <div class="stack-sm">
               <span class="label">From your machine</span>
-              <CodeBlock code={`bat host ${sandbox.name} ${example}${makePublic ? ' --public' : ''}`} />
+              <CodeBlock code={`ent host ${sandbox.name} ${example}${makePublic ? ' --public' : ''}`} />
             </div>
             <div class="stack-sm">
               <span class="label">Inside the sandbox</span>

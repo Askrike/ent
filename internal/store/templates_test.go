@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func addTestSandbox(t *testing.T, st *Store, rec SandboxRecord) {

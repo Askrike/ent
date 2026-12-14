@@ -21,7 +21,7 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'timezone', label: 'Time zone', icon: 'clock' },
   { id: 'notifications', label: 'Notifications', icon: 'bell' },
   { id: 'session-model', label: 'Session model', icon: 'asterisk' },
-  { id: 'sandbox-access', label: 'båt in sandboxes', icon: 'sandbox' },
+  { id: 'sandbox-access', label: 'Ent in sandboxes', icon: 'sandbox' },
   { id: 'git', label: 'Git identity', icon: 'branch' },
   { id: 'env', label: 'Environment', icon: 'braces' },
   { id: 'tokens', label: 'API tokens', icon: 'key' },
@@ -500,7 +500,7 @@ export const SettingsView = clientEntry(
                     <div class="callout warn">
                       <Icon name="alert" />
                       <div class="stack-sm">
-                        <span>Sign in with GitHub again so båt can see which repositories your sandboxes may use.</span>
+                        <span>Sign in with GitHub again so Ent can see which repositories your sandboxes may use.</span>
                         <div>
                           <a class="btn btn-sm" href={githubSignInHref('/settings#github')} data-rmx-document="">
                             <Icon name="github" size={14} />
@@ -627,7 +627,7 @@ export const SettingsView = clientEntry(
                           class="btn btn-ghost btn-danger"
                           mix={on('click', () => {
                             confirm = {
-                              title: 'Remove the GitHub App from båt?',
+                              title: 'Remove the GitHub App from Ent?',
                               body: 'Nobody can sign in with GitHub any more, and every sandbox loses repository access, until you create a new app. The app stays on GitHub; delete it there if you no longer need it.',
                               label: 'Remove app',
                               action: async () => {
@@ -827,7 +827,7 @@ export const SettingsView = clientEntry(
                         {claude.configured
                           ? 'Sign in with the other account in the Claude tab. If claude.ai opens signed in to the current account, switch accounts there first.'
                           : 'Uses your Pro or Max subscription.'}{' '}
-                        You can also run <code>bat config claude</code>.
+                        You can also run <code>ent config claude</code>.
                       </span>
                       <ErrorText message={errors.claude} />
                     </div>
@@ -884,7 +884,7 @@ export const SettingsView = clientEntry(
               <ToggleCard
                 id="sandbox-access"
                 icon="sandbox"
-                title="båt in sandboxes"
+                title="Ent in sandboxes"
                 enabled={Boolean(integrations.sandboxAccess?.enabled)}
                 busy={busy.has('sandbox-access')}
                 error={errors['sandbox-access']}
@@ -892,11 +892,11 @@ export const SettingsView = clientEntry(
                   task('sandbox-access', async () => {
                     await api('/api/v1/integrations/sandbox-access', { method: 'PUT', body: { enabled } })
                     integrations = { ...integrations, sandboxAccess: { enabled } }
-                    toast.success(enabled ? 'Sandboxes can use båt' : 'Sandbox access turned off', enabled ? 'Running sandboxes are being updated.' : 'Every sandbox token was revoked.')
+                    toast.success(enabled ? 'Sandboxes can use Ent' : 'Sandbox access turned off', enabled ? 'Running sandboxes are being updated.' : 'Every sandbox token was revoked.')
                   })
                 }
               >
-                Sandboxes get the bat CLI, the båt MCP server and the båt skills, so Claude Code can spin up more sandboxes and fan out work.
+                Sandboxes get the ent CLI, the Ent MCP server and the Ent skills, so Claude Code can spin up more sandboxes and fan out work.
                 Each sandbox has its own token that only reaches the sandboxes it created, never your other sandboxes or these settings.
                 Turning this off revokes every sandbox token.
               </ToggleCard>
@@ -1059,7 +1059,7 @@ export const SettingsView = clientEntry(
                       API tokens
                     </h2>
                     <p class="hint" style={{ marginTop: '4px' }}>
-                      For the CLI, MCP server and scripts. <code>bat login</code> creates one for you.
+                      For the CLI, MCP server and scripts. <code>ent login</code> creates one for you.
                     </p>
                   </div>
                 </div>

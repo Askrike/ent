@@ -356,7 +356,7 @@ export function NewSandboxDialog(
                 class="input mono"
                 name="name"
                 value={name}
-                placeholder="optional, like salty-sloop"
+                placeholder="optional, like mossy-oak"
                 pattern={namePattern} maxLength={40}
                 title="Lowercase letters, digits and dashes"
                 autocomplete="off"

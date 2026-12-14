@@ -10,8 +10,8 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/version"
 )
 
 func kvmAvailable() bool {

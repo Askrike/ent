@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-REPO="anforsm/bat.dev"
-IMAGE="${BAT_IMAGE:-ghcr.io/anforsm/bat:latest}"
+REPO="Askrike/ent"
+IMAGE="${BAT_IMAGE:-ghcr.io/askrike/ent:latest}"
 DIR="${BAT_DIR:-/opt/bat}"
 TARGET=""
 ADMIN=""
@@ -11,7 +11,7 @@ WORKER=ask
 
 usage() {
   cat <<USAGE
-Install the båt control plane on this server.
+Install the Ent control plane on this server.
 
   curl -fsSL https://raw.githubusercontent.com/$REPO/main/deploy/install-server.sh | sudo sh -s -- bat.example.com
 
@@ -24,7 +24,7 @@ Options:
   --no-worker            do not run sandboxes on this machine
   --dir <path>           where to keep docker-compose.yml (default /opt/bat)
 
-Give http://localhost:8080 instead of a domain to try båt without HTTPS.
+Give http://localhost:8080 instead of a domain to try Ent without HTTPS.
 Run the same command again to update.
 USAGE
 }
@@ -54,7 +54,7 @@ die() { printf '%s✗ %s%s\n' "$RED" "$*" "$RESET" >&2; exit 1; }
 can_ask() { [ -t 1 ] && (exec </dev/tty) 2>/dev/null; }
 ask() { printf '%s' "$1" >/dev/tty; read -r REPLY </dev/tty || REPLY=""; }
 
-[ "$(uname -s)" = Linux ] || die "the båt server runs on Linux"
+[ "$(uname -s)" = Linux ] || die "the Ent server runs on Linux"
 [ "$(id -u)" -eq 0 ] || die "run this as root: pipe it to 'sudo sh -s -- <domain>'"
 
 if [ -f "$DIR/.env" ] && [ -z "$TARGET" ]; then
@@ -62,7 +62,7 @@ if [ -f "$DIR/.env" ] && [ -z "$TARGET" ]; then
 fi
 if [ -z "$TARGET" ]; then
   can_ask || { usage >&2; exit 1; }
-  printf '%sWhich domain should båt use?%s It and every name under it must point at this server.\n' "$BOLD" "$RESET" >/dev/tty
+  printf '%sWhich domain should Ent use?%s It and every name under it must point at this server.\n' "$BOLD" "$RESET" >/dev/tty
   ask "Domain (e.g. bat.example.com): "
   TARGET="$REPLY"
 fi
@@ -128,7 +128,7 @@ fi
 for port in $PORTS; do
   owner="$(listener_on "$port")"
   if [ -n "$owner" ]; then
-    die "port $port is already in use by $owner. båt needs ports $PORTS. Stop $owner, or run båt behind your existing proxy: https://github.com/$REPO/blob/main/docs/self-hosting.md#behind-a-reverse-proxy"
+    die "port $port is already in use by $owner. Ent needs ports $PORTS. Stop $owner, or run Ent behind your existing proxy: https://github.com/$REPO/blob/main/docs/self-hosting.md#behind-a-reverse-proxy"
   fi
 done
 
@@ -142,15 +142,15 @@ docker compose version >/dev/null 2>&1 || die "Docker Compose is missing; instal
 mkdir -p "$DIR"
 cd "$DIR"
 
-say "Getting the båt image"
+say "Getting the Ent image"
 if docker pull -q "$IMAGE" >/dev/null 2>&1; then
   ok "pulled $IMAGE"
 elif docker image inspect "$IMAGE" >/dev/null 2>&1; then
   ok "using $IMAGE, already on this machine"
 else
-  say "No published image to pull; building båt from source instead, which takes about five minutes"
+  say "No published image to pull; building Ent from source instead, which takes about five minutes"
   IMAGE="bat:local"
-  docker build -q -t "$IMAGE" "https://github.com/$REPO.git#main" >/dev/null || die "could not build båt from https://github.com/$REPO"
+  docker build -q -t "$IMAGE" "https://github.com/$REPO.git#main" >/dev/null || die "could not build Ent from https://github.com/$REPO"
   ok "built $IMAGE"
 fi
 
@@ -202,7 +202,7 @@ volumes:
 YAML
 fi
 
-say "Starting båt"
+say "Starting Ent"
 docker compose up -d --remove-orphans >/dev/null 2>&1 || die "docker compose up failed; see: docker compose -f $DIR/docker-compose.yml logs bat"
 
 reachable() {
@@ -212,23 +212,23 @@ reachable() {
 if [ "$TLS" = 1 ]; then
   say "Waiting for the HTTPS certificate from Let's Encrypt"
 else
-  say "Waiting for båt to answer at $URL"
+  say "Waiting for Ent to answer at $URL"
 fi
 tries=0
 until reachable; do
   tries=$((tries + 1))
   if [ "$tries" -ge 40 ]; then
     if [ "$TLS" = 1 ] && curl -fsSk --max-time 10 --resolve "$DOMAIN:443:127.0.0.1" "$URL/api/v1/status" >/dev/null 2>&1; then
-      die "båt is running, but $URL does not work from outside yet: Let's Encrypt could not get a certificate. Check that ports 80 and 443 are open to the internet in your firewall or cloud security group and that $DOMAIN points at this server, then run this again. Logs: docker compose -f $DIR/docker-compose.yml logs bat"
+      die "Ent is running, but $URL does not work from outside yet: Let's Encrypt could not get a certificate. Check that ports 80 and 443 are open to the internet in your firewall or cloud security group and that $DOMAIN points at this server, then run this again. Logs: docker compose -f $DIR/docker-compose.yml logs bat"
     fi
     docker compose logs --tail 20 bat >&2 || true
-    die "båt did not start; the last lines of its log are above"
+    die "Ent did not start; the last lines of its log are above"
   fi
   sleep 3
 done
 ok "$URL answers"
 
-SETUP_LINK="$(docker compose exec -T bat bat server setup-link 2>/dev/null || true)"
+SETUP_LINK="$(docker compose exec -T bat ent server setup-link 2>/dev/null || true)"
 
 worker_state=""
 if [ -f /var/lib/bat/worker.json ]; then
@@ -249,7 +249,7 @@ elif [ "$WORKER" != no ]; then
     fi
     if [ "$WORKER" != no ]; then
       say "Adding this machine as a worker"
-      JOIN="$(docker compose exec -T bat bat server join-command)"
+      JOIN="$(docker compose exec -T bat ent server join-command)"
       TOKEN="${JOIN##* }"
       if curl -fsSL "$URL/install.sh" | sh -s -- --token "$TOKEN" >/tmp/bat-worker-install.log 2>&1; then
         worker_state=joined
@@ -261,7 +261,7 @@ elif [ "$WORKER" != no ]; then
   fi
 fi
 
-printf '\n%s✓ båt is ready at %s%s\n\n' "$BOLD$GREEN" "$URL" "$RESET"
+printf '\n%s✓ Ent is ready at %s%s\n\n' "$BOLD$GREEN" "$URL" "$RESET"
 if [ -n "$SETUP_LINK" ]; then
   printf '  %sFinish setting up in your browser.%s This link creates the GitHub App that signs people in and makes you the admin:\n\n' "$BOLD" "$RESET"
   printf '    %s%s%s\n\n' "$CYAN" "$SETUP_LINK" "$RESET"

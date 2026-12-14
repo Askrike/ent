@@ -63,7 +63,7 @@ function unreachablePage(context: AppContext, error: unknown) {
     'Server unreachable',
     <AuthFrame>
       <div class="auth-card">
-        <h1>Can’t reach the båt API</h1>
+        <h1>Can’t reach the Ent API</h1>
         <p class="auth-sub">The dashboard is running, but the control plane at <code>{batApiUrl}</code> is not answering.</p>
         <div class="error-text">
           <Icon name="alert" size={14} />

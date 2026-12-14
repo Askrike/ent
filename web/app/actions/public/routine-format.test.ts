@@ -167,7 +167,7 @@ describe('runs per day', () => {
 })
 
 describe('routine tools in transcripts', () => {
-  it('recognises the båt plugin tools only', () => {
+  it('recognises the Ent plugin tools only', () => {
     assert.equal(routineToolKind('mcp__bat__schedule'), 'schedule')
     assert.equal(routineToolKind('mcp__plugin_bat_bat__create_routine'), 'suggest')
     assert.equal(routineToolKind('mcp__other__schedule'), null)

@@ -24,10 +24,10 @@ import (
 
 	"github.com/creack/pty"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/resume"
-	"github.com/anforsm/bat.dev/internal/tunnel"
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/resume"
+	"github.com/Askrike/ent/internal/tunnel"
+	"github.com/Askrike/ent/internal/version"
 )
 
 const (

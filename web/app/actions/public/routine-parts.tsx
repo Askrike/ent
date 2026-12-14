@@ -535,7 +535,7 @@ function WhereField(
           <span class="label">Where</span>
           {templates.length === 0 ? (
             <span class="hint">
-              Save a sandbox as a template first, from its page or with <code>bat template save</code>.
+              Save a sandbox as a template first, from its page or with <code>ent template save</code>.
             </span>
           ) : (
             <select
@@ -858,7 +858,7 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
             </label>
           )}
           <label class="field">
-            <span class="label">If båt missed a run</span>
+            <span class="label">If Ent missed a run</span>
             <select
               class="select"
               value={policy.catchup}

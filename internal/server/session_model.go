@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/tuipane"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/tuipane"
 )
 
 const fallbackSessionModel = "opus"

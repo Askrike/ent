@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/tuipane"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/tuipane"
 )
 
 const permissionPane = `● Creating empty file second.txt

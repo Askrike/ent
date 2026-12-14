@@ -2,5 +2,5 @@ package sandboxskills
 
 import "embed"
 
-//go:embed bat
+//go:embed ent
 var FS embed.FS

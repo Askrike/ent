@@ -1,6 +1,6 @@
-# båt dashboard agent guide
+# Ent dashboard agent guide
 
-The web dashboard for båt.dev, built with Remix 3 (the `remix` package, not React Router or Remix 2). The Go control plane (`bat server`, the rest of this repository) is the public entrypoint: it serves `/api/*`, `/install.sh` and `/download/*` itself and reverse-proxies every other path here.
+The web dashboard for Ent, built with Remix 3 (the `remix` package, not React Router or Remix 2). The Go control plane (`ent server`, the rest of this repository) is the public entrypoint: it serves `/api/*`, `/install.sh` and `/download/*` itself and reverse-proxies every other path here.
 
 ## Commands
 
@@ -13,12 +13,12 @@ pnpm test
 pnpm typecheck
 ```
 
-`pnpm dev` restarts the server on changes, `pnpm hmr` also hot-reloads the browser, `pnpm start` runs in production mode with no build step (this is what `bat server --web-dir web` runs as `node --import remix/node-tsx server.ts`). The dashboard listens on `PORT` (default 44200) and `HOST`.
+`pnpm dev` restarts the server on changes, `pnpm hmr` also hot-reloads the browser, `pnpm start` runs in production mode with no build step (this is what `ent server --web-dir web` runs as `node --import remix/node-tsx server.ts`). The dashboard listens on `PORT` (default 44200) and `HOST`.
 
 ## Environment
 
 - `BAT_API_URL`: internal URL of the Go API (default `http://127.0.0.1:8080`). Server-side rendering calls it, forwarding the browser's `Cookie` header (the `bat_session` cookie set by the API).
-- `BAT_PUBLIC_URL`: public URL of the server, set by `bat server`.
+- `BAT_PUBLIC_URL`: public URL of the server, set by `ent server`.
 - Browser code calls `/api/...` on the same origin with `credentials: 'same-origin'`.
 
 ## Running locally

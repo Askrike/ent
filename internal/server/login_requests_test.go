@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func doJSON(t *testing.T, s *Server, method, path string, headers map[string]string, body, out any) int {

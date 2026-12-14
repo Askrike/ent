@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/metadata"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/metadata"
 )
 
 type githubToken struct {
@@ -49,7 +49,7 @@ func GitCredential(args []string, in io.Reader, out io.Writer) error {
 	}
 	var tok githubToken
 	if err := metadata.Request(http.MethodGet, path, nil, &tok); err != nil {
-		fmt.Fprintf(os.Stderr, "båt: no GitHub credentials: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Ent: no GitHub credentials: %v\n", err)
 		return nil
 	}
 	fmt.Fprintf(out, "username=x-access-token\npassword=%s\n", tok.Token)

@@ -38,7 +38,7 @@ let fakeApi = {
 
 let sandbox = {
   id: 'sb1',
-  name: 'salty-sloop',
+  name: 'mossy-oak',
   nodeId: 'n1',
   nodeName: 'hetzner-ax102',
   state: 'running',
@@ -58,7 +58,7 @@ let sandbox = {
 let session = {
   id: 'cs1',
   sandboxId: 'sb1',
-  sandboxName: 'salty-sloop',
+  sandboxName: 'mossy-oak',
   title: 'Fix the flaky reconnect test',
   cwd: '/home/user/acme-api',
   startedAt: new Date().toISOString(),
@@ -76,7 +76,7 @@ let templates: unknown[] = [
     state: 'ready',
     error: 'copying the disk failed',
     sourceId: 'sb1',
-    sourceName: 'salty-sloop',
+    sourceName: 'mossy-oak',
     setup: 'cd ~/app && git pull && npm ci',
     nodeId: 'n1',
     nodeName: 'hetzner-ax102',
@@ -115,7 +115,7 @@ let routineRun = {
   routineId: 'rt_1',
   triggerId: 'tg_1',
   status: 'missed',
-  reason: 'båt was down past the catch-up window.',
+  reason: 'Ent was down past the catch-up window.',
   prompt: 'Test',
   sandboxName: 'qa-run-1',
   session: { key: 'k1', sandboxId: 'sb2', sandboxName: 'qa-run-1', claudeId: 'c-run-1' },
@@ -130,11 +130,11 @@ let apiServer = http.createServer((request, response) => {
   let status = 200
   if (request.url === '/api/v1/status') body = fakeApi.status
   else if (request.url === '/api/v1/sandboxes') body = [sandbox]
-  else if (request.url === '/api/v1/sandboxes/salty-sloop' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
+  else if (request.url === '/api/v1/sandboxes/mossy-oak' || request.url === '/api/v1/sandboxes/sb1') body = sandbox
   else if (request.url === '/api/v1/sandboxes/dry-dock?followRename=1') body = { ...sandbox, id: 'sb9', name: 'dry-dock', state: 'stopped' }
   else if (request.url === '/api/v1/sandboxes/sb9/sessions?known=1') body = [{ ...session, id: '7d0e2a51-3b8c-4f0e-9a51-1c2d3e4f5a6b', sandboxId: 'sb9', sandboxName: 'dry-dock', title: 'Greeting', running: false }]
   else if (request.url?.startsWith('/api/v1/sandboxes/sb9/sessions')) body = []
-  else if (request.url === '/api/v1/sandboxes/salty-sloop?followRename=1' || request.url === '/api/v1/sandboxes/old-sloop?followRename=1') body = sandbox
+  else if (request.url === '/api/v1/sandboxes/mossy-oak?followRename=1' || request.url === '/api/v1/sandboxes/old-sloop?followRename=1') body = sandbox
   else if (request.url === '/api/v1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions' || request.url === '/api/v1/sandboxes/sb1/sessions?fresh=1') body = [session]
   else if (request.url === '/api/v1/nodes') body = []
   else if (request.url === '/api/v1/templates') body = templates
@@ -179,19 +179,19 @@ describe('dashboard routes', () => {
     assert.equal(response.status, 200)
     assert.match(response.headers.get('Content-Type') ?? '', /text\/html/)
     let html = await response.text()
-    assert.match(html, /salty-sloop/)
+    assert.match(html, /mossy-oak/)
     assert.match(html, /hetzner-ax102/)
     assert.ok(fakeApi.cookies.every((cookie) => cookie === 'bat_session=abc'))
   })
 
   it('sends signed-out visitors to the login page and keeps where they were going', async () => {
     fakeApi.status = { ...fakeApi.status, authenticated: false }
-    let response = await get('/sandboxes/salty-sloop?tab=terminal')
+    let response = await get('/sandboxes/mossy-oak?tab=terminal')
     assert.equal(response.status, 303)
     assert.equal(response.headers.get('Location'), '/login?next=%2Fsandboxes%2Fsalty-sloop%3Ftab%3Dterminal')
     let login = await get('/login')
     assert.equal(login.status, 200)
-    assert.match(await login.text(), /Sign in to båt/)
+    assert.match(await login.text(), /Sign in to Ent/)
     fakeApi.status = { ...fakeApi.status, authenticated: true }
   })
 
@@ -225,7 +225,7 @@ describe('dashboard routes', () => {
     assert.equal(response.status, 200)
     let html = await response.text()
     assert.match(html, /Fix the flaky reconnect test/)
-    assert.match(html, /href="\/sandboxes\/salty-sloop\/sessions\/cs1"/)
+    assert.match(html, /href="\/sandboxes\/mossy-oak\/sessions\/cs1"/)
   })
 
   it('lets the browser reuse a prefetched page for a moment but never stores a navigation', async () => {
@@ -239,10 +239,10 @@ describe('dashboard routes', () => {
   })
 
   it('renders a session transcript page and 404s unknown sessions', async () => {
-    let response = await get('/sandboxes/salty-sloop/sessions/cs1')
+    let response = await get('/sandboxes/mossy-oak/sessions/cs1')
     assert.equal(response.status, 200)
     assert.match(await response.text(), /Fix the flaky reconnect test/)
-    let missing = await get('/sandboxes/salty-sloop/sessions/nope')
+    let missing = await get('/sandboxes/mossy-oak/sessions/nope')
     assert.equal(missing.status, 404)
     assert.match(await missing.text(), /Session not found/)
   })
@@ -250,10 +250,10 @@ describe('dashboard routes', () => {
   it("sends links that use a sandbox's old name to its new one", async () => {
     let session = await get('/sandboxes/old-sloop/sessions/cs1')
     assert.equal(session.status, 302)
-    assert.equal(session.headers.get('Location'), '/sandboxes/salty-sloop/sessions/cs1')
+    assert.equal(session.headers.get('Location'), '/sandboxes/mossy-oak/sessions/cs1')
     let page = await get('/sandboxes/old-sloop?tab=terminal')
     assert.equal(page.status, 302)
-    assert.equal(page.headers.get('Location'), '/sandboxes/salty-sloop?tab=terminal')
+    assert.equal(page.headers.get('Location'), '/sandboxes/mossy-oak?tab=terminal')
   })
 
   it('opens a session in a stopped sandbox instead of saying it does not exist', async () => {
@@ -262,10 +262,10 @@ describe('dashboard routes', () => {
     assert.doesNotMatch(await response.text(), /Session not found/)
   })
 
-  it('keeps the title båt knows for a session in a stopped sandbox', async () => {
+  it('keeps the title Ent knows for a session in a stopped sandbox', async () => {
     let response = await get('/sandboxes/dry-dock/sessions/7d0e2a51-3b8c-4f0e-9a51-1c2d3e4f5a6b')
     assert.equal(response.status, 200)
-    assert.match(await response.text(), /<title>Greeting · båt<\/title>/)
+    assert.match(await response.text(), /<title>Greeting · Ent<\/title>/)
   })
 
   it('serves the web app manifest and service worker with the right content types', async () => {
@@ -296,7 +296,7 @@ describe('dashboard routes', () => {
     let signedIn = await get('/nonexistent')
     assert.equal(signedIn.status, 404)
     let html = await signedIn.text()
-    assert.match(html, /<title>Page not found · båt<\/title>/)
+    assert.match(html, /<title>Page not found · Ent<\/title>/)
     assert.match(html, /width=device-width/)
     assert.match(html, /href="\/sandboxes"/)
     fakeApi.status = { ...fakeApi.status, authenticated: false }
@@ -351,7 +351,7 @@ describe('dashboard routes', () => {
     let html = await response.text()
     assert.match(html, /web-stack/)
     assert.match(html, />v3</)
-    assert.match(html, /href="\/sandboxes\/salty-sloop"/)
+    assert.match(html, /href="\/sandboxes\/mossy-oak"/)
     assert.match(html, /cd ~\/app &amp;&amp; git pull &amp;&amp; npm ci/)
     assert.match(html, /Last save failed, v3 kept/)
     assert.match(html, /href="\/templates"[^>]*aria-current="page"/)
@@ -362,7 +362,7 @@ describe('dashboard routes', () => {
     templates = []
     let html = await (await get('/templates')).text()
     assert.match(html, /No templates yet/)
-    assert.match(html, /bat template save salty-sloop web-stack/)
+    assert.match(html, /bat template save mossy-oak web-stack/)
     templates = saved
   })
 
@@ -373,7 +373,7 @@ describe('dashboard routes', () => {
       templateVersion: 3,
       setup: { command: 'npm ci', state: 'failed', log: 'npm ERR! missing package.json' },
     })
-    let html = await (await get('/sandboxes/salty-sloop')).text()
+    let html = await (await get('/sandboxes/mossy-oak')).text()
     assert.match(html, /From template/)
     assert.match(html, /web-stack/)
     assert.match(html, />v3</)
@@ -392,7 +392,7 @@ describe('dashboard routes', () => {
     assert.match(list, /href="\/routines"/)
     assert.doesNotMatch(list, /href="\/triggers"/)
     let detail = await (await get('/routines/qa')).text()
-    assert.match(detail, /båt was down past the catch-up window/)
+    assert.match(detail, /Ent was down past the catch-up window/)
     assert.match(detail, /href="\/sandboxes\/qa-run-1\/sessions\/c-run-1"/)
     assert.equal((await get('/triggers')).status, 404)
   })

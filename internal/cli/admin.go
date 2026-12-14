@@ -16,10 +16,10 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
-	"github.com/anforsm/bat.dev/internal/version"
-	"github.com/anforsm/bat.dev/internal/worker"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
+	"github.com/Askrike/ent/internal/version"
+	"github.com/Askrike/ent/internal/worker"
 )
 
 func apiExec(script string) api.ExecRequest {
@@ -43,8 +43,8 @@ func loginCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "login [url]",
 		GroupID: "admin",
-		Short:   "Log the CLI in to a båt server",
-		Example: "  bat login bat.example.com\n  bat login https://bat.example.com --token bat_...",
+		Short:   "Log the CLI in to a Ent server",
+		Example: "  ent login bat.example.com\n  ent login https://bat.example.com --token bat_...",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, _ := client.LoadConfig()
@@ -52,7 +52,7 @@ func loginCmd() *cobra.Command {
 				cfg.URL = normalizeURL(args[0])
 			}
 			if cfg.URL == "" {
-				return errors.New("pass the URL of your båt server, e.g. bat login bat.example.com")
+				return errors.New("pass the URL of your Ent server, e.g. ent login bat.example.com")
 			}
 			ctx := cmd.Context()
 			var status api.Status
@@ -90,7 +90,7 @@ func loginCmd() *cobra.Command {
 						break
 					}
 					if poll.Status == "expired" {
-						return errors.New("the login code expired; run bat login again")
+						return errors.New("the login code expired; run ent login again")
 					}
 				}
 			}
@@ -167,9 +167,9 @@ func statusCmd() *cobra.Command {
 			}
 			out := map[string]any{"server": st, "cli": version.Version, "workers": nodes, "integrations": integ, "sandboxes": len(sbs)}
 			return output(out, func() {
-				fmt.Printf("%s %s %s\n\n", bold("båt"), c.URL, dim("v"+st.Version))
+				fmt.Printf("%s %s %s\n\n", bold("Ent"), c.URL, dim("v"+st.Version))
 				if outdated(st.Version) {
-					fmt.Printf("  %s cli          v%s, server runs v%s (bat update)\n", yellow("!"), version.Version, st.Version)
+					fmt.Printf("  %s cli          v%s, server runs v%s (ent update)\n", yellow("!"), version.Version, st.Version)
 				} else {
 					fmt.Printf("  %s cli          v%s\n", green("✓"), version.Version)
 				}
@@ -204,7 +204,7 @@ func statusCmd() *cobra.Command {
 					gh = "app created but not installed"
 				}
 				fmt.Printf("  %s github       %s\n", check(integ.GitHub.Installed), gh)
-				cl := "not signed in (bat config claude)"
+				cl := "not signed in (ent config claude)"
 				if integ.Claude.Configured {
 					cl = "signed in " + firstNonEmpty(integ.Claude.Label, integ.Claude.Account, integ.Claude.Hint)
 					if integ.Claude.ExpiresAt != nil {
@@ -212,11 +212,11 @@ func statusCmd() *cobra.Command {
 					}
 				}
 				fmt.Printf("  %s claude code  %s\n", check(integ.Claude.Configured), cl)
-				accessState := "off (bat config sandbox-access on)"
+				accessState := "off (ent config sandbox-access on)"
 				if integ.SandboxAccess.Enabled {
 					accessState = "on, sandboxes can create and manage their own sandboxes"
 				}
-				fmt.Printf("  %s båt access   %s\n", check(integ.SandboxAccess.Enabled), accessState)
+				fmt.Printf("  %s Ent access   %s\n", check(integ.SandboxAccess.Enabled), accessState)
 				fmt.Printf("  %s sandboxes    %d\n", check(true), len(sbs))
 			})
 		},
@@ -280,7 +280,7 @@ func workerCmd() *cobra.Command {
 			}
 			return output(nodes, func() {
 				if len(nodes) == 0 {
-					fmt.Println(dim("No workers yet. Add one with ") + cyan("bat worker add"))
+					fmt.Println(dim("No workers yet. Add one with ") + cyan("ent worker add"))
 					return
 				}
 				rows := [][]string{}
@@ -353,7 +353,7 @@ func workerCmd() *cobra.Command {
 				return err
 			}
 			return output(map[string]string{"rebuilding": args[0]}, func() {
-				success("image rebuild started on %s (follow it with bat worker ls)", args[0])
+				success("image rebuild started on %s (follow it with ent worker ls)", args[0])
 			})
 		},
 	}
@@ -364,14 +364,14 @@ func workerCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if join.URL == "" || join.Token == "" {
-				return errors.New("--url and --token are required; get them from 'bat worker add' or the dashboard")
+				return errors.New("--url and --token are required; get them from 'ent worker add' or the dashboard")
 			}
 			join.Root = dataDir
 			join.URL = normalizeURL(join.URL)
 			return worker.Join(cmd.Context(), join)
 		},
 	}
-	joinCmd.Flags().StringVar(&join.URL, "url", "", "URL of the båt server")
+	joinCmd.Flags().StringVar(&join.URL, "url", "", "URL of the Ent server")
 	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token")
 	joinCmd.Flags().StringVar(&join.Name, "name", "", "worker name (defaults to the hostname)")
 	joinCmd.Flags().StringVar(&join.Group, "group", "", "worker group (default "+api.DefaultGroup+")")
@@ -503,7 +503,7 @@ func configCmd() *cobra.Command {
 	}
 	github.Flags().StringVar(&ghToken, "token", "", "use a personal access token instead of a GitHub App")
 	github.Flags().BoolVar(&ghTokenStdin, "token-stdin", false, "read a personal access token from stdin or a prompt")
-	sandboxAccess := toggleCmd("sandbox-access", "Let sandboxes use båt themselves (CLI, MCP server and skills)", "When on, every sandbox gets the bat CLI, the båt MCP server and the båt skills, with a token of its own. That token can only see and manage the sandboxes this sandbox created (and theirs), never your other sandboxes or settings. Turning it off revokes every sandbox token. Running sandboxes are updated right away.", "sandbox access", (*client.Client).SetSandboxAccess)
+	sandboxAccess := toggleCmd("sandbox-access", "Let sandboxes use Ent themselves (CLI, MCP server and skills)", "When on, every sandbox gets the ent CLI, the Ent MCP server and the Ent skills, with a token of its own. That token can only see and manage the sandboxes this sandbox created (and theirs), never your other sandboxes or settings. Turning it off revokes every sandbox token. Running sandboxes are updated right away.", "sandbox access", (*client.Client).SetSandboxAccess)
 	cmd.AddCommand(claude, git, github, sandboxAccess)
 	return cmd
 }
@@ -556,7 +556,7 @@ func envCmd() *cobra.Command {
 			}
 			return output(vars, func() {
 				if len(vars) == 0 {
-					fmt.Println(dim("No variables yet. Add one with ") + cyan("bat env set KEY=VALUE"))
+					fmt.Println(dim("No variables yet. Add one with ") + cyan("ent env set KEY=VALUE"))
 					return
 				}
 				rows := [][]string{}
@@ -575,7 +575,7 @@ func envCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:     "set KEY=VALUE...",
 		Short:   "Add or change variables (secret unless --plain)",
-		Example: "  bat env set OPENAI_API_KEY=sk-...\n  bat env set --plain NODE_ENV=development",
+		Example: "  ent env set OPENAI_API_KEY=sk-...\n  ent env set --plain NODE_ENV=development",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -631,7 +631,7 @@ func dashboardLinkCmd() *cobra.Command {
 		GroupID: "admin",
 		Short:   "Print a one-time URL that signs a browser in to the dashboard",
 		Long:    "Creates a single-use link, valid for one minute, that signs whichever browser opens it in to the dashboard with full account access. It needs no password: the token of an admin sandbox, or your own login, is the credential.",
-		Example: "  bat dashboard-link",
+		Example: "  ent dashboard-link",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()

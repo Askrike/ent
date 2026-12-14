@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/Askrike/ent/internal/agentproto"
 )
 
 type Dialer func(ctx context.Context) (net.Conn, error)

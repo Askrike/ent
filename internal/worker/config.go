@@ -45,7 +45,7 @@ func LoadConfig(p Paths) (Config, error) {
 	var cfg Config
 	b, err := os.ReadFile(p.Config())
 	if errors.Is(err, os.ErrNotExist) {
-		return cfg, errors.New("this server is not registered yet: run 'bat worker join --url <url> --token <token>'")
+		return cfg, errors.New("this server is not registered yet: run 'ent worker join --url <url> --token <token>'")
 	}
 	if err != nil {
 		return cfg, err

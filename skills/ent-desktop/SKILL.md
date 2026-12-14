@@ -1,6 +1,6 @@
 ---
-name: bat-desktop
-description: Use the desktop and Chrome inside a båt sandbox, for browser automation, end-to-end checks, screenshots, or logging in to websites. Use when a task needs a real browser or GUI in the sandbox, or when the user mentions the desktop or VNC.
+name: ent-desktop
+description: Use the desktop and Chrome inside a Ent sandbox, for browser automation, end-to-end checks, screenshots, or logging in to websites. Use when a task needs a real browser or GUI in the sandbox, or when the user mentions the desktop or VNC.
 ---
 
 # Desktop and browser in a sandbox
@@ -20,7 +20,7 @@ Other options:
 
 ## For the user
 
-- `bat desktop <sandbox>` opens the desktop in the dashboard (noVNC in the browser).
-- `bat desktop screenshot|click|type|key|scroll|drag|launch|windows|focus <sandbox> ...` controls any app from outside, and the båt MCP server exposes the same as `desktop_*` tools that take a `sandbox` argument.
-- `bat tools <sandbox> on|off desktop` (or the sandbox's Tools in the dashboard) controls whether that sandbox gets the `desktop` MCP server. The same works for `browser`, `devtools` and `android`; every tool is on in a new sandbox, and `bat new --without <tool>` leaves one out.
-- `bat forward <sandbox> 5901` exposes it to a native VNC viewer at `localhost:5901`.
+- `ent desktop <sandbox>` opens the desktop in the dashboard (noVNC in the browser).
+- `ent desktop screenshot|click|type|key|scroll|drag|launch|windows|focus <sandbox> ...` controls any app from outside, and the Ent MCP server exposes the same as `desktop_*` tools that take a `sandbox` argument.
+- `ent tools <sandbox> on|off desktop` (or the sandbox's Tools in the dashboard) controls whether that sandbox gets the `desktop` MCP server. The same works for `browser`, `devtools` and `android`; every tool is on in a new sandbox, and `ent new --without <tool>` leaves one out.
+- `ent forward <sandbox> 5901` exposes it to a native VNC viewer at `localhost:5901`.

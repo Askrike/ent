@@ -16,7 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/skills"
+	"github.com/Askrike/ent/skills"
 )
 
 type agentHarness struct {
@@ -221,12 +221,12 @@ func writeBatSkills(dir string) error {
 
 func reportAgents(results []agentSetupResult, dirs []string) {
 	if len(results) == 0 {
-		info("no coding agent found on this machine (Claude Code, Cursor, Gemini CLI, Codex); run %s after installing one", cyan("bat agents"))
+		info("no coding agent found on this machine (Claude Code, Cursor, Gemini CLI, Codex); run %s after installing one", cyan("ent agents"))
 		return
 	}
 	for _, r := range results {
 		if r.MCP {
-			success("%s: båt MCP server and skills added", r.Agent)
+			success("%s: Ent MCP server and skills added", r.Agent)
 		} else {
 			fmt.Fprintf(os.Stderr, "%s %s: skills added, MCP server not: %s\n", yellow("!"), r.Agent, r.Error)
 		}
@@ -237,8 +237,8 @@ func agentsCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "agents",
 		GroupID: "admin",
-		Short:   "Teach the coding agents on this machine to use båt (MCP server and skills)",
-		Long:    "Finds Claude Code, Cursor, Gemini CLI and Codex on this machine, registers the båt MCP server with each and writes the båt skills where they read them. Run it again after installing another agent or updating bat.",
+		Short:   "Teach the coding agents on this machine to use Ent (MCP server and skills)",
+		Long:    "Finds Claude Code, Cursor, Gemini CLI and Codex on this machine, registers the Ent MCP server with each and writes the Ent skills where they read them. Run it again after installing another agent or updating bat.",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			results, dirs, err := setUpAgents()
@@ -248,7 +248,7 @@ func agentsCmd() *cobra.Command {
 			return output(map[string]any{"agents": results, "skillDirs": dirs}, func() {
 				reportAgents(results, dirs)
 				if len(results) > 0 {
-					info("restart your agent, then ask it: %s", bold("\"start a båt sandbox and run the tests there\""))
+					info("restart your agent, then ask it: %s", bold("\"start a Ent sandbox and run the tests there\""))
 				}
 			})
 		},

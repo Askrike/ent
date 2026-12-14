@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 type fakeListing struct {

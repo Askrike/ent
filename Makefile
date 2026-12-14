@@ -1,5 +1,5 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -s -w -X github.com/anforsm/bat.dev/internal/version.Version=$(VERSION)
+LDFLAGS := -s -w -X github.com/Askrike/ent/internal/version.Version=$(VERSION)
 
 .PHONY: build dist test vet web
 

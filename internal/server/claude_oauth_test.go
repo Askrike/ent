@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func TestClaudeLoginFlow(t *testing.T) {

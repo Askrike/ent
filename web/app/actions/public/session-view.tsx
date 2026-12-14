@@ -1216,7 +1216,7 @@ export const SessionView = clientEntry(
           <ConfirmDialog
             open={confirmArchive}
             title="Archive while it is open in a terminal?"
-            body="Someone has this session open in a terminal with bat claude. Archiving stops Claude there too; sending a message later brings it back."
+            body="Someone has this session open in a terminal with ent claude. Archiving stops Claude there too; sending a message later brings it back."
             confirmLabel="Archive"
             confirmIcon="archive"
             onClose={() => {

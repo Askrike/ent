@@ -127,7 +127,7 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
     let updateAvailable = handle.props.version !== 'dev' && serverVersion !== '' && serverVersion !== handle.props.version
     return (
       <div class="session">
-        <span class="live" data-state={shownState} data-update={updateAvailable ? '' : undefined} title="Live updates from the båt server">
+        <span class="live" data-state={shownState} data-update={updateAvailable ? '' : undefined} title="Live updates from the Ent server">
           <span class="live-dot" />
           <span class="live-label">{liveLabels[shownState]}</span>
           {!updateAvailable && <span class="live-version">{handle.props.version}</span>}
@@ -136,7 +136,7 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
           <button
             type="button"
             class="update-pill"
-            title="A newer båt is running on the server"
+            title="A newer Ent is running on the server"
             aria-label="Reload to update"
             mix={on('click', reloadWholeDocument)}
           >

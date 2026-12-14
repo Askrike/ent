@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 var shareTokenPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)

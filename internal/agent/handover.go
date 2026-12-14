@@ -16,9 +16,9 @@ import (
 	"github.com/mdlayher/vsock"
 	"golang.org/x/sys/unix"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/selfupdate"
-	"github.com/anforsm/bat.dev/internal/tunnel"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/selfupdate"
+	"github.com/Askrike/ent/internal/tunnel"
 )
 
 const (

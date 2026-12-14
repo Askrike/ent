@@ -8,11 +8,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/selfupdate"
-	"github.com/anforsm/bat.dev/internal/store"
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/selfupdate"
+	"github.com/Askrike/ent/internal/store"
+	"github.com/Askrike/ent/internal/version"
 )
 
 const (

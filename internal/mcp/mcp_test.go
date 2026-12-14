@@ -15,7 +15,7 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func connect(t *testing.T) *sdk.ClientSession {

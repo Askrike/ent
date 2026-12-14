@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 type Config struct {
@@ -112,7 +112,7 @@ func New(cfg Config) (*Server, error) {
 	if s.secret, err = loadSecret(ctx, st); err != nil {
 		return nil, err
 	}
-	if err := st.FailInterruptedSetups(ctx, "the båt server restarted while the setup command was running"); err != nil {
+	if err := st.FailInterruptedSetups(ctx, "the Ent server restarted while the setup command was running"); err != nil {
 		return nil, err
 	}
 	if err := s.loadLoginRequests(ctx); err != nil {
@@ -337,7 +337,7 @@ func (s *Server) Run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.log.Info("bat server listening", "addr", ln.Addr().String(), "url", s.cfg.BaseURL)
+	s.log.Info("ent server listening", "addr", ln.Addr().String(), "url", s.cfg.BaseURL)
 	go func() {
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -358,7 +358,7 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
         ) : !active || active.length === 0 ? (
           <div class="card-body">
             <p class="muted">
-              No Claude sessions yet. Start one here or with <code class="inline-code">bat use {sandboxName}</code> and <code class="inline-code">bat claude</code>.
+              No Claude sessions yet. Start one here or with <code class="inline-code">ent use {sandboxName}</code> and <code class="inline-code">ent claude</code>.
             </p>
           </div>
         ) : (

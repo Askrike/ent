@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 var scratchpadOwnerPattern = regexp.MustCompile(`^/tmp/claude-[0-9]+/[^/]+/([0-9a-fA-F-]{36})(?:/|$)`)

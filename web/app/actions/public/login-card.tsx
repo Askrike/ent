@@ -18,7 +18,7 @@ const settledStates = new Set(['signed_in', 'declined', 'credentials'])
 
 export function signinCommand(request: SiteLoginRequest) {
   let from = request.browser && request.state === 'importing' ? request.browser.split(' (')[0].toLowerCase() : ''
-  return from ? `bat signin ${request.id} --from ${from}` : `bat signin ${request.id}`
+  return from ? `ent signin ${request.id} --from ${from}` : `ent signin ${request.id}`
 }
 
 const googleSites = new Set(['youtube.com', 'google.com', 'gmail.com'])
@@ -280,7 +280,7 @@ function PasswordForm(
               placeholder="JBSW Y3DP EHPK 3PXP"
               disabled={busy}
             />
-            <span class="hint">The setup key behind the QR code. båt makes the six-digit codes, so Claude can sign in again later.</span>
+            <span class="hint">The setup key behind the QR code. Ent makes the six-digit codes, so Claude can sign in again later.</span>
           </label>
         ) : (
           <button
@@ -298,19 +298,19 @@ function PasswordForm(
         <label class="check login-save">
           <Switch
             checked={save}
-            label="Save to båt Logins"
+            label="Save to Ent Logins"
             onChange={(checked) => {
               save = checked
               handle.update()
             }}
           />
           <span>
-            Save to båt Logins <span class="faint">so Claude can sign in again by itself</span>
+            Save to Ent Logins <span class="faint">so Claude can sign in again by itself</span>
           </span>
         </label>
         <p class="login-privacy">
           <Icon name="shield" size={13} />
-          <span>Encrypted on your båt server. Claude never sees these; it can only have båt type them into the sandbox’s Chrome.</span>
+          <span>Encrypted on your Ent server. Claude never sees these; it can only have Ent type them into the sandbox’s Chrome.</span>
         </p>
         <div class="login-actions">
           <button type="button" class="btn btn-ghost btn-sm" disabled={busy} mix={on('click', onBack)}>
@@ -416,11 +416,11 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
           <li>
             {attached ? (
               <>
-                Run <code>bat claude -c</code> and pick {request.browser || 'Safari'} again.
+                Run <code>ent claude -c</code> and pick {request.browser || 'Safari'} again.
               </>
             ) : (
               <>
-                Run <code>{`bat signin ${request.id}`}</code> again.
+                Run <code>{`ent signin ${request.id}`}</code> again.
               </>
             )}{' '}
             This stays open.
@@ -434,7 +434,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
   function routes() {
     let terminals = request.terminals ?? []
     let importLabel = terminals.length === 1 ? `Import from ${terminals[0]}` : 'Import from your browser'
-    let importHint = `Copy ${siteName(request.site)}’s cookies from a browser on your computer with the bat CLI`
+    let importHint = `Copy ${siteName(request.site)}’s cookies from a browser on your computer with the ent CLI`
     return (
       <div class="login-routes" role="group" aria-label="Ways to sign in">
         {route('monitor', 'Sign in here', hereDescription(request.site), { action: 'here' })}
@@ -455,7 +455,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
           </span>
           <span class="login-route-body">
             <span class="login-route-label">Username and password</span>
-            <span class="login-route-description">{saved.length ? `${saved.length} saved for ${siteName(request.site)}, or add one` : 'Saved encrypted in båt. Claude never sees them'}</span>
+            <span class="login-route-description">{saved.length ? `${saved.length} saved for ${siteName(request.site)}, or add one` : 'Saved encrypted in Ent. Claude never sees them'}</span>
           </span>
           <Icon name="chevronRight" size={14} class="login-route-chevron" />
         </button>
@@ -505,7 +505,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
               )}
               {otherBrowsers(request).length === 0 &&
                 (request.terminals ?? []).length === 0 &&
-                route('download', 'Copy from another browser', `Any other browser on your computer, with the bat CLI`, { action: 'import' })}
+                route('download', 'Copy from another browser', `Any other browser on your computer, with the ent CLI`, { action: 'import' })}
             </div>
             {footer(
               <>

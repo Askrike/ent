@@ -1,4 +1,4 @@
-module github.com/anforsm/bat.dev
+module github.com/Askrike/ent
 
 go 1.27.3
 

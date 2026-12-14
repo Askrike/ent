@@ -17,9 +17,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 var (
@@ -150,14 +150,14 @@ func (s *Server) pinnedWorkerProblem(ctx context.Context, err error, size api.Si
 	if oerr != nil {
 		return err.Error()
 	}
-	return fmt.Sprintf("the worker you picked cannot take this sandbox: %s. %s has room: pick it, or let båt choose the worker", strings.TrimPrefix(err.Error(), noRoomPrefix), other.Name)
+	return fmt.Sprintf("the worker you picked cannot take this sandbox: %s. %s has room: pick it, or let Ent choose the worker", strings.TrimPrefix(err.Error(), noRoomPrefix), other.Name)
 }
 
 const reconnectGrace = time.Minute
 
 func (s *Server) offline(worker string) string {
 	if time.Since(s.started) < reconnectGrace {
-		return worker + " is reconnecting after a båt update; try again in a few seconds"
+		return worker + " is reconnecting after a Ent update; try again in a few seconds"
 	}
 	return worker + " is offline"
 }
@@ -859,7 +859,7 @@ func (s *Server) privatePortLink(ctx context.Context, sandboxID string, port int
 
 func (s *Server) handleOpenPort(w http.ResponseWriter, r *http.Request) {
 	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
-		writeError(w, http.StatusForbidden, "open ports from the båt dashboard")
+		writeError(w, http.StatusForbidden, "open ports from the Ent dashboard")
 		return
 	}
 	rec, ok := s.lookupSandbox(w, r)

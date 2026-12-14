@@ -88,20 +88,20 @@ describe('overcommit', () => {
 describe('newSandboxCommand', () => {
   it('mirrors a preset', () => {
     let size = { name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }
-    assert.equal(newSandboxCommand({ name: 'web', size, node: '', repos: ['a/b'], env: [{ key: 'X', value: 'a b' }] }), "bat new web --size medium --repo a/b --env 'X=a b'")
+    assert.equal(newSandboxCommand({ name: 'web', size, node: '', repos: ['a/b'], env: [{ key: 'X', value: 'a b' }] }), "ent new web --size medium --repo a/b --env 'X=a b'")
   })
 
   it('mirrors a custom size with the CLI flags', () => {
     let size = { name: 'custom' as const, cpus: 1, memoryMB: 1536, diskGB: 20 }
-    assert.equal(newSandboxCommand({ name: '', size, node: 'gcp-n2', repos: [], env: [] }), 'bat new --cpus 1 --memory 1536 --disk 20 --worker gcp-n2')
-    assert.equal(newSandboxCommand({ name: '', size, node: '', group: 'gpu', repos: [], env: [] }), 'bat new --cpus 1 --memory 1536 --disk 20 --group gpu')
+    assert.equal(newSandboxCommand({ name: '', size, node: 'gcp-n2', repos: [], env: [] }), 'ent new --cpus 1 --memory 1536 --disk 20 --worker gcp-n2')
+    assert.equal(newSandboxCommand({ name: '', size, node: '', group: 'gpu', repos: [], env: [] }), 'ent new --cpus 1 --memory 1536 --disk 20 --group gpu')
   })
 
   it('starts from a template and leaves out the worker, repositories and environment', () => {
     let size = { name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }
     assert.equal(
       newSandboxCommand({ name: 'qa', size, node: 'gcp-n2', repos: ['a/b'], env: [{ key: 'X', value: '1' }], from: 'web-stack' }),
-      'bat new qa --from web-stack --size medium',
+      'ent new qa --from web-stack --size medium',
     )
   })
 })

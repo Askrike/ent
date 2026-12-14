@@ -21,15 +21,15 @@ func TestSandboxArgumentMayBeLeftOut(t *testing.T) {
 	if err := host.Args(host, []string{"8000"}); err != nil {
 		t.Fatalf("host 8000: %v", err)
 	}
-	if err := host.Args(host, []string{"salty-sloop", "8000"}); err != nil {
-		t.Fatalf("host salty-sloop 8000: %v", err)
+	if err := host.Args(host, []string{"mossy-oak", "8000"}); err != nil {
+		t.Fatalf("host mossy-oak 8000: %v", err)
 	}
 	err := host.Args(host, nil)
-	if err == nil || !strings.HasPrefix(err.Error(), "missing <sandbox>\nusage: bat host <sandbox> <port>") {
+	if err == nil || !strings.HasPrefix(err.Error(), "missing <sandbox>\nusage: ent host <sandbox> <port>") {
 		t.Fatalf("host with no arguments: %v", err)
 	}
 	err = host.Args(host, []string{"a", "b", "c"})
-	if err == nil || !strings.HasPrefix(err.Error(), "too many arguments\nusage: bat host") {
+	if err == nil || !strings.HasPrefix(err.Error(), "too many arguments\nusage: ent host") {
 		t.Fatalf("host with three arguments: %v", err)
 	}
 }
@@ -56,7 +56,7 @@ func TestArgumentErrorsNameWhatIsMissing(t *testing.T) {
 
 func TestHostAcceptsAMissingPort(t *testing.T) {
 	host := commandTree(hostCmd())
-	for _, args := range [][]string{nil, {"8000"}, {"salty-sloop"}, {"salty-sloop", "8000"}} {
+	for _, args := range [][]string{nil, {"8000"}, {"mossy-oak"}, {"mossy-oak", "8000"}} {
 		if err := host.Args(host, args); err != nil {
 			t.Fatalf("host %v: %v", args, err)
 		}

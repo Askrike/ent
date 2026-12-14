@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/cronexpr"
+	"github.com/Askrike/ent/internal/cronexpr"
 )
 
 func TestPlanDueAfterOutage(t *testing.T) {

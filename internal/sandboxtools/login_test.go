@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 type fakeLogins struct {
@@ -282,7 +282,7 @@ func TestStoppingAfterSafariNeedsFullDiskAccessTellsClaudeWhy(t *testing.T) {
 		r.Detail, r.Problem, r.App, r.Alternatives = "Safari's cookies need Full Disk Access, which Ghostty doesn't have.", api.ProblemFullDiskAccess, "Ghostty", []string{"Chrome"}
 	})
 	e = nextAsk(t, asker)
-	if !strings.Contains(e.Message, "quit and reopen Ghostty, run bat claude -c and pick Safari again") {
+	if !strings.Contains(e.Message, "quit and reopen Ghostty, run ent claude -c and pick Safari again") {
 		t.Fatal(e.Message)
 	}
 	asker.answers <- ElicitAnswer{Action: "accept", Content: map[string]any{"method": "decline"}}

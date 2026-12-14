@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 var LegacyUserSettings = []string{"claude", "claude_accounts", "git", "github_pat", "browser", "desktop", "sessionModel", "sandbox_access"}

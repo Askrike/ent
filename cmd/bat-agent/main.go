@@ -14,16 +14,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agent"
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/batchannel"
-	"github.com/anforsm/bat.dev/internal/claudelive"
-	"github.com/anforsm/bat.dev/internal/claudeplugin"
-	"github.com/anforsm/bat.dev/internal/desktop"
-	"github.com/anforsm/bat.dev/internal/sandboxtools"
-	"github.com/anforsm/bat.dev/internal/selfupdate"
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/agent"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/batchannel"
+	"github.com/Askrike/ent/internal/claudelive"
+	"github.com/Askrike/ent/internal/claudeplugin"
+	"github.com/Askrike/ent/internal/desktop"
+	"github.com/Askrike/ent/internal/sandboxtools"
+	"github.com/Askrike/ent/internal/selfupdate"
+	"github.com/Askrike/ent/internal/version"
 )
 
 func main() {

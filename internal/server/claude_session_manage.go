@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/store"
 )
 
 const archivedSessionsDir = ".local/state/bat/archived-sessions"

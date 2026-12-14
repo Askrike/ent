@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/Askrike/ent/internal/agentproto"
 )
 
 func readJSONFile(t *testing.T, path string) map[string]any {

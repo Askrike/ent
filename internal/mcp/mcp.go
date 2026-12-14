@@ -12,14 +12,14 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
-	"github.com/anforsm/bat.dev/internal/desktop"
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
+	"github.com/Askrike/ent/internal/desktop"
+	"github.com/Askrike/ent/internal/version"
 )
 
-const instructions = `båt gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
+const instructions = `Ent gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
 Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, start_session to hand a task to Claude Code in the sandbox as a live session the user can watch and join, send_message to talk to a session (or schedule a message with at). Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted; stop them when idle. save_template freezes a prepared sandbox's disk as a named, versioned template; create_sandbox with from starts new sandboxes from it, and create_routine runs a prompt on a schedule, once at a time, or on a webhook (for example from GitHub Actions), in a sandbox, a fresh fork, a fresh sandbox from a template, or an existing session.`
 
 type sandboxRef struct {
@@ -288,12 +288,12 @@ func staleVersionNote(mine, server string) string {
 	if mine == "dev" || server == "" || server == "dev" || mine == server {
 		return ""
 	}
-	return fmt.Sprintf("note: this bat MCP server is version %s but the båt server runs %s, so some tools may be missing or behave differently; run `bat update` and restart Claude Code", mine, server)
+	return fmt.Sprintf("note: this bat MCP server is version %s but the Ent server runs %s, so some tools may be missing or behave differently; run `ent update` and restart Claude Code", mine, server)
 }
 
 func newServer(c *client.Client) *sdk.Server {
 	versions := &versionWatch{c: c}
-	s := sdk.NewServer(&sdk.Implementation{Name: "bat", Title: "båt sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
+	s := sdk.NewServer(&sdk.Implementation{Name: "bat", Title: "Ent sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List all sandboxes with their state, size, worker and published ports."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
@@ -487,7 +487,7 @@ func newServer(c *client.Client) *sdk.Server {
 			return text(fmt.Sprintf("port %d of %s is no longer published", in.Port, in.Sandbox)), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "start_session", Description: "Start a Claude Code session in a sandbox with a first prompt. It runs as the interactive Claude Code in tmux, so the user can watch and join it live from the dashboard, a phone or bat claude. With wait, returns Claude's answer to that first turn."},
+	sdk.AddTool(s, &sdk.Tool{Name: "start_session", Description: "Start a Claude Code session in a sandbox with a first prompt. It runs as the interactive Claude Code in tmux, so the user can watch and join it live from the dashboard, a phone or ent claude. With wait, returns Claude's answer to that first turn."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in startSessionInput) (*sdk.CallToolResult, any, error) {
 			sess, err := c.StartSession(ctx, in.Sandbox, api.NewSession{Prompt: in.Prompt, Cwd: in.Cwd, Model: in.Model, Wait: in.Wait, TimeoutSeconds: waitSeconds(in.Timeout, 1800, 1800)})
 			if err != nil {

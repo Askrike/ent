@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/Askrike/ent/internal/agentproto"
 )
 
 const (

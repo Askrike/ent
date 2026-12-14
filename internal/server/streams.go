@@ -8,8 +8,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/tunnel"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/tunnel"
 )
 
 func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {

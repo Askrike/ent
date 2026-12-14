@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/Askrike/ent/internal/agentproto"
 )
 
 const (
@@ -86,7 +86,7 @@ type managedSettings struct {
 	Hooks                 map[string][]hookMatcher `json:"hooks"`
 }
 
-const pluginDescription = "båt: messages from the dashboard, phone, routines and Slack, and tools to schedule work."
+const pluginDescription = "Ent: messages from the dashboard, phone, routines and Slack, and tools to schedule work."
 
 func pluginDir() string {
 	return filepath.Join(MarketplaceDir, Plugin)
@@ -118,7 +118,7 @@ func Files(agentBinary string) []agentproto.File {
 	return []agentproto.File{
 		jsonFile(filepath.Join(MarketplaceDir, ".claude-plugin", "marketplace.json"), marketplaceManifest{
 			Name:    Marketplace,
-			Owner:   marketplaceOwner{Name: "båt"},
+			Owner:   marketplaceOwner{Name: "Ent"},
 			Plugins: []marketplaceEntry{{Name: Plugin, Source: "./" + Plugin, Description: pluginDescription}},
 		}),
 		jsonFile(filepath.Join(pluginDir(), ".claude-plugin", "plugin.json"), pluginManifest{

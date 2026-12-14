@@ -17,8 +17,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func gitFiles(dir string, withGit bool) ([]string, bool) {
@@ -182,7 +182,7 @@ func pushCmd() *cobra.Command {
 		Long: "Copies a file or a directory into the sandbox. Relative remote paths are relative to /home/user, and the default is the local name.\n" +
 			"A file pushed onto a directory, or onto a path ending in /, lands inside it, like cp.\n" +
 			"A directory's contents are copied into remote-path. In a git repository that means the files git does not ignore, tracked or not, plus .git so you can keep committing in the sandbox (--no-git leaves it out). Elsewhere it is every file except node_modules, .venv and target. --all copies every file, .git included.",
-		Example:           "  bat push salty-sloop .\n  bat push salty-sloop ./site www\n  bat push salty-sloop .env app/.env\n  bat push salty-sloop notes.txt /tmp/\n  bat push notes.txt salty-sloop:/tmp/",
+		Example:           "  ent push mossy-oak .\n  ent push mossy-oak ./site www\n  ent push mossy-oak .env app/.env\n  ent push mossy-oak notes.txt /tmp/\n  ent push notes.txt mossy-oak:/tmp/",
 		Args:              cobra.RangeArgs(2, 3),
 		ValidArgsFunction: completeSandboxThenFiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -250,7 +250,7 @@ func pullCmd() *cobra.Command {
 		Short:   "Copy a file or directory out of a sandbox",
 		Long: "Copies a file or directory out of the sandbox, like cp: into local-path when it is a directory or ends in /, otherwise to local-path itself.\n" +
 			"Without local-path it lands in the current directory. Relative remote paths are relative to /home/user.",
-		Example: "  bat pull salty-sloop mumis/dist ./dist\n  bat pull salty-sloop /var/log/syslog .\n  bat pull salty-sloop app/main.py ./old-main.py\n  bat pull salty-sloop:app/main.py ./old-main.py",
+		Example: "  ent pull mossy-oak mumis/dist ./dist\n  ent pull mossy-oak /var/log/syslog .\n  ent pull mossy-oak app/main.py ./old-main.py\n  ent pull mossy-oak:app/main.py ./old-main.py",
 		Args: func(cmd *cobra.Command, args []string) error {
 			return cobra.RangeArgs(2, 3)(cmd, pullArgsFromSCPForm(args))
 		},

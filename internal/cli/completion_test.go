@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func loggedOut(t *testing.T) {
@@ -19,11 +19,11 @@ func loggedOut(t *testing.T) {
 
 func TestSandboxChoicesSkipsSandboxesAlreadyNamed(t *testing.T) {
 	list := []api.Sandbox{
-		{ID: "sb1", Name: "salty-sloop", State: api.SandboxRunning},
+		{ID: "sb1", Name: "mossy-oak", State: api.SandboxRunning},
 		{ID: "sb2", Name: "brave-ketch", State: api.SandboxStopped},
 		{ID: "sb3", Name: "calm-dory", State: api.SandboxRunning},
 	}
-	got := sandboxChoices(list, []string{"salty-sloop", "sb3"})
+	got := sandboxChoices(list, []string{"mossy-oak", "sb3"})
 	want := []cobra.Completion{"brave-ketch\tstopped"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("choices = %q, want %q", got, want)
@@ -32,15 +32,15 @@ func TestSandboxChoicesSkipsSandboxesAlreadyNamed(t *testing.T) {
 
 func TestSandboxCompletionOnlyCompletesTheFirstArgument(t *testing.T) {
 	loggedOut(t)
-	got, directive := completeSandbox(nil, []string{"salty-sloop"}, "")
+	got, directive := completeSandbox(nil, []string{"mossy-oak"}, "")
 	if len(got) != 0 || directive != cobra.ShellCompDirectiveNoFileComp {
 		t.Fatalf("completeSandbox after the sandbox = %q, %v", got, directive)
 	}
-	got, directive = completeSandboxThenFiles(nil, []string{"salty-sloop"}, "")
+	got, directive = completeSandboxThenFiles(nil, []string{"mossy-oak"}, "")
 	if len(got) != 0 || directive != cobra.ShellCompDirectiveDefault {
 		t.Fatalf("completeSandboxThenFiles after the sandbox = %q, %v", got, directive)
 	}
-	got, _ = completeSandboxThenOnOff(nil, []string{"salty-sloop"}, "")
+	got, _ = completeSandboxThenOnOff(nil, []string{"mossy-oak"}, "")
 	if !slices.Equal(got, []cobra.Completion{"on", "off"}) {
 		t.Fatalf("completeSandboxThenOnOff after the sandbox = %q", got)
 	}

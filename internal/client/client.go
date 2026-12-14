@@ -18,9 +18,9 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/resume"
-	"github.com/anforsm/bat.dev/internal/tunnel"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/resume"
+	"github.com/Askrike/ent/internal/tunnel"
 )
 
 type Config struct {
@@ -79,7 +79,7 @@ type Client struct {
 	HTTP  *http.Client
 }
 
-var ErrNotLoggedIn = errors.New("not logged in: run 'bat login <url>' first")
+var ErrNotLoggedIn = errors.New("not logged in: run 'ent login <url>' first")
 
 func New(cfg Config) (*Client, error) {
 	if cfg.URL == "" || cfg.Token == "" {
@@ -172,7 +172,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 			}
 		}
 		if resp.StatusCode == http.StatusUnauthorized {
-			e.Error = "unauthorized: your token is invalid or was revoked; run 'bat login' again"
+			e.Error = "unauthorized: your token is invalid or was revoked; run 'ent login' again"
 		}
 		failure := apiError(resp.StatusCode, e.Error, path)
 		failure.Fits = e.Fits

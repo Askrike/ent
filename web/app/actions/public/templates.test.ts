@@ -64,10 +64,10 @@ describe('templateSizeChoice', () => {
 
 describe('saveTemplateCommand', () => {
   it('quotes the setup command and defaults the name to the sandbox', () => {
-    assert.equal(saveTemplateCommand('salty-sloop', '', ''), 'bat template save salty-sloop salty-sloop')
+    assert.equal(saveTemplateCommand('mossy-oak', '', ''), 'ent template save mossy-oak mossy-oak')
     assert.equal(
-      saveTemplateCommand('salty-sloop', 'web-stack', 'cd ~/app && git pull'),
-      "bat template save salty-sloop web-stack --setup 'cd ~/app && git pull'",
+      saveTemplateCommand('mossy-oak', 'web-stack', 'cd ~/app && git pull'),
+      "ent template save mossy-oak web-stack --setup 'cd ~/app && git pull'",
     )
   })
 })

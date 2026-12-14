@@ -18,9 +18,9 @@ import (
 	"github.com/coder/websocket"
 	"github.com/hashicorp/yamux"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/tunnel"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/tunnel"
 )
 
 type Worker struct {
@@ -126,7 +126,7 @@ func (w *Worker) connect(ctx context.Context) error {
 	cancel()
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusUnauthorized {
-			return errors.New("the control plane does not recognise this worker (was it deleted?); re-register with 'bat worker join'")
+			return errors.New("the control plane does not recognise this worker (was it deleted?); re-register with 'ent worker join'")
 		}
 		return err
 	}

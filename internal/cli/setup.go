@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 const githubConnectTimeout = 15 * time.Minute
@@ -128,8 +128,8 @@ func setupGitHub(ctx context.Context, c *client.Client, me api.User) (bool, erro
 		stepWarn("the admin of this server has not set up GitHub yet")
 		return false, nil
 	case gh.Private && !strings.EqualFold(gh.Owner, me.Login):
-		stepWarn("the båt GitHub App is private, so only @%s can install it.", gh.Owner)
-		stepText("Ask them to make it public, then run %s", cyan("bat setup"))
+		stepWarn("the Ent GitHub App is private, so only @%s can install it.", gh.Owner)
+		stepText("Ask them to make it public, then run %s", cyan("ent setup"))
 		return false, nil
 	}
 	stepText("So your sandboxes can clone, push and open pull requests")
@@ -150,7 +150,7 @@ func setupGitHub(ctx context.Context, c *client.Client, me api.User) (bool, erro
 		}
 		if lineTyped(2 * time.Second) {
 			readAnswer()
-			stepWarn("skipped; run %s later to connect GitHub", cyan("bat setup"))
+			stepWarn("skipped; run %s later to connect GitHub", cyan("ent setup"))
 			return false, nil
 		}
 		integ, err := c.Integrations(ctx)
@@ -159,7 +159,7 @@ func setupGitHub(ctx context.Context, c *client.Client, me api.User) (bool, erro
 			return true, nil
 		}
 	}
-	stepWarn("GitHub was not connected in time; run %s to try again", cyan("bat setup"))
+	stepWarn("GitHub was not connected in time; run %s to try again", cyan("ent setup"))
 	return false, nil
 }
 
@@ -193,7 +193,7 @@ func setupClaude(ctx context.Context, c *client.Client) (bool, error) {
 			return false, err
 		}
 		if code == "" {
-			stepWarn("skipped; run %s later to sign in", cyan("bat setup"))
+			stepWarn("skipped; run %s later to sign in", cyan("ent setup"))
 			return false, nil
 		}
 		added, err := c.CompleteClaudeLogin(ctx, api.ClaudeLoginComplete{State: start.State, Code: code, Activate: true})
@@ -222,14 +222,14 @@ func setupAgents() {
 	}
 	if len(results) == 0 {
 		stepText(dim("No Claude Code, Cursor, Gemini CLI or Codex on this machine."))
-		stepText(dim("After you install one, run ") + cyan("bat agents"))
+		stepText(dim("After you install one, run ") + cyan("ent agents"))
 		return
 	}
 	for _, r := range results {
 		if r.MCP {
 			stepDone("%s can now start sandboxes and hand work to them", r.Agent)
 		} else {
-			stepWarn("%s got the båt skills but not the MCP server: %s", r.Agent, r.Error)
+			stepWarn("%s got the Ent skills but not the MCP server: %s", r.Agent, r.Error)
 		}
 	}
 }
@@ -273,13 +273,13 @@ func waitFirstSandbox(ctx context.Context, c *client.Client, pending <-chan firs
 		if len(nodes) == 0 {
 			stepWarn("this server has no workers yet, so there is nowhere to run a sandbox; ask the admin to add one")
 		} else {
-			stepWarn("the workers on this server are still getting ready; run %s again in a few minutes", cyan("bat setup"))
+			stepWarn("the workers on this server are still getting ready; run %s again in a few minutes", cyan("ent setup"))
 		}
 		return api.Sandbox{}, errSetupStopped
 	}
 	sb, err := pickSandbox(ctx, c, list)
 	if errors.Is(err, errPickCancelled) {
-		stepWarn("no sandbox picked; run %s again when you want to try it", cyan("bat setup"))
+		stepWarn("no sandbox picked; run %s again when you want to try it", cyan("ent setup"))
 		return sb, errSetupStopped
 	}
 	if err != nil {
@@ -292,18 +292,18 @@ func waitFirstSandbox(ctx context.Context, c *client.Client, pending <-chan firs
 
 func printCheatSheet(baseURL, sandbox string, github, claude bool) {
 	key := func(k string) string { return cyan(fmt.Sprintf("%-14s", k)) }
-	fmt.Fprintf(os.Stderr, "\n%s\n\n", bold("That's it. Use båt like you use Claude Code:"))
-	fmt.Fprintf(os.Stderr, "  %s Claude Code, but running in %s, not on this machine\n", key("bat claude"), bold(sandbox))
-	fmt.Fprintf(os.Stderr, "  %s jump back in, from any terminal\n", key("bat claude -c"))
+	fmt.Fprintf(os.Stderr, "\n%s\n\n", bold("That's it. Use Ent like you use Claude Code:"))
+	fmt.Fprintf(os.Stderr, "  %s Claude Code, but running in %s, not on this machine\n", key("ent claude"), bold(sandbox))
+	fmt.Fprintf(os.Stderr, "  %s jump back in, from any terminal\n", key("ent claude -c"))
 	fmt.Fprintf(os.Stderr, "  %s end the session\n", key("/exit"))
 	fmt.Fprintf(os.Stderr, "\n  Close the terminal whenever you like. Claude keeps working in %s,\n  even with your laptop shut.\n", bold(sandbox))
 	fmt.Fprintf(os.Stderr, "\n  Watch and steer your sessions from a browser or your phone:\n  %s\n", cyan(baseURL+"/sessions"))
-	fmt.Fprintf(os.Stderr, "\n  Questions? Ask your coding agent, e.g. %s\n", bold("\"what can I do with båt?\""))
+	fmt.Fprintf(os.Stderr, "\n  Questions? Ask your coding agent, e.g. %s\n", bold("\"what can I do with Ent?\""))
 	if !claude {
-		fmt.Fprintf(os.Stderr, "\n  %s Claude isn't signed in yet, so Claude Code will ask you to log in. %s fixes that.\n", yellow("!"), cyan("bat setup"))
+		fmt.Fprintf(os.Stderr, "\n  %s Claude isn't signed in yet, so Claude Code will ask you to log in. %s fixes that.\n", yellow("!"), cyan("ent setup"))
 	}
 	if !github {
-		fmt.Fprintf(os.Stderr, "\n  %s GitHub isn't connected, so sandboxes can't reach your private repos. %s fixes that.\n", yellow("!"), cyan("bat setup"))
+		fmt.Fprintf(os.Stderr, "\n  %s GitHub isn't connected, so sandboxes can't reach your private repos. %s fixes that.\n", yellow("!"), cyan("ent setup"))
 	}
 	if dir := os.Getenv("BAT_NEW_PATH"); dir != "" {
 		fmt.Fprintf(os.Stderr, "\n  %s bat works in new terminals. In this one, run first: %s\n", yellow("!"), cyan(fmt.Sprintf("export PATH=\"%s:$PATH\"", dir)))
@@ -317,7 +317,7 @@ func setupCmd() *cobra.Command {
 		Use:     "setup",
 		GroupID: "admin",
 		Short:   "Get ready in a minute: connect GitHub and Claude, set up your agents, start a sandbox",
-		Long:    "Walks you through everything båt needs, skipping what is already done: connect GitHub, sign in to Claude, add the båt MCP server and skills to the coding agents on this machine, and start your first sandbox. Run it again at any time.",
+		Long:    "Walks you through everything Ent needs, skipping what is already done: connect GitHub, sign in to Claude, add the Ent MCP server and skills to the coding agents on this machine, and start your first sandbox. Run it again at any time.",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -326,10 +326,10 @@ func setupCmd() *cobra.Command {
 				return err
 			}
 			if !isTTY(os.Stdin) {
-				return errors.New("bat setup asks questions, so run it in a terminal")
+				return errors.New("ent setup asks questions, so run it in a terminal")
 			}
 			me, _ := c.Me(ctx)
-			hello := "Welcome to båt"
+			hello := "Welcome to Ent"
 			if me.Login != "" {
 				hello += ", @" + me.Login
 			}
@@ -358,7 +358,7 @@ func setupCmd() *cobra.Command {
 			if noClaude {
 				return nil
 			}
-			skip, err := askEnter(bold("Press Enter") + " to try " + cyan("bat claude") + " now " + dim("(s to stop here) "))
+			skip, err := askEnter(bold("Press Enter") + " to try " + cyan("ent claude") + " now " + dim("(s to stop here) "))
 			if err != nil || skip {
 				return err
 			}

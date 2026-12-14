@@ -17,7 +17,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 const (
@@ -184,7 +184,7 @@ func (s *Server) handleClaudeLoginRedirect(w http.ResponseWriter, r *http.Reques
 	state := r.PathValue("state")
 	verifier, ok := s.claudeLogins.verifier(state)
 	if !ok {
-		previewError(w, http.StatusNotFound, "Sign-in link expired", "Start the Claude sign-in again from your terminal or the båt dashboard.")
+		previewError(w, http.StatusNotFound, "Sign-in link expired", "Start the Claude sign-in again from your terminal or the Ent dashboard.")
 		return
 	}
 	http.Redirect(w, r, claudeAuthorizeLink(state, verifier), http.StatusFound)

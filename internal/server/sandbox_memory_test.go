@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 var toolHeadings = map[string]string{
@@ -86,7 +86,7 @@ func TestEverySandboxGetsTheBatSkillWithEveryReferenceItLists(t *testing.T) {
 			t.Errorf("SKILL.md points to %s, which is not shipped", listed[1])
 		}
 	}
-	if !strings.Contains(sandboxMemory(store.SandboxRecord{}), "`~/.claude/skills/bat`") {
+	if !strings.Contains(sandboxMemory(store.SandboxRecord{}), "`~/.claude/skills/ent`") {
 		t.Error("the sandbox CLAUDE.md never points to the bat skill")
 	}
 	if slices.Contains(retiredSandboxSkills, "bat") {
@@ -95,10 +95,10 @@ func TestEverySandboxGetsTheBatSkillWithEveryReferenceItLists(t *testing.T) {
 }
 
 func TestSandboxLinksAreWrittenOutForThisSandbox(t *testing.T) {
-	rec := store.SandboxRecord{Sandbox: api.Sandbox{ID: "sb123", Name: "salty-sloop"}}
+	rec := store.SandboxRecord{Sandbox: api.Sandbox{ID: "sb123", Name: "mossy-oak"}}
 	placeholders := sandboxPlaceholders("https://bat.example.com", "bat.example.com", rec)
 	memory := placeholders.Replace(sandboxMemory(rec))
-	if !strings.Contains(memory, "https://bat.example.com/sandboxes/salty-sloop?tab=desktop") {
+	if !strings.Contains(memory, "https://bat.example.com/sandboxes/mossy-oak?tab=desktop") {
 		t.Error("the CLAUDE.md desktop link is not written out for this sandbox")
 	}
 	for _, f := range append(sandboxSkillFiles(placeholders), agentproto.File{Path: "CLAUDE.md", Content: []byte(memory)}) {

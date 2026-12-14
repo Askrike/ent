@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 func putClaudeToken(t *testing.T, s *Server, u api.User, body string) api.ClaudeIntegration {

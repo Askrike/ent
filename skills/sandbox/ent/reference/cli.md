@@ -7,12 +7,12 @@
 | `expose <port> [--public]` | share a port and print its preview URL (`previews.md`) |
 | `share <file>` | print a 7-day download link for a file (`dashboard.md`, Files) |
 | `bat-android start / open <url> / stop` | the Android phone, when that tool is on |
-| `bat-agent version` | the båt commit this sandbox's agent was built from |
-| `bat …` | only with båt in sandboxes or an admin sandbox (`automation.md`) |
+| `bat-agent version` | the Ent commit this sandbox's agent was built from |
+| `bat …` | only with Ent in sandboxes or an admin sandbox (`automation.md`) |
 
-## The `bat` CLI on the user's computer
+## The `ent` CLI on the user's computer
 
-The user installs it with `curl -fsSL $BAT_URL/install-cli.sh | sh` (macOS, Linux, WSL or Git Bash on Windows) or `irm $BAT_URL/install-cli.ps1 | iex` (Windows PowerShell), then `bat login` (approves the device in the browser). `bat setup` connects GitHub and Claude, sets up their local agents and starts a sandbox in one go. Every command prints JSON when piped. A sandbox name can be `current`, the last one used in that terminal (`bat use <sandbox>` sets it).
+The user installs it with `curl -fsSL $BAT_URL/install-cli.sh | sh` (macOS, Linux, WSL or Git Bash on Windows) or `irm $BAT_URL/install-cli.ps1 | iex` (Windows PowerShell), then `ent login` (approves the device in the browser). `ent setup` connects GitHub and Claude, sets up their local agents and starts a sandbox in one go. Every command prints JSON when piped. A sandbox name can be `current`, the last one used in that terminal (`ent use <sandbox>` sets it).
 
 | Area | Commands |
 |---|---|
@@ -24,7 +24,7 @@ The user installs it with `curl -fsSL $BAT_URL/install-cli.sh | sh` (macOS, Linu
 | Sign-ins | `signin <request-id> [--from chrome/firefox/safari/brave/edge/arc]` copies a site's cookies from a browser on their computer into the sandbox's Chrome when `request_login` asks |
 | Automation | `template save/ls/rm`, `routine create/ls/show/run [--wait]/runs/pause/resume/rm` |
 | Account | `config claude / github / git / sandbox-access`, `env`, `status`, `update`, `logout` |
-| Agents | `agents` or `skills install` (teach local Claude Code, Cursor, Gemini CLI or Codex to use båt), `mcp` (the båt MCP server) |
+| Agents | `agents` or `skills install` (teach local Claude Code, Cursor, Gemini CLI or Codex to use Ent), `mcp` (the Ent MCP server) |
 | Admin | `users`, `worker`, `admin <sandbox>`, `dashboard-link`, `server` |
 
-`bat <command> --help` documents each. The CLI is not in this sandbox unless båt in sandboxes is on, so when the user should run one of these, tell them to run it on their own computer.
+`bat <command> --help` documents each. The CLI is not in this sandbox unless Ent in sandboxes is on, so when the user should run one of these, tell them to run it on their own computer.

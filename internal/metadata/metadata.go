@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func Gateway() (string, error) {

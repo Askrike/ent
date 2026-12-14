@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 var allFeatures = []string{api.FeatureFork, api.FeatureTemplate, api.FeatureMove}
@@ -279,7 +279,7 @@ func TestAWorkerNameThatDoesNotExistIsNamedAsSuch(t *testing.T) {
 	registerWorker(t, s, "full", "", 16384, allFeatures...)
 	connectWorker(t, s, "full")
 	_, err := s.schedule(t.Context(), api.Sizes[0], onNode("nope"))
-	if err == nil || err.Error() != `there is no worker named "nope"; bat worker ls lists them` {
+	if err == nil || err.Error() != `there is no worker named "nope"; ent worker ls lists them` {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -354,7 +354,7 @@ func TestAFullPickedWorkerPointsToTheWorkerThatHasRoom(t *testing.T) {
 		t.Fatal("a full worker took the sandbox")
 	}
 	got := s.pinnedWorkerProblem(ctx, err, want, "", at)
-	if got != "the worker you picked cannot take this sandbox: worker-full has 3072 MB memory free. worker-roomy has room: pick it, or let båt choose the worker" {
+	if got != "the worker you picked cannot take this sandbox: worker-full has 3072 MB memory free. worker-roomy has room: pick it, or let Ent choose the worker" {
 		t.Fatalf("got %q", got)
 	}
 	if got := s.pinnedWorkerProblem(ctx, err, want, "", inGroup("")); got != err.Error() {

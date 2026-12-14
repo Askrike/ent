@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/claudelive"
-	"github.com/anforsm/bat.dev/internal/sandboxtools"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/claudelive"
+	"github.com/Askrike/ent/internal/sandboxtools"
 )
 
 type recordedCall struct {

@@ -15,9 +15,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/browsercookies"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/browsercookies"
+	"github.com/Askrike/ent/internal/client"
 )
 
 const terminalHeartbeat = 30 * time.Second
@@ -30,8 +30,8 @@ func signinCmd() *cobra.Command {
 		GroupID: "access",
 		Short:   "Copy a site's sign-in from a browser on this computer into a sandbox's Chrome",
 		Long: "When Claude in a sandbox asks you to sign in to a site, this copies that site's cookies from Chrome, Firefox or Safari on this computer into the sandbox's Chrome, so the sandbox is signed in as you.\n" +
-			"It asks before it reads your browser. Only cookies for the site (and the sign-in domains it uses) are copied, and Claude never sees them. bat claude asks the same question in your terminal when you pick Copy my sign-in.",
-		Example: "  bat signin lr_ab12cd34ef\n  bat signin lr_ab12cd34ef --from firefox",
+			"It asks before it reads your browser. Only cookies for the site (and the sign-in domains it uses) are copied, and Claude never sees them. ent claude asks the same question in your terminal when you pick Copy my sign-in.",
+		Example: "  ent signin lr_ab12cd34ef\n  ent signin lr_ab12cd34ef --from firefox",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -172,7 +172,7 @@ func whenSafariIsLocked(ctx context.Context, c *client.Client, req api.SiteLogin
 	app := browsercookies.TerminalApp()
 	blocked := lockedImport(req, sources, browser, app)
 	fmt.Fprintln(os.Stderr, yellow("! ")+blocked.Error)
-	for _, line := range fullDiskAccessSteps(app, "bat signin "+req.ID+" again") {
+	for _, line := range fullDiskAccessSteps(app, "ent signin "+req.ID+" again") {
 		fmt.Fprintln(os.Stderr, "  "+dim(line))
 	}
 	reportLocked := func() error {
@@ -199,7 +199,7 @@ func whenSafariIsLocked(ctx context.Context, c *client.Client, req api.SiteLogin
 			info("open System Settings → Privacy & Security → Full Disk Access")
 		}
 		reportLocked()
-		info("turn on %s there, quit and reopen it, then run %s", bold(cmpOr(app, "your terminal app")), cyan("bat signin "+req.ID))
+		info("turn on %s there, quit and reopen it, then run %s", bold(cmpOr(app, "your terminal app")), cyan("ent signin "+req.ID))
 		return "", nil
 	}
 	reportLocked()
@@ -392,7 +392,7 @@ func (w *loginWatcher) confirmAndImport(ctx context.Context, r api.SiteLoginRequ
 	case confirmYes:
 		importCookies(ctx, w.c, current, w.sources, current.Browser)
 	case confirmNoClient:
-		w.c.Do(ctx, http.MethodPost, loginRequestPath(current)+"/cookies", api.CookieImport{Browser: cmpOr(current.Browser, "your browser"), Cookies: []api.BrowserCookie{}, Error: "Could not ask in your terminal. Run bat signin " + current.ID + " on your computer instead."}, nil)
+		w.c.Do(ctx, http.MethodPost, loginRequestPath(current)+"/cookies", api.CookieImport{Browser: cmpOr(current.Browser, "your browser"), Cookies: []api.BrowserCookie{}, Error: "Could not ask in your terminal. Run ent signin " + current.ID + " on your computer instead."}, nil)
 	default:
 		w.c.Do(ctx, http.MethodPost, loginRequestPath(current)+"/cookies", api.CookieImport{Browser: cmpOr(current.Browser, "your browser"), Cookies: []api.BrowserCookie{}, Error: "You said no on your computer, so nothing was copied."}, nil)
 	}
@@ -440,7 +440,7 @@ func (w *loginWatcher) fullDiskAccessScript(blocked api.CookieImport) string {
 	text := "\n  " + strings.Join(lines, "\n  ")
 	question := fmt.Sprintf("printf '%%s' %s; IFS= read -rsn1 key; %s", shellQuote(text), keys)
 	return w.findClient() + fmt.Sprintf(`[ -n "$tty" ] || exit %d
-exec tmux display-popup -c "$tty" -w %d -h %d -T ' båt ' -E %s
+exec tmux display-popup -c "$tty" -w %d -h %d -T ' Ent ' -E %s
 `, confirmNoClient, popupWidth, len(lines)+4, shellQuote("bash -c "+shellQuote(question)))
 }
 
@@ -492,7 +492,7 @@ func (w *loginWatcher) confirmScript(r api.SiteLoginRequest) string {
 	question := fmt.Sprintf("printf '\\n  Copy your %%s sign-in from %%s\\n  on this computer into %%s?\\n\\n  Only %%s cookies are copied.\\n  Claude never sees them.\\n\\n  y  yes      any other key  no  ' %s %s %s %s; IFS= read -rsn1 key; [ \"$key\" = y ] || [ \"$key\" = Y ]",
 		shellQuote(r.Site), shellQuote(cmpOr(r.Browser, "your browser")), shellQuote(r.SandboxName), shellQuote(r.Site))
 	return w.findClient() + fmt.Sprintf(`[ -n "$tty" ] || exit %d
-exec tmux display-popup -c "$tty" -w %d -h %d -T ' båt ' -E %s
+exec tmux display-popup -c "$tty" -w %d -h %d -T ' Ent ' -E %s
 `, confirmNoClient, popupWidth, popupHeight, shellQuote("bash -c "+shellQuote(question)))
 }
 

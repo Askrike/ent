@@ -14,9 +14,9 @@ export function ResumeDialog(handle: Handle<{ open: boolean; sandbox: string; se
         icon="terminal"
       >
         <div class="share-body">
-          <CodeBlock code={`bat sessions -s ${sandbox} ${sessionId.slice(0, 8)}`} />
+          <CodeBlock code={`ent sessions -s ${sandbox} ${sessionId.slice(0, 8)}`} />
           <p class="share-note">
-            It runs in tmux inside the sandbox, so press ctrl-b d to detach and Claude keeps working. You need the bat CLI, signed in to this server.
+            It runs in tmux inside the sandbox, so press ctrl-b d to detach and Claude keeps working. You need the ent CLI, signed in to this server.
           </p>
         </div>
       </Dialog>

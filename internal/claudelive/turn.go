@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/tuipane"
+	"github.com/Askrike/ent/internal/tuipane"
 )
 
 const (

@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/term"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/Askrike/ent/internal/agentproto"
 )
 
 const linkNoticeAfter = 1500 * time.Millisecond

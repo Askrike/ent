@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/store"
 )
 
 func TestJobRunnerCompletesRetriesAndWaits(t *testing.T) {

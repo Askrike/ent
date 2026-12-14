@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/cronexpr"
-	"github.com/anforsm/bat.dev/internal/schedule"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/cronexpr"
+	"github.com/Askrike/ent/internal/schedule"
+	"github.com/Askrike/ent/internal/store"
 )
 
 const (
@@ -150,9 +150,9 @@ func (s *Server) fireTrigger(ctx context.Context, t store.TriggerRecord, now tim
 		if plan.MissedTruncated {
 			count = "over " + count
 		}
-		missed = &store.RunRecord{ID: newRunID(), RoutineID: rec.ID, TriggerID: t.ID, DedupKey: "missed:" + last.Format(time.RFC3339), ScheduledFor: &last, Reason: count + " scheduled runs were missed while båt was down"}
+		missed = &store.RunRecord{ID: newRunID(), RoutineID: rec.ID, TriggerID: t.ID, DedupKey: "missed:" + last.Format(time.RFC3339), ScheduledFor: &last, Reason: count + " scheduled runs were missed while Ent was down"}
 		if plan.MissedCount == 1 {
-			missed.Reason = "missed while båt was down"
+			missed.Reason = "missed while Ent was down"
 		}
 	}
 	for i, slot := range plan.Fire {

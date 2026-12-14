@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/Askrike/ent/internal/agentproto"
 )
 
 func startAgent(t *testing.T) string {

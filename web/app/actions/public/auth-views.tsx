@@ -25,9 +25,9 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
           </p>
           <div class="stack">
             <span class="hint">To print it again, run this next to your docker-compose.yml:</span>
-            <CodeBlock code="docker compose exec bat bat server setup-link" wrap />
+            <CodeBlock code="docker compose exec bat ent server setup-link" wrap />
             <span class="hint">Or, without Docker:</span>
-            <CodeBlock code={`sudo bat server setup-link --data /var/lib/bat-server --url ${origin}`} wrap />
+            <CodeBlock code={`sudo ent server setup-link --data /var/lib/bat-server --url ${origin}`} wrap />
           </div>
         </div>
       )
@@ -36,7 +36,7 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
       <div class="auth-card">
         <h1>Welcome aboard</h1>
         <p class="auth-sub">
-          Everyone signs in to båt with GitHub. båt first creates a GitHub App for this server, which handles sign-in and gives sandboxes
+          Everyone signs in to Ent with GitHub. Ent first creates a GitHub App for this server, which handles sign-in and gives sandboxes
           short-lived tokens for the repositories each person grants.
         </p>
         <form
@@ -96,7 +96,7 @@ export const LoginView = clientEntry(
       let { next, passwordLogin } = handle.props
       return (
         <div class="auth-card">
-          <h1>Sign in to båt</h1>
+          <h1>Sign in to Ent</h1>
           <p class="auth-sub">
             {next?.startsWith('/share/')
               ? 'This session is shared with people who have an account on this server. Sign in with the GitHub account your admin added to see it.'
@@ -172,7 +172,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
       approved = result.name || 'cli'
     } catch (caught) {
       stale = caught instanceof ApiError && caught.status === 404
-      error = stale ? 'This code has expired or was already used. Run bat login again for a new one.' : errorMessage(caught)
+      error = stale ? 'This code has expired or was already used. Run ent login again for a new one.' : errorMessage(caught)
     }
     pending = false
     handle.update()
@@ -209,9 +209,9 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
     let groups = code.includes('-') ? code.split('-') : [code]
     return (
       <div class="auth-card">
-        <h1>Authorize the båt CLI?</h1>
+        <h1>Authorize the Ent CLI?</h1>
         <p class="auth-sub">
-          Make sure this code matches the one shown in your terminal after running <code>bat login</code>.
+          Make sure this code matches the one shown in your terminal after running <code>ent login</code>.
           {handle.props.login && (
             <>
               {' '}It signs the CLI in as <strong>@{handle.props.login}</strong>.
@@ -248,7 +248,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
           <div class="stack">
             <div class="callout warn">
               <Icon name="alert" />
-              <span>This grants full access to your båt account and sandboxes. Only approve if you started this sign-in yourself.</span>
+              <span>This grants full access to your Ent account and sandboxes. Only approve if you started this sign-in yourself.</span>
             </div>
             <ErrorText message={error} />
             {stale ? (

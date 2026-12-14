@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func hypervisorURL() string {
@@ -100,11 +100,11 @@ type JoinOptions struct {
 
 func Join(ctx context.Context, opts JoinOptions) error {
 	if os.Geteuid() != 0 {
-		return errors.New("bat worker join must run as root")
+		return errors.New("ent worker join must run as root")
 	}
 	p := Paths{Root: opts.Root}
 	if _, err := os.Stat(p.Config()); err == nil {
-		return fmt.Errorf("this server is already registered (%s exists); run 'bat worker leave' first to re-register", p.Config())
+		return fmt.Errorf("this server is already registered (%s exists); run 'ent worker leave' first to re-register", p.Config())
 	}
 	opts.URL = strings.TrimRight(opts.URL, "/")
 	if err := os.MkdirAll(p.Root, 0o700); err != nil {
@@ -146,7 +146,7 @@ func InstallUnit(root string) error {
 	}
 	exe, _ = filepath.EvalSymlinks(exe)
 	unit := fmt.Sprintf(`[Unit]
-Description=båt worker
+Description=Ent worker
 After=network-online.target
 Wants=network-online.target
 

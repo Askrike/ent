@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/client"
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/client"
+	"github.com/Askrike/ent/internal/version"
 )
 
 const versionCheckInterval = 24 * time.Hour
@@ -22,9 +22,9 @@ type versionCheck struct {
 }
 
 var skipVersionCheck = map[string]bool{
-	"bat server": true, "bat worker join": true, "bat worker run": true, "bat worker leave": true,
-	"bat mcp": true, "bat update": true, "bat version": true, "bat login": true, "bat logout": true,
-	"bat help": true, "bat completion": true, "bat __complete": true, "bat __completeNoDesc": true,
+	"ent server": true, "ent worker join": true, "ent worker run": true, "ent worker leave": true,
+	"ent mcp": true, "ent update": true, "ent version": true, "ent login": true, "ent logout": true,
+	"ent help": true, "ent completion": true, "bat __complete": true, "bat __completeNoDesc": true,
 }
 
 func versionCheckPath() string {
@@ -65,7 +65,7 @@ func warnIfOutdated(cmd *cobra.Command) {
 		os.WriteFile(versionCheckPath(), b, 0o600)
 	}
 	if outdated(st.Version) {
-		fmt.Fprintf(os.Stderr, "%s this bat is %s but the server runs %s; run %s\n", yellow("!"), version.Version, st.Version, cyan("bat update"))
+		fmt.Fprintf(os.Stderr, "%s this bat is %s but the server runs %s; run %s\n", yellow("!"), version.Version, st.Version, cyan("ent update"))
 	}
 }
 

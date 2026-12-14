@@ -25,7 +25,7 @@ export function memoryTitle(memory: ClaudeMemory) {
 }
 
 const scopeLabels: Record<ClaudeMemory['scope'], string> = {
-  policy: 'Set by båt',
+  policy: 'Set by Ent',
   user: 'All projects',
   project: 'Project',
   local: 'Only this sandbox',

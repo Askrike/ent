@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 const templatePollInterval = 2 * time.Second
@@ -21,13 +21,13 @@ func templateCmd() *cobra.Command {
 		Aliases: []string{"templates"},
 		GroupID: "sandbox",
 		Short:   "Save sandboxes as templates that new sandboxes and routine runs start from",
-		Long: "A template is a frozen copy of a sandbox's disk. New sandboxes ('bat new --from <template>') and routine runs ('bat routine create --template') start from it, so changing the sandbox afterwards never changes what they get.\n" +
+		Long: "A template is a frozen copy of a sandbox's disk. New sandboxes ('ent new --from <template>') and routine runs ('ent routine create --template') start from it, so changing the sandbox afterwards never changes what they get.\n" +
 			"Saving again under the same name makes a new version; sandboxes made from older versions keep their own copy.\n" +
 			"An optional --setup command runs once as user 'user' after each new sandbox's first boot, for example to pull the latest code.",
-		Example: "  bat template save web web-stack --setup 'cd ~/app && git pull && npm ci'\n" +
-			"  bat new --from web-stack\n" +
-			"  bat template ls\n" +
-			"  bat template rm web-stack",
+		Example: "  ent template save web web-stack --setup 'cd ~/app && git pull && npm ci'\n" +
+			"  ent new --from web-stack\n" +
+			"  ent template ls\n" +
+			"  ent template rm web-stack",
 	}
 	cmd.AddCommand(templateSaveCmd(), templateListCmd(), templateRemoveCmd())
 	return cmd
@@ -43,7 +43,7 @@ func templateSaveCmd() *cobra.Command {
 			"Saving a running sandbox pauses writes to its disk while it is copied; nothing in it restarts.\n" +
 			"Saving under an existing name makes the next version; the old version is kept until the new copy is done, and stays if the copy fails.\n" +
 			"Without --setup a new version keeps the previous setup command; --setup '' removes it.",
-		Example:           "  bat template save web web-stack\n  bat template save web web-stack --setup 'cd ~/app && git pull && npm ci'",
+		Example:           "  ent template save web web-stack\n  ent template save web web-stack --setup 'cd ~/app && git pull && npm ci'",
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -79,7 +79,7 @@ func templateSaveCmd() *cobra.Command {
 			}
 			return output(tpl, func() {
 				success("saved %s version %d", bold(tpl.Name), tpl.Version)
-				fmt.Printf("  %s  %s\n", cyan("bat new --from "+tpl.Name), dim("create a sandbox from it"))
+				fmt.Printf("  %s  %s\n", cyan("ent new --from "+tpl.Name), dim("create a sandbox from it"))
 			})
 		},
 	}
@@ -125,7 +125,7 @@ func templateListCmd() *cobra.Command {
 			}
 			return output(list, func() {
 				if len(list) == 0 {
-					info("no templates yet; save one with %s", cyan("bat template save <sandbox> <name>"))
+					info("no templates yet; save one with %s", cyan("ent template save <sandbox> <name>"))
 					return
 				}
 				rows := make([][]string, len(list))

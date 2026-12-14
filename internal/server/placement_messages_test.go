@@ -3,7 +3,7 @@ package server
 import (
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func TestSizeProblemNamesTheLimitThatWasMissed(t *testing.T) {
@@ -25,7 +25,7 @@ func TestSizeProblemNamesTheLimitThatWasMissed(t *testing.T) {
 
 func TestAWorkerMissingRightAfterARestartIsReconnectingNotOffline(t *testing.T) {
 	s := newTestServer(t)
-	if got := s.offline("the worker w1"); got != "the worker w1 is reconnecting after a båt update; try again in a few seconds" {
+	if got := s.offline("the worker w1"); got != "the worker w1 is reconnecting after a Ent update; try again in a few seconds" {
 		t.Fatalf("right after a restart: %q", got)
 	}
 	s.started = s.started.Add(-2 * reconnectGrace)

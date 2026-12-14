@@ -136,7 +136,7 @@ ln -sf /opt/platform-tools/adb /usr/local/bin/adb
 systemctl start docker
 retry docker pull redroid/redroid:14.0.0-latest
 
-step 12 "Configuring båt services"
+step 12 "Configuring Ent services"
 install -d -m 0755 /usr/local/lib/bat /etc/bat
 cat > /usr/local/lib/bat/load-agent <<'SH'
 #!/bin/sh
@@ -164,7 +164,7 @@ chmod 0755 /usr/local/lib/bat/load-agent
 
 cat > /etc/systemd/system/bat-init.service <<'UNIT'
 [Unit]
-Description=båt early boot configuration
+Description=Ent early boot configuration
 DefaultDependencies=no
 ConditionKernelCommandLine=bat.ip
 After=systemd-remount-fs.service
@@ -183,7 +183,7 @@ UNIT
 
 cat > /etc/systemd/system/bat-agent.service <<'UNIT'
 [Unit]
-Description=båt guest agent
+Description=Ent guest agent
 DefaultDependencies=no
 After=local-fs.target bat-init.service systemd-networkd.service systemd-resolved.service
 Conflicts=shutdown.target
@@ -202,7 +202,7 @@ UNIT
 
 cat > /etc/systemd/system/bat-xvnc.service <<'UNIT'
 [Unit]
-Description=båt virtual display
+Description=Ent virtual display
 After=network.target
 
 [Service]
@@ -215,9 +215,9 @@ RestartSec=2
 WantedBy=multi-user.target
 UNIT
 
-cat > /etc/systemd/system/bat-desktop.service <<'UNIT'
+cat > /etc/systemd/system/ent-desktop.service <<'UNIT'
 [Unit]
-Description=båt desktop session
+Description=Ent desktop session
 After=bat-xvnc.service
 Requires=bat-xvnc.service
 
@@ -307,7 +307,7 @@ grep -q 'profile.d/bat.sh' /etc/bash.bashrc || echo '[ -r /etc/profile.d/bat.sh 
 
 cat > /etc/motd <<'MOTD'
 
-  båt sandbox · persistent microVM
+  Ent sandbox · persistent microVM
   · claude          Claude Code, signed in with your subscription
   · gh, git         authenticated with your GitHub App
   · expose <port>   get a preview URL for a port
@@ -317,7 +317,7 @@ cat > /etc/motd <<'MOTD'
 MOTD
 chmod -x /etc/update-motd.d/* 2>/dev/null || true
 
-systemctl enable bat-init.service bat-agent.service bat-xvnc.service bat-desktop.service
+systemctl enable bat-init.service bat-agent.service bat-xvnc.service ent-desktop.service
 for unit in apport.service ModemManager.service multipathd.service multipathd.socket lxd-installer.socket \
   snapd.apparmor.service lvm2-monitor.service dm-event.socket lvm2-lvmpolld.socket iscsid.socket open-iscsi.service \
   grub-common.service grub-initrd-fallback.service keyboard-setup.service setvtrgb.service console-setup.service \

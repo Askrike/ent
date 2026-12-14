@@ -9,8 +9,8 @@ with HTTPS and WebSockets handled by the control plane. Nothing is reachable unt
 ## Sharing a port
 
 - In the sandbox: `expose <port>` (private) or `expose <port> --public`. It prints the URL. Running it again for the same port switches private and public and prints a fresh link.
-- The Ports tab ($BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=ports) does the same, lists listening ports, and is the only place to stop sharing besides `bat unhost` on the CLI.
-- From the user's computer: `bat host <sandbox> <port> [--public]`, or `bat forward <sandbox> <port>` to reach it on their own `localhost` without publishing anything.
+- The Ports tab ($BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=ports) does the same, lists listening ports, and is the only place to stop sharing besides `ent unhost` on the CLI.
+- From the user's computer: `ent host <sandbox> <port> [--public]`, or `ent forward <sandbox> <port>` to reach it on their own `localhost` without publishing anything.
 - A `http://localhost:<port>/path` link in a session transcript opens that port and path through a private preview when the user clicks it in the dashboard.
 - Chrome inside the sandbox reaches `http://localhost:<port>` directly.
 

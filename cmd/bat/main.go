@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/anforsm/bat.dev/internal/cli"
+	"github.com/Askrike/ent/internal/cli"
 )
 
 func main() {

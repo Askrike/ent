@@ -28,7 +28,7 @@ const server = http.createServer(
 )
 
 server.listen(hmrProxyPort, host, () => {
-  console.log(`båt dashboard with HMR on http://${host}:${hmrProxyPort}`)
+  console.log(`Ent dashboard with HMR on http://${host}:${hmrProxyPort}`)
 })
 
 let shuttingDown = false

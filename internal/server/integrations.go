@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 func (s *Server) userSetting(ctx context.Context, userID, key string, v any) bool {
@@ -51,7 +51,7 @@ func (s *Server) handleSetClaude(w http.ResponseWriter, r *http.Request) {
 	}
 	token := strings.TrimSpace(req.Token)
 	if !strings.HasPrefix(token, "sk-ant-") {
-		writeError(w, http.StatusBadRequest, "that does not look like a Claude token; sign in with 'bat config claude' or paste the sk-ant-oat… value from 'claude setup-token'")
+		writeError(w, http.StatusBadRequest, "that does not look like a Claude token; sign in with 'ent config claude' or paste the sk-ant-oat… value from 'claude setup-token'")
 		return
 	}
 	kind := "oauth"

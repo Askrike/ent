@@ -12,8 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 func claudeConfigCmd() *cobra.Command {
@@ -24,9 +24,9 @@ func claudeConfigCmd() *cobra.Command {
 		Short: "Sign sandboxes in to your Claude subscriptions and switch between them",
 		Long: "Opens claude.ai in your browser so you can approve access with a Claude account, then asks for the code Claude shows you.\n" +
 			"The server keeps a one-year token for every account you add. Sandboxes get the active account as their Claude Code login (~/.claude/.credentials.json), so Claude Code is signed in to that Pro/Max subscription.\n" +
-			"Add as many accounts as you like, see their usage with 'bat config claude ls' and switch with 'bat config claude use'.\n" +
+			"Add as many accounts as you like, see their usage with 'ent config claude ls' and switch with 'ent config claude use'.\n" +
 			"You can also pass a token from 'claude setup-token' directly.",
-		Example: "  bat config claude\n  bat config claude --label work --use\n  bat config claude --paste\n  bat config claude sk-ant-oat01-…\n  bat config claude ls\n  bat config claude use work",
+		Example: "  ent config claude\n  ent config claude --label work --use\n  ent config claude --paste\n  ent config claude sk-ant-oat01-…\n  ent config claude ls\n  ent config claude use work",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -39,11 +39,11 @@ func claudeConfigCmd() *cobra.Command {
 				token = args[0]
 			case setupToken:
 				if !hasClaude() {
-					return errors.New("claude is not installed on this machine; run 'bat config claude' without --setup-token")
+					return errors.New("claude is not installed on this machine; run 'ent config claude' without --setup-token")
 				}
 				info("running 'claude setup-token' (sign in with the account to add)")
 				if token, err = runSetupToken(); err != nil {
-					return fmt.Errorf("%w; run it yourself and pass the token: bat config claude <token>", err)
+					return fmt.Errorf("%w; run it yourself and pass the token: ent config claude <token>", err)
 				}
 			case !paste:
 				return claudeBrowserLogin(cmd.Context(), c, use)
@@ -74,7 +74,7 @@ func claudeListCmd() *cobra.Command {
 		Aliases: []string{"list", "usage"},
 		Short:   "List Claude accounts with their current usage and limits",
 		Long:    "Shows every Claude account the server holds, which one sandboxes use, and how much of each account's 5-hour session and weekly limits is used, with when they reset.\nUsage is cached on the server for two minutes; pass --refresh to ask Claude again.",
-		Example: "  bat config claude ls\n  bat config claude usage --refresh",
+		Example: "  ent config claude ls\n  ent config claude usage --refresh",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -103,8 +103,8 @@ func claudeUseCmd() *cobra.Command {
 		Use:     "use <account>",
 		Aliases: []string{"switch"},
 		Short:   "Switch sandboxes to another Claude account",
-		Long:    "Makes the account the one every sandbox is signed in to. Running sandboxes get it right away, and Claude Code sessions that are already running switch on their next message. A sandbox where you ran /login yourself keeps that login.\nName the account by its number in 'bat config claude ls', its label, its email or its id.",
-		Example: "  bat config claude use 2\n  bat config claude use work",
+		Long:    "Makes the account the one every sandbox is signed in to. Running sandboxes get it right away, and Claude Code sessions that are already running switch on their next message. A sandbox where you ran /login yourself keeps that login.\nName the account by its number in 'ent config claude ls', its label, its email or its id.",
+		Example: "  ent config claude use 2\n  ent config claude use work",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -129,7 +129,7 @@ func claudeRenameCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "rename <account> <label>",
 		Short:   "Give a Claude account a label",
-		Example: "  bat config claude rename 2 work",
+		Example: "  ent config claude rename 2 work",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -155,7 +155,7 @@ func claudeRemoveCmd() *cobra.Command {
 		Aliases: []string{"remove"},
 		Short:   "Remove a Claude account from the server",
 		Long:    "Forgets the account's token. If it was the active account, sandboxes switch to the next account, or are signed out of Claude Code if it was the last one.",
-		Example: "  bat config claude rm 2",
+		Example: "  ent config claude rm 2",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -215,9 +215,9 @@ func findClaudeAccount(ctx context.Context, c *client.Client, ref string) (api.C
 	case 1:
 		return matches[0], nil
 	case 0:
-		return api.ClaudeAccount{}, fmt.Errorf("no Claude account matches %q; see 'bat config claude ls'", ref)
+		return api.ClaudeAccount{}, fmt.Errorf("no Claude account matches %q; see 'ent config claude ls'", ref)
 	default:
-		return api.ClaudeAccount{}, fmt.Errorf("%q matches more than one Claude account; use its number from 'bat config claude ls'", ref)
+		return api.ClaudeAccount{}, fmt.Errorf("%q matches more than one Claude account; use its number from 'ent config claude ls'", ref)
 	}
 }
 
@@ -236,7 +236,7 @@ func claudeAccountName(a api.ClaudeAccount) string {
 
 func printClaudeAccounts(accounts []api.ClaudeAccount) {
 	if len(accounts) == 0 {
-		fmt.Println("No Claude accounts yet. Add one with 'bat config claude'.")
+		fmt.Println("No Claude accounts yet. Add one with 'ent config claude'.")
 		return
 	}
 	for i, a := range accounts {
@@ -265,11 +265,11 @@ func printClaudeAccounts(accounts []api.ClaudeAccount) {
 			fmt.Printf("     %-*s  %s %s  %s\n", width, w.Label, usageBar(w.Utilization, 20), usagePercent(w.Utilization), reset)
 		}
 		if a.Usage.Status == "rejected" {
-			fmt.Printf("     %s\n", red("limit reached; switch with 'bat config claude use <account>'"))
+			fmt.Printf("     %s\n", red("limit reached; switch with 'ent config claude use <account>'"))
 		}
 	}
 	fmt.Println()
-	fmt.Println(dim("Switch with 'bat config claude use <number>'. Add another with 'bat config claude'."))
+	fmt.Println(dim("Switch with 'ent config claude use <number>'. Add another with 'ent config claude'."))
 }
 
 func usageBar(percent float64, width int) string {
@@ -353,7 +353,7 @@ func reportClaudeAdded(ctx context.Context, c *client.Client, integ api.ClaudeIn
 			success("Claude Code signed in as %s; running sandboxes are being updated", bold(name))
 		} else {
 			success("added %s as Claude account %d", bold(name), i+1)
-			info("sandboxes keep using the active account; switch with 'bat config claude use %d'", i+1)
+			info("sandboxes keep using the active account; switch with 'ent config claude use %d'", i+1)
 		}
 		return nil
 	}

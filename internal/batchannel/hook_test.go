@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/claudelive"
+	"github.com/Askrike/ent/internal/claudelive"
 )
 
 func TestHookAddsTheClaudePID(t *testing.T) {

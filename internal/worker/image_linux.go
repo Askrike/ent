@@ -23,7 +23,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 //go:embed image/provision.sh

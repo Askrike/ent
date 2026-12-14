@@ -25,7 +25,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
         <head>
           <meta charSet="utf-8" />
           <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-          <meta name="description" content="båt runs self-hosted cloud sandboxes for coding agents: start, watch and steer Claude sessions from any device." />
+          <meta name="description" content="Ent runs self-hosted cloud sandboxes for coding agents: start, watch and steer Claude sessions from any device." />
           <meta name="color-scheme" content="dark light" />
           <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
           <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
@@ -34,9 +34,9 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
           <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
           <meta name="mobile-web-app-capable" content="yes" />
           <meta name="apple-mobile-web-app-capable" content="yes" />
-          <meta name="apple-mobile-web-app-title" content="båt" />
+          <meta name="apple-mobile-web-app-title" content="Ent" />
           <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-          <title>{title ? `${title} · båt` : 'båt'}</title>
+          <title>{title ? `${title} · Ent` : 'Ent'}</title>
           <link rel="preconnect" href="https://fonts.googleapis.com" />
           <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
           <link
@@ -110,7 +110,7 @@ export function Shell(
           Skip to content
         </a>
         <aside class="sidebar">
-          <a class="brand" href="/sandboxes" aria-label="båt home">
+          <a class="brand" href="/sandboxes" aria-label="Ent home">
             <Wordmark size={17} />
           </a>
           <nav class="nav" aria-label="Main">
@@ -145,7 +145,7 @@ export function Shell(
           <NewSessionButton placement="bar" />
           <WorkingSessions sessions={sessions} path={path} />
           <div class="sidebar-footer">
-            <a class="nav-link" href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">
+            <a class="nav-link" href="https://github.com/Askrike/ent" target="_blank" rel="noopener">
               <Icon name="book" />
               Docs
               <Icon name="external" size={12} class="nav-trail" />
@@ -181,10 +181,10 @@ export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
         Skip to content
       </a>
       <header class="auth-top">
-        <a href="/sandboxes" aria-label="båt home">
+        <a href="/sandboxes" aria-label="Ent home">
           <Wordmark size={17} />
         </a>
-        <a class="btn btn-ghost btn-sm" href="https://github.com/anforsm/bat.dev" target="_blank" rel="noopener">
+        <a class="btn btn-ghost btn-sm" href="https://github.com/Askrike/ent" target="_blank" rel="noopener">
           Docs
         </a>
       </header>

@@ -7,8 +7,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/anforsm/bat.dev/internal/claudelive"
-	"github.com/anforsm/bat.dev/internal/metadata"
+	"github.com/Askrike/ent/internal/claudelive"
+	"github.com/Askrike/ent/internal/metadata"
 )
 
 func Run() error {

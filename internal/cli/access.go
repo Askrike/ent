@@ -14,12 +14,12 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
-	"github.com/anforsm/bat.dev/internal/desktop"
-	"github.com/anforsm/bat.dev/internal/resume"
-	"github.com/anforsm/bat.dev/internal/tunnel"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
+	"github.com/Askrike/ent/internal/desktop"
+	"github.com/Askrike/ent/internal/resume"
+	"github.com/Askrike/ent/internal/tunnel"
 )
 
 func accessCommands() []*cobra.Command {
@@ -112,7 +112,7 @@ func sshCmd() *cobra.Command {
 		Aliases:           []string{"shell"},
 		GroupID:           "access",
 		Short:             "Open a shell in a sandbox",
-		Example:           "  bat ssh\n  bat ssh salty-sloop\n  bat ssh salty-sloop htop\n  ssh -o ProxyCommand='bat ssh --stdio %h' user@salty-sloop",
+		Example:           "  ent ssh\n  ent ssh mossy-oak\n  ent ssh mossy-oak htop\n  ssh -o ProxyCommand='ent ssh --stdio %h' user@mossy-oak",
 		Args:              cobra.ArbitraryArgs,
 		ValidArgsFunction: completeSandboxThenFiles,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -174,7 +174,7 @@ func execCmd() *cobra.Command {
 		Aliases: []string{"x"},
 		GroupID: "access",
 		Short:   "Run a command in a sandbox and stream its output",
-		Example: "  bat exec -- npm test\n  bat exec salty-sloop -- npm test\n  bat exec salty-sloop -- 'npm test && npm run build'\n  bat exec salty-sloop -- bash -lc 'echo $HOME'\n  bat exec salty-sloop --cwd mumis -- git status\n  echo hi | bat exec salty-sloop -- cat",
+		Example: "  ent exec -- npm test\n  ent exec mossy-oak -- npm test\n  ent exec mossy-oak -- 'npm test && npm run build'\n  ent exec mossy-oak -- bash -lc 'echo $HOME'\n  ent exec mossy-oak --cwd mumis -- git status\n  echo hi | ent exec mossy-oak -- cat",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if cmd.ArgsLenAtDash() == 0 {
 				return cobra.MinimumNArgs(1)(cmd, args)
@@ -225,7 +225,7 @@ func hostCmd() *cobra.Command {
 		Short:   "Get an HTTPS URL for a port in a sandbox",
 		Long: "Prints an HTTPS URL for a port in a sandbox. Without a port it lists the ports that something listens on\n" +
 			"inside the sandbox and, in a terminal, lets you pick one.",
-		Example:           "  bat host salty-sloop 3000\n  bat host salty-sloop 8080 --public\n  bat host salty-sloop",
+		Example:           "  ent host mossy-oak 3000\n  ent host mossy-oak 8080 --public\n  ent host mossy-oak",
 		Args:              cobra.RangeArgs(1, 2),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -292,7 +292,7 @@ func hostListening(cmd *cobra.Command, c *client.Client, sandbox string, public 
 		return nil
 	}
 	if len(listening) == 0 {
-		return fmt.Errorf("nothing is listening in %s yet: start a server there, then run bat host %s <port>", sandbox, sandbox)
+		return fmt.Errorf("nothing is listening in %s yet: start a server there, then run ent host %s <port>", sandbox, sandbox)
 	}
 	if !isTTY(os.Stdin) || !isTTY(os.Stderr) {
 		rows := make([][]string, len(listening))
@@ -346,7 +346,7 @@ func forwardCmd() *cobra.Command {
 		Aliases:           []string{"port-forward"},
 		GroupID:           "access",
 		Short:             "Forward a sandbox port to localhost",
-		Example:           "  bat forward salty-sloop 3000\n  bat forward salty-sloop 5432:15432\n  bat forward salty-sloop 5901   # then point a VNC viewer at localhost:5901",
+		Example:           "  ent forward mossy-oak 3000\n  ent forward mossy-oak 5432:15432\n  ent forward mossy-oak 5901   # then point a VNC viewer at localhost:5901",
 		Args:              cobra.ExactArgs(2),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -412,7 +412,7 @@ func desktopCmd() *cobra.Command {
 		GroupID:           "access",
 		Short:             "Open a sandbox's desktop in your browser, or control it",
 		Long:              "Without a subcommand, opens the sandbox's desktop (XFCE + Chrome) in your browser.\nThe subcommands screenshot, click, type, key, scroll, drag, launch, windows and focus drive any GUI application on that desktop.",
-		Example:           "  bat desktop salty-sloop\n  bat desktop launch salty-sloop zed\n  bat desktop screenshot salty-sloop -o shot.png\n  bat desktop click salty-sloop 960 540\n  bat desktop type salty-sloop 'hello'\n  bat desktop key salty-sloop ctrl+s",
+		Example:           "  ent desktop mossy-oak\n  ent desktop launch mossy-oak zed\n  ent desktop screenshot mossy-oak -o shot.png\n  ent desktop click mossy-oak 960 540\n  ent desktop type mossy-oak 'hello'\n  ent desktop key mossy-oak ctrl+s",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -608,8 +608,8 @@ func openCmd() *cobra.Command {
 		Use:               "open [sandbox] [port]",
 		GroupID:           "access",
 		Short:             "Open the dashboard, a sandbox, or a sandbox port in your browser",
-		Long:              "Without arguments, opens the dashboard. With a sandbox, opens its page. With a sandbox and a port, opens that port through a fresh private link valid for 7 days, without publishing the port (bat host does that).\nWhen the output is piped it prints the URL as JSON instead.",
-		Example:           "  bat open\n  bat open salty-sloop\n  bat open salty-sloop 3000",
+		Long:              "Without arguments, opens the dashboard. With a sandbox, opens its page. With a sandbox and a port, opens that port through a fresh private link valid for 7 days, without publishing the port (ent host does that).\nWhen the output is piped it prints the URL as JSON instead.",
+		Example:           "  ent open\n  ent open mossy-oak\n  ent open mossy-oak 3000",
 		Args:              cobra.MaximumNArgs(2),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -650,7 +650,7 @@ func sshConfigCmd() *cobra.Command {
 		Use:               "ssh-config <sandbox>",
 		GroupID:           "access",
 		Short:             "Install your SSH public key in a sandbox and print an OpenSSH config entry for it (VS Code / Cursor Remote-SSH)",
-		Example:           "  bat ssh-config salty-sloop >> ~/.ssh/config\n  code --remote ssh-remote+bat-salty-sloop /home/user",
+		Example:           "  ent ssh-config mossy-oak >> ~/.ssh/config\n  code --remote ssh-remote+bat-mossy-oak /home/user",
 		Args:              cobra.ExactArgs(1),
 		ValidArgsFunction: completeSandbox,
 		RunE: func(cmd *cobra.Command, args []string) error {

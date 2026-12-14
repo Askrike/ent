@@ -44,7 +44,7 @@ function MemoryItem(handle: Handle<{ memory: ClaudeMemory; siblings: ClaudeMemor
         </summary>
         <div class="memory-body">
           {memory.scope === 'policy' && (
-            <p class="hint">båt writes this file when the sandbox starts, so changes to it do not last. Put your own instructions in ~/.claude/CLAUDE.md instead.</p>
+            <p class="hint">Ent writes this file when the sandbox starts, so changes to it do not last. Put your own instructions in ~/.claude/CLAUDE.md instead.</p>
           )}
           {memory.content.trim() ? (
             <div class="md">

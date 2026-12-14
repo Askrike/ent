@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/anforsm/bat.dev/internal/claudelive"
+	"github.com/Askrike/ent/internal/claudelive"
 	"os"
 	"regexp"
 	"slices"
@@ -14,9 +14,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
 )
 
 const (
@@ -30,14 +30,14 @@ func claudeCmd() *cobra.Command {
 		Use:     "claude [sandbox] [claude options] [prompt]",
 		GroupID: "access",
 		Short:   "Claude Code in your selected sandbox, with Claude's own options",
-		Long: "Runs Claude Code inside the sandbox you name first, or this terminal's current sandbox (set by bat new or bat use, or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
+		Long: "Runs Claude Code inside the sandbox you name first, or this terminal's current sandbox (set by ent new or ent use, or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
 			"Sessions run in tmux inside the sandbox, so they keep working when you close the terminal, detach (ctrl-b d) or lose your connection:\n" +
 			"  -c, --continue        attach to the most recent session, or resume it if it ended\n" +
 			"  -r, --resume [id]     pick a session, or open the one whose id starts with id\n" +
 			"  --bg                  start the session without attaching to it\n" +
 			"  -p, --print           run once and print the answer, without tmux\n" +
 			"Everything else, subcommands included, goes to claude unchanged.",
-		Example:            "  bat use salty-sloop\n  bat claude\n  bat claude \"fix the failing tests\"\n  bat claude -c\n  bat claude salty-sloop \"fix the failing tests\"\n  bat claude -r\n  bat claude salty-sloop -r 15a38328\n  bat claude --bg --model sonnet \"write the changelog\"\n  bat claude -p \"what does this repo do?\"\n  bat claude mcp list",
+		Example:            "  ent use mossy-oak\n  ent claude\n  ent claude \"fix the failing tests\"\n  ent claude -c\n  ent claude mossy-oak \"fix the failing tests\"\n  ent claude -r\n  ent claude mossy-oak -r 15a38328\n  ent claude --bg --model sonnet \"write the changelog\"\n  ent claude -p \"what does this repo do?\"\n  ent claude mcp list",
 		DisableFlagParsing: true,
 		ValidArgsFunction:  cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -60,7 +60,7 @@ func claudeCmd() *cobra.Command {
 				current, err := sandboxForClaude(ctx, c)
 				named := sandboxNamedLater(ctx, c, args)
 				if named != "" && named != current.Name {
-					return fmt.Errorf("put the sandbox name first: bat claude %s %s", named, strings.Join(withoutArg(args, named), " "))
+					return fmt.Errorf("put the sandbox name first: ent claude %s %s", named, strings.Join(withoutArg(args, named), " "))
 				}
 				if err != nil {
 					return err
@@ -93,7 +93,7 @@ func claudeCmd() *cobra.Command {
 				active := activeSessions(sessions)
 				switch {
 				case len(active) == 0:
-					return errors.New("no Claude sessions in " + sb.Name + " yet: start one with bat claude")
+					return errors.New("no Claude sessions in " + sb.Name + " yet: start one with ent claude")
 				case req.mode == claudeContinue:
 					return openSession(ctx, c, active[0], req)
 				}
@@ -238,7 +238,7 @@ func findSession(sessions []api.ClaudeSession, prefix string) (api.ClaudeSession
 	}
 	switch len(match) {
 	case 0:
-		return api.ClaudeSession{}, fmt.Errorf("no session starts with %q: run bat sessions --list", prefix)
+		return api.ClaudeSession{}, fmt.Errorf("no session starts with %q: run ent sessions --list", prefix)
 	case 1:
 		return match[0], nil
 	}
@@ -364,7 +364,7 @@ func currentSandboxName(ctx context.Context, c *client.Client, name, id string) 
 }
 
 func backInCommand(sandbox, id string) string {
-	return "bat claude " + sandbox + " -r " + id[:8]
+	return "ent claude " + sandbox + " -r " + id[:8]
 }
 
 func withClaudeDefaults(ctx context.Context, c *client.Client, args []string) []string {
@@ -484,10 +484,10 @@ func sessionsCmd() *cobra.Command {
 		GroupID: "access",
 		Short:   "Pick a Claude Code session to open, or archive and delete them",
 		Long: "Lists the Claude Code sessions in your selected sandbox, including the ones started from the dashboard.\n" +
-			"In a terminal you pick one with the arrow keys and land in it: båt attaches to Claude if it is still running and resumes it in tmux if not.\n" +
+			"In a terminal you pick one with the arrow keys and land in it: Ent attaches to Claude if it is still running and resumes it in tmux if not.\n" +
 			"Archiving stops a session's Claude and hides it from the list; opening it again restores it. --archived lists the archived ones.\n" +
 			"Give the start of a session id to open it directly. When the output is piped, or with --list, it prints a table.",
-		Example: "  bat sessions\n  bat sessions --all\n  bat sessions 3f9a\n  bat sessions --list\n  bat sessions archive 3f9a\n  bat sessions --archived\n  bat sessions rm 3f9a",
+		Example: "  ent sessions\n  ent sessions --all\n  ent sessions 3f9a\n  ent sessions --list\n  ent sessions archive 3f9a\n  ent sessions --archived\n  ent sessions rm 3f9a",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -506,7 +506,7 @@ func sessionsCmd() *cobra.Command {
 				}
 				return openSession(ctx, c, s, claudeRequest{})
 			}
-			empty := "no Claude sessions yet: start one with " + cyan("bat claude")
+			empty := "no Claude sessions yet: start one with " + cyan("ent claude")
 			if archived {
 				sessions = archivedSessions(sessions)
 				empty = "no archived sessions"
@@ -581,7 +581,7 @@ func sessionToMessage(ctx context.Context, c *client.Client, sandboxFlag, prefix
 		if fullSessionID.MatchString(prefix) {
 			return api.ClaudeSession{ID: prefix, SandboxID: sb.ID, SandboxName: sb.Name}, nil
 		}
-		return api.ClaudeSession{}, fmt.Errorf("%s is %s, so its sessions can't be listed: give the whole session id, or start it with bat start %s", sb.Name, sb.State, sb.Name)
+		return api.ClaudeSession{}, fmt.Errorf("%s is %s, so its sessions can't be listed: give the whole session id, or start it with ent start %s", sb.Name, sb.State, sb.Name)
 	}
 	sessions, err := listSessions(ctx, c, sb.Name, false)
 	if err != nil {
@@ -650,7 +650,7 @@ func sandboxForClaude(ctx context.Context, c *client.Client) (api.Sandbox, error
 	if err != nil || len(list) > 0 {
 		return resolveSandbox(ctx, c, "")
 	}
-	info("you have no sandbox yet, so båt is starting one for you…")
+	info("you have no sandbox yet, so Ent is starting one for you…")
 	sb, err := createFirstSandbox(ctx, c)
 	if err != nil {
 		return sb, err
@@ -716,7 +716,7 @@ func leaveRemoteScreen() {
 
 func stoppedHint(ctx context.Context, c *client.Client, sandbox, id, target string, unprompted bool) {
 	if sb, err := c.GetSandbox(ctx, sandbox); unprompted && err == nil && sb.State != api.SandboxDeleting {
-		info("%s was stopped before this session had a message, so there is nothing to pick up; %s starts it with a new one", bold(sandbox), bold("bat claude "+sandbox))
+		info("%s was stopped before this session had a message, so there is nothing to pick up; %s starts it with a new one", bold(sandbox), bold("ent claude "+sandbox))
 		return
 	}
 	afterClaudeHint(ctx, c, sandbox, id, target)

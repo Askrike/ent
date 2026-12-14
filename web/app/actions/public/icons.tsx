@@ -150,7 +150,7 @@ export function Wordmark(handle: Handle<{ size?: number }>) {
   return () => (
     <span class="wordmark" style={{ fontSize: `${handle.props.size ?? 17}px` }}>
       <Logo size={Math.round((handle.props.size ?? 17) * 1.15)} />
-      båt
+      Ent
     </span>
   )
 }

@@ -6,7 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"github.com/anforsm/bat.dev/internal/claudelive"
+	"github.com/Askrike/ent/internal/claudelive"
 	"io"
 	"net/http"
 	"path"
@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 const (

@@ -1,15 +1,15 @@
-# Self-hosting båt
+# Self-hosting Ent
 
 This guide covers what the install script does, running the control plane without it, preparing workers, and fixing common problems.
 
 ## The install script
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anforsm/bat.dev/main/deploy/install-server.sh | sudo sh -s -- bat.example.com
+curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-server.sh | sudo sh -s -- bat.example.com
 ```
 
 1. Checks that `bat.example.com` and `*.bat.example.com` resolve, and that ports 80 and 443 are free.
-2. Installs Docker if it is missing, pulls `ghcr.io/anforsm/bat:latest` (or builds it from source when there is no image to pull), and writes `docker-compose.yml` and `.env` to `/opt/bat`.
+2. Installs Docker if it is missing, pulls `ghcr.io/askrike/ent:latest` (or builds it from source when there is no image to pull), and writes `docker-compose.yml` and `.env` to `/opt/bat`.
 3. Starts the control plane and waits until `https://bat.example.com` answers with a Let's Encrypt certificate. If it does not, it tells you whether DNS, the firewall or the server is at fault.
 4. If the machine has `/dev/kvm`, asks whether it should run sandboxes too, and installs the worker on it.
 5. Prints the one-time setup link and the command that installs the CLI.
@@ -21,12 +21,12 @@ Options: `--admin <github-user>` pins the admin, `--email` sets the Let's Encryp
 Until someone creates the GitHub App, the server prints a one-time link when it starts:
 
 ```text
-  båt is not set up yet. Open this link to set it up:
+  Ent is not set up yet. Open this link to set it up:
 
     https://bat.example.com/setup?token=3845c14d…
 ```
 
-Only that link can create the GitHub App, and whoever finishes it is signed in as the admin. Print it again with `docker compose exec bat bat server setup-link` next to your `docker-compose.yml`, or `sudo bat server setup-link --data /var/lib/bat-server --url https://bat.example.com` without Docker. It stops working once the server is set up.
+Only that link can create the GitHub App, and whoever finishes it is signed in as the admin. Print it again with `docker compose exec bat ent server setup-link` next to your `docker-compose.yml`, or `sudo ent server setup-link --data /var/lib/bat-server --url https://bat.example.com` without Docker. It stops working once the server is set up.
 
 ## Control plane on a plain Linux server
 
@@ -34,7 +34,7 @@ You need Node 24, which runs the dashboard. The Go binary does everything else.
 
 ```sh
 sudo mkdir -p /opt/bat && cd /opt/bat
-sudo git clone https://github.com/anforsm/bat.dev src && cd src
+sudo git clone https://github.com/Askrike/ent src && cd src
 sudo make dist
 (cd web && sudo pnpm install --frozen-lockfile)
 sudo install -m 0755 dist/bat-linux-amd64 /usr/local/bin/bat
@@ -44,7 +44,7 @@ sudo install -m 0755 dist/bat-linux-amd64 /usr/local/bin/bat
 
 ```ini
 [Unit]
-Description=båt control plane
+Description=Ent control plane
 After=network-online.target
 Wants=network-online.target
 
@@ -65,11 +65,11 @@ WantedBy=multi-user.target
 sudo systemctl daemon-reload && sudo systemctl enable --now bat-server
 ```
 
-DNS needs two records pointing at the server: `bat.example.com` and `*.bat.example.com`. Open ports 80 (ACME challenges and redirects) and 443. Then get the setup link with `sudo bat server setup-link --data /var/lib/bat-server --url https://bat.example.com`, or from `journalctl -u bat-server`.
+DNS needs two records pointing at the server: `bat.example.com` and `*.bat.example.com`. Open ports 80 (ACME challenges and redirects) and 443. Then get the setup link with `sudo ent server setup-link --data /var/lib/bat-server --url https://bat.example.com`, or from `journalctl -u bat-server`.
 
 ### Behind a reverse proxy
 
-Run `bat server --url https://bat.example.com --addr :8080` without `--tls` and proxy both `bat.example.com` and `*.bat.example.com` to it with WebSockets enabled. [`deploy/docker/docker-compose.caddy.yml`](../deploy/docker/docker-compose.caddy.yml) does this with Caddy and on-demand TLS: Caddy asks `/api/v1/tls/ask` before it gets a certificate, so it only gets them for real sandboxes. Cloudflare's free certificates cover one level of subdomain, so `*.bat.example.com` needs Advanced Certificate Manager or DNS only (grey cloud) records.
+Run `ent server --url https://bat.example.com --addr :8080` without `--tls` and proxy both `bat.example.com` and `*.bat.example.com` to it with WebSockets enabled. [`deploy/docker/docker-compose.caddy.yml`](../deploy/docker/docker-compose.caddy.yml) does this with Caddy and on-demand TLS: Caddy asks `/api/v1/tls/ask` before it gets a certificate, so it only gets them for real sandboxes. Cloudflare's free certificates cover one level of subdomain, so `*.bat.example.com` needs Advanced Certificate Manager or DNS only (grey cloud) records.
 
 The control plane and a worker can share one machine. Run the server as above, then add the same machine as a worker.
 
@@ -79,7 +79,7 @@ Everything is in `--data`. Back up `bat.sqlite` with `sqlite3 bat.sqlite ".backu
 
 ### Users and the admin
 
-Everyone signs in with GitHub through the server's GitHub App. On a fresh server the admin is whoever creates the GitHub App through the setup link: they are signed in straight after installing it. When the app belongs to your personal account, signing in with that account also claims the admin role. To pin the admin to one account anyway, set `BAT_ADMIN_GITHUB=<username>` (or `--admin-github`, or `--admin` on the install script). The admin adds other GitHub usernames on the **Users** page or with `bat users add <username> --cpus 8 --memory 16 --disk 200`, and changes quotas with `bat users quota`. A quota of 0 means no limit, and the admin has none.
+Everyone signs in with GitHub through the server's GitHub App. On a fresh server the admin is whoever creates the GitHub App through the setup link: they are signed in straight after installing it. When the app belongs to your personal account, signing in with that account also claims the admin role. To pin the admin to one account anyway, set `BAT_ADMIN_GITHUB=<username>` (or `--admin-github`, or `--admin` on the install script). The admin adds other GitHub usernames on the **Users** page or with `ent users add <username> --cpus 8 --memory 16 --disk 200`, and changes quotas with `ent users quota`. A quota of 0 means no limit, and the admin has none.
 
 If the admin loses access to their GitHub account, restart the server with `BAT_ADMIN_GITHUB` set to another username. The admin role moves to that account on its next sign-in.
 
@@ -101,18 +101,18 @@ Requirements:
 
 ### Groups and placement
 
-Every worker belongs to a group, `default` unless you say otherwise. A new sandbox goes to the worker in its group with the most free memory that also has vCPUs to spare (up to 4 vCPUs per CPU thread) and at least 5 GB of free disk. `bat new` uses the default group unless you pass `--group`, and `--worker` picks one worker in any group. Use groups to keep different kinds of servers apart, for example `gpu` boxes or a region: a sandbox only lands in another group when you ask for it.
+Every worker belongs to a group, `default` unless you say otherwise. A new sandbox goes to the worker in its group with the most free memory that also has vCPUs to spare (up to 4 vCPUs per CPU thread) and at least 5 GB of free disk. `ent new` uses the default group unless you pass `--group`, and `--worker` picks one worker in any group. Use groups to keep different kinds of servers apart, for example `gpu` boxes or a region: a sandbox only lands in another group when you ask for it.
 
-Put a worker in a group when it joins (`--group gpu` on the install command, or the Group field in **Add worker**), or later with `bat worker group <worker> <group>` or the pencil next to Group on the worker's page.
+Put a worker in a group when it joins (`--group gpu` on the install command, or the Group field in **Add worker**), or later with `ent worker group <worker> <group>` or the pencil next to Group on the worker's page.
 
-A sandbox's disk lives on its worker. When you start a stopped sandbox and its worker no longer has room, or is draining, båt moves it to another worker in the same group first: the old worker flattens the disk into a standalone qcow2 file, streams it through the control plane to the new worker, and deletes its copy once the new one is in place. `bat move <sandbox> [--worker <name>]`, or **Move** next to the worker on the sandbox's Overview, does the same for a stopped sandbox on demand. Expect a few minutes for a large disk. A fork or a sandbox from a template goes to another worker the same way when its source is stopped and its own worker is full. A sandbox whose worker is offline cannot move, because its disk is there.
+A sandbox's disk lives on its worker. When you start a stopped sandbox and its worker no longer has room, or is draining, Ent moves it to another worker in the same group first: the old worker flattens the disk into a standalone qcow2 file, streams it through the control plane to the new worker, and deletes its copy once the new one is in place. `ent move <sandbox> [--worker <name>]`, or **Move** next to the worker on the sandbox's Overview, does the same for a stopped sandbox on demand. Expect a few minutes for a large disk. A fork or a sandbox from a template goes to another worker the same way when its source is stopped and its own worker is full. A sandbox whose worker is offline cannot move, because its disk is there.
 
 What the installer sets up:
 
 | Path | Purpose |
 |---|---|
 | `/usr/local/bin/bat` | The binary (CLI and worker) |
-| `/var/lib/bat/worker.json` | Node identity. Delete it, or run `bat worker leave`, to re-register |
+| `/var/lib/bat/worker.json` | Node identity. Delete it, or run `ent worker leave`, to re-register |
 | `/var/lib/bat/bin/cloud-hypervisor`, `firmware/CLOUDHV.fd` | Hypervisor, and the UEFI firmware used by the image builder and older sandboxes |
 | `/var/lib/bat/images/base.raw` | Sandbox base image |
 | `/var/lib/bat/images/base-*.vmlinuz`, `agent-*.iso` | Kernel extracted from each base image, and the disk that ships `bat-agent` into sandboxes |
@@ -124,7 +124,7 @@ Restarting `bat-worker` doesn't stop running sandboxes: they are separate proces
 
 ### Customising the image
 
-Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.sh), rebuild, deploy the new binary to your workers, and run `bat worker rebuild-image <worker>`. Existing sandboxes keep their disks. New sandboxes use the new image.
+Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.sh), rebuild, deploy the new binary to your workers, and run `ent worker rebuild-image <worker>`. Existing sandboxes keep their disks. New sandboxes use the new image.
 
 ### Updating
 
@@ -152,7 +152,7 @@ To change the repository selection later, use **Manage installation** in Setting
 
 | Symptom | Fix |
 |---|---|
-| The setup page asks for the setup link | Open the link the server printed, or print it again with `bat server setup-link` (see [The setup link](#the-setup-link)). |
+| The setup page asks for the setup link | Open the link the server printed, or print it again with `ent server setup-link` (see [The setup link](#the-setup-link)). |
 | Sign-in says the server is still being set up | Only the person who created the GitHub App can become the admin. Sign in from the browser you created it in, or with the GitHub account that owns the app. |
 | The install script says Let's Encrypt could not get a certificate | Ports 80 and 443 have to be reachable from the internet. Open them in the firewall or the cloud provider's security group, check that the domain points at this server, and run the script again. |
 | Worker image shows `error` | Click **Rebuild image**. Its error shows the last lines of the build log. The full log is in `/var/lib/bat/images/build/serial.log` and inside the disk at `/var/log/bat-build.log`. |
@@ -161,8 +161,8 @@ To change the repository selection later, use **Manage installation** in Setting
 | `no worker has room to start …`, `no worker has room for a copy of …`, `no other worker can take …` | The same per-worker reasons for a start, a fork of a stopped sandbox or a move. Stop a sandbox you are not using, or add a worker to the group. |
 | `a copy of running … needs … of memory on its own worker` | A running sandbox is forked on its own worker. Stop it and fork it again: a stopped sandbox's copy may go to another worker, and stopping frees the memory the copy needs. |
 | `the worker you picked cannot take this sandbox` | The worker named with `--worker` or picked in the dialog is full; the message names one that has room. |
-| `no workers in group "…"` | No worker is in that group. Check the names with `bat worker ls`. |
-| A sandbox stays `stopped` with `could not move to …` | Moving its disk failed, for example because the new worker ran out of disk. It stays on its old worker; start it again or move it with `bat move`. |
+| `no workers in group "…"` | No worker is in that group. Check the names with `ent worker ls`. |
+| A sandbox stays `stopped` with `could not move to …` | Moving its disk failed, for example because the new worker ran out of disk. It stays on its old worker; start it again or move it with `ent move`. |
 | Preview URL says "Nothing is listening" | The app has to listen inside the sandbox on that port, on `127.0.0.1` or `0.0.0.0`. |
 | Sandboxes have no internet on a host running Docker | Docker sets the `FORWARD` policy to `DROP`. The worker adds `DOCKER-USER` accept rules for `bat0` at startup, so restart `bat-worker` after installing Docker. Other firewalls such as ufw need `bat0` forwarding allowed. |
 | `/dev/kvm is missing` | Enable VT-x/AMD-V in the BIOS, or nested virtualization for VMs. |

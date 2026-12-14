@@ -10,8 +10,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/mcp"
-	"github.com/anforsm/bat.dev/skills"
+	"github.com/Askrike/ent/internal/mcp"
+	"github.com/Askrike/ent/skills"
 )
 
 func agentCommands() []*cobra.Command {
@@ -22,12 +22,12 @@ func mcpCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "mcp",
 		GroupID: "admin",
-		Short:   "Run the båt MCP server over stdio (for Claude Code and other agents)",
-		Long:    "Exposes sandboxes as MCP tools: create, exec, read/write files, host ports, prompt Claude inside a sandbox.\nRegister it with: bat mcp install",
+		Short:   "Run the Ent MCP server over stdio (for Claude Code and other agents)",
+		Long:    "Exposes sandboxes as MCP tools: create, exec, read/write files, host ports, prompt Claude inside a sandbox.\nRegister it with: ent mcp install",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if isTTY(os.Stdin) {
-				info("bat mcp speaks MCP over stdin and stdout for an agent to use; register it with Claude Code with %s (ctrl-c to quit)", cyan("bat mcp install"))
+				info("ent mcp speaks MCP over stdin and stdout for an agent to use; register it with Claude Code with %s (ctrl-c to quit)", cyan("ent mcp install"))
 			}
 			return mcp.Serve(cmd.Context())
 		},
@@ -35,7 +35,7 @@ func mcpCmd() *cobra.Command {
 	var scope string
 	install := &cobra.Command{
 		Use:   "install",
-		Short: "Register the båt MCP server with Claude Code",
+		Short: "Register the Ent MCP server with Claude Code",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			exe, err := os.Executable()
@@ -64,13 +64,13 @@ func skillsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "skills",
 		GroupID: "admin",
-		Short:   "Install agent skills that teach Claude Code how to use båt",
+		Short:   "Install agent skills that teach Claude Code how to use Ent",
 	}
 	var dir string
 	var force bool
 	install := &cobra.Command{
 		Use:   "install",
-		Short: "Write the båt skills to ~/.claude/skills (or --dir)",
+		Short: "Write the Ent skills to ~/.claude/skills (or --dir)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if dir == "" {

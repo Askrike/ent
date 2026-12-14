@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 const (
@@ -346,7 +346,7 @@ func (s *Server) currentGitHubUserToken(ctx context.Context, userID string) (git
 	return fresh, nil
 }
 
-var errSignInAgain = errors.New("GitHub access for this user has expired; sign in to the båt dashboard again")
+var errSignInAgain = errors.New("GitHub access for this user has expired; sign in to the Ent dashboard again")
 
 func (s *Server) setupRequired(ctx context.Context) bool {
 	if _, ok := s.githubApp(ctx); ok {

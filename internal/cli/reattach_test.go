@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/resume"
+	"github.com/Askrike/ent/internal/resume"
 )
 
 func TestStreamLostOnlyForExpiredSessions(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 const sandboxAccessKey = "sandbox_access"
@@ -94,21 +94,21 @@ func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, 
 }
 
 const sandboxAccessNote = `
-## båt
+## Ent
 
-You can create and manage more sandboxes. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that belongs to this sandbox. It can only see and manage sandboxes created from here (and the ones they create), so ` + "`bat ls`" + ` starts out empty. Use this to fan out work: ` + "`bat new`" + `, ` + "`bat exec`" + `, ` + "`bat sessions start -s <sandbox> --wait`" + `, and delete sandboxes you no longer need with ` + "`bat rm --yes`" + `.
+You can create and manage more sandboxes. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the Ent skills are installed and signed in with a token that belongs to this sandbox. It can only see and manage sandboxes created from here (and the ones they create), so ` + "`ent ls`" + ` starts out empty. Use this to fan out work: ` + "`ent new`" + `, ` + "`ent exec`" + `, ` + "`ent sessions start -s <sandbox> --wait`" + `, and delete sandboxes you no longer need with ` + "`ent rm --yes`" + `.
 `
 
 const adminSandboxNote = `
 ## Admin sandbox
 
-This sandbox is an admin sandbox. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that has full access to the whole account: every sandbox, the settings, API tokens, users and workers. To use the dashboard in a browser, run ` + "`bat dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real instance.
+This sandbox is an admin sandbox. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the Ent skills are installed and signed in with a token that has full access to the whole account: every sandbox, the settings, API tokens, users and workers. To use the dashboard in a browser, run ` + "`ent dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real instance.
 `
 
 const memberAdminSandboxNote = `
 ## Admin sandbox
 
-This sandbox is an admin sandbox. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the båt skills are installed and signed in with a token that has full access to the user's båt account: all of their sandboxes, their settings and API tokens. To use the dashboard in a browser, run ` + "`bat dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real sandboxes.
+This sandbox is an admin sandbox. The ` + "`bat`" + ` CLI, the ` + "`bat`" + ` MCP server and the Ent skills are installed and signed in with a token that has full access to the user's Ent account: all of their sandboxes, their settings and API tokens. To use the dashboard in a browser, run ` + "`ent dashboard-link`" + ` and open the printed URL with the browser tools. The link works once, expires after a minute and signs in without a password. Be careful with destructive changes, since they affect the user's real sandboxes.
 `
 
 func sandboxAccessMemory(enabled, admin, ownerIsAdmin bool) string {

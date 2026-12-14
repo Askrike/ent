@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/claudeplugin"
-	"github.com/anforsm/bat.dev/internal/sandboxtools"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/claudeplugin"
+	"github.com/Askrike/ent/internal/sandboxtools"
+	"github.com/Askrike/ent/internal/store"
 )
 
 const agentBinaryPath = "/usr/local/bin/bat-agent"

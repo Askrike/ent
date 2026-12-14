@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/server"
+	"github.com/Askrike/ent/internal/server"
 )
 
 func envOr(key, def string) string {
@@ -21,8 +21,8 @@ func serverCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "server",
 		GroupID: "admin",
-		Short:   "Run the båt control plane (API, dashboard, worker gateway)",
-		Example: "  bat server --url https://bat.example.com --data /var/lib/bat\n  bat server --url https://bat.example.com --addr :443 --tls",
+		Short:   "Run the Ent control plane (API, dashboard, worker gateway)",
+		Example: "  ent server --url https://bat.example.com --data /var/lib/bat\n  ent server --url https://bat.example.com --addr :443 --tls",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cfg.WebDir != "" && cfg.WebUpstream == "" {
 				cfg.WebUpstream = "http://127.0.0.1:44200"

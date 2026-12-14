@@ -1,6 +1,6 @@
 services:
   bat:
-    image: ghcr.io/anforsm/bat:latest
+    image: ghcr.io/askrike/ent:latest
     restart: unless-stopped
     environment:
       BAT_PUBLIC_URL: https://bat.example.com

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/store"
 )
 
 const (

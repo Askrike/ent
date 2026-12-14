@@ -54,7 +54,7 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
         <div class="page-header">
           <div>
             <h1 class="page-title">Settings</h1>
-            <p class="page-subtitle">Servers that run your sandboxes. Add as many as you like; båt places each sandbox on the roomiest worker in its group.</p>
+            <p class="page-subtitle">Servers that run your sandboxes. Add as many as you like; Ent places each sandbox on the roomiest worker in its group.</p>
           </div>
           <button
             type="button"

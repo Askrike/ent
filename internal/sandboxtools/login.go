@@ -15,11 +15,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/metadata"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/metadata"
 )
 
-const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the båt dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a username and password that you never see. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type its values with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests.`
+const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the Ent dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a username and password that you never see. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type its values with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests.`
 
 const (
 	loginWaitTimeout = 20 * time.Minute
@@ -367,7 +367,7 @@ func (f loginFlow) terminalPrompt(r api.SiteLoginRequest) (Elicitation, bool) {
 	asker := f.call.Asker
 	switch {
 	case r.State == api.LoginAsking && r.Method == api.LoginMethodPassword:
-		return linkPrompt(asker, r, "password", "Open this link and enter your "+r.Site+" login in båt's private form. Claude never sees it.")
+		return linkPrompt(asker, r, "password", "Open this link and enter your "+r.Site+" login in Ent's private form. Claude never sees it.")
 	case r.State == api.LoginSigningIn:
 		message := "Open this link and sign in to " + r.Site + " in the sandbox's Chrome, then pick I'm signed in."
 		if r.Detail != "" {
@@ -386,7 +386,7 @@ func (f loginFlow) terminalPrompt(r api.SiteLoginRequest) (Elicitation, bool) {
 		message = r.Detail + "\nPick another way, or try again."
 		if r.Problem == api.ProblemFullDiskAccess {
 			app := cmpOr(r.App, "your terminal app")
-			message = r.Detail + "\nTurn it on in System Settings → Privacy & Security → Full Disk Access,\nquit and reopen " + app + ", run bat claude -c and pick Safari again.\nThis stays open. Or pick another way now."
+			message = r.Detail + "\nTurn it on in System Settings → Privacy & Security → Full Disk Access,\nquit and reopen " + app + ", run ent claude -c and pick Safari again.\nThis stays open. Or pick another way now."
 		}
 	}
 	return Elicitation{

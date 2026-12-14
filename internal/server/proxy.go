@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/store"
 )
 
 const (
@@ -100,10 +100,10 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		previewError(w, http.StatusNotFound, "No such sandbox", "This preview URL does not belong to any sandbox.")
 		return
 	}
-	hostHint := "'bat host " + rec.Name + " " + strconv.Itoa(port) + "'"
+	hostHint := "'ent host " + rec.Name + " " + strconv.Itoa(port) + "'"
 	access, err := s.store.PortAccess(r.Context(), id, port)
 	if errors.Is(err, store.ErrNotFound) {
-		previewError(w, http.StatusNotFound, "Port not shared", "Port "+strconv.Itoa(port)+" of "+rec.Name+" is not shared. Share it from the båt dashboard or with "+hostHint+".")
+		previewError(w, http.StatusNotFound, "Port not shared", "Port "+strconv.Itoa(port)+" of "+rec.Name+" is not shared. Share it from the Ent dashboard or with "+hostHint+".")
 		return
 	}
 	if err != nil {
@@ -141,7 +141,7 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 	if !access.Public {
 		c, err := r.Cookie(s.previewCookieName())
 		if err != nil || !s.validPreviewToken(c.Value, id, port, access.Secret) {
-			previewError(w, http.StatusUnauthorized, "Private preview", "This port is private. Open it from the båt dashboard, or run "+hostHint+" to get a signed link.")
+			previewError(w, http.StatusUnauthorized, "Private preview", "This port is private. Open it from the Ent dashboard, or run "+hostHint+" to get a signed link.")
 			return
 		}
 		if !s.requestFromOwnSandbox(r, id) {
@@ -255,7 +255,7 @@ func keepCookiesOnThisHost(h http.Header) {
 func previewError(w http.ResponseWriter, status int, title, msg string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · båt</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d10;color:#e6e8eb;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}main{max-width:440px;padding:32px}h1{font-size:20px;margin:0 0 8px}p{color:#9aa3ad;margin:0}.k{display:inline-block;margin-bottom:20px;font-weight:600;letter-spacing:.02em;color:#7dd3fc}</style></head><body><main><div class="k">båt</div><h1>%s</h1><p>%s</p></main></body></html>`, htmlEscape(title), htmlEscape(title), htmlEscape(msg))
+	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s · Ent</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d10;color:#e6e8eb;font:15px/1.5 ui-sans-serif,system-ui,-apple-system,sans-serif}main{max-width:440px;padding:32px}h1{font-size:20px;margin:0 0 8px}p{color:#9aa3ad;margin:0}.k{display:inline-block;margin-bottom:20px;font-weight:600;letter-spacing:.02em;color:#7dd3fc}</style></head><body><main><div class="k">Ent</div><h1>%s</h1><p>%s</p></main></body></html>`, htmlEscape(title), htmlEscape(title), htmlEscape(msg))
 }
 
 func htmlEscape(s string) string {

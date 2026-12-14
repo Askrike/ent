@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
-	"github.com/anforsm/bat.dev/internal/tuipane"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
+	"github.com/Askrike/ent/internal/tuipane"
 )
 
 const (
@@ -1065,7 +1065,7 @@ func (s *Server) sendToPane(ctx context.Context, w http.ResponseWriter, sandboxI
 	w.WriteHeader(http.StatusNoContent)
 }
 
-const notInTmux = "this session isn't running inside tmux, so båt can't type into it"
+const notInTmux = "this session isn't running inside tmux, so Ent can't type into it"
 
 func (s *Server) findLiveSession(ctx context.Context, sandboxID, sid string) (liveSession, bool, error) {
 	var out limitedBuffer

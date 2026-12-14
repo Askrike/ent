@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/selfupdate"
+	"github.com/Askrike/ent/internal/selfupdate"
 )
 
 const scopeProbeRetry = time.Minute

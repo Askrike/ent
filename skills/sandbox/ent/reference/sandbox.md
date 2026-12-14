@@ -10,7 +10,7 @@
 
 ## Tools that can be switched per sandbox
 
-On the sandbox's Overview page (or `bat tools`), each can be on or off. When one is off, its MCP server and CLAUDE.md section are absent.
+On the sandbox's Overview page (or `ent tools`), each can be on or off. When one is off, its MCP server and CLAUDE.md section are absent.
 
 | Tool | What it gives Claude |
 |---|---|
@@ -43,7 +43,7 @@ Start takes about three seconds. A stopped sandbox uses disk only. Services that
 | medium (default) | 4 | 8 GB | 50 GB |
 | large | 8 | 16 GB | 100 GB |
 
-Custom sizes can be chosen when creating a sandbox. Every user has a quota of vCPUs, memory and disk set by the admin. Size is fixed when a sandbox is created: to move to a bigger one, save it as a template and create a new sandbox from the template with a larger size, or `bat new --from <template> --size large`. There is no swap by default. When memory runs out, the kernel kills the biggest process, usually the runaway one. Only that process dies: Claude Code sessions in tmux, including one whose own command ran out of memory, keep running, because each tmux pane is a systemd scope set to `OOMPolicy=continue`. `journalctl --user | grep -i oom` and `sudo dmesg | grep -i 'killed process'` show what was killed.
+Custom sizes can be chosen when creating a sandbox. Every user has a quota of vCPUs, memory and disk set by the admin. Size is fixed when a sandbox is created: to move to a bigger one, save it as a template and create a new sandbox from the template with a larger size, or `ent new --from <template> --size large`. There is no swap by default. When memory runs out, the kernel kills the biggest process, usually the runaway one. Only that process dies: Claude Code sessions in tmux, including one whose own command ran out of memory, keep running, because each tmux pane is a systemd scope set to `OOMPolicy=continue`. `journalctl --user | grep -i oom` and `sudo dmesg | grep -i 'killed process'` show what was killed.
 
 ## Undo
 
@@ -51,7 +51,7 @@ There are no automatic snapshots or point-in-time restores. The ways back are gi
 
 ## Network
 
-Outbound internet works. Sandboxes cannot reach each other, the cloud metadata service, or the user's machine. Inbound traffic arrives only through the preview proxy for shared ports (`previews.md`), download links for files made with `share` (`dashboard.md`), the dashboard terminal and desktop, and `bat ssh`.
+Outbound internet works. Sandboxes cannot reach each other, the cloud metadata service, or the user's machine. Inbound traffic arrives only through the preview proxy for shared ports (`previews.md`), download links for files made with `share` (`dashboard.md`), the dashboard terminal and desktop, and `ent ssh`.
 
 ## Environment
 
@@ -64,7 +64,7 @@ These variables are set for every login shell (from `/etc/bat/env`, loaded by `/
 | `BAT_PREVIEW_DOMAIN` | the domain previews live under ($BAT_PREVIEW_DOMAIN) |
 | `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`, `RAILS_DEVELOPMENT_HOSTS` | let Vite and Rails dev servers accept preview hostnames |
 | `ANDROID_SERIAL` | the Android phone, when that tool is on |
-| `BAT_SANDBOX_TOKEN` | only with båt in sandboxes or admin sandboxes (`automation.md`) |
+| `BAT_SANDBOX_TOKEN` | only with Ent in sandboxes or admin sandboxes (`automation.md`) |
 | the user's own variables | from Settings → Environment |
 
 Claude Code also sets `CLAUDE_CODE_SESSION_ID` for the current session. A systemd service gets these by running its command through `bash -lc`.
@@ -73,11 +73,11 @@ Claude Code also sets `CLAUDE_CODE_SESSION_ID` for the current session. A system
 
 - `~/.bat/uploads/<folder>/<name>`: files the user attached in the dashboard.
 - `~/.claude/projects/*/<session-id>.jsonl`: Claude session transcripts, which the dashboard reads.
-- `~/.claude/skills/`: skills, including this one, rewritten by båt each time the sandbox is configured.
-- `/etc/claude-code/CLAUDE.md`: the instructions båt gives every Claude here.
+- `~/.claude/skills/`: skills, including this one, rewritten by Ent each time the sandbox is configured.
+- `/etc/claude-code/CLAUDE.md`: the instructions Ent gives every Claude here.
 - `/etc/bat/env`: the environment above.
 - Repositories chosen when the sandbox was created are cloned into `/home/user/<repo>`.
 
 ## The agent
 
-`bat-agent` runs as a service. The control plane sends it configuration on every boot and whenever settings change (tools, Claude account, environment variables, rename). A rename changes the hostname, `/etc/hostname` and `/etc/hosts` right away, without a restart, and `$BAT_SANDBOX_NAME` in new shells; Chrome keeps running. `bat-agent version` prints the båt commit it was built from. It updates itself when the control plane is deployed.
+`bat-agent` runs as a service. The control plane sends it configuration on every boot and whenever settings change (tools, Claude account, environment variables, rename). A rename changes the hostname, `/etc/hostname` and `/etc/hosts` right away, without a restart, and `$BAT_SANDBOX_NAME` in new shells; Chrome keeps running. `bat-agent version` prints the Ent commit it was built from. It updates itself when the control plane is deployed.

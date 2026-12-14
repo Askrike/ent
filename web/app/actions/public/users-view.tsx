@@ -232,7 +232,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
         </div>
         {users.length <= 1 && (
           <p class="hint" style={{ marginTop: '14px' }}>
-            Add someone by their GitHub username, then send them the one-line setup command båt shows you. It installs the bat CLI and walks them through signing in with GitHub and connecting Claude.
+            Add someone by their GitHub username, then send them the one-line setup command Ent shows you. It installs the ent CLI and walks them through signing in with GitHub and connecting Claude.
           </p>
         )}
 
@@ -299,7 +299,7 @@ export const UsersView = clientEntry(import.meta.url, function UsersView(handle:
           }}
           icon="link"
           title={`Send this to ${welcoming ?? ''}`}
-          description="They paste it into a terminal on their Mac, Linux or Windows machine. It installs the bat CLI, has them sign in with GitHub as this user, connects Claude and starts their first sandbox."
+          description="They paste it into a terminal on their Mac, Linux or Windows machine. It installs the ent CLI, has them sign in with GitHub as this user, connects Claude and starts their first sandbox."
           footer={
             <button
               type="button"

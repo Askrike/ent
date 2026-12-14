@@ -6,9 +6,9 @@ const misconfigured = 'GitHub sign-in is misconfigured on this server. Ask the a
 
 const messagesByCode: Record<string, string> = {
   access_denied: 'GitHub sign-in was cancelled.',
-  application_suspended: 'The båt GitHub App is suspended. Ask the admin of this server.',
+  application_suspended: 'The Ent GitHub App is suspended. Ask the admin of this server.',
   bad_verification_code: 'The sign-in attempt expired. Try again.',
-  link_expired: 'This sign-in link was already used or has expired. Ask for a new one with bat dashboard-link, or sign in with GitHub.',
+  link_expired: 'This sign-in link was already used or has expired. Ask for a new one with ent dashboard-link, or sign in with GitHub.',
   incorrect_client_credentials: misconfigured,
   redirect_uri_mismatch: misconfigured,
   unauthorized_client: misconfigured,

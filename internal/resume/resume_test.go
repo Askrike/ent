@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
+	"github.com/Askrike/ent/internal/agentproto"
 )
 
 type fakeAgent struct {
@@ -228,7 +228,7 @@ func TestStopsReconnectingToASandboxThatIsGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stopped := errors.New("sandbox salty-sloop is stopped")
+	stopped := errors.New("sandbox mossy-oak is stopped")
 	agent.mu.Lock()
 	agent.gone = Permanent(stopped)
 	agent.mu.Unlock()

@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/claudelive"
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/claudelive"
+	"github.com/Askrike/ent/internal/version"
 )
 
 const (

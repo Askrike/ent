@@ -13,9 +13,9 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
+	"github.com/Askrike/ent/internal/version"
 )
 
 const (

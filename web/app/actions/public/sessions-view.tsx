@@ -286,7 +286,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
             </div>
             <h2>No Claude sessions yet</h2>
             <p>Start one above, or from a terminal. Sessions show up here as soon as Claude Code runs in a sandbox.</p>
-            <CodeBlock code={'bat use my-sandbox\nbat claude'} />
+            <CodeBlock code={'ent use my-sandbox\nbat claude'} />
           </div>
         ) : (
           <>

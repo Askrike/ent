@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/client"
+	"github.com/Askrike/ent/internal/client"
 )
 
 const currentRef = "current"
@@ -53,12 +53,12 @@ func currentSandbox() (string, error) {
 	}
 	name := loadCurrent()[sid]
 	if name == "" {
-		return "", errors.New("no current sandbox in this terminal: run bat use <sandbox> or bat new, or pass the sandbox name")
+		return "", errors.New("no current sandbox in this terminal: run ent use <sandbox> or ent new, or pass the sandbox name")
 	}
 	return name, nil
 }
 
-var errUseNeedsTerminal = errors.New("bat use remembers the sandbox for this terminal, so it needs an interactive one: set BAT_SANDBOX or pass the sandbox name to each command instead")
+var errUseNeedsTerminal = errors.New("ent use remembers the sandbox for this terminal, so it needs an interactive one: set BAT_SANDBOX or pass the sandbox name to each command instead")
 
 func setCurrentSandbox(name string) error {
 	sid, err := terminalSession()
@@ -184,7 +184,7 @@ func defaultSandbox(cmd *cobra.Command, args []string) (string, error) {
 	}
 	sb, err := resolveSandbox(cmd.Context(), c, "")
 	if errors.Is(err, errNoSandboxSelected) {
-		return "", fmt.Errorf("missing sandbox name: pass it, run bat use <sandbox> in this terminal, or set $%s\nusage: %s", sandboxEnv, cmd.UseLine())
+		return "", fmt.Errorf("missing sandbox name: pass it, run ent use <sandbox> in this terminal, or set $%s\nusage: %s", sandboxEnv, cmd.UseLine())
 	}
 	if err != nil {
 		return "", err

@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/version"
 )
 
 func TestOutdatedComparesWithTheServer(t *testing.T) {
@@ -34,9 +34,9 @@ func TestVersionCheckSkipsLocalCommands(t *testing.T) {
 	worker.AddCommand(join, ls)
 	root.AddCommand(worker)
 	if !versionCheckSkipped(join) {
-		t.Fatal("bat worker join should skip the version check")
+		t.Fatal("ent worker join should skip the version check")
 	}
 	if versionCheckSkipped(ls) {
-		t.Fatal("bat worker ls should check the version")
+		t.Fatal("ent worker ls should check the version")
 	}
 }

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func writeFile(t *testing.T, path, text string) {
@@ -70,7 +70,7 @@ func TestMergedCommandsKeepBuiltinsAndLetCustomOnesWin(t *testing.T) {
 			t.Errorf("missing built-in /%s", name)
 		}
 	}
-	for _, name := range []string{"theme", "terminal-setup", "voice", "bat-sandboxes"} {
+	for _, name := range []string{"theme", "terminal-setup", "voice", "ent-sandboxes"} {
 		if _, ok := byName[name]; ok {
 			t.Errorf("/%s has no use in the dashboard and should not be offered", name)
 		}

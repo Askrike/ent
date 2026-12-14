@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func hostPrivatePort(t *testing.T, s *Server, token, id string, port int) string {

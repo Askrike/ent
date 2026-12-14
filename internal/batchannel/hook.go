@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/claudelive"
-	"github.com/anforsm/bat.dev/internal/metadata"
+	"github.com/Askrike/ent/internal/claudelive"
+	"github.com/Askrike/ent/internal/metadata"
 )
 
 const HookTimeout = 3 * time.Second

@@ -10,7 +10,7 @@ export function pushSupport(): PushSupport {
     let ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
     return {
       supported: false,
-      reason: ios ? 'On iPhone and iPad, add båt to your Home Screen first (Share → Add to Home Screen), then open it from there.' : 'This browser cannot receive push notifications.',
+      reason: ios ? 'On iPhone and iPad, add Ent to your Home Screen first (Share → Add to Home Screen), then open it from there.' : 'This browser cannot receive push notifications.',
     }
   }
   return { supported: true }

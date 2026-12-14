@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/agentproto"
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/store"
+	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 const transferTimeout = 3 * time.Hour
@@ -83,7 +83,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 		return api.Node{}, err
 	}
 	if len(nodes) == 0 {
-		return api.Node{}, errors.New("no workers registered yet: add one from the Workers page or with 'bat worker add'")
+		return api.Node{}, errors.New("no workers registered yet: add one from the Workers page or with 'ent worker add'")
 	}
 	var reasons []string
 	var fits, short []api.Node
@@ -109,7 +109,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 	if len(fits) == 0 {
 		if len(reasons) == 0 {
 			if at.node != "" {
-				return api.Node{}, fmt.Errorf("there is no worker named %q; bat worker ls lists them", at.node)
+				return api.Node{}, fmt.Errorf("there is no worker named %q; ent worker ls lists them", at.node)
 			}
 			return api.Node{}, fmt.Errorf("no workers in group %q", at.group)
 		}

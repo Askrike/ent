@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func shareCall(s *Server, method, path, token, body string) *httptest.ResponseRecorder {

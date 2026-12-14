@@ -13,9 +13,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/anforsm/bat.dev/internal/api"
-	"github.com/anforsm/bat.dev/internal/client"
-	"github.com/anforsm/bat.dev/internal/version"
+	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/client"
+	"github.com/Askrike/ent/internal/version"
 )
 
 func updateCmd() *cobra.Command {
@@ -82,7 +82,7 @@ func replaceBinary(exe string, body io.Reader) error {
 func replaceBinaryWithSudo(exe string, body io.Reader) error {
 	sudo, err := exec.LookPath("sudo")
 	if err != nil {
-		return fmt.Errorf("cannot write next to %s: run bat update as a user who can", exe)
+		return fmt.Errorf("cannot write next to %s: run ent update as a user who can", exe)
 	}
 	tmp, err := os.CreateTemp("", "bat-update-*")
 	if err != nil {

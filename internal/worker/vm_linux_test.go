@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/anforsm/bat.dev/internal/api"
+	"github.com/Askrike/ent/internal/api"
 )
 
 func TestConcurrentCreatesGetDistinctAddresses(t *testing.T) {

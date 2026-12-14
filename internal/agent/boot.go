@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/anforsm/bat.dev/internal/metadata"
+	"github.com/Askrike/ent/internal/metadata"
 )
 
 const networkUnit = "/run/systemd/network/10-bat.network"
