@@ -133,7 +133,7 @@ export const TemplatesView = clientEntry(
                         <span class="num">{sizeSummary({ cpus: template.cpus ?? 0, memoryMB: template.memoryMB ?? 0, diskGB: template.diskGB ?? 0 })}</span>
                       )}
                       {template.sourceName && (
-                        <span>
+                        <span class="truncate">
                           {'from '}
                           <a class="link" href={`/sandboxes/${encodeURIComponent(template.sourceName)}`}>
                             {template.sourceName}
@@ -150,7 +150,7 @@ export const TemplatesView = clientEntry(
                             {template.nodeName}
                           </span>
                         ))}
-                      <span title={formatDate(template.updatedAt, handle.props.zone)}>updated {timeAgo(template.updatedAt, now)}</span>
+                      <span class="list-row-optional" title={formatDate(template.updatedAt, handle.props.zone)}>updated {timeAgo(template.updatedAt, now)}</span>
                     </div>
                     {template.setup && (
                       <code class="template-setup truncate" title={template.setup}>
@@ -158,7 +158,7 @@ export const TemplatesView = clientEntry(
                       </code>
                     )}
                     {template.error && (
-                      <div class="list-row-meta danger-text template-error" title={template.error}>
+                      <div class="list-row-note danger-text template-error" title={template.error}>
                         {template.state === 'failed' ? template.error : `Last save failed, ${versionLabel(template.version)} kept: ${template.error}`}
                       </div>
                     )}

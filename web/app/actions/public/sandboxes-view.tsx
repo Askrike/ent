@@ -309,12 +309,12 @@ export const SandboxesView = clientEntry(
                         {(sandbox.state !== 'running' || sandbox.workerOffline) && <SandboxStatusPill sandbox={sandbox} />}
                       </div>
                       {sandbox.state === 'error' && sandbox.error ? (
-                        <div class="list-row-meta danger-text truncate">{sandbox.error}</div>
+                        <div class="list-row-note danger-text truncate">{sandbox.error}</div>
                       ) : (
                         <div class="list-row-meta">
                           <span class="list-row-size">{sandbox.size || 'custom'}</span>
                           <span class="num">{sizeSummary(sandbox)}</span>
-                          {uptime && <span class="num">up {uptime}</span>}
+                          {uptime && <span class="num list-row-optional">up {uptime}</span>}
                           {sandbox.nodeName &&
                             (admin ? (
                               <a class="worker-cell truncate" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
