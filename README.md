@@ -206,7 +206,7 @@ curl -fsSL https://ent.yourdomain.com/install.sh | sudo sh -s -- --token batjoin
   <img src="docs/screenshots/add-worker.png" alt="Add worker dialog with the one-line install command" width="80%">
 </p>
 
-The script installs `qemu-utils`, `nftables` and `bat`, downloads Cloud Hypervisor and its firmware, registers the server and starts the `bat-worker` service. Workers only connect outward, so they work behind NAT or at home. A new worker builds the sandbox image from the Ubuntu 24.04 cloud image, once, in about 10–15 minutes. The Workers page shows the progress.
+The script installs `qemu-utils`, `nftables` and the ent binary (as `bat`, with `ent` linked to it), downloads Cloud Hypervisor and its firmware, registers the server and starts the `bat-worker` service. Workers only connect outward, so they work behind NAT or at home. A new worker builds the sandbox image from the Ubuntu 24.04 cloud image, once, in about 10–15 minutes. The Workers page shows the progress.
 
 <p align="center">
   <img src="docs/screenshots/workers.png" alt="Workers page with two online workers and their CPU, memory and disk allocation" width="80%">
@@ -434,7 +434,7 @@ Every command takes `--json` and switches to JSON on its own when its output is 
 ent ls | jq -r '.[] | select(.state=="running") | .name'
 ```
 
-**VS Code / Cursor:** `ent ssh-config mossy-oak >> ~/.ssh/config`, then connect to `bat-mossy-oak` with Remote-SSH. The connection goes through the control plane, so the worker opens no ports.
+**VS Code / Cursor:** `ent ssh-config mossy-oak >> ~/.ssh/config`, then connect to `ent-mossy-oak` with Remote-SSH. The connection goes through the control plane, so the worker opens no ports.
 
 ## MCP server and skills
 

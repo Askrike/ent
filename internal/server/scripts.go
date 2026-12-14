@@ -47,10 +47,11 @@ else
   die "unsupported distribution: install qemu-img, iproute2, nftables and curl, then rerun"
 fi
 
-say "Downloading bat from $BAT_URL"
+say "Downloading ent from $BAT_URL"
 TMP="$(mktemp)"
 curl -fsSL "$BAT_URL/download/bat-linux-$ARCH" -o "$TMP"
 install -m 0755 "$TMP" /usr/local/bin/bat
+ln -sfn bat /usr/local/bin/ent
 rm -f "$TMP"
 
 if [ -n "$TOKEN" ]; then

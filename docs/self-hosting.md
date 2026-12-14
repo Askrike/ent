@@ -38,6 +38,7 @@ sudo git clone https://github.com/Askrike/ent src && cd src
 sudo make dist
 (cd web && sudo pnpm install --frozen-lockfile)
 sudo install -m 0755 dist/bat-linux-amd64 /usr/local/bin/bat
+sudo ln -sfn bat /usr/local/bin/ent
 ```
 
 `/etc/systemd/system/bat-server.service`:
@@ -111,7 +112,7 @@ What the installer sets up:
 
 | Path | Purpose |
 |---|---|
-| `/usr/local/bin/bat` | The binary (CLI and worker) |
+| `/usr/local/bin/bat`, `/usr/local/bin/ent` | The binary (CLI and worker), and `ent` linked to it |
 | `/var/lib/bat/worker.json` | Node identity. Delete it, or run `ent worker leave`, to re-register |
 | `/var/lib/bat/bin/cloud-hypervisor`, `firmware/CLOUDHV.fd` | Hypervisor, and the UEFI firmware used by the image builder and older sandboxes |
 | `/var/lib/bat/images/base.raw` | Sandbox base image |

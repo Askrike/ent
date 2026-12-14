@@ -121,7 +121,7 @@ export function AddWorkerDialog(handle: Handle<{ open: boolean; onClose: () => v
               </div>
             )}
             <span class="hint">
-              Installs the <code>bat-agent</code> service, registers the server, and starts building the base VM image.
+              Installs ent, registers this server as a worker, and starts building the base VM image.
             </span>
             <label class="field">
               <span class="label">Group</span>
