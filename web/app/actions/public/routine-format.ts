@@ -34,8 +34,20 @@ export function validZone(zone: string) {
   }
 }
 
+const formatters = new Map<string, Intl.DateTimeFormat>()
+
+function formatter(options: Intl.DateTimeFormatOptions) {
+  let key = JSON.stringify(options)
+  let known = formatters.get(key)
+  if (!known) {
+    known = new Intl.DateTimeFormat('en-US', options)
+    formatters.set(key, known)
+  }
+  return known
+}
+
 function zoneParts(date: Date, zone: string) {
-  let parts = new Intl.DateTimeFormat('en-US', {
+  let parts = formatter({
     timeZone: zone,
     hourCycle: 'h23',
     year: 'numeric',
@@ -65,7 +77,7 @@ export function clockTime(iso: string, zone: string) {
 export function zoneName(zone: string, iso?: string) {
   let date = iso ? new Date(iso) : new Date()
   try {
-    let name = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'short' }).formatToParts(date).find((part) => part.type === 'timeZoneName')?.value
+    let name = formatter({ timeZone: zone, timeZoneName: 'short' }).formatToParts(date).find((part) => part.type === 'timeZoneName')?.value
     return name || zone
   } catch {
     return zone
@@ -83,9 +95,9 @@ export function formatWhen(iso: string | undefined, zone: string, now: number) {
   if (offset === 0) return `today ${time}`
   if (offset === 1) return `tomorrow ${time}`
   if (offset === -1) return `yesterday ${time}`
-  if (offset > 1 && offset < 7) return `${date.toLocaleDateString('en-US', { weekday: 'short', timeZone: zone })} ${time}`
+  if (offset > 1 && offset < 7) return `${formatter({ weekday: 'short', timeZone: zone }).format(date)} ${time}`
   let sameYear = parts.year === today.year
-  let day = date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: sameYear ? undefined : 'numeric', timeZone: zone })
+  let day = formatter(sameYear ? { month: 'short', day: 'numeric', timeZone: zone } : { month: 'short', day: 'numeric', year: 'numeric', timeZone: zone }).format(date)
   return `${day}, ${time}`
 }
 
@@ -93,7 +105,7 @@ export function formatInstant(iso: string | undefined, zone: string) {
   if (!iso) return undefined
   let date = new Date(iso)
   if (Number.isNaN(date.getTime())) return undefined
-  let local = date.toLocaleString('en-US', {
+  let local = formatter({
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -103,7 +115,7 @@ export function formatInstant(iso: string | undefined, zone: string) {
     hourCycle: 'h23',
     timeZone: zone,
     timeZoneName: 'short',
-  })
+  }).format(date)
   return `${local} (${zone}) · ${date.toISOString().replace('.000Z', 'Z')}`
 }
 
