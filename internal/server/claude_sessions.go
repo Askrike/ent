@@ -245,7 +245,23 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 			}
 		}
 	}
+	keepStartingBusy(sessions, starting, time.Now())
 	return append(sessions, unlistedStarting(starting, sessions, sb, time.Now())...)
+}
+
+func keepStartingBusy(sessions, starting []api.ClaudeSession, now time.Time) {
+	launched := map[string]bool{}
+	for _, s := range starting {
+		if s.FirstPrompt != "" && now.Sub(s.StartedAt) <= sessionStartingMaxAge {
+			launched[s.ID] = true
+		}
+	}
+	for i := range sessions {
+		s := &sessions[i]
+		if launched[s.ID] && !s.Waiting && !s.Archived && s.LastMessage == "" {
+			s.Running, s.Working = true, true
+		}
+	}
 }
 
 func untouchedSessions(ids []string, live map[string]liveSession, listed []api.ClaudeSession, sb api.Sandbox) []api.ClaudeSession {

@@ -667,3 +667,24 @@ func TestStreamTellsWhenEarlierLinesAreLeftOut(t *testing.T) {
 		t.Fatalf("short transcript backlog %q", got)
 	}
 }
+
+func TestLaunchedSessionStaysBusyUntilClaudePicksUpItsPrompt(t *testing.T) {
+	fresh := time.Now().UTC().Format(time.RFC3339)
+	idle := `{"pid":1953,"sessionId":"` + sid + `","status":"idle","tmux":"bat-x:@0.%0"}`
+	placeholder := "starting\n" + `{"id":"` + sid + `","firstPrompt":"hi","startedAt":"` + fresh + `"}` + "\n"
+	listing := func(transcript string, extra ...string) api.ClaudeSession {
+		parts := append([]string{"", "file 10 1796660000 -home-user/" + sid + ".jsonl\n" + transcript, "live\n" + idle + "\n"}, extra...)
+		return parseSessionListing(strings.Join(parts, recordSeparator), api.Sandbox{ID: "sb1", Name: "home"})[0]
+	}
+	prompt := `{"type":"user","message":{"content":"hi"}}` + "\n"
+	if s := listing(prompt, placeholder); !s.Working || !s.Running {
+		t.Fatalf("a session whose first prompt Claude has not picked up yet looked idle: %+v", s)
+	}
+	answered := prompt + `{"type":"assistant","message":{"content":[{"type":"text","text":"hello"}]}}` + "\n"
+	if s := listing(answered, placeholder); s.Working {
+		t.Fatalf("an answered session stayed busy: %+v", s)
+	}
+	if s := listing(prompt); s.Working {
+		t.Fatalf("an idle session without a launch placeholder looked busy: %+v", s)
+	}
+}
