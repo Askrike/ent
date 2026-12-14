@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
@@ -191,8 +192,35 @@ func (s *Store) CloseNodeUsage(ctx context.Context, nodeID string, now time.Time
 	return tx.Commit()
 }
 
+const BillingUsageFloorKey = "billing_usage_floor"
+
+func (s *Store) SetBillingUsageFloor(ctx context.Context, billing bool) error {
+	if !billing {
+		return s.DeleteSetting(ctx, BillingUsageFloorKey)
+	}
+	if floor, err := s.Setting(ctx, BillingUsageFloorKey); err != nil || floor != "" {
+		return err
+	}
+	var top int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM usage_segments`).Scan(&top); err != nil {
+		return err
+	}
+	return s.SetSetting(ctx, BillingUsageFloorKey, strconv.FormatInt(top, 10))
+}
+
+func (s *Store) billingUsageFloor(ctx context.Context) int64 {
+	raw, _ := s.Setting(ctx, BillingUsageFloorKey)
+	floor, _ := strconv.ParseInt(raw, 10, 64)
+	return floor
+}
+
+func (s *Store) PruneUsage(ctx context.Context, before time.Time) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM usage_segments WHERE ended_at < ?`, before.Unix())
+	return err
+}
+
 func (s *Store) UsageSegments(ctx context.Context, after int64, limit int) ([]UsageSegment, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, user_id, sandbox_id, size, cpus, memory_mb, disk_gb, started_at, ended_at FROM usage_segments WHERE id > ? ORDER BY id LIMIT ?`, after, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, user_id, sandbox_id, size, cpus, memory_mb, disk_gb, started_at, ended_at FROM usage_segments WHERE id > ? ORDER BY id LIMIT ?`, max(after, s.billingUsageFloor(ctx)), limit)
 	if err != nil {
 		return nil, err
 	}

@@ -35,6 +35,7 @@ var settingClasses = map[string]SettingClass{
 	"ai_search":               SettingPlain,
 	"auto_stop":               SettingPlain,
 	"stopped_retention_since": SettingPlain,
+	BillingUsageFloorKey:      SettingPlain,
 	"slack.links":             SettingPlain,
 	"slack.thread:":           SettingPlain,
 	"slack.reply:":            SettingPlain,

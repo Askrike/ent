@@ -78,6 +78,7 @@ var migrations = []migration{
 		`UPDATE sandboxes SET stopped_at = CAST(strftime('%s', 'now') AS INTEGER) WHERE state = 'stopped'`,
 	),
 	execAll(usageSchema),
+	execAll(adminSchema...),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

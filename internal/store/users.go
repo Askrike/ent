@@ -16,20 +16,23 @@ func UserSettingKey(userID, key string) string {
 	return "user/" + userID + "/" + key
 }
 
-const userCols = `id, COALESCE(github_id, 0), login, name, avatar_url, admin, quota_cpus, quota_memory_mb, quota_disk_gb, created_at, last_login_at, timezone`
+const userCols = `id, COALESCE(github_id, 0), login, name, avatar_url, admin, quota_cpus, quota_memory_mb, quota_disk_gb, created_at, last_login_at, timezone, last_seen_at, suspended_at, suspend_reason, github_created_at`
 
 func scanUser(row interface{ Scan(...any) error }) (api.User, error) {
 	var u api.User
 	var admin int
 	var created int64
-	var last sql.NullInt64
-	err := row.Scan(&u.ID, &u.GitHubID, &u.Login, &u.Name, &u.AvatarURL, &admin, &u.Quota.CPUs, &u.Quota.MemoryMB, &u.Quota.DiskGB, &created, &last, &u.Timezone)
+	var last, seen, suspended, githubCreated sql.NullInt64
+	err := row.Scan(&u.ID, &u.GitHubID, &u.Login, &u.Name, &u.AvatarURL, &admin, &u.Quota.CPUs, &u.Quota.MemoryMB, &u.Quota.DiskGB, &created, &last, &u.Timezone, &seen, &suspended, &u.SuspendReason, &githubCreated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, ErrNotFound
 	}
 	u.Admin = admin == 1
 	u.CreatedAt = time.Unix(created, 0).UTC()
 	u.LastLoginAt = fromUnix(last)
+	u.LastSeenAt = fromUnix(seen)
+	u.SuspendedAt = fromUnix(suspended)
+	u.GitHubCreatedAt = fromUnix(githubCreated)
 	return u, err
 }
 
@@ -45,8 +48,12 @@ func (s *Store) CreateUser(ctx context.Context, u api.User) error {
 	if u.Admin {
 		admin = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, github_id, login, name, avatar_url, admin, quota_cpus, quota_memory_mb, quota_disk_gb, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.ID, nullableGitHubID(u.GitHubID), u.Login, u.Name, u.AvatarURL, admin, u.Quota.CPUs, u.Quota.MemoryMB, u.Quota.DiskGB, unix(u.CreatedAt))
+	var githubCreated any
+	if u.GitHubCreatedAt != nil {
+		githubCreated = u.GitHubCreatedAt.Unix()
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO users (id, github_id, login, name, avatar_url, admin, quota_cpus, quota_memory_mb, quota_disk_gb, created_at, github_created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.ID, nullableGitHubID(u.GitHubID), u.Login, u.Name, u.AvatarURL, admin, u.Quota.CPUs, u.Quota.MemoryMB, u.Quota.DiskGB, unix(u.CreatedAt), githubCreated)
 	return err
 }
 
@@ -95,7 +102,8 @@ func (s *Store) RecordLogin(ctx context.Context, id string, githubID int64, logi
 }
 
 func (s *Store) TouchLogin(ctx context.Context, id string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ? WHERE id = ?`, time.Now().Unix(), id)
+	now := time.Now().Unix()
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?`, now, now, id)
 	return err
 }
 
@@ -131,8 +139,15 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	}
 	defer tx.Rollback()
 	for _, q := range []string{
+		`UPDATE messages SET status = 'cancelled', error = 'the user was deleted' WHERE status = 'pending' AND run_id IN (SELECT runs.id FROM runs JOIN routines ON routines.id = runs.routine_id WHERE routines.user_id = ?)`,
 		`DELETE FROM sessions WHERE user_id = ?`,
 		`DELETE FROM api_tokens WHERE user_id = ? AND sandbox_id = ''`,
+		`DELETE FROM api_tokens WHERE sandbox_id IN (SELECT id FROM sandboxes WHERE user_id = ?)`,
+		`DELETE FROM device_codes WHERE user_id = ?`,
+		`DELETE FROM session_shares WHERE user_id = ?`,
+		`DELETE FROM sign_ins WHERE user_id = ?`,
+		`DELETE FROM abuse_flags WHERE user_id = ?`,
+		`DELETE FROM sandbox_creations WHERE user_id = ?`,
 		`DELETE FROM user_env_vars WHERE user_id = ?`,
 		`DELETE FROM session_reads WHERE user_id = ?`,
 		`DELETE FROM push_subscriptions WHERE user_id = ?`,

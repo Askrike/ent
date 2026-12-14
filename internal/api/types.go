@@ -258,6 +258,8 @@ type NodeStats struct {
 	MemUsedMB     int            `json:"memUsedMB"`
 	DiskFreeGB    int            `json:"diskFreeGB"`
 	SandboxDiskMB map[string]int `json:"sandboxDiskMB"`
+
+	SandboxHost map[string]SandboxHostStats `json:"sandboxHost,omitempty"`
 }
 
 type Node struct {
@@ -479,6 +481,15 @@ type User struct {
 	CreatedAt   time.Time  `json:"createdAt"`
 	LastLoginAt *time.Time `json:"lastLoginAt,omitempty"`
 	Timezone    string     `json:"timezone,omitempty"`
+
+	LastSeenAt      *time.Time `json:"lastSeenAt,omitempty"`
+	SuspendedAt     *time.Time `json:"suspendedAt,omitempty"`
+	SuspendReason   string     `json:"suspendReason,omitempty"`
+	GitHubCreatedAt *time.Time `json:"githubCreatedAt,omitempty"`
+}
+
+func (u User) Suspended() bool {
+	return u.SuspendedAt != nil
 }
 
 type AddUserRequest struct {
