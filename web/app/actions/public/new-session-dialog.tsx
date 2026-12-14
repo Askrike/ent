@@ -24,6 +24,7 @@ const memoryKey = 'bat-new-session'
 const draftKey = 'bat-new-session-draft'
 
 function readDraft() {
+  flushDraft()
   try {
     return sessionStorage.getItem(draftKey) ?? ''
   } catch {
@@ -31,12 +32,29 @@ function readDraft() {
   }
 }
 
+let draftTimer: ReturnType<typeof setTimeout> | undefined
+let pendingDraft: string | null = null
+
 function writeDraft(text: string) {
+  clearTimeout(draftTimer)
+  pendingDraft = null
   try {
     if (text) sessionStorage.setItem(draftKey, text)
     else sessionStorage.removeItem(draftKey)
   } catch {}
 }
+
+function saveDraftSoon(text: string) {
+  clearTimeout(draftTimer)
+  pendingDraft = text
+  draftTimer = setTimeout(flushDraft, 400)
+}
+
+function flushDraft() {
+  if (pendingDraft !== null) writeDraft(pendingDraft)
+}
+
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushDraft)
 
 export interface Remembered {
   sandboxId?: string
@@ -469,7 +487,7 @@ export function NewSessionComposer(
               }),
               on('input', (event) => {
                 prompt = event.currentTarget.value
-                writeDraft(prompt)
+                saveDraftSoon(prompt)
                 if (error) error = null
                 handle.update()
               }),
