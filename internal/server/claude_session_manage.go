@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/store"
 )
 
@@ -75,7 +76,29 @@ func (s *Server) runSessionScript(w http.ResponseWriter, r *http.Request, script
 }
 
 func (s *Server) handleArchiveSession(w http.ResponseWriter, r *http.Request) {
-	s.runSessionScript(w, r, archiveSessionScript, nil)
+	s.runSessionScript(w, r, archiveSessionScript, func(sandboxID, sid string) {
+		s.cancelWaitingMessages(r.Context(), sandboxID, sid, "the session was archived")
+	})
+}
+
+func (s *Server) cancelWaitingMessages(ctx context.Context, sandboxID, claudeID, reason string) {
+	sess, err := s.store.SessionByClaude(ctx, sandboxID, claudeID)
+	if err != nil {
+		return
+	}
+	messages, err := s.store.SessionMessages(ctx, sess.ID, 0)
+	if err != nil {
+		s.log.Warn("list messages to cancel", "err", err)
+		return
+	}
+	for _, m := range messages {
+		if m.Status != api.MessagePending {
+			continue
+		}
+		if _, err := s.cancelMessage(ctx, m, reason); err != nil {
+			s.log.Warn("cancel message", "id", m.ID, "err", err)
+		}
+	}
 }
 
 func (s *Server) handleRestoreSession(w http.ResponseWriter, r *http.Request) {
