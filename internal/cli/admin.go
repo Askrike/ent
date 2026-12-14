@@ -29,7 +29,7 @@ func apiExec(script string) api.ExecRequest {
 }
 
 func adminCommands() []*cobra.Command {
-	return []*cobra.Command{loginCmd(), setupCmd(), dashboardLinkCmd(), logoutCmd(), tokensCmd(), statusCmd(), workerCmd(), usersCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
+	return []*cobra.Command{loginCmd(), setupCmd(), dashboardLinkCmd(), logoutCmd(), tokensCmd(), statusCmd(), workerCmd(), usersCmd(), consoleCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
 }
 
 func normalizeURL(u string) string {

@@ -566,3 +566,28 @@ func (c *Client) connectOnce(ctx context.Context, id string) (net.Conn, error) {
 	}
 	return tunnel.WSConn(context.Background(), ws), nil
 }
+
+func (c *Client) AdminUsers(ctx context.Context, query url.Values) (api.AdminUserPage, error) {
+	var out api.AdminUserPage
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/admin/users?"+query.Encode(), nil, &out)
+}
+
+func (c *Client) AdminUser(ctx context.Context, id string) (api.AdminUserDetail, error) {
+	var out api.AdminUserDetail
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/admin/users/"+url.PathEscape(id), nil, &out)
+}
+
+func (c *Client) SuspendUser(ctx context.Context, id, reason string) (api.AdminUser, error) {
+	var out api.AdminUser
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/admin/users/"+url.PathEscape(id)+"/suspend", api.SuspendRequest{Reason: reason}, &out)
+}
+
+func (c *Client) UnsuspendUser(ctx context.Context, id string) (api.AdminUser, error) {
+	var out api.AdminUser
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/admin/users/"+url.PathEscape(id)+"/unsuspend", nil, &out)
+}
+
+func (c *Client) Audit(ctx context.Context, query url.Values) (api.AuditPage, error) {
+	var out api.AuditPage
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/admin/audit?"+query.Encode(), nil, &out)
+}
