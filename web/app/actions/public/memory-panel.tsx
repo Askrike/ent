@@ -250,8 +250,19 @@ export function Memories(handle: Handle<{ sandbox: Sandbox; onStart: () => void 
             <p>Claude saves memories when you tell it something worth keeping, like "remember that we deploy on Fridays". CLAUDE.md files you add show up here too.</p>
           </div>
         ) : nothingFound ? (
-          <div class="card empty">
-            <h2>Nothing matches "{query.trim()}"</h2>
+          <div class="session-none">
+            <Icon name="search" size={18} />
+            <p>No memories match “{query.trim()}”.</p>
+            <button
+              type="button"
+              class="btn btn-sm"
+              mix={on('click', () => {
+                query = ''
+                handle.update()
+              })}
+            >
+              Clear search
+            </button>
           </div>
         ) : (
           <>
