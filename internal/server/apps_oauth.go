@@ -17,6 +17,7 @@ import (
 
 const (
 	appAuthTTL         = 15 * time.Minute
+	appRepeatWait      = 10 * time.Second
 	appDiscoveryMaxAge = 24 * time.Hour
 )
 
@@ -34,6 +35,7 @@ type pendingAuth struct {
 	client    apps.Client
 	scopes    []string
 	expires   time.Time
+	used      bool
 }
 
 type credential struct {
@@ -211,10 +213,18 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 	s.apps.mu.Lock()
 	s.apps.init()
 	p, ok := s.apps.pending[state]
-	delete(s.apps.pending, state)
+	if ok && !p.used {
+		used := p
+		used.used = true
+		s.apps.pending[state] = used
+	}
 	s.apps.mu.Unlock()
 	if !ok || time.Now().After(p.expires) {
 		appPage(w, http.StatusBadRequest, "This sign-in link expired", "Start again from Settings → Apps or from the card in your session.", "/settings/apps")
+		return
+	}
+	if p.used {
+		s.repeatedAppCallback(w, r, p)
 		return
 	}
 	ctx := r.Context()
@@ -266,6 +276,30 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	appPage(w, http.StatusOK, name+" is connected", fmt.Sprintf("Claude can use %s's %d tools in your sandboxes now, including in sessions that are already running. You can close this tab.", name, tools), "")
+}
+
+func (s *Server) repeatedAppCallback(w http.ResponseWriter, r *http.Request, p pendingAuth) {
+	a, _ := s.resolvedApp(r.Context(), p.appID)
+	name := a.def.Name
+	if name == "" {
+		name = p.appID
+	}
+	deadline := time.Now().Add(appRepeatWait)
+	for {
+		if conn, ok := s.connection(r.Context(), p.userID, p.appID); ok && conn.Status == api.AppConnected && conn.ConnectedAt.After(p.expires.Add(-appAuthTTL)) {
+			if p.returnTo != "" {
+				http.Redirect(w, r, p.returnTo, http.StatusFound)
+				return
+			}
+			appPage(w, http.StatusOK, name+" is connected", "Claude can use "+name+" in your sandboxes now. You can close this tab.", "")
+			return
+		}
+		if time.Now().After(deadline) || r.Context().Err() != nil {
+			break
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	appPage(w, http.StatusBadRequest, "This sign-in link was already used", "Check "+name+" in Settings → Apps, or start again from there.", "/settings/apps")
 }
 
 func appPage(w http.ResponseWriter, status int, title, message, link string) {

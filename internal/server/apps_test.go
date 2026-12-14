@@ -476,3 +476,27 @@ func mustResolve(t *testing.T, s *Server, id string) resolvedApp {
 	}
 	return a
 }
+
+func TestAppCallbackLoadedTwiceShowsTheConnection(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	q := authorizeFakeURL(t, s, admin, "")
+	target := "/api/v1/apps/callback?code=good-code&state=" + url.QueryEscape(q.Get("state"))
+	first := httptest.NewRecorder()
+	s.handleAppCallback(first, httptest.NewRequest(http.MethodGet, target, nil))
+	if first.Code != http.StatusOK {
+		t.Fatalf("first callback: %d %s", first.Code, first.Body)
+	}
+	again := httptest.NewRecorder()
+	s.handleAppCallback(again, httptest.NewRequest(http.MethodGet, target, nil))
+	if again.Code != http.StatusOK || !strings.Contains(again.Body.String(), "is connected") {
+		t.Fatalf("repeated callback: %d %s", again.Code, again.Body)
+	}
+	unknown := httptest.NewRecorder()
+	s.handleAppCallback(unknown, httptest.NewRequest(http.MethodGet, "/api/v1/apps/callback?code=good-code&state=nope", nil))
+	if unknown.Code != http.StatusBadRequest || !strings.Contains(unknown.Body.String(), "expired") {
+		t.Fatalf("unknown state: %d %s", unknown.Code, unknown.Body)
+	}
+}
