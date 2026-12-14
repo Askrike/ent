@@ -66,6 +66,15 @@ func (c *Client) RotateWebhook(ctx context.Context, routine, trigger string) (ap
 	return out, c.Do(ctx, http.MethodPost, routinePath(routine)+"/triggers/"+url.PathEscape(trigger)+"/rotate", nil, &out)
 }
 
+func (c *Client) SetWebhookSecret(ctx context.Context, routine, trigger, secret string) (api.RoutineTrigger, error) {
+	var out api.RoutineTrigger
+	path := routinePath(routine) + "/triggers/" + url.PathEscape(trigger) + "/signing"
+	if secret == "" {
+		return out, c.Do(ctx, http.MethodDelete, path, nil, &out)
+	}
+	return out, c.Do(ctx, http.MethodPut, path, api.WebhookSigningRequest{Secret: secret}, &out)
+}
+
 func (c *Client) DeleteRoutine(ctx context.Context, id string) error {
 	return c.Do(ctx, http.MethodDelete, routinePath(id), nil, nil)
 }

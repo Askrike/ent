@@ -14,7 +14,7 @@ curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-ser
 4. If the machine has `/dev/kvm`, asks whether it should run sandboxes too, and installs the worker on it.
 5. Prints the one-time setup link and the command that installs the CLI.
 
-Options: `--admin <github-user>` pins the admin, `--email` sets the Let's Encrypt contact, `--worker` or `--no-worker` answers the worker question ahead of time, and `--dir` keeps the files somewhere other than `/opt/bat`. `http://localhost:8080` instead of a domain runs it without HTTPS, to look around. Run the same command again to update the server and the worker on the machine.
+Options: `--admin <github-user>` pins the admin, `--email` sets the Let's Encrypt contact, `--worker` or `--no-worker` answers the worker question ahead of time, `--dir` keeps the files somewhere other than `/opt/bat`, and `--secret-key <path>` keeps the key that encrypts secrets in the database in that host file, outside the data volume (see [Secrets at rest](#secrets-at-rest)). `http://localhost:8080` instead of a domain runs it without HTTPS, to look around, and publishes the port on `127.0.0.1` only, so nothing else on your network can reach it. Run the same command again to update the server and the worker on the machine.
 
 ## The setup link
 
@@ -72,11 +72,51 @@ DNS needs two records pointing at the server: `ent.example.com` and `*.ent.examp
 
 Run `ent server --url https://ent.example.com --addr :8080` without `--tls` and proxy both `ent.example.com` and `*.ent.example.com` to it with WebSockets enabled. [`deploy/docker/docker-compose.caddy.yml`](../deploy/docker/docker-compose.caddy.yml) does this with Caddy and on-demand TLS: Caddy asks `/api/v1/tls/ask` before it gets a certificate, so it only gets them for real sandboxes. Cloudflare's free certificates cover one level of subdomain, so `*.ent.example.com` needs Advanced Certificate Manager or DNS only (grey cloud) records.
 
+ent rate-limits sign-in, device login, one-time links and worker registration per client address. It believes `X-Forwarded-For` only from loopback, so when the proxy reaches ent over a network, pass its address with `--trusted-proxy 10.0.0.5` or `BAT_TRUSTED_PROXIES=10.0.0.0/8` (the Caddy compose file trusts the private Docker ranges). Without it, every visitor counts as the proxy.
+
 The control plane and a worker can share one machine. Run the server as above, then add the same machine as a worker.
 
 ### Backups
 
-Everything is in `--data`. Back up `bat.sqlite` with `sqlite3 bat.sqlite ".backup backup.sqlite"`. The database holds API token hashes, the GitHub App private key, and every user's Claude and GitHub tokens, so keep backups private.
+Everything is in `--data`. Back up `bat.sqlite` with `sqlite3 bat.sqlite ".backup backup.sqlite"`. The credentials in it are encrypted with the secret key described below, and API and session tokens are stored only as hashes, so a backup on its own does not give away anyone's tokens. Back the key up too, but somewhere else: a backup restored without its key starts with an error, and the GitHub App, Claude logins, GitHub tokens, saved logins and environment variables in it cannot be recovered. Keep backups private all the same, since they hold sandbox names, users and session history.
+
+### Secrets at rest
+
+The GitHub App's private key and client secret, every user's Claude and GitHub tokens, saved site logins, the push and signing keys, and every value under Settings → Environment are stored encrypted with AES-256-GCM. The server reads the key from:
+
+1. `BAT_SECRET_KEY_FILE` (or `--secret-key-file`), when set. The file holds 32 random bytes, as raw bytes, 64 hex characters or base64. Create one with `openssl rand -hex 32 > ent-secret.key`.
+2. Otherwise `secrets.key` in `--data`, which the server creates (mode 0600) on first start. Servers that had saved logins already have one: it was called `logins.key` and is renamed in place.
+
+A key in the data directory protects backups and copies of `bat.sqlite`, but not someone who gets the whole data directory or volume, because the key sits next to the database. A key outside it, such as a Docker secret or a systemd credential, also protects a stolen data volume or disk snapshot.
+
+On start the server encrypts any secrets still stored as plaintext, in one transaction, and leaves them alone after that. It refuses to start, and says why, when the database holds encrypted secrets but their key is missing or different: it never makes a new key while encrypted secrets exist. Restore the key, or point `BAT_SECRET_KEY_FILE` at it, and start again.
+
+To move the key out of the data directory, either copy `secrets.key` to the new place and point `BAT_SECRET_KEY_FILE` at it, or point it at a new key: the server then re-encrypts everything with the new key, using the old `secrets.key` to read it. Once the server has started, delete `secrets.key` from the data directory (it logs a warning until you do).
+
+With Docker Compose, the install script does this for you with `--secret-key /root/ent-secret.key`: it creates the key on the host, mounts it as a Docker secret and remembers the choice for later updates. By hand, put [`deploy/docker/docker-compose.secret-key.yml`](../deploy/docker/docker-compose.secret-key.yml) next to your `docker-compose.yml` and start with both:
+
+```sh
+openssl rand -hex 32 > /root/ent-secret.key && chmod 600 /root/ent-secret.key
+BAT_SECRET_KEY_HOST_FILE=/root/ent-secret.key docker compose -f docker-compose.yml -f docker-compose.secret-key.yml up -d
+```
+
+It mounts the key at `/run/secrets/ent_secret_key` and sets `BAT_SECRET_KEY_FILE` to that path. Put `BAT_SECRET_KEY_HOST_FILE` and `COMPOSE_FILE=docker-compose.yml:docker-compose.secret-key.yml` in `.env` so `docker compose exec ent ent server setup-link` and later updates use it too.
+
+With systemd, keep the key in a root-only file and hand it to the service as a credential, which systemd exposes only to that service:
+
+```sh
+sudo install -d -m 0700 /etc/ent && sudo sh -c 'openssl rand -hex 32 > /etc/ent/secret.key' && sudo chmod 600 /etc/ent/secret.key
+```
+
+```ini
+[Service]
+LoadCredential=ent-secret-key:/etc/ent/secret.key
+ExecStart=/usr/local/bin/bat server \
+  --secret-key-file ${CREDENTIALS_DIRECTORY}/ent-secret-key \
+  ...
+```
+
+`ent server setup-link` and `ent server join-command` open the database too, so pass them the same `--secret-key-file` (`sudo ent server setup-link --data /var/lib/bat-server --secret-key-file /etc/ent/secret.key --url https://ent.example.com`).
 
 ### Users and the admin
 
@@ -96,15 +136,42 @@ Servers set up before GitHub sign-in keep the admin password until the admin lin
 
 Requirements:
 
-- Linux with `/dev/kvm`. Bare metal works out of the box. VMs need nested virtualization: on GCP use `enable_nested_virtualization`, on Proxmox use CPU type `host`.
-- About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Sandbox disks are qcow2 overlays on the shared base image, so a new 50 GB sandbox takes a few MB until it writes data.
+- Linux with systemd and `/dev/kvm`. Bare metal works out of the box. VMs need nested virtualization: on GCP use `enable_nested_virtualization`, on Proxmox use CPU type `host`.
+- About 25 GB free in `/var/lib/bat` for the base image, plus each sandbox's disk. Sandbox disks are qcow2 overlays on the shared base image, so a new 50 GB sandbox takes a few MB until it writes data. Placement still counts most of the 50 GB, because the sandbox can fill it later.
 - Outbound HTTPS to the control plane, GitHub, Ubuntu mirrors and the package registries. No inbound ports are needed.
 
 ### Groups and placement
 
-Every worker belongs to a group, `default` unless you say otherwise. A new sandbox goes to the worker in its group with the most free memory that also has vCPUs to spare (up to 4 vCPUs per CPU thread) and at least 5 GB of free disk. `ent new` uses the default group unless you pass `--group`, and `--worker` picks one worker in any group. Use groups to keep different kinds of servers apart, for example `gpu` boxes or a region: a sandbox only lands in another group when you ask for it.
+Every worker belongs to a group, `default` unless you say otherwise. A new sandbox goes to the worker in its group with the most free memory that also has vCPUs to spare (up to 4 vCPUs per CPU thread) and room for its disk (see [Memory and disk kept for the host](#memory-and-disk-kept-for-the-host)). `ent new` uses the default group unless you pass `--group`, and `--worker` picks one worker in any group. Use groups to keep different kinds of servers apart, for example `gpu` boxes or a region: a sandbox only lands in another group when you ask for it.
 
 Put a worker in a group when it joins (`--group gpu` on the install command, or the Group field in **Add worker**), or later with `ent worker group <worker> <group>` or the pencil next to Group on the worker's page.
+
+### Memory and disk kept for the host
+
+Each worker keeps part of its server for the operating system, the worker itself and anything else running there, such as the control plane on a home server. Sandboxes never get that part:
+
+- Memory: 15% of the server's memory, and at least 2 GB. A 32 GB server keeps 4.8 GB and has 27.2 GB for sandboxes. Free memory is total memory minus that share minus the memory of every running sandbox.
+- Disk: 5 GB, never given to sandboxes. A sandbox's disk starts small and can grow to its full size. A new disk fits when it is no larger than the free disk above the reserve, and when what the running sandboxes may still write (each disk's size minus what it uses now), plus the new disk, is at most twice that free disk. Sandboxes rarely fill their disks, so this overcommit lets a worker hold more sandboxes, as with vCPUs. Stopped sandboxes are not counted, because they cannot write. Templates count only what they use, because they never grow. Starting a stopped sandbox needs only the 5 GB reserve to be free.
+
+To keep more for the host, for example on a server that also runs other services, set these on the worker and restart it:
+
+```sh
+sudo systemctl edit bat-worker
+```
+
+```ini
+[Service]
+Environment=BAT_RESERVED_MEMORY_MB=8192
+Environment=BAT_RESERVED_DISK_GB=50
+```
+
+```sh
+sudo systemctl restart bat-worker
+```
+
+`BAT_RESERVED_MEMORY_MB` is in megabytes and `BAT_RESERVED_DISK_GB` in gigabytes, both whole numbers above 0 and below the server's total. The worker does not start with a value it cannot read. An admin can also set the memory from the control plane, which wins over the worker's setting: `ent worker reserve <worker> 8G`, or the pencil next to Kept for host on the worker's page. `ent worker reserve <worker> auto` goes back to the worker's own setting.
+
+Sandboxes already running keep running when the reserve grows; it only limits what is placed or started next.
 
 A sandbox's disk lives on its worker. When you start a stopped sandbox and its worker no longer has room, or is draining, ent moves it to another worker in the same group first: the old worker flattens the disk into a standalone qcow2 file, streams it through the control plane to the new worker, and deletes its copy once the new one is in place. `ent move <sandbox> [--worker <name>]`, or **Move** next to the worker on the sandbox's Overview, does the same for a stopped sandbox on demand. Expect a few minutes for a large disk. A fork or a sandbox from a template goes to another worker the same way when its source is stopped and its own worker is full. A sandbox whose worker is offline cannot move, because its disk is there.
 
@@ -116,12 +183,27 @@ What the installer sets up:
 | `/var/lib/bat/worker.json` | Node identity. Delete it, or run `ent worker leave`, to re-register |
 | `/var/lib/bat/bin/cloud-hypervisor`, `firmware/CLOUDHV.fd` | Hypervisor, and the UEFI firmware used by the image builder and older sandboxes |
 | `/var/lib/bat/images/base.raw` | Sandbox base image |
-| `/var/lib/bat/images/base-*.vmlinuz`, `agent-*.iso` | Kernel extracted from each base image, and the disk that ships `bat-agent` into sandboxes |
-| `/var/lib/bat/vms/<id>/` | Disk, kernel, sockets and serial log for each sandbox |
+| `/var/lib/bat/images/base-*.vmlinuz`, `agent-*.iso` | Kernel exported by the image builder for each base image, and the disk that ships `bat-agent` into sandboxes |
+| `/var/lib/bat/vms/<id>/` | Disk, kernel, `serial.log` (the console, kept to the last 4 MB plus the previous 4 MB in `serial.log.1`), `hypervisor.log`, and the hypervisor's sockets in `run/` |
 | `bat-worker.service` | The daemon (`journalctl -fu bat-worker`) |
+| `bat-vm-<id>.service`, `bat-image-builder.service` | One systemd unit per running sandbox hypervisor, and one for the image builder, in `bat-sandboxes.slice` |
+| `/etc/sysctl.d/99-bat-worker.conf` | Turns on IPv4 forwarding for the sandbox network. The service also turns it on each time it starts, since some images ship a sysctl file that turns it off |
 | bridge `bat0`, nftables tables `bat` and `batnat` | Sandbox network |
 
-Restarting `bat-worker` doesn't stop running sandboxes: they are separate processes, and the daemon adopts them again when it comes back. After a host reboot, every sandbox that was running is started again.
+Restarting `bat-worker` doesn't stop running sandboxes: each runs in its own systemd unit, and the daemon adopts them again when it comes back. After a host reboot, every sandbox that was running is started again.
+
+### Isolation on the host
+
+A sandbox is a KVM virtual machine, and the worker also assumes that the hypervisor process behind it could be taken over by code in the guest. So each sandbox's cloud-hypervisor:
+
+- runs as its own unprivileged user ID with no capabilities (`1537671170` and up, with no entry in `/etc/passwd`), which owns only that sandbox's disk, tap device and `run/` directory. Other sandboxes' disks, the worker's files and your own files are out of its reach
+- runs in its own `bat-vm-<id>.service` unit with `ProtectSystem=strict`, `ProtectHome`, a private `/tmp`, hidden `/proc` entries of other processes, only Unix sockets, only `/dev/kvm` and `/dev/net/tun`, and no core dumps
+- has Landlock, which limits it to its own files even if its user ID would allow more, on kernels 6.2 and newer that have Landlock turned on, and cloud-hypervisor's seccomp filter
+- has a memory limit of its RAM plus 384 MB plus 1/16 of its RAM, a task limit, an equal CPU weight, and an OOM score that makes the kernel kill a sandbox before any system service. `bat-sandboxes.slice` gives all sandboxes together half the CPU weight of a normal service when the host is busy
+- returns memory the guest frees to the host (virtio-balloon free page reporting), so idle sandboxes do not keep their peak memory
+- writes its console to a socket the worker drains into a capped log, so a guest flooding its serial port cannot fill the disk
+
+The worker never mounts a sandbox or image filesystem on the host: the image builder writes its kernel to a separate raw disk that the worker reads by length and checksum. `bat-worker.service` itself runs with a read-only system, only the capabilities it needs for networking and file ownership, and an OOM score that protects it. When a new version changes that service definition, the worker rewrites it and restarts itself once.
 
 ### Network access from sandboxes
 
@@ -146,13 +228,43 @@ sudo systemctl restart bat-worker
 
 Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.sh), rebuild, deploy the new binary to your workers, and run `ent worker rebuild-image <worker>`. Existing sandboxes keep their disks. New sandboxes use the new image.
 
+### What a worker trusts
+
+- `ent worker join` takes the join token from `BAT_JOIN_TOKEN`, from `--token`, or from stdin with `--token -`. The command from **Add worker** uses the environment variable, so the token stays out of `ps`.
+- The control plane URL has to be `https://`, or `http://` on the same machine (`localhost`, `127.0.0.1`, `[::1]`). Otherwise the worker token would cross the network unencrypted. For a network you trust, add `--insecure-http` to the install command (`... sh -s -- --insecure-http`) or to `ent worker join`.
+- Cloud Hypervisor and its UEFI firmware are checked against SHA-256 sums pinned in ent for each version, both when they are downloaded and every time the worker starts. A file that does not match is downloaded again.
+- The Ubuntu cloud image is checked against Ubuntu's `SHA256SUMS`, and that file against `SHA256SUMS.gpg` with Ubuntu's "UEC Image Automatic Signing Key" (fingerprint `D2EB 4462 6FDD C30B 513D 5BB7 1A5D 6C4C 7DB8 7C81`), which is built into ent. The key was fetched from keyserver.ubuntu.com and matches the one in Ubuntu's `ubuntu-cloudimage-keyring` package. To build from another image, set both `BAT_CLOUD_IMAGE_URL` and `BAT_CLOUD_IMAGE_SHA256` on the worker with `sudo systemctl edit bat-worker`; the URL alone is refused.
+- A worker refuses a sandbox that asks for more vCPUs than it has threads, more memory than it has, or more disk than its data disk holds.
+
 ### Updating
 
-On the machine you ran `install-server.sh` on, run that command again: it updates the server and its own worker. On other workers, run the install command again without `--token` to replace the binary and restart the worker:
+On the machine you ran `install-server.sh` on, run that command again: it updates the server and its own worker. On other workers, run the install command again without a join token to replace the binary and restart the worker:
 
 ```sh
 curl -fsSL https://ent.example.com/install.sh | sudo sh
 ```
+
+The image runs the control plane as the unprivileged user `ent` (uid 10001), and the binary carries the `cap_net_bind_service` capability so `--tls` can still listen on ports 80 and 443. `install-server.sh` hands the data volume to that user when it updates. If you run your own `docker-compose.yml` and update from an image that ran as root, do it once yourself, and add `cap_add: [NET_BIND_SERVICE]` if you drop all capabilities:
+
+```sh
+docker compose run --rm --no-deps --user 0 --entrypoint chown ent -R 10001:10001 /data
+```
+
+The CLI never updates itself in the background when it runs as root or on a worker server, because there `/usr/local/bin/bat` is also the worker daemon running as root. Use the install command above, or `sudo ent update` and then `sudo systemctl restart bat-worker`.
+
+### Signed releases
+
+Release builds can carry an ed25519 public key. A build with a key only installs an update through `ent update`, or the background update, when the server also serves a matching `<binary>.sig` next to the binary. Builds without a key, such as `make build` and `deploy/gcp-dev/deploy.sh`, update as before.
+
+Each signature covers the binary's name, its release version and its SHA-256, so a server cannot relabel a signed binary, and a signed build refuses to update to a release older than itself. Only builds with a version like `v1.2.3` can be signed.
+
+To turn it on for releases built by `.github/workflows/release.yml`:
+
+1. Make a key pair on a trusted machine: `ent release keygen`. It prints `ENT_RELEASE_SIGNING_KEY` (secret) and `RELEASE_PUBLIC_KEY`.
+2. Add the secret as the repository secret `ENT_RELEASE_SIGNING_KEY`. Keep an offline copy: binaries built with its public key only accept updates signed by it.
+3. Tag a release. The workflow derives the public key from the secret, builds the binaries and the Docker image with it, and signs every `bat-*` binary. Without the secret it builds unsigned binaries, as before.
+
+To build signed binaries yourself, run `make dist RELEASE_PUBLIC_KEY=<public key>` and then `make sign RELEASE_PUBLIC_KEY=<public key>` with `ENT_RELEASE_SIGNING_KEY` in the environment. `ent release verify --public-key <public key> dist/bat-linux-amd64` checks a binary against its `.sig`. The install scripts trust the server they come from, like any `curl | sh`, so signatures protect updates of an installed ent, not a first install.
 
 ## Running at home
 
@@ -187,8 +299,8 @@ To change the repository selection later, use **Manage installation** in Setting
 | Sign-in says the server is still being set up | Only the person who created the GitHub App can become the admin. Sign in from the browser you created it in, or with the GitHub account that owns the app. |
 | The install script says Let's Encrypt could not get a certificate | Ports 80 and 443 have to be reachable from the internet. Open them in the firewall or the cloud provider's security group, check that the domain points at this server, and run the script again. |
 | Worker image shows `error` | Click **Rebuild image**. Its error shows the last lines of the build log. The full log is in `/var/lib/bat/images/build/serial.log` and inside the disk at `/var/log/bat-build.log`. |
-| Sandbox stuck in `starting`, then `error` | Look at `/var/lib/bat/vms/<id>/serial.log` and `hypervisor.log` on the worker. |
-| `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or under 5 GB of disk free. |
+| Sandbox stuck in `starting`, then `error` | Look at `/var/lib/bat/vms/<id>/serial.log` and `hypervisor.log` on the worker, and `systemctl status bat-vm-<id>`. |
+| `no worker can take this sandbox` | The message lists the reason for each worker in the group: offline, draining, image still building, not enough memory, too many vCPUs allocated, or not enough disk. `… has N GB disk free, and its sandboxes can still grow by M GB` means the running sandboxes on that worker may fill it: delete sandboxes you no longer need, or ask for a smaller `--disk`. See [Memory and disk kept for the host](#memory-and-disk-kept-for-the-host). |
 | `no worker has room to start …`, `no worker has room for a copy of …`, `no other worker can take …` | The same per-worker reasons for a start, a fork of a stopped sandbox or a move. Stop a sandbox you are not using, or add a worker to the group. |
 | `a copy of running … needs … of memory on its own worker` | A running sandbox is forked on its own worker. Stop it and fork it again: a stopped sandbox's copy may go to another worker, and stopping frees the memory the copy needs. |
 | `the worker you picked cannot take this sandbox` | The worker named with `--worker` or picked in the dialog is full; the message names one that has room. |
@@ -196,4 +308,5 @@ To change the repository selection later, use **Manage installation** in Setting
 | A sandbox stays `stopped` with `could not move to …` | Moving its disk failed, for example because the new worker ran out of disk. It stays on its old worker; start it again or move it with `ent move`. |
 | Preview URL says "Nothing is listening" | The app has to listen inside the sandbox on that port, on `127.0.0.1` or `0.0.0.0`. |
 | Sandboxes have no internet on a host running Docker | Docker sets the `FORWARD` policy to `DROP`. The worker adds `DOCKER-USER` accept rules for `bat0` at startup, so restart `bat-worker` after installing Docker. Other firewalls such as ufw need `bat0` forwarding allowed. |
+| `hypervisor.log` shows a Landlock error | Your kernel reports Landlock but refuses a rule. Add `Environment=BAT_LANDLOCK=0` with `sudo systemctl edit bat-worker`, restart it, and start the sandbox again. The other limits stay on. |
 | `/dev/kvm is missing` | Enable VT-x/AMD-V in the BIOS, or nested virtualization for VMs. |

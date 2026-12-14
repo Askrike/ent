@@ -54,15 +54,8 @@ struct SessionsTab: View {
         .onAppear(perform: followRouter)
     }
 
-    @ViewBuilder
     private func destination(_ route: Route) -> some View {
-        switch route {
-        case .session(let key):
-            SessionScreen(account: account, key: key)
-                .id(key)
-        case .sandbox(let id):
-            SandboxDetailView(account: account, sandboxId: id)
-        }
+        RouteView(account: account, route: route)
     }
 
     private func followRouter() {
@@ -186,7 +179,7 @@ struct SessionRow: View {
                 if !session.preview.isEmpty {
                     Text(session.preview)
                         .font(.subheadline)
-                        .foregroundStyle(session.activity == .needsYou ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .foregroundStyle(session.activity == .needsYou ? AnyShapeStyle(Color.entWarning) : AnyShapeStyle(.secondary))
                         .lineLimit(2)
                 }
                 HStack(spacing: 4) {
@@ -225,7 +218,7 @@ struct ActivityGlyph: View {
         switch activity {
         case .needsYou:
             Image(systemName: "exclamationmark.bubble.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.entWarning)
                 .font(.subheadline)
         case .working, .starting:
             Image(systemName: "ellipsis")
@@ -251,7 +244,7 @@ struct OfflineBanner: View {
                 Text(reason).font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
         } icon: {
-            Image(systemName: "wifi.exclamationmark").foregroundStyle(.orange)
+            Image(systemName: "wifi.exclamationmark").foregroundStyle(Color.entWarning)
         }
         .padding(.vertical, 4)
     }

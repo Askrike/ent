@@ -36,7 +36,7 @@ func withUser(r *http.Request, u api.User) *http.Request {
 
 func userToken(t *testing.T, s *Server, u api.User) string {
 	t.Helper()
-	tok, err := s.newAPIToken(t.Context(), u.ID, "test")
+	tok, err := s.newAPIToken(t.Context(), u.ID, "test", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

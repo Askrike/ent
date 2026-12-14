@@ -32,6 +32,7 @@ type VM struct {
 	MAC      string           `json:"mac"`
 	Tap      string           `json:"tap"`
 	PID      int              `json:"pid"`
+	UID      int              `json:"uid,omitempty"`
 	Disk     string           `json:"disk,omitempty"`
 	Base     string           `json:"base,omitempty"`
 	Boot     string           `json:"boot,omitempty"`
@@ -140,6 +141,9 @@ func (m *Manager) Adopt(ctx context.Context) {
 				slog.Warn("could not bind the sandbox to its address", "sandbox", v.ID, "err", err)
 			}
 			go m.watch(v)
+			if fileExists(filepath.Join(runDir(m.dir(v.ID)), serialSocketName)) {
+				go drainSerial(m.dir(v.ID), v.PID, nil)
+			}
 			go func() {
 				if err := m.waitAgent(ctx, v, 2*time.Minute); err == nil {
 					v.mu.Lock()
@@ -168,18 +172,14 @@ func (m *Manager) Adopt(ctx context.Context) {
 }
 
 func (m *Manager) alive(v *VM) bool {
-	if v.PID <= 0 {
-		return false
-	}
-	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", v.PID))
-	if err != nil {
-		return false
-	}
-	return strings.Contains(string(cmdline), m.dir(v.ID))
+	return pidAlive(v.PID, m.dir(v.ID))
 }
 
 func (m *Manager) reserve(spec api.SandboxSpec) (*VM, error) {
 	if err := checkSandboxID(spec.ID); err != nil {
+		return nil, err
+	}
+	if err := checkSandboxResources(spec, currentHostLimits(m.paths.Root)); err != nil {
 		return nil, err
 	}
 	if checkSandboxName(spec.Name) != nil {
@@ -390,80 +390,34 @@ func (m *Manager) start(ctx context.Context, v *VM) error {
 	} else if err := m.seed(v); err != nil {
 		return fmt.Errorf("write seed: %w", err)
 	}
-	if err := createTap(v.Tap, v.IP, v.MAC); err != nil {
+	if err := m.assignUID(v); err != nil {
 		return err
 	}
-	os.Remove(filepath.Join(dir, "api.sock"))
-	os.Remove(filepath.Join(dir, "vsock.sock"))
-	pid, err := launchHypervisor(m.paths, dir, v, cmdline)
+	m.save(v)
+	if err := prepareVMMDir(dir, v.UID, v.Disk); err != nil {
+		return fmt.Errorf("prepare sandbox directory: %w", err)
+	}
+	if err := createTap(v.Tap, v.IP, v.MAC, v.UID); err != nil {
+		return err
+	}
+	rotateSerialLog(dir)
+	pid, err := startVMM(m.paths, vmmSpec{
+		Unit: vmUnit(v.ID), Title: "ent sandbox " + v.Name, Dir: dir, UID: v.UID, CPUs: v.CPUs, MemoryMB: v.MemoryMB,
+		Args: hypervisorArgs(m.paths, dir, v, cmdline, nil, landlockABI() >= landlockMinABI),
+	})
 	if err != nil {
 		deleteTap(v.Tap, v.IP, v.MAC)
 		return err
 	}
 	v.PID = pid
 	m.save(v)
+	go drainSerial(dir, pid, nil)
 	go m.watch(v)
 	if err := m.waitAgent(ctx, v, 4*time.Minute); err != nil {
-		return fmt.Errorf("sandbox did not come up: %w (see %s)", err, filepath.Join(dir, "serial.log"))
+		return fmt.Errorf("sandbox did not come up: %w (see %s)", err, filepath.Join(dir, serialLogName))
 	}
 	m.setState(v, api.SandboxRunning, "")
 	return nil
-}
-
-func launchHypervisor(p Paths, dir string, v *VM, cmdline string) (int, error) {
-	args := []string{"--api-socket", "path=" + filepath.Join(dir, "api.sock")}
-	extraDisk := filepath.Join(dir, "seed.iso")
-	if v.Boot == BootKernel {
-		args = append(args, "--kernel", filepath.Join(dir, "vmlinuz"), "--cmdline", cmdline)
-		extraDisk = filepath.Join(dir, "agent.iso")
-	} else {
-		args = append(args, "--firmware", p.Firmware())
-	}
-	args = append(args,
-		"--cpus", fmt.Sprintf("boot=%d", v.CPUs),
-		"--memory", fmt.Sprintf("size=%dM", v.MemoryMB),
-		"--disk", v.diskArg(dir), "path="+extraDisk+",readonly=on,image_type=raw",
-		"--net", fmt.Sprintf("tap=%s,mac=%s", v.Tap, v.MAC),
-		"--vsock", "cid=3,socket="+filepath.Join(dir, "vsock.sock"),
-		"--rng", "src=/dev/urandom",
-		"--serial", "file="+filepath.Join(dir, "serial.log"),
-		"--console", "off",
-	)
-	logf, err := os.OpenFile(filepath.Join(dir, "hypervisor.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return 0, err
-	}
-	defer logf.Close()
-	cmd := exec.Command(p.Hypervisor(), args...)
-	cmd.Stdout = logf
-	cmd.Stderr = logf
-	cmd.Dir = dir
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	if err := cmd.Start(); err != nil {
-		return 0, fmt.Errorf("start cloud-hypervisor: %w", err)
-	}
-	pid := cmd.Process.Pid
-	exited := make(chan struct{})
-	go func() {
-		cmd.Wait()
-		close(exited)
-	}()
-	apiSock := filepath.Join(dir, "api.sock")
-	deadline := time.Now().Add(2 * time.Second)
-	for !fileExists(apiSock) && time.Now().Before(deadline) {
-		select {
-		case <-exited:
-			deadline = time.Now()
-		case <-time.After(20 * time.Millisecond):
-		}
-	}
-	select {
-	case <-exited:
-		b, _ := os.ReadFile(filepath.Join(dir, "hypervisor.log"))
-		return 0, fmt.Errorf("cloud-hypervisor exited immediately: %s", strings.TrimSpace(string(b)))
-	default:
-	}
-	return pid, nil
 }
 
 func (m *Manager) watch(v *VM) {
@@ -477,8 +431,10 @@ func (m *Manager) watch(v *VM) {
 		}
 		if m.alive(v) {
 			v.mu.Unlock()
+			capFile(filepath.Join(m.dir(v.ID), hypervisorLog), hypervisorLogCap)
 			continue
 		}
+		stopUnit(vmUnit(v.ID))
 		deleteTap(v.Tap, v.IP, v.MAC)
 		v.PID = 0
 		if v.State != api.SandboxDeleting {
@@ -491,7 +447,7 @@ func (m *Manager) watch(v *VM) {
 }
 
 func DialVsock(dir string, port int, timeout time.Duration) (net.Conn, error) {
-	c, err := net.DialTimeout("unix", filepath.Join(dir, "vsock.sock"), timeout)
+	c, err := dialSocket(socketPath(dir, vsockSocketName), timeout)
 	if err != nil {
 		return nil, err
 	}
@@ -567,7 +523,7 @@ func chAPI(dir, method, path string) error {
 	client := &http.Client{
 		Timeout: 10 * time.Second,
 		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", filepath.Join(dir, "api.sock"))
+			return dialSocket(socketPath(dir, apiSocketName), 10*time.Second)
 		}},
 	}
 	req, _ := http.NewRequest(method, "http://localhost/api/v1/"+path, nil)
@@ -626,6 +582,7 @@ func (m *Manager) halt(v *VM, force bool) {
 		syscall.Kill(v.PID, syscall.SIGKILL)
 		time.Sleep(500 * time.Millisecond)
 	}
+	stopUnit(vmUnit(v.ID))
 	deleteTap(v.Tap, v.IP, v.MAC)
 	v.PID = 0
 }
@@ -657,4 +614,29 @@ func (m *Manager) Delete(ctx context.Context, id string) error {
 		m.onDelete()
 	}
 	return err
+}
+
+func (m *Manager) DiskUseMB() map[string]int {
+	m.mu.Lock()
+	ids := make([]string, 0, len(m.vms))
+	for id := range m.vms {
+		ids = append(ids, id)
+	}
+	m.mu.Unlock()
+	use := make(map[string]int, len(ids))
+	for _, id := range ids {
+		use[id] = allocatedMB(m.dir(id), "disk.qcow2", "disk.raw")
+	}
+	return use
+}
+
+func allocatedMB(dir string, names ...string) int {
+	var bytes int64
+	for _, name := range names {
+		var st syscall.Stat_t
+		if syscall.Stat(filepath.Join(dir, name), &st) == nil {
+			bytes += st.Blocks * 512
+		}
+	}
+	return int(bytes >> 20)
 }

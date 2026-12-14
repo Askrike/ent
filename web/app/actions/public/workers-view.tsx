@@ -11,6 +11,7 @@ import { subscribe, upsert } from './live.ts'
 import type { Worker } from './types.ts'
 import { StatTile, StatusPill } from './ui.tsx'
 import { ImageStatusPanel, WorkerCapacity, byCreated, workerHref, workerProblem } from './worker-parts.tsx'
+import { every } from './poll.ts'
 
 export const WorkersView = clientEntry(import.meta.url, function WorkersView(handle: Handle<{ workers: Worker[]; now: number }>) {
   let workers = [...handle.props.workers].sort(byCreated)
@@ -19,11 +20,10 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
 
   handle.queueTask(() => {
     now = Date.now()
-    let timer = setInterval(() => {
+    every(15_000, handle.signal, () => {
       now = Date.now()
       handle.update()
-    }, 15_000)
-    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    })
     subscribe((event) => {
       if (event.type === 'node') workers = upsert(workers, event.node, byCreated)
       else if (event.type === 'node.deleted') workers = workers.filter((worker) => worker.id !== event.deleted)

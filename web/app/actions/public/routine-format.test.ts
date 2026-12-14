@@ -276,6 +276,15 @@ describe('githubWorkflow', () => {
     assert.match(workflow, /Idempotency-Key: \$\{\{ github\.run_id \}\}/)
     assert.match(workflow, /https:\/\/ent\.example\.com\/api\/v1\/runs\/\$\{\{ steps\.fire\.outputs\.run \}\}/)
     assert.match(workflow, /secrets\.BAT_ROUTINE_URL/)
+    assert.doesNotMatch(workflow, /X-Hub-Signature-256/)
+  })
+
+  it('signs the body when the webhook needs a signature', () => {
+    let workflow = githubWorkflow('https://ent.example.com/', 'qa', true)
+    assert.match(workflow, /secrets\.BAT_ROUTINE_SECRET/)
+    assert.match(workflow, /openssl dgst -sha256 -hmac "\$ROUTINE_SECRET"/)
+    assert.match(workflow, /-H "X-Hub-Signature-256: sha256=\$signature"/)
+    assert.match(workflow, /--data "\$body"/)
   })
 })
 

@@ -6,7 +6,7 @@ import { timeAgo } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { loginInput, loginOutcome, movedToBackground, siteName, type LoginOutcome } from './session-format.ts'
-import { pollWhileVisible } from './poll.ts'
+import { every, pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
@@ -332,11 +332,10 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
         handle.update()
       })
       .catch(() => {})
-    let tick = setInterval(() => {
+    every(30_000, handle.signal, () => {
       now = Date.now()
       handle.update()
-    }, 30_000)
-    handle.signal.addEventListener('abort', () => clearInterval(tick))
+    })
   })
 
   async function answer(body: SiteLoginAnswer) {

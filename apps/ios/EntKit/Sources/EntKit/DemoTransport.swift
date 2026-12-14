@@ -12,6 +12,10 @@ public final class DemoTransport: HTTPTransport {
         var sent: [String] = []
         var sandboxStates: [String: String] = ["sb-web": "running", "sb-data": "running", "sb-old": "stopped"]
         var answered = false
+        var pausedRoutines: Set<String> = []
+        var deletedRoutines: Set<String> = []
+        var createdRoutines: [String] = []
+        var activeAccount = "acct-work"
     }
 
     private let state = Mutex(State())
@@ -19,6 +23,19 @@ public final class DemoTransport: HTTPTransport {
 
     public init(now: Date = Date()) {
         start = now
+    }
+
+    static func demoUsage(seed: String, now: Date = Date()) -> String {
+        let phase = Double(seed.unicodeScalars.reduce(0) { $0 + Int($1.value) } % 17)
+        let end = (now.timeIntervalSince1970 / 10).rounded(.down) * 10
+        let samples = stride(from: end - Usage.window + 10, through: end, by: 10).map { t -> String in
+            let wave = sin(t / 420 + phase) * 0.5 + 0.5
+            let burst = sin(t / 97 + phase * 2) > 0.92 ? 38.0 : 0
+            let cpu = 6 + wave * 22 + burst
+            let memory = 2900 + wave * 600
+            return String(format: #"{"t":%.0f,"cpu":%.1f,"memUsedMB":%.0f}"#, t, cpu, memory)
+        }
+        return "[" + samples.joined(separator: ",") + "]"
     }
 
     private func stamp(_ minutesAgo: Double) -> String {
@@ -73,8 +90,60 @@ public final class DemoTransport: HTTPTransport {
             return (200, "[]")
         case ("GET", "/api/v1/logins"):
             return (200, "[]")
+        case ("GET", "/api/v1/routines"):
+            return (200, "[" + routines().joined(separator: ",") + "]")
+        case ("POST", "/api/v1/routines"):
+            let title = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["title"] as? String ?? "New routine"
+            let id = "rt-new-\(state.withLock { $0.createdRoutines.count })"
+            let created = routine(id: id, title: title, describe: "Every day at 09:00", minutesAhead: 600, last: nil)
+            state.withLock { $0.createdRoutines.append(created) }
+            return (201, created)
+        case ("GET", "/api/v1/templates"):
+            return (200, #"[{"id":"tp-web","name":"web-stack","version":3,"state":"ready","sourceName":"web-app","size":"medium","cpus":4,"memoryMB":8192,"diskGB":50,"updatedAt":"\#(stamp(2000))"}]"#)
+        case ("POST", "/api/v1/templates"):
+            return (201, #"{"id":"tp-saving","name":"saved","version":1,"state":"saving"}"#)
+        case ("GET", "/api/v1/sizes"):
+            return (200, #"[{"name":"small","cpus":2,"memoryMB":4096,"diskGB":30},{"name":"medium","cpus":4,"memoryMB":8192,"diskGB":50},{"name":"large","cpus":8,"memoryMB":16384,"diskGB":100}]"#)
+        case ("POST", "/api/v1/sandboxes"):
+            return (201, #"{"id":"sb-new","name":"fresh-sandbox","state":"creating","size":"medium","ports":[]}"#)
+        case ("GET", "/api/v1/integrations/claude/accounts"):
+            let active = state.withLock { $0.activeAccount }
+            return (200, #"[{"id":"acct-work","label":"Work","account":"demo@example.com","kind":"oauth","active":\#(active == "acct-work"),"usage":{"status":"allowed","windows":[{"name":"five_hour","label":"5-hour limit","utilization":34,"resetsAt":"\#(stamp(-140))"},{"name":"seven_day","label":"Weekly limit","utilization":71,"resetsAt":"\#(stamp(-4000))"}]}},{"id":"acct-personal","label":"Personal","kind":"oauth","active":\#(active == "acct-personal"),"usage":{"status":"allowed","windows":[{"name":"five_hour","label":"5-hour limit","utilization":5}]}}]"#)
+        case ("GET", "/api/v1/env"):
+            return (200, #"[{"key":"OPENAI_API_KEY","secret":true},{"key":"STRIPE_TEST_KEY","secret":true}]"#)
+        case ("PUT", "/api/v1/env"), ("PUT", "/api/v1/integrations/git"):
+            return (204, "")
+        case ("PUT", "/api/v1/integrations/session-model"):
+            return (200, #"{"model":"opus"}"#)
+        case ("GET", "/api/v1/integrations"):
+            return (200, #"{"github":{"configured":true,"installed":true,"account":"demo","accounts":["demo","acme"],"installUrl":"https://github.com/apps/ent/installations/new"},"sessionModel":{"model":"opus"},"git":{"name":"Demo User","email":"demo@example.com"}}"#)
         default:
             break
+        }
+        if parts(path).count >= 4, parts(path)[2] == "routines" {
+            let id = parts(path)[3]
+            switch (method, parts(path).count > 4 ? parts(path)[4] : "") {
+            case ("GET", "runs"):
+                return (200, "[" + runs(id).joined(separator: ",") + "]")
+            case ("POST", "run"):
+                return (201, #"{"id":"run-now","routineId":"\#(id)","status":"queued","manual":true,"createdAt":"\#(stamp(0))"}"#)
+            case ("PATCH", ""):
+                let status = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["status"] as? String ?? "active"
+                state.withLock { if status == "paused" { $0.pausedRoutines.insert(id) } else { $0.pausedRoutines.remove(id) } }
+                return (200, routines().first { $0.contains("\"id\":\"\(id)\"") } ?? "{}")
+            case ("DELETE", ""):
+                state.withLock { _ = $0.deletedRoutines.insert(id) }
+                return (204, "")
+            case ("GET", ""):
+                return (200, routines().first { $0.contains("\"id\":\"\(id)\"") } ?? "{}")
+            default:
+                break
+            }
+        }
+        if path.hasPrefix("/api/v1/integrations/claude/accounts/"), path.hasSuffix("/activate") {
+            let id = parts(path)[5]
+            state.withLock { $0.activeAccount = id }
+            return (204, "")
         }
         let parts = path.split(separator: "/").map(String.init)
         if parts.count >= 4, parts[2] == "sandboxes" {
@@ -96,6 +165,13 @@ public final class DemoTransport: HTTPTransport {
                     return (200, #"[{"port":3000,"address":"0.0.0.0","process":"node"},{"port":5432,"address":"127.0.0.1","process":"postgres"}]"#)
                 case ("GET", "login-requests"):
                     return (200, "[]")
+                case ("GET", "stats"):
+                    let cpu = Double.random(in: 8...42)
+                    return (200, #"{"uptime":86400,"load1":0.4,"memTotalMB":8192,"memUsedMB":3120,"diskTotalGB":50,"diskUsedGB":18.4,"cpu":\#(cpu),"usage":\#(Self.demoUsage(seed: id))}"#)
+                case ("POST", "restart"), ("POST", "fork"), ("PATCH", _):
+                    return (200, sandbox(id))
+                case ("POST", "ports"):
+                    return (200, #"{"port":3000,"public":true,"url":"https://sb-web-3000.demo.ent.invalid"}"#)
                 case ("POST", "sessions"):
                     return (201, session(id: "demo-new", sandbox: id, title: "New session", minutes: 0, extra: #""running":false,"starting":true"#))
                 default:
@@ -119,7 +195,7 @@ public final class DemoTransport: HTTPTransport {
                     }
                     return (200, #"{"options":[]}"#)
                 case ("POST", "keys"), ("POST", "input"):
-                    state.withLock { $0.answered = true }
+                    if parts[5] == "demo-approve" { state.withLock { $0.answered = true } }
                     return (204, "")
                 case ("POST", _), ("DELETE", _):
                     return (204, "")
@@ -129,6 +205,43 @@ public final class DemoTransport: HTTPTransport {
             }
         }
         return (404, #"{"error":"not found"}"#)
+    }
+
+    private func parts(_ path: String) -> [String] {
+        path.split(separator: "/").map(String.init)
+    }
+
+    private func routine(id: String, title: String, describe: String, minutesAhead: Double, last: String?, status: String = "active", place: String = "web-app") -> String {
+        let paused = state.withLock { $0.pausedRoutines.contains(id) }
+        let shown = paused ? "paused" : status
+        let next = shown == "active" ? #""nextFireAt":"\#(stamp(-minutesAhead))","# : ""
+        let lastRun = last.map { #""lastRun":\#($0),"# } ?? ""
+        return #"{"id":"\#(id)","name":"\#(id)","title":"\#(title)","prompt":"\#(title). Report anything unusual.","status":"\#(shown)","action":"start","placeName":"\#(place)","timezone":"Europe/Stockholm","triggers":[{"id":"tg-\#(id)","kind":"cron","describe":"\#(describe)",\#(next)"enabled":true}],"describe":"\#(describe)","target":"→ in \#(place)",\#(next)\#(lastRun)"runsToday":1,"createdBy":"user","updatedAt":"\#(stamp(60))"}"#
+    }
+
+    private func run(_ id: String, routine: String, status: String, outcome: String, summary: String, minutes: Double, session: String?) -> String {
+        let ref = session.map { #","session":{"sandboxId":"sb-web","sandboxName":"web-app","claudeId":"\#($0)","title":"\#(summary)"}"# } ?? ""
+        return #"{"id":"\#(id)","routineId":"\#(routine)","status":"\#(status)","outcome":"\#(outcome)","summary":"\#(summary)","createdAt":"\#(stamp(minutes))","startedAt":"\#(stamp(minutes))","finishedAt":"\#(stamp(minutes - 3))"\#(ref)}"#
+    }
+
+    private func runs(_ routine: String) -> [String] {
+        [
+            run("run-3", routine: routine, status: "succeeded", outcome: "pass", summary: "All 214 tests passed", minutes: 70, session: "demo-done"),
+            run("run-2", routine: routine, status: "failed", outcome: "fail", summary: "Checkout test timed out twice", minutes: 1510, session: "demo-working"),
+            run("run-1", routine: routine, status: "succeeded", outcome: "pass", summary: "All 212 tests passed", minutes: 2950, session: nil)
+        ]
+    }
+
+    private func routines() -> [String] {
+        let deleted = state.withLock { $0.deletedRoutines }
+        let created = state.withLock { $0.createdRoutines }
+        let list = [
+            routine(id: "rt-tests", title: "Run the test suite", describe: "Every day at 06:00", minutesAhead: 420, last: run("run-3", routine: "rt-tests", status: "succeeded", outcome: "pass", summary: "All 214 tests passed", minutes: 70, session: "demo-done")),
+            routine(id: "rt-deps", title: "Update dependencies", describe: "Mondays at 08:00", minutesAhead: 3000, last: run("run-d", routine: "rt-deps", status: "failed", outcome: "fail", summary: "npm audit found 2 high issues", minutes: 9000, session: nil)),
+            routine(id: "rt-digest", title: "Summarize failed runs", describe: "Every 6 hours", minutesAhead: 95, last: nil, status: "active", place: "data-pipeline"),
+            routine(id: "rt-old", title: "Migrate the billing tables", describe: "Once · Dec 2", minutesAhead: 0, last: run("run-o", routine: "rt-old", status: "succeeded", outcome: "pass", summary: "Migration done", minutes: 17000, session: nil), status: "done")
+        ]
+        return (list + created).filter { item in !deleted.contains { item.contains("\"id\":\"\($0)\"") } }
     }
 
     private func sandbox(_ id: String) -> String {

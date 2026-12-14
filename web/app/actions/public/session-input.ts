@@ -72,10 +72,6 @@ export async function interruptSession(target: SessionTarget) {
   await api(endpoint(target, 'interrupt'), { method: 'POST' })
 }
 
-export async function stopSession(target: SessionTarget) {
-  await api(endpoint(target, 'stop'), { method: 'POST' })
-}
-
 export interface PromptOnScreen {
   title: string
   question: string

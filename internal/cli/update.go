@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/client"
+	"github.com/Askrike/ent/internal/release"
 	"github.com/Askrike/ent/internal/version"
 )
 
@@ -26,7 +28,8 @@ func updateCmd() *cobra.Command {
 		GroupID: "admin",
 		Short:   "Update this ent binary to the version your server runs",
 		Long: "Update this ent binary to the version your server runs.\n" +
-			"ent also does this by itself in the background when it notices the server runs a newer version. " +
+			"ent also does this by itself in the background when it notices the server runs a newer version, " +
+			"except as root and on worker servers, where only this command updates it. " +
 			"Set ENT_AUTO_UPDATE=0 to turn that off and only get a reminder.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -43,6 +46,9 @@ func updateCmd() *cobra.Command {
 				return nil
 			}
 			success("updated %s (%s → %s)", exe, from, to)
+			if runsWorkerService(exe) {
+				fmt.Fprintf(os.Stderr, "%s the worker service runs this binary; restart it with %s\n", yellow("!"), cyan("sudo systemctl restart bat-worker"))
+			}
 			return nil
 		},
 	}
@@ -69,20 +75,14 @@ func selfUpdate(ctx context.Context, noSudo bool) (exe, from, to string, err err
 	if client.Public(ctx, cfg.URL, http.MethodGet, "/api/v1/status", nil, &status) == nil && status.Version != "" && status.Version == version.Version {
 		return exe, from, "", nil
 	}
-	url := fmt.Sprintf("%s/download/bat-%s-%s%s", cfg.URL, runtime.GOOS, runtime.GOARCH, executableSuffix)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	resp, err := http.DefaultClient.Do(req)
+	binary, err := fetchVerifiedBinary(ctx, cfg.URL, fmt.Sprintf("bat-%s-%s%s", runtime.GOOS, runtime.GOARCH, executableSuffix))
 	if err != nil {
 		return exe, from, "", err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return exe, from, "", fmt.Errorf("download %s: %s", url, resp.Status)
-	}
 	if noSudo {
-		err = replaceBinaryInPlace(exe, resp.Body)
+		err = replaceBinaryInPlace(exe, bytes.NewReader(binary))
 	} else {
-		err = replaceBinary(exe, resp.Body)
+		err = replaceBinary(exe, bytes.NewReader(binary))
 	}
 	if err != nil {
 		return exe, from, "", err
@@ -93,6 +93,54 @@ func selfUpdate(ctx context.Context, noSudo bool) (exe, from, to string, err err
 		to = "the server's version"
 	}
 	return exe, from, to, nil
+}
+
+const maxBinarySize = 512 << 20
+
+func fetchVerifiedBinary(ctx context.Context, server, name string) ([]byte, error) {
+	url := server + "/download/" + name
+	binary, err := downloadRelease(ctx, url, maxBinarySize)
+	if err != nil {
+		return nil, err
+	}
+	if !release.Enabled() {
+		return binary, nil
+	}
+	sig, err := downloadRelease(ctx, url+release.SignatureSuffix, 4<<10)
+	if err != nil {
+		return nil, fmt.Errorf("this ent only installs signed releases, and the signature could not be downloaded: %w", err)
+	}
+	signed, err := release.Verify(name, binary, sig)
+	if err != nil {
+		return nil, fmt.Errorf("refusing to install %s: %w", url, err)
+	}
+	if err := release.CheckNotOlder(signed, version.Version); err != nil {
+		return nil, err
+	}
+	return binary, nil
+}
+
+func downloadRelease(ctx context.Context, url string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("download %s: %s", url, resp.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, fmt.Errorf("download %s: %w", url, err)
+	}
+	if int64(len(b)) > limit {
+		return nil, fmt.Errorf("download %s: larger than %d bytes", url, limit)
+	}
+	return b, nil
 }
 
 func addEntAlias(exe string) {

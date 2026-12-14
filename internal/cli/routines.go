@@ -204,11 +204,13 @@ func runColor(status api.RunStatus) string {
 	return yellow(string(status))
 }
 
+const signatureHeader = "X-Hub-Signature-256"
+
 func routineCreateCmd() *cobra.Command {
 	var in struct {
-		prompt, title, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap, timeout, retryAfter string
-		webhook, consult                                                                                                        bool
-		maxPerDay, pauseAfter, tries                                                                                            int
+		prompt, title, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap, timeout, retryAfter, webhookSecret string
+		webhook, consult                                                                                                                       bool
+		maxPerDay, pauseAfter, tries                                                                                                           int
 	}
 	cmd := &cobra.Command{
 		Use:   "create [name]",
@@ -262,8 +264,12 @@ func routineCreateCmd() *cobra.Command {
 				req.Policy = &api.Policy{Overlap: in.overlap, MaxRunsPerDay: in.maxPerDay, Timeout: in.timeout, PauseAfter: in.pauseAfter, Tries: in.tries, RetryAfter: in.retryAfter}
 			}
 			req.Triggers = scheduleInputs(in.cron, in.every, in.at)
-			if in.webhook {
-				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerWebhook})
+			if in.webhook || in.webhookSecret != "" {
+				hook := api.RoutineTriggerInput{Kind: api.TriggerWebhook}
+				if in.webhookSecret != "" {
+					hook.Secret = &in.webhookSecret
+				}
+				req.Triggers = append(req.Triggers, hook)
 			}
 			r, err := c.CreateRoutine(ctx, req)
 			if err != nil {
@@ -274,6 +280,9 @@ func routineCreateCmd() *cobra.Command {
 				for _, t := range r.Triggers {
 					if t.URL != "" {
 						fmt.Println("webhook URL (shown only now): " + t.URL)
+					}
+					if t.Secret != "" {
+						fmt.Println("webhook secret (shown only now; callers sign each body with it in " + signatureHeader + "): " + t.Secret)
 					}
 				}
 			})
@@ -286,6 +295,7 @@ func routineCreateCmd() *cobra.Command {
 	f.StringVar(&in.every, "every", "", "fixed interval, such as 30m, 6h or 1d")
 	f.StringVar(&in.at, "at", "", "one time: 16:00, tomorrow 9:00, in 2h or ISO 8601")
 	f.BoolVar(&in.webhook, "webhook", false, "also run on POSTs to a webhook URL")
+	f.StringVar(&in.webhookSecret, "webhook-secret", "", "require GitHub-style "+signatureHeader+" signatures made with this secret (random makes one); implies --webhook")
 	f.StringVarP(&in.sandbox, "sandbox", "s", "", "sandbox for new sessions (or the session's sandbox with --session)")
 	f.StringVar(&in.fork, "fork", "", "start each run in a fresh fork of this sandbox")
 	f.StringVar(&in.template, "template", "", "start each run in a fresh sandbox from this template")
@@ -340,7 +350,8 @@ func routineEditCmd() *cobra.Command {
 		prompt, title, overlap, timeout, retryAfter string
 		cron, every, at, tz                         string
 		maxPerDay, pauseAfter, tries                int
-		webhook, newLink                            bool
+		webhook, newLink, noWebhookSecret           bool
+		webhookSecret                               string
 	}
 	cmd := &cobra.Command{
 		Use:     "edit <routine>",
@@ -383,8 +394,9 @@ func routineEditCmd() *cobra.Command {
 				req.Timezone = &in.tz
 			}
 			rescheduling := in.cron != "" || in.every != "" || in.at != ""
-			if !rescheduling && !in.webhook && !in.newLink && req.Prompt == nil && req.Title == nil && req.Policy == nil && req.Timezone == nil {
-				return fmt.Errorf("nothing to change: give --cron, --every, --at, --webhook, --new-link, --timezone, --prompt, --title, --tries, --retry-after, --timeout, --overlap, --max-runs-per-day or --pause-after")
+			signing := in.webhookSecret != "" || in.noWebhookSecret
+			if !rescheduling && !in.webhook && !in.newLink && !signing && req.Prompt == nil && req.Title == nil && req.Policy == nil && req.Timezone == nil {
+				return fmt.Errorf("nothing to change: give --cron, --every, --at, --webhook, --new-link, --webhook-secret, --no-webhook-secret, --timezone, --prompt, --title, --tries, --retry-after, --timeout, --overlap, --max-runs-per-day or --pause-after")
 			}
 			ctx := cmd.Context()
 			current, err := c.GetRoutine(ctx, args[0])
@@ -397,7 +409,7 @@ func routineEditCmd() *cobra.Command {
 					hooks = append(hooks, t)
 				}
 			}
-			if in.newLink && len(hooks) == 0 && !in.webhook {
+			if (in.newLink || signing) && len(hooks) == 0 && !in.webhook {
 				return fmt.Errorf("%s has no webhook: add one with --webhook", current.Name)
 			}
 			if rescheduling || in.webhook && len(hooks) == 0 {
@@ -436,7 +448,23 @@ func routineEditCmd() *cobra.Command {
 					urls = append(urls, "new webhook URL (shown only now; the old one no longer works): "+rotated.URL)
 				}
 			}
-			if in.newLink {
+			if signing {
+				for _, t := range r.Triggers {
+					if t.Kind != api.TriggerWebhook {
+						continue
+					}
+					signed, err := c.SetWebhookSecret(ctx, r.ID, t.ID, in.webhookSecret)
+					if err != nil {
+						return err
+					}
+					if signed.Secret != "" {
+						urls = append(urls, "webhook secret (shown only now; callers sign each body with it in "+signatureHeader+"): "+signed.Secret)
+					} else {
+						urls = append(urls, "the webhook no longer needs a signature")
+					}
+				}
+			}
+			if in.newLink || signing {
 				r, _ = c.GetRoutine(ctx, r.ID)
 			}
 			return output(r, func() {
@@ -461,6 +489,8 @@ func routineEditCmd() *cobra.Command {
 	f.StringVar(&in.tz, "timezone", "", "IANA time zone, such as Europe/Stockholm")
 	f.BoolVar(&in.webhook, "webhook", false, "also run on POSTs to a webhook URL")
 	f.BoolVar(&in.newLink, "new-link", false, "make a new webhook URL; the old one stops working")
+	f.StringVar(&in.webhookSecret, "webhook-secret", "", "require GitHub-style "+signatureHeader+" signatures made with this secret (random makes one)")
+	f.BoolVar(&in.noWebhookSecret, "no-webhook-secret", false, "stop requiring webhook signatures")
 	f.IntVar(&in.pauseAfter, "pause-after", 0, "pause after this many failed runs in a row")
 	return cmd
 }

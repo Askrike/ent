@@ -5,11 +5,11 @@ import { api, errorMessage } from './api.ts'
 import { timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
-import { pollWhileVisible } from './poll.ts'
+import { every, pollWhileVisible } from './poll.ts'
 import { NewRoutineDialog, RunPill, When, rememberWebhookUrls } from './routine-parts.tsx'
 import { activeRun, describeWhen, describeWhere, finishedBadly, formatInstant, lowerFirst, routineHref, routineLabel, zoneLabel } from './routine-format.ts'
 import { toast } from './toast.ts'
-import type { Routine, RoutinesHealth } from './types.ts'
+import type { Routine, RoutinesHealth, Run } from './types.ts'
 import { ConfirmDialog, MoreMenu, Spinner, Switch } from './ui.tsx'
 
 function statusRank(routine: Routine) {
@@ -65,6 +65,21 @@ function NextRun(handle: Handle<{ routine: Routine; now: number; zone: string }>
   }
 }
 
+function isReminder(routine: Routine) {
+  let triggers = routine.triggers ?? []
+  return triggers.length > 0 && triggers.every((trigger) => trigger.kind === 'once')
+}
+
+function routineGroups(listed: Routine[]) {
+  let reminders = listed.filter(isReminder)
+  let recurring = listed.filter((routine) => !isReminder(routine))
+  let titled = reminders.length > 0 && recurring.length > 0
+  return [
+    { key: 'routines', label: 'Routines', routines: recurring, titled },
+    { key: 'reminders', label: 'Reminders', routines: reminders, titled },
+  ].filter((group) => group.routines.length > 0)
+}
+
 export const RoutinesView = clientEntry(
   import.meta.url,
   function RoutinesView(handle: Handle<{ routines: Routine[]; health: RoutinesHealth | null; zone: string; currentUser: string; now: number }>) {
@@ -112,51 +127,52 @@ export const RoutinesView = clientEntry(
         handle.update()
       }, handle.signal)
       pollWhileVisible(15_000, loadHealth, handle.signal, { immediate: false })
-      let timer = setInterval(() => {
+      every(15_000, handle.signal, () => {
         now = Date.now()
         handle.update()
-      }, 15_000)
-      handle.signal.addEventListener('abort', () => clearInterval(timer))
+      })
     })
 
-    async function toggle(routine: Routine, enabled: boolean) {
+    async function withBusy(routine: Routine, failure: string, work: () => Promise<void>) {
       busy.add(routine.id)
       handle.update()
       try {
-        let updated = await setRoutineStatus(routine, enabled ? 'active' : 'paused')
-        routines = upsert(routines, { ...routine, ...updated }, byLabel)
+        await work()
       } catch (caught) {
-        toast.error(`Could not ${enabled ? 'resume' : 'pause'} ${routineLabel(routine)}`, errorMessage(caught))
+        toast.error(failure, errorMessage(caught))
       }
       busy.delete(routine.id)
       handle.update()
     }
 
-    async function addSuggestion(routine: Routine) {
-      busy.add(routine.id)
-      handle.update()
-      try {
+    function toggle(routine: Routine, enabled: boolean) {
+      return withBusy(routine, `Could not ${enabled ? 'resume' : 'pause'} ${routineLabel(routine)}`, async () => {
+        let updated = await setRoutineStatus(routine, enabled ? 'active' : 'paused')
+        routines = upsert(routines, { ...routine, ...updated }, byLabel)
+      })
+    }
+
+    function addSuggestion(routine: Routine) {
+      return withBusy(routine, `Could not add ${routineLabel(routine)}`, async () => {
         let updated = await setRoutineStatus(routine, 'active')
         routines = upsert(routines, { ...routine, ...updated }, byLabel)
         toast.success(`Added ${routineLabel(routine)}`, 'It runs on its schedule from now on.')
-      } catch (caught) {
-        toast.error(`Could not add ${routineLabel(routine)}`, errorMessage(caught))
-      }
-      busy.delete(routine.id)
-      handle.update()
+      })
     }
 
-    async function dismiss(routine: Routine) {
-      busy.add(routine.id)
-      handle.update()
-      try {
+    function dismiss(routine: Routine) {
+      return withBusy(routine, `Could not dismiss ${routineLabel(routine)}`, async () => {
         await api(`/api/v1/routines/${encodeURIComponent(routine.id)}`, { method: 'DELETE' })
         routines = routines.filter((candidate) => candidate.id !== routine.id)
-      } catch (caught) {
-        toast.error(`Could not dismiss ${routineLabel(routine)}`, errorMessage(caught))
-      }
-      busy.delete(routine.id)
-      handle.update()
+      })
+    }
+
+    function runNow(routine: Routine) {
+      return withBusy(routine, `Could not run ${routineLabel(routine)}`, async () => {
+        let run = await api<Run>(`/api/v1/routines/${encodeURIComponent(routine.id)}/run`, { method: 'POST' })
+        if (run.status === 'skipped') toast.success(`Skipped: ${run.reason || 'a run is still going'}`)
+        else toast.success(`Started ${routineLabel(routine)}`, undefined, { href: routineHref(routine), label: 'View runs' })
+      })
     }
 
     async function automation(action: 'pause' | 'resume' | 'stop') {
@@ -199,7 +215,7 @@ export const RoutinesView = clientEntry(
       let paused = Boolean(health?.automationPaused)
       let trouble = schedulerTrouble(health)
       return (
-        <div class="page routines-page">
+        <div class="page page-narrow routines-page">
           <div class="page-header routines-header">
             <div>
               <h1 class="page-title">Routines</h1>
@@ -304,61 +320,84 @@ export const RoutinesView = clientEntry(
               <p class="hint">You can also just tell Claude in any session, like “every weekday at 9, check CI and tell me what broke”.</p>
             </div>
           ) : (
-            listed.length > 0 && (
-              <ul class="card routine-list" aria-label="Routines">
-                {listed.map((routine) => {
-                  let finished = routine.status === 'done' || routine.status === 'expired'
-                  let enabled = routine.status === 'active'
-                  let label = routineLabel(routine)
-                  return (
-                    <li key={routine.id} class="routine-row" data-off={enabled ? undefined : ''}>
-                      <div class="routine-row-main">
-                        <div class="routine-row-title">
-                          <a class="name" href={routineHref(routine)} data-rmx-prefetch="intent">
-                            {label}
-                          </a>
-                          {routine.status === 'paused' && (
-                            <span class="badge" title={routine.statusReason || undefined}>
-                              Paused
+            <>
+              {routineGroups(listed).map((group) => (
+                <section key={group.key} class="routine-group" aria-label={group.label}>
+                  {group.titled && (
+                    <div class="section-head">
+                      <h2 class="section-label">{group.label}</h2>
+                    </div>
+                  )}
+                  <ul class="card routine-list">
+                    {group.routines.map((routine) => {
+                      let reminder = group.key === 'reminders'
+                      let finished = routine.status === 'done' || routine.status === 'expired'
+                      let enabled = routine.status === 'active'
+                      let label = routineLabel(routine)
+                      return (
+                        <li key={routine.id} class="routine-row" data-off={enabled ? undefined : ''}>
+                          <div class="routine-row-main">
+                            <div class="routine-row-title">
+                              <a class="name" href={routineHref(routine)} data-rmx-prefetch="intent">
+                                {label}
+                              </a>
+                              {routine.status === 'paused' && (
+                                <span class="badge" title={routine.statusReason || undefined}>
+                                  Paused
+                                </span>
+                              )}
+                              {needsAttention(routine) && <span class="badge warn">Needs a look</span>}
+                              {routine.owner && routine.owner !== handle.props.currentUser && (
+                                <span class="owner-label">
+                                  <Icon name="user" size={11} />
+                                  {routine.owner}
+                                </span>
+                              )}
+                            </div>
+                            <div class="routine-row-sub truncate" title={routine.prompt}>
+                              {describeWhen(routine, zone, now)} · {lowerFirst(describeWhere(routine))}
+                            </div>
+                            <div class="routine-row-compact">
+                              <NextRun routine={routine} now={now} zone={zone} />
+                              <LastRun routine={routine} now={now} zone={zone} />
+                            </div>
+                          </div>
+                          <div class="routine-row-times">
+                            <span class="routine-next">
+                              <NextRun routine={routine} now={now} zone={zone} />
                             </span>
-                          )}
-                          {needsAttention(routine) && <span class="badge warn">Needs a look</span>}
-                          {routine.owner && routine.owner !== handle.props.currentUser && (
-                            <span class="owner-label">
-                              <Icon name="user" size={11} />
-                              {routine.owner}
-                            </span>
-                          )}
-                        </div>
-                        <div class="routine-row-sub truncate" title={routine.prompt}>
-                          {describeWhen(routine, zone, now)} · {lowerFirst(describeWhere(routine))}
-                        </div>
-                        <div class="routine-row-compact">
-                          <NextRun routine={routine} now={now} zone={zone} />
-                          <LastRun routine={routine} now={now} zone={zone} />
-                        </div>
-                      </div>
-                      <div class="routine-row-times">
-                        <span class="routine-next">
-                          <NextRun routine={routine} now={now} zone={zone} />
-                        </span>
-                        <LastRun routine={routine} now={now} zone={zone} />
-                      </div>
-                      <div class="routine-row-toggle">
-                        {!finished && (
-                          <Switch
-                            checked={enabled}
-                            label={`${enabled ? 'Pause' : 'Resume'} ${label}`}
-                            disabled={busy.has(routine.id)}
-                            onChange={(enabled) => toggle(routine, enabled)}
-                          />
-                        )}
-                      </div>
-                    </li>
-                  )
-                })}
-              </ul>
-            )
+                            <LastRun routine={routine} now={now} zone={zone} />
+                          </div>
+                          <div class="routine-row-toggle">
+                            {!finished && !reminder && (
+                              <button
+                                type="button"
+                                class="btn btn-sm btn-ghost routine-run-btn"
+                                disabled={busy.has(routine.id) || activeRun(routine.lastRun)}
+                                aria-label={`Run ${label} now`}
+                                mix={on('click', () => runNow(routine))}
+                              >
+                                <Icon name="play" size={12} />
+                                Run now
+                              </button>
+                            )}
+                            {!finished && (
+                              <Switch
+                                checked={enabled}
+                                label={`${enabled ? 'Pause' : 'Resume'} ${label}`}
+                                disabled={busy.has(routine.id)}
+                                onChange={(enabled) => toggle(routine, enabled)}
+                              />
+                            )}
+                          </div>
+                        </li>
+                      )
+
+                    })}
+                  </ul>
+                </section>
+              ))}
+            </>
           )}
 
           {(listed.length > 0 || suggested.length > 0) && (

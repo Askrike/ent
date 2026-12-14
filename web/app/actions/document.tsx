@@ -28,7 +28,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
           <meta name="description" content="ent runs self-hosted cloud sandboxes for coding agents: start, watch and steer Claude sessions from any device." />
           <meta name="color-scheme" content="dark light" />
           <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-          <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+          <meta name="theme-color" content="#151517" media="(prefers-color-scheme: dark)" />
           <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
           <link rel="manifest" href="/manifest.webmanifest" />
           <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />

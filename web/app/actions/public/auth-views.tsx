@@ -150,29 +150,47 @@ export const LoginView = clientEntry(
   },
 )
 
-function normalizeDeviceCode(raw: string) {
+export function normalizeDeviceCode(raw: string) {
   let compact = raw.toUpperCase().replace(/[^A-Z0-9]/g, '')
-  return compact.length === 8 ? `${compact.slice(0, 4)}-${compact.slice(4)}` : raw.trim().toUpperCase()
+  return (compact.match(/.{1,4}/g) ?? []).join('-')
 }
 
-export const DeviceApproval = clientEntry(import.meta.url, function DeviceApproval(handle: Handle<{ code: string; login?: string }>) {
-  let code = normalizeDeviceCode(handle.props.code)
-  let stale = false
+type DeviceInfo = { userCode: string; name: string }
+
+export const DeviceApproval = clientEntry(import.meta.url, function DeviceApproval(handle: Handle<{ login?: string }>) {
+  let device: DeviceInfo | null = null
   let error: string | null = null
   let pending = false
   let approved: string | null = null
   let declined = false
 
-  async function approve() {
+  async function lookUp(typed: string) {
     error = null
     pending = true
     handle.update()
     try {
-      let result = await api<{ name: string }>('/api/v1/auth/device/approve', { method: 'POST', body: { userCode: code } })
-      approved = result.name || 'cli'
+      device = await api<DeviceInfo>(`/api/v1/auth/device/info?code=${encodeURIComponent(normalizeDeviceCode(typed))}`)
     } catch (caught) {
-      stale = caught instanceof ApiError && caught.status === 404
-      error = stale ? 'This code has expired or was already used. Run ent login again for a new one.' : errorMessage(caught)
+      error =
+        caught instanceof ApiError && caught.status === 404
+          ? 'No sign-in is waiting for this code. Check it against your terminal, or run ent login again for a new one.'
+          : errorMessage(caught)
+    }
+    pending = false
+    handle.update()
+  }
+
+  async function approve(current: DeviceInfo) {
+    error = null
+    pending = true
+    handle.update()
+    try {
+      let result = await api<{ name: string }>('/api/v1/auth/device/approve', { method: 'POST', body: { userCode: current.userCode } })
+      approved = result.name || current.name || 'cli'
+    } catch (caught) {
+      error =
+        caught instanceof ApiError && caught.status === 404 ? 'This code has expired or was already used. Run ent login again for a new one.' : errorMessage(caught)
+      device = null
     }
     pending = false
     handle.update()
@@ -206,84 +224,72 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
         </div>
       )
     }
-    let groups = code.includes('-') ? code.split('-') : [code]
-    return (
-      <div class="auth-card">
-        <h1>Authorize the ent CLI?</h1>
-        <p class="auth-sub">
-          Make sure this code matches the one shown in your terminal after running <code>ent login</code>.
-          {handle.props.login && (
-            <>
-              {' '}It signs the CLI in as <strong>@{handle.props.login}</strong>.
-            </>
-          )}
-        </p>
-        {code ? (
-          <div class="device-code" aria-label="Device code">
-            {groups.map((group, index) => (
-              <span key={index}>{group}</span>
-            ))}
-          </div>
-        ) : (
+    if (!device) {
+      return (
+        <div class="auth-card">
+          <h1>Authorize the ent CLI</h1>
+          <p class="auth-sub">
+            Type the code that <code>ent login</code> shows in your terminal. If you did not just run <code>ent login</code> yourself, close this page.
+          </p>
           <form
             class="stack"
             mix={on('submit', (event) => {
               event.preventDefault()
-              code = normalizeDeviceCode(String(new FormData(event.currentTarget).get('code') ?? ''))
-              error = null
-              stale = false
-              handle.update()
+              lookUp(String(new FormData(event.currentTarget).get('code') ?? ''))
             })}
           >
             <label class="field">
               <span class="label">Code from your terminal</span>
-              <input class="input mono" name="code" placeholder="XXXX-XXXX" required autofocus autocomplete="off" />
+              <input class="input mono" name="code" placeholder="XXXX-XXXX-XXXX" required autofocus autocomplete="off" autocapitalize="characters" spellcheck={false} />
             </label>
-            <button type="submit" class="btn">
+            <ErrorText message={error} />
+            <button type="submit" class="btn btn-primary" disabled={pending}>
+              {pending && <Spinner />}
               Continue
             </button>
           </form>
-        )}
-        {code && (
-          <div class="stack">
-            <div class="callout warn">
-              <Icon name="alert" />
-              <span>This grants full access to your ent account and sandboxes. Only approve if you started this sign-in yourself.</span>
-            </div>
-            <ErrorText message={error} />
-            {stale ? (
-              <button
-                type="button"
-                class="btn btn-lg"
-                mix={on('click', () => {
-                  code = ''
-                  error = null
-                  stale = false
-                  handle.update()
-                })}
-              >
-                Enter another code
-              </button>
-            ) : (
-              <>
-                <button type="button" class="btn btn-primary btn-lg" disabled={pending} mix={on('click', approve)}>
-                  {pending && <Spinner />}
-                  Authorize CLI
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-ghost"
-                  mix={on('click', () => {
-                    declined = true
-                    handle.update()
-                  })}
-                >
-                  Cancel
-                </button>
-              </>
-            )}
+        </div>
+      )
+    }
+    let current = device
+    return (
+      <div class="auth-card">
+        <h1>Authorize this CLI?</h1>
+        <p class="auth-sub">
+          <strong class="mono">{current.name}</strong> asked to sign in
+          {handle.props.login ? (
+            <>
+              {' '}as <strong>@{handle.props.login}</strong>
+            </>
+          ) : null}
+          . The name comes from the computer that ran <code>ent login</code>.
+        </p>
+        <div class="device-code" aria-label="Device code">
+          {current.userCode.split('-').map((group, index) => (
+            <span key={index}>{group}</span>
+          ))}
+        </div>
+        <div class="stack">
+          <div class="callout warn">
+            <Icon name="alert" />
+            <span>This grants full access to your ent account and sandboxes. Only approve if you started this sign-in yourself.</span>
           </div>
-        )}
+          <ErrorText message={error} />
+          <button type="button" class="btn btn-primary btn-lg" disabled={pending} mix={on('click', () => approve(current))}>
+            {pending && <Spinner />}
+            Authorize CLI
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            mix={on('click', () => {
+              declined = true
+              handle.update()
+            })}
+          >
+            Cancel
+          </button>
+        </div>
       </div>
     )
   }

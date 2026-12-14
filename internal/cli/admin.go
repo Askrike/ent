@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/url"
@@ -28,7 +29,7 @@ func apiExec(script string) api.ExecRequest {
 }
 
 func adminCommands() []*cobra.Command {
-	return []*cobra.Command{loginCmd(), setupCmd(), dashboardLinkCmd(), logoutCmd(), statusCmd(), workerCmd(), usersCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
+	return []*cobra.Command{loginCmd(), setupCmd(), dashboardLinkCmd(), logoutCmd(), tokensCmd(), statusCmd(), workerCmd(), usersCmd(), configCmd(), envCmd(), updateCmd(), versionCmd()}
 }
 
 func normalizeURL(u string) string {
@@ -81,7 +82,7 @@ func loginCmd() *cobra.Command {
 				if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/device", map[string]string{"name": loginTokenNamePrefix + host}, &dc); err != nil {
 					return err
 				}
-				fmt.Fprintf(os.Stderr, "\n%s Sign in with GitHub in your browser, then approve the code %s\n", bold("›"), bold(dc.UserCode))
+				fmt.Fprintf(os.Stderr, "\n%s Sign in with GitHub in your browser, then type the code %s there\n", bold("›"), bold(dc.UserCode))
 				fmt.Fprintf(os.Stderr, "  %s\n  %s\n", dim("Browser didn't open? Go to"), cyan(dc.VerifyURL))
 				openBrowser(dc.VerifyURL)
 				deadline := time.Now().Add(10 * time.Minute)
@@ -404,16 +405,25 @@ func workerCmd() *cobra.Command {
 		Short: "Register this Linux server as a worker (run as root on the server)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if join.URL == "" || join.Token == "" {
-				return errors.New("--url and --token are required; get them from 'ent worker add' or the dashboard")
+			token, err := joinToken(join.Token, os.Stdin)
+			if err != nil {
+				return err
 			}
+			if join.URL == "" || token == "" {
+				return errors.New("--url and a join token are required; get them from 'ent worker add' or the dashboard and pass the token in BAT_JOIN_TOKEN")
+			}
+			join.Token = token
 			join.Root = dataDir
 			join.URL = normalizeURL(join.URL)
+			if err := worker.CheckControlPlaneURL(join.URL, join.InsecureHTTP); err != nil {
+				return err
+			}
 			return worker.Join(cmd.Context(), join)
 		},
 	}
 	joinCmd.Flags().StringVar(&join.URL, "url", "", "URL of the ent server")
-	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token")
+	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token; prefer the BAT_JOIN_TOKEN environment variable, or pass - to read it from stdin")
+	joinCmd.Flags().BoolVar(&join.InsecureHTTP, "insecure-http", false, "allow a plain http:// server URL that is not on this machine (sends the worker token unencrypted)")
 	joinCmd.Flags().StringVar(&join.Name, "name", "", "worker name (defaults to the hostname)")
 	joinCmd.Flags().StringVar(&join.Group, "group", "", "worker group (default "+api.DefaultGroup+")")
 	joinCmd.Flags().StringVar(&join.Subnet, "subnet", "", "private IPv4 subnet for sandboxes (default "+worker.DefaultSubnet+")")
@@ -424,6 +434,14 @@ func workerCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return worker.Run(cmd.Context(), dataDir)
+		},
+	}
+	installUnitCmd := &cobra.Command{
+		Use:   "install-unit",
+		Short: "Write or update the hardened bat-worker systemd service and restart it (run as root on the server)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return worker.InstallUnit(dataDir)
 		},
 	}
 	var purge, yes bool
@@ -441,8 +459,22 @@ func workerCmd() *cobra.Command {
 	leaveCmd.Flags().BoolVar(&purge, "purge", false, "also delete images and downloads in the data directory")
 	leaveCmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.PersistentFlags().StringVar(&dataDir, "data", worker.DefaultDataDir, "worker data directory")
-	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, rmCmd, rebuildCmd, joinCmd, runCmd, leaveCmd)
+	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, reserveCmd(), rmCmd, rebuildCmd, joinCmd, runCmd, installUnitCmd, leaveCmd)
 	return cmd
+}
+
+func joinToken(flag string, stdin io.Reader) (string, error) {
+	if flag == "-" {
+		line, err := bufio.NewReader(stdin).ReadString('\n')
+		if err != nil && line == "" {
+			return "", fmt.Errorf("read the join token from stdin: %w", err)
+		}
+		return strings.TrimSpace(line), nil
+	}
+	if flag != "" {
+		return strings.TrimSpace(flag), nil
+	}
+	return strings.TrimSpace(os.Getenv("BAT_JOIN_TOKEN")), nil
 }
 
 func readSecret(prompt string) (string, error) {

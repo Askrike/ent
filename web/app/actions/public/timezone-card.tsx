@@ -6,6 +6,7 @@ import { Icon } from './icons.tsx'
 import { browserZone, clockTime, zoneName } from './routine-format.ts'
 import { toast } from './toast.ts'
 import { ErrorText, Spinner } from './ui.tsx'
+import { every } from './poll.ts'
 
 function supportedZones() {
   try {
@@ -19,11 +20,10 @@ function ZoneClock(handle: Handle<{ zone: string }>) {
   let now = new Date().toISOString()
 
   handle.queueTask(() => {
-    let timer = setInterval(() => {
+    every(15_000, handle.signal, () => {
       now = new Date().toISOString()
       handle.update()
-    }, 15_000)
-    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    })
   })
 
   return () => (

@@ -53,6 +53,7 @@ type TriggerRecord struct {
 	Kind       api.TriggerKind
 	Spec       TriggerSpec
 	SecretHash string
+	Signing    string
 	NextFireAt *time.Time
 	LastFireAt *time.Time
 	Enabled    bool
@@ -133,9 +134,9 @@ func (s *Store) CountRoutines(ctx context.Context, where string, args ...any) (i
 	return n, err
 }
 
-func insertTrigger(ctx context.Context, tx execer, t TriggerRecord) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO routine_triggers (id, routine_id, kind, spec, secret_hash, next_fire_at, last_fire_at, enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.ID, t.RoutineID, string(t.Kind), jsonText(t.Spec), t.SecretHash, nullableMilli(t.NextFireAt), nullableMilli(t.LastFireAt), flag(t.Enabled))
+func insertTrigger(ctx context.Context, tx execer, secrets *Secrets, t TriggerRecord) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO routine_triggers (id, routine_id, kind, spec, secret_hash, signing_secret, next_fire_at, last_fire_at, enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.RoutineID, string(t.Kind), jsonText(t.Spec), t.SecretHash, sealOptional(secrets, t.Signing), nullableMilli(t.NextFireAt), nullableMilli(t.LastFireAt), flag(t.Enabled))
 	return err
 }
 
@@ -172,7 +173,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
 	}
 	for _, t := range triggers {
 		t.RoutineID = r.ID
-		if err := insertTrigger(ctx, tx, t); err != nil {
+		if err := insertTrigger(ctx, tx, s.secrets, t); err != nil {
 			return err
 		}
 	}
@@ -195,7 +196,7 @@ func (s *Store) UpdateRoutine(ctx context.Context, r RoutineRecord, triggers []T
 		for _, t := range triggers {
 			keep[t.ID] = true
 		}
-		existing, err := routineTriggers(ctx, tx, r.ID)
+		existing, err := routineTriggers(ctx, tx, s.secrets, r.ID)
 		if err != nil {
 			return err
 		}
@@ -211,7 +212,7 @@ func (s *Store) UpdateRoutine(ctx context.Context, r RoutineRecord, triggers []T
 			if _, err := tx.ExecContext(ctx, `DELETE FROM routine_triggers WHERE id = ?`, t.ID); err != nil {
 				return err
 			}
-			if err := insertTrigger(ctx, tx, t); err != nil {
+			if err := insertTrigger(ctx, tx, s.secrets, t); err != nil {
 				return err
 			}
 		}
@@ -240,28 +241,39 @@ func (s *Store) DeleteRoutine(ctx context.Context, id string) error {
 	return tx.Commit()
 }
 
-const triggerCols = `id, routine_id, kind, spec, secret_hash, next_fire_at, last_fire_at, enabled`
+const triggerCols = `id, routine_id, kind, spec, secret_hash, signing_secret, next_fire_at, last_fire_at, enabled`
 
-func scanTrigger(row interface{ Scan(...any) error }) (TriggerRecord, error) {
+func scanTrigger(secrets *Secrets, row interface{ Scan(...any) error }) (TriggerRecord, error) {
 	var t TriggerRecord
 	var kind, spec string
 	var next, last sql.NullInt64
 	var enabled int
-	err := row.Scan(&t.ID, &t.RoutineID, &kind, &spec, &t.SecretHash, &next, &last, &enabled)
+	err := row.Scan(&t.ID, &t.RoutineID, &kind, &spec, &t.SecretHash, &t.Signing, &next, &last, &enabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
 	t.Kind, t.Enabled = api.TriggerKind(kind), enabled == 1
 	json.Unmarshal([]byte(spec), &t.Spec)
 	t.NextFireAt, t.LastFireAt = fromMilli(next), fromMilli(last)
+	if err != nil {
+		return t, err
+	}
+	t.Signing, err = secrets.OpenString(t.Signing)
 	return t, err
 }
 
-func routineTriggers(ctx context.Context, q queryer, routineID string) ([]TriggerRecord, error) {
-	return queryTriggers(ctx, q, `WHERE routine_id = ? ORDER BY rowid`, routineID)
+func sealOptional(secrets *Secrets, v string) string {
+	if v == "" {
+		return ""
+	}
+	return secrets.SealString(v)
 }
 
-func queryTriggers(ctx context.Context, q queryer, where string, args ...any) ([]TriggerRecord, error) {
+func routineTriggers(ctx context.Context, q queryer, secrets *Secrets, routineID string) ([]TriggerRecord, error) {
+	return queryTriggers(ctx, q, secrets, `WHERE routine_id = ? ORDER BY rowid`, routineID)
+}
+
+func queryTriggers(ctx context.Context, q queryer, secrets *Secrets, where string, args ...any) ([]TriggerRecord, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+triggerCols+` FROM routine_triggers `+where, args...)
 	if err != nil {
 		return nil, err
@@ -269,7 +281,7 @@ func queryTriggers(ctx context.Context, q queryer, where string, args ...any) ([
 	defer rows.Close()
 	var out []TriggerRecord
 	for rows.Next() {
-		t, err := scanTrigger(rows)
+		t, err := scanTrigger(secrets, rows)
 		if err != nil {
 			return nil, err
 		}
@@ -279,19 +291,19 @@ func queryTriggers(ctx context.Context, q queryer, where string, args ...any) ([
 }
 
 func (s *Store) RoutineTriggers(ctx context.Context, routineID string) ([]TriggerRecord, error) {
-	return routineTriggers(ctx, s.db, routineID)
+	return routineTriggers(ctx, s.db, s.secrets, routineID)
 }
 
 func (s *Store) Trigger(ctx context.Context, id string) (TriggerRecord, error) {
-	return scanTrigger(s.db.QueryRowContext(ctx, `SELECT `+triggerCols+` FROM routine_triggers WHERE id = ?`, id))
+	return scanTrigger(s.secrets, s.db.QueryRowContext(ctx, `SELECT `+triggerCols+` FROM routine_triggers WHERE id = ?`, id))
 }
 
 func (s *Store) TriggerBySecret(ctx context.Context, hash string) (TriggerRecord, error) {
-	return scanTrigger(s.db.QueryRowContext(ctx, `SELECT `+triggerCols+` FROM routine_triggers WHERE secret_hash = ? AND secret_hash <> ''`, hash))
+	return scanTrigger(s.secrets, s.db.QueryRowContext(ctx, `SELECT `+triggerCols+` FROM routine_triggers WHERE secret_hash = ? AND secret_hash <> ''`, hash))
 }
 
 func (s *Store) DueTriggers(ctx context.Context, now time.Time, limit int) ([]TriggerRecord, error) {
-	return queryTriggers(ctx, s.db, `WHERE enabled = 1 AND next_fire_at IS NOT NULL AND next_fire_at <= ? ORDER BY next_fire_at LIMIT ?`, now.UnixMilli(), limit)
+	return queryTriggers(ctx, s.db, s.secrets, `WHERE enabled = 1 AND next_fire_at IS NOT NULL AND next_fire_at <= ? ORDER BY next_fire_at LIMIT ?`, now.UnixMilli(), limit)
 }
 
 func (s *Store) NextTriggerAt(ctx context.Context) (*time.Time, error) {
@@ -301,7 +313,7 @@ func (s *Store) NextTriggerAt(ctx context.Context) (*time.Time, error) {
 }
 
 func (s *Store) StuckTriggers(ctx context.Context, before time.Time) ([]TriggerRecord, error) {
-	return queryTriggers(ctx, s.db, `WHERE enabled = 1 AND next_fire_at IS NOT NULL AND next_fire_at < ?`, before.UnixMilli())
+	return queryTriggers(ctx, s.db, s.secrets, `WHERE enabled = 1 AND next_fire_at IS NOT NULL AND next_fire_at < ?`, before.UnixMilli())
 }
 
 func (s *Store) SetTriggerNext(ctx context.Context, id string, next *time.Time) error {
@@ -311,6 +323,11 @@ func (s *Store) SetTriggerNext(ctx context.Context, id string, next *time.Time) 
 
 func (s *Store) SetTriggerSecret(ctx context.Context, id, hash string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE routine_triggers SET secret_hash = ? WHERE id = ?`, hash, id)
+	return affected(res, err)
+}
+
+func (s *Store) SetTriggerSigning(ctx context.Context, id, secret string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE routine_triggers SET signing_secret = ? WHERE id = ?`, sealOptional(s.secrets, secret), id)
 	return affected(res, err)
 }
 

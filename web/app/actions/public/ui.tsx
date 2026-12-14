@@ -410,6 +410,9 @@ export function RenameDialog(
     hint: RemixNode
     label?: string
     submitLabel?: string
+    pattern?: string
+    patternTitle?: string
+    optional?: boolean
     onClose: () => void
     onRename: (name: string) => Promise<void>
   }>,
@@ -424,7 +427,18 @@ export function RenameDialog(
   }
 
   return () => {
-    let { open, title, description, name, hint, label = 'Name', submitLabel = 'Rename' } = handle.props
+    let {
+      open,
+      title,
+      description,
+      name,
+      hint,
+      label = 'Name',
+      submitLabel = 'Rename',
+      pattern = namePattern,
+      patternTitle = 'Lowercase letters, digits and dashes, up to 40 characters, with at least one letter',
+      optional = false,
+    } = handle.props
     if (open && !wasOpen) error = null
     wasOpen = open
     return (
@@ -466,7 +480,7 @@ export function RenameDialog(
         >
           <label class="field">
             <span class="label">{label}</span>
-            <input class="input" name="name" defaultValue={name} required autofocus pattern={namePattern} maxLength={40} title="Lowercase letters, digits and dashes, up to 40 characters, with at least one letter" />
+            <input class="input" name="name" defaultValue={name} required={!optional} autofocus pattern={pattern} maxLength={40} title={patternTitle} />
             <span class="hint">{hint}</span>
           </label>
           <ErrorText message={error} />
@@ -535,10 +549,9 @@ export interface MenuItem {
   onSelect?: () => void
 }
 
-export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; children?: RemixNode }>) {
-  let details: HTMLDetailsElement | null = null
-
+export function dismissOnOutside(handle: Pick<Handle, 'queueTask' | 'signal'>, current: () => HTMLDetailsElement | null) {
   function close() {
+    let details = current()
     if (details) details.open = false
   }
 
@@ -546,6 +559,7 @@ export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; chil
     document.addEventListener(
       'pointerdown',
       (event) => {
+        let details = current()
         if (details?.open && !details.contains(event.target as Node)) close()
       },
       { signal: handle.signal },
@@ -553,6 +567,7 @@ export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; chil
     document.addEventListener(
       'keydown',
       (event) => {
+        let details = current()
         if (event.key !== 'Escape' || !details?.open) return
         close()
         details.querySelector('summary')?.focus()
@@ -560,6 +575,13 @@ export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; chil
       { signal: handle.signal },
     )
   })
+
+  return close
+}
+
+export function MoreMenu(handle: Handle<{ label: string; items: MenuItem[]; children?: RemixNode }>) {
+  let details: HTMLDetailsElement | null = null
+  let close = dismissOnOutside(handle, () => details)
 
   return () => {
     let { label, items, children } = handle.props

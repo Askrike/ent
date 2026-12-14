@@ -10,13 +10,14 @@ import (
 var errLinuxOnly = errors.New("ent workers only run on Linux with KVM")
 
 type JoinOptions struct {
-	URL    string
-	Token  string
-	Name   string
-	Group  string
-	Root   string
-	Subnet string
-	NoUnit bool
+	URL          string
+	Token        string
+	Name         string
+	Group        string
+	Root         string
+	Subnet       string
+	NoUnit       bool
+	InsecureHTTP bool
 }
 
 func Run(ctx context.Context, root string) error { return errLinuxOnly }

@@ -555,6 +555,10 @@ func (s *Server) handleRoutineWebhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "unknown webhook")
 		return
 	}
+	if ok, wait := s.gates.webhooks.allow(t.ID, time.Now()); !ok {
+		tooManyRequests(w, wait)
+		return
+	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, webhookBodyLimit+1))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
@@ -562,6 +566,10 @@ func (s *Server) handleRoutineWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(body) > webhookBodyLimit {
 		writeError(w, http.StatusRequestEntityTooLarge, "the payload is larger than 1 MB")
+		return
+	}
+	if t.Signing != "" && !validWebhookSignature(t.Signing, body, r.Header.Get(signatureHeader)) {
+		writeError(w, http.StatusUnauthorized, "this webhook needs an "+signatureHeader+" header: sha256= and the HMAC-SHA256 of the body with the routine's webhook secret")
 		return
 	}
 	rec, err := s.store.Routine(ctx, t.RoutineID)
@@ -597,6 +605,7 @@ func (s *Server) handleRoutineWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	if created {
 		s.store.AdvanceTrigger(ctx, t.ID, t.NextFireAt, t.NextFireAt, now)
+		s.store.PruneRuns(ctx, rec.ID, routineRunsToKeep)
 	}
 	status := http.StatusAccepted
 	if !created {

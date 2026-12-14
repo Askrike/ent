@@ -25,15 +25,6 @@ export function userZone(fallback?: string) {
   return 'UTC'
 }
 
-export function validZone(zone: string) {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: zone })
-    return true
-  } catch {
-    return false
-  }
-}
-
 const formatters = new Map<string, Intl.DateTimeFormat>()
 
 function formatter(options: Intl.DateTimeFormatOptions) {
@@ -603,8 +594,29 @@ export function webhookCurl(url: string) {
   return `curl -fsS -X POST \\\n  -H 'Content-Type: application/json' \\\n  -H "Idempotency-Key: $(uuidgen)" \\\n  --data '{"sha": "abc123", "ref": "refs/heads/main"}' \\\n  '${url}'`
 }
 
-export function githubWorkflow(baseUrl: string, name: string) {
+export const signingSecretName = 'BAT_ROUTINE_SECRET'
+
+export function githubWorkflow(baseUrl: string, name: string, signed = false) {
   let origin = baseUrl.replace(/\/+$/, '') || 'https://your-ent-server'
+  let fire = signed
+    ? [
+        `          ROUTINE_SECRET: \${{ secrets.${signingSecretName} }}`,
+        '        run: |',
+        `          body='{"sha": "\${{ github.sha }}", "ref": "\${{ github.ref }}"}'`,
+        '          signature=$(printf %s "$body" | openssl dgst -sha256 -hmac "$ROUTINE_SECRET" -r | cut -d" " -f1)',
+        '          run=$(curl -fsS -X POST \\',
+        "            -H 'Content-Type: application/json' \\",
+        '            -H "Idempotency-Key: ${{ github.run_id }}-${{ github.run_attempt }}" \\',
+        '            -H "X-Hub-Signature-256: sha256=$signature" \\',
+        '            --data "$body" \\',
+      ]
+    : [
+        '        run: |',
+        '          run=$(curl -fsS -X POST \\',
+        "            -H 'Content-Type: application/json' \\",
+        '            -H "Idempotency-Key: ${{ github.run_id }}-${{ github.run_attempt }}" \\',
+        `            --data '{"sha": "\${{ github.sha }}", "ref": "\${{ github.ref }}"}' \\`,
+      ]
   return [
     `name: ${name}`,
     'on:',
@@ -617,11 +629,7 @@ export function githubWorkflow(baseUrl: string, name: string) {
     '        id: fire',
     '        env:',
     `          ROUTINE_URL: \${{ secrets.${routineSecretName} }}`,
-    '        run: |',
-    '          run=$(curl -fsS -X POST \\',
-    "            -H 'Content-Type: application/json' \\",
-    '            -H "Idempotency-Key: ${{ github.run_id }}-${{ github.run_attempt }}" \\',
-    `            --data '{"sha": "\${{ github.sha }}", "ref": "\${{ github.ref }}"}' \\`,
+    ...fire,
     '            "$ROUTINE_URL" | jq -r \'.runs[0].id\')',
     '          echo "run=$run" >> "$GITHUB_OUTPUT"',
     '      - name: Wait for Claude',

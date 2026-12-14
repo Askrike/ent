@@ -60,7 +60,7 @@ func largestFit(nodes []api.Node, want api.Size) *api.Size {
 	}
 	var best *api.Size
 	for _, n := range nodes {
-		if n.Stats.DiskFreeGB < api.NodeReservedDiskGB {
+		if n.DiskShortfall(want.DiskGB) != "" {
 			continue
 		}
 		size := api.Size{Name: "custom", CPUs: want.CPUs, MemoryMB: min(want.MemoryMB, n.FreeMemoryMB()/512*512), DiskGB: want.DiskGB}

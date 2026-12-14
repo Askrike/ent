@@ -11,7 +11,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -22,18 +25,20 @@ import (
 )
 
 type Config struct {
-	Addr          string
-	DataDir       string
-	BaseURL       string
-	PreviewDomain string
-	WebUpstream   string
-	WebDir        string
-	DistDir       string
-	AdminGitHub   string
-	AutoTLS       bool
-	ACMEEmail     string
-	ACMEAddr      string
-	TrustProxy    bool
+	Addr              string
+	DataDir           string
+	BaseURL           string
+	PreviewDomain     string
+	WebUpstream       string
+	WebDir            string
+	DistDir           string
+	AdminGitHub       string
+	AutoTLS           bool
+	ACMEEmail         string
+	ACMEAddr          string
+	TrustedProxies    []string
+	WebhooksPerMinute int
+	SecretKeyFile     string
 }
 
 const internalAddr = "127.0.0.1:44201"
@@ -41,24 +46,25 @@ const internalAddr = "127.0.0.1:44201"
 const unknownOwner = "unknown owner"
 
 type Server struct {
-	started       time.Time
-	certificates  atomic.Pointer[autocert.Manager]
-	sandboxOwners sync.Map
-	diskCopies    sync.Map
-	quotaLocks    sync.Map
-	modelSwitches sync.Map
-	restarting    sync.Map
-	previewConns  previewConns
-	slashCommands commandCache
-	sessionCache  *listingCache[api.ClaudeSession]
-	cfg           Config
-	store         *store.Store
-	hub           *Hub
-	events        *Broker
-	secret        []byte
-	log           *slog.Logger
-	base          *url.URL
-	web           http.Handler
+	started         time.Time
+	certificates    atomic.Pointer[autocert.Manager]
+	sandboxOwners   sync.Map
+	diskCopies      sync.Map
+	quotaLocks      sync.Map
+	modelSwitches   sync.Map
+	restarting      sync.Map
+	previewConns    previewConns
+	newCertificates certificateBudget
+	slashCommands   commandCache
+	sessionCache    *listingCache[api.ClaudeSession]
+	cfg             Config
+	store           *store.Store
+	hub             *Hub
+	events          *Broker
+	secret          []byte
+	log             *slog.Logger
+	base            *url.URL
+	web             http.Handler
 
 	claudeLogins    claudeLogins
 	claudeMu        sync.Mutex
@@ -75,6 +81,9 @@ type Server struct {
 	slack           slackState
 	loginsMu        sync.Mutex
 	ephemeralLogins sync.Map
+	trustedProxies  []netip.Prefix
+	gates           gates
+	manifestStates  manifestStates
 }
 
 func New(cfg Config) (*Server, error) {
@@ -89,7 +98,11 @@ func New(cfg Config) (*Server, error) {
 	if cfg.PreviewDomain == "" {
 		cfg.PreviewDomain = base.Hostname()
 	}
-	st, err := store.Open(cfg.DataDir)
+	trusted, err := parseTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		return nil, fmt.Errorf("trusted proxies: %w", err)
+	}
+	st, err := store.OpenWithSecretKey(cfg.DataDir, cfg.SecretKeyFile)
 	if err != nil {
 		return nil, err
 	}
@@ -103,6 +116,9 @@ func New(cfg Config) (*Server, error) {
 		events:  NewBroker(),
 		log:     slog.Default(),
 		base:    base,
+
+		trustedProxies: trusted,
+		gates:          newGates(webhookRate(cfg.WebhooksPerMinute)),
 	}
 	s.hub = NewHub(s)
 	s.jobs = newJobRunner(st)
@@ -121,6 +137,10 @@ func New(cfg Config) (*Server, error) {
 	if err := st.FailInterruptedSetups(ctx, "the ent server restarted while the setup command was running"); err != nil {
 		return nil, err
 	}
+	if err := s.resealLogins(ctx); err != nil {
+		return nil, err
+	}
+	s.warnAboutKeyInDataDir()
 	if err := s.loadLoginRequests(ctx); err != nil {
 		return nil, fmt.Errorf("login requests: %w", err)
 	}
@@ -130,6 +150,16 @@ func New(cfg Config) (*Server, error) {
 	s.web = s.webHandler()
 	s.announceSetupLink(ctx)
 	return s, nil
+}
+
+func (s *Server) warnAboutKeyInDataDir() {
+	if s.cfg.SecretKeyFile == "" {
+		return
+	}
+	leftover := filepath.Join(s.cfg.DataDir, store.DataDirKeyFile)
+	if _, err := os.Stat(leftover); err == nil {
+		s.log.Warn("secrets are encrypted with the key in BAT_SECRET_KEY_FILE, but the data directory still holds the old key; delete it so a copy of the data directory cannot decrypt anything it held before", "file", leftover)
+	}
 }
 
 func loadSecret(ctx context.Context, st *store.Store) ([]byte, error) {
@@ -154,20 +184,23 @@ func (s *Server) Close() error {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.routes(mux)
-	return s.withPreview(s.withSecurityHeaders(compressAPI(mux)))
+	return s.withPreview(s.withSecurityHeaders(compressAPI(limitPublicBodies(mux))))
 }
 
 func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/status", s.handleStatus)
 	mux.HandleFunc("GET /auth/github", s.handleGitHubSignIn)
 	mux.HandleFunc("GET /auth/github/callback", s.handleGitHubSignInCallback)
-	mux.HandleFunc("POST /api/v1/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/v1/auth/login", s.limited(s.gates.login, s.handleLogin))
 	mux.HandleFunc("POST /api/v1/auth/logout", s.handleLogout)
-	mux.HandleFunc("POST /api/v1/auth/device", s.handleDeviceStart)
-	mux.HandleFunc("POST /api/v1/auth/device/poll", s.handleDevicePoll)
+	mux.HandleFunc("POST /api/v1/auth/device", s.limited(s.gates.device, s.handleDeviceStart))
+	mux.HandleFunc("POST /api/v1/auth/device/poll", s.limited(s.gates.poll, s.handleDevicePoll))
+	mux.HandleFunc("GET /api/v1/auth/device/info", s.auth(s.handleDeviceInfo))
 	mux.HandleFunc("POST /api/v1/auth/device/approve", s.auth(s.handleDeviceApprove))
+	mux.HandleFunc("POST /api/v1/auth/sign-out-everywhere", s.auth(s.handleSignOutEverywhere))
 	mux.HandleFunc("POST /api/v1/auth/login-link", s.sandboxAuth(s.handleCreateLoginLink))
-	mux.HandleFunc("GET /auth/link", s.handleLoginLink)
+	mux.HandleFunc("GET /auth/link", s.limited(s.gates.link, s.handleLoginLink))
+	mux.HandleFunc("POST /auth/link", s.limited(s.gates.link, s.handleConfirmLoginLink))
 	mux.HandleFunc("GET /api/v1/me", s.auth(s.handleMe))
 	mux.HandleFunc("PUT /api/v1/me/timezone", s.auth(s.handleSetTimezone))
 	mux.HandleFunc("GET /api/v1/users", s.adminAuth(s.handleListUsers))
@@ -306,7 +339,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/env", s.auth(s.handleSetEnv))
 	mux.HandleFunc("DELETE /api/v1/env/{key}", s.auth(s.handleDeleteEnv))
 
-	mux.HandleFunc("POST /api/v1/workers/register", s.handleRegister)
+	mux.HandleFunc("POST /api/v1/workers/register", s.limited(s.gates.register, s.handleRegister))
 	mux.HandleFunc("GET /api/v1/workers/connect", s.handleWorkerConnect)
 	mux.HandleFunc("GET /api/v1/meta/github-token", s.meta(s.handleMetaGitHubToken))
 	mux.HandleFunc("GET /api/v1/meta/github-user-token", s.meta(s.handleMetaGitHubUserToken))

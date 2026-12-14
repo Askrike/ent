@@ -7,6 +7,7 @@ struct NewSessionView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var promptFocused: Bool
     @State private var started = 0
+    @State private var dictation = Dictation()
 
     init(model: NewSessionModel, onStarted: @escaping (ClaudeSession) -> Void) {
         _model = State(initialValue: model)
@@ -17,10 +18,13 @@ struct NewSessionView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("What should Claude do?", text: $model.prompt, axis: .vertical)
-                        .lineLimit(4...12)
-                        .focused($promptFocused)
-                        .accessibilityIdentifier("newSessionPrompt")
+                    HStack(alignment: .bottom, spacing: 8) {
+                        TextField("What should Claude do?", text: $model.prompt, axis: .vertical)
+                            .lineLimit(4...12)
+                            .focused($promptFocused)
+                            .accessibilityIdentifier("newSessionPrompt")
+                        DictationButton(dictation: dictation, text: $model.prompt)
+                    }
                 }
                 Section("Sandbox") {
                     Picker("Sandbox", selection: sandboxSelection) {
@@ -67,7 +71,7 @@ struct NewSessionView: View {
                     Text("Model")
                 } footer: {
                     if let error = model.error {
-                        Text(error).foregroundStyle(.red)
+                        Text(error).foregroundStyle(Color.entDanger)
                     }
                 }
             }
@@ -82,6 +86,7 @@ struct NewSessionView: View {
                         ProgressView()
                     } else {
                         Button("Start") {
+                            dictation.cancel()
                             Task {
                                 if let session = await model.start() {
                                     started += 1

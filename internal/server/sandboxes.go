@@ -515,7 +515,7 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 	if err != nil {
 		return rec, false, err
 	}
-	shortfall := home.Shortfall(sizeOf(rec))
+	shortfall := home.Shortfall(sizeOf(rec).AlreadyOnDisk())
 	if shortfall != "" || home.State == api.NodeDraining {
 		target, err := s.elsewhere(ctx, rec, sizeOf(rec), "")
 		if err == nil {
@@ -817,7 +817,7 @@ func (s *Server) serveHostPort(w http.ResponseWriter, r *http.Request, rec store
 	}
 	port, err := s.hostPort(r.Context(), rec, req)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, port)
@@ -825,7 +825,10 @@ func (s *Server) serveHostPort(w http.ResponseWriter, r *http.Request, rec store
 
 func (s *Server) hostPort(ctx context.Context, rec store.SandboxRecord, req api.HostPortRequest) (api.Port, error) {
 	if req.Port < 1 || req.Port > 65535 {
-		return api.Port{}, errors.New("port must be between 1 and 65535")
+		return api.Port{}, failWith(http.StatusBadRequest, "port must be between 1 and 65535")
+	}
+	if err := s.checkNewSharedPort(ctx, rec, req.Port); err != nil {
+		return api.Port{}, err
 	}
 	before, err := s.store.PortAccess(ctx, rec.ID, req.Port)
 	if err := s.store.SetPort(ctx, rec.ID, req.Port, req.Public, randomHex(16)); err != nil {
@@ -872,15 +875,19 @@ func (s *Server) handlePortURL(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid port")
 		return
 	}
-	link, err := s.privatePortLink(r.Context(), rec.ID, port)
+	link, err := s.privatePortLink(r.Context(), rec, port)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeFailure(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, api.AccessURL{URL: link, ExpiresAt: time.Now().Add(previewLinkTTL).UTC()})
 }
 
-func (s *Server) privatePortLink(ctx context.Context, sandboxID string, port int) (string, error) {
+func (s *Server) privatePortLink(ctx context.Context, rec store.SandboxRecord, port int) (string, error) {
+	if err := s.checkNewSharedPort(ctx, rec, port); err != nil {
+		return "", err
+	}
+	sandboxID := rec.ID
 	added, err := s.store.AddPrivatePort(ctx, sandboxID, port, randomHex(16))
 	if err != nil {
 		return "", err
@@ -909,9 +916,9 @@ func (s *Server) handleOpenPort(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid port")
 		return
 	}
-	link, err := s.privatePortLink(r.Context(), rec.ID, port)
+	link, err := s.privatePortLink(r.Context(), rec, port)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeFailure(w, err)
 		return
 	}
 	http.Redirect(w, r, previewLinkAt(link, r.URL.Query().Get("path")), http.StatusFound)

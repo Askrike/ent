@@ -38,7 +38,7 @@ func TestLoginLinkFlow(t *testing.T) {
 	}
 
 	admin := addUser(t, s, "admin", true)
-	tok, err := s.newAPIToken(t.Context(), admin.ID, "test")
+	tok, err := s.newAPIToken(t.Context(), admin.ID, "test", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,9 @@ func TestLoginLinkFlow(t *testing.T) {
 	path := body[i : strings.Index(body[i:], `"`)+i]
 
 	use := httptest.NewRecorder()
-	h.ServeHTTP(use, httptest.NewRequest(http.MethodGet, path, nil))
+	typed := httptest.NewRequest(http.MethodGet, path, nil)
+	typed.Header.Set("Sec-Fetch-Site", "none")
+	h.ServeHTTP(use, typed)
 	if use.Code != http.StatusSeeOther {
 		t.Fatalf("first use got %d", use.Code)
 	}
@@ -101,5 +103,57 @@ func TestLoginLinkDoesNotSwapAnotherUsersSession(t *testing.T) {
 	s.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusConflict || len(rec.Result().Cookies()) != 0 {
 		t.Fatalf("a login link replaced a signed-in user's session: %d %v", rec.Code, rec.Result().Cookies())
+	}
+}
+
+func TestLoginLinkFromAnotherSiteAsksFirst(t *testing.T) {
+	s := newTestServer(t)
+	h := s.Handler()
+	attacker := addUser(t, s, "attacker", false)
+	code := "attackercode"
+	s.loginLinks.issue(hashToken(code), attacker.ID, time.Now())
+
+	for _, site := range []string{"cross-site", "same-site", ""} {
+		req := httptest.NewRequest(http.MethodGet, "/auth/link?code="+code, nil)
+		if site != "" {
+			req.Header.Set("Sec-Fetch-Site", site)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK || len(rec.Result().Cookies()) != 0 || !strings.Contains(rec.Body.String(), "Sign in as @attacker") || !strings.Contains(rec.Body.String(), `method="post"`) {
+			t.Fatalf("%q navigation signed in without asking: %d %v", site, rec.Code, rec.Result().Cookies())
+		}
+	}
+
+	for _, forged := range []map[string]string{
+		{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"},
+		{"Sec-Fetch-Site": "same-site", "Origin": "https://sbx-3000.ent.example.com"},
+		{"Origin": "https://evil.example"},
+		{},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/auth/link", strings.NewReader("code="+code))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		for k, v := range forged {
+			req.Header.Set(k, v)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || len(rec.Result().Cookies()) != 0 {
+			t.Fatalf("a forged confirmation %v signed in: %d", forged, rec.Code)
+		}
+	}
+
+	confirm := httptest.NewRequest(http.MethodPost, "/auth/link", strings.NewReader("code="+code))
+	confirm.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	confirm.Header.Set("Sec-Fetch-Site", "same-origin")
+	confirm.Header.Set("Origin", "https://ent.example.com")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, confirm)
+	cookies := rec.Result().Cookies()
+	if rec.Code != http.StatusSeeOther || len(cookies) == 0 || cookies[0].Name != secureSessionCookie {
+		t.Fatalf("confirmed sign-in failed: %d %v", rec.Code, cookies)
+	}
+	if _, ok := s.loginLinks.peek(hashToken(code), time.Now()); ok {
+		t.Fatal("the link still works after the confirmed sign-in")
 	}
 }

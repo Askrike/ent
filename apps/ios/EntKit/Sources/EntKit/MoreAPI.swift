@@ -1,0 +1,165 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+private struct NoBody: Encodable {}
+
+extension APIClient {
+    func list<T: Decodable>(_ path: String, query: [URLQueryItem] = [], as type: T.Type = T.self) async throws -> [T] {
+        let data = try await call("GET", path, query: query)
+        if data.isEmpty || data == Data("null".utf8) { return [] }
+        return try JSON.decoder().decode([T].self, from: data)
+    }
+
+    static func routinePath(_ id: String) -> String {
+        "/api/v1/routines/\(segment(id))"
+    }
+
+    public func routines() async throws -> [Routine] {
+        try await list("/api/v1/routines")
+    }
+
+    public func routine(_ id: String) async throws -> Routine {
+        try await get(APIClient.routinePath(id))
+    }
+
+    public func runs(routineId: String, limit: Int = 30) async throws -> [RoutineRun] {
+        try await list(APIClient.routinePath(routineId) + "/runs", query: [URLQueryItem(name: "limit", value: String(limit))])
+    }
+
+    public func runRoutine(_ id: String) async throws -> RoutineRun {
+        try await send("POST", APIClient.routinePath(id) + "/run", body: NoBody())
+    }
+
+    public func setRoutineStatus(_ id: String, _ status: RoutineStatus) async throws -> Routine {
+        try await send("PATCH", APIClient.routinePath(id), body: ["status": status.rawValue])
+    }
+
+    public func deleteRoutine(_ id: String) async throws {
+        _ = try await call("DELETE", APIClient.routinePath(id))
+    }
+
+    public func createRoutine(_ draft: RoutineDraft, timezone: String) async throws -> Routine {
+        try await send("POST", "/api/v1/routines", body: draft.input(timezone: timezone))
+    }
+
+    public func cancelRun(_ id: String) async throws {
+        _ = try await call("POST", "/api/v1/runs/\(APIClient.segment(id))/cancel", body: NoBody())
+    }
+
+    public func templates() async throws -> [SandboxTemplate] {
+        try await list("/api/v1/templates")
+    }
+
+    public func deleteTemplate(_ id: String) async throws {
+        _ = try await call("DELETE", "/api/v1/templates/\(APIClient.segment(id))")
+    }
+
+    public func saveTemplate(name: String, sandboxId: String) async throws -> SandboxTemplate {
+        struct Body: Encodable {
+            var name: String
+            var sandbox: String
+        }
+        return try await send("POST", "/api/v1/templates", body: Body(name: name, sandbox: sandboxId))
+    }
+
+    public func sizes() async throws -> [SandboxSize] {
+        try await list("/api/v1/sizes")
+    }
+
+    public func createSandbox(name: String?, size: String?, template: String?) async throws -> Sandbox {
+        struct Body: Encodable {
+            var name: String?
+            var size: String?
+            var from: String?
+        }
+        return try await send("POST", "/api/v1/sandboxes", body: Body(name: name, size: size, from: template))
+    }
+
+    public func restartSandbox(_ id: String) async throws -> Sandbox {
+        try await send("POST", "/api/v1/sandboxes/\(APIClient.segment(id))/restart", body: NoBody())
+    }
+
+    public func renameSandbox(_ id: String, to name: String) async throws -> Sandbox {
+        try await send("PATCH", "/api/v1/sandboxes/\(APIClient.segment(id))", body: ["name": name])
+    }
+
+    public func forkSandbox(_ id: String, name: String?) async throws -> Sandbox {
+        struct Body: Encodable { var name: String? }
+        return try await send("POST", "/api/v1/sandboxes/\(APIClient.segment(id))/fork", body: Body(name: name))
+    }
+
+    public func deleteSandbox(_ id: String) async throws {
+        _ = try await call("DELETE", "/api/v1/sandboxes/\(APIClient.segment(id))")
+    }
+
+    public func stats(_ sandboxId: String, usageFrom: Date? = nil) async throws -> SandboxStats {
+        let query = usageFrom.map { [URLQueryItem(name: "usageFrom", value: String(Int($0.timeIntervalSince1970)))] } ?? []
+        return try await get("/api/v1/sandboxes/\(APIClient.segment(sandboxId))/stats", query: query)
+    }
+
+    public func hostPort(sandboxId: String, port: Int, public isPublic: Bool) async throws -> Port {
+        struct Body: Encodable {
+            var port: Int
+            var `public`: Bool
+        }
+        return try await send("POST", "/api/v1/sandboxes/\(APIClient.segment(sandboxId))/ports", body: Body(port: port, public: isPublic))
+    }
+
+    public func unhostPort(sandboxId: String, port: Int) async throws {
+        _ = try await call("DELETE", "/api/v1/sandboxes/\(APIClient.segment(sandboxId))/ports/\(port)")
+    }
+
+    public func claudeAccounts(refresh: Bool = false) async throws -> [ClaudeAccount] {
+        try await list("/api/v1/integrations/claude/accounts", query: refresh ? [URLQueryItem(name: "refresh", value: "1")] : [])
+    }
+
+    public func activateClaudeAccount(_ id: String) async throws {
+        _ = try await call("POST", "/api/v1/integrations/claude/accounts/\(APIClient.segment(id))/activate", body: NoBody())
+    }
+
+    public func integrations() async throws -> Integrations {
+        try await get("/api/v1/integrations")
+    }
+
+    public func setDefaultModel(_ model: String) async throws {
+        _ = try await call("PUT", "/api/v1/integrations/session-model", body: ["model": model])
+    }
+
+    public func setGitIdentity(_ identity: GitIdentity) async throws {
+        _ = try await call("PUT", "/api/v1/integrations/git", body: identity)
+    }
+
+    public func environment() async throws -> [EnvVar] {
+        try await list("/api/v1/env")
+    }
+
+    public func setEnvironment(_ vars: [String: String]) async throws {
+        struct Body: Encodable { var vars: [String: String] }
+        _ = try await call("PUT", "/api/v1/env", body: Body(vars: vars))
+    }
+
+    public func deleteEnvironment(_ key: String) async throws {
+        _ = try await call("DELETE", "/api/v1/env/\(APIClient.segment(key))")
+    }
+
+    public func setSessionModel(_ key: SessionKey, model: String) async throws {
+        _ = try await call("POST", APIClient.sessionPath(key) + "/model", body: ["model": model])
+    }
+
+    public func share(_ key: SessionKey) async throws -> SessionShare? {
+        let data = try await call("GET", APIClient.sessionPath(key) + "/share")
+        let trimmed = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == "null" { return nil }
+        return try JSON.decoder().decode(SessionShare.self, from: data)
+    }
+
+    public func createShare(_ key: SessionKey, publicLink: Bool) async throws -> SessionShare {
+        try await send("PUT", APIClient.sessionPath(key) + "/share", body: ["access": publicLink ? "public" : "members"])
+    }
+
+    public func deleteShare(_ key: SessionKey) async throws {
+        _ = try await call("DELETE", APIClient.sessionPath(key) + "/share")
+    }
+}

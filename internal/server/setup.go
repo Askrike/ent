@@ -91,7 +91,7 @@ func openOffline(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("invalid base URL %q: pass --url or set BAT_PUBLIC_URL", cfg.BaseURL)
 	}
 	cfg.BaseURL = base.String()
-	st, err := store.Open(cfg.DataDir)
+	st, err := store.OpenWithSecretKey(cfg.DataDir, cfg.SecretKeyFile)
 	if err != nil {
 		return nil, err
 	}

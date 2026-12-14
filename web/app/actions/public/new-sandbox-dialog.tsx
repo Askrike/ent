@@ -45,6 +45,7 @@ export function NewSandboxDialog(
     workers: Worker[]
     githubInstalled: boolean
     room?: QuotaRoom | null
+    initialFrom?: string
     onCreated: (sandbox: Sandbox) => void
   }>,
 ) {
@@ -110,6 +111,8 @@ export function NewSandboxDialog(
       if (handle.signal.aborted || retryWhileOpen(caught, attempt, loadTemplates)) return
       templates = []
     }
+    let initial = handle.props.initialFrom
+    if (initial && !from && templates.some((template) => template.name === initial)) return startFrom(initial)
     handle.update()
   }
 

@@ -22,7 +22,8 @@ var ErrNotFound = errors.New("not found")
 var ErrNameTaken = errors.New("name taken")
 
 type Store struct {
-	db *sql.DB
+	db      *sql.DB
+	secrets *Secrets
 }
 
 const schema = `
@@ -170,9 +171,14 @@ var addedColumns = []string{
 	`ALTER TABLE sandboxes ADD COLUMN setup_log TEXT NOT NULL DEFAULT ''`,
 	`ALTER TABLE sandboxes ADD COLUMN disabled_tools TEXT NOT NULL DEFAULT '[]'`,
 	`ALTER TABLE nodes ADD COLUMN worker_group TEXT NOT NULL DEFAULT 'default'`,
+	`ALTER TABLE nodes ADD COLUMN reserved_memory_mb INTEGER NOT NULL DEFAULT 0`,
 }
 
 func Open(dir string) (*Store, error) {
+	return OpenWithSecretKey(dir, "")
+}
+
+func OpenWithSecretKey(dir, secretKeyFile string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -196,7 +202,17 @@ func Open(dir string) (*Store, error) {
 		return nil, err
 	}
 	os.Chmod(path, 0o600)
-	return &Store{db: db}, nil
+	secrets, err := loadSecrets(context.Background(), db, dir, secretKeyFile)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	s := &Store{db: db, secrets: secrets}
+	if err := s.encryptStoredSecrets(context.Background()); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return s, nil
 }
 
 func (s *Store) Close() error {
@@ -221,11 +237,22 @@ func (s *Store) Setting(ctx context.Context, key string) (string, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
-	return v, err
+	if err != nil {
+		return "", err
+	}
+	v, err = s.secrets.OpenString(v)
+	if err != nil {
+		return "", fmt.Errorf("setting %s: %w", SettingName(key), err)
+	}
+	return v, nil
 }
 
 func (s *Store) SetSetting(ctx context.Context, key, value string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+	stored, err := s.sealSetting(key, value)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, stored)
 	return err
 }
 
@@ -272,8 +299,34 @@ func (s *Store) DeleteSession(ctx context.Context, idHash string) error {
 }
 
 func (s *Store) CreateAPIToken(ctx context.Context, t api.APIToken, hash, userID string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, user_id) VALUES (?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), userID)
+	var expires any
+	if t.ExpiresAt != nil {
+		expires = unix(*t.ExpiresAt)
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, user_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), userID, expires)
 	return err
+}
+
+func (s *Store) SignOutEverywhere(ctx context.Context, userID, keepSessionHash, keepTokenID string) (int, int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+	sessions, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id != ?`, userID, keepSessionHash)
+	if err != nil {
+		return 0, 0, err
+	}
+	tokens, err := tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE user_id = ? AND sandbox_id = '' AND id != ?`, userID, keepTokenID)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	endedSessions, _ := sessions.RowsAffected()
+	revokedTokens, _ := tokens.RowsAffected()
+	return int(endedSessions), int(revokedTokens), nil
 }
 
 type TokenOwner struct {
@@ -286,7 +339,7 @@ type TokenOwner struct {
 func (s *Store) APITokenByHash(ctx context.Context, hash string) (TokenOwner, error) {
 	var o TokenOwner
 	var adminFlag int
-	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0) FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ?`, hash).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag)
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0) FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)`, hash, time.Now().Unix()).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, ErrNotFound
 	}
@@ -348,7 +401,7 @@ func (s *Store) DeleteSandboxTokens(ctx context.Context, sandboxID string) error
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToken, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, prefix, created_at, last_used_at FROM api_tokens WHERE sandbox_id = '' AND user_id = ? ORDER BY created_at DESC`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, prefix, created_at, last_used_at, expires_at FROM api_tokens WHERE sandbox_id = '' AND user_id = ? ORDER BY created_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -357,12 +410,13 @@ func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToke
 	for rows.Next() {
 		var t api.APIToken
 		var created int64
-		var last sql.NullInt64
-		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last); err != nil {
+		var last, expires sql.NullInt64
+		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last, &expires); err != nil {
 			return nil, err
 		}
 		t.CreatedAt = time.Unix(created, 0).UTC()
 		t.LastUsedAt = fromUnix(last)
+		t.ExpiresAt = fromUnix(expires)
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -379,10 +433,31 @@ func (s *Store) DeleteAPIToken(ctx context.Context, id, userID string) error {
 	return nil
 }
 
+const MaxPendingDeviceCodes = 1000
+
+var ErrTooManyDeviceCodes = errors.New("too many sign-ins are waiting for approval")
+
 func (s *Store) CreateDeviceCode(ctx context.Context, codeHash, userCode, name string, ttl time.Duration) error {
 	now := time.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO device_codes (code_hash, user_code, name, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`, codeHash, userCode, name, unix(now), unix(now.Add(ttl)))
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM device_codes WHERE expires_at <= ?`, unix(now)); err != nil {
+		return err
+	}
+	var pending int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM device_codes`).Scan(&pending); err != nil {
+		return err
+	}
+	if pending >= MaxPendingDeviceCodes {
+		return ErrTooManyDeviceCodes
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO device_codes (code_hash, user_code, name, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`, codeHash, userCode, name, unix(now), unix(now.Add(ttl))); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) DeviceCodeName(ctx context.Context, userCode string) (string, error) {
@@ -394,8 +469,8 @@ func (s *Store) DeviceCodeName(ctx context.Context, userCode string) (string, er
 	return name, err
 }
 
-func (s *Store) ApproveDeviceCode(ctx context.Context, userCode, token string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE device_codes SET approved = 1, token = ? WHERE user_code = ? AND approved = 0 AND expires_at > ?`, token, userCode, time.Now().Unix())
+func (s *Store) ApproveDeviceCode(ctx context.Context, userCode, userID string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE device_codes SET approved = 1, user_id = ? WHERE user_code = ? AND approved = 0 AND expires_at > ?`, userID, userCode, time.Now().Unix())
 	if err != nil {
 		return err
 	}
@@ -405,25 +480,33 @@ func (s *Store) ApproveDeviceCode(ctx context.Context, userCode, token string) e
 	return nil
 }
 
-func (s *Store) PollDeviceCode(ctx context.Context, codeHash string) (string, string, error) {
-	var approved int
-	var token sql.NullString
+type DeviceApproval struct {
+	Status string
+	UserID string
+	Name   string
+}
+
+func (s *Store) PollDeviceCode(ctx context.Context, codeHash string) (DeviceApproval, error) {
+	var out DeviceApproval
 	var exp int64
-	err := s.db.QueryRowContext(ctx, `SELECT approved, token, expires_at FROM device_codes WHERE code_hash = ?`, codeHash).Scan(&approved, &token, &exp)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "expired", "", nil
+	err := s.db.QueryRowContext(ctx, `DELETE FROM device_codes WHERE code_hash = ? AND approved = 1 AND user_id != '' AND expires_at > ? RETURNING user_id, name`, codeHash, time.Now().Unix()).Scan(&out.UserID, &out.Name)
+	if err == nil {
+		out.Status = "approved"
+		return out, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT expires_at FROM device_codes WHERE code_hash = ?`, codeHash).Scan(&exp)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && time.Now().Unix() >= exp {
+		out.Status = "expired"
+		return out, nil
 	}
 	if err != nil {
-		return "", "", err
+		return out, err
 	}
-	if approved == 1 && token.Valid {
-		s.db.ExecContext(ctx, `DELETE FROM device_codes WHERE code_hash = ?`, codeHash)
-		return "approved", token.String, nil
-	}
-	if time.Now().Unix() > exp {
-		return "expired", "", nil
-	}
-	return "pending", "", nil
+	out.Status = "pending"
+	return out, nil
 }
 
 func (s *Store) CreateJoinToken(ctx context.Context, t api.JoinToken, hash string) error {
@@ -471,7 +554,7 @@ func (s *Store) ConsumeJoinToken(ctx context.Context, hash, nodeID string) error
 	return nil
 }
 
-const nodeCols = `id, name, worker_group, state, info, stats, image, address, last_seen_at, created_at`
+const nodeCols = `id, name, worker_group, state, info, stats, image, address, last_seen_at, created_at, reserved_memory_mb`
 
 func scanNode(row interface{ Scan(...any) error }) (api.Node, error) {
 	var n api.Node
@@ -479,7 +562,7 @@ func scanNode(row interface{ Scan(...any) error }) (api.Node, error) {
 	var last sql.NullInt64
 	var created int64
 	var state string
-	if err := row.Scan(&n.ID, &n.Name, &n.Group, &state, &info, &stats, &image, &n.Address, &last, &created); err != nil {
+	if err := row.Scan(&n.ID, &n.Name, &n.Group, &state, &info, &stats, &image, &n.Address, &last, &created, &n.ReservedMemOverrideMB); err != nil {
 		return n, err
 	}
 	n.State = api.NodeState(state)
@@ -578,6 +661,11 @@ func (s *Store) UpdateNode(ctx context.Context, id string, req api.UpdateNodeReq
 			return err
 		}
 	}
+	if req.ReservedMemoryMB != nil {
+		if _, err := s.db.ExecContext(ctx, `UPDATE nodes SET reserved_memory_mb = ? WHERE id = ?`, *req.ReservedMemoryMB, id); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -606,7 +694,7 @@ const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), COALESCE(n.w
 
 const sandboxFrom = ` FROM sandboxes s LEFT JOIN nodes n ON n.id = s.node_id LEFT JOIN users u ON u.id = s.user_id LEFT JOIN templates tp ON tp.id = s.from_template_id LEFT JOIN sandboxes fp ON fp.id = s.forked_from_id AND s.forked_from_id != ''`
 
-func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
+func (s *Store) scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	var r SandboxRecord
 	var state, repos, env string
 	var created, updated int64
@@ -627,6 +715,10 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 	r.State = api.SandboxState(state)
 	r.Repos = []string{}
 	json.Unmarshal([]byte(repos), &r.Repos)
+	env, err := s.secrets.OpenString(env)
+	if err != nil {
+		return r, fmt.Errorf("sandbox %s env: %w", r.Name, err)
+	}
 	json.Unmarshal([]byte(env), &r.Env)
 	r.CreatedAt = time.Unix(created, 0).UTC()
 	r.UpdatedAt = time.Unix(updated, 0).UTC()
@@ -642,7 +734,11 @@ func scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord, error) {
 
 func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	repos, _ := json.Marshal(r.Repos)
-	env, _ := json.Marshal(r.Env)
+	env := "{}"
+	if len(r.Env) > 0 {
+		raw, _ := json.Marshal(r.Env)
+		env = s.secrets.SealString(string(raw))
+	}
 	disabledTools := toolsJSON(r.DisabledTools)
 	var setup, setupState string
 	if r.Setup != nil {
@@ -653,7 +749,7 @@ func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 		forkedFromID, forkedFromName = r.ForkedFrom.ID, r.ForkedFrom.Name
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id, user_id, template_id, from_template_id, from_template_version, setup, setup_state, disabled_tools, forked_from_id, forked_from_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), string(env), unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID, r.BackingFor, r.TemplateID, r.TemplateVersion, setup, setupState, disabledTools, forkedFromID, forkedFromName)
+		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), env, unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID, r.BackingFor, r.TemplateID, r.TemplateVersion, setup, setupState, disabledTools, forkedFromID, forkedFromName)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: sandboxes.name") {
 		return ErrNameTaken
 	}
@@ -661,7 +757,7 @@ func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 }
 
 func (s *Store) Sandbox(ctx context.Context, idOrName string) (SandboxRecord, error) {
-	r, err := scanSandbox(s.db.QueryRowContext(ctx, `SELECT `+sandboxCols+sandboxFrom+` WHERE s.id = ? OR s.name = ?`, idOrName, idOrName))
+	r, err := s.scanSandbox(s.db.QueryRowContext(ctx, `SELECT `+sandboxCols+sandboxFrom+` WHERE s.id = ? OR s.name = ?`, idOrName, idOrName))
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -686,7 +782,7 @@ func (s *Store) ListSandboxes(ctx context.Context, nodeID string) ([]SandboxReco
 	}
 	out := []SandboxRecord{}
 	for rows.Next() {
-		r, err := scanSandbox(rows)
+		r, err := s.scanSandbox(rows)
 		if err != nil {
 			rows.Close()
 			return nil, err
@@ -824,12 +920,12 @@ func (s *Store) SetPort(ctx context.Context, sandboxID string, port int, public 
 	if public {
 		pub = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, ?, ?) ON CONFLICT(sandbox_id, port) DO UPDATE SET secret = CASE WHEN ports.public = excluded.public THEN ports.secret ELSE excluded.secret END, public = excluded.public`, sandboxID, port, pub, secret)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, ?, ?) ON CONFLICT(sandbox_id, port) DO UPDATE SET secret = CASE WHEN ports.public = excluded.public THEN ports.secret ELSE excluded.secret END, public = excluded.public`, sandboxID, port, pub, s.sealPortSecret(secret))
 	return err
 }
 
 func (s *Store) AddPrivatePort(ctx context.Context, sandboxID string, port int, secret string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, 0, ?) ON CONFLICT(sandbox_id, port) DO NOTHING`, sandboxID, port, secret)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO ports (sandbox_id, port, public, secret) VALUES (?, ?, 0, ?) ON CONFLICT(sandbox_id, port) DO NOTHING`, sandboxID, port, s.sealPortSecret(secret))
 	if err != nil {
 		return false, err
 	}
@@ -854,8 +950,19 @@ func (s *Store) PortAccess(ctx context.Context, sandboxID string, port int) (Por
 	if errors.Is(err, sql.ErrNoRows) {
 		return access, ErrNotFound
 	}
+	if err != nil {
+		return access, err
+	}
 	access.Public = pub == 1
+	access.Secret, err = s.secrets.OpenString(access.Secret)
 	return access, err
+}
+
+func (s *Store) sealPortSecret(secret string) string {
+	if secret == "" {
+		return ""
+	}
+	return s.secrets.SealString(secret)
 }
 
 func (s *Store) EnvVars(ctx context.Context, userID string) ([]api.EnvVar, error) {
@@ -871,6 +978,11 @@ func (s *Store) EnvVars(ctx context.Context, userID string) ([]api.EnvVar, error
 		if err := rows.Scan(&v.Key, &v.Value, &sec); err != nil {
 			return nil, err
 		}
+		value, err := s.secrets.OpenString(v.Value)
+		if err != nil {
+			return nil, fmt.Errorf("env var %s: %w", v.Key, err)
+		}
+		v.Value = value
 		v.Secret = sec == 1
 		out = append(out, v)
 	}
@@ -882,7 +994,7 @@ func (s *Store) SetEnvVar(ctx context.Context, userID, key, value string, secret
 	if secret {
 		sec = 1
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO user_env_vars (user_id, key, value, secret) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, secret = excluded.secret`, userID, key, value, sec)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO user_env_vars (user_id, key, value, secret) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, secret = excluded.secret`, userID, key, s.secrets.SealString(value), sec)
 	return err
 }
 

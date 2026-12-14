@@ -18,12 +18,27 @@ const (
 	defaultBinaryTarget = "/usr/local/bin/bat"
 )
 
+var cloudHypervisorSHA256 = map[string]map[string]string{
+	"v55.0": {
+		"amd64": "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59",
+		"arm64": "446de7552dacc83bc86d1137e7ffa7c2d204cdda4850eac4f2d2666d63c0f697",
+	},
+}
+
+var firmwareSHA256 = map[string]map[string]string{
+	"ch-97eeb7b09": {
+		"amd64": "dc2fc8f0e43b96712d9fccc52a3a590769606412b3e1bc911d217addd3bef624",
+		"arm64": "13cf4eddc44f3fac4e223b54bcf958de99539297fee8b61cca2605ab5b5009fb",
+	},
+}
+
 type Config struct {
-	URL       string `json:"url"`
-	NodeID    string `json:"nodeId"`
-	NodeToken string `json:"nodeToken"`
-	Name      string `json:"name"`
-	Subnet    string `json:"subnet,omitempty"`
+	URL          string `json:"url"`
+	NodeID       string `json:"nodeId"`
+	NodeToken    string `json:"nodeToken"`
+	Name         string `json:"name"`
+	Subnet       string `json:"subnet,omitempty"`
+	InsecureHTTP bool   `json:"insecureHTTP,omitempty"`
 }
 
 type Paths struct {

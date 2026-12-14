@@ -76,7 +76,7 @@ struct CardContainer<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             Label(title, systemImage: systemImage)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.entWarning)
             content
         }
         .padding(14)
@@ -116,7 +116,7 @@ struct QuestionCard: View {
                     } label: {
                         Text("Send Answers").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ink)
                     .disabled(!ready || model.answering)
                 }
             }
@@ -334,7 +334,7 @@ struct LoginCard: View {
                     Text(request.detail).font(.footnote).foregroundStyle(.secondary)
                 }
                 if !request.failure.isEmpty {
-                    Text(request.failure).font(.footnote).foregroundStyle(.red)
+                    Text(request.failure).font(.footnote).foregroundStyle(Color.entDanger)
                 }
                 actions(request)
             } else {
@@ -506,59 +506,118 @@ struct QueueStrip: View {
         if !failed.isEmpty || !waiting.isEmpty || !remote.isEmpty {
             VStack(spacing: 6) {
                 ForEach(remote) { message in
-                    QueueRow(text: message.text, detail: "Queued", systemImage: "clock") {
+                    QueueRow(
+                        text: message.text,
+                        label: message.status == .delivering ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
+                        systemImage: "clock",
+                        onSendNow: remoteSendNow(message)
+                    ) {
                         Task { await model.cancelQueued(message) }
                     }
                 }
                 ForEach(waiting) { message in
-                    QueueRow(text: message.text, detail: message.state == .sending ? "Sending…" : "Queued", systemImage: message.state == .sending ? "arrow.up.circle" : "clock") {
+                    QueueRow(
+                        text: message.text,
+                        label: message.state == .sending ? "Sending" : message.mode == .interrupt ? "Next" : "Queued",
+                        systemImage: "clock",
+                        onSendNow: ownSendNow(message)
+                    ) {
                         model.discard(message.id)
                     }
                 }
                 ForEach(failed) { message in
-                    HStack {
-                        QueueRow(text: message.text, detail: failureText(message), systemImage: "exclamationmark.circle", tint: .red) {
-                            model.discard(message.id)
-                        }
-                        Button("Retry") { model.retry(message.id) }
-                            .font(.footnote.weight(.semibold))
+                    QueueRow(
+                        text: message.text,
+                        label: "Not sent",
+                        systemImage: "exclamationmark.circle",
+                        tint: Color.entDanger,
+                        note: failureReason(message),
+                        retry: { model.retry(message.id) }
+                    ) {
+                        model.discard(message.id)
                     }
                 }
             }
         }
     }
 
-    private func failureText(_ message: OutgoingMessage) -> String {
-        if case .failed(let reason) = message.state { return "Not sent · \(reason)" }
-        return ""
+    private func remoteSendNow(_ message: Message) -> (() -> Void)? {
+        guard message.status == .pending, message.mode == .queue else { return nil }
+        return { Task { await model.sendNow(message) } }
+    }
+
+    private func ownSendNow(_ message: OutgoingMessage) -> (() -> Void)? {
+        guard message.state == .queued, message.mode == .queue, message.messageId != nil else { return nil }
+        return { Task { await model.sendOutgoingNow(message.id) } }
+    }
+
+    private func failureReason(_ message: OutgoingMessage) -> String? {
+        if case .failed(let reason) = message.state, !reason.isEmpty { return reason }
+        return nil
     }
 }
 
 struct QueueRow: View {
     let text: String
-    let detail: String
+    let label: String
     let systemImage: String
     var tint: Color = .secondary
+    var note: String?
+    var onSendNow: (() -> Void)?
+    var retry: (() -> Void)?
     let onCancel: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: systemImage).foregroundStyle(tint)
+            Image(systemName: systemImage)
+                .font(.footnote)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(text).font(.footnote).lineLimit(2)
-                Text(detail).font(.caption2).foregroundStyle(tint == .secondary ? Color.secondary : tint).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(label)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(tint)
+                    Text(text)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                if let note {
+                    Text(note)
+                        .font(.caption2)
+                        .foregroundStyle(tint)
+                        .lineLimit(1)
+                }
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 4)
+            if let onSendNow {
+                Button("Send Now", action: onSendNow)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderless)
+                    .accessibilityHint("Interrupts Claude and sends this message now")
+            }
+            if let retry {
+                Button("Retry", action: retry)
+                    .font(.footnote.weight(.semibold))
+                    .buttonStyle(.borderless)
+            }
             Button(action: onCancel) {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.tertiary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Cancel message")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .padding(.vertical, 4)
+        .frame(minHeight: 36)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -568,10 +627,10 @@ struct StatusLine: View {
     var body: some View {
         switch model.feed {
         case .retrying(let reason):
-            line(systemImage: "wifi.exclamationmark", text: "Reconnecting… \(reason)", tint: .orange)
+            line(systemImage: "wifi.exclamationmark", text: "Reconnecting… \(reason)", tint: Color.entWarning)
         case .unavailable(let reason):
             HStack {
-                line(systemImage: "exclamationmark.triangle", text: reason, tint: .red)
+                line(systemImage: "exclamationmark.triangle", text: reason, tint: Color.entDanger)
                 Button("Retry") { model.reconnect() }.font(.footnote.weight(.semibold))
             }
         case .connecting where model.items.isEmpty:
@@ -637,14 +696,14 @@ struct StoppedSandboxBar: View {
                             }
                         }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.ink)
                     .disabled(model.account.busySandboxes.contains(sandbox.id))
                 } else {
                     ProgressView()
                 }
             }
             if let error {
-                Text(error).font(.caption).foregroundStyle(.red)
+                Text(error).font(.caption).foregroundStyle(Color.entDanger)
             }
         }
         .padding(.vertical, 4)
@@ -655,17 +714,23 @@ struct Composer: View {
     let model: SessionModel
     @State private var draft = ""
     @State private var sent = 0
+    @State private var dictation = Dictation()
     @FocusState private var focused: Bool
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField(model.working ? "Queue a message for Claude" : "Message Claude", text: $draft, axis: .vertical)
-                .lineLimit(1...6)
-                .focused($focused)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 9)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .accessibilityIdentifier("composer")
+            HStack(alignment: .bottom, spacing: 4) {
+                TextField(model.working ? "Queue a message for Claude" : "Message Claude", text: $draft, axis: .vertical)
+                    .lineLimit(1...6)
+                    .focused($focused)
+                    .padding(.vertical, 9)
+                    .accessibilityIdentifier("composer")
+                DictationButton(dictation: dictation, text: $draft)
+                    .padding(.bottom, 5)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 6)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.working {
                 Button {
                     Task { await model.interrupt() }
@@ -698,6 +763,7 @@ struct Composer: View {
     private func send(_ mode: MessageMode) {
         let text = draft
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        dictation.cancel()
         model.send(text, mode: mode)
         draft = ""
         Drafts.save("", for: model.key)

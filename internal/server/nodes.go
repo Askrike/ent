@@ -54,10 +54,13 @@ func (s *Server) decorateNode(n *api.Node, recs []store.SandboxRecord) {
 			n.Running++
 		}
 		if allocates(r.State) {
+			n.DiskGrowthMB += n.DiskGrowthOf(r.ID, r.DiskGB)
 			n.AllocCPUs += r.CPUs
 			n.AllocMemMB += r.MemoryMB
 		}
 	}
+	n.ReservedMemMB = n.HostMemoryMB()
+	n.Stats.SandboxDiskMB = nil
 	n.Schedulable = n.Unavailable() == ""
 }
 
@@ -84,11 +87,24 @@ func (s *Server) listNodeViews(ctx context.Context) ([]api.Node, error) {
 	return nodes, nil
 }
 
+func memberNodeView(n api.Node) api.Node {
+	n.Address = ""
+	n.Info.Hostname = ""
+	n.Info.Kernel = ""
+	n.Info.OS = ""
+	return n
+}
+
 func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 	nodes, err := s.listNodeViews(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if !principalFrom(r.Context()).admin() {
+		for i := range nodes {
+			nodes[i] = memberNodeView(nodes[i])
+		}
 	}
 	writeJSON(w, http.StatusOK, nodes)
 }
@@ -129,6 +145,12 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "state must be online or draining")
 		return
 	}
+	if req.ReservedMemoryMB != nil {
+		if problem := reservedMemoryProblem(*req.ReservedMemoryMB, n.Info.MemoryMB); problem != "" {
+			writeError(w, http.StatusBadRequest, problem)
+			return
+		}
+	}
 	if err := s.store.UpdateNode(r.Context(), n.ID, req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -136,6 +158,18 @@ func (s *Server) handleUpdateNode(w http.ResponseWriter, r *http.Request) {
 	s.publishNode(n.ID)
 	view, _ := s.nodeView(r.Context(), n.ID)
 	writeJSON(w, http.StatusOK, view)
+}
+
+func reservedMemoryProblem(mb, totalMB int) string {
+	switch {
+	case mb < 0:
+		return "the memory kept for the host cannot be negative; use 0 for the worker's own setting"
+	case mb > 0 && mb < api.MinReservedMemoryMB/4:
+		return fmt.Sprintf("keep at least %d MB of memory for the host", api.MinReservedMemoryMB/4)
+	case totalMB > 0 && mb >= totalMB:
+		return fmt.Sprintf("the worker has %d MB of memory; keep less than that for the host", totalMB)
+	}
+	return ""
 }
 
 func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +214,7 @@ func (s *Server) handleRebuildImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) joinCommand(token string) string {
-	return fmt.Sprintf("curl -fsSL %s/install.sh | sudo sh -s -- --token %s", s.cfg.BaseURL, token)
+	return fmt.Sprintf("export BAT_JOIN_TOKEN=%s; curl -fsSL %s/install.sh | sudo --preserve-env=BAT_JOIN_TOKEN sh -s --", token, s.cfg.BaseURL)
 }
 
 func (s *Server) handleCreateJoinToken(w http.ResponseWriter, r *http.Request) {
@@ -269,7 +303,7 @@ func sanitizeName(in string) string {
 	return out
 }
 
-var downloadRe = regexp.MustCompile(`^(bat(-agent)?-(linux|darwin)-(amd64|arm64)|bat-windows-(amd64|arm64)\.exe|ent-desktop-(linux-(x86_64|aarch64)|windows-(x86_64|aarch64)\.exe|macos-universal))$`)
+var downloadRe = regexp.MustCompile(`^((bat(-agent)?-(linux|darwin)-(amd64|arm64)|bat-windows-(amd64|arm64)\.exe)(\.sig)?|ent-desktop-(linux-(x86_64|aarch64)|windows-(x86_64|aarch64)\.exe|macos-universal))$`)
 
 func (s *Server) resolveDownload(name string) (string, bool) {
 	if !downloadRe.MatchString(name) {

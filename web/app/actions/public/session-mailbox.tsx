@@ -36,6 +36,7 @@ import { cancelMessage, resendMessage, sendMessageNow, type SessionTarget } from
 import { toast } from './toast.ts'
 import type { Message, Routine, SessionEvent } from './types.ts'
 import { Spinner, prefersAutofocus } from './ui.tsx'
+import { every } from './poll.ts'
 
 const dismissedKey = 'bat-dismissed-messages'
 
@@ -61,6 +62,17 @@ const sourceLabels: Record<string, string> = {
   routine: 'routine',
 }
 
+function queueLabel(message: Message) {
+  if (message.status === 'delivering') return 'Sending'
+  return message.mode === 'interrupt' ? 'Next' : 'Queued'
+}
+
+function queueDetail(message: Message, now: number) {
+  let source = sourceLabels[message.source] && message.kind === 'person' ? ` · ${sourceLabels[message.source]}` : ''
+  let order = message.mode === 'interrupt' ? 'sent as soon as Claude stops' : 'sent one at a time, after the current turn'
+  return `${messageSender(message)}${source} · ${timeAgo(message.createdAt, now)} · ${messageStateText(message)} · ${order}`
+}
+
 export function MessageQueue(handle: Handle<{ messages: Message[]; target: SessionTarget; onChange: (message: Message) => void }>) {
   let busy = new Set<string>()
   let dismissed = new Set<string>()
@@ -68,11 +80,10 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
 
   handle.queueTask(() => {
     dismissed = readDismissed()
-    let timer = setInterval(() => {
+    every(30_000, handle.signal, () => {
       now = Date.now()
       handle.update()
-    }, 30_000)
-    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    })
     handle.update()
   })
 
@@ -130,75 +141,42 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
     if (waiting.length === 0 && troubled.length === 0) return null
     return (
       <section class="mailbox" aria-label="Queued for this session">
-        {waiting.length > 0 && (
-          <div class="mailbox-head">
-            <span class="mailbox-title">Queued for this session</span>
-            <span class="hint hide-sm">{waiting.every((message) => message.mode === 'interrupt') ? 'sent as soon as Claude stops' : 'sent one at a time, after the current turn'}</span>
-          </div>
-        )}
         <ol class="mailbox-list">
-          {waiting.map((message, index) => (
-            <li key={message.id} class="mailbox-item" data-status={message.status}>
-              <span class="mailbox-index">{index + 1}</span>
-              <div class="mailbox-body">
-                <div class="mailbox-text">
-                  {message.kind === 'routine' && <Icon name="clock" size={13} />}
-                  <span class="truncate">{message.text}</span>
-                </div>
-                <div class="mailbox-meta">
-                  {messageSender(message)}
-                  {sourceLabels[message.source] && message.kind === 'person' && ` · ${sourceLabels[message.source]}`}
-                  {` · ${timeAgo(message.createdAt, now)} · `}
-                  {message.status === 'delivering' && <Spinner size={10} />}
-                  {messageStateText(message)}
-                </div>
-              </div>
-              <div class="mailbox-actions">
-                {busy.has(message.id) ? (
-                  <Spinner size={13} />
-                ) : (
-                  message.status === 'pending' && (
-                    <>
-                      {message.mode !== 'interrupt' && (
-                        <button type="button" class="btn btn-sm" title="Interrupt Claude and send this now" mix={on('click', () => sendNow(message))}>
-                          Send now
-                        </button>
-                      )}
-                      <button type="button" class="btn btn-sm btn-danger" mix={on('click', () => cancel(message))}>
-                        Cancel
-                      </button>
-                    </>
-                  )
-                )}
-              </div>
+          {waiting.map((message) => (
+            <li key={message.id} class="mailbox-item" data-status={message.status} title={queueDetail(message, now)}>
+              {message.status === 'delivering' || busy.has(message.id) ? <Spinner size={12} /> : <Icon name="clock" size={13} />}
+              <span class="mailbox-label">{queueLabel(message)}</span>
+              <span class="mailbox-text">{message.text}</span>
+              {message.kind !== 'person' && <span class="mailbox-from">{messageSender(message)}</span>}
+              {message.status === 'pending' && !busy.has(message.id) && (
+                <span class="mailbox-actions">
+                  {message.mode !== 'interrupt' && (
+                    <button type="button" class="btn btn-sm btn-ghost" title="Interrupt Claude and send this now" mix={on('click', () => sendNow(message))}>
+                      Send now
+                    </button>
+                  )}
+                  <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => cancel(message))}>
+                    Cancel
+                  </button>
+                </span>
+              )}
             </li>
           ))}
           {troubled.map((message) => (
-            <li key={message.id} class="mailbox-item" data-status={message.status}>
-              <span class="mailbox-index">
-                <Icon name="alert" size={13} />
-              </span>
-              <div class="mailbox-body">
-                <div class="mailbox-text">{message.text}</div>
-                <div class="mailbox-meta" data-tone={message.status === 'failed' ? 'error' : 'warn'}>
-                  {message.status === 'expired' ? 'Expired · not delivered within 24 h' : messageStateText(message)}
-                </div>
-              </div>
-              <div class="mailbox-actions">
-                {busy.has(message.id) ? (
-                  <Spinner size={13} />
-                ) : (
-                  <>
-                    <button type="button" class="btn btn-sm" mix={on('click', () => sendAgain(message))}>
-                      <Icon name="restart" size={12} />
-                      Send again
-                    </button>
-                    <button type="button" class="icon-btn" aria-label="Dismiss" title="Dismiss" mix={on('click', () => dismiss(message))}>
-                      <Icon name="x" size={13} />
-                    </button>
-                  </>
-                )}
-              </div>
+            <li key={message.id} class="mailbox-item" data-status={message.status} title={message.status === 'expired' ? 'Not delivered within 24 h' : messageStateText(message)}>
+              {busy.has(message.id) ? <Spinner size={12} /> : <Icon name="alert" size={13} />}
+              <span class="mailbox-label">{message.status === 'expired' ? 'Expired' : 'Not sent'}</span>
+              <span class="mailbox-text">{message.text}</span>
+              {!busy.has(message.id) && (
+                <span class="mailbox-actions">
+                  <button type="button" class="btn btn-sm btn-ghost" mix={on('click', () => sendAgain(message))}>
+                    Send again
+                  </button>
+                  <button type="button" class="icon-btn" aria-label="Dismiss" title="Dismiss" mix={on('click', () => dismiss(message))}>
+                    <Icon name="x" size={13} />
+                  </button>
+                </span>
+              )}
             </li>
           ))}
         </ol>
@@ -287,11 +265,10 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
       else return
       handle.update()
     }, handle.signal)
-    let timer = setInterval(() => {
+    every(30_000, handle.signal, () => {
       now = Date.now()
       handle.update()
-    }, 30_000)
-    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    })
   })
 
   async function change(work: () => Promise<void>, failure: string) {

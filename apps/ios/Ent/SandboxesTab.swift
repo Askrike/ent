@@ -4,32 +4,89 @@ import EntKit
 
 struct SandboxesTab: View {
     let account: Account
+    @State private var fleet: FleetStatsModel
     @State private var path: [Route] = []
+    @State private var creating: NewSandboxRequest?
     @State private var actionError: String?
+
+    init(account: Account) {
+        self.account = account
+        _fleet = State(initialValue: FleetStatsModel(account: account))
+    }
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                ForEach(sorted) { sandbox in
-                    NavigationLink(value: Route.sandbox(sandbox.id)) {
-                        SandboxRow(sandbox: sandbox, sessions: account.sessions.filter { $0.sandboxId == sandbox.id && !$0.archived }.count, busy: account.busySandboxes.contains(sandbox.id))
+                Section {
+                    ForEach(sorted) { sandbox in
+                        NavigationLink(value: Route.sandbox(sandbox.id)) {
+                            SandboxRow(
+                                sandbox: sandbox,
+                                sessions: account.sessions.filter { $0.sandboxId == sandbox.id && !$0.archived }.count,
+                                busy: account.busySandboxes.contains(sandbox.id),
+                                live: fleet.live[sandbox.id]
+                            ) {
+                                act { try await account.start(sandbox) }
+                            }
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            swipe(sandbox)
+                        }
                     }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        swipe(sandbox)
+                } header: {
+                    if let summary = Usage.summary(of: account.sandboxes) {
+                        Text(summary)
+                            .textCase(nil)
+                            .monospacedDigit()
+                            .accessibilityIdentifier("sandboxSummary")
+                    }
+                }
+                if !account.templates.isEmpty {
+                    Section {
+                        ForEach(account.templates.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { template in
+                            TemplateRow(template: template) {
+                                creating = NewSandboxRequest(template: template.name)
+                            }
+                            .swipeActions(edge: .trailing) {
+                                Button("Delete", systemImage: "trash", role: .destructive) {
+                                    act { try await account.deleteTemplate(template) }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Templates")
+                    } footer: {
+                        Text("Start a new sandbox from a saved template. Save one from a sandbox's menu.")
                     }
                 }
             }
             .listStyle(.insetGrouped)
+            .entPageBackground()
+            .onAppear { fleet.start() }
+            .onDisappear { fleet.stop() }
             .navigationTitle("Sandboxes")
-            .refreshable { await account.reload() }
+            .refreshable {
+                await account.reload()
+                await fleet.poll()
+            }
             .overlay { emptyState }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        creating = NewSandboxRequest(template: nil)
+                    } label: {
+                        Label("New Sandbox", systemImage: "plus")
+                    }
+                    .accessibilityIdentifier("newSandbox")
+                }
+            }
             .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .sandbox(let id):
-                    SandboxDetailView(account: account, sandboxId: id)
-                case .session(let key):
-                    SessionScreen(account: account, key: key)
-                        .id(key)
+                RouteView(account: account, route: route)
+            }
+            .sheet(item: $creating) { request in
+                NewSandboxView(account: account, template: request.template) { sandbox in
+                    creating = nil
+                    path.append(.sandbox(sandbox.id))
                 }
             }
             .alert("Couldn't Do That", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
@@ -51,10 +108,10 @@ struct SandboxesTab: View {
     private func swipe(_ sandbox: Sandbox) -> some View {
         if sandbox.state == .running {
             Button("Stop", systemImage: "stop.fill") { act { try await account.stop(sandbox) } }
-                .tint(.orange)
+                .tint(Color.entWarning)
         } else if sandbox.state == .stopped || sandbox.state == .error {
             Button("Start", systemImage: "play.fill") { act { try await account.start(sandbox) } }
-                .tint(.green)
+                .tint(Color.entSuccess)
         }
     }
 
@@ -76,9 +133,10 @@ struct SandboxesTab: View {
                 ContentUnavailableView {
                     Label("No Sandboxes", systemImage: "shippingbox")
                 } description: {
-                    Text("Create a sandbox from the dashboard or with ent create on your computer.")
+                    Text("A sandbox is a computer in the cloud where Claude works.")
                 } actions: {
-                    Link("Open Dashboard", destination: account.client.dashboardURL("/sandboxes"))
+                    Button("New Sandbox") { creating = NewSandboxRequest(template: nil) }
+                        .buttonStyle(.ink)
                 }
             }
         }
@@ -95,34 +153,190 @@ struct SandboxesTab: View {
     }
 }
 
+struct NewSandboxRequest: Identifiable {
+    let template: String?
+    let id = UUID()
+}
+
 struct SandboxRow: View {
     let sandbox: Sandbox
     let sessions: Int
     let busy: Bool
+    var live: FleetStatsModel.Live?
+    var start: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 12) {
-            StateDot(state: sandbox.state)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(sandbox.name).font(.body.weight(.medium))
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                StateDot(state: sandbox.state)
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                        Text(sandbox.name)
+                            .font(.body.weight(.medium))
+                            .lineLimit(1)
+                        if sandbox.state != .running {
+                            Text(sandbox.state.label)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                    Text(detail)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                if busy || sandbox.state.isTransitioning {
+                    ProgressView()
+                } else if let live, sandbox.state == .running {
+                    LiveUsage(live: live)
+                }
             }
-            Spacer()
-            if busy || sandbox.state.isTransitioning {
-                ProgressView()
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText)
+            if let start, !busy, sandbox.state == .stopped || sandbox.state == .error {
+                Button("Start", action: start)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("Start \(sandbox.name)")
             }
         }
         .padding(.vertical, 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(sandbox.name), \(sandbox.state.label), \(detail)")
     }
 
     private var detail: String {
-        var parts = [sandbox.state.label]
-        if !sandbox.size.isEmpty { parts.append(sandbox.size.capitalized) }
+        var parts = [sandbox.sizeLabel]
+        if sandbox.cpus > 0 { parts.append("\(sandbox.cpus) vCPU") }
+        if sandbox.memoryMB > 0, live == nil { parts.append(Usage.memory(megabytes: sandbox.memoryMB)) }
         if sessions > 0 { parts.append(sessions == 1 ? "1 session" : "\(sessions) sessions") }
         if sandbox.workerOffline { parts.append("Worker offline") }
         return parts.joined(separator: " · ")
+    }
+
+    private var accessibilityText: String {
+        var parts = [sandbox.name, sandbox.state.label, detail]
+        if let live, sandbox.state == .running { parts.append(live.summary) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+struct LiveUsage: View {
+    let live: FleetStatsModel.Live
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            HStack(spacing: 6) {
+                UsageGraph(points: live.usage.map { UsagePoint(t: $0.t, v: $0.cpu / 100) })
+                    .frame(width: 36, height: 14)
+                Text(live.cpuText)
+                    .font(.caption.monospacedDigit())
+            }
+            Text(live.memoryText)
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+extension FleetStatsModel.Live {
+    var cpuText: String {
+        latest.cpu.map { String(format: "CPU %.0f%%", $0) } ?? "CPU —"
+    }
+
+    var memoryText: String {
+        String(format: "%.1f/%.0f GB", Double(latest.memUsedMB) / 1024, Double(latest.memTotalMB) / 1024)
+    }
+
+    var summary: String {
+        "\(cpuText), memory \(memoryText)"
+    }
+}
+
+struct UsagePoint {
+    var t: Double
+    var v: Double
+}
+
+struct UsageGraph: View {
+    let points: [UsagePoint]
+    var window: Double = Usage.window
+    var color: Color = .accentColor
+
+    var body: some View {
+        GeometryReader { geometry in
+            let plotted = plot(in: geometry.size)
+            if plotted.count > 1 {
+                ZStack {
+                    Path { path in
+                        path.move(to: CGPoint(x: plotted[0].x, y: geometry.size.height))
+                        for point in plotted { path.addLine(to: point) }
+                        path.addLine(to: CGPoint(x: plotted[plotted.count - 1].x, y: geometry.size.height))
+                        path.closeSubpath()
+                    }
+                    .fill(color.opacity(0.14))
+                    Path { path in
+                        path.move(to: plotted[0])
+                        for point in plotted.dropFirst() { path.addLine(to: point) }
+                    }
+                    .stroke(color, style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round))
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func plot(in size: CGSize) -> [CGPoint] {
+        guard let end = points.last?.t, window > 0 else { return [] }
+        let start = end - window
+        return points.filter { $0.t >= start }.map { point in
+            CGPoint(
+                x: size.width * CGFloat((point.t - start) / window),
+                y: size.height * (1 - CGFloat(min(max(point.v, 0), 1)))
+            )
+        }
+    }
+}
+
+struct TemplateRow: View {
+    let template: SandboxTemplate
+    let onStart: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "square.stack.3d.up")
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(template.name).font(.body.weight(.medium)).lineLimit(1)
+                    Text(detail).font(.subheadline).foregroundStyle(template.state == .failed ? Color.entDanger : .secondary).lineLimit(2)
+                }
+                Spacer(minLength: 8)
+            }
+            .accessibilityElement(children: .combine)
+            switch template.state {
+            case .ready:
+                Button("New Sandbox", action: onStart)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .accessibilityLabel("New sandbox from \(template.name)")
+            case .saving:
+                ProgressView()
+            default:
+                EmptyView()
+            }
+        }
+    }
+
+    private var detail: String {
+        switch template.state {
+        case .saving: "Saving · \(template.summary)"
+        case .failed: template.error.isEmpty ? "Failed" : "Failed: \(template.error)"
+        default: template.summary
+        }
     }
 }
 
@@ -132,16 +346,142 @@ struct StateDot: View {
     var body: some View {
         Circle()
             .fill(color)
-            .frame(width: 10, height: 10)
+            .frame(width: 8, height: 8)
             .accessibilityHidden(true)
     }
 
     private var color: Color {
         switch state {
-        case .running: .green
-        case .stopped: Color(.tertiaryLabel)
-        case .error: .red
-        default: .yellow
+        case .running: .entSuccess
+        case .stopped: .entNeutral
+        case .error: .entDanger
+        default: .entWarning
+        }
+    }
+}
+
+struct NewSandboxView: View {
+    let account: Account
+    let onCreated: (Sandbox) -> Void
+    @State private var name = ""
+    @State private var size: String
+    @State private var template: String
+    @State private var creating = false
+    @State private var error: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(account: Account, template: String?, onCreated: @escaping (Sandbox) -> Void) {
+        self.account = account
+        self.onCreated = onCreated
+        _size = State(initialValue: account.sizes.contains { $0.name == "medium" } ? "medium" : (account.sizes.first?.name ?? "medium"))
+        _template = State(initialValue: template ?? "")
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name (optional)", text: $name)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .accessibilityIdentifier("sandboxName")
+                } footer: {
+                    Text("Leave it empty for a random name.")
+                }
+                if !account.templates.isEmpty {
+                    Section("Start from") {
+                        Picker("Template", selection: $template) {
+                            Text("Clean Ubuntu").tag("")
+                            ForEach(account.templates.filter { $0.state == .ready }) { item in
+                                Text(item.name).tag(item.name)
+                            }
+                        }
+                    }
+                }
+                if template.isEmpty {
+                    Section("Size") {
+                        ForEach(account.sizes) { option in
+                            Button {
+                                size = option.name
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(option.name.capitalized).foregroundStyle(.primary)
+                                        Text(option.summary).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if size == option.name {
+                                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                                    }
+                                }
+                            }
+                            .accessibilityAddTraits(size == option.name ? [.isSelected] : [])
+                        }
+                    }
+                }
+                if let error {
+                    Section {
+                        Text(error).foregroundStyle(Color.entDanger)
+                    }
+                }
+            }
+            .navigationTitle("New Sandbox")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    if creating {
+                        ProgressView()
+                    } else {
+                        Button("Create") {
+                            creating = true
+                            error = nil
+                            Task {
+                                defer { creating = false }
+                                do {
+                                    let sandbox = try await account.createSandbox(name: name, size: size, template: template.isEmpty ? nil : template)
+                                    onCreated(sandbox)
+                                } catch {
+                                    self.error = Account.describe(error)
+                                }
+                            }
+                        }
+                        .accessibilityIdentifier("createSandbox")
+                    }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+enum SandboxPrompt: Identifiable {
+    case rename, fork, template
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .rename: "Rename Sandbox"
+        case .fork: "Fork Sandbox"
+        case .template: "Save as Template"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .rename: "Sessions and previews keep working under the new name."
+        case .fork: "Copies this sandbox's disk into a new sandbox. Leave the name empty for a random one."
+        case .template: "Saves this sandbox's disk so new sandboxes can start from it."
+        }
+    }
+
+    var action: String {
+        switch self {
+        case .rename: "Rename"
+        case .fork: "Fork"
+        case .template: "Save"
         }
     }
 }
@@ -149,12 +489,25 @@ struct StateDot: View {
 struct SandboxDetailView: View {
     let account: Account
     let sandboxId: String
+    @State private var stats: SandboxStatsModel
     @State private var listening: [ListeningPort] = []
     @State private var preview: PreviewLink?
     @State private var opening: Int?
     @State private var actionError: String?
+    @State private var notice: String?
     @State private var composing = false
+    @State private var prompt: SandboxPrompt?
+    @State private var promptText = ""
+    @State private var confirmDelete = false
+    @State private var showAllSessions = false
     @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+
+    init(account: Account, sandboxId: String) {
+        self.account = account
+        self.sandboxId = sandboxId
+        _stats = State(initialValue: SandboxStatsModel(account: account, sandboxId: sandboxId))
+    }
 
     var body: some View {
         Group {
@@ -179,9 +532,34 @@ struct SandboxDetailView: View {
         } message: {
             Text(actionError ?? "")
         }
+        .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+        .alert(prompt?.title ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { kind in
+            TextField("Name", text: $promptText)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            Button("Cancel", role: .cancel) {}
+            Button(kind.action) { submit(kind) }
+        } message: { kind in
+            Text(kind.message)
+        }
+        .confirmationDialog("Delete \(account.sandbox(sandboxId)?.name ?? "this sandbox")?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete Sandbox", role: .destructive) {
+                guard let sandbox = account.sandbox(sandboxId) else { return }
+                act {
+                    try await account.delete(sandbox)
+                    dismiss()
+                }
+            }
+        } message: {
+            Text("Its disk, sessions and previews are gone for good.")
+        }
         .task(id: account.sandbox(sandboxId)?.state) {
             await loadPorts()
         }
+        .onAppear { stats.start() }
+        .onDisappear { stats.stop() }
     }
 
     private func content(_ sandbox: Sandbox) -> some View {
@@ -194,18 +572,60 @@ struct SandboxDetailView: View {
                     stateButton(sandbox)
                 }
                 if !sandbox.error.isEmpty {
-                    Text(sandbox.error).font(.footnote).foregroundStyle(.red)
+                    Text(sandbox.error).font(.footnote).foregroundStyle(Color.entDanger)
                 }
+            }
+            if sandbox.state == .running {
+                Section {
+                    UsageMeter(
+                        title: "CPU",
+                        value: stats.stats?.cpu.map { String(format: "%.0f%%", $0) } ?? "—",
+                        points: stats.usage.map { UsagePoint(t: $0.t, v: $0.cpu / 100) },
+                        fraction: nil
+                    )
+                    UsageMeter(
+                        title: "Memory",
+                        value: stats.stats.map { "\(Usage.memory(megabytes: $0.memUsedMB)) of \(Usage.memory(megabytes: $0.memTotalMB))" } ?? "—",
+                        points: memoryPoints,
+                        fraction: memoryPoints.isEmpty ? stats.stats?.memoryFraction : nil
+                    )
+                    UsageMeter(
+                        title: "Disk",
+                        value: stats.stats.map { String(format: "%.1f of %.0f GB", $0.diskUsedGB, $0.diskTotalGB) } ?? "—",
+                        points: [],
+                        fraction: stats.stats?.diskFraction ?? 0
+                    )
+                } header: {
+                    Text("Usage")
+                } footer: {
+                    Text("The last hour, updated every few seconds.")
+                }
+            }
+            Section("Details") {
                 LabeledContent("Size", value: sizeText(sandbox))
+                if let started = sandbox.startedAt, sandbox.state == .running {
+                    LabeledContent("Started", value: "\(started.formatted(date: .abbreviated, time: .shortened)) · up \(Usage.uptime(since: started))")
+                }
+                if let load = stats.stats?.load1, sandbox.state == .running {
+                    LabeledContent("Load", value: String(format: "%.2f", load))
+                }
                 if !sandbox.repos.isEmpty {
                     LabeledContent("Repositories", value: sandbox.repos.joined(separator: ", "))
+                }
+                if !sandbox.template.isEmpty {
+                    LabeledContent("Template", value: sandbox.template)
                 }
             }
             Section {
                 let sessions = account.sessions.filter { $0.sandboxId == sandbox.id && !$0.archived }.sorted { $0.sortDate > $1.sortDate }
-                ForEach(sessions) { session in
+                ForEach(showAllSessions ? sessions : Array(sessions.prefix(Self.sessionsShown))) { session in
                     NavigationLink(value: Route.session(session.key)) {
                         SessionRow(session: session, children: 0)
+                    }
+                }
+                if sessions.count > Self.sessionsShown {
+                    Button(showAllSessions ? "Show Fewer" : "Show All \(sessions.count)") {
+                        withAnimation { showAllSessions.toggle() }
                     }
                 }
                 Button {
@@ -224,46 +644,58 @@ struct SandboxDetailView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(ports, id: \.port) { port in
-                    Button {
+                    PortRow(port: port, opening: opening == port.port, running: sandbox.state == .running) {
                         open(port: port.port)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(":\(port.port)").font(.body.monospacedDigit()).foregroundStyle(.primary)
-                                if !port.process.isEmpty {
-                                    Text(port.process).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            if opening == port.port {
-                                ProgressView()
-                            } else {
-                                Image(systemName: "safari").foregroundStyle(.tint)
-                            }
-                        }
+                    } setPublic: { isPublic in
+                        act { try await account.setPortPublic(sandbox: sandbox, port: port.port, isPublic: isPublic) }
+                    } unhost: {
+                        act { try await account.unhost(sandbox: sandbox, port: port.port) }
                     }
-                    .disabled(sandbox.state != .running || opening != nil)
-                    .accessibilityLabel("Open preview of port \(port.port)")
                 }
             } header: {
                 Text("Previews")
             } footer: {
-                Text("Opens a private link to the port that works for 7 days on any device.")
+                Text("A private link works for 7 days on any device. A public link works for anyone until you stop sharing it.")
             }
             Section {
+                Link(destination: account.terminalURL(sandboxName: sandbox.name)) {
+                    Label("Terminal", systemImage: "apple.terminal")
+                }
                 Link(destination: account.desktopURL(sandboxName: sandbox.name)) {
-                    Label("Open Desktop in Browser", systemImage: "display")
+                    Label("Desktop", systemImage: "display")
                 }
                 Link(destination: account.client.dashboardURL("/sandboxes/\(sandbox.name)")) {
                     Label("Open in Dashboard", systemImage: "safari")
                 }
+            } footer: {
+                Text("The terminal and desktop open in your browser.")
             }
         }
         .listStyle(.insetGrouped)
+        .entPageBackground()
         .navigationTitle(sandbox.name)
         .refreshable {
             await account.reload()
             await loadPorts()
+            await stats.poll()
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if sandbox.state == .running {
+                        Button("Restart", systemImage: "arrow.clockwise") { act { try await account.restart(sandbox) } }
+                    }
+                    Button("Rename", systemImage: "pencil") { ask(.rename, initial: sandbox.name) }
+                    Button("Fork", systemImage: "square.on.square") { ask(.fork, initial: "") }
+                    Button("Save as Template", systemImage: "square.stack.3d.up") { ask(.template, initial: sandbox.name) }
+                    Divider()
+                    Button("Delete", systemImage: "trash", role: .destructive) { confirmDelete = true }
+                } label: {
+                    Label("More", systemImage: "ellipsis.circle")
+                }
+                .disabled(account.busySandboxes.contains(sandbox.id))
+                .accessibilityIdentifier("sandboxMenu")
+            }
         }
     }
 
@@ -276,34 +708,61 @@ struct SandboxDetailView: View {
                 .buttonStyle(.bordered)
         } else if sandbox.state == .stopped || sandbox.state == .error {
             Button("Start") { act { try await account.start(sandbox) } }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.ink)
         }
+    }
+
+    private func ask(_ kind: SandboxPrompt, initial: String) {
+        promptText = initial
+        prompt = kind
+    }
+
+    private func submit(_ kind: SandboxPrompt) {
+        guard let sandbox = account.sandbox(sandboxId) else { return }
+        let text = promptText
+        switch kind {
+        case .rename:
+            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            act { try await account.rename(sandbox, to: text) }
+        case .fork:
+            act {
+                let created = try await account.fork(sandbox, name: text)
+                try await Task.sleep(for: .milliseconds(400))
+                notice = "Forking into \(created.name). It shows under Sandboxes while it copies."
+            }
+        case .template:
+            guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            act {
+                let template = try await account.saveTemplate(from: sandbox, name: text)
+                try await Task.sleep(for: .milliseconds(400))
+                notice = "Saving template \(template.name). It shows under Templates when it's ready."
+            }
+        }
+    }
+
+    private static let sessionsShown = 8
+
+    private var memoryPoints: [UsagePoint] {
+        guard let total = stats.stats?.memTotalMB, total > 0 else { return [] }
+        return stats.usage.map { UsagePoint(t: $0.t, v: $0.memUsedMB / Double(total)) }
     }
 
     private func sizeText(_ sandbox: Sandbox) -> String {
-        var parts: [String] = []
-        if !sandbox.size.isEmpty { parts.append(sandbox.size.capitalized) }
-        if sandbox.cpus > 0 { parts.append("\(sandbox.cpus) CPU") }
-        if sandbox.memoryMB > 0 { parts.append("\(sandbox.memoryMB / 1024) GB") }
-        if sandbox.diskGB > 0 { parts.append("\(sandbox.diskGB) GB disk") }
-        return parts.joined(separator: " · ")
-    }
-
-    private struct PreviewPort {
-        var port: Int
-        var process: String
+        let specs = sandbox.specs
+        return specs.isEmpty ? sandbox.sizeLabel : "\(sandbox.sizeLabel) · \(specs)"
     }
 
     private func previewPorts(_ sandbox: Sandbox) -> [PreviewPort] {
-        var seen = Set<Int>()
-        var result: [PreviewPort] = []
-        for port in listening where port.port >= 1024 && seen.insert(port.port).inserted {
-            result.append(PreviewPort(port: port.port, process: port.process))
+        var byPort: [Int: PreviewPort] = [:]
+        for port in listening where port.port >= 1024 {
+            byPort[port.port] = PreviewPort(port: port.port, process: port.process, hosted: nil)
         }
-        for port in sandbox.ports where seen.insert(port.port).inserted {
-            result.append(PreviewPort(port: port.port, process: ""))
+        for port in sandbox.ports {
+            var entry = byPort[port.port] ?? PreviewPort(port: port.port, process: "", hosted: nil)
+            entry.hosted = port
+            byPort[port.port] = entry
         }
-        return result.sorted { $0.port < $1.port }
+        return byPort.values.sorted { $0.port < $1.port }
     }
 
     private func loadPorts() async {
@@ -336,6 +795,101 @@ struct SandboxDetailView: View {
                 actionError = Account.describe(error)
             }
         }
+    }
+}
+
+struct PreviewPort {
+    var port: Int
+    var process: String
+    var hosted: EntKit.Port?
+}
+
+struct PortRow: View {
+    let port: PreviewPort
+    let opening: Bool
+    let running: Bool
+    let open: () -> Void
+    let setPublic: (Bool) -> Void
+    let unhost: () -> Void
+
+    var body: some View {
+        HStack {
+            Button(action: open) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(":\(port.port)").font(.body.monospacedDigit()).foregroundStyle(.primary)
+                            if port.hosted?.isPublic == true {
+                                Text("Public").font(.caption2.weight(.semibold)).foregroundStyle(Color.entWarning)
+                            }
+                        }
+                        if !port.process.isEmpty {
+                            Text(port.process).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    if opening {
+                        ProgressView()
+                    } else {
+                        Image(systemName: "safari").foregroundStyle(.tint)
+                    }
+                }
+            }
+            .buttonStyle(.borderless)
+            .disabled(!running || opening)
+            .accessibilityLabel("Open preview of port \(port.port)")
+            Menu {
+                if let hosted = port.hosted, hosted.isPublic {
+                    if let url = URL(string: hosted.url) {
+                        ShareLink(item: url) { Label("Share Public Link", systemImage: "square.and.arrow.up") }
+                        Button("Copy Public Link", systemImage: "doc.on.doc") { UIPasteboard.general.url = url }
+                    }
+                    Button("Make Private", systemImage: "lock") { setPublic(false) }
+                } else {
+                    Button("Make Public", systemImage: "globe") { setPublic(true) }
+                }
+                if port.hosted != nil {
+                    Button("Stop Sharing", systemImage: "xmark.circle", role: .destructive, action: unhost)
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .disabled(!running)
+            .accessibilityLabel("Options for port \(port.port)")
+        }
+    }
+}
+
+struct UsageMeter: View {
+    let title: String
+    let value: String
+    let points: [UsagePoint]
+    let fraction: Double?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title).font(.subheadline.weight(.medium))
+                Spacer()
+                Text(value)
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            if points.count > 1 {
+                UsageGraph(points: points)
+                    .frame(height: 44)
+            } else if let fraction {
+                ProgressView(value: fraction)
+                    .tint(fraction > 0.85 ? Color.entWarning : .accentColor)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
     }
 }
 

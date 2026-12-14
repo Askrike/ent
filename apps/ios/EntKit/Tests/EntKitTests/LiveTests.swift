@@ -104,6 +104,31 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
         #expect(connected)
     }
 
+    @Test func decodesRoutinesTemplatesAndPersonalSettings() async throws {
+        let client = Live.client()
+        let routines = try await client.routines()
+        #expect(routines.allSatisfy { $0.status != .unknown })
+        if let routine = routines.first {
+            let runs = try await client.runs(routineId: routine.id, limit: 5)
+            #expect(runs.allSatisfy { $0.routineId == routine.id && $0.status != .unknown })
+            #expect(try await client.routine(routine.id).id == routine.id)
+        }
+        let templates = try await client.templates()
+        #expect(templates.allSatisfy { $0.state != .unknown })
+        let sizes = try await client.sizes()
+        #expect(!sizes.isEmpty)
+        let accounts = try await client.claudeAccounts()
+        #expect(accounts.filter(\.active).count <= 1)
+        _ = try await client.environment()
+        let integrations = try await client.integrations()
+        #expect(integrations.github != nil)
+        if let running = try await client.sandboxes().first(where: { $0.state == .running }) {
+            let stats = try await client.stats(running.id)
+            #expect(stats.memTotalMB > 0)
+            #expect((0...1).contains(stats.memoryFraction))
+        }
+    }
+
     @Test func startsADeviceSignInWithoutApprovingIt() async throws {
         let client = APIClient(baseURL: Live.url!, token: nil, transport: Live.transport)
         let code = try await client.startDeviceSignIn(name: "ent for iOS tests")
@@ -212,5 +237,40 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
         }
         #expect(users.contains("Now reply with only the word ping."))
         try await waitFor("the outgoing message to settle", timeout: .seconds(10)) { model.outgoing.isEmpty }
+
+        let renamed = "\(account.sandbox(sandboxId)!.name)-r"
+        try await account.rename(account.sandbox(sandboxId)!, to: renamed)
+        #expect(account.sandbox(sandboxId)?.name == renamed)
+        let stats = try await client.stats(sandboxId)
+        #expect(stats.memTotalMB > 0)
+
+        var draft = RoutineDraft()
+        draft.prompt = "Reply with only the word routine."
+        draft.sandboxId = sandboxId
+        draft.model = "haiku"
+        draft.active = false
+        let routine = try await account.create(draft)
+        #expect(routine.isPaused)
+        #expect(routine.displayName == "Reply with only the word routine")
+        do {
+            try await account.runNow(routine)
+            try await waitFor("the routine run to finish", timeout: .seconds(180), every: .seconds(2)) {
+                let runs = (try? await client.runs(routineId: routine.id, limit: 5)) ?? []
+                return runs.contains { !$0.status.active && $0.status != .unknown }
+            }
+            let runs = try await client.runs(routineId: routine.id, limit: 5)
+            #expect(runs.first?.manual == true)
+            #expect(runs.first?.status == .succeeded)
+            if let key = runs.first?.session?.key {
+                try? await client.archive(key)
+                try? await client.deleteSession(key)
+            }
+        } catch {
+            try? await account.delete(routine)
+            throw error
+        }
+        try await account.delete(routine)
+        await account.reloadRoutines()
+        #expect(account.routine(routine.id) == nil)
     }
 }

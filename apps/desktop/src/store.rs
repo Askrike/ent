@@ -67,6 +67,8 @@ pub struct Store {
     pub integrations: Option<crate::api::Integrations>,
     pub settings_loaded: bool,
     pub listening: std::collections::HashMap<String, Vec<ListeningPort>>,
+    pub messages: std::collections::HashMap<String, Vec<crate::api::QueuedMessage>>,
+    pub message_busy: HashSet<String>,
     pub loaded: bool,
     pub routines_loaded: bool,
     pub load_error: Option<String>,
@@ -111,6 +113,8 @@ impl Store {
             integrations: None,
             settings_loaded: false,
             listening: Default::default(),
+            messages: Default::default(),
+            message_busy: HashSet::new(),
             loaded: false,
             routines_loaded: false,
             load_error: None,
@@ -718,12 +722,105 @@ impl Store {
                 }
                 true
             }
+            "message" => {
+                let Some(message) = event.message else { return false };
+                self.apply_message(message)
+            }
             "resync" => {
                 self.reload(cx);
+                let open: Vec<(String, String)> = self
+                    .messages
+                    .keys()
+                    .filter_map(|claude_id| self.sessions.iter().find(|s| &s.id == claude_id).map(|s| (s.sandbox_id.clone(), s.id.clone())))
+                    .collect();
+                for (sandbox_id, session_id) in open {
+                    self.load_messages(&sandbox_id, &session_id, cx);
+                }
                 false
             }
             _ => false,
         }
+    }
+
+    fn apply_message(&mut self, message: crate::api::QueuedMessage) -> bool {
+        if message.claude_id.is_empty() {
+            return false;
+        }
+        let list = self.messages.entry(message.claude_id.clone()).or_default();
+        let found = list.iter().position(|m| m.id == message.id);
+        match (found, message.waiting()) {
+            (Some(index), true) if list[index] == message => false,
+            (Some(index), true) => {
+                list[index] = message;
+                true
+            }
+            (Some(index), false) => {
+                list.remove(index);
+                true
+            }
+            (None, true) => {
+                list.push(message);
+                true
+            }
+            (None, false) => false,
+        }
+    }
+
+    pub fn waiting_messages(&self, session_id: &str) -> Vec<crate::api::QueuedMessage> {
+        self.messages.get(session_id).map(|list| crate::api::waiting_in_order(list)).unwrap_or_default()
+    }
+
+    pub fn load_messages(&mut self, sandbox_id: &str, session_id: &str, cx: &mut Context<Self>) {
+        let path = format!("{}/messages", crate::api::session_path(sandbox_id, session_id));
+        let session_id = session_id.to_string();
+        let task = self.call(cx, move |c| c.get::<Vec<crate::api::QueuedMessage>>(&path));
+        cx.spawn(async move |this, cx| {
+            let Ok(messages) = task.await else { return };
+            this.update(cx, |this, cx| {
+                let waiting: Vec<_> = messages.into_iter().filter(|m| m.waiting()).collect();
+                if this.messages.get(&session_id) != Some(&waiting) {
+                    this.messages.insert(session_id, waiting);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn send_message_now(&mut self, sandbox_id: &str, session_id: &str, message_id: String, cx: &mut Context<Self>) {
+        let path = format!("{}/messages/{}/now", crate::api::session_path(sandbox_id, session_id), crate::api::escape(&message_id));
+        self.message_action(sandbox_id, session_id, message_id, "Could not send it now", move |c| c.post_unit(&path, json!({})), cx);
+    }
+
+    pub fn cancel_message(&mut self, sandbox_id: &str, session_id: &str, message_id: String, cx: &mut Context<Self>) {
+        let path = format!("{}/messages/{}", crate::api::session_path(sandbox_id, session_id), crate::api::escape(&message_id));
+        self.message_action(sandbox_id, session_id, message_id, "Could not cancel the message", move |c| c.delete(&path), cx);
+    }
+
+    fn message_action<F>(&mut self, sandbox_id: &str, session_id: &str, message_id: String, what: &'static str, work: F, cx: &mut Context<Self>)
+    where
+        F: FnOnce(&Client) -> ApiResult<()> + Send + 'static,
+    {
+        if !self.message_busy.insert(message_id.clone()) {
+            return;
+        }
+        cx.notify();
+        let task = self.call(cx, work);
+        let (sandbox_id, session_id) = (sandbox_id.to_string(), session_id.to_string());
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                this.message_busy.remove(&message_id);
+                if let Err(error) = result {
+                    this.fail(what, error, cx);
+                }
+                this.load_messages(&sandbox_id, &session_id, cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn apply_run(&mut self, run: Run) {

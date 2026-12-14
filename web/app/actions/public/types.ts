@@ -135,6 +135,8 @@ export interface NodeInfo {
   kvm: boolean
   hypervisor: string
   version: string
+  reservedMemoryMB?: number
+  reservedDiskGB?: number
 }
 
 export interface NodeStats {
@@ -158,6 +160,9 @@ export interface Worker {
   running: number
   allocCPUs: number
   allocMemoryMB: number
+  reservedMemoryMB: number
+  reservedMemoryOverrideMB?: number
+  diskGrowthMB: number
   lastSeenAt?: string
   createdAt: string
   schedulable: boolean
@@ -180,6 +185,7 @@ export interface ApiToken {
   token?: string
   createdAt: string
   lastUsedAt?: string
+  expiresAt?: string
 }
 
 export interface Status {
@@ -661,6 +667,8 @@ export interface RoutineTrigger {
   cron?: string
   every?: string
   url?: string
+  signed?: boolean
+  secret?: string
   describe?: string
   nextFireAt?: string
   lastFireAt?: string

@@ -3,6 +3,7 @@
 mod api;
 mod app_icon;
 mod bench;
+mod desktop_view;
 mod dialogs;
 mod input;
 mod markdown;
@@ -18,6 +19,7 @@ mod transcript;
 mod ui;
 mod updater;
 mod views;
+mod vnc;
 mod workspace;
 
 use std::borrow::Cow;

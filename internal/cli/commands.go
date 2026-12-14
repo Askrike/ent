@@ -15,5 +15,5 @@ func addCommands(root *cobra.Command) {
 	for _, c := range agentCommands() {
 		root.AddCommand(c)
 	}
-	root.AddCommand(serverCmd())
+	root.AddCommand(serverCmd(), releaseCmd())
 }

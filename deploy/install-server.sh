@@ -7,6 +7,7 @@ DIR="${BAT_DIR:-/opt/bat}"
 TARGET=""
 ADMIN=""
 EMAIL=""
+SECRET_KEY=""
 WORKER=ask
 
 usage() {
@@ -23,6 +24,9 @@ Options:
   --worker               also run sandboxes on this machine, without asking
   --no-worker            do not run sandboxes on this machine
   --dir <path>           where to keep docker-compose.yml (default /opt/bat)
+  --secret-key <path>    keep the key that encrypts secrets in the database in
+                         this host file, outside the data volume, mounted as a
+                         Docker secret (created if missing)
 
 Give http://localhost:8080 instead of a domain to try ent without HTTPS.
 Run the same command again to update.
@@ -36,6 +40,7 @@ while [ $# -gt 0 ]; do
     --worker) WORKER=yes; shift ;;
     --no-worker) WORKER=no; shift ;;
     --dir) DIR="$2"; shift 2 ;;
+    --secret-key) SECRET_KEY="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     -*) printf 'unknown option: %s\n\n' "$1" >&2; usage >&2; exit 1 ;;
     *) TARGET="$1"; shift ;;
@@ -60,6 +65,13 @@ ask() { printf '%s' "$1" >/dev/tty; read -r REPLY </dev/tty || REPLY=""; }
 if [ -f "$DIR/.env" ] && [ -z "$TARGET" ]; then
   TARGET="$(sed -n 's/^BAT_PUBLIC_URL=//p' "$DIR/.env")"
 fi
+if [ -f "$DIR/.env" ] && [ -z "$SECRET_KEY" ]; then
+  SECRET_KEY="$(sed -n 's/^BAT_SECRET_KEY_HOST_FILE=//p' "$DIR/.env")"
+fi
+case "$SECRET_KEY" in
+  ""|/*) ;;
+  *) SECRET_KEY="$(pwd)/$SECRET_KEY" ;;
+esac
 if [ -z "$TARGET" ]; then
   can_ask || { usage >&2; exit 1; }
   printf '%sWhich domain should ent use?%s It and every name under it must point at this server.\n' "$BOLD" "$RESET" >/dev/tty
@@ -79,6 +91,10 @@ case "$TARGET" in
       *) PORT=80 ;;
     esac
     DOMAIN="${HOSTPORT%%:*}"
+    case "$DOMAIN" in
+      localhost|127.*) PUBLISH="127.0.0.1:$PORT" ;;
+      *) PUBLISH="$PORT" ;;
+    esac
     ;;
   *)
     TLS=1
@@ -120,6 +136,9 @@ if [ "$TLS" = 1 ]; then
   PORTS="80 443"
 else
   PORTS="$PORT"
+  if [ "$PUBLISH" = "$PORT" ]; then
+    warn "$URL is plain HTTP, so sign-in cookies and tokens cross the network unencrypted. Use it only on a network you trust, or give a domain to get HTTPS."
+  fi
 fi
 
 if [ -f "$DIR/docker-compose.yml" ] && command -v docker >/dev/null 2>&1; then
@@ -154,11 +173,38 @@ else
   ok "built $IMAGE"
 fi
 
+if [ -n "$SECRET_KEY" ]; then
+  if [ ! -s "$SECRET_KEY" ]; then
+    mkdir -p "$(dirname "$SECRET_KEY")"
+    (umask 077 && head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$SECRET_KEY") || die "could not create the secret key $SECRET_KEY"
+    ok "created the secret key $SECRET_KEY; back it up apart from the server's data"
+  fi
+  chmod 600 "$SECRET_KEY"
+  cat > secret-key.yml <<YAML
+services:
+  ent:
+    environment:
+      BAT_SECRET_KEY_FILE: /run/secrets/ent_secret_key
+    secrets:
+      - ent_secret_key
+
+secrets:
+  ent_secret_key:
+    file: $SECRET_KEY
+YAML
+else
+  rm -f secret-key.yml
+fi
+
 {
   echo "BAT_IMAGE=$IMAGE"
   echo "BAT_PUBLIC_URL=$URL"
   echo "BAT_ADMIN_GITHUB=$ADMIN"
   echo "BAT_ACME_EMAIL=$EMAIL"
+  if [ -n "$SECRET_KEY" ]; then
+    echo "BAT_SECRET_KEY_HOST_FILE=$SECRET_KEY"
+    echo "COMPOSE_FILE=docker-compose.yml:secret-key.yml"
+  fi
 } > .env
 chmod 600 .env
 
@@ -190,7 +236,7 @@ services:
     image: \${BAT_IMAGE}
     restart: unless-stopped
     ports:
-      - "$PORT:8080"
+      - "$PUBLISH:8080"
     environment:
       BAT_PUBLIC_URL: \${BAT_PUBLIC_URL}
       BAT_ADMIN_GITHUB: \${BAT_ADMIN_GITHUB}
@@ -201,6 +247,8 @@ volumes:
   bat-data:
 YAML
 fi
+
+docker compose run --rm --no-deps --user 0 --entrypoint chown ent -R 10001:10001 /data >/dev/null 2>&1 || warn "could not hand the data volume to the ent user; if ent fails to start, run: docker compose -f $DIR/docker-compose.yml run --rm --user 0 --entrypoint chown ent -R 10001:10001 /data"
 
 say "Starting ent"
 docker compose up -d --remove-orphans >/dev/null 2>&1 || die "docker compose up failed; see: docker compose -f $DIR/docker-compose.yml logs ent"
@@ -231,10 +279,12 @@ ok "$URL answers"
 SETUP_LINK="$(docker compose exec -T ent ent server setup-link 2>/dev/null || true)"
 
 worker_state=""
+INSECURE=""
+[ "$TLS" = 1 ] || INSECURE="--insecure-http"
 if [ -f /var/lib/bat/worker.json ]; then
   if [ "$WORKER" != no ]; then
     say "Updating the worker on this machine"
-    curl -fsSL "$URL/install.sh" | sh >/dev/null 2>&1 && worker_state=updated || warn "could not update the worker; run: curl -fsSL $URL/install.sh | sudo sh"
+    curl -fsSL "$URL/install.sh" | sh -s -- $INSECURE >/dev/null 2>&1 && worker_state=updated || warn "could not update the worker; run: curl -fsSL $URL/install.sh | sudo sh -s -- $INSECURE"
   fi
 elif [ "$WORKER" != no ]; then
   if [ ! -e /dev/kvm ]; then
@@ -250,8 +300,8 @@ elif [ "$WORKER" != no ]; then
     if [ "$WORKER" != no ]; then
       say "Adding this machine as a worker"
       JOIN="$(docker compose exec -T ent ent server join-command)"
-      TOKEN="${JOIN##* }"
-      if curl -fsSL "$URL/install.sh" | sh -s -- --token "$TOKEN" >/tmp/bat-worker-install.log 2>&1; then
+      TOKEN="$(printf '%s' "$JOIN" | grep -o 'batjoin_[0-9a-f]*' | head -n 1)"
+      if curl -fsSL "$URL/install.sh" | BAT_JOIN_TOKEN="$TOKEN" sh -s -- $INSECURE >/tmp/bat-worker-install.log 2>&1; then
         worker_state=joined
         ok "this machine is a worker"
       else
@@ -276,4 +326,7 @@ case "$worker_state" in
 esac
 printf '  Then, on your own computer, install the CLI:\n\n'
 printf '    %scurl -fsSL %s/install-cli.sh | sh%s\n\n' "$CYAN" "$URL" "$RESET"
+if [ -n "$SECRET_KEY" ]; then
+  printf '  %sSecrets in the database are encrypted with %s. Keep a copy of it apart from your backups: without it they cannot be read.%s\n' "$DIM" "$SECRET_KEY" "$RESET"
+fi
 printf '  %sTo update later, run this install command again. Settings live in %s.%s\n' "$DIM" "$DIR" "$RESET"

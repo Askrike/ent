@@ -34,6 +34,32 @@ func templateCopyName(templateID string, version int) string {
 }
 
 func (s *Server) findTemplate(ctx context.Context, ref string) (store.TemplateRecord, error) {
+	tpl, err := s.lookupTemplate(ctx, ref)
+	if err == nil && !s.templateInReach(ctx, principalFrom(ctx), tpl) {
+		return tpl, failWith(http.StatusNotFound, fmt.Sprintf("template %q not found: a sandbox can only use templates saved from itself or the sandboxes it created", strings.TrimSpace(ref)))
+	}
+	return tpl, err
+}
+
+func (s *Server) templateInReach(ctx context.Context, p principal, tpl store.TemplateRecord) bool {
+	if !p.scoped() {
+		return true
+	}
+	return s.inLineage(ctx, p, tpl.SourceID)
+}
+
+func (s *Server) inLineage(ctx context.Context, p principal, sandboxID string) bool {
+	if sandboxID == "" {
+		return false
+	}
+	if sandboxID == p.sandboxID {
+		return true
+	}
+	rec, err := s.store.Sandbox(ctx, sandboxID)
+	return err == nil && s.manages(ctx, p, rec)
+}
+
+func (s *Server) lookupTemplate(ctx context.Context, ref string) (store.TemplateRecord, error) {
 	p := principalFrom(ctx)
 	ref = strings.TrimSpace(ref)
 	tpl, err := s.store.Template(ctx, ref)
@@ -51,14 +77,18 @@ func (s *Server) findTemplate(ctx context.Context, ref string) (store.TemplateRe
 }
 
 func (s *Server) handleListTemplates(w http.ResponseWriter, r *http.Request) {
-	tpls, err := s.store.ListTemplates(r.Context(), principalFrom(r.Context()).user.ID)
+	ctx := r.Context()
+	p := principalFrom(ctx)
+	tpls, err := s.store.ListTemplates(ctx, p.user.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	out := make([]api.Template, len(tpls))
-	for i, tpl := range tpls {
-		out[i] = tpl.Template
+	out := make([]api.Template, 0, len(tpls))
+	for _, tpl := range tpls {
+		if s.templateInReach(ctx, p, tpl) {
+			out = append(out, tpl.Template)
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

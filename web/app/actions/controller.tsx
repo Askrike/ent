@@ -190,22 +190,21 @@ async function quickRepos(api: BatApi, userId: string | undefined) {
   return Promise.race([listed, new Promise<RepoChip[] | null>((resolve) => setTimeout(() => resolve(earlier), reposWaitMs))])
 }
 
-async function sessionsOrUndefined(api: BatApi, path: string) {
+async function softFail<T, F>(request: Promise<T>, fallback: (error: BatApiError) => F): Promise<T | F> {
   try {
-    return (await api<ClaudeSession[]>(path)) ?? []
+    return await request
   } catch (error) {
-    if (error instanceof BatApiError && error.status !== 401) return undefined
+    if (error instanceof BatApiError && error.status !== 401) return fallback(error)
     throw error
   }
 }
 
-async function sessionsOrError(api: BatApi, path: string): Promise<ClaudeSession[] | Error> {
-  try {
-    return (await api<ClaudeSession[]>(path)) ?? []
-  } catch (error) {
-    if (error instanceof BatApiError && error.status !== 401) return error
-    throw error
-  }
+function sessionsOrUndefined(api: BatApi, path: string) {
+  return softFail(api<ClaudeSession[]>(path).then((sessions) => sessions ?? []), () => undefined)
+}
+
+function sessionsOrError(api: BatApi, path: string): Promise<ClaudeSession[] | Error> {
+  return softFail(api<ClaudeSession[]>(path).then((sessions) => sessions ?? []), (error) => error)
 }
 
 function unreachableSession(sandbox: Sandbox, sessionId: string): ClaudeSession {
@@ -213,31 +212,16 @@ function unreachableSession(sandbox: Sandbox, sessionId: string): ClaudeSession 
   return { id: sessionId, sandboxId: sandbox.id, sandboxName: sandbox.name, title: '', startedAt: now, updatedAt: now, running: false, working: false, size: 0 }
 }
 
-async function sandboxesOrNull(api: BatApi) {
-  try {
-    return (await api<Sandbox[]>(mySandboxesPath)) ?? []
-  } catch (error) {
-    if (error instanceof BatApiError && error.status !== 401) return null
-    throw error
-  }
+function sandboxesOrNull(api: BatApi) {
+  return softFail(api<Sandbox[]>(mySandboxesPath).then((sandboxes) => sandboxes ?? []), () => null)
 }
 
-async function sessionModelOrUndefined(api: BatApi) {
-  try {
-    return (await api<Integrations>('/api/v1/integrations'))?.sessionModel?.model ?? ''
-  } catch (error) {
-    if (error instanceof BatApiError && error.status !== 401) return undefined
-    throw error
-  }
+function sessionModelOrUndefined(api: BatApi) {
+  return softFail(api<Integrations>('/api/v1/integrations').then((integrations) => integrations?.sessionModel?.model ?? ''), () => undefined)
 }
 
-async function healthOrNull(api: BatApi) {
-  try {
-    return await api<RoutinesHealth>('/api/v1/routines/health')
-  } catch (error) {
-    if (error instanceof BatApiError && error.status !== 401) return null
-    throw error
-  }
+function healthOrNull(api: BatApi) {
+  return softFail(api<RoutinesHealth>('/api/v1/routines/health'), () => null)
 }
 
 function userZone(status: Status) {
@@ -345,7 +329,7 @@ export default createController(routes, {
       } catch (error) {
         return unreachablePage(context, error)
       }
-      return withSession(context, async (session) => authPage(context, 'Authorize CLI', <DeviceApproval code={context.url.searchParams.get('code') ?? ''} login={session.status.user?.login} />))
+      return withSession(context, async (session) => authPage(context, 'Authorize CLI', <DeviceApproval login={session.status.user?.login} />))
     },
     sandboxes(context) {
       return withSession(context, async ({ api, status }) => {

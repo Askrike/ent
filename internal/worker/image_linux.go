@@ -1,7 +1,6 @@
 package worker
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	_ "embed"
@@ -124,17 +123,100 @@ func (b *ImageBuilder) Rebuild(ctx context.Context) bool {
 	return true
 }
 
-func cloudImageURL() string {
-	arch := runtime.GOARCH
-	if v := os.Getenv("BAT_CLOUD_IMAGE_URL"); v != "" {
-		return v
+const ubuntuCloudImageDir = "https://cloud-images.ubuntu.com/noble/current/"
+
+type cloudImageSource struct {
+	URL    string
+	SHA256 string
+}
+
+func cloudImage() (cloudImageSource, error) {
+	custom := strings.TrimSpace(os.Getenv("BAT_CLOUD_IMAGE_URL"))
+	if custom == "" {
+		return cloudImageSource{URL: ubuntuCloudImageDir + fmt.Sprintf("noble-server-cloudimg-%s.img", runtime.GOARCH)}, nil
 	}
-	return fmt.Sprintf("https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-%s.img", arch)
+	sum := strings.ToLower(strings.TrimSpace(os.Getenv("BAT_CLOUD_IMAGE_SHA256")))
+	if !validSHA256(sum) {
+		return cloudImageSource{}, errors.New("BAT_CLOUD_IMAGE_URL is set, so BAT_CLOUD_IMAGE_SHA256 must hold the image's sha256")
+	}
+	return cloudImageSource{URL: custom, SHA256: sum}, nil
+}
+
+func fetchSmall(ctx context.Context, url string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, limit))
+}
+
+func signedUbuntuSHA256(ctx context.Context, imageURL string) (string, error) {
+	dir, name := imageURL[:strings.LastIndex(imageURL, "/")+1], imageURL[strings.LastIndex(imageURL, "/")+1:]
+	sums, err := fetchSmall(ctx, dir+"SHA256SUMS", 1<<20)
+	if err != nil {
+		return "", err
+	}
+	sig, err := fetchSmall(ctx, dir+"SHA256SUMS.gpg", 64<<10)
+	if err != nil {
+		return "", err
+	}
+	if err := verifyDetachedPGP(ubuntuCloudImageKey, ubuntuCloudImageKeyFingerprint, sums, sig); err != nil {
+		return "", fmt.Errorf("Ubuntu's SHA256SUMS: %w", err)
+	}
+	return lookupSHA256Sums(sums, name)
+}
+
+type cloudImageStamp struct {
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+}
+
+func cachedCloudImageMatches(img string, want cloudImageSource) bool {
+	var stamp cloudImageStamp
+	b, err := os.ReadFile(img + ".verified")
+	if err != nil || json.Unmarshal(b, &stamp) != nil || stamp.URL != want.URL {
+		return false
+	}
+	if want.SHA256 != "" && !strings.EqualFold(stamp.SHA256, want.SHA256) {
+		return false
+	}
+	have, err := sha256File(img)
+	return err == nil && checkSHA256(have, stamp.SHA256) == nil
+}
+
+func (b *ImageBuilder) ensureCloudImage(ctx context.Context, img string) error {
+	src, err := cloudImage()
+	if err != nil {
+		return err
+	}
+	if st, err := os.Stat(img); err == nil && time.Since(st.ModTime()) <= 14*24*time.Hour && cachedCloudImageMatches(img, src) {
+		return nil
+	}
+	if src.SHA256 == "" {
+		if src.SHA256, err = signedUbuntuSHA256(ctx, src.URL); err != nil {
+			return err
+		}
+	}
+	os.Remove(img + ".verified")
+	if err := b.download(ctx, src.URL, img, src.SHA256); err != nil {
+		return err
+	}
+	stamp, _ := json.Marshal(cloudImageStamp{URL: src.URL, SHA256: src.SHA256})
+	return os.WriteFile(img+".verified", stamp, 0o600)
 }
 
 func (b *ImageBuilder) build(ctx context.Context) error {
 	cacheDir := filepath.Join(b.paths.Images(), "cache")
 	buildDir := filepath.Join(b.paths.Images(), "build")
+	stopUnit(builderUnit)
 	killProcessesUsing(buildDir)
 	os.RemoveAll(buildDir)
 	if err := os.MkdirAll(cacheDir, 0o700); err != nil {
@@ -144,10 +226,8 @@ func (b *ImageBuilder) build(ctx context.Context) error {
 		return err
 	}
 	cloudImg := filepath.Join(cacheDir, "noble-"+runtime.GOARCH+".img")
-	if st, err := os.Stat(cloudImg); err != nil || time.Since(st.ModTime()) > 14*24*time.Hour {
-		if err := b.download(ctx, cloudImageURL(), cloudImg); err != nil {
-			return fmt.Errorf("download Ubuntu cloud image: %w", err)
-		}
+	if err := b.ensureCloudImage(ctx, cloudImg); err != nil {
+		return fmt.Errorf("download Ubuntu cloud image: %w", err)
 	}
 	b.progress("Converting disk image", 12)
 	disk := filepath.Join(buildDir, "disk.raw")
@@ -157,15 +237,22 @@ func (b *ImageBuilder) build(ctx context.Context) error {
 	if err := growFile(disk, ImageBaseSizeGB<<30); err != nil {
 		return err
 	}
+	kernelDisk := filepath.Join(buildDir, kernelDiskName)
+	if err := createKernelDisk(kernelDisk); err != nil {
+		return err
+	}
 	b.progress("Booting builder VM", 15)
 	if err := b.provision(ctx, buildDir); err != nil {
 		return err
 	}
 	b.progress("Saving image", 99)
 	versioned := filepath.Join(b.paths.Images(), fmt.Sprintf("base-%d.raw", time.Now().Unix()))
-	if err := ExtractKernel(disk, KernelFor(versioned)); err != nil {
-		fmt.Fprintf(os.Stderr, "could not extract the kernel, sandboxes will boot through firmware: %v\n", err)
+	if err := readKernelDisk(kernelDisk, KernelFor(versioned)); err != nil {
+		fmt.Fprintf(os.Stderr, "could not read the kernel the builder exported, sandboxes will boot through firmware: %v\n", err)
 		os.Remove(KernelFor(versioned))
+	}
+	if err := shareReadOnly(disk); err != nil {
+		return err
 	}
 	if err := os.Rename(disk, versioned); err != nil {
 		return err
@@ -222,7 +309,7 @@ func (b *ImageBuilder) GC(inUse map[string]bool) {
 	}
 }
 
-func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
+func (b *ImageBuilder) download(ctx context.Context, url, dst, wantSHA256 string) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
@@ -240,6 +327,7 @@ func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
 	if err != nil {
 		return err
 	}
+	h := sha256.New()
 	total := resp.ContentLength
 	var done int64
 	buf := make([]byte, 1<<20)
@@ -251,6 +339,7 @@ func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
 				f.Close()
 				return werr
 			}
+			h.Write(buf[:n])
 			done += int64(n)
 			if total > 0 && time.Since(last) > time.Second {
 				last = time.Now()
@@ -268,6 +357,10 @@ func (b *ImageBuilder) download(ctx context.Context, url, dst string) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	if err := checkSHA256(hex.EncodeToString(h.Sum(nil)), wantSHA256); err != nil {
+		os.Remove(tmp)
+		return fmt.Errorf("%s: %w", url, err)
+	}
 	return os.Rename(tmp, dst)
 }
 
@@ -279,7 +372,9 @@ var (
 func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 	userData := "#cloud-config\nhostname: bat-image\nwrite_files:\n  - path: /var/lib/bat-build/provision.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
 		base64.StdEncoding.EncodeToString([]byte(provisionScript)) +
-		"\nruncmd:\n  - [bash, -c, \"if /var/lib/bat-build/provision.sh > /var/log/bat-build.log 2>&1; then echo BAT_PROVISION_OK > /dev/ttyS0; else { echo BAT_LOG_BEGIN; tail -n 60 /var/log/bat-build.log; echo BAT_PROVISION_FAILED; } > /dev/ttyS0; fi; sync; poweroff\"]\n"
+		"\n  - path: /var/lib/bat-build/export-kernel.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
+		base64.StdEncoding.EncodeToString([]byte(exportKernelScript)) +
+		"\nruncmd:\n  - [bash, -c, \"if /var/lib/bat-build/provision.sh > /var/log/bat-build.log 2>&1; then /var/lib/bat-build/export-kernel.sh > /dev/ttyS0 2>&1; echo BAT_PROVISION_OK > /dev/ttyS0; else { echo BAT_LOG_BEGIN; tail -n 60 /var/log/bat-build.log; echo BAT_PROVISION_FAILED; } > /dev/ttyS0; fi; sync; poweroff\"]\n"
 	ip := b.net.Nth(b.net.Size() - 3)
 	mac := macAddress("builder")
 	network := fmt.Sprintf("version: 2\nethernets:\n  primary:\n    match:\n      macaddress: \"%s\"\n    set-name: eth0\n    addresses: [%s/%d]\n    routes:\n      - to: default\n        via: %s\n    nameservers:\n      addresses: [1.1.1.1, 8.8.8.8]\n", mac, ip, b.net.Prefix, b.net.Gateway)
@@ -299,67 +394,79 @@ func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 	if total/1024/2 < mem {
 		mem = total / 1024 / 2
 	}
-	v := &VM{ID: "builder", Name: "bat-image", CPUs: cpus, MemoryMB: mem, IP: ip.String(), MAC: mac, Tap: tapName("builder")}
-	if err := createTap(v.Tap, v.IP, v.MAC); err != nil {
+	v := &VM{ID: "builder", Name: "bat-image", CPUs: cpus, MemoryMB: mem, IP: ip.String(), MAC: mac, Tap: tapName("builder"), Disk: "disk.raw"}
+	if err := prepareVMMDir(dir, vmmBuilderUID, "disk.raw", kernelDiskName); err != nil {
+		return err
+	}
+	if err := createTap(v.Tap, v.IP, v.MAC, vmmBuilderUID); err != nil {
 		return err
 	}
 	defer deleteTap(v.Tap, v.IP, v.MAC)
-	pid, err := launchHypervisor(b.paths, dir, v, "")
+	pid, err := startVMM(b.paths, vmmSpec{
+		Unit: builderUnit, Title: "ent image builder", Dir: dir, UID: vmmBuilderUID, CPUs: cpus, MemoryMB: mem,
+		Args: hypervisorArgs(b.paths, dir, v, "", []string{kernelDiskArg(dir)}, landlockABI() >= landlockMinABI),
+	})
 	if err != nil {
 		return err
 	}
-	defer syscall.Kill(pid, syscall.SIGKILL)
-	serial := filepath.Join(dir, "serial.log")
-	deadline := time.Now().Add(90 * time.Minute)
-	var offset int64
+	defer stopUnit(builderUnit)
+	var mu sync.Mutex
 	var tail []string
-	ok := false
+	ok, failed := false, false
+	drained := make(chan struct{})
+	go func() {
+		defer close(drained)
+		drainSerial(dir, pid, func(line string) {
+			line = ansiRe.ReplaceAllString(strings.TrimRight(line, "\r"), "")
+			mu.Lock()
+			defer mu.Unlock()
+			tail = append(tail, line)
+			if len(tail) > 60 {
+				tail = tail[1:]
+			}
+			if m := stepRe.FindStringSubmatch(line); m != nil {
+				n, _ := strconv.Atoi(m[1])
+				t, _ := strconv.Atoi(m[2])
+				if t > 0 {
+					b.progress(m[3], 15+n*83/t)
+				}
+			}
+			switch {
+			case strings.Contains(line, "BAT_PROVISION_OK"):
+				ok = true
+			case strings.Contains(line, "BAT_LOG_BEGIN"):
+				tail = nil
+			case strings.Contains(line, "BAT_PROVISION_FAILED"):
+				failed = true
+			}
+		})
+	}()
+	result := func() (bool, bool, string) {
+		mu.Lock()
+		defer mu.Unlock()
+		return ok, failed, strings.Join(tail, "\n")
+	}
+	deadline := time.Now().Add(90 * time.Minute)
 	for time.Now().Before(deadline) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		f, err := os.Open(serial)
-		if err == nil {
-			f.Seek(offset, io.SeekStart)
-			r := bufio.NewReader(f)
-			for {
-				line, err := r.ReadString('\n')
-				if len(line) > 0 && strings.HasSuffix(line, "\n") {
-					offset += int64(len(line))
-					line = ansiRe.ReplaceAllString(strings.TrimRight(line, "\r\n"), "")
-					tail = append(tail, line)
-					if len(tail) > 60 {
-						tail = tail[1:]
-					}
-					if m := stepRe.FindStringSubmatch(line); m != nil {
-						n, _ := strconv.Atoi(m[1])
-						t, _ := strconv.Atoi(m[2])
-						if t > 0 {
-							b.progress(m[3], 15+n*83/t)
-						}
-					}
-					if strings.Contains(line, "BAT_PROVISION_OK") {
-						ok = true
-					}
-					if strings.Contains(line, "BAT_LOG_BEGIN") {
-						tail = nil
-					}
-					if strings.Contains(line, "BAT_PROVISION_FAILED") {
-						f.Close()
-						return fmt.Errorf("provisioning failed:\n%s", strings.Join(tail, "\n"))
-					}
-				}
-				if err != nil {
-					break
-				}
-			}
-			f.Close()
+		if _, failed, log := result(); failed {
+			return fmt.Errorf("provisioning failed:\n%s", log)
 		}
-		if syscall.Kill(pid, 0) != nil || !processRunning(pid) {
+		if !pidAlive(pid, dir) {
+			select {
+			case <-drained:
+			case <-time.After(10 * time.Second):
+			}
+			ok, failed, log := result()
+			if failed {
+				return fmt.Errorf("provisioning failed:\n%s", log)
+			}
 			if ok {
 				return nil
 			}
-			return fmt.Errorf("builder VM stopped before provisioning finished:\n%s", strings.Join(tail, "\n"))
+			return fmt.Errorf("builder VM stopped before provisioning finished:\n%s", log)
 		}
 		time.Sleep(2 * time.Second)
 	}

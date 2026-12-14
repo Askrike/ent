@@ -212,6 +212,10 @@ extension APIClient {
         _ = try await call("DELETE", APIClient.sessionPath(key) + "/messages/\(APIClient.segment(messageId))")
     }
 
+    public func sendMessageNow(_ key: SessionKey, messageId: String) async throws {
+        _ = try await call("POST", APIClient.sessionPath(key) + "/messages/\(APIClient.segment(messageId))/now")
+    }
+
     public func sendText(_ key: SessionKey, text: String, expect: PromptOnScreen? = nil) async throws {
         struct Body: Encodable {
             var text: String

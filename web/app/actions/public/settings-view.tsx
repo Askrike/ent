@@ -15,6 +15,7 @@ import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
+import { every } from './poll.ts'
 
 const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'account', label: 'Account', icon: 'user' },
@@ -112,11 +113,10 @@ export const SettingsView = clientEntry(
       if (location.search.includes('github=')) updateUrl('/settings' + location.hash, { signal: handle.signal }).catch(() => {})
       if (integrations.github.installed) loadRepos()
       if (integrations.claude.configured) loadClaudeAccounts(false)
-      let usageTimer = setInterval(() => {
+      every(60_000, handle.signal, () => {
         now = Date.now()
         if (integrations.claude.configured && document.visibilityState === 'visible') loadClaudeAccounts(false)
-      }, 60_000)
-      handle.signal.addEventListener('abort', () => clearInterval(usageTimer))
+      })
       handle.update()
     })
 
@@ -1085,6 +1085,25 @@ export const SettingsView = clientEntry(
                       For the CLI, MCP server and scripts. <code>ent login</code> creates one for you.
                     </p>
                   </div>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost"
+                    disabled={busy.has('signout')}
+                    mix={on('click', () => {
+                      confirm = {
+                        title: 'Sign out everywhere?',
+                        body: 'Ends your sessions in every browser, this one included, and revokes all your API tokens, so the CLI and scripts stop working until you sign in again. Sandboxes keep their own access.',
+                        label: 'Sign out everywhere',
+                        action: async () => {
+                          await api('/api/v1/auth/sign-out-everywhere', { method: 'POST', body: { keepCurrent: false } })
+                          location.href = '/login'
+                        },
+                      }
+                      handle.update()
+                    })}
+                  >
+                    Sign out everywhere
+                  </button>
                 </div>
                 {newToken?.token && (
                   <div class="card-body" style={{ paddingBottom: 0 }}>
@@ -1106,6 +1125,7 @@ export const SettingsView = clientEntry(
                         <th>Token</th>
                         <th class="hide-sm">Created</th>
                         <th class="hide-sm">Last used</th>
+                        <th class="hide-sm">Expires</th>
                         <th class="actions">
                           <span class="sr-only">Actions</span>
                         </th>
@@ -1118,6 +1138,7 @@ export const SettingsView = clientEntry(
                           <td class="mono small muted">{token.prefix}…</td>
                           <td class="hide-sm muted small">{formatDate(token.createdAt, handle.props.user?.timezone || 'UTC')}</td>
                           <td class="hide-sm muted small">{timeAgo(token.lastUsedAt, now)}</td>
+                          <td class="hide-sm muted small">{token.expiresAt ? formatDate(token.expiresAt, handle.props.user?.timezone || 'UTC') : 'Never'}</td>
                           <td class="actions">
                             <button
                               type="button"
@@ -1153,9 +1174,11 @@ export const SettingsView = clientEntry(
                   mix={on('submit', (event) => {
                     event.preventDefault()
                     let form = event.currentTarget
-                    let name = String(new FormData(form).get('name') ?? '').trim()
+                    let data = new FormData(form)
+                    let name = String(data.get('name') ?? '').trim()
+                    let expiresIn = String(data.get('expiresIn') ?? '')
                     task('tokens', async () => {
-                      let created = await api<ApiToken>('/api/v1/tokens', { method: 'POST', body: { name } })
+                      let created = await api<ApiToken>('/api/v1/tokens', { method: 'POST', body: { name, expiresIn } })
                       newToken = created
                       tokens = [{ ...created, token: undefined }, ...tokens]
                       form.reset()
@@ -1163,6 +1186,13 @@ export const SettingsView = clientEntry(
                   })}
                 >
                   <input class="input" name="name" placeholder="Token name, e.g. laptop or ci" required maxLength={100} style={{ width: '280px' }} aria-label="Token name" />
+                  <select class="select" name="expiresIn" aria-label="Expires" style={{ width: 'auto', flex: 'none' }}>
+                    <option value="">Never expires</option>
+                    <option value="7d">Expires in 7 days</option>
+                    <option value="30d">Expires in 30 days</option>
+                    <option value="90d">Expires in 90 days</option>
+                    <option value="365d">Expires in 1 year</option>
+                  </select>
                   <button type="submit" class="btn btn-primary" disabled={busy.has('tokens')}>
                     {busy.has('tokens') ? <Spinner /> : <Icon name="plus" size={14} />}
                     Create token

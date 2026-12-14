@@ -24,7 +24,7 @@ func refusal(t *testing.T, s *Server, token, body string) api.Error {
 func TestCapacityRefusalNamesTheLargestSizeThatFitsUpToTheRequest(t *testing.T) {
 	s := newTestServer(t)
 	registerWorker(t, s, "a", "", 8192, allFeatures...)
-	registerWorker(t, s, "b", "", 6144, allFeatures...)
+	registerWorker(t, s, "b", "", 7168, allFeatures...)
 	connectWorker(t, s, "a")
 	connectWorker(t, s, "b")
 	placedSandbox(t, s, "a", api.SandboxRunning, 2700)

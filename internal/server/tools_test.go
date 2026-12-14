@@ -24,7 +24,7 @@ func TestSandboxToolsCanBeTurnedOffAndOnOverTheAPI(t *testing.T) {
 	ctx := context.Background()
 	user := addUser(t, s, "owner", true)
 	rec := addSandbox(t, s, user.ID, "sbtools", "")
-	token, _ := s.newAPIToken(ctx, user.ID, "owner")
+	token, _ := s.newAPIToken(ctx, user.ID, "owner", nil)
 
 	res := patchTools(s, rec.ID, token.Token, `{"tools":{"android":false,"desktop":false}}`)
 	var sb api.Sandbox

@@ -5,7 +5,7 @@ import { assets } from './app/assets.ts'
 import { router } from './app/router.ts'
 
 const port = process.env.PORT ? Number.parseInt(process.env.PORT, 10) : 44200
-const host = process.env.HOST || undefined
+const host = process.env.HOST || '127.0.0.1'
 const hmrProxyPort = process.env.HMR_PROXY_PORT ? Number.parseInt(process.env.HMR_PROXY_PORT, 10) : null
 const isHmr = process.env.REMIX_NODE_HMR === '1'
 
@@ -32,7 +32,7 @@ server.listen(port, host, () => {
   if (isHmr) {
     import('remix/node-hmr/runtime').then((nodeHmr) => nodeHmr.emitServerReady())
   }
-  console.log(`ent dashboard listening on http://${host ?? 'localhost'}:${hmrProxyPort ?? port}`)
+  console.log(`ent dashboard listening on http://${host}:${hmrProxyPort ?? port}`)
 })
 
 let shuttingDown = false

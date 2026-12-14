@@ -10,6 +10,7 @@ import { toast } from './toast.ts'
 import type { NodeState, Sandbox, Worker } from './types.ts'
 import { ConfirmDialog, ErrorText, RenameDialog, Spinner, StatTile, StatusPill } from './ui.tsx'
 import { ImageStatusPanel, SchedulingBadge, WorkerCapacity, workerHref, workerProblem } from './worker-parts.tsx'
+import { every } from './poll.ts'
 
 export const WorkerView = clientEntry(import.meta.url, function WorkerView(handle: Handle<{ worker: Worker; sandboxes: Sandbox[]; now: number; zone: string }>) {
   let worker = handle.props.worker
@@ -19,14 +20,14 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
   let confirmDelete = false
   let renameOpen = false
   let groupOpen = false
+  let reserveOpen = false
 
   handle.queueTask(() => {
     now = Date.now()
-    let timer = setInterval(() => {
+    every(15_000, handle.signal, () => {
       now = Date.now()
       handle.update()
-    }, 15_000)
-    handle.signal.addEventListener('abort', () => clearInterval(timer))
+    })
     subscribe((event) => {
       if (event.type === 'node' && event.node.id === worker.id) worker = event.node
       else if (event.type === 'node.deleted' && event.deleted === worker.id) {
@@ -208,8 +209,32 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
                 </dd>
                 <dt>Memory</dt>
                 <dd>{formatMemory(info.memoryMB)}</dd>
+                <dt>Kept for host</dt>
+                <dd>
+                  <div class="row-wrap">
+                    <span>
+                      {formatMemory(worker.reservedMemoryMB)} memory · {formatDisk(info.reservedDiskGB ?? 5)} disk{' '}
+                      <span class="faint">{worker.reservedMemoryOverrideMB ? '(set here)' : "(worker's own)"}</span>
+                    </span>
+                    <button
+                      type="button"
+                      class="icon-btn"
+                      title="Change memory kept for host"
+                      aria-label="Change memory kept for host"
+                      mix={on('click', () => {
+                        reserveOpen = true
+                        handle.update()
+                      })}
+                    >
+                      <Icon name="pencil" size={13} />
+                    </button>
+                  </div>
+                </dd>
                 <dt>Disk</dt>
-                <dd>{formatDisk(info.diskGB)}</dd>
+                <dd>
+                  {formatDisk(info.diskGB)}
+                  {worker.diskGrowthMB > 0 && <span class="faint"> · sandboxes may still write {formatDisk(Math.ceil(worker.diskGrowthMB / 1024))}</span>}
+                </dd>
                 <dt>OS</dt>
                 <dd>
                   {info.os || '—'} · {info.arch}
@@ -313,6 +338,35 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
             worker = await api<Worker>(`/api/v1/nodes/${worker.id}`, { method: 'PATCH', body: { group } })
             groupOpen = false
             toast.success(`${worker.name} is in group ${worker.group}`)
+            handle.update()
+          }}
+        />
+
+        <RenameDialog
+          open={reserveOpen}
+          title="Memory kept for host"
+          description="Sandboxes on this worker never get this memory, so the operating system and other services on the server keep room. Leave it empty to use the worker's own setting, BAT_RESERVED_MEMORY_MB or 15% of its memory and at least 2 GB."
+          name={worker.reservedMemoryOverrideMB ? String(worker.reservedMemoryOverrideMB / 1024) : ''}
+          label="Memory in GB"
+          submitLabel="Save"
+          pattern="[0-9]+([.][0-9]+)?"
+          patternTitle="A number of gigabytes, such as 4 or 6.5"
+          optional
+          hint={
+            <>
+              For example 4 or 6.5. Used by <code>ent worker reserve</code>.
+            </>
+          }
+          onClose={() => {
+            reserveOpen = false
+            handle.update()
+          }}
+          onRename={async (value) => {
+            let gigabytes = value.trim() === '' ? 0 : Number(value)
+            if (!Number.isFinite(gigabytes) || gigabytes < 0) throw new Error('Enter a number of gigabytes, or leave it empty')
+            worker = await api<Worker>(`/api/v1/nodes/${worker.id}`, { method: 'PATCH', body: { reservedMemoryMB: Math.round(gigabytes * 1024) } })
+            reserveOpen = false
+            toast.success(`${worker.name} keeps ${formatMemory(worker.reservedMemoryMB)} for its host`)
             handle.update()
           }}
         />

@@ -23,7 +23,7 @@ The user installs it with `curl -fsSL $BAT_URL/install-cli.sh | sh` (macOS, Linu
 | Screen | `desktop <sandbox>` opens it in the browser |
 | Sign-ins | `signin <request-id> [--from chrome/firefox/safari/brave/edge/arc]` copies a site's cookies from a browser on their computer into the sandbox's Chrome when `request_login` asks |
 | Automation | `template save/ls/rm`, `routine create/ls/show/run [--wait]/runs/pause/resume/rm` |
-| Account | `config claude / github / git / sandbox-access`, `env`, `status`, `update`, `logout` |
+| Account | `config claude / github / git / sandbox-access`, `env`, `status`, `update`, `logout`, `tokens ls / create --expires 30d / revoke / revoke-all` (sign out everywhere) |
 | Agents | `agents` or `skills install` (teach local Claude Code, Cursor, Gemini CLI or Codex to use ent), `mcp` (the ent MCP server) |
 | Admin | `users`, `worker`, `admin <sandbox>`, `dashboard-link`, `server` |
 

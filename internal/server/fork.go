@@ -167,6 +167,9 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error) {
 	want := api.Size{CPUs: c.cpus(), MemoryMB: c.memoryMB(), DiskGB: c.size.DiskGB}
 	src := c.src
+	if c.backingFor != "" {
+		want.DiskGB = s.diskInUseGB(ctx, src)
+	}
 	if c.node != "" && c.node != src.NodeID && c.node != src.NodeName {
 		if src.State != api.SandboxStopped {
 			return api.Node{}, failWith(http.StatusConflict, fmt.Sprintf("%s is running on %s; stop it to copy it to another worker", src.Name, src.NodeName))
@@ -204,6 +207,14 @@ func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error)
 		return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a copy of running %s needs %s of memory on its own worker, and %s", src.Name, formatMemory(c.size.MemoryMB), shortfall))
 	}
 	return api.Node{}, failWith(http.StatusServiceUnavailable, fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory: %v", s.copySubject(c), formatMemory(c.size.MemoryMB), err))
+}
+
+func (s *Server) diskInUseGB(ctx context.Context, rec store.SandboxRecord) int {
+	home, err := s.store.Node(ctx, rec.NodeID)
+	if err != nil {
+		return rec.DiskGB
+	}
+	return home.DiskUsedGB(rec.ID, rec.DiskGB)
 }
 
 func (s *Server) copySubject(c sandboxCopy) string {

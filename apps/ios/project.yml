@@ -2,7 +2,7 @@ name: Ent
 options:
   bundleIdPrefix: com.askrike
   deploymentTarget:
-    iOS: "18.0"
+    iOS: "26.0"
   createIntermediateGroups: true
   developmentLanguage: en
 packages:
@@ -38,6 +38,8 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         ITSAppUsesNonExemptEncryption: false
+        NSMicrophoneUsageDescription: ent listens while you dictate a message to Claude.
+        NSSpeechRecognitionUsageDescription: ent turns what you say into text on this iPhone.
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

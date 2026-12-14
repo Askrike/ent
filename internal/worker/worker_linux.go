@@ -46,12 +46,22 @@ func Run(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
+	if _, err := hostReserveFor(p); err != nil {
+		return err
+	}
 	w := &Worker{paths: p, cfg: cfg, net: n, log: slog.Default()}
 	if !kvmAvailable() {
 		w.log.Warn("/dev/kvm is not available; this worker cannot run sandboxes")
 	}
+	if err := CheckControlPlaneURL(cfg.URL, cfg.InsecureHTTP); err != nil {
+		w.log.Warn("the control plane URL is not secure; re-register over https", "err", err)
+	}
 	if err := EnsureHostDeps(ctx, p); err != nil {
 		return err
+	}
+	refreshUnit(root)
+	if err := secureHostLayout(p); err != nil {
+		return fmt.Errorf("secure the data directory: %w", err)
 	}
 	if err := n.Setup(); err != nil {
 		return fmt.Errorf("network setup: %w", err)
@@ -230,39 +240,39 @@ func (w *Worker) reply(id uint64, payload any, err error) {
 }
 
 func (w *Worker) handleRequest(ctx context.Context, m api.WorkerMessage) {
-	switch m.Type {
-	case api.MsgCreateSandbox:
-		var spec api.SandboxSpec
-		if err := json.Unmarshal(m.Payload, &spec); err != nil {
-			w.reply(m.ID, nil, err)
-			return
+	req, err := decodeRequest(m)
+	if err != nil {
+		w.log.Warn("refused a request from the control plane", "type", m.Type, "err", err)
+		w.reply(m.ID, nil, err)
+		return
+	}
+	switch req := req.(type) {
+	case api.SandboxSpec:
+		w.log.Info("creating sandbox", "id", req.ID, "name", req.Name)
+		ws, err := w.vms.Create(ctx, req)
+		w.reply(m.ID, ws, err)
+	case api.SandboxRef:
+		switch m.Type {
+		case api.MsgStartSandbox:
+			ws, err := w.vms.Start(ctx, req.ID, req.Name)
+			w.reply(m.ID, ws, err)
+		case api.MsgStopSandbox:
+			ws, err := w.vms.Stop(ctx, req.ID, req.Force)
+			w.reply(m.ID, ws, err)
+		case api.MsgDeleteSandbox:
+			w.log.Info("deleting sandbox", "id", req.ID)
+			w.reply(m.ID, nil, w.vms.Delete(ctx, req.ID))
+		default:
+			w.reply(m.ID, nil, fmt.Errorf("unhandled request %q", m.Type))
 		}
-		w.log.Info("creating sandbox", "id", spec.ID, "name", spec.Name)
-		ws, err := w.vms.Create(ctx, spec)
-		w.reply(m.ID, ws, err)
-	case api.MsgStartSandbox:
-		var ref api.SandboxRef
-		json.Unmarshal(m.Payload, &ref)
-		ws, err := w.vms.Start(ctx, ref.ID, ref.Name)
-		w.reply(m.ID, ws, err)
-	case api.MsgStopSandbox:
-		var ref api.SandboxRef
-		json.Unmarshal(m.Payload, &ref)
-		ws, err := w.vms.Stop(ctx, ref.ID, ref.Force)
-		w.reply(m.ID, ws, err)
-	case api.MsgDeleteSandbox:
-		var ref api.SandboxRef
-		json.Unmarshal(m.Payload, &ref)
-		w.log.Info("deleting sandbox", "id", ref.ID)
-		w.reply(m.ID, nil, w.vms.Delete(ctx, ref.ID))
-	case api.MsgBuildImage:
+	case buildImageRequest:
 		if !w.images.Rebuild(ctx) {
 			w.reply(m.ID, nil, errors.New("an image build is already running"))
 			return
 		}
 		w.reply(m.ID, nil, nil)
 	default:
-		w.reply(m.ID, nil, fmt.Errorf("unknown request %q", m.Type))
+		w.reply(m.ID, nil, fmt.Errorf("unhandled request %q", m.Type))
 	}
 }
 
@@ -275,6 +285,15 @@ func (w *Worker) handleStream(stream net.Conn) {
 		return
 	}
 	stream.SetReadDeadline(time.Time{})
+	if err := checkStreamHeader(hdr); err != nil {
+		w.log.Warn("refused a stream from the control plane", "err", err)
+		if hdr.Import != nil {
+			writeResult(stream, api.WorkerSandbox{}, err)
+			return
+		}
+		agentproto.WriteJSONLine(stream, agentproto.Response{OK: false, Error: err.Error()})
+		return
+	}
 	switch {
 	case hdr.Export != "":
 		if err := w.vms.Export(hdr.Export, stream); err != nil {
@@ -336,7 +355,7 @@ func (w *Worker) serveMetadata(ctx context.Context) {
 		proxy.ServeHTTP(rw, r)
 	})
 	addr := net.JoinHostPort(w.net.Gateway.String(), fmt.Sprint(api.MetadataPort))
-	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}
 	go func() {
 		<-ctx.Done()
 		srv.Close()

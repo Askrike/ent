@@ -33,6 +33,14 @@ final class EntUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        for _ in 0..<6 {
+            if element.waitForExistence(timeout: 2), element.isHittable { return true }
+            app.swipeUp()
+        }
+        return element.exists
+    }
+
     private func back(_ app: XCUIApplication) {
         app.navigationBars.buttons.element(boundBy: 0).tap()
     }
@@ -79,7 +87,7 @@ final class EntUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForExistence(timeout: 10))
         snap("05-approval")
         app.buttons["promptOption0"].tap()
-        XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForNonExistence(withTimeout: 10))
+        XCTAssertTrue(app.staticTexts["Do you want to proceed?"].waitForNonExistence(timeout: 10))
         back(app)
 
         app.buttons["newSession"].tap()
@@ -98,12 +106,64 @@ final class EntUITests: XCTestCase {
         XCTAssertTrue(labelled("web-app", in: app).waitForExistence(timeout: 10))
         snap("07-sandboxes")
         open("web-app", in: app)
-        XCTAssertTrue(app.staticTexts["Previews"].waitForExistence(timeout: 10))
+        XCTAssertTrue(reveal(app.staticTexts["Previews"], in: app))
         snap("08-sandbox")
         back(app)
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(labelled("Demo User", in: app).waitForExistence(timeout: 10))
         snap("09-settings")
+    }
+
+    func testRoutines() {
+        let app = launch()
+        app.tabBars.buttons["Routines"].tap()
+        XCTAssertTrue(labelled("Run the test suite", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Routines"].exists)
+        snap("10-routines")
+        open("Run the test suite", in: app)
+        XCTAssertTrue(labelled("All 214 tests passed", in: app).waitForExistence(timeout: 10))
+        snap("11-routine")
+        app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Run Now")).firstMatch.tap()
+        let pause = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "Pause")).firstMatch
+        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: pause)], timeout: 5)
+        pause.tap()
+        XCTAssertTrue(labelled("Paused", in: app).waitForExistence(timeout: 10))
+        back(app)
+        any("newRoutine", in: app).tap()
+        let prompt = any("routinePrompt", in: app)
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5))
+        prompt.tap()
+        prompt.typeText("Check the error logs and summarize anything new")
+        snap("12-new-routine")
+        any("createRoutine", in: app).tap()
+        XCTAssertTrue(labelled("Check the error logs and summarize", in: app).waitForExistence(timeout: 10))
+    }
+
+    func testSandboxManagement() {
+        let app = launch()
+        app.tabBars.buttons["Sandboxes"].tap()
+        XCTAssertTrue(labelled("web-stack", in: app).waitForExistence(timeout: 10))
+        any("newSandbox", in: app).tap()
+        XCTAssertTrue(labelled("Medium", in: app).waitForExistence(timeout: 5))
+        snap("13-new-sandbox")
+        app.buttons["Cancel"].tap()
+        open("web-app", in: app)
+        XCTAssertTrue(labelled("Memory", in: app).waitForExistence(timeout: 10))
+        snap("14-sandbox-stats")
+        any("sandboxMenu", in: app).tap()
+        XCTAssertTrue(app.buttons["Save as Template"].waitForExistence(timeout: 5))
+        snap("15-sandbox-menu")
+        app.buttons["Rename"].tap()
+        XCTAssertTrue(app.alerts["Rename Sandbox"].waitForExistence(timeout: 5))
+        app.alerts["Rename Sandbox"].buttons["Cancel"].tap()
+        back(app)
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(labelled("Work", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(labelled("5-hour limit", in: app).exists)
+        snap("16-settings-claude")
+        open("Environment variables", in: app)
+        XCTAssertTrue(labelled("OPENAI_API_KEY", in: app).waitForExistence(timeout: 10))
+        snap("17-environment")
     }
 
     func testLongTranscriptScrolling() {

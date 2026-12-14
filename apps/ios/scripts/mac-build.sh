@@ -10,7 +10,7 @@ need() {
   command -v "$1" >/dev/null 2>&1 || { echo "$1 is required: $2" >&2; exit 1; }
 }
 
-need xcodebuild "install Xcode 16 or newer from the App Store, then run xcode-select -s /Applications/Xcode.app"
+need xcodebuild "install Xcode 26 or newer from the App Store, then run xcode-select -s /Applications/Xcode.app"
 if ! command -v xcodegen >/dev/null 2>&1; then
   need brew "install Homebrew from https://brew.sh or XcodeGen from https://github.com/yonaskolb/XcodeGen"
   brew install xcodegen
@@ -43,6 +43,14 @@ for runtime, devices in data.items():
                 best = (key, d["udid"])
 print(best[1] if best else "")
 ')"
+fi
+if [ -z "$device" ]; then
+  runtime="$(xcrun simctl list runtimes available | awk '/^iOS / {id=$NF} END {print id}')"
+  model="$(xcrun simctl list devicetypes | awk -F'[()]' '/iPhone [0-9]+ Pro \(/ && !id {id=$2} END {print id}')"
+  if [ -n "$runtime" ] && [ -n "$model" ]; then
+    echo "› Creating an iPhone Pro simulator"
+    device="$(xcrun simctl create "iPhone Pro" "$model" "$runtime")"
+  fi
 fi
 if [ -z "$device" ]; then
   echo "No iPhone Pro simulator found. Create one in Xcode › Settings › Platforms, or set SIMULATOR to a simulator UDID." >&2
@@ -87,7 +95,7 @@ for appearance in light dark; do
   echo "› UI tests in $appearance mode"
   xcrun simctl ui "$device" appearance "$appearance"
   result="$out/ui-$appearance.xcresult"
-  only=(-only-testing:EntUITests/EntUITests/testSignInScreen -only-testing:EntUITests/EntUITests/testFollowAndSteerSessions -only-testing:EntUITests/EntUITests/testSandboxesAndSettings)
+  only=(-only-testing:EntUITests/EntUITests/testSignInScreen -only-testing:EntUITests/EntUITests/testFollowAndSteerSessions -only-testing:EntUITests/EntUITests/testSandboxesAndSettings -only-testing:EntUITests/EntUITests/testRoutines -only-testing:EntUITests/EntUITests/testSandboxManagement)
   if [ "$appearance" = light ]; then
     only+=(-only-testing:EntUITests/EntUITests/testLongTranscriptScrolling -only-testing:EntUITests/EntUITests/testLaunchPerformance)
   fi

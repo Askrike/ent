@@ -344,6 +344,25 @@ public final class SessionModel {
         }
     }
 
+    public func sendOutgoingNow(_ id: String) async {
+        guard let messageId = outgoing.first(where: { $0.id == id })?.messageId else { return }
+        do {
+            try await account.client.sendMessageNow(key, messageId: messageId)
+            if let index = outgoing.firstIndex(where: { $0.id == id }) { outgoing[index].mode = .interrupt }
+        } catch {
+            lastError = Account.describe(error)
+        }
+    }
+
+    public func sendNow(_ message: Message) async {
+        do {
+            try await account.client.sendMessageNow(key, messageId: message.id)
+            loadQueue()
+        } catch {
+            lastError = Account.describe(error)
+        }
+    }
+
     public func cancelQueued(_ message: Message) async {
         do {
             try await account.client.cancelMessage(key, messageId: message.id)
@@ -457,6 +476,33 @@ public final class SessionModel {
         } catch {
             lastError = Account.describe(error)
             return false
+        }
+    }
+
+    public func setModel(_ model: String) async {
+        do {
+            try await account.client.setSessionModel(key, model: model)
+            refreshSession(after: .milliseconds(800))
+        } catch {
+            lastError = Account.describe(error)
+        }
+    }
+
+    public func shareURL(publicLink: Bool) async -> URL? {
+        do {
+            let share = try await account.client.createShare(key, publicLink: publicLink)
+            return URL(string: share.url)
+        } catch {
+            lastError = Account.describe(error)
+            return nil
+        }
+    }
+
+    public func stopSharing() async {
+        do {
+            try await account.client.deleteShare(key)
+        } catch {
+            lastError = Account.describe(error)
         }
     }
 

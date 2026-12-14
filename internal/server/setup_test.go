@@ -100,10 +100,13 @@ func TestSetupLinkAndJoinCommandFromTheCommandLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(command, "curl -fsSL https://ent.example.com/install.sh | sudo sh -s -- --token batjoin_") {
+	if !strings.HasPrefix(command, "export BAT_JOIN_TOKEN=batjoin_") || !strings.HasSuffix(command, "; curl -fsSL https://ent.example.com/install.sh | sudo --preserve-env=BAT_JOIN_TOKEN sh -s --") {
 		t.Fatalf("join command: %s", command)
 	}
-	token := command[strings.LastIndex(command, " ")+1:]
+	if strings.Contains(command, "--token") {
+		t.Fatalf("join command passes the token as an argument: %s", command)
+	}
+	token := strings.TrimPrefix(command[:strings.Index(command, ";")], "export BAT_JOIN_TOKEN=")
 	if err := s.store.ConsumeJoinToken(t.Context(), hashToken(token), "node_test"); err != nil {
 		t.Fatalf("join token from the command line does not register: %v", err)
 	}

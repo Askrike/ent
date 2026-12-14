@@ -1,0 +1,579 @@
+import Foundation
+
+public struct SessionRef: Codable, Sendable, Equatable, Hashable {
+    public var sandboxId: String
+    public var sandboxName: String
+    public var claudeId: String
+    public var title: String
+
+    enum CodingKeys: String, CodingKey {
+        case sandboxId, sandboxName, claudeId, title
+    }
+
+    public init(sandboxId: String = "", sandboxName: String, claudeId: String, title: String = "") {
+        self.sandboxId = sandboxId
+        self.sandboxName = sandboxName
+        self.claudeId = claudeId
+        self.title = title
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        sandboxId = c.value(.sandboxId, or: "")
+        sandboxName = c.value(.sandboxName, or: "")
+        claudeId = c.value(.claudeId, or: "")
+        title = c.value(.title, or: "")
+    }
+
+    public var key: SessionKey? {
+        sandboxId.isEmpty || claudeId.isEmpty ? nil : SessionKey(sandboxId: sandboxId, sessionId: claudeId)
+    }
+}
+
+public enum RunStatus: String, Codable, Sendable {
+    case queued, starting, delivering, running, succeeded, failed, skipped, missed, cancelled, expired, unknown
+
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = RunStatus(rawValue: raw) ?? .unknown
+    }
+
+    public var active: Bool {
+        switch self {
+        case .queued, .starting, .delivering, .running: true
+        default: false
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .queued: "Queued"
+        case .starting: "Starting"
+        case .delivering: "Delivering"
+        case .running: "Running"
+        case .succeeded: "Succeeded"
+        case .failed: "Failed"
+        case .skipped: "Skipped"
+        case .missed: "Missed"
+        case .cancelled: "Cancelled"
+        case .expired: "Expired"
+        case .unknown: "Unknown"
+        }
+    }
+}
+
+public struct RoutineRun: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var routineId: String
+    public var routineName: String
+    public var manual: Bool
+    public var status: RunStatus
+    public var reason: String
+    public var outcome: String
+    public var summary: String
+    public var sandboxName: String
+    public var session: SessionRef?
+    public var stateDetail: String
+    public var createdAt: Date?
+    public var startedAt: Date?
+    public var finishedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, routineId, routineName, manual, status, reason, outcome, summary, sandboxName, session, stateDetail, createdAt, startedAt, finishedAt
+    }
+
+    public init(id: String, routineId: String, status: RunStatus, outcome: String = "", summary: String = "", createdAt: Date? = nil) {
+        self.id = id
+        self.routineId = routineId
+        routineName = ""
+        manual = false
+        self.status = status
+        reason = ""
+        self.outcome = outcome
+        self.summary = summary
+        sandboxName = ""
+        stateDetail = ""
+        self.createdAt = createdAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        routineId = c.value(.routineId, or: "")
+        routineName = c.value(.routineName, or: "")
+        manual = c.value(.manual, or: false)
+        status = c.value(.status, or: .unknown)
+        reason = c.value(.reason, or: "")
+        outcome = c.value(.outcome, or: "")
+        summary = c.value(.summary, or: "")
+        sandboxName = c.value(.sandboxName, or: "")
+        session = c.optional(.session)
+        stateDetail = c.value(.stateDetail, or: "")
+        createdAt = c.date(.createdAt)
+        startedAt = c.date(.startedAt)
+        finishedAt = c.date(.finishedAt)
+    }
+
+    public var passed: Bool? {
+        if status == .failed || outcome == "fail" { return false }
+        if status == .succeeded || outcome == "pass" { return true }
+        return nil
+    }
+
+    public var verdict: String {
+        if status.active { return status.label }
+        switch outcome {
+        case "pass": return "Passed"
+        case "fail": return "Failed"
+        default: return status.label
+        }
+    }
+}
+
+public struct RoutineTrigger: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var kind: String
+    public var cron: String
+    public var every: String
+    public var url: String
+    public var describe: String
+    public var enabled: Bool
+    public var at: Date?
+    public var nextFireAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, cron, every, url, describe, enabled, at, nextFireAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.value(.id, or: "")
+        kind = c.value(.kind, or: "")
+        cron = c.value(.cron, or: "")
+        every = c.value(.every, or: "")
+        url = c.value(.url, or: "")
+        describe = c.value(.describe, or: "")
+        enabled = c.value(.enabled, or: true)
+        at = c.date(.at)
+        nextFireAt = c.date(.nextFireAt)
+    }
+}
+
+public enum RoutineStatus: String, Codable, Sendable {
+    case active, suggested, paused, done, expired, unknown
+
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = RoutineStatus(rawValue: raw) ?? .unknown
+    }
+
+    public var label: String {
+        switch self {
+        case .active: "Active"
+        case .suggested: "Suggested"
+        case .paused: "Paused"
+        case .done: "Done"
+        case .expired: "Expired"
+        case .unknown: "Unknown"
+        }
+    }
+}
+
+public struct Routine: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    public var title: String
+    public var reminder: Bool
+    public var prompt: String
+    public var status: RoutineStatus
+    public var statusReason: String
+    public var action: String
+    public var session: SessionRef?
+    public var placeName: String
+    public var describe: String
+    public var target: String
+    public var timezone: String
+    public var triggers: [RoutineTrigger]
+    public var nextFireAt: Date?
+    public var lastRun: RoutineRun?
+    public var runsToday: Int
+    public var createdBy: String
+    public var updatedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, title, reminder, prompt, status, statusReason, action, session, placeName, describe, target, timezone, triggers, nextFireAt, lastRun, runsToday, createdBy, updatedAt
+    }
+
+    public init(id: String, name: String, title: String = "", prompt: String = "", status: RoutineStatus = .active, describe: String = "", nextFireAt: Date? = nil, lastRun: RoutineRun? = nil) {
+        self.id = id
+        self.name = name
+        self.title = title
+        reminder = false
+        self.prompt = prompt
+        self.status = status
+        statusReason = ""
+        action = "start"
+        placeName = ""
+        self.describe = describe
+        target = ""
+        timezone = ""
+        triggers = []
+        self.nextFireAt = nextFireAt
+        self.lastRun = lastRun
+        runsToday = 0
+        createdBy = "user"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = c.value(.name, or: "")
+        title = c.value(.title, or: "")
+        reminder = c.value(.reminder, or: false)
+        prompt = c.value(.prompt, or: "")
+        status = c.value(.status, or: .unknown)
+        statusReason = c.value(.statusReason, or: "")
+        action = c.value(.action, or: "")
+        session = c.optional(.session)
+        placeName = c.value(.placeName, or: "")
+        describe = c.value(.describe, or: "")
+        target = c.value(.target, or: "")
+        timezone = c.value(.timezone, or: "")
+        triggers = c.value(.triggers, or: [])
+        nextFireAt = c.date(.nextFireAt)
+        lastRun = c.optional(.lastRun)
+        runsToday = c.value(.runsToday, or: 0)
+        createdBy = c.value(.createdBy, or: "")
+        updatedAt = c.date(.updatedAt)
+    }
+
+    public var displayName: String {
+        let trimmed = title.trimmingCharacters(in: .whitespaces)
+        if !trimmed.isEmpty { return trimmed }
+        let words = name.split(whereSeparator: { $0 == "-" || $0 == "_" }).joined(separator: " ")
+        guard let first = words.first else { return name }
+        return first.uppercased() + words.dropFirst()
+    }
+
+    public var whereText: String {
+        let arrow = target.trimmingCharacters(in: .whitespaces)
+        if !arrow.isEmpty {
+            let stripped = arrow.hasPrefix("→") ? String(arrow.dropFirst()).trimmingCharacters(in: .whitespaces) : arrow
+            return stripped.prefix(1).uppercased() + stripped.dropFirst()
+        }
+        if action == "message", let session { return "Messages \(session.title.isEmpty ? "a session" : session.title) in \(session.sandboxName)" }
+        return placeName.isEmpty ? "" : "In \(placeName)"
+    }
+
+    public var isPaused: Bool { status == .paused || status == .suggested }
+}
+
+public enum TemplateState: String, Codable, Sendable {
+    case saving, ready, failed, unknown
+
+    public init(from decoder: any Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = TemplateState(rawValue: raw) ?? .unknown
+    }
+}
+
+public struct SandboxTemplate: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var name: String
+    public var version: Int
+    public var state: TemplateState
+    public var error: String
+    public var sourceName: String
+    public var size: String
+    public var cpus: Int
+    public var memoryMB: Int
+    public var diskGB: Int
+    public var owner: String
+    public var updatedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, version, state, error, sourceName, size, cpus, memoryMB, diskGB, owner, updatedAt
+    }
+
+    public init(id: String, name: String, state: TemplateState = .ready, size: String = "small") {
+        self.id = id
+        self.name = name
+        version = 1
+        self.state = state
+        error = ""
+        sourceName = ""
+        self.size = size
+        cpus = 0
+        memoryMB = 0
+        diskGB = 0
+        owner = ""
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        name = c.value(.name, or: id)
+        version = c.value(.version, or: 1)
+        state = c.value(.state, or: .unknown)
+        error = c.value(.error, or: "")
+        sourceName = c.value(.sourceName, or: "")
+        size = c.value(.size, or: "")
+        cpus = c.value(.cpus, or: 0)
+        memoryMB = c.value(.memoryMB, or: 0)
+        diskGB = c.value(.diskGB, or: 0)
+        owner = c.value(.owner, or: "")
+        updatedAt = c.date(.updatedAt)
+    }
+}
+
+public struct SandboxSize: Codable, Sendable, Equatable, Identifiable, Hashable {
+    public var name: String
+    public var cpus: Int
+    public var memoryMB: Int
+    public var diskGB: Int
+    public var id: String { name }
+
+    public init(name: String, cpus: Int, memoryMB: Int, diskGB: Int) {
+        self.name = name
+        self.cpus = cpus
+        self.memoryMB = memoryMB
+        self.diskGB = diskGB
+    }
+
+    public static let defaults = [
+        SandboxSize(name: "small", cpus: 2, memoryMB: 4096, diskGB: 30),
+        SandboxSize(name: "medium", cpus: 4, memoryMB: 8192, diskGB: 50),
+        SandboxSize(name: "large", cpus: 8, memoryMB: 16384, diskGB: 100)
+    ]
+
+    public var summary: String {
+        "\(cpus) CPU · \(memoryMB / 1024) GB · \(diskGB) GB disk"
+    }
+}
+
+public struct SandboxStats: Decodable, Sendable, Equatable {
+    public var uptime: Double
+    public var load1: Double
+    public var memTotalMB: Int
+    public var memUsedMB: Int
+    public var diskTotalGB: Double
+    public var diskUsedGB: Double
+    public var cpu: Double?
+    public var usage: [UsageSample]
+
+    enum CodingKeys: String, CodingKey {
+        case uptime, load1, memTotalMB, memUsedMB, diskTotalGB, diskUsedGB, cpu, usage
+    }
+
+    public init(uptime: Double = 0, load1: Double = 0, memTotalMB: Int, memUsedMB: Int, diskTotalGB: Double, diskUsedGB: Double, cpu: Double? = nil, usage: [UsageSample] = []) {
+        self.uptime = uptime
+        self.load1 = load1
+        self.memTotalMB = memTotalMB
+        self.memUsedMB = memUsedMB
+        self.diskTotalGB = diskTotalGB
+        self.diskUsedGB = diskUsedGB
+        self.cpu = cpu
+        self.usage = usage
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        uptime = c.value(.uptime, or: 0)
+        load1 = c.value(.load1, or: 0)
+        memTotalMB = c.value(.memTotalMB, or: 0)
+        memUsedMB = c.value(.memUsedMB, or: 0)
+        diskTotalGB = c.value(.diskTotalGB, or: 0)
+        diskUsedGB = c.value(.diskUsedGB, or: 0)
+        cpu = c.optional(.cpu)
+        usage = c.value(.usage, or: [])
+    }
+
+    public var memoryFraction: Double { memTotalMB > 0 ? min(1, Double(memUsedMB) / Double(memTotalMB)) : 0 }
+    public var diskFraction: Double { diskTotalGB > 0 ? min(1, diskUsedGB / diskTotalGB) : 0 }
+    public var cpuFraction: Double? { cpu.map { min(1, max(0, $0 / 100)) } }
+}
+
+public struct ClaudeUsageWindow: Codable, Sendable, Equatable, Identifiable {
+    public var name: String
+    public var label: String
+    public var utilization: Double
+    public var resetsAt: Date?
+    public var id: String { name }
+
+    enum CodingKeys: String, CodingKey {
+        case name, label, utilization, resetsAt
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = c.value(.name, or: "")
+        label = c.value(.label, or: "")
+        utilization = c.value(.utilization, or: 0)
+        resetsAt = c.date(.resetsAt)
+    }
+
+    public var fraction: Double { min(1, max(0, utilization / 100)) }
+
+    public var known: Bool { utilization >= 0 }
+}
+
+public struct ClaudeUsage: Codable, Sendable, Equatable {
+    public var status: String
+    public var windows: [ClaudeUsageWindow]
+    public var error: String
+
+    enum CodingKeys: String, CodingKey {
+        case status, windows, error
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = c.value(.status, or: "")
+        windows = c.value(.windows, or: [])
+        error = c.value(.error, or: "")
+    }
+}
+
+public struct ClaudeAccount: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var label: String
+    public var account: String
+    public var hint: String
+    public var kind: String
+    public var active: Bool
+    public var usage: ClaudeUsage?
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, account, hint, kind, active, usage
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        label = c.value(.label, or: "")
+        account = c.value(.account, or: "")
+        hint = c.value(.hint, or: "")
+        kind = c.value(.kind, or: "")
+        active = c.value(.active, or: false)
+        usage = c.optional(.usage)
+    }
+
+    public var displayName: String {
+        for candidate in [label, account, hint] where !candidate.isEmpty { return candidate }
+        return "Claude account"
+    }
+}
+
+public struct EnvVar: Codable, Sendable, Equatable, Identifiable {
+    public var key: String
+    public var value: String
+    public var secret: Bool
+    public var id: String { key }
+
+    enum CodingKeys: String, CodingKey {
+        case key, value, secret
+    }
+
+    public init(key: String, value: String = "", secret: Bool = false) {
+        self.key = key
+        self.value = value
+        self.secret = secret
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        key = c.value(.key, or: "")
+        value = c.value(.value, or: "")
+        secret = c.value(.secret, or: false)
+    }
+}
+
+public struct GitIdentity: Codable, Sendable, Equatable {
+    public var name: String
+    public var email: String
+
+    public init(name: String = "", email: String = "") {
+        self.name = name
+        self.email = email
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case name, email
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = c.value(.name, or: "")
+        email = c.value(.email, or: "")
+    }
+}
+
+public struct Integrations: Decodable, Sendable, Equatable {
+    public struct GitHub: Decodable, Sendable, Equatable {
+        public var configured: Bool
+        public var installed: Bool
+        public var account: String
+        public var accounts: [String]
+        public var installURL: String
+        public var settingsURL: String
+
+        enum CodingKeys: String, CodingKey {
+            case configured, installed, account, accounts
+            case installURL = "installUrl"
+            case settingsURL = "settingsUrl"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            configured = c.value(.configured, or: false)
+            installed = c.value(.installed, or: false)
+            account = c.value(.account, or: "")
+            accounts = c.value(.accounts, or: [])
+            installURL = c.value(.installURL, or: "")
+            settingsURL = c.value(.settingsURL, or: "")
+        }
+    }
+
+    public struct Model: Decodable, Sendable, Equatable {
+        public var model: String
+
+        enum CodingKeys: String, CodingKey {
+            case model
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            model = c.value(.model, or: "")
+        }
+    }
+
+    public var github: GitHub?
+    public var sessionModel: Model?
+    public var git: GitIdentity
+
+    enum CodingKeys: String, CodingKey {
+        case github, sessionModel, git
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        github = c.optional(.github)
+        sessionModel = c.optional(.sessionModel)
+        git = c.value(.git, or: GitIdentity())
+    }
+}
+
+public struct SessionShare: Decodable, Sendable, Equatable {
+    public var url: String
+    public var access: String
+
+    enum CodingKeys: String, CodingKey {
+        case url, access
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = c.value(.url, or: "")
+        access = c.value(.access, or: "")
+    }
+}
