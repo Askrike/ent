@@ -1,0 +1,47 @@
+# Security
+
+## Reporting a vulnerability
+
+Report vulnerabilities privately through GitHub: open [a security advisory](https://github.com/Askrike/ent/security/advisories/new) on this repository. Do not open a public issue. Include the version (`ent version` or Settings), what an attacker needs, and the steps to reproduce. We aim to answer within a few days and to ship a fix before anything is disclosed.
+
+## Threat model
+
+| Party | Trust |
+| --- | --- |
+| Control plane | Fully trusted by workers and users. It holds everyone's GitHub and Claude credentials and can run code in every sandbox. |
+| Worker | Trusts the control plane, but still validates everything it receives, because a bug in the control plane must not become root on the host. Runs as root. |
+| Admin | Trusted. Sees and controls every sandbox, user, worker and setting. |
+| Member | Trusted with their own sandboxes only. Members are isolated from each other. |
+| Sandbox | Hostile. Any code may run in it, including code an agent was tricked into running. |
+| Preview | Hostile. A preview is a web page served by a sandbox, under a host name ent controls. |
+| Everyone else | Hostile. They can reach the dashboard, the API, previews, webhooks and installers. |
+
+## Invariants
+
+Changes must keep all of these. Most have a test that fails when they break.
+
+1. Every route has an auth guard (`s.auth`, `s.sandboxAuth`, `s.adminAuth`, `s.meta`, `s.setupOrAdmin`) or is listed with a reason in `publicRoutes` in `internal/server/route_inventory_test.go`. Guarded routes answer 401 or 403 without credentials.
+2. Public routes that take a body are listed in `publicBodyLimits` with a size limit, and get a read deadline. There is no global write timeout, because streams are long-lived.
+3. The dashboard and API can never be framed: every response carries `X-Frame-Options: DENY` and `frame-ancestors 'none'`, plus `nosniff`.
+4. No API or session token travels in a URL query string. Links that must work without signing in (preview links, file links, session shares, webhooks, login links) carry their own narrow, revocable or expiring secret, never a user's token. Preview links trade their token for a host-only cookie and redirect it out of the URL.
+5. Tokens, join tokens and webhook secrets are stored hashed.
+6. A sandbox token reaches only its own sandbox and the sandboxes forked from it, unless the owner made it an admin sandbox. Turning off sandbox access revokes the tokens.
+7. A member never sees another member's sandboxes, sessions, logins, environment or routines. Only admins see everything.
+8. The admin pinned with `BAT_ADMIN_GITHUB` is bound once; renaming on GitHub never hands the admin role to whoever takes the old name.
+9. The worker validates every sandbox ID and name from the control plane (`internal/worker/ids.go`) before using it in a path or command, so an ID can never leave `vms/`. Imported disks with backing or data files are refused.
+10. Sandboxes reach the internet and nothing else: no private, CGNAT, loopback, link-local or multicast addresses, no forwarded IPv6, no other sandboxes, and of the worker only its metadata port, which forwards clean `/v1/` paths only. Each tap is bound to its IP and MAC.
+11. Previews cannot reach past their own host: ent drops `Domain` and reserved cookies, and `Clear-Site-Data`, `Alt-Svc` and similar headers, from their responses, and strips ent's own cookies from requests to them.
+12. A private preview only answers its owner's signed cookie, and refuses requests started by other sites or sandboxes, except top-level navigations. Another preview cannot fetch it, post to it, open a WebSocket to it or frame it.
+13. Certificates are only requested for shared ports, a sandbox shares at most 20 ports and a person 60, and ent asks for at most 20 new preview certificates an hour and 45 a week.
+14. The control plane runs as an unprivileged user in its container. The dashboard listens on loopback only.
+
+## Hardening checklist for self-hosters
+
+- Serve previews from a separate registrable domain (`--preview-domain example-preview.net`), so a preview never shares a site, and its cookies, with the dashboard.
+- Pin the admin with `BAT_ADMIN_GITHUB` (or `--admin` for `install-server.sh`).
+- At home, put ent behind Cloudflare Tunnel and publish no ports; bind the control plane to `127.0.0.1`. Docker's published ports bypass host firewalls such as ufw.
+- Keep the data directory on an encrypted disk, and back it up only to encrypted storage. It holds everyone's credentials.
+- Do not use admin sandboxes for untrusted work: their token has full access to your account.
+- Use `BAT_SANDBOX_ALLOW_NETS` only for hosts sandboxes really need on your network.
+- Run plain HTTP only on localhost. Over a network, sign-in cookies and tokens would travel unencrypted.
+- Update regularly: run `install-server.sh` again, and the worker install command on other workers.

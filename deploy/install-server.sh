@@ -79,6 +79,10 @@ case "$TARGET" in
       *) PORT=80 ;;
     esac
     DOMAIN="${HOSTPORT%%:*}"
+    case "$DOMAIN" in
+      localhost|127.*) PUBLISH="127.0.0.1:$PORT" ;;
+      *) PUBLISH="$PORT" ;;
+    esac
     ;;
   *)
     TLS=1
@@ -120,6 +124,9 @@ if [ "$TLS" = 1 ]; then
   PORTS="80 443"
 else
   PORTS="$PORT"
+  if [ "$PUBLISH" = "$PORT" ]; then
+    warn "$URL is plain HTTP, so sign-in cookies and tokens cross the network unencrypted. Use it only on a network you trust, or give a domain to get HTTPS."
+  fi
 fi
 
 if [ -f "$DIR/docker-compose.yml" ] && command -v docker >/dev/null 2>&1; then
@@ -190,7 +197,7 @@ services:
     image: \${BAT_IMAGE}
     restart: unless-stopped
     ports:
-      - "$PORT:8080"
+      - "$PUBLISH:8080"
     environment:
       BAT_PUBLIC_URL: \${BAT_PUBLIC_URL}
       BAT_ADMIN_GITHUB: \${BAT_ADMIN_GITHUB}
@@ -201,6 +208,8 @@ volumes:
   bat-data:
 YAML
 fi
+
+docker compose run --rm --no-deps --user 0 --entrypoint chown ent -R 10001:10001 /data >/dev/null 2>&1 || warn "could not hand the data volume to the ent user; if ent fails to start, run: docker compose -f $DIR/docker-compose.yml run --rm --user 0 --entrypoint chown ent -R 10001:10001 /data"
 
 say "Starting ent"
 docker compose up -d --remove-orphans >/dev/null 2>&1 || die "docker compose up failed; see: docker compose -f $DIR/docker-compose.yml logs ent"

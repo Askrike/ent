@@ -140,10 +140,13 @@ func (s *Server) allowedTLSHost(ctx context.Context, host string) error {
 		return nil
 	}
 	if id, port, ok := s.previewTarget(host); ok {
-		if _, err := s.store.PortAccess(ctx, id, port); err == nil {
+		if s.hasCachedCertificate(host) {
 			return nil
 		}
-		if s.hasCachedCertificate(host) {
+		if _, err := s.store.PortAccess(ctx, id, port); err == nil {
+			if wait := s.newCertificates.take(host, time.Now()); wait > 0 {
+				return errors.New(certificateLimitMessage(wait))
+			}
 			return nil
 		}
 	}
@@ -157,7 +160,7 @@ func (s *Server) warmPreviewCertificate(id string, port int) {
 	if m == nil {
 		return
 	}
-	host := fmt.Sprintf("%s-%d.%s", id, port, s.cfg.PreviewDomain)
+	host := s.previewHost(id, port)
 	ready := make(chan struct{})
 	go func() {
 		defer close(ready)

@@ -41,24 +41,25 @@ const internalAddr = "127.0.0.1:44201"
 const unknownOwner = "unknown owner"
 
 type Server struct {
-	started       time.Time
-	certificates  atomic.Pointer[autocert.Manager]
-	sandboxOwners sync.Map
-	diskCopies    sync.Map
-	quotaLocks    sync.Map
-	modelSwitches sync.Map
-	restarting    sync.Map
-	previewConns  previewConns
-	slashCommands commandCache
-	sessionCache  *listingCache[api.ClaudeSession]
-	cfg           Config
-	store         *store.Store
-	hub           *Hub
-	events        *Broker
-	secret        []byte
-	log           *slog.Logger
-	base          *url.URL
-	web           http.Handler
+	started         time.Time
+	certificates    atomic.Pointer[autocert.Manager]
+	sandboxOwners   sync.Map
+	diskCopies      sync.Map
+	quotaLocks      sync.Map
+	modelSwitches   sync.Map
+	restarting      sync.Map
+	previewConns    previewConns
+	newCertificates certificateBudget
+	slashCommands   commandCache
+	sessionCache    *listingCache[api.ClaudeSession]
+	cfg             Config
+	store           *store.Store
+	hub             *Hub
+	events          *Broker
+	secret          []byte
+	log             *slog.Logger
+	base            *url.URL
+	web             http.Handler
 
 	claudeLogins    claudeLogins
 	claudeMu        sync.Mutex
@@ -151,7 +152,7 @@ func (s *Server) Close() error {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	s.routes(mux)
-	return s.withPreview(s.withSecurityHeaders(compressAPI(mux)))
+	return s.withPreview(s.withSecurityHeaders(compressAPI(limitPublicBodies(mux))))
 }
 
 func (s *Server) routes(mux *http.ServeMux) {

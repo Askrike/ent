@@ -162,6 +162,7 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		},
 		ModifyResponse: func(res *http.Response) error {
 			keepCookiesOnThisHost(res.Header)
+			dropSiteWideHeaders(res.Header)
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -193,7 +194,7 @@ func (s *Server) requestFromOwnSandbox(r *http.Request, id string) bool {
 	safe := r.Method == http.MethodGet || r.Method == http.MethodHead
 	switch r.Header.Get("Sec-Fetch-Site") {
 	case "same-site", "cross-site":
-		if r.Header.Get("Sec-Fetch-Mode") == "navigate" && safe && !websocket {
+		if r.Header.Get("Sec-Fetch-Mode") == "navigate" && r.Header.Get("Sec-Fetch-Dest") == "document" && safe && !websocket {
 			return true
 		}
 		return s.initiatorInSandbox(r, id)
@@ -250,6 +251,14 @@ func keepCookiesOnThisHost(h http.Header) {
 	h.Del("Set-Cookie")
 	for _, cookie := range kept {
 		h.Add("Set-Cookie", cookie)
+	}
+}
+
+var siteWideHeaders = []string{"Clear-Site-Data", "Alt-Svc", "Set-Cookie2", "Public-Key-Pins", "Public-Key-Pins-Report-Only"}
+
+func dropSiteWideHeaders(h http.Header) {
+	for _, name := range siteWideHeaders {
+		h.Del(name)
 	}
 }
 
