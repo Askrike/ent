@@ -188,7 +188,7 @@ describe('dashboard routes', () => {
     fakeApi.status = { ...fakeApi.status, authenticated: false }
     let response = await get('/sandboxes/mossy-oak?tab=terminal')
     assert.equal(response.status, 303)
-    assert.equal(response.headers.get('Location'), '/login?next=%2Fsandboxes%2Fsalty-sloop%3Ftab%3Dterminal')
+    assert.equal(response.headers.get('Location'), '/login?next=%2Fsandboxes%2Fmossy-oak%3Ftab%3Dterminal')
     let login = await get('/login')
     assert.equal(login.status, 200)
     assert.match(await login.text(), /Sign in to Ent/)
@@ -362,7 +362,7 @@ describe('dashboard routes', () => {
     templates = []
     let html = await (await get('/templates')).text()
     assert.match(html, /No templates yet/)
-    assert.match(html, /bat template save mossy-oak web-stack/)
+    assert.match(html, /ent template save mossy-oak web-stack/)
     templates = saved
   })
 

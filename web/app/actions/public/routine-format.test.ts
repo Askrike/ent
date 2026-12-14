@@ -253,7 +253,7 @@ describe('githubWorkflow', () => {
   it('fires with an idempotency key and polls the run', () => {
     let workflow = githubWorkflow('https://ent.example.com/', 'qa')
     assert.match(workflow, /Idempotency-Key: \$\{\{ github\.run_id \}\}/)
-    assert.match(workflow, /https:\/\/bat\.example\.com\/api\/v1\/runs\/\$\{\{ steps\.fire\.outputs\.run \}\}/)
+    assert.match(workflow, /https:\/\/ent\.example\.com\/api\/v1\/runs\/\$\{\{ steps\.fire\.outputs\.run \}\}/)
     assert.match(workflow, /secrets\.BAT_ROUTINE_URL/)
   })
 })
