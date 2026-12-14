@@ -37,6 +37,11 @@ func updateCmd() *cobra.Command {
 				return err
 			}
 			exe, _ = filepath.EvalSymlinks(exe)
+			var status api.Status
+			if client.Public(cmd.Context(), cfg.URL, http.MethodGet, "/api/v1/status", nil, &status) == nil && status.Version != "" && status.Version == version.Version {
+				success("%s is already %s, the version your server runs", exe, version.Version)
+				return nil
+			}
 			url := fmt.Sprintf("%s/download/bat-%s-%s%s", cfg.URL, runtime.GOOS, runtime.GOARCH, executableSuffix)
 			req, _ := http.NewRequestWithContext(cmd.Context(), http.MethodGet, url, nil)
 			resp, err := http.DefaultClient.Do(req)
@@ -51,8 +56,7 @@ func updateCmd() *cobra.Command {
 				return err
 			}
 			addEntAlias(exe)
-			var status api.Status
-			if client.Public(cmd.Context(), cfg.URL, http.MethodGet, "/api/v1/status", nil, &status) == nil && status.Version != "" {
+			if status.Version != "" {
 				success("updated %s (%s → %s)", exe, version.Version, status.Version)
 				return nil
 			}
