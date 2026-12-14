@@ -135,7 +135,7 @@ func logoutCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:     "logout",
 		GroupID: "admin",
-		Short:   "Forget the stored credentials",
+		Short:   "Sign the CLI out and revoke the token ent login made",
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, _ := client.LoadConfig()
@@ -145,6 +145,9 @@ func logoutCmd() *cobra.Command {
 				return err
 			}
 			success("logged out")
+			if os.Getenv("BAT_SANDBOX_TOKEN") != "" {
+				fmt.Fprintln(os.Stderr, dim("  ent keeps working here with this sandbox's own access."))
+			}
 			return nil
 		},
 	}
