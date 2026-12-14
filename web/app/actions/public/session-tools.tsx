@@ -214,12 +214,14 @@ export function ToolCard(handle: Handle<{ event: SessionEvent; result?: SessionE
     let status = toolStatus(event, results, working)
     let counts = kind === 'edit' ? editCounts(event.tool, event.input) : null
     let detail = kind === 'bash' ? toolCommand(event.input).replace(/\s+/g, ' ') : kind === 'report' ? reportedSummary(event.input) : kind === 'edit' || kind === 'write' || kind === 'read' ? toolPath(event.input) : event.tool === 'ToolSearch' ? '' : toolSummary(event.input)
+    let phrase = toolPhrase(event, status)
+    if (detail && phrase.toLowerCase().includes(detail.toLowerCase())) detail = ''
     return (
       <div class="tool" data-status={status} data-open={open ? '' : undefined}>
         <button type="button" class="tool-head" aria-expanded={open ? 'true' : 'false'} mix={on('click', onToggle)}>
           <Icon name="chevronRight" size={13} class="tool-chevron" />
           <Icon name={kindIcons[kind]} size={14} class="tool-kind" />
-          <span class="tool-phrase">{toolPhrase(event, status)}</span>
+          <span class="tool-phrase">{phrase}</span>
           <span class="tool-summary">{detail}</span>
           {counts && (
             <span class="tool-counts">
