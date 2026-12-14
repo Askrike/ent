@@ -1,0 +1,226 @@
+import type { App, AppAuthKind, AppRequest } from './types.ts'
+
+export const connectAppTool = 'mcp__apps__connect_app'
+
+const appToolPattern = /^mcp__apps__([a-z0-9]+)_(.+)$/
+
+export function isConnectAppTool(tool: string | undefined) {
+  return tool === connectAppTool
+}
+
+export function appTool(tool: string | undefined): { prefix: string; name: string } | null {
+  if (!tool || isConnectAppTool(tool)) return null
+  let match = appToolPattern.exec(tool)
+  return match ? { prefix: match[1], name: match[2] } : null
+}
+
+export function toolPrefix(appId: string) {
+  return appId.replace(/-/g, '')
+}
+
+export function titleCase(word: string) {
+  return word ? word[0].toUpperCase() + word.slice(1) : word
+}
+
+export function appNameForPrefix(prefix: string, apps: Pick<App, 'id' | 'name'>[] = []) {
+  return apps.find((app) => toolPrefix(app.id) === prefix)?.name ?? titleCase(prefix)
+}
+
+export function appToolLabel(tool: string | undefined, apps?: Pick<App, 'id' | 'name'>[]) {
+  let parts = appTool(tool)
+  if (!parts) return null
+  return `${appNameForPrefix(parts.prefix, apps)} · ${parts.name}`
+}
+
+export function connectInput(input: string | undefined): { app: string; reason: string } {
+  try {
+    let parsed = JSON.parse(input ?? '') as Record<string, unknown>
+    return {
+      app: typeof parsed?.app === 'string' ? parsed.app.trim() : '',
+      reason: typeof parsed?.reason === 'string' ? parsed.reason.trim() : '',
+    }
+  } catch {
+    return { app: '', reason: '' }
+  }
+}
+
+export function findAppRequest(requests: AppRequest[], toolUseId: string | undefined) {
+  if (!toolUseId) return undefined
+  return requests.find((request) => request.toolUseId === toolUseId)
+}
+
+export type AppTone = 'success' | 'warn' | 'muted' | 'accent'
+
+export function appStatus(app: App): { label: string; tone: AppTone } | null {
+  if (!app.enabled) return { label: 'Off', tone: 'muted' }
+  if (app.needsAdmin) return { label: 'Needs an admin', tone: 'warn' }
+  if (app.connection?.status === 'needs_reauth') return { label: 'Needs sign-in again', tone: 'warn' }
+  if (app.connection?.status === 'connected') {
+    let tools = app.connection.tools
+    return { label: tools > 0 ? `Connected · ${tools} ${tools === 1 ? 'tool' : 'tools'}` : 'Connected', tone: 'success' }
+  }
+  return null
+}
+
+export function takesPersonalKey(app: Pick<App, 'auth'>) {
+  return app.auth.kind === 'key' && !app.auth.shared
+}
+
+export function connectsItself(app: Pick<App, 'auth'>) {
+  return app.auth.kind === 'none' || (app.auth.kind === 'key' && !!app.auth.shared)
+}
+
+export type AppAction = 'connect' | 'reconnect' | 'key' | 'disconnect' | 'none'
+
+export function appActions(app: App): AppAction[] {
+  if (!app.ready || connectsItself(app)) return []
+  let status = app.connection?.status
+  let start: AppAction = takesPersonalKey(app) ? 'key' : 'connect'
+  if (status === 'needs_reauth') return [takesPersonalKey(app) ? 'key' : 'reconnect', 'disconnect']
+  if (status === 'connected') return ['disconnect']
+  return [start]
+}
+
+export function isConnected(app: App) {
+  return app.enabled && !!app.connection
+}
+
+export function matchesQuery(app: App, query: string) {
+  let words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return true
+  let haystack = [app.name, app.id, app.description, app.category, app.domain].filter(Boolean).join(' ').toLowerCase()
+  return words.every((word) => haystack.includes(word))
+}
+
+export interface AppGroup {
+  key: string
+  title: string
+  apps: App[]
+}
+
+const byName = (a: App, b: App) => a.name.localeCompare(b.name)
+
+export function groupApps(apps: App[], query = ''): AppGroup[] {
+  let shown = apps.filter((app) => matchesQuery(app, query))
+  let connected = shown.filter(isConnected).sort(byName)
+  let categories = new Map<string, App[]>()
+  for (let app of shown) {
+    if (isConnected(app)) continue
+    let category = app.category || 'Other'
+    categories.set(category, [...(categories.get(category) ?? []), app])
+  }
+  let groups: AppGroup[] = connected.length ? [{ key: 'connected', title: 'Connected', apps: connected }] : []
+  for (let category of [...categories.keys()].sort((a, b) => a.localeCompare(b))) {
+    groups.push({ key: `category:${category}`, title: category, apps: categories.get(category)!.sort(byName) })
+  }
+  return groups
+}
+
+export function authorizeHref(appId: string, options: { request?: string; returnTo?: string } = {}) {
+  let params = new URLSearchParams()
+  if (options.request) params.set('request', options.request)
+  if (options.returnTo) params.set('return', options.returnTo)
+  let query = params.toString()
+  return `/api/v1/apps/${encodeURIComponent(appId)}/authorize${query ? `?${query}` : ''}`
+}
+
+export function settingsReturn(appId: string) {
+  return `/settings/apps?connect=${encodeURIComponent(appId)}`
+}
+
+export function appInitial(name: string) {
+  let letter = /[\p{L}\p{N}]/u.exec(name)?.[0] ?? '?'
+  return letter.toUpperCase()
+}
+
+export function appHue(id: string) {
+  let hash = 0
+  for (let char of id) hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  return hash % 360
+}
+
+function text(data: FormData, name: string) {
+  return String(data.get(name) ?? '').trim()
+}
+
+export interface CustomAppBody {
+  name: string
+  mcpUrl: string
+  description?: string
+  authKind: AppAuthKind
+  clientId?: string
+  clientSecret?: string
+  header?: string
+  prefix?: string
+  keyUrl?: string
+  shared?: boolean
+  sharedKey?: string
+}
+
+export function customAppBody(data: FormData): CustomAppBody {
+  let kind = text(data, 'authKind')
+  let authKind: AppAuthKind = kind === 'key' || kind === 'none' ? kind : 'oauth'
+  let body: CustomAppBody = { name: text(data, 'name'), mcpUrl: text(data, 'mcpUrl'), authKind }
+  let description = text(data, 'description')
+  if (description) body.description = description
+  if (authKind === 'oauth') {
+    let clientId = text(data, 'clientId')
+    let clientSecret = text(data, 'clientSecret')
+    if (clientId) body.clientId = clientId
+    if (clientSecret) body.clientSecret = clientSecret
+  }
+  if (authKind === 'key') {
+    let header = text(data, 'header')
+    let prefix = String(data.get('prefix') ?? '')
+    let keyUrl = text(data, 'keyUrl')
+    if (header) body.header = header
+    if (prefix.trim()) body.prefix = prefix
+    if (keyUrl) body.keyUrl = keyUrl
+    if (data.get('shared')) {
+      body.shared = true
+      let sharedKey = text(data, 'sharedKey')
+      if (sharedKey) body.sharedKey = sharedKey
+    }
+  }
+  return body
+}
+
+export interface AppSettingsBody {
+  clientId?: string
+  clientSecret?: string
+  sharedKey?: string
+}
+
+export function appSettingsBody(app: App, data: FormData): AppSettingsBody {
+  let body: AppSettingsBody = {}
+  if (data.has('clientId')) {
+    let clientId = text(data, 'clientId')
+    if (clientId !== (app.auth.clientId ?? '')) body.clientId = clientId
+  }
+  let clientSecret = text(data, 'clientSecret')
+  if (clientSecret) body.clientSecret = clientSecret
+  let sharedKey = text(data, 'sharedKey')
+  if (sharedKey) body.sharedKey = sharedKey
+  return body
+}
+
+export function takesClient(app: Pick<App, 'auth'>) {
+  return app.auth.kind === 'oauth'
+}
+
+export function takesSharedKey(app: Pick<App, 'auth'>) {
+  return app.auth.kind === 'key' && !!app.auth.shared
+}
+
+export function hostOf(url: string | undefined) {
+  if (!url) return ''
+  try {
+    return new URL(url).host.replace(/^www\./, '')
+  } catch {
+    return ''
+  }
+}
+
+export function connectHint(authKind: AppAuthKind, name: string) {
+  return authKind === 'key' ? `Opens Settings → Apps, where you paste your ${name} key.` : `Opens ${name}’s sign-in in a new tab. Claude carries on by itself once you’re connected.`
+}

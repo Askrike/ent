@@ -145,10 +145,28 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/users') body = [adminUser, memberUser]
   else if (request.url === '/api/v1/sizes') body = [{ name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }]
   else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' } }
+  else if (request.url === '/api/v1/apps') body = appsList
+  else if (request.url === '/api/v1/apps/requests') body = appRequests
   else status = 404
   response.writeHead(status, { 'Content-Type': 'application/json' })
   response.end(JSON.stringify(body))
 })
+
+let appsList = {
+  admin: true,
+  redirectUrl: 'http://localhost/api/v1/apps/callback',
+  appsDir: '/var/lib/ent/apps',
+  fileErrors: ['crm.json: the MCP URL of CRM must be an https:// address'],
+  apps: [
+    { id: 'linear', name: 'Linear', category: 'Engineering', description: 'Issues, projects, cycles and comments.', mcpUrl: 'https://mcp.linear.app/mcp', source: 'builtin', auth: { kind: 'oauth' }, enabled: true, ready: true },
+    { id: 'notion', name: 'Notion', category: 'Docs', mcpUrl: 'https://mcp.notion.com/mcp', source: 'builtin', auth: { kind: 'oauth' }, enabled: true, ready: true, connection: { status: 'connected', connectedAt: new Date().toISOString(), tools: 14 } },
+    { id: 'hubspot', name: 'HubSpot', category: 'Sales', mcpUrl: 'https://mcp.hubspot.com/', source: 'builtin', auth: { kind: 'oauth', setupUrl: 'https://developers.hubspot.com/' }, enabled: true, ready: false, needsAdmin: 'HubSpot needs an OAuth app.' },
+  ],
+}
+
+let appRequests = [
+  { id: 'ar_1', sandboxId: 'sb1', sandboxName: 'mossy-oak', toolUseId: 'toolu_1', appId: 'linear', appName: 'Linear', authKind: 'oauth', reason: 'to file the bugs as issues', state: 'asking', connectUrl: 'http://localhost/api/v1/apps/linear/authorize?request=ar_1', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+]
 
 let router: typeof import('../router.ts').router
 
@@ -349,6 +367,22 @@ describe('dashboard routes', () => {
     assert.match(html, /aria-label="Settings pages"/)
     assert.match(html, /<a href="\/users" aria-current="page"[^>]*class="tab"/)
     assert.match(html, /<a href="\/settings" aria-current="page"[^>]*class="nav-link/)
+  })
+
+  it('lists apps connected first and passes a chat request through to Connect', async () => {
+    let response = await get('/settings/apps?connect=linear&request=ar_1')
+    assert.equal(response.status, 200)
+    let html = await response.text()
+    assert.match(html, /href="\/settings\/apps" aria-current="page"/)
+    assert.ok(html.indexOf('Connected · 14 tools') < html.indexOf('Issues, projects, cycles and comments.'))
+    assert.match(html, /Claude in mossy-oak wants to connect/)
+    assert.match(html, /to file the bugs as issues/)
+    assert.match(html, /href="\/api\/v1\/apps\/linear\/authorize\?request=ar_1&amp;return=%2Fsettings%2Fapps%3Fconnect%3Dlinear"/)
+    assert.match(html, /id="app-linear"[^>]*data-focused/)
+    assert.match(html, /Needs an admin/)
+    assert.match(html, /Add a custom app/)
+    assert.match(html, /\/var\/lib\/ent\/apps/)
+    assert.match(html, /crm\.json: the MCP URL/)
   })
 
   it('lists templates with their version, source, setup and a failed re-save', async () => {

@@ -16,6 +16,7 @@ export const routes = route({
   session: get('/sandboxes/:sandboxId/sessions/:sessionId'),
   siteLogin: get('/sandboxes/:sandboxId/logins/:requestId'),
   logins: get('/settings/logins'),
+  apps: get('/settings/apps'),
   share: get('/share/:token'),
   file: get('/files/:token/*name'),
   manifest: get('/manifest.webmanifest'),

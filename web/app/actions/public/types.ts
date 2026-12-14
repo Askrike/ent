@@ -437,6 +437,8 @@ export type LiveEvent =
   | { type: 'template'; template: Template }
   | { type: 'template.deleted'; deleted: string }
   | { type: 'login_request'; loginRequest: SiteLoginRequest }
+  | { type: 'app_request'; appRequest: AppRequest }
+  | { type: 'apps' }
   | { type: 'sessions'; sandboxId: string }
   | { type: 'session.deleted'; sandboxId: string; deleted: string }
   | { type: 'resync' }
@@ -782,4 +784,71 @@ export interface SavedLoginCreate {
 
 export interface SavedLoginUpdate {
   values?: Record<string, string>
+}
+
+export type AppAuthKind = 'oauth' | 'key' | 'none'
+
+export interface AppAuth {
+  kind: AppAuthKind
+  scopes?: string[]
+  clientId?: string
+  hasClientSecret?: boolean
+  setupUrl?: string
+  header?: string
+  prefix?: string
+  keyUrl?: string
+  shared?: boolean
+  hasSharedKey?: boolean
+}
+
+export type AppConnectionStatus = 'connected' | 'needs_reauth'
+
+export interface AppConnection {
+  status: AppConnectionStatus
+  error?: string
+  connectedAt: string
+  tools: number
+}
+
+export interface App {
+  id: string
+  name: string
+  description?: string
+  category?: string
+  domain?: string
+  mcpUrl: string
+  source: 'builtin' | 'custom' | 'file'
+  auth: AppAuth
+  enabled: boolean
+  ready: boolean
+  needsAdmin?: string
+  connection?: AppConnection
+}
+
+export interface AppsList {
+  apps: App[]
+  admin: boolean
+  redirectUrl: string
+  fileErrors?: string[]
+  appsDir?: string
+}
+
+export type AppRequestState = 'asking' | 'connected' | 'declined' | 'expired'
+
+export interface AppRequest {
+  id: string
+  sandboxId: string
+  sandboxName: string
+  claudeId?: string
+  toolUseId?: string
+  appId: string
+  appName: string
+  appDomain?: string
+  authKind: AppAuthKind
+  reason?: string
+  state: AppRequestState
+  connectUrl: string
+  error?: string
+  createdAt: string
+  updatedAt: string
 }

@@ -15,6 +15,7 @@ import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
 import { FileView } from './public/file-view.tsx'
 import { SiteLoginView } from './public/login-view.tsx'
 import { LoginsView } from './public/logins-view.tsx'
+import { AppsView } from './public/apps-view.tsx'
 import { renamedSandboxUrl } from './public/renamed-sandbox.ts'
 import { safeNext } from './public/safe-next.ts'
 import { Icon } from './public/icons.tsx'
@@ -33,7 +34,7 @@ import { TemplatesView } from './public/templates-view.tsx'
 import { RoutineView } from './public/routine-view.tsx'
 import { routineLabel } from './public/routine-format.ts'
 import { RoutinesView } from './public/routines-view.tsx'
-import type { ApiToken, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
+import type { ApiToken, AppRequest, AppsList, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { EveryoneView } from './public/everyone-view.tsx'
 import { WorkerView } from './public/worker-view.tsx'
@@ -514,6 +515,25 @@ export default createController(routes, {
         let [logins, sandboxes] = await Promise.all([api<SavedLogin[]>('/api/v1/logins'), sandboxesOrNull(api)])
         let admin = Boolean(status.user?.admin ?? true)
         return page(context, status, 'settings', 'Logins', <LoginsView logins={logins ?? []} sandboxes={sandboxes ?? []} currentUserId={status.user?.id ?? ''} admin={admin} now={Date.now()} />)
+      })
+    },
+    apps(context) {
+      return withSession(context, async ({ api, status }) => {
+        let requestId = context.url.searchParams.get('request') ?? ''
+        let [list, requests] = await Promise.all([api<AppsList>('/api/v1/apps'), requestId ? api<AppRequest[]>('/api/v1/apps/requests').catch(() => []) : Promise.resolve([])])
+        let admin = Boolean(status.user?.admin ?? true)
+        return page(
+          context,
+          status,
+          'settings',
+          'Apps',
+          <AppsView
+            list={list}
+            admin={admin}
+            focus={context.url.searchParams.get('connect') ?? ''}
+            request={(requests ?? []).find((request) => request.id === requestId)}
+          />,
+        )
       })
     },
     async share(context) {
