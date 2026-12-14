@@ -167,7 +167,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 		if json.Unmarshal(raw, &e) != nil || e.Error == "" {
 			e.Error = strings.TrimSpace(string(raw))
-			if e.Error == "" {
+			if e.Error == "" || strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
 				e.Error = resp.Status
 			}
 		}

@@ -41,3 +41,15 @@ func TestLogoutRevokesOnlyItsOwnLoginToken(t *testing.T) {
 		t.Fatalf("a token made by hand was revoked: %v", deleted)
 	}
 }
+
+func TestServerOriginDropsTheDashboardPath(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://ent.example.com/sessions":          "https://ent.example.com",
+		"https://ent.example.com/sandboxes/x?tab=a": "https://ent.example.com",
+		"https://ent.example.com":                   "https://ent.example.com",
+	} {
+		if got := serverOrigin(in); got != want {
+			t.Errorf("serverOrigin(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

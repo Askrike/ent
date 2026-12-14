@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"slices"
@@ -38,6 +39,14 @@ func normalizeURL(u string) string {
 	return u
 }
 
+func serverOrigin(u string) string {
+	parsed, err := url.Parse(u)
+	if err != nil || parsed.Host == "" {
+		return u
+	}
+	return parsed.Scheme + "://" + parsed.Host
+}
+
 func loginCmd() *cobra.Command {
 	var token string
 	cmd := &cobra.Command{
@@ -56,7 +65,11 @@ func loginCmd() *cobra.Command {
 			}
 			ctx := cmd.Context()
 			var status api.Status
-			if err := client.Public(ctx, cfg.URL, http.MethodGet, "/api/v1/status", nil, &status); err != nil {
+			err := client.Public(ctx, cfg.URL, http.MethodGet, "/api/v1/status", nil, &status)
+			if origin := serverOrigin(cfg.URL); err != nil && origin != cfg.URL && client.Public(ctx, origin, http.MethodGet, "/api/v1/status", nil, &status) == nil {
+				cfg.URL, err = origin, nil
+			}
+			if err != nil {
 				return fmt.Errorf("could not reach %s: %w", cfg.URL, err)
 			}
 			if status.SetupRequired {
