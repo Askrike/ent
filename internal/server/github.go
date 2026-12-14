@@ -233,12 +233,16 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "ent-" + randomID(6)
 	}
-	exp := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)
-	purpose := "github-manifest"
-	if s.setupRequired(r.Context()) {
-		purpose = "github-manifest-setup"
-	}
-	state := exp + "." + s.sign(purpose, exp)
+	state := s.manifestStates.issue(principalFrom(r.Context()).user.ID, s.setupRequired(r.Context()), time.Now())
+	http.SetCookie(w, &http.Cookie{
+		Name:     manifestCookie,
+		Value:    state,
+		Path:     "/api/v1/integrations/github",
+		MaxAge:   int(manifestStateTTL.Seconds()),
+		HttpOnly: true,
+		Secure:   s.secureCookies(),
+		SameSite: http.SameSiteLaxMode,
+	})
 	manifest := map[string]any{
 		"name":                     name,
 		"url":                      s.cfg.BaseURL,
@@ -269,6 +273,46 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"action": action, "manifest": string(b)})
 }
 
+const (
+	manifestCookie   = "bat_github_manifest"
+	manifestStateTTL = time.Hour
+)
+
+type manifestState struct {
+	userID  string
+	setup   bool
+	expires time.Time
+}
+
+type manifestStates struct {
+	mu     sync.Mutex
+	states map[string]manifestState
+}
+
+func (m *manifestStates) issue(userID string, setup bool, now time.Time) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.states == nil {
+		m.states = map[string]manifestState{}
+	}
+	for key, st := range m.states {
+		if now.After(st.expires) {
+			delete(m.states, key)
+		}
+	}
+	state := randomURLSafe(24)
+	m.states[state] = manifestState{userID: userID, setup: setup, expires: now.Add(manifestStateTTL)}
+	return state
+}
+
+func (m *manifestStates) take(state string, now time.Time) (manifestState, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st, ok := m.states[state]
+	delete(m.states, state)
+	return st, ok && now.Before(st.expires)
+}
+
 func unexpired(exp string) bool {
 	n, err := strconv.ParseInt(exp, 10, 64)
 	return err == nil && time.Now().Unix() <= n
@@ -284,10 +328,24 @@ func (s *Server) validState(state, purpose string) bool {
 
 func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 	state := r.URL.Query().Get("state")
-	duringSetup := s.validState(state, "github-manifest-setup")
-	if !duringSetup && !s.validState(state, "github-manifest") {
+	cookie, err := r.Cookie(manifestCookie)
+	if err != nil || state == "" || !hmac.Equal([]byte(cookie.Value), []byte(state)) {
+		http.Error(w, "this GitHub App was not started from this browser; start again from the dashboard", http.StatusBadRequest)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: manifestCookie, Value: "", Path: "/api/v1/integrations/github", MaxAge: -1, Secure: s.secureCookies()})
+	started, ok := s.manifestStates.take(state, time.Now())
+	if !ok {
 		http.Error(w, "invalid or expired state; start again from the dashboard", http.StatusBadRequest)
 		return
+	}
+	duringSetup := started.setup
+	if !duringSetup {
+		p, signedIn := s.authenticate(r)
+		if !signedIn || !p.admin() || p.user.ID != started.userID {
+			http.Error(w, "sign in as the admin who started creating the GitHub App, then start again from Settings", http.StatusForbidden)
+			return
+		}
 	}
 	if duringSetup && !s.setupRequired(r.Context()) {
 		http.Error(w, "this server was already set up; the admin can create a new GitHub App from Settings", http.StatusConflict)

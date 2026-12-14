@@ -555,6 +555,8 @@ flowchart LR
 | `--dist-dir` (`BAT_DIST_DIR`) | | Directory with the `bat-*` and `bat-agent-*` binaries served to workers |
 | `--admin-github` (`BAT_ADMIN_GITHUB`) | | GitHub username of the admin; only that account can claim or keep the admin role |
 | `--secret-key-file` (`BAT_SECRET_KEY_FILE`) | `secrets.key` in `--data` | Key that encrypts secrets in the database; keep it outside `--data` (see [Secrets at rest](docs/self-hosting.md#secrets-at-rest)) |
+| `--trusted-proxy` (`BAT_TRUSTED_PROXIES`) | loopback only | IPs or CIDRs of reverse proxies whose `X-Forwarded-For` names the client, for rate limits and worker addresses |
+| `--webhook-rate` (`BAT_WEBHOOK_RATE`) | `60` | Calls a minute each routine webhook accepts before answering 429 |
 
 `ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data`, `--url` and `--secret-key-file`.
 

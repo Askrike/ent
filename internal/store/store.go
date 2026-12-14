@@ -299,8 +299,34 @@ func (s *Store) DeleteSession(ctx context.Context, idHash string) error {
 }
 
 func (s *Store) CreateAPIToken(ctx context.Context, t api.APIToken, hash, userID string) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, user_id) VALUES (?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), userID)
+	var expires any
+	if t.ExpiresAt != nil {
+		expires = unix(*t.ExpiresAt)
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, user_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), userID, expires)
 	return err
+}
+
+func (s *Store) SignOutEverywhere(ctx context.Context, userID, keepSessionHash, keepTokenID string) (int, int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer tx.Rollback()
+	sessions, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ? AND id != ?`, userID, keepSessionHash)
+	if err != nil {
+		return 0, 0, err
+	}
+	tokens, err := tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE user_id = ? AND sandbox_id = '' AND id != ?`, userID, keepTokenID)
+	if err != nil {
+		return 0, 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, 0, err
+	}
+	endedSessions, _ := sessions.RowsAffected()
+	revokedTokens, _ := tokens.RowsAffected()
+	return int(endedSessions), int(revokedTokens), nil
 }
 
 type TokenOwner struct {
@@ -313,7 +339,7 @@ type TokenOwner struct {
 func (s *Store) APITokenByHash(ctx context.Context, hash string) (TokenOwner, error) {
 	var o TokenOwner
 	var adminFlag int
-	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0) FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ?`, hash).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag)
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0) FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)`, hash, time.Now().Unix()).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, ErrNotFound
 	}
@@ -375,7 +401,7 @@ func (s *Store) DeleteSandboxTokens(ctx context.Context, sandboxID string) error
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToken, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, prefix, created_at, last_used_at FROM api_tokens WHERE sandbox_id = '' AND user_id = ? ORDER BY created_at DESC`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, name, prefix, created_at, last_used_at, expires_at FROM api_tokens WHERE sandbox_id = '' AND user_id = ? ORDER BY created_at DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -384,12 +410,13 @@ func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToke
 	for rows.Next() {
 		var t api.APIToken
 		var created int64
-		var last sql.NullInt64
-		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last); err != nil {
+		var last, expires sql.NullInt64
+		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last, &expires); err != nil {
 			return nil, err
 		}
 		t.CreatedAt = time.Unix(created, 0).UTC()
 		t.LastUsedAt = fromUnix(last)
+		t.ExpiresAt = fromUnix(expires)
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -406,10 +433,31 @@ func (s *Store) DeleteAPIToken(ctx context.Context, id, userID string) error {
 	return nil
 }
 
+const MaxPendingDeviceCodes = 1000
+
+var ErrTooManyDeviceCodes = errors.New("too many sign-ins are waiting for approval")
+
 func (s *Store) CreateDeviceCode(ctx context.Context, codeHash, userCode, name string, ttl time.Duration) error {
 	now := time.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO device_codes (code_hash, user_code, name, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`, codeHash, userCode, name, unix(now), unix(now.Add(ttl)))
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM device_codes WHERE expires_at <= ?`, unix(now)); err != nil {
+		return err
+	}
+	var pending int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM device_codes`).Scan(&pending); err != nil {
+		return err
+	}
+	if pending >= MaxPendingDeviceCodes {
+		return ErrTooManyDeviceCodes
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO device_codes (code_hash, user_code, name, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`, codeHash, userCode, name, unix(now), unix(now.Add(ttl))); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) DeviceCodeName(ctx context.Context, userCode string) (string, error) {
@@ -421,8 +469,8 @@ func (s *Store) DeviceCodeName(ctx context.Context, userCode string) (string, er
 	return name, err
 }
 
-func (s *Store) ApproveDeviceCode(ctx context.Context, userCode, token string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE device_codes SET approved = 1, token = ? WHERE user_code = ? AND approved = 0 AND expires_at > ?`, token, userCode, time.Now().Unix())
+func (s *Store) ApproveDeviceCode(ctx context.Context, userCode, userID string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE device_codes SET approved = 1, user_id = ? WHERE user_code = ? AND approved = 0 AND expires_at > ?`, userID, userCode, time.Now().Unix())
 	if err != nil {
 		return err
 	}
@@ -432,25 +480,33 @@ func (s *Store) ApproveDeviceCode(ctx context.Context, userCode, token string) e
 	return nil
 }
 
-func (s *Store) PollDeviceCode(ctx context.Context, codeHash string) (string, string, error) {
-	var approved int
-	var token sql.NullString
+type DeviceApproval struct {
+	Status string
+	UserID string
+	Name   string
+}
+
+func (s *Store) PollDeviceCode(ctx context.Context, codeHash string) (DeviceApproval, error) {
+	var out DeviceApproval
 	var exp int64
-	err := s.db.QueryRowContext(ctx, `SELECT approved, token, expires_at FROM device_codes WHERE code_hash = ?`, codeHash).Scan(&approved, &token, &exp)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "expired", "", nil
+	err := s.db.QueryRowContext(ctx, `DELETE FROM device_codes WHERE code_hash = ? AND approved = 1 AND user_id != '' AND expires_at > ? RETURNING user_id, name`, codeHash, time.Now().Unix()).Scan(&out.UserID, &out.Name)
+	if err == nil {
+		out.Status = "approved"
+		return out, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return out, err
+	}
+	err = s.db.QueryRowContext(ctx, `SELECT expires_at FROM device_codes WHERE code_hash = ?`, codeHash).Scan(&exp)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && time.Now().Unix() >= exp {
+		out.Status = "expired"
+		return out, nil
 	}
 	if err != nil {
-		return "", "", err
+		return out, err
 	}
-	if approved == 1 && token.Valid {
-		s.db.ExecContext(ctx, `DELETE FROM device_codes WHERE code_hash = ?`, codeHash)
-		return "approved", token.String, nil
-	}
-	if time.Now().Unix() > exp {
-		return "expired", "", nil
-	}
-	return "pending", "", nil
+	out.Status = "pending"
+	return out, nil
 }
 
 func (s *Store) CreateJoinToken(ctx context.Context, t api.JoinToken, hash string) error {

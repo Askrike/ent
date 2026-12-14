@@ -65,6 +65,12 @@ var migrations = []migration{
 		`ALTER TABLE sandboxes ADD COLUMN forked_from_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE sandboxes ADD COLUMN forked_from_name TEXT NOT NULL DEFAULT ''`,
 	),
+	execAll(
+		`DELETE FROM device_codes`,
+		`ALTER TABLE device_codes ADD COLUMN user_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE api_tokens ADD COLUMN expires_at INTEGER`,
+		`ALTER TABLE routine_triggers ADD COLUMN signing_secret TEXT NOT NULL DEFAULT ''`,
+	),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

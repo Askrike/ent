@@ -77,6 +77,10 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if e.UserID != "" && !p.admin() && e.UserID != p.user.ID {
 				continue
 			}
+			if e.Node != nil && !p.admin() {
+				member := memberNodeView(*e.Node)
+				e.Node = &member
+			}
 			b, _ := json.Marshal(e)
 			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", e.Type, b)
 			flusher.Flush()

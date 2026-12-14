@@ -383,6 +383,16 @@ func (c *Client) ListAPITokens(ctx context.Context) ([]api.APIToken, error) {
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/tokens", nil, &out)
 }
 
+func (c *Client) CreateAPIToken(ctx context.Context, req api.CreateAPITokenRequest) (api.APIToken, error) {
+	var out api.APIToken
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/tokens", req, &out)
+}
+
+func (c *Client) SignOutEverywhere(ctx context.Context, keepCurrent bool) (api.SignOutEverywhereResult, error) {
+	var out api.SignOutEverywhereResult
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/auth/sign-out-everywhere", api.SignOutEverywhereRequest{KeepCurrent: keepCurrent}, &out)
+}
+
 func (c *Client) DeleteAPIToken(ctx context.Context, id string) error {
 	return c.Do(ctx, http.MethodDelete, "/api/v1/tokens/"+url.PathEscape(id), nil, nil)
 }

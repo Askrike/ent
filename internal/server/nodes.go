@@ -87,11 +87,24 @@ func (s *Server) listNodeViews(ctx context.Context) ([]api.Node, error) {
 	return nodes, nil
 }
 
+func memberNodeView(n api.Node) api.Node {
+	n.Address = ""
+	n.Info.Hostname = ""
+	n.Info.Kernel = ""
+	n.Info.OS = ""
+	return n
+}
+
 func (s *Server) handleListNodes(w http.ResponseWriter, r *http.Request) {
 	nodes, err := s.listNodeViews(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if !principalFrom(r.Context()).admin() {
+		for i := range nodes {
+			nodes[i] = memberNodeView(nodes[i])
+		}
 	}
 	writeJSON(w, http.StatusOK, nodes)
 }

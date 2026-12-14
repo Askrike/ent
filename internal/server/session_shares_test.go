@@ -27,8 +27,8 @@ func TestSessionShareLinks(t *testing.T) {
 	owner := addUser(t, s, "owner", false)
 	member := addUser(t, s, "member", false)
 	addSandbox(t, s, owner.ID, "sbshare", "")
-	ownerToken, _ := s.newAPIToken(ctx, owner.ID, "test")
-	memberToken, _ := s.newAPIToken(ctx, member.ID, "test")
+	ownerToken, _ := s.newAPIToken(ctx, owner.ID, "test", nil)
+	memberToken, _ := s.newAPIToken(ctx, member.ID, "test", nil)
 	sharePath := "/api/v1/sandboxes/sbshare/sessions/" + sid + "/share"
 
 	if got := shareCall(s, "GET", sharePath, ownerToken.Token, ""); got.Code != http.StatusOK || strings.TrimSpace(got.Body.String()) != "null" {

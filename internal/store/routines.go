@@ -53,6 +53,7 @@ type TriggerRecord struct {
 	Kind       api.TriggerKind
 	Spec       TriggerSpec
 	SecretHash string
+	Signing    string
 	NextFireAt *time.Time
 	LastFireAt *time.Time
 	Enabled    bool
@@ -134,8 +135,8 @@ func (s *Store) CountRoutines(ctx context.Context, where string, args ...any) (i
 }
 
 func insertTrigger(ctx context.Context, tx execer, t TriggerRecord) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO routine_triggers (id, routine_id, kind, spec, secret_hash, next_fire_at, last_fire_at, enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.ID, t.RoutineID, string(t.Kind), jsonText(t.Spec), t.SecretHash, nullableMilli(t.NextFireAt), nullableMilli(t.LastFireAt), flag(t.Enabled))
+	_, err := tx.ExecContext(ctx, `INSERT INTO routine_triggers (id, routine_id, kind, spec, secret_hash, signing_secret, next_fire_at, last_fire_at, enabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.ID, t.RoutineID, string(t.Kind), jsonText(t.Spec), t.SecretHash, t.Signing, nullableMilli(t.NextFireAt), nullableMilli(t.LastFireAt), flag(t.Enabled))
 	return err
 }
 
@@ -240,14 +241,14 @@ func (s *Store) DeleteRoutine(ctx context.Context, id string) error {
 	return tx.Commit()
 }
 
-const triggerCols = `id, routine_id, kind, spec, secret_hash, next_fire_at, last_fire_at, enabled`
+const triggerCols = `id, routine_id, kind, spec, secret_hash, signing_secret, next_fire_at, last_fire_at, enabled`
 
 func scanTrigger(row interface{ Scan(...any) error }) (TriggerRecord, error) {
 	var t TriggerRecord
 	var kind, spec string
 	var next, last sql.NullInt64
 	var enabled int
-	err := row.Scan(&t.ID, &t.RoutineID, &kind, &spec, &t.SecretHash, &next, &last, &enabled)
+	err := row.Scan(&t.ID, &t.RoutineID, &kind, &spec, &t.SecretHash, &t.Signing, &next, &last, &enabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -311,6 +312,11 @@ func (s *Store) SetTriggerNext(ctx context.Context, id string, next *time.Time) 
 
 func (s *Store) SetTriggerSecret(ctx context.Context, id, hash string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE routine_triggers SET secret_hash = ? WHERE id = ?`, hash, id)
+	return affected(res, err)
+}
+
+func (s *Store) SetTriggerSigning(ctx context.Context, id, secret string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE routine_triggers SET signing_secret = ? WHERE id = ?`, secret, id)
 	return affected(res, err)
 }
 
