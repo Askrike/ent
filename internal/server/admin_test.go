@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -308,7 +309,7 @@ func TestAdminUsersPageAndDetail(t *testing.T) {
 
 func TestBillingSummaryIsSignedAndFailsSoftly(t *testing.T) {
 	var gotPath, gotSignature string
-	answer := `{"plan":"$100","status":"active","credit":42.5,"wallet":3,"trial_used":true,"link":"https://billing.example/admin/users/u1"}`
+	answer := `{"plan":"100","status":"active","credit":41960000,"wallet":-120000,"trial_used":true,"link":"https://billing.example/admin/users/u1"}`
 	fail := false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
@@ -332,7 +333,7 @@ func TestBillingSummaryIsSignedAndFailsSoftly(t *testing.T) {
 	if gotPath != "/v1/users/"+alice.ID+"/summary" || !strings.HasPrefix(gotSignature, "t=") {
 		t.Fatalf("billing was called at %q with %q", gotPath, gotSignature)
 	}
-	if !got.Available || got.Summary == nil || got.Summary.Plan != "$100" || got.Summary.Credit != 42.5 || !got.Summary.TrialUsed || got.Summary.Link == "" || got.Error != "" {
+	if !got.Available || got.Summary == nil || got.Summary.Plan != "100" || got.Summary.Credit != 41960000 || got.Summary.Wallet != -120000 || !got.Summary.TrialUsed || got.Summary.Link == "" || got.Error != "" {
 		t.Fatalf("summary %+v", got)
 	}
 	answer = `{"plan":"x","link":"javascript:alert(1)"}`
@@ -347,5 +348,43 @@ func TestBillingSummaryIsSignedAndFailsSoftly(t *testing.T) {
 	}
 	if detail := decode[api.AdminUserDetail](t, call(s, "GET", "/api/v1/admin/users/"+alice.ID, token)); !detail.Billing {
 		t.Fatal("the detail does not say billing is on")
+	}
+}
+
+func TestBillingNeverListsUsageFromBeforeItWasTurnedOn(t *testing.T) {
+	dir := t.TempDir()
+	plain, err := New(Config{BaseURL: "https://ent.example.com", DataDir: dir, Addr: ":0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sandboxWithDisk(t, plain, "node1", api.SandboxRunning, 30)
+	if err := plain.store.CheckpointUsage(t.Context(), time.Now().Add(5*time.Minute), func(store.SandboxRecord) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	if hours, _ := plain.store.TopUsersByRunningHours(t.Context(), time.Now().Add(-time.Hour), time.Now().Add(10*time.Minute), 5); len(hours) != 1 {
+		t.Fatalf("usage is not recorded without billing: %+v", hours)
+	}
+	plain.Close()
+	secretFile := dir + "/billing.secret"
+	if err := os.WriteFile(secretFile, []byte(testBillingSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	billed, err := New(Config{BaseURL: "https://ent.example.com", DataDir: dir, Addr: ":0", BillingURL: "https://billing.example", BillingSecretFile: secretFile})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { billed.Close() })
+	var page billingUsagePage
+	json.Unmarshal(serve(billed, signedBillingRequest("GET", "/api/v1/billing/usage?after=0", "", time.Now())).Body.Bytes(), &page)
+	if len(page.Segments) != 0 {
+		t.Fatalf("billing sees usage from before it was on: %+v", page.Segments)
+	}
+	sandboxWithDisk(t, billed, "node1", api.SandboxRunning, 30)
+	if err := billed.store.CheckpointUsage(t.Context(), time.Now().Add(5*time.Minute), func(store.SandboxRecord) bool { return false }); err != nil {
+		t.Fatal(err)
+	}
+	json.Unmarshal(serve(billed, signedBillingRequest("GET", "/api/v1/billing/usage?after=0", "", time.Now())).Body.Bytes(), &page)
+	if len(page.Segments) != 1 {
+		t.Fatalf("segments made with billing on: %+v", page.Segments)
 	}
 }

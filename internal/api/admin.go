@@ -154,12 +154,12 @@ type AuditPage struct {
 }
 
 type BillingSummary struct {
-	Plan      string  `json:"plan"`
-	Status    string  `json:"status"`
-	Credit    float64 `json:"credit"`
-	Wallet    float64 `json:"wallet"`
-	TrialUsed bool    `json:"trial_used"`
-	Link      string  `json:"link"`
+	Plan      string `json:"plan"`
+	Status    string `json:"status"`
+	Credit    int64  `json:"credit"`
+	Wallet    int64  `json:"wallet"`
+	TrialUsed bool   `json:"trial_used"`
+	Link      string `json:"link"`
 }
 
 type AdminBilling struct {

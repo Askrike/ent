@@ -146,13 +146,13 @@ The control plane checks every running sandbox once every 5 minutes, in one loop
 
 ### Users and the admin
 
-Everyone signs in with GitHub through the server's GitHub App. On a fresh server the admin is whoever creates the GitHub App through the setup link: they are signed in straight after installing it. When the app belongs to your personal account, signing in with that account also claims the admin role. To pin the admin to one account anyway, set `BAT_ADMIN_GITHUB=<username>` (or `--admin-github`, or `--admin` on the install script). The admin adds other GitHub usernames on the **Users** page or with `ent users add <username> --cpus 8 --memory 16 --disk 200`, and changes quotas with `ent users quota`. A quota of 0 means no limit, and the admin has none.
+Everyone signs in with GitHub through the server's GitHub App. On a fresh server the admin is whoever creates the GitHub App through the setup link: they are signed in straight after installing it. When the app belongs to your personal account, signing in with that account also claims the admin role. To pin the admin to one account anyway, set `BAT_ADMIN_GITHUB=<username>` (or `--admin-github`, or `--admin` on the install script). The admin adds other GitHub usernames on **Admin → Users** or with `ent users add <username> --cpus 8 --memory 16 --disk 200`, and changes quotas with `ent users quota`. A quota of 0 means no limit, and the admin has none.
 
 If the admin loses access to their GitHub account, restart the server with `BAT_ADMIN_GITHUB` set to another username. The admin role moves to that account on its next sign-in.
 
 ### Open signup
 
-By default only people the admin added can sign in (`--signup invite`). With `--signup open` (`BAT_SIGNUP=open`), anyone who signs in with GitHub gets a member account on their first sign-in, with the quota in `--default-quota` (`BAT_DEFAULT_QUOTA`), for example `cpus=4,memory=8,disk=100` (memory and disk in GB). Without a default quota, new members have no limit, so set one on any server that is open to the internet. The admin still sees everyone on the **Users** page, can change each quota and can remove people. With the Docker install, put both variables under `environment:` of the `ent` service.
+By default only people the admin added can sign in (`--signup invite`). With `--signup open` (`BAT_SIGNUP=open`), anyone who signs in with GitHub gets a member account on their first sign-in, with the quota in `--default-quota` (`BAT_DEFAULT_QUOTA`), for example `cpus=4,memory=8,disk=100` (memory and disk in GB). Without a default quota, new members have no limit, so set one on any server that is open to the internet. The admin still sees everyone on **Admin → Users**, can change each quota, suspend people and remove them. With the Docker install, put both variables under `environment:` of the `ent` service.
 
 ### Billing hooks
 
@@ -161,7 +161,32 @@ ent can ask an outside billing service before any sandbox runs, so a server can 
 - Before a sandbox is created, started (by a person, the CLI, the MCP server, a routine, a scheduled message or Slack), forked or created from a template, ent POSTs `{"action","user","sandbox","running"}` to `<billing-url>/v1/authorize` and waits at most 5 seconds for `{"allow": true}` or `{"allow": false, "reason": "..."}`. Anything else refuses the start with "Billing is unavailable, try again in a minute". Refusals answer `402` with the code `billing_required` and a link to `/billing`, which the dashboard shows as a toast. A sandbox that was already running when its worker reconnects is not asked about again.
 - ent records usage as segments that open when a sandbox starts running and close when it stops, errors, is deleted or its worker disconnects. Running segments are closed and reopened every 5 minutes. The service reads closed segments with `GET /api/v1/billing/usage?after=<id>&limit=1000`; IDs are given when a segment closes, so they only grow and a listed segment never changes.
 - `GET /api/v1/billing/users/<id>` describes an account and what it runs, and `POST /api/v1/billing/users/<id>/stop` stops all of its sandboxes. These routes accept only the billing signature, never a user's token.
+- An admin's user page asks `GET <billing-url>/v1/users/<id>/summary`, signed the same way with an empty body, for `{"plan","status","credit","wallet","trial_used","link"}` and shows it in a Billing panel with a link to `link`. When the service does not answer within 5 seconds or answers anything else, the panel says "Billing unavailable".
+- Usage segments are recorded whether billing is on or not, because the admin console counts running hours from them. The billing routes list only segments made after billing was turned on, so turning it on later never charges for earlier use. Without billing, segments older than 60 days are deleted.
 - When billing is on, Settings shows a Billing section that opens `/billing`. That route redirects a signed-in person to `<billing-url>/portal?ticket=<base64url(json)>.<hex HMAC>`, where the JSON is `{"uid","login","admin","exp"}` and expires after a minute.
+
+### Operating a public server
+
+These options and pages help when strangers can sign up, for example with `--signup open`. None of them is specific to one hosting provider.
+
+**The admin console.** Admins get **Admin** in the sidebar: an Overview with sign-ups per day for 30 days, people active in the last 7 and 30 days, sandboxes running now with the vCPUs and memory they hold against your connected workers, sandboxes started and created today, the people with the most running hours this week, and the flagged sandboxes below. **Users** searches by login or name and filters by status (active, invited, suspended), sign-up date and last seen, sorted by sign-up, last seen, running hours, sandboxes or login, 50 to a page. Each user has a page with their GitHub profile and account age, quota, sandboxes with their state, size, worker, last activity and traffic sent in the last day, running hours per day for 30 days, their last 50 sign-ins with time, IP address and browser (kept for at most 180 days), their flags and, with billing on, a Billing panel. The same data is in the API under `/api/v1/admin/` and in the CLI: `ent admin users list --status suspended`, `ent admin users show <login>`, `ent admin users suspend <login> --reason "…"`, `ent admin users unsuspend <login>` and `ent admin audit --since 7d`.
+
+**Suspending someone** stops all of their sandboxes, signs them out everywhere, revokes their API tokens and every sandbox token, and refuses their dashboard sessions, the CLI's device sign-in, the MCP server, their routines, webhooks, scheduled messages, Slack requests, session share links and the metadata service of their sandboxes. Nothing is deleted, and billing is never asked about a suspended person, because ent refuses first. When they try to sign in they see the reason you gave. Unsuspending lets them sign in again; their old tokens stay revoked. **Deleting** a user, which asks you to type their login, deletes their sandboxes, routines, templates, tokens, saved logins, environment variables and other secrets, and unlinks their Slack accounts.
+
+**Abuse signals.** Every worker reports, from the host, the bytes each running sandbox sent and received on its network interface and the CPU time of its VM, every 15 seconds. ent keeps hourly totals for 35 days and flags:
+
+| Signal | Option | Env | Default |
+|---|---|---|---|
+| A sandbox sent more than this in 24 hours | `--abuse-egress-gb` | `BAT_ABUSE_EGRESS_GB` | `50` |
+| A sandbox of an account younger than `--abuse-new-account-age` sent more than this in 24 hours | `--abuse-new-account-egress-gb` | `BAT_ABUSE_NEW_ACCOUNT_EGRESS_GB` | `5` |
+| How long an account counts as new | `--abuse-new-account-age` | `BAT_ABUSE_NEW_ACCOUNT_AGE` | `168h` |
+| A sandbox kept its vCPUs busier than this percentage… | `--abuse-cpu-percent` | `BAT_ABUSE_CPU_PERCENT` | `90` |
+| …for this long without a break | `--abuse-cpu-for` | `BAT_ABUSE_CPU_FOR` | `2h` |
+| One person created this many sandboxes within an hour | `--abuse-sandboxes-per-hour` | `BAT_ABUSE_SANDBOXES_PER_HOUR` | `10` |
+
+Set any of them to 0 to turn that signal off. Flags show on the Overview and the user's page with Stop sandbox, Suspend user and Dismiss; a dismissed flag returns if the same thing still happens a day later. The admin's own sandboxes are never flagged, and flags older than 90 days are deleted. ent only flags; it never stops or suspends anyone by itself. Combine this with `--sandbox-block-ports 25,465,587` against mail spam and a `--default-quota` for open signup.
+
+**Audit log.** Every change an admin makes is recorded with who, what, when and the details: adding, changing the quota of, suspending, unsuspending and deleting users, dismissing flags, starting, stopping, restarting, moving, deleting or running commands in someone else's sandbox, app, Slack and GitHub App settings, and worker changes and join tokens. **Admin → Audit log** filters by admin, target, action and time. Entries are kept for 2 years, at most 200,000.
 
 ### Upgrading a server that used a password
 

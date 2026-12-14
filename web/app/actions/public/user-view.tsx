@@ -9,11 +9,20 @@ import { Avatar, Icon } from './icons.tsx'
 import { QuotaMeters } from './quota.tsx'
 import { toast } from './toast.ts'
 import type { AdminBilling, AdminUser, AdminUserDetail } from './types.ts'
-import { Dialog, ErrorText, Spinner, StatusPill, prefersAutofocus } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, Spinner, StatusPill, prefersAutofocus } from './ui.tsx'
 import { QuotaFields, readQuota } from './users-view.tsx'
 
-function money(value: number) {
-  return value.toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+function money(micros: number) {
+  return (micros / 1_000_000).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+}
+
+const billingStatuses: Record<string, string> = {
+  none: 'No plan',
+  trialing: 'Trial',
+  active: 'Active',
+  past_due: 'Payment failed, retrying',
+  canceled: 'Canceled',
+  exempt: 'Exempt',
 }
 
 function BillingPanel(handle: Handle<{ userId: string }>) {
@@ -48,9 +57,9 @@ function BillingPanel(handle: Handle<{ userId: string }>) {
           ) : summary ? (
             <dl class="facts">
               <dt>Plan</dt>
-              <dd>{summary.plan || 'None'}</dd>
+              <dd>{summary.plan ? `${money(Number(summary.plan) * 1_000_000)} a month` : 'None'}</dd>
               <dt>Status</dt>
-              <dd>{summary.status || '—'}</dd>
+              <dd>{billingStatuses[summary.status] ?? summary.status}</dd>
               <dt>Credit</dt>
               <dd>{money(summary.credit)}</dd>
               <dt>Wallet</dt>
@@ -76,9 +85,12 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
   let pending = false
   let error: string | null = null
   let confirmLogin = ''
+  let welcoming = false
+  let origin = ''
 
   handle.queueTask(() => {
     now = Date.now()
+    origin = location.origin
     handle.update()
   })
 
@@ -193,6 +205,18 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
           </div>
           {!u.admin && !self && (
             <div class="user-profile-actions">
+              <button
+                type="button"
+                class="btn btn-ghost"
+                title="Setup command"
+                mix={on('click', () => {
+                  welcoming = true
+                  handle.update()
+                })}
+              >
+                <Icon name="link" size={14} />
+                Setup command
+              </button>
               {u.suspendedAt ? (
                 <button type="button" class="btn" disabled={pending} mix={on('click', unsuspend)}>
                   <Icon name="circleCheck" size={14} />
@@ -378,6 +402,36 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
             reload()
           }}
         />
+
+        <Dialog
+          open={welcoming}
+          onClose={() => {
+            welcoming = false
+            handle.update()
+          }}
+          icon="link"
+          title={`Send this to ${u.login}`}
+          description="They paste it into a terminal on their Mac, Linux or Windows machine. It installs the ent CLI, has them sign in with GitHub as this user, connects Claude and starts their first sandbox."
+          footer={
+            <button
+              type="button"
+              class="btn btn-primary"
+              mix={on('click', () => {
+                welcoming = false
+                handle.update()
+              })}
+            >
+              Done
+            </button>
+          }
+        >
+          <div class="stack">
+            <CodeBlock code={`curl -fsSL ${origin}/install-cli.sh | sh`} hero wrap />
+            <span class="hint">On Windows, in PowerShell:</span>
+            <CodeBlock code={`irm ${origin}/install-cli.ps1 | iex`} wrap />
+            <span class="hint">The command is the same for everyone and holds no secret.</span>
+          </div>
+        </Dialog>
 
         <Dialog
           open={editingQuota}

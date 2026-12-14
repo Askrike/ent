@@ -41,6 +41,9 @@ Changes must keep all of these. Most have a test that fails when they break.
 19. Control plane and worker code never runs a shell, never turns off TLS or Origin checks, never reads credentials from query strings, never creates an `http.Server` without timeouts, never sets a cookie that is not HttpOnly and Secure, and never imports `math/rand`. `internal/archtest` enforces this; its allowlists need a reason for each entry.
 20. Everything the control plane sends a worker passes through `requestDecoders` in `internal/worker/requests.go`, which validates IDs before any handler runs; a test sends hostile IDs through every decoder and fails if the server sends a request the worker has no decoder for. A network namespace test (`TestFirewallNetns…`) sends real packets through the firewall in CI.
 
+21. A suspended person authenticates nowhere: dashboard sessions, API and sandbox tokens, CLI device sign-in, webhooks, routine runs, Slack requests, session share links and their sandboxes' metadata service refuse them, and starting any of their sandboxes is refused before billing is asked. Suspending revokes their sessions and tokens for good.
+22. Every route an admin uses to change something is written to the audit log with who, what and when (`auditedAdminRoutes` in `internal/server/audit.go`; a test fails on an admin route that is missing), and so is an admin acting on someone else's sandbox. Host-measured traffic and CPU of sandboxes reach admins only, never a member's view of a worker.
+
 ## Hardening checklist for self-hosters
 
 - Serve previews from a separate registrable domain (`--preview-domain example-preview.net`), so a preview never shares a site, and its cookies, with the dashboard.
@@ -51,4 +54,5 @@ Changes must keep all of these. Most have a test that fails when they break.
 - Use `BAT_SANDBOX_ALLOW_NETS` only for hosts sandboxes really need on your network.
 - If other people use your instance, block outgoing mail with `--sandbox-block-ports 25,465,587` (`BAT_SANDBOX_BLOCK_PORTS`), so sandboxes cannot send spam from your workers' addresses.
 - Run plain HTTP only on localhost. Over a network, sign-in cookies and tokens would travel unencrypted.
+- On a server open to sign-ups, set `--default-quota` and `--sandbox-block-ports 25,465,587`, and watch Admin → Overview for flagged sandboxes (see "Operating a public server" in `docs/self-hosting.md`).
 - Update regularly: run `install-server.sh` again, and the worker install command on other workers.
