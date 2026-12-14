@@ -1280,13 +1280,21 @@ function eventTime(event: SessionEvent) {
 
 const collapsedUserLines = 14
 
+function isLongPrompt(text: string) {
+  return text.split('\n').length > collapsedUserLines || text.length > 1200
+}
+
 function UserBubble(handle: Handle<{ text: string }>) {
   return () => {
     let { text, files } = splitAttachments(handle.props.text)
     return (
       <>
         {files.length > 0 && <SentAttachments files={files} />}
-        {text && <div class="msg-user-bubble">{text}</div>}
+        {text && (
+          <div class="msg-user-bubble" data-clamped={isLongPrompt(text) ? '' : undefined}>
+            {text}
+          </div>
+        )}
       </>
     )
   }
@@ -1297,7 +1305,7 @@ function UserMessage(handle: Handle<{ event: SessionEvent }>) {
   return () => {
     let { event } = handle.props
     let { text, files } = splitAttachments(event.text ?? '')
-    let long = text.split('\n').length > collapsedUserLines || text.length > 1200
+    let long = isLongPrompt(text)
     let clamped = long && !showAll
     let label = event.from?.kind === 'person' ? null : fromLabel(event.from)
     return (

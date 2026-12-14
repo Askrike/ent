@@ -142,6 +142,10 @@ export function Composer(
       }
       uploading = false
     }
+    if (new TextEncoder().encode(prompt).length > messageLimitBytes) {
+      toast.error('This message is too long to send', 'Messages can be up to 100 KB. Attach long text as a file instead.')
+      return
+    }
     let sentAttachments = attachments.items
     let rollback = handle.props.onSubmit(prompt, mode)
     let target = handle.props.target
@@ -450,6 +454,8 @@ export function Composer(
     )
   }
 }
+
+const messageLimitBytes = 100 << 10
 
 function isMac() {
   return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
