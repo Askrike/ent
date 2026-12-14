@@ -109,3 +109,13 @@ func TestSandboxLinksAreWrittenOutForThisSandbox(t *testing.T) {
 		}
 	}
 }
+
+func TestNoShippedSandboxSkillIsRetired(t *testing.T) {
+	for _, f := range sandboxSkillFiles(strings.NewReplacer()) {
+		for _, retired := range retiredSandboxSkills {
+			if strings.HasPrefix(f.Path, path.Join(sandboxSkillsDir, retired)+"/") {
+				t.Fatalf("%s ships and is retired, so every configure would delete it", f.Path)
+			}
+		}
+	}
+}

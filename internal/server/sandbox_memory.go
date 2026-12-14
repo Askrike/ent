@@ -111,7 +111,7 @@ func sandboxMemory(rec store.SandboxRecord) string {
 
 const sandboxSkillsDir = "/home/user/.claude/skills"
 
-var retiredSandboxSkills = []string{"bat-about", "bat-share-ports", "bat-keep-running", "bat-source-code", "bat-files", "bat-github", "bat-claude", "bat-machine", "bat-secrets-and-logins", "bat-sharing", "bat", "ent-desktop", "ent-parallel-agents", "ent-preview-apps", "ent-sandboxes"}
+var retiredSandboxSkills = []string{"bat-about", "bat-share-ports", "bat-keep-running", "bat-source-code", "bat-files", "bat-github", "bat-claude", "bat-machine", "bat-secrets-and-logins", "bat-sharing", "bat", "bat-desktop", "bat-parallel-agents", "bat-preview-apps", "bat-sandboxes"}
 
 func removeRetiredSandboxSkills() string {
 	paths := make([]string, len(retiredSandboxSkills))

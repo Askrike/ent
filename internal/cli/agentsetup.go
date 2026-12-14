@@ -193,12 +193,12 @@ func batSkillNames() []string {
 	return names
 }
 
-var retiredSkillNames = []string{"ent-desktop", "ent-parallel-agents", "ent-preview-apps", "ent-sandboxes"}
+var retiredSkillNames = []string{"bat-desktop", "bat-parallel-agents", "bat-preview-apps", "bat-sandboxes"}
 
 func removeRetiredSkills(dir string) {
 	for _, name := range retiredSkillNames {
 		skill, err := os.ReadFile(filepath.Join(dir, name, "SKILL.md"))
-		if err == nil && strings.Contains(string(skill), "Ent") {
+		if err == nil && strings.Contains(string(skill), "b\u00e5t") {
 			os.RemoveAll(filepath.Join(dir, name))
 		}
 	}
