@@ -36,6 +36,7 @@ pub enum Command {
     RenameSandbox(String),
     OpenTerminal(String),
     OpenDesktop(String),
+    OpenDesktopInBrowser(String),
     OpenPreview(String, u16),
     RunRoutine(String),
     OpenDashboard,

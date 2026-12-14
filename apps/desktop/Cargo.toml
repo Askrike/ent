@@ -23,6 +23,9 @@ log = "0.4"
 sha2 = "0.11"
 image = { version = "0.25", default-features = false, features = ["png"] }
 env_logger = { version = "0.11", default-features = false, features = ["auto-color"] }
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+webpki-roots = "1"
+flate2 = "1"
 
 [build-dependencies]
 embed-resource = "3"
