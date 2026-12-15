@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -61,6 +62,10 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "team_id": "T7", "team": "Gamma", "user_id": "UBOT7", "bot_id": "B7"})
 		case "bots.info":
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "bot": map[string]any{"app_id": "A1"}})
+		case "openid.connect.token":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "access_token": "xoxp-openid"})
+		case "openid.connect.userInfo":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "https://slack.com/user_id": "UME", "https://slack.com/team_id": "T1", "https://slack.com/team_name": "Acme", "name": "Me"})
 		case "users.info":
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "user": map[string]any{"name": "karl", "profile": map[string]any{"display_name": "Karl"}}})
 		case "conversations.list":
@@ -360,5 +365,27 @@ func TestIsSlackAppName(t *testing.T) {
 		if got := isSlackAppName(name); got != want {
 			t.Errorf("isSlackAppName(%q) = %v, want %v", name, got, want)
 		}
+	}
+}
+
+func TestSlackLinkFinishesWhenTheBrowserDropsTheFirstCallback(t *testing.T) {
+	s := newTestServer(t)
+	newFakeSlack(t)
+	admin := addUser(t, s, "admin", true)
+	setupSlack(t, s, admin)
+	state := s.newSlackState(t.Context(), "link", admin.ID, "")
+	target := "/api/v1/slack/oauth/callback?code=from-slack&state=" + state
+
+	dropped, cancel := context.WithCancel(context.Background())
+	cancel()
+	first := httptest.NewRecorder()
+	s.handleSlackCallback(first, httptest.NewRequest(http.MethodGet, target, nil).WithContext(dropped))
+	if links := s.userSlackLinks(t.Context(), admin.ID); len(links) != 1 || links[0].SlackUserID != "UME" {
+		t.Fatalf("links after a dropped callback: %+v (%d %s)", links, first.Code, first.Body)
+	}
+	second := httptest.NewRecorder()
+	s.handleSlackCallback(second, httptest.NewRequest(http.MethodGet, target, nil))
+	if second.Code != http.StatusOK || !strings.Contains(second.Body.String(), "Slack is linked") {
+		t.Fatalf("repeated callback: %d %s", second.Code, second.Body)
 	}
 }

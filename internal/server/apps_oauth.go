@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	appAuthTTL         = 15 * time.Minute
-	appRepeatWait      = 10 * time.Second
-	appDiscoveryMaxAge = 24 * time.Hour
+	appAuthTTL          = 15 * time.Minute
+	appRepeatWait       = 10 * time.Second
+	callbackWorkTimeout = time.Minute
+	appDiscoveryMaxAge  = 24 * time.Hour
 )
 
 var errNeedsReconnect = errors.New("needs to be connected again")
@@ -201,6 +202,10 @@ func (s *Server) browserAuth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+func callbackContext(r *http.Request) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(r.Context()), callbackWorkTimeout)
+}
+
 func safeReturn(raw string) string {
 	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") {
 		return raw
@@ -209,6 +214,9 @@ func safeReturn(raw string) string {
 }
 
 func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := callbackContext(r)
+	defer cancel()
+	r = r.WithContext(ctx)
 	q := r.URL.Query()
 	state := q.Get("state")
 	s.apps.mu.Lock()
@@ -229,7 +237,7 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 		s.repeatedAppCallback(w, r, p)
 		return
 	}
-	ctx := r.Context()
+
 	a, _ := s.resolvedApp(ctx, p.appID)
 	name := a.def.Name
 	if name == "" {

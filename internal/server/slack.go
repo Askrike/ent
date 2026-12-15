@@ -368,7 +368,9 @@ type slackOpenIDUser struct {
 }
 
 func (s *Server) handleSlackCallback(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+	ctx, cancel := callbackContext(r)
+	defer cancel()
+	r = r.WithContext(ctx)
 	q := r.URL.Query()
 	s.slack.mu.Lock()
 	s.slackPendingLocked(ctx)
