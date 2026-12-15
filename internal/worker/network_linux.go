@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -71,9 +72,44 @@ func linkExists(name string) bool {
 	return err == nil
 }
 
+const networkdConfigDir = "/etc/systemd/network"
+
+func networkdUnmanagedBridge() string {
+	return fmt.Sprintf("[Match]\nName=%s\n\n[Link]\nUnmanaged=yes\n", BridgeName)
+}
+
+func writeNetworkdUnmanagedBridge(dir string) (bool, error) {
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return false, nil
+	}
+	path := filepath.Join(dir, "00-"+BridgeName+"-unmanaged.network")
+	want := []byte(networkdUnmanagedBridge())
+	if have, err := os.ReadFile(path); err == nil && bytes.Equal(have, want) {
+		return false, nil
+	}
+	if err := os.WriteFile(path, want, 0o644); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func keepBridgeFromNetworkd() error {
+	changed, err := writeNetworkdUnmanagedBridge(networkdConfigDir)
+	if err != nil || !changed {
+		return err
+	}
+	if _, err := exec.LookPath("networkctl"); err == nil {
+		_ = run("networkctl", "reload")
+	}
+	return nil
+}
+
 func (n Network) Setup(blockedPorts []int) error {
 	if err := enableForwarding(); err != nil {
 		return err
+	}
+	if err := keepBridgeFromNetworkd(); err != nil {
+		return fmt.Errorf("keep %s away from systemd-networkd: %w", BridgeName, err)
 	}
 	if !linkExists(BridgeName) {
 		if err := run("ip", "link", "add", BridgeName, "type", "bridge"); err != nil {
