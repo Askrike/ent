@@ -150,6 +150,7 @@ const appLogoFiles: Record<string, string> = {
   clickup: 'clickup.svg',
   close: 'close.png',
   cloudflare: 'cloudflare.svg',
+  'ent-garden': 'ent.svg',
   figma: 'figma.svg',
   gmail: 'gmail.svg',
   granola: 'granola.svg',

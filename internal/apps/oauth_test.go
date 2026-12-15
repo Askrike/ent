@@ -48,4 +48,10 @@ func TestCatalogueEntries(t *testing.T) {
 	if !slices.Contains(NeedsClient, "figma") || figma.Auth.SetupURL == "" {
 		t.Fatalf("figma needs an admin client and a setup link: %+v", figma)
 	}
+	for _, name := range []string{"ent.garden", "ent", "https://ent.garden", "ent-garden"} {
+		garden, ok := Match(Builtin, name)
+		if !ok || garden.ID != "ent-garden" || garden.MCPURL != "https://ent.garden/x/agents/mcp" || garden.Auth.Kind != AuthKey || garden.Auth.Header != "Authorization" || garden.Auth.Prefix != "Bearer " {
+			t.Fatalf("%s: %+v", name, garden)
+		}
+	}
 }

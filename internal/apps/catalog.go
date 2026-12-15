@@ -137,6 +137,7 @@ var Builtin = []Def{
 	{ID: "stripe", Name: "Stripe", Category: "Payments", Domain: "stripe.com", MCPURL: "https://mcp.stripe.com", Description: "Customers, payments, subscriptions and docs."},
 	{ID: "hubspot", Name: "HubSpot", Category: "Sales", Domain: "hubspot.com", MCPURL: "https://mcp.hubspot.com/", Description: "CRM contacts, companies and deals.", Auth: Auth{Kind: AuthOAuth, SetupURL: "https://developers.hubspot.com/docs/apps/developer-platform/build-apps/integrate-with-the-remote-hubspot-mcp-server"}},
 	{ID: "asana", Name: "Asana", Category: "Projects", Domain: "asana.com", MCPURL: "https://mcp.asana.com/v2/mcp", Description: "Tasks, projects and goals.", Auth: Auth{Kind: AuthOAuth, SetupURL: "https://app.asana.com/0/my-apps"}},
+	{ID: "ent-garden", Name: "ent.garden", Category: "Engineering", Domain: "ent.garden", MCPURL: "https://ent.garden/x/agents/mcp", Description: "Sandboxes on hosted ent. Connect with a SolvaPay agent key; Claude buys credit with it.", Auth: Auth{Kind: AuthKey}, Aliases: []string{"ent", "ent garden", "entgarden", "ent cloud", "ent.cloud", "hosted ent"}},
 	{ID: "box", Name: "Box", Category: "Docs", Domain: "box.com", MCPURL: "https://mcp.box.com", Description: "Files, folders and Box AI.", Auth: Auth{Kind: AuthOAuth, SetupURL: "https://app.box.com/developers/console"}},
 }
 
