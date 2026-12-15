@@ -98,6 +98,7 @@ public final class NewSessionModel {
 
     public func startSandbox() async {
         guard let sandbox else { return }
+        failure = nil
         startingSandbox = true
         defer { startingSandbox = false }
         do {

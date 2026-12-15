@@ -65,6 +65,7 @@ struct SessionsTab: View {
 
 struct SessionList: View {
     let account: Account
+    @Environment(Router.self) private var router
     let query: String
     let showArchived: Bool
     @Binding var actionError: ShownError?
@@ -72,7 +73,7 @@ struct SessionList: View {
     var body: some View {
         let sections = Inbox.sections(account.sessions, query: query, includeArchived: showArchived)
         List {
-            if case .offline(let reason) = account.connection, account.loadState == .loaded {
+            if !sections.isEmpty, let reason = staleReason {
                 OfflineBanner(reason: reason)
                     .listRowSeparator(.hidden)
             }
@@ -113,6 +114,12 @@ struct SessionList: View {
         .animation(.default, value: sections.map(\.id))
     }
 
+    private var staleReason: String? {
+        if case .failed(let message) = account.loadState { return message }
+        if case .offline(let reason) = account.connection, account.loadState == .loaded { return reason }
+        return nil
+    }
+
     @ViewBuilder
     private func emptyState(isEmpty: Bool) -> some View {
         if isEmpty {
@@ -135,7 +142,12 @@ struct SessionList: View {
                     ContentUnavailableView {
                         Label("No Sessions Yet", systemImage: "bubble.left.and.text.bubble.right")
                     } description: {
-                        Text(account.sandboxes.contains { $0.state == .running } ? "Start a Claude session in one of your sandboxes." : "Start a sandbox, then start a Claude session in it.")
+                        Text(account.sandboxes.contains { $0.state == .running } ? "Start a Claude session in one of your sandboxes." : account.sandboxes.isEmpty ? "Claude works in a sandbox, your own computer in the cloud. Make one first." : "Start a sandbox, then start a Claude session in it.")
+                    } actions: {
+                        if !account.sandboxes.contains(where: { $0.state == .running }) {
+                            Button(account.sandboxes.isEmpty ? "Make a Sandbox" : "Go to Sandboxes") { router.tab = .sandboxes }
+                                .buttonStyle(.bordered)
+                        }
                     }
                 }
             }
@@ -156,6 +168,7 @@ struct SessionList: View {
 struct SessionRow: View {
     let session: ClaudeSession
     let children: Int
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -165,7 +178,7 @@ struct SessionRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(session.displayTitle)
                         .font(.body.weight(session.unread || session.activity == .needsYou ? .semibold : .regular))
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                     Spacer(minLength: 8)
                     Text(RelativeTime.short(session.sortDate == .distantPast ? nil : session.sortDate))
                         .font(.subheadline)

@@ -8,6 +8,7 @@ struct SandboxesTab: View {
     @State private var path: [Route] = []
     @State private var creating: NewSandboxRequest?
     @State private var actionError: ShownError?
+    @State private var deletingTemplate: SandboxTemplate?
 
     init(account: Account) {
         self.account = account
@@ -47,9 +48,9 @@ struct SandboxesTab: View {
                             TemplateRow(template: template) {
                                 creating = NewSandboxRequest(template: template.name)
                             }
-                            .swipeActions(edge: .trailing) {
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                 Button("Delete", systemImage: "trash", role: .destructive) {
-                                    act { try await account.deleteTemplate(template) }
+                                    deletingTemplate = template
                                 }
                             }
                         }
@@ -70,6 +71,18 @@ struct SandboxesTab: View {
                 await fleet.poll()
             }
             .overlay { emptyState }
+            .confirmationDialog(
+                "Delete the template \(deletingTemplate?.name ?? "")?",
+                isPresented: Binding(get: { deletingTemplate != nil }, set: { if !$0 { deletingTemplate = nil } }),
+                titleVisibility: .visible,
+                presenting: deletingTemplate
+            ) { template in
+                Button("Delete Template", role: .destructive) {
+                    act { try await account.deleteTemplate(template) }
+                }
+            } message: { _ in
+                Text("Sandboxes already made from it keep working. New sandboxes can't start from it any more.")
+            }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -160,6 +173,7 @@ struct SandboxRow: View {
     let busy: Bool
     var live: FleetStatsModel.Live?
     var start: (() -> Void)?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: 12) {
@@ -169,7 +183,7 @@ struct SandboxRow: View {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(sandbox.name)
                             .font(.body.weight(.medium))
-                            .lineLimit(1)
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                         if sandbox.state != .running {
                             Text(sandbox.state.label)
                                 .font(.subheadline)
@@ -180,12 +194,17 @@ struct SandboxRow: View {
                     Text(detail)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(typeSize.isAccessibilitySize ? 4 : 1)
+                    if typeSize.isAccessibilitySize, !busy, !sandbox.state.isTransitioning, let live, sandbox.state == .running {
+                        Text(live.summary)
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 Spacer(minLength: 8)
                 if busy || sandbox.state.isTransitioning {
                     ProgressView()
-                } else if let live, sandbox.state == .running {
+                } else if let live, sandbox.state == .running, !typeSize.isAccessibilitySize {
                     LiveUsage(live: live)
                 }
             }
@@ -206,7 +225,7 @@ struct SandboxRow: View {
         if sandbox.cpus > 0 { parts.append("\(sandbox.cpus) vCPU") }
         if sandbox.memoryMB > 0, live == nil { parts.append(Usage.memory(megabytes: sandbox.memoryMB)) }
         if sessions > 0 { parts.append(sessions == 1 ? "1 session" : "\(sessions) sessions") }
-        if sandbox.workerOffline { parts.append("Worker offline") }
+        if sandbox.workerOffline { parts.append("Its server is offline") }
         return parts.joined(separator: " · ")
     }
 
@@ -423,6 +442,7 @@ struct NewSandboxView: View {
             }
             .navigationTitle("New Sandbox")
             .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(creating)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

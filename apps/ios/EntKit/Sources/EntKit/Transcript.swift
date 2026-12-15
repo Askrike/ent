@@ -168,6 +168,11 @@ public struct TranscriptLog: Sendable {
         return event
     }
 
+    public func pendingAppTool(working: Bool) -> SessionEvent? {
+        guard working, let event = currentActivity, event.tool.hasPrefix("mcp__"), event.tool.hasSuffix("__connect_app") else { return nil }
+        return event
+    }
+
     public var userPrompts: [String] {
         var prompts: [String] = []
         for event in events where event.kind == .user && !event.text.isEmpty && prompts.last != event.text {

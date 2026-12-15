@@ -7,6 +7,7 @@ struct RoutinesTab: View {
     @State private var creating = false
     @State private var query = ""
     @State private var actionError: ShownError?
+    @State private var deleting: Routine?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -17,12 +18,12 @@ struct RoutinesTab: View {
                             NavigationLink(value: Route.routine(routine.id)) {
                                 RoutineRow(routine: routine, busy: account.busyRoutines.contains(routine.id))
                             }
-                            .swipeActions(edge: .leading) {
+                            .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                 Button("Run Now", systemImage: "play.fill") { act { try await account.runNow(routine) } }
                                     .tint(.accentColor)
                             }
                             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                                Button("Delete", systemImage: "trash", role: .destructive) { act { try await account.delete(routine) } }
+                                Button("Delete", systemImage: "trash", role: .destructive) { deleting = routine }
                                 if routine.status != .done && routine.status != .expired {
                                     Button(routine.isPaused ? "Resume" : "Pause", systemImage: routine.isPaused ? "play.circle" : "pause.circle") {
                                         act { try await account.setPaused(routine, !routine.isPaused) }
@@ -40,6 +41,18 @@ struct RoutinesTab: View {
             .searchable(text: $query, prompt: "Search routines")
             .refreshable { await account.reloadRoutines() }
             .overlay { emptyState }
+            .confirmationDialog(
+                "Delete \(deleting?.displayName ?? "this routine")?",
+                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                titleVisibility: .visible,
+                presenting: deleting
+            ) { routine in
+                Button("Delete Routine", role: .destructive) {
+                    act { try await account.delete(routine) }
+                }
+            } message: { _ in
+                Text("It stops running. Its past runs and sessions stay.")
+            }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button {
@@ -74,7 +87,16 @@ struct RoutinesTab: View {
     @ViewBuilder
     private var emptyState: some View {
         if account.routines.isEmpty {
-            if !account.routinesLoaded {
+            if !account.routinesLoaded, let problem = account.routinesError {
+                ContentUnavailableView {
+                    Label("Couldn't Load Routines", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(problem)
+                } actions: {
+                    Button("Try Again") { Task { await account.reloadRoutines() } }
+                        .buttonStyle(.bordered)
+                }
+            } else if !account.routinesLoaded {
                 ProgressView("Loading routines…")
             } else {
                 ContentUnavailableView {
@@ -474,6 +496,8 @@ struct NewRoutineView: View {
                 } footer: {
                     if let error {
                         Text(error).foregroundStyle(Color.entDanger)
+                    } else if let problem = draft.problem, !draft.prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text(problem).foregroundStyle(Color.entWarning)
                     } else {
                         Text("Times use \(TimeZone.current.identifier). Advanced options such as webhooks, retries and several triggers are in the dashboard.")
                     }
@@ -481,6 +505,7 @@ struct NewRoutineView: View {
             }
             .navigationTitle("New Routine")
             .navigationBarTitleDisplayMode(.inline)
+            .interactiveDismissDisabled(saving)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

@@ -56,11 +56,11 @@ public final class AppModel {
 
     private func expire() {
         guard let account else { return }
-        account.deactivate()
+        account.close()
         store.clear()
         let host = account.credentials.server.absoluteString
         self.account = nil
-        notice = "Your sign-in expired. Sign in again to continue."
+        notice = "You were signed out. Sign in again to continue."
         showSignIn(server: host)
     }
 
@@ -68,7 +68,7 @@ public final class AppModel {
         guard let account else { return }
         account.deactivate()
         try? await account.client.revokeCurrentToken()
-        account.cache.clear()
+        account.close()
         store.clear()
         let host = account.credentials.server.absoluteString
         self.account = nil

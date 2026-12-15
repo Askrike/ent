@@ -108,7 +108,7 @@ struct SettingsView: View {
                     }
                     .disabled(signingOut)
                 } footer: {
-                    Text("Signing out revokes this iPhone's token on the server. Users, workers and API tokens are managed in the dashboard.")
+                    Text("Signing out revokes this iPhone's sign-in on the server. API tokens and server administration are in the web dashboard.")
                 }
                 Section {
                     LabeledContent("Version", value: version)
@@ -123,17 +123,17 @@ struct SettingsView: View {
                     Task { await app.signOut() }
                 }
             }
-            .alert("Something Went Wrong", isPresented: Binding(get: { settings.error != nil }, set: { if !$0 { settings.clearError() } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(settings.error ?? "")
-            }
             .task {
                 await settings.load()
                 let status = await UNUserNotificationCenter.current().notificationSettings()
                 denied = status.authorizationStatus == .denied
                 if denied { alerts = false }
             }
+        }
+        .alert("Something Went Wrong", isPresented: Binding(get: { settings.error != nil }, set: { if !$0 { settings.clearError() } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(settings.error ?? "")
         }
     }
 
@@ -267,6 +267,7 @@ struct EnvironmentView: View {
     @State private var key = ""
     @State private var value = ""
     @State private var formError: String?
+    @State private var deleting: EnvVar?
 
     var body: some View {
         List {
@@ -282,9 +283,9 @@ struct EnvironmentView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                    .swipeActions {
+                    .swipeActions(allowsFullSwipe: false) {
                         Button("Delete", systemImage: "trash", role: .destructive) {
-                            Task { await settings.deleteVariable(variable) }
+                            deleting = variable
                         }
                     }
                     .contextMenu {
@@ -301,6 +302,18 @@ struct EnvironmentView: View {
         }
         .entPageBackground()
         .navigationTitle("Environment")
+        .confirmationDialog(
+            "Delete \(deleting?.key ?? "this variable")?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible,
+            presenting: deleting
+        ) { variable in
+            Button("Delete Variable", role: .destructive) {
+                Task { await settings.deleteVariable(variable) }
+            }
+        } message: { _ in
+            Text("Its value can't be shown again. Programs already running keep it until they restart.")
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button {

@@ -26,6 +26,11 @@ struct NewSessionView: View {
                         DictationButton(dictation: dictation, text: $model.prompt)
                     }
                 }
+                if let failure = model.failure {
+                    Section {
+                        FailureText(failure: failure)
+                    }
+                }
                 Section("Sandbox") {
                     Picker("Sandbox", selection: sandboxSelection) {
                         ForEach(model.choices) { sandbox in
@@ -69,10 +74,6 @@ struct NewSessionView: View {
                     .pickerStyle(.segmented)
                 } header: {
                     Text("Model")
-                } footer: {
-                    if let failure = model.failure {
-                        FailureText(failure: failure)
-                    }
                 }
             }
             .navigationTitle("New Session")
@@ -103,6 +104,10 @@ struct NewSessionView: View {
                 promptFocused = true
                 model.loadFolders()
             }
+            .onChange(of: model.failure) { _, failure in
+                if failure != nil { promptFocused = false }
+            }
+            .interactiveDismissDisabled(model.starting)
             .sensoryFeedback(.success, trigger: started)
         }
         .presentationDetents([.large])

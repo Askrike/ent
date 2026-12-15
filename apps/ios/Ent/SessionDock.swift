@@ -40,6 +40,10 @@ struct SessionDock: View {
         .animation(.snappy(duration: 0.25), value: showsJump)
         .animation(.snappy(duration: 0.25), value: model.shownPrompt?.signature)
         .animation(.snappy(duration: 0.25), value: model.pendingQuestion?.event.id)
+        .animation(.snappy(duration: 0.25), value: model.appRequest?.id)
+        .task(id: model.pendingAppEvent?.id) {
+            await model.loadAppRequests()
+        }
     }
 
     @ViewBuilder
@@ -55,6 +59,67 @@ struct SessionDock: View {
         } else if model.pendingLoginEvent != nil || model.loginRequest != nil {
             LoginCard(model: model)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let request = model.appRequest {
+            AppRequestCard(model: model, request: request)
+                .id(request.id)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let event = model.pendingAppEvent {
+            CardContainer(title: ToolLabel.phrase(tool: event.tool, input: event.input, running: true), systemImage: "puzzlepiece.extension.fill") {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Getting the Connect card ready…").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}
+
+struct AppRequestCard: View {
+    let model: SessionModel
+    let request: AppRequest
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        CardContainer(title: request.isPayment ? "Claude needs you to pay" : "Claude wants to connect \(request.appName)", systemImage: request.isPayment ? "creditcard.fill" : "puzzlepiece.extension.fill") {
+            let detail = request.isPayment ? request.payReason : request.reason
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !request.error.isEmpty {
+                Text(request.error)
+                    .font(.footnote)
+                    .foregroundStyle(Color.entDanger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let url = request.url {
+                Button {
+                    openURL(url)
+                } label: {
+                    Text(request.actionTitle).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.ink)
+                .disabled(model.answering)
+            }
+            Text(request.hint)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if request.isPayment {
+                    Button("I've Paid") {
+                        Task { await model.markPaid(request) }
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(model.answering)
+                }
+                Spacer()
+                Button("Decline", role: .destructive) {
+                    Task { await model.decline(request) }
+                }
+                .disabled(model.answering)
+            }
         }
     }
 }
@@ -351,6 +416,9 @@ struct LoginCard: View {
             if let request {
                 LoginFormView(model: model, request: request)
             }
+        }
+        .onChange(of: request?.id) { _, id in
+            if id == nil { showingForm = false }
         }
     }
 
@@ -677,36 +745,48 @@ struct StatusLine: View {
 struct StoppedSandboxBar: View {
     let model: SessionModel
     let sandbox: Sandbox
-    @State private var error: String?
+    @State private var failure: ShownError?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: "moon.zzz")
-                Text(sandbox.state.isTransitioning ? "\(sandbox.name) is \(sandbox.state.label.lowercased())…" : "\(sandbox.name) is \(sandbox.state.label.lowercased()).")
+                Image(systemName: sandbox.state == .error ? "exclamationmark.triangle" : "moon.zzz")
+                Text(sentence)
                     .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer()
                 if sandbox.state == .stopped || sandbox.state == .error {
                     Button("Start") {
+                        failure = nil
                         Task {
                             do {
                                 try await model.account.start(sandbox)
                             } catch {
-                                self.error = Account.describe(error)
+                                failure = ShownError(error)
                             }
                         }
                     }
                     .buttonStyle(.ink)
                     .disabled(model.account.busySandboxes.contains(sandbox.id))
-                } else {
+                } else if sandbox.state.isTransitioning {
                     ProgressView()
                 }
             }
-            if let error {
-                Text(error).font(.caption).foregroundStyle(Color.entDanger)
+            if let failure {
+                FailureText(failure: failure)
+                    .font(.caption)
             }
         }
         .padding(.vertical, 4)
+    }
+
+    private var sentence: String {
+        switch sandbox.state {
+        case .stopped: "\(sandbox.name) is stopped. Start it to message Claude."
+        case .error: "\(sandbox.name) hit a problem. Try starting it again."
+        case .unknown: "Checking \(sandbox.name)…"
+        default: "\(sandbox.name) is \(sandbox.state.label.lowercased())…"
+        }
     }
 }
 

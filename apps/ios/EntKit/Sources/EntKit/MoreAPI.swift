@@ -163,3 +163,17 @@ extension APIClient {
         _ = try await call("DELETE", APIClient.sessionPath(key) + "/share")
     }
 }
+
+extension APIClient {
+    public func appRequests() async throws -> [AppRequest] {
+        try await list("/api/v1/apps/requests")
+    }
+
+    public func declineAppRequest(_ id: String) async throws -> AppRequest {
+        try await send("POST", "/api/v1/apps/requests/\(APIClient.segment(id))/decline")
+    }
+
+    public func markAppRequestPaid(_ id: String) async throws -> AppRequest {
+        try await send("POST", "/api/v1/apps/requests/\(APIClient.segment(id))/paid")
+    }
+}

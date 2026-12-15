@@ -211,6 +211,31 @@ import Testing
         #expect(model.loginRequest == nil)
     }
 
+    @Test func showsAndDeclinesAppConnectRequests() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("GET", "/api/v1/apps/requests", json: #"[{"id":"ar1","sandboxId":"sb1","claudeId":"s1","toolUseId":"t","appId":"linear","appName":"Linear","authKind":"oauth","reason":"File the bug","state":"asking","connectUrl":"https://ent.example.com/api/v1/apps/linear/authorize?request=ar1"},{"id":"ar2","sandboxId":"sb1","claudeId":"s9","appName":"Notion","state":"asking","connectUrl":"https://x"},{"id":"ar3","kind":"pay","sandboxId":"sb2","appName":"Shop","state":"asking","connectUrl":"https://shop"}]"#)
+        transport.on("POST", "/api/v1/apps/requests/ar1/decline", json: #"{"id":"ar1","sandboxId":"sb1","claudeId":"s1","appName":"Linear","state":"declined","connectUrl":""}"#)
+        let account = account(transport)
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, working: true))
+        let model = SessionModel(key: key, account: account)
+        model.handle(.backlog([event("1", .user, text: "file it"), event("2", .toolUse, tool: "mcp__apps__connect_app", input: #"{"app":"linear"}"#, toolUseId: "t")], earlier: false))
+        #expect(model.pendingAppEvent?.toolUseId == "t")
+        #expect(ToolLabel.phrase(tool: "mcp__apps__connect_app", input: #"{"app":"linear"}"#, running: true) == "Waiting for you to connect linear")
+        #expect(model.appRequest == nil)
+        await model.loadAppRequests()
+        #expect(model.appRequest?.id == "ar1")
+        #expect(model.appRequest?.actionTitle == "Connect Linear")
+        #expect(model.appRequest?.url?.host == "ent.example.com")
+        await model.decline(model.appRequest!)
+        #expect(model.appRequest == nil)
+        #expect(account.appRequests["ar1"]?.settledText == "You declined to connect Linear")
+        #expect(account.appRequests["ar3"]?.isPayment == true)
+        let pushed = try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"app_request","appRequest":{"id":"ar4","sandboxId":"sb1","claudeId":"s1","appName":"GitHub","state":"asking","connectUrl":"https://g"}}"#.utf8))
+        account.handle(pushed)
+        #expect(model.appRequest?.id == "ar4")
+    }
+
     @Test func signsOutAndRevokesTheToken() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/tokens", json: #"[{"id":"tk1","name":"ent for iPhone","prefix":"bat_123456"},{"id":"tk2","name":"cli","prefix":"bat_999999"}]"#)

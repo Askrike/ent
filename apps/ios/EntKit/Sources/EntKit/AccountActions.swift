@@ -40,9 +40,13 @@ extension Account {
     }
 
     public func reloadRoutines() async {
-        if let fresh = try? await client.routines() {
+        do {
+            let fresh = try await client.routines()
             if fresh != routines { routines = fresh }
             routinesLoaded = true
+            routinesError = nil
+        } catch {
+            routinesError = Account.describe(error)
         }
     }
 

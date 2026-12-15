@@ -145,7 +145,13 @@ public enum ToolLabel {
         case .message:
             let to = ToolInput.string(input, "to")
             return to.isEmpty ? (running ? "Sending a message" : "Sent a message") : "\(running ? "Sending" : "Sent") a message to \(to)"
-        case .other: return "\(running ? "Running" : "Ran") \(name(tool))"
+        case .other:
+            if tool.hasPrefix("mcp__"), tool.hasSuffix("__connect_app") {
+                let app = ToolInput.string(input, "app")
+                let shown = app.isEmpty ? "an app" : app
+                return running ? "Waiting for you to connect \(shown)" : "Asked you to connect \(shown)"
+            }
+            return "\(running ? "Running" : "Ran") \(name(tool))"
         }
     }
 }

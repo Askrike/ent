@@ -577,3 +577,102 @@ public struct SessionShare: Decodable, Sendable, Equatable {
         access = c.value(.access, or: "")
     }
 }
+
+public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
+    public enum State: String, Codable, Sendable {
+        case asking, connected, declined, expired, paid, unknown
+    }
+
+    public var id: String
+    public var kind: String
+    public var payReason: String
+    public var sandboxId: String
+    public var claudeId: String
+    public var toolUseId: String
+    public var appId: String
+    public var appName: String
+    public var appDomain: String
+    public var authKind: String
+    public var reason: String
+    public var state: State
+    public var connectUrl: String
+    public var error: String
+    public var updatedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, kind, payReason, sandboxId, claudeId, toolUseId, appId, appName, appDomain, authKind, reason, state, connectUrl, error, updatedAt
+    }
+
+    public init(id: String, sandboxId: String, appName: String, state: State, kind: String = "", claudeId: String = "", toolUseId: String = "", connectUrl: String = "") {
+        self.id = id
+        self.kind = kind
+        payReason = ""
+        self.sandboxId = sandboxId
+        self.claudeId = claudeId
+        self.toolUseId = toolUseId
+        appId = ""
+        self.appName = appName
+        appDomain = ""
+        authKind = ""
+        reason = ""
+        self.state = state
+        self.connectUrl = connectUrl
+        error = ""
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        kind = c.value(.kind, or: "")
+        payReason = c.value(.payReason, or: "")
+        sandboxId = c.value(.sandboxId, or: "")
+        claudeId = c.value(.claudeId, or: "")
+        toolUseId = c.value(.toolUseId, or: "")
+        appId = c.value(.appId, or: "")
+        appName = c.value(.appName, or: "")
+        appDomain = c.value(.appDomain, or: "")
+        authKind = c.value(.authKind, or: "")
+        reason = c.value(.reason, or: "")
+        state = State(rawValue: c.value(.state, or: "")) ?? .unknown
+        connectUrl = c.value(.connectUrl, or: "")
+        error = c.value(.error, or: "")
+        updatedAt = c.optional(.updatedAt)
+    }
+
+    public var isPayment: Bool { kind == "pay" }
+    public var isAsking: Bool { state == .asking }
+    public var url: URL? {
+        guard let url = URL(string: connectUrl), url.scheme == "https" || url.scheme == "http" else { return nil }
+        return url
+    }
+
+    public var title: String {
+        isPayment ? "Pay \(appName.isEmpty ? "to continue" : "on \(appName)")" : "Connect \(appName.isEmpty ? "an app" : appName)"
+    }
+
+    public var actionTitle: String {
+        isPayment ? "Open Payment Page" : "Connect \(appName.isEmpty ? "App" : appName)"
+    }
+
+    public var hint: String {
+        isPayment
+            ? "Pay in your browser, then tap I've Paid and Claude runs the step again."
+            : "Opens in your browser. Sign in there and Claude continues on its own."
+    }
+
+    public var settledText: String {
+        let name = appName.isEmpty ? "the app" : appName
+        switch state {
+        case .connected: return "Connected \(name)"
+        case .paid: return "Paid on \(name)"
+        case .declined: return isPayment ? "You declined to pay on \(name)" : "You declined to connect \(name)"
+        case .expired: return isPayment ? "The payment request for \(name) expired" : "The request to connect \(name) expired"
+        case .asking, .unknown: return title
+        }
+    }
+
+    public func belongs(to key: SessionKey) -> Bool {
+        guard sandboxId == key.sandboxId else { return false }
+        return claudeId.isEmpty || claudeId == key.sessionId
+    }
+}

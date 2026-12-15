@@ -171,7 +171,7 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
 
     @MainActor @Test func followsAndSteersARealSession() async throws {
         let client = Live.client()
-        let name = "ios-e2e-\(Int(Date().timeIntervalSince1970) % 100000)"
+        let name = "\(Live.environment["ENT_LIVE_PREFIX"] ?? "ios-e2e")-\(Int(Date().timeIntervalSince1970) % 100000)"
         let created: Sandbox = try await client.send("POST", "/api/v1/sandboxes", body: NewSandbox(name: name, size: "small"))
         var started: SessionKey?
         do {

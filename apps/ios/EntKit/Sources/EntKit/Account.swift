@@ -27,9 +27,11 @@ public final class Account {
     public private(set) var lastRefresh: Date?
     public private(set) var messages: [String: Message] = [:]
     public private(set) var loginRequests: [String: SiteLoginRequest] = [:]
+    public private(set) var appRequests: [String: AppRequest] = [:]
     public private(set) var busySandboxes: Set<String> = []
     public internal(set) var routines: [Routine] = []
     public internal(set) var routinesLoaded = false
+    public internal(set) var routinesError: String?
     public internal(set) var templates: [SandboxTemplate] = []
     public private(set) var sizes: [SandboxSize] = SandboxSize.defaults
     public internal(set) var busyRoutines: Set<String> = []
@@ -39,6 +41,7 @@ public final class Account {
     @ObservationIgnored private var feedTask: Task<Void, Never>?
     @ObservationIgnored private var sandboxRefreshes: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var closed = false
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
     public init(credentials: Credentials, transport: any HTTPTransport, cache: DiskCache? = nil) {
@@ -69,6 +72,18 @@ public final class Account {
         persistSoon(delay: .zero)
     }
 
+    public func close() {
+        feedTask?.cancel()
+        feedTask = nil
+        refreshTask?.cancel()
+        refreshTask = nil
+        for task in sandboxRefreshes.values { task.cancel() }
+        sandboxRefreshes = [:]
+        saveTask?.cancel()
+        closed = true
+        cache.clear()
+    }
+
     public func refresh() {
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in await self?.reload() }
@@ -85,9 +100,13 @@ public final class Account {
             async let fetchedSizes = client.sizes()
             let (newSandboxes, newSessions) = try await (fetchedSandboxes, fetchedSessions)
             if let me = try? await fetchedUser { user = me }
-            if let fresh = try? await fetchedRoutines {
+            do {
+                let fresh = try await fetchedRoutines
                 if fresh != routines { routines = fresh }
                 routinesLoaded = true
+                routinesError = nil
+            } catch {
+                routinesError = Account.describe(error)
             }
             if let fresh = try? await fetchedTemplates, fresh != templates { templates = fresh }
             if let fresh = try? await fetchedSizes, !fresh.isEmpty, fresh != sizes { sizes = fresh }
@@ -158,6 +177,9 @@ public final class Account {
         case "login_request":
             guard let request = event.loginRequest else { return }
             loginRequests[request.id] = request
+        case "app_request":
+            guard let request = event.appRequest else { return }
+            appRequests[request.id] = request
         case "routine":
             guard let routine = event.routine else { return }
             upsert(routine)
@@ -245,6 +267,10 @@ public final class Account {
         loginRequests[request.id] = request
     }
 
+    public func record(_ request: AppRequest) {
+        appRequests[request.id] = request
+    }
+
     public var sessionsNeedingYou: Int {
         Inbox.badgeCount(sessions)
     }
@@ -324,7 +350,12 @@ public final class Account {
 
     public func restore(_ session: ClaudeSession) async throws {
         update(session.key) { $0.archived = false }
-        try await client.restore(session.key)
+        do {
+            try await client.restore(session.key)
+        } catch {
+            update(session.key) { $0 = session }
+            throw error
+        }
         refreshSessions(sandboxId: session.sandboxId, delay: .milliseconds(800))
     }
 
@@ -351,6 +382,7 @@ public final class Account {
     }
 
     func persistSoon(delay: Duration = .seconds(1)) {
+        guard !closed else { return }
         saveTask?.cancel()
         let state = CachedState(sandboxes: sandboxes, sessions: sessions, user: user)
         let cache = cache

@@ -81,7 +81,13 @@ struct SessionScreen: View {
         .confirmationDialog("Archive this session?", isPresented: $confirmArchive, titleVisibility: .visible) {
             Button("Archive", role: .destructive) {
                 guard let session = model.session else { return }
-                Task { try? await account.archive(session) }
+                Task {
+                    do {
+                        try await account.archive(session)
+                    } catch {
+                        deleteError = "Couldn't archive it. " + Account.describe(error)
+                    }
+                }
             }
         } message: {
             Text("Claude stops working in it. You can restore it from the archive.")
@@ -94,7 +100,7 @@ struct SessionScreen: View {
                         try await account.delete(session)
                         dismiss()
                     } catch {
-                        deleteError = Account.describe(error)
+                        deleteError = "Couldn't delete it. " + Account.describe(error)
                     }
                 }
             }
@@ -105,7 +111,7 @@ struct SessionScreen: View {
             ShareSheet(items: [link.url])
                 .presentationDetents([.medium, .large])
         }
-        .alert("Couldn't Delete", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+        .alert("Something Went Wrong", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(deleteError ?? "")
@@ -136,7 +142,7 @@ struct SessionScreen: View {
                 }
                 Menu {
                     Button("Anyone with the Link", systemImage: "globe") { share(publicLink: true) }
-                    Button("People on This Server", systemImage: "person.2") { share(publicLink: false) }
+                    Button("Signed-In Members", systemImage: "person.2") { share(publicLink: false) }
                     Button("Stop Sharing", systemImage: "xmark.circle", role: .destructive) {
                         Task { await model.stopSharing() }
                     }
@@ -156,7 +162,13 @@ struct SessionScreen: View {
                 }
                 if session.archived {
                     Button("Restore", systemImage: "tray.and.arrow.up") {
-                        Task { try? await account.restore(session) }
+                        Task {
+                            do {
+                                try await account.restore(session)
+                            } catch {
+                                deleteError = "Couldn't restore it. " + Account.describe(error)
+                            }
+                        }
                     }
                 } else {
                     Button("Archive", systemImage: "archivebox") { confirmArchive = true }

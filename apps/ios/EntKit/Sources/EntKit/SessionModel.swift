@@ -97,6 +97,40 @@ public final class SessionModel {
         return candidates.first { $0.claudeId == key.sessionId }
     }
 
+    public var pendingAppEvent: SessionEvent? {
+        log.pendingAppTool(working: working || waiting)
+    }
+
+    public var appRequest: AppRequest? {
+        account.appRequests.values
+            .filter { $0.isAsking && $0.belongs(to: key) }
+            .max { ($0.updatedAt ?? .distantPast) < ($1.updatedAt ?? .distantPast) }
+    }
+
+    public func loadAppRequests() async {
+        guard let requests = try? await account.client.appRequests() else { return }
+        for request in requests { account.record(request) }
+    }
+
+    public func decline(_ request: AppRequest) async {
+        await settle(request) { try await $0.declineAppRequest(request.id) }
+    }
+
+    public func markPaid(_ request: AppRequest) async {
+        await settle(request) { try await $0.markAppRequestPaid(request.id) }
+    }
+
+    private func settle(_ request: AppRequest, _ call: (APIClient) async throws -> AppRequest) async {
+        guard !answering else { return }
+        answering = true
+        defer { answering = false }
+        do {
+            account.record(try await call(account.client))
+        } catch {
+            lastFailure = ShownError(error)
+        }
+    }
+
     public var shownPrompt: SessionPrompt? {
         guard waiting, pendingQuestion == nil, let prompt, !prompt.isEmpty else { return nil }
         if let answeredSignature, answeredSignature == prompt.signature { return nil }
