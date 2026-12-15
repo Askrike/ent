@@ -36,7 +36,6 @@ If the clone fails with "not found", the repository is not visible to the user's
 | `internal/store` | SQLite schema and queries |
 | `web/` | the dashboard (Remix 3, TypeScript); `web/app/routes.ts` lists its pages |
 | `skills/` | skills for agents outside sandboxes; `skills/sandbox/ent` is this skill |
-| `qa/user-flows/` | step-by-step descriptions of what users do in the dashboard |
 
 Search with `rg`, for example `rg -n "Port not shared" ~/.cache/ent-source` to find where an error message comes from.
 

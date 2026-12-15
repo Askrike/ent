@@ -401,7 +401,7 @@ jobs:
 
 The webhook answers `202` with `{"runs":[…]}`, each run with its `id`. A repeated `Idempotency-Key` (or GitHub's own `X-GitHub-Delivery`) returns the same run instead of starting another. `GET /api/v1/runs/<id>` reports a run's `status` (`queued`, `running`, then `succeeded`, `failed`, `skipped` and so on), `summary` and `session`; it accepts an API token or the webhook's own token as a bearer token, so the job polls without an ent login. From a terminal, `ent routine run qa --wait` prints Claude's summary and exits 1 if the run failed, and `ent routine runs qa` lists recent runs.
 
-ent tests itself this way: [`qa/user-flows`](qa/user-flows) defines the common user flows, and a routine fired every day walks through them on the live dashboard and pushes fixes for what it finds broken.
+ent tests itself this way: a routine fired every day walks through the common user flows on the live dashboard and pushes fixes for what it finds broken.
 
 ## Inside a sandbox
 
@@ -601,7 +601,7 @@ cd web && pnpm install && pnpm dev
 go run ./cmd/ent server --url http://localhost:8080 --web-upstream http://127.0.0.1:44200
 ```
 
-The VM layer needs Linux with KVM. [`deploy/gcp-dev`](deploy/gcp-dev) has Terraform for a cheap spot VM with nested virtualization and a `deploy.sh` that ships a build to it; that is how ent is developed.
+The VM layer needs Linux with KVM. A cloud VM with nested virtualization works; ent itself is developed on a cheap spot VM.
 
 ```text
 cmd/ent            CLI, control plane and worker in one binary
