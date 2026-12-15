@@ -65,6 +65,7 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
               value={org}
               mix={on('input', (event) => {
                 org = event.currentTarget.value
+                handle.update()
               })}
             />
           </label>

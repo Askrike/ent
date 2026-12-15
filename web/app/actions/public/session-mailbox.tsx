@@ -416,6 +416,7 @@ export function RoutineToolCard(handle: Handle<{ event: SessionEvent; result?: S
                   }),
                   on('input', (inputEvent) => {
                     editingTime = inputEvent.currentTarget.value
+                    handle.update()
                   }),
                 ]}
               />
