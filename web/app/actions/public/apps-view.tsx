@@ -11,6 +11,7 @@ import {
   authorizeHref,
   customAppBody,
   groupApps,
+  pinnedGroups,
   hostOf,
   settingsReturn,
   takesClient,
@@ -38,13 +39,13 @@ function adminPath(app: App) {
 }
 
 function withAllApps(groups: AppGroup[]): AppGroup[] {
-  let connected = groups.filter((group) => group.key === 'connected')
+  let pinned = groups.filter((group) => pinnedGroups.includes(group.key))
   let rest = groups
-    .filter((group) => group.key !== 'connected')
+    .filter((group) => !pinnedGroups.includes(group.key))
     .flatMap((group) => group.apps)
     .sort((a, b) => a.name.localeCompare(b.name))
-  if (rest.length === 0) return connected
-  return [...connected, { key: 'all', title: connected.length ? 'More apps' : 'All apps', apps: rest }]
+  if (rest.length === 0) return pinned
+  return [...pinned, { key: 'all', title: pinned.length ? 'More apps' : 'All apps', apps: rest }]
 }
 
 export const AppsView = clientEntry(
@@ -377,7 +378,6 @@ export const AppsView = clientEntry(
               )}
             </div>
             {app.description && <p class="app-tile-desc">{app.description}</p>}
-            {app.needsAdmin && app.enabled && !manageable && <p class="app-tile-hint">An admin has to set up {app.name} before anyone can connect it.</p>}
             {app.connection?.error && <div class="app-row-note">{app.connection.error}</div>}
             <div class="app-tile-foot">
               {status ? (
@@ -402,7 +402,7 @@ export const AppsView = clientEntry(
 
     function CategoryChips(groups: ReturnType<typeof groupApps>) {
       if (groups.length < 2) return null
-      let total = groups.reduce((sum, group) => sum + (group.key === 'connected' ? 0 : group.apps.length), 0)
+      let total = groups.reduce((sum, group) => sum + group.apps.length, 0)
       let chip = (key: string, title: string, count: number) => (
         <button
           key={key}
@@ -420,7 +420,7 @@ export const AppsView = clientEntry(
       )
       return (
         <div class="app-chips" role="group" aria-label="Filter apps by category">
-          {chip('', 'All', total + (groups.find((group) => group.key === 'connected')?.apps.length ?? 0))}
+          {chip('', 'All', total)}
           {appCategories(groups).map((entry) => chip(entry.key, entry.title, entry.count))}
         </div>
       )
@@ -647,6 +647,7 @@ export const AppsView = clientEntry(
                   {group.title}
                   <span class="faint">{group.apps.length}</span>
                 </h2>
+                {group.key === 'setup' && <p class="hint app-group-hint">Members don’t see these until you set them up. Press the gear on each one.</p>}
                 <ul class="app-grid">{group.apps.map(Tile)}</ul>
               </section>
             ))

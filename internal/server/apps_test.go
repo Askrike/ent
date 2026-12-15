@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -332,6 +333,45 @@ func TestDisabledAppIsHiddenAndRefused(t *testing.T) {
 	unknown, _ := s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sb", UserID: member.ID}, api.AppConnectCreate{App: "nonexistent-thing"})
 	if !unknown.Done || !strings.Contains(unknown.Message, "Notion (notion)") {
 		t.Fatalf("unknown app: %+v", unknown)
+	}
+}
+
+func TestMembersOnlySeeAppsTheyCanConnect(t *testing.T) {
+	s := newTestServer(t)
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	listFor := func(u api.User) api.AppsList {
+		rec := httptest.NewRecorder()
+		s.handleListApps(rec, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/apps", nil), u))
+		var out api.AppsList
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	has := func(list api.AppsList, id string) bool {
+		return slices.ContainsFunc(list.Apps, func(a api.App) bool { return a.ID == id })
+	}
+	if has(listFor(member), "hubspot") {
+		t.Fatal("members see HubSpot before an admin set it up")
+	}
+	if !has(listFor(member), "linear") {
+		t.Fatal("members no longer see Linear")
+	}
+	if !has(listFor(admin), "hubspot") {
+		t.Fatal("admins no longer see HubSpot waiting for setup")
+	}
+	id := "flow-client"
+	body, _ := json.Marshal(api.AppSettingsRequest{ClientID: &id})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/apps/hubspot", strings.NewReader(string(body)))
+	req.SetPathValue("app", "hubspot")
+	rec := httptest.NewRecorder()
+	s.handleAdminSetApp(rec, withUser(req, admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("set client: %d %s", rec.Code, rec.Body)
+	}
+	if !has(listFor(member), "hubspot") {
+		t.Fatal("members do not see HubSpot after an admin set it up")
 	}
 }
 

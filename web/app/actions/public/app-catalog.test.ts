@@ -113,6 +113,18 @@ describe('the apps catalogue', () => {
     assert.deepEqual(groupApps(apps, 'zzz'), [])
   })
 
+  it('puts apps waiting for an admin at the top, apart from the categories', () => {
+    let groups = groupApps([app(), app({ id: 'hubspot', name: 'HubSpot', category: 'Sales', ready: false, needsAdmin: 'x' }), app({ id: 'box', name: 'Box', category: 'Files', enabled: false, ready: false, needsAdmin: 'x' })])
+    assert.deepEqual(
+      groups.map((group) => [group.title, group.apps.map((entry) => entry.id)]),
+      [
+        ['Set up for your team', ['hubspot']],
+        ['Engineering', ['linear']],
+        ['Files', ['box']],
+      ],
+    )
+  })
+
   it('builds authorize links that come back to the app', () => {
     assert.equal(authorizeHref('linear', { returnTo: settingsReturn('linear') }), '/api/v1/apps/linear/authorize?return=%2Fsettings%2Fapps%3Fconnect%3Dlinear')
     assert.equal(authorizeHref('linear', { request: 'ar_1' }), '/api/v1/apps/linear/authorize?request=ar_1')

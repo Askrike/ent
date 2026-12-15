@@ -100,16 +100,25 @@ export interface AppGroup {
 
 const byName = (a: App, b: App) => a.name.localeCompare(b.name)
 
+export function waitsForSetup(app: App) {
+  return app.enabled && !!app.needsAdmin && !app.connection
+}
+
+export const pinnedGroups = ['setup', 'connected']
+
 export function groupApps(apps: App[], query = ''): AppGroup[] {
   let shown = apps.filter((app) => matchesQuery(app, query))
+  let setup = shown.filter(waitsForSetup).sort(byName)
   let connected = shown.filter(isConnected).sort(byName)
   let categories = new Map<string, App[]>()
   for (let app of shown) {
-    if (isConnected(app)) continue
+    if (isConnected(app) || waitsForSetup(app)) continue
     let category = app.category || 'Other'
     categories.set(category, [...(categories.get(category) ?? []), app])
   }
-  let groups: AppGroup[] = connected.length ? [{ key: 'connected', title: 'Connected', apps: connected }] : []
+  let groups: AppGroup[] = []
+  if (setup.length) groups.push({ key: 'setup', title: 'Set up for your team', apps: setup })
+  if (connected.length) groups.push({ key: 'connected', title: 'Connected', apps: connected })
   for (let category of [...categories.keys()].sort((a, b) => a.localeCompare(b))) {
     groups.push({ key: `category:${category}`, title: category, apps: categories.get(category)!.sort(byName) })
   }

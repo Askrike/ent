@@ -10680,12 +10680,6 @@ video.file-media {
   -webkit-line-clamp: 2;
 }
 
-.app-tile-hint {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-3);
-}
-
 .app-tile-foot {
   display: flex;
   align-items: center;
@@ -10728,6 +10722,10 @@ video.file-media {
   font-size: 13px;
   font-weight: 600;
   color: var(--text-2);
+}
+
+.app-group-hint {
+  margin: -4px 0 8px;
 }
 
 .app-group-title .faint {

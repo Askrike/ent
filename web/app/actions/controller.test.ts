@@ -446,6 +446,8 @@ describe('dashboard routes', () => {
     assert.match(html, /href="\/api\/v1\/apps\/linear\/authorize\?request=ar_1&amp;return=%2Fsettings%2Fapps%3Fconnect%3Dlinear"/)
     assert.match(html, /id="app-linear"[^>]*data-focused/)
     assert.match(html, /Needs an admin/)
+    assert.ok(html.indexOf('Set up for your team') < html.indexOf('HubSpot') && html.indexOf('HubSpot') < html.indexOf('Connected · 14 tools'))
+    assert.match(html, /Members don’t see these until you set them up/)
     assert.match(html, /Add a custom app/)
     assert.match(html, /\/var\/lib\/ent\/apps/)
     assert.match(html, /crm\.json: the MCP URL/)

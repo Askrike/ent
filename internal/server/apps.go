@@ -401,14 +401,14 @@ func (s *Server) handleListApps(w http.ResponseWriter, r *http.Request) {
 		out.AppsDir = s.appsDirs()[0]
 	}
 	for _, a := range list {
-		if !a.enabled && !user.Admin {
-			continue
-		}
 		var conn *storedConnection
 		for i := range conns {
 			if conns[i].AppID == a.def.ID {
 				conn = &conns[i]
 			}
+		}
+		if !user.Admin && (!a.enabled || (a.needsAdmin() != "" && conn == nil)) {
+			continue
 		}
 		out.Apps = append(out.Apps, s.appView(a, conn))
 	}
