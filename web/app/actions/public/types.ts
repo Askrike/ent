@@ -468,6 +468,24 @@ export interface EnvVar {
   secret: boolean
 }
 
+export type SecretRequestState = 'asking' | 'saved' | 'declined' | 'ended'
+
+export interface SecretRequest {
+  id: string
+  sandboxId: string
+  sandboxName: string
+  claudeId?: string
+  toolUseId?: string
+  name: string
+  reason?: string
+  state: SecretRequestState
+  savedName?: string
+  shadowed?: boolean
+  detail?: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface Repo {
   fullName: string
   private: boolean
@@ -599,6 +617,7 @@ export type LiveEvent =
   | { type: 'template.deleted'; deleted: string }
   | { type: 'login_request'; loginRequest: SiteLoginRequest }
   | { type: 'app_request'; appRequest: AppRequest }
+  | { type: 'secret_request'; secretRequest: SecretRequest }
   | { type: 'apps' }
   | { type: 'sessions'; sandboxId: string }
   | { type: 'session.deleted'; sandboxId: string; deleted: string }

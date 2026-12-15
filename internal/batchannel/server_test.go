@@ -149,7 +149,7 @@ func TestToolsList(t *testing.T) {
 	for _, tl := range m["result"].(map[string]any)["tools"].([]any) {
 		names = append(names, tl.(map[string]any)["name"].(string))
 	}
-	if strings.Join(names, ",") != "schedule,create_routine,list_routines,cancel_routine,report_run,request_login,fill_secret,create_login,save_login" {
+	if strings.Join(names, ",") != "schedule,create_routine,list_routines,cancel_routine,report_run,request_secret,request_login,fill_secret,create_login,save_login" {
 		t.Fatal(names)
 	}
 }
@@ -158,10 +158,16 @@ func TestToolsListLeavesOutLoginsWithoutABrowser(t *testing.T) {
 	s := start(t)
 	os.WriteFile(filepath.Join(s.server.Env.Home, ".claude.json"), []byte(`{"mcpServers":{"bat":{"command":"x"}}}`), 0o600)
 	m := s.call(1, "tools/list", map[string]any{})
+	secret := false
 	for _, tl := range m["result"].(map[string]any)["tools"].([]any) {
-		if name := tl.(map[string]any)["name"]; name == "request_login" || name == "fill_secret" || name == "create_login" || name == "save_login" {
+		name := tl.(map[string]any)["name"]
+		if name == "request_login" || name == "fill_secret" || name == "create_login" || name == "save_login" {
 			t.Fatalf("%v listed without browser tools", name)
 		}
+		secret = secret || name == "request_secret"
+	}
+	if !secret {
+		t.Fatal("request_secret needs no browser and must stay listed")
 	}
 }
 

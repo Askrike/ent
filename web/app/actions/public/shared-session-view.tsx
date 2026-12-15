@@ -2,6 +2,7 @@ import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { ConnectAppCard } from './app-card.tsx'
+import { SecretCard } from './secret-card.tsx'
 import { Icon, Wordmark } from './icons.tsx'
 import { modelVersion } from './session-models.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
@@ -246,6 +247,9 @@ export const SharedSessionView = clientEntry(
                   }
                   if (event.kind === 'tool_use' && toolKind(event.tool) === 'connect') {
                     return <ConnectAppCard key={event.id} event={event} result={event.toolUseId ? log.results.get(event.toolUseId) : undefined} readOnly />
+                  }
+                  if (event.kind === 'tool_use' && toolKind(event.tool) === 'secret') {
+                    return <SecretCard key={event.id} event={event} result={event.toolUseId ? log.results.get(event.toolUseId) : undefined} readOnly />
                   }
                   if (event.kind === 'tool_use' && toolKind(event.tool) === 'login') {
                     return <LoginToolCard key={event.id} event={event} result={event.toolUseId ? log.results.get(event.toolUseId) : undefined} sandboxId="" readOnly />

@@ -25,6 +25,7 @@ var settingClasses = map[string]SettingClass{
 	"slack.org":        SettingSecret,
 	"apps.pending":     SettingSecret,
 	"slack.pending":    SettingSecret,
+	"secrets.requests": SettingSecret,
 
 	schemaVersionKey:          SettingPlain,
 	"admin_pin_applied":       SettingPlain,

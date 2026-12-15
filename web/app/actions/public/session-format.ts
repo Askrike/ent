@@ -1,6 +1,6 @@
 import { appToolLabel, connectInput, isConnectAppTool } from './app-catalog.ts'
 import { entMCPServers, isEntTool, routineToolKind } from './routine-format.ts'
-import type { ClaudeSession, MessageFrom, SessionEvent, SessionPrompt } from './types.ts'
+import type { ClaudeSession, MessageFrom, SecretRequest, SessionEvent, SessionPrompt } from './types.ts'
 
 export type SessionState = 'working' | 'waiting' | 'ready'
 
@@ -232,11 +232,12 @@ export class EventLog {
   }
 }
 
-export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'login' | 'connect' | 'report' | 'agent' | 'web' | 'message' | 'other'
+export type ToolKind = 'bash' | 'screenshot' | 'edit' | 'write' | 'read' | 'search' | 'todo' | 'question' | 'login' | 'connect' | 'secret' | 'report' | 'agent' | 'web' | 'message' | 'other'
 
 export function toolKind(tool: string | undefined): ToolKind {
   if (tool && /screenshot/i.test(tool)) return 'screenshot'
   if (tool && /__request_login$/.test(tool)) return 'login'
+  if (tool && /__request_secret$/.test(tool)) return 'secret'
   if (isConnectAppTool(tool)) return 'connect'
   if (isEntTool(tool, 'report_run')) return 'report'
   switch (tool) {
@@ -461,6 +462,8 @@ export function toolPhrase(event: SessionEvent, status: ToolStatus) {
       return active ? 'Waiting for your answer' : 'Asked a question'
     case 'login':
       return active ? `Waiting for you to sign in to ${loginInput(event.input).site || 'a site'}` : `Asked you to sign in to ${loginInput(event.input).site || 'a site'}`
+    case 'secret':
+      return active ? `Waiting for you to paste ${secretInput(event.input).name || 'a secret'}` : `Asked you for ${secretInput(event.input).name || 'a secret'}`
     case 'connect':
       return active ? `Waiting for you to connect ${connectInput(event.input).app || 'an app'}` : `Asked you to connect ${connectInput(event.input).app || 'an app'}`
     case 'report':
@@ -506,7 +509,7 @@ export function groupTranscript(events: SessionEvent[]): TranscriptItem[] {
     if (event.kind === 'assistant' && !event.text?.trim()) continue
     let last = items[items.length - 1]
     let groupable =
-      (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo' && !routineToolKind(event.tool) && toolKind(event.tool) !== 'login' && toolKind(event.tool) !== 'connect') || event.kind === 'tool_result'
+      (event.kind === 'tool_use' && toolKind(event.tool) !== 'question' && toolKind(event.tool) !== 'todo' && !routineToolKind(event.tool) && toolKind(event.tool) !== 'login' && toolKind(event.tool) !== 'connect' && toolKind(event.tool) !== 'secret') || event.kind === 'tool_result'
     if (groupable) {
       if (last?.kind === 'tools') last.events.push(event)
       else items.push({ kind: 'tools', id: `group:${event.id}`, events: [event] })
@@ -654,6 +657,21 @@ export interface LoginInput {
   reason: string
   url: string
 }
+
+export function secretInput(input: string | undefined): { name: string; reason: string } {
+  try {
+    let parsed = JSON.parse(input ?? '{}') as { name?: unknown; reason?: unknown }
+    return { name: String(parsed.name ?? '').trim(), reason: String(parsed.reason ?? '') }
+  } catch {
+    return { name: '', reason: '' }
+  }
+}
+
+export function findSecretRequest(requests: SecretRequest[], toolUseId: string | undefined) {
+  return toolUseId ? requests.find((request) => request.toolUseId === toolUseId) : undefined
+}
+
+export const envNamePattern = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 export function loginInput(input: string | undefined): LoginInput {
   try {

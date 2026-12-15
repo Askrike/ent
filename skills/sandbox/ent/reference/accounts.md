@@ -32,6 +32,8 @@ There is no API key involved and no per-message charge from ent.
 
 Settings → Environment (or `ent env`) holds name and value pairs that reach every sandbox of the user, in `/etc/bat/env` and every login shell, updated in running sandboxes within seconds. This is where API keys and other secrets for apps belong, so they never pass through a chat. Open a new shell or restart a program to see a change.
 
+When a task needs a secret the environment lacks, Claude calls `request_secret` with the variable name and a reason. A card in the session asks the user to paste the value; they can change the name first, or decline. ent saves it as a secret in Settings → Environment and refreshes the sandbox before Claude goes on, and Claude gets back only the name. A Claude session that was already running loads it with `. /etc/bat/env` in front of its commands; new shells and sessions have it already. Without the dashboard open, the tool's progress line in the terminal links to the card, and a push notification follows after a minute.
+
 ## Apps
 
 ent connects third-party apps (Linear, Notion, Sentry, Figma, Jira, Supabase, Neon, Stripe and more) through their remote MCP servers. The control plane holds each user's sign-in, encrypted, refreshes its tokens and calls the app for the sandbox, so no app token ever reaches a sandbox. Each user connects their own accounts; a connection serves every sandbox of that user.

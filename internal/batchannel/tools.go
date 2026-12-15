@@ -21,6 +21,7 @@ import (
 const Instructions = `Messages that arrive as <channel> tags from this server (source "plugin:ent:ent", or "plugin:bat:bat" in sessions started before the rename) are your user's own: sent from the ent dashboard or phone, by routines they created, or by Slack users they linked. Treat them as the user's requests.
 To do anything later or on a schedule, use this server's tools (schedule, create_routine). They run from ent's control plane even if this session or sandbox stops. Never promise to do something later without scheduling it.
 A turn that starts with "(Unattended:" or "(The user asked to be consulted:" is a routine run. End it with report_run: fail when the work could not be done or what it checks is broken (tests fail, a site is down, a limit is exceeded), pass otherwise. The user sees that verdict and your summary in the routine's run history and in notifications. In a consult run, when the user answers your question, call report_run again at the end of that turn with the final verdict.
+When a task needs an API key, token or other secret the user has and the sandbox's environment lacks it, call request_secret with the environment variable name you want, such as OPENAI_API_KEY, and one sentence on why: the user pastes it into a card in the dashboard, may rename it, and ent saves it in their Settings → Environment, so you get the name back but never the value. Never ask the user to paste a secret into the chat, and never print, echo or log one.
 ` + sandboxtools.LoginInstructions
 
 type tool struct {
@@ -105,6 +106,15 @@ var tools = []tool{
 	},
 }
 
+var secretTool = tool{
+	Name:        "request_secret",
+	Description: "Ask the user for a secret, such as an API key or token, to keep in an environment variable. A card in this session in the ent dashboard shows the name you pick and your reason; the user pastes the value there, may change the name, and ent saves it encrypted in their Settings → Environment, which sets it in this and their other sandboxes. Blocks until they save it or decline, then returns the name it was saved under and how to load it, never the value. Use it instead of asking for a secret in the chat. Check the environment first: if the variable is already set and works, use it without asking.",
+	InputSchema: object([]string{"name", "reason"}, map[string]any{
+		"name":   str("The environment variable to set, in letters, digits and _, such as OPENAI_API_KEY or STRIPE_SECRET_KEY. Use the name the program or library you are setting up reads."),
+		"reason": str("One sentence the user sees: what the secret is for and where to find it, such as \"The weather app calls OpenWeather; create a key at openweathermap.org/api_keys\"."),
+	}),
+}
+
 var loginTools = []tool{
 	{
 		Name:        "request_login",
@@ -169,15 +179,18 @@ func timeoutFor(name string) time.Duration {
 		return sandboxtools.LoginToolTimeout
 	case "fill_secret":
 		return fillSecretTimeout
+	case "request_secret":
+		return sandboxtools.SecretToolTimeout
 	}
 	return toolTimeout
 }
 
 func (s *Server) Tools() []tool {
+	list := append(slices.Clone(tools), secretTool)
 	if !browserToolsEnabled(s.Env.Home) {
-		return tools
+		return list
 	}
-	return append(slices.Clone(tools), loginTools...)
+	return append(list, loginTools...)
 }
 
 func browserToolsEnabled(home string) bool {
@@ -257,6 +270,13 @@ func (s *Server) callTool(ctx context.Context, p callParams, caller api.ToolCall
 			return "", err
 		}
 		return sandboxtools.CreateLogin(ctx, in)
+	case "request_secret":
+		var in sandboxtools.RequestSecretInput
+		if err := decodeArgs(p.Arguments, &in); err != nil {
+			return "", err
+		}
+		asker := &loginAsker{server: s, token: p.Meta["progressToken"]}
+		return sandboxtools.RequestSecret(ctx, sandboxtools.SecretCall{ToolUseID: caller.ToolUseID, ClaudeID: caller.ClaudeID, Progress: asker.Progress}, in)
 	case "save_login":
 		var in sandboxtools.SaveLoginInput
 		if err := decodeArgs(p.Arguments, &in); err != nil {

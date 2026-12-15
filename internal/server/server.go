@@ -89,6 +89,7 @@ type Server struct {
 	downloadSums    fileSums
 	logins          loginRequests
 	apps            appsState
+	secrets         secretRequests
 	slack           slackState
 	loginsMu        sync.Mutex
 	ephemeralLogins sync.Map
@@ -257,6 +258,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/apps", s.auth(s.handleListApps))
 	mux.HandleFunc("GET /api/v1/apps/callback", s.handleAppCallback)
 	mux.HandleFunc("GET /api/v1/apps/requests", s.auth(s.handleListAppRequests))
+	mux.HandleFunc("GET /api/v1/secret-requests", s.auth(s.handleListSecretRequests))
+	mux.HandleFunc("POST /api/v1/secret-requests/{rid}", s.auth(s.handleAnswerSecretRequest))
+	mux.HandleFunc("POST /api/v1/secret-requests/{rid}/decline", s.auth(s.handleDeclineSecretRequest))
 	mux.HandleFunc("POST /api/v1/apps/requests/{rid}/decline", s.auth(s.handleDeclineAppRequest))
 	mux.HandleFunc("POST /api/v1/apps/requests/{rid}/paid", s.auth(s.handlePaidAppRequest))
 	mux.HandleFunc("GET /api/v1/apps/{app}/authorize", s.browserAuth(s.handleAuthorizeApp))
@@ -409,6 +413,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/meta/apps/call", s.meta(s.handleMetaCallAppTool))
 	mux.HandleFunc("POST /api/v1/meta/apps/requests", s.meta(s.handleMetaCreateAppRequest))
 	mux.HandleFunc("GET /api/v1/meta/apps/requests/{rid}", s.meta(s.handleMetaWaitAppRequest))
+	mux.HandleFunc("POST /api/v1/meta/secret-requests", s.meta(s.handleMetaCreateSecretRequest))
+	mux.HandleFunc("GET /api/v1/meta/secret-requests/{rid}", s.meta(s.handleMetaWaitSecretRequest))
+	mux.HandleFunc("POST /api/v1/meta/secret-requests/{rid}", s.meta(s.handleMetaEndSecretRequest))
 	mux.HandleFunc("POST /api/v1/meta/logins", s.meta(s.handleMetaSaveLogin))
 	mux.HandleFunc("POST /api/v1/meta/logins/generate", s.meta(s.handleMetaGenerateLogin))
 	mux.HandleFunc("GET /api/v1/meta/logins/{lid}/{field}", s.meta(s.handleMetaLoginSecret))

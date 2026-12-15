@@ -275,9 +275,15 @@ func (s *Server) handleStopSession(w http.ResponseWriter, r *http.Request) {
 func (s *Server) annotateSessions(ctx context.Context, sessions []api.ClaudeSession) {
 	bySandbox := map[string]map[string]store.SessionRecord{}
 	signIns := s.askingSignIns()
+	secrets := s.askingSecrets()
 	for i := range sessions {
 		if site, ok := signIns[sessions[i].ID]; ok && sessions[i].Running {
 			sessions[i].SignIn = site
+		}
+		if name, ok := secrets[sessions[i].ID]; ok && sessions[i].Running {
+			sessions[i].Working = false
+			sessions[i].Waiting = true
+			sessions[i].WaitingFor = "Paste " + name
 		}
 		sb := sessions[i].SandboxID
 		known, ok := bySandbox[sb]

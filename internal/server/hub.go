@@ -324,6 +324,7 @@ func (s *Server) applyWorkerSandbox(nodeID string, ws api.WorkerSandbox) {
 	}
 	if _, restarting := s.restarting.Load(ws.ID); restarting && (ws.State == api.SandboxStopping || ws.State == api.SandboxStopped) {
 		s.endLoginRequests(ws.ID)
+		s.endSecretRequests(ws.ID)
 		return
 	}
 	var ip *string
@@ -338,6 +339,7 @@ func (s *Server) applyWorkerSandbox(nodeID string, ws api.WorkerSandbox) {
 	}
 	if prev != ws.State {
 		s.endLoginRequests(ws.ID)
+		s.endSecretRequests(ws.ID)
 	}
 	if ws.State == api.SandboxRunning && prev != api.SandboxRunning {
 		go s.provision(ws.ID)

@@ -3,6 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
 import { ConnectAppCard } from './app-card.tsx'
+import { SecretCard } from './secret-card.tsx'
 import { Icon } from './icons.tsx'
 import { SentAttachments } from './attachments.tsx'
 import { parseMarkdown, type Block } from './markdown.ts'
@@ -805,7 +806,7 @@ export const SessionView = clientEntry(
         deliveringNow.size > 0 || sendingToIdle.size > 0 ? messages.filter((message) => !deliveringNow.has(message.id) && !sendingToIdle.has(message.text.trim())) : messages
       let mailboxWaiting = waitingMessages(mailboxMessages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
-      let signingIn = activity !== undefined && (toolKind(activity.tool) === 'login' || toolKind(activity.tool) === 'connect')
+      let signingIn = activity !== undefined && (toolKind(activity.tool) === 'login' || toolKind(activity.tool) === 'connect' || toolKind(activity.tool) === 'secret')
       let emptySoFar = items.length === 0 && outgoing.length === 0
       if (!emptySoFar || backlogSettled) shownStarting = false
       let starting = emptySoFar && (session.starting || shownStarting)
@@ -1055,6 +1056,9 @@ export const SessionView = clientEntry(
                 }
                 if (event.kind === 'tool_use' && toolKind(event.tool) === 'connect') {
                   return <ConnectAppCard key={event.id} event={event} result={event.toolUseId ? log.results.get(event.toolUseId) : undefined} />
+                }
+                if (event.kind === 'tool_use' && toolKind(event.tool) === 'secret') {
+                  return <SecretCard key={event.id} event={event} result={event.toolUseId ? log.results.get(event.toolUseId) : undefined} />
                 }
                 if (event.kind === 'tool_use' && toolKind(event.tool) === 'login') {
                   return <LoginToolCard key={event.id} event={event} result={event.toolUseId ? log.results.get(event.toolUseId) : undefined} sandboxId={sandboxId} />

@@ -679,19 +679,20 @@ type SaveTemplateRequest struct {
 }
 
 type Event struct {
-	AdminOnly    bool              `json:"-"`
-	Type         string            `json:"type"`
-	Sandbox      *Sandbox          `json:"sandbox,omitempty"`
-	Node         *Node             `json:"node,omitempty"`
-	Message      *Message          `json:"message,omitempty"`
-	Routine      *Routine          `json:"routine,omitempty"`
-	Run          *Run              `json:"run,omitempty"`
-	Template     *Template         `json:"template,omitempty"`
-	LoginRequest *SiteLoginRequest `json:"loginRequest,omitempty"`
-	AppRequest   *AppRequest       `json:"appRequest,omitempty"`
-	UserID       string            `json:"-"`
-	Deleted      string            `json:"deleted,omitempty"`
-	SandboxID    string            `json:"sandboxId,omitempty"`
+	AdminOnly     bool              `json:"-"`
+	Type          string            `json:"type"`
+	Sandbox       *Sandbox          `json:"sandbox,omitempty"`
+	Node          *Node             `json:"node,omitempty"`
+	Message       *Message          `json:"message,omitempty"`
+	Routine       *Routine          `json:"routine,omitempty"`
+	Run           *Run              `json:"run,omitempty"`
+	Template      *Template         `json:"template,omitempty"`
+	LoginRequest  *SiteLoginRequest `json:"loginRequest,omitempty"`
+	AppRequest    *AppRequest       `json:"appRequest,omitempty"`
+	SecretRequest *SecretRequest    `json:"secretRequest,omitempty"`
+	UserID        string            `json:"-"`
+	Deleted       string            `json:"deleted,omitempty"`
+	SandboxID     string            `json:"sandboxId,omitempty"`
 }
 
 const ErrorStartRefused = "start_refused"

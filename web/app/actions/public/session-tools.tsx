@@ -52,6 +52,7 @@ const kindIcons: Record<ToolKind, IconName> = {
   question: 'help',
   login: 'key',
   connect: 'plug',
+  secret: 'key',
   report: 'listChecks',
   agent: 'bot',
   web: 'globe',
