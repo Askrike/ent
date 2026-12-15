@@ -11,6 +11,7 @@ import {
   slackOriginHref,
   slackOriginLabel,
   slackOutcome,
+  slackCardShown,
   slackStage,
   slackWorkspaceUrl,
   unlinkedWorkspaces,
@@ -46,6 +47,15 @@ describe('slackStage', () => {
     assert.equal(slackStage(status({ configured: false })), 'create')
     assert.equal(slackStage(status()), 'install')
     assert.equal(slackStage(status({ installations: [acme] })), 'ready')
+  })
+})
+
+describe('slackCardShown', () => {
+  it('hides Slack from members until an admin has added it to a workspace', () => {
+    assert.equal(slackCardShown(status({ configured: false, admin: false })), false)
+    assert.equal(slackCardShown(status({ admin: false })), false)
+    assert.equal(slackCardShown(status({ installations: [acme], admin: false })), true)
+    assert.equal(slackCardShown(status({ configured: false, admin: true })), true)
   })
 })
 

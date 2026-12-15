@@ -14,6 +14,10 @@ export function slackStage(status: SlackStatus): SlackStage {
   return 'ready'
 }
 
+export function slackCardShown(status: SlackStatus) {
+  return status.admin || slackStage(status) === 'ready'
+}
+
 export function slackOAuthHref(base: string, outcome: SlackOutcome, team?: string) {
   let params = new URLSearchParams({ return: `${slackSettingsPath}?slack=${outcome}` })
   if (team) params.set('team', team)

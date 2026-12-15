@@ -23,7 +23,7 @@ import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { SlackCard } from './slack-card.tsx'
-import { slackMatches } from './slack-format.ts'
+import { slackCardShown, slackMatches } from './slack-format.ts'
 import { toast } from './toast.ts'
 import type { App, AppAuthKind, AppRequest, AppsList, Sandbox, SlackStatus } from './types.ts'
 import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
@@ -633,7 +633,7 @@ export const AppsView = clientEntry(
           </div>
           {RequestBanner()}
           {CategoryChips(allGroups)}
-          {!category && handle.props.slack && slackMatches(query) && <SlackCard status={handle.props.slack} sandboxes={handle.props.sandboxes ?? []} />}
+          {!category && handle.props.slack && slackCardShown(handle.props.slack) && slackMatches(query) && <SlackCard status={handle.props.slack} sandboxes={handle.props.sandboxes ?? []} />}
           {groups.length === 0 ? (
             <div class="card logins-empty">
               <Icon name="plug" size={20} />

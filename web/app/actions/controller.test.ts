@@ -465,11 +465,12 @@ describe('dashboard routes', () => {
     assert.match(html, /Remove Slack app/)
   })
 
-  it('tells members to wait for an admin until Slack is set up', async () => {
+  it('hides Slack from members until an admin has set it up', async () => {
     let saved = slackStatus
     slackStatus = { ...saved, configured: false, admin: false, installations: [], links: [], installUrl: undefined, linkUrl: undefined, manifest: undefined } as unknown as typeof saved
     let html = await (await get('/settings/apps')).text()
-    assert.match(html, /An admin must set up Slack first/)
+    assert.doesNotMatch(html, /id="slack"/)
+    assert.doesNotMatch(html, /An admin must set up Slack first/)
     assert.doesNotMatch(html, /Create the Slack app/)
     assert.doesNotMatch(html, /Admin details/)
     slackStatus = saved
