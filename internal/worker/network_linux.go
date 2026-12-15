@@ -3,6 +3,7 @@ package worker
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 type Network struct {
@@ -78,11 +80,15 @@ func networkdUnmanagedBridge() string {
 	return fmt.Sprintf("[Match]\nName=%s\n\n[Link]\nUnmanaged=yes\n", BridgeName)
 }
 
+func networkdUnmanagedPath(dir string) string {
+	return filepath.Join(dir, "00-"+BridgeName+"-unmanaged.network")
+}
+
 func writeNetworkdUnmanagedBridge(dir string) (bool, error) {
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return false, nil
 	}
-	path := filepath.Join(dir, "00-"+BridgeName+"-unmanaged.network")
+	path := networkdUnmanagedPath(dir)
 	want := []byte(networkdUnmanagedBridge())
 	if have, err := os.ReadFile(path); err == nil && bytes.Equal(have, want) {
 		return false, nil
@@ -95,6 +101,9 @@ func writeNetworkdUnmanagedBridge(dir string) (bool, error) {
 
 func keepBridgeFromNetworkd() error {
 	changed, err := writeNetworkdUnmanagedBridge(networkdConfigDir)
+	if errors.Is(err, syscall.EROFS) || errors.Is(err, os.ErrPermission) {
+		return nil
+	}
 	if err != nil || !changed {
 		return err
 	}

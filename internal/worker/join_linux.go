@@ -235,11 +235,15 @@ CPUWeight=50
 }
 
 func installedFiles(exe, root string) map[string]string {
-	return map[string]string{
+	files := map[string]string{
 		systemdUnitPath: workerUnit(exe, root),
 		vmSliceUnitPath: sliceUnit(),
 		sysctlPath:      sysctlContent,
 	}
+	if st, err := os.Stat(networkdConfigDir); err == nil && st.IsDir() {
+		files[networkdUnmanagedPath(networkdConfigDir)] = networkdUnmanagedBridge()
+	}
+	return files
 }
 
 func workerExecutable() (string, error) {
@@ -265,6 +269,9 @@ func InstallUnit(root string) error {
 	}
 	if err := os.WriteFile(ipForwardPath, []byte("1"), 0o644); err != nil {
 		return fmt.Errorf("enable ip forwarding: %w", err)
+	}
+	if _, err := exec.LookPath("networkctl"); err == nil {
+		_ = run("networkctl", "reload")
 	}
 	if err := run("systemctl", "daemon-reload"); err != nil {
 		return err
@@ -320,6 +327,7 @@ func Leave(ctx context.Context, root string, purge bool) error {
 	os.Remove(systemdUnitPath)
 	os.Remove(vmSliceUnitPath)
 	os.Remove(sysctlPath)
+	os.Remove(networkdUnmanagedPath(networkdConfigDir))
 	exec.Command("systemctl", "daemon-reload").Run()
 	p := Paths{Root: root}
 	m := NewManager(p, Network{}, nil)
