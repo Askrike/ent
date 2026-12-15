@@ -6,6 +6,7 @@ import { ConnectAppCard } from './app-card.tsx'
 import { Icon } from './icons.tsx'
 import { SentAttachments } from './attachments.tsx'
 import { parseMarkdown, type Block } from './markdown.ts'
+import { replaceUrl } from './replace-url.ts'
 import { Composer } from './session-composer.tsx'
 import { PayCards } from './pay-card.tsx'
 import { ImageStrip, LightboxHost, setImageBase } from './session-images.tsx'
@@ -238,7 +239,7 @@ export const SessionView = clientEntry(
       let previous = `/sandboxes/${encodeURIComponent(currentSandboxName())}/`
       renamedTo = name
       if (location.pathname.startsWith(previous)) {
-        history.replaceState(history.state, '', `/sandboxes/${encodeURIComponent(name)}/${location.pathname.slice(previous.length)}${location.search}${location.hash}`)
+        replaceUrl(`/sandboxes/${encodeURIComponent(name)}/${location.pathname.slice(previous.length)}${location.search}${location.hash}`)
       }
       scheduleRender()
     }

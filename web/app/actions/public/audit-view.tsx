@@ -6,6 +6,7 @@ import { AdminTabs } from './admin-parts.tsx'
 import { api, errorMessage } from './api.ts'
 import { formatDate, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
+import { replaceUrl } from './replace-url.ts'
 import type { AuditEntry, AuditPage } from './types.ts'
 import { ErrorText, Spinner } from './ui.tsx'
 
@@ -91,7 +92,7 @@ export const AuditView = clientEntry(import.meta.url, function AuditView(handle:
   function change(patch: Partial<AuditFilters>) {
     filters = { ...filters, ...patch }
     let search = auditQuery(filters)
-    history.replaceState(history.state, '', `/admin/audit${search ? `?${search}` : ''}`)
+    replaceUrl(`/admin/audit${search ? `?${search}` : ''}`)
     load(false)
   }
 

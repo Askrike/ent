@@ -7,6 +7,7 @@ import { api, errorMessage } from './api.ts'
 import { formatDate, formatMemory, timeAgo } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { defaultQuota, hasQuota } from './quota.tsx'
+import { replaceUrl } from './replace-url.ts'
 import type { AdminUserPage, Quota, User } from './types.ts'
 import { CodeBlock, Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
@@ -89,7 +90,7 @@ export const UsersView = clientEntry(
 
     async function load(next: UserFilters) {
       filters = next
-      history.replaceState(history.state, '', `/users${filtersSearch(filters)}`)
+      replaceUrl(`/users${filtersSearch(filters)}`)
       let ticket = ++requested
       loading = true
       handle.update()

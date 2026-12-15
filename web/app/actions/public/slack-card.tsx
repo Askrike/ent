@@ -4,6 +4,7 @@ import type { Handle } from 'remix/component'
 import { api, errorMessage, mySandboxesPath } from './api.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
+import { replaceUrl } from './replace-url.ts'
 import {
   defaultSandboxChoices,
   isInstalled,
@@ -70,7 +71,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
     }
     let outcome = slackOutcome(location.search)
     if (!outcome) return
-    history.replaceState(history.state, '', withoutSlackOutcome(location.href))
+    replaceUrl(withoutSlackOutcome(location.href))
     if (outcome === 'installed') toast.success(`@${status.botName} is in Slack`, `Invite it to a channel with /invite @${status.botName}, or send it a direct message.`)
     else toast.success('Slack is linked', `Mention @${status.botName} in Slack and Claude works on it in your sandbox.`)
     document.getElementById('slack')?.scrollIntoView({ block: 'start' })
