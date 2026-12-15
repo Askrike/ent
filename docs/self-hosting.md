@@ -366,7 +366,7 @@ Permissions requested: contents, pull requests, issues and workflows (read & wri
 
 To change the repository selection later, use **Manage installation** in Settings.
 
-GitHub and Slack do not take a picture from an app manifest, so a new app starts with a generic one. To give the GitHub App, the Slack app and any other app you connect ent's picture, download `https://<your-server>/icons/avatar.png` (1024×1024, also `avatar.svg`) and upload it under **Display information** in the app's settings.
+A Slack app that ent creates from a configuration token gets ent's picture automatically. GitHub has no way to set an app's picture except its settings page, and neither does a Slack app you create by hand, so upload `https://<your-server>/icons/avatar.png` (1024×1024, also `avatar.svg`) there yourself: **Display information** in the Slack app's settings and **Display information → Upload a logo** in the GitHub App's settings.
 
 ## Troubleshooting
 

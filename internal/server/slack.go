@@ -227,6 +227,9 @@ func (s *Server) handleAdminSlackApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		appID, clientID = created.AppID, created.Credentials.ClientID
+		if err := slack.SetIcon(ctx, token, appID, slack.Avatar); err != nil {
+			s.log.Warn("Slack app created without ent's picture", "app", appID, "err", err)
+		}
 		sec = slackSecrets{ClientSecret: created.Credentials.ClientSecret, SigningSecret: created.Credentials.SigningSecret}
 	} else {
 		appID, clientID = strings.TrimSpace(req.AppID), strings.TrimSpace(req.ClientID)

@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -39,6 +41,17 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		raw, _ := io.ReadAll(r.Body)
 		if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 			json.Unmarshal(raw, &params)
+		} else if _, mediaParams, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err == nil && mediaParams["boundary"] != "" {
+			form, err := multipart.NewReader(bytes.NewReader(raw), mediaParams["boundary"]).ReadForm(8 << 20)
+			if err == nil {
+				for k, v := range form.Value {
+					params[k] = v[0]
+				}
+				for k, files := range form.File {
+					params[k] = files[0].Size
+				}
+			}
+			params["authorization"] = r.Header.Get("Authorization")
 		} else {
 			form, _ := url.ParseQuery(string(raw))
 			for k := range form {
@@ -50,6 +63,8 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		switch method {
+		case "apps.manifest.create":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "app_id": "ANEW", "credentials": map[string]any{"client_id": "333.444", "client_secret": "cs", "signing_secret": "ss"}})
 		case "chat.postMessage":
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "ts": "1700000099.000100"})
 		case "oauth.v2.access":
@@ -137,6 +152,25 @@ func signedSlackRequest(t *testing.T, body string) *http.Request {
 	req.Header.Set("X-Slack-Request-Timestamp", strconv.FormatInt(ts, 10))
 	req.Header.Set("X-Slack-Signature", slack.Sign(testSigningSecret, ts, []byte(body)))
 	return req
+}
+
+func TestSlackAppCreatedFromConfigTokenGetsEntsPicture(t *testing.T) {
+	s := newTestServer(t)
+	fake := newFakeSlack(t)
+	admin := addUser(t, s, "admin", true)
+	rec := httptest.NewRecorder()
+	s.handleAdminSlackApp(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/slack/app", strings.NewReader(`{"configToken":"xoxe-config"}`)), admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("create Slack app: %d %s", rec.Code, rec.Body)
+	}
+	icons := fake.called("apps.icon.set")
+	if len(icons) != 1 {
+		t.Fatalf("apps.icon.set called %d times, want 1", len(icons))
+	}
+	got := icons[0]
+	if got["app_id"] != "ANEW" || got["authorization"] != "Bearer xoxe-config" || got["file"] != int64(len(slack.Avatar)) {
+		t.Fatalf("apps.icon.set got %v", got)
+	}
 }
 
 func TestSlackURLVerificationAndSignatures(t *testing.T) {
