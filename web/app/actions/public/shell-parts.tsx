@@ -35,6 +35,15 @@ export const Toaster = clientEntry(import.meta.url, function Toaster(handle: Han
     if (!handle.props.announceSignInRequests) return
     let announced = new Set<string>()
     subscribe((event) => {
+      if (event.type !== 'app_request' || event.appRequest.kind !== 'pay' || event.appRequest.state !== 'asking') return
+      let request = event.appRequest
+      if (announced.has(request.id)) return
+      announced.add(request.id)
+      let sessionPath = `/sandboxes/${encodeURIComponent(request.sandboxName || request.sandboxId)}/sessions/${encodeURIComponent(request.claudeId ?? '')}`
+      if (request.claudeId && location.pathname === sessionPath) return
+      showToast('info', `Claude needs you to pay for ${request.appName}`, request.sandboxName, { href: request.claudeId ? sessionPath : `/sandboxes/${encodeURIComponent(request.sandboxName || request.sandboxId)}`, label: 'Open' }, 30_000)
+    }, handle.signal)
+    subscribe((event) => {
       if (event.type !== 'login_request' || event.loginRequest.state !== 'asking') return
       let request = event.loginRequest
       if (announced.has(request.id)) return

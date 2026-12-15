@@ -255,6 +255,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/apps/callback", s.handleAppCallback)
 	mux.HandleFunc("GET /api/v1/apps/requests", s.auth(s.handleListAppRequests))
 	mux.HandleFunc("POST /api/v1/apps/requests/{rid}/decline", s.auth(s.handleDeclineAppRequest))
+	mux.HandleFunc("POST /api/v1/apps/requests/{rid}/paid", s.auth(s.handlePaidAppRequest))
 	mux.HandleFunc("GET /api/v1/apps/{app}/authorize", s.browserAuth(s.handleAuthorizeApp))
 	mux.HandleFunc("POST /api/v1/apps/{app}/key", s.auth(s.handleSetAppKey))
 	mux.HandleFunc("DELETE /api/v1/apps/{app}/connection", s.auth(s.handleDeleteAppConnection))

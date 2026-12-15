@@ -154,6 +154,10 @@ If the admin loses access to their GitHub account, restart the server with `BAT_
 
 By default only people the admin added can sign in (`--signup invite`). With `--signup open` (`BAT_SIGNUP=open`), anyone who signs in with GitHub gets a member account on their first sign-in, with the quota in `--default-quota` (`BAT_DEFAULT_QUOTA`), for example `cpus=4,memory=8,disk=100` (memory and disk in GB). Without a default quota, new members have no limit, so set one on any server that is open to the internet. The admin still sees everyone on **Admin → Users**, can change each quota, suspend people and remove them. With the Docker install, put both variables under `environment:` of the `ent` service.
 
+### Paid apps
+
+When a connected app answers a tool call with a payment gate (structured content with `checkoutUrl`, `paywallReason`, or an agent-payment refusal such as `topup_required`, as SolvaPay-paywalled MCP servers send), ent does not hand Claude the link. It shows a **Pay** card in the session, a toast in the dashboard and a push notification, holds the tool call open for up to 8 minutes, and runs it again once the person presses I’ve paid. The payment itself happens on the app's checkout page in the person's own browser; ent never sees cards, balances or keys.
+
 ### Extensions
 
 A Go program can run the ent server with extensions added, to plug in something ent does not ship, such as charging for compute. The plain `ent server` has none. Extensions implement interfaces from the public package `github.com/Askrike/ent/extend` and start the server with `entmain.Main(extensions...)` from `github.com/Askrike/ent/entmain`, which takes the same commands and flags as `ent`.

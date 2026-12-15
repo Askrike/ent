@@ -13,6 +13,8 @@ const (
 	AppRequestConnected = "connected"
 	AppRequestDeclined  = "declined"
 	AppRequestExpired   = "expired"
+	AppRequestPaid      = "paid"
+	AppRequestPay       = "pay"
 
 	EventAppRequest = "app_request"
 	EventApps       = "apps"
@@ -94,6 +96,8 @@ type CustomAppRequest struct {
 
 type AppRequest struct {
 	ID          string    `json:"id"`
+	Kind        string    `json:"kind,omitempty"`
+	PayReason   string    `json:"payReason,omitempty"`
 	SandboxID   string    `json:"sandboxId"`
 	SandboxName string    `json:"sandboxName"`
 	ClaudeID    string    `json:"claudeId,omitempty"`
@@ -142,4 +146,5 @@ type AppToolCall struct {
 	Name      string          `json:"name"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 	ClaudeID  string          `json:"claudeId,omitempty"`
+	ToolUseID string          `json:"toolUseId,omitempty"`
 }

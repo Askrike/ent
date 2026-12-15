@@ -449,5 +449,5 @@ func (s *Server) handleMetaCallAppTool(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, s.callAppTool(r.Context(), metaSandbox(r).UserID, call))
+	writeJSON(w, http.StatusOK, s.callAppToolPaying(r.Context(), metaSandbox(r), call))
 }

@@ -1011,10 +1011,12 @@ export interface AppsList {
   appsDir?: string
 }
 
-export type AppRequestState = 'asking' | 'connected' | 'declined' | 'expired'
+export type AppRequestState = 'asking' | 'connected' | 'declined' | 'expired' | 'paid'
 
 export interface AppRequest {
   id: string
+  kind?: 'pay'
+  payReason?: string
   sandboxId: string
   sandboxName: string
   claudeId?: string

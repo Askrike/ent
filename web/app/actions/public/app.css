@@ -11976,3 +11976,21 @@ video.file-media {
 .admin-grid .quota-meters {
   grid-template-columns: minmax(0, 1fr);
 }
+
+.pay-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pay-reason {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.pay-card .login-actions .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

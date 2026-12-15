@@ -165,6 +165,9 @@ func (b *bridge) addAppTool(t api.AppTool) {
 	b.server.AddTool(tool, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var out mcp.CallToolResult
 		call := api.AppToolCall{Name: name, Arguments: req.Params.Arguments, ClaudeID: b.env.ClaudeIDOf(b.claudePID)}
+		if id, ok := req.Params.Meta["claudecode/toolUseId"].(string); ok {
+			call.ToolUseID = id
+		}
 		if err := request(ctx, http.MethodPost, "/v1/apps/call", call, &out); err != nil {
 			return errorResult("ent could not reach the app: " + err.Error()), nil
 		}

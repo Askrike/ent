@@ -7,6 +7,7 @@ import { Icon } from './icons.tsx'
 import { SentAttachments } from './attachments.tsx'
 import { parseMarkdown, type Block } from './markdown.ts'
 import { Composer } from './session-composer.tsx'
+import { PayCards } from './pay-card.tsx'
 import { ImageStrip, LightboxHost, setImageBase } from './session-images.tsx'
 import {
   EventLog,
@@ -1159,6 +1160,7 @@ export const SessionView = clientEntry(
                 {unseen > 0 ? `${unseen} new` : 'Jump to latest'}
               </button>
             )}
+            <PayCards sandboxId={target.sandboxId} sessionId={target.sessionId} />
             <MessageQueue
               messages={mailboxMessages}
               target={target}
