@@ -317,3 +317,16 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
         #expect(try await !client.environment().contains { $0.key == key })
     }
 }
+
+@Suite(.enabled(if: ProcessInfo.processInfo.environment["ENT_LIVE_ANON_URL"] != nil)) struct LiveAnonymousTests {
+    @MainActor @Test func resolvesAServerFromWhatPeopleType() async throws {
+        let raw = ProcessInfo.processInfo.environment["ENT_LIVE_ANON_URL"]!
+        let expected = try #require(ServerURL.normalize(raw))
+        for typed in [raw, "  \(expected.host ?? raw)/sandboxes  ", expected.absoluteString + "/"] {
+            let model = SignInModel(server: typed, transport: Live.transport, deviceName: "ent for iOS tests")
+            let resolved = try await model.resolveServer()
+            #expect(resolved.host == expected.host)
+            #expect(resolved.scheme == "https")
+        }
+    }
+}

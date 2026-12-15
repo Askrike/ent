@@ -53,7 +53,7 @@ Live tests run against a real server when you set its URL and a token. They only
 ENT_LIVE_URL=https://ent.example.com ENT_LIVE_TOKEN=bat_… apps/ios/scripts/test-linux.sh --live
 ```
 
-Add `ENT_LIVE_E2E=1` to also run the end-to-end test: it creates a small sandbox, starts a Haiku session through `NewSessionModel`, follows it live through `SessionModel` until Claude answers, sends a follow-up and waits for the reply, then archives and deletes the session and deletes the sandbox. It also checks that a refused create explains itself without leaving a sandbox behind, and adds and removes an environment variable. `ENT_LIVE_PREFIX` sets the test sandbox's name prefix (default `ios-e2e`).
+Add `ENT_LIVE_E2E=1` to also run the end-to-end test: it creates a small sandbox, starts a Haiku session through `NewSessionModel`, follows it live through `SessionModel` until Claude answers, sends a follow-up and waits for the reply, then archives and deletes the session and deletes the sandbox. It also checks that a refused create explains itself without leaving a sandbox behind, and adds and removes an environment variable. `ENT_LIVE_PREFIX` sets the test sandbox's name prefix (default `ios-e2e`). `ENT_LIVE_ANON_URL=ent.example.com` alone checks, without signing in, that the sign-in screen finds that server from what people type (a bare host, a pasted dashboard link).
 
 ### Mac
 
