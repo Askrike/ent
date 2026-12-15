@@ -257,6 +257,7 @@ func (s *Server) handleAdminSlackApp(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleAdminDeleteSlackApp(w http.ResponseWriter, r *http.Request) {
+	defer s.slackAccessChanged(r.Context(), s.slackTeamMembers(r.Context(), "")...)
 	if err := s.store.DeleteSetting(r.Context(), slackOrgSetting); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -267,6 +268,7 @@ func (s *Server) handleAdminDeleteSlackApp(w http.ResponseWriter, r *http.Reques
 
 func (s *Server) handleAdminDeleteSlackInstall(w http.ResponseWriter, r *http.Request) {
 	team := r.PathValue("team")
+	defer s.slackAccessChanged(r.Context(), s.slackTeamMembers(r.Context(), team)...)
 	err := s.changeSlackOrg(r.Context(), func(o *slackOrg) error {
 		o.Installations = slices.DeleteFunc(o.Installations, func(in slackInstall) bool { return in.TeamID == team })
 		return nil
@@ -510,6 +512,9 @@ func (s *Server) saveSlackInstall(ctx context.Context, installerID, token, teamI
 		o.Installations = append(o.Installations, install)
 		return nil
 	})
+	if err == nil {
+		s.slackAccessChanged(ctx, append(s.slackTeamMembers(ctx, teamID), installerID)...)
+	}
 	return install, err
 }
 
@@ -607,6 +612,7 @@ func (s *Server) saveSlackLink(ctx context.Context, userID string, link api.Slac
 		}
 		links[key] = slackLinkRecord{SlackLink: link, UserID: userID}
 	})
+	s.slackAccessChanged(ctx, userID)
 }
 
 func (s *Server) handleUpdateSlackLink(w http.ResponseWriter, r *http.Request) {
@@ -646,12 +652,15 @@ func (s *Server) handleDeleteSlackLink(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	userID := currentUserID(r)
 	admin := principalFrom(ctx).user.Admin
+	owner := ""
 	s.changeSlackLinks(ctx, func(links map[string]slackLinkRecord) {
 		key := slackLinkKey(r.PathValue("team"), r.PathValue("user"))
 		if l, ok := links[key]; ok && (l.UserID == userID || admin) {
+			owner = l.UserID
 			delete(links, key)
 		}
 	})
+	s.slackAccessChanged(ctx, owner)
 	w.WriteHeader(http.StatusNoContent)
 }
 

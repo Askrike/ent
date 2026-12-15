@@ -962,7 +962,7 @@ export interface SavedLoginUpdate {
   values?: Record<string, string>
 }
 
-export type AppAuthKind = 'oauth' | 'key' | 'none'
+export type AppAuthKind = 'oauth' | 'key' | 'none' | 'slack'
 
 export interface AppAuth {
   kind: AppAuthKind

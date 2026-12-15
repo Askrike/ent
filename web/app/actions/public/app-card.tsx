@@ -1,13 +1,14 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { api, errorMessage, mySandboxesPath } from './api.ts'
 import { appHue, appInitial, appLogo, authorizeHref, connectHint, connectInput, findAppRequest } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
-import type { AppRequest, SessionEvent } from './types.ts'
+import { SlackCard } from './slack-card.tsx'
+import type { AppRequest, Sandbox, SessionEvent, SlackStatus } from './types.ts'
 import { ErrorText, Spinner } from './ui.tsx'
 
 export function AppMark(handle: Handle<{ id: string; name: string; small?: boolean; large?: boolean }>) {
@@ -25,6 +26,37 @@ export function AppMark(handle: Handle<{ id: string; name: string; small?: boole
     return (
       <span class={`app-mark${size}`} style={{ '--app-hue': String(appHue(id)) }} aria-hidden="true">
         {appInitial(name)}
+      </span>
+    )
+  }
+}
+
+function SlackSteps(handle: Handle<{}>) {
+  let status: SlackStatus | null = null
+  let sandboxes: Sandbox[] = []
+  let error: string | null = null
+
+  handle.queueTask(async () => {
+    try {
+      let [nextStatus, nextSandboxes] = await Promise.all([
+        api<SlackStatus>('/api/v1/slack', { signal: handle.signal }),
+        api<Sandbox[]>(mySandboxesPath, { signal: handle.signal }).catch(() => []),
+      ])
+      status = nextStatus
+      sandboxes = nextSandboxes ?? []
+    } catch (caught) {
+      if (handle.signal.aborted) return
+      error = errorMessage(caught)
+    }
+    handle.update()
+  })
+
+  return () => {
+    if (status) return <SlackCard status={status} sandboxes={sandboxes} inChat />
+    if (error) return <ErrorText message={error} />
+    return (
+      <span class="hint">
+        <Spinner size={12} /> Checking Slack on this server
       </span>
     )
   }
@@ -96,6 +128,7 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
             </div>
           </div>
           {request.reason && <p class="login-reason">{request.reason}</p>}
+          {request.authKind === 'slack' && <SlackSteps />}
           <ErrorText message={request.error || error} />
           <div class="app-connect-foot">
             <span class="hint">{connectHint(request.authKind, request.appName)}</span>
@@ -104,10 +137,10 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
                 {declining && <Spinner />}
                 Decline
               </button>
-              <a class="btn btn-primary" href={authorizeHref(request.appId, { request: request.id })} target="_blank" rel="opener">
+              {request.authKind !== 'slack' && <a class="btn btn-primary" href={authorizeHref(request.appId, { request: request.id })} target="_blank" rel="opener">
                 <Icon name="plug" size={14} />
                 {request.error ? 'Try again' : 'Connect'}
-              </a>
+              </a>}
             </div>
           </div>
         </div>

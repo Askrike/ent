@@ -13,6 +13,7 @@ import {
   slackLinkPath,
   slackOAuthHref,
   slackOutcome,
+  slackPopupHref,
   slackStage,
   slackWorkspaceUrl,
   unlinkedWorkspaces,
@@ -30,7 +31,7 @@ function dateOf(value: string) {
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
-export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandbox[] }>) {
+export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandbox[]; inChat?: boolean }>) {
   let status = handle.props.status
   let sandboxes = handle.props.sandboxes
   let byHand = false
@@ -57,6 +58,16 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
     subscribe((event) => {
       if (event.type === 'apps' || event.type === 'resync') reload()
     }, handle.signal)
+    if (handle.props.inChat) {
+      window.addEventListener(
+        'message',
+        (message) => {
+          if (message.origin === location.origin && message.data?.type === 'ent-app-connected') reload()
+        },
+        { signal: handle.signal },
+      )
+      return
+    }
     let outcome = slackOutcome(location.search)
     if (!outcome) return
     history.replaceState(history.state, '', withoutSlackOutcome(location.href))
@@ -309,10 +320,15 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
     )
   }
 
+  function oauthLink(base: string, outcome: 'installed' | 'linked', team?: string) {
+    if (handle.props.inChat) return { href: slackPopupHref(base, team), target: '_blank', rel: 'opener' }
+    return { href: slackOAuthHref(base, outcome, team) }
+  }
+
   function InstallButton(label: string, primary: boolean) {
     if (!status.installUrl) return null
     return (
-      <a class={primary ? 'btn btn-primary' : 'btn btn-sm'} href={slackOAuthHref(status.installUrl, 'installed')}>
+      <a class={primary ? 'btn btn-primary' : 'btn btn-sm'} {...oauthLink(status.installUrl, 'installed')}>
         <Icon name={primary ? 'slack' : 'plus'} size={14} />
         {label}
       </a>
@@ -446,7 +462,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
         <div class="slack-block-head">
           <h3 class="slack-block-title">Your Slack account</h3>
           {status.links.length > 0 && status.linkUrl && missing.length > 0 && (
-            <a class="btn btn-sm" href={slackOAuthHref(status.linkUrl, 'linked', missing.length === 1 ? missing[0].teamId : undefined)}>
+            <a class="btn btn-sm" {...oauthLink(status.linkUrl, 'linked', missing.length === 1 ? missing[0].teamId : undefined)}>
               <Icon name="link" size={13} />
               Link {missing.length === 1 ? missing[0].teamName : 'another workspace'}
             </a>
@@ -457,7 +473,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
             <p class="hint">Link your Slack account so @{status.botName} knows which ent account and sandboxes are yours.</p>
             {status.linkUrl && (
               <span>
-                <a class="btn btn-primary" href={slackOAuthHref(status.linkUrl, 'linked', missing.length === 1 ? missing[0].teamId : undefined)}>
+                <a class="btn btn-primary" {...oauthLink(status.linkUrl, 'linked', missing.length === 1 ? missing[0].teamId : undefined)}>
                   <Icon name="slack" size={14} />
                   Link your Slack account
                 </a>
@@ -531,6 +547,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
     if (!status.admin && stage !== 'ready') {
       return <p class="hint slack-waiting">{stage === 'create' ? 'An admin must set up Slack first.' : `An admin must add @${status.botName} to a Slack workspace first.`}</p>
     }
+    if (handle.props.inChat && stage === 'ready') return Account()
     return (
       <>
         {stage !== 'ready' && Setup()}
@@ -553,7 +570,24 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
     return status.admin && slackStage(status) === 'create' && !settingUp
   }
 
-  return () => (
+  return () =>
+    handle.props.inChat ? (
+      <div class="stack slack-card slack-in-chat">
+        {Body()}
+        <ConfirmDialog
+          open={pending !== null}
+          title={pending?.kind === 'unlink' ? 'Unlink your Slack account?' : 'Remove this?'}
+          body={`@${status.botName} no longer knows who you are in ${pending?.kind === 'unlink' ? workspaceName(status, pending.link.teamId, pending.link.teamName) : 'Slack'}, and Claude loses its Slack tools.`}
+          confirmLabel="Unlink"
+          confirmIcon="x"
+          onConfirm={confirm}
+          onClose={() => {
+            pending = null
+            handle.update()
+          }}
+        />
+      </div>
+    ) : (
     <section id="slack" class="card settings-section slack-card" data-folded={folded() ? '' : undefined} aria-labelledby="slack-title">
       <div class="card-body stack">
         <div class="integration-head">

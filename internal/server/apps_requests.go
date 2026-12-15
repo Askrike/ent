@@ -83,6 +83,9 @@ func (s *Server) pickAmongApps(ctx context.Context, userID string, list []resolv
 }
 
 func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, in api.AppConnectCreate) (api.AppConnectResult, error) {
+	if isSlackAppName(in.App) {
+		return s.createSlackRequest(ctx, rec, in)
+	}
 	list, _ := s.resolvedApps(ctx)
 	var defs []apps.Def
 	for _, a := range list {
@@ -118,6 +121,18 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 	if a.def.Auth.Kind == apps.AuthNone || (a.def.Auth.Kind == apps.AuthKey && a.def.Auth.Shared) {
 		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("%s needs no sign-in on this server; its tools are in this session as mcp__apps__%s_*.", a.def.Name, strings.ReplaceAll(a.def.ID, "-", ""))}, nil
 	}
+	return s.askToConnect(ctx, rec, in, connectTarget{id: a.def.ID, name: a.def.Name, domain: a.def.Domain, authKind: a.def.Auth.Kind, url: func(requestID string) string { return s.appConnectURL(a.def.ID, requestID) }}), nil
+}
+
+type connectTarget struct {
+	id       string
+	name     string
+	domain   string
+	authKind string
+	url      func(requestID string) string
+}
+
+func (s *Server) askToConnect(ctx context.Context, rec store.SandboxRecord, in api.AppConnectCreate, target connectTarget) api.AppConnectResult {
 	now := time.Now().UTC()
 	s.apps.mu.Lock()
 	s.apps.init()
@@ -127,14 +142,14 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 		}
 	}
 	for _, e := range s.apps.requests {
-		if e.req.SandboxID == rec.ID && e.req.AppID == a.def.ID && e.req.State == api.AppRequestAsking && e.req.ClaudeID == in.ClaudeID {
+		if e.req.SandboxID == rec.ID && e.req.AppID == target.id && e.req.State == api.AppRequestAsking && e.req.ClaudeID == in.ClaudeID {
 			e.req.Reason = strings.TrimSpace(in.Reason)
 			e.req.ToolUseID = in.ToolUseID
 			e.req.UpdatedAt = now
 			s.publishAppRequest(e)
 			req := e.req
 			s.apps.mu.Unlock()
-			return api.AppConnectResult{Request: &req, Message: waitingAppMessage(req)}, nil
+			return api.AppConnectResult{Request: &req, Message: waitingAppMessage(req)}
 		}
 	}
 	id := "ar_" + randomID(10)
@@ -147,13 +162,13 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 			SandboxName: rec.Name,
 			ClaudeID:    in.ClaudeID,
 			ToolUseID:   in.ToolUseID,
-			AppID:       a.def.ID,
-			AppName:     a.def.Name,
-			AppDomain:   a.def.Domain,
-			AuthKind:    a.def.Auth.Kind,
+			AppID:       target.id,
+			AppName:     target.name,
+			AppDomain:   target.domain,
+			AuthKind:    target.authKind,
 			Reason:      strings.TrimSpace(in.Reason),
 			State:       api.AppRequestAsking,
-			ConnectURL:  s.appConnectURL(a.def.ID, id),
+			ConnectURL:  target.url(id),
 			CreatedAt:   now,
 			UpdatedAt:   now,
 		},
@@ -166,7 +181,7 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 		go s.publishSessions(req.SandboxID)
 	}
 	go s.notifyAppRequest(context.WithoutCancel(ctx), rec, req)
-	return api.AppConnectResult{Request: &req, Message: waitingAppMessage(req)}, nil
+	return api.AppConnectResult{Request: &req, Message: waitingAppMessage(req)}
 }
 
 func waitingAppMessage(req api.AppRequest) string {

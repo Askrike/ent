@@ -305,3 +305,60 @@ func TestSlackInstallFromPastedBotToken(t *testing.T) {
 		t.Fatalf("token of another app: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestConnectAppSlackWaitsForSetupInChatAndFinishesWhenLinked(t *testing.T) {
+	s := newTestServer(t)
+	newFakeSlack(t)
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	sandbox := store.SandboxRecord{Sandbox: api.Sandbox{ID: "sb", Name: "sb", UserID: admin.ID}}
+
+	early, _ := s.createAppRequest(t.Context(), store.SandboxRecord{Sandbox: api.Sandbox{ID: "sb2", UserID: member.ID}}, api.AppConnectCreate{App: "Slack"})
+	if !early.Done || !strings.Contains(early.Message, "admin") {
+		t.Fatalf("member before setup: %+v", early)
+	}
+
+	created, err := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "slack.com", Reason: "to read #feedback", ToolUseID: "toolu_slack", ClaudeID: "c1"})
+	if err != nil || created.Done || created.Request == nil {
+		t.Fatalf("admin request: %+v %v", created, err)
+	}
+	req := *created.Request
+	if req.AppID != "slack" || req.AuthKind != "slack" || req.State != api.AppRequestAsking || !strings.HasSuffix(req.ConnectURL, "/settings/apps#slack") {
+		t.Fatalf("request = %+v", req)
+	}
+
+	body := `{"appId":"A1","clientId":"111.222","clientSecret":"client-secret","signingSecret":"` + testSigningSecret + `"}`
+	rec := httptest.NewRecorder()
+	s.handleAdminSlackApp(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/slack/app", strings.NewReader(body)), admin))
+	rec = httptest.NewRecorder()
+	s.handleAdminAddSlackInstall(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/slack/installations", strings.NewReader(`{"botToken":"xoxb-from-slack"}`)), admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("token install: %d %s", rec.Code, rec.Body)
+	}
+	if got, _ := s.appRequest(req.ID); got.State != api.AppRequestAsking {
+		t.Fatalf("finished before the account was linked: %+v", got)
+	}
+	if tools := s.slackAppTools(t.Context(), admin.ID); len(tools) != 0 {
+		t.Fatalf("tools before linking: %d", len(tools))
+	}
+
+	s.saveSlackLink(t.Context(), admin.ID, api.SlackLink{TeamID: "T7", TeamName: "Gamma", SlackUserID: "UADMIN"})
+	if got, _ := s.appRequest(req.ID); got.State != api.AppRequestConnected {
+		t.Fatalf("after linking: %+v", got)
+	}
+	if tools := s.slackAppTools(t.Context(), admin.ID); len(tools) == 0 {
+		t.Fatal("no Slack tools after linking")
+	}
+	again, _ := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "Slack"})
+	if !again.Done || !strings.Contains(again.Message, "mcp__apps__slack_") {
+		t.Fatalf("connected again: %+v", again)
+	}
+}
+
+func TestIsSlackAppName(t *testing.T) {
+	for name, want := range map[string]bool{"Slack": true, " slack.com ": true, "https://slack.com/apps": true, "acme.slack.com": true, "slackware": false, "linear": false} {
+		if got := isSlackAppName(name); got != want {
+			t.Errorf("isSlackAppName(%q) = %v, want %v", name, got, want)
+		}
+	}
+}

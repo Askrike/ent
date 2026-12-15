@@ -20,6 +20,11 @@ export function slackOAuthHref(base: string, outcome: SlackOutcome, team?: strin
   return `${base}${base.includes('?') ? '&' : '?'}${params}`
 }
 
+export function slackPopupHref(base: string, team?: string) {
+  if (!team) return base
+  return `${base}${base.includes('?') ? '&' : '?'}${new URLSearchParams({ team })}`
+}
+
 export function slackOutcome(search: string): SlackOutcome | null {
   let value = new URLSearchParams(search).get('slack')
   return value === 'installed' || value === 'linked' ? value : null
