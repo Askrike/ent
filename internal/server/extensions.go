@@ -41,6 +41,7 @@ type extensions struct {
 	prices      []extend.SizePricer
 	notes       []extend.SignInNoter
 	routes      []extensionRoute
+	pages       []extensionPage
 	exportUsage bool
 }
 
@@ -70,6 +71,13 @@ func loadExtensions(list []extend.Extension) (extensions, error) {
 		}
 		if p, ok := e.(extend.SizePricer); ok {
 			x.prices = append(x.prices, p)
+		}
+		if pp, ok := e.(extend.PageProvider); ok {
+			pages, err := loadPages(name, pp)
+			if err != nil {
+				return x, err
+			}
+			x.pages = append(x.pages, pages...)
 		}
 		if _, ok := e.(extend.UsageReader); ok {
 			x.exportUsage = true

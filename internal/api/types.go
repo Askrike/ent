@@ -447,17 +447,18 @@ type SignOutEverywhereResult struct {
 }
 
 type Status struct {
-	Version       string `json:"version"`
-	SetupRequired bool   `json:"setupRequired"`
-	PasswordLogin bool   `json:"passwordLogin"`
-	Authenticated bool   `json:"authenticated"`
-	BaseURL       string `json:"baseUrl"`
-	PreviewDomain string `json:"previewDomain"`
-	User          *User  `json:"user,omitempty"`
-	SettingsLinks []Link `json:"settingsLinks,omitempty"`
-	Signup        string `json:"signup,omitempty"`
-	SignInNote    string `json:"signInNote,omitempty"`
-	SignInLinks   []Link `json:"signInLinks,omitempty"`
+	Version       string    `json:"version"`
+	SetupRequired bool      `json:"setupRequired"`
+	PasswordLogin bool      `json:"passwordLogin"`
+	Authenticated bool      `json:"authenticated"`
+	BaseURL       string    `json:"baseUrl"`
+	PreviewDomain string    `json:"previewDomain"`
+	User          *User     `json:"user,omitempty"`
+	SettingsLinks []Link    `json:"settingsLinks,omitempty"`
+	Pages         []PageRef `json:"pages,omitempty"`
+	Signup        string    `json:"signup,omitempty"`
+	SignInNote    string    `json:"signInNote,omitempty"`
+	SignInLinks   []Link    `json:"signInLinks,omitempty"`
 }
 
 type Quota struct {
@@ -736,4 +737,93 @@ type FileLink struct {
 type TimezoneRequest struct {
 	Timezone string `json:"timezone"`
 	Detected bool   `json:"detected,omitempty"`
+}
+
+type PageRef struct {
+	Extension string `json:"extension"`
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Place     string `json:"place"`
+	Path      string `json:"path,omitempty"`
+}
+
+type Page struct {
+	Extension string        `json:"extension"`
+	ID        string        `json:"id"`
+	Title     string        `json:"title"`
+	Sections  []PageSection `json:"sections"`
+}
+
+type PageSection struct {
+	Title    string       `json:"title,omitempty"`
+	Note     string       `json:"note,omitempty"`
+	Tone     string       `json:"tone,omitempty"`
+	Text     string       `json:"text,omitempty"`
+	Stats    []PageStat   `json:"stats,omitempty"`
+	Table    *PageTable   `json:"table,omitempty"`
+	Choices  []PageChoice `json:"choices,omitempty"`
+	Fields   []PageField  `json:"fields,omitempty"`
+	Actions  []PageAction `json:"actions,omitempty"`
+	Footnote string       `json:"footnote,omitempty"`
+}
+
+type PageStat struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Note  string `json:"note,omitempty"`
+	Tone  string `json:"tone,omitempty"`
+}
+
+type PageTable struct {
+	Columns []PageColumn   `json:"columns"`
+	Rows    []PageTableRow `json:"rows"`
+	Empty   string         `json:"empty,omitempty"`
+}
+
+type PageColumn struct {
+	Label   string `json:"label"`
+	Numeric bool   `json:"numeric,omitempty"`
+}
+
+type PageTableRow struct {
+	Cells  []string `json:"cells"`
+	Href   string   `json:"href,omitempty"`
+	Strong bool     `json:"strong,omitempty"`
+}
+
+type PageChoice struct {
+	Title   string      `json:"title"`
+	Detail  string      `json:"detail,omitempty"`
+	Points  []string    `json:"points,omitempty"`
+	Current bool        `json:"current,omitempty"`
+	Action  *PageAction `json:"action,omitempty"`
+}
+
+type PageField struct {
+	Name        string `json:"name"`
+	Label       string `json:"label"`
+	Kind        string `json:"kind"`
+	Value       string `json:"value,omitempty"`
+	Placeholder string `json:"placeholder,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+type PageAction struct {
+	ID       string            `json:"id"`
+	Label    string            `json:"label"`
+	Primary  bool              `json:"primary,omitempty"`
+	Danger   bool              `json:"danger,omitempty"`
+	Disabled bool              `json:"disabled,omitempty"`
+	Confirm  string            `json:"confirm,omitempty"`
+	Values   map[string]string `json:"values,omitempty"`
+}
+
+type PageActionRequest struct {
+	Values map[string]string `json:"values"`
+}
+
+type PageActionResult struct {
+	Message string `json:"message,omitempty"`
+	Tone    string `json:"tone,omitempty"`
+	Open    string `json:"open,omitempty"`
 }

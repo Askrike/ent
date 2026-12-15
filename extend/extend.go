@@ -164,3 +164,131 @@ type UsageSegment struct {
 	Start     time.Time `json:"start"`
 	End       time.Time `json:"end"`
 }
+
+type PageProvider interface {
+	Pages() []PageEntry
+	Page(ctx context.Context, req PageRequest) (Page, error)
+	Act(ctx context.Context, req ActionRequest) (ActionResult, error)
+}
+
+type Place string
+
+const (
+	PlaceSettings  Place = "settings"
+	PlaceAdmin     Place = "admin"
+	PlaceAdminUser Place = "admin-user"
+)
+
+type PageEntry struct {
+	ID    string
+	Title string
+	Place Place
+}
+
+type PageRequest struct {
+	ID      string
+	Viewer  User
+	Subject string
+	Query   map[string]string
+}
+
+type ActionRequest struct {
+	Page    string
+	Action  string
+	Viewer  User
+	Subject string
+	Values  map[string]string
+}
+
+type ActionResult struct {
+	Message string
+	Tone    Tone
+	Open    string
+}
+
+type Tone string
+
+const (
+	ToneNone    Tone = ""
+	ToneInfo    Tone = "info"
+	ToneSuccess Tone = "success"
+	ToneWarning Tone = "warning"
+	ToneError   Tone = "error"
+)
+
+type Page struct {
+	Title    string
+	Sections []Section
+}
+
+type Section struct {
+	Title    string
+	Note     string
+	Tone     Tone
+	Text     string
+	Stats    []Stat
+	Table    *Table
+	Choices  []Choice
+	Fields   []Field
+	Actions  []PageAction
+	Footnote string
+}
+
+type Stat struct {
+	Label string
+	Value string
+	Note  string
+	Tone  Tone
+}
+
+type Table struct {
+	Columns []Column
+	Rows    []TableRow
+	Empty   string
+}
+
+type Column struct {
+	Label   string
+	Numeric bool
+}
+
+type TableRow struct {
+	Cells  []string
+	Href   string
+	Strong bool
+}
+
+type Choice struct {
+	Title   string
+	Detail  string
+	Points  []string
+	Current bool
+	Action  PageAction
+}
+
+type FieldKind string
+
+const (
+	FieldText   FieldKind = "text"
+	FieldEmail  FieldKind = "email"
+	FieldNumber FieldKind = "number"
+)
+
+type Field struct {
+	Name        string
+	Label       string
+	Kind        FieldKind
+	Value       string
+	Placeholder string
+	Required    bool
+}
+
+type PageAction struct {
+	ID       string
+	Label    string
+	Primary  bool
+	Danger   bool
+	Disabled bool
+	Confirm  string
+	Values   map[string]string
+}

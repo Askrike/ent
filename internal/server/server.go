@@ -433,6 +433,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 
 	s.routineRoutes(mux)
 	s.adminRoutes(mux)
+	s.pageRoutes(mux)
 	s.templateRoutes(mux)
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -508,6 +509,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		status.User = &user
 		if p.user.ID != "" && !p.scoped() {
 			status.SettingsLinks = s.settingsLinks(ctx, p.user)
+			status.Pages = s.pageRefs(p.admin())
 		}
 	}
 	writeJSON(w, http.StatusOK, status)
