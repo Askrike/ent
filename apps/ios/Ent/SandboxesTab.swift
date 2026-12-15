@@ -586,6 +586,12 @@ struct SandboxDetailView: View {
                 if !sandbox.error.isEmpty {
                     Text(sandbox.error).font(.footnote).foregroundStyle(Color.entDanger)
                 }
+                if let note = sandbox.stopNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             if sandbox.state == .running {
                 Section {

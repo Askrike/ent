@@ -188,6 +188,15 @@ import Testing
         #expect(plain.settingsLinks.isEmpty)
     }
 
+    @Test func explainsWhyASandboxStopped() throws {
+        let credit = try JSON.decoder().decode(Sandbox.self, from: Data(#"{"id":"s1","name":"web","state":"stopped","stopReason":"Stopped when your credit ran out; add funds in Settings → Billing"}"#.utf8))
+        #expect(credit.stopNote == "Stopped when your credit ran out; add funds in Settings → Billing. Start it to pick up where it left off.")
+        let suspended = try JSON.decoder().decode(Sandbox.self, from: Data(#"{"id":"s2","name":"web","state":"stopped","stopReason":"the account was suspended"}"#.utf8))
+        #expect(suspended.stopNote?.hasPrefix("The account was suspended.") == true)
+        let running = try JSON.decoder().decode(Sandbox.self, from: Data(#"{"id":"s3","name":"web","state":"running","stopReason":"old"}"#.utf8))
+        #expect(running.stopNote == nil)
+    }
+
     @Test func dropsLinksThatAreNotWeb() {
         let body = #"{"error":"No.","link":{"label":"Run","href":"javascript:alert(1)"}}"#
         #expect(APIClient.error(status: 403, data: Data(body.utf8)).link == nil)

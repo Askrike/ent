@@ -236,6 +236,29 @@ import Testing
         #expect(model.appRequest?.id == "ar4")
     }
 
+    @Test func uploadsPhotosAndAddsTheirPathsToTheMessage() async throws {
+        let transport = MockTransport()
+        transport.on("POST", "/api/v1/sandboxes/sb1/uploads", json: #"{"path":"/home/user/uploads/20261215-020000-abc/photo.jpg"}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb1/uploads", status: 413, json: #"{"error":"files can be at most 25 MB"}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb1/uploads", json: #"{"path":"/home/user/uploads/20261215-020001-def/big.jpg"}"#)
+        let tray = AttachmentTray(client: account(transport).client, sandboxId: "sb1")
+        await tray.add(name: "photo.jpg", data: Data([1, 2, 3]), contentType: "image/jpeg")
+        await tray.add(name: "big.jpg", data: Data([4]), contentType: "image/jpeg")
+        #expect(tray.paths == ["/home/user/uploads/20261215-020000-abc/photo.jpg"])
+        #expect(tray.items.last?.state == .failed("files can be at most 25 MB"))
+        await tray.retry(tray.items.last!.id)
+        #expect(tray.paths.count == 2)
+        #expect(tray.message(" Look at these ") == "Look at these\n\n/home/user/uploads/20261215-020000-abc/photo.jpg\n/home/user/uploads/20261215-020001-def/big.jpg")
+        let sent = transport.requests("POST", "/api/v1/sandboxes/sb1/uploads").first
+        #expect(sent?.url?.query == "name=photo.jpg")
+        #expect(sent?.value(forHTTPHeaderField: "Content-Type") == "image/jpeg")
+        #expect(sent?.httpBody == Data([1, 2, 3]))
+        tray.remove(tray.items.first!.id)
+        #expect(tray.paths == ["/home/user/uploads/20261215-020001-def/big.jpg"])
+        #expect(AttachmentTray.message("", paths: ["/a"]) == "/a")
+        #expect(AttachmentTray.photoName(index: 1, now: Date(timeIntervalSince1970: 0)) == "photo-19700101-000000-2.jpg")
+    }
+
     @Test func signsOutAndRevokesTheToken() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/tokens", json: #"[{"id":"tk1","name":"ent for iPhone","prefix":"bat_123456"},{"id":"tk2","name":"cli","prefix":"bat_999999"}]"#)

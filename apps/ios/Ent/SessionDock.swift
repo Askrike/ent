@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import EntKit
 
@@ -782,7 +783,7 @@ struct StoppedSandboxBar: View {
 
     private var sentence: String {
         switch sandbox.state {
-        case .stopped: "\(sandbox.name) is stopped. Start it to message Claude."
+        case .stopped: sandbox.stopNote.map { "\(sandbox.name): \($0)" } ?? "\(sandbox.name) is stopped. Start it to message Claude."
         case .error: "\(sandbox.name) hit a problem. Try starting it again."
         case .unknown: "Checking \(sandbox.name)…"
         default: "\(sandbox.name) is \(sandbox.state.label.lowercased())…"
@@ -795,59 +796,154 @@ struct Composer: View {
     @State private var draft = ""
     @State private var sent = 0
     @State private var dictation = Dictation()
+    @State private var picked: [PhotosPickerItem] = []
     @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            HStack(alignment: .bottom, spacing: 4) {
-                TextField(model.working ? "Queue a message for Claude" : "Message Claude", text: $draft, axis: .vertical)
-                    .lineLimit(1...6)
-                    .focused($focused)
-                    .padding(.vertical, 9)
-                    .accessibilityIdentifier("composer")
-                DictationButton(dictation: dictation, text: $draft)
-                    .padding(.bottom, 5)
+        VStack(alignment: .leading, spacing: 6) {
+            if !model.attachments.items.isEmpty {
+                AttachmentChips(tray: model.attachments)
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 6)
-            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.working {
-                Button {
-                    Task { await model.interrupt() }
-                } label: {
-                    Image(systemName: "stop.circle.fill")
-                        .font(.system(size: 32))
-                        .symbolRenderingMode(.hierarchical)
+            HStack(alignment: .bottom, spacing: 8) {
+                HStack(alignment: .bottom, spacing: 4) {
+                    TextField(model.working ? "Queue a message for Claude" : "Message Claude", text: $draft, axis: .vertical)
+                        .lineLimit(1...6)
+                        .focused($focused)
+                        .padding(.vertical, 9)
+                        .accessibilityIdentifier("composer")
+                    PhotosPicker(selection: $picked, maxSelectionCount: AttachmentTray.limit, matching: .images) {
+                        Image(systemName: "photo")
+                            .font(.system(size: 17))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 30, height: 30)
+                    }
+                    .disabled(model.attachments.isFull)
+                    .accessibilityLabel("Attach Photos")
+                    .padding(.bottom, 5)
+                    DictationButton(dictation: dictation, text: $draft)
+                        .padding(.bottom, 5)
                 }
-                .accessibilityLabel("Interrupt Claude")
-                .accessibilityIdentifier("interrupt")
-            } else {
-                Menu {
-                    Button("Send Now, Interrupting Claude", systemImage: "bolt") { send(.interrupt) }
-                } label: {
-                    Image(systemName: "arrow.up.circle.fill")
-                        .font(.system(size: 32))
-                } primaryAction: {
-                    send(.queue)
+                .padding(.leading, 14)
+                .padding(.trailing, 6)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                if !canSend && model.working {
+                    Button {
+                        Task { await model.interrupt() }
+                    } label: {
+                        Image(systemName: "stop.circle.fill")
+                            .font(.system(size: 32))
+                            .symbolRenderingMode(.hierarchical)
+                    }
+                    .accessibilityLabel("Interrupt Claude")
+                    .accessibilityIdentifier("interrupt")
+                } else {
+                    Menu {
+                        Button("Send Now, Interrupting Claude", systemImage: "bolt") { send(.interrupt) }
+                    } label: {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.system(size: 32))
+                    } primaryAction: {
+                        send(.queue)
+                    }
+                    .disabled(!canSend || model.attachments.isUploading)
+                    .accessibilityLabel("Send")
+                    .accessibilityIdentifier("send")
                 }
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel("Send")
-                .accessibilityIdentifier("send")
             }
         }
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onAppear { draft = Drafts.load(model.key) }
         .onDisappear { Drafts.save(draft, for: model.key) }
+        .onChange(of: picked) { _, items in
+            guard !items.isEmpty else { return }
+            picked = []
+            Task { await attach(items) }
+        }
+    }
+
+    private var canSend: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !model.attachments.paths.isEmpty
+    }
+
+    private func attach(_ items: [PhotosPickerItem]) async {
+        for (index, item) in items.enumerated() {
+            guard let data = try? await item.loadTransferable(type: Data.self) else { continue }
+            let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.85) ?? data
+            await model.attachments.add(name: AttachmentTray.photoName(index: index), data: jpeg, contentType: "image/jpeg")
+        }
     }
 
     private func send(_ mode: MessageMode) {
-        let text = draft
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard canSend, !model.attachments.isUploading else { return }
+        let text = model.attachments.message(draft)
         dictation.cancel()
         model.send(text, mode: mode)
+        model.attachments.clear()
         draft = ""
         Drafts.save("", for: model.key)
         sent += 1
+    }
+}
+
+struct AttachmentChips: View {
+    let tray: AttachmentTray
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(tray.items) { item in
+                        chip(item)
+                    }
+                }
+            }
+            if let problem = problem {
+                Text(problem)
+                    .font(.caption)
+                    .foregroundStyle(Color.entDanger)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var problem: String? {
+        for item in tray.items {
+            if case .failed(let message) = item.state { return "\(item.name) didn't upload: \(message)" }
+        }
+        return nil
+    }
+
+    private func chip(_ item: AttachmentTray.Item) -> some View {
+        HStack(spacing: 5) {
+            switch item.state {
+            case .uploading:
+                ProgressView().controlSize(.mini)
+            case .ready:
+                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.entSuccess)
+            case .failed:
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.entDanger)
+            }
+            Text(item.name)
+                .font(.caption)
+                .lineLimit(1)
+            if case .failed = item.state {
+                Button("Retry") { Task { await tray.retry(item.id) } }
+                    .font(.caption.weight(.semibold))
+            }
+            Button {
+                tray.remove(item.id)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.bold))
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(item.name)")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 4)
+        .background(Color(.secondarySystemBackground), in: Capsule())
     }
 }
 

@@ -39,6 +39,7 @@ public final class SessionModel {
     public private(set) var serverQueue: [Message] = []
     public private(set) var savedLogins: [SavedLogin] = []
     public private(set) var lastFailure: ShownError?
+    @ObservationIgnored public private(set) lazy var attachments = AttachmentTray(client: account.client, sandboxId: key.sandboxId)
     public var lastError: String? { lastFailure?.message }
     public private(set) var newEventsWhileAway = 0
     public var isVisible = false {

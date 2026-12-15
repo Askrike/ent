@@ -51,6 +51,13 @@ public enum Usage {
 }
 
 extension Sandbox {
+    public var stopNote: String? {
+        let reason = stopReason.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard state == .stopped, !reason.isEmpty, error.isEmpty else { return nil }
+        let sentence = reason.prefix(1).uppercased() + reason.dropFirst()
+        return (sentence.hasSuffix(".") ? sentence : sentence + ".") + " Start it to pick up where it left off."
+    }
+
     public var sizeLabel: String {
         size.isEmpty ? "Custom" : size.capitalized
     }

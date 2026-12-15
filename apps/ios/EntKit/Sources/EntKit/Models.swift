@@ -152,9 +152,10 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
     public var owner: String
     public var workerOffline: Bool
     public var template: String
+    public var stopReason: String
 
     enum CodingKeys: String, CodingKey {
-        case id, name, state, size, cpus, memoryMB, diskGB, repos, ports, error, createdAt, updatedAt, startedAt, admin, owner, workerOffline, template
+        case id, name, state, size, cpus, memoryMB, diskGB, repos, ports, error, createdAt, updatedAt, startedAt, admin, owner, workerOffline, template, stopReason
     }
 
     public init(id: String, name: String, state: SandboxState, size: String = "medium", ports: [Port] = []) {
@@ -172,6 +173,7 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
         owner = ""
         workerOffline = false
         template = ""
+        stopReason = ""
     }
 
     public init(from decoder: any Decoder) throws {
@@ -193,6 +195,7 @@ public struct Sandbox: Codable, Sendable, Equatable, Identifiable {
         owner = c.value(.owner, or: "")
         workerOffline = c.value(.workerOffline, or: false)
         template = c.value(.template, or: "")
+        stopReason = c.value(.stopReason, or: "")
     }
 }
 

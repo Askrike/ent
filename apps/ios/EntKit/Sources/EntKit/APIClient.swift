@@ -121,6 +121,21 @@ public final class APIClient: Sendable {
         return data
     }
 
+    public func upload(sandboxId: String, name: String, data: Data, contentType: String) async throws -> String {
+        struct Uploaded: Decodable { var path: String? }
+        var request = try request("POST", "/api/v1/sandboxes/\(APIClient.segment(sandboxId))/uploads", query: [URLQueryItem(name: "name", value: name)])
+        request.httpBody = data
+        request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+        let (body, response) = try await transport.send(request)
+        guard (200..<300).contains(response.statusCode) else {
+            throw APIClient.error(status: response.statusCode, data: body)
+        }
+        guard let path = try JSON.decoder().decode(Uploaded.self, from: body).path, !path.isEmpty else {
+            throw APIError(status: response.statusCode, message: "The upload finished without a file path.")
+        }
+        return path
+    }
+
     func get<T: Decodable>(_ path: String, query: [URLQueryItem] = [], as type: T.Type = T.self) async throws -> T {
         let data = try await call("GET", path, query: query)
         return try JSON.decoder().decode(T.self, from: data)
