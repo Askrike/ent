@@ -1,4 +1,4 @@
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION ?= $(shell git describe --tags --always --dirty --exclude 'desktop-*' 2>/dev/null || echo dev)
 RELEASE_PUBLIC_KEY ?=
 LDFLAGS := -s -w -X github.com/Askrike/ent/internal/version.Version=$(VERSION) -X github.com/Askrike/ent/internal/release.PublicKey=$(RELEASE_PUBLIC_KEY)
 
