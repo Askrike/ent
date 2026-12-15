@@ -310,9 +310,10 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
       )
     }
     let app = list.apps.find((candidate) => candidate.id === request.appId)
-    if (!app) return list.admin ? AddApp(list.redirectUrl) : <p class="hint">An admin of this ent server has to add {request.appName} first.</p>
-    if (!app.enabled) return list.admin ? TurnOn(app) : <p class="hint">An admin of this ent server has to turn {app.name} on first.</p>
-    if (app.needsAdmin) return list.admin ? AdminSetup(app, list.redirectUrl) : <p class="hint">An admin of this ent server has to set up {app.name} first.</p>
+    if (!list.admin && !app?.ready) return <p class="hint">An admin of this ent server has to set up {app?.name ?? request.appName} first.</p>
+    if (!app) return AddApp(list.redirectUrl)
+    if (!app.enabled) return TurnOn(app)
+    if (app.needsAdmin) return AdminSetup(app, list.redirectUrl)
     if (takesPersonalKey(app)) return KeyForm(app)
     if (app.auth.kind === 'oauth') return ConnectButton(app)
     return null
