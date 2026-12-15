@@ -631,7 +631,24 @@ func (s *Server) handleAdminDeleteApp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "only apps added in the dashboard can be removed here; built-in apps can be turned off, and apps from files are removed by deleting their file")
 		return
 	}
+	s.forgetConnections(ctx, id)
 	s.dropRemotesFor(id)
 	s.bumpAllApps(ctx)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) forgetConnections(ctx context.Context, appID string) {
+	users, err := s.store.Users(ctx)
+	if err != nil {
+		s.log.Warn("listing users to forget app connections failed", "app", appID, "err", err)
+		return
+	}
+	for _, u := range users {
+		if _, ok := s.connection(ctx, u.ID, appID); !ok {
+			continue
+		}
+		s.changeConnections(ctx, u.ID, func(conns []storedConnection) []storedConnection {
+			return slices.DeleteFunc(conns, func(c storedConnection) bool { return c.AppID == appID })
+		})
+	}
 }

@@ -668,3 +668,27 @@ func TestToolListingProblemNamesTheReasonOnly(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestRemovingACustomAppForgetsEveryonesConnection(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if cb := signInFake(t, s, admin, ""); cb.Code != http.StatusOK {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	del := httptest.NewRequest(http.MethodDelete, "/api/v1/admin/apps/fake-tracker", nil)
+	del.SetPathValue("app", "fake-tracker")
+	rec := httptest.NewRecorder()
+	s.handleAdminDeleteApp(rec, withUser(del, admin))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	if _, ok := s.connection(t.Context(), admin.ID, "fake-tracker"); ok {
+		t.Fatal("the connection outlived its app")
+	}
+	addFakeApp(t, s, admin, f)
+	if _, ok := s.connection(t.Context(), admin.ID, "fake-tracker"); ok {
+		t.Fatal("adding the app again brought the old connection back")
+	}
+}
