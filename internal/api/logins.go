@@ -55,6 +55,8 @@ type SiteLoginRequest struct {
 	LoginID      string       `json:"loginId,omitempty"`
 	LoginHasTOTP bool         `json:"loginHasTotp,omitempty"`
 	LoginFields  []LoginField `json:"loginFields,omitempty"`
+	LoginVia     string       `json:"loginVia,omitempty"`
+	LoginAccount string       `json:"loginAccount,omitempty"`
 	Terminals    []string     `json:"terminals"`
 	NeedsAccess  []string     `json:"needsAccess,omitempty"`
 	Problem      string       `json:"problem,omitempty"`
@@ -201,6 +203,7 @@ type SavedLogin struct {
 	Filled      []string      `json:"filled"`
 	Sandboxes   []string      `json:"sandboxes"`
 	Label       string        `json:"label,omitempty"`
+	Via         string        `json:"via,omitempty"`
 	CreatedBy   *LoginCreator `json:"createdBy,omitempty"`
 	CreatedAt   time.Time     `json:"createdAt"`
 	RefreshedAt *time.Time    `json:"refreshedAt,omitempty"`
@@ -226,6 +229,7 @@ type ClaudeLoginSave struct {
 	Site     string            `json:"site"`
 	Username string            `json:"username,omitempty"`
 	Label    string            `json:"label,omitempty"`
+	Via      string            `json:"via,omitempty"`
 	Fields   map[string]string `json:"fields"`
 }
 
@@ -254,6 +258,7 @@ type SavedLoginCreate struct {
 	Username  string            `json:"username,omitempty"`
 	Password  string            `json:"password,omitempty"`
 	TOTP      string            `json:"totp,omitempty"`
+	Via       string            `json:"via,omitempty"`
 	Sandboxes []string          `json:"sandboxes,omitempty"`
 }
 
@@ -368,4 +373,32 @@ func DisplayField(fields []LoginField) string {
 		}
 	}
 	return ""
+}
+
+type SignInProvider struct {
+	Host string `json:"host"`
+	Name string `json:"name"`
+}
+
+var SignInProviders = []SignInProvider{
+	{Host: "google.com", Name: "Google"},
+	{Host: "github.com", Name: "GitHub"},
+	{Host: "microsoft.com", Name: "Microsoft"},
+	{Host: "apple.com", Name: "Apple"},
+}
+
+func SignInProviderFor(raw string) (SignInProvider, bool) {
+	host := LoginHost(raw)
+	if host != "" && !strings.Contains(host, ".") {
+		host += ".com"
+	}
+	i := slices.IndexFunc(SignInProviders, func(p SignInProvider) bool { return p.Host == host })
+	if i < 0 {
+		return SignInProvider{}, false
+	}
+	return SignInProviders[i], true
+}
+
+func ViaLoginFields() []LoginField {
+	return []LoginField{{Name: FieldUsername, Label: "Account", Kind: FieldText}}
 }

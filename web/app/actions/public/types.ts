@@ -670,6 +670,7 @@ export interface SavedLogin {
   filled?: string[]
   sandboxes: string[]
   label?: string
+  via?: string
   createdBy?: LoginCreator
   createdAt: string
   refreshedAt?: string
@@ -953,6 +954,7 @@ export interface SavedLoginCreate {
   site: string
   fields: LoginField[]
   values: Record<string, string>
+  via?: string
   sandboxes?: string[]
 }
 

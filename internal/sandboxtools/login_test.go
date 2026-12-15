@@ -324,3 +324,17 @@ func TestInvalidFieldsAreRefusedBeforeAsking(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSavedAccountThatSignsInWithGoogleSaysWhichButtonToUse(t *testing.T) {
+	cp := newFakeLogins("Chrome")
+	cp.saved = []grantedLogin{{ID: "lg_1", Site: "linear.app", Via: "google.com", Account: "karl@gmail.test"}}
+	text := waitText(t, runFlow(t, cp, newFakeAsker(), RequestLoginInput{Site: "linear.app", Reason: "test"}))
+	for _, want := range []string{"Continue with Google", "karl@gmail.test", "request_login for google.com", "no password"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in %s", want, text)
+		}
+	}
+	if strings.Contains(text, "fill_secret") {
+		t.Fatal(text)
+	}
+}

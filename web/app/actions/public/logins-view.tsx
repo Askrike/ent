@@ -21,7 +21,11 @@ import {
   ownSandboxes,
   revealPath,
   savedFields,
+  signInProvider,
+  signInProviders,
   sortLogins,
+  viaAccountField,
+  viaLoginBody,
 } from './saved-logins.ts'
 import { siteName } from './session-format.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
@@ -65,6 +69,7 @@ export const LoginsView = clientEntry(
     let revealed = new Map<string, string>()
     let revealing: string | null = null
     let draft: LoginField[] = defaultLoginFields
+    let via = ''
     let composing = false
     let composeHidden = true
     let saving = false
@@ -89,6 +94,7 @@ export const LoginsView = clientEntry(
       revealed = new Map()
       revealing = null
       draft = defaultLoginFields
+      via = ''
       composing = false
       composeHidden = true
       error = null
@@ -145,6 +151,17 @@ export const LoginsView = clientEntry(
       )
     }
 
+    function ViaBadge(login: SavedLogin) {
+      if (!login.via) return null
+      let provider = signInProvider(login.via)
+      return (
+        <span class="badge login-badge login-via" title={`Signs in with ${provider?.name ?? login.via}; no password of its own`}>
+          {provider && <img src={provider.logo} alt="" width={11} height={11} />}
+          {provider?.name ?? login.via}
+        </span>
+      )
+    }
+
     function CreatedByClaude(login: SavedLogin) {
       let creator = claudeCreator(login, handle.props.sandboxes)
       if (!creator) return null
@@ -167,7 +184,7 @@ export const LoginsView = clientEntry(
       handle.update()
       try {
         if (target.mode === 'add') {
-          let created = await api<SavedLogin>('/api/v1/logins', { method: 'POST', body: newLoginBody(draft, data) })
+          let created = await api<SavedLogin>('/api/v1/logins', { method: 'POST', body: via ? viaLoginBody(via, data) : newLoginBody(draft, data) })
           logins = sortLogins([...logins, created])
           toast.success(`Saved the ${siteName(created.site)} login`, created.sandboxes.length > 0 ? undefined : 'Let a sandbox use it from Used by.')
         } else if (target.mode === 'edit') {
@@ -234,6 +251,10 @@ export const LoginsView = clientEntry(
     }
 
     function dialogDescription(target: Editing | null) {
+      if (target?.mode === 'edit' && target.login.via)
+        return `This account has no password of its own. Claude signs in with ${signInProvider(target.login.via)?.name ?? target.login.via} and picks this account.`
+      if (target?.mode === 'add' && via)
+        return `For an account you sign in to with ${signInProvider(via)?.name ?? via}. Claude presses its button and picks this account; ent keeps no password for it.`
       if (target?.mode === 'edit' && target.login.createdBy?.generated)
         return 'Claude created this account, and ent made its password. Show it to sign in yourself. Leave a field empty to keep its current value.'
       if (target?.mode === 'edit') return 'Leave a field empty to keep its current value. Sandboxes that are signed in stay signed in.'
@@ -358,6 +379,28 @@ export const LoginsView = clientEntry(
       }
       return (
         <>
+          <div class="field">
+            <span class="label">Signs in with</span>
+            <div class="login-via-picks" role="radiogroup" aria-label="Signs in with">
+              {[{ host: '', name: 'Password', logo: '' }, ...signInProviders].map((provider) => (
+                <button
+                  key={provider.host || 'password'}
+                  type="button"
+                  role="radio"
+                  class="login-via-pick"
+                  aria-checked={via === provider.host ? 'true' : 'false'}
+                  mix={on('click', () => {
+                    via = provider.host
+                    error = null
+                    handle.update()
+                  })}
+                >
+                  {provider.logo ? <img src={provider.logo} alt="" width={14} height={14} /> : <Icon name="key" size={13} />}
+                  {provider.name}
+                </button>
+              ))}
+            </div>
+          </div>
           <label class="field">
             <span class="label">Site</span>
             <input
@@ -370,10 +413,11 @@ export const LoginsView = clientEntry(
               autocapitalize="off"
               spellcheck={false}
               inputMode="url"
-              placeholder="github.com"
+              placeholder={via ? 'linear.app' : 'github.com'}
             />
           </label>
-          {draft.map((entry) =>
+          {via && LoginFieldInput({ ...viaAccountField, hint: `The ${signInProvider(via)?.name} account this site signs in with, such as ${signInProvider(via)?.example}.` }, { required: true })}
+          {!via && draft.map((entry) =>
             collapsedByDefault(entry) && !opened.has(entry.name)
               ? AddFieldLink(`Add a ${entry.label}`, () => open_(entry.name))
               : LoginFieldInput(entry, {
@@ -388,7 +432,7 @@ export const LoginsView = clientEntry(
                       : undefined,
                 }),
           )}
-          {FieldComposer()}
+          {!via && FieldComposer()}
           <div class="field">
             <span class="label">Sandboxes that may use it</span>
             <SandboxPicks sandboxes={own} />
@@ -443,6 +487,7 @@ export const LoginsView = clientEntry(
                           <div class="sub truncate">
                             {loginAccount(login)}
                             {login.hasTotp && <span class="badge login-badge">2FA</span>}
+                            {ViaBadge(login)}
                           </div>
                           {login.label && <div class="sub truncate">{login.label}</div>}
                           {CreatedByClaude(login)}

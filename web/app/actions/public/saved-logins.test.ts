@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { claudeCreator, defaultLoginFields, fieldsTitle, grantableSandboxes, loginAccount, loginChanges, newField, newLoginBody, ownSandboxes, sortLogins } from './saved-logins.ts'
+import { claudeCreator, defaultLoginFields, fieldsTitle, grantableSandboxes, loginAccount, loginChanges, newField, newLoginBody, ownSandboxes, signInProvider, sortLogins, viaLoginBody, forgetsText } from './saved-logins.ts'
 import type { Sandbox, SavedLogin } from './types.ts'
 
 function sandbox(id: string, name: string, userId: string | undefined, state: Sandbox['state'] = 'running') {
@@ -94,5 +94,19 @@ describe('saved logins', () => {
     assert.deepEqual(claudeCreator(made, [sandbox('sb_a', 'alpha', 'u1')]), { text: 'Created by Claude in alpha', at: '2026-12-14T10:00:00Z', generated: true })
     assert.equal(claudeCreator(made, [])?.text, 'Created by Claude in old-name')
     assert.equal(claudeCreator(login, [sandbox('sb_a', 'alpha', 'u1')]), null)
+  })
+
+  it('saves an account that signs in with Google without any password field', () => {
+    assert.deepEqual(viaLoginBody('google.com', form([['site', ' linear.app '], ['field:username', ' karl@gmail.test '], ['sandboxes', 'sb1']])), {
+      site: 'linear.app',
+      via: 'google.com',
+      fields: [],
+      values: { username: 'karl@gmail.test' },
+      sandboxes: ['sb1'],
+    })
+    assert.throws(() => viaLoginBody('github.com', form([['site', 'x.test']])), /GitHub account/)
+    assert.equal(signInProvider('microsoft.com')?.name, 'Microsoft')
+    assert.equal(signInProvider('myspace.com'), undefined)
+    assert.match(forgetsText({ ...login, via: 'google.com' }), /signs in with Google/)
   })
 })

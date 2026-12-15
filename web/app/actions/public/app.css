@@ -6197,6 +6197,60 @@ html[data-terminal-docked] {
   }
 }
 
+.login-via-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.login-via-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text-2);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.login-via-pick:hover {
+  border-color: var(--border-hover);
+  color: var(--text);
+}
+
+.login-via-pick[aria-checked='true'] {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--text);
+}
+
+.login-via-pick img,
+.login-via img {
+  display: block;
+  flex: none;
+}
+
+.login-via {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .login-via-pick img[src$='github.svg'],
+  .login-via-pick img[src$='apple.svg'],
+  .login-via img[src$='github.svg'],
+  .login-via img[src$='apple.svg'] {
+    filter: invert(1);
+  }
+}
+
 .login-sandbox-picks {
   display: flex;
   flex-direction: column;

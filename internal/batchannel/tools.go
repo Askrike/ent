@@ -152,12 +152,13 @@ var loginTools = []tool{
 	},
 	{
 		Name:        "save_login",
-		Description: "Save secret values a website showed you for an account you own, such as an API key, recovery codes or a 2FA setup key (field totp, which ent turns into fresh six-digit codes), encrypted in the user's Settings → Logins, marked as created by you in this sandbox and usable here with fill_secret. Returns the login id and field names, not the values. For a password use create_login instead, so ent makes it and you never see it. Never repeat saved values in replies, files or commands. Saving to the same site and username as a login you created adds the values to it.",
-		InputSchema: object([]string{"site", "fields"}, map[string]any{
+		Description: "Save secret values a website showed you for an account you own, such as an API key, recovery codes or a 2FA setup key (field totp, which ent turns into fresh six-digit codes), encrypted in the user's Settings → Logins, marked as created by you in this sandbox and usable here with fill_secret. Returns the login id and field names, not the values. For a password use create_login instead, so ent makes it and you never see it. Never repeat saved values in replies, files or commands. Saving to the same site and username as a login you created adds the values to it. When you sign up to a site with a Continue with Google, GitHub, Microsoft or Apple button, call it with via and username instead of fields, so the user's Logins list shows that account too.",
+		InputSchema: object([]string{"site"}, map[string]any{
 			"site":     str("The site the values belong to, such as api.example.com."),
 			"username": str("The account's email or user name, if it has one."),
 			"label":    str("A short note the user sees next to the login, such as \"API key for the weather demo\"."),
-			"fields":   map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "The values to save by field name, such as {\"api_key\": \"...\", \"recovery_codes\": \"...\"}. Every field except email is kept hidden."},
+			"via":      map[string]any{"type": "string", "enum": []string{"google.com", "github.com", "microsoft.com", "apple.com"}, "description": "For an account you signed up to with a Continue with Google, GitHub, Microsoft or Apple button: the provider it signs in with. Pass username (the provider account's email) and no fields; the login then records which account the site uses."},
+			"fields":   map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "The values to save by field name, such as {\"api_key\": \"...\", \"recovery_codes\": \"...\"}. Every field except email is kept hidden. Leave out with via."},
 		}),
 	},
 }

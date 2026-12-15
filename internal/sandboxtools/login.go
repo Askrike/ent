@@ -20,7 +20,7 @@ import (
 	"github.com/Askrike/ent/internal/secretredact"
 )
 
-const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the ent dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a login that you never see. Look at the sign-in page first and pass request_login the fields it really asks for (only a password, a customer number and a PIN, an email and a security answer, and so on), so the user's form matches the site. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type each field it lists with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests. After fill_secret, look at that page with screenshots rather than snapshots until the form is submitted: snapshots, evaluated scripts and network logs show input values, and ent masks the typed values there as •••• only as a safety net. When you sign up on a website for an account you will own (a test account for an app you build, or a service the user asked you to register for), call create_login with the site and the username before the password step: ent generates a strong password, saves the login in the user's Settings → Logins marked as created by you, and you type it into the form with fill_secret (field "password", once per password input), so it never appears in this conversation. Never make up, print or write down a password yourself. When a site shows you a secret that account needs later (an API key, recovery codes, a 2FA setup key), save it with save_login and do not repeat it in your replies.`
+const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the ent dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a login that you never see. Look at the sign-in page first and pass request_login the fields it really asks for (only a password, a customer number and a PIN, an email and a security answer, and so on), so the user's form matches the site. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type each field it lists with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests. After fill_secret, look at that page with screenshots rather than snapshots until the form is submitted: snapshots, evaluated scripts and network logs show input values, and ent masks the typed values there as •••• only as a safety net. When you sign up on a website for an account you will own (a test account for an app you build, or a service the user asked you to register for), call create_login with the site and the username before the password step: ent generates a strong password, saves the login in the user's Settings → Logins marked as created by you, and you type it into the form with fill_secret (field "password", once per password input), so it never appears in this conversation. Never make up, print or write down a password yourself. When a site shows you a secret that account needs later (an API key, recovery codes, a 2FA setup key), save it with save_login and do not repeat it in your replies. When you sign up to a site with a Continue with Google, GitHub, Microsoft or Apple button, call save_login with via (such as google.com) and username (that account's email), so the user's Logins list shows the account.`
 
 const (
 	loginWaitTimeout = 20 * time.Minute
@@ -77,6 +77,8 @@ type grantedLogin struct {
 	Site    string           `json:"site"`
 	HasTOTP bool             `json:"hasTotp"`
 	Fields  []api.LoginField `json:"fields"`
+	Via     string           `json:"via,omitempty"`
+	Account string           `json:"account,omitempty"`
 }
 
 func (g grantedLogin) filledFields() []api.LoginField {
@@ -131,6 +133,9 @@ func (f loginFlow) run(ctx context.Context, in RequestLoginInput) (string, error
 			var created api.SiteLoginRequest
 			if err := f.request(ctx, http.MethodPost, "/v1/login-requests", create, &created); err == nil {
 				f.report(ctx, created.ID, api.SiteLoginProgress{State: api.LoginCredentials, Method: api.LoginMethodPassword, LoginID: saved.ID, Detail: "Claude signs in with your saved login"})
+			}
+			if saved.Via != "" {
+				return viaResult(in.Site, saved.Via, saved.Account, true), nil
 			}
 			return credentialsResult(in.Site, saved.ID, saved.filledFields(), true), nil
 		}
@@ -346,6 +351,9 @@ func settledResult(r api.SiteLoginRequest) (string, bool) {
 		}
 		return fmt.Sprintf("The user declined to sign in to %s. Carry on without the account, or explain what you could not do.", r.Site), true
 	case api.LoginCredentials:
+		if r.LoginVia != "" {
+			return viaResult(r.Site, r.LoginVia, r.LoginAccount, false), true
+		}
 		fields := r.LoginFields
 		if len(fields) == 0 {
 			fields = legacyFields(r.LoginHasTOTP)
@@ -622,6 +630,18 @@ func credentialsResult(site, loginID string, fields []api.LoginField, saved bool
 		first = fields[0].Name
 	}
 	return fmt.Sprintf(`%s: login %s with the fields %s. You never see its values. In the sign-in page in Chrome, call fill_secret with the field's CSS selector (or click the field and wait for the click to finish first: one field at a time, never a click and fill_secret in the same batch), with login %q and field %q, continue, and do the same for each other field the page asks for, possibly on later pages. Pass submit: true on the last field to press Enter. Then check that you are signed in. If the page needs a value this login lacks, or the saved login stops working, call request_login again with ask: true and the fields the page really has.`, lead, loginID, describeFields(fields), loginID, first)
+}
+
+func viaResult(site, via, account string, saved bool) string {
+	name := via
+	if p, ok := api.SignInProviderFor(via); ok {
+		name = p.Name
+	}
+	lead := "The user's account on " + site
+	if saved {
+		lead = "There is a saved login for " + site + " that this sandbox may use, so the user was not asked. The account"
+	}
+	return fmt.Sprintf(`%s has no password of its own: it signs in with %s as %s. On %s's sign-in page press its "Continue with %s" (or "Sign in with %s") button and pick %s. If %s itself asks you to sign in, call request_login for %s, which returns that account's login.`, lead, name, account, site, name, name, account, name, via)
 }
 
 func coversFields(l grantedLogin, wanted []api.LoginField) bool {

@@ -88,6 +88,7 @@ type claudeLoginDraft struct {
 	fields    []api.LoginField
 	values    map[string]string
 	generated bool
+	via       string
 }
 
 func checkLength(what, value string, limit int) error {
@@ -198,6 +199,9 @@ func (s *Server) storeClaudeLogin(ctx context.Context, rec store.SandboxRecord, 
 			if d.label != "" {
 				l.Label = d.label
 			}
+			if d.via != "" {
+				l.Via = d.via
+			}
 			creator.Generated = creator.Generated || l.CreatedBy.Generated
 			l.CreatedBy = creator
 			if l.Sealed, err = s.sealLogin(l.ID, loginSecrets{Values: values}); err != nil {
@@ -214,6 +218,7 @@ func (s *Server) storeClaudeLogin(ctx context.Context, rec store.SandboxRecord, 
 			return nil, err
 		}
 		l.Label = d.label
+		l.Via = d.via
 		l.CreatedBy = creator
 		out = api.ClaudeLoginResult{ID: l.ID, Site: l.Site, Fields: l.filledFields()}
 		return append(logins, l), nil
@@ -275,7 +280,20 @@ func (s *Server) handleMetaSaveLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if len(in.Fields) == 0 {
+	via := ""
+	if in.Via != "" {
+		v, err := viaHost(in.Site, in.Via)
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		if strings.TrimSpace(in.Username) == "" || len(in.Fields) > 0 {
+			writeError(w, http.StatusBadRequest, "an account that signs in with "+v+" needs only username: the email of the "+v+" account it uses")
+			return
+		}
+		via = v
+	}
+	if len(in.Fields) == 0 && via == "" {
 		writeError(w, http.StatusBadRequest, "give at least one value to save in fields, such as api_key")
 		return
 	}
@@ -289,6 +307,9 @@ func (s *Server) handleMetaSaveLogin(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeFailure(w, err)
 		return
+	}
+	if via != "" {
+		d.via, d.fields = via, api.ViaLoginFields()
 	}
 	out, err := s.storeClaudeLogin(r.Context(), rec, d)
 	if err != nil {

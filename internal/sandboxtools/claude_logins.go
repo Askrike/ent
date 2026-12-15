@@ -24,6 +24,7 @@ type SaveLoginInput struct {
 	Site     string            `json:"site"`
 	Username string            `json:"username,omitempty"`
 	Label    string            `json:"label,omitempty"`
+	Via      string            `json:"via,omitempty"`
 	Fields   map[string]string `json:"fields"`
 }
 
@@ -52,13 +53,20 @@ func createLogin(ctx context.Context, request LoginRequester, in CreateLoginInpu
 }
 
 func saveLogin(ctx context.Context, request LoginRequester, in SaveLoginInput) (string, error) {
-	if strings.TrimSpace(in.Site) == "" || len(in.Fields) == 0 {
+	if strings.TrimSpace(in.Via) != "" {
+		if strings.TrimSpace(in.Site) == "" || strings.TrimSpace(in.Username) == "" {
+			return "", errors.New("site and username are required with via: the site and the email of the account you sign in with")
+		}
+	} else if strings.TrimSpace(in.Site) == "" || len(in.Fields) == 0 {
 		return "", errors.New("site and fields are required, such as fields: {\"api_key\": \"...\"}")
 	}
 	var out api.ClaudeLoginResult
-	body := api.ClaudeLoginSave{Site: in.Site, Username: in.Username, Label: in.Label, Fields: in.Fields}
+	body := api.ClaudeLoginSave{Site: in.Site, Username: in.Username, Label: in.Label, Via: in.Via, Fields: in.Fields}
 	if err := request(ctx, http.MethodPost, "/v1/logins", body, &out); err != nil {
 		return "", fmt.Errorf("could not save the login: %w", err)
+	}
+	if in.Via != "" {
+		return fmt.Sprintf(`Saved login %s for %s in the user's ent Logins (Settings → Logins): it signs in with %s as %s and has no password of its own. request_login for %s now tells you to use that sign-in button.`, out.ID, out.Site, in.Via, in.Username, out.Site), nil
 	}
 	verb := "Saved login " + out.ID
 	if out.Updated {

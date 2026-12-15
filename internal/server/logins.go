@@ -33,6 +33,7 @@ type storedLogin struct {
 	Filled      []string          `json:"filled,omitempty"`
 	Sandboxes   []string          `json:"sandboxes"`
 	Label       string            `json:"label,omitempty"`
+	Via         string            `json:"via,omitempty"`
 	CreatedBy   *api.LoginCreator `json:"createdBy,omitempty"`
 	CreatedAt   time.Time         `json:"createdAt"`
 	RefreshedAt *time.Time        `json:"refreshedAt,omitempty"`
@@ -168,7 +169,7 @@ func loginView(l storedLogin) api.SavedLogin {
 	if sandboxes == nil {
 		sandboxes = []string{}
 	}
-	return api.SavedLogin{ID: l.ID, Site: l.Site, Username: l.Username, HasTOTP: l.HasTOTP, Fields: l.fields(), Filled: l.filled(), Sandboxes: sandboxes, Label: l.Label, CreatedBy: l.CreatedBy, CreatedAt: l.CreatedAt, RefreshedAt: l.RefreshedAt}
+	return api.SavedLogin{ID: l.ID, Site: l.Site, Username: l.Username, HasTOTP: l.HasTOTP, Fields: l.fields(), Filled: l.filled(), Sandboxes: sandboxes, Label: l.Label, Via: l.Via, CreatedBy: l.CreatedBy, CreatedAt: l.CreatedAt, RefreshedAt: l.RefreshedAt}
 }
 
 func normalizeTOTP(raw string) (string, error) {
@@ -365,12 +366,23 @@ func (s *Server) handleCreateLogin(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
+	fields := in.Fields
+	via := ""
+	if in.Via != "" {
+		v, err := viaHost(in.Site, in.Via)
+		if err != nil {
+			writeFailure(w, err)
+			return
+		}
+		via, fields = v, api.ViaLoginFields()
+	}
 	var out api.SavedLogin
 	err := s.changeLogins(r.Context(), userID, func(logins []storedLogin) ([]storedLogin, error) {
-		l, err := s.newLogin(in.Site, in.Fields, api.LegacyValues(in.Values, in.Username, in.Password, in.TOTP), slices.Compact(slices.Sorted(slices.Values(in.Sandboxes))))
+		l, err := s.newLogin(in.Site, fields, api.LegacyValues(in.Values, in.Username, in.Password, in.TOTP), slices.Compact(slices.Sorted(slices.Values(in.Sandboxes))))
 		if err != nil {
 			return nil, err
 		}
+		l.Via = via
 		out = loginView(l)
 		return append(logins, l), nil
 	})
@@ -528,11 +540,17 @@ func (s *Server) handleMetaListLogins(w http.ResponseWriter, r *http.Request) {
 		Site    string           `json:"site"`
 		HasTOTP bool             `json:"hasTotp"`
 		Fields  []api.LoginField `json:"fields"`
+		Via     string           `json:"via,omitempty"`
+		Account string           `json:"account,omitempty"`
 	}
 	out := []grant{}
 	for _, l := range s.storedLogins(r.Context(), rec.UserID) {
 		if slices.Contains(l.Sandboxes, rec.ID) {
-			out = append(out, grant{ID: l.ID, Site: l.Site, HasTOTP: l.HasTOTP, Fields: l.filledFields()})
+			g := grant{ID: l.ID, Site: l.Site, HasTOTP: l.HasTOTP, Fields: l.filledFields(), Via: l.Via}
+			if l.Via != "" {
+				g.Account = l.Username
+			}
+			out = append(out, g)
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -578,4 +596,26 @@ func fieldNames(fields []api.LoginField) string {
 		names[i] = f.Name
 	}
 	return strings.Join(names, ", ")
+}
+
+func viaHost(site, via string) (string, error) {
+	p, ok := api.SignInProviderFor(via)
+	if !ok {
+		names := make([]string, len(api.SignInProviders))
+		for i, p := range api.SignInProviders {
+			names[i] = p.Host
+		}
+		return "", failWith(http.StatusBadRequest, "via must be one of "+strings.Join(names, ", "))
+	}
+	if api.LoginHost(site) == p.Host {
+		return "", failWith(http.StatusBadRequest, "a login cannot sign in with its own site; save the "+p.Name+" password as a normal login")
+	}
+	return p.Host, nil
+}
+
+func (l storedLogin) account() string {
+	if l.Via == "" {
+		return ""
+	}
+	return l.Username
 }

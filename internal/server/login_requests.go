@@ -397,6 +397,9 @@ func (s *Server) answerLoginRequest(ctx context.Context, rec store.SandboxRecord
 			e.req.State, e.req.Method, e.req.Browser = api.LoginImporting, api.LoginMethodImport, in.Browser
 		case api.LoginMethodPassword:
 			e.req.State, e.req.Method, e.req.LoginID, e.req.LoginHasTOTP, e.req.LoginFields = api.LoginCredentials, api.LoginMethodPassword, saved.ID, saved.HasTOTP, savedFields
+			if saved.Via != "" {
+				e.req.LoginVia, e.req.LoginAccount = saved.Via, saved.Username
+			}
 			e.req.Detail = signsInWith(saved.Username)
 		case "done":
 			if e.req.State != api.LoginSigningIn {
@@ -647,6 +650,7 @@ func (s *Server) handleMetaLoginProgress(w http.ResponseWriter, r *http.Request)
 			}
 			if granted != nil {
 				e.req.LoginID, e.req.LoginHasTOTP, e.req.LoginFields = granted.ID, granted.HasTOTP, granted.filledFields()
+				e.req.LoginVia, e.req.LoginAccount = granted.Via, granted.account()
 			}
 			return nil
 		}

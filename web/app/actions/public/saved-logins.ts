@@ -52,6 +52,7 @@ export function loginAccount(login: SavedLogin) {
 }
 
 export function forgetsText(login: SavedLogin) {
+  if (login.via) return `ent forgets that this site signs in with ${signInProvider(login.via)?.name ?? login.via}.`
   let labels = filledFields(login).map((field) => field.label.toLowerCase())
   let list = labels.length > 1 ? `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}` : (labels[0] ?? 'values')
   return `ent forgets the ${list} of this login.`
@@ -106,6 +107,35 @@ export function fieldValues(fields: LoginField[], data: FormData) {
     else if (!entry.optional) throw new Error(`Enter the ${entry.label.toLowerCase()}.`)
   }
   return values
+}
+
+export interface SignInProvider {
+  host: string
+  name: string
+  logo: string
+  example: string
+}
+
+export const signInProviders: SignInProvider[] = [
+  { host: 'google.com', name: 'Google', logo: '/app-logos/google.svg', example: 'you@gmail.com' },
+  { host: 'github.com', name: 'GitHub', logo: '/app-logos/github.svg', example: 'your GitHub user name' },
+  { host: 'microsoft.com', name: 'Microsoft', logo: '/app-logos/microsoft.svg', example: 'you@outlook.com' },
+  { host: 'apple.com', name: 'Apple', logo: '/app-logos/apple.svg', example: 'you@icloud.com' },
+]
+
+export function signInProvider(host: string | undefined) {
+  return host ? signInProviders.find((provider) => provider.host === host) : undefined
+}
+
+export const viaAccountField: LoginField = { name: 'username', label: 'Account', kind: 'text' }
+
+export function viaLoginBody(via: string, data: FormData): SavedLoginCreate {
+  let site = field(data, 'site').trim()
+  if (!site) throw new Error('Enter the site, for example linear.app.')
+  let provider = signInProvider(via)
+  let account = field(data, `field:${viaAccountField.name}`).trim()
+  if (!account) throw new Error(`Enter the ${provider?.name ?? via} account the site signs in with.`)
+  return { site, via, fields: [], values: { username: account }, sandboxes: data.getAll('sandboxes').map(String) }
 }
 
 export function newLoginBody(fields: LoginField[], data: FormData): SavedLoginCreate {
