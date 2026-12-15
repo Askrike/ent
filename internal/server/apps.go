@@ -601,6 +601,7 @@ func (s *Server) handleAdminAddApp(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	auditTarget(r, "app", def.ID, def.Name)
 	s.dropRemotesFor(def.ID)
 	s.bumpAllApps(ctx)
 	a, _ := s.resolvedApp(ctx, def.ID)

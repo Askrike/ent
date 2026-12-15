@@ -568,6 +568,7 @@ func (s *Server) handleAdminAddSlackInstall(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusBadRequest, "that token belongs to Slack app "+cmpOr(bot.Bot.AppID, "unknown")+", not "+o.AppID)
 		return
 	}
+	auditTarget(r, "slack", who.TeamID, who.Team)
 	if _, err := s.saveSlackInstall(ctx, principalFrom(ctx).user.ID, token, who.TeamID, who.Team, who.UserID); err != nil {
 		s.log.Warn("Slack install failed", "step", "save", "team", who.TeamID, "err", err)
 		writeError(w, http.StatusInternalServerError, err.Error())

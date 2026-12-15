@@ -304,3 +304,19 @@ func TestAdminUsersPageAndDetail(t *testing.T) {
 		t.Fatalf("panels without extensions: %+v", panels)
 	}
 }
+
+func TestAddingAnAppRecordsWhichApp(t *testing.T) {
+	s := newTestServer(t)
+	admin := addUser(t, s, "admin", true)
+	token := userToken(t, s, admin)
+	if got := callBody(s, "POST", "/api/v1/admin/apps", token, `{"name":"Fake Tracker","mcpUrl":"https://tracker.example/mcp","authKind":"oauth"}`); got.Code != http.StatusOK {
+		t.Fatalf("add app: %d %s", got.Code, got.Body)
+	}
+	entries, err := s.store.Audit(t.Context(), store.AuditQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Action != "settings.app_add" || entries[0].TargetID != "fake-tracker" || entries[0].TargetLabel != "Fake Tracker" {
+		t.Fatalf("audit %+v", entries)
+	}
+}
