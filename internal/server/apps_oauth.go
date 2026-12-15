@@ -274,7 +274,7 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if probeErr != nil {
-		s.markConnection(ctx, p.userID, p.appID, api.AppConnected, "Connected, but listing its tools failed: "+probeErr.Error(), -1)
+		s.markConnection(ctx, p.userID, p.appID, api.AppConnected, toolListingProblem(name, probeErr), -1)
 	}
 	s.finishAppRequests(p.userID, p.appID, api.AppRequestConnected, "")
 	if p.returnTo != "" {
@@ -282,7 +282,7 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if probeErr != nil {
-		appPage(w, http.StatusOK, name+" is connected, but its tools did not load", fmt.Sprintf("The sign-in worked, but listing %s's tools failed: %v", name, probeErr), "")
+		appPage(w, http.StatusOK, name+" is connected, but its tools did not load", toolListingProblem(name, probeErr), "")
 		return
 	}
 	appPage(w, http.StatusOK, name+" is connected", fmt.Sprintf("Claude can use %s's %d tools in your sandboxes now, including in sessions that are already running. You can close this tab.", name, tools), "")
@@ -372,13 +372,14 @@ func (s *Server) appCredential(ctx context.Context, userID string, a resolvedApp
 		}
 	}
 	if secret.Token.RefreshToken == "" {
-		s.markConnection(ctx, userID, a.def.ID, api.AppNeedsReauth, "The sign-in expired.", -1)
+		s.markConnection(ctx, userID, a.def.ID, api.AppNeedsReauth, signedOutProblem(a.def.Name), -1)
 		return credential{}, errNeedsReconnect
 	}
 	cfg := apps.Config(secret.Discovery, secret.Client, s.appsRedirectURL(), secret.Scopes)
 	tok, err := apps.Refresh(ctx, appsHTTP, cfg, secret.Token)
 	if err != nil {
-		s.markConnection(ctx, userID, a.def.ID, api.AppNeedsReauth, "Refreshing the sign-in failed: "+err.Error(), -1)
+		s.log.Warn("refreshing an app sign-in failed", "app", a.def.ID, "user", userID, "err", err)
+		s.markConnection(ctx, userID, a.def.ID, api.AppNeedsReauth, signedOutProblem(a.def.Name), -1)
 		return credential{}, errNeedsReconnect
 	}
 	if tok.RefreshToken == "" {

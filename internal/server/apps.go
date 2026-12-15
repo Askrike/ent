@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/apps"
@@ -333,6 +335,31 @@ func (s *Server) saveConnection(ctx context.Context, userID, appID string, secre
 	return err
 }
 
+func sentence(msg string) string {
+	if msg == "" {
+		return msg
+	}
+	r, size := utf8.DecodeRuneInString(msg)
+	msg = string(unicode.ToUpper(r)) + msg[size:]
+	if !strings.HasSuffix(msg, ".") {
+		msg += "."
+	}
+	return msg
+}
+
+func signedOutProblem(name string) string {
+	return name + " signed you out, or the sign-in expired. Sign in again to keep using it."
+}
+
+func toolListingProblem(name string, err error) string {
+	reason := err.Error()
+	if i := strings.LastIndex(reason, ": "); i >= 0 {
+		reason = reason[i+2:]
+	}
+	reason = strings.Trim(strings.TrimSpace(reason), `"`)
+	return "Connected, but " + name + " did not list its tools (" + reason + "). Disconnect and connect it again, or ask an admin to check the app."
+}
+
 func (s *Server) markConnection(ctx context.Context, userID, appID, status, problem string, tools int) {
 	s.changeConnections(ctx, userID, func(conns []storedConnection) []storedConnection {
 		for i := range conns {
@@ -543,12 +570,20 @@ func (s *Server) handleAdminAddApp(w http.ResponseWriter, r *http.Request) {
 			Shared:   req.Shared,
 		},
 	}
+	if strings.TrimSpace(req.ID) == "" && strings.TrimSpace(req.Name) != "" && apps.Slug(req.Name) == "" {
+		writeError(w, http.StatusBadRequest, "Give the app a name with at least two letters or digits.")
+		return
+	}
 	if err := def.Validate(); err != nil {
-		writeError(w, http.StatusBadRequest, err.Error())
+		writeError(w, http.StatusBadRequest, sentence(err.Error()))
 		return
 	}
 	if def.ID == "slack" {
-		writeError(w, http.StatusBadRequest, "slack is ent's own Slack app; set it up under Slack instead")
+		writeError(w, http.StatusBadRequest, "Slack is ent's own Slack app; set it up on the Slack card instead.")
+		return
+	}
+	if existing, ok := s.resolvedApp(ctx, def.ID); ok {
+		writeError(w, http.StatusConflict, "There is already an app called "+existing.def.Name+". Give this one another name, or use the gear on "+existing.def.Name+" to change how it signs in.")
 		return
 	}
 	sealed, err := s.sealApp("app-custom:"+def.ID, orgAppSecrets{ClientSecret: strings.TrimSpace(req.ClientSecret), SharedKey: strings.TrimSpace(req.SharedKey)})

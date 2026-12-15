@@ -10701,11 +10701,20 @@ video.file-media {
 
 .app-tile-foot {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   margin-top: auto;
   min-height: 28px;
+}
+
+.app-tile-foot > .badge {
+  white-space: nowrap;
+}
+
+.app-tile-foot > .app-row-actions {
+  margin-left: auto;
 }
 
 .app-tile .app-row-note {

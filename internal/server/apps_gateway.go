@@ -351,7 +351,11 @@ func (s *Server) noteToolListing(ctx context.Context, userID, appID string, tool
 	case err == nil && (conn.Tools != tools || conn.Error != ""):
 		s.markConnection(ctx, userID, appID, api.AppConnected, "", tools)
 	case err != nil && conn.Error == "":
-		s.markConnection(ctx, userID, appID, api.AppConnected, "Listing its tools failed: "+err.Error(), -1)
+		name := appID
+		if a, ok := s.resolvedApp(ctx, appID); ok && a.def.Name != "" {
+			name = a.def.Name
+		}
+		s.markConnection(ctx, userID, appID, api.AppConnected, toolListingProblem(name, err), -1)
 	}
 }
 

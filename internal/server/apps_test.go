@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -38,6 +39,7 @@ type fakeApp struct {
 	registerStatus  int
 	registeredScope string
 	insufficient    string
+	refuseRefresh   bool
 }
 
 func newFakeApp(t *testing.T) *fakeApp {
@@ -126,7 +128,10 @@ func newFakeApp(t *testing.T) *fakeApp {
 				return
 			}
 		case "refresh_token":
-			if r.Form.Get("refresh_token") != "refresh-1" {
+			f.mu.Lock()
+			refuse := f.refuseRefresh
+			f.mu.Unlock()
+			if refuse || r.Form.Get("refresh_token") != "refresh-1" {
 				w.WriteHeader(http.StatusBadRequest)
 				json.NewEncoder(w).Encode(map[string]any{"error": "invalid_grant"})
 				return
@@ -601,5 +606,65 @@ func TestAdminTurnsOnAppFromTheChatCardAndRequestsSurviveRestart(t *testing.T) {
 	got, ok := s.appRequest(created.Request.ID)
 	if !ok || got.AppID != "fake-tracker" || got.State != api.AppRequestAsking {
 		t.Fatalf("after a restart: %+v %v", got, ok)
+	}
+}
+
+func TestAdminCannotAddAnAppOverAnExistingOne(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	for _, body := range []string{
+		fmt.Sprintf(`{"name":"Fake Tracker","mcpUrl":%q,"authKind":"none"}`, "https://other.example.com/mcp"),
+		`{"name":"Linear","mcpUrl":"https://other.example.com/mcp","authKind":"none"}`,
+	} {
+		rec := httptest.NewRecorder()
+		s.handleAdminAddApp(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/apps", strings.NewReader(body)), admin))
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "There is already an app called") {
+			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+	if a, _ := s.resolvedApp(t.Context(), "fake-tracker"); a.def.MCPURL != f.URL+"/mcp" {
+		t.Fatalf("existing app was replaced: %s", a.def.MCPURL)
+	}
+	for body, want := range map[string]string{
+		`{"name":"!!","mcpUrl":"https://x.example.com/mcp"}`:    "Give the app a name with at least two letters or digits.",
+		`{"name":"Plain","mcpUrl":"http://x.example.com/mcp"}`:  "The MCP URL of Plain must be an https:// address.",
+		`{"name":"Slack","mcpUrl":"https://x.example.com/mcp"}`: "set it up on the Slack card",
+	} {
+		rec := httptest.NewRecorder()
+		s.handleAdminAddApp(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/apps", strings.NewReader(body)), admin))
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), want) {
+			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestRevokedAppSignInSaysToSignInAgainInPlainWords(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if cb := signInFake(t, s, admin, ""); cb.Code != http.StatusOK {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	f.revokeAll()
+	f.mu.Lock()
+	f.refuseRefresh = true
+	f.mu.Unlock()
+	a, _ := s.resolvedApp(t.Context(), "fake-tracker")
+	if _, err := s.appCredential(t.Context(), admin.ID, a, true); err == nil {
+		t.Fatal("refresh with a revoked token worked")
+	}
+	conn, _ := s.connection(t.Context(), admin.ID, "fake-tracker")
+	if conn.Status != api.AppNeedsReauth || conn.Error != "Fake Tracker signed you out, or the sign-in expired. Sign in again to keep using it." {
+		t.Fatalf("connection: %+v", conn)
+	}
+}
+
+func TestToolListingProblemNamesTheReasonOnly(t *testing.T) {
+	got := toolListingProblem("Tracker", errors.New(`calling "initialize": sending "initialize": Forbidden`))
+	if got != "Connected, but Tracker did not list its tools (Forbidden). Disconnect and connect it again, or ask an admin to check the app." {
+		t.Fatal(got)
 	}
 }
