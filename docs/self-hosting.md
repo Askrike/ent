@@ -367,7 +367,7 @@ The service starts as soon as `/var/lib/ent/worker.json` exists. The worker noti
 
 ### Signed releases
 
-Release builds can carry an ed25519 public key. A build with a key only installs an update through `ent update`, or the background update, when the server also serves a matching `<binary>.sig` next to the binary. Builds without a key, such as `make build` and `deploy/gcp-dev/deploy.sh`, update as before.
+Release builds can carry an ed25519 public key. A build with a key only installs an update through `ent update`, or the background update, when the server also serves a matching `<binary>.sig` next to the binary. Builds without a key, such as `make build`, update as before.
 
 Each signature covers the binary's name, its release version and its SHA-256, so a server cannot relabel a signed binary, and a signed build refuses to update to a release older than itself. Only builds with a version like `v1.2.3` can be signed.
 
