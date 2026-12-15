@@ -46,7 +46,7 @@ func (s *Server) appConnectURL(appID, requestID string) string {
 func (s *Server) availableAppNames(list []resolvedApp) string {
 	var names []string
 	for _, a := range list {
-		if a.enabled {
+		if a.enabled && a.needsAdmin() == "" {
 			names = append(names, a.def.Name+" ("+a.def.ID+")")
 		}
 	}
@@ -105,7 +105,11 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 		if admin && strings.TrimSpace(in.App) != "" {
 			return s.askToConnect(ctx, rec, in, connectTarget{name: strings.TrimSpace(in.App), authKind: customAppAuthKind, url: s.appSettingsURL("")}), nil
 		}
-		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("ent has no app called %q. Apps this ent server offers: %s. An admin can add any other remote MCP server as a custom app in Settings → Apps (%s/settings/apps).", in.App, s.availableAppNames(list), s.cfg.BaseURL)}, nil
+		offered := "This ent server offers no apps yet."
+		if names := s.availableAppNames(list); names != "" {
+			offered = "Apps this ent server offers: " + names + "."
+		}
+		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("ent has no app called %q. %s An admin can add any other remote MCP server as a custom app in Settings → Apps (%s/settings/apps).", in.App, offered, s.cfg.BaseURL)}, nil
 	}
 	def := candidates[0]
 	var a resolvedApp

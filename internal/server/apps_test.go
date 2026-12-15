@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/apps"
 	"github.com/Askrike/ent/internal/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -690,5 +691,31 @@ func TestRemovingACustomAppForgetsEveryonesConnection(t *testing.T) {
 	addFakeApp(t, s, admin, f)
 	if _, ok := s.connection(t.Context(), admin.ID, "fake-tracker"); ok {
 		t.Fatal("adding the app again brought the old connection back")
+	}
+}
+
+func TestUnknownAppAnswerListsOnlyAppsMembersCanConnect(t *testing.T) {
+	s := newTestServer(t)
+	member := addUser(t, s, "member", false)
+	out, err := s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sb", UserID: member.ID}, api.AppConnectCreate{App: "nonexistent tracker"})
+	if err != nil || !out.Done {
+		t.Fatalf("%+v %v", out, err)
+	}
+	if strings.Contains(out.Message, "HubSpot") || !strings.Contains(out.Message, "Linear (linear)") {
+		t.Fatal(out.Message)
+	}
+	err = s.changeOrgApps(t.Context(), func(o *orgApps) error {
+		o.Settings = map[string]orgAppSetting{}
+		for _, d := range apps.Builtin {
+			o.Settings[d.ID] = orgAppSetting{Disabled: true}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ = s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sb", UserID: member.ID}, api.AppConnectCreate{App: "nonexistent tracker"})
+	if !strings.Contains(out.Message, "This ent server offers no apps yet.") {
+		t.Fatal(out.Message)
 	}
 }
