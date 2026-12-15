@@ -32,6 +32,7 @@ pub struct Settings {
     pub collapsed: Vec<String>,
     pub last_session: Option<(String, String)>,
     pub last_build: String,
+    pub quiet: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

@@ -13,7 +13,7 @@ use gpui::{
 };
 use serde_json::json;
 
-use crate::api::{self, Client, LoginRequest, Session, SessionEvent, SessionPrompt};
+use crate::api::{self, AppRequest, Client, LoginRequest, Session, SessionEvent, SessionPrompt};
 use crate::input::{InputEvent, TextInput};
 use crate::markdown::{self, Block, Span, TextKind};
 use crate::store::Store;
@@ -737,9 +737,18 @@ impl SessionView {
         cx.notify();
     }
 
+    fn hold_rows_in_place(&self) {
+        let top = self.list_state.logical_scroll_top();
+        self.list_state.scroll_to(top);
+    }
+
     fn toggle_group(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(Item::Tools { expanded, .. }) = self.items.get_mut(index) {
             *expanded = !*expanded;
+            let opened = *expanded;
+            if opened {
+                self.hold_rows_in_place();
+            }
             self.list_state.remeasure_items(index..index + 1);
             cx.notify();
         }
@@ -749,6 +758,10 @@ impl SessionView {
         if let Some(Item::Tools { entries, .. }) = self.items.get_mut(index) {
             if let Some(entry) = entries.get_mut(position) {
                 entry.expanded = !entry.expanded;
+                let opened = entry.expanded;
+                if opened {
+                    self.hold_rows_in_place();
+                }
                 self.list_state.remeasure_items(index..index + 1);
                 cx.notify();
             }
@@ -898,6 +911,9 @@ impl SessionView {
         let session = self.session(cx).cloned()?;
         if let Some(login) = store.read(cx).login_for_session(&session).cloned() {
             return Some(render_login_card(login, store, &theme, cx).into_any_element());
+        }
+        if let Some(request) = store.read(cx).app_request_for_session(&session).cloned() {
+            return Some(render_app_card(request, store, &theme).into_any_element());
         }
         if !session.waiting {
             return None;
@@ -1057,6 +1073,52 @@ fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, c
                 }))
                 .child(button("login-decline", "Decline").ghost().small().on_click(move |_, _, cx| {
                     s3.update(cx, |store, cx| store.answer_login(l3.clone(), "decline", cx));
+                })),
+        )
+}
+
+fn render_app_card(request: AppRequest, store: Entity<Store>, theme: &Theme) -> impl IntoElement {
+    let pay = request.pay();
+    let title = if pay { "Claude needs a payment to continue".to_string() } else { format!("Claude wants to connect {}", request.app_name) };
+    let host = api::host_of(&request.connect_url);
+    let hint = if pay {
+        format!("Pay on {host}, in your browser. Then press I've paid and Claude runs the step again.")
+    } else {
+        format!("{} opens in your browser. Claude carries on by itself once it's connected.", request.app_name)
+    };
+    let url = request.connect_url.clone();
+    let (paid, declined) = (request.clone(), request.clone());
+    let (s1, s2) = (store.clone(), store);
+    div()
+        .w_full()
+        .max_w(px(780.))
+        .rounded(px(14.))
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .shadow_md()
+        .p_4()
+        .flex()
+        .flex_col()
+        .gap_2()
+        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(title))
+        .when(pay, |d| d.child(div().text_size(px(13.)).text_color(theme.text).child(request.app_name.clone())))
+        .when(!request.reason.is_empty(), |d| d.child(div().text_size(px(13.)).text_color(theme.muted).child(request.reason.clone())))
+        .when(!request.error.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.danger).child(request.error.clone())))
+        .child(div().text_size(px(12.)).text_color(theme.faint).child(hint))
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_2()
+                .child(button("app-open", if pay { "Pay" } else { "Connect" }).icon(Icon::External).primary().small().on_click(move |_, _, cx| cx.open_url(&url)))
+                .when(pay, |d| {
+                    d.child(button("app-paid", "I've paid").small().on_click(move |_, _, cx| {
+                        s1.update(cx, |store, cx| store.answer_app_request(paid.clone(), "paid", cx));
+                    }))
+                })
+                .child(button("app-decline", "Decline").ghost().small().on_click(move |_, _, cx| {
+                    s2.update(cx, |store, cx| store.answer_app_request(declined.clone(), "decline", cx));
                 })),
         )
 }

@@ -211,6 +211,7 @@ pub fn fuzzy(query: &str, haystack: &str) -> Option<(i64, Vec<usize>)> {
     let mut score = 0i64;
     let mut cursor = 0usize;
     let mut previous: Option<usize> = None;
+    let mut scattered = 0usize;
     for qc in query.chars() {
         if qc == ' ' {
             continue;
@@ -235,8 +236,11 @@ pub fn fuzzy(query: &str, haystack: &str) -> Option<(i64, Vec<usize>)> {
         if boundary {
             score += 18;
         }
-        if previous.is_some_and(|p| p + 1 == at) {
+        let adjacent = previous.is_some_and(|p| p + 1 == at);
+        if adjacent {
             score += 14;
+        } else if !boundary {
+            scattered += 1;
         }
         if at == 0 {
             score += 10;
@@ -246,8 +250,13 @@ pub fn fuzzy(query: &str, haystack: &str) -> Option<(i64, Vec<usize>)> {
         previous = Some(at);
         cursor = at + qc.len_utf8();
     }
-    if lower.contains(query) {
+    let contiguous = lower.contains(query);
+    if contiguous {
         score += 40;
+    }
+    let letters = query.chars().filter(|c| *c != ' ').count();
+    if !contiguous && letters >= 3 && scattered * 3 > letters {
+        return None;
     }
     Some((score - (haystack.len() as i64 / 8), positions))
 }
@@ -311,5 +320,13 @@ mod tests {
         let middle = fuzzy("ns", "Open sandbox settings").unwrap().0;
         assert!(start > middle);
         assert!(fuzzy("xyz", "New session").is_none());
+    }
+
+    #[test]
+    fn drops_letters_scattered_across_unrelated_words() {
+        assert!(fuzzy("ent.garden", "go to https://djulkalendern.se and solve the puzzle behind today's door").is_none());
+        assert!(fuzzy("ent.garden", "sign in to ent.garden").is_some());
+        assert!(fuzzy("run flow", "Run flow-abc123-routine").is_some());
+        assert!(fuzzy("nus", "Nightly user study").is_some());
     }
 }

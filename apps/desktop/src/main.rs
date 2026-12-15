@@ -7,6 +7,7 @@ mod desktop_view;
 mod dialogs;
 mod input;
 mod markdown;
+mod notify;
 mod pages;
 mod palette;
 mod settings;

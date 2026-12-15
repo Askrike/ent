@@ -192,6 +192,7 @@ impl Workspace {
         let env = store.env.clone();
         let integrations = store.integrations.clone().unwrap_or_default();
         let update = store.update.clone();
+        let links = store.settings_links.clone();
         let choice = self.theme_choice();
         let _ = window;
 
@@ -221,6 +222,23 @@ impl Workspace {
                     me.usage.disk_gb,
                     me.quota.disk_gb
                 )),
+            );
+        }
+        for (i, link) in links.into_iter().enumerate() {
+            let href = link.href.clone();
+            account = account.child(
+                row(1, &theme)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(link.label.clone()))
+                            .when(!link.description.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.faint).child(link.description.clone()))),
+                    )
+                    .child(button(("settings-link", i), format!("Open {}", link.label.to_lowercase())).icon(Icon::External).small().on_click(move |_, _, cx| cx.open_url(&href))),
             );
         }
         if !me.timezone.is_empty() {
@@ -344,9 +362,24 @@ impl Workspace {
                 .child(label)
                 .on_click(cx.listener(move |this, _, window, cx| this.set_theme(value, window, cx)))
         };
+        let quiet = self.quiet();
         let appearance = ui::grouped(&theme)
             .child(
                 row(0, &theme)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .child(div().text_size(px(13.)).text_color(theme.muted).child("Notifications"))
+                            .child(div().text_size(px(12.)).text_color(theme.faint).child(if quiet { "Off." } else { "When Claude needs you or finishes, while ent is in the background." })),
+                    )
+                    .child(button("settings-notifications", if quiet { "Turn on" } else { "Turn off" }).small().on_click(cx.listener(move |this, _, _, cx| this.set_quiet(!quiet, cx)))),
+            )
+            .child(
+                row(1, &theme)
                     .child(div().flex_1().text_size(px(13.)).text_color(theme.muted).child("Appearance"))
                     .child(
                         div()
@@ -361,7 +394,7 @@ impl Workspace {
                     ),
             )
             .child(
-                row(1, &theme)
+                row(2, &theme)
                     .child(div().flex_1().text_size(px(13.)).text_color(theme.muted).child(match update {
                         UpdateState::Ready => format!("Version {} · a newer one is installed, restart to use it", crate::updater::version_label()),
                         UpdateState::Available(_) => format!("Version {} · a newer one is available", crate::updater::version_label()),

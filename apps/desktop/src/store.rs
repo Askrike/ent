@@ -9,7 +9,7 @@ use gpui::{Context, EventEmitter, SharedString, Task};
 use serde_json::json;
 
 use crate::api::{
-    self, AccessUrl, ApiError, ApiResult, Client, ListeningPort, LiveEvent, LoginRequest, Me, Routine,
+    self, AccessUrl, ApiError, ApiResult, AppRequest, Client, ListeningPort, LiveEvent, LoginRequest, Me, Routine,
     Run, Sandbox, Session, Size,
 };
 use crate::settings::Snapshot;
@@ -29,6 +29,7 @@ pub struct Toast {
     pub title: SharedString,
     pub detail: Option<SharedString>,
     pub error: bool,
+    pub link: Option<crate::api::ServerLink>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -58,6 +59,8 @@ pub struct Store {
     pub sessions: Vec<Session>,
     pub routines: Vec<Routine>,
     pub logins: Vec<LoginRequest>,
+    pub app_requests: Vec<AppRequest>,
+    pub settings_links: Vec<api::ServerLink>,
     pub sizes: Vec<Size>,
     pub templates: Vec<crate::api::Template>,
     pub templates_loaded: bool,
@@ -104,6 +107,8 @@ impl Store {
             sessions: snapshot.sessions,
             routines: snapshot.routines,
             logins: Vec::new(),
+            app_requests: Vec::new(),
+            settings_links: Vec::new(),
             sizes: Vec::new(),
             templates: Vec::new(),
             templates_loaded: false,
@@ -220,6 +225,8 @@ impl Store {
         self.sessions.clear();
         self.routines.clear();
         self.logins.clear();
+        self.app_requests.clear();
+        self.settings_links.clear();
         self.loaded = false;
         self.routines_loaded = false;
         self.link = Link::Idle;
@@ -236,7 +243,7 @@ impl Store {
         cx.background_executor().spawn(async move {
             match client {
                 Some(client) => f(&client),
-                None => Err(ApiError { status: 401, message: "You are signed out".into() }),
+                None => Err(ApiError { status: 401, message: "You are signed out".into(), link: None, fits: None }),
             }
         })
     }
@@ -264,14 +271,18 @@ impl Store {
             cx.emit(StoreEvent::Unauthorized);
             return;
         }
-        self.toast(what.to_string(), Some(error.message), true, cx);
+        self.show_toast(what.to_string(), Some(error.message), true, error.link, cx);
     }
 
     pub fn toast(&mut self, title: impl Into<SharedString>, detail: Option<String>, error: bool, cx: &mut Context<Self>) {
+        self.show_toast(title, detail, error, None, cx);
+    }
+
+    fn show_toast(&mut self, title: impl Into<SharedString>, detail: Option<String>, error: bool, link: Option<crate::api::ServerLink>, cx: &mut Context<Self>) {
         self.toast_seq += 1;
         let id = self.toast_seq;
-        self.toast = Some(Toast { id, title: title.into(), detail: detail.map(Into::into), error });
-        let wait = if error { 7 } else { 3 };
+        let wait = if link.is_some() { 15 } else if error { 7 } else { 3 };
+        self.toast = Some(Toast { id, title: title.into(), detail: detail.map(Into::into), error, link });
         self.toast_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(Duration::from_secs(wait)).await;
             this.update(cx, |this, cx| {
@@ -340,6 +351,7 @@ impl Store {
                     this.loaded = true;
                     this.load_error = None;
                     this.load_logins(cx);
+                    this.load_app_requests(cx);
                     this.changed(cx);
                 }
                 Err(error) if error.unauthorized() => cx.emit(StoreEvent::Unauthorized),
@@ -397,12 +409,14 @@ impl Store {
                 let accounts = scope.spawn(|| c.get::<Vec<crate::api::ClaudeAccount>>("/api/v1/integrations/claude/accounts").unwrap_or_default());
                 let integrations = scope.spawn(|| c.get::<crate::api::Integrations>("/api/v1/integrations").ok());
                 let me = scope.spawn(|| c.get::<Me>("/api/v1/me").ok());
-                Ok((env.join().unwrap_or_default(), accounts.join().unwrap_or_default(), integrations.join().ok().flatten(), me.join().ok().flatten()))
+                let status = scope.spawn(|| c.get::<api::SignedInStatus>("/api/v1/status").unwrap_or_default());
+                Ok((env.join().unwrap_or_default(), accounts.join().unwrap_or_default(), integrations.join().ok().flatten(), me.join().ok().flatten(), status.join().unwrap_or_default()))
             })
         });
         cx.spawn(async move |this, cx| {
-            if let Ok((env, accounts, integrations, me)) = task.await {
+            if let Ok((env, accounts, integrations, me, status)) = task.await {
                 this.update(cx, |this, cx| {
+                    this.settings_links = status.settings_links.into_iter().filter(api::ServerLink::web).collect();
                     this.env = env;
                     this.accounts = accounts;
                     this.integrations = integrations;
@@ -540,6 +554,20 @@ impl Store {
             if let Ok(found) = task.await {
                 this.update(cx, |this, cx| {
                     this.logins = found.into_iter().filter(|l| l.open()).collect();
+                    this.changed(cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn load_app_requests(&mut self, cx: &mut Context<Self>) {
+        let task = self.call(cx, |c| c.get::<Vec<AppRequest>>("/api/v1/apps/requests"));
+        cx.spawn(async move |this, cx| {
+            if let Ok(found) = task.await {
+                this.update(cx, |this, cx| {
+                    this.app_requests = found.into_iter().filter(|r| r.open()).collect();
                     this.changed(cx);
                 })
                 .ok();
@@ -719,6 +747,14 @@ impl Store {
                 self.logins.retain(|l| l.id != request.id);
                 if request.open() {
                     self.logins.push(request);
+                }
+                true
+            }
+            "app_request" => {
+                let Some(request) = event.app_request else { return false };
+                self.app_requests.retain(|r| r.id != request.id);
+                if request.open() {
+                    self.app_requests.push(request);
                 }
                 true
             }
@@ -902,8 +938,27 @@ impl Store {
             .find(|l| l.sandbox_id == session.sandbox_id && (l.claude_id == session.id || l.claude_id.is_empty()))
     }
 
+    pub fn app_request_for_session(&self, session: &Session) -> Option<&AppRequest> {
+        self.app_requests.iter().find(|r| r.sandbox_id == session.sandbox_id && r.claude_id == session.id)
+    }
+
+    pub fn answer_app_request(&mut self, request: AppRequest, action: &'static str, cx: &mut Context<Self>) {
+        let path = format!("/api/v1/apps/requests/{}/{action}", api::escape(&request.id));
+        let what = if action == "paid" { "Could not tell Claude" } else { "Could not decline" };
+        self.act(cx, what, move |c| c.post::<AppRequest>(&path, json!({})), |this, updated, cx| {
+            this.app_requests.retain(|r| r.id != updated.id);
+            if updated.open() {
+                this.app_requests.push(updated);
+            }
+            this.changed(cx);
+        });
+    }
+
     pub fn needs_you(&self) -> Vec<&Session> {
-        self.sessions.iter().filter(|s| !s.archived && s.needs_you()).collect()
+        self.sessions
+            .iter()
+            .filter(|s| !s.archived && (s.needs_you() || (s.running && self.app_requests.iter().any(|r| r.sandbox_id == s.sandbox_id && r.claude_id == s.id))))
+            .collect()
     }
 
     pub fn attention_count(&self) -> usize {
@@ -951,7 +1006,14 @@ impl Store {
         });
     }
 
-    pub fn create_sandbox(&mut self, name: String, size: String, cx: &mut Context<Self>, done: impl FnOnce(&mut Self, Sandbox, &mut Context<Self>) + 'static) {
+    pub fn create_sandbox(
+        &mut self,
+        name: String,
+        size: String,
+        cx: &mut Context<Self>,
+        done: impl FnOnce(&mut Self, Sandbox, &mut Context<Self>) + 'static,
+        failed: impl FnOnce(&mut Self, ApiError, &mut Context<Self>) + 'static,
+    ) {
         let mut body = serde_json::Map::new();
         if !name.trim().is_empty() {
             body.insert("name".into(), json!(name.trim()));
@@ -959,10 +1021,25 @@ impl Store {
         if !size.is_empty() {
             body.insert("size".into(), json!(size));
         }
-        self.act(cx, "Could not create the sandbox", move |c| c.post::<Sandbox>("/api/v1/sandboxes", serde_json::Value::Object(body)), move |this, sandbox, cx| {
-            this.upsert_sandbox(sandbox.clone(), cx);
-            done(this, sandbox, cx);
-        });
+        let task = self.call(cx, move |c| c.post::<Sandbox>("/api/v1/sandboxes", serde_json::Value::Object(body)));
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| match result {
+                Ok(sandbox) => {
+                    this.upsert_sandbox(sandbox.clone(), cx);
+                    done(this, sandbox, cx);
+                }
+                Err(error) if error.unauthorized() => this.fail("Could not create the sandbox", error, cx),
+                Err(error) => {
+                    if error.link.is_some() {
+                        this.fail("Could not create the sandbox", error.clone(), cx);
+                    }
+                    failed(this, error, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
     }
 
     fn upsert_sandbox(&mut self, sandbox: Sandbox, cx: &mut Context<Self>) {
@@ -1048,7 +1125,7 @@ impl Store {
 }
 
 fn panic_error() -> ApiError {
-    ApiError { status: 0, message: "request failed".into() }
+    ApiError { status: 0, message: "request failed".into(), link: None, fits: None }
 }
 
 pub fn sessions_of<'a>(sessions: &'a [Session], sandbox_id: &str) -> Vec<&'a Session> {

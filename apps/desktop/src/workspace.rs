@@ -115,6 +115,7 @@ pub struct Workspace {
     pub home_sandbox: Option<String>,
     pub desktop: Option<Entity<crate::desktop_view::DesktopView>>,
     stats_task: Option<gpui::Task<()>>,
+    marks: Option<(u64, std::collections::HashMap<(String, String), crate::notify::SessionMark>)>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -142,6 +143,7 @@ impl Workspace {
             home_sandbox: None,
             desktop: None,
             stats_task: None,
+            marks: None,
             store,
             route: Route::Home,
             views: Vec::new(),
@@ -659,7 +661,7 @@ impl Workspace {
             Command::OpenSession(a, b) => self.open_session(a, b, window, cx),
             Command::OpenSandbox(id) => self.navigate(Route::Sandbox(id), window, cx),
             Command::StartSandbox(id) => self.store.update(cx, |store, cx| store.start_sandbox(id, cx)),
-            Command::StopSandbox(id) => self.store.update(cx, |store, cx| store.stop_sandbox(id, cx)),
+            Command::StopSandbox(id) => self.confirm_power(id, false, window, cx),
             Command::RenameSandbox(id) => self.open_rename(id, window, cx),
             Command::OpenTerminal(id) => self.open_terminal(Some(id), cx),
             Command::OpenDesktop(id) => self.navigate(Route::Desktop(id), window, cx),
@@ -676,7 +678,7 @@ impl Workspace {
             Command::Templates => self.navigate(Route::Templates, window, cx),
             Command::Settings => self.navigate(Route::Settings, window, cx),
             Command::ForkSandbox(id) => self.open_single(crate::dialogs::Kind::Fork { sandbox_id: id }, "Name (optional)", "", window, cx),
-            Command::RestartSandbox(id) => self.store.update(cx, |store, cx| store.restart_sandbox(id, cx)),
+            Command::RestartSandbox(id) => self.confirm_power(id, true, window, cx),
             Command::DeleteSandbox(id) => {
                 let name = self.store.read(cx).sandbox(&id).map(|s| s.name.clone()).unwrap_or_default();
                 self.open_single(crate::dialogs::Kind::Delete { sandbox_id: id, name: name.clone() }, &name, "", window, cx)
@@ -715,17 +717,36 @@ impl Workspace {
                 DialogEvent::NewSandbox { name, size } => {
                     let (name, size) = (name.clone(), size.clone());
                     let workspace = cx.entity().downgrade();
+                    let retry_workspace = workspace.clone();
+                    let window_handle = window.window_handle();
+                    let (retry_name, retry_size) = (name.clone(), size.clone());
                     this.store.update(cx, |store, cx| {
-                        store.create_sandbox(name, size, cx, move |store, sandbox, cx| {
-                            store.toast(format!("Creating {}", sandbox.name), Some("It starts in a few seconds.".into()), false, cx);
-                            let id = sandbox.id.clone();
-                            workspace
-                                .update(cx, |this, cx| {
-                                    this.route = Route::Sandbox(id);
-                                    cx.notify();
-                                })
-                                .ok();
-                        })
+                        store.create_sandbox(
+                            name,
+                            size,
+                            cx,
+                            move |store, sandbox, cx| {
+                                store.toast(format!("Creating {}", sandbox.name), Some("It starts in a few seconds.".into()), false, cx);
+                                let id = sandbox.id.clone();
+                                workspace
+                                    .update(cx, |this, cx| {
+                                        this.route = Route::Sandbox(id);
+                                        cx.notify();
+                                    })
+                                    .ok();
+                            },
+                            move |_, error, cx| {
+                                cx.defer(move |cx| {
+                                    window_handle
+                                        .update(cx, |_, window, cx| {
+                                            retry_workspace
+                                                .update(cx, |this, cx| this.reopen_new_sandbox(&retry_name, &retry_size, &error, window, cx))
+                                                .ok();
+                                        })
+                                        .ok();
+                                });
+                            },
+                        )
                     });
                 }
                 DialogEvent::Rename { sandbox_id, name } => {
@@ -749,6 +770,14 @@ impl Workspace {
                 DialogEvent::SaveTemplate { sandbox_id, name } => {
                     let (id, name) = (sandbox_id.clone(), name.clone());
                     this.store.update(cx, |store, cx| store.save_template(id, name, cx));
+                }
+                DialogEvent::Power { sandbox_id, restart } => {
+                    let id = sandbox_id.clone();
+                    if *restart {
+                        this.store.update(cx, |store, cx| store.restart_sandbox(id, cx));
+                    } else {
+                        this.store.update(cx, |store, cx| store.stop_sandbox(id, cx));
+                    }
                 }
                 DialogEvent::Delete { sandbox_id } => {
                     let id = sandbox_id.clone();
@@ -843,6 +872,68 @@ impl Workspace {
         let preferred = self.current_sandbox_id(cx);
         let selected = preferred.and_then(|id| choices.iter().position(|c| c.id == id)).unwrap_or(0);
         let dialog = cx.new(|cx| Dialog::new_session(choices, selected, window, cx));
+        self.open_dialog(dialog, window, cx);
+    }
+
+    fn notify_changes(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        if !store.loaded {
+            return;
+        }
+        let revision = store.revision;
+        if self.marks.as_ref().is_some_and(|(seen, _)| *seen == revision) {
+            return;
+        }
+        let needs: HashSet<(String, String)> = store.needs_you().iter().map(|s| (s.sandbox_id.clone(), s.id.clone())).collect();
+        let mut marks = std::collections::HashMap::new();
+        let mut alerts = Vec::new();
+        for session in store.sessions.iter().filter(|s| !s.archived) {
+            let key = (session.sandbox_id.clone(), session.id.clone());
+            let mark = crate::notify::SessionMark { needs_you: needs.contains(&key), working: session.working || session.starting };
+            if let Some(before) = self.marks.as_ref().and_then(|(_, old)| old.get(&key)) {
+                if let Some(alert) = crate::notify::alert_for(*before, mark) {
+                    let title = if session.title.is_empty() { session.sandbox_name.clone() } else { session.title.clone() };
+                    alerts.push((alert, title, session.sandbox_name.clone()));
+                }
+            }
+            marks.insert(key, mark);
+        }
+        let first = self.marks.is_none();
+        self.marks = Some((revision, marks));
+        if first || self.settings.quiet || window.is_window_active() {
+            return;
+        }
+        for (alert, title, sandbox) in alerts.into_iter().take(3) {
+            match alert {
+                crate::notify::Alert::NeedsYou => crate::notify::send("Claude needs you", &format!("{title} · {sandbox}")),
+                crate::notify::Alert::Finished => crate::notify::send("Claude finished", &format!("{title} · {sandbox}")),
+            }
+        }
+    }
+
+    pub fn quiet(&self) -> bool {
+        self.settings.quiet
+    }
+
+    pub fn set_quiet(&mut self, quiet: bool, cx: &mut Context<Self>) {
+        self.settings.quiet = quiet;
+        self.settings.save();
+        cx.notify();
+    }
+
+    fn confirm_power(&mut self, sandbox_id: String, restart: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.store.read(cx).sandboxes.iter().find(|s| s.id == sandbox_id).map(|s| s.name.clone()).unwrap_or_else(|| "this sandbox".into());
+        let dialog = cx.new(|cx| Dialog::power(sandbox_id, name, restart, window, cx));
+        self.open_dialog(dialog, window, cx);
+    }
+
+    fn reopen_new_sandbox(&mut self, name: &str, size: &str, error: &crate::api::ApiError, window: &mut Window, cx: &mut Context<Self>) {
+        if self.modal.is_some() {
+            self.store.update(cx, |store, cx| store.toast("Could not create the sandbox", Some(error.message.clone()), true, cx));
+            return;
+        }
+        let sizes = self.store.read(cx).sizes.clone();
+        let dialog = cx.new(|cx| Dialog::retry_new_sandbox(&sizes, name, size, error, window, cx));
         self.open_dialog(dialog, window, cx);
     }
 
@@ -1161,7 +1252,11 @@ impl Workspace {
                                 .flex_col()
                                 .gap_0p5()
                                 .child(div().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(toast.title))
-                                .when_some(toast.detail, |d, detail| d.child(div().text_size(px(12.)).line_height(px(17.)).text_color(theme.muted).child(detail))),
+                                .when_some(toast.detail, |d, detail| d.child(div().text_size(px(12.)).line_height(px(17.)).text_color(theme.muted).child(detail)))
+                                .when_some(toast.link, |d, link| {
+                                    let href = link.href.clone();
+                                    d.child(div().pt_1p5().child(ui::button("toast-link", link.label).small().on_click(move |_, _, cx| cx.open_url(&href))))
+                                }),
                         ),
                 )
                 .into_any_element(),
@@ -1252,6 +1347,7 @@ impl Render for Workspace {
         let attention = self.store.read(cx).attention_count();
         let title = if attention > 0 { format!("ent ({attention})") } else { "ent".to_string() };
         window.set_window_title(&title);
+        self.notify_changes(window, cx);
         let root = div()
             .key_context("Workspace")
             .track_focus(&self.focus_handle)

@@ -24,6 +24,7 @@ pub enum DialogEvent {
     Fork { sandbox_id: String, name: String },
     SaveTemplate { sandbox_id: String, name: String },
     Delete { sandbox_id: String },
+    Power { sandbox_id: String, restart: bool },
     FromTemplate { template: String, name: String },
     EnvVar { key: String, value: String },
     Model { model: String },
@@ -44,6 +45,7 @@ pub enum Kind {
     Fork { sandbox_id: String },
     SaveTemplate { sandbox_id: String },
     Delete { sandbox_id: String, name: String },
+    Power { sandbox_id: String, name: String, restart: bool },
     FromTemplate { template: String },
     EnvVar,
     Model,
@@ -55,6 +57,7 @@ pub struct Dialog {
     choices: Vec<Choice>,
     selected: usize,
     note: Option<SharedString>,
+    confirm_focus: FocusHandle,
     _subscription: Subscription,
 }
 
@@ -67,8 +70,13 @@ impl Dialog {
             InputEvent::Cancel => cx.emit(DialogEvent::Dismiss),
             _ => {}
         });
-        input.read(cx).focus_handle(cx).focus(window, cx);
-        Self { kind, input, choices, selected, note: None, _subscription: subscription }
+        let confirm_focus = cx.focus_handle();
+        if matches!(kind, Kind::Power { .. }) {
+            confirm_focus.focus(window, cx);
+        } else {
+            input.read(cx).focus_handle(cx).focus(window, cx);
+        }
+        Self { kind, input, choices, selected, note: None, confirm_focus, _subscription: subscription }
     }
 
     pub fn new_session(choices: Vec<Choice>, selected: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -92,6 +100,33 @@ impl Dialog {
             .collect();
         let selected = choices.iter().position(|c| c.id == "medium").unwrap_or(0);
         Self::build(Kind::NewSandbox, input, choices, selected, window, cx)
+    }
+
+    pub fn retry_new_sandbox(sizes: &[Size], name: &str, size: &str, error: &crate::api::ApiError, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut dialog = Self::new_sandbox(sizes, window, cx);
+        let name = name.to_string();
+        dialog.input.update(cx, |input, cx| input.set_text(name, cx));
+        let fitting = error.fits.as_ref().and_then(|fits| {
+            sizes
+                .iter()
+                .filter(|s| s.cpus <= fits.cpus && s.memory_mb <= fits.memory_mb && s.disk_gb <= fits.disk_gb)
+                .max_by_key(|s| (s.memory_mb, s.cpus, s.disk_gb))
+        });
+        let wanted = fitting.map(|s| s.name.as_str()).unwrap_or(size);
+        if let Some(i) = dialog.choices.iter().position(|c| c.id == wanted) {
+            dialog.selected = i;
+        }
+        let mut note = error.message.clone();
+        if let Some(fit) = fitting.filter(|f| f.name != size) {
+            note.push_str(&format!(" {} is picked now, the largest size that fits.", fit.name));
+        }
+        dialog.note = Some(note.into());
+        dialog
+    }
+
+    pub fn power(sandbox_id: String, name: String, restart: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let input = cx.new(|cx| TextInput::new(cx, ""));
+        Self::build(Kind::Power { sandbox_id, name, restart }, input, Vec::new(), 0, window, cx)
     }
 
     pub fn rename(sandbox_id: String, current: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -157,6 +192,7 @@ impl Dialog {
                 }
                 cx.emit(DialogEvent::Delete { sandbox_id: sandbox_id.clone() });
             }
+            Kind::Power { sandbox_id, restart, .. } => cx.emit(DialogEvent::Power { sandbox_id: sandbox_id.clone(), restart: *restart }),
             Kind::FromTemplate { template } => cx.emit(DialogEvent::FromTemplate { template: template.clone(), name: text }),
             Kind::EnvVar => {
                 let Some((key, value)) = text.split_once('=') else {
@@ -189,6 +225,9 @@ impl Dialog {
 
 impl Focusable for Dialog {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
+        if matches!(self.kind, Kind::Power { .. }) {
+            return self.confirm_focus.clone();
+        }
         self.input.read(cx).focus_handle(cx)
     }
 }
@@ -196,16 +235,22 @@ impl Focusable for Dialog {
 impl Render for Dialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
-        let (title, subtitle, action, choice_label) = match &self.kind {
-            Kind::NewSession => ("New Claude session", "Claude starts in the sandbox you pick and works on your prompt.", "Start Session", "Sandbox"),
-            Kind::NewSandbox => ("New sandbox", "A fresh Linux computer with Claude Code, Chrome and your GitHub access.", "Create Sandbox", "Size"),
-            Kind::Rename { .. } => ("Rename sandbox", "", "Rename", ""),
-            Kind::Fork { .. } => ("Fork sandbox", "A new sandbox with a copy of this one's disk. Leave the name empty for a random one.", "Fork", ""),
-            Kind::SaveTemplate { .. } => ("Save as template", "New sandboxes can start from a copy of this disk. The sandbox pauses for a moment while it is copied.", "Save Template", ""),
-            Kind::Delete { .. } => ("Delete sandbox", "This deletes the sandbox and its disk for good. Type its name to confirm.", "Delete", ""),
-            Kind::FromTemplate { .. } => ("New sandbox from template", "Leave the name empty for a random one.", "Create Sandbox", ""),
-            Kind::EnvVar => ("Environment variable", "Every sandbox you own sees it within seconds, running ones included. Write NAME=value.", "Save", ""),
-            Kind::Model => ("Default model for new sessions", "A model name such as claude-opus-5-5 or claude-sonnet-5-5.", "Save", ""),
+        let (title, subtitle, action, choice_label): (SharedString, &str, &str, &str) = match &self.kind {
+            Kind::Power { name, restart: true, .. } => {
+                (format!("Restart {name}?").into(), "This reboots the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.", "Restart sandbox", "")
+            }
+            Kind::Power { name, restart: false, .. } => {
+                (format!("Stop {name}?").into(), "This shuts the sandbox down and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.", "Stop sandbox", "")
+            }
+            Kind::NewSession => ("New Claude session".into(), "Claude starts in the sandbox you pick and works on your prompt.", "Start Session", "Sandbox"),
+            Kind::NewSandbox => ("New sandbox".into(), "A fresh Linux computer with Claude Code, Chrome and your GitHub access.", "Create Sandbox", "Size"),
+            Kind::Rename { .. } => ("Rename sandbox".into(), "", "Rename", ""),
+            Kind::Fork { .. } => ("Fork sandbox".into(), "A new sandbox with a copy of this one's disk. Leave the name empty for a random one.", "Fork", ""),
+            Kind::SaveTemplate { .. } => ("Save as template".into(), "New sandboxes can start from a copy of this disk. The sandbox pauses for a moment while it is copied.", "Save Template", ""),
+            Kind::Delete { .. } => ("Delete sandbox".into(), "This deletes the sandbox and its disk for good. Type its name to confirm.", "Delete", ""),
+            Kind::FromTemplate { .. } => ("New sandbox from template".into(), "Leave the name empty for a random one.", "Create Sandbox", ""),
+            Kind::EnvVar => ("Environment variable".into(), "Every sandbox you own sees it within seconds, running ones included. Write NAME=value.", "Save", ""),
+            Kind::Model => ("Default model for new sessions".into(), "A model name such as claude-opus-5-5 or claude-sonnet-5-5.", "Save", ""),
         };
         let multiline = matches!(self.kind, Kind::NewSession);
         let choices = div()
@@ -253,8 +298,10 @@ impl Render for Dialog {
             .text_color(theme.text)
             .child(self.input.clone());
         let has_choices = !self.choices.is_empty();
+        let confirm_only = matches!(self.kind, Kind::Power { .. });
         let mut parts: Vec<gpui::AnyElement> = Vec::new();
-        if multiline {
+        if confirm_only {
+        } else if multiline {
             parts.push(field.into_any_element());
             if has_choices {
                 parts.push(choices.into_any_element());
@@ -267,6 +314,13 @@ impl Render for Dialog {
         }
         div()
             .key_context("Dialog")
+            .when(confirm_only, |d| {
+                d.track_focus(&self.confirm_focus).on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| match event.keystroke.key.as_str() {
+                    "enter" => this.confirm(cx),
+                    "escape" => cx.emit(DialogEvent::Dismiss),
+                    _ => {}
+                }))
+            })
             .on_action(cx.listener(|this, _: &NextChoice, _, cx| this.cycle(1, cx)))
             .on_action(cx.listener(|this, _: &PreviousChoice, _, cx| this.cycle(-1, cx)))
             .w(px(540.))

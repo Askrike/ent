@@ -7,10 +7,32 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use ureq::http;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ApiError {
     pub status: u16,
     pub message: String,
+    pub link: Option<ServerLink>,
+    pub fits: Option<Size>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct ServerLink {
+    pub label: String,
+    pub href: String,
+    pub description: String,
+}
+
+impl ServerLink {
+    pub fn web(&self) -> bool {
+        self.href.starts_with("https://") || self.href.starts_with("http://")
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SignedInStatus {
+    pub settings_links: Vec<ServerLink>,
 }
 
 impl ApiError {
@@ -18,6 +40,8 @@ impl ApiError {
         Self {
             status: 0,
             message: format!("Could not reach the ent server: {error}"),
+            link: None,
+            fits: None,
         }
     }
 
@@ -42,10 +66,17 @@ pub struct Client {
     stream_agent: ureq::Agent,
 }
 
+const STREAM_SILENCE_LIMIT: Duration = Duration::from_secs(65);
+
 fn agent(timeout: Option<Duration>) -> ureq::Agent {
+    agent_with(timeout, None)
+}
+
+fn agent_with(timeout: Option<Duration>, per_read: Option<Duration>) -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .timeout_global(timeout)
+        .timeout_per_read(per_read)
         .timeout_connect(Some(Duration::from_secs(10)))
         .user_agent(concat!("ent-desktop/", env!("CARGO_PKG_VERSION")))
         .build()
@@ -97,29 +128,54 @@ fn read_response<T: DeserializeOwned>(
         .read_to_string()
         .map_err(ApiError::network)?;
     if !(200..300).contains(&status) {
-        let message = serde_json::from_str::<ErrorBody>(&body)
-            .ok()
-            .map(|e| e.error)
-            .filter(|m| !m.is_empty())
-            .unwrap_or_else(|| match status {
-                401 => "Your sign-in expired. Sign in again.".to_string(),
-                404 => "Not found".to_string(),
-                _ if body.trim().is_empty() => format!("Request failed ({status})"),
-                _ => body.trim().chars().take(200).collect(),
-            });
-        return Err(ApiError { status, message });
+        return Err(error_from(status, &body));
     }
     let text = if body.trim().is_empty() { "null" } else { &body };
     serde_json::from_str(text).map_err(|e| ApiError {
         status,
         message: format!("Unexpected answer from the server: {e}"),
+        link: None,
+        fits: None,
     })
+}
+
+fn error_from(status: u16, body: &str) -> ApiError {
+    let parsed = serde_json::from_str::<ErrorBody>(body).ok();
+    let link = parsed.as_ref().and_then(|e| e.link.clone()).filter(ServerLink::web);
+    let message = parsed
+        .map(|e| plain(e.error))
+        .filter(|m| !m.is_empty())
+        .unwrap_or_else(|| match status {
+            401 => "Your sign-in expired. Sign in again.".to_string(),
+            404 => "Not found".to_string(),
+            _ if body.trim().is_empty() => format!("Request failed ({status})"),
+            _ => body.trim().chars().take(200).collect(),
+        });
+    let fits = parsed_fits(body);
+    ApiError { status, message, link, fits }
+}
+
+fn plain(message: String) -> String {
+    if message.starts_with("no worker can take this sandbox") || message.starts_with("no other worker can take ") {
+        return "There's no room for a sandbox this size right now. Stop a sandbox you aren't using, pick a smaller size, or try again in a few minutes.".to_string();
+    }
+    message
+}
+
+fn parsed_fits(body: &str) -> Option<Size> {
+    #[derive(Deserialize)]
+    struct Fits {
+        fits: Option<Size>,
+    }
+    serde_json::from_str::<Fits>(body).ok().and_then(|f| f.fits)
 }
 
 #[derive(Deserialize)]
 struct ErrorBody {
     #[serde(default)]
     error: String,
+    #[serde(default)]
+    link: Option<ServerLink>,
 }
 
 pub fn public_get<T: DeserializeOwned>(base: &str, path: &str) -> ApiResult<T> {
@@ -149,7 +205,7 @@ impl Client {
             base: base.into(),
             token: token.into(),
             agent: agent(Some(Duration::from_secs(45))),
-            stream_agent: agent(None),
+            stream_agent: agent_with(None, Some(STREAM_SILENCE_LIMIT)),
         }
     }
 
@@ -665,6 +721,31 @@ impl LoginRequest {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
+pub struct AppRequest {
+    pub id: String,
+    pub kind: String,
+    pub sandbox_id: String,
+    pub sandbox_name: String,
+    pub claude_id: String,
+    pub app_name: String,
+    pub reason: String,
+    pub state: String,
+    pub connect_url: String,
+    pub error: String,
+}
+
+impl AppRequest {
+    pub fn open(&self) -> bool {
+        self.state == "asking"
+    }
+
+    pub fn pay(&self) -> bool {
+        self.kind == "pay"
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct SessionRef {
     pub sandbox_id: String,
     pub sandbox_name: String,
@@ -773,6 +854,8 @@ pub struct LiveEvent {
     pub run: Option<Run>,
     #[serde(rename = "loginRequest")]
     pub login_request: Option<LoginRequest>,
+    #[serde(rename = "appRequest")]
+    pub app_request: Option<AppRequest>,
     pub template: Option<Template>,
     pub message: Option<QueuedMessage>,
     pub deleted: String,
@@ -786,6 +869,41 @@ pub fn sandbox_path(id: &str) -> String {
 
 pub fn session_path(sandbox_id: &str, session_id: &str) -> String {
     format!("{}/sessions/{}", sandbox_path(sandbox_id), escape(session_id))
+}
+
+#[cfg(test)]
+mod error_tests {
+    use super::*;
+
+    #[test]
+    fn keeps_the_link_of_a_start_refusal() {
+        let error = error_from(403, r#"{"error":"You are out of credit.","code":"start_refused","link":{"label":"Add funds","href":"https://billing.example.com/top-up"}}"#);
+        assert_eq!(error.message, "You are out of credit.");
+        let link = error.link.expect("link");
+        assert_eq!(link.label, "Add funds");
+        assert_eq!(link.href, "https://billing.example.com/top-up");
+    }
+
+    #[test]
+    fn drops_links_that_are_not_web_pages() {
+        let error = error_from(403, r#"{"error":"no","link":{"label":"Run","href":"file:///etc/passwd"}}"#);
+        assert!(error.link.is_none());
+    }
+
+    #[test]
+    fn says_no_room_without_naming_workers() {
+        let error = error_from(503, r#"{"error":"no worker can take this sandbox: gcp-n2 has 0 MB memory free","fits":{"name":"custom","cpus":1,"memoryMB":2048,"diskGB":20}}"#);
+        assert!(!error.message.contains("gcp-n2"));
+        assert!(error.message.contains("no room"));
+        assert_eq!(error.fits.map(|f| f.memory_mb), Some(2048));
+    }
+
+    #[test]
+    fn plain_errors_have_no_link() {
+        let error = error_from(500, "boom");
+        assert_eq!(error.message, "boom");
+        assert!(error.link.is_none());
+    }
 }
 
 #[cfg(test)]

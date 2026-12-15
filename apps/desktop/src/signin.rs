@@ -81,7 +81,7 @@ impl SignIn {
             async move {
                 let status: Status = api::public_get(&base, "/api/v1/status")?;
                 if status.setup_required {
-                    return Err(api::ApiError { status: 0, message: "This server is not set up yet. Open it in a browser first.".into() });
+                    return Err(api::ApiError { status: 0, message: "This server is not set up yet. Open it in a browser first.".into(), link: None, fits: None });
                 }
                 let base = if status.base_url.is_empty() { base } else { status.base_url.trim_end_matches('/').to_string() };
                 let code: DeviceCode = api::public_post(&base, "/api/v1/auth/device", &json!({ "name": name }))?;
@@ -129,6 +129,10 @@ impl SignIn {
                     }
                     Ok(p) if p.status == "expired" => {
                         this.update(cx, |this, cx| this.fail("The sign-in code expired. Try again.".into(), cx)).ok();
+                        return;
+                    }
+                    Err(error) if (400..500).contains(&error.status) && error.status != 429 => {
+                        this.update(cx, |this, cx| this.fail(error.message, cx)).ok();
                         return;
                     }
                     _ => {}
@@ -223,7 +227,7 @@ impl Render for SignIn {
             .when_some(self.notice.clone(), |d, notice| d.child(div().text_size(px(12.5)).text_color(theme.warning).child(notice)));
         let card = match self.phase.clone() {
             Phase::Waiting { user_code, verify_url } => card
-                .child(div().text_size(px(13.)).text_color(theme.muted).child("Approve this code in the browser window that just opened:"))
+                .child(div().text_size(px(13.)).line_height(px(19.)).text_color(theme.muted).child(format!("Your browser opened {}. Sign in there if it asks, type this code and approve:", api::host_of(&verify_url))))
                 .child(
                     div()
                         .py_3()
@@ -267,7 +271,7 @@ impl Render for SignIn {
                         ),
                 )
                 .child(
-                    button("signin-browser", if busy { "Connecting…" } else { "Continue in Browser" })
+                    button("signin-browser", if busy { "Connecting…" } else { "Continue in browser" })
                         .primary()
                         .full_width()
                         .shortcut("enter")
@@ -282,7 +286,7 @@ impl Render for SignIn {
                             .gap_1p5()
                             .child(div().h(px(1.)).bg(theme.border))
                             .child(
-                                button("signin-cli", format!("Use the ent CLI's Sign-in ({})", api::host_of(&cli.url)))
+                                button("signin-cli", format!("Use the ent CLI's sign-in ({})", api::host_of(&cli.url)))
                                     .full_width()
                                     .disabled(busy)
                                     .on_click(cx.listener(|this, _, _, cx| this.use_cli(cx))),
