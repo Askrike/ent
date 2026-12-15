@@ -1,7 +1,7 @@
 import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage, mySandboxesPath } from './api.ts'
+import { ApiError, api, errorLink, errorMessage, mySandboxesPath, type ServerLink } from './api.ts'
 import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
@@ -14,10 +14,18 @@ import { Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 const home = '~'
 const otherFolder = '\u0000other'
+const newSandbox = '\u0000new'
+const firstSandboxSize = 'small'
+const desktopMemoryMB = 2048
+const bootPollMs = 2000
+const bootTimeoutMs = 5 * 60_000
+const agentRetryMs = 3000
+const agentTimeoutMs = 2 * 60_000
 const recentFolderLimit = 5
 
 const repoCache = new Map<string, string[]>()
 let runningCache: ComposerSandbox[] | null = null
+let hasSandboxesCache: boolean | null = null
 let defaultModelCache: string | null = null
 
 const memoryKey = 'bat-new-session'
@@ -196,6 +204,7 @@ export function NewSessionComposer(
     sandbox?: { id: string; name: string }
     sessions?: ClaudeSession[]
     running?: ComposerSandbox[]
+    hasSandboxes?: boolean
     defaultModel?: string
     remembered?: Remembered
     inline?: boolean
@@ -204,6 +213,10 @@ export function NewSessionComposer(
   let hydrated = false
   let memory = () => (handle.props.remembered && !hydrated ? handle.props.remembered : recall())
   let running: ComposerSandbox[] | null = handle.props.running ?? runningCache
+  let hasSandboxes: boolean | null = handle.props.hasSandboxes ?? hasSandboxesCache
+  let booting: string | null = null
+  let progress: string | null = null
+  let errorHref: ServerLink | undefined
   let defaultModel: string | null = handle.props.defaultModel ?? defaultModelCache
   let sandboxId = ''
   let folder = home
@@ -276,8 +289,16 @@ export function NewSessionComposer(
     }, { signal: handle.signal })
   })
 
+  function firstSandbox() {
+    return !handle.props.sandbox && hasSandboxes === false && running !== null && running.length === 0
+  }
+
+  function uploadTarget() {
+    return sandboxId && sandboxId !== newSandbox ? sandboxId : undefined
+  }
+
   function attach(files: File[]) {
-    attachments.add(files, sandboxId || undefined)
+    attachments.add(files, uploadTarget())
     if (error) error = null
     field?.focus()
   }
@@ -310,6 +331,7 @@ export function NewSessionComposer(
 
   function initialSandbox() {
     if (handle.props.sandbox) return handle.props.sandbox.id
+    if (firstSandbox()) return newSandbox
     let candidates = running?.map((sandbox) => sandbox.id)
     let last = memory().sandboxId
     if (last && (!candidates || candidates.includes(last))) return last
@@ -331,6 +353,8 @@ export function NewSessionComposer(
       let all = (await api<Sandbox[]>(mySandboxesPath, { signal: handle.signal })) ?? []
       running = all.filter((sandbox) => sandbox.state === 'running' && !sandbox.workerOffline).map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
       runningCache = running
+      hasSandboxes = all.length > 0
+      hasSandboxesCache = hasSandboxes
       let last = memory().sandboxId
       if (last && !all.some((sandbox) => sandbox.id === last)) forgetSandbox(last)
     } catch (caught) {
@@ -356,7 +380,7 @@ export function NewSessionComposer(
   }
 
   async function loadRepos(target: string) {
-    if (!target || repoCache.has(target)) return
+    if (!target || target === newSandbox || repoCache.has(target)) return
     repoCache.set(target, [])
     try {
       let found = await api<SessionFolders>(`/api/v1/sandboxes/${encodeURIComponent(target)}/folders`, { signal: handle.signal })
@@ -369,6 +393,7 @@ export function NewSessionComposer(
 
   function sandboxChoices(): Choice[] {
     if (handle.props.sandbox) return [{ value: handle.props.sandbox.id, label: handle.props.sandbox.name }]
+    if (firstSandbox()) return [{ value: newSandbox, label: `New ${firstSandboxSize} sandbox` }]
     if (running) {
       let choices = running.map((sandbox) => ({ value: sandbox.id, label: sandbox.name }))
       return sandboxId ? choices : [{ value: '', label: 'Choose a sandbox' }, ...choices]
@@ -406,14 +431,14 @@ export function NewSessionComposer(
       return
     }
     error = null
+    errorHref = undefined
     pending = true
     handle.update()
     try {
+      if (sandboxId === newSandbox) await createFirstSandbox()
+      if (booting === sandboxId) await waitUntilRunning(sandboxId)
       let paths = await attachments.paths(sandboxId)
-      let created = await api<ClaudeSession>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, {
-        method: 'POST',
-        body: { prompt: withAttachments(prompt, paths), cwd: folder.trim() || undefined, model: model || undefined },
-      })
+      let created = await startSession(paths)
       prompt = ''
       writeDraft('')
       attachments.clear()
@@ -423,9 +448,74 @@ export function NewSessionComposer(
     } catch (caught) {
       if (handle.signal.aborted) return
       error = errorMessage(caught)
+      errorHref = errorLink(caught)
     }
     pending = false
+    progress = null
     handle.update()
+  }
+
+  function showProgress(text: string) {
+    progress = text
+    handle.update()
+  }
+
+  function pause(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms))
+  }
+
+  async function requestFirstSandbox() {
+    try {
+      return await api<Sandbox>('/api/v1/sandboxes', { method: 'POST', body: { size: firstSandboxSize } })
+    } catch (caught) {
+      let fits = caught instanceof ApiError ? caught.fits : undefined
+      if (!fits || fits.memoryMB < desktopMemoryMB) throw caught
+      return await api<Sandbox>('/api/v1/sandboxes', { method: 'POST', body: { cpus: fits.cpus, memoryMB: fits.memoryMB, diskGB: fits.diskGB } })
+    }
+  }
+
+  async function createFirstSandbox() {
+    showProgress(`Creating a ${firstSandboxSize} sandbox…`)
+    let created = await requestFirstSandbox()
+    running = [{ id: created.id, name: created.name }]
+    runningCache = running
+    hasSandboxes = true
+    hasSandboxesCache = true
+    booting = created.id
+    sandboxId = created.id
+  }
+
+  async function waitUntilRunning(target: string) {
+    let deadline = Date.now() + bootTimeoutMs
+    while (!handle.signal.aborted) {
+      let current = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(target)}`, { signal: handle.signal })
+      if (current.state === 'running' && !current.workerOffline) return
+      if (current.state === 'error') throw new Error(`${current.name} did not start${current.error ? `: ${current.error}` : ''}`)
+      if (current.state === 'stopped' || current.state === 'stopping' || current.state === 'deleting') throw new Error(`${current.name} is ${current.state}`)
+      if (Date.now() > deadline) throw new Error(`${current.name} is taking long to start. Try again in a minute.`)
+      showProgress(`Starting ${current.name}…`)
+      await pause(bootPollMs)
+    }
+  }
+
+  async function startSession(paths: string[]) {
+    let fresh = booting === sandboxId
+    let deadline = Date.now() + agentTimeoutMs
+    if (fresh) showProgress('Starting Claude…')
+    for (;;) {
+      try {
+        let created = await api<ClaudeSession>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, {
+          method: 'POST',
+          body: { prompt: withAttachments(prompt, paths), cwd: folder.trim() || undefined, model: model || undefined },
+        })
+        booting = null
+        return created
+      } catch (caught) {
+        let settling = caught instanceof ApiError && (caught.status === 0 || caught.status === 409 || caught.status >= 502)
+        if (!fresh || !settling || Date.now() > deadline || handle.signal.aborted) throw caught
+        await pause(agentRetryMs)
+      }
+    }
   }
 
   model = rememberedModel() ?? defaultModel ?? ''
@@ -435,7 +525,7 @@ export function NewSessionComposer(
 
   return () => {
     let { sandbox, inline } = handle.props
-    let noSandboxes = !sandbox && running !== null && running.length === 0
+    let noSandboxes = !sandbox && running !== null && running.length === 0 && !firstSandbox()
     let ready = (prompt.trim() !== '' || attachments.items.length > 0) && !pending
 
     if (noSandboxes) {
@@ -508,7 +598,7 @@ export function NewSessionComposer(
           <AttachmentStrip
             items={attachments.items}
             onRemove={(id) => attachments.remove(id)}
-            onRetry={sandboxId ? (id) => attachments.retry(id, sandboxId) : undefined}
+            onRetry={uploadTarget() ? (id) => attachments.retry(id, sandboxId) : undefined}
           />
           {customFolder && (
             <div class="ns-folder">
@@ -604,7 +694,12 @@ export function NewSessionComposer(
             </button>
           </div>
         </div>
-        <ErrorText message={error} />
+        {progress && (
+          <p class="hint ns-progress" role="status">
+            <Spinner size={13} /> {progress}
+          </p>
+        )}
+        <ErrorText message={error} link={errorHref} />
       </form>
     )
   }

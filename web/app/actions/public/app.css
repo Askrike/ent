@@ -1844,6 +1844,13 @@ a.tab {
   margin-bottom: 24px;
 }
 
+.ns-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
 .ns-form[data-inline] .ns-box {
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
 }

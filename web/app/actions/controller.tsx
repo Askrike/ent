@@ -415,6 +415,7 @@ export default createController(routes, {
           <SessionsView
             sessions={sessions}
             running={running}
+            hasSandboxes={sandboxes ? sandboxes.length > 0 : undefined}
             defaultModel={defaultModel}
             sort={sortFromCookies(context.request.headers.get('Cookie'))}
             remembered={rememberedFromCookies(context.request.headers.get('Cookie'))}
