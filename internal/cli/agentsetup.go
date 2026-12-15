@@ -52,7 +52,7 @@ func cliExecutable() (string, error) {
 	if strings.Contains(exe, "go-build") {
 		return "", fmt.Errorf("%s is a temporary go run build: install ent first", exe)
 	}
-	return exe, nil
+	return stableExecutable(exe), nil
 }
 
 func expandHome(home, p string) string {

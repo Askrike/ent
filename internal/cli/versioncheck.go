@@ -113,6 +113,8 @@ func runsWorkerService(exe string) bool {
 
 func autoUpdateBlocked(exe string, euid int) string {
 	switch {
+	case installedByNix(exe):
+		return "ent was installed with Nix"
 	case euid == 0:
 		return "ent runs as root"
 	case runsWorkerService(exe):
@@ -157,6 +159,10 @@ func warnIfOutdated(cmd *cobra.Command) {
 	}
 	if autoUpdateEnabled() && startBackgroundUpdate() == nil {
 		fmt.Fprintf(os.Stderr, "%s updating ent from %s to %s in the background\n", dim("↻"), version.Version, st.Version)
+		return
+	}
+	if installedByNix(currentExecutable()) {
+		fmt.Fprintf(os.Stderr, "%s this ent is %s but the server runs %s; %s\n", yellow("!"), version.Version, st.Version, nixUpdateHint)
 		return
 	}
 	fmt.Fprintf(os.Stderr, "%s this ent is %s but the server runs %s; run %s\n", yellow("!"), version.Version, st.Version, cyan("ent update"))

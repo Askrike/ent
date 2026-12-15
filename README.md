@@ -193,9 +193,18 @@ curl -fsSL https://ent.yourdomain.com/install-cli.sh | sh
 
 On Windows, run `irm https://ent.yourdomain.com/install-cli.ps1 | iex` in PowerShell (Git Bash works with the command above too).
 
+With Nix, install it from the flake, then sign in and set up:
+
+```sh
+nix profile install github:Askrike/ent
+ent login https://ent.yourdomain.com && ent setup
+```
+
+On NixOS or with Home Manager, add the flake as an input and put `ent.packages.${system}.ent` in `environment.systemPackages` or `home.packages`.
+
 It installs `ent`, signs you in through your browser, then `ent setup` connects GitHub and Claude, gives Claude Code on your computer the ent MCP server and skills, and starts your first sandbox. The admin sends the same command to everyone they add on the **Users** page.
 
-The CLI keeps itself up to date: when it notices that your server runs a newer version, it downloads that version in the background and the next command runs it. Set `ENT_AUTO_UPDATE=0` to turn that off and get a reminder to run `ent update` instead. It never updates itself when it runs as root or on a worker server, because there the same binary runs the worker as root; run `ent update` there yourself.
+The CLI keeps itself up to date: when it notices that your server runs a newer version, it downloads that version in the background and the next command runs it. Set `ENT_AUTO_UPDATE=0` to turn that off and get a reminder to run `ent update` instead. It never updates itself when it runs as root or on a worker server, because there the same binary runs the worker as root; run `ent update` there yourself. A CLI installed with Nix never replaces itself either: update it with `nix profile upgrade ent` or by updating the flake input, to the commit your server runs.
 
 ### 4. Add more workers
 

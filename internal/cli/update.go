@@ -70,6 +70,9 @@ func selfUpdate(ctx context.Context, noSudo bool) (exe, from, to string, err err
 		return "", "", "", err
 	}
 	exe, _ = filepath.EvalSymlinks(exe)
+	if installedByNix(exe) {
+		return exe, version.Version, "", fmt.Errorf("%s was installed with Nix; %s", exe, nixUpdateHint)
+	}
 	from = version.Version
 	var status api.Status
 	if client.Public(ctx, cfg.URL, http.MethodGet, "/api/v1/status", nil, &status) == nil && status.Version != "" && status.Version == version.Version {

@@ -361,6 +361,8 @@ After `nixos-rebuild switch`, join the worker once with the command from **Add w
 sudo ENT_JOIN_TOKEN=<token> ent worker join --url https://ent.example.com
 ```
 
+The module also puts the `ent` CLI on the system `PATH`. To install only the CLI on a Nix machine, use `nix profile install github:Askrike/ent`, or add `ent.packages.${system}.ent` to `environment.systemPackages` or Home Manager's `home.packages`. A CLI from the Nix store never updates itself and `ent update` refuses to touch it, and anything it registers, such as the MCP server in Claude Code, points at your profile's `ent` rather than the store path, so it keeps working after an upgrade.
+
 The service starts as soon as `/var/lib/ent/worker.json` exists. The worker notices that NixOS manages its unit and never rewrites it. To update, bump the `ent` input (`nix flake update ent`) and switch; running sandboxes keep running while the worker restarts. `ent update` does not apply here.
 
 ### Signed releases

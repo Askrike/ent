@@ -42,6 +42,7 @@ func mcpCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			exe = stableExecutable(exe)
 			if _, err := exec.LookPath("claude"); err != nil {
 				fmt.Printf("Claude Code is not on PATH. Add this MCP server manually:\n  command: %s\n  args: [\"mcp\"]\n", exe)
 				return nil
