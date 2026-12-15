@@ -271,6 +271,19 @@ import Testing
         #expect(empty.sections.isEmpty)
     }
 
+    @Test func checksFieldValuesLikeTheDesktopApp() {
+        let email = PageField(name: "email", label: "Email", kind: .email, required: true)
+        #expect(email.problem("  ") == "Email is required.")
+        #expect(email.problem("a@b.c") == nil)
+        #expect(email.problem("@b.c") == "Email needs an email address.")
+        #expect(email.problem("a b@c") == "Email needs an email address.")
+        let seats = PageField(name: "seats", label: "", kind: .number)
+        #expect(seats.problem("") == nil)
+        #expect(seats.problem("2.5") == nil)
+        #expect(seats.problem("two") == "This field needs a number.")
+        #expect(PageField(name: "note", label: "Note").problem("anything") == nil)
+    }
+
     @Test func readsActionResults() throws {
         let open = try JSON.decoder().decode(PageActionResult.self, from: Data(#"{"open":"https://pay.example.com/c/1"}"#.utf8))
         #expect(open.openURL?.host == "pay.example.com" && open.message.isEmpty && open.tone == PageTone.none)

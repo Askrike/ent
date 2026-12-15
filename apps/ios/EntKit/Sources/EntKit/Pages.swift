@@ -285,6 +285,25 @@ public struct PageField: Codable, Sendable, Equatable {
     }
 
     public var title: String { label.isEmpty ? name : label }
+
+    public func problem(_ raw: String) -> String? {
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedLabel = label.trimmingCharacters(in: .whitespaces)
+        let name = trimmedLabel.isEmpty ? "This field" : trimmedLabel
+        if value.isEmpty {
+            return required ? "\(name) is required." : nil
+        }
+        switch kind {
+        case .email:
+            let looksLikeEmail = value.contains("@") && !value.hasPrefix("@") && !value.hasSuffix("@") && !value.contains(where: \.isWhitespace)
+            return looksLikeEmail ? nil : "\(name) needs an email address."
+        case .number:
+            guard let number = Double(value), number.isFinite else { return "\(name) needs a number." }
+            return nil
+        case .text:
+            return nil
+        }
+    }
 }
 
 public struct PageSection: Codable, Sendable, Equatable {
@@ -507,7 +526,7 @@ public final class PageModel {
         var out: [String: String] = [:]
         if let fields = page?.sections[safe: section]?.fields {
             for field in fields {
-                out[field.name] = value(section: section, field: field.name)
+                out[field.name] = value(section: section, field: field.name).trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
         for (name, value) in action.values {
@@ -516,17 +535,19 @@ public final class PageModel {
         return out
     }
 
-    public func missing(for action: PageAction, section: Int) -> PageField? {
-        page?.sections[safe: section]?.fields.first { field in
-            field.required && value(section: section, field: field.name).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && action.values[field.name] == nil
+    public func problem(section: Int) -> String? {
+        guard let fields = page?.sections[safe: section]?.fields else { return nil }
+        for field in fields {
+            if let problem = field.problem(value(section: section, field: field.name)) { return problem }
         }
+        return nil
     }
 
     @discardableResult
     public func run(_ action: PageAction, section: Int) async -> URL? {
         guard running == nil, !action.disabled else { return nil }
-        if let field = missing(for: action, section: section) {
-            notice = PageNotice(message: "Fill in \(field.title) first.", tone: .error)
+        if let problem = problem(section: section) {
+            notice = PageNotice(message: problem, tone: .error)
             return nil
         }
         running = action.id
