@@ -110,11 +110,7 @@ struct SessionScreen: View {
         } message: {
             Text(deleteError ?? "")
         }
-        .alert("Something Went Wrong", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.clearError() } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(model.lastError ?? "")
-        }
+        .failureAlert("Something Went Wrong", failure: Binding(get: { model.lastFailure }, set: { if $0 == nil { model.clearError() } }))
     }
 
     private var menu: some View {

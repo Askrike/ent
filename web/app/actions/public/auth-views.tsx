@@ -186,7 +186,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
     } catch (caught) {
       error =
         caught instanceof ApiError && caught.status === 404
-          ? 'No sign-in is waiting for this code. Check it against your terminal, or run ent login again for a new one.'
+          ? 'No sign-in is waiting for this code. Check it against the one shown where you started signing in, or start again for a new one.'
           : errorMessage(caught)
     }
     pending = false
@@ -202,7 +202,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
       approved = result.name || current.name || 'cli'
     } catch (caught) {
       error =
-        caught instanceof ApiError && caught.status === 404 ? 'This code has expired or was already used. Run ent login again for a new one.' : errorMessage(caught)
+        caught instanceof ApiError && caught.status === 404 ? 'This code has expired or was already used. Start signing in again for a new one.' : errorMessage(caught)
       device = null
     }
     pending = false
@@ -216,9 +216,9 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
           <div class="success-mark">
             <Icon name="check" size={18} />
           </div>
-          <h1>CLI authorized</h1>
+          <h1>Signed in</h1>
           <p class="auth-sub">
-            <span class="mono">{approved}</span> can now use this server. You can close this tab and return to your terminal.
+            <span class="mono">{approved}</span> can now use this server. You can close this page and go back to the app or terminal you started from.
           </p>
           <a class="btn" href="/sandboxes">
             Go to dashboard
@@ -240,9 +240,9 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
     if (!device) {
       return (
         <div class="auth-card">
-          <h1>Authorize the ent CLI</h1>
+          <h1>Approve a sign-in</h1>
           <p class="auth-sub">
-            Type the code that <code>ent login</code> shows in your terminal. If you did not just run <code>ent login</code> yourself, close this page.
+            Type the code shown by the ent app or by <code>ent login</code> in your terminal. If you did not just start signing in yourself, close this page.
           </p>
           <form
             class="stack"
@@ -252,7 +252,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
             })}
           >
             <label class="field">
-              <span class="label">Code from your terminal</span>
+              <span class="label">Code</span>
               <input class="input mono" name="code" placeholder="XXXX-XXXX-XXXX" required autofocus autocomplete="off" autocapitalize="characters" spellcheck={false} />
             </label>
             <ErrorText message={error} />
@@ -267,7 +267,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
     let current = device
     return (
       <div class="auth-card">
-        <h1>Authorize this CLI?</h1>
+        <h1>Approve this sign-in?</h1>
         <p class="auth-sub">
           <strong class="mono">{current.name}</strong> asked to sign in
           {handle.props.login ? (
@@ -275,7 +275,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
               {' '}as <strong>@{handle.props.login}</strong>
             </>
           ) : null}
-          . The name comes from the computer that ran <code>ent login</code>.
+          . The name comes from the app or computer that asked.
         </p>
         <div class="device-code" aria-label="Device code">
           {current.userCode.split('-').map((group, index) => (
@@ -290,7 +290,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
           <ErrorText message={error} />
           <button type="button" class="btn btn-primary btn-lg" disabled={pending} mix={on('click', () => approve(current))}>
             {pending && <Spinner />}
-            Authorize CLI
+            Approve
           </button>
           <button
             type="button"

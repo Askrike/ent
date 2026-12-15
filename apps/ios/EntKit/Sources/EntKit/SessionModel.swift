@@ -38,7 +38,8 @@ public final class SessionModel {
     public private(set) var outgoing: [OutgoingMessage] = []
     public private(set) var serverQueue: [Message] = []
     public private(set) var savedLogins: [SavedLogin] = []
-    public private(set) var lastError: String?
+    public private(set) var lastFailure: ShownError?
+    public var lastError: String? { lastFailure?.message }
     public private(set) var newEventsWhileAway = 0
     public var isVisible = false {
         didSet {
@@ -350,7 +351,7 @@ public final class SessionModel {
             try await account.client.sendMessageNow(key, messageId: messageId)
             if let index = outgoing.firstIndex(where: { $0.id == id }) { outgoing[index].mode = .interrupt }
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
         }
     }
 
@@ -359,7 +360,7 @@ public final class SessionModel {
             try await account.client.sendMessageNow(key, messageId: message.id)
             loadQueue()
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
         }
     }
 
@@ -368,7 +369,7 @@ public final class SessionModel {
             try await account.client.cancelMessage(key, messageId: message.id)
             serverQueue.removeAll { $0.id == message.id }
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
         }
     }
 
@@ -400,7 +401,7 @@ public final class SessionModel {
             try await account.client.interrupt(key)
             refreshSession(after: .milliseconds(500))
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
         }
     }
 
@@ -415,7 +416,7 @@ public final class SessionModel {
             refreshSession(after: .milliseconds(300))
             return true
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
             await loadPrompt()
             return false
         }
@@ -432,7 +433,7 @@ public final class SessionModel {
             refreshSession(after: .milliseconds(300))
             return true
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
             return false
         }
     }
@@ -446,7 +447,7 @@ public final class SessionModel {
             refreshSession(after: .milliseconds(600))
             return true
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
             return false
         }
     }
@@ -474,7 +475,7 @@ public final class SessionModel {
             account.record(updated)
             return true
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
             return false
         }
     }
@@ -484,7 +485,7 @@ public final class SessionModel {
             try await account.client.setSessionModel(key, model: model)
             refreshSession(after: .milliseconds(800))
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
         }
     }
 
@@ -493,7 +494,7 @@ public final class SessionModel {
             let share = try await account.client.createShare(key, publicLink: publicLink)
             return URL(string: share.url)
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
             return nil
         }
     }
@@ -502,12 +503,12 @@ public final class SessionModel {
         do {
             try await account.client.deleteShare(key)
         } catch {
-            lastError = Account.describe(error)
+            lastFailure = ShownError(error)
         }
     }
 
     public func clearError() {
-        lastError = nil
+        lastFailure = nil
     }
 
     private func persist() {

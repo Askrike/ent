@@ -361,7 +361,11 @@ public final class Account {
         }
     }
 
-    public static func describe(_ error: any Error) -> String {
+    public nonisolated static func link(for error: any Error) -> ErrorLink? {
+        (error as? APIError)?.link
+    }
+
+    public nonisolated static func describe(_ error: any Error) -> String {
         if let api = error as? APIError { return api.message }
         if let url = error as? URLError {
             switch url.code {
@@ -374,5 +378,19 @@ public final class Account {
             }
         }
         return error.localizedDescription
+    }
+}
+
+public struct ShownError: Sendable, Equatable {
+    public var message: String
+    public var link: ErrorLink?
+
+    public init(message: String, link: ErrorLink? = nil) {
+        self.message = message
+        self.link = link
+    }
+
+    public init(_ error: any Error) {
+        self.init(message: Account.describe(error), link: Account.link(for: error))
     }
 }

@@ -132,8 +132,10 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
     @Test func startsADeviceSignInWithoutApprovingIt() async throws {
         let client = APIClient(baseURL: Live.url!, token: nil, transport: Live.transport)
         let code = try await client.startDeviceSignIn(name: "ent for iOS tests")
-        #expect(code.userCode.count == 9)
-        #expect(code.verifyURL.contains("/device?code="))
+        #expect(code.userCode.count == 14)
+        #expect(code.userCode.split(separator: "-").count == 3)
+        #expect(code.verifyURL.hasSuffix("/device"))
+        #expect(!code.verifyURL.contains(code.userCode))
         let poll = try await client.pollDeviceSignIn(code: code.code)
         #expect(poll.status == "pending")
         #expect(poll.token.isEmpty)

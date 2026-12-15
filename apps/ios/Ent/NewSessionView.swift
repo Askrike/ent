@@ -70,8 +70,8 @@ struct NewSessionView: View {
                 } header: {
                     Text("Model")
                 } footer: {
-                    if let error = model.error {
-                        Text(error).foregroundStyle(Color.entDanger)
+                    if let failure = model.failure {
+                        FailureText(failure: failure)
                     }
                 }
             }

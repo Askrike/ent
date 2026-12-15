@@ -21,7 +21,7 @@ import Testing
     @Test func signsInWithTheDeviceFlow() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/status", json: #"{"version":"1","setupRequired":false,"baseUrl":"https://ent.example.com"}"#)
-        transport.on("POST", "/api/v1/auth/device", json: #"{"code":"c0de","userCode":"BCDF-GHJK","verifyUrl":"https://ent.example.com/device?code=BCDF-GHJK","expiresAt":"2099-01-01T00:00:00Z","intervalMs":10}"#)
+        transport.on("POST", "/api/v1/auth/device", json: #"{"code":"c0de","userCode":"BCDF-GHJK-LMNP","verifyUrl":"https://ent.example.com/device","expiresAt":"2099-01-01T00:00:00Z","intervalMs":10}"#)
         transport.on("POST", "/api/v1/auth/device/poll", json: #"{"status":"pending"}"#)
         transport.on("POST", "/api/v1/auth/device/poll", json: #"{"status":"approved","token":"bat_new"}"#)
         transport.on("GET", "/api/v1/me", json: #"{"id":"u1","login":"octo","admin":false}"#)
@@ -29,8 +29,8 @@ import Testing
         var signedIn: Credentials?
         model.onSignedIn = { credentials, _ in signedIn = credentials }
         let verify = await model.begin()
-        #expect(verify?.absoluteString == "https://ent.example.com/device?code=BCDF-GHJK")
-        #expect(model.userCode == "BCDF-GHJK")
+        #expect(verify?.absoluteString == "https://ent.example.com/device")
+        #expect(model.userCode == "BCDF-GHJK-LMNP")
         await until { signedIn != nil }
         #expect(signedIn == Credentials(server: server, token: "bat_new", login: "octo"))
         let body = transport.requests("POST", "/api/v1/auth/device").first?.httpBody.map { String(decoding: $0, as: UTF8.self) }

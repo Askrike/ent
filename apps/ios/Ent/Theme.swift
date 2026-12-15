@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import EntKit
 
 extension Color {
     static let entPage = Color(lightHex: 0xF5F5F3, darkHex: 0x111113)
@@ -56,4 +57,45 @@ struct InkButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == InkButtonStyle {
     static var ink: InkButtonStyle { InkButtonStyle() }
+}
+
+struct FailureAlert: ViewModifier {
+    let title: String
+    @Binding var failure: ShownError?
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content.alert(title, isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } }), presenting: failure) { shown in
+            if let link = shown.link, let url = link.url {
+                Button(link.title) { openURL(url) }
+                Button("Not Now", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
+            }
+        } message: { shown in
+            Text(shown.message)
+        }
+    }
+}
+
+extension View {
+    func failureAlert(_ title: String, failure: Binding<ShownError?>) -> some View {
+        modifier(FailureAlert(title: title, failure: failure))
+    }
+}
+
+struct FailureText: View {
+    let failure: ShownError
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(failure.message)
+                .foregroundStyle(Color.entDanger)
+                .fixedSize(horizontal: false, vertical: true)
+            if let link = failure.link, let url = link.url {
+                Link(link.title, destination: url)
+                    .font(.body.weight(.semibold))
+            }
+        }
+    }
 }

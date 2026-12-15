@@ -125,11 +125,14 @@ struct SignInView: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Approve this iPhone")
                 .font(.title2.bold())
-            Text("Sign in on the page that opened, then approve the code below.")
+            Text("Tap the button to copy this code and open your server's sign-in page. Sign in there, paste the code and approve.")
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Text(code)
-                .font(.system(.largeTitle, design: .monospaced).weight(.semibold))
-                .kerning(2)
+                .font(.system(.title, design: .monospaced).weight(.semibold))
+                .kerning(1)
+                .minimumScaleFactor(0.5)
+                .lineLimit(1)
                 .textSelection(.enabled)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 18)
@@ -140,17 +143,22 @@ struct SignInView: View {
                 Text(model.phase == .finishing ? "Signing in…" : "Waiting for approval…")
                     .foregroundStyle(.secondary)
             }
-            HStack {
-                Button("Open Page Again") {
-                    if let url = currentURL { web.start(url) }
-                }
-                .buttonStyle(.bordered)
-                Spacer()
-                Button("Cancel", role: .cancel) {
-                    web.cancel()
-                    model.reset()
-                }
+            Button {
+                openPage(code)
+            } label: {
+                Text("Copy Code and Open Sign-In Page")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
             }
+            .buttonStyle(.ink)
+            .controlSize(.large)
+            .disabled(model.phase == .finishing)
+            .accessibilityIdentifier("openSignInPage")
+            Button("Cancel", role: .cancel) {
+                web.cancel()
+                model.reset()
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -159,14 +167,15 @@ struct SignInView: View {
         return nil
     }
 
+    private func openPage(_ code: String) {
+        UIPasteboard.general.string = code
+        if let url = currentURL, !Launch.isDemo { web.start(url) }
+    }
+
     private func begin() {
         serverFocused = false
         lastServer = model.serverText
-        Task {
-            if let url = await model.begin(), !Launch.isDemo {
-                web.start(url)
-            }
-        }
+        Task { _ = await model.begin() }
     }
 }
 

@@ -6,7 +6,7 @@ struct RoutinesTab: View {
     @State private var path: [Route] = []
     @State private var creating = false
     @State private var query = ""
-    @State private var actionError: String?
+    @State private var actionError: ShownError?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -59,11 +59,7 @@ struct RoutinesTab: View {
                     path.append(.routine(routine.id))
                 }
             }
-            .alert("Couldn't Do That", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(actionError ?? "")
-            }
+            .failureAlert("Couldn't Do That", failure: $actionError)
         }
     }
 
@@ -100,7 +96,7 @@ struct RoutinesTab: View {
             do {
                 try await action()
             } catch {
-                actionError = Account.describe(error)
+                actionError = ShownError(error)
             }
         }
     }
@@ -192,7 +188,7 @@ struct RoutineDetailView: View {
     @State private var runs: [RoutineRun] = []
     @State private var loadingRuns = true
     @State private var confirmDelete = false
-    @State private var actionError: String?
+    @State private var actionError: ShownError?
     @State private var started = 0
     @Environment(\.dismiss) private var dismiss
     @Environment(Router.self) private var router
@@ -214,11 +210,7 @@ struct RoutineDetailView: View {
             await loadRuns()
         }
         .sensoryFeedback(.success, trigger: started)
-        .alert("Couldn't Do That", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(actionError ?? "")
-        }
+        .failureAlert("Couldn't Do That", failure: $actionError)
     }
 
     private func content(_ routine: Routine) -> some View {
@@ -344,7 +336,7 @@ struct RoutineDetailView: View {
                 try await action()
                 await loadRuns()
             } catch {
-                actionError = Account.describe(error)
+                actionError = ShownError(error)
             }
         }
     }

@@ -7,7 +7,7 @@ struct SandboxesTab: View {
     @State private var fleet: FleetStatsModel
     @State private var path: [Route] = []
     @State private var creating: NewSandboxRequest?
-    @State private var actionError: String?
+    @State private var actionError: ShownError?
 
     init(account: Account) {
         self.account = account
@@ -89,11 +89,7 @@ struct SandboxesTab: View {
                     path.append(.sandbox(sandbox.id))
                 }
             }
-            .alert("Couldn't Do That", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(actionError ?? "")
-            }
+            .failureAlert("Couldn't Do That", failure: $actionError)
         }
     }
 
@@ -147,7 +143,7 @@ struct SandboxesTab: View {
             do {
                 try await action()
             } catch {
-                actionError = Account.describe(error)
+                actionError = ShownError(error)
             }
         }
     }
@@ -367,7 +363,7 @@ struct NewSandboxView: View {
     @State private var size: String
     @State private var template: String
     @State private var creating = false
-    @State private var error: String?
+    @State private var error: ShownError?
     @Environment(\.dismiss) private var dismiss
 
     init(account: Account, template: String?, onCreated: @escaping (Sandbox) -> Void) {
@@ -421,7 +417,7 @@ struct NewSandboxView: View {
                 }
                 if let error {
                     Section {
-                        Text(error).foregroundStyle(Color.entDanger)
+                        FailureText(failure: error)
                     }
                 }
             }
@@ -444,7 +440,7 @@ struct NewSandboxView: View {
                                     let sandbox = try await account.createSandbox(name: name, size: size, template: template.isEmpty ? nil : template)
                                     onCreated(sandbox)
                                 } catch {
-                                    self.error = Account.describe(error)
+                                    self.error = ShownError(error)
                                 }
                             }
                         }
@@ -493,7 +489,7 @@ struct SandboxDetailView: View {
     @State private var listening: [ListeningPort] = []
     @State private var preview: PreviewLink?
     @State private var opening: Int?
-    @State private var actionError: String?
+    @State private var actionError: ShownError?
     @State private var notice: String?
     @State private var composing = false
     @State private var prompt: SandboxPrompt?
@@ -527,11 +523,7 @@ struct SandboxDetailView: View {
                 router.show(session.key)
             }
         }
-        .alert("Couldn't Do That", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(actionError ?? "")
-        }
+        .failureAlert("Couldn't Do That", failure: $actionError)
         .alert(notice ?? "", isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } })) {
             Button("OK", role: .cancel) {}
         }
@@ -782,7 +774,7 @@ struct SandboxDetailView: View {
             do {
                 preview = PreviewLink(url: try await account.previewURL(sandboxId: sandboxId, port: port))
             } catch {
-                actionError = Account.describe(error)
+                actionError = ShownError(error)
             }
         }
     }
@@ -792,7 +784,7 @@ struct SandboxDetailView: View {
             do {
                 try await action()
             } catch {
-                actionError = Account.describe(error)
+                actionError = ShownError(error)
             }
         }
     }

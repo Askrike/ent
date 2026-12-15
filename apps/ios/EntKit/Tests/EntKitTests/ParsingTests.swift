@@ -160,3 +160,21 @@ import Testing
         #expect(Markdown.plainText("## Done\nSee [the docs](https://x.y) and `code` **now**") == "Done\nSee the docs and code now")
     }
 }
+
+@Suite struct APIErrorTests {
+    @Test func keepsTheBillingLinkOfAStartRefusal() {
+        let body = #"{"error":"Your credit is used up.","code":"start_refused","link":{"label":"Add credit","href":"https://billing.example.com/credit"}}"#
+        let error = APIClient.error(status: 403, data: Data(body.utf8))
+        #expect(error.message == "Your credit is used up.")
+        #expect(error.code == "start_refused")
+        #expect(error.link?.url?.absoluteString == "https://billing.example.com/credit")
+        let shown = ShownError(error)
+        #expect(shown.link?.title == "Add credit")
+    }
+
+    @Test func dropsLinksThatAreNotWeb() {
+        let body = #"{"error":"No.","link":{"label":"Run","href":"javascript:alert(1)"}}"#
+        #expect(APIClient.error(status: 403, data: Data(body.utf8)).link == nil)
+        #expect(ShownError(APIError(status: 403, message: "This ent account is suspended.")).link == nil)
+    }
+}

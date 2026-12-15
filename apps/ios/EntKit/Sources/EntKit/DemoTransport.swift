@@ -83,7 +83,7 @@ public final class DemoTransport: HTTPTransport {
         case ("GET", "/api/v1/sessions"):
             return (200, "[" + sessions().joined(separator: ",") + "]")
         case ("POST", "/api/v1/auth/device"):
-            return (200, #"{"code":"demo","userCode":"BCDF-GHJK","verifyUrl":"https://demo.ent.invalid/device?code=BCDF-GHJK","expiresAt":"2099-01-01T00:00:00Z","intervalMs":1500}"#)
+            return (200, #"{"code":"demo","userCode":"BCDF-GHJK-LMNP","verifyUrl":"https://demo.ent.invalid/device","expiresAt":"2099-01-01T00:00:00Z","intervalMs":1500}"#)
         case ("POST", "/api/v1/auth/device/poll"):
             return (200, #"{"status":"pending"}"#)
         case ("GET", "/api/v1/tokens"):

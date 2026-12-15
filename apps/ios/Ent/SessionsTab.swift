@@ -8,7 +8,7 @@ struct SessionsTab: View {
     @State private var query = ""
     @State private var composing = false
     @State private var showArchived = false
-    @State private var actionError: String?
+    @State private var actionError: ShownError?
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -43,11 +43,7 @@ struct SessionsTab: View {
                         path.append(.session(session.key))
                     }
                 }
-                .alert("Couldn't Do That", isPresented: Binding(get: { actionError != nil }, set: { if !$0 { actionError = nil } })) {
-                    Button("OK", role: .cancel) {}
-                } message: {
-                    Text(actionError ?? "")
-                }
+                .failureAlert("Couldn't Do That", failure: $actionError)
         }
         .onChange(of: router.target) { _, _ in followRouter() }
         .onChange(of: account.sandboxes.count) { _, _ in followRouter() }
@@ -71,7 +67,7 @@ struct SessionList: View {
     let account: Account
     let query: String
     let showArchived: Bool
-    @Binding var actionError: String?
+    @Binding var actionError: ShownError?
 
     var body: some View {
         let sections = Inbox.sections(account.sessions, query: query, includeArchived: showArchived)
@@ -151,7 +147,7 @@ struct SessionList: View {
             do {
                 try await action()
             } catch {
-                actionError = Account.describe(error)
+                actionError = ShownError(error)
             }
         }
     }

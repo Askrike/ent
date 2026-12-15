@@ -3,13 +3,34 @@ import Foundation
 import FoundationNetworking
 #endif
 
+public struct ErrorLink: Codable, Sendable, Equatable, Hashable {
+    public var label: String
+    public var href: String
+
+    public init(label: String, href: String) {
+        self.label = label
+        self.href = href
+    }
+
+    public var url: URL? {
+        guard let url = URL(string: href), url.scheme == "https" || url.scheme == "http" else { return nil }
+        return url
+    }
+
+    public var title: String { label.isEmpty ? "Open" : label }
+}
+
 public struct APIError: Error, Sendable, Equatable, LocalizedError {
     public var status: Int
     public var message: String
+    public var code: String
+    public var link: ErrorLink?
 
-    public init(status: Int, message: String) {
+    public init(status: Int, message: String, code: String = "", link: ErrorLink? = nil) {
         self.status = status
         self.message = message
+        self.code = code
+        self.link = link
     }
 
     public var errorDescription: String? { message }
@@ -97,9 +118,14 @@ public final class APIClient: Sendable {
     }
 
     static func error(status: Int, data: Data) -> APIError {
-        struct Body: Decodable { var error: String? }
+        struct Body: Decodable {
+            var error: String?
+            var code: String?
+            var link: ErrorLink?
+        }
         if let body = try? JSONDecoder().decode(Body.self, from: data), let message = body.error, !message.isEmpty {
-            return APIError(status: status, message: message)
+            let link = body.link.flatMap { $0.url == nil ? nil : $0 }
+            return APIError(status: status, message: message, code: body.code ?? "", link: link)
         }
         switch status {
         case 401: return APIError(status: status, message: "Your sign-in has expired.")

@@ -45,7 +45,8 @@ public final class NewSessionModel {
     public private(set) var loadingFolders = false
     public private(set) var starting = false
     public private(set) var startingSandbox = false
-    public private(set) var error: String?
+    public private(set) var failure: ShownError?
+    public var error: String? { failure?.message }
     @ObservationIgnored private var folderTask: Task<Void, Never>?
 
     public init(account: Account, sandboxId: String? = nil) {
@@ -110,14 +111,14 @@ public final class NewSessionModel {
             }
             loadFolders()
         } catch {
-            self.error = Account.describe(error)
+            failure = ShownError(error)
         }
     }
 
     public func start() async -> ClaudeSession? {
         guard let sandbox, canStart else { return nil }
         starting = true
-        error = nil
+        failure = nil
         defer { starting = false }
         do {
             let session = try await account.client.startSession(
@@ -136,7 +137,7 @@ public final class NewSessionModel {
             prompt = ""
             return shown
         } catch {
-            self.error = Account.describe(error)
+            failure = ShownError(error)
             return nil
         }
     }
