@@ -185,6 +185,9 @@ func New(cfg Config) (*Server, error) {
 	if err := s.loadLoginRequests(ctx); err != nil {
 		return nil, fmt.Errorf("login requests: %w", err)
 	}
+	if err := s.turnBuiltinAppsOffOnFreshInstall(ctx); err != nil {
+		return nil, fmt.Errorf("apps: %w", err)
+	}
 	if err := s.ensureAdmin(ctx); err != nil {
 		return nil, fmt.Errorf("users: %w", err)
 	}
@@ -259,6 +262,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/apps/{app}/authorize", s.browserAuth(s.handleAuthorizeApp))
 	mux.HandleFunc("POST /api/v1/apps/{app}/key", s.auth(s.handleSetAppKey))
 	mux.HandleFunc("DELETE /api/v1/apps/{app}/connection", s.auth(s.handleDeleteAppConnection))
+	mux.HandleFunc("GET /api/v1/admin/apps", s.adminAuth(s.handleAdminListApps))
 	mux.HandleFunc("POST /api/v1/admin/apps", s.adminAuth(s.handleAdminAddApp))
 	mux.HandleFunc("PUT /api/v1/admin/apps/{app}", s.adminAuth(s.handleAdminSetApp))
 	mux.HandleFunc("DELETE /api/v1/admin/apps/{app}", s.adminAuth(s.handleAdminDeleteApp))

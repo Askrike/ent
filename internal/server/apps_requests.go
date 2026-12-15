@@ -103,13 +103,13 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 	admin := s.isAdminUser(ctx, rec.UserID)
 	if len(candidates) == 0 {
 		if admin && strings.TrimSpace(in.App) != "" {
-			return s.askToConnect(ctx, rec, in, connectTarget{name: strings.TrimSpace(in.App), authKind: customAppAuthKind, url: s.appSettingsURL("")}), nil
+			return s.askToConnect(ctx, rec, in, connectTarget{name: strings.TrimSpace(in.App), authKind: customAppAuthKind, url: s.adminAppsURL("")}), nil
 		}
 		offered := "This ent server offers no apps yet."
 		if names := s.availableAppNames(list); names != "" {
 			offered = "Apps this ent server offers: " + names + "."
 		}
-		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("ent has no app called %q. %s An admin can add any other remote MCP server as a custom app in Settings → Apps (%s/settings/apps).", in.App, offered, s.cfg.BaseURL)}, nil
+		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("ent has no app called %q. %s An admin can add any other remote MCP server as a custom app in Admin → Apps (%s/admin/apps).", in.App, offered, s.cfg.BaseURL)}, nil
 	}
 	def := candidates[0]
 	var a resolvedApp
@@ -119,10 +119,10 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 		}
 	}
 	if admin && (!a.enabled || a.needsAdmin() != "") {
-		return s.askToConnect(ctx, rec, in, connectTarget{id: a.def.ID, name: a.def.Name, domain: a.def.Domain, authKind: a.def.Auth.Kind, url: s.appSettingsURL(a.def.ID)}), nil
+		return s.askToConnect(ctx, rec, in, connectTarget{id: a.def.ID, name: a.def.Name, domain: a.def.Domain, authKind: a.def.Auth.Kind, url: s.adminAppsURL(a.def.ID)}), nil
 	}
 	if !a.enabled {
-		return api.AppConnectResult{Done: true, Message: a.def.Name + " is turned off on this ent server. Ask an admin to turn it on in Settings → Apps."}, nil
+		return api.AppConnectResult{Done: true, Message: a.def.Name + " is turned off on this ent server. Ask an admin to turn it on in Admin → Apps."}, nil
 	}
 	if msg := a.needsAdmin(); msg != "" {
 		return api.AppConnectResult{Done: true, Message: msg}, nil
@@ -143,7 +143,7 @@ func (s *Server) isAdminUser(ctx context.Context, userID string) bool {
 	return err == nil && u.Admin
 }
 
-func (s *Server) appSettingsURL(appID string) func(string) string {
+func (s *Server) adminAppsURL(appID string) func(string) string {
 	return func(requestID string) string {
 		q := url.Values{}
 		if appID != "" {
@@ -152,7 +152,7 @@ func (s *Server) appSettingsURL(appID string) func(string) string {
 		if requestID != "" {
 			q.Set("request", requestID)
 		}
-		return s.cfg.BaseURL + "/settings/apps?" + q.Encode()
+		return s.cfg.BaseURL + "/admin/apps?" + q.Encode()
 	}
 }
 

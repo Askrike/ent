@@ -1633,6 +1633,7 @@ button.chip:hover {
   color: var(--text-2);
   font-size: 13.5px;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 100ms ease;
 }
@@ -10752,6 +10753,10 @@ video.file-media {
   margin-bottom: 0;
 }
 
+.apps-admin-tools {
+  gap: 8px;
+}
+
 .app-request-banner {
   margin-bottom: 20px;
 }
@@ -10862,6 +10867,14 @@ video.file-media {
 @media (max-width: 640px) {
   .apps-search {
     width: 100%;
+  }
+  .apps-admin-tools {
+    width: 100%;
+  }
+  .apps-admin-tools .apps-search {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
   }
   .app-chips {
     flex-wrap: nowrap;

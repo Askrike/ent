@@ -154,7 +154,8 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url?.startsWith('/api/v1/admin/audit')) body = { entries: [{ id: 7, at: new Date().toISOString(), actorId: 'u1', actorLogin: 'captain', action: 'user.suspend', targetKind: 'user', targetId: 'u2', targetLabel: 'deckhand', details: { reason: 'Crypto mining' } }], actions: ['user.suspend'] }
   else if (request.url === '/api/v1/sizes') body = [{ name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }]
   else if (request.url === '/api/v1/integrations') body = { github: { configured: false, installed: false }, claude: { configured: false }, git: { name: '', email: '' }, sessionModel: { model: '' }, sandboxAccess: { enabled: false } }
-  else if (request.url === '/api/v1/apps') body = appsList
+  else if (request.url === '/api/v1/apps') body = { admin: true, redirectUrl: adminAppsList.redirectUrl, apps: adminAppsList.apps.filter((app) => app.enabled && app.ready) }
+  else if (request.url === '/api/v1/admin/apps') body = adminAppsList
   else if (request.url === '/api/v1/apps/requests') body = appRequests
   else if (request.url === '/api/v1/slack') body = slackStatus
   else if (request.url === '/api/v1/env' || request.url === '/api/v1/tokens') body = []
@@ -163,7 +164,7 @@ let apiServer = http.createServer((request, response) => {
   response.end(JSON.stringify(body))
 })
 
-let appsList = {
+let adminAppsList = {
   admin: true,
   redirectUrl: 'http://localhost/api/v1/apps/callback',
   appsDir: '/var/lib/ent/apps',
@@ -172,6 +173,7 @@ let appsList = {
     { id: 'linear', name: 'Linear', category: 'Engineering', description: 'Issues, projects, cycles and comments.', mcpUrl: 'https://mcp.linear.app/mcp', source: 'builtin', auth: { kind: 'oauth' }, enabled: true, ready: true },
     { id: 'notion', name: 'Notion', category: 'Docs', mcpUrl: 'https://mcp.notion.com/mcp', source: 'builtin', auth: { kind: 'oauth' }, enabled: true, ready: true, connection: { status: 'connected', connectedAt: new Date().toISOString(), tools: 14 } },
     { id: 'hubspot', name: 'HubSpot', category: 'Sales', mcpUrl: 'https://mcp.hubspot.com/', source: 'builtin', auth: { kind: 'oauth', setupUrl: 'https://developers.hubspot.com/' }, enabled: true, ready: false, needsAdmin: 'HubSpot needs an OAuth app.' },
+    { id: 'zapier', name: 'Zapier', category: 'Automation', mcpUrl: 'https://mcp.zapier.com/mcp', source: 'builtin', auth: { kind: 'oauth' }, enabled: false, ready: false },
   ],
 }
 
@@ -445,12 +447,24 @@ describe('dashboard routes', () => {
     assert.match(html, /to file the bugs as issues/)
     assert.match(html, /href="\/api\/v1\/apps\/linear\/authorize\?request=ar_1&amp;return=%2Fsettings%2Fapps%3Fconnect%3Dlinear"/)
     assert.match(html, /id="app-linear"[^>]*data-focused/)
-    assert.match(html, /Needs an admin/)
-    assert.ok(html.indexOf('Set up for your team') < html.indexOf('HubSpot') && html.indexOf('HubSpot') < html.indexOf('Connected · 14 tools'))
+    assert.doesNotMatch(html, /HubSpot|Zapier/)
+    assert.doesNotMatch(html, /Add a custom app|For admins|role="switch"|Set up Linear/)
+    assert.match(html, /href="\/admin\/apps"/)
+  })
+
+  it('manages every app for admins in Admin → Apps', async () => {
+    let response = await get('/admin/apps?connect=hubspot&request=ar_1')
+    assert.equal(response.status, 200)
+    let html = await response.text()
+    assert.match(html, /href="\/admin\/apps" aria-current="page"/)
+    assert.match(html, /3 of 4 are on/)
+    assert.ok(html.indexOf('Needs setup') < html.indexOf('HubSpot') && html.indexOf('HubSpot') < html.indexOf('>On<') && html.indexOf('>On<') < html.indexOf('>Off<') && html.indexOf('>Off<') < html.indexOf('Zapier'))
     assert.match(html, /Members don’t see these until you set them up/)
+    assert.match(html, /Set up HubSpot/)
     assert.match(html, /Add a custom app/)
     assert.match(html, /\/var\/lib\/ent\/apps/)
     assert.match(html, /crm\.json: the MCP URL/)
+    assert.match(html, /Claude in mossy-oak wants to connect/)
   })
 
   it('puts Slack above the app catalogue with workspaces, the linked account and its sandbox', async () => {
@@ -550,7 +564,7 @@ describe('dashboard routes', () => {
 
   it('keeps members out of admin pages', async () => {
     fakeApi.status = { ...fakeApi.status, user: memberUser }
-    for (let path of ['/users', '/users/u2', '/admin', '/admin/audit', '/workers', '/workers/n1']) {
+    for (let path of ['/users', '/users/u2', '/admin', '/admin/apps', '/admin/audit', '/workers', '/workers/n1']) {
       let response = await get(path)
       assert.equal(response.status, 303)
       assert.equal(response.headers.get('Location'), '/sandboxes')

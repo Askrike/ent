@@ -325,6 +325,7 @@ func TestAppToolCallWithoutArgumentsSendsEmptyObject(t *testing.T) {
 
 func TestDisabledAppIsHiddenAndRefused(t *testing.T) {
 	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
 	admin := addUser(t, s, "admin", true)
 	member := addUser(t, s, "member", false)
 	off := false
@@ -353,6 +354,7 @@ func TestDisabledAppIsHiddenAndRefused(t *testing.T) {
 
 func TestMembersOnlySeeAppsTheyCanConnect(t *testing.T) {
 	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
 	admin := addUser(t, s, "admin", true)
 	member := addUser(t, s, "member", false)
 	listFor := func(u api.User) api.AppsList {
@@ -373,7 +375,7 @@ func TestMembersOnlySeeAppsTheyCanConnect(t *testing.T) {
 	if !has(listFor(member), "linear") {
 		t.Fatal("members no longer see Linear")
 	}
-	if !has(listFor(admin), "hubspot") {
+	if !slices.Contains(appIDs(t, s, s.handleAdminListApps, admin), "hubspot") {
 		t.Fatal("admins no longer see HubSpot waiting for setup")
 	}
 	id := "flow-client"
@@ -455,7 +457,7 @@ func TestAppRefusedRegistrationNeedsAnAdmin(t *testing.T) {
 	if err != nil || created.Request == nil {
 		t.Fatalf("create request: %+v %v", created, err)
 	}
-	want := "Fake Tracker does not let new apps register automatically. An admin can add a client ID and secret in Settings → Apps."
+	want := "Fake Tracker does not let new apps register automatically. An admin can add a client ID and secret in Admin → Apps."
 	rec := authorizeFake(t, s, member, created.Request.ID)
 	body := rec.Body.String()
 	if rec.Code != http.StatusConflict || !strings.Contains(body, html.EscapeString(want)) || strings.Contains(body, "Forbidden") || !strings.Contains(body, "Go back to ent") {
@@ -605,7 +607,7 @@ func TestAdminTurnsOnAppFromTheChatCardAndRequestsSurviveRestart(t *testing.T) {
 		t.Fatalf("a member gets a card for a turned-off app: %+v", out)
 	}
 	created, _ := s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sba", UserID: admin.ID}, api.AppConnectCreate{App: "fake-tracker"})
-	if created.Done || created.Request == nil || !strings.Contains(created.Request.ConnectURL, "/settings/apps?connect=fake-tracker") {
+	if created.Done || created.Request == nil || !strings.Contains(created.Request.ConnectURL, "/admin/apps?connect=fake-tracker") {
 		t.Fatalf("turned-off app for an admin: %+v", created)
 	}
 
@@ -705,6 +707,7 @@ func TestRemovingACustomAppForgetsEveryonesConnection(t *testing.T) {
 
 func TestUnknownAppAnswerListsOnlyAppsMembersCanConnect(t *testing.T) {
 	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
 	member := addUser(t, s, "member", false)
 	out, err := s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sb", UserID: member.ID}, api.AppConnectCreate{App: "nonexistent tracker"})
 	if err != nil || !out.Done {
@@ -746,5 +749,101 @@ func TestRevokedAppToolCallAsksToConnectAgainWithoutTransportNoise(t *testing.T)
 	text := res.Content[0].(*mcp.TextContent).Text
 	if !res.IsError || text != `Fake Tracker needs to be connected again. Call connect_app with app "fake-tracker", then try again.` {
 		t.Fatal(text)
+	}
+}
+
+func turnBuiltinAppsOn(t *testing.T, s *Server) {
+	t.Helper()
+	if err := s.changeOrgApps(t.Context(), func(o *orgApps) error {
+		o.BuiltinOff = false
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func appIDs(t *testing.T, s *Server, handler http.HandlerFunc, u api.User) []string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	handler(rec, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/apps", nil), u))
+	var out api.AppsList
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	var ids []string
+	for _, a := range out.Apps {
+		ids = append(ids, a.ID)
+	}
+	return ids
+}
+
+func TestFreshInstallStartsWithBuiltinAppsOff(t *testing.T) {
+	s := newTestServer(t)
+	admin := addUser(t, s, "admin", true)
+	if ids := appIDs(t, s, s.handleListApps, admin); len(ids) != 0 {
+		t.Fatalf("a fresh install offers apps nobody turned on: %v", ids)
+	}
+	all := appIDs(t, s, s.handleAdminListApps, admin)
+	if !slices.Contains(all, "linear") {
+		t.Fatalf("admins do not see the off apps to turn on: %v", all)
+	}
+	if mustResolve(t, s, "linear").enabled {
+		t.Fatal("linear starts on")
+	}
+	on := true
+	body, _ := json.Marshal(api.AppSettingsRequest{Enabled: &on})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/apps/linear", strings.NewReader(string(body)))
+	req.SetPathValue("app", "linear")
+	rec := httptest.NewRecorder()
+	s.handleAdminSetApp(rec, withUser(req, admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("turn on: %d %s", rec.Code, rec.Body)
+	}
+	if ids := appIDs(t, s, s.handleListApps, admin); !slices.Equal(ids, []string{"linear"}) {
+		t.Fatalf("after turning linear on: %v", ids)
+	}
+}
+
+func TestExistingInstallKeepsBuiltinAppsOn(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{BaseURL: "https://ent.example.com", DataDir: dir, Addr: ":0"}
+	first, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.store.SetSettingJSON(t.Context(), orgAppsSetting, orgApps{}); err != nil {
+		t.Fatal(err)
+	}
+	addUser(t, first, "admin", true)
+	first.Close()
+	s, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if !mustResolve(t, s, "linear").enabled {
+		t.Fatal("restarting a server with users turned its apps off")
+	}
+}
+
+func TestSettingsAppsListsOnlyUsableAppsForAdminsToo(t *testing.T) {
+	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	off := false
+	body, _ := json.Marshal(api.AppSettingsRequest{Enabled: &off})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/apps/linear", strings.NewReader(string(body)))
+	req.SetPathValue("app", "linear")
+	s.handleAdminSetApp(httptest.NewRecorder(), withUser(req, admin))
+	for _, u := range []api.User{admin, member} {
+		ids := appIDs(t, s, s.handleListApps, u)
+		if slices.Contains(ids, "linear") || slices.Contains(ids, "hubspot") {
+			t.Fatalf("%s sees apps that are off or need setup: %v", u.Login, ids)
+		}
+	}
+	all := appIDs(t, s, s.handleAdminListApps, admin)
+	if !slices.Contains(all, "linear") || !slices.Contains(all, "hubspot") {
+		t.Fatalf("the admin list misses apps: %v", all)
 	}
 }

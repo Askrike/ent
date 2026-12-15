@@ -27,6 +27,7 @@ export const routes = route({
   users: get('/users'),
   user: get('/users/:userId'),
   admin: get('/admin'),
+  adminApps: get('/admin/apps'),
   audit: get('/admin/audit'),
   everyone: get('/everyone'),
   settings: get('/settings'),

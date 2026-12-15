@@ -15,6 +15,7 @@ import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
 import { FileView } from './public/file-view.tsx'
 import { SiteLoginView } from './public/login-view.tsx'
 import { LoginsView } from './public/logins-view.tsx'
+import { AdminAppsView } from './public/admin-apps-view.tsx'
 import { AppsView } from './public/apps-view.tsx'
 import { renamedSandboxUrl } from './public/renamed-sandbox.ts'
 import { safeNext } from './public/safe-next.ts'
@@ -655,6 +656,22 @@ export default createController(routes, {
       return withAdmin(context, async ({ api, status }) => {
         let overview = await api<AdminOverview>('/api/v1/admin/overview')
         return page(context, status, 'admin', 'Admin', <AdminOverviewView overview={overview} now={Date.now()} />)
+      })
+    },
+    adminApps(context) {
+      return withAdmin(context, async ({ api, status }) => {
+        let requestId = context.url.searchParams.get('request') ?? ''
+        let [list, requests] = await Promise.all([
+          api<AppsList>('/api/v1/admin/apps'),
+          requestId ? api<AppRequest[]>('/api/v1/apps/requests').catch(() => []) : Promise.resolve([]),
+        ])
+        return page(
+          context,
+          status,
+          'admin',
+          'Apps',
+          <AdminAppsView list={list} focus={context.url.searchParams.get('connect') ?? ''} request={(requests ?? []).find((request) => request.id === requestId)} />,
+        )
       })
     },
     audit(context) {

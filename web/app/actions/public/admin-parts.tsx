@@ -9,11 +9,12 @@ import { toast } from './toast.ts'
 import type { AbuseFlag, AdminUser, DayCount, UserStatus } from './types.ts'
 import { Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
-export type AdminTab = 'overview' | 'users' | 'audit' | 'workers' | 'everyone'
+export type AdminTab = 'overview' | 'users' | 'apps' | 'audit' | 'workers' | 'everyone'
 
 const adminTabs: { key: AdminTab; href: string; label: string; icon: IconName }[] = [
   { key: 'overview', href: '/admin', label: 'Overview', icon: 'activity' },
   { key: 'users', href: '/users', label: 'Users', icon: 'users' },
+  { key: 'apps', href: '/admin/apps', label: 'Apps', icon: 'plug' },
   { key: 'audit', href: '/admin/audit', label: 'Audit log', icon: 'listChecks' },
   { key: 'workers', href: '/workers', label: 'Workers', icon: 'server' },
   { key: 'everyone', href: '/everyone', label: 'Everyone else', icon: 'eye' },

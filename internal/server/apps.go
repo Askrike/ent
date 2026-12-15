@@ -26,6 +26,7 @@ const (
 )
 
 type orgApps struct {
+	BuiltinOff    bool                       `json:"builtinOff,omitempty"`
 	Custom        []customApp                `json:"custom,omitempty"`
 	Settings      map[string]orgAppSetting   `json:"settings,omitempty"`
 	Registrations map[string]appRegistration `json:"registrations,omitempty"`
@@ -39,6 +40,7 @@ type customApp struct {
 
 type orgAppSetting struct {
 	Disabled bool   `json:"disabled,omitempty"`
+	Enabled  bool   `json:"enabled,omitempty"`
 	ClientID string `json:"clientId,omitempty"`
 	Sealed   []byte `json:"sealed,omitempty"`
 }
@@ -186,7 +188,7 @@ func (s *Server) resolvedApps(ctx context.Context) ([]resolvedApp, []string) {
 		out = append(out, r)
 	}
 	for _, d := range apps.Builtin {
-		put(resolvedApp{def: d, enabled: true})
+		put(resolvedApp{def: d, enabled: !o.BuiltinOff})
 	}
 	files, problems := s.fileApps()
 	for _, d := range files {
@@ -202,7 +204,12 @@ func (s *Server) resolvedApps(ctx context.Context) ([]resolvedApp, []string) {
 		if !ok {
 			continue
 		}
-		out[i].enabled = !set.Disabled
+		switch {
+		case set.Disabled:
+			out[i].enabled = false
+		case set.Enabled:
+			out[i].enabled = true
+		}
 		if set.ClientID != "" {
 			out[i].clientID = set.ClientID
 		}
@@ -235,7 +242,7 @@ func (s *Server) resolvedApp(ctx context.Context, id string) (resolvedApp, bool)
 }
 
 func registrationRefusedMessage(name string) string {
-	return name + " does not let new apps register automatically. An admin can add a client ID and secret in Settings → Apps."
+	return name + " does not let new apps register automatically. An admin can add a client ID and secret in Admin → Apps."
 }
 
 func (a resolvedApp) needsClient() bool {
@@ -246,14 +253,14 @@ func (a resolvedApp) needsAdmin() string {
 	switch a.def.Auth.Kind {
 	case apps.AuthOAuth:
 		if a.clientID == "" && slices.Contains(apps.NeedsClient, a.def.ID) {
-			return a.def.Name + " does not let new apps register automatically, so an admin must first create an OAuth app there and enter its client ID and secret in Settings → Apps."
+			return a.def.Name + " does not let new apps register automatically, so an admin must first create an OAuth app there and enter its client ID and secret in Admin → Apps."
 		}
 		if a.clientID == "" && a.unregistrable {
 			return registrationRefusedMessage(a.def.Name)
 		}
 	case apps.AuthKey:
 		if a.def.Auth.Shared && a.sharedKey == "" {
-			return "An admin must enter the shared key for " + a.def.Name + " in Settings → Apps."
+			return "An admin must enter the shared key for " + a.def.Name + " in Admin → Apps."
 		}
 	}
 	return ""
@@ -423,26 +430,52 @@ func (s *Server) appsRedirectURL() string {
 func (s *Server) handleListApps(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := principalFrom(ctx).user
-	list, problems := s.resolvedApps(ctx)
+	list, _ := s.resolvedApps(ctx)
 	conns := s.connections(ctx, user.ID)
 	out := api.AppsList{Admin: user.Admin, RedirectURL: s.appsRedirectURL(), Apps: []api.App{}}
-	if user.Admin {
-		out.FileErrors = problems
-		out.AppsDir = s.appsDirs()[0]
-	}
 	for _, a := range list {
-		var conn *storedConnection
-		for i := range conns {
-			if conns[i].AppID == a.def.ID {
-				conn = &conns[i]
-			}
-		}
-		if !user.Admin && (!a.enabled || (a.needsAdmin() != "" && conn == nil)) {
+		conn := connectionFor(conns, a.def.ID)
+		if !a.enabled || (a.needsAdmin() != "" && conn == nil) {
 			continue
 		}
 		out.Apps = append(out.Apps, s.appView(a, conn))
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *Server) handleAdminListApps(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	user := principalFrom(ctx).user
+	list, problems := s.resolvedApps(ctx)
+	conns := s.connections(ctx, user.ID)
+	out := api.AppsList{Admin: true, RedirectURL: s.appsRedirectURL(), Apps: []api.App{}, FileErrors: problems, AppsDir: s.appsDirs()[0]}
+	for _, a := range list {
+		out.Apps = append(out.Apps, s.appView(a, connectionFor(conns, a.def.ID)))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func connectionFor(conns []storedConnection, appID string) *storedConnection {
+	for i := range conns {
+		if conns[i].AppID == appID {
+			return &conns[i]
+		}
+	}
+	return nil
+}
+
+func (s *Server) turnBuiltinAppsOffOnFreshInstall(ctx context.Context) error {
+	if !s.awaitingFirstAdmin(ctx) {
+		return nil
+	}
+	found, err := s.store.SettingJSON(ctx, orgAppsSetting, &orgApps{})
+	if err != nil || found {
+		return err
+	}
+	return s.changeOrgApps(ctx, func(o *orgApps) error {
+		o.BuiltinOff = true
+		return nil
+	})
 }
 
 func (s *Server) handleSetAppKey(w http.ResponseWriter, r *http.Request) {
@@ -512,6 +545,7 @@ func (s *Server) handleAdminSetApp(w http.ResponseWriter, r *http.Request) {
 		set := o.Settings[id]
 		if req.Enabled != nil {
 			set.Disabled = !*req.Enabled
+			set.Enabled = *req.Enabled
 		}
 		if req.ClientID != nil {
 			if set.ClientID != strings.TrimSpace(*req.ClientID) {

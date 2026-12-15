@@ -125,6 +125,17 @@ export function groupApps(apps: App[], query = ''): AppGroup[] {
   return groups
 }
 
+export function adminAppGroups(apps: App[]): AppGroup[] {
+  let setup = apps.filter((app) => app.enabled && !!app.needsAdmin).sort(byName)
+  let on = apps.filter((app) => app.enabled && !app.needsAdmin).sort(byName)
+  let off = apps.filter((app) => !app.enabled).sort(byName)
+  let groups: AppGroup[] = []
+  if (setup.length) groups.push({ key: 'setup', title: 'Needs setup', apps: setup })
+  if (on.length) groups.push({ key: 'on', title: 'On', apps: on })
+  if (off.length) groups.push({ key: 'off', title: 'Off', apps: off })
+  return groups
+}
+
 export function authorizeHref(appId: string, options: { request?: string; returnTo?: string } = {}) {
   let params = new URLSearchParams()
   if (options.request) params.set('request', options.request)

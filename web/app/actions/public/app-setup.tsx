@@ -35,7 +35,8 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
 
   async function load() {
     try {
-      list = await api<AppsList>('/api/v1/apps', { signal: handle.signal })
+      let mine = await api<AppsList>('/api/v1/apps', { signal: handle.signal })
+      list = mine.admin ? await api<AppsList>('/api/v1/admin/apps', { signal: handle.signal }) : mine
       loadError = null
     } catch (caught) {
       if (handle.signal.aborted) return

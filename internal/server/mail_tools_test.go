@@ -152,6 +152,7 @@ func signInGmail(t *testing.T, s *Server, u api.User, requestID string) *httptes
 
 func TestGmailNeedsAnAdminClientFirst(t *testing.T) {
 	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
 	member := addUser(t, s, "member", false)
 	out, _ := s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sb", UserID: member.ID}, api.AppConnectCreate{App: "gmail"})
 	if !out.Done || !strings.Contains(out.Message, "an admin must first create an OAuth app") {
@@ -161,6 +162,7 @@ func TestGmailNeedsAnAdminClientFirst(t *testing.T) {
 
 func TestGmailConnectToolsAndRefresh(t *testing.T) {
 	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
 	f := newFakeGoogle(t)
 	pointBuiltinAt(t, "gmail", f.URL+"/gmail/v1", f.URL+"/authorize", f.URL+"/token")
 	admin := addUser(t, s, "admin", true)
@@ -232,6 +234,7 @@ func TestGmailConnectToolsAndRefresh(t *testing.T) {
 
 func TestGmailRefreshFailureAsksToReconnect(t *testing.T) {
 	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
 	f := newFakeGoogle(t)
 	pointBuiltinAt(t, "gmail", f.URL+"/gmail/v1", f.URL+"/authorize", f.URL+"/token")
 	admin := addUser(t, s, "admin", true)
@@ -253,6 +256,7 @@ func TestGmailRefreshFailureAsksToReconnect(t *testing.T) {
 
 func TestConnectEmailAsksWhichMailbox(t *testing.T) {
 	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
 	admin := addUser(t, s, "admin", true)
 	member := addUser(t, s, "member", false)
 	setAppClient(t, s, admin, "gmail", "google-client", "google-secret")
@@ -272,6 +276,7 @@ func TestConnectEmailAsksWhichMailbox(t *testing.T) {
 
 func TestOutlookAuthorizeUsesPublicClientWithoutSecret(t *testing.T) {
 	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
 	admin := addUser(t, s, "admin", true)
 	setAppClient(t, s, admin, "outlook", "ms-client", "")
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/apps/outlook/authorize", nil)
