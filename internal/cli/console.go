@@ -15,10 +15,26 @@ import (
 )
 
 func consoleCmd() *cobra.Command {
+	sandboxAdmin := adminCmd()
 	cmd := &cobra.Command{
-		Use:     "admin",
-		GroupID: "admin",
-		Short:   "Look after the people using this server: users, suspensions and the audit log (admin only)",
+		Use:               "admin",
+		GroupID:           "admin",
+		Short:             "Look after the people using this server: users, suspensions and the audit log (admin only)",
+		Long:              "Look after the people using this server: users, suspensions and the audit log (admin only).\n\nent admin <sandbox> on|off makes a sandbox an admin sandbox: " + sandboxAdmin.Long,
+		Example:           "  ent admin users list --status suspended\n  ent admin audit --since 7d\n  ent admin my-sandbox on",
+		ValidArgsFunction: completeSandboxThenOnOff,
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 || len(args) == 2 && (args[1] == "on" || args[1] == "off") {
+				return nil
+			}
+			return unknownSubcommand(cmd, args[0])
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return cmd.Help()
+			}
+			return sandboxAdmin.RunE(cmd, args)
+		},
 	}
 	cmd.AddCommand(consoleUsersCmd(), auditCmd())
 	return cmd

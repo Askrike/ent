@@ -32,7 +32,7 @@ func parseEnv(pairs []string) (map[string]string, error) {
 }
 
 func sandboxCommands() []*cobra.Command {
-	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), moveCmd(), useCmd(), rmCmd(), renameCmd(), adminCmd(), toolsCmd(), autoStopCmd()}
+	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), moveCmd(), useCmd(), rmCmd(), renameCmd(), toolsCmd(), autoStopCmd()}
 }
 
 func newCmd() *cobra.Command {
@@ -692,7 +692,6 @@ func autoStopCmd() *cobra.Command {
 func adminCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:               "admin <sandbox> <on|off>",
-		GroupID:           "sandbox",
 		Short:             "Make a sandbox an admin sandbox",
 		Long:              "An admin sandbox gets a token with full account access instead of one limited to the sandboxes it created, so the agent inside can use the whole dashboard, settings included. Only turn it on for a sandbox you trust.",
 		Args:              cobra.ExactArgs(2),
