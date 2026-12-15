@@ -39,6 +39,7 @@ type fakeApp struct {
 	serverScopes    []string
 	registerStatus  int
 	registeredScope string
+	registeredLogo  string
 	insufficient    string
 	refuseRefresh   bool
 }
@@ -106,10 +107,12 @@ func newFakeApp(t *testing.T) *fakeApp {
 		f.registers.Add(1)
 		var meta struct {
 			Scope string `json:"scope"`
+			Logo  string `json:"logo_uri"`
 		}
 		json.NewDecoder(r.Body).Decode(&meta)
 		f.mu.Lock()
 		f.registeredScope = meta.Scope
+		f.registeredLogo = meta.Logo
 		f.mu.Unlock()
 		if f.registerStatus != 0 {
 			w.WriteHeader(f.registerStatus)
@@ -268,6 +271,12 @@ func TestAppConnectFromChatEndToEnd(t *testing.T) {
 	}
 	if n := f.registers.Load(); n != 1 {
 		t.Fatalf("registered %d times", n)
+	}
+	f.mu.Lock()
+	logo := f.registeredLogo
+	f.mu.Unlock()
+	if logo != s.cfg.BaseURL+"/icons/avatar.png" {
+		t.Fatalf("registered with logo %q, want ent's picture", logo)
 	}
 }
 

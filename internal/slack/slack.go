@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Askrike/ent/internal/brand"
 )
 
 var APIBase = "https://slack.com/api/"
@@ -165,7 +167,7 @@ func Manifest(name, baseURL string) map[string]any {
 			"name":             name,
 			"description":      "Talk to Claude in your ent sandboxes from Slack.",
 			"long_description": "Mention @" + name + " in a channel or send it a direct message, and Claude works on it in one of your ent sandboxes and answers in the thread. Replies in the thread go to the same session. Connect your Slack account in ent under Settings → Apps first.",
-			"background_color": "#1d1c1d",
+			"background_color": brand.Background,
 		},
 		"features": map[string]any{
 			"bot_user": map[string]any{"display_name": name, "always_online": true},

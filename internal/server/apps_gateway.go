@@ -16,6 +16,7 @@ import (
 
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/apps"
+	"github.com/Askrike/ent/internal/brand"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -85,7 +86,7 @@ func (s *Server) openRemote(ctx context.Context, a resolvedApp, transport *authT
 	if onChange != nil {
 		opts.ToolListChangedHandler = func(context.Context, *mcp.ToolListChangedRequest) { onChange() }
 	}
-	client := mcp.NewClient(&mcp.Implementation{Name: "ent", Version: "1"}, opts)
+	client := mcp.NewClient(&mcp.Implementation{Name: "ent", Version: "1", Icons: brand.MCPIcons()}, opts)
 	ctx, cancel := context.WithTimeout(ctx, appConnectLimit)
 	defer cancel()
 	return client.Connect(ctx, &mcp.StreamableClientTransport{

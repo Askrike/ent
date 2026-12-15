@@ -3,13 +3,9 @@ package slack
 import (
 	"bytes"
 	"context"
-	_ "embed"
 	"mime/multipart"
 	"net/http"
 )
-
-//go:embed avatar.png
-var Avatar []byte
 
 func SetIcon(ctx context.Context, token, appID string, image []byte) error {
 	var body bytes.Buffer

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/apps"
+	"github.com/Askrike/ent/internal/brand"
 	"golang.org/x/oauth2"
 )
 
@@ -75,7 +76,7 @@ func (s *Server) appClient(ctx context.Context, a resolvedApp) (apps.Discovery, 
 	if a.clientID != "" {
 		client = apps.Client{ID: a.clientID, Secret: a.clientSecret}
 	} else {
-		client, err = apps.Register(ctx, appsHTTP, disc, redirect, "ent ("+hostOf(s.cfg.BaseURL)+")", s.cfg.BaseURL, apps.SelectScopes(a.def, disc, nil))
+		client, err = apps.Register(ctx, appsHTTP, disc, redirect, "ent ("+hostOf(s.cfg.BaseURL)+")", s.cfg.BaseURL, s.cfg.BaseURL+brand.AvatarPath, apps.SelectScopes(a.def, disc, nil))
 		if errors.Is(err, apps.ErrRegistrationRefused) || errors.Is(err, apps.ErrNoRegistration) {
 			s.changeOrgApps(ctx, func(o *orgApps) error {
 				if o.Unregistrable == nil {

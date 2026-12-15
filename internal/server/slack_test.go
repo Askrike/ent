@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/brand"
 	"github.com/Askrike/ent/internal/slack"
 	"github.com/Askrike/ent/internal/store"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -168,7 +169,7 @@ func TestSlackAppCreatedFromConfigTokenGetsEntsPicture(t *testing.T) {
 		t.Fatalf("apps.icon.set called %d times, want 1", len(icons))
 	}
 	got := icons[0]
-	if got["app_id"] != "ANEW" || got["authorization"] != "Bearer xoxe-config" || got["file"] != int64(len(slack.Avatar)) {
+	if got["app_id"] != "ANEW" || got["authorization"] != "Bearer xoxe-config" || got["file"] != int64(len(brand.Avatar)) {
 		t.Fatalf("apps.icon.set got %v", got)
 	}
 }

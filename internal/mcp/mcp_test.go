@@ -193,3 +193,10 @@ func TestStaleVersionNote(t *testing.T) {
 		}
 	}
 }
+
+func TestServerAnnouncesEntsPicture(t *testing.T) {
+	icons := connect(t).InitializeResult().ServerInfo.Icons
+	if len(icons) != 1 || !strings.HasPrefix(icons[0].Source, "data:image/png;base64,") || icons[0].MIMEType != "image/png" {
+		t.Fatalf("server icons %+v", icons)
+	}
+}

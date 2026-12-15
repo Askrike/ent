@@ -366,7 +366,7 @@ Permissions requested: contents, pull requests, issues and workflows (read & wri
 
 To change the repository selection later, use **Manage installation** in Settings.
 
-A Slack app that ent creates from a configuration token gets ent's picture automatically. GitHub has no way to set an app's picture except its settings page, and neither does a Slack app you create by hand, so upload `https://<your-server>/icons/avatar.png` (1024×1024, also `avatar.svg`) there yourself: **Display information** in the Slack app's settings and **Display information → Upload a logo** in the GitHub App's settings.
+ent shows its picture wherever a service lets it: a Slack app ent creates from a configuration token gets it as its icon, connected apps that register ent on their own (Linear, Notion and other apps that use OAuth dynamic client registration) are given `https://<your-server>/icons/avatar.png` as ent's logo, and ent's MCP servers announce it to the clients that show server icons. GitHub has no way to set an app's picture except its settings page, and neither does a Slack app you create by hand, so upload `https://<your-server>/icons/avatar.png` (1024×1024, also `avatar.svg`) there yourself: **Display information** in the Slack app's settings and **Display information → Upload a logo** in the GitHub App's settings.
 
 ## Troubleshooting
 

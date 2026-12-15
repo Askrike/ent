@@ -225,7 +225,7 @@ func (r *statusRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	return resp, err
 }
 
-func Register(ctx context.Context, c *http.Client, d Discovery, redirectURI, clientName, clientURI string, scopes []string) (Client, error) {
+func Register(ctx context.Context, c *http.Client, d Discovery, redirectURI, clientName, clientURI, logoURI string, scopes []string) (Client, error) {
 	if d.RegistrationEndpoint == "" {
 		return Client{}, ErrNoRegistration
 	}
@@ -247,6 +247,7 @@ func Register(ctx context.Context, c *http.Client, d Discovery, redirectURI, cli
 		ResponseTypes:           []string{"code"},
 		ClientName:              clientName,
 		ClientURI:               clientURI,
+		LogoURI:                 logoURI,
 		Scope:                   strings.Join(scopes, " "),
 	}, &recorded)
 	if err != nil {

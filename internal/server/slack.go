@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/brand"
 	"github.com/Askrike/ent/internal/slack"
 )
 
@@ -227,7 +228,7 @@ func (s *Server) handleAdminSlackApp(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		appID, clientID = created.AppID, created.Credentials.ClientID
-		if err := slack.SetIcon(ctx, token, appID, slack.Avatar); err != nil {
+		if err := slack.SetIcon(ctx, token, appID, brand.Avatar); err != nil {
 			s.log.Warn("Slack app created without ent's picture", "app", appID, "err", err)
 		}
 		sec = slackSecrets{ClientSecret: created.Credentials.ClientSecret, SigningSecret: created.Credentials.SigningSecret}

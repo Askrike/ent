@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/brand"
 	"github.com/Askrike/ent/internal/claudelive"
 	"github.com/Askrike/ent/internal/version"
 )
@@ -145,7 +146,7 @@ func (s *Server) handle(ctx context.Context, m rpcMessage) {
 				"tools":        map[string]any{},
 				"experimental": map[string]any{"claude/channel": map[string]any{}},
 			},
-			"serverInfo":   map[string]any{"name": "ent", "version": version.Version},
+			"serverInfo":   map[string]any{"name": "ent", "version": version.Version, "icons": brand.MCPIcons()},
 			"instructions": Instructions,
 		}
 	case "ping":

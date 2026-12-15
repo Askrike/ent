@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/brand"
 	"github.com/Askrike/ent/internal/claudelive"
 	"github.com/Askrike/ent/internal/metadata"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -79,7 +80,7 @@ func Run() error {
 	env := claudelive.DefaultEnv()
 	pid := env.ClaudeAncestor(os.Getppid())
 	b := &bridge{env: env, claudePID: pid, tools: map[string]string{}}
-	b.server = mcp.NewServer(&mcp.Implementation{Name: "apps", Title: "ent apps", Version: "1"}, &mcp.ServerOptions{
+	b.server = mcp.NewServer(&mcp.Implementation{Name: "apps", Title: "ent apps", Version: "1", Icons: brand.MCPIcons()}, &mcp.ServerOptions{
 		Instructions: Instructions,
 		Capabilities: &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{ListChanged: true}},
 	})

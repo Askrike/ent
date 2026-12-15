@@ -15,6 +15,7 @@ import (
 
 	"github.com/Askrike/ent/internal/agentproto"
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/brand"
 	"github.com/Askrike/ent/internal/client"
 	"github.com/Askrike/ent/internal/desktop"
 	"github.com/Askrike/ent/internal/version"
@@ -300,7 +301,7 @@ func newServer(c *client.Client) *sdk.Server {
 }
 
 func NewServer() *sdk.Server {
-	return sdk.NewServer(&sdk.Implementation{Name: "ent", Title: "ent sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
+	return sdk.NewServer(&sdk.Implementation{Name: "ent", Title: "ent sandboxes", Version: version.Version, Icons: brand.MCPIcons()}, &sdk.ServerOptions{Instructions: instructions})
 }
 
 func Register(s *sdk.Server, c *client.Client) {
