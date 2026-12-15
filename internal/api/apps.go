@@ -89,6 +89,7 @@ type CustomAppRequest struct {
 	KeyURL       string   `json:"keyUrl,omitempty"`
 	Shared       bool     `json:"shared,omitempty"`
 	SharedKey    string   `json:"sharedKey,omitempty"`
+	RequestID    string   `json:"requestId,omitempty"`
 }
 
 type AppRequest struct {

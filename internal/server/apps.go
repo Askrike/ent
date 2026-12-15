@@ -84,17 +84,18 @@ type resolvedApp struct {
 }
 
 type appsState struct {
-	mu            sync.Mutex
-	epoch         string
-	versions      map[string]int64
-	changed       map[string]chan struct{}
-	pending       map[string]pendingAuth
-	pendingLoaded bool
-	requests      map[string]*appRequestEntry
-	remotes       map[string]*remoteApp
-	credMu        sync.Mutex
-	orgMu         sync.Mutex
-	connMu        sync.Mutex
+	mu             sync.Mutex
+	epoch          string
+	versions       map[string]int64
+	changed        map[string]chan struct{}
+	pending        map[string]pendingAuth
+	pendingLoaded  bool
+	requests       map[string]*appRequestEntry
+	requestsLoaded bool
+	remotes        map[string]*remoteApp
+	credMu         sync.Mutex
+	orgMu          sync.Mutex
+	connMu         sync.Mutex
 }
 
 func (a *appsState) init() {
@@ -512,6 +513,7 @@ func (s *Server) handleAdminSetApp(w http.ResponseWriter, r *http.Request) {
 	}
 	s.dropRemotesFor(id)
 	s.bumpAllApps(ctx)
+	s.finishReadyAppRequests(ctx, id)
 	a, _ := s.resolvedApp(ctx, id)
 	writeJSON(w, http.StatusOK, s.appView(a, nil))
 }
@@ -567,6 +569,10 @@ func (s *Server) handleAdminAddApp(w http.ResponseWriter, r *http.Request) {
 	s.dropRemotesFor(def.ID)
 	s.bumpAllApps(ctx)
 	a, _ := s.resolvedApp(ctx, def.ID)
+	if req.RequestID != "" {
+		s.retargetAppRequest(ctx, req.RequestID, principalFrom(ctx).user.ID, a)
+	}
+	s.finishReadyAppRequests(ctx, def.ID)
 	writeJSON(w, http.StatusOK, s.appView(a, nil))
 }
 

@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/apps"
 )
 
 const (
 	appsPendingSetting  = "apps.pending"
+	appRequestsSetting  = "apps.requests"
 	slackPendingSetting = "slack.pending"
 	pendingWriteTimeout = 5 * time.Second
 )
@@ -117,4 +119,32 @@ func (s *Server) slackPendingLocked(ctx context.Context) {
 
 func (s *Server) saveSlackPendingLocked(ctx context.Context) {
 	s.savePending(ctx, slackPendingSetting, s.slack.pending, len(s.slack.pending) == 0)
+}
+
+type storedAppRequest struct {
+	Request api.AppRequest `json:"request"`
+	UserID  string         `json:"userId"`
+}
+
+func (s *Server) appRequestsLocked() {
+	s.apps.init()
+	if s.apps.requestsLoaded {
+		return
+	}
+	s.apps.requestsLoaded = true
+	saved := map[string]storedAppRequest{}
+	s.loadPending(context.Background(), appRequestsSetting, &saved)
+	for id, v := range saved {
+		if _, ok := s.apps.requests[id]; !ok && time.Since(v.Request.CreatedAt) < appRequestTTL {
+			s.apps.requests[id] = &appRequestEntry{req: v.Request, userID: v.UserID, changed: make(chan struct{})}
+		}
+	}
+}
+
+func (s *Server) saveAppRequestsLocked() {
+	out := map[string]storedAppRequest{}
+	for id, e := range s.apps.requests {
+		out[id] = storedAppRequest{Request: e.req, UserID: e.userID}
+	}
+	s.savePending(context.Background(), appRequestsSetting, out, len(out) == 0)
 }

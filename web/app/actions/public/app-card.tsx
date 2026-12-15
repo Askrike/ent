@@ -2,11 +2,12 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage, mySandboxesPath } from './api.ts'
-import { appHue, appInitial, appLogo, authorizeHref, connectHint, connectInput, findAppRequest } from './app-catalog.ts'
+import { appHue, appInitial, appLogo, connectHint, connectInput, findAppRequest } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
+import { AppSetup } from './app-setup.tsx'
 import { SlackCard } from './slack-card.tsx'
 import type { AppRequest, Sandbox, SessionEvent, SlackStatus } from './types.ts'
 import { ErrorText, Spinner } from './ui.tsx'
@@ -128,7 +129,7 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
             </div>
           </div>
           {request.reason && <p class="login-reason">{request.reason}</p>}
-          {request.authKind === 'slack' && <SlackSteps />}
+          {request.authKind === 'slack' ? <SlackSteps /> : <AppSetup request={request} />}
           <ErrorText message={request.error || error} />
           <div class="app-connect-foot">
             <span class="hint">{connectHint(request.authKind, request.appName)}</span>
@@ -137,10 +138,7 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
                 {declining && <Spinner />}
                 Decline
               </button>
-              {request.authKind !== 'slack' && <a class="btn btn-primary" href={authorizeHref(request.appId, { request: request.id })} target="_blank" rel="opener">
-                <Icon name="plug" size={14} />
-                {request.error ? 'Try again' : 'Connect'}
-              </a>}
+
             </div>
           </div>
         </div>

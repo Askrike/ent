@@ -500,3 +500,66 @@ func TestAppCallbackLoadedTwiceShowsTheConnection(t *testing.T) {
 		t.Fatalf("unknown state: %d %s", unknown.Code, unknown.Body)
 	}
 }
+
+func TestAdminSetsUpUnknownAppFromTheChatCard(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	sandbox := store.SandboxRecord{ID: "sbtest", Name: "box", UserID: admin.ID}
+
+	created, err := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "Fake Tracker", ToolUseID: "toolu_new"})
+	if err != nil || created.Done || created.Request == nil {
+		t.Fatalf("unknown app for an admin: %+v %v", created, err)
+	}
+	if created.Request.AuthKind != customAppAuthKind || created.Request.AppID != "" || created.Request.AppName != "Fake Tracker" {
+		t.Fatalf("request = %+v", created.Request)
+	}
+
+	body := fmt.Sprintf(`{"name":"Fake Tracker","mcpUrl":%q,"authKind":"oauth","requestId":%q}`, f.URL+"/mcp", created.Request.ID)
+	rec := httptest.NewRecorder()
+	s.handleAdminAddApp(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/apps", strings.NewReader(body)), admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("add app: %d %s", rec.Code, rec.Body)
+	}
+	got, _ := s.appRequest(created.Request.ID)
+	if got.AppID != "fake-tracker" || got.AuthKind != "oauth" || got.State != api.AppRequestAsking || !strings.Contains(got.ConnectURL, "/api/v1/apps/fake-tracker/authorize?request=") {
+		t.Fatalf("retargeted request = %+v", got)
+	}
+	cb := signInFake(t, s, admin, created.Request.ID)
+	if cb.Code != http.StatusOK {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	if got, _ := s.appRequest(created.Request.ID); got.State != api.AppRequestConnected {
+		t.Fatalf("after sign-in: %+v", got)
+	}
+}
+
+func TestAdminTurnsOnAppFromTheChatCardAndRequestsSurviveRestart(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	addFakeApp(t, s, admin, f)
+	off := false
+	body, _ := json.Marshal(api.AppSettingsRequest{Enabled: &off})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/apps/fake-tracker", strings.NewReader(string(body)))
+	req.SetPathValue("app", "fake-tracker")
+	s.handleAdminSetApp(httptest.NewRecorder(), withUser(req, admin))
+
+	if out, _ := s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sbm", UserID: member.ID}, api.AppConnectCreate{App: "fake-tracker"}); !out.Done {
+		t.Fatalf("a member gets a card for a turned-off app: %+v", out)
+	}
+	created, _ := s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sba", UserID: admin.ID}, api.AppConnectCreate{App: "fake-tracker"})
+	if created.Done || created.Request == nil || !strings.Contains(created.Request.ConnectURL, "/settings/apps?connect=fake-tracker") {
+		t.Fatalf("turned-off app for an admin: %+v", created)
+	}
+
+	s.apps.mu.Lock()
+	s.apps.requests = map[string]*appRequestEntry{}
+	s.apps.requestsLoaded = false
+	s.apps.mu.Unlock()
+	got, ok := s.appRequest(created.Request.ID)
+	if !ok || got.AppID != "fake-tracker" || got.State != api.AppRequestAsking {
+		t.Fatalf("after a restart: %+v %v", got, ok)
+	}
+}

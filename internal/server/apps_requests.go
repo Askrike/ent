@@ -27,6 +27,7 @@ type appRequestEntry struct {
 }
 
 func (s *Server) publishAppRequest(e *appRequestEntry) {
+	s.saveAppRequestsLocked()
 	sb := api.Sandbox{ID: e.req.SandboxID, Name: e.req.SandboxName, UserID: e.userID}
 	req := e.req
 	s.events.Publish(api.Event{Type: api.EventAppRequest, Sandbox: &sb, UserID: e.userID, AppRequest: &req})
@@ -99,7 +100,11 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 		}
 		candidates = []apps.Def{pick}
 	}
+	admin := s.isAdminUser(ctx, rec.UserID)
 	if len(candidates) == 0 {
+		if admin && strings.TrimSpace(in.App) != "" {
+			return s.askToConnect(ctx, rec, in, connectTarget{name: strings.TrimSpace(in.App), authKind: customAppAuthKind, url: s.appSettingsURL("")}), nil
+		}
 		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("ent has no app called %q. Apps this ent server offers: %s. An admin can add any other remote MCP server as a custom app in Settings → Apps (%s/settings/apps).", in.App, s.availableAppNames(list), s.cfg.BaseURL)}, nil
 	}
 	def := candidates[0]
@@ -108,6 +113,9 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 		if r.def.ID == def.ID {
 			a = r
 		}
+	}
+	if admin && (!a.enabled || a.needsAdmin() != "") {
+		return s.askToConnect(ctx, rec, in, connectTarget{id: a.def.ID, name: a.def.Name, domain: a.def.Domain, authKind: a.def.Auth.Kind, url: s.appSettingsURL(a.def.ID)}), nil
 	}
 	if !a.enabled {
 		return api.AppConnectResult{Done: true, Message: a.def.Name + " is turned off on this ent server. Ask an admin to turn it on in Settings → Apps."}, nil
@@ -124,6 +132,65 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 	return s.askToConnect(ctx, rec, in, connectTarget{id: a.def.ID, name: a.def.Name, domain: a.def.Domain, authKind: a.def.Auth.Kind, url: func(requestID string) string { return s.appConnectURL(a.def.ID, requestID) }}), nil
 }
 
+const customAppAuthKind = "custom"
+
+func (s *Server) isAdminUser(ctx context.Context, userID string) bool {
+	u, err := s.store.User(ctx, userID)
+	return err == nil && u.Admin
+}
+
+func (s *Server) appSettingsURL(appID string) func(string) string {
+	return func(requestID string) string {
+		q := url.Values{}
+		if appID != "" {
+			q.Set("connect", appID)
+		}
+		if requestID != "" {
+			q.Set("request", requestID)
+		}
+		return s.cfg.BaseURL + "/settings/apps?" + q.Encode()
+	}
+}
+
+func (s *Server) finishReadyAppRequests(ctx context.Context, appID string) {
+	a, ok := s.resolvedApp(ctx, appID)
+	if !ok || !a.enabled || a.needsAdmin() != "" {
+		return
+	}
+	if a.def.Auth.Kind != apps.AuthNone && !(a.def.Auth.Kind == apps.AuthKey && a.def.Auth.Shared) {
+		return
+	}
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.appRequestsLocked()
+	for _, e := range s.apps.requests {
+		if e.req.AppID == appID && e.req.State == api.AppRequestAsking {
+			e.req.State = api.AppRequestConnected
+			e.req.Error = ""
+			e.req.UpdatedAt = time.Now().UTC()
+			s.publishAppRequest(e)
+		}
+	}
+}
+
+func (s *Server) retargetAppRequest(ctx context.Context, requestID, userID string, a resolvedApp) {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.appRequestsLocked()
+	e, ok := s.apps.requests[requestID]
+	if !ok || e.userID != userID || e.req.State != api.AppRequestAsking || e.req.AuthKind != customAppAuthKind {
+		return
+	}
+	e.req.AppID = a.def.ID
+	e.req.AppName = a.def.Name
+	e.req.AppDomain = a.def.Domain
+	e.req.AuthKind = a.def.Auth.Kind
+	e.req.ConnectURL = s.appConnectURL(a.def.ID, requestID)
+	e.req.Error = ""
+	e.req.UpdatedAt = time.Now().UTC()
+	s.publishAppRequest(e)
+}
+
 type connectTarget struct {
 	id       string
 	name     string
@@ -135,7 +202,7 @@ type connectTarget struct {
 func (s *Server) askToConnect(ctx context.Context, rec store.SandboxRecord, in api.AppConnectCreate, target connectTarget) api.AppConnectResult {
 	now := time.Now().UTC()
 	s.apps.mu.Lock()
-	s.apps.init()
+	s.appRequestsLocked()
 	for id, e := range s.apps.requests {
 		if now.Sub(e.req.CreatedAt) > appRequestTTL {
 			delete(s.apps.requests, id)
@@ -211,7 +278,7 @@ func (s *Server) notifyAppRequest(ctx context.Context, rec store.SandboxRecord, 
 func (s *Server) appRequest(id string) (api.AppRequest, bool) {
 	s.apps.mu.Lock()
 	defer s.apps.mu.Unlock()
-	s.apps.init()
+	s.appRequestsLocked()
 	e, ok := s.apps.requests[id]
 	if !ok {
 		return api.AppRequest{}, false
@@ -222,7 +289,7 @@ func (s *Server) appRequest(id string) (api.AppRequest, bool) {
 func (s *Server) updateAppRequest(id string, change func(*api.AppRequest)) {
 	s.apps.mu.Lock()
 	defer s.apps.mu.Unlock()
-	s.apps.init()
+	s.appRequestsLocked()
 	e, ok := s.apps.requests[id]
 	if !ok {
 		return
@@ -239,7 +306,7 @@ func (s *Server) failAppRequest(id, problem string) {
 func (s *Server) finishAppRequests(userID, appID, state, problem string) {
 	s.apps.mu.Lock()
 	defer s.apps.mu.Unlock()
-	s.apps.init()
+	s.appRequestsLocked()
 	for _, e := range s.apps.requests {
 		if e.userID == userID && e.req.AppID == appID && e.req.State == api.AppRequestAsking {
 			e.req.State = state
@@ -255,7 +322,7 @@ func (s *Server) waitAppRequest(ctx context.Context, id, sandboxID, since string
 	defer deadline.Stop()
 	for {
 		s.apps.mu.Lock()
-		s.apps.init()
+		s.appRequestsLocked()
 		e, ok := s.apps.requests[id]
 		if !ok || e.req.SandboxID != sandboxID {
 			s.apps.mu.Unlock()
@@ -306,7 +373,7 @@ func (s *Server) handleMetaWaitAppRequest(w http.ResponseWriter, r *http.Request
 func (s *Server) userAppRequests(userID string) []api.AppRequest {
 	s.apps.mu.Lock()
 	defer s.apps.mu.Unlock()
-	s.apps.init()
+	s.appRequestsLocked()
 	out := []api.AppRequest{}
 	for _, e := range s.apps.requests {
 		if e.userID == userID {

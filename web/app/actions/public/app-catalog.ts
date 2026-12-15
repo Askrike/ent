@@ -267,5 +267,7 @@ export function hostOf(url: string | undefined) {
 
 export function connectHint(authKind: AppAuthKind, name: string) {
   if (authKind === 'slack') return 'Each step happens here. Slack opens in a new tab when it needs you, and Claude carries on by itself once Slack is connected.'
-  return authKind === 'key' ? `Opens Settings → Apps, where you paste your ${name} key.` : `Opens ${name}’s sign-in in a new tab. Claude carries on by itself once you’re connected.`
+  if (authKind === 'key') return `Paste your ${name} key here. Claude carries on by itself once it’s connected.`
+  if (authKind === 'custom') return `Add ${name} here, then connect it. Claude carries on by itself once it’s connected.`
+  return `${name}’s sign-in opens in a new tab. Claude carries on by itself once you’re connected.`
 }

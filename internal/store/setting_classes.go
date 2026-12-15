@@ -39,6 +39,7 @@ var settingClasses = map[string]SettingClass{
 	"stopped_retention_since": SettingPlain,
 	UsageExportFloorKey:       SettingPlain,
 	"slack.links":             SettingPlain,
+	"apps.requests":           SettingPlain,
 	"slack.thread:":           SettingPlain,
 	"slack.reply:":            SettingPlain,
 }

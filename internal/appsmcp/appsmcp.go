@@ -189,7 +189,7 @@ func (b *bridge) addConnectTool(list *api.AppToolList) {
 	desc := "Connect a third-party app (Linear, Notion, Sentry, Jira, Figma, Vercel, Supabase, Stripe, Slack and more, or a custom app an admin added) to the user's ent account, so its tools appear here. " +
 		"Call it when the user asks to connect an app, or when a task needs an app whose tools are not in this server. It shows a Connect card in the user's ent dashboard and on their phone and waits up to 10 minutes while they sign in; ent keeps the sign-in, so never ask for keys or passwords. " +
 		"When it returns connected, the app's tools are available in this server immediately, in this same session. " +
-		"For Slack, the card walks the user through every step in the chat itself: setting up the Slack app, adding it to a workspace (or pasting its bot token when it was added from Slack's side) and linking their Slack account, so call connect_app with \"slack\" for any Slack setup or Slack problem instead of sending them to settings."
+		"For Slack, the card walks the user through every step in the chat itself: setting up the Slack app, adding it to a workspace (or pasting its bot token when it was added from Slack's side) and linking their Slack account, so call connect_app with \"slack\" for any Slack setup or Slack problem instead of sending them to settings. For an admin the card also adds an app ent does not have yet, turns on a turned-off app and takes the OAuth client or shared key an app needs, so call connect_app even when an app is missing or not set up, and never send the user to Settings."
 	if list != nil {
 		if len(list.Apps) > 0 {
 			desc += " Connected now: " + strings.Join(list.Apps, ", ") + "."
