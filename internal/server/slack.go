@@ -40,7 +40,8 @@ type slackSecrets struct {
 
 type slackInstall struct {
 	api.SlackInstallation
-	Sealed []byte `json:"sealed"`
+	InstallerID string `json:"installerId,omitempty"`
+	Sealed      []byte `json:"sealed"`
 }
 
 type slackLinkRecord struct {
@@ -62,6 +63,7 @@ type slackState struct {
 	pendingLoaded bool
 	seen          map[string]time.Time
 	names         map[string]string
+	membership    map[string]slackMembership
 	orgMu         sync.Mutex
 	linksMu       sync.Mutex
 	threadMu      sync.Mutex
@@ -180,14 +182,21 @@ func (s *Server) handleSlackStatus(w http.ResponseWriter, r *http.Request) {
 		EventsURL:     s.cfg.BaseURL + "/hooks/slack/events",
 		RedirectURL:   s.slackRedirectURL(),
 	}
+	linked := map[string]bool{}
+	for _, l := range out.Links {
+		linked[l.TeamID] = true
+	}
 	for _, in := range o.Installations {
-		out.Installations = append(out.Installations, in.SlackInstallation)
+		if !user.Admin && in.InstallerID != user.ID && !linked[in.TeamID] {
+			continue
+		}
+		shown := in.SlackInstallation
+		shown.Removable = user.Admin || in.InstallerID == user.ID
+		out.Installations = append(out.Installations, shown)
 	}
 	if configured {
 		out.LinkURL = s.cfg.BaseURL + "/api/v1/slack/link"
-		if user.Admin {
-			out.InstallURL = s.cfg.BaseURL + "/api/v1/slack/install"
-		}
+		out.InstallURL = s.cfg.BaseURL + "/api/v1/slack/install"
 	}
 	if user.Admin {
 		manifest := s.slackManifest(o.BotName)
@@ -271,16 +280,34 @@ func (s *Server) handleAdminDeleteSlackApp(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *Server) handleAdminDeleteSlackInstall(w http.ResponseWriter, r *http.Request) {
+	s.removeSlackInstall(w, r, "")
+}
+
+func (s *Server) handleDeleteSlackInstall(w http.ResponseWriter, r *http.Request) {
+	s.removeSlackInstall(w, r, currentUserID(r))
+}
+
+func (s *Server) removeSlackInstall(w http.ResponseWriter, r *http.Request, installerID string) {
 	team := r.PathValue("team")
-	defer s.slackAccessChanged(r.Context(), s.slackTeamMembers(r.Context(), team)...)
+	members := s.slackTeamMembers(r.Context(), team)
+	removed := false
 	err := s.changeSlackOrg(r.Context(), func(o *slackOrg) error {
-		o.Installations = slices.DeleteFunc(o.Installations, func(in slackInstall) bool { return in.TeamID == team })
+		o.Installations = slices.DeleteFunc(o.Installations, func(in slackInstall) bool {
+			match := in.TeamID == team && (installerID == "" || in.InstallerID == installerID)
+			removed = removed || match
+			return match
+		})
 		return nil
 	})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if !removed && installerID != "" {
+		writeError(w, http.StatusNotFound, "you did not add @ent to that workspace; only the person who added it or an admin can remove it")
+		return
+	}
+	s.slackAccessChanged(r.Context(), members...)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -302,13 +329,9 @@ func (s *Server) newSlackState(ctx context.Context, kind, userID, returnTo strin
 
 func (s *Server) handleSlackInstall(w http.ResponseWriter, r *http.Request) {
 	user := principalFrom(r.Context()).user
-	if !user.Admin {
-		appPage(w, http.StatusForbidden, "Only an admin can add ent to Slack", "Ask an admin of this ent server to install the Slack app.", "/settings/apps")
-		return
-	}
 	o := s.slackOrg(r.Context())
 	if _, ok := s.slackSecrets(o); !ok {
-		appPage(w, http.StatusConflict, "Slack is not set up yet", "Create the Slack app first in Settings → Apps → Slack.", "/settings/apps")
+		appPage(w, http.StatusConflict, "Slack is not set up yet", "An admin must first create the Slack app in Settings → Apps → Slack.", "/settings/apps")
 		return
 	}
 	state := s.newSlackState(r.Context(), "install", user.ID, safeReturn(r.URL.Query().Get("return")))
@@ -417,7 +440,7 @@ func (s *Server) handleSlackCallback(w http.ResponseWriter, r *http.Request) {
 func (s *Server) unknownSlackCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	if q.Get("code") != "" && q.Get("error") == "" {
-		if who, ok := s.authenticate(r); ok && !who.scoped() && who.user.Admin {
+		if who, ok := s.authenticate(r); ok && !who.scoped() {
 			if _, configured := s.slackSecrets(s.slackOrg(r.Context())); configured {
 				http.Redirect(w, r, "/api/v1/slack/install?"+url.Values{"return": {"/settings/apps?slack=installed"}}.Encode(), http.StatusFound)
 				return
@@ -452,8 +475,12 @@ func (s *Server) slackFinishedSince(ctx context.Context, p slackPending, started
 	o := s.slackOrg(ctx)
 	switch p.kind {
 	case "install":
+		linked := map[string]bool{}
+		for _, l := range s.userSlackLinks(ctx, p.userID) {
+			linked[l.TeamID] = true
+		}
 		for _, in := range o.Installations {
-			if in.InstalledAt.After(started) {
+			if in.InstalledAt.After(started) && (in.InstallerID == p.userID || linked[in.TeamID]) {
 				return "@" + o.BotName + " is in " + in.TeamName, "Mention @" + o.BotName + " in a channel (invite it first with /invite @" + o.BotName + ") or send it a direct message.", true
 			}
 		}
@@ -512,8 +539,13 @@ func (s *Server) saveSlackInstall(ctx context.Context, installerID, token, teamI
 		return slackInstall{}, err
 	}
 	installer, _ := s.store.User(ctx, installerID)
-	install := slackInstall{SlackInstallation: api.SlackInstallation{TeamID: teamID, TeamName: cmpOr(teamName, teamID), TeamDomain: domain, BotUserID: botUserID, InstalledBy: installer.Login, InstalledAt: time.Now().UTC()}, Sealed: sealed}
+	install := slackInstall{SlackInstallation: api.SlackInstallation{TeamID: teamID, TeamName: cmpOr(teamName, teamID), TeamDomain: domain, BotUserID: botUserID, InstalledBy: installer.Login, InstalledAt: time.Now().UTC()}, InstallerID: installerID, Sealed: sealed}
 	err = s.changeSlackOrg(ctx, func(o *slackOrg) error {
+		for _, in := range o.Installations {
+			if in.TeamID == install.TeamID && in.InstallerID != "" {
+				install.InstallerID, install.InstalledBy = in.InstallerID, in.InstalledBy
+			}
+		}
 		o.Installations = slices.DeleteFunc(o.Installations, func(in slackInstall) bool { return in.TeamID == install.TeamID })
 		o.Installations = append(o.Installations, install)
 		return nil
@@ -601,7 +633,7 @@ func (s *Server) finishSlackLink(w http.ResponseWriter, r *http.Request, o slack
 	s.saveSlackLink(ctx, p.userID, api.SlackLink{TeamID: who.TeamID, TeamName: who.TeamName, SlackUserID: who.UserID, SlackName: who.Name})
 	msg := "Mention @" + o.BotName + " in Slack and Claude works on it in your sandbox."
 	if _, _, ok := s.slackInstall(ctx, who.TeamID); !ok {
-		msg = "Your account is linked, but @" + o.BotName + " is not installed in " + cmpOr(who.TeamName, "that workspace") + " yet. Ask an admin of this ent server to add it."
+		msg = "Your account is linked, but @" + o.BotName + " is not installed in " + cmpOr(who.TeamName, "that workspace") + " yet. Add it with Add to Slack in Settings → Apps → Slack."
 	}
 	if p.returnTo != "" {
 		http.Redirect(w, r, p.returnTo, http.StatusFound)

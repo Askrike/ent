@@ -276,6 +276,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/slack/oauth/callback", s.handleSlackCallback)
 	mux.HandleFunc("PUT /api/v1/slack/links/{team}/{user}", s.auth(s.handleUpdateSlackLink))
 	mux.HandleFunc("DELETE /api/v1/slack/links/{team}/{user}", s.auth(s.handleDeleteSlackLink))
+	mux.HandleFunc("DELETE /api/v1/slack/installations/{team}", s.auth(s.handleDeleteSlackInstall))
 	mux.HandleFunc("POST /api/v1/admin/slack/app", s.adminAuth(s.handleAdminSlackApp))
 	mux.HandleFunc("DELETE /api/v1/admin/slack/app", s.adminAuth(s.handleAdminDeleteSlackApp))
 	mux.HandleFunc("POST /api/v1/admin/slack/installations", s.adminAuth(s.handleAdminAddSlackInstall))

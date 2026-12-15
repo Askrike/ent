@@ -86,6 +86,14 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "user": map[string]any{"name": "karl", "profile": map[string]any{"display_name": "Karl"}}})
 		case "conversations.list":
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "channels": []map[string]any{{"id": "CFEEDBACK1", "name": "feedback", "is_member": true}}})
+		case "users.conversations":
+			channels := []map[string]any{}
+			if params["user"] == "UKARL" {
+				channels = append(channels, map[string]any{"id": "CFEEDBACK1"})
+			}
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "channels": channels})
+		case "conversations.info":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "channel": map[string]any{"id": params["channel"], "is_im": true, "user": "UKARL"}})
 		case "conversations.history":
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "messages": []map[string]any{
 				{"user": "UOTHER", "text": "the &lt;login&gt; button is broken", "ts": "1700000002.000200", "reply_count": 2},
@@ -422,5 +430,107 @@ func TestSlackLinkFinishesWhenTheBrowserDropsTheFirstCallback(t *testing.T) {
 	s.handleSlackCallback(second, httptest.NewRequest(http.MethodGet, target, nil))
 	if second.Code != http.StatusOK || !strings.Contains(second.Body.String(), "Slack is linked") {
 		t.Fatalf("repeated callback: %d %s", second.Code, second.Body)
+	}
+}
+
+func TestSlackToolsOnlyUseChannelsTheCallerIsIn(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeSlack(t)
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	setupSlack(t, s, admin)
+	s.saveSlackLink(t.Context(), member.ID, api.SlackLink{TeamID: "T1", SlackUserID: "UNEW"})
+	for _, call := range []api.AppToolCall{
+		{Name: "slack_read_channel", Arguments: json.RawMessage(`{"channel":"#feedback"}`)},
+		{Name: "slack_read_thread", Arguments: json.RawMessage(`{"channel":"CFEEDBACK1","ts":"1700000002.000200"}`)},
+		{Name: "slack_post_message", Arguments: json.RawMessage(`{"channel":"CFEEDBACK1","text":"hi"}`)},
+		{Name: "slack_add_reaction", Arguments: json.RawMessage(`{"channel":"CFEEDBACK1","ts":"1","name":"eyes"}`)},
+		{Name: "slack_read_channel", Arguments: json.RawMessage(`{"channel":"DKARLSDM01"}`)},
+	} {
+		res := s.callAppTool(t.Context(), member.ID, call)
+		if !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "not in that Slack channel") {
+			t.Fatalf("%s %s by a non-member: %+v", call.Name, call.Arguments, res.Content)
+		}
+	}
+	res := s.callAppTool(t.Context(), member.ID, api.AppToolCall{Name: "slack_list_channels"})
+	if res.IsError || strings.Contains(res.Content[0].(*mcp.TextContent).Text, "feedback") {
+		t.Fatalf("list for a non-member: %+v", res.Content)
+	}
+	if len(f.called("conversations.history")) != 0 || len(f.called("conversations.replies")) != 0 || len(f.called("chat.postMessage")) != 0 || len(f.called("reactions.add")) != 0 {
+		t.Fatal("Slack was read or written for a non-member")
+	}
+	s.saveSlackLink(t.Context(), admin.ID, api.SlackLink{TeamID: "T1", SlackUserID: "UKARL"})
+	if res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "slack_read_channel", Arguments: json.RawMessage(`{"channel":"DKARLSDM01"}`)}); res.IsError {
+		t.Fatalf("own DM with the bot: %+v", res.Content)
+	}
+	res = s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "slack_list_channels"})
+	if res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "#feedback") {
+		t.Fatalf("list for a member: %+v", res.Content)
+	}
+}
+
+func TestMembersAddSlackToTheirOwnWorkspace(t *testing.T) {
+	s := newTestServer(t)
+	newFakeSlack(t)
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	stranger := addUser(t, s, "stranger", false)
+	setupSlack(t, s, admin)
+	status := func(u api.User) api.SlackStatus {
+		rec := httptest.NewRecorder()
+		s.handleSlackStatus(rec, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/slack", nil), u))
+		var out api.SlackStatus
+		json.Unmarshal(rec.Body.Bytes(), &out)
+		return out
+	}
+	if st := status(member); st.InstallURL == "" || len(st.Installations) != 0 {
+		t.Fatalf("member before installing: %+v", st)
+	}
+	rec := httptest.NewRecorder()
+	s.handleSlackInstall(rec, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/slack/install", nil), member))
+	if rec.Code != http.StatusFound || !strings.HasPrefix(rec.Header().Get("Location"), "https://slack.com/oauth/v2/authorize?") {
+		t.Fatalf("member install: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if _, err := s.saveSlackInstall(t.Context(), member.ID, "xoxb-beta", "T9", "Beta", "UBOT9"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.saveSlackInstall(t.Context(), stranger.ID, "xoxb-beta2", "T9", "Beta", "UBOT9"); err != nil {
+		t.Fatal(err)
+	}
+	if in, token, _ := s.slackInstall(t.Context(), "T9"); in.InstallerID != member.ID || in.InstalledBy != member.Login || token != "xoxb-beta2" {
+		t.Fatalf("reinstall took over the workspace: %+v %q", in, token)
+	}
+	st := status(member)
+	if len(st.Installations) != 1 || st.Installations[0].TeamID != "T9" || !st.Installations[0].Removable {
+		t.Fatalf("member sees %+v", st.Installations)
+	}
+	if st := status(stranger); len(st.Installations) != 0 {
+		t.Fatalf("someone else's workspace leaked: %+v", st.Installations)
+	}
+	s.saveSlackLink(t.Context(), stranger.ID, api.SlackLink{TeamID: "T9", SlackUserID: "USTRANGER"})
+	if st := status(stranger); len(st.Installations) != 1 || st.Installations[0].Removable {
+		t.Fatalf("linked teammate sees %+v", st.Installations)
+	}
+	if st := status(admin); len(st.Installations) != 2 || !st.Installations[1].Removable {
+		t.Fatalf("admin sees %+v", st.Installations)
+	}
+	remove := func(u api.User, team string) int {
+		req := withUser(httptest.NewRequest(http.MethodDelete, "/api/v1/slack/installations/"+team, nil), u)
+		req.SetPathValue("team", team)
+		rec := httptest.NewRecorder()
+		s.handleDeleteSlackInstall(rec, req)
+		return rec.Code
+	}
+	if code := remove(stranger, "T9"); code != http.StatusNotFound {
+		t.Fatalf("teammate removed the workspace: %d", code)
+	}
+	if code := remove(member, "T1"); code != http.StatusNotFound {
+		t.Fatalf("member removed the admin's workspace: %d", code)
+	}
+	if code := remove(member, "T9"); code != http.StatusNoContent {
+		t.Fatalf("installer could not remove: %d", code)
+	}
+	if _, _, ok := s.slackInstall(t.Context(), "T9"); ok {
+		t.Fatal("workspace still installed")
 	}
 }

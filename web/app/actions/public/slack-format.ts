@@ -15,7 +15,7 @@ export function slackStage(status: SlackStatus): SlackStage {
 }
 
 export function slackCardShown(status: SlackStatus) {
-  return status.admin || slackStage(status) === 'ready'
+  return status.admin || status.configured
 }
 
 export function slackOAuthHref(base: string, outcome: SlackOutcome, team?: string) {
@@ -56,6 +56,10 @@ export function slackLinkPath(link: Pick<SlackLink, 'teamId' | 'slackUserId'>) {
 
 export function slackLinkKey(link: Pick<SlackLink, 'teamId' | 'slackUserId'>) {
   return `${link.teamId}:${link.slackUserId}`
+}
+
+export function slackInstallationPath(installation: Pick<SlackInstallation, 'teamId'>, admin: boolean) {
+  return `/api/v1/${admin ? 'admin/' : ''}slack/installations/${encodeURIComponent(installation.teamId)}`
 }
 
 export function slackWorkspaceUrl(installation: Pick<SlackInstallation, 'teamDomain'>) {

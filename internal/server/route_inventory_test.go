@@ -54,7 +54,7 @@ var publicRoutes = map[string]publicRoute{
 	"GET /hooks/r/{token}":                     {reason: "explains a routine webhook opened in a browser, authorized by its secret token", refuses: true},
 	"POST /hooks/{token}":                      {reason: "retired webhook URL that only answers 410 Gone", refuses: true},
 	"GET /api/v1/apps/{app}/authorize":         {reason: "sends strangers to sign-in and checks the session itself"},
-	"GET /api/v1/slack/install":                {reason: "sends strangers to sign-in and checks the session and admin role itself"},
+	"GET /api/v1/slack/install":                {reason: "sends strangers to sign-in and checks the session itself; Slack decides whether the person may add apps to their workspace"},
 	"GET /api/v1/slack/link":                   {reason: "sends strangers to sign-in and checks the session itself"},
 	"GET /api/v1/apps/callback":                {reason: "an app's OAuth sign-in returns here and the handler only accepts a state ent created for a signed-in user", refuses: true},
 	"GET /api/v1/slack/oauth/callback":         {reason: "Slack install and Sign in with Slack return here and the handler only accepts a state ent created for a signed-in user", refuses: true},

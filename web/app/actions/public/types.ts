@@ -1072,6 +1072,7 @@ export interface SlackInstallation {
   botUserId: string
   installedBy?: string
   installedAt: string
+  removable?: boolean
 }
 
 export interface SlackLink {

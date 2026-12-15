@@ -24,6 +24,7 @@ type SlackInstallation struct {
 	BotUserID   string    `json:"botUserId"`
 	InstalledBy string    `json:"installedBy,omitempty"`
 	InstalledAt time.Time `json:"installedAt"`
+	Removable   bool      `json:"removable,omitempty"`
 }
 
 type SlackLink struct {
