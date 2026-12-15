@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -337,7 +338,7 @@ func TestGitHubManifestStateIsSingleUseAndBoundToTheBrowser(t *testing.T) {
 	if code := callback(cookie); code != http.StatusBadRequest {
 		t.Fatalf("the state was accepted twice: %d", code)
 	}
-	if _, ok := s.manifestStates.take(state, time.Now()); ok {
+	if _, ok := s.takeManifestState(state, time.Now()); ok {
 		t.Fatal("the state is still usable")
 	}
 }
@@ -347,7 +348,7 @@ func TestGitHubManifestCallbackNeedsTheAdminWhoStartedIt(t *testing.T) {
 	withGitHubApp(t, s)
 	admin := addUser(t, s, "admin", true)
 	other := addUser(t, s, "other", true)
-	state := s.manifestStates.issue(admin.ID, false, time.Now())
+	state := s.issueManifestState(admin.ID, false, time.Now())
 	req := httptest.NewRequest("GET", "/api/v1/integrations/github/callback?state="+state, nil)
 	req.AddCookie(&http.Cookie{Name: manifestCookie, Value: state})
 	req.AddCookie(sessionFor(t, s, other))
@@ -476,5 +477,30 @@ func TestTokensExpireAndSignOutEverywhere(t *testing.T) {
 	}
 	if _, ok := s.tokenPrincipal(t.Context(), keep); ok {
 		t.Fatal("the current token survived signing out everywhere")
+	}
+}
+
+func TestGitHubManifestStateSurvivesARestartButNotTampering(t *testing.T) {
+	s := newTestServer(t)
+	now := time.Now()
+	state := s.issueManifestState("u_admin", true, now)
+	s.manifestStates = manifestStates{}
+	st, ok := s.takeManifestState(state, now.Add(time.Minute))
+	if !ok || st.userID != "u_admin" || !st.setup {
+		t.Fatalf("state after a restart: %+v %v", st, ok)
+	}
+	if _, ok := s.takeManifestState(state, now.Add(time.Minute)); ok {
+		t.Fatal("the state was accepted twice")
+	}
+	payload, mac, _ := strings.Cut(s.issueManifestState("u_admin", false, now), ".")
+	forged := base64.RawURLEncoding.EncodeToString([]byte("u_other\nfalse\n9999999999\nx")) + "." + mac
+	if _, ok := s.takeManifestState(forged, now); ok {
+		t.Fatal("a forged state was accepted")
+	}
+	if _, ok := s.takeManifestState(payload+".00", now); ok {
+		t.Fatal("a state with a bad signature was accepted")
+	}
+	if _, ok := s.takeManifestState(s.issueManifestState("u_admin", false, now), now.Add(manifestStateTTL+time.Second)); ok {
+		t.Fatal("an expired state was accepted")
 	}
 }

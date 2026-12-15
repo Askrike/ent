@@ -62,7 +62,7 @@ func (f *fakeExtension) AdminUserPanel(ctx context.Context, userID string) exten
 
 type usageExtension struct{ fakeExtension }
 
-func (usageExtension) ReadsUsage() {}
+func (*usageExtension) ReadsUsage() {}
 
 func refuse(msg string) func(context.Context) error {
 	return func(context.Context) error {

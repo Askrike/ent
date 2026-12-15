@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -233,7 +234,7 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = "ent-" + randomID(6)
 	}
-	state := s.manifestStates.issue(principalFrom(r.Context()).user.ID, s.setupRequired(r.Context()), time.Now())
+	state := s.issueManifestState(principalFrom(r.Context()).user.ID, s.setupRequired(r.Context()), time.Now())
 	http.SetCookie(w, &http.Cookie{
 		Name:     manifestCookie,
 		Value:    state,
@@ -285,32 +286,60 @@ type manifestState struct {
 }
 
 type manifestStates struct {
-	mu     sync.Mutex
-	states map[string]manifestState
+	mu   sync.Mutex
+	used map[string]time.Time
 }
 
-func (m *manifestStates) issue(userID string, setup bool, now time.Time) string {
+const manifestPurpose = "github-manifest"
+
+func (s *Server) issueManifestState(userID string, setup bool, now time.Time) string {
+	payload := base64.RawURLEncoding.EncodeToString([]byte(strings.Join([]string{userID, strconv.FormatBool(setup), strconv.FormatInt(now.Add(manifestStateTTL).Unix(), 10), randomURLSafe(12)}, "\n")))
+	return payload + "." + s.sign(manifestPurpose, payload)
+}
+
+func (s *Server) takeManifestState(state string, now time.Time) (manifestState, bool) {
+	payload, mac, ok := strings.Cut(state, ".")
+	if !ok || !hmac.Equal([]byte(mac), []byte(s.sign(manifestPurpose, payload))) {
+		return manifestState{}, false
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(payload)
+	if err != nil {
+		return manifestState{}, false
+	}
+	parts := strings.Split(string(raw), "\n")
+	if len(parts) != 4 {
+		return manifestState{}, false
+	}
+	exp, err := strconv.ParseInt(parts[2], 10, 64)
+	if err != nil {
+		return manifestState{}, false
+	}
+	st := manifestState{userID: parts[0], setup: parts[1] == "true", expires: time.Unix(exp, 0)}
+	if !now.Before(st.expires) {
+		return manifestState{}, false
+	}
+	if !s.manifestStates.use(state, st.expires, now) {
+		return manifestState{}, false
+	}
+	return st, true
+}
+
+func (m *manifestStates) use(state string, expires, now time.Time) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.states == nil {
-		m.states = map[string]manifestState{}
+	if m.used == nil {
+		m.used = map[string]time.Time{}
 	}
-	for key, st := range m.states {
-		if now.After(st.expires) {
-			delete(m.states, key)
+	for key, exp := range m.used {
+		if now.After(exp) {
+			delete(m.used, key)
 		}
 	}
-	state := randomURLSafe(24)
-	m.states[state] = manifestState{userID: userID, setup: setup, expires: now.Add(manifestStateTTL)}
-	return state
-}
-
-func (m *manifestStates) take(state string, now time.Time) (manifestState, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	st, ok := m.states[state]
-	delete(m.states, state)
-	return st, ok && now.Before(st.expires)
+	if _, seen := m.used[state]; seen {
+		return false
+	}
+	m.used[state] = expires
+	return true
 }
 
 func unexpired(exp string) bool {
@@ -334,7 +363,7 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: manifestCookie, Value: "", Path: "/api/v1/integrations/github", MaxAge: -1, Secure: s.secureCookies()})
-	started, ok := s.manifestStates.take(state, time.Now())
+	started, ok := s.takeManifestState(state, time.Now())
 	if !ok {
 		http.Error(w, "invalid or expired state; start again from the dashboard", http.StatusBadRequest)
 		return
