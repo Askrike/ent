@@ -2,11 +2,11 @@ import type { Handle } from 'remix/component'
 
 import { Icon, type IconName } from './icons.tsx'
 
-export type SettingsTab = 'general' | 'logins' | 'apps'
+export type SettingsTab = 'general' | 'passwords' | 'apps'
 
 const settingsTabs: { key: SettingsTab; href: string; label: string; icon: IconName; admin?: boolean }[] = [
   { key: 'general', href: '/settings', label: 'General', icon: 'settings' },
-  { key: 'logins', href: '/settings/logins', label: 'Logins', icon: 'key' },
+  { key: 'passwords', href: '/settings/passwords', label: 'Password manager', icon: 'key' },
   { key: 'apps', href: '/settings/apps', label: 'Apps', icon: 'plug' },
 ]
 

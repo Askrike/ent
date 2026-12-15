@@ -12033,3 +12033,14 @@ video.file-media {
   align-items: center;
   gap: 6px;
 }
+
+.login-site-initial {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.logins-no-match {
+  padding: 28px 16px;
+  text-align: center;
+}

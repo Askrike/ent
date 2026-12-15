@@ -17,7 +17,7 @@ The dashboard is at $BAT_URL. It works on phones and installs as an app (on iPho
 | A session | $BAT_URL/sandboxes/$BAT_SANDBOX_NAME/sessions/<session-id> | the live transcript and a message box |
 | Templates | $BAT_URL/templates | saved templates and their versions |
 | Routines | $BAT_URL/routines | routines (things Claude does on a schedule, once, or when a link is called), each with its schedule in words, where it runs, the next run, the last result and an Active switch; routines Claude suggested sit on top with Add and Dismiss; Pause all routines and Stop every run now are in the ⋯ menu, and a Stop link shows while routine runs are in progress. New routine asks What should Claude do?, When (with at), Where and Name, with everything else under Advanced. Each routine's page at $BAT_URL/routines/<name> has the Active switch, Run now, ⋯ (Duplicate, Delete), the same form, the last 20 runs with Claude's summaries, and for a link trigger a folded "Call it from GitHub Actions or a script" section (`automation.md`) |
-| Settings | $BAT_URL/settings | tabs Account, GitHub, Claude Code, Notifications, Session model, ent in sandboxes, Git identity, Environment, API tokens; beside it the Logins and Apps pages ($BAT_URL/settings/apps: connect, disconnect and set up third-party apps, see `accounts.md`); admins also see Workers and Users |
+| Settings | $BAT_URL/settings | tabs Account, GitHub, Claude Code, Notifications, Session model, ent in sandboxes, Git identity, Environment, API tokens; beside it the Password manager and Apps pages ($BAT_URL/settings/apps: connect, disconnect and set up third-party apps, see `accounts.md`); admins also see Workers and Users |
 
 ## Sessions
 

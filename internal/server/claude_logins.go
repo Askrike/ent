@@ -211,7 +211,7 @@ func (s *Server) storeClaudeLogin(ctx context.Context, rec store.SandboxRecord, 
 			return logins, nil
 		}
 		if count := len(slices.DeleteFunc(slices.Clone(logins), func(l storedLogin) bool { return !claudeMade(l) })); count >= maxClaudeLogins {
-			return nil, failWith(http.StatusTooManyRequests, fmt.Sprintf("Claude already saved %d logins for this account, the most it may; the user can delete old ones in Settings → Logins", count))
+			return nil, failWith(http.StatusTooManyRequests, fmt.Sprintf("Claude already saved %d logins for this account, the most it may; the user can delete old ones in Settings → Password manager", count))
 		}
 		l, err := s.newLogin(d.site, d.fields, d.values, []string{rec.ID})
 		if err != nil {

@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { claudeCreator, defaultLoginFields, fieldsTitle, grantableSandboxes, loginAccount, loginChanges, newField, newLoginBody, ownSandboxes, signInProvider, sortLogins, viaLoginBody, forgetsText } from './saved-logins.ts'
+import { claudeCreator, defaultLoginFields, fieldsTitle, grantableSandboxes, loginAccount, loginChanges, newField, matchesLoginSearch, newLoginBody, ownSandboxes, siteInitial, signInProvider, sortLogins, viaLoginBody, forgetsText } from './saved-logins.ts'
 import type { Sandbox, SavedLogin } from './types.ts'
 
 function sandbox(id: string, name: string, userId: string | undefined, state: Sandbox['state'] = 'running') {
@@ -108,5 +108,25 @@ describe('saved logins', () => {
     assert.equal(signInProvider('microsoft.com')?.name, 'Microsoft')
     assert.equal(signInProvider('myspace.com'), undefined)
     assert.match(forgetsText({ ...login, via: 'google.com' }), /signs in with Google/)
+  })
+
+  it('finds logins by site, account, provider, label and sandbox', () => {
+    let names = (id: string) => (id === 'sb_a' ? 'claude-home' : id)
+    let google = { ...login, site: 'linear.app', username: 'me@gmail.com', via: 'google.com', hasTotp: false, label: 'Work' }
+    assert.equal(matchesLoginSearch(login, '', names), true)
+    assert.equal(matchesLoginSearch(login, 'EXAMPLE', names), true)
+    assert.equal(matchesLoginSearch(login, 'flow 2fa', names), true)
+    assert.equal(matchesLoginSearch(login, 'claude-home', names), true)
+    assert.equal(matchesLoginSearch(login, 'linear', names), false)
+    assert.equal(matchesLoginSearch(google, 'google work', names), true)
+    assert.equal(matchesLoginSearch(google, 'gmail linear', names), true)
+    assert.equal(matchesLoginSearch(google, '2fa', names), false)
+  })
+
+  it('marks a site with its first letter', () => {
+    assert.equal(siteInitial('github.com'), 'G')
+    assert.equal(siteInitial('https://www.linear.app'), 'L')
+    assert.equal(siteInitial('25-1108.example'), '2')
+    assert.equal(siteInitial(''), '?')
   })
 })

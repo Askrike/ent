@@ -268,14 +268,14 @@ function PasswordForm(
         <label class="check login-save">
           <Switch
             checked={save}
-            label="Save to ent Logins"
+            label="Save in your ent password manager"
             onChange={(checked) => {
               save = checked
               handle.update()
             }}
           />
           <span>
-            Save to ent Logins <span class="faint">so Claude can sign in again by itself</span>
+            Save in your ent password manager <span class="faint">so Claude can sign in again by itself</span>
           </span>
         </label>
         <p class="login-privacy">

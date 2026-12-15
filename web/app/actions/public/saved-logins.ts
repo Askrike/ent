@@ -186,3 +186,27 @@ export function revealPath(login: SavedLogin) {
 export function grantableSandboxes(login: SavedLogin, own: Sandbox[]) {
   return own.filter((sandbox) => !login.sandboxes.includes(sandbox.id))
 }
+
+export function matchesLoginSearch(login: SavedLogin, query: string, sandboxNames: (id: string) => string) {
+  let words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length === 0) return true
+  let haystack = [
+    login.site,
+    login.username,
+    login.label ?? '',
+    loginAccount(login),
+    login.via ?? '',
+    signInProvider(login.via)?.name ?? '',
+    login.hasTotp ? '2fa' : '',
+    login.createdBy ? 'claude' : '',
+    ...login.sandboxes.map(sandboxNames),
+  ]
+    .join('\n')
+    .toLowerCase()
+  return words.every((word) => haystack.includes(word))
+}
+
+export function siteInitial(site: string) {
+  let host = site.replace(/^[a-z]+:\/\//i, '').replace(/^www\./i, '')
+  return (host.match(/[a-z0-9]/i)?.[0] ?? '?').toUpperCase()
+}

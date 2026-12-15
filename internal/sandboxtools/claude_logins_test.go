@@ -25,7 +25,7 @@ func TestCreateLoginAsksEntForThePasswordAndExplainsFillSecret(t *testing.T) {
 	if sent.Username != "claude@shop.test" || !sent.NoSymbols {
 		t.Fatalf("sent %+v", sent)
 	}
-	for _, want := range []string{"lg_new", "fill_secret", `field "password"`, "Settings → Logins", "24-character"} {
+	for _, want := range []string{"lg_new", "fill_secret", `field "password"`, "Settings → Password manager", "24-character"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("result lacks %q: %s", want, text)
 		}

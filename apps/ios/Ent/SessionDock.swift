@@ -471,7 +471,7 @@ struct LoginCard: View {
         }
         .padding(.top, 2)
         .disabled(model.answering)
-        Text("Logins are saved encrypted on your ent server. Claude never sees them.")
+        Text("Logins are saved encrypted in your ent password manager. Claude never sees them.")
             .font(.caption)
             .foregroundStyle(.secondary)
     }

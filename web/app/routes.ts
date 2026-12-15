@@ -15,6 +15,7 @@ export const routes = route({
   routine: get('/routines/:routineId'),
   session: get('/sandboxes/:sandboxId/sessions/:sessionId'),
   siteLogin: get('/sandboxes/:sandboxId/logins/:requestId'),
+  passwords: get('/settings/passwords'),
   logins: get('/settings/logins'),
   apps: get('/settings/apps'),
   share: get('/share/:token'),

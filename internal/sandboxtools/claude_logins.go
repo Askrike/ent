@@ -45,7 +45,7 @@ func createLogin(ctx context.Context, request LoginRequester, in CreateLoginInpu
 	if err := request(ctx, http.MethodPost, "/v1/logins/generate", body, &out); err != nil {
 		return "", fmt.Errorf("could not create the login: %w", err)
 	}
-	lead := fmt.Sprintf("Saved login %s for %s in the user's ent Logins (Settings → Logins), marked as created by you, with a new %d-character password that ent generated", out.ID, out.Site, out.PasswordLength)
+	lead := fmt.Sprintf("Saved login %s for %s in the user's ent password manager (Settings → Password manager), marked as created by you, with a new %d-character password that ent generated", out.ID, out.Site, out.PasswordLength)
 	if out.Updated {
 		lead = fmt.Sprintf("Gave login %s for %s a new %d-character password that ent generated; the old one is gone", out.ID, out.Site, out.PasswordLength)
 	}
@@ -66,11 +66,11 @@ func saveLogin(ctx context.Context, request LoginRequester, in SaveLoginInput) (
 		return "", fmt.Errorf("could not save the login: %w", err)
 	}
 	if in.Via != "" {
-		return fmt.Sprintf(`Saved login %s for %s in the user's ent Logins (Settings → Logins): it signs in with %s as %s and has no password of its own. request_login for %s now tells you to use that sign-in button.`, out.ID, out.Site, in.Via, in.Username, out.Site), nil
+		return fmt.Sprintf(`Saved login %s for %s in the user's ent password manager (Settings → Password manager): it signs in with %s as %s and has no password of its own. request_login for %s now tells you to use that sign-in button.`, out.ID, out.Site, in.Via, in.Username, out.Site), nil
 	}
 	verb := "Saved login " + out.ID
 	if out.Updated {
 		verb = "Added the values to login " + out.ID
 	}
-	return fmt.Sprintf(`%s for %s in the user's ent Logins (Settings → Logins), encrypted and marked as created by you. Its fields are %s. Do not repeat the values in your replies, files or commands. Type one into Chrome later with fill_secret (login %q and the field's name), and sign in again later with request_login for %s, which returns this login.`, verb, out.Site, describeFields(out.Fields), out.ID, out.Site), nil
+	return fmt.Sprintf(`%s for %s in the user's ent password manager (Settings → Password manager), encrypted and marked as created by you. Its fields are %s. Do not repeat the values in your replies, files or commands. Type one into Chrome later with fill_secret (login %q and the field's name), and sign in again later with request_login for %s, which returns this login.`, verb, out.Site, describeFields(out.Fields), out.ID, out.Site), nil
 }

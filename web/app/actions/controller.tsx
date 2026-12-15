@@ -508,10 +508,13 @@ export default createController(routes, {
       })
     },
     logins(context) {
+      return redirect(`${routes.passwords.href()}${context.url.search}`, 301)
+    },
+    passwords(context) {
       return withSession(context, async ({ api, status }) => {
         let [logins, sandboxes] = await Promise.all([api<SavedLogin[]>('/api/v1/logins'), sandboxesOrNull(api)])
         let admin = Boolean(status.user?.admin ?? true)
-        return page(context, status, 'settings', 'Logins', <LoginsView logins={logins ?? []} sandboxes={sandboxes ?? []} currentUserId={status.user?.id ?? ''} admin={admin} now={Date.now()} />)
+        return page(context, status, 'settings', 'Password manager', <LoginsView logins={logins ?? []} sandboxes={sandboxes ?? []} currentUserId={status.user?.id ?? ''} admin={admin} now={Date.now()} />)
       })
     },
     apps(context) {

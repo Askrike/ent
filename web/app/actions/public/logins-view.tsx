@@ -16,6 +16,7 @@ import {
   lowerLabel,
   loginAccount,
   loginChanges,
+  matchesLoginSearch,
   newField,
   newLoginBody,
   ownSandboxes,
@@ -23,6 +24,7 @@ import {
   savedFields,
   signInProvider,
   signInProviders,
+  siteInitial,
   sortLogins,
   viaAccountField,
   viaLoginBody,
@@ -74,6 +76,7 @@ export const LoginsView = clientEntry(
     let composeHidden = true
     let saving = false
     let error: string | null = null
+    let query = ''
 
     handle.queueTask(() => {
       now = Date.now()
@@ -441,170 +444,202 @@ export const LoginsView = clientEntry(
       )
     }
 
-    return () => (
-      <div class="page">
-        <div class="page-header settings-header">
-          <h1 class="page-title">Settings</h1>
-        </div>
-        <SettingsTabs current="logins" admin={handle.props.admin} />
-        <div class="page-header settings-intro">
-          <p class="page-subtitle">Logins ent can type into your sandboxes’ Chrome when Claude has to sign in. They stay encrypted on your ent server and Claude never sees them.</p>
-          <button type="button" class="btn btn-primary" mix={on('click', () => open({ mode: 'add' }))}>
-            <Icon name="plus" size={15} />
-            Add login
-          </button>
-        </div>
-
-        {logins.length === 0 ? (
-          <div class="card logins-empty">
-            <Icon name="key" size={20} />
-            <p>No saved logins yet</p>
-            <span>Add one here and pick the sandboxes that may use it. Logins you save when Claude asks you to sign in show up here too.</span>
+    return () => {
+      let shown = logins.filter((login) => matchesLoginSearch(login, query, sandboxName))
+      return (
+        <div class="page">
+          <div class="page-header settings-header">
+            <h1 class="page-title">Settings</h1>
           </div>
-        ) : (
-          <div class="card table-card">
-            <table class="table logins-table">
-              <thead>
-                <tr>
-                  <th class="login-site-col">Site</th>
-                  <th>Used by</th>
-                  <th class="hide-sm">Last refreshed</th>
-                  <th class="actions">
-                    <span class="faint">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {logins.map((login) => (
-                  <tr key={login.id}>
-                    <td class="login-site-col">
-                      <div class="login-row-site">
-                        <span class="login-site-mark small" aria-hidden="true">
-                          <Icon name="globe" size={13} />
-                        </span>
-                        <div style={{ minWidth: 0 }}>
-                          <div class="name truncate">{siteName(login.site)}</div>
-                          <div class="sub truncate">
-                            {loginAccount(login)}
-                            {login.hasTotp && <span class="badge login-badge">2FA</span>}
-                            {ViaBadge(login)}
+          <SettingsTabs current="passwords" admin={handle.props.admin} />
+          <div class="page-header settings-intro">
+            <p class="page-subtitle">Your ent password manager keeps the logins ent types into your sandboxes’ Chrome when Claude has to sign in. They stay encrypted on your ent server and Claude never sees them.</p>
+            <button type="button" class="btn btn-primary" mix={on('click', () => open({ mode: 'add' }))}>
+              <Icon name="plus" size={15} />
+              Add login
+            </button>
+          </div>
+
+          {logins.length === 0 ? (
+            <div class="card logins-empty">
+              <Icon name="key" size={20} />
+              <p>Your password manager is empty</p>
+              <span>Add one here and pick the sandboxes that may use it. Logins you save when Claude asks you to sign in show up here too.</span>
+            </div>
+          ) : (
+            <>
+              <div class="filter-bar" role="search">
+                <label class="filter-search">
+                  <Icon name="search" size={14} />
+                  <input
+                    class="input"
+                    type="search"
+                    name="q"
+                    aria-label="Search logins"
+                    placeholder="Search site, account or sandbox"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck={false}
+                    mix={on('input', (event) => {
+                      query = event.currentTarget.value
+                      handle.update()
+                    })}
+                  />
+                </label>
+                <span class="muted small nowrap">{query.trim() ? `${shown.length} of ${logins.length}` : `${logins.length} ${logins.length === 1 ? 'login' : 'logins'}`}</span>
+              </div>
+              <div class="card table-card">
+                <table class="table logins-table">
+                  <thead>
+                    <tr>
+                      <th class="login-site-col">Site</th>
+                      <th>Used by</th>
+                      <th class="hide-sm">Last refreshed</th>
+                      <th class="actions">
+                        <span class="faint">Actions</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.length === 0 && (
+                      <tr>
+                        <td colSpan={4} class="muted logins-no-match">
+                          No login matches “{query.trim()}”
+                        </td>
+                      </tr>
+                    )}
+                    {shown.map((login) => (
+                      <tr key={login.id}>
+                        <td class="login-site-col">
+                          <div class="login-row-site">
+                            <span class="login-site-mark small login-site-initial" aria-hidden="true">
+                              {siteInitial(login.site)}
+                            </span>
+                            <div style={{ minWidth: 0 }}>
+                              <div class="name truncate">{siteName(login.site)}</div>
+                              <div class="sub truncate">
+                                {loginAccount(login)}
+                                {login.hasTotp && <span class="badge login-badge">2FA</span>}
+                                {ViaBadge(login)}
+                              </div>
+                              {login.label && <div class="sub truncate">{login.label}</div>}
+                              {CreatedByClaude(login)}
+                            </div>
                           </div>
-                          {login.label && <div class="sub truncate">{login.label}</div>}
-                          {CreatedByClaude(login)}
-                        </div>
-                      </div>
-                    </td>
-                    <td>
-                      <div class="login-grants">
-                        {login.sandboxes.length === 0 && <span class="muted small">No sandbox</span>}
-                        {login.sandboxes.map((sandboxId) => (
-                          <span key={sandboxId} class="login-grant">
-                            <a href={`/sandboxes/${encodeURIComponent(sandboxName(sandboxId))}`}>
-                              {sandboxName(sandboxId)}
-                            </a>
+                        </td>
+                        <td>
+                          <div class="login-grants">
+                            {login.sandboxes.length === 0 && <span class="muted small">No sandbox</span>}
+                            {login.sandboxes.map((sandboxId) => (
+                              <span key={sandboxId} class="login-grant">
+                                <a href={`/sandboxes/${encodeURIComponent(sandboxName(sandboxId))}`}>
+                                  {sandboxName(sandboxId)}
+                                </a>
+                                <button
+                                  type="button"
+                                  class="login-grant-revoke"
+                                  title={`Revoke ${sandboxName(sandboxId)}’s access`}
+                                  aria-label={`Revoke ${sandboxName(sandboxId)}’s access to ${siteName(login.site)}`}
+                                  mix={on('click', () => {
+                                    pending = { kind: 'revoke', login, sandboxId }
+                                    handle.update()
+                                  })}
+                                >
+                                  <Icon name="x" size={11} />
+                                </button>
+                              </span>
+                            ))}
+                            {GrantButton(login)}
+                          </div>
+                        </td>
+                        <td class="hide-sm muted small nowrap">{login.refreshedAt ? timeAgo(login.refreshedAt, now) : `Saved ${timeAgo(login.createdAt, now)}`}</td>
+                        <td class="actions">
+                          <div class="row" style={{ justifyContent: 'flex-end', gap: '2px' }}>
                             <button
                               type="button"
-                              class="login-grant-revoke"
-                              title={`Revoke ${sandboxName(sandboxId)}’s access`}
-                              aria-label={`Revoke ${sandboxName(sandboxId)}’s access to ${siteName(login.site)}`}
+                              class="icon-btn"
+                              title="Edit login"
+                              aria-label={`Edit the ${siteName(login.site)} login`}
+                              mix={on('click', () => open({ mode: 'edit', login }))}
+                            >
+                              <Icon name="pencil" size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              class="icon-btn danger"
+                              title="Delete login"
+                              aria-label={`Delete the ${siteName(login.site)} login`}
                               mix={on('click', () => {
-                                pending = { kind: 'revoke', login, sandboxId }
+                                pending = { kind: 'delete', login }
                                 handle.update()
                               })}
                             >
-                              <Icon name="x" size={11} />
+                              <Icon name="trash" size={14} />
                             </button>
-                          </span>
-                        ))}
-                        {GrantButton(login)}
-                      </div>
-                    </td>
-                    <td class="hide-sm muted small nowrap">{login.refreshedAt ? timeAgo(login.refreshedAt, now) : `Saved ${timeAgo(login.createdAt, now)}`}</td>
-                    <td class="actions">
-                      <div class="row" style={{ justifyContent: 'flex-end', gap: '2px' }}>
-                        <button
-                          type="button"
-                          class="icon-btn"
-                          title="Edit login"
-                          aria-label={`Edit the ${siteName(login.site)} login`}
-                          mix={on('click', () => open({ mode: 'edit', login }))}
-                        >
-                          <Icon name="pencil" size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          class="icon-btn danger"
-                          title="Delete login"
-                          aria-label={`Delete the ${siteName(login.site)} login`}
-                          mix={on('click', () => {
-                            pending = { kind: 'delete', login }
-                            handle.update()
-                          })}
-                        >
-                          <Icon name="trash" size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <p class="hint" style={{ marginTop: '14px' }}>
-          A login only works in the sandboxes listed next to it. Revoking stops Claude there from typing it again; to sign the sandbox’s Chrome out too, sign out in its desktop.
-        </p>
-
-        <Dialog
-          open={editing !== null}
-          onClose={close}
-          icon={editing?.mode === 'edit' ? 'pencil' : 'key'}
-          title={dialogTitle(editing)}
-          description={dialogDescription(editing)}
-          footer={
-            <>
-              <button type="button" class="btn btn-ghost" disabled={saving} mix={on('click', close)}>
-                Cancel
-              </button>
-              <button type="submit" form="login-form" class="btn btn-primary" disabled={saving}>
-                {saving ? <Spinner /> : editing?.mode === 'add' && <Icon name="plus" size={14} />}
-                {submitLabel(editing)}
-              </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
-          }
-        >
-          {editing && (
-            <form
-              id="login-form"
-              class="stack"
-              mix={on('submit', (event) => {
-                event.preventDefault()
-                save(event.currentTarget)
-              })}
-            >
-              {FormFields(editing)}
-              <ErrorText message={error} />
-            </form>
           )}
-        </Dialog>
+          <p class="hint" style={{ marginTop: '14px' }}>
+            A login only works in the sandboxes listed next to it. Revoking stops Claude there from typing it again; to sign the sandbox’s Chrome out too, sign out in its desktop.
+          </p>
 
-        <ConfirmDialog
-          open={pending !== null}
-          title={pending?.kind === 'delete' ? `Delete the ${siteName(pending.login.site)} login?` : `Revoke ${pending ? sandboxName(pending.kind === 'revoke' ? pending.sandboxId : '') : ''}?`}
-          body={
-            pending?.kind === 'delete'
-              ? `${forgetsText(pending.login)} Sandboxes that are signed in stay signed in until the site signs them out.`
-              : 'Claude in that sandbox can no longer type this login. It stays saved for the other sandboxes.'
-          }
-          confirmLabel={pending?.kind === 'delete' ? 'Delete login' : 'Revoke'}
-          confirmIcon={pending?.kind === 'delete' ? 'trash' : 'x'}
-          onConfirm={confirm}
-          onClose={() => {
-            pending = null
-            handle.update()
-          }}
-        />
-      </div>
-    )
+          <Dialog
+            open={editing !== null}
+            onClose={close}
+            icon={editing?.mode === 'edit' ? 'pencil' : 'key'}
+            title={dialogTitle(editing)}
+            description={dialogDescription(editing)}
+            footer={
+              <>
+                <button type="button" class="btn btn-ghost" disabled={saving} mix={on('click', close)}>
+                  Cancel
+                </button>
+                <button type="submit" form="login-form" class="btn btn-primary" disabled={saving}>
+                  {saving ? <Spinner /> : editing?.mode === 'add' && <Icon name="plus" size={14} />}
+                  {submitLabel(editing)}
+                </button>
+              </>
+            }
+          >
+            {editing && (
+              <form
+                id="login-form"
+                class="stack"
+                mix={on('submit', (event) => {
+                  event.preventDefault()
+                  save(event.currentTarget)
+                })}
+              >
+                {FormFields(editing)}
+                <ErrorText message={error} />
+              </form>
+            )}
+          </Dialog>
+
+          <ConfirmDialog
+            open={pending !== null}
+            title={pending?.kind === 'delete' ? `Delete the ${siteName(pending.login.site)} login?` : `Revoke ${pending ? sandboxName(pending.kind === 'revoke' ? pending.sandboxId : '') : ''}?`}
+            body={
+              pending?.kind === 'delete'
+                ? `${forgetsText(pending.login)} Sandboxes that are signed in stay signed in until the site signs them out.`
+                : 'Claude in that sandbox can no longer type this login. It stays saved for the other sandboxes.'
+            }
+            confirmLabel={pending?.kind === 'delete' ? 'Delete login' : 'Revoke'}
+            confirmIcon={pending?.kind === 'delete' ? 'trash' : 'x'}
+            onConfirm={confirm}
+            onClose={() => {
+              pending = null
+              handle.update()
+            }}
+          />
+        </div>
+      )
+    }
   },
 )
