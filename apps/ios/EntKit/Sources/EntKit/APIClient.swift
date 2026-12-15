@@ -117,6 +117,13 @@ public final class APIClient: Sendable {
         return try JSON.decoder().decode(T.self, from: data)
     }
 
+    static func plain(_ message: String) -> String {
+        if message.hasPrefix("no worker can take this sandbox") || message.hasPrefix("no other worker can take ") {
+            return "There's no room for a sandbox this size right now. Stop a sandbox you aren't using, pick a smaller size, or try again in a few minutes."
+        }
+        return message
+    }
+
     static func error(status: Int, data: Data) -> APIError {
         struct Body: Decodable {
             var error: String?
@@ -125,7 +132,7 @@ public final class APIClient: Sendable {
         }
         if let body = try? JSONDecoder().decode(Body.self, from: data), let message = body.error, !message.isEmpty {
             let link = body.link.flatMap { $0.url == nil ? nil : $0 }
-            return APIError(status: status, message: message, code: body.code ?? "", link: link)
+            return APIError(status: status, message: plain(message), code: body.code ?? "", link: link)
         }
         switch status {
         case 401: return APIError(status: status, message: "Your sign-in has expired.")

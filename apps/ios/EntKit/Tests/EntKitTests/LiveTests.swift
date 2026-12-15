@@ -129,6 +129,13 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
         }
     }
 
+    @Test func decodesAppRequestsAndSavedLogins() async throws {
+        let client = Live.client()
+        let requests = try await client.appRequests()
+        #expect(requests.allSatisfy { $0.state != .unknown && !$0.id.isEmpty })
+        _ = try await client.savedLogins()
+    }
+
     @Test func startsADeviceSignInWithoutApprovingIt() async throws {
         let client = APIClient(baseURL: Live.url!, token: nil, transport: Live.transport)
         let code = try await client.startDeviceSignIn(name: "ent for iOS tests")
@@ -274,5 +281,39 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
         try await account.delete(routine)
         await account.reloadRoutines()
         #expect(account.routine(routine.id) == nil)
+    }
+}
+
+@Suite(.enabled(if: Live.endToEnd), .serialized) struct LiveWriteTests {
+    @Test func explainsARefusedSandboxWithoutCreatingOne() async throws {
+        let client = Live.client()
+        let before = try await client.sandboxes().count
+        await #expect(throws: APIError.self) {
+            _ = try await client.createSandbox(name: "us-ios-app-refused", size: "no-such-size", template: nil)
+        }
+        do {
+            _ = try await client.createSandbox(name: "us-ios-app-refused", size: "no-such-size", template: nil)
+        } catch let error as APIError {
+            #expect((400...499).contains(error.status) || error.status == 503)
+            #expect(!error.message.isEmpty)
+            #expect(!error.message.hasPrefix("The server answered with status"))
+        }
+        let after = try await client.sandboxes()
+        #expect(after.count == before)
+        #expect(!after.contains { $0.name == "us-ios-app-refused" })
+    }
+
+    @MainActor @Test func addsAndRemovesAnEnvironmentVariable() async throws {
+        let client = Live.client()
+        let key = "US_IOS_APP_LIVE_\(Int(Date().timeIntervalSince1970) % 100000)"
+        try await client.setEnvironment([key: "1"])
+        do {
+            #expect(try await client.environment().contains { $0.key == key })
+        } catch {
+            try? await client.deleteEnvironment(key)
+            throw error
+        }
+        try await client.deleteEnvironment(key)
+        #expect(try await !client.environment().contains { $0.key == key })
     }
 }

@@ -34,6 +34,14 @@ enum BackgroundRefresh {
         UserDefaults.standard.set(data, forKey: watchKey)
     }
 
+    static func forget() {
+        UserDefaults.standard.removeObject(forKey: watchKey)
+        let center = UNUserNotificationCenter.current()
+        center.removeAllDeliveredNotifications()
+        center.removeAllPendingNotificationRequests()
+        center.setBadgeCount(0) { _ in }
+    }
+
     private static func previous() -> SessionWatch {
         guard let data = UserDefaults.standard.data(forKey: watchKey), let watch = try? JSONDecoder().decode(SessionWatch.self, from: data) else { return SessionWatch() }
         return watch

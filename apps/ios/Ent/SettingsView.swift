@@ -120,6 +120,7 @@ struct SettingsView: View {
             .confirmationDialog("Sign out of \(account.credentials.server.host ?? "this server")?", isPresented: $confirmSignOut, titleVisibility: .visible) {
                 Button("Sign Out", role: .destructive) {
                     signingOut = true
+                    BackgroundRefresh.forget()
                     Task { await app.signOut() }
                 }
             }
@@ -383,6 +384,9 @@ struct GitIdentityView: View {
         }
         .entPageBackground()
         .navigationTitle("Git Identity")
+        .onDisappear {
+            if !saving, settings.gitChanged { settings.revertGit() }
+        }
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
                 if saving {

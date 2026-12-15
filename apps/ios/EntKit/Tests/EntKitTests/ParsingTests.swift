@@ -172,6 +172,13 @@ import Testing
         #expect(shown.link?.title == "Add credit")
     }
 
+    @Test func explainsAFullServerWithoutNamingMachines() {
+        let body = #"{"error":"no worker can take this sandbox: gcp-n2 has 0 MB memory free; bat-worker-2 has 51 GB disk free"}"#
+        let error = APIClient.error(status: 503, data: Data(body.utf8))
+        #expect(error.message.hasPrefix("There's no room for a sandbox this size right now."))
+        #expect(!error.message.contains("gcp-n2"))
+    }
+
     @Test func dropsLinksThatAreNotWeb() {
         let body = #"{"error":"No.","link":{"label":"Run","href":"javascript:alert(1)"}}"#
         #expect(APIClient.error(status: 403, data: Data(body.utf8)).link == nil)

@@ -823,6 +823,7 @@ struct PortRow: View {
     let open: () -> Void
     let setPublic: (Bool) -> Void
     let unhost: () -> Void
+    @State private var confirmPublic = false
 
     var body: some View {
         HStack {
@@ -858,7 +859,7 @@ struct PortRow: View {
                     }
                     Button("Make Private", systemImage: "lock") { setPublic(false) }
                 } else {
-                    Button("Make Public", systemImage: "globe") { setPublic(true) }
+                    Button("Make Public", systemImage: "globe") { confirmPublic = true }
                 }
                 if port.hosted != nil {
                     Button("Stop Sharing", systemImage: "xmark.circle", role: .destructive, action: unhost)
@@ -869,6 +870,11 @@ struct PortRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.borderless)
+            .confirmationDialog("Make port \(port.port) public?", isPresented: $confirmPublic, titleVisibility: .visible) {
+                Button("Make Public") { setPublic(true) }
+            } message: {
+                Text("Anyone with the link can open it, without signing in.")
+            }
             .disabled(!running)
             .accessibilityLabel("Options for port \(port.port)")
         }

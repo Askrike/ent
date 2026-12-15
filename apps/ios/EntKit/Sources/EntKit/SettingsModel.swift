@@ -78,6 +78,11 @@ public final class SettingsModel {
         gitName != (integrations?.git.name ?? "") || gitEmail != (integrations?.git.email ?? "")
     }
 
+    public func revertGit() {
+        gitName = integrations?.git.name ?? ""
+        gitEmail = integrations?.git.email ?? ""
+    }
+
     public func saveGit() async {
         let identity = GitIdentity(name: gitName.trimmingCharacters(in: .whitespaces), email: gitEmail.trimmingCharacters(in: .whitespaces))
         do {
