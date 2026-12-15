@@ -409,7 +409,11 @@ func TestHostStopsSandboxesWithTheReasonTheExtensionGives(t *testing.T) {
 	connectWorker(t, s, "node1")
 	owner := addUser(t, s, "octocat", false)
 	running := ownedSandbox(t, s, owner, api.SandboxRunning)
-	stopped, err := fake.host.StopUserSandboxesBecause(t.Context(), owner.ID, "Stopped when your credit ran out")
+	stopper, ok := fake.host.(extend.ReasonedStopHost)
+	if !ok {
+		t.Fatal("the host cannot stop sandboxes with a reason")
+	}
+	stopped, err := stopper.StopUserSandboxesBecause(t.Context(), owner.ID, "Stopped when your credit ran out")
 	if err != nil || len(stopped) != 1 {
 		t.Fatalf("stopped %v %v", stopped, err)
 	}

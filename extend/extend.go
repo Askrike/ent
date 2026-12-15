@@ -21,8 +21,12 @@ type Host interface {
 	User(ctx context.Context, id string) (User, error)
 	Running(ctx context.Context, userID string) (Running, error)
 	StopUserSandboxes(ctx context.Context, userID string) ([]string, error)
-	StopUserSandboxesBecause(ctx context.Context, userID, reason string) ([]string, error)
 	UsageSegments(ctx context.Context, after int64, limit int) ([]UsageSegment, error)
+}
+
+type ReasonedStopHost interface {
+	Host
+	StopUserSandboxesBecause(ctx context.Context, userID, reason string) ([]string, error)
 }
 
 type ToolHost interface {
