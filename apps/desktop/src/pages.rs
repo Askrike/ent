@@ -10,15 +10,15 @@ use crate::time::until;
 use crate::ui::{self, Icon, button};
 use crate::workspace::{Route, Workspace};
 
-fn page(id: &'static str, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+pub(crate) fn page(id: &'static str, theme: &Theme) -> gpui::Stateful<gpui::Div> {
     div().id(id).size_full().overflow_y_scroll().bg(theme.page)
 }
 
-fn column() -> gpui::Div {
+pub(crate) fn column() -> gpui::Div {
     div().w_full().max_w(px(780.)).mx_auto().px_8().pt(px(crate::workspace::TOOLBAR_HEIGHT)).pb_10().flex().flex_col().gap_7()
 }
 
-fn heading(title: &str, subtitle: String, action: Option<AnyElement>, theme: &Theme) -> gpui::Div {
+pub(crate) fn heading(title: &str, subtitle: String, action: Option<AnyElement>, theme: &Theme) -> gpui::Div {
     div()
         .flex()
         .items_end()
@@ -193,6 +193,7 @@ impl Workspace {
         let integrations = store.integrations.clone().unwrap_or_default();
         let update = store.update.clone();
         let links = store.settings_links.clone();
+        let ext_pages = store.ext_pages.clone();
         let choice = self.theme_choice();
         let _ = window;
 
@@ -239,6 +240,18 @@ impl Workspace {
                             .when(!link.description.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.faint).child(link.description.clone()))),
                     )
                     .child(button(("settings-link", i), format!("Open {}", link.label.to_lowercase())).icon(Icon::External).small().on_click(move |_, _, cx| cx.open_url(&href))),
+            );
+        }
+        for (i, page_ref) in ext_pages.into_iter().enumerate() {
+            let title = page_ref.title.clone();
+            account = account.child(
+                row(1, &theme)
+                    .id(("settings-page", i))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme.hover))
+                    .on_click(cx.listener(move |this, _, window, cx| this.open_ext_page(page_ref.clone(), window, cx)))
+                    .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(title))
+                    .child(ui::icon(Icon::ChevronRight, 14., theme.faint)),
             );
         }
         if !me.timezone.is_empty() {

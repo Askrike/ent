@@ -5,6 +5,7 @@ mod app_icon;
 mod bench;
 mod desktop_view;
 mod dialogs;
+mod ext_page;
 mod input;
 mod markdown;
 mod notify;
