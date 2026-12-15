@@ -259,6 +259,18 @@ import Testing
         #expect(AttachmentTray.photoName(index: 1, now: Date(timeIntervalSince1970: 0)) == "photo-19700101-000000-2.jpg")
     }
 
+    @Test func followsAStartingSandboxWhileTheLiveFeedIsDown() async throws {
+        let transport = MockTransport()
+        transport.on("POST", "/api/v1/sandboxes/sb1/start", json: #"{"id":"sb1","name":"alpha","state":"starting"}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1", json: #"{"id":"sb1","name":"alpha","state":"running"}"#)
+        let account = account(transport)
+        account.upsert(Sandbox(id: "sb1", name: "alpha", state: .stopped))
+        try await account.start(account.sandbox("sb1")!)
+        #expect(account.sandbox("sb1")?.state == .starting)
+        await until({ account.sandbox("sb1")?.state == .running }, timeout: .seconds(10))
+        #expect(account.sandbox("sb1")?.state == .running)
+    }
+
     @Test func signsOutAndRevokesTheToken() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/tokens", json: #"[{"id":"tk1","name":"ent for iPhone","prefix":"bat_123456"},{"id":"tk2","name":"cli","prefix":"bat_999999"}]"#)

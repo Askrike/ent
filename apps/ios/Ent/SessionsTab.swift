@@ -47,6 +47,12 @@ struct SessionsTab: View {
         }
         .onChange(of: router.target) { _, _ in followRouter() }
         .onChange(of: account.sandboxes.count) { _, _ in followRouter() }
+        .onChange(of: account.loadState) { _, state in
+            followRouter()
+            guard state == .loaded, case .named(let sandbox, _)? = router.target else { return }
+            router.target = nil
+            actionError = ShownError(message: "That link is for a session in \(sandbox), which isn't one of your sandboxes on this server.")
+        }
         .onAppear(perform: followRouter)
     }
 

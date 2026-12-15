@@ -42,6 +42,7 @@ public final class Account {
     @ObservationIgnored private var sandboxRefreshes: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var closed = false
+    @ObservationIgnored private var settleWatches: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
     public init(credentials: Credentials, transport: any HTTPTransport, cache: DiskCache? = nil) {
@@ -79,6 +80,8 @@ public final class Account {
         refreshTask = nil
         for task in sandboxRefreshes.values { task.cancel() }
         sandboxRefreshes = [:]
+        for task in settleWatches.values { task.cancel() }
+        settleWatches = [:]
         saveTask?.cancel()
         closed = true
         cache.clear()
@@ -290,6 +293,7 @@ public final class Account {
         setState(sandbox.id, state)
         do {
             if let updated = try await call(client) { upsert(updated) }
+            followUntilSettled(sandbox.id)
         } catch {
             setState(sandbox.id, previous)
             throw error
@@ -321,9 +325,24 @@ public final class Account {
         do {
             let updated = try await call(client)
             upsert(updated)
+            followUntilSettled(sandbox.id)
         } catch {
             setState(sandbox.id, previous)
             throw error
+        }
+    }
+
+    func followUntilSettled(_ id: String) {
+        settleWatches[id]?.cancel()
+        settleWatches[id] = Task { [weak self] in
+            for _ in 0..<60 {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, !Task.isCancelled else { return }
+                guard let current = self.sandbox(id), current.state.isTransitioning else { break }
+                if case .live = self.connection { continue }
+                if let fresh = try? await self.client.sandbox(id) { self.upsert(fresh) }
+            }
+            self?.settleWatches[id] = nil
         }
     }
 
