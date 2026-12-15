@@ -47,3 +47,7 @@ type SlackAppRequest struct {
 type SlackLinkUpdate struct {
 	DefaultSandbox string `json:"defaultSandbox"`
 }
+
+type SlackInstallRequest struct {
+	BotToken string `json:"botToken"`
+}

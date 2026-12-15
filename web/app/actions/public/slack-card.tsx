@@ -37,6 +37,9 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
   let settingUp = false
   let saving = false
   let setupError: string | null = null
+  let pastingToken = false
+  let tokenSaving = false
+  let tokenError: string | null = null
   let busy = new Set<string>()
   let linkErrors = new Map<string, string>()
   let pending: Pending | null = null
@@ -75,6 +78,88 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
     }
     saving = false
     handle.update()
+  }
+
+  async function addFromToken(form: HTMLFormElement) {
+    tokenSaving = true
+    tokenError = null
+    handle.update()
+    try {
+      let botToken = String(new FormData(form).get('botToken') ?? '').trim()
+      status = await api<SlackStatus>('/api/v1/admin/slack/installations', { method: 'POST', body: { botToken } })
+      pastingToken = false
+      toast.success(`@${status.botName} is in Slack`, 'Now link your own Slack account below.')
+    } catch (caught) {
+      tokenError = errorMessage(caught)
+    }
+    tokenSaving = false
+    handle.update()
+  }
+
+  function TokenInstall() {
+    if (!status.admin || !status.installUrl) return null
+    if (!pastingToken) {
+      return (
+        <button
+          type="button"
+          class="btn btn-ghost btn-sm"
+          mix={on('click', () => {
+            pastingToken = true
+            tokenError = null
+            handle.update()
+          })}
+        >
+          Already added from Slack?
+        </button>
+      )
+    }
+    return (
+      <form
+        class="stack slack-form"
+        mix={on('submit', (event) => {
+          event.preventDefault()
+          addFromToken(event.currentTarget)
+        })}
+      >
+        <label class="field">
+          <span class="label">Bot User OAuth Token</span>
+          <input class="input mono" name="botToken" type="password" required autocomplete="off" spellcheck={false} placeholder="xoxb-…" />
+          <span class="hint">
+            If you pressed Install to Workspace in Slack's own app settings, ent never got the bot's token. Copy it from the app's OAuth &amp; Permissions page in Slack
+            {status.appId && (
+              <>
+                {' '}
+                (
+                <a class="link" href={`https://api.slack.com/apps/${encodeURIComponent(status.appId)}/oauth`} target="_blank" rel="noopener noreferrer">
+                  open it
+                  <Icon name="external" size={12} />
+                </a>
+                )
+              </>
+            )}
+            .
+          </span>
+        </label>
+        <ErrorText message={tokenError} />
+        <div class="row slack-form-foot">
+          <button type="submit" class="btn btn-primary" disabled={tokenSaving}>
+            {tokenSaving && <Spinner />}
+            Add the workspace
+          </button>
+          <button
+            type="button"
+            class="btn btn-ghost"
+            mix={on('click', () => {
+              pastingToken = false
+              tokenError = null
+              handle.update()
+            })}
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    )
   }
 
   async function setDefault(link: SlackLink, defaultSandbox: string) {
@@ -256,7 +341,10 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
               </button>
             </span>
           ) : (
-            <span>{InstallButton('Add to Slack', true)}</span>
+            <>
+              <span>{InstallButton('Add to Slack', true)}</span>
+              {TokenInstall()}
+            </>
           )}
         </li>
       </ol>

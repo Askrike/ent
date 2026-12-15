@@ -53,6 +53,14 @@ func newFakeSlack(t *testing.T) *fakeSlack {
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "ts": "1700000099.000100"})
 		case "oauth.v2.access":
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "access_token": "xoxb-new", "bot_user_id": "UBOT2", "team": map[string]any{"id": "T9", "name": "Beta"}})
+		case "auth.test":
+			if params["token"] != "xoxb-from-slack" {
+				json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "invalid_auth"})
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "team_id": "T7", "team": "Gamma", "user_id": "UBOT7", "bot_id": "B7"})
+		case "bots.info":
+			json.NewEncoder(w).Encode(map[string]any{"ok": true, "bot": map[string]any{"app_id": "A1"}})
 		case "users.info":
 			json.NewEncoder(w).Encode(map[string]any{"ok": true, "user": map[string]any{"name": "karl", "profile": map[string]any{"display_name": "Karl"}}})
 		case "conversations.list":
@@ -262,5 +270,38 @@ func TestSplitSandboxPrefix(t *testing.T) {
 	name, rest = splitSandboxPrefix("in the login page the button is gone")
 	if name != "" || rest != "in the login page the button is gone" {
 		t.Fatalf("got %q %q", name, rest)
+	}
+}
+
+func TestSlackInstallFromPastedBotToken(t *testing.T) {
+	s := newTestServer(t)
+	admin := addUser(t, s, "admin", true)
+	newFakeSlack(t)
+	setupSlack(t, s, admin)
+	post := func(body string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		s.handleAdminAddSlackInstall(rec, withUser(httptest.NewRequest(http.MethodPost, "/api/v1/admin/slack/installations", strings.NewReader(body)), admin))
+		return rec
+	}
+	if rec := post(`{"botToken":"xoxp-user"}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("user token: %d %s", rec.Code, rec.Body)
+	}
+	if rec := post(`{"botToken":"xoxb-wrong"}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_auth") {
+		t.Fatalf("rejected token: %d %s", rec.Code, rec.Body)
+	}
+	rec := post(`{"botToken":" xoxb-from-slack "}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("install: %d %s", rec.Code, rec.Body)
+	}
+	in, token, ok := s.slackInstall(t.Context(), "T7")
+	if !ok || token != "xoxb-from-slack" || in.TeamName != "Gamma" || in.BotUserID != "UBOT7" || in.InstalledBy != admin.Login {
+		t.Fatalf("installation = %+v token %q ok %v", in, token, ok)
+	}
+	s.changeSlackOrg(t.Context(), func(o *slackOrg) error {
+		o.AppID = "A2"
+		return nil
+	})
+	if rec := post(`{"botToken":"xoxb-from-slack"}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "A1") {
+		t.Fatalf("token of another app: %d %s", rec.Code, rec.Body)
 	}
 }

@@ -379,6 +379,7 @@ func (s *Server) handleSlackCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	s.slack.mu.Unlock()
 	if !ok || time.Now().After(p.expires) {
+		s.log.Warn("Slack callback without a live state", "known", ok, "error", q.Get("error"))
 		s.unknownSlackCallback(w, r)
 		return
 	}
@@ -387,6 +388,7 @@ func (s *Server) handleSlackCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if e := q.Get("error"); e != "" {
+		s.log.Warn("Slack refused the sign-in", "kind", p.kind, "error", e)
 		appPage(w, http.StatusBadRequest, "Slack was not connected", e, "/settings/apps")
 		return
 	}
@@ -461,30 +463,16 @@ func (s *Server) finishSlackInstall(w http.ResponseWriter, r *http.Request, o sl
 	ctx := r.Context()
 	var access slackV2Access
 	if err := slack.CallForm(ctx, "oauth.v2.access", url.Values{"code": {code}, "redirect_uri": {s.slackRedirectURL()}}, o.ClientID, sec.ClientSecret, &access); err != nil {
+		s.log.Warn("Slack install failed", "step", "oauth.v2.access", "err", err)
 		appPage(w, http.StatusBadGateway, "ent was not added to Slack", err.Error(), "/settings/apps")
 		return
 	}
-	domain := ""
-	var info struct {
-		Team struct {
-			Domain string `json:"domain"`
-		} `json:"team"`
-	}
-	if slack.Call(ctx, access.AccessToken, "team.info", map[string]any{}, &info) == nil {
-		domain = info.Team.Domain
-	}
-	sealed, err := s.sealApp("slack-install:"+access.Team.ID, access.AccessToken)
+	install, err := s.saveSlackInstall(ctx, p.userID, access.AccessToken, access.Team.ID, access.Team.Name, access.BotUserID)
 	if err != nil {
+		s.log.Warn("Slack install failed", "step", "save", "team", access.Team.ID, "err", err)
 		appPage(w, http.StatusInternalServerError, "ent was not added to Slack", err.Error(), "/settings/apps")
 		return
 	}
-	installer, _ := s.store.User(ctx, p.userID)
-	install := slackInstall{SlackInstallation: api.SlackInstallation{TeamID: access.Team.ID, TeamName: access.Team.Name, TeamDomain: domain, BotUserID: access.BotUserID, InstalledBy: installer.Login, InstalledAt: time.Now().UTC()}, Sealed: sealed}
-	s.changeSlackOrg(ctx, func(o *slackOrg) error {
-		o.Installations = slices.DeleteFunc(o.Installations, func(in slackInstall) bool { return in.TeamID == install.TeamID })
-		o.Installations = append(o.Installations, install)
-		return nil
-	})
 	if access.AuthedUser.ID != "" {
 		name := s.slackUserName(ctx, access.AccessToken, access.AuthedUser.ID)
 		s.saveSlackLink(ctx, p.userID, api.SlackLink{TeamID: install.TeamID, TeamName: install.TeamName, SlackUserID: access.AuthedUser.ID, SlackName: name})
@@ -496,10 +484,96 @@ func (s *Server) finishSlackInstall(w http.ResponseWriter, r *http.Request, o sl
 	appPage(w, http.StatusOK, "@"+o.BotName+" is in "+install.TeamName, "Mention @"+o.BotName+" in a channel (invite it first with /invite @"+o.BotName+") or send it a direct message. Your Slack account is linked; teammates link theirs in Settings → Apps → Slack.", "")
 }
 
+func (s *Server) saveSlackInstall(ctx context.Context, installerID, token, teamID, teamName, botUserID string) (slackInstall, error) {
+	if teamID == "" || token == "" {
+		return slackInstall{}, errors.New("Slack did not say which workspace ent was added to")
+	}
+	domain := ""
+	var info struct {
+		Team struct {
+			Name   string `json:"name"`
+			Domain string `json:"domain"`
+		} `json:"team"`
+	}
+	if slack.Call(ctx, token, "team.info", map[string]any{}, &info) == nil {
+		domain = info.Team.Domain
+		teamName = cmpOr(teamName, info.Team.Name)
+	}
+	sealed, err := s.sealApp("slack-install:"+teamID, token)
+	if err != nil {
+		return slackInstall{}, err
+	}
+	installer, _ := s.store.User(ctx, installerID)
+	install := slackInstall{SlackInstallation: api.SlackInstallation{TeamID: teamID, TeamName: cmpOr(teamName, teamID), TeamDomain: domain, BotUserID: botUserID, InstalledBy: installer.Login, InstalledAt: time.Now().UTC()}, Sealed: sealed}
+	err = s.changeSlackOrg(ctx, func(o *slackOrg) error {
+		o.Installations = slices.DeleteFunc(o.Installations, func(in slackInstall) bool { return in.TeamID == install.TeamID })
+		o.Installations = append(o.Installations, install)
+		return nil
+	})
+	return install, err
+}
+
+type slackAuthTest struct {
+	TeamID string `json:"team_id"`
+	Team   string `json:"team"`
+	UserID string `json:"user_id"`
+	BotID  string `json:"bot_id"`
+}
+
+type slackBotInfo struct {
+	Bot struct {
+		AppID string `json:"app_id"`
+	} `json:"bot"`
+}
+
+func (s *Server) handleAdminAddSlackInstall(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	var req api.SlackInstallRequest
+	if err := readJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	token := strings.TrimSpace(req.BotToken)
+	if !strings.HasPrefix(token, "xoxb-") {
+		writeError(w, http.StatusBadRequest, "paste the Bot User OAuth Token, which starts with xoxb-")
+		return
+	}
+	o := s.slackOrg(ctx)
+	if _, ok := s.slackSecrets(o); !ok {
+		writeError(w, http.StatusConflict, errSlackNotSetUp.Error())
+		return
+	}
+	var who slackAuthTest
+	if err := slack.CallForm(ctx, "auth.test", url.Values{"token": {token}}, "", "", &who); err != nil {
+		writeError(w, http.StatusBadRequest, "Slack did not accept the token: "+err.Error())
+		return
+	}
+	if who.BotID == "" || who.TeamID == "" {
+		writeError(w, http.StatusBadRequest, "that is not a bot token for a workspace")
+		return
+	}
+	var bot slackBotInfo
+	if err := slack.CallForm(ctx, "bots.info", url.Values{"token": {token}, "bot": {who.BotID}}, "", "", &bot); err != nil {
+		writeError(w, http.StatusBadGateway, "Slack did not say which app the token belongs to: "+err.Error())
+		return
+	}
+	if o.AppID != "" && bot.Bot.AppID != o.AppID {
+		writeError(w, http.StatusBadRequest, "that token belongs to Slack app "+cmpOr(bot.Bot.AppID, "unknown")+", not "+o.AppID)
+		return
+	}
+	if _, err := s.saveSlackInstall(ctx, principalFrom(ctx).user.ID, token, who.TeamID, who.Team, who.UserID); err != nil {
+		s.log.Warn("Slack install failed", "step", "save", "team", who.TeamID, "err", err)
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.handleSlackStatus(w, r)
+}
+
 func (s *Server) finishSlackLink(w http.ResponseWriter, r *http.Request, o slackOrg, sec slackSecrets, p slackPending, code string) {
 	ctx := r.Context()
 	var tok slackOpenIDToken
 	if err := slack.CallForm(ctx, "openid.connect.token", url.Values{"code": {code}, "redirect_uri": {s.slackRedirectURL()}, "client_id": {o.ClientID}, "client_secret": {sec.ClientSecret}}, "", "", &tok); err != nil {
+		s.log.Warn("Slack link failed", "step", "openid.connect.token", "err", err)
 		appPage(w, http.StatusBadGateway, "Slack was not linked", err.Error(), "/settings/apps")
 		return
 	}

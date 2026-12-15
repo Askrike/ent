@@ -35,6 +35,7 @@ var auditedAdminRoutes = map[string]auditedRoute{
 	"DELETE /api/v1/admin/apps/{app}":                 {"settings.app_delete", "app"},
 	"POST /api/v1/admin/slack/app":                    {"settings.slack_app_set", "slack"},
 	"DELETE /api/v1/admin/slack/app":                  {"settings.slack_app_delete", "slack"},
+	"POST /api/v1/admin/slack/installations":          {"settings.slack_install_add", "slack"},
 	"DELETE /api/v1/admin/slack/installations/{team}": {"settings.slack_install_delete", "slack"},
 	"POST /api/v1/integrations/github/manifest":       {"settings.github_app_create", "github"},
 	"DELETE /api/v1/integrations/github":              {"settings.github_app_delete", "github"},
