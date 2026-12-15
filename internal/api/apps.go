@@ -2,6 +2,9 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
 	"time"
 )
 
@@ -21,18 +24,19 @@ const (
 )
 
 type App struct {
-	ID          string         `json:"id"`
-	Name        string         `json:"name"`
-	Description string         `json:"description,omitempty"`
-	Category    string         `json:"category,omitempty"`
-	Domain      string         `json:"domain,omitempty"`
-	MCPURL      string         `json:"mcpUrl"`
-	Source      string         `json:"source"`
-	Auth        AppAuth        `json:"auth"`
-	Enabled     bool           `json:"enabled"`
-	Ready       bool           `json:"ready"`
-	NeedsAdmin  string         `json:"needsAdmin,omitempty"`
-	Connection  *AppConnection `json:"connection,omitempty"`
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Category    string          `json:"category,omitempty"`
+	Domain      string          `json:"domain,omitempty"`
+	MCPURL      string          `json:"mcpUrl"`
+	Source      string          `json:"source"`
+	Auth        AppAuth         `json:"auth"`
+	Enabled     bool            `json:"enabled"`
+	Ready       bool            `json:"ready"`
+	NeedsAdmin  string          `json:"needsAdmin,omitempty"`
+	Connection  *AppConnection  `json:"connection,omitempty"`
+	Connections []AppConnection `json:"connections,omitempty"`
 }
 
 type AppAuth struct {
@@ -51,6 +55,8 @@ type AppAuth struct {
 }
 
 type AppConnection struct {
+	Account     string    `json:"account,omitempty"`
+	Identity    string    `json:"identity,omitempty"`
 	Status      string    `json:"status"`
 	Error       string    `json:"error,omitempty"`
 	ConnectedAt time.Time `json:"connectedAt"`
@@ -66,7 +72,9 @@ type AppsList struct {
 }
 
 type AppKeyRequest struct {
-	Key string `json:"key"`
+	Key       string `json:"key"`
+	Account   string `json:"account,omitempty"`
+	RequestID string `json:"requestId,omitempty"`
 }
 
 type AppSettingsRequest struct {
@@ -104,6 +112,7 @@ type AppRequest struct {
 	ToolUseID   string    `json:"toolUseId,omitempty"`
 	AppID       string    `json:"appId"`
 	AppName     string    `json:"appName"`
+	Account     string    `json:"account,omitempty"`
 	AppDomain   string    `json:"appDomain,omitempty"`
 	AuthKind    string    `json:"authKind"`
 	Reason      string    `json:"reason,omitempty"`
@@ -116,6 +125,7 @@ type AppRequest struct {
 
 type AppConnectCreate struct {
 	App       string `json:"app"`
+	Account   string `json:"account,omitempty"`
 	Reason    string `json:"reason,omitempty"`
 	ToolUseID string `json:"toolUseId,omitempty"`
 	ClaudeID  string `json:"claudeId,omitempty"`
@@ -147,4 +157,29 @@ type AppToolCall struct {
 	Arguments json.RawMessage `json:"arguments,omitempty"`
 	ClaudeID  string          `json:"claudeId,omitempty"`
 	ToolUseID string          `json:"toolUseId,omitempty"`
+}
+
+const AppAccountNameLimit = 16
+
+var appAccountPattern = regexp.MustCompile(`^[a-z][a-z0-9]*$`)
+
+var ErrAppAccountName = errors.New("Name the account with up to 16 lowercase letters and digits, starting with a letter, such as work or personal.")
+
+func AppAccountName(raw string) (string, error) {
+	name := strings.ToLower(strings.TrimSpace(raw))
+	if name == "" {
+		return "", nil
+	}
+	if len(name) > AppAccountNameLimit || !appAccountPattern.MatchString(name) {
+		return "", ErrAppAccountName
+	}
+	return name, nil
+}
+
+func AppToolPrefix(appID, account string) string {
+	prefix := strings.ReplaceAll(appID, "-", "") + "_"
+	if account != "" {
+		prefix += account + "_"
+	}
+	return prefix
 }

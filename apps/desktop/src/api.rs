@@ -728,6 +728,7 @@ pub struct AppRequest {
     pub sandbox_name: String,
     pub claude_id: String,
     pub app_name: String,
+    pub account: String,
     pub reason: String,
     pub state: String,
     pub connect_url: String,
@@ -741,6 +742,14 @@ impl AppRequest {
 
     pub fn pay(&self) -> bool {
         self.kind == "pay"
+    }
+
+    pub fn app_label(&self) -> String {
+        if self.account.is_empty() {
+            self.app_name.clone()
+        } else {
+            format!("{} ({})", self.app_name, self.account)
+        }
     }
 }
 

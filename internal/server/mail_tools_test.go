@@ -26,10 +26,18 @@ type fakeGoogle struct {
 	searches  atomic.Int32
 	refuse    atomic.Bool
 	tokenForm url.Values
+	nextEmail string
+	emails    map[string]string
+	searchBy  []string
 }
 
 func newFakeGoogle(t *testing.T) *fakeGoogle {
-	f := &fakeGoogle{valid: map[string]bool{}}
+	f := &fakeGoogle{valid: map[string]bool{}, emails: map[string]string{}}
+	emailOf := func(r *http.Request) string {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return cmpOr(f.emails[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")], "member@example.com")
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /token", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -52,7 +60,8 @@ func newFakeGoogle(t *testing.T) *fakeGoogle {
 		}
 		tok := fmt.Sprintf("ya29.%d", f.issued.Add(1))
 		f.mu.Lock()
-		f.valid = map[string]bool{tok: true}
+		f.valid[tok] = true
+		f.emails[tok] = f.nextEmail
 		f.mu.Unlock()
 		out := map[string]any{"access_token": tok, "token_type": "Bearer", "expires_in": 3599, "scope": "https://www.googleapis.com/auth/gmail.modify"}
 		if r.PostForm.Get("grant_type") == "authorization_code" {
@@ -62,13 +71,17 @@ func newFakeGoogle(t *testing.T) *fakeGoogle {
 	})
 	api := http.NewServeMux()
 	api.HandleFunc("GET /users/me/profile", func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]string{"emailAddress": "member@example.com"})
+		json.NewEncoder(w).Encode(map[string]string{"emailAddress": emailOf(r)})
 	})
 	api.HandleFunc("GET /users/me/labels", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]any{"labels": []map[string]string{{"id": "INBOX", "name": "INBOX", "type": "system"}}})
 	})
 	api.HandleFunc("GET /users/me/messages", func(w http.ResponseWriter, r *http.Request) {
 		f.searches.Add(1)
+		by := emailOf(r)
+		f.mu.Lock()
+		f.searchBy = append(f.searchBy, by)
+		f.mu.Unlock()
 		json.NewEncoder(w).Encode(map[string]any{"messages": []map[string]string{{"id": "m1"}}})
 	})
 	api.HandleFunc("GET /users/me/messages/m1", func(w http.ResponseWriter, r *http.Request) {
@@ -129,10 +142,19 @@ func setAppClient(t *testing.T, s *Server, admin api.User, id, clientID, secret 
 
 func signInGmail(t *testing.T, s *Server, u api.User, requestID string) *httptest.ResponseRecorder {
 	t.Helper()
-	target := "/api/v1/apps/gmail/authorize"
+	return signInGmailAccount(t, s, u, requestID, "")
+}
+
+func signInGmailAccount(t *testing.T, s *Server, u api.User, requestID, account string) *httptest.ResponseRecorder {
+	t.Helper()
+	params := url.Values{}
 	if requestID != "" {
-		target += "?request=" + requestID
+		params.Set("request", requestID)
 	}
+	if account != "" {
+		params.Set("account", account)
+	}
+	target := "/api/v1/apps/gmail/authorize?" + params.Encode()
 	authReq := httptest.NewRequest(http.MethodGet, target, nil)
 	authReq.SetPathValue("app", "gmail")
 	rec := httptest.NewRecorder()
@@ -179,7 +201,7 @@ func TestGmailConnectToolsAndRefresh(t *testing.T) {
 	if cb.Code != http.StatusOK || !strings.Contains(cb.Body.String(), "8 tools") {
 		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
 	}
-	conn, ok := s.connection(t.Context(), member.ID, "gmail")
+	conn, ok := s.connection(t.Context(), member.ID, "gmail", "")
 	if !ok || conn.Status != api.AppConnected || conn.Error != "" || conn.Tools != 8 {
 		t.Fatalf("connection: %+v", conn)
 	}
@@ -200,7 +222,7 @@ func TestGmailConnectToolsAndRefresh(t *testing.T) {
 	if sendAnn.ReadOnlyHint || sendAnn.DestructiveHint == nil || !*sendAnn.DestructiveHint || !searchAnn.ReadOnlyHint {
 		t.Fatalf("annotations: send %+v search %+v", sendAnn, searchAnn)
 	}
-	if !strings.HasPrefix(names["gmail_search"].Description, "[Gmail] ") {
+	if !strings.HasPrefix(names["gmail_search"].Description, "[Gmail, member@example.com] ") {
 		t.Fatalf("description: %q", names["gmail_search"].Description)
 	}
 
@@ -249,7 +271,7 @@ func TestGmailRefreshFailureAsksToReconnect(t *testing.T) {
 	if !res.IsError || !strings.Contains(text, `connect_app with app "gmail"`) {
 		t.Fatalf("call with a dead sign-in: %s", text)
 	}
-	if conn, _ := s.connection(t.Context(), admin.ID, "gmail"); conn.Status != api.AppNeedsReauth {
+	if conn, _ := s.connection(t.Context(), admin.ID, "gmail", ""); conn.Status != api.AppNeedsReauth {
 		t.Fatalf("connection after a failed refresh: %+v", conn)
 	}
 }
@@ -287,5 +309,112 @@ func TestOutlookAuthorizeUsesPublicClientWithoutSecret(t *testing.T) {
 	q := loc.Query()
 	if rec.Code != http.StatusFound || loc.Host != "login.microsoftonline.com" || loc.Path != "/common/oauth2/v2.0/authorize" || q.Get("client_id") != "ms-client" || q.Get("scope") != "offline_access User.Read Mail.ReadWrite Mail.Send" || q.Has("resource") || q.Get("code_challenge") == "" {
 		t.Fatalf("authorize: %d %s", rec.Code, loc)
+	}
+}
+
+func TestTwoGmailAccountsGetTheirOwnToolsAndTokens(t *testing.T) {
+	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
+	f := newFakeGoogle(t)
+	pointBuiltinAt(t, "gmail", f.URL+"/gmail/v1", f.URL+"/authorize", f.URL+"/token")
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	setAppClient(t, s, admin, "gmail", "google-client", "google-secret")
+	sandbox := store.SandboxRecord{ID: "sbmail", Name: "box", UserID: member.ID}
+
+	f.nextEmail = "me@home.example"
+	if cb := signInGmail(t, s, member, ""); cb.Code != http.StatusOK {
+		t.Fatalf("first sign-in: %d %s", cb.Code, cb.Body)
+	}
+
+	again, _ := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "gmail"})
+	if !again.Done || !strings.Contains(again.Message, "already connected") || !strings.Contains(again.Message, "me@home.example") || !strings.Contains(again.Message, "account set to a short lowercase name") {
+		t.Fatalf("connect without an account while one is connected: %+v", again)
+	}
+	if bad, _ := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "gmail", Account: "my work"}); !bad.Done || !strings.Contains(bad.Message, "lowercase letters and digits") {
+		t.Fatalf("connect with an unusable account name: %+v", bad)
+	}
+
+	created, err := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "gmail", Account: "Work", Reason: "read work mail"})
+	if err != nil || created.Done || created.Request == nil || created.Request.Account != "work" || !strings.Contains(created.Request.ConnectURL, "account=work") {
+		t.Fatalf("connect a second account: %+v %v", created, err)
+	}
+	f.nextEmail = "me@work.example"
+	if cb := signInGmailAccount(t, s, member, created.Request.ID, "work"); cb.Code != http.StatusOK || !strings.Contains(cb.Body.String(), "Gmail (work) is connected") {
+		t.Fatalf("second sign-in: %d %s", cb.Code, cb.Body)
+	}
+	if req, _ := s.appRequest(created.Request.ID); req.State != api.AppRequestConnected {
+		t.Fatalf("request after the second sign-in: %+v", req)
+	}
+
+	tools := s.appTools(t.Context(), member.ID)
+	names := map[string]api.AppTool{}
+	for _, tool := range tools.Tools {
+		names[tool.Name] = tool
+	}
+	if len(tools.Tools) != 16 || !strings.HasPrefix(names["gmail_search"].Description, "[Gmail, me@home.example] ") || !strings.HasPrefix(names["gmail_work_search"].Description, "[Gmail, account work, me@work.example] ") {
+		t.Fatalf("tools for two accounts: %+v", tools.Tools)
+	}
+
+	for _, name := range []string{"gmail_work_search", "gmail_search"} {
+		if res := s.callAppTool(t.Context(), member.ID, api.AppToolCall{Name: name, Arguments: json.RawMessage(`{}`)}); res.IsError {
+			t.Fatalf("%s: %s", name, res.Content[0].(*mcp.TextContent).Text)
+		}
+	}
+	f.mu.Lock()
+	searchBy := append([]string(nil), f.searchBy...)
+	f.mu.Unlock()
+	if len(searchBy) != 2 || searchBy[0] != "me@work.example" || searchBy[1] != "me@home.example" {
+		t.Fatalf("searches went to %v", searchBy)
+	}
+
+	list := httptest.NewRecorder()
+	s.handleListApps(list, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/apps", nil), member))
+	var listed api.AppsList
+	json.Unmarshal(list.Body.Bytes(), &listed)
+	var gmail api.App
+	for _, a := range listed.Apps {
+		if a.ID == "gmail" {
+			gmail = a
+		}
+	}
+	if len(gmail.Connections) != 2 || gmail.Connections[0].Account != "" || gmail.Connections[0].Identity != "me@home.example" || gmail.Connections[1].Account != "work" || gmail.Connections[1].Identity != "me@work.example" {
+		t.Fatalf("listed connections: %+v", gmail.Connections)
+	}
+
+	del := httptest.NewRequest(http.MethodDelete, "/api/v1/apps/gmail/connection?account=work", nil)
+	del.SetPathValue("app", "gmail")
+	rec := httptest.NewRecorder()
+	s.handleDeleteAppConnection(rec, withUser(del, member))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("disconnect work: %d %s", rec.Code, rec.Body)
+	}
+	if res := s.callAppTool(t.Context(), member.ID, api.AppToolCall{Name: "gmail_work_search"}); !res.IsError {
+		t.Fatal("the disconnected account still answers")
+	}
+	if res := s.callAppTool(t.Context(), member.ID, api.AppToolCall{Name: "gmail_search", Arguments: json.RawMessage(`{}`)}); res.IsError {
+		t.Fatalf("the other account stopped working: %s", res.Content[0].(*mcp.TextContent).Text)
+	}
+}
+
+func TestReconnectingAStaleAccountNeedsNoAccountName(t *testing.T) {
+	s := newTestServer(t)
+	turnBuiltinAppsOn(t, s)
+	f := newFakeGoogle(t)
+	pointBuiltinAt(t, "gmail", f.URL+"/gmail/v1", f.URL+"/authorize", f.URL+"/token")
+	admin := addUser(t, s, "admin", true)
+	setAppClient(t, s, admin, "gmail", "google-client", "google-secret")
+	sandbox := store.SandboxRecord{ID: "sbmail", Name: "box", UserID: admin.ID}
+	signInGmail(t, s, admin, "")
+	signInGmailAccount(t, s, admin, "", "work")
+	s.markConnection(t.Context(), admin.ID, "gmail", "work", api.AppNeedsReauth, "signed out", -1)
+
+	res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "gmail_work_search"})
+	if text := res.Content[0].(*mcp.TextContent).Text; !res.IsError || !strings.Contains(text, `connect_app with app "gmail" and account "work"`) {
+		t.Fatalf("call on a stale account: %s", text)
+	}
+	out, _ := s.createAppRequest(t.Context(), sandbox, api.AppConnectCreate{App: "gmail"})
+	if out.Done || out.Request == nil || out.Request.Account != "work" {
+		t.Fatalf("connect_app without an account while one account is stale: %+v", out)
 	}
 }

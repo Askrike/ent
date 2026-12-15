@@ -1,4 +1,4 @@
-import type { App, AppAuthKind, AppRequest } from './types.ts'
+import type { App, AppAuthKind, AppConnection, AppRequest } from './types.ts'
 
 export const connectAppTool = 'mcp__apps__connect_app'
 
@@ -51,12 +51,45 @@ export function findAppRequest(requests: AppRequest[], toolUseId: string | undef
 
 export type AppTone = 'success' | 'warn' | 'muted' | 'accent'
 
+export function appConnections(app: Pick<App, 'connection' | 'connections'>): AppConnection[] {
+  return app.connections ?? (app.connection ? [app.connection] : [])
+}
+
+export function listsAccounts(app: Pick<App, 'connection' | 'connections'>) {
+  let connections = appConnections(app)
+  return connections.length > 1 || connections.some((connection) => !!connection.account)
+}
+
+export const accountNameLimit = 16
+
+export function accountName(raw: string) {
+  return raw.trim().toLowerCase()
+}
+
+export function validAccountName(name: string) {
+  return name.length <= accountNameLimit && /^[a-z][a-z0-9]*$/.test(name)
+}
+
+export function accountLabel(name: string, account?: string) {
+  return account ? `${name} (${account})` : name
+}
+
+export function accountToolPrefix(appId: string, account?: string) {
+  return `${toolPrefix(appId)}_${account ? `${account}_` : ''}`
+}
+
+export function connectionKey(appId: string, account?: string) {
+  return account ? `${appId}/${account}` : appId
+}
+
 export function appStatus(app: App): { label: string; tone: AppTone } | null {
   if (!app.enabled) return { label: 'Off', tone: 'muted' }
   if (app.needsAdmin) return { label: 'Needs an admin', tone: 'warn' }
-  if (app.connection?.status === 'needs_reauth') return { label: 'Needs sign-in again', tone: 'warn' }
-  if (app.connection?.status === 'connected') {
-    let tools = app.connection.tools
+  let connections = appConnections(app)
+  if (connections.some((connection) => connection.status === 'needs_reauth')) return { label: 'Needs sign-in again', tone: 'warn' }
+  if (connections.length > 1) return { label: `Connected · ${connections.length} accounts`, tone: 'success' }
+  if (connections[0]?.status === 'connected') {
+    let tools = connections[0].tools
     return { label: tools > 0 ? `Connected · ${tools} ${tools === 1 ? 'tool' : 'tools'}` : 'Connected', tone: 'success' }
   }
   return null
@@ -70,19 +103,24 @@ export function connectsItself(app: Pick<App, 'auth'>) {
   return app.auth.kind === 'none' || (app.auth.kind === 'key' && !!app.auth.shared)
 }
 
-export type AppAction = 'connect' | 'reconnect' | 'key' | 'disconnect' | 'none'
+export type AppAction = 'connect' | 'reconnect' | 'key' | 'disconnect' | 'add' | 'none'
+
+export function connectionActions(app: App, connection: AppConnection): AppAction[] {
+  if (!app.ready || connectsItself(app)) return []
+  if (connection.status === 'needs_reauth') return [takesPersonalKey(app) ? 'key' : 'reconnect', 'disconnect']
+  return ['disconnect']
+}
 
 export function appActions(app: App): AppAction[] {
   if (!app.ready || connectsItself(app)) return []
-  let status = app.connection?.status
-  let start: AppAction = takesPersonalKey(app) ? 'key' : 'connect'
-  if (status === 'needs_reauth') return [takesPersonalKey(app) ? 'key' : 'reconnect', 'disconnect']
-  if (status === 'connected') return ['disconnect']
-  return [start]
+  let connections = appConnections(app)
+  if (connections.length === 0) return [takesPersonalKey(app) ? 'key' : 'connect']
+  if (listsAccounts(app)) return ['add']
+  return [...connectionActions(app, connections[0]), 'add']
 }
 
 export function isConnected(app: App) {
-  return app.enabled && !!app.connection
+  return app.enabled && appConnections(app).length > 0
 }
 
 export function matchesQuery(app: App, query: string) {
@@ -101,7 +139,7 @@ export interface AppGroup {
 const byName = (a: App, b: App) => a.name.localeCompare(b.name)
 
 export function waitsForSetup(app: App) {
-  return app.enabled && !!app.needsAdmin && !app.connection
+  return app.enabled && !!app.needsAdmin && appConnections(app).length === 0
 }
 
 export const pinnedGroups = ['setup', 'connected']
@@ -136,9 +174,10 @@ export function adminAppGroups(apps: App[]): AppGroup[] {
   return groups
 }
 
-export function authorizeHref(appId: string, options: { request?: string; returnTo?: string } = {}) {
+export function authorizeHref(appId: string, options: { request?: string; returnTo?: string; account?: string } = {}) {
   let params = new URLSearchParams()
   if (options.request) params.set('request', options.request)
+  if (options.account) params.set('account', options.account)
   if (options.returnTo) params.set('return', options.returnTo)
   let query = params.toString()
   return `/api/v1/apps/${encodeURIComponent(appId)}/authorize${query ? `?${query}` : ''}`

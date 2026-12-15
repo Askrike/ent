@@ -292,7 +292,7 @@ func TestAppTokensRefreshWhenRejected(t *testing.T) {
 		t.Fatalf("first call: %+v", res.Content)
 	}
 	f.revokeAll()
-	s.dropRemote(admin.ID, "fake-tracker")
+	s.dropRemote(admin.ID, "fake-tracker", "")
 	res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "faketracker_echo", Arguments: json.RawMessage(`{"text":"two"}`)})
 	if res.IsError {
 		t.Fatalf("call after revoke: %+v", res.Content[0])
@@ -393,12 +393,18 @@ func TestMembersOnlySeeAppsTheyCanConnect(t *testing.T) {
 }
 
 func TestExposedToolNamesFitClaudeLimits(t *testing.T) {
-	long := exposedToolName("very-long-app-name", strings.Repeat("do_something_", 8))
+	long := exposedToolName("very-long-app-name", "", strings.Repeat("do_something_", 8))
 	if len("mcp__apps__"+long) > 64 {
 		t.Fatalf("%q is too long", long)
 	}
-	if exposedToolName("linear", "create issue!") != "linear_create_issue_" {
-		t.Fatalf("got %q", exposedToolName("linear", "create issue!"))
+	if got := exposedToolName("linear", "work", "create issue!"); got != "linear_work_create_issue_" {
+		t.Fatalf("account tool name: %q", got)
+	}
+	if a, b := exposedToolName("very-long-app-name", "", strings.Repeat("x", 80)), exposedToolName("very-long-app-name", "two", strings.Repeat("x", 80)); a == b || len(b) > appToolNameLimit {
+		t.Fatalf("long names for two accounts: %q %q", a, b)
+	}
+	if exposedToolName("linear", "", "create issue!") != "linear_create_issue_" {
+		t.Fatalf("got %q", exposedToolName("linear", "", "create issue!"))
 	}
 }
 
@@ -506,7 +512,7 @@ func TestAppInsufficientScopeAsksToReconnectWithMoreScopes(t *testing.T) {
 	if cb := signInFake(t, s, admin, ""); cb.Code != http.StatusOK {
 		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
 	}
-	if _, err := s.remoteTools(t.Context(), admin.ID, mustResolve(t, s, "fake-tracker")); err != nil {
+	if _, err := s.remoteTools(t.Context(), admin.ID, mustResolve(t, s, "fake-tracker"), ""); err != nil {
 		t.Fatalf("tools: %v", err)
 	}
 	f.mu.Lock()
@@ -516,7 +522,7 @@ func TestAppInsufficientScopeAsksToReconnectWithMoreScopes(t *testing.T) {
 	if !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "needs to be connected again") {
 		t.Fatalf("call with too little scope: %+v", res.Content[0])
 	}
-	conn, _ := s.connection(t.Context(), admin.ID, "fake-tracker")
+	conn, _ := s.connection(t.Context(), admin.ID, "fake-tracker", "")
 	if conn.Status != api.AppNeedsReauth || !strings.Contains(conn.Error, "mcp.write") {
 		t.Fatalf("connection: %+v", conn)
 	}
@@ -665,10 +671,10 @@ func TestRevokedAppSignInSaysToSignInAgainInPlainWords(t *testing.T) {
 	f.refuseRefresh = true
 	f.mu.Unlock()
 	a, _ := s.resolvedApp(t.Context(), "fake-tracker")
-	if _, err := s.appCredential(t.Context(), admin.ID, a, true); err == nil {
+	if _, err := s.appCredential(t.Context(), admin.ID, a, "", true); err == nil {
 		t.Fatal("refresh with a revoked token worked")
 	}
-	conn, _ := s.connection(t.Context(), admin.ID, "fake-tracker")
+	conn, _ := s.connection(t.Context(), admin.ID, "fake-tracker", "")
 	if conn.Status != api.AppNeedsReauth || conn.Error != "Fake Tracker signed you out, or the sign-in expired. Sign in again to keep using it." {
 		t.Fatalf("connection: %+v", conn)
 	}
@@ -696,11 +702,11 @@ func TestRemovingACustomAppForgetsEveryonesConnection(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
 	}
-	if _, ok := s.connection(t.Context(), admin.ID, "fake-tracker"); ok {
+	if _, ok := s.connection(t.Context(), admin.ID, "fake-tracker", ""); ok {
 		t.Fatal("the connection outlived its app")
 	}
 	addFakeApp(t, s, admin, f)
-	if _, ok := s.connection(t.Context(), admin.ID, "fake-tracker"); ok {
+	if _, ok := s.connection(t.Context(), admin.ID, "fake-tracker", ""); ok {
 		t.Fatal("adding the app again brought the old connection back")
 	}
 }
@@ -744,7 +750,7 @@ func TestRevokedAppToolCallAsksToConnectAgainWithoutTransportNoise(t *testing.T)
 	f.mu.Lock()
 	f.refuseRefresh = true
 	f.mu.Unlock()
-	s.dropRemote(admin.ID, "fake-tracker")
+	s.dropRemote(admin.ID, "fake-tracker", "")
 	res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "faketracker_echo", Arguments: json.RawMessage(`{"text":"x"}`)})
 	text := res.Content[0].(*mcp.TextContent).Text
 	if !res.IsError || text != `Fake Tracker needs to be connected again. Call connect_app with app "fake-tracker", then try again.` {

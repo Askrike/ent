@@ -1010,6 +1010,8 @@ export interface AppAuth {
 export type AppConnectionStatus = 'connected' | 'needs_reauth'
 
 export interface AppConnection {
+  account?: string
+  identity?: string
   status: AppConnectionStatus
   error?: string
   connectedAt: string
@@ -1029,6 +1031,7 @@ export interface App {
   ready: boolean
   needsAdmin?: string
   connection?: AppConnection
+  connections?: AppConnection[]
 }
 
 export interface AppsList {
@@ -1051,6 +1054,7 @@ export interface AppRequest {
   toolUseId?: string
   appId: string
   appName: string
+  account?: string
   appDomain?: string
   authKind: AppAuthKind
   reason?: string

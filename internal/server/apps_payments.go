@@ -127,10 +127,8 @@ func firstHTTPS(values ...any) string {
 }
 
 func (s *Server) appForTool(ctx context.Context, userID, tool string) (resolvedApp, bool) {
-	for _, c := range s.connectedApps(ctx, userID) {
-		if strings.HasPrefix(tool, strings.ReplaceAll(c.app.def.ID, "-", "")+"_") {
-			return c.app, true
-		}
+	for _, c := range matchingApps(s.connectedApps(ctx, userID), tool) {
+		return c.app, true
 	}
 	return resolvedApp{}, false
 }

@@ -2,7 +2,7 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
-import { appSettingsBody, authorizeHref, customAppBody, hostOf, takesClient, takesPersonalKey, takesSharedKey } from './app-catalog.ts'
+import { accountLabel, appSettingsBody, authorizeHref, customAppBody, hostOf, takesClient, takesPersonalKey, takesSharedKey } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { toast } from './toast.ts'
@@ -259,12 +259,13 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
         class="stack app-setup"
         mix={submit(async (form) => {
           let key = String(new FormData(form).get('key') ?? '').trim()
-          await api<App>(`/api/v1/apps/${encodeURIComponent(app.id)}/key`, { method: 'POST', body: { key } })
-          toast.success(`Connected ${app.name}`)
+          let request = handle.props.request
+          await api<App>(`/api/v1/apps/${encodeURIComponent(app.id)}/key`, { method: 'POST', body: { key, account: request.account, requestId: request.id } })
+          toast.success(`Connected ${accountLabel(app.name, request.account)}`)
         })}
       >
         <label class="field">
-          <span class="label">Your {app.name} key</span>
+          <span class="label">Your {accountLabel(app.name, handle.props.request.account)} key</span>
           <div class="row app-panel-row">
             <input class="input mono" name="key" type="password" required autocomplete="off" spellcheck={false} autofocus={prefersAutofocus()} placeholder="Paste the key" />
             {SaveButton('Connect')}
@@ -292,7 +293,7 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
     let request = handle.props.request
     return (
       <div class="row app-setup">
-        <a class="btn btn-primary" href={authorizeHref(app.id, { request: request.id })} target="_blank" rel="opener">
+        <a class="btn btn-primary" href={authorizeHref(app.id, { request: request.id, account: request.account })} target="_blank" rel="opener">
           <Icon name="plug" size={14} />
           {request.error ? 'Try again' : `Connect ${app.name}`}
         </a>

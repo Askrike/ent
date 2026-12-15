@@ -19,6 +19,7 @@ const (
 type storedAppAuth struct {
 	UserID    string         `json:"userId"`
 	AppID     string         `json:"appId"`
+	Account   string         `json:"account,omitempty"`
 	Verifier  string         `json:"verifier"`
 	RequestID string         `json:"requestId,omitempty"`
 	ReturnTo  string         `json:"returnTo,omitempty"`
@@ -30,7 +31,7 @@ type storedAppAuth struct {
 }
 
 func (p pendingAuth) MarshalJSON() ([]byte, error) {
-	return json.Marshal(storedAppAuth{p.userID, p.appID, p.verifier, p.requestID, p.returnTo, p.discovery, p.client, p.scopes, p.expires, p.used})
+	return json.Marshal(storedAppAuth{p.userID, p.appID, p.account, p.verifier, p.requestID, p.returnTo, p.discovery, p.client, p.scopes, p.expires, p.used})
 }
 
 func (p *pendingAuth) UnmarshalJSON(b []byte) error {
@@ -38,7 +39,7 @@ func (p *pendingAuth) UnmarshalJSON(b []byte) error {
 	if err := json.Unmarshal(b, &v); err != nil {
 		return err
 	}
-	*p = pendingAuth{v.UserID, v.AppID, v.Verifier, v.RequestID, v.ReturnTo, v.Discovery, v.Client, v.Scopes, v.Expires, v.Used}
+	*p = pendingAuth{v.UserID, v.AppID, v.Account, v.Verifier, v.RequestID, v.ReturnTo, v.Discovery, v.Client, v.Scopes, v.Expires, v.Used}
 	return nil
 }
 

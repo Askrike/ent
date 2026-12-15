@@ -1079,12 +1079,12 @@ fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, c
 
 fn render_app_card(request: AppRequest, store: Entity<Store>, theme: &Theme) -> impl IntoElement {
     let pay = request.pay();
-    let title = if pay { "Claude needs a payment to continue".to_string() } else { format!("Claude wants to connect {}", request.app_name) };
+    let title = if pay { "Claude needs a payment to continue".to_string() } else { format!("Claude wants to connect {}", request.app_label()) };
     let host = api::host_of(&request.connect_url);
     let hint = if pay {
         format!("Pay on {host}, in your browser. Then press I've paid and Claude runs the step again.")
     } else {
-        format!("{} opens in your browser. Claude carries on by itself once it's connected.", request.app_name)
+        format!("{} opens in your browser. Claude carries on by itself once it's connected.", request.app_label())
     };
     let url = request.connect_url.clone();
     let (paid, declined) = (request.clone(), request.clone());

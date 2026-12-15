@@ -26,7 +26,7 @@ const (
 	retryPause       = 5 * time.Second
 )
 
-const Instructions = `This server holds the tools of the third-party apps the user connected to ent (Linear, Notion, Sentry, Figma, Jira and others, plus custom apps an admin added). Each app's tools are named <app>_<tool>, such as linear_create_issue.
+const Instructions = `This server holds the tools of the third-party apps the user connected to ent (Linear, Notion, Sentry, Figma, Jira and others, plus custom apps an admin added). Each app's tools are named <app>_<tool>, such as linear_create_issue; a second account of the same app, connected under a name such as work, has its own tools named <app>_<account>_<tool>, such as gmail_work_search.
 When the user asks to connect an app, or a task needs an app whose tools are missing here, call connect_app with the app's name. It shows a Connect card in the user's ent dashboard and waits while they sign in; when it returns connected, the app's tools appear in this server right away, in this same session, so continue the task with them. Never ask the user for API keys or passwords in the chat: connect_app and Settings → Apps handle that.`
 
 var httpClient = &http.Client{Timeout: 11 * time.Minute}
@@ -185,14 +185,16 @@ func textResult(msg string) *mcp.CallToolResult {
 }
 
 type connectArgs struct {
-	App    string `json:"app"`
-	Reason string `json:"reason"`
+	App     string `json:"app"`
+	Account string `json:"account"`
+	Reason  string `json:"reason"`
 }
 
 func (b *bridge) addConnectTool(list *api.AppToolList) {
 	desc := "Connect a third-party app (Linear, Notion, Sentry, Jira, Figma, Vercel, Supabase, Stripe, Slack and more, or a custom app an admin added) to the user's ent account, so its tools appear here. " +
 		"Call it when the user asks to connect an app, or when a task needs an app whose tools are not in this server. It shows a Connect card in the user's ent dashboard and on their phone and waits up to 10 minutes while they sign in; ent keeps the sign-in, so never ask for keys or passwords. " +
 		"When it returns connected, the app's tools are available in this server immediately, in this same session. " +
+		"To use several accounts of one app, such as a personal and a work Gmail, call it once more with account set to a short name for the extra one; that account gets its own tools, named <app>_<account>_<tool>. " +
 		"For Slack, the card walks the user through every step in the chat itself: setting up the Slack app, adding it to a workspace (or pasting its bot token when it was added from Slack's side) and linking their Slack account, so call connect_app with \"slack\" for any Slack setup or Slack problem instead of sending them to settings. For an admin the card also adds an app ent does not have yet, turns on a turned-off app and takes the OAuth client or shared key an app needs, so call connect_app even when an app is missing or not set up, and never send the user to Settings."
 	if list != nil {
 		if len(list.Apps) > 0 {
@@ -205,7 +207,7 @@ func (b *bridge) addConnectTool(list *api.AppToolList) {
 	b.server.AddTool(&mcp.Tool{
 		Name:        "connect_app",
 		Description: desc,
-		InputSchema: json.RawMessage(`{"type":"object","properties":{"app":{"type":"string","description":"The app's name or website, such as \"Linear\", \"notion.so\" or \"jira\"."},"reason":{"type":"string","description":"One short sentence for the card on why you need it, such as \"to file the bugs from #feedback as Linear issues\"."}},"required":["app"],"additionalProperties":false}`),
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"app":{"type":"string","description":"The app's name or website, such as \"Linear\", \"notion.so\" or \"jira\"."},"account":{"type":"string","description":"Only to connect another account of an app that is already connected, or to reconnect such an account: a short lowercase name for it, such as \"work\" or \"personal\". Leave it out otherwise."},"reason":{"type":"string","description":"One short sentence for the card on why you need it, such as \"to file the bugs from #feedback as Linear issues\"."}},"required":["app"],"additionalProperties":false}`),
 	}, b.connect)
 }
 
@@ -219,7 +221,7 @@ func (b *bridge) connect(ctx context.Context, req *mcp.CallToolRequest) (*mcp.Ca
 	if strings.TrimSpace(args.App) == "" {
 		return errorResult("app is required, such as \"linear\""), nil
 	}
-	in := api.AppConnectCreate{App: args.App, Reason: args.Reason, ClaudeID: b.env.ClaudeIDOf(b.claudePID)}
+	in := api.AppConnectCreate{App: args.App, Account: args.Account, Reason: args.Reason, ClaudeID: b.env.ClaudeIDOf(b.claudePID)}
 	if id, ok := req.Params.Meta["claudecode/toolUseId"].(string); ok {
 		in.ToolUseID = id
 	}
@@ -231,7 +233,11 @@ func (b *bridge) connect(ctx context.Context, req *mcp.CallToolRequest) (*mcp.Ca
 		return textResult(created.Message), nil
 	}
 	current := *created.Request
-	b.progress(ctx, req, 0, fmt.Sprintf("Waiting for the user to connect %s in the ent dashboard: %s", current.AppName, current.ConnectURL))
+	name := current.AppName
+	if current.Account != "" {
+		name += " (" + current.Account + ")"
+	}
+	b.progress(ctx, req, 0, fmt.Sprintf("Waiting for the user to connect %s in the ent dashboard: %s", name, current.ConnectURL))
 	deadline := time.Now().Add(connectWaitLimit)
 	lastError := ""
 	step := 1.0
@@ -239,7 +245,7 @@ func (b *bridge) connect(ctx context.Context, req *mcp.CallToolRequest) (*mcp.Ca
 		var next api.AppRequest
 		err := request(ctx, http.MethodGet, "/v1/apps/requests/"+url.PathEscape(current.ID)+"?since="+url.QueryEscape(current.State), nil, &next)
 		if ctx.Err() != nil {
-			return errorResult("Stopped waiting for " + current.AppName + "."), nil
+			return errorResult("Stopped waiting for " + name + "."), nil
 		}
 		if err != nil {
 			if strings.Contains(err.Error(), "expired") {
@@ -251,22 +257,22 @@ func (b *bridge) connect(ctx context.Context, req *mcp.CallToolRequest) (*mcp.Ca
 		current = next
 		switch current.State {
 		case api.AppRequestConnected:
-			b.awaitTools(ctx, current.AppID)
-			return textResult(fmt.Sprintf("%s is connected. Its tools are now in this server as mcp__apps__%s_*; continue the task with them.", current.AppName, strings.ReplaceAll(current.AppID, "-", ""))), nil
+			prefix := api.AppToolPrefix(current.AppID, current.Account)
+			b.awaitTools(ctx, prefix)
+			return textResult(fmt.Sprintf("%s is connected. Its tools are now in this server as mcp__apps__%s*; continue the task with them.", name, prefix)), nil
 		case api.AppRequestDeclined:
-			return textResult("The user declined connecting " + current.AppName + ". Do not ask again unless they bring it up; carry on without it if you can."), nil
+			return textResult("The user declined connecting " + name + ". Do not ask again unless they bring it up; carry on without it if you can."), nil
 		}
 		if current.Error != "" && current.Error != lastError {
 			lastError = current.Error
-			b.progress(ctx, req, step, "Connecting "+current.AppName+" failed so far: "+current.Error)
+			b.progress(ctx, req, step, "Connecting "+name+" failed so far: "+current.Error)
 			step++
 		}
 	}
-	return textResult(fmt.Sprintf("The user has not connected %s yet. The Connect card stays in their dashboard; tell them it is waiting (%s) and call connect_app again later.", current.AppName, current.ConnectURL)), nil
+	return textResult(fmt.Sprintf("The user has not connected %s yet. The Connect card stays in their dashboard; tell them it is waiting (%s) and call connect_app again later.", name, current.ConnectURL)), nil
 }
 
-func (b *bridge) awaitTools(ctx context.Context, appID string) {
-	prefix := strings.ReplaceAll(appID, "-", "") + "_"
+func (b *bridge) awaitTools(ctx context.Context, prefix string) {
 	for i := 0; i < 20; i++ {
 		b.mu.Lock()
 		since := b.version

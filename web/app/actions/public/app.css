@@ -10744,6 +10744,55 @@ video.file-media {
   margin-left: 0;
 }
 
+.app-accounts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--border);
+}
+
+.app-account {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.app-account-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+
+.app-account-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-account-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.app-account-identity {
+  margin: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  color: var(--text-3);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-account-main > .app-row-actions {
+  margin-left: auto;
+}
+
 .apps-intro {
   align-items: flex-end;
   flex-wrap: wrap;

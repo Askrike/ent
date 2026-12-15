@@ -2,7 +2,7 @@ import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { api, errorMessage, mySandboxesPath } from './api.ts'
-import { appHue, appInitial, appLogo, connectHint, connectInput, findAppRequest } from './app-catalog.ts'
+import { accountLabel, appHue, appInitial, appLogo, connectHint, connectInput, findAppRequest } from './app-catalog.ts'
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
@@ -125,7 +125,7 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
             <AppMark id={request.appId} name={request.appName} />
             <div class="login-head-text">
               <span class="login-title">Claude wants to connect</span>
-              <span class="login-site">{request.appName}</span>
+              <span class="login-site">{accountLabel(request.appName, request.account)}</span>
             </div>
           </div>
           {request.reason && <p class="login-reason">{request.reason}</p>}
@@ -151,7 +151,7 @@ export function ConnectAppCard(handle: Handle<{ event: SessionEvent; result?: Se
           <Icon name={request.state === 'connected' ? 'circleCheck' : request.state === 'declined' ? 'x' : 'clock'} size={14} />
           <span class="login-done-text">
             {settledText(request)}
-            <strong>{request.appName}</strong>
+            <strong>{accountLabel(request.appName, request.account)}</strong>
             {request.state === 'expired' && ' expired'}
             {request.error && <span class="login-done-detail">{request.error}</span>}
           </span>

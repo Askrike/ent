@@ -43,7 +43,7 @@ func (s *Server) slackAccessChanged(ctx context.Context, userIDs ...string) {
 		seen[userID] = true
 		s.bumpApps(userID)
 		if len(s.slackTeamsFor(ctx, userID)) > 0 {
-			s.finishAppRequests(userID, slackAppID, api.AppRequestConnected, "")
+			s.finishAppRequests(userID, slackAppID, "", api.AppRequestConnected, "")
 		}
 	}
 }

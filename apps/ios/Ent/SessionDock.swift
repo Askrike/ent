@@ -81,7 +81,7 @@ struct AppRequestCard: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        CardContainer(title: request.isPayment ? "Claude needs you to pay" : "Claude wants to connect \(request.appName)", systemImage: request.isPayment ? "creditcard.fill" : "puzzlepiece.extension.fill") {
+        CardContainer(title: request.isPayment ? "Claude needs you to pay" : "Claude wants to connect \(request.appLabel)", systemImage: request.isPayment ? "creditcard.fill" : "puzzlepiece.extension.fill") {
             let detail = request.isPayment ? request.payReason : request.reason
             if !detail.isEmpty {
                 Text(detail)

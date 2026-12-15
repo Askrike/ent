@@ -30,6 +30,7 @@ var appsHTTP = &http.Client{Timeout: 20 * time.Second}
 type pendingAuth struct {
 	userID    string
 	appID     string
+	account   string
 	verifier  string
 	requestID string
 	returnTo  string
@@ -98,27 +99,27 @@ func (s *Server) appClient(ctx context.Context, a resolvedApp) (apps.Discovery, 
 	return disc, client, nil
 }
 
-func (s *Server) grantedScopes(ctx context.Context, userID, appID string) []string {
-	conn, ok := s.connection(ctx, userID, appID)
+func (s *Server) grantedScopes(ctx context.Context, userID, appID, account string) []string {
+	conn, ok := s.connection(ctx, userID, appID, account)
 	if !ok {
 		return nil
 	}
 	var secret connectionSecret
-	if s.openApp(connectionAAD(userID, appID), conn.Sealed, &secret) != nil {
+	if s.openApp(connectionAAD(userID, appID, account), conn.Sealed, &secret) != nil {
 		return conn.StepUpScopes
 	}
 	return apps.UnionScopes(secret.Scopes, conn.StepUpScopes)
 }
 
-func (s *Server) requireStepUp(ctx context.Context, userID string, a resolvedApp, scopes []string) {
-	problem := a.def.Name + " asked for more access"
+func (s *Server) requireStepUp(ctx context.Context, userID string, a resolvedApp, account string, scopes []string) {
+	problem := accountLabel(a.def.Name, account) + " asked for more access"
 	if len(scopes) > 0 {
 		problem += " (" + strings.Join(scopes, " ") + ")"
 	}
 	problem += ". Connect it again to grant it."
 	s.changeConnections(ctx, userID, func(conns []storedConnection) []storedConnection {
 		for i := range conns {
-			if conns[i].AppID == a.def.ID {
+			if conns[i].is(a.def.ID, account) {
 				conns[i].Status = api.AppNeedsReauth
 				conns[i].Error = problem
 				conns[i].StepUpScopes = apps.UnionScopes(conns[i].StepUpScopes, scopes)
@@ -146,10 +147,21 @@ func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
 	}
 	requestID := r.URL.Query().Get("request")
 	returnTo := safeReturn(r.URL.Query().Get("return"))
+	account, err := api.AppAccountName(r.URL.Query().Get("account"))
+	if err != nil {
+		appPage(w, http.StatusBadRequest, "Could not connect "+a.def.Name, err.Error(), "/settings/apps")
+		return
+	}
+	if account == "" && requestID != "" {
+		account = s.requestedAccount(requestID, user.ID, a.def.ID)
+	}
 	if a.def.Auth.Kind != apps.AuthOAuth {
 		target := "/settings/apps?connect=" + url.QueryEscape(a.def.ID)
 		if requestID != "" {
 			target += "&request=" + url.QueryEscape(requestID)
+		}
+		if account != "" {
+			target += "&account=" + url.QueryEscape(account)
 		}
 		http.Redirect(w, r, target, http.StatusFound)
 		return
@@ -174,7 +186,7 @@ func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
 		appPage(w, http.StatusBadGateway, "Could not connect "+a.def.Name, err.Error(), "/settings/apps")
 		return
 	}
-	scopes := apps.SelectScopes(a.def, disc, s.grantedScopes(ctx, user.ID, a.def.ID))
+	scopes := apps.SelectScopes(a.def, disc, s.grantedScopes(ctx, user.ID, a.def.ID, account))
 	verifier := oauth2.GenerateVerifier()
 	state := randomHex(16)
 	s.apps.mu.Lock()
@@ -185,7 +197,7 @@ func (s *Server) handleAuthorizeApp(w http.ResponseWriter, r *http.Request) {
 			delete(s.apps.pending, k)
 		}
 	}
-	s.apps.pending[state] = pendingAuth{userID: user.ID, appID: a.def.ID, verifier: verifier, requestID: requestID, returnTo: returnTo, discovery: disc, client: client, scopes: scopes, expires: now.Add(appAuthTTL)}
+	s.apps.pending[state] = pendingAuth{userID: user.ID, appID: a.def.ID, account: account, verifier: verifier, requestID: requestID, returnTo: returnTo, discovery: disc, client: client, scopes: scopes, expires: now.Add(appAuthTTL)}
 	s.saveAppsPendingLocked(ctx)
 	s.apps.mu.Unlock()
 	cfg := apps.Config(disc, client, s.appsRedirectURL(), scopes)
@@ -240,10 +252,7 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 	}
 
 	a, _ := s.resolvedApp(ctx, p.appID)
-	name := a.def.Name
-	if name == "" {
-		name = p.appID
-	}
+	name := accountLabel(cmpOr(a.def.Name, p.appID), p.account)
 	if e := q.Get("error"); e != "" {
 		msg := strings.TrimSpace(q.Get("error_description"))
 		if msg == "" {
@@ -277,15 +286,15 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	secret := connectionSecret{Token: tok, Client: p.client, Discovery: p.discovery, Scopes: p.scopes}
-	tools, probeErr := s.probeApp(ctx, a, credential{header: "Authorization", value: "Bearer " + tok.AccessToken})
-	if err := s.saveConnection(ctx, p.userID, p.appID, secret, tools); err != nil {
+	probe, probeErr := s.probeApp(ctx, a, credential{header: "Authorization", value: "Bearer " + tok.AccessToken})
+	if err := s.saveConnection(ctx, p.userID, p.appID, p.account, secret, probe); err != nil {
 		appPage(w, http.StatusInternalServerError, name+" was not connected", err.Error(), p.returnTo)
 		return
 	}
 	if probeErr != nil {
-		s.markConnection(ctx, p.userID, p.appID, api.AppConnected, toolListingProblem(name, probeErr), -1)
+		s.markConnection(ctx, p.userID, p.appID, p.account, api.AppConnected, toolListingProblem(name, probeErr), -1)
 	}
-	s.finishAppRequests(p.userID, p.appID, api.AppRequestConnected, "")
+	s.finishAppRequests(p.userID, p.appID, p.account, api.AppRequestConnected, "")
 	if p.returnTo != "" {
 		http.Redirect(w, r, p.returnTo, http.StatusFound)
 		return
@@ -294,18 +303,15 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 		appPage(w, http.StatusOK, name+" is connected, but its tools did not load", toolListingProblem(name, probeErr), "")
 		return
 	}
-	appPage(w, http.StatusOK, name+" is connected", fmt.Sprintf("Claude can use %s's %d tools in your sandboxes now, including in sessions that are already running. You can close this tab.", name, tools), "")
+	appPage(w, http.StatusOK, name+" is connected", fmt.Sprintf("Claude can use %s's %d tools in your sandboxes now, including in sessions that are already running. You can close this tab.", name, probe.tools), "")
 }
 
 func (s *Server) repeatedAppCallback(w http.ResponseWriter, r *http.Request, p pendingAuth) {
 	a, _ := s.resolvedApp(r.Context(), p.appID)
-	name := a.def.Name
-	if name == "" {
-		name = p.appID
-	}
+	name := accountLabel(cmpOr(a.def.Name, p.appID), p.account)
 	deadline := time.Now().Add(appRepeatWait)
 	for {
-		if conn, ok := s.connection(r.Context(), p.userID, p.appID); ok && conn.Status == api.AppConnected && conn.ConnectedAt.After(p.expires.Add(-appAuthTTL)) {
+		if conn, ok := s.connection(r.Context(), p.userID, p.appID, p.account); ok && conn.Status == api.AppConnected && conn.ConnectedAt.After(p.expires.Add(-appAuthTTL)) {
 			if p.returnTo != "" {
 				http.Redirect(w, r, p.returnTo, http.StatusFound)
 				return
@@ -340,7 +346,7 @@ func appPage(w http.ResponseWriter, status int, title, message, link string) {
 		html.EscapeString(title), html.EscapeString(title), html.EscapeString(message), more, closer)
 }
 
-func (s *Server) appCredential(ctx context.Context, userID string, a resolvedApp, force bool) (credential, error) {
+func (s *Server) appCredential(ctx context.Context, userID string, a resolvedApp, account string, force bool) (credential, error) {
 	switch a.def.Auth.Kind {
 	case apps.AuthNone:
 		return credential{}, nil
@@ -352,15 +358,17 @@ func (s *Server) appCredential(ctx context.Context, userID string, a resolvedApp
 			return credential{header: a.def.Auth.Header, value: a.def.Auth.Prefix + a.sharedKey}, nil
 		}
 	}
-	conn, ok := s.connection(ctx, userID, a.def.ID)
+	name := accountLabel(a.def.Name, account)
+	aad := connectionAAD(userID, a.def.ID, account)
+	conn, ok := s.connection(ctx, userID, a.def.ID, account)
 	if !ok {
-		return credential{}, fmt.Errorf("%s is not connected", a.def.Name)
+		return credential{}, fmt.Errorf("%s is not connected", name)
 	}
 	if conn.Status == api.AppNeedsReauth && !force {
 		return credential{}, errNeedsReconnect
 	}
 	var secret connectionSecret
-	if err := s.openApp(connectionAAD(userID, a.def.ID), conn.Sealed, &secret); err != nil {
+	if err := s.openApp(aad, conn.Sealed, &secret); err != nil {
 		return credential{}, err
 	}
 	if a.def.Auth.Kind == apps.AuthKey {
@@ -374,34 +382,34 @@ func (s *Server) appCredential(ctx context.Context, userID string, a resolvedApp
 	}
 	s.apps.credMu.Lock()
 	defer s.apps.credMu.Unlock()
-	if latest, ok := s.connection(ctx, userID, a.def.ID); ok {
+	if latest, ok := s.connection(ctx, userID, a.def.ID, account); ok {
 		var again connectionSecret
-		if s.openApp(connectionAAD(userID, a.def.ID), latest.Sealed, &again) == nil && again.Token != nil && again.Token.AccessToken != secret.Token.AccessToken && again.Token.Valid() {
+		if s.openApp(aad, latest.Sealed, &again) == nil && again.Token != nil && again.Token.AccessToken != secret.Token.AccessToken && again.Token.Valid() {
 			return credential{header: "Authorization", value: "Bearer " + again.Token.AccessToken}, nil
 		}
 	}
 	if secret.Token.RefreshToken == "" {
-		s.markConnection(ctx, userID, a.def.ID, api.AppNeedsReauth, signedOutProblem(a.def.Name), -1)
+		s.markConnection(ctx, userID, a.def.ID, account, api.AppNeedsReauth, signedOutProblem(name), -1)
 		return credential{}, errNeedsReconnect
 	}
 	cfg := apps.Config(secret.Discovery, secret.Client, s.appsRedirectURL(), secret.Scopes)
 	tok, err := apps.Refresh(ctx, appsHTTP, cfg, secret.Token)
 	if err != nil {
-		s.log.Warn("refreshing an app sign-in failed", "app", a.def.ID, "user", userID, "err", err)
-		s.markConnection(ctx, userID, a.def.ID, api.AppNeedsReauth, signedOutProblem(a.def.Name), -1)
+		s.log.Warn("refreshing an app sign-in failed", "app", a.def.ID, "account", account, "user", userID, "err", err)
+		s.markConnection(ctx, userID, a.def.ID, account, api.AppNeedsReauth, signedOutProblem(name), -1)
 		return credential{}, errNeedsReconnect
 	}
 	if tok.RefreshToken == "" {
 		tok.RefreshToken = secret.Token.RefreshToken
 	}
 	secret.Token = tok
-	sealed, err := s.sealApp(connectionAAD(userID, a.def.ID), secret)
+	sealed, err := s.sealApp(aad, secret)
 	if err != nil {
 		return credential{}, err
 	}
 	s.changeConnections(ctx, userID, func(conns []storedConnection) []storedConnection {
 		for i := range conns {
-			if conns[i].AppID == a.def.ID {
+			if conns[i].is(a.def.ID, account) {
 				conns[i].Sealed = sealed
 				conns[i].Status = api.AppConnected
 				conns[i].Error = ""

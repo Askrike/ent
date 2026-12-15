@@ -591,6 +591,7 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
     public var toolUseId: String
     public var appId: String
     public var appName: String
+    public var account: String
     public var appDomain: String
     public var authKind: String
     public var reason: String
@@ -600,7 +601,7 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
     public var updatedAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, payReason, sandboxId, claudeId, toolUseId, appId, appName, appDomain, authKind, reason, state, connectUrl, error, updatedAt
+        case id, kind, payReason, sandboxId, claudeId, toolUseId, appId, appName, account, appDomain, authKind, reason, state, connectUrl, error, updatedAt
     }
 
     public init(id: String, sandboxId: String, appName: String, state: State, kind: String = "", claudeId: String = "", toolUseId: String = "", connectUrl: String = "") {
@@ -612,6 +613,7 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
         self.toolUseId = toolUseId
         appId = ""
         self.appName = appName
+        account = ""
         appDomain = ""
         authKind = ""
         reason = ""
@@ -630,6 +632,7 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
         toolUseId = c.value(.toolUseId, or: "")
         appId = c.value(.appId, or: "")
         appName = c.value(.appName, or: "")
+        account = c.value(.account, or: "")
         appDomain = c.value(.appDomain, or: "")
         authKind = c.value(.authKind, or: "")
         reason = c.value(.reason, or: "")
@@ -646,12 +649,16 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
         return url
     }
 
+    public var appLabel: String {
+        account.isEmpty || appName.isEmpty ? appName : "\(appName) (\(account))"
+    }
+
     public var title: String {
-        isPayment ? "Pay \(appName.isEmpty ? "to continue" : "on \(appName)")" : "Connect \(appName.isEmpty ? "an app" : appName)"
+        isPayment ? "Pay \(appName.isEmpty ? "to continue" : "on \(appName)")" : "Connect \(appName.isEmpty ? "an app" : appLabel)"
     }
 
     public var actionTitle: String {
-        isPayment ? "Open Payment Page" : "Connect \(appName.isEmpty ? "App" : appName)"
+        isPayment ? "Open Payment Page" : "Connect \(appName.isEmpty ? "App" : appLabel)"
     }
 
     public var hint: String {
@@ -661,7 +668,7 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
     }
 
     public var settledText: String {
-        let name = appName.isEmpty ? "the app" : appName
+        let name = appName.isEmpty ? "the app" : appLabel
         switch state {
         case .connected: return "Connected \(name)"
         case .paid: return "Paid on \(name)"

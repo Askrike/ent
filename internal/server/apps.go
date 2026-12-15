@@ -62,6 +62,8 @@ type appRegistration struct {
 
 type storedConnection struct {
 	AppID        string    `json:"appId"`
+	Account      string    `json:"account,omitempty"`
+	Identity     string    `json:"identity,omitempty"`
 	Sealed       []byte    `json:"sealed"`
 	Status       string    `json:"status"`
 	Error        string    `json:"error,omitempty"`
@@ -266,7 +268,15 @@ func (a resolvedApp) needsAdmin() string {
 	return ""
 }
 
-func (s *Server) appView(a resolvedApp, conn *storedConnection) api.App {
+func (c storedConnection) is(appID, account string) bool {
+	return c.AppID == appID && c.Account == account
+}
+
+func (c storedConnection) view() api.AppConnection {
+	return api.AppConnection{Account: c.Account, Identity: c.Identity, Status: c.Status, Error: c.Error, ConnectedAt: c.ConnectedAt, Tools: c.Tools}
+}
+
+func (s *Server) appView(a resolvedApp, conns []storedConnection) api.App {
 	v := api.App{
 		ID:          a.def.ID,
 		Name:        a.def.Name,
@@ -293,8 +303,11 @@ func (s *Server) appView(a resolvedApp, conn *storedConnection) api.App {
 		},
 	}
 	v.Ready = v.Enabled && v.NeedsAdmin == ""
-	if conn != nil {
-		v.Connection = &api.AppConnection{Status: conn.Status, Error: conn.Error, ConnectedAt: conn.ConnectedAt, Tools: conn.Tools}
+	for _, c := range conns {
+		v.Connections = append(v.Connections, c.view())
+	}
+	if len(v.Connections) > 0 {
+		v.Connection = &v.Connections[0]
 	} else if a.def.Auth.Kind == apps.AuthNone || (a.def.Auth.Kind == apps.AuthKey && a.def.Auth.Shared && a.sharedKey != "") {
 		v.Connection = &api.AppConnection{Status: api.AppConnected}
 	}
@@ -307,13 +320,28 @@ func (s *Server) connections(ctx context.Context, userID string) []storedConnect
 	return conns
 }
 
-func (s *Server) connection(ctx context.Context, userID, appID string) (storedConnection, bool) {
+func (s *Server) connection(ctx context.Context, userID, appID, account string) (storedConnection, bool) {
 	for _, c := range s.connections(ctx, userID) {
-		if c.AppID == appID {
+		if c.is(appID, account) {
 			return c, true
 		}
 	}
 	return storedConnection{}, false
+}
+
+func connectionsOf(conns []storedConnection, appID string) []storedConnection {
+	var out []storedConnection
+	for _, c := range conns {
+		if c.AppID == appID {
+			out = append(out, c)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b storedConnection) int { return strings.Compare(a.Account, b.Account) })
+	return out
+}
+
+func (s *Server) appConnections(ctx context.Context, userID, appID string) []storedConnection {
+	return connectionsOf(s.connections(ctx, userID), appID)
 }
 
 func (s *Server) changeConnections(ctx context.Context, userID string, change func([]storedConnection) []storedConnection) error {
@@ -322,21 +350,32 @@ func (s *Server) changeConnections(ctx context.Context, userID string, change fu
 	return s.setUserSetting(ctx, userID, appConnectionsSetting, change(s.connections(ctx, userID)))
 }
 
-func connectionAAD(userID, appID string) string {
-	return "app-connection:" + userID + ":" + appID
+func connectionAAD(userID, appID, account string) string {
+	aad := "app-connection:" + userID + ":" + appID
+	if account != "" {
+		aad += ":" + account
+	}
+	return aad
 }
 
-func (s *Server) saveConnection(ctx context.Context, userID, appID string, secret connectionSecret, tools int) error {
-	sealed, err := s.sealApp(connectionAAD(userID, appID), secret)
+func accountLabel(name, account string) string {
+	if account == "" {
+		return name
+	}
+	return name + " (" + account + ")"
+}
+
+func (s *Server) saveConnection(ctx context.Context, userID, appID, account string, secret connectionSecret, probe probeResult) error {
+	sealed, err := s.sealApp(connectionAAD(userID, appID, account), secret)
 	if err != nil {
 		return err
 	}
 	err = s.changeConnections(ctx, userID, func(conns []storedConnection) []storedConnection {
-		conns = slices.DeleteFunc(conns, func(c storedConnection) bool { return c.AppID == appID })
-		return append(conns, storedConnection{AppID: appID, Sealed: sealed, Status: api.AppConnected, Tools: tools, ConnectedAt: time.Now().UTC()})
+		conns = slices.DeleteFunc(conns, func(c storedConnection) bool { return c.is(appID, account) })
+		return append(conns, storedConnection{AppID: appID, Account: account, Identity: probe.identity, Sealed: sealed, Status: api.AppConnected, Tools: probe.tools, ConnectedAt: time.Now().UTC()})
 	})
 	if err == nil {
-		s.dropRemote(userID, appID)
+		s.dropRemote(userID, appID, account)
 		s.bumpApps(userID)
 	}
 	return err
@@ -370,10 +409,10 @@ func toolListingProblem(name string, err error) string {
 	return "Connected, but " + name + " did not list its tools (" + lastReason(err) + "). Disconnect and connect it again, or ask an admin to check the app."
 }
 
-func (s *Server) markConnection(ctx context.Context, userID, appID, status, problem string, tools int) {
+func (s *Server) markConnection(ctx context.Context, userID, appID, account, status, problem string, tools int) {
 	s.changeConnections(ctx, userID, func(conns []storedConnection) []storedConnection {
 		for i := range conns {
-			if conns[i].AppID == appID {
+			if conns[i].is(appID, account) {
 				changed := conns[i].Status != status
 				conns[i].Status = status
 				conns[i].Error = problem
@@ -434,11 +473,11 @@ func (s *Server) handleListApps(w http.ResponseWriter, r *http.Request) {
 	conns := s.connections(ctx, user.ID)
 	out := api.AppsList{Admin: user.Admin, RedirectURL: s.appsRedirectURL(), Apps: []api.App{}}
 	for _, a := range list {
-		conn := connectionFor(conns, a.def.ID)
-		if !a.enabled || (a.needsAdmin() != "" && conn == nil) {
+		mine := connectionsOf(conns, a.def.ID)
+		if !a.enabled || (a.needsAdmin() != "" && len(mine) == 0) {
 			continue
 		}
-		out.Apps = append(out.Apps, s.appView(a, conn))
+		out.Apps = append(out.Apps, s.appView(a, mine))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -450,18 +489,9 @@ func (s *Server) handleAdminListApps(w http.ResponseWriter, r *http.Request) {
 	conns := s.connections(ctx, user.ID)
 	out := api.AppsList{Admin: true, RedirectURL: s.appsRedirectURL(), Apps: []api.App{}, FileErrors: problems, AppsDir: s.appsDirs()[0]}
 	for _, a := range list {
-		out.Apps = append(out.Apps, s.appView(a, connectionFor(conns, a.def.ID)))
+		out.Apps = append(out.Apps, s.appView(a, connectionsOf(conns, a.def.ID)))
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-func connectionFor(conns []storedConnection, appID string) *storedConnection {
-	for i := range conns {
-		if conns[i].AppID == appID {
-			return &conns[i]
-		}
-	}
-	return nil
 }
 
 func (s *Server) turnBuiltinAppsOffOnFreshInstall(ctx context.Context) error {
@@ -500,31 +530,43 @@ func (s *Server) handleSetAppKey(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "Paste the key first.")
 		return
 	}
-	tools, err := s.probeApp(ctx, a, credential{header: a.def.Auth.Header, value: a.def.Auth.Prefix + key})
+	account, err := api.AppAccountName(req.Account)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if account == "" && req.RequestID != "" {
+		account = s.requestedAccount(req.RequestID, user.ID, a.def.ID)
+	}
+	probe, err := s.probeApp(ctx, a, credential{header: a.def.Auth.Header, value: a.def.Auth.Prefix + key})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, a.def.Name+" did not accept that key ("+lastReason(err)+"). Check that you copied all of it.")
 		return
 	}
-	if err := s.saveConnection(ctx, user.ID, a.def.ID, connectionSecret{Key: key}, tools); err != nil {
+	if err := s.saveConnection(ctx, user.ID, a.def.ID, account, connectionSecret{Key: key}, probe); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.finishAppRequests(user.ID, a.def.ID, api.AppRequestConnected, "")
-	conn, _ := s.connection(ctx, user.ID, a.def.ID)
-	writeJSON(w, http.StatusOK, s.appView(a, &conn))
+	s.finishAppRequests(user.ID, a.def.ID, account, api.AppRequestConnected, "")
+	writeJSON(w, http.StatusOK, s.appView(a, s.appConnections(ctx, user.ID, a.def.ID)))
 }
 
 func (s *Server) handleDeleteAppConnection(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := principalFrom(ctx).user
 	appID := r.PathValue("app")
+	account, err := api.AppAccountName(r.URL.Query().Get("account"))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	if err := s.changeConnections(ctx, user.ID, func(conns []storedConnection) []storedConnection {
-		return slices.DeleteFunc(conns, func(c storedConnection) bool { return c.AppID == appID })
+		return slices.DeleteFunc(conns, func(c storedConnection) bool { return c.is(appID, account) })
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	s.dropRemote(user.ID, appID)
+	s.dropRemote(user.ID, appID, account)
 	s.bumpApps(user.ID)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -682,7 +724,7 @@ func (s *Server) forgetConnections(ctx context.Context, appID string) {
 		return
 	}
 	for _, u := range users {
-		if _, ok := s.connection(ctx, u.ID, appID); !ok {
+		if len(s.appConnections(ctx, u.ID, appID)) == 0 {
 			continue
 		}
 		s.changeConnections(ctx, u.ID, func(conns []storedConnection) []storedConnection {

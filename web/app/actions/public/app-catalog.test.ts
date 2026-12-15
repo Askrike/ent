@@ -2,6 +2,9 @@ import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
 import {
+  accountLabel,
+  accountName,
+  accountToolPrefix,
   appActions,
   appInitial,
   appLogo,
@@ -10,10 +13,14 @@ import {
   appToolLabel,
   authorizeHref,
   connectInput,
+  connectionActions,
   customAppBody,
   findAppRequest,
   groupApps,
+  isConnected,
+  listsAccounts,
   settingsReturn,
+  validAccountName,
 } from './app-catalog.ts'
 import { groupTranscript, toolKind, toolLabel, toolPhrase } from './session-format.ts'
 import type { App, AppRequest } from './types.ts'
@@ -86,8 +93,8 @@ describe('the apps catalogue', () => {
 
   it('offers the right actions', () => {
     assert.deepEqual(appActions(app()), ['connect'])
-    assert.deepEqual(appActions(app({ connection: { status: 'connected', connectedAt: '', tools: 2 } })), ['disconnect'])
-    assert.deepEqual(appActions(app({ connection: { status: 'needs_reauth', connectedAt: '', tools: 2 } })), ['reconnect', 'disconnect'])
+    assert.deepEqual(appActions(app({ connection: { status: 'connected', connectedAt: '', tools: 2 } })), ['disconnect', 'add'])
+    assert.deepEqual(appActions(app({ connection: { status: 'needs_reauth', connectedAt: '', tools: 2 } })), ['reconnect', 'disconnect', 'add'])
     assert.deepEqual(appActions(app({ auth: { kind: 'key' } })), ['key'])
     assert.deepEqual(appActions(app({ auth: { kind: 'key', shared: true, hasSharedKey: true }, connection: { status: 'connected', connectedAt: '', tools: 0 } })), [])
     assert.deepEqual(appActions(app({ ready: false, needsAdmin: 'x' })), [])
@@ -123,6 +130,34 @@ describe('the apps catalogue', () => {
         ['Files', ['box']],
       ],
     )
+  })
+
+  it('lists several accounts of one app and acts on each', () => {
+    let home = { status: 'connected' as const, connectedAt: '', tools: 8, identity: 'me@home.example' }
+    let work = { account: 'work', status: 'needs_reauth' as const, connectedAt: '', tools: 8 }
+    let gmail = app({ connection: home, connections: [home, work] })
+    assert.equal(listsAccounts(app({ connections: [home] })), false)
+    assert.equal(listsAccounts(app({ connections: [work] })), true)
+    assert.equal(listsAccounts(gmail), true)
+    assert.deepEqual(appActions(gmail), ['add'])
+    assert.deepEqual(connectionActions(gmail, work), ['reconnect', 'disconnect'])
+    assert.deepEqual(connectionActions(gmail, home), ['disconnect'])
+    assert.equal(appStatus(gmail)?.label, 'Needs sign-in again')
+    assert.equal(appStatus(app({ connections: [home, { ...work, status: 'connected' }] }))?.label, 'Connected · 2 accounts')
+    assert.equal(isConnected(app({ connections: [work] })), true)
+  })
+
+  it('names accounts the way the server does', () => {
+    assert.equal(accountName('  Work '), 'work')
+    assert.equal(validAccountName('work2'), true)
+    assert.equal(validAccountName('my work'), false)
+    assert.equal(validAccountName('2work'), false)
+    assert.equal(validAccountName('a'.repeat(17)), false)
+    assert.equal(accountToolPrefix('google-drive', 'work'), 'googledrive_work_')
+    assert.equal(accountToolPrefix('gmail'), 'gmail_')
+    assert.equal(accountLabel('Gmail', 'work'), 'Gmail (work)')
+    assert.equal(accountLabel('Gmail'), 'Gmail')
+    assert.equal(authorizeHref('gmail', { request: 'ar_1', account: 'work' }), '/api/v1/apps/gmail/authorize?request=ar_1&account=work')
   })
 
   it('builds authorize links that come back to the app', () => {

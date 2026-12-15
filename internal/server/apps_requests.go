@@ -35,10 +35,17 @@ func (s *Server) publishAppRequest(e *appRequestEntry) {
 	e.changed = make(chan struct{})
 }
 
-func (s *Server) appConnectURL(appID, requestID string) string {
-	u := s.cfg.BaseURL + "/api/v1/apps/" + url.PathEscape(appID) + "/authorize"
+func (s *Server) appConnectURL(appID, account, requestID string) string {
+	q := url.Values{}
 	if requestID != "" {
-		u += "?request=" + url.QueryEscape(requestID)
+		q.Set("request", requestID)
+	}
+	if account != "" {
+		q.Set("account", account)
+	}
+	u := s.cfg.BaseURL + "/api/v1/apps/" + url.PathEscape(appID) + "/authorize"
+	if len(q) > 0 {
+		u += "?" + q.Encode()
 	}
 	return u
 }
@@ -66,8 +73,10 @@ func (s *Server) pickAmongApps(ctx context.Context, userID string, list []resolv
 		}
 	}
 	for _, a := range usable {
-		if conn, ok := s.connection(ctx, userID, a.def.ID); ok && conn.Status == api.AppConnected {
-			return a.def, ""
+		for _, conn := range s.appConnections(ctx, userID, a.def.ID) {
+			if conn.Status == api.AppConnected {
+				return a.def, ""
+			}
 		}
 	}
 	switch len(usable) {
@@ -86,6 +95,10 @@ func (s *Server) pickAmongApps(ctx context.Context, userID string, list []resolv
 func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, in api.AppConnectCreate) (api.AppConnectResult, error) {
 	if isSlackAppName(in.App) {
 		return s.createSlackRequest(ctx, rec, in)
+	}
+	account, err := api.AppAccountName(in.Account)
+	if err != nil {
+		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("%q is not a usable account name. %s Call connect_app again with such a name.", in.Account, err.Error())}, nil
 	}
 	list, _ := s.resolvedApps(ctx)
 	var defs []apps.Def
@@ -127,13 +140,50 @@ func (s *Server) createAppRequest(ctx context.Context, rec store.SandboxRecord, 
 	if msg := a.needsAdmin(); msg != "" {
 		return api.AppConnectResult{Done: true, Message: msg}, nil
 	}
-	if conn, ok := s.connection(ctx, rec.UserID, a.def.ID); ok && conn.Status == api.AppConnected {
-		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("%s is already connected. Its tools are in this session as mcp__apps__%s_*.", a.def.Name, strings.ReplaceAll(a.def.ID, "-", ""))}, nil
-	}
 	if a.def.Auth.Kind == apps.AuthNone || (a.def.Auth.Kind == apps.AuthKey && a.def.Auth.Shared) {
-		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("%s needs no sign-in on this server; its tools are in this session as mcp__apps__%s_*.", a.def.Name, strings.ReplaceAll(a.def.ID, "-", ""))}, nil
+		return api.AppConnectResult{Done: true, Message: fmt.Sprintf("%s needs no sign-in on this server and has a single shared account; its tools are in this session as mcp__apps__%s*.", a.def.Name, api.AppToolPrefix(a.def.ID, ""))}, nil
 	}
-	return s.askToConnect(ctx, rec, in, connectTarget{id: a.def.ID, name: a.def.Name, domain: a.def.Domain, authKind: a.def.Auth.Kind, url: func(requestID string) string { return s.appConnectURL(a.def.ID, requestID) }}), nil
+	conns := s.appConnections(ctx, rec.UserID, a.def.ID)
+	if in.Account == "" && len(conns) > 0 {
+		var stale []storedConnection
+		for _, c := range conns {
+			if c.Status != api.AppConnected {
+				stale = append(stale, c)
+			}
+		}
+		if len(stale) != 1 {
+			return api.AppConnectResult{Done: true, Message: alreadyConnectedMessage(a, conns)}, nil
+		}
+		account = stale[0].Account
+	}
+	for _, c := range conns {
+		if c.Account == account && c.Status == api.AppConnected {
+			return api.AppConnectResult{Done: true, Message: alreadyConnectedMessage(a, conns)}, nil
+		}
+	}
+	return s.askToConnect(ctx, rec, in, connectTarget{id: a.def.ID, account: account, name: a.def.Name, domain: a.def.Domain, authKind: a.def.Auth.Kind, url: func(requestID string) string { return s.appConnectURL(a.def.ID, account, requestID) }}), nil
+}
+
+func alreadyConnectedMessage(a resolvedApp, conns []storedConnection) string {
+	var accounts []string
+	for _, c := range conns {
+		line := "mcp__apps__" + api.AppToolPrefix(a.def.ID, c.Account) + "*"
+		var about []string
+		if c.Account != "" {
+			about = append(about, "account "+c.Account)
+		}
+		if c.Identity != "" {
+			about = append(about, c.Identity)
+		}
+		if c.Status != api.AppConnected {
+			about = append(about, "needs to be connected again: "+connectAppHint(a.def.ID, c.Account))
+		}
+		if len(about) > 0 {
+			line += " (" + strings.Join(about, ", ") + ")"
+		}
+		accounts = append(accounts, line)
+	}
+	return fmt.Sprintf("%s is already connected. Its tools are in this session as %s. To connect another %s account as well, call connect_app again with app %q and account set to a short lowercase name for it, such as \"work\" or \"personal\"; its tools then appear as mcp__apps__%s<account>_*.", a.def.Name, strings.Join(accounts, "; "), a.def.Name, a.def.ID, api.AppToolPrefix(a.def.ID, ""))
 }
 
 const customAppAuthKind = "custom"
@@ -189,7 +239,7 @@ func (s *Server) retargetAppRequest(ctx context.Context, requestID, userID strin
 	e.req.AppName = a.def.Name
 	e.req.AppDomain = a.def.Domain
 	e.req.AuthKind = a.def.Auth.Kind
-	e.req.ConnectURL = s.appConnectURL(a.def.ID, requestID)
+	e.req.ConnectURL = s.appConnectURL(a.def.ID, e.req.Account, requestID)
 	e.req.Error = ""
 	e.req.UpdatedAt = time.Now().UTC()
 	s.publishAppRequest(e)
@@ -197,6 +247,7 @@ func (s *Server) retargetAppRequest(ctx context.Context, requestID, userID strin
 
 type connectTarget struct {
 	id       string
+	account  string
 	name     string
 	domain   string
 	authKind string
@@ -213,7 +264,7 @@ func (s *Server) askToConnect(ctx context.Context, rec store.SandboxRecord, in a
 		}
 	}
 	for _, e := range s.apps.requests {
-		if e.req.SandboxID == rec.ID && e.req.AppID == target.id && e.req.State == api.AppRequestAsking && e.req.ClaudeID == in.ClaudeID {
+		if e.req.SandboxID == rec.ID && e.req.AppID == target.id && e.req.Account == target.account && e.req.State == api.AppRequestAsking && e.req.ClaudeID == in.ClaudeID {
 			e.req.Reason = strings.TrimSpace(in.Reason)
 			e.req.ToolUseID = in.ToolUseID
 			e.req.UpdatedAt = now
@@ -235,6 +286,7 @@ func (s *Server) askToConnect(ctx context.Context, rec store.SandboxRecord, in a
 			ToolUseID:   in.ToolUseID,
 			AppID:       target.id,
 			AppName:     target.name,
+			Account:     target.account,
 			AppDomain:   target.domain,
 			AuthKind:    target.authKind,
 			Reason:      strings.TrimSpace(in.Reason),
@@ -256,7 +308,8 @@ func (s *Server) askToConnect(ctx context.Context, rec store.SandboxRecord, in a
 }
 
 func waitingAppMessage(req api.AppRequest) string {
-	return fmt.Sprintf("Waiting for the user to connect %s. A Connect %s card is showing in this session in the ent dashboard; they can also open %s", req.AppName, req.AppName, req.ConnectURL)
+	name := accountLabel(req.AppName, req.Account)
+	return fmt.Sprintf("Waiting for the user to connect %s. A Connect %s card is showing in this session in the ent dashboard; they can also open %s", name, req.AppName, req.ConnectURL)
 }
 
 func (s *Server) notifyAppRequest(ctx context.Context, rec store.SandboxRecord, req api.AppRequest) {
@@ -268,7 +321,7 @@ func (s *Server) notifyAppRequest(ctx context.Context, rec store.SandboxRecord, 
 	if err != nil {
 		return
 	}
-	msg := pushMessage{Title: "Connect " + req.AppName, Body: pushBody("wants to use "+req.AppName, rec.Name, req.Reason), URL: req.ConnectURL, Tag: req.ID}
+	msg := pushMessage{Title: "Connect " + accountLabel(req.AppName, req.Account), Body: pushBody("wants to use "+accountLabel(req.AppName, req.Account), rec.Name, req.Reason), URL: req.ConnectURL, Tag: req.ID}
 	for _, sub := range subs {
 		if sub.UserID != rec.UserID {
 			continue
@@ -290,6 +343,17 @@ func (s *Server) appRequest(id string) (api.AppRequest, bool) {
 	return e.req, true
 }
 
+func (s *Server) requestedAccount(requestID, userID, appID string) string {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.appRequestsLocked()
+	e, ok := s.apps.requests[requestID]
+	if !ok || e.userID != userID || e.req.AppID != appID {
+		return ""
+	}
+	return e.req.Account
+}
+
 func (s *Server) updateAppRequest(id string, change func(*api.AppRequest)) {
 	s.apps.mu.Lock()
 	defer s.apps.mu.Unlock()
@@ -307,12 +371,12 @@ func (s *Server) failAppRequest(id, problem string) {
 	s.updateAppRequest(id, func(r *api.AppRequest) { r.Error = problem })
 }
 
-func (s *Server) finishAppRequests(userID, appID, state, problem string) {
+func (s *Server) finishAppRequests(userID, appID, account, state, problem string) {
 	s.apps.mu.Lock()
 	defer s.apps.mu.Unlock()
 	s.appRequestsLocked()
 	for _, e := range s.apps.requests {
-		if e.userID == userID && e.req.AppID == appID && e.req.State == api.AppRequestAsking {
+		if e.userID == userID && e.req.AppID == appID && e.req.Account == account && e.req.State == api.AppRequestAsking {
 			e.req.State = state
 			e.req.Error = problem
 			e.req.UpdatedAt = time.Now().UTC()

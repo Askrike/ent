@@ -35,22 +35,24 @@ func mailAppTools(a resolvedApp) []*mcp.Tool {
 	return out
 }
 
-func (s *Server) probeMailApp(ctx context.Context, a resolvedApp, c credential) (int, error) {
+func (s *Server) probeMailApp(ctx context.Context, a resolvedApp, c credential) (probeResult, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), appConnectLimit)
 	defer cancel()
 	client := &http.Client{Transport: &authTransport{base: http.DefaultTransport, fixed: &c}}
-	if _, err := mailProvider(a, client).Account(ctx); err != nil {
-		return 0, err
+	address, err := mailProvider(a, client).Account(ctx)
+	if err != nil {
+		return probeResult{}, err
 	}
-	return len(mailAppTools(a)), nil
+	return probeResult{tools: len(mailAppTools(a)), identity: address}, nil
 }
 
-func (s *Server) callMailTool(ctx context.Context, userID string, a resolvedApp, call api.AppToolCall) (*mcp.CallToolResult, bool) {
+func (s *Server) callMailTool(ctx context.Context, userID string, c connectedApp, call api.AppToolCall) (*mcp.CallToolResult, bool) {
+	a := c.app
 	fail := func(msg string) *mcp.CallToolResult {
 		return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg}}}
 	}
 	for _, t := range mailAppTools(a) {
-		if exposedToolName(a.def.ID, t.Name) != call.Name {
+		if exposedToolName(a.def.ID, c.account(), t.Name) != call.Name {
 			continue
 		}
 		var args mailbox.Args
@@ -60,7 +62,7 @@ func (s *Server) callMailTool(ctx context.Context, userID string, a resolvedApp,
 			}
 		}
 		client := &http.Client{Transport: &authTransport{base: http.DefaultTransport, cred: func(ctx context.Context, force bool) (credential, error) {
-			return s.appCredential(context.WithoutCancel(ctx), userID, a, force)
+			return s.appCredential(context.WithoutCancel(ctx), userID, a, c.account(), force)
 		}}}
 		cctx, cancel := context.WithTimeout(ctx, appCallLimit)
 		defer cancel()
@@ -68,9 +70,9 @@ func (s *Server) callMailTool(ctx context.Context, userID string, a resolvedApp,
 		if err != nil {
 			var apiErr *mailbox.APIError
 			if errors.Is(err, errNeedsReconnect) || errors.As(err, &apiErr) && apiErr.Status == http.StatusUnauthorized {
-				return fail(fmt.Sprintf("%s needs to be connected again. Call connect_app with app %q, then try again.", a.def.Name, a.def.ID)), true
+				return fail(fmt.Sprintf("%s needs to be connected again. Call %s, then try again.", c.label(), c.reconnectHint())), true
 			}
-			return fail(fmt.Sprintf("%s %s failed: %v", a.def.Name, t.Name, err)), true
+			return fail(fmt.Sprintf("%s %s failed: %v", c.label(), t.Name, err)), true
 		}
 		return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}, true
 	}
