@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { findSecretRequest, secretInput, toolKind, toolPhrase } from './session-format.ts'
+import { findSecretRequest, secretInput, sessionState, toolKind, toolPhrase } from './session-format.ts'
 import { secretNameProblem } from './secret-card.tsx'
 import type { SecretRequest, SessionEvent } from './types.ts'
 
@@ -19,6 +19,11 @@ describe('request_secret', () => {
     let requests = [{ id: 'sr_1', toolUseId: 'tu_1' }, { id: 'sr_2', toolUseId: 'tu_2' }] as SecretRequest[]
     assert.equal(findSecretRequest(requests, 'tu_2')?.id, 'sr_2')
     assert.equal(findSecretRequest(requests, undefined), undefined)
+  })
+
+  it('makes a running session need input while its card waits, even mid tool call', () => {
+    assert.equal(sessionState({ running: true, working: true, secret: 'TOKEN' }), 'waiting')
+    assert.equal(sessionState({ running: false, secret: 'TOKEN' }), 'ready')
   })
 
   it('checks the name the user types', () => {

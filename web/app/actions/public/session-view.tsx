@@ -776,7 +776,7 @@ export const SessionView = clientEntry(
       if (handle.props.session.id !== session.id) session = handle.props.session
       if (openedKey !== `${sandboxId}/${session.id}`) handle.queueTask(noteOpened)
       if (connectedTo && connectedTo !== `${sandboxId}/${session.id}`) handle.queueTask(connect)
-      let state = sessionState({ ...session, signIn: undefined })
+      let state = sessionState({ ...session, signIn: undefined, secret: undefined })
       if (state === 'working' && endsInterrupted(log.events)) state = 'ready'
       let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
       let working = state === 'working' || resolving

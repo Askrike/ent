@@ -4,9 +4,9 @@ import type { ClaudeSession, MessageFrom, SecretRequest, SessionEvent, SessionPr
 
 export type SessionState = 'working' | 'waiting' | 'ready'
 
-export function sessionState(session: Pick<ClaudeSession, 'running' | 'working' | 'waiting' | 'signIn' | 'pending'>): SessionState {
+export function sessionState(session: Pick<ClaudeSession, 'running' | 'working' | 'waiting' | 'signIn' | 'secret' | 'pending'>): SessionState {
   if (!session.running) return 'ready'
-  if (session.signIn) return 'waiting'
+  if (session.signIn || session.secret) return 'waiting'
   if (session.working) return 'working'
   if (session.waiting) return 'waiting'
   return workingThroughQueue(session) ? 'working' : 'ready'

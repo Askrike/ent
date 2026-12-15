@@ -246,7 +246,7 @@ export function reportSessionChange(session: ClaudeSession) {
 }
 
 function needsAttention(session: ClaudeSession) {
-  return !session.archived && (workingThroughQueue(session) || (session.running && (session.waiting || session.signIn)) || session.unread)
+  return !session.archived && (workingThroughQueue(session) || (session.running && (session.waiting || session.signIn || session.secret)) || session.unread)
 }
 
 function inboxOrder(session: ClaudeSession) {
@@ -303,7 +303,7 @@ type InboxState = 'waiting' | 'working' | 'unread' | 'idle'
 
 function inboxState(session: ClaudeSession): InboxState {
   if (session.archived) return 'idle'
-  if (session.running && session.signIn) return 'waiting'
+  if (session.running && (session.signIn || session.secret)) return 'waiting'
   if (session.running && session.waiting && !session.working) return 'waiting'
   if (workingThroughQueue(session)) return 'working'
   return session.unread ? 'unread' : 'idle'

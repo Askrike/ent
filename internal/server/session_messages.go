@@ -281,9 +281,7 @@ func (s *Server) annotateSessions(ctx context.Context, sessions []api.ClaudeSess
 			sessions[i].SignIn = site
 		}
 		if name, ok := secrets[sessions[i].ID]; ok && sessions[i].Running {
-			sessions[i].Working = false
-			sessions[i].Waiting = true
-			sessions[i].WaitingFor = "Paste " + name
+			sessions[i].Secret = name
 		}
 		sb := sessions[i].SandboxID
 		known, ok := bySandbox[sb]

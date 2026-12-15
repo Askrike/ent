@@ -31,6 +31,7 @@ const stateLabels = { working: 'Working', waiting: 'Needs input', ready: 'Ready'
 
 function threadPreview(session: ClaudeSession) {
   if (session.signIn && session.running) return { label: 'Waiting for', text: `you to sign in to ${session.signIn}` }
+  if (session.secret && session.running) return { label: 'Waiting for', text: `you to paste ${session.secret}` }
   if (sessionState(session) === 'waiting' && session.waitingFor?.trim()) return { label: 'Waiting for', text: session.waitingFor.trim() }
   let reply = plainText(session.lastMessage ?? '')
   if (reply) return { label: 'Claude', text: reply }

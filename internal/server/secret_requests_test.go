@@ -38,6 +38,11 @@ func TestASecretRequestSavesTheUsersValueUnderTheNameTheyPick(t *testing.T) {
 	if got := s.askingSecrets()["c1"]; got != "OPENAI_API_KEY" {
 		t.Fatalf("session should need input for the key, got %q", got)
 	}
+	sessions := []api.ClaudeSession{{ID: "c1", SandboxID: rec.ID, Running: true, Working: true}}
+	s.annotateSessions(t.Context(), sessions)
+	if sessions[0].Secret != "OPENAI_API_KEY" || sessions[0].Waiting {
+		t.Fatalf("session %+v should name the secret without faking a Claude Code prompt", sessions[0])
+	}
 
 	waited := make(chan api.SecretRequest, 1)
 	go func() {
