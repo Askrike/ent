@@ -22,6 +22,10 @@ type Host interface {
 	Running(ctx context.Context, userID string) (Running, error)
 	StopUserSandboxes(ctx context.Context, userID string) ([]string, error)
 	UsageSegments(ctx context.Context, after int64, limit int) ([]UsageSegment, error)
+}
+
+type ToolHost interface {
+	Host
 	EnsureExternalUser(ctx context.Context, ext ExternalUser) (User, error)
 	RegisterTools(ctx context.Context, server *mcp.Server, userID string) error
 }

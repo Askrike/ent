@@ -193,3 +193,5 @@ func (w *pipeResponse) Write(b []byte) (int, error) {
 }
 
 func (w *pipeResponse) Flush() {}
+
+var _ extend.ToolHost = extensionHost{}
