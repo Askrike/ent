@@ -175,7 +175,7 @@ func Join(ctx context.Context, opts JoinOptions) error {
 
 const (
 	vmSliceUnitPath = "/etc/systemd/system/" + vmSlice
-	sysctlPath      = "/etc/sysctl.d/99-bat-worker.conf"
+	sysctlPath      = "/etc/sysctl.d/99-ent-worker.conf"
 	sysctlContent   = "net.ipv4.ip_forward = 1\n"
 )
 
@@ -269,13 +269,13 @@ func InstallUnit(root string) error {
 	if err := run("systemctl", "daemon-reload"); err != nil {
 		return err
 	}
-	if err := run("systemctl", "enable", "bat-worker.service"); err != nil {
+	if err := run("systemctl", "enable", "ent-worker.service"); err != nil {
 		return err
 	}
-	if err := run("systemctl", "restart", "bat-worker.service"); err != nil {
+	if err := run("systemctl", "restart", "ent-worker.service"); err != nil {
 		return err
 	}
-	fmt.Fprintln(os.Stderr, "bat-worker service installed and started")
+	fmt.Fprintln(os.Stderr, "ent-worker service installed and started")
 	return nil
 }
 
@@ -284,7 +284,7 @@ func runningAsWorkerService() bool {
 		return false
 	}
 	b, err := os.ReadFile("/proc/self/cgroup")
-	return err == nil && strings.Contains(string(b), "/bat-worker.service")
+	return err == nil && strings.Contains(string(b), "/ent-worker.service")
 }
 
 func unitFilesOutdated(exe, root string) bool {
@@ -305,9 +305,9 @@ func refreshUnit(root string) {
 	if err != nil || !unitFilesOutdated(exe, root) {
 		return
 	}
-	fmt.Fprintln(os.Stderr, "the bat-worker service definition is out of date; reinstalling it and restarting")
-	exec.Command("systemctl", "reset-failed", "bat-worker-install.service").Run()
-	if err := run("systemd-run", "--quiet", "--collect", "--unit=bat-worker-install", exe, "worker", "install-unit", "--data", root); err != nil {
+	fmt.Fprintln(os.Stderr, "the ent-worker service definition is out of date; reinstalling it and restarting")
+	exec.Command("systemctl", "reset-failed", "ent-worker-install.service").Run()
+	if err := run("systemd-run", "--quiet", "--collect", "--unit=ent-worker-install", exe, "worker", "install-unit", "--data", root); err != nil {
 		fmt.Fprintf(os.Stderr, "could not reinstall the service: %v\n", err)
 	}
 }
@@ -316,7 +316,7 @@ func Leave(ctx context.Context, root string, purge bool) error {
 	if os.Geteuid() != 0 {
 		return errors.New("must run as root")
 	}
-	exec.Command("systemctl", "disable", "--now", "bat-worker.service").Run()
+	exec.Command("systemctl", "disable", "--now", "ent-worker.service").Run()
 	os.Remove(systemdUnitPath)
 	os.Remove(vmSliceUnitPath)
 	os.Remove(sysctlPath)
@@ -329,9 +329,9 @@ func Leave(ctx context.Context, root string, purge bool) error {
 	}
 	os.Remove(p.Config())
 	exec.Command("ip", "link", "del", BridgeName).Run()
-	exec.Command("nft", "delete", "table", "inet", "bat").Run()
-	exec.Command("nft", "delete", "table", "ip", "batnat").Run()
-	exec.Command("nft", "delete", "table", "bridge", "bat_guard").Run()
+	exec.Command("nft", "delete", "table", "inet", "ent").Run()
+	exec.Command("nft", "delete", "table", "ip", "entnat").Run()
+	exec.Command("nft", "delete", "table", "bridge", "ent_guard").Run()
 	if purge {
 		return os.RemoveAll(root)
 	}

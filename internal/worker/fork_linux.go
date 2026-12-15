@@ -23,7 +23,7 @@ const (
 )
 
 const forkIdentityBootcmd = `bootcmd:
-  - [cloud-init-per, instance, bat-fork-identity, sh, -c, "rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id /home/*/.config/*/Singleton* /home/*/.claude/sessions/*.json && od -An -N16 -tx1 /dev/urandom | tr -d ' \\n' > /etc/machine-id && ssh-keygen -A"]
+  - [cloud-init-per, instance, ent-fork-identity, sh, -c, "rm -f /etc/ssh/ssh_host_* /var/lib/dbus/machine-id /home/*/.config/*/Singleton* /home/*/.claude/sessions/*.json && od -An -N16 -tx1 /dev/urandom | tr -d ' \\n' > /etc/machine-id && ssh-keygen -A"]
 `
 
 func (m *Manager) copyDiskFrom(v *VM, sourceID string) error {
@@ -71,7 +71,7 @@ type frozenRoot struct {
 	held func() bool
 }
 
-const freezeMarker = "/run/bat-fork-freeze"
+const freezeMarker = "/run/ent-fork-freeze"
 
 func freezeScript(token, marker string, limitSeconds int) string {
 	return fmt.Sprintf(`marker=%[4]s

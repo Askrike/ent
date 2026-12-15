@@ -24,8 +24,8 @@ const (
 	vmmSharedGID     = vmmIDBase
 	vmmBuilderUID    = vmmIDBase + 1
 	vmmFirstUID      = vmmIDBase + 2
-	vmSlice          = "bat-sandboxes.slice"
-	builderUnit      = "bat-image-builder.service"
+	vmSlice          = "ent-sandboxes.slice"
+	builderUnit      = "ent-image-builder.service"
 	vmOOMScoreAdjust = 500
 	vmCPUWeight      = 100
 	hypervisorLogCap = 16 << 20
@@ -37,7 +37,7 @@ const (
 	hypervisorLog    = "hypervisor.log"
 )
 
-func vmUnit(id string) string { return "bat-vm-" + id + ".service" }
+func vmUnit(id string) string { return "ent-vm-" + id + ".service" }
 
 func vmMemoryLimitMB(guestMB int) int {
 	return guestMB + 384 + guestMB/16
@@ -123,7 +123,7 @@ var (
 
 func landlockABI() int {
 	landlockOnce.Do(func() {
-		if os.Getenv("BAT_LANDLOCK") == "0" {
+		if os.Getenv("ENT_LANDLOCK") == "0" {
 			return
 		}
 		r, _, errno := syscall.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, 0, 0, unix.LANDLOCK_CREATE_RULESET_VERSION)

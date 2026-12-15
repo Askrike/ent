@@ -12,7 +12,7 @@ func TestWorkerInstallScriptRefusesPlainHTTPBeforeDownloading(t *testing.T) {
 		t.Skip("no sh")
 	}
 	for _, url := range []string{"http://10.0.0.5:8080", "http://ent.example.com", "ftp://ent.example.com"} {
-		script := strings.ReplaceAll(installWorkerScript, "__BAT_URL__", url)
+		script := strings.ReplaceAll(installWorkerScript, "__ENT_URL__", url)
 		cmd := exec.Command(sh, "-s")
 		cmd.Stdin = strings.NewReader(script)
 		cmd.Env = []string{"PATH=/nonexistent"}
@@ -30,7 +30,7 @@ func TestWorkerInstallScriptKeepsTheTokenOffCommandLines(t *testing.T) {
 	if strings.Contains(installWorkerScript, `--token "$TOKEN"`) {
 		t.Fatal("the install script passes the join token as an argument")
 	}
-	if !strings.Contains(installWorkerScript, `TOKEN="${BAT_JOIN_TOKEN:-}"`) || !strings.Contains(installWorkerScript, `BAT_JOIN_TOKEN="$TOKEN" /usr/local/bin/bat worker join`) {
-		t.Fatal("the install script does not take the join token from BAT_JOIN_TOKEN")
+	if !strings.Contains(installWorkerScript, `TOKEN="${ENT_JOIN_TOKEN:-}"`) || !strings.Contains(installWorkerScript, `ENT_JOIN_TOKEN="$TOKEN" /usr/local/bin/ent worker join`) {
+		t.Fatal("the install script does not take the join token from ENT_JOIN_TOKEN")
 	}
 }

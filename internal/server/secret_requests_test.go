@@ -129,7 +129,7 @@ func TestSecretRequestNamesAreChecked(t *testing.T) {
 	s := newTestServer(t)
 	owner := addUser(t, s, "owner", false)
 	rec := addSandbox(t, s, owner.ID, "sbsecret3", "")
-	for _, name := range []string{"", "1KEY", "BAT_SANDBOX_TOKEN", "LD_PRELOAD", "my key"} {
+	for _, name := range []string{"", "1KEY", "ENT_SANDBOX_TOKEN", "LD_PRELOAD", "my key"} {
 		if _, err := s.createSecretRequest(rec, api.SecretRequestCreate{Name: name}); err == nil {
 			t.Errorf("%q accepted", name)
 		}

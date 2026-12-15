@@ -29,13 +29,12 @@ WORKDIR /app
 COPY --from=go /src/dist /app/dist
 COPY --from=web /app/web /app/web
 RUN ARCH="$(dpkg --print-architecture)" \
-    && install -m 0755 "/app/dist/bat-linux-$ARCH" /usr/local/bin/bat \
-    && ln -s bat /usr/local/bin/ent \
-    && setcap cap_net_bind_service=+ep /usr/local/bin/bat
-ENV BAT_DATA_DIR=/data \
-    BAT_WEB_DIR=/app/web \
-    BAT_DIST_DIR=/app/dist \
-    BAT_ADDR=:8080
+    && install -m 0755 "/app/dist/ent-linux-$ARCH" /usr/local/bin/ent \
+    && setcap cap_net_bind_service=+ep /usr/local/bin/ent
+ENV ENT_DATA_DIR=/data \
+    ENT_WEB_DIR=/app/web \
+    ENT_DIST_DIR=/app/dist \
+    ENT_ADDR=:8080
 USER ent
 VOLUME /data
 EXPOSE 8080

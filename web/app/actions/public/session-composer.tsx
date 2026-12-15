@@ -16,7 +16,7 @@ const maxHeight = 220
 const draftSaveDelayMs = 400
 
 function draftKey(sessionId: string) {
-  return `bat-draft:${sessionId}`
+  return `ent-draft:${sessionId}`
 }
 
 function readDraft(sessionId: string) {

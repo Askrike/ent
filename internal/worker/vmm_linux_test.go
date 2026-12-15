@@ -33,11 +33,11 @@ func argValue(args []string, flag string) []string {
 }
 
 func testVM() *VM {
-	return &VM{ID: "sbtest", CPUs: 2, MemoryMB: 2048, Tap: "bt0011223344", MAC: "52:54:00:00:00:01", Disk: "disk.qcow2", Base: "/var/lib/bat/images/base-1.raw", Boot: BootKernel}
+	return &VM{ID: "sbtest", CPUs: 2, MemoryMB: 2048, Tap: "bt0011223344", MAC: "52:54:00:00:00:01", Disk: "disk.qcow2", Base: "/var/lib/ent/images/base-1.raw", Boot: BootKernel}
 }
 
 func TestHypervisorArgsKeepSocketsSerialAndLimitsInsideTheVMDir(t *testing.T) {
-	p := Paths{Root: "/var/lib/bat"}
+	p := Paths{Root: "/var/lib/ent"}
 	dir := p.VM("sbtest")
 	args := hypervisorArgs(p, dir, testVM(), "console=ttyS0", nil, true)
 	run := filepath.Join(dir, "run")
@@ -59,13 +59,13 @@ func TestHypervisorArgsKeepSocketsSerialAndLimitsInsideTheVMDir(t *testing.T) {
 		t.Fatal("landlock is not enabled")
 	}
 	rules := argValue(args, "--landlock-rules")
-	for _, want := range []string{"path=" + dir + ",access=rw", "path=/var/lib/bat/images/base-1.raw,access=r", "path=/dev/net/tun,access=rw"} {
+	for _, want := range []string{"path=" + dir + ",access=rw", "path=/var/lib/ent/images/base-1.raw,access=r", "path=/dev/net/tun,access=rw"} {
 		if !slices.Contains(rules, want) {
 			t.Errorf("landlock rules %v miss %s", rules, want)
 		}
 	}
 	for _, r := range rules {
-		if strings.Contains(r, "path=/var/lib/bat,") || strings.Contains(r, "path=/,") {
+		if strings.Contains(r, "path=/var/lib/ent,") || strings.Contains(r, "path=/,") {
 			t.Errorf("landlock rule %s opens more than the sandbox's own files", r)
 		}
 	}
@@ -80,7 +80,7 @@ func TestHypervisorArgsKeepSocketsSerialAndLimitsInsideTheVMDir(t *testing.T) {
 }
 
 func TestHypervisorArgsWithoutLandlock(t *testing.T) {
-	p := Paths{Root: "/var/lib/bat"}
+	p := Paths{Root: "/var/lib/ent"}
 	v := testVM()
 	v.Boot = ""
 	args := hypervisorArgs(p, p.VM(v.ID), v, "", []string{kernelDiskArg("/x")}, false)
@@ -91,13 +91,13 @@ func TestHypervisorArgsWithoutLandlock(t *testing.T) {
 		t.Fatalf("firmware %v", got)
 	}
 	disks := argValue(args, "--disk")
-	if len(disks) != 3 || disks[2] != "path=/x/kernel.raw,image_type=raw,serial=batkernel" {
+	if len(disks) != 3 || disks[2] != "path=/x/kernel.raw,image_type=raw,serial=entkernel" {
 		t.Fatalf("disks %v", disks)
 	}
 }
 
 func TestVMMUnitRunsUnprivilegedWithLimits(t *testing.T) {
-	p := Paths{Root: "/var/lib/bat"}
+	p := Paths{Root: "/var/lib/ent"}
 	dir := p.VM("sbtest")
 	args := vmmUnitArgs(p, vmmSpec{Unit: vmUnit("sbtest"), Dir: dir, UID: vmmFirstUID + 7, CPUs: 4, MemoryMB: 4096, Args: []string{"--cpus", "boot=4"}}, 255, 993)
 	var props []string
@@ -131,7 +131,7 @@ func TestVMMUnitRunsUnprivilegedWithLimits(t *testing.T) {
 			t.Errorf("unit misses %s", want)
 		}
 	}
-	if !slices.Contains(args, "--slice=bat-sandboxes.slice") || !slices.Contains(args, "--unit=bat-vm-sbtest.service") || !slices.Contains(args, "--collect") {
+	if !slices.Contains(args, "--slice=ent-sandboxes.slice") || !slices.Contains(args, "--unit=ent-vm-sbtest.service") || !slices.Contains(args, "--collect") {
 		t.Errorf("unit options %v", args)
 	}
 	sep := slices.Index(args, "--")
@@ -157,10 +157,10 @@ func TestVMMUnitRunsUnprivilegedWithLimits(t *testing.T) {
 }
 
 func TestHomeProtectionAllowsDataUnderHome(t *testing.T) {
-	if homeProtection("/var/lib/bat") != "yes" {
+	if homeProtection("/var/lib/ent") != "yes" {
 		t.Fatal("default data dir should hide /home")
 	}
-	if homeProtection("/home/me/bat") != "read-only" || homeProtection("/root/bat") != "read-only" {
+	if homeProtection("/home/me/ent") != "read-only" || homeProtection("/root/ent") != "read-only" {
 		t.Fatal("a data dir under a home directory must stay reachable")
 	}
 	if homeProtection("/homestead") != "yes" {
@@ -332,10 +332,10 @@ func TestCappedLogKeepsTheNewestBytes(t *testing.T) {
 func TestLineSplitterBoundsLongLines(t *testing.T) {
 	var lines []string
 	s := &lineSplitter{onLine: func(l string) { lines = append(lines, l) }}
-	s.Write([]byte("BAT_STEP 1/3 a\nBAT_ST"))
+	s.Write([]byte("ENT_STEP 1/3 a\nENT_ST"))
 	s.Write([]byte("EP 2/3 b\n"))
 	s.Write(bytes.Repeat([]byte("x"), serialLineMax+10))
-	if len(lines) != 3 || lines[0] != "BAT_STEP 1/3 a" || lines[1] != "BAT_STEP 2/3 b" || len(lines[2]) != serialLineMax+10 {
+	if len(lines) != 3 || lines[0] != "ENT_STEP 1/3 a" || lines[1] != "ENT_STEP 2/3 b" || len(lines[2]) != serialLineMax+10 {
 		t.Fatalf("lines %d %q", len(lines), lines[:2])
 	}
 	if len(s.buf) != 0 {
@@ -365,7 +365,7 @@ func TestDrainSerialCopiesIntoACappedLogUntilTheVMExits(t *testing.T) {
 		for i := 0; i < 200; i++ {
 			c.Write(chunk)
 		}
-		c.Write([]byte("BAT_PROVISION_OK\n"))
+		c.Write([]byte("ENT_PROVISION_OK\n"))
 		c.Close()
 		vmm.Process.Kill()
 		vmm.Wait()
@@ -374,7 +374,7 @@ func TestDrainSerialCopiesIntoACappedLogUntilTheVMExits(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		drainSerial(dir, vmm.Process.Pid, func(line string) {
-			if line == "BAT_PROVISION_OK" {
+			if line == "ENT_PROVISION_OK" {
 				ok <- struct{}{}
 			}
 		})
@@ -417,7 +417,7 @@ func kernelDiskWith(t *testing.T, header string, kernel []byte) string {
 func TestReadKernelDiskVerifiesSizeAndChecksum(t *testing.T) {
 	kernel := bytes.Repeat([]byte("vmlinuz"), 10000)
 	sum := sha256.Sum256(kernel)
-	good := fmt.Sprintf("BATKERNEL1 %d %s\n", len(kernel), hex.EncodeToString(sum[:]))
+	good := fmt.Sprintf("ENTKERNEL1 %d %s\n", len(kernel), hex.EncodeToString(sum[:]))
 	dst := filepath.Join(t.TempDir(), "base-1.vmlinuz")
 	if err := readKernelDisk(kernelDiskWith(t, good, kernel), dst); err != nil {
 		t.Fatal(err)
@@ -429,11 +429,11 @@ func TestReadKernelDiskVerifiesSizeAndChecksum(t *testing.T) {
 	tampered[5] ^= 1
 	cases := map[string]string{
 		"blank":        "",
-		"wrong magic":  strings.Replace(good, "BATKERNEL1", "BATKERNEL9", 1),
-		"too big":      fmt.Sprintf("BATKERNEL1 %d %s\n", kernelDiskMax+1, hex.EncodeToString(sum[:])),
-		"negative":     fmt.Sprintf("BATKERNEL1 -5 %s\n", hex.EncodeToString(sum[:])),
-		"bad checksum": fmt.Sprintf("BATKERNEL1 %d %s\n", len(kernel), strings.Repeat("0", 64)),
-		"short sum":    fmt.Sprintf("BATKERNEL1 %d abcd\n", len(kernel)),
+		"wrong magic":  strings.Replace(good, "ENTKERNEL1", "ENTKERNEL9", 1),
+		"too big":      fmt.Sprintf("ENTKERNEL1 %d %s\n", kernelDiskMax+1, hex.EncodeToString(sum[:])),
+		"negative":     fmt.Sprintf("ENTKERNEL1 -5 %s\n", hex.EncodeToString(sum[:])),
+		"bad checksum": fmt.Sprintf("ENTKERNEL1 %d %s\n", len(kernel), strings.Repeat("0", 64)),
+		"short sum":    fmt.Sprintf("ENTKERNEL1 %d abcd\n", len(kernel)),
 	}
 	for name, header := range cases {
 		out := filepath.Join(t.TempDir(), "k")
@@ -451,7 +451,7 @@ func TestReadKernelDiskVerifiesSizeAndChecksum(t *testing.T) {
 }
 
 func TestExportKernelScriptWritesTheHeaderTheHostReads(t *testing.T) {
-	for _, want := range []string{"/dev/disk/by-id/virtio-batkernel", "readlink -f /boot/vmlinuz", "printf 'BATKERNEL1 %s %s\\n'", "bs=4096 seek=1"} {
+	for _, want := range []string{"/dev/disk/by-id/virtio-entkernel", "readlink -f /boot/vmlinuz", "printf 'ENTKERNEL1 %s %s\\n'", "bs=4096 seek=1"} {
 		if !strings.Contains(exportKernelScript, want) {
 			t.Errorf("script misses %q", want)
 		}

@@ -133,7 +133,7 @@ func TestPushTransitions(t *testing.T) {
 }
 
 func TestParseLiveStatuses(t *testing.T) {
-	out := `{"pid":1,"sessionId":"d6a6c74a-d4da-43ea-9a2e-d181a7994429","status":"busy","tmux":"bat-d6a6c74a:@35.%35"} attached
+	out := `{"pid":1,"sessionId":"d6a6c74a-d4da-43ea-9a2e-d181a7994429","status":"busy","tmux":"ent-d6a6c74a:@35.%35"} attached
 {"pid":2,"sessionId":"bf617cb3-2e18-4f71-a488-cc9b511c4b5b","status":"waiting","waitingFor":"permission to run Bash"}
 {"pid":3,"sessionId":"../../etc","status":"idle"}
 `

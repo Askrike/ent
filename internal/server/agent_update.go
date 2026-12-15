@@ -204,9 +204,9 @@ func (s *Server) updateAgents(ctx context.Context) {
 			s.agentUpdates.release(rec.ID, version.Version, err, time.Now())
 			switch {
 			case err != nil:
-				s.log.Warn("bat-agent update failed", "sandbox", rec.Name, "version", version.Version, "err", err)
+				s.log.Warn("ent-agent update failed", "sandbox", rec.Name, "version", version.Version, "err", err)
 			case updated:
-				s.log.Info("bat-agent updated", "sandbox", rec.Name, "version", version.Version)
+				s.log.Info("ent-agent updated", "sandbox", rec.Name, "version", version.Version)
 			}
 		}(rec)
 	}
@@ -239,14 +239,14 @@ func (s *Server) updateAgent(ctx context.Context, rec store.SandboxRecord, targe
 	}
 	mode := s.agentUpdates.plan(rec.ID, target, resp.Handover, s.hub.OpenStreams(rec.ID), time.Now())
 	if mode == agentUpdateDeferred {
-		s.log.Debug("bat-agent update deferred until the sandbox has no open streams", "sandbox", rec.Name, "streams", s.hub.OpenStreams(rec.ID))
+		s.log.Debug("ent-agent update deferred until the sandbox has no open streams", "sandbox", rec.Name, "streams", s.hub.OpenStreams(rec.ID))
 		return false, nil
 	}
 	node, err := s.store.Node(ctx, rec.NodeID)
 	if err != nil || node.Info.Arch == "" {
 		return false, nil
 	}
-	path, ok := s.resolveDownload("bat-agent-linux-" + node.Info.Arch)
+	path, ok := s.resolveDownload("ent-agent-linux-" + node.Info.Arch)
 	if !ok {
 		return false, nil
 	}

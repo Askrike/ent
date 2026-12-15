@@ -29,7 +29,7 @@ type Config struct {
 }
 
 func ConfigPath() string {
-	if p := os.Getenv("BAT_CONFIG"); p != "" {
+	if p := os.Getenv("ENT_CONFIG"); p != "" {
 		return p
 	}
 	dir := os.Getenv("XDG_CONFIG_HOME")
@@ -37,7 +37,7 @@ func ConfigPath() string {
 		home, _ := os.UserHomeDir()
 		dir = filepath.Join(home, ".config")
 	}
-	return filepath.Join(dir, "bat", "config.json")
+	return filepath.Join(dir, "ent", "config.json")
 }
 
 func LoadConfig() (Config, error) {
@@ -48,16 +48,16 @@ func LoadConfig() (Config, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return cfg, err
 	}
-	if v := os.Getenv("BAT_URL"); v != "" && os.Getenv("BAT_SANDBOX_ID") == "" {
+	if v := os.Getenv("ENT_URL"); v != "" && os.Getenv("ENT_SANDBOX_ID") == "" {
 		cfg.URL = v
 	}
-	if v := os.Getenv("BAT_TOKEN"); v != "" {
+	if v := os.Getenv("ENT_TOKEN"); v != "" {
 		cfg.Token = v
 	}
-	if v := os.Getenv("BAT_SANDBOX_TOKEN"); v != "" && cfg.Token == "" {
+	if v := os.Getenv("ENT_SANDBOX_TOKEN"); v != "" && cfg.Token == "" {
 		cfg.Token = v
 		if cfg.URL == "" {
-			cfg.URL = os.Getenv("BAT_URL")
+			cfg.URL = os.Getenv("ENT_URL")
 		}
 	}
 	cfg.URL = strings.TrimRight(cfg.URL, "/")
@@ -238,7 +238,7 @@ func NewSessionID() string {
 }
 
 func SpawningSession() (api.ParentRef, bool) {
-	ref := api.ParentRef{SandboxID: os.Getenv("BAT_SANDBOX_ID"), SessionID: os.Getenv("CLAUDE_CODE_SESSION_ID")}
+	ref := api.ParentRef{SandboxID: os.Getenv("ENT_SANDBOX_ID"), SessionID: os.Getenv("CLAUDE_CODE_SESSION_ID")}
 	return ref, ref.SandboxID != "" && ref.SessionID != ""
 }
 

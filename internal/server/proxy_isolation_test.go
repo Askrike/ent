@@ -106,15 +106,15 @@ func TestSignedLinkRedirectStaysOnThePreviewHost(t *testing.T) {
 func TestPreviewCookiesStayOnTheirOwnHost(t *testing.T) {
 	h := http.Header{}
 	h.Add("Set-Cookie", "theme=dark; Domain=ent.example.com; Path=/; Secure")
-	h.Add("Set-Cookie", "__Host-bat_session=stolen; Path=/; Secure")
-	h.Add("Set-Cookie", "bat_session=stolen; Domain=.ent.example.com; Path=/api/v1/env")
+	h.Add("Set-Cookie", "__Host-ent_session=stolen; Path=/; Secure")
+	h.Add("Set-Cookie", "ent_session=stolen; Domain=.ent.example.com; Path=/api/v1/env")
 	keepCookiesOnThisHost(h)
 	if got := h.Values("Set-Cookie"); len(got) != 1 || got[0] != "theme=dark; Path=/; Secure" {
 		t.Fatalf("Set-Cookie after filtering: %q", got)
 	}
 
 	req := httptest.NewRequest("GET", "/", nil)
-	req.Header.Set("Cookie", `__Host-bat_preview=tok; prefs={"theme":"dark"}; name=a b; uni=héllo; bat_session=s; cart=1,2`)
+	req.Header.Set("Cookie", `__Host-ent_preview=tok; prefs={"theme":"dark"}; name=a b; uni=héllo; ent_session=s; cart=1,2`)
 	stripReservedCookies(req)
 	if got := req.Header.Get("Cookie"); got != `prefs={"theme":"dark"}; name=a b; uni=héllo; cart=1,2` {
 		t.Fatalf("forwarded cookies %q", got)

@@ -46,7 +46,7 @@ export function timeBucket(updatedAt: string, now: number): TimeBucket {
   return 'older'
 }
 
-const uploadedPathPattern = /^\/home\/user\/\.bat\/uploads\/([0-9]{8}-[0-9]{6}-[0-9a-f]{6})\/([A-Za-z0-9._-]+)$/
+const uploadedPathPattern = /^\/home\/user\/\.ent\/uploads\/([0-9]{8}-[0-9]{6}-[0-9a-f]{6})\/([A-Za-z0-9._-]+)$/
 
 export interface SentFile {
   dir: string

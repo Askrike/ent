@@ -45,7 +45,7 @@ func (s *Server) handleSetSandboxAccess(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) sandboxTokenFor(id string) string {
-	return "bat_" + s.sign("sandbox-token", id)
+	return "ent_" + s.sign("sandbox-token", id)
 }
 
 func (s *Server) sandboxToken(ctx context.Context, rec store.SandboxRecord) (string, error) {
@@ -65,16 +65,15 @@ func (s *Server) sandboxToken(ctx context.Context, rec store.SandboxRecord) (str
 	return raw, nil
 }
 
-const installBatCLIBinary = `case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
-download=$(mktemp /usr/local/bin/.bat.XXXXXX)
-curl -fsSL --retry 3 --retry-all-errors -z /usr/local/bin/bat -o "$download" "$BAT_URL/download/bat-linux-$arch" || true
-if [ -s "$download" ]; then install -m 0755 "$download" /usr/local/bin/bat; fi
+const installCLIBinary = `case "$(uname -m)" in aarch64|arm64) arch=arm64 ;; *) arch=amd64 ;; esac
+download=$(mktemp /usr/local/bin/.ent.XXXXXX)
+curl -fsSL --retry 3 --retry-all-errors -z /usr/local/bin/ent -o "$download" "$ENT_URL/download/ent-linux-$arch" || true
+if [ -s "$download" ]; then install -m 0755 "$download" /usr/local/bin/ent; fi
 rm -f "$download"
-ln -sfn bat /usr/local/bin/ent
-test -x /usr/local/bin/bat`
+test -x /usr/local/bin/ent`
 
-const installBatCLI = installBatCLIBinary + `
-if [ -x /usr/local/bin/bat ]; then sudo -u user -H /usr/local/bin/bat skills install --force >/dev/null 2>&1 || true; fi`
+const installCLI = installCLIBinary + `
+if [ -x /usr/local/bin/ent ]; then sudo -u user -H /usr/local/bin/ent skills install --force >/dev/null 2>&1 || true; fi`
 
 func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, cfg *agentproto.Configure) (mcp any) {
 	if !s.sandboxAccessEnabled(ctx, rec.UserID) && !rec.Admin {
@@ -85,11 +84,11 @@ func (s *Server) addSandboxAccess(ctx context.Context, rec store.SandboxRecord, 
 		s.log.Warn("sandbox token", "sandbox", rec.Name, "err", err)
 		return nil
 	}
-	cfg.Env["BAT_SANDBOX_TOKEN"] = token
-	cfg.Commands = append(cfg.Commands, "BAT_URL="+shellQuote(s.cfg.BaseURL)+"\n"+installBatCLI)
+	cfg.Env["ENT_SANDBOX_TOKEN"] = token
+	cfg.Commands = append(cfg.Commands, "ENT_URL="+shellQuote(s.cfg.BaseURL)+"\n"+installCLI)
 	return map[string]any{
 		"type":    "stdio",
-		"command": "/usr/local/bin/bat",
+		"command": "/usr/local/bin/ent",
 		"args":    []string{"mcp"},
 	}
 }

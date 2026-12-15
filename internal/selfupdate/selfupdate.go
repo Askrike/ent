@@ -14,24 +14,24 @@ import (
 )
 
 const (
-	AgentPath             = "/usr/local/bin/bat-agent"
-	AgentUnit             = "bat-agent.service"
-	LoadAgentPath         = "/usr/local/lib/bat/load-agent"
-	SupersededSeedPath    = "/var/lib/bat/superseded-seed-agent"
-	SessionSlice          = "bat-sessions.slice"
+	AgentPath             = "/usr/local/bin/ent-agent"
+	AgentUnit             = "ent-agent.service"
+	LoadAgentPath         = "/usr/local/lib/ent/load-agent"
+	SupersededSeedPath    = "/var/lib/ent/superseded-seed-agent"
+	SessionSlice          = "ent-sessions.slice"
 	SignalHandoverCommand = "signal-handover"
 	InstallCommand        = "install-update"
 )
 
 var (
-	HandoverReadyPath = "/run/bat/agent-handover-ready"
+	HandoverReadyPath = "/run/ent/agent-handover-ready"
 	UnitPath          = "/etc/systemd/system/" + AgentUnit
 	UnitDropInPath    = "/etc/systemd/system/" + AgentUnit + ".d/10-handover.conf"
 )
 
 const UnitDropIn = `[Service]
 NotifyAccess=all
-ExecReload=/usr/local/bin/bat-agent signal-handover $MAINPID
+ExecReload=/usr/local/bin/ent-agent signal-handover $MAINPID
 `
 
 func EnsureUnitDropIn() (bool, error) {
@@ -59,16 +59,16 @@ func Wanted(agentVersion, serverVersion string) bool {
 
 const LoadAgentScript = `#!/bin/sh
 set -e
-[ -e /run/bat/agent-loaded ] && exit 0
-mkdir -p /run/bat/seed
-DEV="$(blkid -L batagent 2>/dev/null || true)"
+[ -e /run/ent/agent-loaded ] && exit 0
+mkdir -p /run/ent/seed
+DEV="$(blkid -L entagent 2>/dev/null || true)"
 if [ -z "$DEV" ]; then
   udevadm settle --timeout=10 2>/dev/null || true
-  DEV="$(blkid -L batagent 2>/dev/null || blkid -L cidata 2>/dev/null || blkid -L CIDATA 2>/dev/null || true)"
+  DEV="$(blkid -L entagent 2>/dev/null || blkid -L cidata 2>/dev/null || blkid -L CIDATA 2>/dev/null || true)"
 fi
 if [ -n "$DEV" ]; then
-  mount -o ro "$DEV" /run/bat/seed 2>/dev/null || true
-  SEED=/run/bat/seed/bat-agent
+  mount -o ro "$DEV" /run/ent/seed 2>/dev/null || true
+  SEED=/run/ent/seed/ent-agent
   if [ -f "$SEED" ] && ! cmp -s "$SEED" ` + AgentPath + `; then
     SUM="$(sha256sum "$SEED" | cut -d' ' -f1)"
     if [ ! -x ` + AgentPath + ` ] || [ "$SUM" != "$(cat ` + SupersededSeedPath + ` 2>/dev/null)" ]; then
@@ -76,11 +76,11 @@ if [ -n "$DEV" ]; then
       mv ` + AgentPath + `.new ` + AgentPath + `
     fi
   fi
-  umount /run/bat/seed 2>/dev/null || true
+  umount /run/ent/seed 2>/dev/null || true
 fi
 ln -sf ` + AgentPath + ` /usr/local/bin/expose
 test -x ` + AgentPath + `
-touch /run/bat/agent-loaded
+touch /run/ent/agent-loaded
 `
 
 func EnsureLoadAgent(path string) (bool, error) {
@@ -138,7 +138,7 @@ func InstallScript(version, sum string, handover bool) string {
 	}
 	dir := filepath.Dir(AgentPath)
 	return fmt.Sprintf(`set -eu
-tmp="$(mktemp %s/.bat-agent-update.XXXXXX)"
+tmp="$(mktemp %s/.ent-agent-update.XXXXXX)"
 trap 'rm -f "$tmp"' EXIT
 cat > "$tmp"
 chmod 0755 "$tmp"
@@ -168,7 +168,7 @@ func HandoverReady(pid int) bool {
 
 func SignalHandover(args []string) error {
 	if len(args) != 1 {
-		return fmt.Errorf("usage: bat-agent %s <main-pid>", SignalHandoverCommand)
+		return fmt.Errorf("usage: ent-agent %s <main-pid>", SignalHandoverCommand)
 	}
 	pid, err := strconv.Atoi(args[0])
 	if err != nil {

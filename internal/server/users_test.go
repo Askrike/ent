@@ -72,7 +72,7 @@ func newFakeGitHub(t *testing.T, profiles ...githubProfile) *fakeGitHub {
 }
 
 func withGitHubApp(t *testing.T, s *Server) {
-	if err := s.store.SetSettingJSON(t.Context(), "github", githubApp{AppID: 1, Slug: "bat-test", ClientID: "cid", ClientSecret: "secret", Owner: "alice", OwnerID: 11, OwnerType: "User"}); err != nil {
+	if err := s.store.SetSettingJSON(t.Context(), "github", githubApp{AppID: 1, Slug: "ent-test", ClientID: "cid", ClientSecret: "secret", Owner: "alice", OwnerID: 11, OwnerType: "User"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -390,7 +390,7 @@ func TestUnlinkedAdminKeepsTheInstallationsTrustedBeforeUsers(t *testing.T) {
 	newFakeGitHub(t)
 	key, _ := rsa.GenerateKey(rand.Reader, 2048)
 	pemKey := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})
-	s.store.SetSettingJSON(t.Context(), "github", githubApp{AppID: 1, Slug: "bat-test", ClientID: "cid", PEM: string(pemKey), OwnerID: 11, LegacyInstallationID: 7, LegacyTrusted: []int64{8}})
+	s.store.SetSettingJSON(t.Context(), "github", githubApp{AppID: 1, Slug: "ent-test", ClientID: "cid", PEM: string(pemKey), OwnerID: 11, LegacyInstallationID: 7, LegacyTrusted: []int64{8}})
 	admin := addUser(t, s, "", true)
 	admin.GitHubID = 0
 	s.store.RebindUser(t.Context(), admin.ID, "")

@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 fn find_cli() -> Option<PathBuf> {
-    let names: &[&str] = if cfg!(windows) { &["ent.exe", "bat.exe"] } else { &["ent", "bat"] };
+    let names: &[&str] = if cfg!(windows) { &["ent.exe"] } else { &["ent"] };
     let path = std::env::var_os("PATH")?;
     for name in names {
         for dir in std::env::split_paths(&path) {

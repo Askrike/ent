@@ -7,7 +7,7 @@ import Testing
     let server = URL(string: "https://ent.example.com")!
 
     func account(_ transport: MockTransport) -> Account {
-        Account(credentials: Credentials(server: server, token: "bat_test", login: "octo"), transport: transport, cache: temporaryCache())
+        Account(credentials: Credentials(server: server, token: "ent_test", login: "octo"), transport: transport, cache: temporaryCache())
     }
 
     func until(_ condition: @MainActor () -> Bool, timeout: Duration = .seconds(5)) async {
@@ -23,7 +23,7 @@ import Testing
         transport.on("GET", "/api/v1/status", json: #"{"version":"1","setupRequired":false,"baseUrl":"https://ent.example.com"}"#)
         transport.on("POST", "/api/v1/auth/device", json: #"{"code":"c0de","userCode":"BCDF-GHJK-LMNP","verifyUrl":"https://ent.example.com/device","expiresAt":"2099-01-01T00:00:00Z","intervalMs":10}"#)
         transport.on("POST", "/api/v1/auth/device/poll", json: #"{"status":"pending"}"#)
-        transport.on("POST", "/api/v1/auth/device/poll", json: #"{"status":"approved","token":"bat_new"}"#)
+        transport.on("POST", "/api/v1/auth/device/poll", json: #"{"status":"approved","token":"ent_new"}"#)
         transport.on("GET", "/api/v1/me", json: #"{"id":"u1","login":"octo","admin":false}"#)
         let model = SignInModel(server: "ent.example.com/", transport: transport, deviceName: "ent for iPhone")
         var signedIn: Credentials?
@@ -32,10 +32,10 @@ import Testing
         #expect(verify?.absoluteString == "https://ent.example.com/device")
         #expect(model.userCode == "BCDF-GHJK-LMNP")
         await until { signedIn != nil }
-        #expect(signedIn == Credentials(server: server, token: "bat_new", login: "octo"))
+        #expect(signedIn == Credentials(server: server, token: "ent_new", login: "octo"))
         let body = transport.requests("POST", "/api/v1/auth/device").first?.httpBody.map { String(decoding: $0, as: UTF8.self) }
         #expect(body == #"{"name":"ent for iPhone"}"#)
-        #expect(transport.requests("GET", "/api/v1/me").first?.value(forHTTPHeaderField: "Authorization") == "Bearer bat_new")
+        #expect(transport.requests("GET", "/api/v1/me").first?.value(forHTTPHeaderField: "Authorization") == "Bearer ent_new")
     }
 
     @Test func rejectsServersThatNeedSetup() async {
@@ -56,8 +56,8 @@ import Testing
         transport.on("GET", "/api/v1/me", status: 401, json: #"{"error":"unauthorized"}"#)
         let model = SignInModel(server: "ent.example.com", transport: transport, deviceName: "x")
         await model.signIn(withToken: "nope")
-        #expect(model.phase == .failed("API tokens start with bat_. Create one in the dashboard under Settings → API tokens."))
-        await model.signIn(withToken: "bat_bad")
+        #expect(model.phase == .failed("API tokens start with ent_. Create one in the dashboard under Settings → API tokens."))
+        await model.signIn(withToken: "ent_bad")
         #expect(model.phase == .failed("That token isn't valid on this server."))
     }
 
@@ -102,7 +102,7 @@ import Testing
         let cache = temporaryCache()
         let sessions = try Fixture.decode([ClaudeSession].self, "sessions.json")
         cache.saveState(CachedState(sandboxes: [], sessions: sessions, user: nil))
-        let account = Account(credentials: Credentials(server: server, token: "bat_x", login: ""), transport: transport, cache: cache)
+        let account = Account(credentials: Credentials(server: server, token: "ent_x", login: ""), transport: transport, cache: cache)
         await account.restoreCache()
         #expect(account.sessions == sessions)
         cache.clear()
@@ -273,9 +273,9 @@ import Testing
 
     @Test func signsOutAndRevokesTheToken() async throws {
         let transport = MockTransport()
-        transport.on("GET", "/api/v1/tokens", json: #"[{"id":"tk1","name":"ent for iPhone","prefix":"bat_123456"},{"id":"tk2","name":"cli","prefix":"bat_999999"}]"#)
+        transport.on("GET", "/api/v1/tokens", json: #"[{"id":"tk1","name":"ent for iPhone","prefix":"ent_123456"},{"id":"tk2","name":"cli","prefix":"ent_999999"}]"#)
         transport.on("DELETE", "/api/v1/tokens/tk1", status: 204, json: "")
-        let store = MemoryCredentialStore(Credentials(server: server, token: "bat_1234567890", login: "octo"))
+        let store = MemoryCredentialStore(Credentials(server: server, token: "ent_1234567890", login: "octo"))
         let app = AppModel(store: store, transport: transport, deviceName: "x") { _ in temporaryCache() }
         #expect(app.account != nil)
         await app.signOut()

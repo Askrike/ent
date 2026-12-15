@@ -45,7 +45,7 @@ func TestSessionListCachesLinesUntilTheTranscriptChanges(t *testing.T) {
 	if !strings.Contains(cold, plainSessionLines(t, transcript)) || !strings.Contains(cold, "Fix the price") {
 		t.Fatalf("cold listing lacks the transcript lines:\n%s", cold)
 	}
-	cache, _ := filepath.Glob(filepath.Join(home, ".cache/bat/session-lines/*"))
+	cache, _ := filepath.Glob(filepath.Join(home, ".cache/ent/session-lines/*"))
 	if len(cache) != 1 {
 		t.Fatalf("cache entries %v", cache)
 	}
@@ -62,7 +62,7 @@ func TestSessionListCachesLinesUntilTheTranscriptChanges(t *testing.T) {
 	if !strings.Contains(updated, "second question") || !strings.Contains(updated, plainSessionLines(t, transcript)) {
 		t.Fatalf("listing kept stale lines after the transcript grew:\n%s", updated)
 	}
-	cache, _ = filepath.Glob(filepath.Join(home, ".cache/bat/session-lines/*"))
+	cache, _ = filepath.Glob(filepath.Join(home, ".cache/ent/session-lines/*"))
 	if len(cache) != 1 {
 		t.Fatalf("old cache entries were not removed: %v", cache)
 	}

@@ -94,7 +94,7 @@ import Testing
     let server = URL(string: "https://ent.example.com")!
 
     func account(_ transport: MockTransport) -> Account {
-        Account(credentials: Credentials(server: server, token: "bat_test", login: "octo"), transport: transport, cache: temporaryCache())
+        Account(credentials: Credentials(server: server, token: "ent_test", login: "octo"), transport: transport, cache: temporaryCache())
     }
 
     @Test func loadsRoutinesTemplatesAndSizesWithTheLists() async throws {

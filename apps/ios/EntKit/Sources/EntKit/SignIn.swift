@@ -117,8 +117,8 @@ public final class SignInModel {
 
     public func signIn(withToken raw: String) async {
         let token = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard token.hasPrefix("bat_") || token.hasPrefix("ent_") else {
-            phase = .failed("API tokens start with bat_. Create one in the dashboard under Settings → API tokens.")
+        guard token.hasPrefix("ent_") else {
+            phase = .failed("API tokens start with ent_. Create one in the dashboard under Settings → API tokens.")
             return
         }
         cancel()

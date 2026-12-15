@@ -18,7 +18,7 @@ func TestForkNeedsAWorkerThatCanFork(t *testing.T) {
 	}
 	addSandbox(t, s, owner.ID, "sbsource", "")
 	res := call(s, "POST", "/api/v1/sandboxes/sbsource/fork", userToken(t, s, owner))
-	if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "restart its bat-worker") {
+	if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "restart its ent-worker") {
 		t.Fatalf("got %d %s", res.Code, res.Body.String())
 	}
 }

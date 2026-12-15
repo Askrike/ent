@@ -58,7 +58,7 @@ func currentSandbox() (string, error) {
 	return name, nil
 }
 
-var errUseNeedsTerminal = errors.New("ent use remembers the sandbox for this terminal, so it needs an interactive one: set BAT_SANDBOX or pass the sandbox name to each command instead")
+var errUseNeedsTerminal = errors.New("ent use remembers the sandbox for this terminal, so it needs an interactive one: set ENT_SANDBOX or pass the sandbox name to each command instead")
 
 func setCurrentSandbox(name string) error {
 	sid, err := terminalSession()
@@ -119,7 +119,7 @@ func sandboxArgPositions(cmd *cobra.Command) (first, all bool) {
 	return false, false
 }
 
-const explicitSandbox = "bat/explicit-sandbox"
+const explicitSandbox = "ent/explicit-sandbox"
 
 func acceptCurrent(cmd *cobra.Command) {
 	for _, sub := range cmd.Commands() {

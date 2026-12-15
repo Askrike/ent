@@ -14,7 +14,7 @@ const messagesByCode: Record<string, string> = {
   unauthorized_client: misconfigured,
 }
 
-export const loginErrorCookie = 'bat_login_error'
+export const loginErrorCookie = 'ent_login_error'
 
 export function loginErrorFromCookies(cookieHeader: string | null) {
   let value = cookieHeader?.match(new RegExp(`(?:^|;\\s*)${loginErrorCookie}=([A-Za-z0-9_-]+)`))?.[1]

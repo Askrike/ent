@@ -267,7 +267,7 @@ func (m *Manager) createDisk(v *VM) error {
 			v.Boot = BootKernel
 		}
 	}
-	if os.Getenv("BAT_DISK_MODE") != "copy" {
+	if os.Getenv("ENT_DISK_MODE") != "copy" {
 		disk := filepath.Join(dir, "disk.qcow2")
 		out, err := exec.Command("qemu-img", "create", "-q", "-f", "qcow2", "-F", "raw", "-b", base, disk, fmt.Sprintf("%dG", v.DiskGB)).CombinedOutput()
 		if err == nil {
@@ -369,7 +369,7 @@ ethernets:
 		{Name: "user-data", Content: []byte(userData)},
 	}
 	if _, err := os.Stat(m.paths.Agent()); err == nil {
-		files = append(files, SeedFile{Name: "bat-agent", Source: m.paths.Agent()})
+		files = append(files, SeedFile{Name: "ent-agent", Source: m.paths.Agent()})
 	}
 	return WriteSeedISO(filepath.Join(m.dir(v.ID), "seed.iso"), "cidata", files)
 }

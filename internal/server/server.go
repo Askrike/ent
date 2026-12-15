@@ -209,7 +209,7 @@ func (s *Server) warnAboutKeyInDataDir() {
 	}
 	leftover := filepath.Join(s.cfg.DataDir, store.DataDirKeyFile)
 	if _, err := os.Stat(leftover); err == nil {
-		s.log.Warn("secrets are encrypted with the key in BAT_SECRET_KEY_FILE, but the data directory still holds the old key; delete it so a copy of the data directory cannot decrypt anything it held before", "file", leftover)
+		s.log.Warn("secrets are encrypted with the key in ENT_SECRET_KEY_FILE, but the data directory still holds the old key; delete it so a copy of the data directory cannot decrypt anything it held before", "file", leftover)
 	}
 }
 
@@ -276,7 +276,6 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/slack/oauth/callback", s.handleSlackCallback)
 	mux.HandleFunc("PUT /api/v1/slack/links/{team}/{user}", s.auth(s.handleUpdateSlackLink))
 	mux.HandleFunc("DELETE /api/v1/slack/links/{team}/{user}", s.auth(s.handleDeleteSlackLink))
-	mux.HandleFunc("DELETE /api/v1/slack/installations/{team}", s.auth(s.handleDeleteSlackInstall))
 	mux.HandleFunc("POST /api/v1/admin/slack/app", s.adminAuth(s.handleAdminSlackApp))
 	mux.HandleFunc("DELETE /api/v1/admin/slack/app", s.adminAuth(s.handleAdminDeleteSlackApp))
 	mux.HandleFunc("POST /api/v1/admin/slack/installations", s.adminAuth(s.handleAdminAddSlackInstall))

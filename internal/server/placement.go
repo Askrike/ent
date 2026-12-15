@@ -93,7 +93,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 		}
 		problem := n.Unavailable()
 		if problem == "" && at.feature != "" && !n.Info.Supports(at.feature) {
-			problem = n.Name + " runs an older bat; restart its bat-worker service to update it"
+			problem = n.Name + " runs an older ent; restart its ent-worker service to update it"
 		}
 		if problem == "" {
 			if problem = n.Shortfall(want); problem != "" {
@@ -132,7 +132,7 @@ func (s *Server) elsewhere(ctx context.Context, rec store.SandboxRecord, want ap
 		return api.Node{}, failWith(http.StatusServiceUnavailable, s.offline("the worker "+src.Name+" that holds "+rec.Name))
 	}
 	if !src.Info.Supports(api.FeatureMove) {
-		return api.Node{}, failWith(http.StatusConflict, fmt.Sprintf("worker %s runs an older bat that cannot move sandboxes; restart its bat-worker service to update it", src.Name))
+		return api.Node{}, failWith(http.StatusConflict, fmt.Sprintf("worker %s runs an older ent that cannot move sandboxes; restart its ent-worker service to update it", src.Name))
 	}
 	target, err := s.schedule(ctx, want, at)
 	if err != nil {

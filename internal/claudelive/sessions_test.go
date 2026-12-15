@@ -37,7 +37,7 @@ func (m *fakeMachine) process(pid, ppid int, comm string) {
 	dir := filepath.Join(m.env.Proc, fmt.Sprint(pid))
 	m.write(filepath.Join(dir, "stat"), fmt.Sprintf("%d (%s) S %d 1 1 0 -1", pid, comm, ppid))
 	m.write(filepath.Join(dir, "comm"), comm+"\n")
-	m.write(filepath.Join(dir, "cmdline"), comm+"\x00--channels\x00plugin:bat@bat\x00")
+	m.write(filepath.Join(dir, "cmdline"), comm+"\x00--channels\x00plugin:ent@ent\x00")
 }
 
 func (m *fakeMachine) session(pid int, body string) {
@@ -49,7 +49,7 @@ func TestClaudeAncestorWalksToTheSessionOwner(t *testing.T) {
 	m.process(100, 1, "tmux: server")
 	m.process(200, 100, "claude")
 	m.process(300, 200, "sh")
-	m.process(400, 300, "bat-agent")
+	m.process(400, 300, "ent-agent")
 	m.session(200, `{"pid":200,"sessionId":"abc"}`)
 	if got := m.env.ClaudeAncestor(400); got != 200 {
 		t.Fatalf("from the hook: got %d, want 200", got)
@@ -65,7 +65,7 @@ func TestClaudeAncestorWalksToTheSessionOwner(t *testing.T) {
 func TestClaudeAncestorFallsBackToTheProcessName(t *testing.T) {
 	m := newFakeMachine(t)
 	m.process(200, 1, "claude")
-	m.process(300, 200, "bat-agent")
+	m.process(300, 200, "ent-agent")
 	if got := m.env.ClaudeAncestor(300); got != 200 {
 		t.Fatalf("got %d, want 200 before the session file exists", got)
 	}
@@ -84,13 +84,13 @@ func TestClaudeAncestorSurvivesParenthesesInNames(t *testing.T) {
 func TestFindLiveSkipsDeadProcesses(t *testing.T) {
 	m := newFakeMachine(t)
 	m.session(10, `{"pid":10,"sessionId":"same"}`)
-	m.session(20, `{"pid":20,"sessionId":"same","status":"idle","tmux":"bat-1234:@3.%7"}`)
+	m.session(20, `{"pid":20,"sessionId":"same","status":"idle","tmux":"ent-1234:@3.%7"}`)
 	m.process(20, 1, "claude")
 	s, ok := m.env.FindLive("same")
 	if !ok || s.PID != 20 {
 		t.Fatalf("got %+v %v", s, ok)
 	}
-	if s.Pane() != "%7" || s.TmuxSession() != "bat-1234" {
+	if s.Pane() != "%7" || s.TmuxSession() != "ent-1234" {
 		t.Fatalf("pane %q session %q", s.Pane(), s.TmuxSession())
 	}
 	if _, ok := m.env.FindLive("other"); ok {

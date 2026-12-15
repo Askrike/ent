@@ -130,7 +130,7 @@ type claudeTokenResponse struct {
 }
 
 func claudeTokenEndpoint() string {
-	if v := os.Getenv("BAT_CLAUDE_TOKEN_URL"); v != "" {
+	if v := os.Getenv("ENT_CLAUDE_TOKEN_URL"); v != "" {
 		return v
 	}
 	return claudeTokenURL

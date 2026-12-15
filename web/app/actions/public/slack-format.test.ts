@@ -12,7 +12,6 @@ import {
   slackOriginLabel,
   slackOutcome,
   slackCardShown,
-  slackInstallationPath,
   slackStage,
   slackWorkspaceUrl,
   unlinkedWorkspaces,
@@ -52,9 +51,9 @@ describe('slackStage', () => {
 })
 
 describe('slackCardShown', () => {
-  it('shows Slack to members once an admin has created the app', () => {
+  it('hides Slack from members until an admin has added it to a workspace', () => {
     assert.equal(slackCardShown(status({ configured: false, admin: false })), false)
-    assert.equal(slackCardShown(status({ admin: false })), true)
+    assert.equal(slackCardShown(status({ admin: false })), false)
     assert.equal(slackCardShown(status({ installations: [acme], admin: false })), true)
     assert.equal(slackCardShown(status({ configured: false, admin: true })), true)
   })
@@ -142,12 +141,5 @@ describe('slack origins', () => {
     assert.equal(slackOriginHref(undefined), null)
     assert.equal(slackOriginLabel({ kind: 'slack', name: '#general' }), '#general')
     assert.equal(slackOriginLabel({ kind: 'slack' }), 'Slack')
-  })
-})
-
-describe('slackInstallationPath', () => {
-  it('uses the admin route only for admins', () => {
-    assert.equal(slackInstallationPath({ teamId: 'T 1' }, true), '/api/v1/admin/slack/installations/T%201')
-    assert.equal(slackInstallationPath({ teamId: 'T1' }, false), '/api/v1/slack/installations/T1')
   })
 })

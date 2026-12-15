@@ -102,7 +102,7 @@ struct SignInView: View {
                 .foregroundStyle(.secondary)
             DisclosureGroup("Use an API token instead", isExpanded: $showToken) {
                 VStack(alignment: .leading, spacing: 12) {
-                    SecureField("bat_…", text: $model.tokenText)
+                    SecureField("ent_…", text: $model.tokenText)
                         .textContentType(.password)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

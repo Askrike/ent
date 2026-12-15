@@ -133,7 +133,7 @@ pub struct CliConfig {
 }
 
 pub fn cli_config() -> Option<CliConfig> {
-    let path = if let Some(path) = std::env::var_os("BAT_CONFIG") {
+    let path = if let Some(path) = std::env::var_os("ENT_CONFIG") {
         PathBuf::from(path)
     } else {
         let base = std::env::var_os("XDG_CONFIG_HOME")
@@ -143,7 +143,7 @@ pub fn cli_config() -> Option<CliConfig> {
                     .or_else(|| std::env::var_os("USERPROFILE"))
                     .map(|h| PathBuf::from(h).join(".config"))
             })?;
-        base.join("bat").join("config.json")
+        base.join("ent").join("config.json")
     };
     let config: CliConfig = read_json(path);
     (!config.url.is_empty() && !config.token.is_empty()).then_some(config)

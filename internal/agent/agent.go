@@ -31,9 +31,9 @@ import (
 )
 
 const (
-	EnvFile        = "/etc/bat/env"
+	EnvFile        = "/etc/ent/env"
 	DefaultUser    = "user"
-	provisionLog   = "/var/log/bat-provision.log"
+	provisionLog   = "/var/log/ent-provision.log"
 	defaultPath    = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	userPathPrefix = "%s/.local/bin:%s/.cargo/bin:%s/go/bin:%s/.bun/bin:/usr/local/go/bin:"
 )
@@ -469,7 +469,7 @@ func (a *Agent) configure(cfg agentproto.Configure) error {
 		if err := writeEnv(cfg.Env); err != nil {
 			return err
 		}
-		if err := followSandboxName(cfg.Env["BAT_SANDBOX_NAME"]); err != nil {
+		if err := followSandboxName(cfg.Env["ENT_SANDBOX_NAME"]); err != nil {
 			return fmt.Errorf("hostname: %w", err)
 		}
 	}

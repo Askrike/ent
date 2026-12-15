@@ -11,7 +11,7 @@ import (
 const PaneOOMDropIn = "[Scope]\nOOMPolicy=continue\n"
 
 var (
-	paneOOMDropInPath  = "/etc/systemd/user/tmux-spawn-.scope.d/50-bat-oom.conf"
+	paneOOMDropInPath  = "/etc/systemd/user/tmux-spawn-.scope.d/50-ent-oom.conf"
 	userManagerSockets = "/run/user/*/systemd/private"
 	reloadUserManager  = func(name string) error {
 		return exec.Command("systemctl", "--user", "--machine="+name+"@", "daemon-reload").Run()

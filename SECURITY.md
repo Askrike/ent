@@ -27,7 +27,7 @@ Changes must keep all of these. Most have a test that fails when they break.
 5. Tokens, join tokens and webhook secrets are stored hashed.
 6. A sandbox token reaches only its own sandbox and the sandboxes forked from it, unless the owner made it an admin sandbox. Turning off sandbox access revokes the tokens.
 7. A member never sees another member's sandboxes, sessions, logins, environment or routines. Only admins see everything.
-8. The admin pinned with `BAT_ADMIN_GITHUB` is bound once; renaming on GitHub never hands the admin role to whoever takes the old name.
+8. The admin pinned with `ENT_ADMIN_GITHUB` is bound once; renaming on GitHub never hands the admin role to whoever takes the old name.
 9. The worker validates every sandbox ID and name from the control plane (`internal/worker/ids.go`) before using it in a path or command, so an ID can never leave `vms/`. Imported disks with backing or data files are refused.
 10. Sandboxes reach the internet and nothing else: no private, CGNAT, loopback, link-local or multicast addresses, no forwarded IPv6, no other sandboxes, and of the worker only its metadata port, which forwards clean `/v1/` paths only. Each tap is bound to its IP and MAC. TCP ports listed in `--sandbox-block-ports` are dropped for every destination, allowed networks included; the control plane sends the list to each worker when it connects, the worker checks it (ports 1-65535, at most 64) and updates its firewall set in place, and it keeps the last list on disk so the block holds from the moment the worker restarts.
 11. Previews cannot reach past their own host: ent drops `Domain` and reserved cookies, and `Clear-Site-Data`, `Alt-Svc` and similar headers, from their responses, and strips ent's own cookies from requests to them.
@@ -48,12 +48,12 @@ Changes must keep all of these. Most have a test that fails when they break.
 ## Hardening checklist for self-hosters
 
 - Serve previews from a separate registrable domain (`--preview-domain example-preview.net`), so a preview never shares a site, and its cookies, with the dashboard.
-- Pin the admin with `BAT_ADMIN_GITHUB` (or `--admin` for `install-server.sh`).
+- Pin the admin with `ENT_ADMIN_GITHUB` (or `--admin` for `install-server.sh`).
 - At home, put ent behind Cloudflare Tunnel and publish no ports; bind the control plane to `127.0.0.1`. Docker's published ports bypass host firewalls such as ufw.
 - Keep the data directory on an encrypted disk, and back it up only to encrypted storage. It holds everyone's credentials.
 - Do not use admin sandboxes for untrusted work: their token has full access to your account.
-- Use `BAT_SANDBOX_ALLOW_NETS` only for hosts sandboxes really need on your network.
-- If other people use your instance, block outgoing mail with `--sandbox-block-ports 25,465,587` (`BAT_SANDBOX_BLOCK_PORTS`), so sandboxes cannot send spam from your workers' addresses.
+- Use `ENT_SANDBOX_ALLOW_NETS` only for hosts sandboxes really need on your network.
+- If other people use your instance, block outgoing mail with `--sandbox-block-ports 25,465,587` (`ENT_SANDBOX_BLOCK_PORTS`), so sandboxes cannot send spam from your workers' addresses.
 - Run plain HTTP only on localhost. Over a network, sign-in cookies and tokens would travel unencrypted.
 - On a server open to sign-ups, set `--default-quota` and `--sandbox-block-ports 25,465,587`, and watch Admin → Overview for flagged sandboxes (see "Operating a public server" in `docs/self-hosting.md`).
 - Update regularly: run `install-server.sh` again, and the worker install command on other workers.

@@ -19,7 +19,7 @@ const tcpListenState = "0A"
 
 var infrastructurePorts = map[int]bool{22: true, 53: true, 5037: true, 5555: true, desktopPort: true, 9222: true, 9223: true}
 
-var infrastructureProcesses = map[string]bool{"systemd": true, "systemd-resolve": true, "systemd-resolved": true, "sshd": true, "Xvnc": true, "bat-agent": true, "claude": true}
+var infrastructureProcesses = map[string]bool{"systemd": true, "systemd-resolve": true, "systemd-resolved": true, "sshd": true, "Xvnc": true, "ent-agent": true, "claude": true}
 
 type socketListener struct {
 	port    int

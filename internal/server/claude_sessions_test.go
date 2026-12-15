@@ -424,7 +424,7 @@ func TestOversizedTranscriptLineIsSkippedWhole(t *testing.T) {
 }
 
 func TestSelfClosingNoticeDoesNotNeedInput(t *testing.T) {
-	waiting := `{"pid":1953,"sessionId":"` + sid + `","status":"waiting","waitingFor":"dialog open","tmux":"bat-x:@0.%0"}`
+	waiting := `{"pid":1953,"sessionId":"` + sid + `","status":"waiting","waitingFor":"dialog open","tmux":"ent-x:@0.%0"}`
 	listing := func(extra ...string) api.ClaudeSession {
 		parts := append([]string{"", "file 10 1796660000 -home-user/" + sid + ".jsonl\n", "live\n" + waiting + "\n"}, extra...)
 		return parseSessionListing(strings.Join(parts, recordSeparator), api.Sandbox{ID: "sb1", Name: "home"})[0]
@@ -573,8 +573,8 @@ func TestLiveSessionWithoutATranscriptIsListed(t *testing.T) {
 	out := strings.Join([]string{
 		"",
 		"file 10 1796660000 -home-user-app/" + sid + ".jsonl\n" + `{"type":"user","message":{"content":"hi"}}` + "\n",
-		"live\n" + `{"pid":1,"sessionId":"` + sid + `","status":"idle","tmux":"bat-1:@0.%0"}` + "\n" +
-			`{"pid":2,"sessionId":"` + fresh + `","cwd":"/home/user/app","status":"idle","tmux":"bat-7:@1.%1","startedAt":1797049117778}` + "\n",
+		"live\n" + `{"pid":1,"sessionId":"` + sid + `","status":"idle","tmux":"ent-1:@0.%0"}` + "\n" +
+			`{"pid":2,"sessionId":"` + fresh + `","cwd":"/home/user/app","status":"idle","tmux":"ent-7:@1.%1","startedAt":1797049117778}` + "\n",
 		"attached\n" + fresh + "\n",
 		"untouched\n" + sid + "\n" + fresh + "\n" + gone + "\n",
 	}, recordSeparator)
@@ -675,7 +675,7 @@ func TestStreamTellsWhenEarlierLinesAreLeftOut(t *testing.T) {
 
 func TestLaunchedSessionStaysBusyUntilClaudePicksUpItsPrompt(t *testing.T) {
 	fresh := time.Now().UTC().Format(time.RFC3339)
-	idle := `{"pid":1953,"sessionId":"` + sid + `","status":"idle","tmux":"bat-x:@0.%0"}`
+	idle := `{"pid":1953,"sessionId":"` + sid + `","status":"idle","tmux":"ent-x:@0.%0"}`
 	placeholder := "starting\n" + `{"id":"` + sid + `","firstPrompt":"hi","startedAt":"` + fresh + `"}` + "\n"
 	listing := func(transcript string, extra ...string) api.ClaudeSession {
 		parts := append([]string{"", "file 10 1796660000 -home-user/" + sid + ".jsonl\n" + transcript, "live\n" + idle + "\n"}, extra...)

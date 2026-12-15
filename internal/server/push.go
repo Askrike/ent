@@ -27,7 +27,7 @@ const liveSessionsScript = `for p in "$HOME"/.claude/sessions/*.json; do
   [ -f "$p" ] || continue
   pid=$(basename "$p" .json)
   [ -d "/proc/$pid" ] || continue
-  line=$(bat-agent session status "$p" 2>/dev/null) || line=$(tr -d '\n' < "$p")
+  line=$(ent-agent session status "$p" 2>/dev/null) || line=$(tr -d '\n' < "$p")
   printf '%s' "$line"
   target=$(grep -o '"tmux":"[^"]*"' -- "$p" | cut -d'"' -f4)
   if [ -n "$target" ] && tmux list-clients -t "${target%%:*}" 2>/dev/null | grep -q .; then printf ' attached'; fi
@@ -190,7 +190,7 @@ func (s *Server) handleTestPush(w http.ResponseWriter, r *http.Request) {
 		if sub.UserID != userID || sub.Endpoint != req.Endpoint {
 			continue
 		}
-		msg := pushMessage{Title: "ent notifications are on", Body: "You will hear from Claude here when a session needs you or finishes.", URL: "/sessions", Tag: "bat-test"}
+		msg := pushMessage{Title: "ent notifications are on", Body: "You will hear from Claude here when a session needs you or finishes.", URL: "/sessions", Tag: "ent-test"}
 		if err := s.deliver(r.Context(), sub, msg); err != nil {
 			writeError(w, http.StatusBadGateway, err.Error())
 			return

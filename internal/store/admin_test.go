@@ -179,10 +179,10 @@ func TestSuspendRevokesEveryCredential(t *testing.T) {
 	if err := s.CreateSession(ctx, "sess", "u1", time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateAPIToken(ctx, api.APIToken{ID: "t1", Name: "cli", Prefix: "bat_", CreatedAt: time.Now()}, "h1", "u1"); err != nil {
+	if err := s.CreateAPIToken(ctx, api.APIToken{ID: "t1", Name: "cli", Prefix: "ent_", CreatedAt: time.Now()}, "h1", "u1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateSandboxToken(ctx, api.APIToken{ID: "t2", Name: "sb", Prefix: "bat_", CreatedAt: time.Now()}, "h2", "sb1"); err != nil {
+	if err := s.CreateSandboxToken(ctx, api.APIToken{ID: "t2", Name: "sb", Prefix: "ent_", CreatedAt: time.Now()}, "h2", "sb1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SuspendUser(ctx, "u1", "crypto mining", time.Now()); err != nil {

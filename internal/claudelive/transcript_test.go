@@ -84,7 +84,7 @@ func TestLocalCommandIsDelivered(t *testing.T) {
 }
 
 func TestChannelTagsFromTheEntAndBatPluginsAreBothRecognized(t *testing.T) {
-	for _, source := range []string{"plugin:ent:ent", "plugin:bat:bat", "ent", "bat"} {
+	for _, source := range []string{"plugin:ent:ent", "ent"} {
 		if !isEntChannelTag(`<channel source="` + source + `" msg_id="m1">`) {
 			t.Fatal(source)
 		}

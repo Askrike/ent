@@ -1,4 +1,4 @@
-package batchannel
+package channel
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func Run() error {
 	s := &Server{Env: env, ClaudePID: pid, Post: metadata.RequestContext, Out: os.Stdout}
 	ln, err := s.Listen()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "bat channel: no socket for pushes:", err)
+		fmt.Fprintln(os.Stderr, "ent channel: no socket for pushes:", err)
 	} else {
 		socket := env.ChannelSocket(pid)
 		defer os.Remove(socket)

@@ -27,7 +27,7 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
             <span class="hint">To print it again, run this next to your docker-compose.yml:</span>
             <CodeBlock code="docker compose exec ent ent server setup-link" wrap />
             <span class="hint">Or, without Docker:</span>
-            <CodeBlock code={`sudo ent server setup-link --data /var/lib/bat-server --url ${origin}`} wrap />
+            <CodeBlock code={`sudo ent server setup-link --data /var/lib/ent-server --url ${origin}`} wrap />
           </div>
         </div>
       )

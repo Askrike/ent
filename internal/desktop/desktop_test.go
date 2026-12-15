@@ -64,7 +64,7 @@ func TestScreenshotDecodesBase64(t *testing.T) {
 }
 
 func TestParseWindows(t *testing.T) {
-	out := "0x03000003  0 0    0    1920 1080 bat Desktop\n0x04200007  0 100  50   800  600  bat Welcome to Zed — project\nbroken\n"
+	out := "0x03000003  0 0    0    1920 1080 ent Desktop\n0x04200007  0 100  50   800  600  ent Welcome to Zed — project\nbroken\n"
 	windows := ParseWindows(out)
 	if len(windows) != 2 {
 		t.Fatalf("got %d windows", len(windows))

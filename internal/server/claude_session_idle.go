@@ -179,7 +179,7 @@ for record in glob.glob(os.path.join(home, ".claude", "sessions", "*.json")):
         continue
     session = tmux_session(live.get("tmux", ""))
     sid = live.get("sessionId", "")
-    if not session.startswith("bat-") or live.get("status") != "idle" or now_ms - int(live.get("statusUpdatedAt") or now_ms) < min_idle_ms:
+    if not session.startswith("ent-") or live.get("status") != "idle" or now_ms - int(live.get("statusUpdatedAt") or now_ms) < min_idle_ms:
         print(json.dumps({"sessionId": sid, "pid": pid, "status": live.get("status") or "unknown", "statusUpdatedAt": live.get("statusUpdatedAt") or now_ms}))
         continue
     transcripts = glob.glob(os.path.join(home, ".claude", "projects", "*", sid + ".jsonl"))

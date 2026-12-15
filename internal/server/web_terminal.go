@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	webTerminalSocket       = "bat-web"
+	webTerminalSocket       = "ent-web"
 	webTerminalHistory      = 50000
 	webTerminalCaptureLines = 5000
 )

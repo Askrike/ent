@@ -147,7 +147,7 @@ func TestClaudeUsageFromEndpoint(t *testing.T) {
 		w.Write([]byte(`{"seven_day":{"utilization":85,"resets_at":"2026-12-10T08:00:00+00:00"},"five_hour":{"utilization":12.5,"resets_at":"2026-12-07T20:00:00.123+00:00"},"seven_day_opus":null,"extra_usage":{"is_enabled":false,"utilization":3}}`))
 	}))
 	defer fake.Close()
-	t.Setenv("BAT_CLAUDE_API_URL", fake.URL)
+	t.Setenv("ENT_CLAUDE_API_URL", fake.URL)
 	usage := fetchClaudeUsage(context.Background(), "tok")
 	if usage.Error != "" || len(usage.Windows) != 2 {
 		t.Fatalf("unexpected usage %+v", usage)
@@ -180,7 +180,7 @@ func TestClaudeUsageFallsBackToRateLimitHeaders(t *testing.T) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer fake.Close()
-	t.Setenv("BAT_CLAUDE_API_URL", fake.URL)
+	t.Setenv("ENT_CLAUDE_API_URL", fake.URL)
 	usage := fetchClaudeUsage(context.Background(), "tok")
 	if probes != 1 || usage.Status != "rejected" || len(usage.Windows) != 2 {
 		t.Fatalf("unexpected usage %+v after %d probes", usage, probes)
@@ -198,7 +198,7 @@ func TestClaudeUsageUnauthorized(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	defer fake.Close()
-	t.Setenv("BAT_CLAUDE_API_URL", fake.URL)
+	t.Setenv("ENT_CLAUDE_API_URL", fake.URL)
 	usage := fetchClaudeUsage(context.Background(), "tok")
 	if usage.Status != "unauthorized" || usage.Error == "" {
 		t.Fatalf("unexpected usage %+v", usage)
@@ -228,9 +228,9 @@ func TestClaudeCredentialSyncScript(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs root to hand the credentials file to another user")
 	}
-	owner := os.Getenv("BAT_TEST_SANDBOX_USER")
+	owner := os.Getenv("ENT_TEST_SANDBOX_USER")
 	if owner == "" {
-		t.Skip("set BAT_TEST_SANDBOX_USER to an unprivileged user to run")
+		t.Skip("set ENT_TEST_SANDBOX_USER to an unprivileged user to run")
 	}
 	dir := t.TempDir()
 	paths := claudeSyncPaths{

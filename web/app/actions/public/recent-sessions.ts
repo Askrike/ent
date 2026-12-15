@@ -2,7 +2,7 @@ import { api, mySessionsPath } from './api.ts'
 import { byUpdated } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
 
-const opensKey = 'bat-session-opens'
+const opensKey = 'ent-session-opens'
 const openLimit = 100
 
 type SessionRef = Pick<ClaudeSession, 'sandboxId' | 'id'>

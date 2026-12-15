@@ -12,7 +12,7 @@ import (
 	"github.com/Askrike/ent/internal/client"
 )
 
-const sandboxEnv = "BAT_SANDBOX"
+const sandboxEnv = "ENT_SANDBOX"
 
 var errNoSandboxSelected = errors.New("no sandbox selected: run ent use <sandbox> in this terminal or set $" + sandboxEnv)
 
@@ -22,7 +22,7 @@ func useCmd() *cobra.Command {
 		Use:               "use [sandbox]",
 		GroupID:           "sandbox",
 		Short:             "Make a sandbox current in this terminal",
-		Long:              "Every terminal has its own current sandbox. ent new makes the new sandbox current; ent use changes it.\nCommands accept current in place of a sandbox name and use it when you leave the name out (ent rm always needs one).\nWithout a current sandbox they use $BAT_SANDBOX, your only sandbox, or let you pick one in a terminal.",
+		Long:              "Every terminal has its own current sandbox. ent new makes the new sandbox current; ent use changes it.\nCommands accept current in place of a sandbox name and use it when you leave the name out (ent rm always needs one).\nWithout a current sandbox they use $ENT_SANDBOX, your only sandbox, or let you pick one in a terminal.",
 		Example:           "  ent use mossy-oak\n  ent use\n  ent use --clear",
 		Args:              cobra.MaximumNArgs(1),
 		ValidArgsFunction: completeSandbox,

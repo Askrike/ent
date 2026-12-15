@@ -30,7 +30,7 @@ func claudeCmd() *cobra.Command {
 		Use:     "claude [sandbox] [claude options] [prompt]",
 		GroupID: "access",
 		Short:   "Claude Code in your selected sandbox, with Claude's own options",
-		Long: "Runs Claude Code inside the sandbox you name first, or this terminal's current sandbox (set by ent new or ent use, or $BAT_SANDBOX), taking exactly the options claude takes.\n" +
+		Long: "Runs Claude Code inside the sandbox you name first, or this terminal's current sandbox (set by ent new or ent use, or $ENT_SANDBOX), taking exactly the options claude takes.\n" +
 			"Sessions run in tmux inside the sandbox, so they keep working when you close the terminal, detach (ctrl-b d) or lose your connection:\n" +
 			"  -c, --continue        attach to the most recent session, or resume it if it ended\n" +
 			"  -r, --resume [id]     pick a session, or open the one whose id starts with id\n" +
@@ -292,7 +292,7 @@ func shortDir(dir string) string {
 }
 
 func tmuxSessionName(id string) string {
-	return "bat-" + id[:8]
+	return "ent-" + id[:8]
 }
 
 func inTmux(id string, argv []string, background bool) []string {
@@ -311,7 +311,7 @@ func inTmux(id string, argv []string, background bool) []string {
 
 var tmuxServerOptions = []string{";", "set-option", "-s", "escape-time", "10", ";", "set-option", "-s", "focus-events", "on"}
 
-const channelFlag = "$(bat-agent channel-flag 2>/dev/null)"
+const channelFlag = "$(ent-agent channel-flag 2>/dev/null)"
 
 func withChannelFlag(quoted []string) string {
 	if len(quoted) == 0 || quoted[0] != shellQuote("claude") {

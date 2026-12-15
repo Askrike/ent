@@ -4,13 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
-func TestJSONSetupRenamesTheBatServerToEnt(t *testing.T) {
+func TestJSONSetupAddsEntAndKeepsOtherServers(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "mcp.json")
-	os.WriteFile(path, []byte(`{"mcpServers":{"bat":{"command":"/usr/local/bin/bat","args":["mcp"]},"other":{"command":"x"}}}`), 0o600)
+	os.WriteFile(path, []byte(`{"mcpServers":{"other":{"command":"x"}}}`), 0o600)
 	if err := addJSONMCPServer(path, "/usr/local/bin/ent"); err != nil {
 		t.Fatal(err)
 	}
@@ -19,29 +18,14 @@ func TestJSONSetupRenamesTheBatServerToEnt(t *testing.T) {
 		MCPServers map[string]map[string]any `json:"mcpServers"`
 	}
 	json.Unmarshal(b, &cfg)
-	if _, ok := cfg.MCPServers["bat"]; ok {
-		t.Fatalf("bat kept: %s", b)
-	}
 	if cfg.MCPServers["ent"]["command"] != "/usr/local/bin/ent" || cfg.MCPServers["other"] == nil {
 		t.Fatalf("%s", b)
 	}
 }
 
-func TestJSONSetupKeepsABatServerThatIsNotEnts(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "mcp.json")
-	os.WriteFile(path, []byte(`{"mcpServers":{"bat":{"command":"bat-cat-server","args":[]}}}`), 0o600)
-	if err := addJSONMCPServer(path, "/usr/local/bin/ent"); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(path)
-	if !strings.Contains(string(b), "bat-cat-server") || !strings.Contains(string(b), `"ent"`) {
-		t.Fatalf("%s", b)
-	}
-}
-
-func TestTOMLSetupRenamesTheBatServerToEnt(t *testing.T) {
+func TestTOMLSetupReplacesTheEntServer(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "config.toml")
-	os.WriteFile(path, []byte("model = \"x\"\n\n[mcp_servers.bat]\ncommand = \"/usr/local/bin/bat\"\nargs = [\"mcp\"]\n"), 0o600)
+	os.WriteFile(path, []byte("model = \"x\"\n\n[mcp_servers.ent]\ncommand = \"/opt/old/ent\"\nargs = [\"mcp\"]\n"), 0o600)
 	if err := addTOMLMCPServer(path, "/usr/local/bin/ent"); err != nil {
 		t.Fatal(err)
 	}

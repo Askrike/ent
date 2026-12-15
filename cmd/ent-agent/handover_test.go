@@ -75,7 +75,7 @@ func TestHandoverKeepsOpenStreamsAndMovesNewOnesToTheNewAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.RemoveAll(dir)
-	bin := filepath.Join(dir, "bat-agent")
+	bin := filepath.Join(dir, "ent-agent")
 	if out, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
@@ -91,7 +91,7 @@ func TestHandoverKeepsOpenStreamsAndMovesNewOnesToTheNewAgent(t *testing.T) {
 		return string(b)
 	}
 	old := exec.Command(bin, "serve", "--tcp", addr)
-	old.Env = append(os.Environ(), "BAT_AGENT_DRAIN_DIR="+filepath.Join(dir, "drain"), "INVOCATION_ID=")
+	old.Env = append(os.Environ(), "ENT_AGENT_DRAIN_DIR="+filepath.Join(dir, "drain"), "INVOCATION_ID=")
 	old.Stdout, old.Stderr = logFile, logFile
 	if err := old.Start(); err != nil {
 		t.Fatal(err)

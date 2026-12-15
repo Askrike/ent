@@ -17,9 +17,8 @@ import (
 )
 
 const (
-	agentBinaryPath    = "/usr/local/bin/bat-agent"
-	entMCPServer       = "ent"
-	legacyEntMCPServer = "bat"
+	agentBinaryPath = "/usr/local/bin/ent-agent"
+	entMCPServer    = "ent"
 )
 
 func (s *Server) provision(id string) {
@@ -95,10 +94,10 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	for k, v := range rec.Env {
 		env[k] = v
 	}
-	env["BAT_SANDBOX_ID"] = rec.ID
-	env["BAT_SANDBOX_NAME"] = rec.Name
-	env["BAT_URL"] = s.cfg.BaseURL
-	env["BAT_PREVIEW_DOMAIN"] = s.cfg.PreviewDomain
+	env["ENT_SANDBOX_ID"] = rec.ID
+	env["ENT_SANDBOX_NAME"] = rec.Name
+	env["ENT_URL"] = s.cfg.BaseURL
+	env["ENT_PREVIEW_DOMAIN"] = s.cfg.PreviewDomain
 	maps.Copy(env, devServerHostEnv(s.cfg.PreviewDomain))
 	env["DISPLAY"] = ":1"
 
@@ -115,8 +114,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	if command := missingToolsCommand(rec); command != "" {
 		cfg.Commands = append(cfg.Commands, command)
 	}
-	mcpServers[legacyEntMCPServer] = nil
-	mcpServers[appsMCPServer] = stdioMCP("/usr/local/bin/bat-agent", "apps-mcp")
+	mcpServers[appsMCPServer] = stdioMCP("/usr/local/bin/ent-agent", "apps-mcp")
 	if entMCP := s.addSandboxAccess(ctx, rec, cfg); entMCP != nil {
 		mcpServers[entMCPServer] = entMCP
 	}
@@ -148,7 +146,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 
 	placeholders := sandboxPlaceholders(s.cfg.BaseURL, s.cfg.PreviewDomain, rec)
 	cfg.Files = append(cfg.Files, sandboxSkillFiles(placeholders)...)
-	cfg.Commands = append(cfg.Commands, "chown user:user "+sandboxSkillsDir, removeRetiredSandboxSkills())
+	cfg.Commands = append(cfg.Commands, "chown user:user "+sandboxSkillsDir)
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(placeholders.Replace(sandboxMemory(rec) + sandboxAccessMemory(mcpServers[entMCPServer] != nil, rec.Admin, owner.Admin)))})
 
 	var ident api.GitIdentity
@@ -178,7 +176,7 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	}
 	gitconfig.WriteString("[init]\n\tdefaultBranch = main\n[pull]\n\trebase = false\n[safe]\n\tdirectory = *\n")
 	if appFound || patFound {
-		gitconfig.WriteString("[credential \"https://github.com\"]\n\thelper = \n\thelper = /usr/local/bin/bat-agent git-credential\n\tuseHttpPath = true\n")
+		gitconfig.WriteString("[credential \"https://github.com\"]\n\thelper = \n\thelper = /usr/local/bin/ent-agent git-credential\n\tuseHttpPath = true\n")
 		gitconfig.WriteString("[url \"https://github.com/\"]\n\tinsteadOf = git@github.com:\n\tinsteadOf = ssh://git@github.com/\n")
 	}
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/gitconfig", Mode: 0o644, Content: []byte(gitconfig.String())})
@@ -197,9 +195,9 @@ const appsMCPServer = "apps"
 func toolMCPServers(rec store.SandboxRecord) map[string]any {
 	servers := map[string]any{}
 	for tool, server := range map[string]map[string]any{
-		api.ToolBrowser:  stdioMCP("/usr/local/bin/bat-agent", "browser-mcp"),
-		api.ToolDevTools: stdioMCP("/usr/local/bin/bat-agent", "devtools-mcp"),
-		api.ToolDesktop:  stdioMCP("/usr/local/bin/bat-agent", "desktop-mcp"),
+		api.ToolBrowser:  stdioMCP("/usr/local/bin/ent-agent", "browser-mcp"),
+		api.ToolDevTools: stdioMCP("/usr/local/bin/ent-agent", "devtools-mcp"),
+		api.ToolDesktop:  stdioMCP("/usr/local/bin/ent-agent", "desktop-mcp"),
 	} {
 		if rec.ToolEnabled(tool) {
 			servers[tool] = server
@@ -332,8 +330,8 @@ func chromePolicyFiles() []agentproto.File {
 	var files []agentproto.File
 	for _, dir := range chromePolicyDirs {
 		files = append(files,
-			agentproto.File{Path: dir + "/bat-logins.json", Mode: 0o644, Content: policy},
-			agentproto.File{Path: dir + "/bat.json", Mode: 0o644, Content: browser},
+			agentproto.File{Path: dir + "/ent-logins.json", Mode: 0o644, Content: policy},
+			agentproto.File{Path: dir + "/ent.json", Mode: 0o644, Content: browser},
 		)
 	}
 	return files

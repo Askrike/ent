@@ -1,6 +1,6 @@
 import { disablePush } from './push-notifications.ts'
 
-const accountKey = 'bat-account'
+const accountKey = 'ent-account'
 
 function stored(storage: Storage) {
   try {

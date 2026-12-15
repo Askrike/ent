@@ -18,7 +18,7 @@ import (
 
 const (
 	maxRedactedFile = 32 << 20
-	ShimMarker      = "bat-agent redact-run"
+	ShimMarker      = "ent-agent redact-run"
 	pipeDrainDelay  = 2 * time.Second
 )
 

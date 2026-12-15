@@ -23,7 +23,7 @@ const (
 var Tools = []Tool{
 	{ID: ToolBrowser, Name: "Browser", Description: "Playwright MCP server driving Chrome on the desktop, plus the agent-browser and playwright-cli commands with WebKit and Firefox for Safari and Firefox checks"},
 	{ID: ToolDevTools, Name: "Chrome DevTools", Description: "Chrome DevTools MCP server on the same Chrome: console with stack traces, network, performance traces, Lighthouse and device emulation"},
-	{ID: ToolAndroid, Name: "Android", Description: "An Android 14 phone in the sandbox (bat-android), driven with agent-device and inspected through its WebView DevTools, mirrored on the desktop"},
+	{ID: ToolAndroid, Name: "Android", Description: "An Android 14 phone in the sandbox (ent-android), driven with agent-device and inspected through its WebView DevTools, mirrored on the desktop"},
 	{ID: ToolDesktop, Name: "Desktop", Description: "MCP server that sees the whole desktop and drives any app with mouse and keyboard"},
 }
 

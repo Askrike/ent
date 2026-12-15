@@ -30,7 +30,7 @@ type Wanted struct {
 	Since     time.Time
 }
 
-var channelSources = []string{`<channel source="plugin:ent:ent"`, `<channel source="plugin:bat:bat"`, `<channel source="ent"`, `<channel source="bat"`}
+var channelSources = []string{`<channel source="plugin:ent:ent"`, `<channel source="ent"`}
 
 func isEntChannelTag(head string) bool {
 	for _, prefix := range channelSources {

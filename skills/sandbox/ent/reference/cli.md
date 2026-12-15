@@ -6,13 +6,13 @@
 |---|---|
 | `expose <port> [--public]` | share a port and print its preview URL (`previews.md`) |
 | `share <file>` | print a 7-day download link for a file (`dashboard.md`, Files) |
-| `bat-android start / open <url> / stop` | the Android phone, when that tool is on |
-| `bat-agent version` | the ent commit this sandbox's agent was built from |
+| `ent-android start / open <url> / stop` | the Android phone, when that tool is on |
+| `ent-agent version` | the ent commit this sandbox's agent was built from |
 | `ent …` | only with ent in sandboxes or an admin sandbox (`automation.md`) |
 
 ## The `ent` CLI on the user's computer
 
-The user installs it with `curl -fsSL $BAT_URL/install-cli.sh | sh` (macOS, Linux, WSL or Git Bash on Windows) or `irm $BAT_URL/install-cli.ps1 | iex` (Windows PowerShell), which signs in and runs `ent setup` by itself; in a terminal without that, `ent login $BAT_URL` approves the device in the browser. `ent setup` connects GitHub and Claude, sets up their local agents and starts a sandbox in one go. Every command prints JSON when piped. A sandbox name can be `current`, the last one used in that terminal (`ent use <sandbox>` sets it).
+The user installs it with `curl -fsSL $ENT_URL/install-cli.sh | sh` (macOS, Linux, WSL or Git Bash on Windows) or `irm $ENT_URL/install-cli.ps1 | iex` (Windows PowerShell), which signs in and runs `ent setup` by itself; in a terminal without that, `ent login $ENT_URL` approves the device in the browser. `ent setup` connects GitHub and Claude, sets up their local agents and starts a sandbox in one go. Every command prints JSON when piped. A sandbox name can be `current`, the last one used in that terminal (`ent use <sandbox>` sets it).
 
 | Area | Commands |
 |---|---|

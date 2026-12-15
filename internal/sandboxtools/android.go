@@ -14,7 +14,7 @@ import (
 
 const (
 	AndroidImage           = "redroid/redroid:14.0.0-latest"
-	AndroidContainer       = "bat-android"
+	AndroidContainer       = "ent-android"
 	AndroidSerial          = "127.0.0.1:5555"
 	AndroidDevToolsPort    = 9223
 	androidBootTimeout     = 3 * time.Minute
@@ -25,7 +25,7 @@ const (
 	platformToolsDir       = "/opt/platform-tools"
 )
 
-const androidUsage = `usage: bat-android <command>
+const androidUsage = `usage: ent-android <command>
 
   start        boot the Android 14 phone and show its screen on the desktop
   open <url>   open a page in the phone's browser (Android WebView) and forward
@@ -48,7 +48,7 @@ func Android(args []string) error {
 		return startAndroid()
 	case "open":
 		if len(args) != 2 {
-			return errors.New("usage: bat-android open <url>")
+			return errors.New("usage: ent-android open <url>")
 		}
 		return openOnAndroid(args[1])
 	case "screen":
@@ -233,7 +233,7 @@ func androidStatus() error {
 		fmt.Printf("Android is running as adb device %s.\n", AndroidSerial)
 		return nil
 	}
-	fmt.Println("Android is not running. Start it with: bat-android start")
+	fmt.Println("Android is not running. Start it with: ent-android start")
 	return nil
 }
 

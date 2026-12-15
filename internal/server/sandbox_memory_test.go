@@ -3,7 +3,6 @@ package server
 import (
 	"path"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 
@@ -89,9 +88,6 @@ func TestEverySandboxGetsTheBatSkillWithEveryReferenceItLists(t *testing.T) {
 	if !strings.Contains(sandboxMemory(store.SandboxRecord{}), "`~/.claude/skills/ent`") {
 		t.Error("the sandbox CLAUDE.md never points to the ent skill")
 	}
-	if slices.Contains(retiredSandboxSkills, "ent") {
-		t.Error("the ent skill is listed as retired, so every configure would delete it")
-	}
 }
 
 func TestSandboxLinksAreWrittenOutForThisSandbox(t *testing.T) {
@@ -102,19 +98,9 @@ func TestSandboxLinksAreWrittenOutForThisSandbox(t *testing.T) {
 		t.Error("the CLAUDE.md desktop link is not written out for this sandbox")
 	}
 	for _, f := range append(sandboxSkillFiles(placeholders), agentproto.File{Path: "CLAUDE.md", Content: []byte(memory)}) {
-		for _, variable := range []string{"$BAT_URL", "$BAT_SANDBOX_NAME", "$BAT_SANDBOX_ID", "$BAT_PREVIEW_DOMAIN"} {
+		for _, variable := range []string{"$ENT_URL", "$ENT_SANDBOX_NAME", "$ENT_SANDBOX_ID", "$ENT_PREVIEW_DOMAIN"} {
 			if strings.Contains(string(f.Content), variable) {
 				t.Errorf("%s still says %s, which Claude tends to hand the user unexpanded", f.Path, variable)
-			}
-		}
-	}
-}
-
-func TestNoShippedSandboxSkillIsRetired(t *testing.T) {
-	for _, f := range sandboxSkillFiles(strings.NewReplacer()) {
-		for _, retired := range retiredSandboxSkills {
-			if strings.HasPrefix(f.Path, path.Join(sandboxSkillsDir, retired)+"/") {
-				t.Fatalf("%s ships and is retired, so every configure would delete it", f.Path)
 			}
 		}
 	}

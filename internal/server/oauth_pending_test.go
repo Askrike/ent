@@ -88,8 +88,8 @@ func TestSlackInstallStartedFromSlackRestartsFromEnt(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	s.handleSlackCallback(rec, withUserSession(t, s, httptest.NewRequest(http.MethodGet, target, nil), member))
-	if rec.Code != http.StatusFound || !strings.HasPrefix(rec.Header().Get("Location"), "/api/v1/slack/install?") {
-		t.Fatalf("member: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Add to Slack") {
+		t.Fatalf("member: %d %s", rec.Code, rec.Body)
 	}
 	rec = httptest.NewRecorder()
 	s.handleSlackCallback(rec, httptest.NewRequest(http.MethodGet, target, nil))

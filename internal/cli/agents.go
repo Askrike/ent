@@ -80,7 +80,6 @@ func skillsCmd() *cobra.Command {
 				}
 				dir = filepath.Join(home, ".claude", "skills")
 			}
-			removeRetiredSkills(dir)
 			var written []string
 			err := fs.WalkDir(skills.FS, ".", func(p string, d fs.DirEntry, err error) error {
 				if err != nil || d.IsDir() {

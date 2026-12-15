@@ -16,10 +16,10 @@ func TestShrinkColumnsCutsTheWidestColumnToFitTheTerminal(t *testing.T) {
 }
 
 func TestTruncateCellKeepsItsStyle(t *testing.T) {
-	if got := truncateCell("\x1b[1mbat-worker-2-europe\x1b[0m", 8); got != "\x1b[1mbat-wor…\x1b[0m" {
+	if got := truncateCell("\x1b[1ment-worker-2-europe\x1b[0m", 8); got != "\x1b[1ment-wor…\x1b[0m" {
 		t.Fatalf("got %q", got)
 	}
-	if got := truncateCell("bat-worker-2-europe", 8); got != "bat-wor…" {
+	if got := truncateCell("ent-worker-2-europe", 8); got != "ent-wor…" {
 		t.Fatalf("got %q", got)
 	}
 }

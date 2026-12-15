@@ -184,14 +184,14 @@ func (e Env) Transcript(claudeID string) string {
 }
 
 func (e Env) ChannelDir() string {
-	return filepath.Join(e.Home, ".cache", "bat", "channels")
+	return filepath.Join(e.Home, ".cache", "ent", "channels")
 }
 
 func (e Env) PasteMark(messageID string) string {
 	if messageID == "" || strings.ContainsAny(messageID, "/\\.") {
 		return ""
 	}
-	return filepath.Join(e.Home, ".cache", "bat", "pasted", messageID)
+	return filepath.Join(e.Home, ".cache", "ent", "pasted", messageID)
 }
 
 func (e Env) ChannelSocket(pid int) string {

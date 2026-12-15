@@ -52,7 +52,7 @@ const sessionFileLines = `grep -m 4 '"type":"user"' -- "$f"
 
 const sessionFileRecord = `  meta=$(stat -c '%s %Y' -- "$f")
   printf '\036file %s %s\n' "$meta" "$f"
-  lines="$HOME/.cache/bat/session-lines/$(printf '%s' "$f" | tr '/ ' '__').$(printf '%s' "$meta" | tr ' ' .)"
+  lines="$HOME/.cache/ent/session-lines/$(printf '%s' "$f" | tr '/ ' '__').$(printf '%s' "$meta" | tr ' ' .)"
   if [ ! -f "$lines" ] && mkdir -p "${lines%/*}" 2>/dev/null; then
     rm -f "${lines%.*.*}".*
     { ` + sessionFileLines + `
@@ -70,10 +70,10 @@ for p in "$HOME"/.claude/sessions/*.json; do
   [ -f "$p" ] || continue
   pid=$(basename "$p" .json)
   [ -d "/proc/$pid" ] || continue
-  bat-agent session status "$p" 2>/dev/null || { tr -d '\n' < "$p"; echo; }
+  ent-agent session status "$p" 2>/dev/null || { tr -d '\n' < "$p"; echo; }
 done
 printf '\036starting\n'
-for p in "$HOME"/.cache/bat/sessions/*.starting; do
+for p in "$HOME"/.cache/ent/sessions/*.starting; do
   [ -s "$p" ] && { tr -d '\n' < "$p"; echo; }
 done
 printf '\036attached\n'
@@ -879,7 +879,7 @@ live() {
 for attempt in $(seq 1 120); do
   f=$(transcript)
   [ -n "$f" ] && break
-  [ -e "$HOME/.cache/bat/sessions/%[1]s.starting" ] || break
+  [ -e "$HOME/.cache/ent/sessions/%[1]s.starting" ] || break
   sleep 0.5
 done
 if [ -z "$f" ] && live; then
@@ -900,8 +900,8 @@ exec tail -c +$((size + 1)) -F -- "$f"`, sid, tail)
 }
 
 const (
-	sessionBacklogEnd     = "bat:backlog-end"
-	sessionBacklogEarlier = "bat:backlog-earlier"
+	sessionBacklogEnd     = "ent:backlog-end"
+	sessionBacklogEarlier = "ent:backlog-earlier"
 )
 
 func (s *Server) handleSessionEvents(w http.ResponseWriter, r *http.Request) {
@@ -1251,8 +1251,8 @@ tmux send-keys -t '%[1]s' Enter`, pane)
 
 func tmuxInsertScript(pane, text string) string {
 	encoded := base64.StdEncoding.EncodeToString([]byte(text))
-	return fmt.Sprintf(`printf %%s '%[2]s' | base64 -d | tmux load-buffer -b bat-input - &&
-tmux paste-buffer -p -d -b bat-input -t '%[1]s'`, pane, encoded)
+	return fmt.Sprintf(`printf %%s '%[2]s' | base64 -d | tmux load-buffer -b ent-input - &&
+tmux paste-buffer -p -d -b ent-input -t '%[1]s'`, pane, encoded)
 }
 
 var imageRefPattern = regexp.MustCompile(`^([0-9a-fA-F-]{8,64}):(\d{1,3})$`)

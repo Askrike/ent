@@ -16,12 +16,12 @@ On the sandbox's Overview page (or `ent tools`), each can be on or off. When one
 |---|---|
 | Browser | Playwright MCP (`browser`) on the desktop Chrome, plus `agent-browser` and `playwright-cli` (WebKit and Firefox engines) |
 | Chrome DevTools | DevTools MCP (`devtools`): console, network, performance traces, Lighthouse, emulation |
-| Android | an Android 14 phone in Docker (`bat-android start`), driven with `agent-device` and `adb`, shown on the desktop |
+| Android | an Android 14 phone in Docker (`ent-android start`), driven with `agent-device` and `adb`, shown on the desktop |
 | Desktop | MCP server (`desktop`) that sees the whole screen and uses mouse and keyboard |
 
 ## Chrome
 
-Chrome listens for DevTools on `127.0.0.1:9222`. Its own profile is `~/.config/bat-chrome` and keeps cookies and sign-ins across sessions and restarts. Several sessions share the one Chrome and its profile. The `browser` MCP server gives each session its own window and shows it only the windows it opened (and popups they open), but its cookies are the profile's: a sign-in in one session, by the user or with `fill_secret`, is there for every other session and after restarts, and a site that remembers the device stops asking for codes. Its windows close when the session ends. `agent-browser connect 9222` and ordinary Chrome windows use the same profile.
+Chrome listens for DevTools on `127.0.0.1:9222`. Its own profile is `~/.config/ent-chrome` and keeps cookies and sign-ins across sessions and restarts. Several sessions share the one Chrome and its profile. The `browser` MCP server gives each session its own window and shows it only the windows it opened (and popups they open), but its cookies are the profile's: a sign-in in one session, by the user or with `fill_secret`, is there for every other session and after restarts, and a site that remembers the device stops asking for codes. Its windows close when the session ends. `agent-browser connect 9222` and ordinary Chrome windows use the same profile.
 
 ## Lifecycle
 
@@ -66,29 +66,29 @@ Outbound internet works, except TCP ports the ent admin blocked for all sandboxe
 
 ## Environment
 
-These variables are set for every login shell (from `/etc/bat/env`, loaded by `/etc/profile.d/bat.sh`):
+These variables are set for every login shell (from `/etc/ent/env`, loaded by `/etc/profile.d/ent.sh`):
 
 | Variable | Meaning |
 |---|---|
-| `BAT_URL` | the dashboard, $BAT_URL |
-| `BAT_SANDBOX_NAME`, `BAT_SANDBOX_ID` | this sandbox ($BAT_SANDBOX_NAME, $BAT_SANDBOX_ID) |
-| `BAT_PREVIEW_DOMAIN` | the domain previews live under ($BAT_PREVIEW_DOMAIN) |
+| `ENT_URL` | the dashboard, $ENT_URL |
+| `ENT_SANDBOX_NAME`, `ENT_SANDBOX_ID` | this sandbox ($ENT_SANDBOX_NAME, $ENT_SANDBOX_ID) |
+| `ENT_PREVIEW_DOMAIN` | the domain previews live under ($ENT_PREVIEW_DOMAIN) |
 | `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`, `RAILS_DEVELOPMENT_HOSTS` | let Vite and Rails dev servers accept preview hostnames |
 | `ANDROID_SERIAL` | the Android phone, when that tool is on |
-| `BAT_SANDBOX_TOKEN` | only with ent in sandboxes or admin sandboxes (`automation.md`) |
+| `ENT_SANDBOX_TOKEN` | only with ent in sandboxes or admin sandboxes (`automation.md`) |
 | the user's own variables | from Settings → Environment |
 
 Claude Code also sets `CLAUDE_CODE_SESSION_ID` for the current session. A systemd service gets these by running its command through `bash -lc`.
 
 ## Where things are
 
-- `~/.bat/uploads/<folder>/<name>`: files the user attached in the dashboard.
+- `~/.ent/uploads/<folder>/<name>`: files the user attached in the dashboard.
 - `~/.claude/projects/*/<session-id>.jsonl`: Claude session transcripts, which the dashboard reads.
 - `~/.claude/skills/`: skills, including this one, rewritten by ent each time the sandbox is configured.
 - `/etc/claude-code/CLAUDE.md`: the instructions ent gives every Claude here.
-- `/etc/bat/env`: the environment above.
+- `/etc/ent/env`: the environment above.
 - Repositories chosen when the sandbox was created are cloned into `/home/user/<repo>`.
 
 ## The agent
 
-`bat-agent` runs as a service. The control plane sends it configuration on every boot and whenever settings change (tools, Claude account, environment variables, rename). A rename changes the hostname, `/etc/hostname` and `/etc/hosts` right away, without a restart, and `$BAT_SANDBOX_NAME` in new shells; Chrome keeps running. `bat-agent version` prints the ent commit it was built from. It updates itself when the control plane is deployed.
+`ent-agent` runs as a service. The control plane sends it configuration on every boot and whenever settings change (tools, Claude account, environment variables, rename). A rename changes the hostname, `/etc/hostname` and `/etc/hosts` right away, without a restart, and `$ENT_SANDBOX_NAME` in new shells; Chrome keeps running. `ent-agent version` prints the ent commit it was built from. It updates itself when the control plane is deployed.

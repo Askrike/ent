@@ -19,7 +19,7 @@ func isTTY(f *os.File) bool {
 }
 
 func wantJSON() bool {
-	return jsonOutput || os.Getenv("BAT_JSON") == "1" || !isTTY(os.Stdout)
+	return jsonOutput || os.Getenv("ENT_JSON") == "1" || !isTTY(os.Stdout)
 }
 
 func colorOn() bool {

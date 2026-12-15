@@ -49,7 +49,7 @@ func (l netnsLab) connects(ns, addr string, port int) bool {
 
 func skipUnlessRequired(t *testing.T, format string, args ...any) {
 	t.Helper()
-	if os.Getenv("BAT_REQUIRE_NETNS_TEST") == "1" {
+	if os.Getenv("ENT_REQUIRE_NETNS_TEST") == "1" {
 		t.Fatalf(format, args...)
 	}
 	t.Skipf(format, args...)
@@ -122,8 +122,8 @@ func TestFirewallNetnsKeepsSandboxesOffLocalNetworks(t *testing.T) {
 		t.Fatalf("load rules: %v: %s", err, out)
 	}
 	for _, sb := range sandboxes {
-		l.must("host", "nft", "add", "element", "bridge", "bat_guard", "macs", tapAddress(sb.tap, sb.mac))
-		l.must("host", "nft", "add", "element", "bridge", "bat_guard", "addrs", tapAddress(sb.tap, sb.ip))
+		l.must("host", "nft", "add", "element", "bridge", "ent_guard", "macs", tapAddress(sb.tap, sb.mac))
+		l.must("host", "nft", "add", "element", "bridge", "ent_guard", "addrs", tapAddress(sb.tap, sb.ip))
 	}
 
 	listen := func(ns, addr string, port int) {
@@ -148,7 +148,7 @@ func TestFirewallNetnsKeepsSandboxesOffLocalNetworks(t *testing.T) {
 		t.Error("a sandbox reached a machine on the local network")
 	}
 	if !l.connects("sb1", "192.168.1.1", 80) {
-		t.Error("BAT_SANDBOX_ALLOW_NETS did not let a sandbox reach an allowed address")
+		t.Error("ENT_SANDBOX_ALLOW_NETS did not let a sandbox reach an allowed address")
 	}
 	if l.reaches("sb1", "10.77.0.11") {
 		t.Error("a sandbox reached another sandbox")

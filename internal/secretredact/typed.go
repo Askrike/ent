@@ -44,7 +44,7 @@ func Dir() string {
 	if err != nil || home == "" {
 		home = "/home/user"
 	}
-	return filepath.Join(home, ".cache", "bat", "typed-secrets")
+	return filepath.Join(home, ".cache", "ent", "typed-secrets")
 }
 
 type Holder struct {

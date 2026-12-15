@@ -56,7 +56,7 @@ export function Dialog(
   let historyKey = `dialog-${handle.id}`
 
   function ownsHistoryEntry() {
-    return history.state?.batDialog === historyKey
+    return history.state?.dialog === historyKey
   }
 
   let pushedHistoryEntry = false
@@ -77,7 +77,7 @@ export function Dialog(
       if (!pushedHistoryEntry) {
         pushedHistoryEntry = true
         whenQuietBacksSettle(() => {
-          if (handle.props.open && !ownsHistoryEntry()) history.pushState({ ...history.state, batDialog: historyKey }, '')
+          if (handle.props.open && !ownsHistoryEntry()) history.pushState({ ...history.state, dialog: historyKey }, '')
         })
       }
       return

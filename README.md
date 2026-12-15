@@ -128,7 +128,7 @@ Routines run Claude on a cron schedule, an interval, once at a set time, or on a
 **Agents**
 - **Claude Code, signed in.** Sign in with Claude once in Settings; every sandbox gets the login, onboarding skipped. Add several subscriptions and switch between them when one runs low.
 - **GitHub, automatically.** One click creates a private GitHub App for your server. In sandboxes, `git` clones and pushes with installation tokens that expire after an hour and cover only the repository's owner, and `gh` acts as you with the app's user access token, so it reaches your account and every organization you install the app on.
-- **Browser, mobile and desktop testing.** XFCE and Chrome in every VM, streamed to the dashboard over noVNC. Claude drives Chrome through Playwright MCP and debugs it with Chrome DevTools MCP, checks Safari and Firefox engines with `playwright-cli`, tests on an Android 14 phone that runs inside the sandbox (`bat-android`, `agent-device`), and uses any GUI app through the `desktop` MCP server. Turn each tool on or off per sandbox with `ent tools`.
+- **Browser, mobile and desktop testing.** XFCE and Chrome in every VM, streamed to the dashboard over noVNC. Claude drives Chrome through Playwright MCP and debugs it with Chrome DevTools MCP, checks Safari and Firefox engines with `playwright-cli`, tests on an Android 14 phone that runs inside the sandbox (`ent-android`, `agent-device`), and uses any GUI app through the `desktop` MCP server. Turn each tool on or off per sandbox with `ent tools`.
 - **Built for agents.** Every CLI command prints JSON when piped. An MCP server and agent skills let Claude Code create sandboxes and fan work out across them.
 
 **Automation**
@@ -202,7 +202,7 @@ The CLI keeps itself up to date: when it notices that your server runs a newer v
 In the dashboard open **Workers → Add worker**, or run `ent worker add`, and run the command it shows on another Linux server with KVM:
 
 ```sh
-export BAT_JOIN_TOKEN=batjoin_…; curl -fsSL https://ent.yourdomain.com/install.sh | sudo --preserve-env=BAT_JOIN_TOKEN sh -s --
+export ENT_JOIN_TOKEN=entjoin_…; curl -fsSL https://ent.yourdomain.com/install.sh | sudo --preserve-env=ENT_JOIN_TOKEN sh -s --
 ```
 
 The join token travels in an environment variable, so it never shows up in `ps` on the server. The control plane URL has to be `https://`, or `http://` on the same machine; for a plain `http://` address on a network you trust, add `--insecure-http` at the end.
@@ -211,7 +211,7 @@ The join token travels in an environment variable, so it never shows up in `ps` 
   <img src="docs/screenshots/add-worker.png" alt="Add worker dialog with the one-line install command" width="80%">
 </p>
 
-The script installs `qemu-utils`, `nftables` and the ent binary (as `bat`, with `ent` linked to it), downloads Cloud Hypervisor and its firmware and checks them against SHA-256 sums built into ent, registers the server and starts the `bat-worker` service. Workers only connect outward, so they work behind NAT or at home. A new worker builds the sandbox image from the Ubuntu 24.04 cloud image, which it checks against Ubuntu's signed `SHA256SUMS`, once, in about 10–15 minutes. The Workers page shows the progress.
+The script installs `qemu-utils`, `nftables` and the `ent` binary, downloads Cloud Hypervisor and its firmware and checks them against SHA-256 sums built into ent, registers the server and starts the `ent-worker` service. Workers only connect outward, so they work behind NAT or at home. A new worker builds the sandbox image from the Ubuntu 24.04 cloud image, which it checks against Ubuntu's signed `SHA256SUMS`, once, in about 10–15 minutes. The Workers page shows the progress.
 
 <p align="center">
   <img src="docs/screenshots/workers.png" alt="Workers page with two online workers and their CPU, memory and disk allocation" width="80%">
@@ -220,7 +220,7 @@ The script installs `qemu-utils`, `nftables` and the ent binary (as `bat`, with 
 <details>
 <summary>Docker Compose by hand, without Docker, or behind Caddy, Traefik or Cloudflare</summary>
 
-The install script writes a [`docker-compose.yml`](deploy/docker/docker-compose.yml) like this one to `/opt/bat`. To do it yourself:
+The install script writes a [`docker-compose.yml`](deploy/docker/docker-compose.yml) like this one to `/opt/ent`. To do it yourself:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/docker/docker-compose.yml -o docker-compose.yml
@@ -334,10 +334,10 @@ Browser QA on every push:
 
    `{{path.to.field}}` placeholders are filled from the event's JSON. The payload is also appended to the prompt as untrusted data, so text in a commit message is never taken as an instruction. Each run gets its own sandbox, which is stopped when Claude is done (`--cleanup delete` removes it, `keep` leaves it running).
 
-3. The command prints the webhook URL (`/hooks/r/…`) once; the routine's page can rotate it. Store the URL as the repository secret `BAT_ROUTINE_URL` and commit the workflow below as `.github/workflows/bat-qa.yml`.
+3. The command prints the webhook URL (`/hooks/r/…`) once; the routine's page can rotate it. Store the URL as the repository secret `ENT_ROUTINE_URL` and commit the workflow below as `.github/workflows/ent-qa.yml`.
 
 <details>
-<summary><code>.github/workflows/bat-qa.yml</code></summary>
+<summary><code>.github/workflows/ent-qa.yml</code></summary>
 
 ```yaml
 name: ent QA
@@ -346,7 +346,7 @@ on:
     branches: ['**']
   workflow_dispatch:
 concurrency:
-  group: bat-qa
+  group: ent-qa
   cancel-in-progress: false
 jobs:
   qa:
@@ -355,13 +355,13 @@ jobs:
     steps:
       - name: Run the ent routine and wait for Claude's verdict
         env:
-          BAT_ROUTINE_URL: ${{ secrets.BAT_ROUTINE_URL }}
+          ENT_ROUTINE_URL: ${{ secrets.ENT_ROUTINE_URL }}
         run: |
-          [ -n "$BAT_ROUTINE_URL" ] || { echo "::error::Store the routine's webhook URL as the repository secret BAT_ROUTINE_URL"; exit 1; }
-          base=${BAT_ROUTINE_URL%%/hooks/*}
-          token=${BAT_ROUTINE_URL##*/}
+          [ -n "$ENT_ROUTINE_URL" ] || { echo "::error::Store the routine's webhook URL as the repository secret ENT_ROUTINE_URL"; exit 1; }
+          base=${ENT_ROUTINE_URL%%/hooks/*}
+          token=${ENT_ROUTINE_URL##*/}
           payload=$(jq -c --arg sha "$GITHUB_SHA" --arg ref "$GITHUB_REF" --arg repository "$GITHUB_REPOSITORY" --arg pusher "$GITHUB_ACTOR" '{sha: $sha, ref: $ref, repository: $repository, pusher: $pusher, compare: .compare, head_commit: (.head_commit | if . then {message, url, author: .author.name} else null end)}' "$GITHUB_EVENT_PATH")
-          fired=$(curl -fsS -X POST -H 'Content-Type: application/json' -H "Idempotency-Key: ${{ github.run_id }}-${{ github.run_attempt }}" --data "$payload" "$BAT_ROUTINE_URL")
+          fired=$(curl -fsS -X POST -H 'Content-Type: application/json' -H "Idempotency-Key: ${{ github.run_id }}-${{ github.run_attempt }}" --data "$payload" "$ENT_ROUTINE_URL")
           run=$(echo "$fired" | jq -c '.runs[0]')
           id=$(echo "$run" | jq -r .id)
           misses=0
@@ -519,7 +519,7 @@ flowchart LR
     ch2[cloud-hypervisor]
   end
   subgraph vm[Sandbox microVM]
-    ga[bat-agent]
+    ga[ent-agent]
     claude[Claude Code]
     desk[XFCE + Chrome]
   end
@@ -538,7 +538,7 @@ flowchart LR
 - **Sandboxes** are Cloud Hypervisor VMs that boot the image's kernel directly, with no firmware, bootloader or cloud-init; the guest agent applies the IP address and hostname before systemd starts the network. Each disk is a qcow2 overlay on the worker's base image, and each VM gets a TAP device on an isolated bridge with nftables NAT. The guest agent listens on virtio-vsock for exec, PTYs, port forwarding, configuration and stats. Nothing in a VM is reachable from the network unless you publish it.
 - **Templates and forks** copy a disk on the worker. A running source is frozen with `fsfreeze` for the copy and thawed straight after; a watchdog thaws it if anything goes wrong. Copies get a new machine identity on first boot.
 - **Credentials** reach the guest agent over vsock at boot: the Claude login file (rewritten when you switch accounts, so running sessions follow), your git identity and environment variables. GitHub tokens never sit in the VM long-term: a credential helper fetches fresh ones from a metadata endpoint on the worker that only answers that sandbox's own address.
-- **The base image** is built on each worker: a builder VM boots the Ubuntu cloud image and runs [`provision.sh`](internal/worker/image/provision.sh). Edit it and run `ent worker rebuild-image` to customise. Workers rebuild automatically when an upgrade changes the script (`BAT_AUTO_REBUILD_IMAGE=0` turns that off), and existing sandboxes keep their image.
+- **The base image** is built on each worker: a builder VM boots the Ubuntu cloud image and runs [`provision.sh`](internal/worker/image/provision.sh). Edit it and run `ent worker rebuild-image` to customise. Workers rebuild automatically when an upgrade changes the script (`ENT_AUTO_REBUILD_IMAGE=0` turns that off), and existing sandboxes keep their image.
 
 ## Configuration
 
@@ -546,35 +546,35 @@ flowchart LR
 
 | Flag | Default | |
 |---|---|---|
-| `--url` (`BAT_PUBLIC_URL`) | *required* | Public URL of the control plane |
-| `--addr` (`BAT_ADDR`) | `:8080` | Listen address (`:443` with `--tls`) |
-| `--tls` (`BAT_TLS=1`) | off | Let's Encrypt certificates for the URL host and preview hosts; also listens on `:80` |
-| `--acme-email` (`BAT_ACME_EMAIL`) | | Contact email for Let's Encrypt |
-| `--data` (`BAT_DATA_DIR`) | `./bat-data` | Database and certificate cache |
-| `--preview-domain` (`BAT_PREVIEW_DOMAIN`) | URL host | Domain for `<id>-<port>.<domain>` previews |
-| `--web-dir` (`BAT_WEB_DIR`) | | Dashboard directory to run with Node 24 |
-| `--web-upstream` (`BAT_WEB_UPSTREAM`) | | URL of a dashboard that is already running |
-| `--dist-dir` (`BAT_DIST_DIR`) | | Directory with the `bat-*` and `bat-agent-*` binaries served to workers |
-| `--admin-github` (`BAT_ADMIN_GITHUB`) | | GitHub username of the admin; only that account can claim or keep the admin role |
-| `--secret-key-file` (`BAT_SECRET_KEY_FILE`) | `secrets.key` in `--data` | Key that encrypts secrets in the database; keep it outside `--data` (see [Secrets at rest](docs/self-hosting.md#secrets-at-rest)) |
-| `--trusted-proxy` (`BAT_TRUSTED_PROXIES`) | loopback only | IPs or CIDRs of reverse proxies whose `X-Forwarded-For` names the client, for rate limits and worker addresses |
-| `--webhook-rate` (`BAT_WEBHOOK_RATE`) | `60` | Calls a minute each routine webhook accepts before answering 429 |
-| `--sandbox-block-ports` (`BAT_SANDBOX_BLOCK_PORTS`) | none | Outbound TCP ports every worker stops sandboxes from connecting to, e.g. `25,465,587` against mail spam (see [Network access from sandboxes](docs/self-hosting.md#network-access-from-sandboxes)) |
-| `--auto-stop-default` (`BAT_AUTO_STOP_DEFAULT`) | `0` (never) | Idle time after which a sandbox stops, unless its owner or the sandbox sets another (see [Idle sandboxes](docs/self-hosting.md#idle-sandboxes-and-stopped-ones)) |
-| `--stopped-retention` (`BAT_STOPPED_RETENTION`) | `0` (forever) | Delete sandboxes stopped this long, warning in the dashboard 3 days before; templates are kept |
-| `--signup` (`BAT_SIGNUP`) | `invite` | `open` gives anyone who signs in with GitHub a member account (see [Open signup](docs/self-hosting.md#open-signup)) |
-| `--default-quota` (`BAT_DEFAULT_QUOTA`) | no limit | Quota for accounts made by open signup, like `cpus=4,memory=8,disk=100` (GB) |
+| `--url` (`ENT_PUBLIC_URL`) | *required* | Public URL of the control plane |
+| `--addr` (`ENT_ADDR`) | `:8080` | Listen address (`:443` with `--tls`) |
+| `--tls` (`ENT_TLS=1`) | off | Let's Encrypt certificates for the URL host and preview hosts; also listens on `:80` |
+| `--acme-email` (`ENT_ACME_EMAIL`) | | Contact email for Let's Encrypt |
+| `--data` (`ENT_DATA_DIR`) | `./ent-data` | Database and certificate cache |
+| `--preview-domain` (`ENT_PREVIEW_DOMAIN`) | URL host | Domain for `<id>-<port>.<domain>` previews |
+| `--web-dir` (`ENT_WEB_DIR`) | | Dashboard directory to run with Node 24 |
+| `--web-upstream` (`ENT_WEB_UPSTREAM`) | | URL of a dashboard that is already running |
+| `--dist-dir` (`ENT_DIST_DIR`) | | Directory with the `ent-*` and `ent-agent-*` binaries served to workers |
+| `--admin-github` (`ENT_ADMIN_GITHUB`) | | GitHub username of the admin; only that account can claim or keep the admin role |
+| `--secret-key-file` (`ENT_SECRET_KEY_FILE`) | `secrets.key` in `--data` | Key that encrypts secrets in the database; keep it outside `--data` (see [Secrets at rest](docs/self-hosting.md#secrets-at-rest)) |
+| `--trusted-proxy` (`ENT_TRUSTED_PROXIES`) | loopback only | IPs or CIDRs of reverse proxies whose `X-Forwarded-For` names the client, for rate limits and worker addresses |
+| `--webhook-rate` (`ENT_WEBHOOK_RATE`) | `60` | Calls a minute each routine webhook accepts before answering 429 |
+| `--sandbox-block-ports` (`ENT_SANDBOX_BLOCK_PORTS`) | none | Outbound TCP ports every worker stops sandboxes from connecting to, e.g. `25,465,587` against mail spam (see [Network access from sandboxes](docs/self-hosting.md#network-access-from-sandboxes)) |
+| `--auto-stop-default` (`ENT_AUTO_STOP_DEFAULT`) | `0` (never) | Idle time after which a sandbox stops, unless its owner or the sandbox sets another (see [Idle sandboxes](docs/self-hosting.md#idle-sandboxes-and-stopped-ones)) |
+| `--stopped-retention` (`ENT_STOPPED_RETENTION`) | `0` (forever) | Delete sandboxes stopped this long, warning in the dashboard 3 days before; templates are kept |
+| `--signup` (`ENT_SIGNUP`) | `invite` | `open` gives anyone who signs in with GitHub a member account (see [Open signup](docs/self-hosting.md#open-signup)) |
+| `--default-quota` (`ENT_DEFAULT_QUOTA`) | no limit | Quota for accounts made by open signup, like `cpus=4,memory=8,disk=100` (GB) |
 
 `ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data`, `--url` and `--secret-key-file`.
 
-`ent worker join` flags: `--url`, `--token` (or the `BAT_JOIN_TOKEN` environment variable, or `--token -` to read it from stdin), `--name`, `--subnet` (default `10.77.0.0/16`), `--insecure-http` (allow a plain `http://` URL that is not on this machine) and `--data` (default `/var/lib/bat`). On the worker, `BAT_RESERVED_MEMORY_MB` (default 15% of memory, at least 2048) and `BAT_RESERVED_DISK_GB` (default 5) set what sandboxes never get, and `ent worker reserve <worker> <memory|auto>` overrides the memory from the control plane (see [Self-hosting](docs/self-hosting.md#memory-and-disk-kept-for-the-host)).
+`ent worker join` flags: `--url`, `--token` (or the `ENT_JOIN_TOKEN` environment variable, or `--token -` to read it from stdin), `--name`, `--subnet` (default `10.77.0.0/16`), `--insecure-http` (allow a plain `http://` URL that is not on this machine) and `--data` (default `/var/lib/ent`). On the worker, `ENT_RESERVED_MEMORY_MB` (default 15% of memory, at least 2048) and `ENT_RESERVED_DISK_GB` (default 5) set what sandboxes never get, and `ent worker reserve <worker> <memory|auto>` overrides the memory from the control plane (see [Self-hosting](docs/self-hosting.md#memory-and-disk-kept-for-the-host)).
 
 Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB, the default) and `large` (8 vCPU, 16 GB, 100 GB), or any size with `--cpus`, `--memory` and `--disk` from 1 vCPU, 1 GB and 20 GB. The desktop and Chrome want at least 2 GB.
 
 ## Security model
 
 - Sign-in is GitHub only, and only accounts the admin added can sign in. A fresh server can only be set up with the one-time link it prints, and the admin is whoever created its GitHub App through that link. The admin manages workers, users and quotas and can see every sandbox, so users have to trust the admin. Users cannot see each other's sandboxes, sessions, templates or settings.
-- Sandboxes are isolated from each other and from the host by hardware virtualization, and on the network by a guard that drops spoofed addresses. They reach the internet but not your local network: the worker drops their traffic to private, CGNAT and link-local addresses unless you allow them in `BAT_SANDBOX_ALLOW_NETS` (see [Self-hosting](docs/self-hosting.md#network-access-from-sandboxes)). Each sandbox carries its owner's Claude login and GitHub access, limited for organization repositories to the ones its owner can push to. Don't run untrusted code in a sandbox that holds those credentials.
+- Sandboxes are isolated from each other and from the host by hardware virtualization, and on the network by a guard that drops spoofed addresses. They reach the internet but not your local network: the worker drops their traffic to private, CGNAT and link-local addresses unless you allow them in `ENT_SANDBOX_ALLOW_NETS` (see [Self-hosting](docs/self-hosting.md#network-access-from-sandboxes)). Each sandbox carries its owner's Claude login and GitHub access, limited for organization repositories to the ones its owner can push to. Don't run untrusted code in a sandbox that holds those credentials.
 - Quotas cap the vCPUs and memory of a user's running sandboxes and the disk of all their sandboxes and templates. They are checked atomically when a sandbox is created, forked or started.
 - Workers download Cloud Hypervisor, its firmware and the Ubuntu cloud image only after checking them: the first two against SHA-256 sums pinned in ent, the image against Ubuntu's `SHA256SUMS` signed with Ubuntu's cloud image key, which is built into ent. Workers refuse a plain `http://` control plane that is not on the same machine unless joined with `--insecure-http`, and refuse sandboxes asking for more vCPUs, memory or disk than the server has. Release builds of ent carry a release public key and only install updates whose signature matches it (see [Self-hosting](docs/self-hosting.md#signed-releases)).
 - Credentials in the database (the GitHub App key, users' Claude and GitHub tokens, saved logins, environment variables) are encrypted with AES-256-GCM. API, session and worker tokens are stored only as hashes. See [Secrets at rest](docs/self-hosting.md#secrets-at-rest) for where the key lives.
@@ -585,18 +585,18 @@ Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB
 ## Development
 
 ```sh
-make build                     # ./bin/bat
+make build                     # ./bin/ent
 make test vet                  # unit tests, vet for darwin and linux
 make dist                      # cross-compiled CLI/server/worker + guest agent
 cd web && pnpm install && pnpm dev
-go run ./cmd/bat server --url http://localhost:8080 --web-upstream http://127.0.0.1:44200
+go run ./cmd/ent server --url http://localhost:8080 --web-upstream http://127.0.0.1:44200
 ```
 
 The VM layer needs Linux with KVM. [`deploy/gcp-dev`](deploy/gcp-dev) has Terraform for a cheap spot VM with nested virtualization and a `deploy.sh` that ships a build to it; that is how ent is developed.
 
 ```text
-cmd/bat            CLI, control plane and worker in one binary
-cmd/bat-agent      guest agent that runs inside every sandbox
+cmd/ent            CLI, control plane and worker in one binary
+cmd/ent-agent      guest agent that runs inside every sandbox
 internal/server    control plane: API, worker hub, preview proxy, GitHub App, routines, sessions, templates
 internal/worker    worker: Cloud Hypervisor VMs, disk copies, networking, image builder
 internal/agent     guest agent: exec/PTY, TCP forwarding, configuration, credential helper

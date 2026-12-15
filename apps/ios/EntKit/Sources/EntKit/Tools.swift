@@ -115,7 +115,7 @@ public enum ToolLabel {
         guard let separator = body.range(of: "__") else { return tool }
         var server = String(body[..<separator.lowerBound])
         var name = String(body[separator.upperBound...])
-        if ["ent", "bat", "plugin_bat_bat", "plugin_ent_ent"].contains(server) { server = "ent" }
+        if ["ent", "plugin_ent_ent"].contains(server) { server = "ent" }
         if name.hasPrefix(server + "_") { name = String(name.dropFirst(server.count + 1)) }
         return "\(server) \(name.replacingOccurrences(of: "_", with: " "))"
     }

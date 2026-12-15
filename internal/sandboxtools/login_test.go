@@ -128,7 +128,7 @@ func (a *fakeAsker) Ask(ctx context.Context, e Elicitation) (ElicitAnswer, error
 
 func runFlow(t *testing.T, cp *fakeLogins, asker LoginAsker, in RequestLoginInput) chan string {
 	t.Helper()
-	t.Setenv("BAT_CHROME_CDP", "127.0.0.1:1")
+	t.Setenv("ENT_CHROME_CDP", "127.0.0.1:1")
 	done := make(chan string, 1)
 	go func() {
 		text, err := loginFlow{call: LoginCall{Asker: asker}, request: cp.do}.run(context.Background(), in)

@@ -28,8 +28,8 @@ let runningCache: ComposerSandbox[] | null = null
 let hasSandboxesCache: boolean | null = null
 let defaultModelCache: string | null = null
 
-const memoryKey = 'bat-new-session'
-const draftKey = 'bat-new-session-draft'
+const memoryKey = 'ent-new-session'
+const draftKey = 'ent-new-session-draft'
 
 function readDraft() {
   flushDraft()
@@ -70,7 +70,7 @@ export interface Remembered {
   folders?: Record<string, string>
 }
 
-const rememberedCookie = 'bat_new_session'
+const rememberedCookie = 'ent_new_session'
 const rememberedFolderLimit = 12
 
 export function rememberedFromCookies(cookieHeader: string | null): Remembered {

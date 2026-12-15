@@ -70,7 +70,7 @@ func autoUpdateEnabled() bool {
 
 var (
 	workerConfigPath = filepath.Join(worker.DefaultDataDir, "worker.json")
-	workerUnitPath   = "/etc/systemd/system/bat-worker.service"
+	workerUnitPath   = "/etc/systemd/system/ent-worker.service"
 )
 
 func currentExecutable() string {

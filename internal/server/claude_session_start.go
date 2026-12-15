@@ -75,7 +75,7 @@ PY
 `, dir)
 }
 
-const channelFlag = `$(bat-agent channel-flag 2>/dev/null)`
+const channelFlag = `$(ent-agent channel-flag 2>/dev/null)`
 
 type launchOptions struct {
 	model          string
@@ -120,19 +120,19 @@ func sessionStartScript(sid, cwd, prompt string, opts launchOptions, placeholder
 	return fmt.Sprintf(`[ -d %[2]s ] || { echo "folder %[2]s does not exist" >&2; exit %[4]d; }
 avail=$(awk '/^MemAvailable:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null)
 [ -z "$avail" ] || [ "$avail" -ge %[11]d ] || exit %[12]d
-state="$HOME/.cache/bat/sessions"
+state="$HOME/.cache/ent/sessions"
 mkdir -p "$state" || exit 1
 printf %%s '%[3]s' | base64 -d > "$state/%[1]s.prompt" || exit 1
 printf %%s '%[8]s' | base64 -d > "$state/%[1]s.starting" || exit 1
 %[7]scat > "$state/%[1]s.sh" <<'SH'
-state="$HOME/.cache/bat/sessions"
+state="$HOME/.cache/ent/sessions"
 prompt=$(cat "$state/%[1]s.prompt")
 rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
 (sleep 90; rm -f "$state/%[1]s.starting") &
 %[10]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag, claudelive.InForeground(fmt.Sprintf(`claude %s--session-id %s "$prompt" %s`, modelFlag, sid, channelFlag)), sessionStartMinFreeMB, exitOutOfMemory)
+setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag, claudelive.InForeground(fmt.Sprintf(`claude %s--session-id %s "$prompt" %s`, modelFlag, sid, channelFlag)), sessionStartMinFreeMB, exitOutOfMemory)
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -312,7 +312,7 @@ const (
 )
 
 func sessionResumeScript(sid, prompt string) string {
-	return fmt.Sprintf(`state="$HOME/.cache/bat/sessions"
+	return fmt.Sprintf(`state="$HOME/.cache/ent/sessions"
 f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
 [ -n "$f" ] || exit %[2]d
 for p in "$HOME"/.claude/sessions/*.json; do
@@ -358,7 +358,7 @@ printf %%s '%[6]s' | base64 -d > "$state/%[1]s.prompt" || exit 1
 touch "$state/%[1]s.starting" || exit 1
 %[4]s
 cat > "$state/%[1]s.sh" <<'SH'
-state="$HOME/.cache/bat/sessions"
+state="$HOME/.cache/ent/sessions"
 rm -f "$state/%[1]s.sh"
 (sleep 90; rm -f "$state/%[1]s.starting") &
 prompt=$(cat "$state/%[1]s.prompt")
@@ -367,7 +367,7 @@ rm -f "$state/%[1]s.prompt" "$state/%[1]s.options"
 %[9]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s bat-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir, channelFlag, claudelive.InForeground(fmt.Sprintf(`if [ -n "$prompt" ]; then claude --resume %[1]s $options "$prompt" %[2]s; else claude --resume %[1]s $options %[2]s; fi`, sid, channelFlag)))
+setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir, channelFlag, claudelive.InForeground(fmt.Sprintf(`if [ -n "$prompt" ]; then claude --resume %[1]s $options "$prompt" %[2]s; else claude --resume %[1]s $options %[2]s; fi`, sid, channelFlag)))
 }
 
 func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {

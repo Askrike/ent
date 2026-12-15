@@ -61,13 +61,13 @@ func (m *Manager) kernelCmdline(v *VM) string {
 		"root=/dev/vda1", "rw", "rootfstype=ext4",
 		"console=ttyS0", "quiet", "loglevel=4",
 		"net.ifnames=0", "cloud-init=disabled", "plymouth.enable=0",
-		fmt.Sprintf("bat.ip=%s/%d", v.IP, m.net.Prefix),
-		"bat.gw=" + m.net.Gateway.String(),
-		"bat.dns=1.1.1.1,8.8.8.8",
-		"bat.hostname=" + v.Name,
+		fmt.Sprintf("ent.ip=%s/%d", v.IP, m.net.Prefix),
+		"ent.gw=" + m.net.Gateway.String(),
+		"ent.dns=1.1.1.1,8.8.8.8",
+		"ent.hostname=" + v.Name,
 	}
 	if v.ForkOf != "" {
-		params = append(params, "bat.instance="+v.ID)
+		params = append(params, "ent.instance="+v.ID)
 	}
 	return strings.Join(params, " ")
 }
@@ -77,7 +77,7 @@ func (m *Manager) agentISO() (string, error) {
 	defer agentISOMu.Unlock()
 	f, err := os.Open(m.paths.Agent())
 	if err != nil {
-		return "", fmt.Errorf("bat-agent binary missing: %w", err)
+		return "", fmt.Errorf("ent-agent binary missing: %w", err)
 	}
 	h := sha256.New()
 	_, err = io.Copy(h, f)
@@ -90,7 +90,7 @@ func (m *Manager) agentISO() (string, error) {
 	if fileExists(path) {
 		return path, nil
 	}
-	if err := WriteSeedISO(path, "batagent", []SeedFile{{Name: "bat-agent", Source: m.paths.Agent()}}); err != nil {
+	if err := WriteSeedISO(path, "entagent", []SeedFile{{Name: "ent-agent", Source: m.paths.Agent()}}); err != nil {
 		return "", err
 	}
 	if err := shareReadOnly(path); err != nil {
@@ -107,10 +107,10 @@ func (m *Manager) agentISO() (string, error) {
 
 const (
 	kernelDiskName   = "kernel.raw"
-	kernelDiskSerial = "batkernel"
+	kernelDiskSerial = "entkernel"
 	kernelDiskHeader = 4096
 	kernelDiskMax    = 128 << 20
-	kernelDiskMagic  = "BATKERNEL1"
+	kernelDiskMagic  = "ENTKERNEL1"
 )
 
 const exportKernelScript = `#!/bin/sh
@@ -118,7 +118,7 @@ set -eu
 disk=/dev/disk/by-id/virtio-` + kernelDiskSerial + `
 kernel=$(readlink -f /boot/vmlinuz)
 if [ ! -b "$disk" ] || [ ! -f "$kernel" ]; then
-  echo "BAT_KERNEL_SKIPPED disk=$disk kernel=$kernel"
+  echo "ENT_KERNEL_SKIPPED disk=$disk kernel=$kernel"
   exit 0
 fi
 size=$(stat -c %s "$kernel")
@@ -126,7 +126,7 @@ sum=$(sha256sum "$kernel" | cut -d' ' -f1)
 printf '` + kernelDiskMagic + ` %s %s\n' "$size" "$sum" | dd of="$disk" bs=` + "4096" + ` count=1 conv=sync status=none
 dd if="$kernel" of="$disk" bs=4096 seek=1 status=none
 sync
-echo "BAT_KERNEL_EXPORTED $kernel $size"
+echo "ENT_KERNEL_EXPORTED $kernel $size"
 `
 
 func kernelDiskArg(dir string) string {

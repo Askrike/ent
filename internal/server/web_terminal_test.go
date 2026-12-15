@@ -29,7 +29,7 @@ func TestWebTerminalSessionIsNamedPerUser(t *testing.T) {
 func TestWebTerminalScriptAttachesToTheSameTmuxSession(t *testing.T) {
 	script := webTerminalScript("web-u1", false)
 	for _, want := range []string{
-		"exec tmux -L bat-web start-server",
+		"exec tmux -L ent-web start-server",
 		"set-option -g history-limit 50000",
 		"set-option -g mouse on",
 		"set-option -g status off",
@@ -42,7 +42,7 @@ func TestWebTerminalScriptAttachesToTheSameTmuxSession(t *testing.T) {
 	if strings.Contains(script, "kill-session") {
 		t.Errorf("reattaching must not end the shell:\n%s", script)
 	}
-	if fresh := webTerminalScript("web-u1", true); !strings.HasPrefix(fresh, "tmux -L bat-web kill-session -t '=web-u1' ") {
+	if fresh := webTerminalScript("web-u1", true); !strings.HasPrefix(fresh, "tmux -L ent-web kill-session -t '=web-u1' ") {
 		t.Errorf("a fresh shell must end the old session first:\n%s", fresh)
 	}
 }
@@ -159,7 +159,7 @@ func TestWebTerminalKeepsItsShellAcrossConnections(t *testing.T) {
 
 func TestWebTerminalCaptureJoinsWrappedLinesOfTheCallersSession(t *testing.T) {
 	script := webTerminalCaptureScript("web-u1")
-	for _, want := range []string{"tmux -L bat-web capture-pane -p -J -S -5000 -t '=web-u1:'", "|| true"} {
+	for _, want := range []string{"tmux -L ent-web capture-pane -p -J -S -5000 -t '=web-u1:'", "|| true"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script lacks %q:\n%s", want, script)
 		}

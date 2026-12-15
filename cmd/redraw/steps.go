@@ -36,7 +36,7 @@ const finderSource = `(sel, reveal) => {
   const inView = before.top >= 0 && before.left >= 0 && before.bottom <= innerHeight && before.right <= innerWidth;
   if (!inView && reveal) el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
   const r = el.getBoundingClientRect();
-  window.__batLast = el;
+  window.__redrawLast = el;
   return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
 }`
 
@@ -251,7 +251,7 @@ func (r *recorder) runStep(ctx context.Context, line string) error {
 			return err
 		}
 		if command == "fill" {
-			if _, err := r.eval(ctx, "(() => { const el = window.__batLast; if (el && 'value' in el) { el.select && el.select(); } })()"); err != nil {
+			if _, err := r.eval(ctx, "(() => { const el = window.__redrawLast; if (el && 'value' in el) { el.select && el.select(); } })()"); err != nil {
 				return err
 			}
 			r.press(ctx, "Backspace")

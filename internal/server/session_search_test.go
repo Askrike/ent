@@ -69,7 +69,7 @@ func TestAskClaudeForSessions(t *testing.T) {
 		w.Write([]byte(`{"content":[{"type":"text","text":"{\"matches\":[2]}"}]}`))
 	}))
 	defer fake.Close()
-	t.Setenv("BAT_CLAUDE_API_URL", fake.URL)
+	t.Setenv("ENT_CLAUDE_API_URL", fake.URL)
 	sessions := []api.ClaudeSession{
 		{ID: "a", SandboxName: "web", Title: "Fix login", FirstPrompt: "the login form\nbreaks"},
 		{ID: "b", SandboxName: "api", Title: "Billing export", Cwd: "/home/user/api", FirstPrompt: "export invoices", LastPrompt: "export invoices", LastMessage: "done"},
@@ -96,7 +96,7 @@ func TestEmptyAnswerIsAnError(t *testing.T) {
 		w.Write([]byte(`{"stop_reason":"max_tokens","content":[{"type":"thinking","thinking":""}]}`))
 	}))
 	defer fake.Close()
-	t.Setenv("BAT_CLAUDE_API_URL", fake.URL)
+	t.Setenv("ENT_CLAUDE_API_URL", fake.URL)
 	_, err := askClaudeForSessions(context.Background(), "tok", "x", []api.ClaudeSession{{ID: "a"}})
 	if err == nil || !strings.Contains(err.Error(), "max_tokens") {
 		t.Fatalf("want an error naming the stop reason, got %v", err)

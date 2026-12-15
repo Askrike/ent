@@ -149,7 +149,7 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
     }
 
     @Test func rejectsABadToken() async throws {
-        let client = APIClient(baseURL: Live.url!, token: "bat_not_a_real_token", transport: Live.transport)
+        let client = APIClient(baseURL: Live.url!, token: "ent_not_a_real_token", transport: Live.transport)
         await #expect(throws: APIError.self) { try await client.me() }
         do {
             _ = try await client.me()

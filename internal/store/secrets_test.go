@@ -19,7 +19,7 @@ import (
 
 func rawValue(t *testing.T, dir, query string, args ...any) string {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "bat.sqlite"))
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "ent.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func rawValue(t *testing.T, dir, query string, args ...any) string {
 
 func rawExec(t *testing.T, dir string, statements ...string) {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "bat.sqlite"))
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "ent.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestMovingToAKeyFileOutsideTheDataDirReencrypts(t *testing.T) {
 		t.Fatalf("after removing the old key: %q %v", v, err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, DataDirKeyFile)); !os.IsNotExist(err) {
-		t.Fatal("a key was written to the data dir although BAT_SECRET_KEY_FILE is set")
+		t.Fatal("a key was written to the data dir although ENT_SECRET_KEY_FILE is set")
 	}
 }
 

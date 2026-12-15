@@ -17,8 +17,8 @@ pnpm typecheck
 
 ## Environment
 
-- `BAT_API_URL`: internal URL of the Go API (default `http://127.0.0.1:8080`). Server-side rendering calls it, forwarding the browser's `Cookie` header (the `bat_session` cookie set by the API).
-- `BAT_PUBLIC_URL`: public URL of the server, set by `ent server`.
+- `ENT_API_URL`: internal URL of the Go API (default `http://127.0.0.1:8080`). Server-side rendering calls it, forwarding the browser's `Cookie` header (the `ent_session` cookie set by the API).
+- `ENT_PUBLIC_URL`: public URL of the server, set by `ent server`.
 - Browser code calls `/api/...` on the same origin with `credentials: 'same-origin'`.
 
 ## Running locally
@@ -26,10 +26,10 @@ pnpm typecheck
 From the repository root, start the API and point it at the dashboard:
 
 ```sh
-go run ./cmd/bat server --url http://localhost:8080 --addr 127.0.0.1:8080 --data /tmp/bat-dev --web-upstream http://127.0.0.1:44200
+go run ./cmd/ent server --url http://localhost:8080 --addr 127.0.0.1:8080 --data /tmp/ent-dev --web-upstream http://127.0.0.1:44200
 ```
 
-Then run `pnpm dev` here and open http://localhost:8080, so cookies, `/api`, the event stream and WebSockets all go through the Go server. Outside production the dashboard also proxies `/api/*` to `BAT_API_URL`, which helps when opening it directly, but WebSockets (terminal, desktop) only work through the Go server.
+Then run `pnpm dev` here and open http://localhost:8080, so cookies, `/api`, the event stream and WebSockets all go through the Go server. Outside production the dashboard also proxies `/api/*` to `ENT_API_URL`, which helps when opening it directly, but WebSockets (terminal, desktop) only work through the Go server.
 
 ## Tooling
 
@@ -49,7 +49,7 @@ Then run `pnpm dev` here and open http://localhost:8080, so cookies, `/api`, the
 
 - `server.ts`: Node entry. `hmr.ts`: dev server with hot reload.
 - `app/routes.ts`: the URL contract. `app/router.ts`: middleware and controller mapping. `app/assets.ts`: asset server and document assets.
-- `app/bat-api.ts`: server-side client for the Go API.
+- `app/server-api.ts`: server-side client for the Go API.
 - Page responses are `Cache-Control: no-store`, except replies to Remix prefetches (`X-Remix-Prefetch: true`), which the browser may keep privately for five seconds so a hovered link opens without another round trip.
 - `app/actions/controller.tsx`: every page action (session checks, initial data, rendering). `app/actions/document.tsx`: document shell and app sidebar.
 - `app/actions/public/`: browser-reachable code. One `clientEntry` per page (`sandboxes-view`, `sandbox-view`, `templates-view`, `sessions-view`, `session-view`, `routines-view`, `routine-view`, `workers-view`, `worker-view`, `settings-view`, `logins-view`, `apps-view`, `admin-overview-view`, `users-view`, `user-view`, `audit-view`, `auth-views`), the admin console's shared parts (Admin tabs, daily bar chart, flag list, suspend dialog) in `admin-parts.tsx` with pure helpers in `admin-format.ts`, shared UI in `ui.tsx`, routine editing in `routine-parts.tsx` with pure helpers in `routine-format.ts` and `routine-draft.ts`, the session mailbox and routine transcript cards in `session-mailbox.tsx`, the app catalogue helpers in `app-catalog.ts` and the `connect_app` card in `app-card.tsx`, the Slack card in `slack-card.tsx` with pure helpers in `slack-format.ts`, the live event stream in `live.ts`, toasts in `toast.ts`, terminal and desktop sessions in `terminal-session.ts` and `desktop-session.ts`.

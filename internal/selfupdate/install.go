@@ -36,7 +36,7 @@ func ParseInstallArgs(args []string) (Install, error) {
 		return in, err
 	}
 	if fs.NArg() != 1 || in.Version == "" || in.SHA256 == "" {
-		return in, fmt.Errorf("usage: bat-agent %s --version <version> --sha256 <sum> [--handover] <binary>", InstallCommand)
+		return in, fmt.Errorf("usage: ent-agent %s --version <version> --sha256 <sum> [--handover] <binary>", InstallCommand)
 	}
 	in.Binary = fs.Arg(0)
 	return in, nil
@@ -89,7 +89,7 @@ func (in Install) Run(runningVersion string, log io.Writer) error {
 	if err := in.install(); err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "installed bat-agent %s, restarting %s\n", in.Version, AgentUnit)
+	fmt.Fprintf(log, "installed ent-agent %s, restarting %s\n", in.Version, AgentUnit)
 	if err := AdoptStrays(AgentUnit, log); err != nil {
 		fmt.Fprintf(log, "second pass: %v\n", err)
 	}
@@ -113,7 +113,7 @@ func (in Install) handOver(log io.Writer) error {
 	if err := in.install(); err != nil {
 		return err
 	}
-	fmt.Fprintf(log, "installed bat-agent %s, handing over through systemctl reload %s\n", in.Version, AgentUnit)
+	fmt.Fprintf(log, "installed ent-agent %s, handing over through systemctl reload %s\n", in.Version, AgentUnit)
 	if out, err := exec.Command("systemctl", "reload", AgentUnit).CombinedOutput(); err != nil {
 		return fmt.Errorf("systemctl reload: %v: %s", err, bytes.TrimSpace(out))
 	}
@@ -125,7 +125,7 @@ func seedAgentSum() (string, bool) {
 	if dev == "" {
 		return "", false
 	}
-	dir, err := os.MkdirTemp("", "bat-seed-")
+	dir, err := os.MkdirTemp("", "ent-seed-")
 	if err != nil {
 		return "", false
 	}
@@ -134,12 +134,12 @@ func seedAgentSum() (string, bool) {
 		return "", false
 	}
 	defer exec.Command("umount", dir).Run()
-	sum, err := FileSum(filepath.Join(dir, "bat-agent"))
+	sum, err := FileSum(filepath.Join(dir, "ent-agent"))
 	return sum, err == nil
 }
 
 func seedDevice() string {
-	for _, label := range []string{"batagent", "cidata", "CIDATA"} {
+	for _, label := range []string{"entagent", "cidata", "CIDATA"} {
 		out, err := exec.Command("blkid", "-L", label).Output()
 		if dev := strings.TrimSpace(string(out)); err == nil && dev != "" {
 			return dev
@@ -210,7 +210,7 @@ func adoptGroup(group ownedPIDs, log io.Writer) {
 }
 
 func scopeName(uid int) string {
-	return fmt.Sprintf("bat-adopted-%d-%d.scope", uid, time.Now().UnixNano())
+	return fmt.Sprintf("ent-adopted-%d-%d.scope", uid, time.Now().UnixNano())
 }
 
 func parseUnitShow(out []byte) (string, int, error) {
@@ -291,7 +291,7 @@ func transientScopeArgs(name string, pids []int) []string {
 	args := []string{
 		"call", "org.freedesktop.systemd1", "/org/freedesktop/systemd1", "org.freedesktop.systemd1.Manager",
 		"StartTransientUnit", "ssa(sv)a(sa(sv))", name, "fail", "4",
-		"Description", "s", "processes started by bat-agent",
+		"Description", "s", "processes started by ent-agent",
 		"Slice", "s", SessionSlice,
 		"CollectMode", "s", "inactive-or-failed",
 		"PIDs", "au", strconv.Itoa(len(pids)),

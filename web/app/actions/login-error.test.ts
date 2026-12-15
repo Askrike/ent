@@ -27,7 +27,7 @@ describe('loginErrorMessage', () => {
 
   it('reads the server sentence from the cookie header', () => {
     let encoded = Buffer.from('Not invited').toString('base64url')
-    assert.equal(loginErrorFromCookies(`a=1; bat_login_error=${encoded}; b=2`), 'Not invited')
+    assert.equal(loginErrorFromCookies(`a=1; ent_login_error=${encoded}; b=2`), 'Not invited')
     assert.equal(loginErrorFromCookies('a=1'), undefined)
     assert.equal(loginErrorFromCookies(null), undefined)
   })

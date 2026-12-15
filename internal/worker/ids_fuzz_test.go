@@ -11,7 +11,7 @@ func staysDirectlyUnderVMs(t *testing.T, kind, value string) {
 	if value == "" || strings.ContainsAny(value, `/\.`+"\x00\n") {
 		t.Fatalf("accepted %s %q holds a separator, dot, NUL or newline", kind, value)
 	}
-	root := "/var/lib/bat"
+	root := "/var/lib/ent"
 	vms := filepath.Join(root, "vms")
 	joined := filepath.Join(root, "vms", value)
 	if filepath.Dir(joined) != vms || filepath.Base(joined) != value {

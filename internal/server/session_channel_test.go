@@ -6,10 +6,10 @@ import (
 )
 
 func TestChannelMessagesBecomeLabelledUserEvents(t *testing.T) {
-	content := "<channel source=\"bat\" msg_id=\"msg42\" kind=\"routine\" sender=\"nightly\" routine=\"nightly\">\n" + unattendedPrefix + "Check CI.\n</channel>"
+	content := "<channel source=\"ent\" msg_id=\"msg42\" kind=\"routine\" sender=\"nightly\" routine=\"nightly\">\n" + unattendedPrefix + "Check CI.\n</channel>"
 	raw, _ := json.Marshal(map[string]any{
 		"type": "user", "uuid": "u1", "isMeta": true, "timestamp": "2026-12-11T15:00:00Z",
-		"origin":  map[string]string{"kind": "channel", "server": "bat"},
+		"origin":  map[string]string{"kind": "channel", "server": "ent"},
 		"message": map[string]any{"role": "user", "content": content},
 	})
 	events := transcriptEvents(raw)
@@ -65,7 +65,7 @@ func TestAPeerMessageTakenMidTurnShowsInTheTranscript(t *testing.T) {
 }
 
 func TestChannelMessagesFromTheEntAndBatPluginsBothShowAsUserMessages(t *testing.T) {
-	for _, source := range []string{"plugin:ent:ent", "plugin:bat:bat"} {
+	for _, source := range []string{"plugin:ent:ent", "ent"} {
 		text, from, ok := channelMessage("<channel source=\"" + source + "\" msg_id=\"m1\" kind=\"dashboard\">\nhello\n</channel>")
 		if !ok || text != "hello" || from.MessageID != "m1" || from.Kind != "dashboard" {
 			t.Fatalf("%s: %q %+v %v", source, text, from, ok)

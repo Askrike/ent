@@ -8,8 +8,8 @@ TOTAL=13
 ARCH="$(dpkg --print-architecture)"
 
 step() {
-  echo "BAT_STEP $1/$TOTAL $2"
-  echo "BAT_STEP $1/$TOTAL $2" > /dev/ttyS0 2>/dev/null || true
+  echo "ENT_STEP $1/$TOTAL $2"
+  echo "ENT_STEP $1/$TOTAL $2" > /dev/ttyS0 2>/dev/null || true
 }
 
 retry() {
@@ -26,9 +26,9 @@ retry() {
 step 1 "Updating base system"
 systemctl disable --now unattended-upgrades.service apt-daily.timer apt-daily-upgrade.timer 2>/dev/null || true
 systemctl disable snapd.service snapd.socket snapd.seeded.service 2>/dev/null || true
-echo 'APT::Get::Assume-Yes "true"; DPkg::Lock::Timeout "600";' > /etc/apt/apt.conf.d/90bat
+echo 'APT::Get::Assume-Yes "true"; DPkg::Lock::Timeout "600";' > /etc/apt/apt.conf.d/90ent
 mkdir -p /etc/needrestart/conf.d
-echo "\$nrconf{restart} = 'l';" > /etc/needrestart/conf.d/90-bat.conf
+echo "\$nrconf{restart} = 'l';" > /etc/needrestart/conf.d/90-ent.conf
 retry apt-get update -q
 retry apt-get -y -q -o Dpkg::Options::=--force-confold upgrade
 
@@ -45,8 +45,8 @@ step 3 "Creating the sandbox user"
 if ! id user >/dev/null 2>&1; then
   useradd -m -s /bin/bash -G sudo user
 fi
-echo "user ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-bat-user
-chmod 0440 /etc/sudoers.d/90-bat-user
+echo "user ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-ent-user
+chmod 0440 /etc/sudoers.d/90-ent-user
 passwd -d user >/dev/null
 loginctl enable-linger user || true
 
@@ -104,7 +104,7 @@ else
   POLICY_DIR=/etc/chromium/policies/managed
 fi
 mkdir -p "$POLICY_DIR"
-cat > "$POLICY_DIR/bat.json" <<JSON
+cat > "$POLICY_DIR/ent.json" <<JSON
 {
   "DefaultBrowserSettingEnabled": false,
   "MetricsReportingEnabled": false,
@@ -114,7 +114,7 @@ cat > "$POLICY_DIR/bat.json" <<JSON
   "PasswordLeakDetectionEnabled": false
 }
 JSON
-ln -sf "$CHROME" /usr/local/bin/bat-chrome-binary
+ln -sf "$CHROME" /usr/local/bin/ent-chrome-binary
 
 step 11 "Installing browser and Android testing tools"
 retry npm install -g chrome-devtools-mcp@latest agent-browser@latest @playwright/cli@latest agent-device@latest
@@ -137,62 +137,62 @@ systemctl start docker
 retry docker pull redroid/redroid:14.0.0-latest
 
 step 12 "Configuring ent services"
-install -d -m 0755 /usr/local/lib/bat /etc/bat
-cat > /usr/local/lib/bat/load-agent <<'SH'
+install -d -m 0755 /usr/local/lib/ent /etc/ent
+cat > /usr/local/lib/ent/load-agent <<'SH'
 #!/bin/sh
 set -e
-[ -e /run/bat/agent-loaded ] && exit 0
-mkdir -p /run/bat/seed
-DEV="$(blkid -L batagent 2>/dev/null || true)"
+[ -e /run/ent/agent-loaded ] && exit 0
+mkdir -p /run/ent/seed
+DEV="$(blkid -L entagent 2>/dev/null || true)"
 if [ -z "$DEV" ]; then
   udevadm settle --timeout=10 2>/dev/null || true
-  DEV="$(blkid -L batagent 2>/dev/null || blkid -L cidata 2>/dev/null || blkid -L CIDATA 2>/dev/null || true)"
+  DEV="$(blkid -L entagent 2>/dev/null || blkid -L cidata 2>/dev/null || blkid -L CIDATA 2>/dev/null || true)"
 fi
 if [ -n "$DEV" ]; then
-  mount -o ro "$DEV" /run/bat/seed 2>/dev/null || true
-  if [ -f /run/bat/seed/bat-agent ] && ! cmp -s /run/bat/seed/bat-agent /usr/local/bin/bat-agent; then
-    install -m 0755 /run/bat/seed/bat-agent /usr/local/bin/bat-agent.new
-    mv /usr/local/bin/bat-agent.new /usr/local/bin/bat-agent
+  mount -o ro "$DEV" /run/ent/seed 2>/dev/null || true
+  if [ -f /run/ent/seed/ent-agent ] && ! cmp -s /run/ent/seed/ent-agent /usr/local/bin/ent-agent; then
+    install -m 0755 /run/ent/seed/ent-agent /usr/local/bin/ent-agent.new
+    mv /usr/local/bin/ent-agent.new /usr/local/bin/ent-agent
   fi
-  umount /run/bat/seed 2>/dev/null || true
+  umount /run/ent/seed 2>/dev/null || true
 fi
-ln -sf /usr/local/bin/bat-agent /usr/local/bin/expose
-test -x /usr/local/bin/bat-agent
-touch /run/bat/agent-loaded
+ln -sf /usr/local/bin/ent-agent /usr/local/bin/expose
+test -x /usr/local/bin/ent-agent
+touch /run/ent/agent-loaded
 SH
-chmod 0755 /usr/local/lib/bat/load-agent
+chmod 0755 /usr/local/lib/ent/load-agent
 
-cat > /etc/systemd/system/bat-init.service <<'UNIT'
+cat > /etc/systemd/system/ent-init.service <<'UNIT'
 [Unit]
 Description=ent early boot configuration
 DefaultDependencies=no
-ConditionKernelCommandLine=bat.ip
+ConditionKernelCommandLine=ent.ip
 After=systemd-remount-fs.service
-Before=network-pre.target systemd-networkd.service systemd-resolved.service bat-agent.service
+Before=network-pre.target systemd-networkd.service systemd-resolved.service ent-agent.service
 Wants=network-pre.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/local/lib/bat/load-agent
-ExecStart=/usr/local/bin/bat-agent init
+ExecStart=/usr/local/lib/ent/load-agent
+ExecStart=/usr/local/bin/ent-agent init
 
 [Install]
 WantedBy=sysinit.target
 UNIT
 
-cat > /etc/systemd/system/bat-agent.service <<'UNIT'
+cat > /etc/systemd/system/ent-agent.service <<'UNIT'
 [Unit]
 Description=ent guest agent
 DefaultDependencies=no
-After=local-fs.target bat-init.service systemd-networkd.service systemd-resolved.service
+After=local-fs.target ent-init.service systemd-networkd.service systemd-resolved.service
 Conflicts=shutdown.target
 Before=shutdown.target
 
 [Service]
 ExecStartPre=-/sbin/modprobe -a vmw_vsock_virtio_transport isofs
-ExecStartPre=/usr/local/lib/bat/load-agent
-ExecStart=/usr/local/bin/bat-agent serve
+ExecStartPre=/usr/local/lib/ent/load-agent
+ExecStart=/usr/local/bin/ent-agent serve
 Restart=always
 RestartSec=1
 
@@ -200,14 +200,14 @@ RestartSec=1
 WantedBy=multi-user.target
 UNIT
 
-cat > /etc/systemd/system/bat-xvnc.service <<'UNIT'
+cat > /etc/systemd/system/ent-xvnc.service <<'UNIT'
 [Unit]
 Description=ent virtual display
 After=network.target
 
 [Service]
 User=user
-ExecStart=/usr/bin/Xvnc :1 -geometry 1920x1080 -depth 24 -SecurityTypes None -localhost yes -rfbport 5901 -AlwaysShared -AcceptSetDesktopSize=1 -UseBlacklist=0 -desktop bat
+ExecStart=/usr/bin/Xvnc :1 -geometry 1920x1080 -depth 24 -SecurityTypes None -localhost yes -rfbport 5901 -AlwaysShared -AcceptSetDesktopSize=1 -UseBlacklist=0 -desktop ent
 Restart=always
 RestartSec=2
 
@@ -218,8 +218,8 @@ UNIT
 cat > /etc/systemd/system/ent-desktop.service <<'UNIT'
 [Unit]
 Description=ent desktop session
-After=bat-xvnc.service
-Requires=bat-xvnc.service
+After=ent-xvnc.service
+Requires=ent-xvnc.service
 
 [Service]
 User=user
@@ -235,34 +235,34 @@ RestartSec=3
 WantedBy=multi-user.target
 UNIT
 
-cat > /usr/local/bin/bat-chrome <<'SH'
+cat > /usr/local/bin/ent-chrome <<'SH'
 #!/bin/sh
 export DISPLAY="${DISPLAY:-:1}"
-DATA="$HOME/.config/bat-chrome"
+DATA="$HOME/.config/ent-chrome"
 mkdir -p "$DATA" "$HOME/.config/google-chrome/NativeMessagingHosts"
 [ -e "$DATA/NativeMessagingHosts" ] || ln -s "$HOME/.config/google-chrome/NativeMessagingHosts" "$DATA/NativeMessagingHosts"
-exec /usr/local/bin/bat-chrome-binary --user-data-dir="$DATA" --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --no-first-run --no-default-browser-check --hide-crash-restore-bubble --password-store=basic --disable-dev-shm-usage --start-maximized --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion "$@"
+exec /usr/local/bin/ent-chrome-binary --user-data-dir="$DATA" --remote-debugging-port=9222 --remote-debugging-address=127.0.0.1 --no-first-run --no-default-browser-check --hide-crash-restore-bubble --password-store=basic --disable-dev-shm-usage --start-maximized --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --disable-features=CalculateNativeWinOcclusion "$@"
 SH
-chmod 0755 /usr/local/bin/bat-chrome
+chmod 0755 /usr/local/bin/ent-chrome
 
-cat > /usr/local/bin/bat-browser-mcp <<'SH'
+cat > /usr/local/bin/ent-browser-mcp <<'SH'
 #!/bin/sh
-exec /usr/local/bin/bat-agent browser-mcp "$@"
+exec /usr/local/bin/ent-agent browser-mcp "$@"
 SH
-chmod 0755 /usr/local/bin/bat-browser-mcp
+chmod 0755 /usr/local/bin/ent-browser-mcp
 
-cat > /usr/local/lib/bat/browser-init-page.ts <<'TS'
+cat > /usr/local/lib/ent/browser-init-page.ts <<'TS'
 export default async ({ page }) => {
   await page.bringToFront()
 }
 TS
 
 install -d -o user -g user /home/user/.config/autostart /home/user/Desktop
-cat > /home/user/.config/autostart/bat-chrome.desktop <<'DESKTOP'
+cat > /home/user/.config/autostart/ent-chrome.desktop <<'DESKTOP'
 [Desktop Entry]
 Type=Application
 Name=Chrome
-Exec=/usr/local/bin/bat-chrome
+Exec=/usr/local/bin/ent-chrome
 X-GNOME-Autostart-enabled=true
 DESKTOP
 for f in light-locker xscreensaver xfce4-screensaver xfce4-power-manager; do
@@ -273,15 +273,15 @@ cat > /home/user/Desktop/chrome.desktop <<'DESKTOP'
 Type=Application
 Name=Chrome
 Icon=google-chrome
-Exec=/usr/local/bin/bat-chrome
+Exec=/usr/local/bin/ent-chrome
 DESKTOP
 chmod +x /home/user/Desktop/chrome.desktop
 chown -R user:user /home/user/.config /home/user/Desktop
 
-cat > /etc/profile.d/bat.sh <<'SH'
-if [ -r /etc/bat/env ]; then
+cat > /etc/profile.d/ent.sh <<'SH'
+if [ -r /etc/ent/env ]; then
   set -a
-  . /etc/bat/env
+  . /etc/ent/env
   set +a
 fi
 if [ -f "$HOME/.claude/.credentials.json" ]; then
@@ -295,7 +295,7 @@ export PATH
 export DISPLAY="${DISPLAY:-:1}"
 export PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/ms-playwright}"
 SH
-grep -q 'profile.d/bat.sh' /etc/bash.bashrc || echo '[ -r /etc/profile.d/bat.sh ] && . /etc/profile.d/bat.sh' >> /etc/bash.bashrc
+grep -q 'profile.d/ent.sh' /etc/bash.bashrc || echo '[ -r /etc/profile.d/ent.sh ] && . /etc/profile.d/ent.sh' >> /etc/bash.bashrc
 
 cat > /etc/motd <<'MOTD'
 
@@ -304,12 +304,12 @@ cat > /etc/motd <<'MOTD'
   · gh, git         authenticated with your GitHub App
   · expose <port>   get a preview URL for a port
   · desktop         XFCE + Chrome on display :1 (open it from the dashboard)
-  · bat-android     an Android 14 phone in this sandbox, mirrored on the desktop
+  · ent-android     an Android 14 phone in this sandbox, mirrored on the desktop
 
 MOTD
 chmod -x /etc/update-motd.d/* 2>/dev/null || true
 
-systemctl enable bat-init.service bat-agent.service bat-xvnc.service ent-desktop.service
+systemctl enable ent-init.service ent-agent.service ent-xvnc.service ent-desktop.service
 for unit in apport.service ModemManager.service multipathd.service multipathd.socket lxd-installer.socket \
   snapd.apparmor.service lvm2-monitor.service dm-event.socket lvm2-lvmpolld.socket iscsid.socket open-iscsi.service \
   grub-common.service grub-initrd-fallback.service keyboard-setup.service setvtrgb.service console-setup.service \

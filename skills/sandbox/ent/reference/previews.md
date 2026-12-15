@@ -2,14 +2,14 @@
 
 Any TCP port in the sandbox can be published at
 
-    https://$BAT_SANDBOX_ID-<port>.$BAT_PREVIEW_DOMAIN
+    https://$ENT_SANDBOX_ID-<port>.$ENT_PREVIEW_DOMAIN
 
 with HTTPS and WebSockets handled by the control plane. Nothing is reachable until it is shared.
 
 ## Sharing a port
 
 - In the sandbox: `expose <port>` (private) or `expose <port> --public`. It prints the URL. Running it again for the same port switches private and public and prints a fresh link.
-- The Ports tab ($BAT_URL/sandboxes/$BAT_SANDBOX_NAME?tab=ports) does the same, lists listening ports, and is the only place to stop sharing besides `ent unhost` on the CLI.
+- The Ports tab ($ENT_URL/sandboxes/$ENT_SANDBOX_NAME?tab=ports) does the same, lists listening ports, and is the only place to stop sharing besides `ent unhost` on the CLI.
 - From the user's computer: `ent host <sandbox> <port> [--public]`, or `ent forward <sandbox> <port>` to reach it on their own `localhost` without publishing anything.
 - A `http://localhost:<port>/path` link in a session transcript opens that port and path through a private preview when the user clicks it in the dashboard.
 - Chrome inside the sandbox reaches `http://localhost:<port>` directly.
@@ -25,7 +25,7 @@ A port is either private or public, never both, so give the user one link. Makin
 
 ## The proxy
 
-The control plane proxies to the sandbox agent, which connects to `127.0.0.1:<port>` (then `::1`). So the server may listen on localhost only. The proxy keeps the browser's `Host` header (`<id>-<port>.$BAT_PREVIEW_DOMAIN`), sets `X-Forwarded-*`, presents same-origin WebSocket and GET requests as coming from `http://localhost:<port>`, and keeps cookies on that one host.
+The control plane proxies to the sandbox agent, which connects to `127.0.0.1:<port>` (then `::1`). So the server may listen on localhost only. The proxy keeps the browser's `Host` header (`<id>-<port>.$ENT_PREVIEW_DOMAIN`), sets `X-Forwarded-*`, presents same-origin WebSocket and GET requests as coming from `http://localhost:<port>`, and keeps cookies on that one host.
 
 Error pages it shows:
 
@@ -39,7 +39,7 @@ Error pages it shows:
 
 ## Host checks in dev servers
 
-Servers that validate `Host` must accept `.$BAT_PREVIEW_DOMAIN`. Vite and Rails already do through the environment (`sandbox.md`). Others need their own setting: webpack-dev-server `allowedHosts`, Next.js `allowedDevOrigins`, Django `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`, Angular `--allowed-hosts`, and so on. Apps that build absolute URLs (OAuth callbacks, emails, CORS) need the preview URL as their base URL.
+Servers that validate `Host` must accept `.$ENT_PREVIEW_DOMAIN`. Vite and Rails already do through the environment (`sandbox.md`). Others need their own setting: webpack-dev-server `allowedHosts`, Next.js `allowedDevOrigins`, Django `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`, Angular `--allowed-hosts`, and so on. Apps that build absolute URLs (OAuth callbacks, emails, CORS) need the preview URL as their base URL.
 
 ## Not a hosting service
 

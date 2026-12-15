@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	setupClaimCookie = "bat_setup_claim"
+	setupClaimCookie = "ent_setup_claim"
 	setupClaimTTL    = 24 * time.Hour
 )
 
@@ -88,7 +88,7 @@ func (s *Server) firstSignInURL() string {
 func openOffline(cfg Config) (*Server, error) {
 	base, err := url.Parse(strings.TrimRight(cfg.BaseURL, "/"))
 	if err != nil || base.Host == "" {
-		return nil, fmt.Errorf("invalid base URL %q: pass --url or set BAT_PUBLIC_URL", cfg.BaseURL)
+		return nil, fmt.Errorf("invalid base URL %q: pass --url or set ENT_PUBLIC_URL", cfg.BaseURL)
 	}
 	cfg.BaseURL = base.String()
 	st, err := store.OpenWithSecretKey(cfg.DataDir, cfg.SecretKeyFile)
@@ -121,7 +121,7 @@ func WorkerJoinCommand(ctx context.Context, cfg Config) (string, error) {
 		return "", err
 	}
 	defer o.Close()
-	raw := "batjoin_" + randomHex(20)
+	raw := "entjoin_" + randomHex(20)
 	now := time.Now().UTC()
 	t := api.JoinToken{ID: randomID(10), Token: raw, CreatedAt: now, ExpiresAt: now.Add(joinTokenTTL)}
 	if err := o.store.CreateJoinToken(ctx, t, hashToken(raw)); err != nil {

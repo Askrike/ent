@@ -200,7 +200,7 @@ func TestRealBinarySkipsTheShim(t *testing.T) {
 
 func TestShimPassesFileDirs(t *testing.T) {
 	got := Shim("playwright-cli", ".playwright-cli")
-	want := "#!/bin/sh\nexec /usr/local/bin/bat-agent redact-run --files .playwright-cli playwright-cli \"$@\"\n"
+	want := "#!/bin/sh\nexec /usr/local/bin/ent-agent redact-run --files .playwright-cli playwright-cli \"$@\"\n"
 	if got != want {
 		t.Fatalf("Shim = %q", got)
 	}
@@ -209,14 +209,14 @@ func TestShimPassesFileDirs(t *testing.T) {
 func TestProxyMCPScrubsFilesTheResultLinksTo(t *testing.T) {
 	t.Chdir(t.TempDir())
 	os.WriteFile("zz-snap.yml", []byte("- textbox \"Password\": s3cr3t-value\n"), 0o644)
-	os.MkdirAll(".cache/bat-browser", 0o755)
-	os.WriteFile(".cache/bat-browser/console.log", []byte("typed s3cr3t-value\n"), 0o644)
-	server := strings.NewReader(`{"id":3,"result":{"content":[{"type":"text","text":"### Snapshot\n- [Snapshot](./zz-snap.yml)\n- New console entries: [log](.cache/bat-browser/console.log#L1-L2)"}]}}` + "\n")
+	os.MkdirAll(".cache/ent-browser", 0o755)
+	os.WriteFile(".cache/ent-browser/console.log", []byte("typed s3cr3t-value\n"), 0o644)
+	server := strings.NewReader(`{"id":3,"result":{"content":[{"type":"text","text":"### Snapshot\n- [Snapshot](./zz-snap.yml)\n- New console entries: [log](.cache/ent-browser/console.log#L1-L2)"}]}}` + "\n")
 	var out bytes.Buffer
 	if err := ProxyMCP(&out, server, func() []string { return []string{"s3cr3t-value"} }, &FileScrubber{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"zz-snap.yml", ".cache/bat-browser/console.log"} {
+	for _, name := range []string{"zz-snap.yml", ".cache/ent-browser/console.log"} {
 		if b, _ := os.ReadFile(name); strings.Contains(string(b), "s3cr3t") || !strings.Contains(string(b), Mask) {
 			t.Fatalf("%s = %q", name, b)
 		}

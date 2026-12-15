@@ -30,14 +30,14 @@ type cdpReply struct {
 }
 
 func chromeAddress() string {
-	if addr := os.Getenv("BAT_CHROME_CDP"); addr != "" {
+	if addr := os.Getenv("ENT_CHROME_CDP"); addr != "" {
 		return addr
 	}
 	return fmt.Sprintf("127.0.0.1:%d", ChromeDebugPort)
 }
 
 func chromeVersion(ctx context.Context) (map[string]any, error) {
-	if os.Getenv("BAT_CHROME_CDP") == "" {
+	if os.Getenv("ENT_CHROME_CDP") == "" {
 		if err := ensureChrome(); err != nil {
 			return nil, err
 		}

@@ -37,7 +37,7 @@ func TestSessionStartScriptModel(t *testing.T) {
 	if strings.Contains(without, "--model") {
 		t.Fatal("unexpected model flag")
 	}
-	if !strings.Contains(with, `"$prompt" $(bat-agent channel-flag 2>/dev/null)`) {
+	if !strings.Contains(with, `"$prompt" $(ent-agent channel-flag 2>/dev/null)`) {
 		t.Fatal("the channel flag must come last, after the prompt")
 	}
 }

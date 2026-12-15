@@ -11,10 +11,10 @@ import (
 )
 
 func loggedOut(t *testing.T) {
-	t.Setenv("BAT_CONFIG", filepath.Join(t.TempDir(), "config.json"))
-	t.Setenv("BAT_URL", "")
-	t.Setenv("BAT_TOKEN", "")
-	t.Setenv("BAT_SANDBOX_TOKEN", "")
+	t.Setenv("ENT_CONFIG", filepath.Join(t.TempDir(), "config.json"))
+	t.Setenv("ENT_URL", "")
+	t.Setenv("ENT_TOKEN", "")
+	t.Setenv("ENT_SANDBOX_TOKEN", "")
 }
 
 func TestSandboxChoicesSkipsSandboxesAlreadyNamed(t *testing.T) {

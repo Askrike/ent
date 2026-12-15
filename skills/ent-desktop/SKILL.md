@@ -9,7 +9,7 @@ Every sandbox runs an XFCE desktop (1920x1080, display `:1`) with Google Chrome.
 
 ## For agents inside the sandbox
 
-Claude Code in the sandbox has a `browser` MCP server (Playwright attached to the visible Chrome over CDP). Use it to navigate, click, type and take screenshots. Everything happens in the real Chrome window that the user can watch. Logins persist in Chrome's profile at `~/.config/bat-chrome`.
+Claude Code in the sandbox has a `browser` MCP server (Playwright attached to the visible Chrome over CDP). Use it to navigate, click, type and take screenshots. Everything happens in the real Chrome window that the user can watch. Logins persist in Chrome's profile at `~/.config/ent-chrome`.
 
 It also has a `desktop` MCP server that controls the whole screen like a person: `desktop_screenshot`, `desktop_click`, `desktop_type`, `desktop_key`, `desktop_scroll`, `desktop_drag`, `desktop_launch`, `desktop_windows`, `desktop_focus`. Use it for native apps (editors, terminals, installers). Take a screenshot after every action. Coordinates are pixels in the screenshot.
 

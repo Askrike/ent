@@ -119,7 +119,7 @@ func TestMergeJSON(t *testing.T) {
 }
 
 func TestParseBootParams(t *testing.T) {
-	p, err := ParseBootParams("root=/dev/vda1 rw quiet bat.ip=10.77.0.5/16 bat.gw=10.77.0.1 bat.dns=1.1.1.1,8.8.8.8 bat.hostname=jolly-junk\n")
+	p, err := ParseBootParams("root=/dev/vda1 rw quiet ent.ip=10.77.0.5/16 ent.gw=10.77.0.1 ent.dns=1.1.1.1,8.8.8.8 ent.hostname=jolly-junk\n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,9 +133,9 @@ func TestParseBootParams(t *testing.T) {
 		}
 	}
 	if _, err := ParseBootParams("root=/dev/vda1 quiet"); err == nil {
-		t.Fatal("expected an error without bat.ip")
+		t.Fatal("expected an error without ent.ip")
 	}
-	if _, err := ParseBootParams("bat.ip=nonsense"); err == nil {
+	if _, err := ParseBootParams("ent.ip=nonsense"); err == nil {
 		t.Fatal("expected an error for an invalid address")
 	}
 }
@@ -173,9 +173,9 @@ func TestMergeJSONDeletesNull(t *testing.T) {
 }
 
 func TestMergeJSONNeverWritesNullIntoANewObject(t *testing.T) {
-	got := mergeJSON(map[string]any{}, map[string]any{"mcpServers": map[string]any{"bat": nil, "ent": map[string]any{"command": "x"}}})
+	got := mergeJSON(map[string]any{}, map[string]any{"mcpServers": map[string]any{"removed": nil, "ent": map[string]any{"command": "x"}}})
 	servers := got["mcpServers"].(map[string]any)
-	if _, ok := servers["bat"]; ok || servers["ent"] == nil {
+	if _, ok := servers["removed"]; ok || servers["ent"] == nil {
 		t.Fatalf("unexpected merge result %v", servers)
 	}
 }
@@ -185,8 +185,8 @@ func TestTakeOverIdentityResetsOnlyOnce(t *testing.T) {
 	os.MkdirAll(filepath.Join(root, "etc/ssh"), 0o755)
 	os.WriteFile(filepath.Join(root, "etc/ssh/ssh_host_ed25519_key"), []byte("source key"), 0o600)
 	os.WriteFile(filepath.Join(root, "etc/machine-id"), []byte("source\n"), 0o444)
-	os.MkdirAll(filepath.Join(root, "home/user/.config/bat-chrome"), 0o755)
-	os.Symlink("night-a-837", filepath.Join(root, "home/user/.config/bat-chrome/SingletonLock"))
+	os.MkdirAll(filepath.Join(root, "home/user/.config/ent-chrome"), 0o755)
+	os.Symlink("night-a-837", filepath.Join(root, "home/user/.config/ent-chrome/SingletonLock"))
 	os.MkdirAll(filepath.Join(root, "home/user/.claude/sessions"), 0o755)
 	os.WriteFile(filepath.Join(root, "home/user/.claude/sessions/4242.json"), []byte(`{"status":"busy"}`), 0o600)
 	if err := takeOverIdentity(root, "sbfork"); err != nil {
@@ -195,7 +195,7 @@ func TestTakeOverIdentityResetsOnlyOnce(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, "home/user/.claude/sessions/4242.json")); !os.IsNotExist(err) {
 		t.Fatal("the source's live Claude session file survived")
 	}
-	if _, err := os.Lstat(filepath.Join(root, "home/user/.config/bat-chrome/SingletonLock")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(root, "home/user/.config/ent-chrome/SingletonLock")); !os.IsNotExist(err) {
 		t.Fatal("the source's Chrome profile lock survived")
 	}
 	if _, err := os.Stat(filepath.Join(root, "etc/ssh/ssh_host_ed25519_key")); !os.IsNotExist(err) {
@@ -235,7 +235,7 @@ func TestMkdirAllOwnedCreatesEveryMissingFolder(t *testing.T) {
 
 func TestRenameMovesTheRunningChromeLockToTheNewHostname(t *testing.T) {
 	root := t.TempDir()
-	profile := filepath.Join(root, "home/user/.config/bat-chrome")
+	profile := filepath.Join(root, "home/user/.config/ent-chrome")
 	other := filepath.Join(root, "home/user/.config/google-chrome")
 	os.MkdirAll(profile, 0o755)
 	os.MkdirAll(other, 0o755)
@@ -252,7 +252,7 @@ func TestRenameMovesTheRunningChromeLockToTheNewHostname(t *testing.T) {
 
 func TestBootReleasesChromeLocksLeftUnderAnotherHostname(t *testing.T) {
 	root := t.TempDir()
-	renamed := filepath.Join(root, "home/user/.config/bat-chrome")
+	renamed := filepath.Join(root, "home/user/.config/ent-chrome")
 	same := filepath.Join(root, "home/user/.config/google-chrome")
 	os.MkdirAll(renamed, 0o755)
 	os.MkdirAll(same, 0o755)

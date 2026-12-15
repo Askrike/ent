@@ -41,7 +41,7 @@ type agentSetupResult struct {
 	Error string `json:"error,omitempty"`
 }
 
-func batExecutable() (string, error) {
+func cliExecutable() (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
@@ -63,7 +63,7 @@ func expandHome(home, p string) string {
 }
 
 func setUpAgents() ([]agentSetupResult, []string, error) {
-	exe, err := batExecutable()
+	exe, err := cliExecutable()
 	if err != nil {
 		return nil, nil, err
 	}
@@ -95,17 +95,14 @@ func setUpAgents() ([]agentSetupResult, []string, error) {
 	}
 	dirs := slices.Sorted(maps.Keys(skillDirs))
 	for _, d := range dirs {
-		if err := writeBatSkills(d); err != nil {
+		if err := writeSkills(d); err != nil {
 			return results, dirs, err
 		}
 	}
 	return results, dirs, nil
 }
 
-const (
-	mcpServerName       = "ent"
-	legacyMCPServerName = "bat"
-)
+const mcpServerName = "ent"
 
 func addClaudeCodeServer(exe string) error {
 	if _, err := exec.LookPath("claude"); err != nil {
@@ -119,18 +116,8 @@ func addClaudeCodeServer(exe string) error {
 }
 
 func registerClaudeCodeServer(scope, exe string) ([]byte, error) {
-	for _, name := range []string{legacyMCPServerName, mcpServerName} {
-		exec.Command("claude", "mcp", "remove", "--scope", scope, name).Run()
-	}
+	exec.Command("claude", "mcp", "remove", "--scope", scope, mcpServerName).Run()
 	return exec.Command("claude", "mcp", "add", "--scope", scope, mcpServerName, "--", exe, "mcp").CombinedOutput()
-}
-
-func isLegacyEntServer(entry any) bool {
-	server, _ := entry.(map[string]any)
-	command, _ := server["command"].(string)
-	args, _ := server["args"].([]any)
-	base := strings.TrimSuffix(filepath.Base(command), ".exe")
-	return (base == "bat" || base == "ent") && len(args) == 1 && args[0] == "mcp"
 }
 
 func mcpServerEntry(exe string) map[string]any {
@@ -165,9 +152,6 @@ func addJSONMCPServer(path, exe string) error {
 	if servers == nil {
 		servers = map[string]any{}
 	}
-	if isLegacyEntServer(servers[legacyMCPServerName]) {
-		delete(servers, legacyMCPServerName)
-	}
 	servers[mcpServerName] = mcpServerEntry(exe)
 	cfg["mcpServers"] = servers
 	b, err := json.MarshalIndent(cfg, "", "  ")
@@ -180,7 +164,7 @@ func addJSONMCPServer(path, exe string) error {
 	return os.WriteFile(path, append(b, '\n'), 0o600)
 }
 
-var tomlEntTable = regexp.MustCompile(`(?m)^[ \t]*\[[ \t]*mcp_servers[ \t]*\.[ \t]*("ent"|ent|"bat"|bat)[ \t]*\][ \t]*(#.*)?\r?\n(([ \t]*[^\[\s].*)?\r?\n)*`)
+var tomlEntTable = regexp.MustCompile(`(?m)^[ \t]*\[[ \t]*mcp_servers[ \t]*\.[ \t]*("ent"|ent)[ \t]*\][ \t]*(#.*)?\r?\n(([ \t]*[^\[\s].*)?\r?\n)*`)
 
 var tomlEntElsewhere = regexp.MustCompile(`(?m)^[ \t]*(mcp_servers[ \t]*\.[ \t]*)?("ent"|ent)[ \t]*=`)
 
@@ -204,7 +188,7 @@ func addTOMLMCPServer(path, exe string) error {
 	return os.WriteFile(path, []byte(rest+table), 0o600)
 }
 
-func batSkillNames() []string {
+func skillNames() []string {
 	entries, _ := fs.ReadDir(skills.FS, ".")
 	var names []string
 	for _, e := range entries {
@@ -215,20 +199,8 @@ func batSkillNames() []string {
 	return names
 }
 
-var retiredSkillNames = []string{"bat-desktop", "bat-parallel-agents", "bat-preview-apps", "bat-sandboxes"}
-
-func removeRetiredSkills(dir string) {
-	for _, name := range retiredSkillNames {
-		skill, err := os.ReadFile(filepath.Join(dir, name, "SKILL.md"))
-		if err == nil && strings.Contains(string(skill), "b\u00e5t") {
-			os.RemoveAll(filepath.Join(dir, name))
-		}
-	}
-}
-
-func writeBatSkills(dir string) error {
-	removeRetiredSkills(dir)
-	for _, name := range batSkillNames() {
+func writeSkills(dir string) error {
+	for _, name := range skillNames() {
 		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
 			return err
 		}

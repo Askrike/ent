@@ -95,7 +95,7 @@ func TestAgentUpdatesClaimAndBackoff(t *testing.T) {
 }
 
 func TestFileSumsRecomputeWhenTheFileChanges(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "bat-agent-linux-amd64")
+	path := filepath.Join(t.TempDir(), "ent-agent-linux-amd64")
 	os.WriteFile(path, []byte("one"), 0o755)
 	var sums fileSums
 	first, err := sums.get(path)
@@ -114,16 +114,16 @@ func TestFileSumsRecomputeWhenTheFileChanges(t *testing.T) {
 
 func TestDownloadServesETagAndNotModified(t *testing.T) {
 	dist := t.TempDir()
-	os.WriteFile(filepath.Join(dist, "bat-agent-linux-amd64"), []byte("agent"), 0o755)
+	os.WriteFile(filepath.Join(dist, "ent-agent-linux-amd64"), []byte("agent"), 0o755)
 	s := newTestServer(t)
 	s.cfg.DistDir = dist
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/download/bat-agent-linux-amd64", nil))
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/download/ent-agent-linux-amd64", nil))
 	etag := rec.Header().Get("ETag")
 	if rec.Code != http.StatusOK || rec.Body.String() != "agent" || !strings.HasPrefix(etag, `"`) || len(etag) != 66 {
 		t.Fatalf("code=%d body=%q etag=%q", rec.Code, rec.Body.String(), etag)
 	}
-	req := httptest.NewRequest("GET", "/download/bat-agent-linux-amd64", nil)
+	req := httptest.NewRequest("GET", "/download/ent-agent-linux-amd64", nil)
 	req.Header.Set("If-None-Match", etag)
 	rec = httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
@@ -199,7 +199,7 @@ func agentUpdateFixture(t *testing.T, a *fakeAgent) (*Server, store.SandboxRecor
 	s := newTestServer(t)
 	dist := t.TempDir()
 	binary := []byte("the new agent binary")
-	os.WriteFile(filepath.Join(dist, "bat-agent-linux-amd64"), binary, 0o755)
+	os.WriteFile(filepath.Join(dist, "ent-agent-linux-amd64"), binary, 0o755)
 	s.cfg.DistDir = dist
 	if err := s.store.CreateNode(t.Context(), api.Node{ID: "node1", Name: "node1", Info: api.NodeInfo{Arch: "amd64"}, CreatedAt: time.Now()}, "hash"); err != nil {
 		t.Fatal(err)
@@ -400,17 +400,17 @@ func TestSandboxStatsPassesUsageHistoryRange(t *testing.T) {
 
 func TestDownloadServesWindowsCLIButNoWindowsAgent(t *testing.T) {
 	dist := t.TempDir()
-	os.WriteFile(filepath.Join(dist, "bat-windows-amd64.exe"), []byte("exe"), 0o755)
-	os.WriteFile(filepath.Join(dist, "bat-agent-windows-amd64.exe"), []byte("agent"), 0o755)
+	os.WriteFile(filepath.Join(dist, "ent-windows-amd64.exe"), []byte("exe"), 0o755)
+	os.WriteFile(filepath.Join(dist, "ent-agent-windows-amd64.exe"), []byte("agent"), 0o755)
 	s := newTestServer(t)
 	s.cfg.DistDir = dist
 	rec := httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/download/bat-windows-amd64.exe", nil))
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/download/ent-windows-amd64.exe", nil))
 	if rec.Code != http.StatusOK || rec.Body.String() != "exe" {
 		t.Fatalf("windows cli: code=%d body=%q", rec.Code, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
-	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/download/bat-agent-windows-amd64.exe", nil))
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/download/ent-agent-windows-amd64.exe", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("windows agent: code=%d", rec.Code)
 	}

@@ -479,7 +479,7 @@ func methodChoices(r api.SiteLoginRequest) []map[string]any {
 }
 
 func signInLink(r api.SiteLoginRequest, stage string) string {
-	base := strings.TrimRight(os.Getenv("BAT_URL"), "/")
+	base := strings.TrimRight(os.Getenv("ENT_URL"), "/")
 	link := fmt.Sprintf("%s/sandboxes/%s/logins/%s", base, url.PathEscape(r.SandboxName), url.PathEscape(r.ID))
 	if stage == "password" {
 		link += "#password"

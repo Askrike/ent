@@ -8,7 +8,7 @@ import { powerSandbox } from './sandbox-actions.ts'
 import type { Sandbox } from './types.ts'
 import { ErrorText, Spinner } from './ui.tsx'
 
-const dockHeightKey = 'bat:terminal-dock-height'
+const dockHeightKey = 'ent:terminal-dock-height'
 const minDockHeight = 160
 const defaultDockShare = 0.4
 const maxDockShare = 0.8

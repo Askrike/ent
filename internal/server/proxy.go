@@ -20,8 +20,8 @@ import (
 )
 
 const (
-	previewCookie       = "bat_preview"
-	securePreviewCookie = "__Host-bat_preview"
+	previewCookie       = "ent_preview"
+	securePreviewCookie = "__Host-ent_preview"
 )
 
 var reservedCookies = map[string]bool{previewCookie: true, securePreviewCookie: true, sessionCookie: true, secureSessionCookie: true}
@@ -131,7 +131,6 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 		}
 		q := r.URL.Query()
 		q.Del(previewTokenParam)
-		q.Del(legacyPreviewTokenParam)
 		target := "/" + strings.TrimLeft(r.URL.EscapedPath(), `/\`)
 		if len(q) > 0 {
 			target += "?" + q.Encode()

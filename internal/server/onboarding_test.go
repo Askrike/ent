@@ -11,7 +11,7 @@ import (
 func TestInstallScriptSignsInWithGitHubThenRunsSetup(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
-	for _, want := range []string{`BAT_URL="https://ent.example.com"`, `ent$EXE" login "$BAT_URL" </dev/tty`, `ent$EXE" setup </dev/tty`} {
+	for _, want := range []string{`ENT_URL="https://ent.example.com"`, `ent$EXE" login "$ENT_URL" </dev/tty`, `ent$EXE" setup </dev/tty`} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("install script lacks %q:\n%s", want, script)
 		}
@@ -24,7 +24,7 @@ func TestInstallScriptSignsInWithGitHubThenRunsSetup(t *testing.T) {
 func TestInstallScriptInstallsTheWindowsBinaryFromGitBash(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.sh", "", "").Body.String()
-	for _, want := range []string{`MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe`, `/download/bat-$OS-$ARCH$EXE`, `RUN=winpty`, `$RUN "$DIR/ent$EXE" setup </dev/tty`, `mv -f "$DIR/$NAME$EXE" "$OLD"`, `ln -sfn ent "$DIR/bat"`} {
+	for _, want := range []string{`MINGW*|MSYS*|CYGWIN*) OS=windows; EXE=.exe`, `/download/ent-$OS-$ARCH$EXE`, `RUN=winpty`, `$RUN "$DIR/ent$EXE" setup </dev/tty`, `mv -f "$DIR/ent$EXE" "$OLD"`, `mv -f "$TMP" "$DIR/ent$EXE"`} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("install script lacks %q:\n%s", want, script)
 		}
@@ -34,7 +34,7 @@ func TestInstallScriptInstallsTheWindowsBinaryFromGitBash(t *testing.T) {
 func TestPowerShellInstallScriptSignsInThenRunsSetup(t *testing.T) {
 	s := newTestServer(t)
 	script := callBody(s, "GET", "/install-cli.ps1", "", "").Body.String()
-	for _, want := range []string{`$BatUrl = 'https://ent.example.com'`, `/download/bat-windows-$Arch.exe`, `& $Exe login $BatUrl`, `& $Exe setup`} {
+	for _, want := range []string{`$EntUrl = 'https://ent.example.com'`, `/download/ent-windows-$Arch.exe`, `& $Exe login $EntUrl`, `& $Exe setup`} {
 		if !strings.Contains(script, want) {
 			t.Fatalf("powershell install script lacks %q:\n%s", want, script)
 		}

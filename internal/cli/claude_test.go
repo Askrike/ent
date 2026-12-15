@@ -68,11 +68,11 @@ func TestSessionLabel(t *testing.T) {
 
 func TestInTmuxQuotesClaudeArgs(t *testing.T) {
 	argv := inTmux("0123456789ab-cdef", []string{"claude", "--permission-mode", "auto", "--session-id", "x", "it's a prompt"}, false)
-	if argv[0] != "tmux" || argv[4] != "bat-01234567" {
+	if argv[0] != "tmux" || argv[4] != "ent-01234567" {
 		t.Fatalf("unexpected tmux argv: %v", argv)
 	}
 	script := argv[5]
-	want := "bash -l -c " + shellQuote(claudelive.InForeground(`'claude' '--permission-mode' 'auto' '--session-id' 'x' 'it'\''s a prompt' $(bat-agent channel-flag 2>/dev/null)`))
+	want := "bash -l -c " + shellQuote(claudelive.InForeground(`'claude' '--permission-mode' 'auto' '--session-id' 'x' 'it'\''s a prompt' $(ent-agent channel-flag 2>/dev/null)`))
 	if script != want {
 		t.Fatalf("script\n got %s\nwant %s", script, want)
 	}
@@ -80,14 +80,14 @@ func TestInTmuxQuotesClaudeArgs(t *testing.T) {
 
 func TestChannelFlagGoesBeforeADoubleDash(t *testing.T) {
 	got := withChannelFlag([]string{shellQuote("claude"), shellQuote("--"), shellQuote("-p")})
-	if got != "'claude' $(bat-agent channel-flag 2>/dev/null) '--' '-p'" {
+	if got != "'claude' $(ent-agent channel-flag 2>/dev/null) '--' '-p'" {
 		t.Fatalf("got %s", got)
 	}
 }
 
 func TestInTmuxBackground(t *testing.T) {
 	argv := inTmux("0123456789ab-cdef", []string{"claude"}, true)
-	if argv[2] != "-d" || argv[4] != "bat-01234567" {
+	if argv[2] != "-d" || argv[4] != "ent-01234567" {
 		t.Fatalf("background session should start detached: %v", argv)
 	}
 	joined := strings.Join(argv, " ")
@@ -193,7 +193,7 @@ func TestArchivedSessionsAreSetAside(t *testing.T) {
 func TestLoginConfirmScriptParses(t *testing.T) {
 	w := &loginWatcher{terminal: "t_abc"}
 	script := w.confirmScript(api.SiteLoginRequest{Site: "it's.example", Browser: "Chrome", SandboxName: "li-x"})
-	if !strings.Contains(script, "BAT_TERMINAL=t_abc") || !strings.Contains(script, "display-popup") {
+	if !strings.Contains(script, "ENT_TERMINAL=t_abc") || !strings.Contains(script, "display-popup") {
 		t.Fatal(script)
 	}
 	if out, err := exec.Command("bash", "-n", "-c", script).CombinedOutput(); err != nil {

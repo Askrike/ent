@@ -27,8 +27,8 @@ func (s *Server) createSlackRequest(ctx context.Context, rec store.SandboxRecord
 	user, _ := s.store.User(ctx, rec.UserID)
 	o := s.slackOrg(ctx)
 	_, configured := s.slackSecrets(o)
-	if !user.Admin && !configured {
-		return api.AppConnectResult{Done: true, Message: "Slack is not set up on this ent server yet. Ask an admin of the server to create the Slack app; after that the user can add @" + o.BotName + " to their own workspace."}, nil
+	if !user.Admin && (!configured || len(o.Installations) == 0) {
+		return api.AppConnectResult{Done: true, Message: "Slack is not set up on this ent server yet. Ask an admin of the server to set it up; the user cannot do it themselves."}, nil
 	}
 	settings := s.cfg.BaseURL + "/settings/apps#slack"
 	return s.askToConnect(ctx, rec, in, connectTarget{id: slackAppID, name: "Slack", domain: "slack.com", authKind: slackAuthKind, url: func(string) string { return settings }}), nil

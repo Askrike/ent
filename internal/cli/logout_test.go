@@ -17,9 +17,9 @@ func TestLogoutRevokesOnlyItsOwnLoginToken(t *testing.T) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/tokens":
 			json.NewEncoder(w).Encode([]api.APIToken{
-				{ID: "script", Name: "deploy script", Prefix: "bat_script"},
-				{ID: "other", Name: "CLI on laptop", Prefix: "bat_aaaaaa"},
-				{ID: "mine", Name: "CLI on desktop", Prefix: "bat_bbbbbb"},
+				{ID: "script", Name: "deploy script", Prefix: "ent_script"},
+				{ID: "other", Name: "CLI on laptop", Prefix: "ent_aaaaaa"},
+				{ID: "mine", Name: "CLI on desktop", Prefix: "ent_bbbbbb"},
 			})
 		case r.Method == http.MethodDelete:
 			deleted = append(deleted, r.URL.Path)
@@ -30,13 +30,13 @@ func TestLogoutRevokesOnlyItsOwnLoginToken(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	revokeLoginToken(context.Background(), client.Config{URL: srv.URL, Token: "bat_bbbbbb0123456789"})
+	revokeLoginToken(context.Background(), client.Config{URL: srv.URL, Token: "ent_bbbbbb0123456789"})
 	if len(deleted) != 1 || deleted[0] != "/api/v1/tokens/mine" {
 		t.Fatalf("deleted %v, want only the token this CLI logged in with", deleted)
 	}
 
 	deleted = nil
-	revokeLoginToken(context.Background(), client.Config{URL: srv.URL, Token: "bat_script0123456789"})
+	revokeLoginToken(context.Background(), client.Config{URL: srv.URL, Token: "ent_script0123456789"})
 	if len(deleted) != 0 {
 		t.Fatalf("a token made by hand was revoked: %v", deleted)
 	}

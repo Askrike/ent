@@ -34,7 +34,7 @@ func TestSavedLoginsMoveFromTheLoginsKeyToTheSecretKey(t *testing.T) {
 	plain, _ := json.Marshal(loginSecrets{Password: "hunter2"})
 	legacy := []storedLogin{{ID: "lg1", Site: "old.test", Username: "me", Sealed: aead.Seal(nonce, nonce, plain, []byte("lg1")), CreatedAt: time.Now()}}
 	raw, _ := json.Marshal(legacy)
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "bat.sqlite"))
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "ent.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestSavedLoginsMoveFromTheLoginsKeyToTheSecretKey(t *testing.T) {
 	if got, err := s.openLogin(login[0]); err != nil || got.Password != "hunter2" {
 		t.Fatalf("login after moving the key out of the data dir: %v %v", got, err)
 	}
-	db, _ = sql.Open("sqlite", "file:"+filepath.Join(dir, "bat.sqlite"))
+	db, _ = sql.Open("sqlite", "file:"+filepath.Join(dir, "ent.sqlite"))
 	defer db.Close()
 	var stored string
 	db.QueryRow(`SELECT value FROM settings WHERE key = ?`, store.UserSettingKey(alice.ID, loginsSetting)).Scan(&stored)

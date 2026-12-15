@@ -1,9 +1,9 @@
 (() => {
-  if (window.__batRedrawInstalled) return;
-  window.__batRedrawInstalled = true;
-  const send = window.__batRedraw;
+  if (window.__redrawInstalled) return;
+  window.__redrawInstalled = true;
+  const send = window.__redraw;
   if (typeof send !== "function") return;
-  const ignoreSelector = window.__batRedrawIgnore || ".xterm-rows, .xterm-helper-textarea, .xterm-accessibility";
+  const ignoreSelector = window.__redrawIgnore || ".xterm-rows, .xterm-helper-textarea, .xterm-accessibility";
   const origin = performance.timeOrigin;
   const now = () => origin + performance.now();
   const ids = new WeakMap();

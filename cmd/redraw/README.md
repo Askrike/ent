@@ -1,4 +1,4 @@
-# bat-redraw
+# redraw
 
 Finds what a screenshot misses: states of the page that last a few milliseconds.
 
@@ -17,15 +17,15 @@ The analyzer then reports:
 Module preloads, prefetch links, import maps and the hydration data script that Remix adds to and removes from `<head>` while it loads a page are counted once as `loader-churn` and kept out of the other findings: they are never painted.
 
 ```
-go run ./cmd/bat-redraw run --url https://bat-dev.forsman.ai/sandboxes --steps flow.txt --out /tmp/rec
-go run ./cmd/bat-redraw run --mobile --width 393 --height 852 --url ... --steps flow.txt --out /tmp/rec-phone
-go run ./cmd/bat-redraw record --attach bat-dev.forsman.ai/sessions --duration 30s --out /tmp/rec
-go run ./cmd/bat-redraw analyze --transient 100ms /tmp/rec
+go run ./cmd/redraw run --url https://bat-dev.forsman.ai/sandboxes --steps flow.txt --out /tmp/rec
+go run ./cmd/redraw run --mobile --width 393 --height 852 --url ... --steps flow.txt --out /tmp/rec-phone
+go run ./cmd/redraw record --attach bat-dev.forsman.ai/sessions --duration 30s --out /tmp/rec
+go run ./cmd/redraw analyze --transient 100ms /tmp/rec
 ```
 
 The window shares cookies with the rest of that Chrome, so sign in once (`ent dashboard-link`, then `goto` that URL as the first step) and later recordings are signed in.
 
-A steps file has one step per line; `go run ./cmd/bat-redraw` lists them. Selectors are CSS or `text=Visible text`. `click`, `hover`, `waitfor` and friends take the rest of the line as the selector (`waitfor` may end with a timeout in ms); steps that press or point scroll their element into view first, while `waitfor`, `expect` and `waitgone` never scroll, so they cannot cause the jumps they watch for; `type` and `fill` need the selector in quotes when it has spaces. `sh CMD` runs a shell command and waits for it, `spawn CMD` starts one and goes on, so a recording can watch the page react to the CLI; their output is in `events.jsonl`:
+A steps file has one step per line; `go run ./cmd/redraw` lists them. Selectors are CSS or `text=Visible text`. `click`, `hover`, `waitfor` and friends take the rest of the line as the selector (`waitfor` may end with a timeout in ms); steps that press or point scroll their element into view first, while `waitfor`, `expect` and `waitgone` never scroll, so they cannot cause the jumps they watch for; `type` and `fill` need the selector in quotes when it has spaces. `sh CMD` runs a shell command and waits for it, `spawn CMD` starts one and goes on, so a recording can watch the page react to the CLI; their output is in `events.jsonl`:
 
 ```
 goto https://bat-dev.forsman.ai/sessions

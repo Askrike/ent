@@ -140,8 +140,8 @@ func (s *Session) SetWriteDeadline(time.Time) error { return nil }
 
 type sessionAddr struct{}
 
-func (sessionAddr) Network() string { return "bat-resume" }
-func (sessionAddr) String() string  { return "bat-resume" }
+func (sessionAddr) Network() string { return "ent-resume" }
+func (sessionAddr) String() string  { return "ent-resume" }
 
 func (s *Session) takeover() uint64 {
 	s.mu.Lock()

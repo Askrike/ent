@@ -39,8 +39,8 @@ func TestUploadFileName(t *testing.T) {
 }
 
 func TestUploadScriptQuotesPath(t *testing.T) {
-	script := uploadScript("/home/user/.bat/uploads/x/it's.png")
-	if !strings.Contains(script, `cat > '/home/user/.bat/uploads/x/it'\''s.png'`) {
+	script := uploadScript("/home/user/.ent/uploads/x/it's.png")
+	if !strings.Contains(script, `cat > '/home/user/.ent/uploads/x/it'\''s.png'`) {
 		t.Fatalf("unquoted path in %q", script)
 	}
 }
@@ -132,7 +132,7 @@ func TestUploadWritesTheBodyIntoTheSandbox(t *testing.T) {
 	if res.StatusCode != http.StatusCreated {
 		t.Fatalf("status %d", res.StatusCode)
 	}
-	if !regexp.MustCompile(`^/home/user/\.bat/uploads/[0-9]{8}-[0-9]{6}-[0-9a-f]{6}/Screen-Shot-1\.png$`).MatchString(out.Path) || out.Size != len(body) {
+	if !regexp.MustCompile(`^/home/user/\.ent/uploads/[0-9]{8}-[0-9]{6}-[0-9a-f]{6}/Screen-Shot-1\.png$`).MatchString(out.Path) || out.Size != len(body) {
 		t.Fatalf("unexpected upload %+v", out)
 	}
 	call := <-calls
@@ -170,7 +170,7 @@ func TestUploadsAreServedBackOnlyFromTheUploadFolder(t *testing.T) {
 	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || !bytes.Equal(got, png) {
 		t.Fatalf("image: status %d type %q body %q", res.StatusCode, res.Header.Get("Content-Type"), got)
 	}
-	if call := <-calls; call.exec.Shell != "cat -- '/home/user/.bat/uploads/20261209-135113-62bc28/shot.png'" {
+	if call := <-calls; call.exec.Shell != "cat -- '/home/user/.ent/uploads/20261209-135113-62bc28/shot.png'" {
 		t.Fatalf("unexpected exec %q", call.exec.Shell)
 	}
 	if res := get(alice, "20261209-135113-62bc28/page.html"); res.Header.Get("Content-Disposition") == "" || res.Header.Get("Content-Type") != "application/octet-stream" {

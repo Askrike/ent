@@ -1,5 +1,5 @@
 {
-  "name": "bat-dashboard",
+  "name": "ent-dashboard",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.19.0",

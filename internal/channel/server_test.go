@@ -1,4 +1,4 @@
-package batchannel
+package channel
 
 import (
 	"bufio"
@@ -156,7 +156,7 @@ func TestToolsList(t *testing.T) {
 
 func TestToolsListLeavesOutLoginsWithoutABrowser(t *testing.T) {
 	s := start(t)
-	os.WriteFile(filepath.Join(s.server.Env.Home, ".claude.json"), []byte(`{"mcpServers":{"bat":{"command":"x"}}}`), 0o600)
+	os.WriteFile(filepath.Join(s.server.Env.Home, ".claude.json"), []byte(`{"mcpServers":{"ent":{"command":"x"}}}`), 0o600)
 	m := s.call(1, "tools/list", map[string]any{})
 	secret := false
 	for _, tl := range m["result"].(map[string]any)["tools"].([]any) {

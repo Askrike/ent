@@ -21,7 +21,7 @@ import (
 
 const (
 	adminPinSetting = "admin_pin_applied"
-	oauthCookie     = "bat_oauth"
+	oauthCookie     = "ent_oauth"
 	oauthTTL        = 10 * time.Minute
 )
 
@@ -58,7 +58,7 @@ func (s *Server) ensureAdmin(ctx context.Context) error {
 	}
 	applied, _ := s.store.Setting(ctx, adminPinSetting)
 	if admin.GitHubID != 0 && strings.EqualFold(applied, pin) {
-		s.log.Warn("the admin signs in to GitHub as a different login than BAT_ADMIN_GITHUB, probably after a rename; the admin role stays with that GitHub account. Set BAT_ADMIN_GITHUB to its new login, or to another account to move the role", "pinned", pin, "login", admin.Login)
+		s.log.Warn("the admin signs in to GitHub as a different login than ENT_ADMIN_GITHUB, probably after a rename; the admin role stays with that GitHub account. Set ENT_ADMIN_GITHUB to its new login, or to another account to move the role", "pinned", pin, "login", admin.Login)
 		return nil
 	}
 	if other, err := s.store.UserByLogin(ctx, pin); err == nil {
@@ -89,7 +89,7 @@ func unsafeInRedirect(r rune) bool {
 	return r == '\\' || r < 0x20 || r == 0x7f
 }
 
-const loginErrorCookie = "bat_login_error"
+const loginErrorCookie = "ent_login_error"
 
 func (s *Server) loginError(w http.ResponseWriter, r *http.Request, msg string) {
 	s.setLoginErrorCookie(w, msg)

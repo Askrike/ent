@@ -233,9 +233,9 @@ file=` + shellQuote(file) + `
 [ -f "$file" ] || exit ` + strconv.Itoa(memoryMissingExit) + `
 rm -f -- "$file"
 if [ -f MEMORY.md ]; then
-  grep -vF -- "]($file)" MEMORY.md > MEMORY.md.bat-tmp
-  cat MEMORY.md.bat-tmp > MEMORY.md
-  rm -f MEMORY.md.bat-tmp
+  grep -vF -- "]($file)" MEMORY.md > MEMORY.md.ent-tmp
+  cat MEMORY.md.ent-tmp > MEMORY.md
+  rm -f MEMORY.md.ent-tmp
 fi
 true`
 }

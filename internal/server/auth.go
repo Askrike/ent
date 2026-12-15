@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	sessionCookie       = "bat_session"
-	secureSessionCookie = "__Host-bat_session"
+	sessionCookie       = "ent_session"
+	secureSessionCookie = "__Host-ent_session"
 	sessionTTL          = 30 * 24 * time.Hour
 	deviceTTL           = 10 * time.Minute
 )
@@ -309,7 +309,7 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 const maxTokenLifetime = 5 * 365 * 24 * time.Hour
 
 func (s *Server) newAPIToken(ctx context.Context, userID, name string, expiresAt *time.Time) (api.APIToken, error) {
-	raw := "bat_" + randomHex(24)
+	raw := "ent_" + randomHex(24)
 	t := api.APIToken{
 		ID:        randomID(10),
 		Name:      name,

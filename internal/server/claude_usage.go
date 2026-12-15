@@ -42,7 +42,7 @@ var claudeUsageLabels = map[string]string{
 var claudeUsageOrder = []string{"five_hour", "5h", "seven_day", "7d", "seven_day_sonnet", "7d_sonnet", "seven_day_opus", "7d_opus"}
 
 func claudeAPIBase() string {
-	if v := os.Getenv("BAT_CLAUDE_API_URL"); v != "" {
+	if v := os.Getenv("ENT_CLAUDE_API_URL"); v != "" {
 		return strings.TrimRight(v, "/")
 	}
 	return claudeAPIURL

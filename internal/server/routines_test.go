@@ -158,7 +158,7 @@ func TestClockFiresDueCronSlotsOnceAndRecordsMissedRuns(t *testing.T) {
 }
 
 func TestChannelEventsCarryTheSender(t *testing.T) {
-	text := "<channel source=\"plugin:bat:bat\" msg_id=\"msg1\" kind=\"person\" sender=\"alice\">\nhello\n</channel>"
+	text := "<channel source=\"plugin:ent:ent\" msg_id=\"msg1\" kind=\"person\" sender=\"alice\">\nhello\n</channel>"
 	body, from, ok := channelMessage(text)
 	if !ok || body != "hello" || from.Sender != "alice" || from.MessageID != "msg1" {
 		t.Fatalf("%q %+v %v", body, from, ok)

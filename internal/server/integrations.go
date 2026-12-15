@@ -150,7 +150,7 @@ var sandboxOwnedEnvNames = map[string]bool{
 }
 
 func sandboxOwnedEnv(key string) bool {
-	return sandboxOwnedEnvNames[strings.ToUpper(key)] || strings.HasPrefix(strings.ToUpper(key), "BAT_")
+	return sandboxOwnedEnvNames[strings.ToUpper(key)] || strings.HasPrefix(strings.ToUpper(key), "ENT_")
 }
 
 func (s *Server) handleDeleteEnv(w http.ResponseWriter, r *http.Request) {

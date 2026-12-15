@@ -10,7 +10,7 @@ import (
 	"github.com/Askrike/ent/internal/store"
 )
 
-const archivedSessionsDir = ".local/state/bat/archived-sessions"
+const archivedSessionsDir = ".local/state/ent/archived-sessions"
 
 func stopSessionScript(sid string) string {
 	return fmt.Sprintf(`for p in "$HOME"/.claude/sessions/*.json; do
@@ -38,7 +38,7 @@ func restoreSessionScript(sid string) string {
 }
 
 func deleteSessionScript(sid string) string {
-	return stopSessionScript(sid) + fmt.Sprintf(`starting="$HOME/.cache/bat/sessions/%[1]s.starting"
+	return stopSessionScript(sid) + fmt.Sprintf(`starting="$HOME/.cache/ent/sessions/%[1]s.starting"
 was_starting=
 [ -e "$starting" ] && was_starting=1
 rm -f -- "$starting"

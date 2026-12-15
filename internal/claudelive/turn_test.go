@@ -81,7 +81,7 @@ func TestSessionLineReportsAFinishedTurnAsIdleAndKeepsOtherFields(t *testing.T) 
 	if err := json.Unmarshal(line, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got["status"] != "idle" || int64(got["statusUpdatedAt"].(float64)) != ended.UnixMilli() || got["tmux"] != "bat-11111111:@0.%0" {
+	if got["status"] != "idle" || int64(got["statusUpdatedAt"].(float64)) != ended.UnixMilli() || got["tmux"] != "ent-11111111:@0.%0" {
 		t.Fatalf("got %s", line)
 	}
 }

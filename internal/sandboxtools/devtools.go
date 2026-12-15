@@ -14,11 +14,11 @@ import (
 
 const (
 	ChromeDebugPort     = 9222
-	chromeLauncher      = "/usr/local/bin/bat-chrome"
+	chromeLauncher      = "/usr/local/bin/ent-chrome"
 	devToolsMCPPackage  = "chrome-devtools-mcp@latest"
 	browserMCPPackage   = "@playwright/mcp@latest"
-	browserInitPage     = "/usr/local/lib/bat/browser-init-page.ts"
-	BrowserOutputDir    = "/home/user/.cache/bat-browser"
+	browserInitPage     = "/usr/local/lib/ent/browser-init-page.ts"
+	BrowserOutputDir    = "/home/user/.cache/ent-browser"
 	chromeStartAttempts = 60
 )
 

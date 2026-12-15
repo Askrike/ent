@@ -1,8 +1,8 @@
 const version = 'v3'
-const shellCache = `bat-shell-${version}`
-const assetCache = `bat-assets-${version}`
-const pageCache = `bat-pages-${version}`
-const fontCache = `bat-fonts-${version}`
+const shellCache = `ent-shell-${version}`
+const assetCache = `ent-assets-${version}`
+const pageCache = `ent-pages-${version}`
+const fontCache = `ent-fonts-${version}`
 const currentCaches = new Set([shellCache, assetCache, pageCache, fontCache])
 const shellUrls = [
   '/favicon.svg',
@@ -54,7 +54,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       for (let key of await caches.keys()) {
-        if (key.startsWith('bat-') && !currentCaches.has(key)) await caches.delete(key)
+        if (key.startsWith('ent-') && !currentCaches.has(key)) await caches.delete(key)
       }
       if (self.registration.navigationPreload) await self.registration.navigationPreload.enable()
       await self.clients.claim()

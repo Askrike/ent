@@ -46,13 +46,13 @@ describe('matchCommands', () => {
 })
 
 describe('sessionMoved', () => {
-  let tmux = 'bat-d77141e5:@0.%0'
+  let tmux = 'ent-d77141e5:@0.%0'
 
   it('follows Claude to the session that took over the same terminal, as after /clear', () => {
     let sessions = [
       { id: 'old', tmux, running: false, updatedAt: '2026-12-08T10:00:00Z' },
       { id: 'new', tmux, running: true, updatedAt: '2026-12-08T10:01:00Z' },
-      { id: 'other', tmux: 'bat-11111111:@0.%0', running: true, updatedAt: '2026-12-08T10:02:00Z' },
+      { id: 'other', tmux: 'ent-11111111:@0.%0', running: true, updatedAt: '2026-12-08T10:02:00Z' },
     ]
     assert.equal(sessionMoved({ id: 'old', tmux, running: false }, sessions), 'new')
   })

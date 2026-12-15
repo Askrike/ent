@@ -108,10 +108,10 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 		return store.SandboxRecord{}, err
 	}
 	if !node.Info.Supports(api.FeatureFork) {
-		return store.SandboxRecord{}, failWith(http.StatusConflict, fmt.Sprintf("worker %s runs an older bat that cannot fork sandboxes; restart its bat-worker service to update it", node.Name))
+		return store.SandboxRecord{}, failWith(http.StatusConflict, fmt.Sprintf("worker %s runs an older ent that cannot fork sandboxes; restart its ent-worker service to update it", node.Name))
 	}
 	if c.noBoot && !node.Info.Supports(api.FeatureTemplate) {
-		return store.SandboxRecord{}, failWith(http.StatusConflict, fmt.Sprintf("worker %s runs an older bat that cannot save templates; restart its bat-worker service to update it", node.Name))
+		return store.SandboxRecord{}, failWith(http.StatusConflict, fmt.Sprintf("worker %s runs an older ent that cannot save templates; restart its ent-worker service to update it", node.Name))
 	}
 	c.size.DiskGB = max(c.size.DiskGB, src.DiskGB)
 	release, err := s.reserveQuota(ctx, c.owner.ID, c.cpus(), c.memoryMB(), c.size.DiskGB)

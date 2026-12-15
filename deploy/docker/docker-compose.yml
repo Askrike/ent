@@ -6,12 +6,12 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      BAT_PUBLIC_URL: https://ent.example.com
-      BAT_ADDR: ":443"
-      BAT_TLS: "1"
-      BAT_ADMIN_GITHUB: ""
+      ENT_PUBLIC_URL: https://ent.example.com
+      ENT_ADDR: ":443"
+      ENT_TLS: "1"
+      ENT_ADMIN_GITHUB: ""
     volumes:
-      - bat-data:/data
+      - ent-data:/data
 
 volumes:
-  bat-data:
+  ent-data:

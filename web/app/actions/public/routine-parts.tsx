@@ -83,7 +83,7 @@ const triggerKindLabels: Record<TriggerKind, string> = {
   webhook: 'When a link is called',
 }
 
-const revealedPrefix = 'bat-webhook-url:'
+const revealedPrefix = 'ent-webhook-url:'
 
 export function rememberWebhookUrls(routine: Routine) {
   for (let trigger of routine.triggers ?? []) {

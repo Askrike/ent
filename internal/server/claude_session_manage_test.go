@@ -247,7 +247,7 @@ func TestResumeKeepsPermissionModeAndModel(t *testing.T) {
 
 func TestDeleteForgetsASessionThatIsStillStarting(t *testing.T) {
 	home := fakeHome(t)
-	state := filepath.Join(home, ".cache", "bat", "sessions")
+	state := filepath.Join(home, ".cache", "ent", "sessions")
 	if err := os.MkdirAll(state, 0o755); err != nil {
 		t.Fatal(err)
 	}

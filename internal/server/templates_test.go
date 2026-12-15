@@ -362,7 +362,7 @@ func TestOlderWorkersCannotSaveTemplates(t *testing.T) {
 	addWorker(t, s, "node", 32768, api.FeatureFork)
 	addSizedSandbox(t, s, alice.ID, "sbsrc", "node", api.SandboxStopped)
 	res := callBody(s, "POST", "/api/v1/templates", token, `{"name":"base","sandbox":"sbsrc"}`)
-	if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "restart its bat-worker") {
+	if res.Code != http.StatusConflict || !strings.Contains(res.Body.String(), "restart its ent-worker") {
 		t.Fatalf("got %d %s", res.Code, res.Body.String())
 	}
 	if list := decode[[]api.Template](t, callBody(s, "GET", "/api/v1/templates", token, "")); len(list) != 0 {

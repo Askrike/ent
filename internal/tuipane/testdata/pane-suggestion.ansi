@@ -7,7 +7,7 @@
 [38;5;211m[49m●[39m [1mBash[0m(for i in $(seq 1 30); do echo $i; sleep 1; done)
 [38;5;246m [39m [38;5;246m⎿[39m [38;5;246m Interrupted[39m [38;5;246m·[39m [38;5;246mWhat[39m [38;5;246mshould[39m [38;5;246mClaude[39m [38;5;246mdo[39m [38;5;246minstead?[39m
 
-[38;5;153m←[39m [38;5;246mbat:[39m Run this bash command: for i in $(seq 1 30); do echo $i; sl…
+[38;5;153m←[39m [38;5;246ment:[39m Run this bash command: for i in $(seq 1 30); do echo $i; sl…
 
 [38;5;211m●[39m [1mBash[0m(for i in $(seq 1 30); do echo $i; sleep 1; done)
 [38;5;246m [39m [38;5;246m⎿[39m [38;5;246m Interrupted[39m [38;5;246m·[39m [38;5;246mWhat[39m [38;5;246mshould[39m [38;5;246mClaude[39m [38;5;246mdo[39m [38;5;246minstead?[39m

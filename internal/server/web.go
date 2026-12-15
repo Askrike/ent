@@ -68,7 +68,7 @@ func (s *Server) StartWeb(ctx context.Context) error {
 		}
 		apiURL = "http://" + net.JoinHostPort(host, port)
 	}
-	node := os.Getenv("BAT_NODE")
+	node := os.Getenv("ENT_NODE")
 	if node == "" {
 		node = "node"
 	}
@@ -80,8 +80,8 @@ func (s *Server) StartWeb(ctx context.Context) error {
 				"NODE_ENV=production",
 				"PORT="+u.Port(),
 				"HOST=127.0.0.1",
-				"BAT_API_URL="+apiURL,
-				"BAT_PUBLIC_URL="+s.cfg.BaseURL,
+				"ENT_API_URL="+apiURL,
+				"ENT_PUBLIC_URL="+s.cfg.BaseURL,
 			)
 			cmd.Stdout = os.Stdout
 			cmd.Stderr = os.Stderr

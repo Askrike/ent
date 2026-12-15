@@ -4,7 +4,7 @@ A native iPhone and iPad app for following and steering Claude sessions in ent s
 
 ## What it does
 
-- **Sign in** to any ent server with the same device flow as `ent login`: the app shows a sign-in code first, then Copy Code and Open Sign-In Page copies it and opens the server's `/device` page in an `ASWebAuthenticationSession`, where you sign in, paste the code and approve, and the app receives a `bat_` API token that it keeps in the Keychain. An API token can be pasted instead. Signing out revokes the token on the server.
+- **Sign in** to any ent server with the same device flow as `ent login`: the app shows a sign-in code first, then Copy Code and Open Sign-In Page copies it and opens the server's `/device` page in an `ASWebAuthenticationSession`, where you sign in, paste the code and approve, and the app receives a `ent_` API token that it keeps in the Keychain. An API token can be pasted instead. Signing out revokes the token on the server.
 - **Sessions inbox**: every session across your sandboxes, grouped into Needs you, Working and Recent, with search, unread dots, pull to refresh, swipe to archive and a badge on the tab for sessions that need you. Sub-sessions fold into their parent as `+N`.
 - **Live transcript**: opens instantly from a disk cache, then streams the session over server-sent events. Tool calls collapse into one expandable row per run of steps, each step opens its input and result. Markdown, code, links and images are rendered natively.
 - **Dictate**: the mic in the composer and in New Session turns speech into text with Apple's `SpeechAnalyzer` and `SpeechTranscriber`, entirely on the device, writing words into the field as you speak. Tap it again to stop. The first use in a language downloads Apple's speech model for it.
@@ -51,7 +51,7 @@ apps/ios/scripts/test-linux.sh
 Live tests run against a real server when you set its URL and a token. They only read, except the device-flow test, which creates a sign-in code that expires unused:
 
 ```sh
-ENT_LIVE_URL=https://ent.example.com ENT_LIVE_TOKEN=bat_… apps/ios/scripts/test-linux.sh --live
+ENT_LIVE_URL=https://ent.example.com ENT_LIVE_TOKEN=ent_… apps/ios/scripts/test-linux.sh --live
 ```
 
 Add `ENT_LIVE_E2E=1` to also run the end-to-end test: it creates a small sandbox, starts a Haiku session through `NewSessionModel`, follows it live through `SessionModel` until Claude answers, sends a follow-up and waits for the reply, then archives and deletes the session and deletes the sandbox. It also checks that a refused create explains itself without leaving a sandbox behind, and adds and removes an environment variable. `ENT_LIVE_PREFIX` sets the test sandbox's name prefix (default `ios-e2e`). `ENT_LIVE_ANON_URL=ent.example.com` alone checks, without signing in, that the sign-in screen finds that server from what people type (a bare host, a pasted dashboard link).

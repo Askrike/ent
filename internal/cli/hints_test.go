@@ -66,8 +66,8 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 
 func TestErrorHintExplainsThatASandboxCannotReachItself(t *testing.T) {
 	loggedOut(t)
-	t.Setenv("BAT_SANDBOX_TOKEN", "bat_sandbox")
-	t.Setenv("BAT_SANDBOX_NAME", "mossy-oak")
+	t.Setenv("ENT_SANDBOX_TOKEN", "ent_sandbox")
+	t.Setenv("ENT_SANDBOX_NAME", "mossy-oak")
 	got := errorHint(&client.APIError{Status: 404, Message: `sandbox "mossy-oak" not found`, Sandbox: "mossy-oak"})
 	if !strings.Contains(got, "mossy-oak is this sandbox") {
 		t.Fatalf("got %q", got)

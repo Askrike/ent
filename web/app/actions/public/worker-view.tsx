@@ -345,7 +345,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
         <RenameDialog
           open={reserveOpen}
           title="Memory kept for host"
-          description="Sandboxes on this worker never get this memory, so the operating system and other services on the server keep room. Leave it empty to use the worker's own setting, BAT_RESERVED_MEMORY_MB or 15% of its memory and at least 2 GB."
+          description="Sandboxes on this worker never get this memory, so the operating system and other services on the server keep room. Leave it empty to use the worker's own setting, ENT_RESERVED_MEMORY_MB or 15% of its memory and at least 2 GB."
           name={worker.reservedMemoryOverrideMB ? String(worker.reservedMemoryOverrideMB / 1024) : ''}
           label="Memory in GB"
           submitLabel="Save"

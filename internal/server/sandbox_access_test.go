@@ -199,7 +199,7 @@ func TestAdminSandboxKeepsTokenWhenSandboxAccessIsOff(t *testing.T) {
 		t.Fatal("admin flag not stored")
 	}
 	cfg := &agentproto.Configure{Env: map[string]string{}}
-	if s.addSandboxAccess(ctx, updated, cfg) == nil || cfg.Env["BAT_SANDBOX_TOKEN"] == "" {
+	if s.addSandboxAccess(ctx, updated, cfg) == nil || cfg.Env["ENT_SANDBOX_TOKEN"] == "" {
 		t.Fatal("admin sandbox was not given a token while sandbox access is off")
 	}
 	patchAdmin(s, rec.ID, owner.Token, false)

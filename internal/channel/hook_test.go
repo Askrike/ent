@@ -1,4 +1,4 @@
-package batchannel
+package channel
 
 import (
 	"context"
@@ -30,7 +30,7 @@ func TestHookAddsTheClaudePID(t *testing.T) {
 		got = body.(map[string]json.RawMessage)
 		return nil
 	})
-	if path != "/v1/hooks" || string(got["bat_claude_pid"]) != "77" || string(got["extra_field"]) != `{"kept":true}` || string(got["prompt_id"]) != `"p1"` {
+	if path != "/v1/hooks" || string(got["ent_claude_pid"]) != "77" || string(got["extra_field"]) != `{"kept":true}` || string(got["prompt_id"]) != `"p1"` {
 		t.Fatalf("%s %v", path, got)
 	}
 }

@@ -2,8 +2,8 @@
 set -eu
 
 REPO="Askrike/ent"
-IMAGE="${BAT_IMAGE:-ghcr.io/askrike/ent:latest}"
-DIR="${BAT_DIR:-/opt/bat}"
+IMAGE="${ENT_IMAGE:-ghcr.io/askrike/ent:latest}"
+DIR="${ENT_DIR:-/opt/ent}"
 TARGET=""
 ADMIN=""
 EMAIL=""
@@ -23,7 +23,7 @@ Options:
   --email <address>      contact address for Let's Encrypt
   --worker               also run sandboxes on this machine, without asking
   --no-worker            do not run sandboxes on this machine
-  --dir <path>           where to keep docker-compose.yml (default /opt/bat)
+  --dir <path>           where to keep docker-compose.yml (default /opt/ent)
   --secret-key <path>    keep the key that encrypts secrets in the database in
                          this host file, outside the data volume, mounted as a
                          Docker secret (created if missing)
@@ -63,10 +63,10 @@ ask() { printf '%s' "$1" >/dev/tty; read -r REPLY </dev/tty || REPLY=""; }
 [ "$(id -u)" -eq 0 ] || die "run this as root: pipe it to 'sudo sh -s -- <domain>'"
 
 if [ -f "$DIR/.env" ] && [ -z "$TARGET" ]; then
-  TARGET="$(sed -n 's/^BAT_PUBLIC_URL=//p' "$DIR/.env")"
+  TARGET="$(sed -n 's/^ENT_PUBLIC_URL=//p' "$DIR/.env")"
 fi
 if [ -f "$DIR/.env" ] && [ -z "$SECRET_KEY" ]; then
-  SECRET_KEY="$(sed -n 's/^BAT_SECRET_KEY_HOST_FILE=//p' "$DIR/.env")"
+  SECRET_KEY="$(sed -n 's/^ENT_SECRET_KEY_HOST_FILE=//p' "$DIR/.env")"
 fi
 case "$SECRET_KEY" in
   ""|/*) ;;
@@ -116,7 +116,7 @@ listener_on() {
 if [ "$TLS" = 1 ]; then
   say "Checking DNS for $DOMAIN"
   MAIN_IP="$(resolve "$DOMAIN")"
-  WILD_IP="$(resolve "bat-check-$$.$DOMAIN")"
+  WILD_IP="$(resolve "ent-check-$$.$DOMAIN")"
   if [ -z "$MAIN_IP" ]; then
     die "$DOMAIN does not resolve yet. At your DNS provider, add two A records with this server's public IP address, then run this again:
 
@@ -184,7 +184,7 @@ if [ -n "$SECRET_KEY" ]; then
 services:
   ent:
     environment:
-      BAT_SECRET_KEY_FILE: /run/secrets/ent_secret_key
+      ENT_SECRET_KEY_FILE: /run/secrets/ent_secret_key
     secrets:
       - ent_secret_key
 
@@ -197,12 +197,12 @@ else
 fi
 
 {
-  echo "BAT_IMAGE=$IMAGE"
-  echo "BAT_PUBLIC_URL=$URL"
-  echo "BAT_ADMIN_GITHUB=$ADMIN"
-  echo "BAT_ACME_EMAIL=$EMAIL"
+  echo "ENT_IMAGE=$IMAGE"
+  echo "ENT_PUBLIC_URL=$URL"
+  echo "ENT_ADMIN_GITHUB=$ADMIN"
+  echo "ENT_ACME_EMAIL=$EMAIL"
   if [ -n "$SECRET_KEY" ]; then
-    echo "BAT_SECRET_KEY_HOST_FILE=$SECRET_KEY"
+    echo "ENT_SECRET_KEY_HOST_FILE=$SECRET_KEY"
     echo "COMPOSE_FILE=docker-compose.yml:secret-key.yml"
   fi
 } > .env
@@ -212,39 +212,39 @@ if [ "$TLS" = 1 ]; then
   cat > docker-compose.yml <<'YAML'
 services:
   ent:
-    image: ${BAT_IMAGE}
+    image: ${ENT_IMAGE}
     restart: unless-stopped
     ports:
       - "80:80"
       - "443:443"
     environment:
-      BAT_PUBLIC_URL: ${BAT_PUBLIC_URL}
-      BAT_ADDR: ":443"
-      BAT_TLS: "1"
-      BAT_ADMIN_GITHUB: ${BAT_ADMIN_GITHUB}
-      BAT_ACME_EMAIL: ${BAT_ACME_EMAIL}
+      ENT_PUBLIC_URL: ${ENT_PUBLIC_URL}
+      ENT_ADDR: ":443"
+      ENT_TLS: "1"
+      ENT_ADMIN_GITHUB: ${ENT_ADMIN_GITHUB}
+      ENT_ACME_EMAIL: ${ENT_ACME_EMAIL}
     volumes:
-      - bat-data:/data
+      - ent-data:/data
 
 volumes:
-  bat-data:
+  ent-data:
 YAML
 else
   cat > docker-compose.yml <<YAML
 services:
   ent:
-    image: \${BAT_IMAGE}
+    image: \${ENT_IMAGE}
     restart: unless-stopped
     ports:
       - "$PUBLISH:8080"
     environment:
-      BAT_PUBLIC_URL: \${BAT_PUBLIC_URL}
-      BAT_ADMIN_GITHUB: \${BAT_ADMIN_GITHUB}
+      ENT_PUBLIC_URL: \${ENT_PUBLIC_URL}
+      ENT_ADMIN_GITHUB: \${ENT_ADMIN_GITHUB}
     volumes:
-      - bat-data:/data
+      - ent-data:/data
 
 volumes:
-  bat-data:
+  ent-data:
 YAML
 fi
 
@@ -281,7 +281,7 @@ SETUP_LINK="$(docker compose exec -T ent ent server setup-link 2>/dev/null || tr
 worker_state=""
 INSECURE=""
 [ "$TLS" = 1 ] || INSECURE="--insecure-http"
-if [ -f /var/lib/bat/worker.json ]; then
+if [ -f /var/lib/ent/worker.json ]; then
   if [ "$WORKER" != no ]; then
     say "Updating the worker on this machine"
     curl -fsSL "$URL/install.sh" | sh -s -- $INSECURE >/dev/null 2>&1 && worker_state=updated || warn "could not update the worker; run: curl -fsSL $URL/install.sh | sudo sh -s -- $INSECURE"
@@ -300,12 +300,12 @@ elif [ "$WORKER" != no ]; then
     if [ "$WORKER" != no ]; then
       say "Adding this machine as a worker"
       JOIN="$(docker compose exec -T ent ent server join-command)"
-      TOKEN="$(printf '%s' "$JOIN" | grep -o 'batjoin_[0-9a-f]*' | head -n 1)"
-      if curl -fsSL "$URL/install.sh" | BAT_JOIN_TOKEN="$TOKEN" sh -s -- $INSECURE >/tmp/bat-worker-install.log 2>&1; then
+      TOKEN="$(printf '%s' "$JOIN" | grep -o 'entjoin_[0-9a-f]*' | head -n 1)"
+      if curl -fsSL "$URL/install.sh" | ENT_JOIN_TOKEN="$TOKEN" sh -s -- $INSECURE >/tmp/ent-worker-install.log 2>&1; then
         worker_state=joined
         ok "this machine is a worker"
       else
-        warn "could not add this machine as a worker; see /tmp/bat-worker-install.log"
+        warn "could not add this machine as a worker; see /tmp/ent-worker-install.log"
       fi
     fi
   fi

@@ -19,12 +19,11 @@ describe('localPortLink', () => {
 
 describe('linkWithoutPreviewToken', () => {
   it('drops the signed preview token from the text of a private link', () => {
-    assert.equal(linkWithoutPreviewToken('https://sb1-8000.bat.example/?_bat=1797646751.7b72'), 'https://sb1-8000.bat.example/')
-    assert.equal(linkWithoutPreviewToken('https://sb1-8000.bat.example/app?_bat=1.2&tab=x'), 'https://sb1-8000.bat.example/app?tab=x')
+    assert.equal(linkWithoutPreviewToken('https://sb1-8000.ent.example/?_ent=1797646751.7b72'), 'https://sb1-8000.ent.example/')
     assert.equal(linkWithoutPreviewToken('https://sb1-8000.ent.example/app?_ent=1.2&tab=x'), 'https://sb1-8000.ent.example/app?tab=x')
   })
   it('leaves links without a token alone', () => {
-    assert.equal(linkWithoutPreviewToken('https://sb1-8000.bat.example/'), null)
+    assert.equal(linkWithoutPreviewToken('https://sb1-8000.ent.example/'), null)
     assert.equal(linkWithoutPreviewToken('not a url'), null)
   })
 })

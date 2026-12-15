@@ -12,7 +12,7 @@ func TestEnsurePaneOOMPolicyWritesOnceAndReloads(t *testing.T) {
 	defer func(path, sockets string, reload func(string) error) {
 		paneOOMDropInPath, userManagerSockets, reloadUserManager = path, sockets, reload
 	}(paneOOMDropInPath, userManagerSockets, reloadUserManager)
-	paneOOMDropInPath = filepath.Join(dir, "etc/systemd/user/tmux-spawn-.scope.d/50-bat-oom.conf")
+	paneOOMDropInPath = filepath.Join(dir, "etc/systemd/user/tmux-spawn-.scope.d/50-ent-oom.conf")
 	userManagerSockets = filepath.Join(dir, "run/user/*/systemd/private")
 	socket := filepath.Join(dir, "run/user", strconv.Itoa(os.Getuid()), "systemd/private")
 	os.MkdirAll(filepath.Dir(socket), 0o755)

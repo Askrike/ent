@@ -8,14 +8,14 @@ import (
 )
 
 const (
-	DefaultDataDir      = "/var/lib/bat"
+	DefaultDataDir      = "/var/lib/ent"
 	CloudHypervisorVer  = "v55.0"
 	FirmwareTag         = "ch-97eeb7b09"
 	DefaultSubnet       = "10.77.0.0/16"
-	BridgeName          = "bat0"
+	BridgeName          = "ent0"
 	ImageBaseSizeGB     = 20
-	systemdUnitPath     = "/etc/systemd/system/bat-worker.service"
-	defaultBinaryTarget = "/usr/local/bin/bat"
+	systemdUnitPath     = "/etc/systemd/system/ent-worker.service"
+	defaultBinaryTarget = "/usr/local/bin/ent"
 )
 
 var cloudHypervisorSHA256 = map[string]map[string]string{
@@ -54,7 +54,7 @@ func (p Paths) BaseImage() string     { return filepath.Join(p.Root, "images", "
 func (p Paths) BaseImageMeta() string { return filepath.Join(p.Root, "images", "base.json") }
 func (p Paths) VMs() string           { return filepath.Join(p.Root, "vms") }
 func (p Paths) VM(id string) string   { return filepath.Join(p.Root, "vms", id) }
-func (p Paths) Agent() string         { return filepath.Join(p.Root, "bin", "bat-agent") }
+func (p Paths) Agent() string         { return filepath.Join(p.Root, "bin", "ent-agent") }
 func (p Paths) NetworkPolicy() string { return filepath.Join(p.Root, "network-policy.json") }
 
 func LoadConfig(p Paths) (Config, error) {

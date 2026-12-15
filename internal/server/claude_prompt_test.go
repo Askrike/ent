@@ -296,7 +296,7 @@ func TestParsePromptShowsTheRawScreenOfADialogItCannotRead(t *testing.T) {
 		t.Fatalf("the server list has headers between its entries and must not become buttons: %#v", got.Options)
 	}
 	screen := strings.Join(got.Screen, "\n")
-	for _, want := range []string{"MCP servers", "❯ ✔ bat", "⚠ linear", "Esc to close"} {
+	for _, want := range []string{"MCP servers", "❯ ✔ ent", "⚠ linear", "Esc to close"} {
 		if !strings.Contains(screen, want) {
 			t.Fatalf("screen lacks %q:\n%s", want, screen)
 		}
@@ -374,7 +374,7 @@ func TestParsePromptIgnoresFooterWordsFarFromTheBottom(t *testing.T) {
 }
 
 func TestPromptFooterReadsElicitationsAndLowercaseHints(t *testing.T) {
-	elicitation := "  MCP server \u201cbat\u201d requests your input\n  Claude wants this sandbox's Chrome signed in to httpbin.org.\n\n    How*:  Copy my sign-in from Chrome on this computer\n\n  \u276f Accept    Decline\n\n  Esc to cancel \u00b7 \u2191/\u2193 to navigate\n"
+	elicitation := "  MCP server \u201cent\u201d requests your input\n  Claude wants this sandbox's Chrome signed in to httpbin.org.\n\n    How*:  Copy my sign-in from Chrome on this computer\n\n  \u276f Accept    Decline\n\n  Esc to cancel \u00b7 \u2191/\u2193 to navigate\n"
 	if lastFooter(strings.Split(elicitation, "\n")) < 0 {
 		t.Fatal("missed the elicitation footer")
 	}

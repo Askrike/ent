@@ -33,7 +33,7 @@ func TestSuspensionLocksTheUserOutEverywhere(t *testing.T) {
 	mcpToken := userToken(t, s, mallory)
 	running := ownedSandbox(t, s, mallory, api.SandboxRunning)
 	stopped := ownedSandbox(t, s, mallory, api.SandboxStopped)
-	sandboxToken := "bat_" + randomHex(24)
+	sandboxToken := "ent_" + randomHex(24)
 	if err := s.store.CreateSandboxToken(t.Context(), api.APIToken{ID: randomID(10), Name: "sandbox", Prefix: sandboxToken[:10], CreatedAt: time.Now()}, hashToken(sandboxToken), running.ID); err != nil {
 		t.Fatal(err)
 	}

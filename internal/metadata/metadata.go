@@ -41,7 +41,7 @@ func Gateway() (string, error) {
 }
 
 func URL() (string, error) {
-	if v := os.Getenv("BAT_META_URL"); v != "" {
+	if v := os.Getenv("ENT_META_URL"); v != "" {
 		return v, nil
 	}
 	gw, err := Gateway()

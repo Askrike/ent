@@ -268,7 +268,7 @@ func (s *Server) fromReminder(ctx context.Context, m store.MessageRecord) bool {
 
 func deliverScript(req api.DeliverRequest) string {
 	raw, _ := json.Marshal(req)
-	return fmt.Sprintf("printf %%s '%s' | base64 -d | bat-agent session deliver", base64.StdEncoding.EncodeToString(raw))
+	return fmt.Sprintf("printf %%s '%s' | base64 -d | ent-agent session deliver", base64.StdEncoding.EncodeToString(raw))
 }
 
 func (s *Server) deliverRequest(ctx context.Context, sess store.SessionRecord, m store.MessageRecord) api.DeliverRequest {

@@ -112,7 +112,7 @@ func refreshGitHub() (time.Time, error) {
 		acc, aerr := lookupAccount(DefaultUser)
 		if aerr == nil {
 			p := filepath.Join(acc.home, ".config", "gh", "hosts.yml")
-			if b, rerr := os.ReadFile(p); rerr == nil && bytes.Contains(b, []byte("# bat-managed")) {
+			if b, rerr := os.ReadFile(p); rerr == nil && bytes.Contains(b, []byte("# ent-managed")) {
 				os.Remove(p)
 			}
 		}
@@ -126,7 +126,7 @@ func refreshGitHub() (time.Time, error) {
 	if user == "" {
 		user = "x-access-token"
 	}
-	hosts := fmt.Sprintf("# bat-managed\ngithub.com:\n    oauth_token: %s\n    user: %s\n    git_protocol: https\n", tok.Token, user)
+	hosts := fmt.Sprintf("# ent-managed\ngithub.com:\n    oauth_token: %s\n    user: %s\n    git_protocol: https\n", tok.Token, user)
 	dir := filepath.Join(acc.home, ".config", "gh")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return time.Time{}, err

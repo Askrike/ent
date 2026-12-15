@@ -170,7 +170,7 @@ func TestDeviceCodesAreBoundedAndTheirTokensAreNotStored(t *testing.T) {
 		t.Fatalf("a token exists before the CLI polled for it: %+v", tokens)
 	}
 	poll := decode[api.DevicePoll](t, callBody(s, "POST", "/api/v1/auth/device/poll", "", `{"code":"`+start.Code+`"}`))
-	if poll.Status != "approved" || !strings.HasPrefix(poll.Token, "bat_") {
+	if poll.Status != "approved" || !strings.HasPrefix(poll.Token, "ent_") {
 		t.Fatalf("poll: %+v", poll)
 	}
 	if p, ok := s.tokenPrincipal(t.Context(), poll.Token); !ok || p.user.ID != alice.ID {

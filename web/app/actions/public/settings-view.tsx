@@ -314,7 +314,7 @@ export const SettingsView = clientEntry(
     }
 
     function reposCacheKey() {
-      return `bat:github-repos:${handle.props.user?.id ?? ''}`
+      return `ent:github-repos:${handle.props.user?.id ?? ''}`
     }
 
     function cachedRepos(): Pick<Repo, 'fullName' | 'private'>[] | null {

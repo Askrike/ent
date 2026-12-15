@@ -103,7 +103,7 @@ type StreamHeader struct {
 }
 
 const (
-	HeaderSandbox = "X-Bat-Sandbox"
+	HeaderSandbox = "X-Ent-Sandbox"
 	MetadataPort  = 7777
 
 	GitHubUserTokenRotationLead = 5 * time.Minute

@@ -4,7 +4,7 @@ import { redirect } from 'remix/response/redirect'
 import { createController } from 'remix/router'
 
 import { assets, documentAssets } from '../assets.ts'
-import { BatApiError, BatApiUnreachable, batApiUrl, createBatApi, type BatApi } from '../bat-api.ts'
+import { ServerApiError, ServerApiUnreachable, serverApiUrl, createServerApi, type ServerApi } from '../server-api.ts'
 import type { AppContext } from '../router.ts'
 import { loadServiceWorker, manifest } from '../pwa.ts'
 import { routes } from '../routes.ts'
@@ -46,7 +46,7 @@ import { WorkerView } from './public/worker-view.tsx'
 import { WorkersView } from './public/workers-view.tsx'
 
 const isProduction = process.env.NODE_ENV === 'production'
-const devApiProxy = createFetchProxy(batApiUrl)
+const devApiProxy = createFetchProxy(serverApiUrl)
 
 function documentCacheHeaders(request: Request, status: number): Record<string, string> {
   if (status !== 200 || request.headers.get('X-Remix-Prefetch') !== 'true') return { 'Cache-Control': 'no-store' }
@@ -71,7 +71,7 @@ function unreachablePage(context: AppContext, error: unknown) {
     <AuthFrame>
       <div class="auth-card">
         <h1>Can’t reach the ent API</h1>
-        <p class="auth-sub">The dashboard is running, but the control plane at <code>{batApiUrl}</code> is not answering.</p>
+        <p class="auth-sub">The dashboard is running, but the control plane at <code>{serverApiUrl}</code> is not answering.</p>
         <div class="error-text">
           <Icon name="alert" size={14} />
           <span>{errorMessage(error)}</span>
@@ -87,14 +87,14 @@ function unreachablePage(context: AppContext, error: unknown) {
   )
 }
 
-type Session = { api: BatApi; status: Status }
+type Session = { api: ServerApi; status: Status }
 
 function isAdmin(status: Status) {
   return Boolean(status.user?.admin)
 }
 
 async function loadStatus(context: AppContext) {
-  let api = createBatApi(context.request)
+  let api = createServerApi(context.request)
   return { api, status: await api<Status>('/api/v1/status') }
 }
 
@@ -120,15 +120,15 @@ async function withSession(context: AppContext, handler: (session: Session) => P
   try {
     return await handler(session)
   } catch (error) {
-    if (error instanceof BatApiError && error.status === 401) return toLogin
-    if (error instanceof BatApiUnreachable) return unreachablePage(context, error)
+    if (error instanceof ServerApiError && error.status === 401) return toLogin
+    if (error instanceof ServerApiUnreachable) return unreachablePage(context, error)
     throw error
   }
 }
 
 const inboxes = new WeakMap<AppContext, Promise<ClaudeSession[] | undefined>>()
 
-function startInbox(context: AppContext, api: BatApi) {
+function startInbox(context: AppContext, api: ServerApi) {
   let inbox = api<ClaudeSession[]>(mySessionsPath).then(
     (sessions) => sessions ?? [],
     () => undefined,
@@ -183,7 +183,7 @@ type RepoChip = Pick<Repo, 'fullName' | 'private'>
 
 const lastReposByUser = new Map<string, RepoChip[]>()
 
-async function quickRepos(api: BatApi, userId: string | undefined) {
+async function quickRepos(api: ServerApi, userId: string | undefined) {
   let listed = api<Repo[]>('/api/v1/github/repos')
     .then((repos) => {
       let chips = (repos ?? []).map(({ fullName, private: isPrivate }) => ({ fullName, private: isPrivate }))
@@ -195,20 +195,20 @@ async function quickRepos(api: BatApi, userId: string | undefined) {
   return Promise.race([listed, new Promise<RepoChip[] | null>((resolve) => setTimeout(() => resolve(earlier), reposWaitMs))])
 }
 
-async function softFail<T, F>(request: Promise<T>, fallback: (error: BatApiError) => F): Promise<T | F> {
+async function softFail<T, F>(request: Promise<T>, fallback: (error: ServerApiError) => F): Promise<T | F> {
   try {
     return await request
   } catch (error) {
-    if (error instanceof BatApiError && error.status !== 401) return fallback(error)
+    if (error instanceof ServerApiError && error.status !== 401) return fallback(error)
     throw error
   }
 }
 
-function sessionsOrUndefined(api: BatApi, path: string) {
+function sessionsOrUndefined(api: ServerApi, path: string) {
   return softFail(api<ClaudeSession[]>(path).then((sessions) => sessions ?? []), () => undefined)
 }
 
-function sessionsOrError(api: BatApi, path: string): Promise<ClaudeSession[] | Error> {
+function sessionsOrError(api: ServerApi, path: string): Promise<ClaudeSession[] | Error> {
   return softFail(api<ClaudeSession[]>(path).then((sessions) => sessions ?? []), (error) => error)
 }
 
@@ -217,15 +217,15 @@ function unreachableSession(sandbox: Sandbox, sessionId: string): ClaudeSession 
   return { id: sessionId, sandboxId: sandbox.id, sandboxName: sandbox.name, title: '', startedAt: now, updatedAt: now, running: false, working: false, size: 0 }
 }
 
-function sandboxesOrNull(api: BatApi) {
+function sandboxesOrNull(api: ServerApi) {
   return softFail(api<Sandbox[]>(mySandboxesPath).then((sandboxes) => sandboxes ?? []), () => null)
 }
 
-function sessionModelOrUndefined(api: BatApi) {
+function sessionModelOrUndefined(api: ServerApi) {
   return softFail(api<Integrations>('/api/v1/integrations').then((integrations) => integrations?.sessionModel?.model ?? ''), () => undefined)
 }
 
-function healthOrNull(api: BatApi) {
+function healthOrNull(api: ServerApi) {
   return softFail(api<RoutinesHealth>('/api/v1/routines/health'), () => null)
 }
 
@@ -376,7 +376,7 @@ export default createController(routes, {
         try {
           sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}?followRename=1`)
         } catch (error) {
-          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sandboxes', 'Sandbox', routes.sandboxes.href())
+          if (error instanceof ServerApiError && error.status === 404) return notFound(context, status, 'sandboxes', 'Sandbox', routes.sandboxes.href())
           throw error
         }
         let renamed = renamedSandboxUrl(context.url, context.params.sandboxId, sandbox)
@@ -444,7 +444,7 @@ export default createController(routes, {
         try {
           routine = await api<Routine>(path)
         } catch (error) {
-          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'routines', 'Routine', routes.routines.href())
+          if (error instanceof ServerApiError && error.status === 404) return notFound(context, status, 'routines', 'Routine', routes.routines.href())
           throw error
         }
         let runs = (await api<Run[]>(`/api/v1/routines/${encodeURIComponent(routine.id)}/runs?limit=50`)) ?? []
@@ -467,7 +467,7 @@ export default createController(routes, {
         try {
           sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}?followRename=1`)
         } catch (error) {
-          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sessions', 'Sandbox', routes.sessions.href())
+          if (error instanceof ServerApiError && error.status === 404) return notFound(context, status, 'sessions', 'Sandbox', routes.sessions.href())
           throw error
         }
         let renamed = renamedSandboxUrl(context.url, context.params.sandboxId, sandbox)
@@ -482,7 +482,7 @@ export default createController(routes, {
           session = Array.isArray(fresh) ? findSession(fresh) : undefined
           if (!session) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
         }
-        if (!session && listing instanceof BatApiError && listing.status === 404) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
+        if (!session && listing instanceof ServerApiError && listing.status === 404) return notFound(context, status, 'sessions', 'Session', routes.sessions.href())
         session ??= unreachableSession(sandbox, context.params.sessionId)
         let everyone = (await inboxes.get(context)) ?? []
         let parent = parentOf(session, everyone)
@@ -503,7 +503,7 @@ export default createController(routes, {
           let sandbox = await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(context.params.sandboxId)}`)
           request = await api<SiteLoginRequest>(`/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/login-requests/${encodeURIComponent(context.params.requestId)}`)
         } catch (error) {
-          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'sandboxes', 'Sign-in request', routes.sandboxes.href())
+          if (error instanceof ServerApiError && error.status === 404) return notFound(context, status, 'sandboxes', 'Sign-in request', routes.sandboxes.href())
           throw error
         }
         return page(context, status, 'sandboxes', `Sign in to ${request.site}`, <SiteLoginView request={request} now={Date.now()} />)
@@ -546,17 +546,17 @@ export default createController(routes, {
       })
     },
     async share(context) {
-      let api = createBatApi(context.request)
+      let api = createServerApi(context.request)
       let shared: SharedSession
       let status: Status
       try {
         status = await api<Status>('/api/v1/status')
         shared = await api<SharedSession>(`/api/v1/shared/${encodeURIComponent(context.params.token)}`)
       } catch (error) {
-        if (error instanceof BatApiError && error.status === 401) {
+        if (error instanceof ServerApiError && error.status === 401) {
           return redirect(`${routes.login.href()}?next=${encodeURIComponent(context.url.pathname)}`, 303)
         }
-        if (error instanceof BatApiError && error.status === 404) {
+        if (error instanceof ServerApiError && error.status === 404) {
           return renderDocument(
             context,
             'Link not found',
@@ -580,12 +580,12 @@ export default createController(routes, {
       )
     },
     async file(context) {
-      let api = createBatApi(context.request)
+      let api = createServerApi(context.request)
       let file: FileLink
       try {
         file = await api<FileLink>(`/api/v1/files/${encodeURIComponent(context.params.token)}`)
       } catch (error) {
-        if (error instanceof BatApiError && (error.status === 404 || error.status === 410)) {
+        if (error instanceof ServerApiError && (error.status === 404 || error.status === 410)) {
           return renderDocument(
             context,
             error.status === 410 ? 'Link expired' : 'Link not found',
@@ -620,7 +620,7 @@ export default createController(routes, {
         try {
           worker = await api<Worker>(`/api/v1/nodes/${encodeURIComponent(context.params.workerId)}`)
         } catch (error) {
-          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'workers', 'Worker', routes.workers.href())
+          if (error instanceof ServerApiError && error.status === 404) return notFound(context, status, 'workers', 'Worker', routes.workers.href())
           throw error
         }
         let sandboxes = (await api<Sandbox[]>('/api/v1/sandboxes')) ?? []
@@ -646,7 +646,7 @@ export default createController(routes, {
         try {
           detail = await api<AdminUserDetail>(`/api/v1/admin/users/${encodeURIComponent(context.params.userId)}`)
         } catch (error) {
-          if (error instanceof BatApiError && error.status === 404) return notFound(context, status, 'users', 'User', routes.users.href())
+          if (error instanceof ServerApiError && error.status === 404) return notFound(context, status, 'users', 'User', routes.users.href())
           throw error
         }
         return page(context, status, 'users', detail.login || 'User', <UserView detail={detail} currentUserId={status.user?.id ?? ''} zone={userZone(status)} now={Date.now()} />)

@@ -275,7 +275,7 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 }
 
 const (
-	manifestCookie   = "bat_github_manifest"
+	manifestCookie   = "ent_github_manifest"
 	manifestStateTTL = time.Hour
 )
 

@@ -89,7 +89,7 @@ func (b *ImageBuilder) progress(step string, pct int) {
 
 func (b *ImageBuilder) Ensure(ctx context.Context) {
 	st := b.Status()
-	if st.State == api.ImageReady && (st.Version == ImageVersion() || os.Getenv("BAT_AUTO_REBUILD_IMAGE") == "0") {
+	if st.State == api.ImageReady && (st.Version == ImageVersion() || os.Getenv("ENT_AUTO_REBUILD_IMAGE") == "0") {
 		return
 	}
 	b.Rebuild(ctx)
@@ -131,13 +131,13 @@ type cloudImageSource struct {
 }
 
 func cloudImage() (cloudImageSource, error) {
-	custom := strings.TrimSpace(os.Getenv("BAT_CLOUD_IMAGE_URL"))
+	custom := strings.TrimSpace(os.Getenv("ENT_CLOUD_IMAGE_URL"))
 	if custom == "" {
 		return cloudImageSource{URL: ubuntuCloudImageDir + fmt.Sprintf("noble-server-cloudimg-%s.img", runtime.GOARCH)}, nil
 	}
-	sum := strings.ToLower(strings.TrimSpace(os.Getenv("BAT_CLOUD_IMAGE_SHA256")))
+	sum := strings.ToLower(strings.TrimSpace(os.Getenv("ENT_CLOUD_IMAGE_SHA256")))
 	if !validSHA256(sum) {
-		return cloudImageSource{}, errors.New("BAT_CLOUD_IMAGE_URL is set, so BAT_CLOUD_IMAGE_SHA256 must hold the image's sha256")
+		return cloudImageSource{}, errors.New("ENT_CLOUD_IMAGE_URL is set, so ENT_CLOUD_IMAGE_SHA256 must hold the image's sha256")
 	}
 	return cloudImageSource{URL: custom, SHA256: sum}, nil
 }
@@ -365,21 +365,21 @@ func (b *ImageBuilder) download(ctx context.Context, url, dst, wantSHA256 string
 }
 
 var (
-	stepRe = regexp.MustCompile(`BAT_STEP (\d+)/(\d+) (.+)`)
+	stepRe = regexp.MustCompile(`ENT_STEP (\d+)/(\d+) (.+)`)
 	ansiRe = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]")
 )
 
 func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
-	userData := "#cloud-config\nhostname: bat-image\nwrite_files:\n  - path: /var/lib/bat-build/provision.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
+	userData := "#cloud-config\nhostname: ent-image\nwrite_files:\n  - path: /var/lib/ent-build/provision.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
 		base64.StdEncoding.EncodeToString([]byte(provisionScript)) +
-		"\n  - path: /var/lib/bat-build/export-kernel.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
+		"\n  - path: /var/lib/ent-build/export-kernel.sh\n    permissions: '0755'\n    encoding: b64\n    content: " +
 		base64.StdEncoding.EncodeToString([]byte(exportKernelScript)) +
-		"\nruncmd:\n  - [bash, -c, \"if /var/lib/bat-build/provision.sh > /var/log/bat-build.log 2>&1; then /var/lib/bat-build/export-kernel.sh > /dev/ttyS0 2>&1; echo BAT_PROVISION_OK > /dev/ttyS0; else { echo BAT_LOG_BEGIN; tail -n 60 /var/log/bat-build.log; echo BAT_PROVISION_FAILED; } > /dev/ttyS0; fi; sync; poweroff\"]\n"
+		"\nruncmd:\n  - [bash, -c, \"if /var/lib/ent-build/provision.sh > /var/log/ent-build.log 2>&1; then /var/lib/ent-build/export-kernel.sh > /dev/ttyS0 2>&1; echo ENT_PROVISION_OK > /dev/ttyS0; else { echo ENT_LOG_BEGIN; tail -n 60 /var/log/ent-build.log; echo ENT_PROVISION_FAILED; } > /dev/ttyS0; fi; sync; poweroff\"]\n"
 	ip := b.net.Nth(b.net.Size() - 3)
 	mac := macAddress("builder")
 	network := fmt.Sprintf("version: 2\nethernets:\n  primary:\n    match:\n      macaddress: \"%s\"\n    set-name: eth0\n    addresses: [%s/%d]\n    routes:\n      - to: default\n        via: %s\n    nameservers:\n      addresses: [1.1.1.1, 8.8.8.8]\n", mac, ip, b.net.Prefix, b.net.Gateway)
 	if err := WriteSeedISO(filepath.Join(dir, "seed.iso"), "cidata", []SeedFile{
-		{Name: "meta-data", Content: []byte("instance-id: bat-builder-" + strconv.FormatInt(time.Now().Unix(), 10) + "\nlocal-hostname: bat-image\n")},
+		{Name: "meta-data", Content: []byte("instance-id: ent-builder-" + strconv.FormatInt(time.Now().Unix(), 10) + "\nlocal-hostname: ent-image\n")},
 		{Name: "user-data", Content: []byte(userData)},
 		{Name: "network-config", Content: []byte(network)},
 	}); err != nil {
@@ -394,7 +394,7 @@ func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 	if total/1024/2 < mem {
 		mem = total / 1024 / 2
 	}
-	v := &VM{ID: "builder", Name: "bat-image", CPUs: cpus, MemoryMB: mem, IP: ip.String(), MAC: mac, Tap: tapName("builder"), Disk: "disk.raw"}
+	v := &VM{ID: "builder", Name: "ent-image", CPUs: cpus, MemoryMB: mem, IP: ip.String(), MAC: mac, Tap: tapName("builder"), Disk: "disk.raw"}
 	if err := prepareVMMDir(dir, vmmBuilderUID, "disk.raw", kernelDiskName); err != nil {
 		return err
 	}
@@ -432,11 +432,11 @@ func (b *ImageBuilder) provision(ctx context.Context, dir string) error {
 				}
 			}
 			switch {
-			case strings.Contains(line, "BAT_PROVISION_OK"):
+			case strings.Contains(line, "ENT_PROVISION_OK"):
 				ok = true
-			case strings.Contains(line, "BAT_LOG_BEGIN"):
+			case strings.Contains(line, "ENT_LOG_BEGIN"):
 				tail = nil
-			case strings.Contains(line, "BAT_PROVISION_FAILED"):
+			case strings.Contains(line, "ENT_PROVISION_FAILED"):
 				failed = true
 			}
 		})

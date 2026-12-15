@@ -6,15 +6,15 @@ import (
 )
 
 func TestWorkerUnitIsHardenedButKeepsVMsAlive(t *testing.T) {
-	unit := workerUnit("/usr/local/bin/bat", "/var/lib/bat")
+	unit := workerUnit("/usr/local/bin/ent", "/var/lib/ent")
 	for _, want := range []string{
-		"ExecStart=/usr/local/bin/bat worker run --data /var/lib/bat\n",
+		"ExecStart=/usr/local/bin/ent worker run --data /var/lib/ent\n",
 		"KillMode=process\n",
 		"ExecStartPre=+/bin/sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward; : >> /run/xtables.lock'\n",
 		"OOMScoreAdjust=-900\n",
 		"NoNewPrivileges=yes\n",
 		"ProtectSystem=strict\n",
-		"ReadWritePaths=/var/lib/bat\n",
+		"ReadWritePaths=/var/lib/ent\n",
 		"ProtectHome=yes\n",
 		"PrivateTmp=yes\n",
 		"ProtectKernelTunables=yes\n",
@@ -45,20 +45,20 @@ func TestWorkerUnitIsHardenedButKeepsVMsAlive(t *testing.T) {
 	if !strings.Contains(caps, "CAP_NET_ADMIN") || !strings.Contains(caps, "CAP_KILL") || !strings.Contains(caps, "CAP_CHOWN") {
 		t.Errorf("worker lost a capability it needs: %s", caps)
 	}
-	if !strings.Contains(workerUnit("/usr/local/bin/bat", "/home/me/bat"), "ProtectHome=read-only\n") {
+	if !strings.Contains(workerUnit("/usr/local/bin/ent", "/home/me/ent"), "ProtectHome=read-only\n") {
 		t.Error("a data dir under /home would be hidden from the worker")
 	}
 }
 
 func TestInstalledFilesEnableForwardingAndSlice(t *testing.T) {
-	files := installedFiles("/usr/local/bin/bat", "/var/lib/bat")
+	files := installedFiles("/usr/local/bin/ent", "/var/lib/ent")
 	if files[sysctlPath] != "net.ipv4.ip_forward = 1\n" {
 		t.Errorf("sysctl %q", files[sysctlPath])
 	}
 	if !strings.Contains(files[vmSliceUnitPath], "[Slice]\nCPUWeight=50\n") {
 		t.Errorf("slice %q", files[vmSliceUnitPath])
 	}
-	if files[systemdUnitPath] != workerUnit("/usr/local/bin/bat", "/var/lib/bat") {
+	if files[systemdUnitPath] != workerUnit("/usr/local/bin/ent", "/var/lib/ent") {
 		t.Error("unit differs")
 	}
 }

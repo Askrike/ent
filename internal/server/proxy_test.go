@@ -187,7 +187,7 @@ func TestDevServerHostEnv(t *testing.T) {
 	}
 }
 
-func TestPreviewLinksMadeBeforeTheRenameStillOpen(t *testing.T) {
+func TestSignedPreviewLinksOpen(t *testing.T) {
 	s := newTestServer(t)
 	alice := addUser(t, s, "alice", false)
 	token := userToken(t, s, alice)
@@ -197,10 +197,9 @@ func TestPreviewLinksMadeBeforeTheRenameStillOpen(t *testing.T) {
 	if !strings.Contains(link, "?_ent=") {
 		t.Fatalf("new links should carry _ent: %s", link)
 	}
-	legacy := strings.Replace(link, "?_ent=", "?_bat=", 1)
-	rec := openPreview(t, s, legacy)
+	rec := openPreview(t, s, link)
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
-		t.Fatalf("link with _bat: got %d to %q", rec.Code, rec.Header().Get("Location"))
+		t.Fatalf("signed link: got %d to %q", rec.Code, rec.Header().Get("Location"))
 	}
 	previewCookieFrom(t, rec)
 }

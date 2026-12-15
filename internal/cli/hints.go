@@ -80,7 +80,7 @@ func errorHint(err error) string {
 	}
 	switch {
 	case ae.Status == http.StatusNotFound && ae.Message == fmt.Sprintf("sandbox %q not found", ae.Sandbox):
-		if os.Getenv("BAT_SANDBOX_TOKEN") != "" && ae.Sandbox == os.Getenv("BAT_SANDBOX_NAME") {
+		if os.Getenv("ENT_SANDBOX_TOKEN") != "" && ae.Sandbox == os.Getenv("ENT_SANDBOX_NAME") {
 			return ae.Sandbox + " is this sandbox, and the ent CLI here only reaches sandboxes created from it; run claude or other commands here directly"
 		}
 		if name := closestSandbox(ae.Sandbox); name != "" {

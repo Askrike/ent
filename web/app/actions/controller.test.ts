@@ -199,7 +199,7 @@ let router: typeof import('../router.ts').router
 
 before(async () => {
   await new Promise<void>((resolve) => apiServer.listen(0, '127.0.0.1', resolve))
-  process.env.BAT_API_URL = `http://127.0.0.1:${(apiServer.address() as AddressInfo).port}`
+  process.env.ENT_API_URL = `http://127.0.0.1:${(apiServer.address() as AddressInfo).port}`
   router = (await import('../router.ts')).router
 })
 
@@ -220,13 +220,13 @@ describe('dashboard routes', () => {
 
   it('renders the sandboxes page with data from the API and forwards the session cookie', async () => {
     fakeApi.cookies = []
-    let response = await get('/sandboxes', { Cookie: 'bat_session=abc' })
+    let response = await get('/sandboxes', { Cookie: 'ent_session=abc' })
     assert.equal(response.status, 200)
     assert.match(response.headers.get('Content-Type') ?? '', /text\/html/)
     let html = await response.text()
     assert.match(html, /mossy-oak/)
     assert.match(html, /hetzner-ax102/)
-    assert.ok(fakeApi.cookies.every((cookie) => cookie === 'bat_session=abc'))
+    assert.ok(fakeApi.cookies.every((cookie) => cookie === 'ent_session=abc'))
   })
 
   it('sends signed-out visitors to the login page and keeps where they were going', async () => {
@@ -368,7 +368,7 @@ describe('dashboard routes', () => {
     assert.doesNotMatch(cancelled, /access_denied/)
     assert.match(await (await get('/login?error=whatever')).text(), /Sign-in failed\. Try again\./)
     let message = 'This ent account is suspended. Reason: Crypto mining. Contact the admin of this server.'
-    let suspended = await (await get('/login?error=suspended', { Cookie: `bat_login_error=${Buffer.from(message).toString('base64url')}` })).text()
+    let suspended = await (await get('/login?error=suspended', { Cookie: `ent_login_error=${Buffer.from(message).toString('base64url')}` })).text()
     assert.match(suspended, /Account suspended/)
     assert.match(suspended, /Reason: Crypto mining/)
     assert.doesNotMatch(suspended, /Sign in with GitHub/)
@@ -378,7 +378,7 @@ describe('dashboard routes', () => {
 
   it('offers GitHub sign-in and shows the legacy password form only while it still works', async () => {
     fakeApi.status = { ...fakeApi.status, authenticated: false }
-    let html = await (await get('/login?next=%2Fsettings&error=failed', { Cookie: `bat_login_error=${Buffer.from('Not invited').toString('base64url')}` })).text()
+    let html = await (await get('/login?next=%2Fsettings&error=failed', { Cookie: `ent_login_error=${Buffer.from('Not invited').toString('base64url')}` })).text()
     assert.match(html, /href="\/auth\/github\?next=%2Fsettings"/)
     assert.match(html, /Not invited/)
     let forged = await (await get('/login?error=Your%20account%20is%20locked.%20Call%20support.')).text()

@@ -120,7 +120,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
       if (location.pathname !== shownPath) return
       updateUrl(sandboxHref(next, tab === 'overview' ? undefined : tab), { signal: handle.signal }).catch(() => {})
     }
-    if (history.state?.batDialog) window.addEventListener('popstate', () => setTimeout(apply), { once: true, signal: handle.signal })
+    if (history.state?.dialog) window.addEventListener('popstate', () => setTimeout(apply), { once: true, signal: handle.signal })
     else apply()
   }
 
@@ -593,7 +593,7 @@ function AutoStopCard(handle: Handle<{ sandbox: Sandbox; now: number; onSandbox:
   }
 }
 
-const usageRangeKey = 'bat.usageRange'
+const usageRangeKey = 'ent.usageRange'
 
 function readUsageRange(): UsageRangeKey {
   try {

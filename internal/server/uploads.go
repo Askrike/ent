@@ -22,7 +22,7 @@ const (
 	uploadMaxBytes  = 50 << 20
 	uploadTimeout   = 2 * time.Minute
 	uploadNameLimit = 100
-	uploadRoot      = "/home/user/.bat/uploads"
+	uploadRoot      = "/home/user/.ent/uploads"
 )
 
 var uploadDirPattern = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}-[0-9a-f]{6}$`)

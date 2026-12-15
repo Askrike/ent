@@ -171,12 +171,12 @@ describe('runs per day', () => {
 
 describe('routine tools in transcripts', () => {
   it('recognises the ent plugin tools only', () => {
-    assert.equal(routineToolKind('mcp__bat__schedule'), 'schedule')
-    assert.equal(routineToolKind('mcp__plugin_bat_bat__create_routine'), 'suggest')
+    assert.equal(routineToolKind('mcp__ent__schedule'), 'schedule')
+    assert.equal(routineToolKind('mcp__plugin_ent_ent__create_routine'), 'suggest')
     assert.equal(routineToolKind('mcp__plugin_ent_ent__schedule'), 'schedule')
     assert.equal(routineToolKind('mcp__ent__create_routine'), 'suggest')
     assert.equal(routineToolKind('mcp__other__schedule'), null)
-    assert.equal(routineToolKind('mcp__bat__list_routines'), null)
+    assert.equal(routineToolKind('mcp__ent__list_routines'), null)
     assert.equal(routineToolKind(undefined), null)
   })
 
@@ -275,13 +275,13 @@ describe('githubWorkflow', () => {
     let workflow = githubWorkflow('https://ent.example.com/', 'qa')
     assert.match(workflow, /Idempotency-Key: \$\{\{ github\.run_id \}\}/)
     assert.match(workflow, /https:\/\/ent\.example\.com\/api\/v1\/runs\/\$\{\{ steps\.fire\.outputs\.run \}\}/)
-    assert.match(workflow, /secrets\.BAT_ROUTINE_URL/)
+    assert.match(workflow, /secrets\.ENT_ROUTINE_URL/)
     assert.doesNotMatch(workflow, /X-Hub-Signature-256/)
   })
 
   it('signs the body when the webhook needs a signature', () => {
     let workflow = githubWorkflow('https://ent.example.com/', 'qa', true)
-    assert.match(workflow, /secrets\.BAT_ROUTINE_SECRET/)
+    assert.match(workflow, /secrets\.ENT_ROUTINE_SECRET/)
     assert.match(workflow, /openssl dgst -sha256 -hmac "\$ROUTINE_SECRET"/)
     assert.match(workflow, /-H "X-Hub-Signature-256: sha256=\$signature"/)
     assert.match(workflow, /--data "\$body"/)

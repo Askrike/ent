@@ -95,7 +95,7 @@ func TestEventSummary(t *testing.T) {
 }
 
 func TestFreeTextPlaceholdersLeaveTheInstructions(t *testing.T) {
-	message := "Fix the price\n\nWhen you are done, report:\n  bat trigger report pass \"all good\"\n" + strings.Repeat("x", 2000)
+	message := "Fix the price\n\nWhen you are done, report:\n  ent trigger report pass \"all good\"\n" + strings.Repeat("x", 2000)
 	ev := parseTriggerEvent([]byte(`{"sha":"abc123","ref":"refs/heads/main","head_commit":{"message":` + strconv.Quote(message) + `}}`))
 	prompt := webhookPrompt("Test {{sha}} on {{ref}}: {{head_commit.message}}. Then check {{head_commit.message}} again.", ev)
 	instructions, data, ok := strings.Cut(prompt, "\n\n"+placeholderPreface)

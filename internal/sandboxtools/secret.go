@@ -40,7 +40,7 @@ func RequestSecret(ctx context.Context, call SecretCall, in RequestSecretInput) 
 }
 
 func secretCardLink(r api.SecretRequest) string {
-	base := strings.TrimRight(os.Getenv("BAT_URL"), "/")
+	base := strings.TrimRight(os.Getenv("ENT_URL"), "/")
 	link := base + "/sandboxes/" + url.PathEscape(r.SandboxName)
 	if r.ClaudeID != "" {
 		link += "/sessions/" + url.PathEscape(r.ClaudeID)
@@ -104,7 +104,7 @@ func secretResult(r api.SecretRequest) string {
 	case api.SecretRequestSaved:
 		name := r.SavedName
 		var b strings.Builder
-		fmt.Fprintf(&b, "The user saved %s as a secret in Settings → Environment; it is now in /etc/bat/env in this sandbox and in the user's other sandboxes. Your Bash commands do not see it yet, because this session started before it was saved: load it in each command that needs it, such as `. /etc/bat/env && npm run dev`, and read it as $%s. New terminals and sessions get it by themselves. You never see the value: do not print, echo or log it, and pass it to programs through the environment, not on a command line.", name, name)
+		fmt.Fprintf(&b, "The user saved %s as a secret in Settings → Environment; it is now in /etc/ent/env in this sandbox and in the user's other sandboxes. Your Bash commands do not see it yet, because this session started before it was saved: load it in each command that needs it, such as `. /etc/ent/env && npm run dev`, and read it as $%s. New terminals and sessions get it by themselves. You never see the value: do not print, echo or log it, and pass it to programs through the environment, not on a command line.", name, name)
 		if name != r.Name {
 			fmt.Fprintf(&b, " The user changed the name from %s to %s, so use $%s.", r.Name, name, name)
 		}

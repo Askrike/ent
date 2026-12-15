@@ -112,17 +112,17 @@ var sandboxBlockedNets = []string{
 
 func sandboxAllowedNets() ([]string, error) {
 	var nets []string
-	for _, field := range strings.FieldsFunc(os.Getenv("BAT_SANDBOX_ALLOW_NETS"), func(r rune) bool { return r == ',' || r == ' ' }) {
+	for _, field := range strings.FieldsFunc(os.Getenv("ENT_SANDBOX_ALLOW_NETS"), func(r rune) bool { return r == ',' || r == ' ' }) {
 		_, n, err := net.ParseCIDR(field)
 		if err != nil {
 			if ip := net.ParseIP(field).To4(); ip != nil {
 				nets = append(nets, ip.String()+"/32")
 				continue
 			}
-			return nil, fmt.Errorf("BAT_SANDBOX_ALLOW_NETS: %q is not an IPv4 address or CIDR", field)
+			return nil, fmt.Errorf("ENT_SANDBOX_ALLOW_NETS: %q is not an IPv4 address or CIDR", field)
 		}
 		if n.IP.To4() == nil {
-			return nil, fmt.Errorf("BAT_SANDBOX_ALLOW_NETS: %q is not IPv4", field)
+			return nil, fmt.Errorf("ENT_SANDBOX_ALLOW_NETS: %q is not IPv4", field)
 		}
 		nets = append(nets, n.String())
 	}
@@ -134,9 +134,9 @@ func (n Network) firewall(blockedPorts []int) error {
 	if err != nil {
 		return err
 	}
-	exec.Command("nft", "delete", "table", "inet", "bat").Run()
-	exec.Command("nft", "delete", "table", "ip", "batnat").Run()
-	exec.Command("nft", "delete", "table", "bridge", "bat_guard").Run()
+	exec.Command("nft", "delete", "table", "inet", "ent").Run()
+	exec.Command("nft", "delete", "table", "ip", "entnat").Run()
+	exec.Command("nft", "delete", "table", "bridge", "ent_guard").Run()
 	return runInput(n.firewallRules(allowed, blockedPorts), "nft", "-f", "-")
 }
 
@@ -158,9 +158,9 @@ func blockedPortsElements(ports []int) string {
 }
 
 func blockedPortsUpdate(ports []int) string {
-	script := fmt.Sprintf("flush set inet bat %s\n", blockedPortsSet)
+	script := fmt.Sprintf("flush set inet ent %s\n", blockedPortsSet)
 	if len(ports) > 0 {
-		script += fmt.Sprintf("add element inet bat %s { %s }\n", blockedPortsSet, portList(ports))
+		script += fmt.Sprintf("add element inet ent %s { %s }\n", blockedPortsSet, portList(ports))
 	}
 	return script
 }
@@ -174,7 +174,7 @@ func (n Network) firewallRules(allowed []string, blockedPorts []int) string {
 	if len(allowed) > 0 {
 		allowRule = fmt.Sprintf("\n\t\tiifname \"%s\" ip daddr { %s } accept", BridgeName, strings.Join(allowed, ", "))
 	}
-	return fmt.Sprintf(`table bridge bat_guard {
+	return fmt.Sprintf(`table bridge ent_guard {
 	set addrs {
 		type ifname . ipv4_addr
 	}
@@ -194,7 +194,7 @@ func (n Network) firewallRules(allowed []string, blockedPorts []int) string {
 		iifname "bt*" oifname "bt*" drop
 	}
 }
-table inet bat {
+table inet ent {
 	set %[7]s {
 		type inet_service%[8]s
 	}
@@ -216,7 +216,7 @@ table inet bat {
 		oifname "%[1]s" drop
 	}
 }
-table ip batnat {
+table ip entnat {
 	chain postrouting {
 		type nat hook postrouting priority 100; policy accept;
 		ip saddr %[4]s oifname != "%[1]s" masquerade
@@ -289,15 +289,15 @@ func tapAddress(name, ip string) string {
 }
 
 func guardTap(name, ip, mac string) error {
-	if err := run("nft", "add", "element", "bridge", "bat_guard", "macs", tapAddress(name, mac)); err != nil {
+	if err := run("nft", "add", "element", "bridge", "ent_guard", "macs", tapAddress(name, mac)); err != nil {
 		return err
 	}
-	return run("nft", "add", "element", "bridge", "bat_guard", "addrs", tapAddress(name, ip))
+	return run("nft", "add", "element", "bridge", "ent_guard", "addrs", tapAddress(name, ip))
 }
 
 func deleteTap(name, ip, mac string) {
-	exec.Command("nft", "delete", "element", "bridge", "bat_guard", "addrs", tapAddress(name, ip)).Run()
-	exec.Command("nft", "delete", "element", "bridge", "bat_guard", "macs", tapAddress(name, mac)).Run()
+	exec.Command("nft", "delete", "element", "bridge", "ent_guard", "addrs", tapAddress(name, ip)).Run()
+	exec.Command("nft", "delete", "element", "bridge", "ent_guard", "macs", tapAddress(name, mac)).Run()
 	if linkExists(name) {
 		exec.Command("ip", "link", "del", name).Run()
 	}

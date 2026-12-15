@@ -20,7 +20,7 @@ const (
 	usageWindow   = 24 * time.Hour
 )
 
-var UsageFile = "/run/bat/usage"
+var UsageFile = "/run/ent/usage"
 
 type cpuTimes struct {
 	busy, total uint64

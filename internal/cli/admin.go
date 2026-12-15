@@ -54,7 +54,7 @@ func loginCmd() *cobra.Command {
 		Use:     "login [url]",
 		GroupID: "admin",
 		Short:   "Log the CLI in to an ent server",
-		Example: "  ent login ent.example.com\n  ent login https://ent.example.com --token bat_...",
+		Example: "  ent login ent.example.com\n  ent login https://ent.example.com --token ent_...",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, _ := client.LoadConfig()
@@ -146,7 +146,7 @@ func logoutCmd() *cobra.Command {
 				return err
 			}
 			success("logged out")
-			if os.Getenv("BAT_SANDBOX_TOKEN") != "" {
+			if os.Getenv("ENT_SANDBOX_TOKEN") != "" {
 				fmt.Fprintln(os.Stderr, dim("  ent keeps working here with this sandbox's own access."))
 			}
 			return nil
@@ -410,7 +410,7 @@ func workerCmd() *cobra.Command {
 				return err
 			}
 			if join.URL == "" || token == "" {
-				return errors.New("--url and a join token are required; get them from 'ent worker add' or the dashboard and pass the token in BAT_JOIN_TOKEN")
+				return errors.New("--url and a join token are required; get them from 'ent worker add' or the dashboard and pass the token in ENT_JOIN_TOKEN")
 			}
 			join.Token = token
 			join.Root = dataDir
@@ -422,7 +422,7 @@ func workerCmd() *cobra.Command {
 		},
 	}
 	joinCmd.Flags().StringVar(&join.URL, "url", "", "URL of the ent server")
-	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token; prefer the BAT_JOIN_TOKEN environment variable, or pass - to read it from stdin")
+	joinCmd.Flags().StringVar(&join.Token, "token", "", "single-use join token; prefer the ENT_JOIN_TOKEN environment variable, or pass - to read it from stdin")
 	joinCmd.Flags().BoolVar(&join.InsecureHTTP, "insecure-http", false, "allow a plain http:// server URL that is not on this machine (sends the worker token unencrypted)")
 	joinCmd.Flags().StringVar(&join.Name, "name", "", "worker name (defaults to the hostname)")
 	joinCmd.Flags().StringVar(&join.Group, "group", "", "worker group (default "+api.DefaultGroup+")")
@@ -438,7 +438,7 @@ func workerCmd() *cobra.Command {
 	}
 	installUnitCmd := &cobra.Command{
 		Use:   "install-unit",
-		Short: "Write or update the hardened bat-worker systemd service and restart it (run as root on the server)",
+		Short: "Write or update the hardened ent-worker systemd service and restart it (run as root on the server)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return worker.InstallUnit(dataDir)
@@ -474,7 +474,7 @@ func joinToken(flag string, stdin io.Reader) (string, error) {
 	if flag != "" {
 		return strings.TrimSpace(flag), nil
 	}
-	return strings.TrimSpace(os.Getenv("BAT_JOIN_TOKEN")), nil
+	return strings.TrimSpace(os.Getenv("ENT_JOIN_TOKEN")), nil
 }
 
 func readSecret(prompt string) (string, error) {

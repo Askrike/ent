@@ -309,7 +309,7 @@ type HookEvent struct {
 	SessionCrons         any    `json:"session_crons,omitempty"`
 	Message              string `json:"message,omitempty"`
 	NotificationType     string `json:"notification_type,omitempty"`
-	ClaudePID            int    `json:"bat_claude_pid,omitempty"`
+	ClaudePID            int    `json:"ent_claude_pid,omitempty"`
 }
 
 type ToolCaller struct {

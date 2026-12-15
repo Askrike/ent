@@ -93,18 +93,18 @@ func TestSignedUbuntuSHA256(t *testing.T) {
 }
 
 func TestCustomCloudImageNeedsASHA256(t *testing.T) {
-	t.Setenv("BAT_CLOUD_IMAGE_URL", "")
+	t.Setenv("ENT_CLOUD_IMAGE_URL", "")
 	src, err := cloudImage()
 	if err != nil || !strings.HasPrefix(src.URL, ubuntuCloudImageDir) || src.SHA256 != "" {
 		t.Fatalf("default image %+v, %v", src, err)
 	}
-	t.Setenv("BAT_CLOUD_IMAGE_URL", "https://mirror.example.com/noble.img")
-	t.Setenv("BAT_CLOUD_IMAGE_SHA256", "")
+	t.Setenv("ENT_CLOUD_IMAGE_URL", "https://mirror.example.com/noble.img")
+	t.Setenv("ENT_CLOUD_IMAGE_SHA256", "")
 	if _, err := cloudImage(); err == nil {
-		t.Fatal("a custom image URL was accepted without BAT_CLOUD_IMAGE_SHA256")
+		t.Fatal("a custom image URL was accepted without ENT_CLOUD_IMAGE_SHA256")
 	}
 	sum := sumOf([]byte("image"))
-	t.Setenv("BAT_CLOUD_IMAGE_SHA256", strings.ToUpper(sum))
+	t.Setenv("ENT_CLOUD_IMAGE_SHA256", strings.ToUpper(sum))
 	src, err = cloudImage()
 	if err != nil || src.SHA256 != sum {
 		t.Fatalf("custom image %+v, %v", src, err)

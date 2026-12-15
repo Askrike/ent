@@ -1,4 +1,4 @@
-export const sidebarWidthCookie = 'bat_sidebar_width'
+export const sidebarWidthCookie = 'ent_sidebar_width'
 export const defaultSidebarWidth = 228
 export const minSidebarWidth = 180
 export const maxSidebarWidth = 480

@@ -38,7 +38,7 @@ import type { Message, Routine, SessionEvent } from './types.ts'
 import { Spinner, prefersAutofocus } from './ui.tsx'
 import { every } from './poll.ts'
 
-const dismissedKey = 'bat-dismissed-messages'
+const dismissedKey = 'ent-dismissed-messages'
 
 function readDismissed() {
   try {

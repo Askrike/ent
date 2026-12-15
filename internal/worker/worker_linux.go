@@ -78,7 +78,7 @@ func Run(ctx context.Context, root string) error {
 	w.images.inUse = w.vms.BasesInUse
 	w.vms.onDelete = func() { w.images.GC(w.vms.BasesInUse()) }
 	if err := w.fetchAgent(ctx); err != nil {
-		w.log.Warn("could not download bat-agent from the control plane", "err", err)
+		w.log.Warn("could not download ent-agent from the control plane", "err", err)
 	}
 	w.vms.Adopt(ctx)
 	go w.serveMetadata(ctx)
@@ -108,9 +108,9 @@ func Run(ctx context.Context, root string) error {
 
 func (w *Worker) fetchAgent(ctx context.Context) error {
 	arch := nodeInfo(w.paths).Arch
-	changed, err := downloadAgent(ctx, http.DefaultClient, w.cfg.URL+"/download/bat-agent-linux-"+arch, w.paths.Agent())
+	changed, err := downloadAgent(ctx, http.DefaultClient, w.cfg.URL+"/download/ent-agent-linux-"+arch, w.paths.Agent())
 	if changed {
-		w.log.Info("downloaded bat-agent from the control plane")
+		w.log.Info("downloaded ent-agent from the control plane")
 	}
 	return err
 }
@@ -119,7 +119,7 @@ func (w *Worker) refreshAgent(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	if err := w.fetchAgent(ctx); err != nil {
-		w.log.Warn("could not refresh bat-agent from the control plane", "err", err)
+		w.log.Warn("could not refresh ent-agent from the control plane", "err", err)
 	}
 }
 

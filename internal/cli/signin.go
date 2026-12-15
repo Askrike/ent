@@ -233,7 +233,7 @@ func loginRequestPath(req api.SiteLoginRequest) string {
 }
 
 const (
-	terminalEnvVar  = "BAT_TERMINAL"
+	terminalEnvVar  = "ENT_TERMINAL"
 	confirmTimeout  = 10 * time.Minute
 	confirmNoClient = 3
 	confirmYes      = 0

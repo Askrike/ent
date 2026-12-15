@@ -49,7 +49,7 @@ func TestReservedDiskFromTheEnvironment(t *testing.T) {
 func TestAWorkerRefusesToStartWithABadReservation(t *testing.T) {
 	t.Setenv(reservedMemoryEnv, "half")
 	if _, err := reserveFromEnv(32768, 500); err == nil {
-		t.Fatal("a bad BAT_RESERVED_MEMORY_MB was accepted")
+		t.Fatal("a bad ENT_RESERVED_MEMORY_MB was accepted")
 	}
 	t.Setenv(reservedMemoryEnv, "8192")
 	t.Setenv(reservedDiskEnv, "40")

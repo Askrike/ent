@@ -22,7 +22,7 @@ func TestClaudeLoginFlow(t *testing.T) {
 		w.Write([]byte(`{"access_token":"sk-ant-oat01-abcdefghijklmnop","expires_in":31536000,"account":{"email_address":"me@example.com"}}`))
 	}))
 	defer fake.Close()
-	t.Setenv("BAT_CLAUDE_TOKEN_URL", fake.URL)
+	t.Setenv("ENT_CLAUDE_TOKEN_URL", fake.URL)
 	s := newTestServer(t)
 
 	rec := httptest.NewRecorder()

@@ -49,7 +49,7 @@ func TestRequestSecretReturnsTheSavedNameNotTheValue(t *testing.T) {
 	if fake.created.Name != "OPENAI_API_KEY" || fake.created.ToolUseID != "tu" || fake.created.ClaudeID != "c" {
 		t.Fatalf("created %+v", fake.created)
 	}
-	if !strings.Contains(out, "$OPENAI_KEY") || !strings.Contains(out, "changed the name from OPENAI_API_KEY to OPENAI_KEY") || !strings.Contains(out, ". /etc/bat/env") {
+	if !strings.Contains(out, "$OPENAI_KEY") || !strings.Contains(out, "changed the name from OPENAI_API_KEY to OPENAI_KEY") || !strings.Contains(out, ". /etc/ent/env") {
 		t.Fatal(out)
 	}
 	if len(progress) != 1 || !strings.Contains(progress[0], "/sandboxes/box/sessions/c") {

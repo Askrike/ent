@@ -348,7 +348,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return out, nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "set_sandbox_tools", Description: "Turn the tools Claude Code gets inside a sandbox on or off. browser: Playwright MCP on the desktop Chrome plus agent-browser and playwright-cli with WebKit and Firefox. devtools: Chrome DevTools MCP. android: an Android 14 phone (bat-android, agent-device). desktop: the desktop MCP server. Every tool is on in a new sandbox; a running sandbox is updated right away, and Claude Code picks the change up in its next session."},
+	sdk.AddTool(s, &sdk.Tool{Name: "set_sandbox_tools", Description: "Turn the tools Claude Code gets inside a sandbox on or off. browser: Playwright MCP on the desktop Chrome plus agent-browser and playwright-cli with WebKit and Firefox. devtools: Chrome DevTools MCP. android: an Android 14 phone (ent-android, agent-device). desktop: the desktop MCP server. Every tool is on in a new sandbox; a running sandbox is updated right away, and Claude Code picks the change up in its next session."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in toolsInput) (*sdk.CallToolResult, any, error) {
 			sb, err := c.SetSandboxTools(ctx, in.Sandbox, toolSwitches(in.On, in.Off))
 			if err != nil {

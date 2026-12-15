@@ -47,7 +47,7 @@ func updateCmd() *cobra.Command {
 			}
 			success("updated %s (%s → %s)", exe, from, to)
 			if runsWorkerService(exe) {
-				fmt.Fprintf(os.Stderr, "%s the worker service runs this binary; restart it with %s\n", yellow("!"), cyan("sudo systemctl restart bat-worker"))
+				fmt.Fprintf(os.Stderr, "%s the worker service runs this binary; restart it with %s\n", yellow("!"), cyan("sudo systemctl restart ent-worker"))
 			}
 			return nil
 		},
@@ -75,7 +75,7 @@ func selfUpdate(ctx context.Context, noSudo bool) (exe, from, to string, err err
 	if client.Public(ctx, cfg.URL, http.MethodGet, "/api/v1/status", nil, &status) == nil && status.Version != "" && status.Version == version.Version {
 		return exe, from, "", nil
 	}
-	binary, err := fetchVerifiedBinary(ctx, cfg.URL, fmt.Sprintf("bat-%s-%s%s", runtime.GOOS, runtime.GOARCH, executableSuffix))
+	binary, err := fetchVerifiedBinary(ctx, cfg.URL, fmt.Sprintf("ent-%s-%s%s", runtime.GOOS, runtime.GOARCH, executableSuffix))
 	if err != nil {
 		return exe, from, "", err
 	}
@@ -87,7 +87,6 @@ func selfUpdate(ctx context.Context, noSudo bool) (exe, from, to string, err err
 	if err != nil {
 		return exe, from, "", err
 	}
-	addEntAlias(exe)
 	to = status.Version
 	if to == "" {
 		to = "the server's version"
@@ -143,16 +142,6 @@ func downloadRelease(ctx context.Context, url string, limit int64) ([]byte, erro
 	return b, nil
 }
 
-func addEntAlias(exe string) {
-	if runtime.GOOS == "windows" || filepath.Base(exe) != "bat" {
-		return
-	}
-	alias := filepath.Join(filepath.Dir(exe), "ent")
-	if _, err := os.Lstat(alias); errors.Is(err, fs.ErrNotExist) {
-		os.Symlink("bat", alias)
-	}
-}
-
 func replaceBinary(exe string, body io.Reader) error {
 	_, err := os.Stat(filepath.Dir(exe))
 	if err == nil && !dirWritable(filepath.Dir(exe)) {
@@ -162,7 +151,7 @@ func replaceBinary(exe string, body io.Reader) error {
 }
 
 func dirWritable(dir string) bool {
-	probe, err := os.CreateTemp(dir, ".bat-probe-*")
+	probe, err := os.CreateTemp(dir, ".ent-probe-*")
 	if err != nil {
 		return false
 	}
@@ -172,7 +161,7 @@ func dirWritable(dir string) bool {
 }
 
 func replaceBinaryInPlace(exe string, body io.Reader) error {
-	tmp, err := os.CreateTemp(filepath.Dir(exe), ".bat-update-*")
+	tmp, err := os.CreateTemp(filepath.Dir(exe), ".ent-update-*")
 	if errors.Is(err, fs.ErrPermission) {
 		return fmt.Errorf("cannot write next to %s: run ent update as a user who can", exe)
 	}
@@ -194,7 +183,7 @@ func replaceBinaryWithSudo(exe string, body io.Reader) error {
 	if err != nil {
 		return fmt.Errorf("cannot write next to %s: run ent update as a user who can", exe)
 	}
-	tmp, err := os.CreateTemp("", "bat-update-*")
+	tmp, err := os.CreateTemp("", "ent-update-*")
 	if err != nil {
 		return err
 	}

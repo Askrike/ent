@@ -8,7 +8,7 @@ import Testing
     let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     func account(_ transport: MockTransport) -> Account {
-        Account(credentials: Credentials(server: server, token: "bat_test", login: "octo"), transport: transport, cache: temporaryCache())
+        Account(credentials: Credentials(server: server, token: "ent_test", login: "octo"), transport: transport, cache: temporaryCache())
     }
 
     func sandbox(_ id: String, _ state: SandboxState, cpus: Int = 0, memoryMB: Int = 0) -> Sandbox {

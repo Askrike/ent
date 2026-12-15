@@ -109,10 +109,10 @@ import Testing
     }
 
     @Test func buildsEscapedPaths() {
-        let client = APIClient(baseURL: URL(string: "https://ent.example.com")!, token: "bat_x", transport: MockTransport())
+        let client = APIClient(baseURL: URL(string: "https://ent.example.com")!, token: "ent_x", transport: MockTransport())
         let request = try? client.sessionEventsRequest(SessionKey(sandboxId: "sb 1", sessionId: "a/b"), tail: 120)
         #expect(request?.url?.absoluteString == "https://ent.example.com/api/v1/sandboxes/sb%201/sessions/a%2Fb/events?tail=120")
-        #expect(request?.value(forHTTPHeaderField: "Authorization") == "Bearer bat_x")
+        #expect(request?.value(forHTTPHeaderField: "Authorization") == "Bearer ent_x")
     }
 }
 
@@ -173,7 +173,7 @@ import Testing
     }
 
     @Test func explainsAFullServerWithoutNamingMachines() {
-        let body = #"{"error":"no worker can take this sandbox: gcp-n2 has 0 MB memory free; bat-worker-2 has 51 GB disk free"}"#
+        let body = #"{"error":"no worker can take this sandbox: gcp-n2 has 0 MB memory free; ent-worker-2 has 51 GB disk free"}"#
         let error = APIClient.error(status: 503, data: Data(body.utf8))
         #expect(error.message.hasPrefix("There's no room for a sandbox this size right now."))
         #expect(!error.message.contains("gcp-n2"))

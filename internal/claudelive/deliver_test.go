@@ -63,7 +63,7 @@ func (m *fakeMachine) appendEntry(e map[string]any) {
 }
 
 func (m *fakeMachine) claudeStatus(status string, since time.Time) {
-	m.session(claudePID, fmt.Sprintf(`{"pid":%d,"sessionId":%q,"status":%q,"tmux":"bat-11111111:@0.%%0","statusUpdatedAt":%d}`, claudePID, claudeID, status, since.UnixMilli()))
+	m.session(claudePID, fmt.Sprintf(`{"pid":%d,"sessionId":%q,"status":%q,"tmux":"ent-11111111:@0.%%0","statusUpdatedAt":%d}`, claudePID, claudeID, status, since.UnixMilli()))
 }
 
 type harness struct {

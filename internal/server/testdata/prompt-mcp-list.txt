@@ -24,7 +24,7 @@
   5 servers
 
     User MCPs (/home/user/.claude.json)
-  ❯ ✔ bat                29 tools
+  ❯ ✔ ent                29 tools
     ✔ browser            32 tools
     ✔ desktop            10 tools
     ⚠ linear             needs sign-in

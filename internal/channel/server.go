@@ -1,4 +1,4 @@
-package batchannel
+package channel
 
 import (
 	"bufio"
@@ -304,7 +304,7 @@ func (s *Server) request(ctx context.Context, method string, params any, out any
 	}
 	s.stateMu.Lock()
 	s.nextID++
-	id := json.RawMessage(fmt.Sprintf(`"bat-%d"`, s.nextID))
+	id := json.RawMessage(fmt.Sprintf(`"ent-%d"`, s.nextID))
 	if s.waiting == nil {
 		s.waiting = map[string]chan rpcMessage{}
 	}

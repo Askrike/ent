@@ -17,7 +17,7 @@ import (
 	"github.com/Askrike/ent/internal/metadata"
 )
 
-const networkUnit = "/run/systemd/network/10-bat.network"
+const networkUnit = "/run/systemd/network/10-ent.network"
 
 type BootParams struct {
 	Address  string
@@ -27,7 +27,7 @@ type BootParams struct {
 	Instance string
 }
 
-const instanceFile = "/var/lib/bat/instance"
+const instanceFile = "/var/lib/ent/instance"
 
 func ParseBootParams(cmdline string) (BootParams, error) {
 	var p BootParams
@@ -37,26 +37,26 @@ func ParseBootParams(cmdline string) (BootParams, error) {
 			continue
 		}
 		switch key {
-		case "bat.ip":
+		case "ent.ip":
 			p.Address = value
-		case "bat.gw":
+		case "ent.gw":
 			p.Gateway = value
-		case "bat.dns":
+		case "ent.dns":
 			p.DNS = strings.Split(value, ",")
-		case "bat.hostname":
+		case "ent.hostname":
 			p.Hostname = value
-		case "bat.instance":
+		case "ent.instance":
 			p.Instance = value
 		}
 	}
 	if p.Address == "" {
-		return p, errors.New("bat.ip is missing from the kernel command line")
+		return p, errors.New("ent.ip is missing from the kernel command line")
 	}
 	if _, _, err := net.ParseCIDR(p.Address); err != nil {
-		return p, fmt.Errorf("bat.ip: %w", err)
+		return p, fmt.Errorf("ent.ip: %w", err)
 	}
 	if p.Gateway != "" && net.ParseIP(p.Gateway) == nil {
-		return p, fmt.Errorf("bat.gw: invalid address %q", p.Gateway)
+		return p, fmt.Errorf("ent.gw: invalid address %q", p.Gateway)
 	}
 	return p, nil
 }
@@ -105,9 +105,9 @@ func Init() error {
 	return nil
 }
 
-const agentBinary = "/usr/local/bin/bat-agent"
+const agentBinary = "/usr/local/bin/ent-agent"
 
-var agentCommands = []string{"/usr/local/bin/expose", "/usr/local/bin/share", "/usr/local/bin/bat-android"}
+var agentCommands = []string{"/usr/local/bin/expose", "/usr/local/bin/share", "/usr/local/bin/ent-android"}
 
 func LinkAgentCommands() {
 	for _, link := range agentCommands {
@@ -190,7 +190,7 @@ func moveChromeLocksToHost(root, from, to string) {
 				uid, gid = int(st.Uid), int(st.Gid)
 			}
 		}
-		tmp := lock + ".bat-rename"
+		tmp := lock + ".ent-rename"
 		os.Remove(tmp)
 		if os.Symlink(to+"-"+pid, tmp) != nil {
 			continue

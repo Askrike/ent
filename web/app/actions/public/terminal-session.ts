@@ -32,7 +32,7 @@ export function websocketUrl(path: string) {
 }
 
 const maxLinkRows = 16
-const fontSizeKey = 'bat:terminal-font-size'
+const fontSizeKey = 'ent:terminal-font-size'
 
 interface CellText {
   text: string

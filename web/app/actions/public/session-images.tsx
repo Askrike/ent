@@ -288,7 +288,7 @@ export function Lightbox(
   }
 
   function ownsHistoryEntry() {
-    return history.state?.batLightbox === historyKey
+    return history.state?.lightbox === historyKey
   }
 
   handle.queueTask(() => {
@@ -297,7 +297,7 @@ export function Lightbox(
       element?.showPopover()
     } catch {}
     element?.focus({ preventScroll: true })
-    history.pushState({ ...history.state, batLightbox: historyKey }, '')
+    history.pushState({ ...history.state, lightbox: historyKey }, '')
     window.addEventListener(
       'popstate',
       () => {
@@ -506,7 +506,7 @@ export function LightboxHost(handle: Handle) {
     if (showInHost === show) showInHost = null
   })
   let leaveClosedPreviewEntry = () => {
-    if (!opened && history.state?.batLightbox) quietBack()
+    if (!opened && history.state?.lightbox) quietBack()
   }
   handle.queueTask(() => {
     leaveClosedPreviewEntry()

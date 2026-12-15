@@ -6,7 +6,7 @@ import FoundationNetworking
 
 public final class DemoTransport: HTTPTransport {
     public static let server = URL(string: "https://demo.ent.invalid")!
-    public static let credentials = Credentials(server: server, token: "bat_demo", login: "demo")
+    public static let credentials = Credentials(server: server, token: "ent_demo", login: "demo")
 
     private struct State {
         var sent: [String] = []

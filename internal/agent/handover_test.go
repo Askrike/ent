@@ -144,10 +144,10 @@ func TestStatusAdvertisesHandoverAndStreams(t *testing.T) {
 
 func TestUnitFromCgroup(t *testing.T) {
 	cases := map[string]string{
-		"0::/system.slice/bat-agent.service\n":       "bat-agent.service",
-		"0::/system.slice/bat-agent-test.service":    "bat-agent-test.service",
-		"0::/bat.slice/bat-sessions.slice/x.scope\n": "bat-agent.service",
-		"": "bat-agent.service",
+		"0::/system.slice/ent-agent.service\n":       "ent-agent.service",
+		"0::/system.slice/ent-agent-test.service":    "ent-agent-test.service",
+		"0::/ent.slice/ent-sessions.slice/x.scope\n": "ent-agent.service",
+		"": "ent-agent.service",
 	}
 	for in, want := range cases {
 		if got := unitFromCgroup(in); got != want {

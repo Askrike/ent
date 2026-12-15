@@ -65,7 +65,7 @@ var chromiumBrowsers = []chromiumBrowser{
 	{"Brave", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser", "BraveSoftware/Brave-Browser/User Data", "Brave Safe Storage"},
 	{"Edge", "microsoft-edge", "Microsoft Edge", "Microsoft/Edge/User Data", "Microsoft Edge Safe Storage"},
 	{"Arc", "", "Arc/User Data", "", "Arc Safe Storage"},
-	{"Chrome", "bat-chrome", "", "", "Chrome Safe Storage"},
+	{"Chrome", "ent-chrome", "", "", "Chrome Safe Storage"},
 }
 
 func Sources() []Source {
@@ -119,7 +119,7 @@ func Sources() []Source {
 		}
 		out = append(out, Source{Browser: "Firefox", Profile: profile, Path: path, kind: firefox})
 	}
-	if path := os.Getenv("BAT_SAFARI_COOKIES"); path != "" {
+	if path := os.Getenv("ENT_SAFARI_COOKIES"); path != "" {
 		if found, blocked := probe(path); found {
 			out = append(out, Source{Browser: "Safari", Path: path, Blocked: blocked, kind: safari})
 		}
@@ -292,7 +292,7 @@ func BestSource(sources []Source, browser string, domains []string) (Source, []a
 }
 
 func snapshot(path string) (string, func(), error) {
-	dir, err := os.MkdirTemp("", "bat-cookies-")
+	dir, err := os.MkdirTemp("", "ent-cookies-")
 	if err != nil {
 		return "", nil, err
 	}

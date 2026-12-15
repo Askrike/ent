@@ -3,8 +3,8 @@ package server
 const installWorkerScript = `#!/bin/sh
 set -eu
 
-BAT_URL="__BAT_URL__"
-TOKEN="${BAT_JOIN_TOKEN:-}"
+ENT_URL="__ENT_URL__"
+TOKEN="${ENT_JOIN_TOKEN:-}"
 NAME=""
 GROUP=""
 INSECURE=""
@@ -14,7 +14,7 @@ while [ $# -gt 0 ]; do
     --token) TOKEN="$2"; shift 2 ;;
     --name) NAME="$2"; shift 2 ;;
     --group) GROUP="$2"; shift 2 ;;
-    --url) BAT_URL="$2"; shift 2 ;;
+    --url) ENT_URL="$2"; shift 2 ;;
     --insecure-http) INSECURE=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 1 ;;
   esac
@@ -23,11 +23,11 @@ done
 say() { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-case "$BAT_URL" in
+case "$ENT_URL" in
   https://*) ;;
   http://localhost|http://localhost[:/]*|http://127.*|http://\[::1\]*) ;;
-  http://*) [ -n "$INSECURE" ] || die "$BAT_URL uses plain http, so the binary and this worker's token would cross the network unencrypted. Use https, or add --insecure-http if the network in between is trusted." ;;
-  *) die "$BAT_URL must start with https://" ;;
+  http://*) [ -n "$INSECURE" ] || die "$ENT_URL uses plain http, so the binary and this worker's token would cross the network unencrypted. Use https, or add --insecure-http if the network in between is trusted." ;;
+  *) die "$ENT_URL must start with https://" ;;
 esac
 
 [ "$(uname -s)" = "Linux" ] || die "ent workers run on Linux"
@@ -56,28 +56,27 @@ else
   die "unsupported distribution: install qemu-img, iproute2, nftables and curl, then rerun"
 fi
 
-say "Downloading ent from $BAT_URL"
+say "Downloading ent from $ENT_URL"
 TMP="$(mktemp)"
-curl -fsSL "$BAT_URL/download/bat-linux-$ARCH" -o "$TMP"
-install -m 0755 "$TMP" /usr/local/bin/bat
-ln -sfn bat /usr/local/bin/ent
+curl -fsSL "$ENT_URL/download/ent-linux-$ARCH" -o "$TMP"
+install -m 0755 "$TMP" /usr/local/bin/ent
 rm -f "$TMP"
 
 if [ -n "$TOKEN" ]; then
   say "Registering this server"
-  BAT_JOIN_TOKEN="$TOKEN" /usr/local/bin/bat worker join --url "$BAT_URL" ${INSECURE:+--insecure-http} ${NAME:+--name "$NAME"} ${GROUP:+--group "$GROUP"}
+  ENT_JOIN_TOKEN="$TOKEN" /usr/local/bin/ent worker join --url "$ENT_URL" ${INSECURE:+--insecure-http} ${NAME:+--name "$NAME"} ${GROUP:+--group "$GROUP"}
 else
   say "No join token given; updating the binary only"
-  systemctl restart bat-worker 2>/dev/null || true
+  systemctl restart ent-worker 2>/dev/null || true
 fi
 
-say "Done. Follow the logs with: journalctl -fu bat-worker"
+say "Done. Follow the logs with: journalctl -fu ent-worker"
 `
 
 const installCLIScript = `#!/bin/sh
 set -eu
 
-BAT_URL="__BAT_URL__"
+ENT_URL="__ENT_URL__"
 
 EXE=""
 case "$(uname -s)" in
@@ -93,31 +92,25 @@ case "$(uname -m)" in
   *) echo "unsupported architecture $(uname -m)" >&2; exit 1 ;;
 esac
 
-DIR="${BAT_INSTALL_DIR:-$HOME/.local/bin}"
+DIR="${ENT_INSTALL_DIR:-$HOME/.local/bin}"
 mkdir -p "$DIR"
 TMP="$(mktemp)"
-curl -fsSL "$BAT_URL/download/bat-$OS-$ARCH$EXE" -o "$TMP"
+curl -fsSL "$ENT_URL/download/ent-$OS-$ARCH$EXE" -o "$TMP"
 chmod +x "$TMP"
 if [ "$OS" = windows ]; then
-  for NAME in ent bat; do
-    [ -e "$DIR/$NAME$EXE" ] || continue
-    rm -f "$DIR/$NAME$EXE.old" "$DIR/$NAME$EXE".*.old 2>/dev/null || true
-    OLD="$DIR/$NAME$EXE.old"
-    [ -e "$OLD" ] && OLD="$DIR/$NAME$EXE.$$.old"
-    mv -f "$DIR/$NAME$EXE" "$OLD" 2>/dev/null || true
-  done
+  if [ -e "$DIR/ent$EXE" ]; then
+    rm -f "$DIR/ent$EXE.old" "$DIR/ent$EXE".*.old 2>/dev/null || true
+    OLD="$DIR/ent$EXE.old"
+    [ -e "$OLD" ] && OLD="$DIR/ent$EXE.$$.old"
+    mv -f "$DIR/ent$EXE" "$OLD" 2>/dev/null || true
+  fi
 fi
 mv -f "$TMP" "$DIR/ent$EXE"
-if [ "$OS" = windows ]; then
-  cp -f "$DIR/ent$EXE" "$DIR/bat$EXE"
-else
-  ln -sfn ent "$DIR/bat"
-fi
 printf '\033[32m✓\033[0m installed ent to %s\n' "$DIR/ent$EXE"
 
 if [ "$OS" = windows ] && command -v powershell.exe >/dev/null 2>&1; then
-  WINDIR_BAT="$(cygpath -w "$DIR")"
-  powershell.exe -NoProfile -Command "\$d = '$WINDIR_BAT'; \$p = [Environment]::GetEnvironmentVariable('Path', 'User'); if ((\$p -split ';') -notcontains \$d) { [Environment]::SetEnvironmentVariable('Path', ((@(\$p, \$d) | Where-Object { \$_ }) -join ';'), 'User') }" >/dev/null 2>&1 || true
+  WINDIR_ENT="$(cygpath -w "$DIR")"
+  powershell.exe -NoProfile -Command "\$d = '$WINDIR_ENT'; \$p = [Environment]::GetEnvironmentVariable('Path', 'User'); if ((\$p -split ';') -notcontains \$d) { [Environment]::SetEnvironmentVariable('Path', ((@(\$p, \$d) | Where-Object { \$_ }) -join ';'), 'User') }" >/dev/null 2>&1 || true
 fi
 
 case ":$PATH:" in
@@ -134,13 +127,13 @@ case ":$PATH:" in
       printf '\n%s\n' "$LINE" >> "$RC"
     fi
     printf '\033[32m✓\033[0m added %s to your PATH in %s\n' "$DIR" "$RC"
-    BAT_NEW_PATH="$DIR"
-    export BAT_NEW_PATH
+    ENT_NEW_PATH="$DIR"
+    export ENT_NEW_PATH
     ;;
 esac
 
 if ! (: </dev/tty) 2>/dev/null; then
-  echo "Run this next: ent login $BAT_URL"
+  echo "Run this next: ent login $ENT_URL"
   exit 0
 fi
 
@@ -151,7 +144,7 @@ if [ "$OS" = windows ]; then
   esac
 fi
 
-$RUN "$DIR/ent$EXE" login "$BAT_URL" </dev/tty
+$RUN "$DIR/ent$EXE" login "$ENT_URL" </dev/tty
 exec $RUN "$DIR/ent$EXE" setup </dev/tty
 `
 
@@ -159,18 +152,17 @@ const installCLIPowerShellScript = `& {
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-$BatUrl = '__BAT_URL__'
+$EntUrl = '__ENT_URL__'
 $Arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
-$Dir = if ($env:BAT_INSTALL_DIR) { $env:BAT_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\ent' }
+$Dir = if ($env:ENT_INSTALL_DIR) { $env:ENT_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\ent' }
 New-Item -ItemType Directory -Force -Path $Dir | Out-Null
 $Exe = Join-Path $Dir 'ent.exe'
 $Tmp = "$Exe.download"
-Invoke-WebRequest -UseBasicParsing -Uri "$BatUrl/download/bat-windows-$Arch.exe" -OutFile $Tmp
+Invoke-WebRequest -UseBasicParsing -Uri "$EntUrl/download/ent-windows-$Arch.exe" -OutFile $Tmp
 Remove-Item -Force -ErrorAction SilentlyContinue "$Exe.old", "$Exe.*.old"
 $Old = if (Test-Path "$Exe.old") { "$Exe.$PID.old" } else { "$Exe.old" }
 if (Test-Path $Exe) { Move-Item $Exe $Old }
 Move-Item $Tmp $Exe
-Copy-Item -Force $Exe (Join-Path $Dir 'bat.exe')
 Write-Host "installed ent to $Exe"
 
 $UserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -180,7 +172,7 @@ if (($UserPath -split ';') -notcontains $Dir) {
 }
 if (($env:Path -split ';') -notcontains $Dir) { $env:Path = "$env:Path;$Dir" }
 
-& $Exe login $BatUrl
+& $Exe login $EntUrl
 if ($LASTEXITCODE -eq 0) { & $Exe setup }
 }
 `

@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	handoverEnv        = "BAT_AGENT_HANDOVER"
-	handoverLaunchEnv  = "BAT_AGENT_HANDOVER_LAUNCH"
+	handoverEnv        = "ENT_AGENT_HANDOVER"
+	handoverLaunchEnv  = "ENT_AGENT_HANDOVER_LAUNCH"
 	handoverListenerFD = 3
 	handoverReadyFD    = 4
 	handoverTimeout    = 30 * time.Second
@@ -32,7 +32,7 @@ const (
 	defaultNotifySock  = "/run/systemd/notify"
 )
 
-var DrainDir = "/run/bat/agent-drain"
+var DrainDir = "/run/ent/agent-drain"
 
 type Listener struct {
 	net.Listener

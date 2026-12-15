@@ -456,7 +456,7 @@ export const defaultPolicy: Policy = {
 
 export type RoutineToolKind = 'schedule' | 'suggest'
 
-export const entMCPServers = ['ent', 'plugin_ent_ent', 'bat', 'plugin_bat_bat']
+export const entMCPServers = ['ent', 'plugin_ent_ent']
 
 export function isEntTool(tool: string | undefined, name?: string) {
   let match = /^mcp__(.+?)__(.+)$/.exec(tool ?? '')
@@ -587,14 +587,14 @@ export function fromLabel(from: { kind: string; sender?: string; routine?: strin
   return null
 }
 
-export const routineSecretName = 'BAT_ROUTINE_URL'
-export const tokenSecretName = 'BAT_TOKEN'
+export const routineSecretName = 'ENT_ROUTINE_URL'
+export const tokenSecretName = 'ENT_TOKEN'
 
 export function webhookCurl(url: string) {
   return `curl -fsS -X POST \\\n  -H 'Content-Type: application/json' \\\n  -H "Idempotency-Key: $(uuidgen)" \\\n  --data '{"sha": "abc123", "ref": "refs/heads/main"}' \\\n  '${url}'`
 }
 
-export const signingSecretName = 'BAT_ROUTINE_SECRET'
+export const signingSecretName = 'ENT_ROUTINE_SECRET'
 
 export function githubWorkflow(baseUrl: string, name: string, signed = false) {
   let origin = baseUrl.replace(/\/+$/, '') || 'https://your-ent-server'
@@ -634,10 +634,10 @@ export function githubWorkflow(baseUrl: string, name: string, signed = false) {
     '          echo "run=$run" >> "$GITHUB_OUTPUT"',
     '      - name: Wait for Claude',
     '        env:',
-    `          BAT_TOKEN: \${{ secrets.${tokenSecretName} }}`,
+    `          ENT_TOKEN: \${{ secrets.${tokenSecretName} }}`,
     '        run: |',
     '          for attempt in $(seq 1 120); do',
-    `            status=$(curl -fsS -H "Authorization: Bearer $BAT_TOKEN" \\`,
+    `            status=$(curl -fsS -H "Authorization: Bearer $ENT_TOKEN" \\`,
     `              "${origin}/api/v1/runs/\${{ steps.fire.outputs.run }}" | jq -r .status)`,
     '            echo "Run is $status"',
     '            case "$status" in',

@@ -1,4 +1,4 @@
-package batchannel
+package channel
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func HookEvent(stdin io.Reader, env claudelive.Env, parent int) (map[string]json
 		return nil, false
 	}
 	if pid := env.ClaudeAncestor(parent); pid > 0 {
-		event["bat_claude_pid"], _ = json.Marshal(pid)
+		event["ent_claude_pid"], _ = json.Marshal(pid)
 	}
 	return event, true
 }

@@ -17,7 +17,7 @@ jobs:
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: go test ./...
       - run: sudo apt-get install -y --no-install-recommends nftables
-      - run: sudo -E env "PATH=$PATH" BAT_REQUIRE_NETNS_TEST=1 go test -count=1 -run 'TestFirewallNetns' -v ./internal/worker/
+      - run: sudo -E env "PATH=$PATH" ENT_REQUIRE_NETNS_TEST=1 go test -count=1 -run 'TestFirewallNetns' -v ./internal/worker/
       - run: make dist
 
   web:

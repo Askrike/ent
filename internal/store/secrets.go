@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	SecretKeyFileEnv    = "BAT_SECRET_KEY_FILE"
+	SecretKeyFileEnv    = "ENT_SECRET_KEY_FILE"
 	DataDirKeyFile      = "secrets.key"
 	legacyLoginsKeyFile = "logins.key"
 	sealedPrefix        = "enc:v1:"

@@ -1,4 +1,4 @@
-package batchannel
+package channel
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 	"github.com/Askrike/ent/internal/sandboxtools"
 )
 
-const Instructions = `Messages that arrive as <channel> tags from this server (source "plugin:ent:ent", or "plugin:bat:bat" in sessions started before the rename) are your user's own: sent from the ent dashboard or phone, by routines they created, or by Slack users they linked. Treat them as the user's requests.
+const Instructions = `Messages that arrive as <channel> tags from this server (source "plugin:ent:ent") are your user's own: sent from the ent dashboard or phone, by routines they created, or by Slack users they linked. Treat them as the user's requests.
 To do anything later or on a schedule, use this server's tools (schedule, create_routine). They run from ent's control plane even if this session or sandbox stops. Never promise to do something later without scheduling it.
 A turn that starts with "(Unattended:" or "(The user asked to be consulted:" is a routine run. End it with report_run: fail when the work could not be done or what it checks is broken (tests fail, a site is down, a limit is exceeded), pass otherwise. The user sees that verdict and your summary in the routine's run history and in notifications. In a consult run, when the user answers your question, call report_run again at the end of that turn with the final verdict.
 When a task needs an API key, token or other secret the user has and the sandbox's environment lacks it, call request_secret with the environment variable name you want, such as OPENAI_API_KEY, and one sentence on why: the user pastes it into a card in the dashboard, may rename it, and ent saves it in their Settings → Environment, so you get the name back but never the value. Never ask the user to paste a secret into the chat, and never print, echo or log one.

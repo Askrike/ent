@@ -9,13 +9,13 @@ import (
 	"time"
 )
 
-const usage = `bat-redraw records every frame Chrome paints for a page, together with every DOM mutation,
+const usage = `redraw records every frame Chrome paints for a page, together with every DOM mutation,
 layout shift, long animation frame, console error and failed request, and reports visual states
 that last only a few milliseconds.
 
-  bat-redraw record  [flags]          record into --out
-  bat-redraw analyze [--transient 150ms] DIR
-  bat-redraw run     [flags]          record, then analyze
+  redraw record  [flags]          record into --out
+  redraw analyze [--transient 150ms] DIR
+  redraw run     [flags]          record, then analyze
 
 Steps (--steps FILE, one per line): goto URL, click SEL, dblclick SEL, tap SEL, hover SEL,
 type SEL TEXT, fill SEL TEXT, keys TEXT, press KEY (Enter, Escape, Meta+k, ...), wait MS,
@@ -89,6 +89,6 @@ func analyzeAndPrint(dir string, threshold time.Duration) {
 }
 
 func fail(err error) {
-	fmt.Fprintln(os.Stderr, "bat-redraw:", err)
+	fmt.Fprintln(os.Stderr, "redraw:", err)
 	os.Exit(1)
 }

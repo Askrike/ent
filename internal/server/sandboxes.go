@@ -993,16 +993,10 @@ func (s *Server) signedPreviewURL(id string, port int, secret string, ttl time.D
 	return s.previewURL(id, port) + "/?" + previewTokenParam + "=" + exp + "." + s.previewSignature(id, port, secret, exp)
 }
 
-const (
-	previewTokenParam       = "_ent"
-	legacyPreviewTokenParam = "_bat"
-)
+const previewTokenParam = "_ent"
 
 func previewTokenFrom(query url.Values) string {
-	if token := query.Get(previewTokenParam); token != "" {
-		return token
-	}
-	return query.Get(legacyPreviewTokenParam)
+	return query.Get(previewTokenParam)
 }
 
 func (s *Server) handleReprovision(w http.ResponseWriter, r *http.Request) {

@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	sandboxClaudeCredentials = "/etc/bat/claude-credentials.json"
-	sandboxClaudeToken       = "/etc/bat/claude-token"
+	sandboxClaudeCredentials = "/etc/ent/claude-credentials.json"
+	sandboxClaudeToken       = "/etc/ent/claude-token"
 )
 
 type claudeSyncPaths struct {
@@ -24,7 +24,7 @@ type claudeSyncPaths struct {
 var sandboxClaudeSync = claudeSyncPaths{
 	Credentials: sandboxClaudeCredentials,
 	Token:       sandboxClaudeToken,
-	Applied:     "/etc/bat/claude-token.applied",
+	Applied:     "/etc/ent/claude-token.applied",
 	Home:        "/home/user",
 	Owner:       "user",
 }
@@ -39,7 +39,7 @@ if [ -s "$dst" ] && ! { [ -s "$applied" ] && grep -qF -f "$applied" "$dst"; }; t
 elif [ -s "$src" ]; then
   if ! cmp -s "$src" "$dst"; then
     mkdir -p "$dir" && chown {owner}:{owner} "$dir"
-    install -o {owner} -g {owner} -m 600 "$src" "$dst.bat" && mv -f "$dst.bat" "$dst"
+    install -o {owner} -g {owner} -m 600 "$src" "$dst.ent" && mv -f "$dst.ent" "$dst"
   fi
   install -m 600 "$token" "$applied"
 else

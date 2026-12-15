@@ -3,10 +3,10 @@ services:
     image: ghcr.io/askrike/ent:latest
     restart: unless-stopped
     environment:
-      BAT_PUBLIC_URL: https://ent.example.com
-      BAT_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      ENT_PUBLIC_URL: https://ent.example.com
+      ENT_TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
     volumes:
-      - bat-data:/data
+      - ent-data:/data
 
   caddy:
     image: caddy:2
@@ -19,5 +19,5 @@ services:
       - caddy-data:/data
 
 volumes:
-  bat-data:
+  ent-data:
   caddy-data:

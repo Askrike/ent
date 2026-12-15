@@ -24,7 +24,7 @@ func TestDownloadAgentRefreshesOnlyWhenTheServerHasANewBuild(t *testing.T) {
 		w.Write(body)
 	}))
 	defer srv.Close()
-	dst := filepath.Join(t.TempDir(), "bin", "bat-agent")
+	dst := filepath.Join(t.TempDir(), "bin", "ent-agent")
 	ctx := context.Background()
 
 	changed, err := downloadAgent(ctx, srv.Client(), srv.URL, dst)
@@ -46,7 +46,7 @@ func TestDownloadAgentRefreshesOnlyWhenTheServerHasANewBuild(t *testing.T) {
 	if string(got) != "agent v2" || st.Mode().Perm() != 0o755 {
 		t.Fatalf("cached agent is %q with mode %v", got, st.Mode())
 	}
-	if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(dst), ".bat-agent.*")); len(leftovers) != 0 {
+	if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(dst), ".ent-agent.*")); len(leftovers) != 0 {
 		t.Fatalf("temporary files left behind: %v", leftovers)
 	}
 }
@@ -61,7 +61,7 @@ func TestDownloadAgentRedownloadsWhenTheCachedBinaryIsMissing(t *testing.T) {
 		w.Write([]byte("agent v1"))
 	}))
 	defer srv.Close()
-	dst := filepath.Join(t.TempDir(), "bat-agent")
+	dst := filepath.Join(t.TempDir(), "ent-agent")
 	os.WriteFile(dst+".etag", []byte(`"v1"`), 0o644)
 	if changed, err := downloadAgent(context.Background(), srv.Client(), srv.URL, dst); err != nil || !changed {
 		t.Fatalf("changed=%v err=%v", changed, err)
@@ -73,7 +73,7 @@ func TestDownloadAgentKeepsTheCachedBinaryOnErrors(t *testing.T) {
 		http.Error(w, "nope", http.StatusNotFound)
 	}))
 	defer srv.Close()
-	dst := filepath.Join(t.TempDir(), "bat-agent")
+	dst := filepath.Join(t.TempDir(), "ent-agent")
 	os.WriteFile(dst, []byte("agent v1"), 0o755)
 	if _, err := downloadAgent(context.Background(), srv.Client(), srv.URL, dst); err == nil {
 		t.Fatal("expected an error")

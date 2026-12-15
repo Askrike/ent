@@ -5,23 +5,23 @@ LDFLAGS := -s -w -X github.com/Askrike/ent/internal/version.Version=$(VERSION) -
 .PHONY: build dist sign test vet web desktop desktop-windows desktop-macos desktop-bench
 
 build:
-	go build -ldflags "$(LDFLAGS)" -o bin/bat ./cmd/bat
+	go build -ldflags "$(LDFLAGS)" -o bin/ent ./cmd/ent
 
 dist:
 	mkdir -p dist
 	for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do \
 		os=$${target%/*}; arch=$${target#*/}; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/bat-$$os-$$arch ./cmd/bat || exit 1; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/ent-$$os-$$arch ./cmd/ent || exit 1; \
 	done
 	for arch in amd64 arm64; do \
-		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/bat-windows-$$arch.exe ./cmd/bat || exit 1; \
+		CGO_ENABLED=0 GOOS=windows GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/ent-windows-$$arch.exe ./cmd/ent || exit 1; \
 	done
 	for arch in amd64 arm64; do \
-		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/bat-agent-linux-$$arch ./cmd/bat-agent || exit 1; \
+		CGO_ENABLED=0 GOOS=linux GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/ent-agent-linux-$$arch ./cmd/ent-agent || exit 1; \
 	done
 
 sign:
-	go run -ldflags "$(LDFLAGS)" ./cmd/bat release sign $(filter-out %.sig,$(wildcard dist/bat-*))
+	go run -ldflags "$(LDFLAGS)" ./cmd/ent release sign $(filter-out %.sig,$(wildcard dist/ent-*))
 
 test:
 	go test ./...
@@ -29,7 +29,7 @@ test:
 vet:
 	go vet ./...
 	GOOS=linux go vet ./...
-	GOOS=windows go vet ./cmd/bat
+	GOOS=windows go vet ./cmd/ent
 
 web:
 	cd web && pnpm install --frozen-lockfile

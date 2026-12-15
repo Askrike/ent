@@ -44,7 +44,7 @@ func (t Tmux) Attached(ctx context.Context, session string) (bool, error) {
 }
 
 func (t Tmux) Paste(ctx context.Context, pane, text string) error {
-	buffer := "bat-deliver"
+	buffer := "ent-deliver"
 	if _, err := t.run(ctx, text, "load-buffer", "-b", buffer, "-"); err != nil {
 		return err
 	}

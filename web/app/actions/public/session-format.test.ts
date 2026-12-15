@@ -61,8 +61,8 @@ describe('session formatting', () => {
   it('shortens MCP tool names', () => {
     assert.equal(toolLabel('mcp__browser__browser_navigate'), 'browser navigate')
     assert.equal(toolLabel('mcp__claude-artifacts__guide'), 'claude-artifacts guide')
-    assert.equal(toolLabel('mcp__bat__start_session'), 'ent start_session')
-    assert.equal(toolLabel('mcp__plugin_bat_bat__schedule'), 'ent schedule')
+    assert.equal(toolLabel('mcp__ent__start_session'), 'ent start_session')
+    assert.equal(toolLabel('mcp__plugin_ent_ent__schedule'), 'ent schedule')
     assert.equal(toolLabel('mcp__ent__start_session'), 'ent start_session')
     assert.equal(toolLabel('mcp__plugin_ent_ent__schedule'), 'ent schedule')
     assert.equal(toolLabel('Bash'), 'Bash')
@@ -309,9 +309,9 @@ describe('tool rendering helpers', () => {
   })
 
   it('names the verdict Claude reported for a routine run', () => {
-    let report = event('r', 'tool_use', { tool: 'mcp__plugin_bat_bat__report_run', input: JSON.stringify({ outcome: 'fail', summary: 'The page is down.' }) })
+    let report = event('r', 'tool_use', { tool: 'mcp__plugin_ent_ent__report_run', input: JSON.stringify({ outcome: 'fail', summary: 'The page is down.' }) })
     assert.equal(groupSummary([event('s', 'tool_use', { tool: 'ToolSearch' }), report]), '1 search, reported the run as failed')
-    assert.equal(groupSummary([event('p', 'tool_use', { tool: 'mcp__plugin_bat_bat__report_run', input: JSON.stringify({ outcome: 'pass', summary: 'ok' }) })]), 'Reported the run as passed')
+    assert.equal(groupSummary([event('p', 'tool_use', { tool: 'mcp__plugin_ent_ent__report_run', input: JSON.stringify({ outcome: 'pass', summary: 'ok' }) })]), 'Reported the run as passed')
     assert.equal(toolPhrase(report, 'done'), 'Reported the run as failed')
     let peer = { id: 'p', kind: 'tool_use', time: '', tool: 'SendMessage', input: JSON.stringify({ to: 'A2 ready', message: 'ping' }) } as SessionEvent
     assert.equal(toolPhrase(peer, 'done'), 'Sent a message to A2 ready')
@@ -322,8 +322,8 @@ describe('tool rendering helpers', () => {
     let sent = { ...peer, toolUseId: 'peer' }
     assert.equal(toolStatus(sent, new Map([['peer', refused]]), false), 'error')
     assert.equal(toolPhrase(sent, 'error'), 'Could not send a message to A2 ready')
-    let list = event('l', 'tool_use', { tool: 'mcp__plugin_bat_bat__list_routines' })
-    let cancel = event('c', 'tool_use', { tool: 'mcp__plugin_bat_bat__cancel_routine' })
+    let list = event('l', 'tool_use', { tool: 'mcp__plugin_ent_ent__list_routines' })
+    let cancel = event('c', 'tool_use', { tool: 'mcp__plugin_ent_ent__cancel_routine' })
     assert.equal(groupSummary([list, cancel, event('b', 'tool_use', { tool: 'Bash' })]), 'Looked up routines, cancelled a routine, 1 command')
     let entList = event('l', 'tool_use', { tool: 'mcp__plugin_ent_ent__list_routines' })
     let entCancel = event('c', 'tool_use', { tool: 'mcp__plugin_ent_ent__cancel_routine' })
@@ -376,7 +376,7 @@ describe('modelVersion', () => {
 
 describe('attachments in prompts', () => {
   it('takes trailing upload paths off a prompt', () => {
-  let prompt = 'Look at these\n\n/home/user/.bat/uploads/20261209-135113-62bc28/team-photo.jpg\n/home/user/.bat/uploads/20261209-135113-1407db/results.csv'
+  let prompt = 'Look at these\n\n/home/user/.ent/uploads/20261209-135113-62bc28/team-photo.jpg\n/home/user/.ent/uploads/20261209-135113-1407db/results.csv'
   assert.deepEqual(splitAttachments(prompt), {
     text: 'Look at these',
     files: [
@@ -384,15 +384,15 @@ describe('attachments in prompts', () => {
       { dir: '20261209-135113-1407db', name: 'results.csv' },
     ],
   })
-  assert.deepEqual(splitAttachments('cat /home/user/.bat/uploads/x/y.png please'), { text: 'cat /home/user/.bat/uploads/x/y.png please', files: [] })
-  assert.equal(promptSummary('/home/user/.bat/uploads/20261209-135113-62bc28/a.png'), '📎 a.png')
-  assert.equal(sessionTitle({ id: 'abc', title: '', firstPrompt: '/home/user/.bat/uploads/20261209-135113-62bc28/a.png' }), '📎 a.png')
+  assert.deepEqual(splitAttachments('cat /home/user/.ent/uploads/x/y.png please'), { text: 'cat /home/user/.ent/uploads/x/y.png please', files: [] })
+  assert.equal(promptSummary('/home/user/.ent/uploads/20261209-135113-62bc28/a.png'), '📎 a.png')
+  assert.equal(sessionTitle({ id: 'abc', title: '', firstPrompt: '/home/user/.ent/uploads/20261209-135113-62bc28/a.png' }), '📎 a.png')
 })
 })
 
 describe('toolSearchPhrase', () => {
   it('names the tools Claude loads instead of repeating the raw query', () => {
-    assert.equal(toolSearchPhrase('{"query":"select:mcp__plugin_bat_bat__create_routine"}', false), 'Loaded tool create_routine')
+    assert.equal(toolSearchPhrase('{"query":"select:mcp__plugin_ent_ent__create_routine"}', false), 'Loaded tool create_routine')
     assert.equal(toolSearchPhrase('{"query":"select:Read,mcp__browser__browser_click"}', true), 'Loading tools Read, browser_click')
     assert.equal(toolSearchPhrase('{"query":"slack send"}', false), 'Looked for tools: slack send')
   })

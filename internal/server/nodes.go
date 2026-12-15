@@ -220,11 +220,11 @@ func (s *Server) handleRebuildImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) joinCommand(token string) string {
-	return fmt.Sprintf("export BAT_JOIN_TOKEN=%s; curl -fsSL %s/install.sh | sudo --preserve-env=BAT_JOIN_TOKEN sh -s --", token, s.cfg.BaseURL)
+	return fmt.Sprintf("export ENT_JOIN_TOKEN=%s; curl -fsSL %s/install.sh | sudo --preserve-env=ENT_JOIN_TOKEN sh -s --", token, s.cfg.BaseURL)
 }
 
 func (s *Server) handleCreateJoinToken(w http.ResponseWriter, r *http.Request) {
-	raw := "batjoin_" + randomHex(20)
+	raw := "entjoin_" + randomHex(20)
 	now := time.Now().UTC()
 	t := api.JoinToken{ID: randomID(10), Token: raw, CreatedAt: now, ExpiresAt: now.Add(joinTokenTTL)}
 	if err := s.store.CreateJoinToken(r.Context(), t, hashToken(raw)); err != nil {
@@ -280,7 +280,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		}
 		name = fmt.Sprintf("%s-%d", base, i)
 	}
-	nodeToken := "batnode_" + randomHex(32)
+	nodeToken := "entnode_" + randomHex(32)
 	n := api.Node{ID: nodeID, Name: name, Group: sanitizeName(req.Group), State: api.NodeOnline, Info: req.Info, CreatedAt: time.Now().UTC()}
 	if err := s.store.CreateNode(ctx, n, hashToken(nodeToken)); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
@@ -309,7 +309,7 @@ func sanitizeName(in string) string {
 	return out
 }
 
-var downloadRe = regexp.MustCompile(`^((bat(-agent)?-(linux|darwin)-(amd64|arm64)|bat-windows-(amd64|arm64)\.exe)(\.sig)?|ent-desktop-(linux-(x86_64|aarch64)|windows-(x86_64|aarch64)\.exe|macos-universal))$`)
+var downloadRe = regexp.MustCompile(`^((ent(-agent)?-(linux|darwin)-(amd64|arm64)|ent-windows-(amd64|arm64)\.exe)(\.sig)?|ent-desktop-(linux-(x86_64|aarch64)|windows-(x86_64|aarch64)\.exe|macos-universal))$`)
 
 func (s *Server) resolveDownload(name string) (string, bool) {
 	if !downloadRe.MatchString(name) {
@@ -322,7 +322,7 @@ func (s *Server) resolveDownload(name string) (string, bool) {
 	if exe, err := os.Executable(); err == nil {
 		dir := filepath.Dir(exe)
 		candidates = append(candidates, filepath.Join(dir, name), filepath.Join(dir, "..", "dist", name))
-		if name == fmt.Sprintf("bat-%s-%s", runtime.GOOS, runtime.GOARCH) {
+		if name == fmt.Sprintf("ent-%s-%s", runtime.GOOS, runtime.GOARCH) {
 			candidates = append(candidates, exe)
 		}
 	}
@@ -350,15 +350,15 @@ func (s *Server) handleDownload(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleInstallWorker(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
-	w.Write([]byte(strings.ReplaceAll(installWorkerScript, "__BAT_URL__", s.cfg.BaseURL)))
+	w.Write([]byte(strings.ReplaceAll(installWorkerScript, "__ENT_URL__", s.cfg.BaseURL)))
 }
 
 func (s *Server) handleInstallCLI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
-	w.Write([]byte(strings.ReplaceAll(installCLIScript, "__BAT_URL__", s.cfg.BaseURL)))
+	w.Write([]byte(strings.ReplaceAll(installCLIScript, "__ENT_URL__", s.cfg.BaseURL)))
 }
 
 func (s *Server) handleInstallCLIPowerShell(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Write([]byte(strings.ReplaceAll(installCLIPowerShellScript, "__BAT_URL__", s.cfg.BaseURL)))
+	w.Write([]byte(strings.ReplaceAll(installCLIPowerShellScript, "__ENT_URL__", s.cfg.BaseURL)))
 }

@@ -102,7 +102,7 @@ func TestIdleScanReadsTasksAndTimersFromTheTranscript(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := fakeClaude(t, home, sid)
-	record := `{"pid":` + strconv.Itoa(cmd.Process.Pid) + `,"sessionId":"` + sid + `","status":"idle","statusUpdatedAt":1,"tmux":"bat-28186a11:@0.%0"}`
+	record := `{"pid":` + strconv.Itoa(cmd.Process.Pid) + `,"sessionId":"` + sid + `","status":"idle","statusUpdatedAt":1,"tmux":"ent-28186a11:@0.%0"}`
 	if err := os.WriteFile(filepath.Join(home, ".claude", "sessions", strconv.Itoa(cmd.Process.Pid)+".json"), []byte(record), 0o600); err != nil {
 		t.Fatal(err)
 	}

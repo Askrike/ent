@@ -34,11 +34,11 @@ func TestWanted(t *testing.T) {
 }
 
 func TestParseInstallArgs(t *testing.T) {
-	in, err := ParseInstallArgs([]string{"--version", "abc", "--sha256", "f00", "/usr/local/bin/.bat-agent-update.x"})
+	in, err := ParseInstallArgs([]string{"--version", "abc", "--sha256", "f00", "/usr/local/bin/.ent-agent-update.x"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := Install{Binary: "/usr/local/bin/.bat-agent-update.x", Version: "abc", SHA256: "f00"}
+	want := Install{Binary: "/usr/local/bin/.ent-agent-update.x", Version: "abc", SHA256: "f00"}
 	if in != want {
 		t.Fatalf("got %+v, want %+v", in, want)
 	}
@@ -59,7 +59,7 @@ func sum(b []byte) string {
 }
 
 func TestInstallVerify(t *testing.T) {
-	bin := filepath.Join(t.TempDir(), "bat-agent")
+	bin := filepath.Join(t.TempDir(), "ent-agent")
 	data := []byte("new agent")
 	os.WriteFile(bin, data, 0o755)
 	ok := Install{Binary: bin, Version: "v2", SHA256: sum(data)}
@@ -87,8 +87,8 @@ func TestInstallVerify(t *testing.T) {
 }
 
 func TestParseUnitShow(t *testing.T) {
-	cg, pid, err := parseUnitShow([]byte("MainPID=412\nControlGroup=/system.slice/bat-agent.service\n"))
-	if err != nil || cg != "/system.slice/bat-agent.service" || pid != 412 {
+	cg, pid, err := parseUnitShow([]byte("MainPID=412\nControlGroup=/system.slice/ent-agent.service\n"))
+	if err != nil || cg != "/system.slice/ent-agent.service" || pid != 412 {
 		t.Fatalf("got %q %d %v", cg, pid, err)
 	}
 	for _, bad := range []string{"MainPID=1\nControlGroup=\n", "ControlGroup=system.slice\n", "ControlGroup=/system.slice/../x\n", ""} {
@@ -126,9 +126,9 @@ func TestGroupByOwner(t *testing.T) {
 }
 
 func TestTransientScopeArgs(t *testing.T) {
-	got := transientScopeArgs("bat-adopted-1001-1.scope", []int{10, 12})
+	got := transientScopeArgs("ent-adopted-1001-1.scope", []int{10, 12})
 	tail := strings.Join(got[5:], " ")
-	want := "ssa(sv)a(sa(sv)) bat-adopted-1001-1.scope fail 4 Description s processes started by bat-agent Slice s bat-sessions.slice CollectMode s inactive-or-failed PIDs au 2 10 12 0"
+	want := "ssa(sv)a(sa(sv)) ent-adopted-1001-1.scope fail 4 Description s processes started by ent-agent Slice s ent-sessions.slice CollectMode s inactive-or-failed PIDs au 2 10 12 0"
 	if tail != want {
 		t.Fatalf("got  %s\nwant %s", tail, want)
 	}
@@ -173,8 +173,8 @@ func newBootFixture(t *testing.T) bootFixture {
 	}
 	f := bootFixture{
 		dir:        dir,
-		agent:      filepath.Join(dir, "bin", "bat-agent"),
-		seed:       filepath.Join(dir, "run", "seed", "bat-agent"),
+		agent:      filepath.Join(dir, "bin", "ent-agent"),
+		seed:       filepath.Join(dir, "run", "seed", "ent-agent"),
 		superseded: filepath.Join(dir, "superseded"),
 	}
 	os.MkdirAll(filepath.Dir(f.agent), 0o755)
@@ -183,7 +183,7 @@ func newBootFixture(t *testing.T) bootFixture {
 		AgentPath, f.agent,
 		SupersededSeedPath, f.superseded,
 		"/usr/local/bin/expose", filepath.Join(dir, "bin", "expose"),
-		"/run/bat", filepath.Join(dir, "run"),
+		"/run/ent", filepath.Join(dir, "run"),
 	).Replace(LoadAgentScript)
 	f.script = filepath.Join(dir, "load-agent")
 	os.WriteFile(f.script, []byte(script), 0o755)
@@ -237,7 +237,7 @@ func TestInstallScriptQuotesArguments(t *testing.T) {
 	if h := InstallScript("v1", "abc", true); !strings.Contains(h, `--sha256 'abc' --handover "$tmp"`) {
 		t.Fatalf("handover flag missing:\n%s", h)
 	}
-	if !strings.Contains(s, "mktemp /usr/local/bin/.bat-agent-update.") {
+	if !strings.Contains(s, "mktemp /usr/local/bin/.ent-agent-update.") {
 		t.Fatalf("temporary file is not next to the agent, so the rename would not be atomic:\n%s", s)
 	}
 }
@@ -245,8 +245,8 @@ func TestInstallScriptQuotesArguments(t *testing.T) {
 func TestEnsureUnitDropIn(t *testing.T) {
 	dir := t.TempDir()
 	defer func(unit, dropIn string) { UnitPath, UnitDropInPath = unit, dropIn }(UnitPath, UnitDropInPath)
-	UnitPath = filepath.Join(dir, "bat-agent.service")
-	UnitDropInPath = filepath.Join(dir, "bat-agent.service.d", "10-handover.conf")
+	UnitPath = filepath.Join(dir, "ent-agent.service")
+	UnitDropInPath = filepath.Join(dir, "ent-agent.service.d", "10-handover.conf")
 	if _, err := EnsureUnitDropIn(); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("without the unit: got %v, want ErrNotExist", err)
 	}
@@ -256,7 +256,7 @@ func TestEnsureUnitDropIn(t *testing.T) {
 	if changed, err := EnsureUnitDropIn(); err != nil || changed {
 		t.Fatalf("current drop-in rewritten: changed=%v err=%v", changed, err)
 	}
-	for _, want := range []string{"NotifyAccess=all", "ExecReload=/usr/local/bin/bat-agent signal-handover $MAINPID"} {
+	for _, want := range []string{"NotifyAccess=all", "ExecReload=/usr/local/bin/ent-agent signal-handover $MAINPID"} {
 		if !strings.Contains(UnitDropIn, want) {
 			t.Fatalf("drop-in lacks %q", want)
 		}

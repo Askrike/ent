@@ -30,7 +30,7 @@ func downloadAgent(ctx context.Context, client *http.Client, url, dst string) (b
 		return false, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("download bat-agent: %s", resp.Status)
+		return false, fmt.Errorf("download ent-agent: %s", resp.Status)
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return false, err
@@ -42,7 +42,7 @@ func downloadAgent(ctx context.Context, client *http.Client, url, dst string) (b
 	defer os.Remove(tmp.Name())
 	n, err := io.Copy(tmp, resp.Body)
 	if err == nil && resp.ContentLength >= 0 && n != resp.ContentLength {
-		err = fmt.Errorf("download bat-agent: got %d of %d bytes", n, resp.ContentLength)
+		err = fmt.Errorf("download ent-agent: got %d of %d bytes", n, resp.ContentLength)
 	}
 	if err == nil {
 		err = tmp.Chmod(0o755)

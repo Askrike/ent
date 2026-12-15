@@ -98,7 +98,7 @@ export function ConsolePane(
   let pushedHistoryEntry = false
 
   function ownsHistoryEntry() {
-    return history.state?.batConsole === historyKey
+    return history.state?.consolePane === historyKey
   }
 
   function leaveHistoryEntry() {
@@ -227,7 +227,7 @@ export function ConsolePane(
     maximized = true
     document.documentElement.dataset.consoleMaximized = ''
     if (phone && !pushedHistoryEntry) {
-      history.pushState({ ...history.state, batConsole: historyKey }, '')
+      history.pushState({ ...history.state, consolePane: historyKey }, '')
       pushedHistoryEntry = true
     }
     handle.update()

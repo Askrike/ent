@@ -171,13 +171,13 @@ func (r *recorder) setup(ctx context.Context, opts recordOptions) error {
 			return err
 		}
 	}
-	if err := r.conn.call(ctx, s, "Runtime.addBinding", map[string]any{"name": "__batRedraw"}, nil); err != nil {
+	if err := r.conn.call(ctx, s, "Runtime.addBinding", map[string]any{"name": "__redraw"}, nil); err != nil {
 		return err
 	}
 	prelude := ""
 	if opts.ignore != "" {
 		encoded, _ := json.Marshal(opts.ignore)
-		prelude = "window.__batRedrawIgnore = " + string(encoded) + ";\n"
+		prelude = "window.__redrawIgnore = " + string(encoded) + ";\n"
 	}
 	source := prelude + observerSource
 	if err := r.conn.call(ctx, s, "Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": source}, nil); err != nil {
@@ -214,7 +214,7 @@ func (r *recorder) pump(ctx context.Context, done chan struct{}) {
 				Name    string `json:"name"`
 				Payload string `json:"payload"`
 			}
-			if json.Unmarshal(event.Params, &call) != nil || call.Name != "__batRedraw" {
+			if json.Unmarshal(event.Params, &call) != nil || call.Name != "__redraw" {
 				continue
 			}
 			var batch []json.RawMessage

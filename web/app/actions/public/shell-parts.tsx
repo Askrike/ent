@@ -181,7 +181,7 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
   }
 })
 
-const inboxKey = 'bat-inbox'
+const inboxKey = 'ent-inbox'
 
 function readInbox() {
   try {
@@ -282,7 +282,7 @@ export function inboxSnapshot(list: ClaudeSession[]) {
   return list.filter((session) => keep.has(session))
 }
 
-const openFamiliesKey = 'bat-inbox-open'
+const openFamiliesKey = 'ent-inbox-open'
 
 function readOpenFamilies() {
   try {

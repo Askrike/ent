@@ -11,7 +11,6 @@ import {
   slackAppBody,
   slackConfigTokenUrl,
   slackLinkKey,
-  slackInstallationPath,
   slackLinkPath,
   slackOAuthHref,
   slackOutcome,
@@ -199,7 +198,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
         await api('/api/v1/admin/slack/app', { method: 'DELETE' })
         toast.success('Removed the Slack app', 'Delete it in Slack too if you no longer need it.')
       } else if (current.kind === 'workspace') {
-        await api(slackInstallationPath(current.installation, status.admin), { method: 'DELETE' })
+        await api(`/api/v1/admin/slack/installations/${encodeURIComponent(current.installation.teamId)}`, { method: 'DELETE' })
         toast.success(`Removed @${status.botName} from ${current.installation.teamName}`, 'Uninstall the app in Slack too to take it out of the workspace.')
       } else {
         await api(slackLinkPath(current.link), { method: 'DELETE' })
@@ -337,16 +336,6 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
     )
   }
 
-  function MemberInstall() {
-    return (
-      <div class="stack slack-block">
-        <h3 class="slack-block-title">Add @{status.botName} to your workspace</h3>
-        <span class="hint">Slack asks you to allow it, and links your Slack account at the same time. If @{status.botName} is already in your workspace, link your account below instead.</span>
-        <span>{InstallButton('Add to Slack', true)}</span>
-      </div>
-    )
-  }
-
   function Setup() {
     let stage = slackStage(status)
     return (
@@ -384,7 +373,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
       <div class="stack slack-block">
         <div class="slack-block-head">
           <h3 class="slack-block-title">Workspaces</h3>
-          {InstallButton('Add another workspace', false)}
+          {status.admin && InstallButton('Add another workspace', false)}
         </div>
         <ul class="slack-list">
           {status.installations.map((installation) => {
@@ -407,7 +396,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
                       .join(' · ')}
                   </span>
                 </div>
-                {installation.removable && (
+                {status.admin && (
                   <button
                     type="button"
                     class="icon-btn"
@@ -436,16 +425,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
           <span class="slack-item-name">
             {link.slackName || link.slackUserId} <span class="faint">in {team}</span>
           </span>
-          {!installed && (
-            <span class="app-row-note">
-              @{status.botName} is not in {team} yet.{' '}
-              {status.installUrl && (
-                <a class="link" {...oauthLink(status.installUrl, 'installed', link.teamId)}>
-                  Add it to {team}
-                </a>
-              )}
-            </span>
-          )}
+          {!installed && <span class="app-row-note">@{status.botName} is not in {team} yet. Ask an admin to add it.</span>}
           <ErrorText message={linkErrors.get(key)} />
         </div>
         <label class="slack-default">
@@ -565,14 +545,8 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
 
   function Body() {
     let stage = slackStage(status)
-    if (!status.admin && stage === 'create') return <p class="hint slack-waiting">An admin must set up Slack first.</p>
-    if (!status.admin && stage === 'install') {
-      return (
-        <>
-          {MemberInstall()}
-          {Account()}
-        </>
-      )
+    if (!status.admin && stage !== 'ready') {
+      return <p class="hint slack-waiting">{stage === 'create' ? 'An admin must set up Slack first.' : `An admin must add @${status.botName} to a Slack workspace first.`}</p>
     }
     if (handle.props.inChat && stage === 'ready') return Account()
     return (

@@ -42,7 +42,7 @@ const sorts: { key: Sort; label: string }[] = [
   { key: 'opened', label: 'Recently opened' },
 ]
 
-const sortCookie = 'bat_sessions_sort'
+const sortCookie = 'ent_sessions_sort'
 
 export function sortFromCookies(cookieHeader: string | null): Sort {
   return cookieHeader?.match(new RegExp(`(?:^|;\\s*)${sortCookie}=opened`)) ? 'opened' : 'updated'

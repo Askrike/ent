@@ -1,4 +1,4 @@
-const storageKey = 'bat-reading-positions'
+const storageKey = 'ent-reading-positions'
 const positionLimit = 50
 
 export type ReadingPositions = Record<string, number>

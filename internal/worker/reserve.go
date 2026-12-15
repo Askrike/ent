@@ -10,8 +10,8 @@ import (
 )
 
 const (
-	reservedMemoryEnv = "BAT_RESERVED_MEMORY_MB"
-	reservedDiskEnv   = "BAT_RESERVED_DISK_GB"
+	reservedMemoryEnv = "ENT_RESERVED_MEMORY_MB"
+	reservedDiskEnv   = "ENT_RESERVED_DISK_GB"
 )
 
 type hostReserve struct {

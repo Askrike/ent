@@ -18,7 +18,7 @@ import (
 	"github.com/Askrike/ent/internal/agent"
 	"github.com/Askrike/ent/internal/agentproto"
 	"github.com/Askrike/ent/internal/api"
-	"github.com/Askrike/ent/internal/batchannel"
+	"github.com/Askrike/ent/internal/channel"
 	"github.com/Askrike/ent/internal/claudelive"
 	"github.com/Askrike/ent/internal/claudeplugin"
 	"github.com/Askrike/ent/internal/desktop"
@@ -31,7 +31,7 @@ import (
 func main() {
 	if agent.IsHandoverLauncher() {
 		if err := agent.LaunchHandover(); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent: could not start the new agent:", err)
+			fmt.Fprintln(os.Stderr, "ent-agent: could not start the new agent:", err)
 			os.Exit(1)
 		}
 		return
@@ -43,7 +43,7 @@ func main() {
 		args = append([]string{"expose"}, args...)
 	case "share":
 		args = append([]string{"share"}, args...)
-	case "bat-android":
+	case "ent-android":
 		args = append([]string{"android"}, args...)
 	}
 	if len(args) == 0 {
@@ -54,12 +54,12 @@ func main() {
 		serve(args[1:])
 	case "init":
 		if err := agent.Init(); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent init:", err)
+			fmt.Fprintln(os.Stderr, "ent-agent init:", err)
 			os.Exit(1)
 		}
 	case selfupdate.SignalHandoverCommand:
 		if err := selfupdate.SignalHandover(args[1:]); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent:", err)
+			fmt.Fprintln(os.Stderr, "ent-agent:", err)
 			os.Exit(1)
 		}
 	case "git-credential":
@@ -70,36 +70,36 @@ func main() {
 		share(args[1:])
 	case "desktop-mcp":
 		if err := desktop.ServeLocal(context.Background()); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent desktop-mcp:", err)
+			fmt.Fprintln(os.Stderr, "ent-agent desktop-mcp:", err)
 			os.Exit(1)
 		}
 	case "apps-mcp":
 		if err := appsmcp.Run(); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent apps-mcp:", err)
+			fmt.Fprintln(os.Stderr, "ent-agent apps-mcp:", err)
 			os.Exit(1)
 		}
 	case "devtools-mcp":
 		if err := sandboxtools.ServeDevToolsMCP(args[1:]); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent devtools-mcp:", err)
+			fmt.Fprintln(os.Stderr, "ent-agent devtools-mcp:", err)
 			os.Exit(1)
 		}
 	case "browser-mcp":
 		if err := sandboxtools.ServeBrowserMCP(args[1:]); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent browser-mcp:", err)
+			fmt.Fprintln(os.Stderr, "ent-agent browser-mcp:", err)
 			os.Exit(1)
 		}
 	case "redact-run":
 		redactRun(args[1:])
 	case "android":
 		if err := sandboxtools.Android(args[1:]); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-android:", err)
+			fmt.Fprintln(os.Stderr, "ent-android:", err)
 			os.Exit(1)
 		}
 	case "hook":
-		batchannel.RunHook(os.Stdin, os.Getppid())
+		channel.RunHook(os.Stdin, os.Getppid())
 	case "channel":
-		if err := batchannel.Run(); err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent channel:", err)
+		if err := channel.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "ent-agent channel:", err)
 			os.Exit(1)
 		}
 	case "channel-flag":
@@ -118,7 +118,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bat-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | browser-mcp | devtools-mcp | redact-run [--files dir] <command> [args] | android <command> | hook | channel | channel-flag | session deliver | session status <file> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
+	fmt.Fprintln(os.Stderr, "usage: ent-agent serve [--tcp addr] | init | git-credential get | expose <port> [--public] | share <file> | desktop-mcp | browser-mcp | devtools-mcp | redact-run [--files dir] <command> [args] | android <command> | hook | channel | channel-flag | session deliver | session status <file> | version | "+selfupdate.InstallCommand+" --version <v> --sha256 <sum> <binary>")
 	os.Exit(2)
 }
 
@@ -139,7 +139,7 @@ func redactRun(args []string) {
 
 func serve(args []string) {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
-	if dir := os.Getenv("BAT_AGENT_DRAIN_DIR"); dir != "" {
+	if dir := os.Getenv("ENT_AGENT_DRAIN_DIR"); dir != "" {
 		agent.DrainDir = dir
 	}
 	a := agent.New()
@@ -184,7 +184,7 @@ func serve(args []string) {
 	} else {
 		agent.NotifyStarted()
 	}
-	slog.Info("bat-agent listening", "addr", ln.Addr().String(), "version", version.Version, "inherited", inherited != nil)
+	slog.Info("ent-agent listening", "addr", ln.Addr().String(), "version", version.Version, "inherited", inherited != nil)
 	err = a.Serve(ln)
 	select {
 	case <-handedOver:
@@ -306,7 +306,7 @@ func installUpdate(args []string) {
 		os.Exit(2)
 	}
 	if err := in.Run(version.Version, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "bat-agent "+selfupdate.InstallCommand+":", err)
+		fmt.Fprintln(os.Stderr, "ent-agent "+selfupdate.InstallCommand+":", err)
 		os.Exit(1)
 	}
 }
@@ -315,23 +315,23 @@ func session(args []string) {
 	if len(args) == 2 && args[0] == "status" {
 		line, err := claudelive.DefaultEnv().SessionLine(args[1])
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "bat-agent session status:", err)
+			fmt.Fprintln(os.Stderr, "ent-agent session status:", err)
 			os.Exit(1)
 		}
 		fmt.Println(string(line))
 		return
 	}
 	if len(args) != 1 || args[0] != "deliver" {
-		fmt.Fprintln(os.Stderr, "usage: bat-agent session deliver < request.json | session status <session.json>")
+		fmt.Fprintln(os.Stderr, "usage: ent-agent session deliver < request.json | session status <session.json>")
 		os.Exit(2)
 	}
 	var req api.DeliverRequest
 	if err := json.NewDecoder(os.Stdin).Decode(&req); err != nil {
-		fmt.Fprintln(os.Stderr, "bat-agent session deliver: invalid request:", err)
+		fmt.Fprintln(os.Stderr, "ent-agent session deliver: invalid request:", err)
 		os.Exit(2)
 	}
 	if err := claudelive.ValidateDeliver(req); err != nil {
-		fmt.Fprintln(os.Stderr, "bat-agent session deliver:", err)
+		fmt.Fprintln(os.Stderr, "ent-agent session deliver:", err)
 		os.Exit(2)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
