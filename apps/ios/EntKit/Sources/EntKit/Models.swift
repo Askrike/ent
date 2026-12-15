@@ -8,9 +8,10 @@ public struct ServerStatus: Codable, Sendable, Equatable {
     public var baseUrl: String
     public var previewDomain: String
     public var settingsLinks: [ServerLink]
+    public var pages: [PageRef]
 
     enum CodingKeys: String, CodingKey {
-        case version, setupRequired, passwordLogin, authenticated, baseUrl, previewDomain, settingsLinks
+        case version, setupRequired, passwordLogin, authenticated, baseUrl, previewDomain, settingsLinks, pages
     }
 
     public init(from decoder: any Decoder) throws {
@@ -22,6 +23,7 @@ public struct ServerStatus: Codable, Sendable, Equatable {
         baseUrl = c.value(.baseUrl, or: "")
         previewDomain = c.value(.previewDomain, or: "")
         settingsLinks = c.value(.settingsLinks, or: [])
+        pages = c.value(.pages, or: [])
     }
 }
 

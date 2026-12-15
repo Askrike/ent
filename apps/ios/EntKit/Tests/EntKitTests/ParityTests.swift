@@ -1,6 +1,9 @@
 import Foundation
 import Testing
 @testable import EntKit
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 @Suite struct RoutineModelTests {
     @Test func decodesRoutines() throws {
@@ -234,5 +237,105 @@ import Testing
         account.upsert(Sandbox(id: "sb1", name: "alpha", state: .stopped))
         await stats.poll()
         #expect(stats.stats == nil)
+    }
+}
+
+@MainActor
+@Suite struct PageModelTests {
+    let server = URL(string: "https://ent.example.com")!
+    let ref = PageRef(extensionName: "plans", page: "billing", title: "Billing")
+
+    func account(_ transport: MockTransport) -> Account {
+        Account(credentials: Credentials(server: server, token: "ent_test", login: "octo"), transport: transport, cache: temporaryCache())
+    }
+
+    static let page = #"{"extension":"plans","id":"billing","title":"Billing","sections":[{"choices":[{"title":"Pro","action":{"id":"upgrade","label":"Upgrade","values":{"plan":"pro"}}}]},{"fields":[{"name":"email","label":"Email","kind":"email","value":"old@example.com","required":true},{"name":"company","label":"Company"}],"actions":[{"id":"save","label":"Save","values":{"source":"ios"}},{"id":"off","label":"Off","disabled":true}]}]}"#
+
+    func body(_ request: URLRequest?) -> [String: String] {
+        guard let data = request?.httpBody, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
+        return object["values"] as? [String: String] ?? [:]
+    }
+
+    @Test func listsSettingsPagesInSettings() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", json: #"{"version":"1","pages":[{"extension":"plans","id":"billing","title":"Billing","place":"settings"},{"extension":"plans","id":"all","title":"All customers","place":"admin"}]}"#)
+        let settings = SettingsModel(account: account(transport))
+        await settings.load()
+        #expect(settings.pages.map(\.title) == ["Billing"])
+    }
+
+    @Test func loadsSendsFieldValuesAndReloads() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/pages/plans/billing", json: Self.page)
+        transport.on("POST", "/api/v1/pages/plans/billing/actions/save", json: #"{"message":"Saved.","tone":"success"}"#)
+        let model = PageModel(account: account(transport), ref: ref)
+        await model.load()
+        #expect(model.title == "Billing")
+        #expect(model.value(section: 1, field: "email") == "old@example.com")
+        model.setValue("new@example.com", section: 1, field: "email")
+        await model.load()
+        #expect(model.value(section: 1, field: "email") == "new@example.com")
+        let save = model.page!.sections[1].actions[0]
+        let opened = await model.run(save, section: 1)
+        #expect(opened == nil)
+        #expect(model.notice == PageNotice(message: "Saved.", tone: .success))
+        #expect(body(transport.requests("POST", "/api/v1/pages/plans/billing/actions/save").first) == ["email": "new@example.com", "company": "", "source": "ios"])
+        #expect(transport.requests("GET", "/api/v1/pages/plans/billing").count == 3)
+        #expect(model.value(section: 1, field: "email") == "old@example.com")
+        #expect(model.failure == nil)
+    }
+
+    @Test func stopsAtEmptyRequiredFieldsAndDisabledButtons() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/pages/plans/billing", json: Self.page)
+        let model = PageModel(account: account(transport), ref: ref)
+        await model.load()
+        model.setValue("  ", section: 1, field: "email")
+        await model.run(model.page!.sections[1].actions[0], section: 1)
+        #expect(model.notice == PageNotice(message: "Fill in Email first.", tone: .error))
+        await model.run(model.page!.sections[1].actions[1], section: 1)
+        #expect(transport.requests("POST", "/api/v1/pages/plans/billing/actions/save").isEmpty)
+        #expect(transport.requests("POST", "/api/v1/pages/plans/billing/actions/off").isEmpty)
+    }
+
+    @Test func opensLinksAndReloadsOnReturn() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/pages/plans/billing", json: Self.page)
+        transport.on("POST", "/api/v1/pages/plans/billing/actions/upgrade", json: #"{"open":"https://pay.example.com/checkout"}"#)
+        let model = PageModel(account: account(transport), ref: ref)
+        await model.load()
+        let upgrade = model.page!.sections[0].choices[0].action!
+        let opened = await model.run(upgrade, section: 0)
+        #expect(opened?.absoluteString == "https://pay.example.com/checkout")
+        #expect(model.waitingForReturn)
+        #expect(body(transport.requests("POST", "/api/v1/pages/plans/billing/actions/upgrade").first) == ["plan": "pro"])
+        #expect(transport.requests("GET", "/api/v1/pages/plans/billing").count == 1)
+        await model.returned()
+        #expect(!model.waitingForReturn)
+        #expect(transport.requests("GET", "/api/v1/pages/plans/billing").count == 2)
+        await model.returned()
+        #expect(transport.requests("GET", "/api/v1/pages/plans/billing").count == 2)
+    }
+
+    @Test func showsRefusalsWithTheirLink() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/pages/plans/billing", json: Self.page)
+        transport.on("POST", "/api/v1/pages/plans/billing/actions/save", status: 422, json: #"{"error":"Card declined.","link":{"label":"Update Card","href":"https://ent.example.com/portal"}}"#)
+        let model = PageModel(account: account(transport), ref: ref)
+        await model.load()
+        await model.run(model.page!.sections[1].actions[0], section: 1)
+        #expect(model.failure?.message == "Card declined.")
+        #expect(model.failure?.link?.title == "Update Card")
+        #expect(model.running == nil)
+        #expect(model.value(section: 1, field: "email") == "old@example.com")
+    }
+
+    @Test func explainsAPageThatFailsToLoad() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/pages/plans/billing", status: 502, json: #"{"error":"Billing is unavailable right now. Try again in a minute."}"#)
+        let model = PageModel(account: account(transport), ref: ref)
+        await model.load()
+        #expect(model.page == nil)
+        #expect(model.loadError?.message == "Billing is unavailable right now. Try again in a minute.")
     }
 }

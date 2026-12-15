@@ -97,5 +97,19 @@ import Testing
         await settings.load()
         #expect(settings.claudeAccounts.first { $0.active }?.label == "Personal")
         #expect(settings.error == nil)
+
+        #expect(settings.pages.map(\.title) == ["Billing"])
+        let billing = PageModel(account: account, ref: settings.pages[0])
+        await billing.load()
+        let page = try #require(billing.page)
+        #expect(page.sections.map(\.title) == ["Credit", "Plan", "Usage", "Receipts", "Cancel"])
+        billing.setValue("new@example.com", section: 3, field: "email")
+        await billing.run(page.sections[3].actions[0], section: 3)
+        #expect(billing.notice?.tone == .success)
+        #expect(billing.value(section: 3, field: "email") == "new@example.com")
+        let checkout = await billing.run(page.sections[1].choices[1].action!, section: 1)
+        #expect(checkout?.path == "/checkout/pro")
+        await billing.run(page.sections[4].actions[0], section: 4)
+        #expect(billing.failure?.link?.title == "Open Billing Portal")
     }
 }
