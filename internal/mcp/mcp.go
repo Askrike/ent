@@ -294,8 +294,17 @@ func staleVersionNote(mine, server string) string {
 }
 
 func newServer(c *client.Client) *sdk.Server {
+	s := NewServer()
+	Register(s, c)
+	return s
+}
+
+func NewServer() *sdk.Server {
+	return sdk.NewServer(&sdk.Implementation{Name: "ent", Title: "ent sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
+}
+
+func Register(s *sdk.Server, c *client.Client) {
 	versions := &versionWatch{c: c}
-	s := sdk.NewServer(&sdk.Implementation{Name: "ent", Title: "ent sandboxes", Version: version.Version}, &sdk.ServerOptions{Instructions: instructions})
 
 	sdk.AddTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List all sandboxes with their state, size, worker and published ports."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
@@ -700,8 +709,6 @@ func newServer(c *client.Client) *sdk.Server {
 		}
 		return desktop.Desktop{Run: desktop.RemoteRunner(c, sandbox)}, nil
 	}, true)
-
-	return s
 }
 
 func waitForSetup(ctx context.Context, c *client.Client, sb api.Sandbox) (api.Sandbox, error) {

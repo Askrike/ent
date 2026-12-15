@@ -42,6 +42,7 @@ var settingClasses = map[string]SettingClass{
 	"apps.requests":           SettingPlain,
 	"slack.thread:":           SettingPlain,
 	"slack.reply:":            SettingPlain,
+	"external_user:":          SettingPlain,
 }
 
 var secretLookingWords = []string{"token", "secret", "key", "password", "passwd", "pem", "credential", "private", "auth"}

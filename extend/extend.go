@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"net/http"
 	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type Extension interface {
@@ -20,6 +22,14 @@ type Host interface {
 	Running(ctx context.Context, userID string) (Running, error)
 	StopUserSandboxes(ctx context.Context, userID string) ([]string, error)
 	UsageSegments(ctx context.Context, after int64, limit int) ([]UsageSegment, error)
+	EnsureExternalUser(ctx context.Context, ext ExternalUser) (User, error)
+	RegisterTools(ctx context.Context, server *mcp.Server, userID string) error
+}
+
+type ExternalUser struct {
+	Provider string
+	Ref      string
+	Name     string
 }
 
 type StartChecker interface {

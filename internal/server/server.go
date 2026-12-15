@@ -100,6 +100,8 @@ type Server struct {
 	userAutoStops   sync.Map
 	retentionSince  time.Time
 	ext             extensions
+	toolMCP         remoteMCP
+	externalMu      sync.Mutex
 }
 
 func New(cfg Config) (*Server, error) {
@@ -414,6 +416,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /download/{name}", s.handleDownload)
 	mux.HandleFunc("GET /api/v1/tls/ask", s.handleTLSAsk)
 	mux.HandleFunc("/x/", s.handleExtensionRoute)
+	mux.HandleFunc("/mcp", s.auth(s.handleMCP))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 
 	s.routineRoutes(mux)

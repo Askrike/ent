@@ -477,6 +477,8 @@ ent mcp install       # claude mcp add --scope user ent -- ent mcp
 ent skills install    # writes the skills to ~/.claude/skills
 ```
 
+The same tools are also served remotely at `https://<your server>/mcp` (Streamable HTTP) for an API token, for MCP clients that cannot run the CLI: `claude mcp add --transport http ent https://<your server>/mcp --header "Authorization: Bearer <token>"`. Create the token in Settings → API tokens.
+
 The **MCP server** gives any MCP client:
 
 - **Sandboxes:** `list_sandboxes`, `create_sandbox` (a size, a custom size or `from` a template), `fork_sandbox`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `list_workers`
