@@ -77,3 +77,7 @@ END`,
 	`CREATE INDEX abuse_flags_user ON abuse_flags (user_id, last_at)`,
 	`CREATE INDEX abuse_flags_open ON abuse_flags (sandbox_id, kind, dismissed_at)`,
 }
+
+const backfillSignups = `INSERT INTO daily_counts (day, name, n)
+SELECT created_at / 86400, 'signups', COUNT(*) FROM users WHERE true GROUP BY created_at / 86400
+ON CONFLICT (day, name) DO UPDATE SET n = MAX(n, excluded.n)`

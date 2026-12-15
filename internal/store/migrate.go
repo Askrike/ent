@@ -79,6 +79,7 @@ var migrations = []migration{
 	),
 	execAll(usageSchema),
 	execAll(adminSchema...),
+	execAll(backfillSignups),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

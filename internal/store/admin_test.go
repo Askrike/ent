@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -355,5 +356,30 @@ func TestActivityBucketsByHourAndPrunes(t *testing.T) {
 	mine, _ = s.SentBytesSince(ctx, "u1", now.Add(-60*24*time.Hour))
 	if len(mine) != 1 {
 		t.Fatalf("after pruning %v", mine)
+	}
+}
+
+func TestSignupsCountUsersFromBeforeTheCounter(t *testing.T) {
+	s := adminStore(t)
+	ctx := t.Context()
+	now := time.Now()
+	seedUser(t, s, "u1", "early", now.Add(-5*24*time.Hour))
+	seedUser(t, s, "u2", "early2", now.Add(-5*24*time.Hour))
+	seedUser(t, s, "u3", "today", now)
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM daily_counts WHERE name = 'signups' AND day < ?`, Day(now)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.ExecContext(ctx, `UPDATE settings SET value = ? WHERE key = ?`, strconv.Itoa(len(migrations)-1), schemaVersionKey); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, s.db, migrations); err != nil {
+		t.Fatal(err)
+	}
+	signups, err := s.DailyCounts(ctx, "signups", 30, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if signups[24].Value != 2 || signups[29].Value != 1 {
+		t.Fatalf("signups %v", signups)
 	}
 }
