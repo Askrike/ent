@@ -967,19 +967,18 @@ export const SessionView = clientEntry(
                 </button>
                 {session.archived ? (
                   <>
-                    <button type="button" class="btn btn-sm btn-ghost" aria-label="Restore" disabled={acting !== null} mix={on('click', () => act('restore'))}>
+                    <button type="button" class="btn btn-sm btn-ghost" aria-label="Restore" title="Restore this session to the list" disabled={acting !== null} mix={on('click', () => act('restore'))}>
                       {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
-                      <span class="hide-sm">Restore</span>
                     </button>
                     <button
                       type="button"
                       class="btn btn-sm btn-ghost btn-danger"
                       aria-label="Delete"
+                      title="Delete this session"
                       disabled={acting !== null}
                       mix={on('click', askDelete)}
                     >
                       {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
-                      <span class="hide-sm">Delete</span>
                     </button>
                   </>
                 ) : (
