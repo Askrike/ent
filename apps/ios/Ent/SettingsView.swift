@@ -34,6 +34,24 @@ struct SettingsView: View {
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
                 }
+                if !settings.links.isEmpty {
+                    Section {
+                        ForEach(settings.links, id: \.href) { link in
+                            if let url = link.url {
+                                Link(destination: url) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(link.title)
+                                        if !link.detail.isEmpty {
+                                            Text(link.detail)
+                                                .font(.footnote)
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 ClaudeAccountsSection(settings: settings)
                 Section {
                     Picker("Default model", selection: Binding(get: { settings.defaultModel }, set: { value in Task { await settings.saveDefaultModel(value) } })) {

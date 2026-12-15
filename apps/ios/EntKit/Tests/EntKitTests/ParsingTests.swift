@@ -179,6 +179,15 @@ import Testing
         #expect(!error.message.contains("gcp-n2"))
     }
 
+    @Test func readsTheServersSettingsLinks() throws {
+        let body = #"{"version":"1","setupRequired":false,"authenticated":true,"baseUrl":"https://ent.example.com","settingsLinks":[{"label":"Billing","href":"https://ent.example.com/x/billing/portal","description":"Plan, credit and invoices"}]}"#
+        let status = try JSON.decoder().decode(ServerStatus.self, from: Data(body.utf8))
+        #expect(status.settingsLinks.first?.title == "Billing")
+        #expect(status.settingsLinks.first?.detail == "Plan, credit and invoices")
+        let plain = try JSON.decoder().decode(ServerStatus.self, from: Data(#"{"version":"1"}"#.utf8))
+        #expect(plain.settingsLinks.isEmpty)
+    }
+
     @Test func dropsLinksThatAreNotWeb() {
         let body = #"{"error":"No.","link":{"label":"Run","href":"javascript:alert(1)"}}"#
         #expect(APIClient.error(status: 403, data: Data(body.utf8)).link == nil)

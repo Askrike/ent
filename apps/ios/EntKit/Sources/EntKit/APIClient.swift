@@ -3,13 +3,27 @@ import Foundation
 import FoundationNetworking
 #endif
 
-public struct ErrorLink: Codable, Sendable, Equatable, Hashable {
+public struct ServerLink: Codable, Sendable, Equatable, Hashable {
     public var label: String
     public var href: String
+    public var detail: String
 
-    public init(label: String, href: String) {
+    enum CodingKeys: String, CodingKey {
+        case label, href
+        case detail = "description"
+    }
+
+    public init(label: String, href: String, detail: String = "") {
         self.label = label
         self.href = href
+        self.detail = detail
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        label = c.value(.label, or: "")
+        href = c.value(.href, or: "")
+        detail = c.value(.detail, or: "")
     }
 
     public var url: URL? {
@@ -24,9 +38,9 @@ public struct APIError: Error, Sendable, Equatable, LocalizedError {
     public var status: Int
     public var message: String
     public var code: String
-    public var link: ErrorLink?
+    public var link: ServerLink?
 
-    public init(status: Int, message: String, code: String = "", link: ErrorLink? = nil) {
+    public init(status: Int, message: String, code: String = "", link: ServerLink? = nil) {
         self.status = status
         self.message = message
         self.code = code
@@ -128,7 +142,7 @@ public final class APIClient: Sendable {
         struct Body: Decodable {
             var error: String?
             var code: String?
-            var link: ErrorLink?
+            var link: ServerLink?
         }
         if let body = try? JSONDecoder().decode(Body.self, from: data), let message = body.error, !message.isEmpty {
             let link = body.link.flatMap { $0.url == nil ? nil : $0 }

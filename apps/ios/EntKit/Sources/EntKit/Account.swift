@@ -393,7 +393,7 @@ public final class Account {
         }
     }
 
-    public nonisolated static func link(for error: any Error) -> ErrorLink? {
+    public nonisolated static func link(for error: any Error) -> ServerLink? {
         (error as? APIError)?.link
     }
 
@@ -415,9 +415,9 @@ public final class Account {
 
 public struct ShownError: Sendable, Equatable {
     public var message: String
-    public var link: ErrorLink?
+    public var link: ServerLink?
 
-    public init(message: String, link: ErrorLink? = nil) {
+    public init(message: String, link: ServerLink? = nil) {
         self.message = message
         self.link = link
     }

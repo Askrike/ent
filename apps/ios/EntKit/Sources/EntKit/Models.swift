@@ -7,9 +7,10 @@ public struct ServerStatus: Codable, Sendable, Equatable {
     public var authenticated: Bool
     public var baseUrl: String
     public var previewDomain: String
+    public var settingsLinks: [ServerLink]
 
     enum CodingKeys: String, CodingKey {
-        case version, setupRequired, passwordLogin, authenticated, baseUrl, previewDomain
+        case version, setupRequired, passwordLogin, authenticated, baseUrl, previewDomain, settingsLinks
     }
 
     public init(from decoder: any Decoder) throws {
@@ -20,6 +21,7 @@ public struct ServerStatus: Codable, Sendable, Equatable {
         authenticated = c.value(.authenticated, or: false)
         baseUrl = c.value(.baseUrl, or: "")
         previewDomain = c.value(.previewDomain, or: "")
+        settingsLinks = c.value(.settingsLinks, or: [])
     }
 }
 

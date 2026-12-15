@@ -8,6 +8,7 @@ public final class SettingsModel {
     public private(set) var claudeAccounts: [ClaudeAccount] = []
     public private(set) var environment: [EnvVar] = []
     public private(set) var integrations: Integrations?
+    public private(set) var links: [ServerLink] = []
     public private(set) var loading = false
     public private(set) var refreshingUsage = false
     public private(set) var error: String?
@@ -25,7 +26,9 @@ public final class SettingsModel {
         async let accounts = account.client.claudeAccounts()
         async let vars = account.client.environment()
         async let fetched = account.client.integrations()
+        async let status = account.client.status()
         if let accounts = try? await accounts { claudeAccounts = accounts }
+        if let status = try? await status { links = status.settingsLinks.filter { $0.url != nil } }
         if let vars = try? await vars { environment = vars.sorted { $0.key < $1.key } }
         do {
             let value = try await fetched
