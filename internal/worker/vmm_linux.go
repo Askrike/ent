@@ -322,11 +322,23 @@ func pidAlive(pid int, dir string) bool {
 	if pid <= 0 {
 		return false
 	}
-	cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	cmdline, err := settledCmdline(pid)
 	if err != nil {
 		return false
 	}
 	return strings.Contains(string(cmdline), dir+"/") && processRunning(pid)
+}
+
+func settledCmdline(pid int) ([]byte, error) {
+	path := fmt.Sprintf("/proc/%d/cmdline", pid)
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for {
+		cmdline, err := os.ReadFile(path)
+		if err != nil || len(cmdline) > 0 || !processRunning(pid) || time.Now().After(deadline) {
+			return cmdline, err
+		}
+		time.Sleep(time.Millisecond)
+	}
 }
 
 func secureHostLayout(p Paths) error {
