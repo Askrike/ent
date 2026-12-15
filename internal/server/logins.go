@@ -32,6 +32,7 @@ type storedLogin struct {
 	Fields      []api.LoginField  `json:"fields,omitempty"`
 	Filled      []string          `json:"filled,omitempty"`
 	Sandboxes   []string          `json:"sandboxes"`
+	OtherSites  []string          `json:"otherSites,omitempty"`
 	Label       string            `json:"label,omitempty"`
 	Via         string            `json:"via,omitempty"`
 	CreatedBy   *api.LoginCreator `json:"createdBy,omitempty"`
@@ -164,12 +165,36 @@ func (s *Server) changeLogins(ctx context.Context, userID string, change func([]
 	return s.setUserSetting(ctx, userID, loginsSetting, logins)
 }
 
+func (l storedLogin) sites() []string {
+	return append([]string{l.Site}, l.OtherSites...)
+}
+
+func (l *storedLogin) learnSite(site string) {
+	host := api.LoginHost(site)
+	if host == "" || api.LoginServesSite(l.sites(), host) || len(l.OtherSites) >= api.MaxOtherLoginSites {
+		return
+	}
+	l.OtherSites = append(l.OtherSites, host)
+}
+
 func loginView(l storedLogin) api.SavedLogin {
 	sandboxes := l.Sandboxes
 	if sandboxes == nil {
 		sandboxes = []string{}
 	}
-	return api.SavedLogin{ID: l.ID, Site: l.Site, Username: l.Username, HasTOTP: l.HasTOTP, Fields: l.fields(), Filled: l.filled(), Sandboxes: sandboxes, Label: l.Label, Via: l.Via, CreatedBy: l.CreatedBy, CreatedAt: l.CreatedAt, RefreshedAt: l.RefreshedAt}
+	others := l.OtherSites
+	if others == nil {
+		others = []string{}
+	}
+	return api.SavedLogin{ID: l.ID, Site: l.Site, Username: l.Username, HasTOTP: l.HasTOTP, Fields: l.fields(), Filled: l.filled(), Sandboxes: sandboxes, OtherSites: others, Domains: api.LoginSitesDomains(l.sites()...), Label: l.Label, Via: l.Via, CreatedBy: l.CreatedBy, CreatedAt: l.CreatedAt, RefreshedAt: l.RefreshedAt}
+}
+
+func otherSites(site string, given []string) ([]string, error) {
+	others, err := api.NormalizeOtherLoginSites(site, given)
+	if err != nil {
+		return nil, failWith(http.StatusBadRequest, err.Error())
+	}
+	return others, nil
 }
 
 func normalizeTOTP(raw string) (string, error) {
@@ -243,6 +268,7 @@ func (s *Server) saveLogin(ctx context.Context, userID, sandboxID string, req ap
 			if !slices.Contains(logins[i].Sandboxes, sandboxID) {
 				logins[i].Sandboxes = append(logins[i].Sandboxes, sandboxID)
 			}
+			logins[i].learnSite(req.Site)
 			out = loginView(logins[i])
 			return logins, nil
 		}
@@ -366,6 +392,11 @@ func (s *Server) handleCreateLogin(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
+	others, err := otherSites(in.Site, in.OtherSites)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
 	fields := in.Fields
 	via := ""
 	if in.Via != "" {
@@ -377,12 +408,13 @@ func (s *Server) handleCreateLogin(w http.ResponseWriter, r *http.Request) {
 		via, fields = v, api.ViaLoginFields()
 	}
 	var out api.SavedLogin
-	err := s.changeLogins(r.Context(), userID, func(logins []storedLogin) ([]storedLogin, error) {
+	err = s.changeLogins(r.Context(), userID, func(logins []storedLogin) ([]storedLogin, error) {
 		l, err := s.newLogin(in.Site, fields, api.LegacyValues(in.Values, in.Username, in.Password, in.TOTP), slices.Compact(slices.Sorted(slices.Values(in.Sandboxes))))
 		if err != nil {
 			return nil, err
 		}
 		l.Via = via
+		l.OtherSites = others
 		out = loginView(l)
 		return append(logins, l), nil
 	})
@@ -410,6 +442,13 @@ func (s *Server) handleUpdateLogin(w http.ResponseWriter, r *http.Request) {
 			return nil, failWith(http.StatusNotFound, "saved login not found")
 		}
 		l := &logins[i]
+		if in.OtherSites != nil {
+			others, err := otherSites(l.Site, *in.OtherSites)
+			if err != nil {
+				return nil, err
+			}
+			l.OtherSites = others
+		}
 		changes := updateValues(in)
 		if len(changes) > 0 {
 			secrets, err := s.openLogin(*l)
@@ -536,17 +575,18 @@ func (s *Server) handleRevokeLoginSandbox(w http.ResponseWriter, r *http.Request
 func (s *Server) handleMetaListLogins(w http.ResponseWriter, r *http.Request) {
 	rec := metaSandbox(r)
 	type grant struct {
-		ID      string           `json:"id"`
-		Site    string           `json:"site"`
-		HasTOTP bool             `json:"hasTotp"`
-		Fields  []api.LoginField `json:"fields"`
-		Via     string           `json:"via,omitempty"`
-		Account string           `json:"account,omitempty"`
+		ID         string           `json:"id"`
+		Site       string           `json:"site"`
+		HasTOTP    bool             `json:"hasTotp"`
+		Fields     []api.LoginField `json:"fields"`
+		Via        string           `json:"via,omitempty"`
+		Account    string           `json:"account,omitempty"`
+		OtherSites []string         `json:"otherSites,omitempty"`
 	}
 	out := []grant{}
 	for _, l := range s.storedLogins(r.Context(), rec.UserID) {
 		if slices.Contains(l.Sandboxes, rec.ID) {
-			g := grant{ID: l.ID, Site: l.Site, HasTOTP: l.HasTOTP, Fields: l.filledFields(), Via: l.Via}
+			g := grant{ID: l.ID, Site: l.Site, HasTOTP: l.HasTOTP, Fields: l.filledFields(), Via: l.Via, OtherSites: l.OtherSites}
 			if l.Via != "" {
 				g.Account = l.Username
 			}
@@ -587,7 +627,7 @@ func (s *Server) handleMetaLoginSecret(w http.ResponseWriter, r *http.Request) {
 	if f.Kind == api.FieldSecret {
 		s.markLoginRefreshed(context.WithoutCancel(r.Context()), rec.UserID, l.ID)
 	}
-	writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: value, Kind: f.Kind, Domains: LoginDomains(l.Site)})
+	writeJSON(w, http.StatusOK, api.SavedLoginSecret{Value: value, Kind: f.Kind, Domains: api.LoginSitesDomains(l.sites()...)})
 }
 
 func fieldNames(fields []api.LoginField) string {

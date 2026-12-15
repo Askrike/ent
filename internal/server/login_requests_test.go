@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -398,5 +399,45 @@ func TestLoginsSavedBeforeFieldsKeepWorking(t *testing.T) {
 	doJSON(t, s, "GET", "/api/v1/meta/logins/lg_old/password", metaHeaders("sba"), nil, &password)
 	if len(code2fa.Value) != 6 || password.Value != "old-password" {
 		t.Fatalf("after adding 2FA: %q %q", code2fa.Value, password.Value)
+	}
+}
+
+func TestALoginSignsInOnItsOtherSites(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sba", "")
+	user := map[string]string{"Authorization": "Bearer " + userToken(t, s, alice)}
+
+	var created api.SavedLogin
+	body := api.SavedLoginCreate{Site: "intranet.test", Values: map[string]string{"username": "u", "password": "p"}, Sandboxes: []string{"sba"}, OtherSites: []string{"https://www.SSO.example.test/login", "intranet.test", "sso.example.test"}}
+	if code := doJSON(t, s, "POST", "/api/v1/logins", user, body, &created); code != http.StatusCreated || !slices.Equal(created.OtherSites, []string{"sso.example.test"}) {
+		t.Fatalf("create: %d %+v", code, created.OtherSites)
+	}
+	if !slices.Contains(created.Domains, "sso.example.test") || !slices.Contains(created.Domains, "intranet.test") {
+		t.Fatalf("domains: %v", created.Domains)
+	}
+	var secret api.SavedLoginSecret
+	doJSON(t, s, "GET", "/api/v1/meta/logins/"+created.ID+"/password", metaHeaders("sba"), nil, &secret)
+	if !slices.Contains(secret.Domains, "sso.example.test") {
+		t.Fatalf("fill_secret would not find the sso page: %v", secret.Domains)
+	}
+	if code := doJSON(t, s, "PATCH", "/api/v1/logins/"+created.ID, user, map[string]any{"otherSites": []string{"not a site"}}, nil); code != http.StatusBadRequest {
+		t.Fatalf("bad site accepted: %d", code)
+	}
+	var updated api.SavedLogin
+	if code := doJSON(t, s, "PATCH", "/api/v1/logins/"+created.ID, user, map[string]any{"otherSites": []string{}}, &updated); code != 200 || len(updated.OtherSites) != 0 {
+		t.Fatalf("clear: %d %+v", code, updated.OtherSites)
+	}
+
+	var request api.SiteLoginRequest
+	doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sba"), api.SiteLoginCreate{Site: "portal.elsewhere.test"}, &request)
+	if code := doJSON(t, s, "POST", "/api/v1/sandboxes/sba/login-requests/"+request.ID+"/answer", user, api.SiteLoginAnswer{Action: "password", LoginID: created.ID}, nil); code != 200 {
+		t.Fatalf("answer: %d", code)
+	}
+	var logins []api.SavedLogin
+	doJSON(t, s, "GET", "/api/v1/logins", user, nil, &logins)
+	if len(logins) != 1 || !slices.Equal(logins[0].OtherSites, []string{"portal.elsewhere.test"}) {
+		t.Fatalf("picking the login for another site should remember that site: %+v", logins)
 	}
 }

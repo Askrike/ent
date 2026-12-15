@@ -129,20 +129,54 @@ export function signInProvider(host: string | undefined) {
 
 export const viaAccountField: LoginField = { name: 'username', label: 'Account', kind: 'text' }
 
+export function loginHost(site: string) {
+  let host = site.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').split(/[/?#]/)[0].split('@').pop() ?? ''
+  return host.replace(/^www\./, '').split(':')[0].replace(/\.$/, '')
+}
+
+export function parseSites(raw: string) {
+  let hosts: string[] = []
+  for (let part of raw.split(/[\s,]+/)) {
+    let host = loginHost(part)
+    if (host && !hosts.includes(host)) hosts.push(host)
+  }
+  return hosts
+}
+
+export function otherSitesText(login: SavedLogin) {
+  return (login.otherSites ?? []).join(', ')
+}
+
+function hostUnder(host: string, domains: string[]) {
+  return domains.some((domain) => host === domain || host.endsWith(`.${domain}`))
+}
+
+export function servesRequest(login: SavedLogin, request: Pick<SiteLoginRequest, 'site' | 'domains'>) {
+  let host = loginHost(request.site)
+  let sites = [login.site, ...(login.otherSites ?? [])].map(loginHost)
+  if (hostUnder(host, login.domains?.length ? login.domains : sites)) return true
+  return sites.some((site) => hostUnder(site, request.domains?.length ? request.domains : [host]))
+}
+
+function withOtherSites<T extends SavedLoginCreate>(body: T, data: FormData): T {
+  let others = parseSites(field(data, 'otherSites'))
+  return others.length > 0 ? { ...body, otherSites: others } : body
+}
+
 export function viaLoginBody(via: string, data: FormData): SavedLoginCreate {
   let site = field(data, 'site').trim()
   if (!site) throw new Error('Enter the site, for example linear.app.')
   let provider = signInProvider(via)
   let account = field(data, `field:${viaAccountField.name}`).trim()
   if (!account) throw new Error(`Enter the ${provider?.name ?? via} account the site signs in with.`)
-  return { site, via, fields: [], values: { username: account }, sandboxes: data.getAll('sandboxes').map(String) }
+  return withOtherSites({ site, via, fields: [], values: { username: account }, sandboxes: data.getAll('sandboxes').map(String) }, data)
 }
 
 export function newLoginBody(fields: LoginField[], data: FormData): SavedLoginCreate {
   let site = field(data, 'site').trim()
   if (!site) throw new Error('Enter the site, for example github.com.')
   if (!fields.some((entry) => !entry.optional)) throw new Error('Add at least one field.')
-  return { site, fields, values: fieldValues(fields, data), sandboxes: data.getAll('sandboxes').map(String) }
+  return withOtherSites({ site, fields, values: fieldValues(fields, data), sandboxes: data.getAll('sandboxes').map(String) }, data)
 }
 
 export function loginChanges(login: SavedLogin, data: FormData): SavedLoginUpdate {
@@ -161,7 +195,12 @@ export function loginChanges(login: SavedLogin, data: FormData): SavedLoginUpdat
     }
     if (value) values[entry.name] = value
   }
-  return Object.keys(values).length > 0 ? { values } : {}
+  let changes: SavedLoginUpdate = Object.keys(values).length > 0 ? { values } : {}
+  if (data.has('otherSites')) {
+    let others = parseSites(field(data, 'otherSites')).filter((host) => host !== loginHost(login.site))
+    if (others.join(',') !== (login.otherSites ?? []).join(',')) changes.otherSites = others
+  }
+  return changes
 }
 
 export function sortLogins(logins: SavedLogin[]) {
@@ -192,6 +231,7 @@ export function matchesLoginSearch(login: SavedLogin, query: string, sandboxName
   if (words.length === 0) return true
   let haystack = [
     login.site,
+    ...(login.otherSites ?? []),
     login.username,
     login.label ?? '',
     loginAccount(login),

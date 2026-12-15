@@ -673,6 +673,8 @@ export interface SavedLogin {
   fields?: LoginField[]
   filled?: string[]
   sandboxes: string[]
+  otherSites?: string[]
+  domains?: string[]
   label?: string
   via?: string
   createdBy?: LoginCreator
@@ -960,10 +962,12 @@ export interface SavedLoginCreate {
   values: Record<string, string>
   via?: string
   sandboxes?: string[]
+  otherSites?: string[]
 }
 
 export interface SavedLoginUpdate {
   values?: Record<string, string>
+  otherSites?: string[]
 }
 
 export type AppAuthKind = 'oauth' | 'key' | 'none' | 'slack' | 'custom'

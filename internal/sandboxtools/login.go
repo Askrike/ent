@@ -20,7 +20,7 @@ import (
 	"github.com/Askrike/ent/internal/secretredact"
 )
 
-const LoginInstructions = `When a website shows a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the ent dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a login that you never see. Look at the sign-in page first and pass request_login the fields it really asks for (only a password, a customer number and a PIN, an email and a security answer, and so on), so the user's form matches the site. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type each field it lists with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests. After fill_secret, look at that page with screenshots rather than snapshots until the form is submitted: snapshots, evaluated scripts and network logs show input values, and ent masks the typed values there as •••• only as a safety net. When you sign up on a website for an account you will own (a test account for an app you build, or a service the user asked you to register for), call create_login with the site and the username before the password step: ent generates a strong password, saves the login in the user's Settings → Password manager marked as created by you, and you type it into the form with fill_secret (field "password", once per password input), so it never appears in this conversation. Never make up, print or write down a password yourself. When a site shows you a secret that account needs later (an API key, recovery codes, a 2FA setup key), save it with save_login and do not repeat it in your replies. When you sign up to a site with a Continue with Google, GitHub, Microsoft or Apple button, call save_login with via (such as google.com) and username (that account's email), so the user's ent password manager shows the account.`
+const LoginInstructions = `request_login is always the first step of a sign-in: it checks the logins the user saved in their ent password manager (Settings → Password manager) and returns a matching one at once without asking the user, and shows them a card only when none fits. So when a website shows a sign-in page, a sign-in wall, a "confirm you're not a bot" page, or content that needs the user's account, call request_login with the site and a short reason straight away: do not first tell the user you are signed out, ask whether you may, assume no login is saved, or reach for connect_app when the user wants you to use the browser. Call it too when the user asks you to sign in or log in, and when they want a site people normally use signed in (YouTube, Gmail, GitHub, X and the like) and it isn't: open it, then offer request_login in one line. Never tell the user to sign in on the desktop themselves; request_login already offers that, live in its card, besides copying their sign-in from their own browser. The user answers in the ent dashboard or in their terminal: they sign in themselves in this sandbox's Chrome, copy the site's cookies from the browser on their own computer, or hand over a login that you never see. Look at the sign-in page first and pass request_login the fields it really asks for (only a password, a customer number and a PIN, an email and a security answer, and so on), so the user's form matches the site. When the user saved a login for the site and granted it to this sandbox, request_login returns it at once without asking, so call it again whenever a site has signed you out. Never ask the user for passwords, codes or cookies in the chat. When request_login returns a login, open the site's sign-in page in your browser and type each field it lists with fill_secret, one field at a time: pass the field's CSS selector, or click the field and wait for that click to finish before calling fill_secret. A sign-in through request_login is copied into your own browser window as well, so reload the page there afterwards. When it reports that a sign-in failed, tell the user what went wrong in one sentence and offer the way it suggests. After fill_secret, look at that page with screenshots rather than snapshots until the form is submitted: snapshots, evaluated scripts and network logs show input values, and ent masks the typed values there as •••• only as a safety net. When you sign up on a website for an account you will own (a test account for an app you build, or a service the user asked you to register for), call create_login with the site and the username before the password step: ent generates a strong password, saves the login in the user's Settings → Password manager marked as created by you, and you type it into the form with fill_secret (field "password", once per password input), so it never appears in this conversation. Never make up, print or write down a password yourself. When a site shows you a secret that account needs later (an API key, recovery codes, a 2FA setup key), save it with save_login and do not repeat it in your replies. When you sign up to a site with a Continue with Google, GitHub, Microsoft or Apple button, call save_login with via (such as google.com) and username (that account's email), so the user's ent password manager shows the account.`
 
 const (
 	loginWaitTimeout = 20 * time.Minute
@@ -73,12 +73,17 @@ type LoginCall struct {
 type LoginRequester func(ctx context.Context, method, path string, body, out any) error
 
 type grantedLogin struct {
-	ID      string           `json:"id"`
-	Site    string           `json:"site"`
-	HasTOTP bool             `json:"hasTotp"`
-	Fields  []api.LoginField `json:"fields"`
-	Via     string           `json:"via,omitempty"`
-	Account string           `json:"account,omitempty"`
+	ID         string           `json:"id"`
+	Site       string           `json:"site"`
+	HasTOTP    bool             `json:"hasTotp"`
+	Fields     []api.LoginField `json:"fields"`
+	Via        string           `json:"via,omitempty"`
+	Account    string           `json:"account,omitempty"`
+	OtherSites []string         `json:"otherSites,omitempty"`
+}
+
+func (g grantedLogin) sites() []string {
+	return append([]string{g.Site}, g.OtherSites...)
 }
 
 func (g grantedLogin) filledFields() []api.LoginField {
@@ -196,13 +201,7 @@ func cookieFingerprint(cookies []cdpCookie, domains []string) map[string]string 
 }
 
 func hostIn(host string, domains []string) bool {
-	h := strings.TrimPrefix(strings.ToLower(host), ".")
-	for _, d := range domains {
-		if h == d || strings.HasSuffix(h, "."+d) {
-			return true
-		}
-	}
-	return false
+	return api.HostUnder(host, domains)
 }
 
 type loginEvent struct {
@@ -664,13 +663,20 @@ func (f loginFlow) savedLoginFor(ctx context.Context, site string, fields []api.
 	if len(fields) == 0 {
 		wanted = nil
 	}
-	exact := func(l grantedLogin) bool { return l.Site == host }
-	near := func(l grantedLogin) bool { return hostIn(host, []string{api.LoginHost(l.Site)}) }
+	exact := func(l grantedLogin) bool {
+		return slices.ContainsFunc(l.sites(), func(s string) bool { return api.LoginHost(s) == host })
+	}
+	near := func(l grantedLogin) bool {
+		return slices.ContainsFunc(l.sites(), func(s string) bool { return hostIn(host, []string{api.LoginHost(s)}) })
+	}
+	related := func(l grantedLogin) bool { return api.LoginServesSite(l.sites(), host) }
 	for _, matches := range []func(grantedLogin) bool{
 		func(l grantedLogin) bool { return exact(l) && coversFields(l, wanted) },
 		func(l grantedLogin) bool { return near(l) && coversFields(l, wanted) },
+		func(l grantedLogin) bool { return related(l) && coversFields(l, wanted) },
 		exact,
 		near,
+		related,
 	} {
 		if i := slices.IndexFunc(logins, matches); i >= 0 {
 			return logins[i], true

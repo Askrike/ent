@@ -497,8 +497,11 @@ public final class SessionModel {
     }
 
     public func savedLogins(for request: SiteLoginRequest) -> [SavedLogin] {
-        let host = LoginSite.host(request.site)
-        return savedLogins.filter { LoginSite.host($0.site) == host }
+        savedLogins.filter { $0.serves(request) }
+    }
+
+    public func otherSavedLogins(for request: SiteLoginRequest) -> [SavedLogin] {
+        savedLogins.filter { !$0.serves(request) }
     }
 
     public func answer(_ request: SiteLoginRequest, _ answer: SiteLoginAnswer) async -> Bool {

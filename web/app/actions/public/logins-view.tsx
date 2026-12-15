@@ -19,6 +19,7 @@ import {
   matchesLoginSearch,
   newField,
   newLoginBody,
+  otherSitesText,
   ownSandboxes,
   revealPath,
   savedFields,
@@ -337,6 +338,28 @@ export const LoginsView = clientEntry(
       )
     }
 
+    function OtherSitesInput(login?: SavedLogin) {
+      return (
+        <label class="field">
+          <span class="label">
+            Also signs in on <span class="faint">optional</span>
+          </span>
+          <input
+            class="input"
+            name="otherSites"
+            type="text"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck={false}
+            inputMode="url"
+            defaultValue={login ? otherSitesText(login) : ''}
+            placeholder="outlook.live.com, login.live.com"
+          />
+          <span class="hint">Other addresses of the same account. Claude gets this login there too without asking you.</span>
+        </label>
+      )
+    }
+
     function FormFields(target: Editing) {
       if (target.mode === 'grant') {
         let choices = grantableSandboxes(target.login, own)
@@ -377,6 +400,7 @@ export const LoginsView = clientEntry(
               if (collapsedByDefault(entry) && !opened.has(entry.name)) return AddFieldLink(`Add a ${entry.label}`, () => open_(entry.name))
               return LoginFieldInput(entry, { optionalNote: entry.optional })
             })}
+            {OtherSitesInput(login)}
           </>
         )
       }
@@ -436,6 +460,7 @@ export const LoginsView = clientEntry(
                 }),
           )}
           {!via && FieldComposer()}
+          {OtherSitesInput()}
           <div class="field">
             <span class="label">Sandboxes that may use it</span>
             <SandboxPicks sandboxes={own} />
@@ -522,6 +547,11 @@ export const LoginsView = clientEntry(
                                 {login.hasTotp && <span class="badge login-badge">2FA</span>}
                                 {ViaBadge(login)}
                               </div>
+                              {login.otherSites && login.otherSites.length > 0 && (
+                                <div class="sub truncate" title={`Also signs in on ${otherSitesText(login)}`}>
+                                  Also {otherSitesText(login)}
+                                </div>
+                              )}
                               {login.label && <div class="sub truncate">{login.label}</div>}
                               {CreatedByClaude(login)}
                             </div>

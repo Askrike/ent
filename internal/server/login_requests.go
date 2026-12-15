@@ -24,16 +24,6 @@ const (
 	EventLoginRequest   = "login_request"
 )
 
-var relatedLoginDomains = map[string][]string{
-	"youtube.com":  {"youtube.com", "google.com", "accounts.google.com", "youtube-nocookie.com"},
-	"google.com":   {"google.com", "accounts.google.com"},
-	"gmail.com":    {"google.com", "accounts.google.com", "mail.google.com"},
-	"github.com":   {"github.com"},
-	"outlook.com":  {"login.microsoftonline.com", "login.live.com", "live.com", "outlook.live.com", "outlook.office.com", "office.com", "microsoft.com"},
-	"x.com":        {"x.com", "twitter.com"},
-	"linkedin.com": {"linkedin.com"},
-}
-
 var signInPages = map[string]string{
 	"youtube.com": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/",
 	"google.com":  "https://accounts.google.com/",
@@ -68,13 +58,6 @@ func NormalizeSite(raw string) string {
 	}
 	site = strings.TrimPrefix(site, "www.")
 	return strings.TrimSuffix(site, "/")
-}
-
-func LoginDomains(site string) []string {
-	if d, ok := relatedLoginDomains[site]; ok {
-		return slices.Clone(d)
-	}
-	return []string{site}
 }
 
 func signInPage(site, given string) string {
@@ -256,7 +239,7 @@ func (s *Server) createLoginRequest(ctx context.Context, rec store.SandboxRecord
 			Site:        site,
 			Reason:      strings.TrimSpace(in.Reason),
 			URL:         signInPage(site, in.URL),
-			Domains:     LoginDomains(site),
+			Domains:     api.LoginDomains(site),
 			Fields:      fields,
 			State:       api.LoginAsking,
 			CreatedAt:   now,

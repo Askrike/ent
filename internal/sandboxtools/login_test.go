@@ -305,6 +305,45 @@ func TestSavedLoginMatchesAPortOrASubdomainOfItsSite(t *testing.T) {
 	}
 }
 
+func TestSavedLoginMatchesAnotherAddressOfTheSameAccount(t *testing.T) {
+	for _, c := range []struct{ saved, asked string }{
+		{"outlook.com", "outlook.live.com"},
+		{"outlook.com", "https://login.live.com/"},
+		{"outlook.com", "hotmail.com"},
+		{"hotmail.com", "outlook.com"},
+		{"live.com", "outlook.cloud.microsoft"},
+		{"twitter.com", "x.com"},
+	} {
+		cp := newFakeLogins("Chrome")
+		cp.saved = []grantedLogin{{ID: "lg_other", Site: "github.com"}, {ID: "lg_1", Site: c.saved}}
+		text := waitText(t, runFlow(t, cp, newFakeAsker(), RequestLoginInput{Site: c.asked, Reason: "test"}))
+		if !strings.Contains(text, `"lg_1"`) {
+			t.Fatalf("saved %s, asked %s: %s", c.saved, c.asked, text)
+		}
+	}
+}
+
+func TestSavedLoginServesTheOtherSitesTheUserAdded(t *testing.T) {
+	cp := newFakeLogins("Chrome")
+	cp.saved = []grantedLogin{{ID: "lg_1", Site: "intranet.example", OtherSites: []string{"sso.example.org"}}}
+	text := waitText(t, runFlow(t, cp, newFakeAsker(), RequestLoginInput{Site: "https://login.sso.example.org/start", Reason: "test"}))
+	if !strings.Contains(text, `"lg_1"`) {
+		t.Fatal(text)
+	}
+}
+
+func TestSavedLoginOfAnUnrelatedSiteIsNotUsed(t *testing.T) {
+	cp := newFakeLogins("Chrome")
+	cp.saved = []grantedLogin{{ID: "lg_1", Site: "outlook.com"}}
+	asker := newFakeAsker()
+	done := runFlow(t, cp, asker, RequestLoginInput{Site: "github.com", Reason: "test"})
+	nextAsk(t, asker)
+	asker.answers <- ElicitAnswer{Action: "accept", Content: map[string]any{"method": "decline"}}
+	if text := waitText(t, done); strings.Contains(text, "lg_1") {
+		t.Fatal(text)
+	}
+}
+
 func TestSavedLoginWithTheRequestedFieldsIsPreferred(t *testing.T) {
 	cp := newFakeLogins("Chrome")
 	cp.saved = []grantedLogin{

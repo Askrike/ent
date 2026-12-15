@@ -10,7 +10,7 @@ import { every, pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
-import { collapsedByDefault, fieldValues, fieldsTitle, loginAccount, requestFields } from './saved-logins.ts'
+import { collapsedByDefault, fieldValues, fieldsTitle, loginAccount, requestFields, servesRequest } from './saved-logins.ts'
 import type { LoginField, SavedLogin, ScreenRect, SessionEvent, SiteLoginAnswer, SiteLoginRequest } from './types.ts'
 import { CopyButton, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
@@ -212,13 +212,22 @@ function LiveWindow(handle: Handle<{ sandboxId: string; rect: ScreenRect; full?:
 }
 
 function PasswordForm(
-  handle: Handle<{ site: string; fields: LoginField[]; saved: SavedLogin[]; busy: boolean; onSubmit: (answer: SiteLoginAnswer) => void; onBack: () => void; onInvalid: (message: string) => void }>,
+  handle: Handle<{
+    site: string
+    fields: LoginField[]
+    saved: SavedLogin[]
+    others: SavedLogin[]
+    busy: boolean
+    onSubmit: (answer: SiteLoginAnswer) => void
+    onBack: () => void
+    onInvalid: (message: string) => void
+  }>,
 ) {
   let save = true
   let opened = new Set<string>()
 
   return () => {
-    let { site, fields, saved, busy, onSubmit, onBack, onInvalid } = handle.props
+    let { site, fields, saved, others, busy, onSubmit, onBack, onInvalid } = handle.props
     let firstRequired = fields.find((entry) => !entry.optional)?.name
     return (
       <form
@@ -233,7 +242,7 @@ function PasswordForm(
           }
         })}
       >
-        {saved.length > 0 && (
+        {(saved.length > 0 || others.length > 0) && (
           <div class="login-saved">
             {saved.map((login) => (
               <button
@@ -253,6 +262,27 @@ function PasswordForm(
                 <Icon name="chevronRight" size={14} class="login-route-chevron" />
               </button>
             ))}
+            {others.length > 0 && (
+              <label class="field">
+                <span class="label">{saved.length > 0 ? 'Or a login saved for another site' : 'Use a login saved for another site'}</span>
+                <select
+                  class="select"
+                  disabled={busy}
+                  mix={on('change', (event) => {
+                    let loginId = event.currentTarget.value
+                    if (loginId) onSubmit({ action: 'password', loginId })
+                  })}
+                >
+                  <option value="">Pick a login…</option>
+                  {others.map((login) => (
+                    <option key={login.id} value={login.id}>
+                      {siteName(login.site)} · {loginAccount(login)}
+                    </option>
+                  ))}
+                </select>
+                <span class="hint">ent remembers that it also signs in on {siteName(site)}.</span>
+              </label>
+            )}
             <div class="login-or">or enter another</div>
           </div>
         )}
@@ -302,6 +332,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
   let busy = false
   let error: string | null = null
   let saved: SavedLogin[] = []
+  let others: SavedLogin[] = []
   let now = handle.props.now ?? Date.now()
 
   function accept(next: SiteLoginRequest) {
@@ -328,7 +359,8 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
     )
     api<SavedLogin[]>('/api/v1/logins')
       .then((logins) => {
-        saved = (logins ?? []).filter((login) => siteName(login.site) === siteName(request.site))
+        saved = (logins ?? []).filter((login) => servesRequest(login, request))
+        others = (logins ?? []).filter((login) => !saved.includes(login))
         handle.update()
       })
       .catch(() => {})
@@ -568,6 +600,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
                 site={site}
                 fields={requestFields(request)}
                 saved={saved}
+                others={others}
                 busy={busy}
                 onSubmit={answer}
                 onInvalid={(message) => {

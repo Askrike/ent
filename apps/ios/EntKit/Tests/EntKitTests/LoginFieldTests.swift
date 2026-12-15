@@ -41,4 +41,17 @@ import Testing
         #expect(logins[0].account == "Password")
         #expect(logins[1].account == "me@a.test")
     }
+
+    @Test func aSavedLoginServesEverySiteItSignsInOn() throws {
+        let json = #"[{"id":"lg_1","site":"outlook.com","domains":["outlook.com","outlook.live.com","login.live.com"]},{"id":"lg_2","site":"intranet.test","otherSites":["sso.test"]}]"#
+        let logins = try JSON.decoder().decode([SavedLogin].self, from: Data(json.utf8))
+        var request = SiteLoginRequest(id: "lr_1", sandboxId: "sb", site: "https://outlook.live.com/mail/0/", state: .asking)
+        #expect(logins[0].serves(request))
+        #expect(!logins[1].serves(request))
+        request.site = "login.sso.test"
+        #expect(logins[1].serves(request))
+        request.site = "github.com"
+        request.domains = ["github.com"]
+        #expect(!logins[0].serves(request))
+    }
 }

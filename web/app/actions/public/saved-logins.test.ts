@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { claudeCreator, defaultLoginFields, fieldsTitle, grantableSandboxes, loginAccount, loginChanges, newField, matchesLoginSearch, newLoginBody, ownSandboxes, siteInitial, signInProvider, sortLogins, viaLoginBody, forgetsText } from './saved-logins.ts'
+import { claudeCreator, defaultLoginFields, fieldsTitle, grantableSandboxes, loginAccount, loginChanges, newField, matchesLoginSearch, newLoginBody, parseSites, servesRequest, ownSandboxes, siteInitial, signInProvider, sortLogins, viaLoginBody, forgetsText } from './saved-logins.ts'
 import type { Sandbox, SavedLogin } from './types.ts'
 
 function sandbox(id: string, name: string, userId: string | undefined, state: Sandbox['state'] = 'running') {
@@ -121,6 +121,7 @@ describe('saved logins', () => {
     assert.equal(matchesLoginSearch(google, 'google work', names), true)
     assert.equal(matchesLoginSearch(google, 'gmail linear', names), true)
     assert.equal(matchesLoginSearch(google, '2fa', names), false)
+    assert.equal(matchesLoginSearch({ ...login, site: 'outlook.com', otherSites: ['outlook.live.com'] }, 'live', names), true)
   })
 
   it('marks a site with its first letter', () => {
@@ -128,5 +129,27 @@ describe('saved logins', () => {
     assert.equal(siteInitial('https://www.linear.app'), 'L')
     assert.equal(siteInitial('25-1108.example'), '2')
     assert.equal(siteInitial(''), '?')
+  })
+
+  it('reads the other sites of a login from a list typed with commas, spaces or whole links', () => {
+    assert.deepEqual(parseSites('https://www.Outlook.live.com/mail/0/, login.live.com  login.live.com\nhotmail.com:443'), ['outlook.live.com', 'login.live.com', 'hotmail.com'])
+    assert.deepEqual(parseSites('  '), [])
+  })
+
+  it('saves and edits the other sites a login signs in on', () => {
+    let body = newLoginBody(defaultLoginFields, form([['site', 'outlook.com'], ['field:username', 'a@outlook.com'], ['field:password', 'x'], ['otherSites', 'outlook.live.com, login.live.com']]))
+    assert.deepEqual(body.otherSites, ['outlook.live.com', 'login.live.com'])
+    let outlook: SavedLogin = { ...login, site: 'outlook.com', otherSites: ['outlook.live.com'] }
+    assert.deepEqual(loginChanges(outlook, form([['field:username', 'flow@example.test'], ['otherSites', 'outlook.live.com']])), {})
+    assert.deepEqual(loginChanges(outlook, form([['field:username', 'flow@example.test'], ['otherSites', 'outlook.com, login.live.com']])), { otherSites: ['login.live.com'] })
+    assert.deepEqual(loginChanges(outlook, form([['field:username', 'flow@example.test'], ['otherSites', '']])), { otherSites: [] })
+  })
+
+  it('offers a saved login on every site it signs in on', () => {
+    let outlook: SavedLogin = { ...login, site: 'outlook.com', otherSites: [], domains: ['outlook.com', 'outlook.live.com', 'login.live.com'] }
+    assert.ok(servesRequest(outlook, { site: 'outlook.live.com', domains: ['outlook.live.com'] }))
+    assert.ok(servesRequest({ ...login, site: 'intranet.test', otherSites: ['sso.test'] }, { site: 'https://login.sso.test/', domains: [] }))
+    assert.ok(servesRequest({ ...login, site: 'youtube.com' }, { site: 'youtube.com', domains: ['youtube.com', 'google.com'] }))
+    assert.ok(!servesRequest(outlook, { site: 'github.com', domains: ['github.com'] }))
   })
 })

@@ -20,6 +20,80 @@ func LoginHost(site string) string {
 	return strings.TrimSuffix(strings.TrimPrefix(site, "www."), ".")
 }
 
+var microsoftAccountDomains = []string{"outlook.com", "hotmail.com", "live.com", "login.live.com", "outlook.live.com", "login.microsoftonline.com", "outlook.office.com", "office.com", "outlook.cloud.microsoft", "microsoft.com"}
+
+var relatedLoginDomains = map[string][]string{
+	"youtube.com":  {"youtube.com", "google.com", "accounts.google.com", "youtube-nocookie.com"},
+	"google.com":   {"google.com", "accounts.google.com"},
+	"gmail.com":    {"google.com", "accounts.google.com", "mail.google.com"},
+	"github.com":   {"github.com"},
+	"outlook.com":  microsoftAccountDomains,
+	"hotmail.com":  microsoftAccountDomains,
+	"live.com":     microsoftAccountDomains,
+	"x.com":        {"x.com", "twitter.com"},
+	"twitter.com":  {"x.com", "twitter.com"},
+	"linkedin.com": {"linkedin.com"},
+}
+
+func LoginDomains(site string) []string {
+	if d, ok := relatedLoginDomains[site]; ok {
+		return slices.Clone(d)
+	}
+	return []string{site}
+}
+
+const MaxOtherLoginSites = 20
+
+func NormalizeOtherLoginSites(site string, others []string) ([]string, error) {
+	primary := LoginHost(site)
+	out := []string{}
+	for _, raw := range others {
+		host := LoginHost(raw)
+		if host == "" || host == primary || slices.Contains(out, host) {
+			continue
+		}
+		if strings.ContainsAny(host, " \t/@") || !strings.Contains(host, ".") && !strings.HasPrefix(host, "localhost") {
+			return nil, fmt.Errorf("%q is not a site, write it like outlook.live.com", strings.TrimSpace(raw))
+		}
+		out = append(out, host)
+	}
+	if len(out) > MaxOtherLoginSites {
+		return nil, fmt.Errorf("a login can sign in on at most %d other sites", MaxOtherLoginSites)
+	}
+	return out, nil
+}
+
+func LoginSitesDomains(sites ...string) []string {
+	var out []string
+	for _, site := range sites {
+		for _, d := range LoginDomains(LoginHost(site)) {
+			if !slices.Contains(out, d) {
+				out = append(out, d)
+			}
+		}
+	}
+	return out
+}
+
+func HostUnder(host string, domains []string) bool {
+	h := strings.TrimPrefix(strings.ToLower(host), ".")
+	for _, d := range domains {
+		if h == d || strings.HasSuffix(h, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+func LoginServesSite(sites []string, site string) bool {
+	host := LoginHost(site)
+	if HostUnder(host, LoginSitesDomains(sites...)) {
+		return true
+	}
+	asked := LoginDomains(host)
+	return slices.ContainsFunc(sites, func(s string) bool { return HostUnder(LoginHost(s), asked) })
+}
+
 const (
 	LoginAsking      = "asking"
 	LoginSigningIn   = "signing_in"
@@ -202,6 +276,8 @@ type SavedLogin struct {
 	Fields      []LoginField  `json:"fields"`
 	Filled      []string      `json:"filled"`
 	Sandboxes   []string      `json:"sandboxes"`
+	OtherSites  []string      `json:"otherSites"`
+	Domains     []string      `json:"domains"`
 	Label       string        `json:"label,omitempty"`
 	Via         string        `json:"via,omitempty"`
 	CreatedBy   *LoginCreator `json:"createdBy,omitempty"`
@@ -252,21 +328,23 @@ type SavedLoginSecret struct {
 }
 
 type SavedLoginCreate struct {
-	Site      string            `json:"site"`
-	Fields    []LoginField      `json:"fields,omitempty"`
-	Values    map[string]string `json:"values,omitempty"`
-	Username  string            `json:"username,omitempty"`
-	Password  string            `json:"password,omitempty"`
-	TOTP      string            `json:"totp,omitempty"`
-	Via       string            `json:"via,omitempty"`
-	Sandboxes []string          `json:"sandboxes,omitempty"`
+	Site       string            `json:"site"`
+	Fields     []LoginField      `json:"fields,omitempty"`
+	Values     map[string]string `json:"values,omitempty"`
+	Username   string            `json:"username,omitempty"`
+	Password   string            `json:"password,omitempty"`
+	TOTP       string            `json:"totp,omitempty"`
+	Via        string            `json:"via,omitempty"`
+	Sandboxes  []string          `json:"sandboxes,omitempty"`
+	OtherSites []string          `json:"otherSites,omitempty"`
 }
 
 type SavedLoginUpdate struct {
-	Values   map[string]string `json:"values,omitempty"`
-	Username *string           `json:"username,omitempty"`
-	Password *string           `json:"password,omitempty"`
-	TOTP     *string           `json:"totp,omitempty"`
+	Values     map[string]string `json:"values,omitempty"`
+	Username   *string           `json:"username,omitempty"`
+	Password   *string           `json:"password,omitempty"`
+	TOTP       *string           `json:"totp,omitempty"`
+	OtherSites *[]string         `json:"otherSites,omitempty"`
 }
 
 const MaxLoginFields = 12

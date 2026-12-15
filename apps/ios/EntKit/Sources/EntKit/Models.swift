@@ -704,10 +704,11 @@ public struct SiteLoginRequest: Codable, Sendable, Equatable, Identifiable {
     public var detail: String
     public var failure: String
     public var fields: [LoginField]
+    public var domains: [String]
     public var createdAt: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, sandboxId, sandboxName, toolUseId, claudeId, site, reason, url, state, method, detail, failure, fields, createdAt
+        case id, sandboxId, sandboxName, toolUseId, claudeId, site, reason, url, state, method, detail, failure, fields, domains, createdAt
     }
 
     public init(id: String, sandboxId: String, site: String, state: LoginState, toolUseId: String = "", claudeId: String = "") {
@@ -724,6 +725,7 @@ public struct SiteLoginRequest: Codable, Sendable, Equatable, Identifiable {
         detail = ""
         failure = ""
         fields = []
+        domains = []
     }
 
     public init(from decoder: any Decoder) throws {
@@ -741,6 +743,7 @@ public struct SiteLoginRequest: Codable, Sendable, Equatable, Identifiable {
         detail = c.value(.detail, or: "")
         failure = c.value(.failure, or: "")
         fields = c.value(.fields, or: [])
+        domains = c.value(.domains, or: [])
         createdAt = c.date(.createdAt)
     }
 
@@ -840,6 +843,10 @@ public enum LoginSite {
     public static func host(_ site: String) -> String {
         name(site).lowercased().split(separator: ":").first.map(String.init) ?? ""
     }
+
+    public static func host(_ host: String, isUnder domains: [String]) -> Bool {
+        domains.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
 }
 
 public struct SavedLogin: Decodable, Sendable, Equatable, Identifiable {
@@ -849,18 +856,30 @@ public struct SavedLogin: Decodable, Sendable, Equatable, Identifiable {
     public var hasTotp: Bool
     public var fields: [LoginField]
     public var filled: [String]?
+    public var otherSites: [String]
+    public var domains: [String]
 
     enum CodingKeys: String, CodingKey {
-        case id, site, username, hasTotp, fields, filled
+        case id, site, username, hasTotp, fields, filled, otherSites, domains
     }
 
-    public init(id: String, site: String, username: String, hasTotp: Bool = false, fields: [LoginField] = [], filled: [String]? = nil) {
+    public init(id: String, site: String, username: String, hasTotp: Bool = false, fields: [LoginField] = [], filled: [String]? = nil, otherSites: [String] = [], domains: [String] = []) {
         self.id = id
         self.site = site
         self.username = username
         self.hasTotp = hasTotp
         self.fields = fields
         self.filled = filled
+        self.otherSites = otherSites
+        self.domains = domains
+    }
+
+    public func serves(_ request: SiteLoginRequest) -> Bool {
+        let host = LoginSite.host(request.site)
+        let sites = ([site] + otherSites).map(LoginSite.host)
+        if LoginSite.host(host, isUnder: domains.isEmpty ? sites : domains) { return true }
+        let asked = request.domains.isEmpty ? [host] : request.domains
+        return sites.contains { LoginSite.host($0, isUnder: asked) }
     }
 
     public var account: String {
@@ -878,6 +897,8 @@ public struct SavedLogin: Decodable, Sendable, Equatable, Identifiable {
         hasTotp = c.value(.hasTotp, or: false)
         fields = c.value(.fields, or: [])
         filled = c.optional(.filled)
+        otherSites = c.value(.otherSites, or: [])
+        domains = c.value(.domains, or: [])
     }
 }
 

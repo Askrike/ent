@@ -439,6 +439,19 @@ struct LoginCard: View {
             }
             .buttonStyle(PromptOptionStyle(prominent: true))
         }
+        let others = model.otherSavedLogins(for: request)
+        if !others.isEmpty {
+            Menu {
+                ForEach(others) { login in
+                    Button("\(LoginSite.name(login.site)) · \(login.account)") {
+                        Task { await model.answer(request, .saved(login.id)) }
+                    }
+                }
+            } label: {
+                Label("Use a Login Saved for Another Site", systemImage: "key").frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(PromptOptionStyle(prominent: false))
+        }
         Button {
             showingForm = true
         } label: {
