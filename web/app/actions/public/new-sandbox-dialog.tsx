@@ -1,7 +1,7 @@
 import { on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorMessage } from './api.ts'
+import { ApiError, api, errorLink, errorMessage, type ServerLink } from './api.ts'
 import {
   customSizeProblem,
   defaultGroup,
@@ -70,6 +70,7 @@ export function NewSandboxDialog(
   let nextEnvId = 1
   let pending = false
   let error: string | null = null
+  let errorHref: ServerLink | undefined
   let wasOpen = false
 
   function reset() {
@@ -233,6 +234,7 @@ export function NewSandboxDialog(
       return
     }
     error = null
+    errorHref = undefined
     pending = true
     handle.update()
     let chosen = chosenSize()
@@ -258,6 +260,7 @@ export function NewSandboxDialog(
       handle.props.onClose()
     } catch (caught) {
       error = errorMessage(caught)
+      errorHref = errorLink(caught)
       if (caught instanceof ApiError && caught.fits) {
         let fits = caught.fits
         size = 'custom'
@@ -764,7 +767,7 @@ export function NewSandboxDialog(
               </>
           )}
 
-          <ErrorText message={error} />
+          <ErrorText message={error} link={errorHref} />
 
           <div class="field">
             <span class="label faint">Or from your terminal</span>

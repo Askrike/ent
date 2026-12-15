@@ -1,7 +1,7 @@
 import { clientEntry, navigate, on, ref, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorMessage } from './api.ts'
+import { ApiError, api, errorLink, errorMessage, type ServerLink } from './api.ts'
 import { formatCopied, formatDate, formatDisk, formatDuration, formatMemory, since, sizeSummary } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { subscribe } from './live.ts'
@@ -992,6 +992,7 @@ function canFork(sandbox: Sandbox) {
 
 function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void }>) {
   let error: string | null = null
+  let errorHref: ServerLink | undefined
   let pending = false
   let wasOpen = false
   let workers: Worker[] | null = null
@@ -1048,6 +1049,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
             event.preventDefault()
             let name = String(new FormData(event.currentTarget).get('name') ?? '').trim()
             error = null
+            errorHref = undefined
             pending = true
             handle.update()
             try {
@@ -1057,6 +1059,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
               return
             } catch (caught) {
               error = errorMessage(caught)
+              errorHref = errorLink(caught)
             }
             pending = false
             handle.update()
@@ -1068,7 +1071,7 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
             <span class="hint">Optional. Lowercase letters, digits and dashes, up to 40 characters.</span>
           </label>
           {noRoom && <p class="hint warn-text">{noRoom}</p>}
-          <ErrorText message={error} />
+          <ErrorText message={error} link={errorHref} />
         </form>
       </Dialog>
     )

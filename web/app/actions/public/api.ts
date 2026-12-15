@@ -10,12 +10,14 @@ export class ApiError extends Error {
   status: number
   fits?: SizeThatFits
   code?: string
+  link?: ServerLink
 
-  constructor(status: number, message: string, fits?: SizeThatFits, code?: string) {
+  constructor(status: number, message: string, fits?: SizeThatFits, code?: string, link?: ServerLink) {
     super(message)
     this.status = status
     this.fits = fits
     this.code = code
+    this.link = link
   }
 }
 
@@ -65,13 +67,17 @@ export async function api<T = unknown>(
     if (code === startRefusedCode) {
       showToast('error', "This sandbox can't start", message, link && { href: link.href, label: link.label, document: true }, 15000)
     }
-    throw new ApiError(response.status, message, fits, code)
+    throw new ApiError(response.status, message, fits, code, link)
   }
   return data as T
 }
 
 function isServerLink(value: unknown): value is ServerLink {
   return Boolean(value) && typeof value === 'object' && typeof (value as ServerLink).href === 'string' && typeof (value as ServerLink).label === 'string'
+}
+
+export function errorLink(error: unknown): ServerLink | undefined {
+  return error instanceof ApiError ? error.link : undefined
 }
 
 export function errorMessage(error: unknown) {

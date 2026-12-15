@@ -1,7 +1,7 @@
 import { on, ref } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 
-import { errorMessage } from './api.ts'
+import { errorMessage, type ServerLink } from './api.ts'
 import { percent, stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { isQuietPop, quietBack, whenQuietBacksSettle } from './quiet-back.ts'
@@ -392,12 +392,22 @@ export function Switch(handle: Handle<{ checked: boolean; label: string; onChang
   )
 }
 
-export function ErrorText(handle: Handle<{ message: string | null | undefined }>) {
+export function ErrorText(handle: Handle<{ message: string | null | undefined; link?: ServerLink }>) {
   return () =>
     handle.props.message ? (
       <div class="error-text" role="alert">
         <Icon name="alert" size={14} />
-        <span>{handle.props.message}</span>
+        <span>
+          {handle.props.message}
+          {handle.props.link && (
+            <>
+              {' '}
+              <a class="link" href={handle.props.link.href} data-rmx-document="">
+                {handle.props.link.label}
+              </a>
+            </>
+          )}
+        </span>
       </div>
     ) : null
 }
