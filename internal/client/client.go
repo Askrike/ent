@@ -175,7 +175,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 			e.Error += " " + e.Link.Label + ": " + e.Link.Href
 		}
 		if resp.StatusCode == http.StatusUnauthorized {
-			e.Error = "unauthorized: your token is invalid or was revoked; run 'ent login' again"
+			e.Error = "unauthorized: you were signed out, your token was revoked or your account was suspended; run 'ent login' again"
 		}
 		failure := apiError(resp.StatusCode, e.Error, path)
 		failure.Fits = e.Fits
