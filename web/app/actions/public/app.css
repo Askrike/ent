@@ -6112,6 +6112,25 @@ html[data-terminal-docked] {
   user-select: all;
 }
 
+@media (min-width: 641px) {
+  .logins-table {
+    table-layout: fixed;
+  }
+
+  .logins-table .login-site-col {
+    width: 36%;
+  }
+
+  .logins-table th.hide-sm,
+  .logins-table td.hide-sm {
+    width: 150px;
+  }
+
+  .logins-table .actions {
+    width: 120px;
+  }
+}
+
 .login-grants {
   display: flex;
   flex-wrap: wrap;
