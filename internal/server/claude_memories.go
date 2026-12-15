@@ -25,6 +25,17 @@ var memoryListScript = `emit() {
 }
 emit policy "" /etc/claude-code/CLAUDE.md
 emit user "" "$HOME/.claude/CLAUDE.md"
+folder_of_key() {
+  [ -z "$2" ] && { printf '%s' "$1"; return 0; }
+  for entry in "$1"/* "$1"/.[!.]*; do
+    [ -d "$entry" ] || continue
+    name=$(printf '%s' "${entry##*/}" | tr -c 'A-Za-z0-9' '-')
+    case "$2" in
+      "-$name"|"-$name"-*) folder_of_key "$entry" "${2#"-$name"}" && return 0 ;;
+    esac
+  done
+  return 1
+}
 cd "$HOME/.claude/projects" 2>/dev/null || exit 0
 ls -td -- */ 2>/dev/null | head -n ` + strconv.Itoa(memoryProjectLimit) + ` | while IFS= read -r d; do
   d=${d%/}
@@ -36,8 +47,7 @@ ls -td -- */ 2>/dev/null | head -n ` + strconv.Itoa(memoryProjectLimit) + ` | wh
     active=$(stat -c %Y -- "$latest")
   fi
   if [ -z "$cwd" ]; then
-    guess=$(printf '%s' "$d" | tr '-' '/')
-    [ -d "$guess" ] && cwd=$guess
+    cwd=$(folder_of_key "" "$d")
   fi
   printf '\036project\t%s\t%s\t%s\n' "$d" "$active" "$cwd"
   for m in "$PWD/$d"/memory/*.md; do emit auto "$d" "$m"; done

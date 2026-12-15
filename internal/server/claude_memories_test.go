@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -161,5 +162,22 @@ func TestMemoryListScriptFindsTheFolderOfAProjectWithoutSessions(t *testing.T) {
 	}
 	if len(listing.Projects[0].Memories) != 2 {
 		t.Fatalf("CLAUDE.md of the guessed folder is missing: %+v", listing.Projects[0].Memories)
+	}
+}
+
+func TestMemoryListScriptFindsAFolderWhoseNameHasDotsAndDashes(t *testing.T) {
+	home := t.TempDir()
+	notes := filepath.Join(home, "bat.dev-brand")
+	writeTestFile(t, filepath.Join(notes, "CLAUDE.md"), "Use pnpm.\n")
+	key := regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(notes, "-")
+	writeTestFile(t, filepath.Join(home, ".claude", "projects", key, "memory", "MEMORY.md"), "- [Deploy day](deploy-day.md) — Fridays\n")
+
+	out, err := runScript(t, home, memoryListScript)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listing := parseMemoryListing(string(out))
+	if len(listing.Projects) != 1 || listing.Projects[0].Dir != notes {
+		t.Fatalf("got projects %+v", listing.Projects)
 	}
 }

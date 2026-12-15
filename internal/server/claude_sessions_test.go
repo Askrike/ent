@@ -346,7 +346,12 @@ func TestSessionResumeScriptRelaunchesInTranscriptFolder(t *testing.T) {
 	}
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("TMUX", "")
-	t.Setenv("TMUX_TMPDIR", home)
+	sockets, err := os.MkdirTemp("", "tmux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(sockets) })
+	t.Setenv("TMUX_TMPDIR", sockets)
 	t.Cleanup(func() { exec.Command("tmux", "kill-server").Run() })
 
 	if _, err := runScript(t, home, sessionResumeScript(sid, "")); err != nil {
