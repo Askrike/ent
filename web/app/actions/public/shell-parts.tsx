@@ -138,7 +138,7 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
         <span class="live" data-state={shownState} data-update={updateAvailable ? '' : undefined} title="Live updates from the ent server">
           <span class="live-dot" />
           <span class="live-label">{liveLabels[shownState]}</span>
-          {!updateAvailable && <span class="live-version">{handle.props.version}</span>}
+          {!updateAvailable && <span class="live-version" title={handle.props.version}>{handle.props.version}</span>}
         </span>
         {updateAvailable && (
           <button
