@@ -8,12 +8,12 @@ import { workerGroups } from './capacity.ts'
 import { formatMemory, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
-import type { Worker } from './types.ts'
+import type { Worker, PageRef } from './types.ts'
 import { StatTile, StatusPill } from './ui.tsx'
 import { ImageStatusPanel, WorkerCapacity, byCreated, workerHref, workerProblem } from './worker-parts.tsx'
 import { every } from './poll.ts'
 
-export const WorkersView = clientEntry(import.meta.url, function WorkersView(handle: Handle<{ workers: Worker[]; now: number }>) {
+export const WorkersView = clientEntry(import.meta.url, function WorkersView(handle: Handle<{ workers: Worker[]; now: number; pages?: PageRef[] }>) {
   let workers = [...handle.props.workers].sort(byCreated)
   let now = handle.props.now
   let addOpen = false
@@ -51,7 +51,7 @@ export const WorkersView = clientEntry(import.meta.url, function WorkersView(han
 
     return (
       <div class="page">
-        <AdminTabs current="workers" />
+        <AdminTabs current="workers" pages={handle.props.pages} />
         <div class="page-header settings-intro">
           <p class="page-subtitle">Servers that run your sandboxes. Add as many as you like; ent places each sandbox on the roomiest worker in its group.</p>
           <button

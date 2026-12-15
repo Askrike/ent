@@ -7,7 +7,7 @@ import { api, errorMessage } from './api.ts'
 import { formatDate, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { replaceUrl } from './replace-url.ts'
-import type { AuditEntry, AuditPage } from './types.ts'
+import type { AuditEntry, AuditPage, PageRef } from './types.ts'
 import { ErrorText, Spinner } from './ui.tsx'
 
 export type AuditFilters = {
@@ -54,7 +54,7 @@ function targetHref(entry: AuditEntry) {
   return null
 }
 
-export const AuditView = clientEntry(import.meta.url, function AuditView(handle: Handle<{ page: AuditPage; filters: AuditFilters; zone: string; now: number }>) {
+export const AuditView = clientEntry(import.meta.url, function AuditView(handle: Handle<{ page: AuditPage; filters: AuditFilters; zone: string; now: number; pages?: PageRef[] }>) {
   let entries = handle.props.page.entries
   let next = handle.props.page.next
   let actions = handle.props.page.actions
@@ -106,7 +106,7 @@ export const AuditView = clientEntry(import.meta.url, function AuditView(handle:
 
   return () => (
     <div class="page admin-page">
-      <AdminTabs current="audit" />
+      <AdminTabs current="audit" pages={handle.props.pages} />
       <div class="page-header settings-intro">
         <p class="page-subtitle">Every change an admin made: quotas, suspensions, deletions, other people's sandboxes, settings and workers.</p>
       </div>

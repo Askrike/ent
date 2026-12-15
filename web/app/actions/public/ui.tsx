@@ -265,7 +265,7 @@ export function focusOutOf(container: HTMLElement) {
 }
 
 export function revealSelectedTab(list: HTMLElement | null) {
-  let selected = list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+  let selected = list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"], a[aria-current="page"]')
   if (!list || !selected) return
   let listBox = list.getBoundingClientRect()
   let tabBox = selected.getBoundingClientRect()

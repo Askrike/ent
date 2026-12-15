@@ -30,7 +30,7 @@ import { SettingsTabs } from './settings-tabs.tsx'
 import { SlackCard } from './slack-card.tsx'
 import { slackCardShown, slackMatches } from './slack-format.ts'
 import { toast } from './toast.ts'
-import type { App, AppConnection, AppRequest, AppsList, Sandbox, SlackStatus } from './types.ts'
+import type { App, AppConnection, AppRequest, AppsList, Sandbox, SlackStatus, PageRef } from './types.ts'
 import { ConfirmDialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 
@@ -50,7 +50,7 @@ function withAllApps(groups: AppGroup[]): AppGroup[] {
 
 export const AppsView = clientEntry(
   import.meta.url,
-  function AppsView(handle: Handle<{ list: AppsList; admin: boolean; focus: string; request?: AppRequest; slack?: SlackStatus | null; sandboxes?: Sandbox[] }>) {
+  function AppsView(handle: Handle<{ list: AppsList; admin: boolean; focus: string; request?: AppRequest; slack?: SlackStatus | null; sandboxes?: Sandbox[]; pages?: PageRef[] }>) {
     let list = handle.props.list
     let query = ''
     let category = ''
@@ -449,7 +449,7 @@ export const AppsView = clientEntry(
           <div class="page-header settings-header">
             <h1 class="page-title">Settings</h1>
           </div>
-          <SettingsTabs current="apps" admin={handle.props.admin} />
+          <SettingsTabs current="apps" admin={handle.props.admin} pages={handle.props.pages} />
           <div class="page-header settings-intro apps-intro">
             <p class="page-subtitle">Apps Claude can use in your sandboxes. Connect one here, or Claude asks you in the chat when a task needs it. Sign-ins stay encrypted on your ent server and Claude never sees them.</p>
             <label class="session-search apps-search">

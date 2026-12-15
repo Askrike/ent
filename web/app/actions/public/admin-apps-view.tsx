@@ -8,7 +8,7 @@ import { adminAppGroups, appSettingsBody, authorizeHref, customAppBody, hostOf, 
 import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { toast } from './toast.ts'
-import type { App, AppAuthKind, AppRequest, AppsList } from './types.ts'
+import type { App, AppAuthKind, AppRequest, AppsList, PageRef } from './types.ts'
 import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
 function adminPath(app: App) {
@@ -17,7 +17,7 @@ function adminPath(app: App) {
 
 export const AdminAppsView = clientEntry(
   import.meta.url,
-  function AdminAppsView(handle: Handle<{ list: AppsList; focus: string; request?: AppRequest }>) {
+  function AdminAppsView(handle: Handle<{ list: AppsList; focus: string; request?: AppRequest; pages?: PageRef[] }>) {
     let list = handle.props.list
     let query = ''
     let focus = handle.props.focus
@@ -393,7 +393,7 @@ export const AdminAppsView = clientEntry(
       let onCount = list.apps.filter((app) => app.enabled).length
       return (
         <div class="page">
-          <AdminTabs current="apps" />
+          <AdminTabs current="apps" pages={handle.props.pages} />
           <div class="page-header settings-intro apps-intro">
             <p class="page-subtitle">
               Choose which apps people on this server can connect for Claude, and set up the ones that need an OAuth app or a shared key. {onCount} of {list.apps.length} are on.

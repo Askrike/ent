@@ -33,7 +33,9 @@ let fakeApi = {
     previewDomain: 'localhost',
     user: adminUser as typeof adminUser | typeof memberUser,
     settingsLinks: undefined as { label: string; href: string; description?: string }[] | undefined,
+    pages: undefined as { extension: string; id: string; title: string; place: string; path?: string }[] | undefined,
   },
+  pageRequests: [] as string[],
   cookies: [] as string[],
 }
 
@@ -159,7 +161,13 @@ let apiServer = http.createServer((request, response) => {
   else if (request.url === '/api/v1/apps/requests') body = appRequests
   else if (request.url === '/api/v1/slack') body = slackStatus
   else if (request.url === '/api/v1/env' || request.url === '/api/v1/tokens') body = []
-  else status = 404
+  else if (request.url?.startsWith('/api/v1/pages/billing/plan')) {
+    fakeApi.pageRequests.push(request.url)
+    body = { extension: 'billing', id: 'plan', title: 'Billing', sections: [{ title: 'Balance', note: 'Updated hourly', stats: [{ label: 'Credit', value: '$12.40', tone: 'warning' }] }, { tone: 'warning', text: 'Your balance is **low**.' }] }
+  } else if (request.url === '/api/v1/pages/billing/broken') {
+    status = 502
+    body = { error: 'Billing is unavailable right now. Try again in a minute.' }
+  } else status = 404
   response.writeHead(status, { 'Content-Type': 'application/json' })
   response.end(JSON.stringify(body))
 })
@@ -588,5 +596,36 @@ describe('dashboard routes', () => {
     assert.match(html, /<a href="https:\/\/ent.example.com\/x\/billing\/portal" data-rmx-document=""/)
     assert.match(html, /Plan and invoices\./)
     fakeApi.status = { ...fakeApi.status, settingsLinks: undefined }
+  })
+
+  it('draws extension pages as Settings tabs and forwards the query to the extension', async () => {
+    fakeApi.status = {
+      ...fakeApi.status,
+      pages: [
+        { extension: 'billing', id: 'plan', title: 'Billing', place: 'settings', path: '/settings/x/billing/plan' },
+        { extension: 'billing', id: 'broken', title: 'Broken', place: 'settings', path: '/settings/x/billing/broken' },
+        { extension: 'billing', id: 'customers', title: 'Customers', place: 'admin', path: '/admin/x/billing/customers' },
+      ],
+    }
+    let general = await (await get('/settings')).text()
+    assert.match(general, /href="\/settings\/x\/billing\/plan"/)
+    assert.doesNotMatch(general, /href="\/admin\/x\/billing\/customers"/)
+    let response = await get('/settings/x/billing/plan?ok=topup')
+    assert.equal(response.status, 200)
+    let html = await response.text()
+    assert.deepEqual(fakeApi.pageRequests, ['/api/v1/pages/billing/plan?ok=topup'])
+    assert.match(html, /<a href="\/settings\/x\/billing\/plan" aria-current="page"/)
+    assert.match(html, /\$12\.40/)
+    assert.match(html, /Updated hourly/)
+    assert.match(html, /callout ext-notice warn/)
+    let broken = await get('/settings/x/billing/broken')
+    assert.equal(broken.status, 200)
+    assert.match(await broken.text(), /Billing is unavailable right now/)
+    assert.equal((await get('/settings/x/billing/missing')).status, 404)
+    assert.equal((await get('/settings/x/billing/customers')).status, 404)
+    let users = await (await get('/admin')).text()
+    assert.match(users, /href="\/admin\/x\/billing\/customers"/)
+    fakeApi.status = { ...fakeApi.status, pages: undefined }
+    fakeApi.pageRequests = []
   })
 })

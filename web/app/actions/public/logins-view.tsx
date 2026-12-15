@@ -33,7 +33,7 @@ import {
 import { siteName } from './session-format.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { toast } from './toast.ts'
-import type { LoginField, Sandbox, SavedLogin, SavedLoginSecret } from './types.ts'
+import type { LoginField, Sandbox, SavedLogin, SavedLoginSecret, PageRef } from './types.ts'
 import { ConfirmDialog, CopyButton, Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 type Pending = { kind: 'delete'; login: SavedLogin } | { kind: 'revoke'; login: SavedLogin; sandboxId: string }
@@ -62,7 +62,7 @@ function SandboxPicks(handle: Handle<{ sandboxes: Sandbox[] }>) {
 
 export const LoginsView = clientEntry(
   import.meta.url,
-  function LoginsView(handle: Handle<{ logins: SavedLogin[]; sandboxes: Sandbox[]; currentUserId: string; admin: boolean; now: number }>) {
+  function LoginsView(handle: Handle<{ logins: SavedLogin[]; sandboxes: Sandbox[]; currentUserId: string; admin: boolean; now: number; pages?: PageRef[] }>) {
     let logins = sortLogins(handle.props.logins)
     let own = ownSandboxes(handle.props.sandboxes, handle.props.currentUserId)
     let now = handle.props.now
@@ -476,7 +476,7 @@ export const LoginsView = clientEntry(
           <div class="page-header settings-header">
             <h1 class="page-title">Settings</h1>
           </div>
-          <SettingsTabs current="passwords" admin={handle.props.admin} />
+          <SettingsTabs current="passwords" admin={handle.props.admin} pages={handle.props.pages} />
           <div class="page-header settings-intro">
             <p class="page-subtitle">Your ent password manager keeps the logins ent types into your sandboxes’ Chrome when Claude has to sign in. They stay encrypted on your ent server and Claude never sees them.</p>
             <button type="button" class="btn btn-primary" mix={on('click', () => open({ mode: 'add' }))}>

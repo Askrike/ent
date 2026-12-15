@@ -11917,6 +11917,299 @@ video.file-media {
   color: var(--danger);
 }
 
+.callout.success {
+  border-color: color-mix(in srgb, var(--success) 25%, transparent);
+  background: color-mix(in srgb, var(--success) 6%, transparent);
+}
+
+.callout.success > .icon {
+  color: var(--success);
+}
+
+.callout.info {
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: var(--accent-soft);
+}
+
+.callout.info > .icon {
+  color: var(--accent);
+}
+
+.ext-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 960px;
+}
+
+.ext-page.nested {
+  max-width: none;
+}
+
+.ext-section {
+  min-width: 0;
+}
+
+.ext-section.tone-warn {
+  border-color: color-mix(in srgb, var(--warn) 30%, var(--border));
+}
+
+.ext-section.tone-danger {
+  border-color: color-mix(in srgb, var(--danger) 30%, var(--border));
+}
+
+.ext-section-header {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.ext-section-note {
+  min-width: 0;
+}
+
+.ext-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ext-section-header + .ext-table,
+.ext-section-body + .ext-table {
+  border-top: 1px solid var(--border);
+}
+
+.ext-section-header + .ext-table .table th {
+  border-top: 0;
+}
+
+.ext-table + .ext-section-body,
+.ext-section-header + .ext-actions.card-body {
+  border-top: 1px solid var(--border);
+}
+
+.ext-section-body .md {
+  color: var(--text-2);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.ext-section-body .md strong {
+  color: var(--text);
+}
+
+.ext-section-body .md h3,
+.ext-section-body .md h4 {
+  color: var(--text);
+}
+
+.ext-page .md > :first-child {
+  margin-top: 0;
+}
+
+.ext-page .md > blockquote:not(:first-child) {
+  margin-top: 0.65em;
+}
+
+.ext-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 16px 24px;
+}
+
+.ext-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ext-stat-label {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.ext-stat-value {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.ext-stat-value.success {
+  color: var(--success);
+}
+
+.ext-stat-value.warn {
+  color: var(--warn);
+}
+
+.ext-stat-value.danger {
+  color: var(--danger);
+}
+
+.ext-stat-value.info {
+  color: var(--accent);
+}
+
+.ext-stat-note {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.ext-table {
+  overflow-x: auto;
+}
+
+.ext-table .table td {
+  height: 44px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  font-size: 13.5px;
+}
+
+.ext-table .table .num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.ext-table tr.strong td {
+  font-weight: 600;
+}
+
+.ext-row-link {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.ext-table tr.clickable-row:hover .ext-row-link {
+  text-decoration: underline;
+  text-decoration-color: var(--border-hover);
+  text-underline-offset: 3px;
+}
+
+.ext-section:not(:has(.ext-section-header)) .ext-table:first-child .table thead th:first-child {
+  border-top-left-radius: var(--radius-lg);
+}
+
+.ext-section:not(:has(.ext-section-header)) .ext-table:first-child .table thead th:last-child {
+  border-top-right-radius: var(--radius-lg);
+}
+
+.ext-table-empty {
+  padding: 16px 20px;
+  font-size: 13.5px;
+}
+
+.ext-section-header + .ext-table-empty,
+.ext-section-body + .ext-table-empty {
+  border-top: 1px solid var(--border);
+}
+
+.ext-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.ext-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+
+.ext-choice.current {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.ext-choice-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ext-choice-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.ext-choice-detail {
+  font-size: 13px;
+}
+
+.ext-choice-points {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.ext-choice-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ext-choice-points .icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--text-3);
+}
+
+.ext-choice-action {
+  margin-top: auto;
+  padding-top: 6px;
+}
+
+.ext-choice-button {
+  width: 100%;
+}
+
+.ext-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px 16px;
+}
+
+.ext-actions {
+  flex-wrap: wrap;
+}
+
+.ext-actions.card-body {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+.ext-footnote.md {
+  color: var(--text-3);
+  font-size: 12.5px;
+}
+
+.ext-notice-body {
+  min-width: 0;
+}
+
+.ext-notice .md {
+  color: var(--text-2);
+}
+
 .facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

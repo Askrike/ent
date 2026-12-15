@@ -8,12 +8,12 @@ import { formatMemory } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { every } from './poll.ts'
-import type { AdminOverview } from './types.ts'
+import type { AdminOverview, PageRef } from './types.ts'
 import { Meter, StatTile } from './ui.tsx'
 
 const refreshMs = 30_000
 
-export const AdminOverviewView = clientEntry(import.meta.url, function AdminOverviewView(handle: Handle<{ overview: AdminOverview; now: number }>) {
+export const AdminOverviewView = clientEntry(import.meta.url, function AdminOverviewView(handle: Handle<{ overview: AdminOverview; now: number; pages?: PageRef[] }>) {
   let overview = handle.props.overview
   let now = handle.props.now
   let suspending: { id: string; login: string } | null = null
@@ -40,7 +40,7 @@ export const AdminOverviewView = clientEntry(import.meta.url, function AdminOver
     let maxHours = Math.max(1, ...o.topUsers.map((u) => u.hours))
     return (
       <div class="page admin-page">
-        <AdminTabs current="overview" />
+        <AdminTabs current="overview" pages={handle.props.pages} />
 
         <div class="stat-tiles admin-tiles">
           <StatTile label="Users">

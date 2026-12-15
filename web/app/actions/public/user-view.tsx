@@ -8,9 +8,48 @@ import { formatDate, formatMemory, timeAgo } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { QuotaMeters } from './quota.tsx'
 import { toast } from './toast.ts'
-import type { AdminPanel, AdminUser, AdminUserDetail } from './types.ts'
+import { pageApiPath, pagesAt } from './page-format.ts'
+import { PageSections } from './page-sections.tsx'
+import type { AdminPanel, AdminUser, AdminUserDetail, ExtensionPage, PageRef } from './types.ts'
 import { CodeBlock, Dialog, ErrorText, Spinner, StatusPill, prefersAutofocus } from './ui.tsx'
 import { QuotaFields, readQuota } from './users-view.tsx'
+
+function PersonPage(handle: Handle<{ userId: string; page: PageRef }>) {
+  let loaded: ExtensionPage | null = null
+  let failed: string | null = null
+  handle.queueTask(async () => {
+    try {
+      loaded = await api<ExtensionPage>(pageApiPath({ extension: handle.props.page.extension, id: handle.props.page.id, place: 'admin-user', subject: handle.props.userId }))
+    } catch (caught) {
+      failed = errorMessage(caught)
+    }
+    handle.update()
+  })
+  return () => {
+    let { page, userId } = handle.props
+    return (
+      <>
+        <div class="section-title">
+          <h2>{loaded?.title || page.title}</h2>
+        </div>
+        {failed ? (
+          <div class="callout danger" role="alert">
+            <Icon name="alert" />
+            <span>{failed}</span>
+          </div>
+        ) : loaded ? (
+          <PageSections page={loaded} target={{ extension: page.extension, id: page.id, place: 'admin-user', subject: userId }} nested />
+        ) : (
+          <section class="card">
+            <div class="card-body">
+              <Spinner />
+            </div>
+          </section>
+        )}
+      </>
+    )
+  }
+}
 
 function ExtensionPanels(handle: Handle<{ userId: string }>) {
   let panels: AdminPanel[] | null = null
@@ -77,7 +116,7 @@ function ExtensionPanels(handle: Handle<{ userId: string }>) {
   }
 }
 
-export const UserView = clientEntry(import.meta.url, function UserView(handle: Handle<{ detail: AdminUserDetail; currentUserId: string; zone: string; now: number }>) {
+export const UserView = clientEntry(import.meta.url, function UserView(handle: Handle<{ detail: AdminUserDetail; currentUserId: string; zone: string; now: number; pages?: PageRef[] }>) {
   let detail = handle.props.detail
   let now = handle.props.now
   let suspending: { id: string; login: string } | null = null
@@ -168,7 +207,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
     let boxes = u.sandboxList.filter((sb) => !sb.template)
     return (
       <div class="page admin-page">
-        <AdminTabs current="users" />
+        <AdminTabs current="users" pages={handle.props.pages} />
         <nav class="breadcrumb" aria-label="Breadcrumb">
           <a href="/users">Users</a>
           <Icon name="chevronRight" size={12} />
@@ -301,6 +340,10 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
             />
           </>
         )}
+
+        {pagesAt(handle.props.pages, 'admin-user').map((page) => (
+          <PersonPage key={`${u.id}:${page.extension}/${page.id}`} userId={u.id} page={page} />
+        ))}
 
         <div class="section-title">
           <h2>Sandboxes</h2>

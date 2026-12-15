@@ -13,7 +13,7 @@ import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
-import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User } from './types.ts'
+import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User, PageRef } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
 import { every } from './poll.ts'
@@ -55,6 +55,7 @@ export const SettingsView = clientEntry(
       repos?: Pick<Repo, 'fullName' | 'private'>[] | null
       passwordLogin: boolean
       links?: ServerLink[]
+      pages?: PageRef[]
       now: number
     }>,
   ) {
@@ -399,7 +400,7 @@ export const SettingsView = clientEntry(
           <div class="page-header settings-header">
             <h1 class="page-title">Settings</h1>
           </div>
-          <SettingsTabs current="general" admin={admin} />
+          <SettingsTabs current="general" admin={admin} pages={handle.props.pages} />
           <div class="page-header settings-intro">
             <p class="page-subtitle">Your integrations and defaults, applied to every sandbox you create.</p>
           </div>

@@ -8,7 +8,7 @@ import { formatDate, formatMemory, timeAgo } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { defaultQuota, hasQuota } from './quota.tsx'
 import { replaceUrl } from './replace-url.ts'
-import type { AdminUserPage, Quota, User } from './types.ts'
+import type { AdminUserPage, Quota, User, PageRef } from './types.ts'
 import { CodeBlock, Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 function readLimit(data: FormData, name: string, scale = 1) {
@@ -66,7 +66,7 @@ export function QuotaFields(handle: Handle<{ quota: Quota }>) {
 
 export const UsersView = clientEntry(
   import.meta.url,
-  function UsersView(handle: Handle<{ page: AdminUserPage; filters: UserFilters; zone: string; now: number }>) {
+  function UsersView(handle: Handle<{ page: AdminUserPage; filters: UserFilters; zone: string; now: number; pages?: PageRef[] }>) {
     let page = handle.props.page
     let filters = handle.props.filters
     let now = handle.props.now
@@ -155,7 +155,7 @@ export const UsersView = clientEntry(
       let filtered = Boolean(filters.q || filters.status || filters.signedUp || filters.seen)
       return (
         <div class="page admin-page">
-          <AdminTabs current="users" />
+          <AdminTabs current="users" pages={handle.props.pages} />
           <div class="page-header settings-intro">
             <p class="page-subtitle">Everyone who can sign in with GitHub, what they run, and how much of your workers each of them may use.</p>
             <button

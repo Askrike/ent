@@ -9,7 +9,7 @@ import { byNewest, sandboxHref } from './sandbox-actions.ts'
 import { byUpdated } from './session-format.ts'
 import { SessionList, applySessionAction } from './session-parts.tsx'
 import { AdminTabs } from './admin-parts.tsx'
-import type { ClaudeSession, Sandbox } from './types.ts'
+import type { ClaudeSession, Sandbox, PageRef } from './types.ts'
 import { SandboxStatusPill } from './ui.tsx'
 
 const refreshMs = 10_000
@@ -48,7 +48,7 @@ function people(sandboxes: Sandbox[], sessions: ClaudeSession[]): Person[] {
 
 export const EveryoneView = clientEntry(
   import.meta.url,
-  function EveryoneView(handle: Handle<{ sandboxes: Sandbox[]; sessions?: ClaudeSession[]; now: number }>) {
+  function EveryoneView(handle: Handle<{ sandboxes: Sandbox[]; sessions?: ClaudeSession[]; now: number; pages?: PageRef[] }>) {
     let sandboxes = handle.props.sandboxes
     let sessions = handle.props.sessions ?? []
     let sessionsLoaded = handle.props.sessions !== undefined
@@ -80,7 +80,7 @@ export const EveryoneView = clientEntry(
       let everyone = people(sandboxes, sessions)
       return (
         <div class="page">
-          <AdminTabs current="everyone" />
+          <AdminTabs current="everyone" pages={handle.props.pages} />
           <div class="page-header settings-intro">
             <p class="page-subtitle">
               Sandboxes and Claude sessions that belong to other people on this ent server. Only admins see this page; your own work stays on Sandboxes

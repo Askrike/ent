@@ -29,13 +29,15 @@ import { inboxSnapshot } from './public/shell-parts.tsx'
 import { rememberedFromCookies } from './public/new-session-dialog.tsx'
 import { childrenOf, parentOf } from './public/session-family.ts'
 import { SettingsView } from './public/settings-view.tsx'
+import { ExtPageView } from './public/ext-page-view.tsx'
+import { pageApiPath, withQuery } from './public/page-format.ts'
 import { sidebarWidthFromCookies } from './public/sidebar-width.ts'
 import { SharedSessionView } from './public/shared-session-view.tsx'
 import { TemplatesView } from './public/templates-view.tsx'
 import { RoutineView } from './public/routine-view.tsx'
 import { routineLabel } from './public/routine-format.ts'
 import { RoutinesView } from './public/routines-view.tsx'
-import type { ApiToken, AppRequest, AppsList, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, SlackStatus, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker, AdminOverview, AdminUserDetail, AdminUserPage, AuditPage } from './public/types.ts'
+import type { ApiToken, AppRequest, AppsList, ClaudeSession, EnvVar, FileLink, Integrations, Repo, Sandbox, SavedLogin, SharedSession, SiteLoginRequest, SlackStatus, Routine, RoutinesHealth, Run, Size, Status, Template, User, Worker, AdminOverview, AdminUserDetail, AdminUserPage, AuditPage, ExtensionPage } from './public/types.ts'
 import { UsersView } from './public/users-view.tsx'
 import { UserView } from './public/user-view.tsx'
 import { AdminOverviewView } from './public/admin-overview-view.tsx'
@@ -271,6 +273,39 @@ export async function pageNotFound(context: AppContext) {
       </div>
     </AuthFrame>,
     { status: 404 },
+  )
+}
+
+async function extensionPage(context: AppContext, session: Session, place: 'settings' | 'admin', extension: string, id: string) {
+  let { api, status } = session
+  let ref = (status.pages ?? []).find((entry) => entry.extension === extension && entry.id === id && entry.place === place)
+  let section: Section = place === 'admin' ? 'admin' : 'settings'
+  if (!ref) return notFound(context, status, section, 'Page', place === 'admin' ? routes.admin.href() : routes.settings.href())
+  let loaded: ExtensionPage | null = null
+  let error: string | undefined
+  try {
+    loaded = await api<ExtensionPage>(withQuery(pageApiPath({ extension, id, place }), context.url.search))
+  } catch (caught) {
+    if (caught instanceof ServerApiError && caught.status === 404) return notFound(context, status, section, 'Page', place === 'admin' ? routes.admin.href() : routes.settings.href())
+    if (!(caught instanceof ServerApiError) || caught.status === 401) throw caught
+    error = caught.message
+  }
+  return page(
+    context,
+    status,
+    section,
+    loaded?.title || ref.title,
+    <ExtPageView
+      place={place}
+      extension={extension}
+      id={id}
+      title={ref.title}
+      page={loaded}
+      error={error}
+      pages={status.pages ?? []}
+      admin={isAdmin(status)}
+      search={context.url.search}
+    />,
   )
 }
 
@@ -516,7 +551,7 @@ export default createController(routes, {
       return withSession(context, async ({ api, status }) => {
         let [logins, sandboxes] = await Promise.all([api<SavedLogin[]>('/api/v1/logins'), sandboxesOrNull(api)])
         let admin = Boolean(status.user?.admin ?? true)
-        return page(context, status, 'settings', 'Password manager', <LoginsView logins={logins ?? []} sandboxes={sandboxes ?? []} currentUserId={status.user?.id ?? ''} admin={admin} now={Date.now()} />)
+        return page(context, status, 'settings', 'Password manager', <LoginsView logins={logins ?? []} sandboxes={sandboxes ?? []} currentUserId={status.user?.id ?? ''} admin={admin} now={Date.now()} pages={status.pages} />)
       })
     },
     apps(context) {
@@ -541,9 +576,16 @@ export default createController(routes, {
             request={(requests ?? []).find((request) => request.id === requestId)}
             slack={slack}
             sandboxes={sandboxes ?? []}
+            pages={status.pages}
           />,
         )
       })
+    },
+    settingsPage(context) {
+      return withSession(context, (session) => extensionPage(context, session, 'settings', context.params.extension, context.params.page))
+    },
+    adminPage(context) {
+      return withAdmin(context, (session) => extensionPage(context, session, 'admin', context.params.extension, context.params.page))
     },
     async share(context) {
       let api = createServerApi(context.request)
@@ -611,7 +653,7 @@ export default createController(routes, {
     workers(context) {
       return withAdmin(context, async ({ api, status }) => {
         let workers = await api<Worker[]>('/api/v1/nodes')
-        return page(context, status, 'workers', 'Workers', <WorkersView workers={workers ?? []} now={Date.now()} />)
+        return page(context, status, 'workers', 'Workers', <WorkersView workers={workers ?? []} now={Date.now()} pages={status.pages} />)
       })
     },
     worker(context) {
@@ -637,7 +679,7 @@ export default createController(routes, {
       return withAdmin(context, async ({ api, status }) => {
         let filters = parseUserFilters(context.url.searchParams)
         let users = (await api<AdminUserPage>(usersApiPath(filters))) ?? { users: [], total: 0, offset: 0, limit: 50 }
-        return page(context, status, 'users', 'Users', <UsersView page={users} filters={filters} zone={userZone(status)} now={Date.now()} />)
+        return page(context, status, 'users', 'Users', <UsersView page={users} filters={filters} zone={userZone(status)} now={Date.now()} pages={status.pages} />)
       })
     },
     user(context) {
@@ -649,13 +691,13 @@ export default createController(routes, {
           if (error instanceof ServerApiError && error.status === 404) return notFound(context, status, 'users', 'User', routes.users.href())
           throw error
         }
-        return page(context, status, 'users', detail.login || 'User', <UserView detail={detail} currentUserId={status.user?.id ?? ''} zone={userZone(status)} now={Date.now()} />)
+        return page(context, status, 'users', detail.login || 'User', <UserView detail={detail} currentUserId={status.user?.id ?? ''} zone={userZone(status)} now={Date.now()} pages={status.pages} />)
       })
     },
     admin(context) {
       return withAdmin(context, async ({ api, status }) => {
         let overview = await api<AdminOverview>('/api/v1/admin/overview')
-        return page(context, status, 'admin', 'Admin', <AdminOverviewView overview={overview} now={Date.now()} />)
+        return page(context, status, 'admin', 'Admin', <AdminOverviewView overview={overview} now={Date.now()} pages={status.pages} />)
       })
     },
     adminApps(context) {
@@ -670,7 +712,7 @@ export default createController(routes, {
           status,
           'admin',
           'Apps',
-          <AdminAppsView list={list} focus={context.url.searchParams.get('connect') ?? ''} request={(requests ?? []).find((request) => request.id === requestId)} />,
+          <AdminAppsView list={list} focus={context.url.searchParams.get('connect') ?? ''} request={(requests ?? []).find((request) => request.id === requestId)} pages={status.pages} />,
         )
       })
     },
@@ -678,13 +720,13 @@ export default createController(routes, {
       return withAdmin(context, async ({ api, status }) => {
         let filters = auditFiltersFrom(context.url.searchParams)
         let audit = (await api<AuditPage>(`/api/v1/admin/audit?${auditQuery(filters)}`)) ?? { entries: [], actions: [] }
-        return page(context, status, 'admin', 'Audit log', <AuditView page={audit} filters={filters} zone={userZone(status)} now={Date.now()} />)
+        return page(context, status, 'admin', 'Audit log', <AuditView page={audit} filters={filters} zone={userZone(status)} now={Date.now()} pages={status.pages} />)
       })
     },
     everyone(context) {
       return withAdmin(context, async ({ api, status }) => {
         let [sandboxes, sessions] = await Promise.all([api<Sandbox[]>(othersSandboxesPath), sessionsOrUndefined(api, othersSessionsPath)])
-        return page(context, status, 'everyone', 'Everyone else', <EveryoneView sandboxes={sandboxes ?? []} sessions={sessions} now={Date.now()} />)
+        return page(context, status, 'everyone', 'Everyone else', <EveryoneView sandboxes={sandboxes ?? []} sessions={sessions} now={Date.now()} pages={status.pages} />)
       })
     },
     settings(context) {
@@ -717,6 +759,7 @@ export default createController(routes, {
             repos={repos}
             passwordLogin={status.passwordLogin}
             links={status.settingsLinks}
+            pages={status.pages}
             now={Date.now()}
           />,
           { flash },

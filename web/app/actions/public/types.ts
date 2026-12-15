@@ -211,6 +211,87 @@ export interface Status {
   signup?: string
   signInNote?: string
   signInLinks?: ServerLink[]
+  pages?: PageRef[]
+}
+
+export type PagePlace = 'settings' | 'admin' | 'admin-user'
+
+export interface PageRef {
+  extension: string
+  id: string
+  title: string
+  place: PagePlace
+  path?: string
+}
+
+export type PageTone = '' | 'info' | 'success' | 'warning' | 'error'
+
+export interface ExtensionPage {
+  extension: string
+  id: string
+  title: string
+  sections: PageSection[]
+}
+
+export interface PageSection {
+  title?: string
+  note?: string
+  tone?: PageTone
+  text?: string
+  stats?: PageStat[]
+  table?: PageTable
+  choices?: PageChoice[]
+  fields?: PageField[]
+  actions?: PageAction[]
+  footnote?: string
+}
+
+export interface PageStat {
+  label: string
+  value: string
+  note?: string
+  tone?: PageTone
+}
+
+export interface PageTable {
+  columns: { label: string; numeric?: boolean }[]
+  rows: { cells: string[]; href?: string; strong?: boolean }[]
+  empty?: string
+}
+
+export interface PageChoice {
+  title: string
+  detail?: string
+  points?: string[]
+  current?: boolean
+  action?: PageAction
+}
+
+export type PageFieldKind = 'text' | 'email' | 'number'
+
+export interface PageField {
+  name: string
+  label: string
+  kind: PageFieldKind
+  value?: string
+  placeholder?: string
+  required?: boolean
+}
+
+export interface PageAction {
+  id: string
+  label: string
+  primary?: boolean
+  danger?: boolean
+  disabled?: boolean
+  confirm?: string
+  values?: Record<string, string>
+}
+
+export interface PageActionResult {
+  message?: string
+  tone?: PageTone
+  open?: string
 }
 
 export interface Quota {

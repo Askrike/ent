@@ -1,4 +1,4 @@
-import { on } from 'remix/component'
+import { on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { chartMax, flagLabel, statusLabels, statusTones } from './admin-format.ts'
@@ -6,8 +6,9 @@ import { api, errorMessage } from './api.ts'
 import { timeAgo } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { toast } from './toast.ts'
-import type { AbuseFlag, AdminUser, DayCount, UserStatus } from './types.ts'
-import { Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
+import { pageHref, pagesAt } from './page-format.ts'
+import type { AbuseFlag, AdminUser, DayCount, PageRef, UserStatus } from './types.ts'
+import { Dialog, ErrorText, Spinner, prefersAutofocus, revealSelectedTab } from './ui.tsx'
 
 export type AdminTab = 'overview' | 'users' | 'apps' | 'audit' | 'workers' | 'everyone'
 
@@ -20,22 +21,30 @@ const adminTabs: { key: AdminTab; href: string; label: string; icon: IconName }[
   { key: 'everyone', href: '/everyone', label: 'Everyone else', icon: 'eye' },
 ]
 
-export function AdminTabs(handle: Handle<{ current: AdminTab }>) {
-  return () => (
-    <>
-      <div class="page-header settings-header">
-        <h1 class="page-title">Admin</h1>
-      </div>
-      <nav class="tabs" aria-label="Admin pages">
-        {adminTabs.map((tab) => (
-          <a key={tab.key} class="tab" href={tab.href} aria-current={tab.key === handle.props.current ? 'page' : undefined} data-rmx-prefetch="intent">
-            <Icon name={tab.icon} size={15} />
-            {tab.label}
-          </a>
-        ))}
-      </nav>
-    </>
-  )
+export function AdminTabs(handle: Handle<{ current: AdminTab | string; pages?: PageRef[] }>) {
+  let nav: HTMLElement | null = null
+  handle.queueTask(() => revealSelectedTab(nav))
+  return () => {
+    let tabs = [
+      ...adminTabs,
+      ...pagesAt(handle.props.pages, 'admin').map((page) => ({ key: pageHref(page), href: pageHref(page), label: page.title, icon: 'fileText' as IconName })),
+    ]
+    return (
+      <>
+        <div class="page-header settings-header">
+          <h1 class="page-title">Admin</h1>
+        </div>
+        <nav class="tabs" aria-label="Admin pages" mix={ref((node) => (nav = node))}>
+          {tabs.map((tab) => (
+            <a key={tab.key} class="tab" href={tab.href} aria-current={tab.key === handle.props.current ? 'page' : undefined} data-rmx-prefetch="intent">
+              <Icon name={tab.icon} size={15} />
+              {tab.label}
+            </a>
+          ))}
+        </nav>
+      </>
+    )
+  }
 }
 
 export function UserStatusBadge(handle: Handle<{ status: UserStatus; admin?: boolean }>) {
