@@ -312,6 +312,10 @@ func (s *Server) appTools(ctx context.Context, userID string) api.AppToolList {
 	wg.Wait()
 	for _, r := range results {
 		if r.err != nil {
+			if needsReconnect(r.err) {
+				out.Errors = append(out.Errors, fmt.Sprintf("%s (%s) needs to be connected again. Call connect_app with app %q.", r.app.def.Name, r.app.def.ID, r.app.def.ID))
+				continue
+			}
 			out.Errors = append(out.Errors, fmt.Sprintf("%s (%s): %v. Call connect_app with app %q to connect it again.", r.app.def.Name, r.app.def.ID, r.err, r.app.def.ID))
 			continue
 		}
@@ -379,6 +383,9 @@ func (s *Server) callAppTool(ctx context.Context, userID string, call api.AppToo
 		}
 		tools, err := s.remoteTools(ctx, userID, c.app)
 		if err != nil {
+			if needsReconnect(err) {
+				return fail(fmt.Sprintf("%s needs to be connected again. Call connect_app with app %q, then try again.", c.app.def.Name, c.app.def.ID))
+			}
 			return fail(fmt.Sprintf("%s is not reachable: %v. If it needs to be connected again, call connect_app with app %q.", c.app.def.Name, err, c.app.def.ID))
 		}
 		for _, t := range tools {
@@ -426,7 +433,7 @@ func (s *Server) callRemote(ctx context.Context, userID string, a resolvedApp, t
 		r.mu.Unlock()
 	}
 	msg := fmt.Sprintf("Calling %s on %s failed: %v", tool, a.def.Name, lastErr)
-	if errors.Is(lastErr, errNeedsReconnect) {
+	if needsReconnect(lastErr) {
 		msg = fmt.Sprintf("%s needs to be connected again. Call connect_app with app %q, then try again.", a.def.Name, a.def.ID)
 	}
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg}}}
@@ -454,4 +461,8 @@ func (s *Server) handleMetaCallAppTool(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.callAppToolPaying(r.Context(), metaSandbox(r), call))
+}
+
+func needsReconnect(err error) bool {
+	return err != nil && (errors.Is(err, errNeedsReconnect) || strings.HasSuffix(err.Error(), errNeedsReconnect.Error()))
 }

@@ -244,7 +244,15 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 		name = p.appID
 	}
 	if e := q.Get("error"); e != "" {
-		msg := strings.TrimSpace(e + ": " + q.Get("error_description"))
+		msg := strings.TrimSpace(q.Get("error_description"))
+		if msg == "" {
+			msg = name + " answered " + e + "."
+		}
+		problem := msg
+		if e == "access_denied" {
+			msg = "The sign-in on " + name + "'s page was cancelled or refused, so ent did not connect it."
+			problem = ""
+		}
 		if p.requestID != "" {
 			state := api.AppRequestAsking
 			if e == "access_denied" {
@@ -252,7 +260,7 @@ func (s *Server) handleAppCallback(w http.ResponseWriter, r *http.Request) {
 			}
 			s.updateAppRequest(p.requestID, func(req *api.AppRequest) {
 				req.State = state
-				req.Error = msg
+				req.Error = problem
 			})
 		}
 		appPage(w, http.StatusBadRequest, name+" was not connected", msg, p.returnTo)

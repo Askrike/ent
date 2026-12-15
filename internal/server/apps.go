@@ -351,13 +351,16 @@ func signedOutProblem(name string) string {
 	return name + " signed you out, or the sign-in expired. Sign in again to keep using it."
 }
 
-func toolListingProblem(name string, err error) string {
+func lastReason(err error) string {
 	reason := err.Error()
 	if i := strings.LastIndex(reason, ": "); i >= 0 {
 		reason = reason[i+2:]
 	}
-	reason = strings.Trim(strings.TrimSpace(reason), `"`)
-	return "Connected, but " + name + " did not list its tools (" + reason + "). Disconnect and connect it again, or ask an admin to check the app."
+	return strings.Trim(strings.TrimSpace(reason), `"`)
+}
+
+func toolListingProblem(name string, err error) string {
+	return "Connected, but " + name + " did not list its tools (" + lastReason(err) + "). Disconnect and connect it again, or ask an admin to check the app."
 }
 
 func (s *Server) markConnection(ctx context.Context, userID, appID, status, problem string, tools int) {
@@ -461,12 +464,12 @@ func (s *Server) handleSetAppKey(w http.ResponseWriter, r *http.Request) {
 	}
 	key := strings.TrimSpace(req.Key)
 	if key == "" {
-		writeError(w, http.StatusBadRequest, "paste the key")
+		writeError(w, http.StatusBadRequest, "Paste the key first.")
 		return
 	}
 	tools, err := s.probeApp(ctx, a, credential{header: a.def.Auth.Header, value: a.def.Auth.Prefix + key})
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "that key did not work: "+err.Error())
+		writeError(w, http.StatusBadRequest, a.def.Name+" did not accept that key ("+lastReason(err)+"). Check that you copied all of it.")
 		return
 	}
 	if err := s.saveConnection(ctx, user.ID, a.def.ID, connectionSecret{Key: key}, tools); err != nil {

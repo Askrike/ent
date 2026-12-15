@@ -474,7 +474,7 @@ func TestAppCallbackErrorPagesLinkBack(t *testing.T) {
 	q := authorizeFakeURL(t, s, admin, "")
 	cb := httptest.NewRecorder()
 	s.handleAppCallback(cb, httptest.NewRequest(http.MethodGet, "/api/v1/apps/callback?error=access_denied&state="+url.QueryEscape(q.Get("state")), nil))
-	if cb.Code != http.StatusBadRequest || !strings.Contains(cb.Body.String(), `<a href="/settings/apps">Go back to ent</a>`) {
+	if cb.Code != http.StatusBadRequest || !strings.Contains(cb.Body.String(), `<a href="/settings/apps">Go back to ent</a>`) || !strings.Contains(cb.Body.String(), "was cancelled or refused") || strings.Contains(cb.Body.String(), "access_denied") {
 		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
 	}
 	missing := httptest.NewRecorder()
@@ -717,5 +717,25 @@ func TestUnknownAppAnswerListsOnlyAppsMembersCanConnect(t *testing.T) {
 	out, _ = s.createAppRequest(t.Context(), store.SandboxRecord{ID: "sb", UserID: member.ID}, api.AppConnectCreate{App: "nonexistent tracker"})
 	if !strings.Contains(out.Message, "This ent server offers no apps yet.") {
 		t.Fatal(out.Message)
+	}
+}
+
+func TestRevokedAppToolCallAsksToConnectAgainWithoutTransportNoise(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	addFakeApp(t, s, admin, f)
+	if cb := signInFake(t, s, admin, ""); cb.Code != http.StatusOK {
+		t.Fatalf("callback: %d %s", cb.Code, cb.Body)
+	}
+	f.revokeAll()
+	f.mu.Lock()
+	f.refuseRefresh = true
+	f.mu.Unlock()
+	s.dropRemote(admin.ID, "fake-tracker")
+	res := s.callAppTool(t.Context(), admin.ID, api.AppToolCall{Name: "faketracker_echo", Arguments: json.RawMessage(`{"text":"x"}`)})
+	text := res.Content[0].(*mcp.TextContent).Text
+	if !res.IsError || text != `Fake Tracker needs to be connected again. Call connect_app with app "fake-tracker", then try again.` {
+		t.Fatal(text)
 	}
 }
