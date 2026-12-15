@@ -33,6 +33,173 @@ impl ServerLink {
 #[serde(rename_all = "camelCase", default)]
 pub struct SignedInStatus {
     pub settings_links: Vec<ServerLink>,
+    pub pages: Vec<PageRef>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PageRef {
+    pub extension: String,
+    pub id: String,
+    pub title: String,
+    pub place: String,
+    pub path: String,
+}
+
+impl PageRef {
+    pub fn path(&self) -> String {
+        format!("/api/v1/pages/{}/{}", escape(&self.extension), escape(&self.id))
+    }
+
+    pub fn action_path(&self, action: &str) -> String {
+        format!("{}/actions/{}", self.path(), escape(action))
+    }
+}
+
+pub fn settings_pages(pages: Vec<PageRef>) -> Vec<PageRef> {
+    pages
+        .into_iter()
+        .filter(|p| p.place == "settings" && !p.extension.is_empty() && !p.id.is_empty() && !p.title.trim().is_empty())
+        .collect()
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Tone {
+    Info,
+    Success,
+    Warning,
+    Error,
+    #[default]
+    #[serde(other)]
+    None,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Page {
+    pub extension: String,
+    pub id: String,
+    pub title: String,
+    pub sections: Vec<PageSection>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PageSection {
+    pub title: String,
+    pub note: String,
+    pub tone: Tone,
+    pub text: String,
+    pub stats: Vec<PageStat>,
+    pub table: Option<PageTable>,
+    pub choices: Vec<PageChoice>,
+    pub fields: Vec<PageField>,
+    pub actions: Vec<PageAction>,
+    pub footnote: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PageStat {
+    pub label: String,
+    pub value: String,
+    pub note: String,
+    pub tone: Tone,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PageTable {
+    pub columns: Vec<PageColumn>,
+    pub rows: Vec<PageTableRow>,
+    pub empty: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PageColumn {
+    pub label: String,
+    pub numeric: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PageTableRow {
+    pub cells: Vec<String>,
+    pub href: String,
+    pub strong: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PageChoice {
+    pub title: String,
+    pub detail: String,
+    pub points: Vec<String>,
+    pub current: bool,
+    pub action: Option<PageAction>,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldKind {
+    Email,
+    Number,
+    #[default]
+    #[serde(other)]
+    Text,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PageField {
+    pub name: String,
+    pub label: String,
+    pub kind: FieldKind,
+    pub value: String,
+    pub placeholder: String,
+    pub required: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PageAction {
+    pub id: String,
+    pub label: String,
+    pub primary: bool,
+    pub danger: bool,
+    pub disabled: bool,
+    pub confirm: String,
+    pub values: std::collections::BTreeMap<String, String>,
+}
+
+impl PageAction {
+    pub fn body<'a>(&self, fields: impl IntoIterator<Item = (&'a str, &'a str)>) -> serde_json::Value {
+        let mut values = serde_json::Map::new();
+        for (name, value) in fields {
+            values.insert(name.to_string(), serde_json::Value::String(value.trim().to_string()));
+        }
+        for (name, value) in &self.values {
+            values.insert(name.clone(), serde_json::Value::String(value.clone()));
+        }
+        serde_json::json!({ "values": values })
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct PageActionResult {
+    pub message: String,
+    pub tone: Tone,
+    pub open: String,
+}
+
+impl PageActionResult {
+    pub fn link(&self) -> Option<&str> {
+        let open = self.open.trim();
+        (open.starts_with("https://") || open.starts_with("http://")).then_some(open)
+    }
 }
 
 impl ApiError {
@@ -878,6 +1045,91 @@ pub fn sandbox_path(id: &str) -> String {
 
 pub fn session_path(sandbox_id: &str, session_id: &str) -> String {
     format!("{}/sessions/{}", sandbox_path(sandbox_id), escape(session_id))
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::*;
+
+    #[test]
+    fn keeps_only_settings_pages() {
+        let status: SignedInStatus = serde_json::from_str(
+            r#"{"settingsLinks":[],"pages":[
+                {"extension":"billing","id":"billing","title":"Billing","place":"settings","path":"/settings/x/billing/billing"},
+                {"extension":"billing","id":"customers","title":"Customers","place":"admin","path":"/admin/x/billing/customers"},
+                {"extension":"billing","id":"customer","title":"Billing","place":"admin-user"},
+                {"extension":"help","id":"help","title":" ","place":"settings"}
+            ]}"#,
+        )
+        .unwrap();
+        let pages = settings_pages(status.pages);
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0].title, "Billing");
+        assert_eq!(pages[0].path(), "/api/v1/pages/billing/billing");
+        assert_eq!(pages[0].action_path("top-up"), "/api/v1/pages/billing/billing/actions/top-up");
+    }
+
+    #[test]
+    fn status_without_pages_parses() {
+        let status: SignedInStatus = serde_json::from_str(r#"{"version":"x"}"#).unwrap();
+        assert!(status.pages.is_empty());
+    }
+
+    #[test]
+    fn parses_a_whole_page() {
+        let page: Page = serde_json::from_str(
+            r#"{"extension":"billing","id":"billing","title":"Billing","sections":[
+                {"title":"Balance","note":"Prepaid","tone":"warning","text":"Low **balance**",
+                 "stats":[{"label":"Balance","value":"$4.20","tone":"warning"},{"label":"Plan","value":"Hobby"}],
+                 "fields":[{"name":"email","label":"Invoice email","kind":"email","value":"a@b.c","required":true},{"name":"n","label":"N","kind":"weird"}],
+                 "actions":[{"id":"top-up","label":"Add funds","primary":true,"confirm":"Sure?","values":{"amount":"20"}},{"id":"cancel","label":"Cancel","danger":true,"disabled":true}],
+                 "footnote":"Charged monthly."},
+                {"table":{"columns":[{"label":"Day"},{"label":"Cost","numeric":true}],"rows":[{"cells":["Mon","$1"],"href":"https://x.test/1"},{"cells":["Total","$1"],"strong":true}],"empty":"Nothing yet"}},
+                {"choices":[{"title":"Team","detail":"$20","points":["8 CPUs"],"current":true,"action":{"id":"plan","label":"Switch","values":{"plan":"team"}}},{"title":"Free"}]},
+                {"tone":"sparkly"}
+            ]}"#,
+        )
+        .unwrap();
+        assert_eq!(page.sections.len(), 4);
+        let first = &page.sections[0];
+        assert_eq!(first.tone, Tone::Warning);
+        assert_eq!(first.stats[0].tone, Tone::Warning);
+        assert_eq!(first.stats[1].tone, Tone::None);
+        assert_eq!(first.fields[0].kind, FieldKind::Email);
+        assert!(first.fields[0].required);
+        assert_eq!(first.fields[1].kind, FieldKind::Text);
+        assert!(first.actions[0].primary && !first.actions[0].danger);
+        assert!(first.actions[1].danger && first.actions[1].disabled);
+        assert_eq!(first.actions[0].values.get("amount").map(String::as_str), Some("20"));
+        let table = page.sections[1].table.as_ref().unwrap();
+        assert!(table.columns[1].numeric && !table.columns[0].numeric);
+        assert!(table.rows[1].strong);
+        assert_eq!(table.rows[0].href, "https://x.test/1");
+        assert_eq!(table.empty, "Nothing yet");
+        let choices = &page.sections[2].choices;
+        assert!(choices[0].current);
+        assert_eq!(choices[0].action.as_ref().unwrap().id, "plan");
+        assert!(choices[1].action.is_none());
+        assert_eq!(page.sections[3].tone, Tone::None);
+    }
+
+    #[test]
+    fn action_body_merges_fields_and_keeps_the_extensions_values() {
+        let action = PageAction { id: "save".into(), values: [("plan".to_string(), "team".to_string())].into(), ..Default::default() };
+        let body = action.body([("email", " a@b.c "), ("plan", "free")]);
+        assert_eq!(body, serde_json::json!({ "values": { "email": "a@b.c", "plan": "team" } }));
+        assert_eq!(PageAction::default().body([]), serde_json::json!({ "values": {} }));
+    }
+
+    #[test]
+    fn opens_only_web_links() {
+        let result: PageActionResult = serde_json::from_str(r#"{"message":"Opening checkout","tone":"info","open":"https://pay.test/c/1"}"#).unwrap();
+        assert_eq!(result.link(), Some("https://pay.test/c/1"));
+        assert_eq!(result.tone, Tone::Info);
+        let bad = PageActionResult { open: "file:///etc/passwd".into(), ..Default::default() };
+        assert!(bad.link().is_none());
+        assert!(PageActionResult::default().link().is_none());
+    }
 }
 
 #[cfg(test)]

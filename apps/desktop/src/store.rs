@@ -61,6 +61,7 @@ pub struct Store {
     pub logins: Vec<LoginRequest>,
     pub app_requests: Vec<AppRequest>,
     pub settings_links: Vec<api::ServerLink>,
+    pub ext_pages: Vec<api::PageRef>,
     pub sizes: Vec<Size>,
     pub templates: Vec<crate::api::Template>,
     pub templates_loaded: bool,
@@ -109,6 +110,7 @@ impl Store {
             logins: Vec::new(),
             app_requests: Vec::new(),
             settings_links: Vec::new(),
+            ext_pages: Vec::new(),
             sizes: Vec::new(),
             templates: Vec::new(),
             templates_loaded: false,
@@ -227,6 +229,7 @@ impl Store {
         self.logins.clear();
         self.app_requests.clear();
         self.settings_links.clear();
+        self.ext_pages.clear();
         self.loaded = false;
         self.routines_loaded = false;
         self.link = Link::Idle;
@@ -364,6 +367,7 @@ impl Store {
         })
         .detach();
         self.load_routines(cx);
+        self.load_status(cx);
     }
 
     pub fn load_templates(&mut self, cx: &mut Context<Self>) {
@@ -416,7 +420,7 @@ impl Store {
         cx.spawn(async move |this, cx| {
             if let Ok((env, accounts, integrations, me, status)) = task.await {
                 this.update(cx, |this, cx| {
-                    this.settings_links = status.settings_links.into_iter().filter(api::ServerLink::web).collect();
+                    this.apply_status(status);
                     this.env = env;
                     this.accounts = accounts;
                     this.integrations = integrations;
@@ -424,6 +428,25 @@ impl Store {
                         this.me = me;
                     }
                     this.settings_loaded = true;
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn apply_status(&mut self, status: api::SignedInStatus) {
+        self.settings_links = status.settings_links.into_iter().filter(api::ServerLink::web).collect();
+        self.ext_pages = api::settings_pages(status.pages);
+    }
+
+    pub fn load_status(&mut self, cx: &mut Context<Self>) {
+        let task = self.call(cx, |c| c.get::<api::SignedInStatus>("/api/v1/status"));
+        cx.spawn(async move |this, cx| {
+            if let Ok(status) = task.await {
+                this.update(cx, |this, cx| {
+                    this.apply_status(status);
                     cx.notify();
                 })
                 .ok();

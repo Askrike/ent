@@ -18,6 +18,7 @@ pub enum Command {
     Sandboxes,
     Templates,
     Settings,
+    OpenPage(crate::api::PageRef),
     ForkSandbox(String),
     RestartSandbox(String),
     DeleteSandbox(String),

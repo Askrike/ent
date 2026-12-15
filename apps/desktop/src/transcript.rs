@@ -1206,7 +1206,7 @@ fn render_assistant(index: usize, raw: &SharedString, blocks: &[Block], theme: &
         .into_any_element()
 }
 
-fn render_block(index: usize, block_ix: usize, block: &Block, theme: &Theme) -> AnyElement {
+pub(crate) fn render_block(index: usize, block_ix: usize, block: &Block, theme: &Theme) -> AnyElement {
     match block {
         Block::Text { kind, text, spans, links } => {
             let highlights: Vec<_> = spans.iter().map(|(range, span)| (range.clone(), highlight(*span, theme))).collect();

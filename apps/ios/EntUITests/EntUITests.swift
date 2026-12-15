@@ -166,6 +166,23 @@ final class EntUITests: XCTestCase {
         snap("17-environment")
     }
 
+    func testExtensionPage() {
+        let app = launch()
+        app.tabBars.buttons["Settings"].tap()
+        open("Billing", in: app)
+        XCTAssertTrue(labelled("Credit left", in: app).waitForExistence(timeout: 10))
+        snap("18-extension-page")
+        let save = app.buttons["Save"]
+        XCTAssertTrue(reveal(save, in: app))
+        save.tap()
+        let saved = labelled("Receipts go to", in: app)
+        for _ in 0..<4 where !saved.waitForExistence(timeout: 3) {
+            app.swipeDown()
+        }
+        XCTAssertTrue(saved.exists)
+        snap("19-extension-page-saved")
+    }
+
     func testLongTranscriptScrolling() {
         let app = launch()
         open("Refactor the billing module", in: app)

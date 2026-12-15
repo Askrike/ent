@@ -16,6 +16,7 @@ public final class DemoTransport: HTTPTransport {
         var deletedRoutines: Set<String> = []
         var createdRoutines: [String] = []
         var activeAccount = "acct-work"
+        var billingEmail = "demo@example.com"
     }
 
     private let state = Mutex(State())
@@ -36,6 +37,18 @@ public final class DemoTransport: HTTPTransport {
             return String(format: #"{"t":%.0f,"cpu":%.1f,"memUsedMB":%.0f}"#, t, cpu, memory)
         }
         return "[" + samples.joined(separator: ",") + "]"
+    }
+
+    static func billingPage(saved email: String) -> String {
+        #"""
+        {"extension":"plans","id":"billing","title":"Billing","sections":[
+        {"title":"Credit","stats":[{"label":"Credit left","value":"$12.40","note":"About 31 hours on medium"},{"label":"Used this month","value":"$7.60"},{"label":"Renews","value":"Jan 1","tone":"warning","note":"Card ending 4242"}],"text":"Sandboxes use credit **while they run**. Stopped sandboxes are free.\n\n- Medium costs $0.40 an hour\n- Large costs $0.80 an hour"},
+        {"title":"Plan","choices":[{"title":"Hobby","detail":"$10 a month","points":["2 sandboxes at once","Medium size"],"current":true},{"title":"Pro","detail":"$30 a month","points":["8 sandboxes at once","Every size","Priority support"],"action":{"id":"upgrade","label":"Upgrade to Pro","primary":true,"values":{"plan":"pro"}}}]},
+        {"title":"Usage","note":"This month","table":{"columns":[{"label":"Sandbox"},{"label":"Size"},{"label":"Hours","numeric":true},{"label":"Cost","numeric":true}],"rows":[{"cells":["web-app","medium","12.5","$5.00"]},{"cells":["data-pipeline","large","3.0","$2.40"]},{"cells":["Total","","15.5","$7.60"],"strong":true}]}},
+        {"title":"Receipts","fields":[{"name":"email","label":"Email","kind":"email","value":"\#(email)","placeholder":"you@example.com","required":true},{"name":"company","label":"Company","placeholder":"Optional"}],"actions":[{"id":"save","label":"Save","primary":true}],"footnote":"Receipts are sent when a payment goes through."},
+        {"title":"Cancel","tone":"error","text":"Your sandboxes keep running until your credit is used up.","actions":[{"id":"cancel","label":"Cancel Plan","danger":true,"confirm":"Cancel your plan at the end of this month?"}]}
+        ]}
+        """#
     }
 
     private func stamp(_ minutesAgo: Double) -> String {
@@ -75,7 +88,17 @@ public final class DemoTransport: HTTPTransport {
     private func route(_ method: String, _ path: String, _ body: Data?) -> (Int, String) {
         switch (method, path) {
         case ("GET", "/api/v1/status"):
-            return (200, #"{"version":"demo","setupRequired":false,"baseUrl":"https://demo.ent.invalid","previewDomain":"demo.ent.invalid"}"#)
+            return (200, #"{"version":"demo","setupRequired":false,"baseUrl":"https://demo.ent.invalid","previewDomain":"demo.ent.invalid","pages":[{"extension":"plans","id":"billing","title":"Billing","place":"settings","path":"/settings/x/plans/billing"}]}"#)
+        case ("GET", "/api/v1/pages/plans/billing"):
+            return (200, DemoTransport.billingPage(saved: state.withLock { $0.billingEmail }))
+        case ("POST", "/api/v1/pages/plans/billing/actions/upgrade"):
+            return (200, #"{"open":"https://demo.ent.invalid/checkout/pro"}"#)
+        case ("POST", "/api/v1/pages/plans/billing/actions/save"):
+            let values = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["values"] as? [String: String] ?? [:]
+            state.withLock { $0.billingEmail = values["email"] ?? "" }
+            return (200, #"{"message":"Saved. Receipts go to \#(values["email"] ?? "you") from now on.","tone":"success"}"#)
+        case ("POST", "/api/v1/pages/plans/billing/actions/cancel"):
+            return (422, #"{"error":"Your plan renews tomorrow, so it can only be cancelled from the billing portal today.","link":{"label":"Open Billing Portal","href":"https://demo.ent.invalid/portal"}}"#)
         case ("GET", "/api/v1/me"):
             return (200, #"{"id":"u-demo","login":"demo","name":"Demo User","admin":false}"#)
         case ("GET", "/api/v1/sandboxes"):

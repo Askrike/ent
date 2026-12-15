@@ -72,6 +72,7 @@ pub enum Route {
     Sandboxes,
     Templates,
     Settings,
+    ExtPage(String, String),
     Desktop(String),
 }
 
@@ -114,6 +115,7 @@ pub struct Workspace {
     pub home_composer: Entity<crate::input::TextInput>,
     pub home_sandbox: Option<String>,
     pub desktop: Option<Entity<crate::desktop_view::DesktopView>>,
+    pub ext_page: Option<crate::ext_page::ExtPage>,
     stats_task: Option<gpui::Task<()>>,
     marks: Option<(u64, std::collections::HashMap<(String, String), crate::notify::SessionMark>)>,
     _subscriptions: Vec<Subscription>,
@@ -124,6 +126,7 @@ impl Workspace {
         let mut subscriptions = vec![
             cx.observe(&store, |_, _, cx| cx.notify()),
             cx.subscribe_in(&store, window, Self::on_store_event),
+            cx.observe_window_activation(window, |this, window, cx| this.reload_ext_page_on_focus(window, cx)),
             cx.observe_window_appearance(window, |this, window, cx| {
                 if this.settings.theme == ThemeChoice::System {
                     cx.set_global(Theme::resolve(ThemeChoice::System, window.appearance()));
@@ -142,6 +145,7 @@ impl Workspace {
             home_composer,
             home_sandbox: None,
             desktop: None,
+            ext_page: None,
             stats_task: None,
             marks: None,
             store,
@@ -572,6 +576,9 @@ impl Workspace {
             items.push(item("Command", "All sandboxes".into(), String::new(), None, Command::Sandboxes));
             items.push(item("Command", "Templates".into(), String::new(), None, Command::Templates));
             items.push(item("Command", "Settings".into(), String::new(), Some("secondary-,"), Command::Settings));
+            for page_ref in &store.ext_pages {
+                items.push(item("Command", page_ref.title.clone(), "in Settings".into(), None, Command::OpenPage(page_ref.clone())));
+            }
             items.push(item("Command", "Jump to what needs you".into(), String::new(), Some("secondary-j"), Command::NextAttention));
             if let Some(sandbox) = current.and_then(|id| store.sandbox(&id)) {
                 let name = sandbox.name.clone();
@@ -677,6 +684,7 @@ impl Workspace {
             Command::Sandboxes => self.navigate(Route::Sandboxes, window, cx),
             Command::Templates => self.navigate(Route::Templates, window, cx),
             Command::Settings => self.navigate(Route::Settings, window, cx),
+            Command::OpenPage(page_ref) => self.open_ext_page(page_ref, window, cx),
             Command::ForkSandbox(id) => self.open_single(crate::dialogs::Kind::Fork { sandbox_id: id }, "Name (optional)", "", window, cx),
             Command::RestartSandbox(id) => self.confirm_power(id, true, window, cx),
             Command::DeleteSandbox(id) => {
@@ -704,7 +712,7 @@ impl Workspace {
         }
     }
 
-    fn open_dialog(&mut self, dialog: Entity<Dialog>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_dialog(&mut self, dialog: Entity<Dialog>, window: &mut Window, cx: &mut Context<Self>) {
         self._subscriptions.push(cx.subscribe_in(&dialog, window, |this, _, event: &DialogEvent, window, cx| {
             match event {
                 DialogEvent::NewSession { sandbox_id, prompt } => {
@@ -808,6 +816,11 @@ impl Workspace {
                 DialogEvent::Model { model } => {
                     let model = model.clone();
                     this.store.update(cx, |store, cx| store.set_session_model(model, cx));
+                }
+                DialogEvent::Confirmed => {
+                    this.close_modal(window, cx);
+                    this.confirm_ext_action(window, cx);
+                    return;
                 }
                 DialogEvent::Dismiss => {}
             }
@@ -1281,6 +1294,7 @@ impl Workspace {
             Route::Sandboxes => self.render_sandboxes(window, cx).into_any_element(),
             Route::Templates => self.render_templates(window, cx).into_any_element(),
             Route::Settings => self.render_settings(window, cx).into_any_element(),
+            Route::ExtPage(extension, id) => self.render_ext_page(&extension, &id, window, cx),
             Route::Desktop(id) => self.render_desktop(&id, window, cx),
         }
     }

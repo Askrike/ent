@@ -28,6 +28,7 @@ pub enum DialogEvent {
     FromTemplate { template: String, name: String },
     EnvVar { key: String, value: String },
     Model { model: String },
+    Confirmed,
     Dismiss,
 }
 
@@ -49,6 +50,13 @@ pub enum Kind {
     FromTemplate { template: String },
     EnvVar,
     Model,
+    Confirm { title: String, detail: String, label: String, danger: bool },
+}
+
+impl Kind {
+    fn confirm_only(&self) -> bool {
+        matches!(self, Kind::Power { .. } | Kind::Confirm { .. })
+    }
 }
 
 pub struct Dialog {
@@ -71,7 +79,7 @@ impl Dialog {
             _ => {}
         });
         let confirm_focus = cx.focus_handle();
-        if matches!(kind, Kind::Power { .. }) {
+        if kind.confirm_only() {
             confirm_focus.focus(window, cx);
         } else {
             input.read(cx).focus_handle(cx).focus(window, cx);
@@ -127,6 +135,11 @@ impl Dialog {
     pub fn power(sandbox_id: String, name: String, restart: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| TextInput::new(cx, ""));
         Self::build(Kind::Power { sandbox_id, name, restart }, input, Vec::new(), 0, window, cx)
+    }
+
+    pub fn confirm_action(title: String, detail: String, label: String, danger: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let input = cx.new(|cx| TextInput::new(cx, ""));
+        Self::build(Kind::Confirm { title, detail, label, danger }, input, Vec::new(), 0, window, cx)
     }
 
     pub fn rename(sandbox_id: String, current: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -210,6 +223,7 @@ impl Dialog {
                 }
                 cx.emit(DialogEvent::Model { model: text });
             }
+            Kind::Confirm { .. } => cx.emit(DialogEvent::Confirmed),
         }
     }
 
@@ -225,7 +239,7 @@ impl Dialog {
 
 impl Focusable for Dialog {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
-        if matches!(self.kind, Kind::Power { .. }) {
+        if self.kind.confirm_only() {
             return self.confirm_focus.clone();
         }
         self.input.read(cx).focus_handle(cx)
@@ -235,22 +249,23 @@ impl Focusable for Dialog {
 impl Render for Dialog {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
-        let (title, subtitle, action, choice_label): (SharedString, &str, &str, &str) = match &self.kind {
+        let (title, subtitle, action, choice_label): (SharedString, SharedString, SharedString, &str) = match &self.kind {
+            Kind::Confirm { title, detail, label, .. } => (title.clone().into(), detail.clone().into(), label.clone().into(), ""),
             Kind::Power { name, restart: true, .. } => {
-                (format!("Restart {name}?").into(), "This reboots the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.", "Restart sandbox", "")
+                (format!("Restart {name}?").into(), "This reboots the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Restart sandbox".into(), "")
             }
             Kind::Power { name, restart: false, .. } => {
-                (format!("Stop {name}?").into(), "This shuts the sandbox down and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.", "Stop sandbox", "")
+                (format!("Stop {name}?").into(), "This shuts the sandbox down and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Stop sandbox".into(), "")
             }
-            Kind::NewSession => ("New Claude session".into(), "Claude starts in the sandbox you pick and works on your prompt.", "Start Session", "Sandbox"),
-            Kind::NewSandbox => ("New sandbox".into(), "A fresh Linux computer with Claude Code, Chrome and your GitHub access.", "Create Sandbox", "Size"),
-            Kind::Rename { .. } => ("Rename sandbox".into(), "", "Rename", ""),
-            Kind::Fork { .. } => ("Fork sandbox".into(), "A new sandbox with a copy of this one's disk. Leave the name empty for a random one.", "Fork", ""),
-            Kind::SaveTemplate { .. } => ("Save as template".into(), "New sandboxes can start from a copy of this disk. The sandbox pauses for a moment while it is copied.", "Save Template", ""),
-            Kind::Delete { .. } => ("Delete sandbox".into(), "This deletes the sandbox and its disk for good. Type its name to confirm.", "Delete", ""),
-            Kind::FromTemplate { .. } => ("New sandbox from template".into(), "Leave the name empty for a random one.", "Create Sandbox", ""),
-            Kind::EnvVar => ("Environment variable".into(), "Every sandbox you own sees it within seconds, running ones included. Write NAME=value.", "Save", ""),
-            Kind::Model => ("Default model for new sessions".into(), "A model name such as claude-opus-5-5 or claude-sonnet-5-5.", "Save", ""),
+            Kind::NewSession => ("New Claude session".into(), "Claude starts in the sandbox you pick and works on your prompt.".into(), "Start Session".into(), "Sandbox"),
+            Kind::NewSandbox => ("New sandbox".into(), "A fresh Linux computer with Claude Code, Chrome and your GitHub access.".into(), "Create Sandbox".into(), "Size"),
+            Kind::Rename { .. } => ("Rename sandbox".into(), "".into(), "Rename".into(), ""),
+            Kind::Fork { .. } => ("Fork sandbox".into(), "A new sandbox with a copy of this one's disk. Leave the name empty for a random one.".into(), "Fork".into(), ""),
+            Kind::SaveTemplate { .. } => ("Save as template".into(), "New sandboxes can start from a copy of this disk. The sandbox pauses for a moment while it is copied.".into(), "Save Template".into(), ""),
+            Kind::Delete { .. } => ("Delete sandbox".into(), "This deletes the sandbox and its disk for good. Type its name to confirm.".into(), "Delete".into(), ""),
+            Kind::FromTemplate { .. } => ("New sandbox from template".into(), "Leave the name empty for a random one.".into(), "Create Sandbox".into(), ""),
+            Kind::EnvVar => ("Environment variable".into(), "Every sandbox you own sees it within seconds, running ones included. Write NAME=value.".into(), "Save".into(), ""),
+            Kind::Model => ("Default model for new sessions".into(), "A model name such as claude-opus-5-5 or claude-sonnet-5-5.".into(), "Save".into(), ""),
         };
         let multiline = matches!(self.kind, Kind::NewSession);
         let choices = div()
@@ -298,7 +313,8 @@ impl Render for Dialog {
             .text_color(theme.text)
             .child(self.input.clone());
         let has_choices = !self.choices.is_empty();
-        let confirm_only = matches!(self.kind, Kind::Power { .. });
+        let confirm_only = self.kind.confirm_only();
+        let danger = matches!(self.kind, Kind::Confirm { danger: true, .. });
         let mut parts: Vec<gpui::AnyElement> = Vec::new();
         if confirm_only {
         } else if multiline {
@@ -355,6 +371,7 @@ impl Render for Dialog {
                     .child(
                         button("dialog-confirm", action)
                             .primary()
+                            .danger(danger)
                             .disabled(matches!(self.kind, Kind::NewSession) && self.choices.is_empty())
                             .on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
                     ),

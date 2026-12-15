@@ -34,8 +34,15 @@ struct SettingsView: View {
                     .padding(.vertical, 4)
                     .accessibilityElement(children: .combine)
                 }
-                if !settings.links.isEmpty {
+                if !settings.pages.isEmpty || !settings.links.isEmpty {
                     Section {
+                        ForEach(settings.pages) { page in
+                            NavigationLink {
+                                ExtensionPageView(account: account, ref: page)
+                            } label: {
+                                Text(page.displayTitle)
+                            }
+                        }
                         ForEach(settings.links, id: \.href) { link in
                             if let url = link.url {
                                 Link(destination: url) {

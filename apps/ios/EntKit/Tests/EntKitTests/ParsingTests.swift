@@ -203,3 +203,94 @@ import Testing
         #expect(ShownError(APIError(status: 403, message: "This ent account is suspended.")).link == nil)
     }
 }
+
+@Suite struct PageDecodingTests {
+    @Test func listsOnlySettingsPagesFromStatus() throws {
+        let body = #"{"version":"1","pages":[{"extension":"plans","id":"billing","title":"Billing","place":"settings","path":"/settings/x/plans/billing"},{"extension":"plans","id":"customers","title":"Customers","place":"admin"},{"extension":"plans","id":"usage","place":"settings"},{"id":"orphan","place":"settings"}]}"#
+        let status = try JSON.decoder().decode(ServerStatus.self, from: Data(body.utf8))
+        #expect(status.pages.count == 4)
+        let settings = status.pages.filter(\.isSettings)
+        #expect(settings.map(\.id) == ["plans/billing", "plans/usage"])
+        #expect(settings[1].displayTitle == "usage")
+        let plain = try JSON.decoder().decode(ServerStatus.self, from: Data(#"{"version":"1","pages":null}"#.utf8))
+        #expect(plain.pages.isEmpty)
+    }
+
+    @Test func decodesAFullPage() throws {
+        let body = #"""
+        {"extension":"plans","id":"billing","title":"Billing","sections":[
+        {"title":"Credit","note":"Updated hourly","tone":"warning","text":"Use **credit**.\n\n- one\n- two","stats":[{"label":"Left","value":"$4","note":"low","tone":"error"}],"footnote":"Taxes included."},
+        {"table":{"columns":[{"label":"Sandbox"},{"label":"Size"},{"label":"Hours","numeric":true}],"rows":[{"cells":["web","medium","12"],"href":"https://ent.example.com/sandboxes/web"},{"cells":["Total","","12"],"strong":true}],"empty":"No usage yet."}},
+        {"choices":[{"title":"Pro","detail":"$30","points":["8 sandboxes"],"current":false,"action":{"id":"upgrade","label":"Upgrade","primary":true,"values":{"plan":"pro"}}},{"title":"Hobby","current":true}]},
+        {"fields":[{"name":"email","label":"Email","kind":"email","value":"a@b.c","required":true},{"name":"seats","label":"Seats","kind":"number"},{"name":"note","label":"Note","kind":"rich"}],"actions":[{"id":"save","label":"Save","primary":true},{"id":"leave","label":"Leave","danger":true,"disabled":true,"confirm":"Sure?"}]}
+        ]}
+        """#
+        let page = try JSON.decoder().decode(Page.self, from: Data(body.utf8))
+        #expect(page.extensionName == "plans" && page.page == "billing" && page.title == "Billing")
+        #expect(page.sections.count == 4)
+        let credit = page.sections[0]
+        #expect(credit.tone == .warning && credit.note == "Updated hourly" && credit.footnote == "Taxes included.")
+        #expect(credit.stats == [PageStat(label: "Left", value: "$4", note: "low", tone: .error)])
+        #expect(credit.table == nil && credit.choices.isEmpty && credit.fields.isEmpty && credit.actions.isEmpty)
+        let table = try #require(page.sections[1].table)
+        #expect(table.empty == "No usage yet.")
+        #expect(table.title(table.rows[0]) == "web")
+        #expect(table.details(table.rows[0]) == [PageTable.Cell(label: "Size", value: "medium")])
+        #expect(table.figures(table.rows[0]) == [PageTable.Cell(label: "Hours", value: "12")])
+        #expect(table.details(table.rows[1]).isEmpty)
+        #expect(table.spoken(table.rows[0]) == "web, Size: medium, Hours: 12")
+        #expect(table.rows[0].url?.host == "ent.example.com")
+        #expect(table.rows[1].strong && table.rows[1].url == nil)
+        let choices = page.sections[2].choices
+        #expect(choices[0].action?.values == ["plan": "pro"])
+        #expect(choices[1].current && choices[1].action == nil && choices[1].points.isEmpty)
+        let fields = page.sections[3].fields
+        #expect(fields.map(\.kind) == [.email, .number, .text])
+        #expect(fields[0].required && fields[0].value == "a@b.c")
+        let actions = page.sections[3].actions
+        #expect(actions[1] == PageAction(id: "leave", label: "Leave", danger: true, disabled: true, confirm: "Sure?"))
+    }
+
+    @Test func toleratesMissingAndBrokenParts() throws {
+        let body = #"{"sections":[{"tone":"loud","stats":[{"value":"3"}],"fields":[{"label":"No name"},{"name":"ok"}],"actions":[{"label":"No id"},{"id":"go"}],"choices":[{"title":"Bad action","action":{"label":"x"}}],"table":{"rows":[{"href":"javascript:alert(1)"}]}},{}]}"#
+        let page = try JSON.decoder().decode(Page.self, from: Data(body.utf8))
+        #expect(page.title.isEmpty && page.sections.count == 2)
+        let section = page.sections[0]
+        #expect(section.tone == PageTone.none)
+        #expect(section.stats == [PageStat(label: "", value: "3")])
+        #expect(section.fields.map(\.name) == ["ok"])
+        #expect(section.fields[0].title == "ok" && section.fields[0].kind == .text)
+        #expect(section.actions.map(\.id) == ["go"])
+        #expect(section.actions[0].title == "go")
+        #expect(section.choices.count == 1 && section.choices[0].action == nil)
+        #expect(section.table?.columns.isEmpty == true)
+        #expect(section.table?.rows.first?.cells.isEmpty == true)
+        #expect(section.table?.rows.first?.url == nil)
+        #expect(page.sections[1] == PageSection())
+        let empty = try JSON.decoder().decode(Page.self, from: Data(#"{"sections":null}"#.utf8))
+        #expect(empty.sections.isEmpty)
+    }
+
+    @Test func checksFieldValuesLikeTheDesktopApp() {
+        let email = PageField(name: "email", label: "Email", kind: .email, required: true)
+        #expect(email.problem("  ") == "Email is required.")
+        #expect(email.problem("a@b.c") == nil)
+        #expect(email.problem("@b.c") == "Email needs an email address.")
+        #expect(email.problem("a b@c") == "Email needs an email address.")
+        let seats = PageField(name: "seats", label: "", kind: .number)
+        #expect(seats.problem("") == nil)
+        #expect(seats.problem("2.5") == nil)
+        #expect(seats.problem("two") == "This field needs a number.")
+        #expect(PageField(name: "note", label: "Note").problem("anything") == nil)
+    }
+
+    @Test func readsActionResults() throws {
+        let open = try JSON.decoder().decode(PageActionResult.self, from: Data(#"{"open":"https://pay.example.com/c/1"}"#.utf8))
+        #expect(open.openURL?.host == "pay.example.com" && open.message.isEmpty && open.tone == PageTone.none)
+        let message = try JSON.decoder().decode(PageActionResult.self, from: Data(#"{"message":"Saved.","tone":"success","open":"ftp://x"}"#.utf8))
+        #expect(message.message == "Saved." && message.tone == .success && message.openURL == nil)
+        let refused = APIClient.error(status: 422, data: Data(#"{"error":"Not today.","link":{"label":"Open Portal","href":"https://ent.example.com/portal"}}"#.utf8))
+        #expect(refused.message == "Not today.")
+        #expect(refused.link?.title == "Open Portal")
+    }
+}

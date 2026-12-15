@@ -134,6 +134,7 @@ pub struct Button {
     variant: Variant,
     shortcut: Option<SharedString>,
     disabled: bool,
+    danger: bool,
     small: bool,
     full: bool,
     on_click: Option<ClickHandler>,
@@ -147,6 +148,7 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Butto
         variant: Variant::Secondary,
         shortcut: None,
         disabled: false,
+        danger: false,
         small: false,
         full: false,
         on_click: None,
@@ -161,6 +163,11 @@ impl Button {
 
     pub fn ghost(mut self) -> Self {
         self.variant = Variant::Ghost;
+        self
+    }
+
+    pub fn danger(mut self, danger: bool) -> Self {
+        self.danger = danger;
         self
     }
 
@@ -198,13 +205,17 @@ impl Button {
 impl RenderOnce for Button {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = *cx.theme();
-        let (bg, fg, border) = match self.variant {
-            Variant::Primary => (theme.accent, theme.accent_text, theme.accent),
-            Variant::Secondary => (theme.control, theme.text, theme.border_strong),
-            Variant::Ghost => (gpui::transparent_black(), theme.muted, gpui::transparent_black()),
+        let (bg, fg, border) = match (self.variant, self.danger) {
+            (Variant::Primary, false) => (theme.accent, theme.accent_text, theme.accent),
+            (Variant::Primary, true) => (theme.danger, gpui::white(), theme.danger),
+            (Variant::Secondary, false) => (theme.control, theme.text, theme.border_strong),
+            (Variant::Secondary, true) => (theme.control, theme.danger, theme.border_strong),
+            (Variant::Ghost, false) => (gpui::transparent_black(), theme.muted, gpui::transparent_black()),
+            (Variant::Ghost, true) => (gpui::transparent_black(), theme.danger, gpui::transparent_black()),
         };
         let height = if self.small { 24. } else { 28. };
         let disabled = self.disabled;
+        let danger = self.danger;
         let variant = self.variant;
         let mut el = div()
             .id(self.id)
@@ -240,6 +251,7 @@ impl RenderOnce for Button {
             el = el.cursor_pointer().hover(move |s| match variant {
                 Variant::Primary => s.opacity(0.85),
                 Variant::Secondary => s.bg(theme.hover),
+                Variant::Ghost if danger => s.bg(theme.hover),
                 Variant::Ghost => s.bg(theme.hover).text_color(theme.text),
             });
             if let Some(handler) = self.on_click {
