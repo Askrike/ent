@@ -580,6 +580,11 @@ func (c *Client) AdminUser(ctx context.Context, id string) (api.AdminUserDetail,
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/admin/users/"+url.PathEscape(id), nil, &out)
 }
 
+func (c *Client) AdminUserPanels(ctx context.Context, id string) ([]api.AdminPanel, error) {
+	var out []api.AdminPanel
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/admin/users/"+url.PathEscape(id)+"/panels", nil, &out)
+}
+
 func (c *Client) SuspendUser(ctx context.Context, id, reason string) (api.AdminUser, error) {
 	var out api.AdminUser
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/admin/users/"+url.PathEscape(id)+"/suspend", api.SuspendRequest{Reason: reason}, &out)

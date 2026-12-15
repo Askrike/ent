@@ -140,7 +140,14 @@ func consoleUsersCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return output(u, func() { printAdminUser(u) })
+			var panels []api.AdminPanel
+			if u.Panels {
+				panels, _ = c.AdminUserPanels(cmd.Context(), found.ID)
+			}
+			return output(struct {
+				api.AdminUserDetail
+				ExtensionPanels []api.AdminPanel `json:"extensionPanels,omitempty"`
+			}{u, panels}, func() { printAdminUser(u, panels) })
 		},
 	}
 
@@ -199,7 +206,7 @@ func consoleUsersCmd() *cobra.Command {
 	return cmd
 }
 
-func printAdminUser(u api.AdminUserDetail) {
+func printAdminUser(u api.AdminUserDetail, panels []api.AdminPanel) {
 	fmt.Printf("%s  %s  https://github.com/%s\n", bold(u.Login), statusText(u.Status), u.Login)
 	if u.Suspended() {
 		fmt.Printf("suspended %s: %s\n", ago(*u.SuspendedAt), u.SuspendReason)
@@ -208,7 +215,25 @@ func printAdminUser(u api.AdminUserDetail) {
 	if u.GitHubCreatedAt != nil {
 		fmt.Printf(", on GitHub since %s", u.GitHubCreatedAt.Format("2006-01-02"))
 	}
-	fmt.Printf(", %s running hours in 30 days\n\n", hours(u.RunningHours30d))
+	fmt.Printf(", %s running hours in 30 days\n", hours(u.RunningHours30d))
+	fmt.Printf("quota: %s vCPU, %s memory, %s disk\n\n", limit(u.Usage.CPUs, u.Quota.CPUs, strconv.Itoa, ""), limit(u.Usage.MemoryMB, u.Quota.MemoryMB, gb, "G"), limit(u.Usage.DiskGB, u.Quota.DiskGB, strconv.Itoa, "G"))
+	for _, p := range panels {
+		fmt.Println(bold(p.Title))
+		if p.Error != "" {
+			fmt.Println(dim(p.Error))
+		}
+		width := 0
+		for _, r := range p.Rows {
+			width = max(width, len(r.Label))
+		}
+		for _, r := range p.Rows {
+			fmt.Printf("  %s  %s\n", dim(fmt.Sprintf("%-*s", width, r.Label)), r.Value)
+		}
+		if p.Link != nil {
+			fmt.Printf("%s: %s\n", p.Link.Label, p.Link.Href)
+		}
+		fmt.Println()
+	}
 	rows := [][]string{}
 	for _, sb := range u.SandboxList {
 		active := dim("never")
