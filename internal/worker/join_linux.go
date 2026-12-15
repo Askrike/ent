@@ -258,6 +258,13 @@ func InstallUnit(root string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("must run as root")
 	}
+	if unitManagedElsewhere(systemdUnitPath) {
+		if err := run("systemctl", "restart", "ent-worker.service"); err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stderr, "ent-worker service is managed by the system configuration; restarted it")
+		return nil
+	}
 	exe, err := workerExecutable()
 	if err != nil {
 		return err
@@ -286,6 +293,26 @@ func InstallUnit(root string) error {
 	return nil
 }
 
+func WriteUnits(root, dir string) error {
+	exe, err := workerExecutable()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	units := map[string]string{
+		filepath.Base(systemdUnitPath): workerUnit(exe, root),
+		vmSlice:                        sliceUnit(),
+	}
+	for name, content := range units {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func runningAsWorkerService() bool {
 	if os.Getenv("INVOCATION_ID") == "" {
 		return false
@@ -304,8 +331,13 @@ func unitFilesOutdated(exe, root string) bool {
 	return false
 }
 
+func unitManagedElsewhere(path string) bool {
+	st, err := os.Lstat(path)
+	return err == nil && st.Mode()&os.ModeSymlink != 0
+}
+
 func refreshUnit(root string) {
-	if !runningAsWorkerService() {
+	if !runningAsWorkerService() || unitManagedElsewhere(systemdUnitPath) {
 		return
 	}
 	exe, err := workerExecutable()

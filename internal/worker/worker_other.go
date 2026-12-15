@@ -27,3 +27,5 @@ func Join(ctx context.Context, opts JoinOptions) error { return errLinuxOnly }
 func Leave(ctx context.Context, root string, purge bool) error { return errLinuxOnly }
 
 func InstallUnit(root string) error { return errLinuxOnly }
+
+func WriteUnits(root, dir string) error { return errLinuxOnly }

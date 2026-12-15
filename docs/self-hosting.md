@@ -327,6 +327,42 @@ docker compose run --rm --no-deps --user 0 --entrypoint chown ent -R 10001:10001
 
 The CLI never updates itself in the background when it runs as root or on a worker server, because there `/usr/local/bin/ent` is also the worker daemon running as root. Use the install command above, or `sudo ent update` and then `sudo systemctl restart ent-worker`.
 
+### NixOS
+
+The install script does not work on NixOS: `/etc/systemd/system` is read-only, and the system should come from your configuration. Use the flake's NixOS module instead:
+
+```nix
+{
+  inputs.ent.url = "github:Askrike/ent";
+
+  outputs = { nixpkgs, ent, ... }: {
+    nixosConfigurations.myserver = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        ./configuration.nix
+        ent.nixosModules.worker
+        {
+          services.ent-worker = {
+            enable = true;
+            reservedMemoryMB = 8192;
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+The module installs the same hardened `ent-worker.service` and `ent-sandboxes.slice` that `ent worker install-unit` writes on other systems (it runs `ent worker write-units` at build time to get them), puts `qemu-img`, `nft`, `ip` and the other tools the worker calls on its `PATH`, turns on IPv4 forwarding, opens the metadata port on `ent0` in the NixOS firewall, and keeps NetworkManager and systemd-networkd off `ent0` and the sandbox tap devices. Other options: `dataDir`, `reservedDiskGB`, `sandboxAllowNets` and `package`.
+
+After `nixos-rebuild switch`, join the worker once with the command from **Add worker**, using the `ent` the module installs instead of the `curl | sh` line:
+
+```sh
+sudo ENT_JOIN_TOKEN=<token> ent worker join --url https://ent.example.com
+```
+
+The service starts as soon as `/var/lib/ent/worker.json` exists. The worker notices that NixOS manages its unit and never rewrites it. To update, bump the `ent` input (`nix flake update ent`) and switch; running sandboxes keep running while the worker restarts. `ent update` does not apply here.
+
 ### Signed releases
 
 Release builds can carry an ed25519 public key. A build with a key only installs an update through `ent update`, or the background update, when the server also serves a matching `<binary>.sig` next to the binary. Builds without a key, such as `make build` and `deploy/gcp-dev/deploy.sh`, update as before.

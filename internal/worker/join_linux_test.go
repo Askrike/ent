@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -60,5 +62,41 @@ func TestInstalledFilesEnableForwardingAndSlice(t *testing.T) {
 	}
 	if files[systemdUnitPath] != workerUnit("/usr/local/bin/ent", "/var/lib/ent") {
 		t.Error("unit differs")
+	}
+}
+
+func TestUnitManagedElsewhereWhenItIsASymlink(t *testing.T) {
+	dir := t.TempDir()
+	owned := filepath.Join(dir, "ent-worker.service")
+	if err := os.WriteFile(owned, []byte("[Unit]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if unitManagedElsewhere(owned) {
+		t.Error("a unit the installer wrote counts as managed elsewhere")
+	}
+	linked := filepath.Join(dir, "linked.service")
+	if err := os.Symlink(owned, linked); err != nil {
+		t.Fatal(err)
+	}
+	if !unitManagedElsewhere(linked) {
+		t.Error("a symlinked unit, as NixOS installs it, would be rewritten by the worker")
+	}
+	if unitManagedElsewhere(filepath.Join(dir, "missing.service")) {
+		t.Error("a missing unit counts as managed elsewhere")
+	}
+}
+
+func TestWriteUnitsWritesServiceAndSlice(t *testing.T) {
+	dir := t.TempDir()
+	if err := WriteUnits("/var/lib/ent", dir); err != nil {
+		t.Fatal(err)
+	}
+	service, err := os.ReadFile(filepath.Join(dir, "ent-worker.service"))
+	if err != nil || !strings.Contains(string(service), "worker run --data /var/lib/ent\n") {
+		t.Errorf("service %q %v", service, err)
+	}
+	slice, err := os.ReadFile(filepath.Join(dir, vmSlice))
+	if err != nil || !strings.Contains(string(slice), "[Slice]\n") {
+		t.Errorf("slice %q %v", slice, err)
 	}
 }
