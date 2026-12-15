@@ -155,7 +155,6 @@ const appLogoFiles: Record<string, string> = {
   posthog: 'posthog.svg',
   sentry: 'sentry.svg',
   slack: 'slack.svg',
-  solvapay: 'solvapay.svg',
   stripe: 'stripe.svg',
   supabase: 'supabase.svg',
   vercel: 'vercel.svg',

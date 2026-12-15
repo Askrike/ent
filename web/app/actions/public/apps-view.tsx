@@ -241,7 +241,6 @@ export const AppsView = clientEntry(
             </div>
           </label>
           <ErrorText message={errors.get(app.id)} />
-          {app.auth.setupHint && <span class="hint">{app.auth.setupHint}</span>}
           <span class="hint">
             ent keeps it encrypted on your ent server and checks it with {app.name} first. Claude never sees it.
             {app.auth.keyUrl && (
