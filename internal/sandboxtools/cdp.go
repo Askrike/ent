@@ -36,7 +36,7 @@ func chromeAddress() string {
 	return fmt.Sprintf("127.0.0.1:%d", ChromeDebugPort)
 }
 
-func dialBrowser(ctx context.Context) (*cdpConn, error) {
+func chromeVersion(ctx context.Context) (map[string]any, error) {
 	if os.Getenv("BAT_CHROME_CDP") == "" {
 		if err := ensureChrome(); err != nil {
 			return nil, err
@@ -48,13 +48,22 @@ func dialBrowser(ctx context.Context) (*cdpConn, error) {
 		return nil, fmt.Errorf("reach Chrome: %w", err)
 	}
 	defer res.Body.Close()
-	var info struct {
-		WS string `json:"webSocketDebuggerUrl"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&info); err != nil || info.WS == "" {
+	info := map[string]any{}
+	if err := json.NewDecoder(res.Body).Decode(&info); err != nil {
 		return nil, errors.New("Chrome did not report its debugger address")
 	}
-	ws, _, err := websocket.Dial(ctx, info.WS, nil)
+	if ws, _ := info["webSocketDebuggerUrl"].(string); ws == "" {
+		return nil, errors.New("Chrome did not report its debugger address")
+	}
+	return info, nil
+}
+
+func dialBrowser(ctx context.Context) (*cdpConn, error) {
+	info, err := chromeVersion(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ws, _, err := websocket.Dial(ctx, info["webSocketDebuggerUrl"].(string), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -249,7 +258,6 @@ func (c *cdpConn) shareSignIn(ctx context.Context, domains []string) {
 	if len(site) == 0 {
 		return
 	}
-	rememberForBrowserTool(site, domains)
 	contexts, err := c.otherContexts(ctx)
 	if err != nil {
 		return

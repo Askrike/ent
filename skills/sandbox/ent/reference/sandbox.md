@@ -21,7 +21,7 @@ On the sandbox's Overview page (or `ent tools`), each can be on or off. When one
 
 ## Chrome
 
-Chrome listens for DevTools on `127.0.0.1:9222`. Its own profile is `~/.config/bat-chrome` and keeps cookies and sign-ins across sessions and restarts. The `browser` MCP server opens isolated windows, so what happens there lasts only for that session, except sign-ins made through `request_login`: their cookies are kept in `~/.cache/bat-browser/storage-state.json` and every later session's window starts with them; `agent-browser connect 9222` and ordinary Chrome windows use the persistent profile. Several sessions share the one Chrome.
+Chrome listens for DevTools on `127.0.0.1:9222`. Its own profile is `~/.config/bat-chrome` and keeps cookies and sign-ins across sessions and restarts. Several sessions share the one Chrome and its profile. The `browser` MCP server gives each session its own window and shows it only the windows it opened (and popups they open), but its cookies are the profile's: a sign-in in one session, by the user or with `fill_secret`, is there for every other session and after restarts, and a site that remembers the device stops asking for codes. Its windows close when the session ends. `agent-browser connect 9222` and ordinary Chrome windows use the same profile.
 
 ## Lifecycle
 

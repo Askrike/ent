@@ -1,10 +1,12 @@
 package sandboxtools
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/Askrike/ent/internal/secretredact"
@@ -33,12 +35,16 @@ func ServeDevToolsMCP(extra []string) error {
 }
 
 func ServeBrowserMCP(extra []string) error {
-	if err := ensureChrome(); err != nil {
+	if _, err := chromeVersion(context.Background()); err != nil {
+		return err
+	}
+	closeAbandonedWindows()
+	proxy, err := startWindowProxy(newWindowRegistry())
+	if err != nil {
 		return err
 	}
 	args := []string{
-		"--cdp-endpoint", fmt.Sprintf("http://127.0.0.1:%d", ChromeDebugPort),
-		"--isolated",
+		"--cdp-endpoint", proxy.endpoint(),
 		"--timeout-action", "15000",
 		"--caps", "vision,pdf",
 		"--output-dir", BrowserOutputDir,
@@ -46,18 +52,39 @@ func ServeBrowserMCP(extra []string) error {
 	if _, err := os.Stat(browserInitPage); err == nil {
 		args = append(args, "--init-page", browserInitPage)
 	}
-	return serveRedactedMCP("playwright-mcp", browserMCPPackage, append(args, extra...), []string{BrowserOutputDir})
+	return serveRedactedMCPThen(proxy.shutdown, "playwright-mcp", browserMCPPackage, append(args, withoutIsolationFlags(extra)...), []string{BrowserOutputDir})
+}
+
+func withoutIsolationFlags(args []string) []string {
+	var kept []string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--storage-state" || args[i] == "--isolated":
+			if args[i] == "--storage-state" {
+				i++
+			}
+		case strings.HasPrefix(args[i], "--storage-state="):
+		default:
+			kept = append(kept, args[i])
+		}
+	}
+	return kept
 }
 
 func serveRedactedMCP(command, pkg string, args, fileDirs []string) error {
+	return serveRedactedMCPThen(func() {}, command, pkg, args, fileDirs)
+}
+
+func serveRedactedMCPThen(beforeExit func(), command, pkg string, args, fileDirs []string) error {
 	if path, err := exec.LookPath(command); err == nil {
-		return secretredact.ServeMCP(path, args, fileDirs)
+		return secretredact.ServeMCP(path, args, fileDirs, beforeExit)
 	}
 	npx, err := exec.LookPath("npx")
 	if err != nil {
+		beforeExit()
 		return fmt.Errorf("%s is not installed and npx is missing: %w", command, err)
 	}
-	return secretredact.ServeMCP(npx, append([]string{"-y", pkg}, args...), fileDirs)
+	return secretredact.ServeMCP(npx, append([]string{"-y", pkg}, args...), fileDirs, beforeExit)
 }
 
 func ensureChrome() error {

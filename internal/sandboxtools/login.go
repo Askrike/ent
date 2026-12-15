@@ -739,7 +739,8 @@ func loginTarget(ctx context.Context, cdp *cdpConn, domains []string) (string, e
 		return "", errors.New("Chrome has no open page")
 	}
 	contexts, _ := cdp.otherContexts(ctx)
-	for _, tier := range loginTargetTiers(pages, contexts, signInWindows, domains) {
+	tool := browserToolWindows(browserWindowsDir, currentSession(), contexts)
+	for _, tier := range loginTargetTiers(pages, tool, signInWindows, domains) {
 		if len(tier) > 0 {
 			return frontmost(tier, func(id string) pageFocus { return cdp.focus(ctx, id) }), nil
 		}
@@ -747,14 +748,20 @@ func loginTarget(ctx context.Context, cdp *cdpConn, domains []string) (string, e
 	return pages[0].TargetID, nil
 }
 
-func loginTargetTiers(pages []cdpTarget, contexts, signInWindows, domains []string) [][]string {
+func loginTargetTiers(pages []cdpTarget, tool toolWindows, signInWindows, domains []string) [][]string {
 	onSite := func(p cdpTarget) bool {
 		u, err := url.Parse(p.URL)
 		return err == nil && hostIn(u.Hostname(), domains)
 	}
-	var toolOnSite, windows, anyOnSite, all []string
+	var mineOnSite, toolOnSite, windows, anyOnSite, all []string
 	for _, p := range slices.Backward(pages) {
-		if onSite(p) && slices.Contains(contexts, p.BrowserContextID) {
+		if !onSite(p) {
+			continue
+		}
+		if tool.isMine(p) {
+			mineOnSite = append(mineOnSite, p.TargetID)
+		}
+		if tool.isTool(p) {
 			toolOnSite = append(toolOnSite, p.TargetID)
 		}
 	}
@@ -769,7 +776,7 @@ func loginTargetTiers(pages []cdpTarget, contexts, signInWindows, domains []stri
 		}
 		all = append(all, p.TargetID)
 	}
-	return [][]string{toolOnSite, windows, anyOnSite, all}
+	return [][]string{mineOnSite, toolOnSite, windows, anyOnSite, all}
 }
 
 type pageFocus struct {

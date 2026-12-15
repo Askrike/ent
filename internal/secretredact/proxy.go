@@ -129,21 +129,24 @@ func ProxyMCP(out io.Writer, server io.Reader, secrets Source, files *FileScrubb
 	}
 }
 
-func ServeMCP(command string, args []string, fileDirs []string) error {
+func ServeMCP(command string, args []string, fileDirs []string, beforeExit func()) error {
 	cmd := exec.Command(command, args...)
 	cmd.Stdin = os.Stdin
 	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		beforeExit()
 		return err
 	}
 	if err := cmd.Start(); err != nil {
+		beforeExit()
 		return err
 	}
 	forwardSignals(cmd.Process)
 	files := &FileScrubber{Dirs: fileDirs}
 	proxyErr := ProxyMCP(os.Stdout, stdout, CollectTyped, files)
 	waitErr := cmd.Wait()
+	beforeExit()
 	exitLikeChild(waitErr)
 	return proxyErr
 }
