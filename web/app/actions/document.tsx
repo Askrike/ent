@@ -68,10 +68,10 @@ const renderBlocking: Record<string, string> = { blocking: 'render' }
 export type Section = 'sandboxes' | 'templates' | 'sessions' | 'routines' | 'admin' | 'workers' | 'users' | 'everyone' | 'settings'
 
 const navItems: { section: Section; href: string; label: string; icon: IconName; tab?: boolean; admin?: boolean }[] = [
-  { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox', tab: true },
-  { section: 'templates', href: '/templates', label: 'Templates', icon: 'template', tab: true },
   { section: 'sessions', href: '/sessions', label: 'Sessions', icon: 'message', tab: true },
+  { section: 'sandboxes', href: '/sandboxes', label: 'Sandboxes', icon: 'sandbox', tab: true },
   { section: 'routines', href: '/routines', label: 'Routines', icon: 'repeat', tab: true },
+  { section: 'templates', href: '/templates', label: 'Templates', icon: 'template', tab: true },
   { section: 'admin', href: '/admin', label: 'Admin', icon: 'shield', admin: true },
   { section: 'settings', href: '/settings', label: 'Settings', icon: 'settings' },
 ]
@@ -115,7 +115,7 @@ export function Shell(
           Skip to content
         </a>
         <aside class="sidebar">
-          <a class="brand" href="/sandboxes" aria-label="ent home">
+          <a class="brand" href="/sessions" aria-label="ent home">
             <Wordmark size={17} />
           </a>
           <nav class="nav" aria-label="Main">
@@ -203,7 +203,7 @@ export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
         Skip to content
       </a>
       <header class="auth-top">
-        <a href="/sandboxes" aria-label="ent home">
+        <a href="/sessions" aria-label="ent home">
           <Wordmark size={17} />
         </a>
         <a class="btn btn-ghost btn-sm" href="https://github.com/Askrike/ent" target="_blank" rel="noopener">

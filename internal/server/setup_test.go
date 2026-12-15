@@ -72,7 +72,7 @@ func TestReturnFromInstallingTheAppSignsTheSetterUpStraightIn(t *testing.T) {
 	req.AddCookie(setupClaim(t, s))
 	rec := httptest.NewRecorder()
 	s.Handler().ServeHTTP(rec, req)
-	if loc := rec.Header().Get("Location"); loc != "https://ent.example.com/auth/github?next=%2Fsandboxes" {
+	if loc := rec.Header().Get("Location"); loc != "https://ent.example.com/auth/github?next=%2Fsessions" {
 		t.Fatalf("with the claim: %d %s", rec.Code, loc)
 	}
 	rec = send(s, "GET", "/api/v1/integrations/github/setup?installation_id=1&setup_action=install", "", nil)

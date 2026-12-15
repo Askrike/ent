@@ -8,9 +8,9 @@ describe('safeNext', () => {
     assert.equal(safeNext('/settings?tab=tokens#x'), '/settings?tab=tokens#x')
     assert.equal(safeNext('/device?code=ABCD-EFGH'), '/device?code=ABCD-EFGH')
   })
-  it('sends everything else to the sandboxes', () => {
+  it('sends everything else to the sessions', () => {
     for (let next of [undefined, null, '', 'https://evil.com', '//evil.com', '/\\evil.com', '/\t/evil.com', '\\/evil.com', '/./\\evil.com', '/.//evil.com', '/a/..//evil.com', 'javascript:alert(1)']) {
-      assert.equal(safeNext(next), '/sandboxes', String(next))
+      assert.equal(safeNext(next), '/sessions', String(next))
     }
   })
 })

@@ -247,7 +247,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
           <p class="auth-sub">
             <span class="mono">{approved}</span> can now use this server. You can close this page and go back to the app or terminal you started from.
           </p>
-          <a class="btn" href="/sandboxes">
+          <a class="btn" href="/sessions">
             Go to dashboard
           </a>
         </div>
@@ -258,7 +258,7 @@ export const DeviceApproval = clientEntry(import.meta.url, function DeviceApprov
         <div class="auth-card">
           <h1>Request ignored</h1>
           <p class="auth-sub">Nothing was authorized. The code expires on its own in a few minutes.</p>
-          <a class="btn" href="/sandboxes">
+          <a class="btn" href="/sessions">
             Go to dashboard
           </a>
         </div>

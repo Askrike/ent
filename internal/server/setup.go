@@ -82,7 +82,7 @@ func (s *Server) awaitingFirstAdmin(ctx context.Context) bool {
 }
 
 func (s *Server) firstSignInURL() string {
-	return s.cfg.BaseURL + "/auth/github?next=" + url.QueryEscape("/sandboxes")
+	return s.cfg.BaseURL + "/auth/github?next=" + url.QueryEscape("/sessions")
 }
 
 func openOffline(cfg Config) (*Server, error) {

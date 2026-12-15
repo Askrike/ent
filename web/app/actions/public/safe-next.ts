@@ -1,13 +1,13 @@
 const sameOrigin = 'http://same-origin.invalid'
 
 export function safeNext(next: string | undefined | null) {
-  if (!next || !next.startsWith('/')) return '/sandboxes'
+  if (!next || !next.startsWith('/')) return '/sessions'
   let url: URL
   try {
     url = new URL(next, sameOrigin)
   } catch {
-    return '/sandboxes'
+    return '/sessions'
   }
-  if (url.origin !== sameOrigin || url.pathname.startsWith('//')) return '/sandboxes'
+  if (url.origin !== sameOrigin || url.pathname.startsWith('//')) return '/sessions'
   return url.pathname + url.search + url.hash
 }

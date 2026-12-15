@@ -212,10 +212,10 @@ function get(path: string, headers?: Record<string, string>) {
 }
 
 describe('dashboard routes', () => {
-  it('redirects the root to the sandboxes page', async () => {
+  it('redirects the root to the sessions page', async () => {
     let response = await get('/')
     assert.equal(response.status, 302)
-    assert.equal(response.headers.get('Location'), '/sandboxes')
+    assert.equal(response.headers.get('Location'), '/sessions')
   })
 
   it('renders the sandboxes page with data from the API and forwards the session cookie', async () => {
@@ -567,7 +567,7 @@ describe('dashboard routes', () => {
     for (let path of ['/users', '/users/u2', '/admin', '/admin/apps', '/admin/audit', '/workers', '/workers/n1']) {
       let response = await get(path)
       assert.equal(response.status, 303)
-      assert.equal(response.headers.get('Location'), '/sandboxes')
+      assert.equal(response.headers.get('Location'), '/sessions')
     }
     let html = await (await get('/sandboxes')).text()
     assert.doesNotMatch(html, /href="\/users"/)

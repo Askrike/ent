@@ -23,7 +23,7 @@ describe('request_secret', () => {
 
   it('makes a running session need input while its card waits, even mid tool call', () => {
     assert.equal(sessionState({ running: true, working: true, secret: 'TOKEN' }), 'waiting')
-    assert.equal(sessionState({ running: false, secret: 'TOKEN' }), 'ready')
+    assert.equal(sessionState({ running: false, working: false, secret: 'TOKEN' }), 'ready')
   })
 
   it('checks the name the user types', () => {

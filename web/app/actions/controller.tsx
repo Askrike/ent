@@ -100,7 +100,7 @@ async function loadStatus(context: AppContext) {
 
 async function withAdmin(context: AppContext, handler: (session: Session) => Promise<Response>): Promise<Response> {
   return withSession(context, async (session) => {
-    if (!isAdmin(session.status)) return redirect(routes.sandboxes.href(), 303)
+    if (!isAdmin(session.status)) return redirect(routes.sessions.href(), 303)
     return handler(session)
   })
 }
@@ -300,12 +300,12 @@ export default createController(routes, {
       })
     },
     home() {
-      return redirect(routes.sandboxes.href(), 302)
+      return redirect(routes.sessions.href(), 302)
     },
     async setup(context) {
       try {
         let { status } = await loadStatus(context)
-        if (!status.setupRequired) return redirect(status.authenticated ? routes.sandboxes.href() : routes.login.href(), 303)
+        if (!status.setupRequired) return redirect(status.authenticated ? routes.sessions.href() : routes.login.href(), 303)
       } catch (error) {
         return unreachablePage(context, error)
       }
