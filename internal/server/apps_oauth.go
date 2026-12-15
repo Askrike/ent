@@ -335,7 +335,7 @@ func appPage(w http.ResponseWriter, status int, title, message, link string) {
 	if status == http.StatusOK {
 		closer = `<script>if(window.opener){try{window.opener.postMessage({type:"ent-app-connected"},location.origin)}catch(e){}setTimeout(function(){window.close()},1200)}</script>`
 	}
-	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>%s</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem}h1{font-size:1.3rem}a{color:inherit}</style></head><body><h1>%s</h1><p>%s</p>%s%s</body></html>`,
+	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><title>%s</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem}h1{font-size:1.3rem}a{color:inherit}</style></head><body><h1>%s</h1><p>%s</p>%s%s</body></html>`,
 		html.EscapeString(title), html.EscapeString(title), html.EscapeString(message), more, closer)
 }
 
