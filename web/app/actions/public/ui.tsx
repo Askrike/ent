@@ -4,7 +4,7 @@ import type { Handle, RemixNode } from 'remix/component'
 import { errorMessage } from './api.ts'
 import { percent, stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
-import { quietBack } from './quiet-back.ts'
+import { isQuietPop, quietBack, whenQuietBacksSettle } from './quiet-back.ts'
 
 export function StatusPill(handle: Handle<{ state: string; label?: string }>) {
   return () => {
@@ -75,8 +75,10 @@ export function Dialog(
         if (!element.querySelector('[autofocus]')) element.focus()
       }
       if (!pushedHistoryEntry) {
-        history.pushState({ ...history.state, batDialog: historyKey }, '')
         pushedHistoryEntry = true
+        whenQuietBacksSettle(() => {
+          if (handle.props.open && !ownsHistoryEntry()) history.pushState({ ...history.state, batDialog: historyKey }, '')
+        })
       }
       return
     }
@@ -91,6 +93,7 @@ export function Dialog(
     window.addEventListener(
       'popstate',
       () => {
+        if (isQuietPop()) return
         if (handle.props.open && !ownsHistoryEntry()) handle.props.onClose()
       },
       { signal: handle.signal },
