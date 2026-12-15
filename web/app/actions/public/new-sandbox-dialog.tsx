@@ -32,6 +32,10 @@ const sizeBlurbs: Record<string, string> = {
   large: 'Big builds and test suites',
 }
 
+function sizeHint(option: Size) {
+  return [option.price, sizeBlurbs[option.name]].filter(Boolean).join(' · ')
+}
+
 const repoPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const desktopMemoryGB = 2
 const loadRetries = 5
@@ -290,7 +294,7 @@ export function NewSandboxDialog(
         wide
         icon="sandbox"
         title="New sandbox"
-        description="A persistent microVM with Claude Code, git and a desktop, ready in seconds."
+        description="A persistent Linux computer with Claude Code, git and a desktop, ready in seconds."
         footer={
           <>
             <button type="button" class="btn btn-ghost" mix={on('click', () => handle.props.onClose())}>
@@ -464,7 +468,7 @@ export function NewSandboxDialog(
                       {option.diskGB} GB disk
                     </span>
                   </span>
-                  <span class={unfit ? 'hint warn-text' : 'hint'}>{unfit ?? sizeBlurbs[option.name] ?? ''}</span>
+                  <span class={unfit ? 'hint warn-text' : 'hint'}>{unfit ?? sizeHint(option)}</span>
                 </button>
                 )
               })}

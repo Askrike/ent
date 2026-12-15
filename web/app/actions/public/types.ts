@@ -16,6 +16,7 @@ export interface Size {
   cpus: number
   memoryMB: number
   diskGB: number
+  price?: string
 }
 
 export interface Port {

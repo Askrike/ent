@@ -376,3 +376,44 @@ func TestUsageReadersNeverSeeUsageFromBeforeTheyWereAdded(t *testing.T) {
 		t.Fatalf("second page %+v", rest)
 	}
 }
+
+type pricedExtension struct{ fakeExtension }
+
+func (*pricedExtension) SizePrices() map[string]string {
+	return map[string]string{"small": "$0.018/h", "large": "$0.072/h"}
+}
+
+func TestSizePricesComeFromExtensions(t *testing.T) {
+	s := extendedServer(t, &pricedExtension{fakeExtension{name: "fake"}})
+	alice := addUser(t, s, "alice", false)
+	sizes := decode[[]api.Size](t, call(s, "GET", "/api/v1/sizes", userToken(t, s, alice)))
+	prices := map[string]string{}
+	for _, size := range sizes {
+		prices[size.Name] = size.Price
+	}
+	if prices["small"] != "$0.018/h" || prices["medium"] != "" || prices["large"] != "$0.072/h" {
+		t.Fatalf("sizes %+v", sizes)
+	}
+	plain := newServerWith(t, Config{})
+	bob := addUser(t, plain, "bob", false)
+	for _, size := range decode[[]api.Size](t, call(plain, "GET", "/api/v1/sizes", userToken(t, plain, bob))) {
+		if size.Price != "" {
+			t.Fatalf("a server without extensions priced %+v", size)
+		}
+	}
+}
+
+func TestHostStopsSandboxesWithTheReasonTheExtensionGives(t *testing.T) {
+	fake := &fakeExtension{name: "fake"}
+	s := extendedServer(t, fake)
+	connectWorker(t, s, "node1")
+	owner := addUser(t, s, "octocat", false)
+	running := ownedSandbox(t, s, owner, api.SandboxRunning)
+	stopped, err := fake.host.StopUserSandboxesBecause(t.Context(), owner.ID, "Stopped when your credit ran out")
+	if err != nil || len(stopped) != 1 {
+		t.Fatalf("stopped %v %v", stopped, err)
+	}
+	if rec, _ := s.store.Sandbox(t.Context(), running.ID); rec.StopReason != "Stopped when your credit ran out" {
+		t.Fatalf("stop reason %q", rec.StopReason)
+	}
+}

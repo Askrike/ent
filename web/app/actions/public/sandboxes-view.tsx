@@ -37,7 +37,7 @@ function liveUsage(user: User, sandboxes: Sandbox[]) {
 }
 
 function fleetSummary(sandboxes: Sandbox[]) {
-  if (sandboxes.length === 0) return 'Persistent microVMs for your coding agents, on your own hardware.'
+  if (sandboxes.length === 0) return 'Persistent Linux computers for your coding agents.'
   let running = sandboxes.filter((sandbox) => sandbox.state === 'running')
   let cpus = running.reduce((sum, sandbox) => sum + sandbox.cpus, 0)
   let memoryMB = running.reduce((sum, sandbox) => sum + sandbox.memoryMB, 0)

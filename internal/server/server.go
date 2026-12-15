@@ -512,7 +512,7 @@ func (s *Server) setupOrAdmin(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) handleSizes(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, api.Sizes)
+	writeJSON(w, http.StatusOK, s.pricedSizes())
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

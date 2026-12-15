@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,7 @@ type extensions struct {
 	starts      []extend.StartChecker
 	links       []extend.SettingsLinker
 	panels      []extend.AdminUserPaneler
+	prices      []extend.SizePricer
 	routes      []extensionRoute
 	exportUsage bool
 }
@@ -61,6 +63,9 @@ func loadExtensions(list []extend.Extension) (extensions, error) {
 		}
 		if p, ok := e.(extend.AdminUserPaneler); ok {
 			x.panels = append(x.panels, p)
+		}
+		if p, ok := e.(extend.SizePricer); ok {
+			x.prices = append(x.prices, p)
 		}
 		if _, ok := e.(extend.UsageReader); ok {
 			x.exportUsage = true
@@ -277,6 +282,19 @@ func (s *Server) runningFor(ctx context.Context, userID, except string) (extend.
 	return runningOf(recs, except), nil
 }
 
+func (s *Server) pricedSizes() []api.Size {
+	out := slices.Clone(api.Sizes)
+	for _, p := range s.ext.prices {
+		prices := p.SizePrices()
+		for i := range out {
+			if out[i].Price == "" {
+				out[i].Price = prices[out[i].Name]
+			}
+		}
+	}
+	return out
+}
+
 func (s *Server) settingsLinks(ctx context.Context, u api.User) []api.Link {
 	var out []api.Link
 	for _, l := range s.ext.links {
@@ -356,6 +374,10 @@ func (h extensionHost) Running(ctx context.Context, userID string) (extend.Runni
 }
 
 func (h extensionHost) StopUserSandboxes(ctx context.Context, userID string) ([]string, error) {
+	return h.StopUserSandboxesBecause(ctx, userID, "")
+}
+
+func (h extensionHost) StopUserSandboxesBecause(ctx context.Context, userID, reason string) ([]string, error) {
 	recs, err := h.s.store.ListUserSandboxes(ctx, userID)
 	if err != nil {
 		return nil, err
@@ -365,7 +387,7 @@ func (h extensionHost) StopUserSandboxes(ctx context.Context, userID string) ([]
 		if rec.TemplateCopy() || !allocates(rec.State) || rec.State == api.SandboxStopping {
 			continue
 		}
-		_, stopping, err := h.s.stopSandbox(ctx, rec, false)
+		_, stopping, err := h.s.stopSandboxBecause(ctx, rec, false, reason)
 		if err != nil {
 			h.s.log.Warn("an extension could not stop a sandbox", "sandbox", rec.Name, "err", err)
 		}
