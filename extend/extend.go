@@ -53,6 +53,15 @@ type AdminUserPaneler interface {
 	AdminUserPanel(ctx context.Context, userID string) Panel
 }
 
+type SignInNoter interface {
+	SignInNote() SignInNote
+}
+
+type SignInNote struct {
+	Text  string
+	Links []Link
+}
+
 type SizePricer interface {
 	SizePrices() map[string]string
 }

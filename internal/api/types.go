@@ -455,6 +455,9 @@ type Status struct {
 	PreviewDomain string `json:"previewDomain"`
 	User          *User  `json:"user,omitempty"`
 	SettingsLinks []Link `json:"settingsLinks,omitempty"`
+	Signup        string `json:"signup,omitempty"`
+	SignInNote    string `json:"signInNote,omitempty"`
+	SignInLinks   []Link `json:"signInLinks,omitempty"`
 }
 
 type Quota struct {

@@ -1,7 +1,7 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { ApiError, api, errorMessage } from './api.ts'
+import { ApiError, api, errorMessage, type ServerLink } from './api.ts'
 import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { safeNext } from './safe-next.ts'
 import { Icon } from './icons.tsx'
@@ -89,12 +89,34 @@ export const SetupView = clientEntry(import.meta.url, function SetupView(handle:
 
 export const LoginView = clientEntry(
   import.meta.url,
-  function LoginView(handle: Handle<{ next?: string; error?: string; suspended?: boolean; passwordLogin: boolean }>) {
+  function LoginView(
+    handle: Handle<{
+      next?: string
+      error?: string
+      suspended?: boolean
+      passwordLogin: boolean
+      openSignup?: boolean
+      note?: string
+      links?: ServerLink[]
+    }>,
+  ) {
     let error: string | null = null
     let pending = false
 
     return () => {
-      let { next, passwordLogin, suspended } = handle.props
+      let { next, passwordLogin, suspended, openSignup, note, links } = handle.props
+      let linkRow = links && links.length > 0 && (
+        <p class="auth-foot">
+          {links.map((link, index) => (
+            <span key={link.href}>
+              {index > 0 && ' · '}
+              <a class="link" href={link.href} data-rmx-document="">
+                {link.label}
+              </a>
+            </span>
+          ))}
+        </p>
+      )
       if (suspended) {
         return (
           <div class="auth-card">
@@ -104,6 +126,7 @@ export const LoginView = clientEntry(
               <Icon name="lock" />
               <span>{handle.props.error}</span>
             </div>
+            {linkRow}
           </div>
         )
       }
@@ -113,7 +136,9 @@ export const LoginView = clientEntry(
           <p class="auth-sub">
             {next?.startsWith('/share/')
               ? 'This session is shared with people who have an account on this server. Sign in with the GitHub account your admin added to see it.'
-              : 'Use the GitHub account your admin added to this server.'}
+              : openSignup
+                ? 'Sign in with GitHub. Your account is created the first time you sign in.'
+                : 'Use the GitHub account your admin added to this server.'}
           </p>
           <div class="stack">
             <ErrorText message={handle.props.error} />
@@ -156,7 +181,9 @@ export const LoginView = clientEntry(
               </button>
             </form>
           )}
-          <p class="auth-foot">Not added yet? Ask the admin of this server to add your GitHub username.</p>
+          {!openSignup && !note && <p class="auth-foot">Not added yet? Ask the admin of this server to add your GitHub username.</p>}
+          {note && <p class="auth-foot">{note}</p>}
+          {linkRow}
         </div>
       )
     }

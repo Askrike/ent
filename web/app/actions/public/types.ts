@@ -208,6 +208,9 @@ export interface Status {
   previewDomain: string
   user?: User
   settingsLinks?: ServerLink[]
+  signup?: string
+  signInNote?: string
+  signInLinks?: ServerLink[]
 }
 
 export interface Quota {

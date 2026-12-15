@@ -488,7 +488,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		PasswordLogin: s.passwordSet(ctx),
 		BaseURL:       s.cfg.BaseURL,
 		PreviewDomain: s.cfg.PreviewDomain,
+		Signup:        s.cfg.Signup,
 	}
+	status.SignInNote, status.SignInLinks = s.signInNote()
 	if p, ok := s.authenticate(r); ok {
 		status.Authenticated = true
 		user := s.userView(ctx, p.user)

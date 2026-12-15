@@ -323,7 +323,15 @@ export default createController(routes, {
       } catch (caught) {
         return unreachablePage(context, caught)
       }
-      return authPage(context, 'Sign in', <LoginView next={next} error={error} suspended={code === 'suspended' && Boolean(fromServer)} passwordLogin={status.passwordLogin} />)
+      return authPage(context, 'Sign in', <LoginView
+          next={next}
+          error={error}
+          suspended={code === 'suspended' && Boolean(fromServer)}
+          passwordLogin={status.passwordLogin}
+          openSignup={status.signup === 'open'}
+          note={status.signInNote}
+          links={status.signInLinks}
+        />)
     },
     async device(context) {
       try {

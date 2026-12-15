@@ -39,6 +39,7 @@ type extensions struct {
 	links       []extend.SettingsLinker
 	panels      []extend.AdminUserPaneler
 	prices      []extend.SizePricer
+	notes       []extend.SignInNoter
 	routes      []extensionRoute
 	exportUsage bool
 }
@@ -63,6 +64,9 @@ func loadExtensions(list []extend.Extension) (extensions, error) {
 		}
 		if p, ok := e.(extend.AdminUserPaneler); ok {
 			x.panels = append(x.panels, p)
+		}
+		if n, ok := e.(extend.SignInNoter); ok {
+			x.notes = append(x.notes, n)
 		}
 		if p, ok := e.(extend.SizePricer); ok {
 			x.prices = append(x.prices, p)
@@ -280,6 +284,23 @@ func (s *Server) runningFor(ctx context.Context, userID, except string) (extend.
 		return extend.Running{}, err
 	}
 	return runningOf(recs, except), nil
+}
+
+func (s *Server) signInNote() (string, []api.Link) {
+	var texts []string
+	var links []api.Link
+	for _, n := range s.ext.notes {
+		note := n.SignInNote()
+		if text := strings.TrimSpace(note.Text); text != "" {
+			texts = append(texts, text)
+		}
+		for _, link := range note.Links {
+			if abs := s.absoluteLink(link); abs != nil {
+				links = append(links, *abs)
+			}
+		}
+	}
+	return strings.Join(texts, " "), links
 }
 
 func (s *Server) pricedSizes() []api.Size {

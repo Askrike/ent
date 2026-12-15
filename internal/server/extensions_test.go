@@ -417,3 +417,21 @@ func TestHostStopsSandboxesWithTheReasonTheExtensionGives(t *testing.T) {
 		t.Fatalf("stop reason %q", rec.StopReason)
 	}
 }
+
+type notedExtension struct{ fakeExtension }
+
+func (*notedExtension) SignInNote() extend.SignInNote {
+	return extend.SignInNote{Text: "Invite only for now.", Links: []extend.Link{{Label: "Help", Href: "/legal/help"}, {Label: "Bad", Href: "javascript:alert(1)"}}}
+}
+
+func TestTheSignInPageGetsTheSignupModeAndExtensionNotes(t *testing.T) {
+	s := extendedServer(t, &notedExtension{fakeExtension{name: "fake"}})
+	st := statusWith(t, s, nil)
+	if st.Signup != "invite" || st.SignInNote != "Invite only for now." || len(st.SignInLinks) != 1 || st.SignInLinks[0].Href != "https://ent.example.com/legal/help" {
+		t.Fatalf("status %+v", st)
+	}
+	plain := newServerWith(t, Config{Signup: "open"})
+	if st := statusWith(t, plain, nil); st.Signup != "open" || st.SignInNote != "" || len(st.SignInLinks) != 0 {
+		t.Fatalf("plain status %+v", st)
+	}
+}
