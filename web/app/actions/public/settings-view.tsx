@@ -435,11 +435,13 @@ export const SettingsView = clientEntry(
                       <p class="muted small" style={{ marginTop: '4px' }}>
                         {admin
                           ? 'You manage this server: its workers, the GitHub App and who may sign in. Your own sandboxes have no quota.'
-                          : 'You sign in with GitHub. The admin of this server sets how much CPU, memory and disk your sandboxes may use.'}
+                          : user && hasQuota(user.quota)
+                            ? 'You sign in with GitHub. The admin of this server sets how much CPU, memory and disk your sandboxes may use.'
+                            : 'You sign in with GitHub.'}
                       </p>
                     </div>
                   </div>
-                  {user && !admin && (hasQuota(user.quota) ? <QuotaMeters quota={user.quota} usage={user.usage} /> : <span class="hint">Your account has no quota.</span>)}
+                  {user && !admin && hasQuota(user.quota) && <QuotaMeters quota={user.quota} usage={user.usage} />}
                   {admin && passwordLogin && (
                     <div class="callout warn">
                       <Icon name="alert" />
