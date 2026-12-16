@@ -9,7 +9,7 @@ import (
 	"github.com/Askrike/ent/internal/store"
 )
 
-func boatSizes(t *testing.T) api.SizeList {
+func fixedSizes(t *testing.T) api.SizeList {
 	t.Helper()
 	sizes, err := api.ParseSizes("small=2/4/51,medium=4/8/51,large=8/16/111,xlarge=16/32/251")
 	if err != nil {
@@ -19,7 +19,7 @@ func boatSizes(t *testing.T) api.SizeList {
 }
 
 func TestConfiguredSizesReplaceTheBuiltInOnes(t *testing.T) {
-	s := newServerWith(t, Config{Sizes: boatSizes(t)})
+	s := newServerWith(t, Config{Sizes: fixedSizes(t)})
 	alice := addUser(t, s, "alice", false)
 	token := userToken(t, s, alice)
 	var names []string
@@ -67,7 +67,7 @@ func TestTheDefaultSizeMustBeOneOfTheConfiguredSizes(t *testing.T) {
 }
 
 func TestCustomSizesCanBeTurnedOff(t *testing.T) {
-	s := newServerWith(t, Config{Sizes: boatSizes(t), NoCustomSizes: true})
+	s := newServerWith(t, Config{Sizes: fixedSizes(t), NoCustomSizes: true})
 	alice := addUser(t, s, "alice", false)
 	token := userToken(t, s, alice)
 	for _, body := range []string{`{"cpus":2}`, `{"size":"small","memoryMB":8192}`, `{"diskGB":200}`} {
@@ -91,7 +91,7 @@ func TestCustomSizesCanBeTurnedOff(t *testing.T) {
 }
 
 func TestExistingCustomSandboxesKeepTheirSizeWhenCustomSizesAreOff(t *testing.T) {
-	s := newServerWith(t, Config{Sizes: boatSizes(t), NoCustomSizes: true})
+	s := newServerWith(t, Config{Sizes: fixedSizes(t), NoCustomSizes: true})
 	backing := store.SandboxRecord{Sandbox: api.Sandbox{Size: api.CustomSizeName, CPUs: 6, MemoryMB: 12288, DiskGB: 80}}
 	size, err := s.templateSize(backing, api.CreateSandboxRequest{})
 	if err != nil || size.Name != api.CustomSizeName || size.CPUs != 6 || size.DiskGB != 80 {
