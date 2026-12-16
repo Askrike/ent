@@ -179,6 +179,75 @@ import FoundationNetworking
         #expect(await account(refusing).signedInURL(settings) == settings)
     }
 
+    @Test func makesASmallSandboxForSomeoneWithNone() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: "[]")
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        transport.on("GET", "/api/v1/sizes", json: #"[{"name":"small","cpus":2,"memoryMB":4096,"diskGB":30,"price":"$0.018/h","default":true}]"#)
+        transport.on("POST", "/api/v1/sandboxes", status: 201, json: #"{"id":"sb9","name":"brave-otter","state":"creating"}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb9", json: #"{"id":"sb9","name":"brave-otter","state":"starting"}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb9", json: #"{"id":"sb9","name":"brave-otter","state":"running"}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb9/sessions", status: 503, json: #"{"error":"the sandbox agent is not ready"}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb9/sessions", json: #"{"id":"s1","sandboxId":"sb9","sandboxName":"brave-otter","running":true}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb9/sessions", json: "[]")
+        let account = account(transport)
+        await account.reload()
+        let model = NewSessionModel(account: account)
+        model.firstSandboxPollInterval = .milliseconds(5)
+        model.agentRetry = .milliseconds(5)
+        #expect(model.createsFirstSandbox)
+        #expect(model.firstSandboxLabel == "New small sandbox · $0.018/h")
+        #expect(!model.canStart)
+        model.prompt = "Say hi"
+        #expect(model.canStart)
+        let session = await model.start()
+        #expect(session?.sandboxName == "brave-otter")
+        #expect(model.failure == nil)
+        #expect(model.progress == nil)
+        #expect(model.sandboxId == "sb9")
+        let body = try JSONSerialization.jsonObject(with: transport.requests("POST", "/api/v1/sandboxes").first?.httpBody ?? Data()) as? [String: Any]
+        #expect(body?["size"] as? String == "small")
+        #expect(transport.requests("POST", "/api/v1/sandboxes/sb9/sessions").count == 2)
+        #expect(transport.requests("POST", "/api/v1/sandboxes").count == 1)
+    }
+
+    @Test func startsAStoppedSandboxBeforeTheSession() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: #"[{"id":"sb1","name":"alpha","state":"stopped"}]"#)
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        transport.on("POST", "/api/v1/sandboxes/sb1/start", json: #"{"id":"sb1","name":"alpha","state":"starting"}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1", json: #"{"id":"sb1","name":"alpha","state":"running"}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions", json: #"{"id":"s1","sandboxId":"sb1","sandboxName":"alpha","running":true}"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: "[]")
+        let account = account(transport)
+        await account.reload()
+        let model = NewSessionModel(account: account)
+        model.firstSandboxPollInterval = .milliseconds(5)
+        #expect(!model.createsFirstSandbox)
+        model.prompt = "Say hi"
+        #expect(model.canStart)
+        #expect(await model.start() != nil)
+        #expect(transport.requests("POST", "/api/v1/sandboxes/sb1/start").count == 1)
+        #expect(transport.requests("POST", "/api/v1/sandboxes").isEmpty)
+    }
+
+    @Test func keepsTheMessageWhenTheFirstSandboxIsRefused() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: "[]")
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        transport.on("POST", "/api/v1/sandboxes", status: 403, json: #"{"error":"Your free credit is used up. Choose a plan to keep going.","code":"start_refused","link":{"label":"Open billing","href":"https://ent.example.com/settings/x/billing/billing"}}"#)
+        let account = account(transport)
+        await account.reload()
+        let model = NewSessionModel(account: account)
+        model.prompt = "Say hi"
+        #expect(await model.start() == nil)
+        #expect(model.prompt == "Say hi")
+        #expect(model.failure?.message == "Your free credit is used up. Choose a plan to keep going.")
+        #expect(model.failure?.link?.url.flatMap { PageRef.link($0, on: server) }?.page == "billing")
+        #expect(model.progress == nil)
+        #expect(!model.starting)
+    }
+
     @Test func keepsListsWhenOptionalEndpointsFail() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes", json: "[]")

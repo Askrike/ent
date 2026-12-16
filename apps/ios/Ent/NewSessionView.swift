@@ -31,39 +31,54 @@ struct NewSessionView: View {
                         FailureText(failure: failure)
                     }
                 }
-                Section("Sandbox") {
-                    Picker("Sandbox", selection: sandboxSelection) {
-                        ForEach(model.choices) { sandbox in
-                            HStack {
-                                Text(sandbox.name)
-                                if sandbox.state != .running {
-                                    Text(sandbox.state.label).foregroundStyle(.secondary)
-                                }
-                            }
-                            .tag(Optional(sandbox.id))
-                        }
+                if model.createsFirstSandbox {
+                    Section {
+                        LabeledContent("Sandbox", value: model.firstSandboxLabel)
+                    } header: {
+                        Text("Sandbox")
+                    } footer: {
+                        Text("Claude works in a sandbox, your own computer in the cloud. ent makes one for you when you tap Start.")
                     }
-                    if let sandbox = model.sandbox, sandbox.state != .running {
-                        Button {
-                            Task { await model.startSandbox() }
-                        } label: {
-                            HStack {
-                                Text(model.startingSandbox || sandbox.state.isTransitioning ? "Starting \(sandbox.name)…" : "Start \(sandbox.name)")
-                                Spacer()
-                                if model.startingSandbox || sandbox.state.isTransitioning { ProgressView() }
+                } else {
+                    Section {
+                        Picker("Sandbox", selection: sandboxSelection) {
+                            ForEach(model.choices) { sandbox in
+                                HStack {
+                                    Text(sandbox.name)
+                                    if sandbox.state != .running {
+                                        Text(sandbox.state.label).foregroundStyle(.secondary)
+                                    }
+                                }
+                                .tag(Optional(sandbox.id))
                             }
                         }
-                        .disabled(model.startingSandbox || sandbox.state.isTransitioning)
+                        .disabled(model.starting)
+                    } header: {
+                        Text("Sandbox")
+                    } footer: {
+                        if let sandbox = model.sandbox, sandbox.state != .running, !model.starting {
+                            Text("\(sandbox.name) is \(sandbox.state.label.lowercased()). Start starts it first, which takes about a minute.")
+                        }
                     }
                 }
-                Section("Folder") {
-                    Picker("Folder", selection: $model.folder) {
-                        Text("Home").tag("")
-                        ForEach(model.folders, id: \.self) { folder in
-                            Text(model.folderLabel(folder)).tag(folder)
+                if let progress = model.progress {
+                    Section {
+                        HStack(spacing: 10) {
+                            ProgressView()
+                            Text(progress).foregroundStyle(.secondary)
                         }
                     }
-                    .disabled(model.loadingFolders)
+                }
+                if !model.createsFirstSandbox {
+                    Section("Folder") {
+                        Picker("Folder", selection: $model.folder) {
+                            Text("Home").tag("")
+                            ForEach(model.folders, id: \.self) { folder in
+                                Text(model.folderLabel(folder)).tag(folder)
+                            }
+                        }
+                        .disabled(model.loadingFolders)
+                    }
                 }
                 Section {
                     Picker("Model", selection: $model.model) {

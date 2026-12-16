@@ -121,10 +121,16 @@ public final class NewSessionModel {
     public private(set) var home = "/home/user"
     public private(set) var loadingFolders = false
     public private(set) var starting = false
-    public private(set) var startingSandbox = false
     public private(set) var failure: ShownError?
+    public private(set) var progress: String?
     public var error: String? { failure?.message }
+    public static let firstSandboxSize = "small"
     @ObservationIgnored private var folderTask: Task<Void, Never>?
+    @ObservationIgnored var firstSandboxPolls = 150
+    @ObservationIgnored var firstSandboxPollInterval = Duration.seconds(2)
+    @ObservationIgnored var agentWait = Duration.seconds(120)
+    @ObservationIgnored var agentRetry = Duration.seconds(3)
+    @ObservationIgnored private var startedHere = false
 
     public init(account: Account, sandboxId: String? = nil) {
         self.account = account
@@ -170,12 +176,22 @@ public final class NewSessionModel {
         }
     }
 
+    public var createsFirstSandbox: Bool {
+        account.loadState == .loaded && !account.sandboxes.contains { $0.state != .deleting }
+    }
+
+    public var firstSandboxLabel: String {
+        let price = account.sizes.first { $0.name == NewSessionModel.firstSandboxSize }?.price ?? ""
+        return price.isEmpty ? "New \(NewSessionModel.firstSandboxSize) sandbox" : "New \(NewSessionModel.firstSandboxSize) sandbox · \(price)"
+    }
+
     public var canStart: Bool {
-        !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && sandbox?.state == .running && !starting
+        !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !starting && ((sandbox.map { $0.state != .deleting } ?? false) || createsFirstSandbox)
     }
 
     public func selectSandbox(_ id: String) {
         sandboxId = id
+        startedHere = false
         folder = ""
         folders = []
         loadFolders()
@@ -195,52 +211,82 @@ public final class NewSessionModel {
         }
     }
 
-    public func startSandbox() async {
-        guard let sandbox else { return }
-        failure = nil
-        startingSandbox = true
-        defer { startingSandbox = false }
-        do {
-            try await account.start(sandbox)
-            for _ in 0..<90 {
-                if account.sandbox(sandbox.id)?.state == .running { break }
-                try await Task.sleep(for: .seconds(2))
-                if let fresh = try? await account.client.sandbox(sandbox.id) {
-                    account.upsert(fresh)
-                }
-            }
-            loadFolders()
-        } catch {
-            failure = ShownError(error)
-        }
-    }
-
     public func start() async -> ClaudeSession? {
-        guard let sandbox, canStart else { return nil }
+        guard canStart else { return nil }
         starting = true
         failure = nil
-        defer { starting = false }
+        defer {
+            starting = false
+            progress = nil
+        }
         do {
-            let session = try await account.client.startSession(
-                sandboxId: sandbox.id,
-                prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
-                cwd: folder.isEmpty ? nil : folder,
-                model: model.isEmpty ? nil : model,
-                subagentModel: subagentModel.isEmpty ? nil : subagentModel
-            )
+            let (target, fresh) = try await sandboxForStart()
+            progress = "Starting Claude…"
+            let session = try await startSession(in: target, fresh: fresh)
             var shown = session
-            if shown.sandboxId.isEmpty { shown.sandboxId = sandbox.id }
-            if shown.sandboxName.isEmpty { shown.sandboxName = sandbox.name }
+            if shown.sandboxId.isEmpty { shown.sandboxId = target.id }
+            if shown.sandboxName.isEmpty { shown.sandboxName = target.name }
             if shown.firstPrompt.isEmpty { shown.firstPrompt = prompt }
             shown.starting = shown.starting || !shown.running
             account.insert(shown)
-            account.refreshSessions(sandboxId: sandbox.id, delay: .seconds(2))
+            account.refreshSessions(sandboxId: target.id, delay: .seconds(2))
             prompt = ""
             return shown
         } catch {
             failure = ShownError(error)
             return nil
         }
+    }
+
+    private func startSession(in target: Sandbox, fresh: Bool) async throws -> ClaudeSession {
+        let clock = ContinuousClock()
+        let deadline = clock.now + agentWait
+        while true {
+            do {
+                return try await account.client.startSession(
+                    sandboxId: target.id,
+                    prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
+                    cwd: folder.isEmpty ? nil : folder,
+                    model: model.isEmpty ? nil : model,
+                    subagentModel: subagentModel.isEmpty ? nil : subagentModel
+                )
+            } catch let error as APIError where fresh && (error.status == 0 || error.status == 409 || error.status >= 502) && clock.now < deadline {
+                try await Task.sleep(for: agentRetry)
+            }
+        }
+    }
+
+    private func sandboxForStart() async throws -> (Sandbox, Bool) {
+        if let sandbox {
+            if sandbox.state == .running { return (sandbox, startedHere) }
+            progress = "Starting \(sandbox.name)…"
+            if sandbox.state == .stopped || sandbox.state == .error {
+                try await account.start(sandbox)
+            }
+            startedHere = true
+            return (try await waitUntilRunning(sandbox.id, name: sandbox.name), true)
+        }
+        progress = "Creating a \(NewSessionModel.firstSandboxSize) sandbox…"
+        let created = try await account.createSandbox(name: "", size: NewSessionModel.firstSandboxSize, template: nil)
+        sandboxId = created.id
+        startedHere = true
+        progress = "Starting \(created.name)…"
+        return (try await waitUntilRunning(created.id, name: created.name), true)
+    }
+
+    private func waitUntilRunning(_ id: String, name: String) async throws -> Sandbox {
+        for _ in 0..<firstSandboxPolls {
+            if let current = account.sandbox(id), current.state == .running { return current }
+            if let current = account.sandbox(id), current.state == .error {
+                throw APIError(status: 0, message: current.error.isEmpty ? "\(name) didn't start. Try again." : "\(name) didn't start: \(current.error)")
+            }
+            try await Task.sleep(for: firstSandboxPollInterval)
+            if let fresh = try? await account.client.sandbox(id) {
+                account.upsert(fresh)
+            }
+        }
+        if let current = account.sandbox(id), current.state == .running { return current }
+        throw APIError(status: 0, message: "\(name) is still starting. Tap Start again in a minute; your message is still here.")
     }
 
     public func folderLabel(_ path: String) -> String {

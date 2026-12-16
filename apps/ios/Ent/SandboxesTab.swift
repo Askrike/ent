@@ -655,7 +655,7 @@ struct SandboxDetailView: View {
                 } label: {
                     Label("New Session", systemImage: "square.and.pencil")
                 }
-                .disabled(sandbox.state != .running)
+                .disabled(sandbox.state == .deleting)
             } header: {
                 Text("Sessions")
             }

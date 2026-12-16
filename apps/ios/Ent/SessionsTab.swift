@@ -12,7 +12,7 @@ struct SessionsTab: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            SessionList(account: account, query: query, showArchived: showArchived, actionError: $actionError)
+            SessionList(account: account, query: query, showArchived: showArchived, actionError: $actionError, onCompose: { composing = true })
                 .navigationTitle("Sessions")
                 .searchable(text: $query, prompt: "Search sessions")
                 .refreshable { await account.reload() }
@@ -31,7 +31,7 @@ struct SessionsTab: View {
                             Label("New Session", systemImage: "square.and.pencil")
                         }
                         .accessibilityIdentifier("newSession")
-                        .disabled(account.sandboxes.isEmpty)
+                        .disabled(account.loadState != .loaded && account.sandboxes.isEmpty)
                     }
                 }
                 .navigationDestination(for: Route.self) { route in
@@ -75,6 +75,7 @@ struct SessionList: View {
     let query: String
     let showArchived: Bool
     @Binding var actionError: ShownError?
+    let onCompose: () -> Void
 
     var body: some View {
         let sections = Inbox.sections(account.sessions, query: query, includeArchived: showArchived)
@@ -148,16 +149,20 @@ struct SessionList: View {
                     ContentUnavailableView {
                         Label("No Sessions Yet", systemImage: "bubble.left.and.text.bubble.right")
                     } description: {
-                        Text(account.sandboxes.contains { $0.state == .running } ? "Start a Claude session in one of your sandboxes." : account.sandboxes.isEmpty ? "Claude works in a sandbox, your own computer in the cloud. Make one first." : "Start a sandbox, then start a Claude session in it.")
+                        Text(emptyText)
                     } actions: {
-                        if !account.sandboxes.contains(where: { $0.state == .running }) {
-                            Button(account.sandboxes.isEmpty ? "Make a Sandbox" : "Go to Sandboxes") { router.tab = .sandboxes }
-                                .buttonStyle(.bordered)
-                        }
+                        Button("New Session", action: onCompose)
+                            .buttonStyle(.ink)
                     }
                 }
             }
         }
+    }
+
+    private var emptyText: String {
+        if account.sandboxes.isEmpty { return "Tell Claude what to do. ent makes a small sandbox, your own computer in the cloud, for it to work in." }
+        if account.sandboxes.contains(where: { $0.state == .running }) { return "Start a Claude session in one of your sandboxes." }
+        return "Start a Claude session. Your sandboxes are stopped; ent starts the one you pick."
     }
 
     private func perform(_ action: @escaping () async throws -> Void) {
