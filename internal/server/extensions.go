@@ -297,12 +297,16 @@ func (s *Server) runningFor(ctx context.Context, userID, except string) (extend.
 	return runningOf(recs, except), nil
 }
 
-func (s *Server) signInNote() (string, []api.Link) {
+func (s *Server) signInNote(signupOpen bool) (string, []api.Link) {
 	var texts []string
 	var links []api.Link
 	for _, n := range s.ext.notes {
 		note := n.SignInNote()
-		if text := strings.TrimSpace(note.Text); text != "" {
+		text := note.Text
+		if signupOpen && strings.TrimSpace(note.OpenText) != "" {
+			text = note.OpenText
+		}
+		if text = strings.TrimSpace(text); text != "" {
 			texts = append(texts, text)
 		}
 		for _, link := range note.Links {

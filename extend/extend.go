@@ -62,8 +62,9 @@ type SignInNoter interface {
 }
 
 type SignInNote struct {
-	Text  string
-	Links []Link
+	Text     string
+	OpenText string
+	Links    []Link
 }
 
 type SizePricer interface {

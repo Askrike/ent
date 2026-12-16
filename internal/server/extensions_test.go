@@ -440,6 +440,30 @@ func TestTheSignInPageGetsTheSignupModeAndExtensionNotes(t *testing.T) {
 	}
 }
 
+type openNotedExtension struct{ fakeExtension }
+
+func (*openNotedExtension) SignInNote() extend.SignInNote {
+	return extend.SignInNote{Text: "Invite only for now.", OpenText: "Questions? Write to us."}
+}
+
+func TestTheSignInNoteFollowsWhetherSignupHasRoom(t *testing.T) {
+	s := extendedServer(t, &openNotedExtension{fakeExtension{name: "fake"}})
+	addUser(t, s, "admin", true)
+	if st := statusWith(t, s, nil); st.SignInNote != "Invite only for now." {
+		t.Fatalf("invite note %q", st.SignInNote)
+	}
+	if err := s.store.SetSettingJSON(t.Context(), signupSettingKey, signupPolicy{Mode: "open", Limit: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if st := statusWith(t, s, nil); st.Signup != "open" || st.SignInNote != "Questions? Write to us." {
+		t.Fatalf("open status %+v", st)
+	}
+	addUser(t, s, "alice", false)
+	if st := statusWith(t, s, nil); st.Signup != "invite" || st.SignInNote != "Invite only for now." {
+		t.Fatalf("full status %+v", st)
+	}
+}
+
 func TestARoutineRunRefusedForCreditSaysWhyAndLinksToBilling(t *testing.T) {
 	s := extendedServer(t, &fakeExtension{name: "fake", answer: refuse("Your plan has ended. Choose a plan to keep going.")})
 	registerWorker(t, s, "node1", "", 65536, allFeatures...)
