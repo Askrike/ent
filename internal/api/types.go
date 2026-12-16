@@ -421,6 +421,14 @@ func (n Node) DiskShortfall(wantGB int) string {
 	return fmt.Sprintf("%s has %d GB disk free, and its sandboxes can still grow by %d GB", n.Name, n.Stats.DiskFreeGB, ceilGB(n.DiskGrowthMB))
 }
 
+func (n Node) LargestDiskGB() int {
+	usable := n.Stats.DiskFreeGB - n.HostDiskGB()
+	if usable <= 0 {
+		return 0
+	}
+	return min(usable, (usable*1024*DiskOvercommit-n.DiskGrowthMB)/1024)
+}
+
 func ceilGB(mb int) int {
 	return (mb + 1023) / 1024
 }

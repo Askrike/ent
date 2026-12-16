@@ -136,3 +136,22 @@ func TestARoutineRunThatFindsNoRoomTellsAMemberInPlainWordsAndAnAdminWhichWorker
 		}
 	}
 }
+
+func TestCapacityRefusalOffersASmallerDiskWhenOnlyDiskIsShort(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "a", "", 8192, allFeatures...)
+	connectWorker(t, s, "a")
+	reportDisk(t, s, "a", api.NodeReservedDiskGB+35, nil)
+	token := userToken(t, s, addUser(t, s, "asker", false))
+
+	e := refusal(t, s, token, `{"cpus":2,"memoryMB":2048,"diskGB":50}`)
+	want := api.Size{Name: "custom", CPUs: 2, MemoryMB: 2048, DiskGB: 30}
+	if e.Fits == nil || *e.Fits != want {
+		t.Fatalf("fits = %+v, want %+v (%s)", e.Fits, want, e.Error)
+	}
+
+	reportDisk(t, s, "a", api.NodeReservedDiskGB+15, nil)
+	if e := refusal(t, s, token, `{"cpus":2,"memoryMB":2048,"diskGB":50}`); e.Fits != nil {
+		t.Fatalf("fits = %+v, but no disk of at least 20 GB fits", e.Fits)
+	}
+}

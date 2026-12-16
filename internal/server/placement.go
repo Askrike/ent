@@ -60,17 +60,21 @@ func largestFit(nodes []api.Node, want api.Size) *api.Size {
 	}
 	var best *api.Size
 	for _, n := range nodes {
-		if n.DiskShortfall(want.DiskGB) != "" {
-			continue
+		disk := want.DiskGB
+		if n.DiskShortfall(disk) != "" {
+			disk = min(want.DiskGB, n.LargestDiskGB()/10*10)
+			if want.DiskGB <= 0 || disk < minDiskGB || n.DiskShortfall(disk) != "" {
+				continue
+			}
 		}
-		size := api.Size{Name: "custom", CPUs: want.CPUs, MemoryMB: min(want.MemoryMB, n.FreeMemoryMB()/512*512), DiskGB: want.DiskGB}
+		size := api.Size{Name: "custom", CPUs: want.CPUs, MemoryMB: min(want.MemoryMB, n.FreeMemoryMB()/512*512), DiskGB: disk}
 		if limit := n.Info.CPUs * api.CPUOvercommit; limit > 0 {
 			size.CPUs = min(want.CPUs, limit-n.AllocCPUs)
 		}
-		if size.MemoryMB < minMemoryMB || size.CPUs < minCPUs || size.CPUs == want.CPUs && size.MemoryMB == want.MemoryMB {
+		if size.MemoryMB < minMemoryMB || size.CPUs < minCPUs || size.CPUs == want.CPUs && size.MemoryMB == want.MemoryMB && size.DiskGB == want.DiskGB {
 			continue
 		}
-		if best == nil || size.MemoryMB > best.MemoryMB || size.MemoryMB == best.MemoryMB && size.CPUs > best.CPUs {
+		if best == nil || size.MemoryMB > best.MemoryMB || size.MemoryMB == best.MemoryMB && (size.CPUs > best.CPUs || size.CPUs == best.CPUs && size.DiskGB > best.DiskGB) {
 			best = &size
 		}
 	}
