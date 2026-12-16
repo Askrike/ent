@@ -71,7 +71,7 @@ func loginCmd() *cobra.Command {
 				cfg.URL, err = origin, nil
 			}
 			if err != nil {
-				return fmt.Errorf("could not reach %s: %w", cfg.URL, err)
+				return notAnEntServer(cfg.URL, err)
 			}
 			if status.SetupRequired {
 				return fmt.Errorf("%s is not set up yet: open it in a browser, create the GitHub App and sign in first", cfg.URL)
@@ -130,6 +130,21 @@ func loginCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&token, "token", "", "use an API token instead of the browser flow")
 	return cmd
+}
+
+func notAnEntServer(address string, err error) error {
+	var unreachable *client.UnreachableError
+	if errors.As(err, &unreachable) {
+		return err
+	}
+	var refusal *client.APIError
+	if errors.As(err, &refusal) && refusal.Status >= http.StatusInternalServerError {
+		return fmt.Errorf("%s answered with an error (%s): it may be restarting, so try again in a minute", address, refusal.Message)
+	}
+	if errors.As(err, &refusal) && refusal.Status != http.StatusUnauthorized && refusal.Status != http.StatusForbidden {
+		return fmt.Errorf("%s is not an ent server: check the address, it is the one your ent dashboard opens at", address)
+	}
+	return fmt.Errorf("could not reach %s: %w", address, err)
 }
 
 func logoutCmd() *cobra.Command {

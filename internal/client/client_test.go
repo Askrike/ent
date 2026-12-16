@@ -2,8 +2,11 @@ package client
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Askrike/ent/internal/api"
@@ -67,5 +70,37 @@ func TestReconnectGivesUpOnlyWhenItCannotSucceed(t *testing.T) {
 		if got := cannotReconnect(c.status, c.message); got != c.want {
 			t.Errorf("%d %q: got %v", c.status, c.message, got)
 		}
+	}
+}
+
+func TestUnreachableServersAreExplainedInPlainWords(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := "http://" + listener.Addr().String()
+	listener.Close()
+	c, _ := New(Config{URL: address, Token: "ent_test"})
+	_, err = c.ListSandboxes(context.Background())
+	var unreachable *UnreachableError
+	if !errors.As(err, &unreachable) {
+		t.Fatalf("err = %v, want an UnreachableError", err)
+	}
+	if want := "could not reach " + address + " (nothing answered there)"; !strings.HasPrefix(err.Error(), want) {
+		t.Errorf("err = %q, want it to start with %q", err, want)
+	}
+	missing := &UnreachableError{URL: "https://nosuch.invalid", Err: &net.DNSError{Err: "no such host", Name: "nosuch.invalid", IsNotFound: true}}
+	if !strings.HasPrefix(missing.Error(), "there is no server at https://nosuch.invalid") {
+		t.Errorf("dns error = %q", missing)
+	}
+}
+
+func TestSignedOutNamesTheServerToSignInTo(t *testing.T) {
+	if _, err := New(Config{}); err != ErrNotLoggedIn {
+		t.Errorf("no config: %v", err)
+	}
+	_, err := New(Config{URL: "https://ent.example.com"})
+	if err == nil || err.Error() != "you are signed out of https://ent.example.com: run ent login to sign in again" {
+		t.Errorf("signed out: %v", err)
 	}
 }

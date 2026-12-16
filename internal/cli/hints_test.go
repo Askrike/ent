@@ -74,3 +74,10 @@ func TestErrorHintExplainsThatASandboxCannotReachItself(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestErrorHintForAPlainNoRoomRefusalNamesTheCommands(t *testing.T) {
+	refusal := &client.APIError{Status: 503, Code: api.ErrorNoRoom, Message: "There's no room for a sandbox this size right now. Stop a sandbox you aren't using, pick a smaller size, or try again in a few minutes."}
+	if got := errorHint(refusal); got != "ent ls lists your sandboxes; ent stop NAME stops one you are not using" {
+		t.Errorf("hint = %q", got)
+	}
+}

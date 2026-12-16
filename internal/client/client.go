@@ -79,11 +79,18 @@ type Client struct {
 	HTTP  *http.Client
 }
 
-var ErrNotLoggedIn = errors.New("not logged in: run 'ent login <url>' first")
+var ErrNotLoggedIn = errors.New("not signed in: run ent login with the address of your ent dashboard, such as ent login ent.example.com")
+
+func signedOutOf(url string) error {
+	return fmt.Errorf("you are signed out of %s: run ent login to sign in again", url)
+}
 
 func New(cfg Config) (*Client, error) {
-	if cfg.URL == "" || cfg.Token == "" {
+	if cfg.URL == "" {
 		return nil, ErrNotLoggedIn
+	}
+	if cfg.Token == "" {
+		return nil, signedOutOf(cfg.URL)
 	}
 	return &Client{URL: cfg.URL, Token: cfg.Token, HTTP: &http.Client{Timeout: 0}}, nil
 }
@@ -160,7 +167,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return err
+		return unreachable(ctx, c.URL, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode >= 300 {
@@ -176,7 +183,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 			e.Error += " " + e.Link.Label + ": " + e.Link.Href
 		}
 		if resp.StatusCode == http.StatusUnauthorized {
-			e.Error = "unauthorized: you were signed out, your token was revoked or your account was suspended; run 'ent login' again"
+			e.Error = fmt.Sprintf("you are signed out of %s: your sign-in was revoked or ran out, or your account was suspended. Run ent login to sign in again", c.URL)
 		}
 		failure := apiError(resp.StatusCode, e.Error, path)
 		failure.Fits = e.Fits
@@ -632,4 +639,45 @@ func (c *Client) UnshareSandbox(ctx context.Context, sandbox, user string) error
 
 func (c *Client) LeaveSandbox(ctx context.Context, sandbox string) error {
 	return c.Do(ctx, http.MethodDelete, sandboxPath(sandbox)+"/membership", nil, nil)
+}
+
+type UnreachableError struct {
+	URL string
+	Err error
+}
+
+func (e *UnreachableError) Error() string {
+	var dns *net.DNSError
+	if errors.As(e.Err, &dns) && dns.IsNotFound {
+		return fmt.Sprintf("there is no server at %s: check the address, it is the one your ent dashboard opens at", e.URL)
+	}
+	return fmt.Sprintf("could not reach %s (%s): check your internet connection; if it works, the server may be restarting, so try again in a minute", e.URL, unreachableCause(e.Err))
+}
+
+func (e *UnreachableError) Unwrap() error { return e.Err }
+
+func unreachableCause(err error) string {
+	var timeout interface{ Timeout() bool }
+	switch {
+	case errors.As(err, &timeout) && timeout.Timeout():
+		return "it did not answer in time"
+	case strings.Contains(err.Error(), "connection refused"):
+		return "nothing answered there"
+	case strings.Contains(err.Error(), "certificate"):
+		return "its HTTPS certificate is not valid"
+	case strings.Contains(err.Error(), "network is unreachable"), strings.Contains(err.Error(), "no route to host"):
+		return "no network"
+	}
+	var op *net.OpError
+	if errors.As(err, &op) && op.Err != nil {
+		return op.Err.Error()
+	}
+	return err.Error()
+}
+
+func unreachable(ctx context.Context, base string, err error) error {
+	if ctx.Err() != nil {
+		return err
+	}
+	return &UnreachableError{URL: base, Err: err}
 }
