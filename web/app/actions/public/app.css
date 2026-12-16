@@ -8403,6 +8403,14 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   line-height: 1.45;
 }
 
+.mailbox-note {
+  flex-basis: 100%;
+  padding-left: 21px;
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .mailbox-problem p {
   margin: 0;
 }

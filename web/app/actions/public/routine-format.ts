@@ -568,6 +568,14 @@ export function messageSender(message: Message) {
   return message.author || 'API'
 }
 
+export const terminalDraftNote = 'Waits until the text typed in the terminal is sent or cleared'
+
+export const terminalDraftDetail = 'waiting for the terminal draft'
+
+export function heldByTerminalDraft(message: Pick<Message, 'status' | 'stateDetail'>) {
+  return message.status === 'pending' && message.stateDetail === terminalDraftDetail
+}
+
 export function deliveryProblem(message: Pick<Message, 'status' | 'stateDetail'>) {
   let detail = message.stateDetail?.trim() ?? ''
   if (message.status !== 'pending' || !detail) return ''
@@ -578,6 +586,7 @@ export function messageStateText(message: Message) {
   if (message.status === 'expired') return 'Expired'
   if (message.status === 'failed') return message.error ? `Failed: ${message.error}` : 'Failed'
   if (message.status === 'delivering') return message.stateDetail || 'Sending…'
+  if (heldByTerminalDraft(message)) return terminalDraftNote
   if (message.mode === 'interrupt') return message.stateDetail || 'Interrupting Claude'
   return message.stateDetail || 'Waits for the current turn'
 }

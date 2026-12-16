@@ -8,6 +8,8 @@ import { subscribe } from './live.ts'
 import {
   createdDirectly,
   deliveryProblem,
+  heldByTerminalDraft,
+  terminalDraftNote,
   describeWhen,
   describeWhere,
   formatInstant,
@@ -146,14 +148,14 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
       <section class="mailbox" aria-label="Queued for this session">
         <ol class="mailbox-list">
           {waiting.map((message) => (
-            <li key={message.id} class="mailbox-item" data-status={message.status} data-problem={deliveryProblem(message) ? '' : undefined} title={queueDetail(message, now)}>
+            <li key={message.id} class="mailbox-item" data-status={message.status} data-problem={deliveryProblem(message) || heldByTerminalDraft(message) ? '' : undefined} title={queueDetail(message, now)}>
               {message.status === 'delivering' || busy.has(message.id) ? <Spinner size={12} /> : <Icon name={message.kind === 'slack' ? 'slack' : 'clock'} size={13} />}
               <span class="mailbox-label">{queueLabel(message)}</span>
               <span class="mailbox-text">{message.text}</span>
               {message.kind !== 'person' && <span class="mailbox-from">{messageSender(message)}</span>}
               {message.status === 'pending' && !busy.has(message.id) && (
                 <span class="mailbox-actions">
-                  {message.mode !== 'interrupt' && (
+                  {message.mode !== 'interrupt' && !heldByTerminalDraft(message) && (
                     <button type="button" class="btn btn-sm btn-ghost" title="Interrupt Claude and send this now" mix={on('click', () => sendNow(message))}>
                       Send now
                     </button>
@@ -168,6 +170,7 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
                   <Markdown blocks={parseMarkdown(deliveryProblem(message))} />
                 </div>
               )}
+              {heldByTerminalDraft(message) && <div class="mailbox-note">{terminalDraftNote}</div>}
             </li>
           ))}
           {troubled.map((message) => (

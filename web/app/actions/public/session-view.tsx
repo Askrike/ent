@@ -33,7 +33,7 @@ import {
 import { changeModel, fetchPrompt, listMessages, markOpened, markRead } from './session-input.ts'
 import { recordSessionOpen } from './recent-sessions.ts'
 import { subscribe } from './live.ts'
-import { fromLabel, humanName, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
+import { fromLabel, heldByTerminalDraft, humanName, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
 import { MessageQueue, RoutineToolCard, SessionRoutines } from './session-mailbox.tsx'
 import { sessionMoved, slashQuery } from './slash-commands.ts'
 import { slackOriginHref, slackOriginLabel } from './slack-format.ts'
@@ -783,6 +783,7 @@ export const SessionView = clientEntry(
       if (connectedTo && connectedTo !== `${sandboxId}/${session.id}`) handle.queueTask(connect)
       let state = sessionState({ ...session, signIn: undefined, secret: undefined })
       if (state === 'working' && endsInterrupted(log.events)) state = 'ready'
+      if (state === 'working' && !session.working && onlyHeldByTerminalDraft(messages)) state = 'ready'
       let resolving = state === 'waiting' && resolvingSince > 0 && Date.now() - resolvingSince < resolvingMaxMs
       let working = state === 'working' || resolving
       let waiting = state === 'waiting' && !resolving
@@ -1553,4 +1554,9 @@ function SlackOrigin(origin: Origin) {
       {content}
     </span>
   )
+}
+
+function onlyHeldByTerminalDraft(messages: Message[]) {
+  let waiting = waitingMessages(messages)
+  return waiting.length > 0 && waiting.every(heldByTerminalDraft)
 }

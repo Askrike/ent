@@ -5,6 +5,7 @@ import {
   capMatters,
   createdDirectly,
   deliveryProblem,
+  heldByTerminalDraft,
   describeCron,
   describeEvery,
   describeTrigger,
@@ -248,6 +249,9 @@ describe('mailbox helpers', () => {
 
   it('explains why a message waits', () => {
     assert.equal(messageStateText(message({ stateDetail: 'Claude is working' })), 'Claude is working')
+    assert.equal(messageStateText(message({ status: 'pending', stateDetail: 'waiting for the terminal draft' })), 'Waits until the text typed in the terminal is sent or cleared')
+    assert.equal(heldByTerminalDraft({ status: 'pending', stateDetail: 'waiting for the terminal draft' }), true)
+    assert.equal(heldByTerminalDraft({ status: 'pending', stateDetail: 'Claude is working' }), false)
     assert.equal(messageStateText(message({})), 'Waits for the current turn')
     assert.equal(messageStateText(message({ status: 'failed', error: 'sandbox is gone' })), 'Failed: sandbox is gone')
     assert.equal(messageStateText(message({ status: 'expired' })), 'Expired')

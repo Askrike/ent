@@ -398,7 +398,8 @@ export function Composer(
                   }
                   if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
                     let chosen = matches[Math.min(menuIndex, matches.length - 1)]
-                    if (event.key === 'Tab' || `/${chosen.name}` !== text) {
+                    let picked = menuIndex > 0 || chosen.name.toLowerCase().includes(slashQuery(text) ?? '')
+                    if (event.key === 'Tab' || (picked && `/${chosen.name}` !== text)) {
                       event.preventDefault()
                       chooseCommand(chosen)
                       return
