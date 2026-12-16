@@ -9,6 +9,8 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
   let disposed = false
   let silentAttempts = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let lastClipboard = ''
+  let browserClipboard: string | undefined
   let actualSize = false
 
   function applySize(client: RFB) {
@@ -63,6 +65,15 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
           : 'Could not reach the desktop. It starts a few seconds after the sandbox boots.',
       })
     })
+    client.addEventListener('clipboard', (event) => {
+      let text = (event as CustomEvent<{ text?: string }>).detail?.text ?? ''
+      if (!text || text === lastClipboard) return
+      lastClipboard = text
+      navigator.clipboard
+        ?.writeText(text)
+        .then(() => (browserClipboard = text))
+        .catch(() => {})
+    })
     client.addEventListener('securityfailure', (event) => {
       let reason = (event as CustomEvent<{ reason?: string }>).detail?.reason
       onState({ kind: 'error', message: reason || 'The desktop rejected the connection.' })
@@ -74,9 +85,33 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
 
   let pasteWithShift = false
 
+  // The desktop has its own clipboard. Keep it in step with the browser's both ways:
+  // copying in the desktop reaches the user's computer (the 'clipboard' event above), and
+  // clicking into the desktop hands it what the user copied outside, so a right-click Paste
+  // there works too, not only Ctrl+V. Reading needs a permission only Chromium can grant.
+  async function syncClipboardIn() {
+    let client = rfb
+    if (!client || viewOnly || !navigator.clipboard?.readText) return
+    try {
+      let status = await navigator.permissions.query({ name: 'clipboard-read' as PermissionName })
+      if (status.state === 'denied') return
+      let text = await navigator.clipboard.readText()
+      // Only what the user copied outside since we last looked, so a copy made inside the
+      // desktop that could not reach the browser is not overwritten by older text.
+      if (!text || text === browserClipboard || rfb !== client) return
+      browserClipboard = text
+      if (text === lastClipboard) return
+      lastClipboard = text
+      client.clipboardPasteFrom(text)
+    } catch {
+      // Firefox and Safari do not let pages read the clipboard here; Ctrl+V still pastes.
+    }
+  }
+
   function pasteIntoDesktop(text: string) {
     let client = rfb
     if (!client || !text) return
+    lastClipboard = browserClipboard = text
     client.clipboardPasteFrom(text)
     client.sendKey(modifierKeysyms.superLeft, 'MetaLeft', false)
     client.sendKey(modifierKeysyms.control, 'ControlLeft', true)
@@ -98,8 +133,14 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     event.preventDefault()
     pasteIntoDesktop(text)
   }
+  let syncOnPointer = () => void syncClipboardIn()
+  let syncOnWindowFocus = () => {
+    if (container.contains(document.activeElement)) void syncClipboardIn()
+  }
   container.addEventListener('keydown', letBrowserPaste, { capture: true })
   container.addEventListener('paste', pasteFromEvent, { capture: true })
+  container.addEventListener('pointerdown', syncOnPointer, { capture: true })
+  window.addEventListener('focus', syncOnWindowFocus)
 
   let wentOffline = false
   let noteOffline = () => {
@@ -131,6 +172,8 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
       disposed = true
       container.removeEventListener('keydown', letBrowserPaste, { capture: true })
       container.removeEventListener('paste', pasteFromEvent, { capture: true })
+      container.removeEventListener('pointerdown', syncOnPointer, { capture: true })
+      window.removeEventListener('focus', syncOnWindowFocus)
       window.removeEventListener('offline', noteOffline)
       window.removeEventListener('online', backOnline)
       clearTimeout(retryTimer)
