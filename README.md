@@ -574,7 +574,7 @@ flowchart LR
 | `--auto-stop-default` (`ENT_AUTO_STOP_DEFAULT`) | `0` (never) | Idle time after which a sandbox stops, unless its owner or the sandbox sets another (see [Idle sandboxes](docs/self-hosting.md#idle-sandboxes-and-stopped-ones)) |
 | `--stopped-retention` (`ENT_STOPPED_RETENTION`) | `0` (forever) | Delete sandboxes stopped this long, warning in the dashboard 3 days before; templates are kept |
 | `--signup` (`ENT_SIGNUP`) | `invite` | `open` gives anyone who signs in with GitHub a member account (see [Open signup](docs/self-hosting.md#open-signup)) |
-| `--default-quota` (`ENT_DEFAULT_QUOTA`) | no limit | Quota for accounts made by open signup, like `cpus=4,memory=8,disk=100` (GB) |
+| `--default-quota` (`ENT_DEFAULT_QUOTA`) | no limit | Quota for accounts made by open signup and the starting quota of people an admin adds, like `cpus=4,memory=8,disk=100` (GB) |
 
 `ent server setup-link` prints the one-time link that sets up a fresh server, and `ent server join-command` prints a worker install command without signing in. Both take `--data`, `--url` and `--secret-key-file`.
 

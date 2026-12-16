@@ -153,7 +153,7 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 {
 		limit = 50
 	}
-	writeJSON(w, http.StatusOK, api.AdminUserPage{Users: users, Total: total, Offset: q.Offset, Limit: min(limit, store.UserPageMax)})
+	writeJSON(w, http.StatusOK, api.AdminUserPage{Users: users, Total: total, Offset: q.Offset, Limit: min(limit, store.UserPageMax), InviteQuota: s.inviteQuota()})
 }
 
 func lastActive(rec store.SandboxRecord, now time.Time) *time.Time {

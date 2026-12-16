@@ -95,6 +95,7 @@ func usersCmd() *cobra.Command {
 	addCmd := &cobra.Command{
 		Use:     "add <github-username>",
 		Short:   "Let a GitHub account sign in",
+		Long:    "Lets a GitHub account sign in. Without --cpus, --memory or --disk they get the server's default quota: its --default-quota when set, else 8 vCPU, 16 GB of memory and 200 GB of disk.",
 		Example: "  ent users add octocat\n  ent users add octocat --cpus 4 --memory 8 --disk 100",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -102,7 +103,12 @@ func usersCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			u, err := c.AddUser(cmd.Context(), api.AddUserRequest{Login: args[0], Quota: addQuota.quota()})
+			req := api.AddUserRequest{Login: args[0]}
+			if cmd.Flags().Changed("cpus") || cmd.Flags().Changed("memory") || cmd.Flags().Changed("disk") {
+				quota := addQuota.quota()
+				req.Quota = &quota
+			}
+			u, err := c.AddUser(cmd.Context(), req)
 			if err != nil {
 				return err
 			}
@@ -112,7 +118,7 @@ func usersCmd() *cobra.Command {
 			})
 		},
 	}
-	addQuota.register(addCmd, api.Quota{CPUs: 8, MemoryMB: 16384, DiskGB: 200})
+	addQuota.register(addCmd, api.InviteQuota)
 	var setQuota quotaFlags
 	quotaCmd := &cobra.Command{
 		Use:               "quota <github-username>",

@@ -355,6 +355,7 @@ export interface AdminUserPage {
   total: number
   offset: number
   limit: number
+  inviteQuota?: Quota
 }
 
 export interface DayCount {

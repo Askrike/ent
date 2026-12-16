@@ -152,7 +152,7 @@ If the admin loses access to their GitHub account, restart the server with `ENT_
 
 ### Open signup
 
-By default only people the admin added can sign in (`--signup invite`). With `--signup open` (`ENT_SIGNUP=open`), anyone who signs in with GitHub gets a member account on their first sign-in, with the quota in `--default-quota` (`ENT_DEFAULT_QUOTA`), for example `cpus=4,memory=8,disk=100` (memory and disk in GB). Without a default quota, new members have no limit, so set one on any server that is open to the internet. The admin still sees everyone on **Admin → Users**, can change each quota, suspend people and remove them. With the Docker install, put both variables under `environment:` of the `ent` service.
+By default only people the admin added can sign in (`--signup invite`). With `--signup open` (`ENT_SIGNUP=open`), anyone who signs in with GitHub gets a member account on their first sign-in, with the quota in `--default-quota` (`ENT_DEFAULT_QUOTA`), for example `cpus=4,memory=8,disk=100` (memory and disk in GB). Without a default quota, new members have no limit, so set one on any server that is open to the internet. The same default quota is what **Add user** (and `ent users add` without `--cpus`, `--memory` or `--disk`) gives people the admin adds; without one they start at 8 vCPU, 16 GB of memory and 200 GB of disk. The admin still sees everyone on **Admin → Users**, can change each quota, suspend people and remove them. With the Docker install, put both variables under `environment:` of the `ent` service.
 
 ### Paid apps
 

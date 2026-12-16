@@ -658,7 +658,11 @@ func (s *Server) handleAddUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, fmt.Sprintf("%q is not a GitHub username; use the name from their profile, like octocat", login))
 		return
 	}
-	if err := validQuota(req.Quota); err != nil {
+	quota := s.inviteQuota()
+	if req.Quota != nil {
+		quota = *req.Quota
+	}
+	if err := validQuota(quota); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -671,7 +675,7 @@ func (s *Server) handleAddUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "@"+profile.Login+" already has access")
 		return
 	}
-	u := api.User{ID: "u" + randomID(10), GitHubID: profile.ID, Login: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL, Quota: req.Quota, CreatedAt: time.Now().UTC(), GitHubCreatedAt: profile.CreatedAt}
+	u := api.User{ID: "u" + randomID(10), GitHubID: profile.ID, Login: profile.Login, Name: profile.Name, AvatarURL: profile.AvatarURL, Quota: quota, CreatedAt: time.Now().UTC(), GitHubCreatedAt: profile.CreatedAt}
 	if err := s.store.CreateUser(ctx, u); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -679,6 +683,13 @@ func (s *Server) handleAddUser(w http.ResponseWriter, r *http.Request) {
 	auditTarget(r, "user", u.ID, u.Login)
 	auditDetail(r, "quota", u.Quota)
 	writeJSON(w, http.StatusCreated, s.userView(ctx, u))
+}
+
+func (s *Server) inviteQuota() api.Quota {
+	if s.cfg.DefaultQuota != (api.Quota{}) {
+		return s.cfg.DefaultQuota
+	}
+	return api.InviteQuota
 }
 
 func (s *Server) lookupGitHubUser(ctx context.Context, viewerID, login string) (githubProfile, error) {

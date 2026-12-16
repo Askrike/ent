@@ -528,8 +528,10 @@ func (u User) Suspended() bool {
 
 type AddUserRequest struct {
 	Login string `json:"login"`
-	Quota Quota  `json:"quota"`
+	Quota *Quota `json:"quota,omitempty"`
 }
+
+var InviteQuota = Quota{CPUs: 8, MemoryMB: 16384, DiskGB: 200}
 
 type UpdateUserRequest struct {
 	Quota *Quota `json:"quota,omitempty"`

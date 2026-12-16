@@ -30,10 +30,11 @@ type AdminUser struct {
 }
 
 type AdminUserPage struct {
-	Users  []AdminUser `json:"users"`
-	Total  int         `json:"total"`
-	Offset int         `json:"offset"`
-	Limit  int         `json:"limit"`
+	Users       []AdminUser `json:"users"`
+	Total       int         `json:"total"`
+	Offset      int         `json:"offset"`
+	Limit       int         `json:"limit"`
+	InviteQuota Quota       `json:"inviteQuota"`
 }
 
 type DayCount struct {

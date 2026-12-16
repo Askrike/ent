@@ -363,7 +363,7 @@ export const UsersView = clientEntry(
                 <span class="label">GitHub username</span>
                 <input class="input" name="login" required autofocus={prefersAutofocus()} autocomplete="off" autocapitalize="off" spellcheck={false} placeholder="octocat" />
               </label>
-              <QuotaFields quota={defaultQuota} />
+              <QuotaFields quota={page.inviteQuota ?? defaultQuota} />
               <ErrorText message={error} />
             </form>
           </Dialog>

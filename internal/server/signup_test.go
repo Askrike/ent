@@ -102,3 +102,28 @@ func TestParseQuota(t *testing.T) {
 		}
 	}
 }
+
+func TestInvitesGetTheServersDefaultQuotaUnlessTheAdminSetsOne(t *testing.T) {
+	newFakeGitHub(t, githubProfile{ID: 11, Login: "alice"}, githubProfile{ID: 22, Login: "bob"}, githubProfile{ID: 33, Login: "carol"}, githubProfile{ID: 44, Login: "dave"})
+	defaults := api.Quota{CPUs: 32, MemoryMB: 131072, DiskGB: 500}
+	s := newServerWith(t, Config{DefaultQuota: defaults})
+	withGitHubApp(t, s)
+	alice, _ := signIn(t, s, "alice")
+	page := decode[api.AdminUserPage](t, send(s, "GET", "/api/v1/admin/users", "", alice))
+	if page.InviteQuota != defaults {
+		t.Fatalf("invite quota offered %+v", page.InviteQuota)
+	}
+	added := decode[api.User](t, send(s, "POST", "/api/v1/users", `{"login":"bob"}`, alice))
+	if added.Quota != defaults {
+		t.Fatalf("bob got %+v", added.Quota)
+	}
+	added = decode[api.User](t, send(s, "POST", "/api/v1/users", `{"login":"carol","quota":{"cpus":2}}`, alice))
+	if added.Quota != (api.Quota{CPUs: 2}) {
+		t.Fatalf("carol got %+v", added.Quota)
+	}
+	s.cfg.DefaultQuota = api.Quota{}
+	added = decode[api.User](t, send(s, "POST", "/api/v1/users", `{"login":"dave"}`, alice))
+	if added.Quota != api.InviteQuota {
+		t.Fatalf("without a server default dave got %+v", added.Quota)
+	}
+}
