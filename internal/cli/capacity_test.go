@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Askrike/ent/internal/api"
@@ -17,5 +18,17 @@ func TestRoomiestWorkerSkipsUnschedulableOnes(t *testing.T) {
 	}
 	if _, ok := roomiestWorker(nodes[1:2]); ok {
 		t.Fatal("a draining worker counted as capacity")
+	}
+}
+
+func TestCapacityLineWarnsWhenDiskLeavesNoRoom(t *testing.T) {
+	roomy := api.Node{Name: "w2", Connected: true, Schedulable: true, Info: api.NodeInfo{MemoryMB: 32768, CPUs: 16}, Stats: api.NodeStats{DiskFreeGB: 50}, DiskGrowthMB: 80 * 1024}
+	line := capacityLine(roomy, []api.Node{roomy})
+	if !strings.Contains(line, "no worker has room for a small sandbox: w2 has 50 GB disk free, and its sandboxes can still grow by 80 GB") {
+		t.Fatalf("capacity line = %q", line)
+	}
+	roomy.DiskGrowthMB = 0
+	if line := capacityLine(roomy, []api.Node{roomy}); !strings.Contains(line, "memory free on w2") || strings.Contains(line, "no worker") {
+		t.Fatalf("capacity line with room = %q", line)
 	}
 }

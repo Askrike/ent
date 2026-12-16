@@ -246,13 +246,7 @@ func statusCmd() *cobra.Command {
 					fmt.Printf("  %s workers      %d online of %d\n", check(online > 0), online, len(nodes))
 				}
 				if roomiest, ok := roomiestWorker(nodes); ok {
-					free := max(roomiest.FreeMemoryMB(), 0)
-					line := fmt.Sprintf("%s memory free on %s", gb(free)+" GB", roomiest.Name)
-					smallest := api.Sizes[0]
-					if free < smallest.MemoryMB {
-						line += fmt.Sprintf(" (a %s sandbox needs %s)", smallest.Name, gb(smallest.MemoryMB)+" GB")
-					}
-					fmt.Printf("  %s capacity     %s\n", check(free >= smallest.MemoryMB), line)
+					fmt.Printf("  %s\n", capacityLine(roomiest, nodes))
 				}
 				gh := "not connected (Settings → GitHub)"
 				if integ.GitHub.Installed {
@@ -763,6 +757,27 @@ func dashboardLinkCmd() *cobra.Command {
 			return output(link, func() { fmt.Println(link.URL) })
 		},
 	}
+}
+
+func capacityLine(roomiest api.Node, nodes []api.Node) string {
+	free := max(roomiest.FreeMemoryMB(), 0)
+	line := fmt.Sprintf("%s memory free on %s", gb(free)+" GB", roomiest.Name)
+	smallest := api.Sizes[0]
+	if free < smallest.MemoryMB {
+		return fmt.Sprintf("%s capacity     %s (a %s sandbox needs %s)", check(false), line, smallest.Name, gb(smallest.MemoryMB)+" GB")
+	}
+	var shortfalls []string
+	for _, n := range nodes {
+		if !n.Connected || !n.Schedulable {
+			continue
+		}
+		shortfall := n.Shortfall(smallest)
+		if shortfall == "" {
+			return fmt.Sprintf("%s capacity     %s", check(true), line)
+		}
+		shortfalls = append(shortfalls, shortfall)
+	}
+	return fmt.Sprintf("%s capacity     no worker has room for a %s sandbox: %s", yellow("!"), smallest.Name, strings.Join(shortfalls, "; "))
 }
 
 func roomiestWorker(nodes []api.Node) (api.Node, bool) {
