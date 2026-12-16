@@ -525,8 +525,9 @@ export const SettingsView = clientEntry(
                         )}
                       </h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        This server has one GitHub App, used for sign-in and for repository access. Install it on your account or your organizations, and
-                        your sandboxes get short-lived tokens to clone, push and open pull requests on repositories you can push to, and nothing else.
+                        {admin
+                          ? 'This server has one GitHub App, used for sign-in and for repository access. Install it on your account or your organizations, and your sandboxes get short-lived tokens to clone, push and open pull requests on repositories you can push to, and nothing else.'
+                          : 'Install the ent GitHub App on your account or organizations and your sandboxes can clone, push and open pull requests on the repositories you pick, and nothing else.'}
                       </p>
                     </div>
                   </div>
