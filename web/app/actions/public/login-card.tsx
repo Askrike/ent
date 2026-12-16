@@ -10,7 +10,7 @@ import { every, pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
-import { collapsedByDefault, fieldValues, loginAccount, requestFields, servesRequest } from './saved-logins.ts'
+import { collapsedByDefault, fieldValues, fieldsTitle, loginAccount, requestFields, servesRequest } from './saved-logins.ts'
 import type { LoginField, SavedLogin, ScreenRect, SessionEvent, SiteLoginAnswer, SiteLoginRequest } from './types.ts'
 import { CopyButton, ErrorText, InstallCli, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
@@ -31,6 +31,11 @@ function hereDescription(site: string) {
   return googleSites.has(siteName(site))
     ? 'The sandbox’s own Chrome, live in this card. The surest way for Google accounts'
     : 'The sandbox’s own Chrome, live in this card. No permissions needed'
+}
+
+function enterFieldsLabel(fields: LoginField[]) {
+  let title = fieldsTitle(fields)
+  return title.startsWith('Enter ') ? title : `Enter ${title.charAt(0).toLowerCase()}${title.slice(1)}`
 }
 
 function otherBrowsers(request: SiteLoginRequest) {
@@ -337,7 +342,8 @@ function PasswordForm(
 
 export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: boolean; now?: number; onChange?: (request: SiteLoginRequest) => void }>) {
   let request = handle.props.request
-  let otherWays = false
+  let otherWays = googleSites.has(siteName(request.site))
+  let formAfterFailure = false
   let busy = false
   let error: string | null = null
   let saved: SavedLogin[] = []
@@ -347,6 +353,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
   function accept(next: SiteLoginRequest) {
     if (next.id !== request.id) return
     if (Date.parse(next.updatedAt) < Date.parse(request.updatedAt)) return
+    if (next.state !== request.state) formAfterFailure = false
     request = next
     handle.props.onChange?.(request)
     handle.update()
@@ -395,8 +402,12 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
   }
 
   function route(icon: IconName, label: string, description: string, body: SiteLoginAnswer, key?: string) {
+    return routeButton(icon, label, description, () => answer(body), key)
+  }
+
+  function routeButton(icon: IconName, label: string, description: string, onClick: () => void, key?: string) {
     return (
-      <button key={key} type="button" class="login-route" disabled={busy} mix={on('click', () => answer(body))}>
+      <button key={key} type="button" class="login-route" disabled={busy} mix={on('click', onClick)}>
         <span class="login-route-icon">
           <Icon name={icon} size={15} />
         </span>
@@ -467,6 +478,26 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
     )
   }
 
+  function passwordForm(autofocus?: boolean) {
+    return (
+      <PasswordForm
+        site={request.site}
+        fields={requestFields(request)}
+        saved={saved}
+        others={others}
+        busy={busy}
+        autofocus={Boolean(autofocus)}
+        meta={meta()}
+        onSubmit={answer}
+        onDecline={() => answer({ action: 'decline' })}
+        onInvalid={(message) => {
+          error = message
+          handle.update()
+        }}
+      />
+    )
+  }
+
   function meta() {
     return (
       <>
@@ -508,25 +539,40 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
             <LoginHead icon="alert" tone="danger" title="That sign-in didn’t work" site={site} />
             {request.detail && <p class="login-detail">{request.detail}</p>}
             {request.problem === 'full_disk_access' && fullDiskAccessSteps()}
-            <div class="login-routes" role="group" aria-label="Other ways to sign in">
-              {route('monitor', remoteDesktopLabel, hereDescription(site), { action: 'here' })}
-              {otherBrowsers(request).map((browser) =>
-                route('download', `Copy from ${browser}`, `ent on your computer copies only ${siteName(site)}’s cookies`, { action: 'import', browser }, browser),
-              )}
-              {otherBrowsers(request).length === 0 &&
-                (request.terminals ?? []).length === 0 &&
-                route('download', 'Copy from another browser', `Any other browser on your computer, with the ent CLI`, { action: 'import' })}
-            </div>
-            {footer(
+            {formAfterFailure ? (
               <>
-                <button type="button" class="btn btn-ghost btn-sm" disabled={busy} mix={on('click', () => answer({ action: 'decline' }))}>
-                  Give up
-                </button>
-                <button type="button" class="btn btn-primary btn-sm" disabled={busy} mix={on('click', () => answer({ action: 'retry' }))}>
-                  {busy ? <Spinner size={13} /> : <Icon name="restart" size={13} />}
-                  Try again
-                </button>
-              </>,
+                {passwordForm(full)}
+                <ErrorText message={error} />
+                {otherRoutes()}
+              </>
+            ) : (
+              <>
+                <div class="login-routes" role="group" aria-label="Other ways to sign in">
+                  {routeButton('key', enterFieldsLabel(requestFields(request)), 'Saved encrypted in ent. Claude never sees them', () => {
+                    formAfterFailure = true
+                    error = null
+                    handle.update()
+                  })}
+                  {route('monitor', remoteDesktopLabel, hereDescription(site), { action: 'here' })}
+                  {otherBrowsers(request).map((browser) =>
+                    route('download', `Copy from ${browser}`, `ent on your computer copies only ${siteName(site)}’s cookies`, { action: 'import', browser }, browser),
+                  )}
+                  {otherBrowsers(request).length === 0 &&
+                    (request.terminals ?? []).length === 0 &&
+                    route('download', 'Copy from another browser', `Any other browser on your computer, with the ent CLI`, { action: 'import' })}
+                </div>
+                {footer(
+                  <>
+                    <button type="button" class="btn btn-ghost btn-sm" disabled={busy} mix={on('click', () => answer({ action: 'decline' }))}>
+                      Give up
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" disabled={busy} mix={on('click', () => answer({ action: 'retry' }))}>
+                      {busy ? <Spinner size={13} /> : <Icon name="restart" size={13} />}
+                      Try again
+                    </button>
+                  </>,
+                )}
+              </>
             )}
           </div>
         )
@@ -602,21 +648,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
           <div class="login" data-state="asking" data-full={full ? '' : undefined} role="group" aria-label={`Claude asks you to sign in to ${siteName(site)}`}>
             <LoginHead icon="key" title="Claude needs you to sign in" site={site} />
             {request.reason && <p class="login-reason">{request.reason}</p>}
-            <PasswordForm
-              site={site}
-              fields={requestFields(request)}
-              saved={saved}
-              others={others}
-              busy={busy}
-              autofocus={Boolean(full)}
-              meta={meta()}
-              onSubmit={answer}
-              onDecline={() => answer({ action: 'decline' })}
-              onInvalid={(message) => {
-                error = message
-                handle.update()
-              }}
-            />
+            {passwordForm(full)}
             <ErrorText message={error} />
             {otherRoutes()}
           </div>
