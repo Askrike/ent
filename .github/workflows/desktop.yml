@@ -91,7 +91,7 @@ jobs:
 
   macos:
     needs: key
-    runs-on: macos-14
+    runs-on: macos-latest
     env:
       ENT_BUILD: ${{ needs.key.outputs.build }}
       ENT_RELEASE_PUBLIC_KEY: ${{ needs.key.outputs.public }}
