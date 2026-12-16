@@ -220,10 +220,11 @@ func shellQuote(v string) string {
 func hostCmd() *cobra.Command {
 	var public bool
 	cmd := &cobra.Command{
-		Use:     "host <sandbox> [port]",
-		Aliases: []string{"expose"},
-		GroupID: "access",
-		Short:   "Get an HTTPS URL for a port in a sandbox",
+		Use:        "host <sandbox> [port]",
+		Aliases:    []string{"expose"},
+		SuggestFor: []string{"ports", "port", "preview", "url"},
+		GroupID:    "access",
+		Short:      "Get an HTTPS URL for a port in a sandbox",
 		Long: "Prints an HTTPS URL for a port in a sandbox. Without a port it lists the ports that something listens on\n" +
 			"inside the sandbox and, in a terminal, lets you pick one.",
 		Example:           "  ent host mossy-oak 3000\n  ent host mossy-oak 8080 --public\n  ent host mossy-oak",

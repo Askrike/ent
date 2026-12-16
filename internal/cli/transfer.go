@@ -176,9 +176,10 @@ func pullArgsFromSCPForm(args []string) []string {
 func pushCmd() *cobra.Command {
 	var all, noGit bool
 	cmd := &cobra.Command{
-		Use:     "push <sandbox> <local-path> [remote-path]",
-		GroupID: "access",
-		Short:   "Copy a local file or directory into a sandbox",
+		Use:        "push <sandbox> <local-path> [remote-path]",
+		SuggestFor: []string{"upload", "cp"},
+		GroupID:    "access",
+		Short:      "Copy a local file or directory into a sandbox",
 		Long: "Copies a file or a directory into the sandbox. Relative remote paths are relative to /home/user, and the default is the local name.\n" +
 			"A file pushed onto a directory, or onto a path ending in /, lands inside it, like cp.\n" +
 			"A directory's contents are copied into remote-path. In a git repository that means the files git does not ignore, tracked or not, plus .git so you can keep committing in the sandbox (--no-git leaves it out). Elsewhere it is every file except node_modules, .venv and target. --all copies every file, .git included.",
@@ -245,9 +246,10 @@ func pushCmd() *cobra.Command {
 
 func pullCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:     "pull <sandbox> <remote-path> [local-path]",
-		GroupID: "access",
-		Short:   "Copy a file or directory out of a sandbox",
+		Use:        "pull <sandbox> <remote-path> [local-path]",
+		SuggestFor: []string{"download", "cp"},
+		GroupID:    "access",
+		Short:      "Copy a file or directory out of a sandbox",
 		Long: "Copies a file or directory out of the sandbox, like cp: into local-path when it is a directory or ends in /, otherwise to local-path itself.\n" +
 			"Without local-path it lands in the current directory. Relative remote paths are relative to /home/user.",
 		Example: "  ent pull mossy-oak mumis/dist ./dist\n  ent pull mossy-oak /var/log/syslog .\n  ent pull mossy-oak app/main.py ./old-main.py\n  ent pull mossy-oak:app/main.py ./old-main.py",
