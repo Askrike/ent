@@ -57,6 +57,9 @@ func errorHint(err error) string {
 		if strings.Contains(err.Error(), " is offline") {
 			return "stop a sandbox you are not using (ent ls, ent stop NAME) or wait until the offline worker is back (ent worker ls)"
 		}
+		if onlyDiskShort(err.Error()) {
+			return "the workers are short of disk, which stopping does not free: delete a sandbox you no longer need (ent ls, ent rm NAME)"
+		}
 		if noSizeFits(err.Error()) {
 			return "no worker has the 1 GB of memory the smallest sandbox needs; stop a sandbox you are not using (ent ls, ent stop NAME)"
 		}
@@ -165,4 +168,17 @@ func noSizeFits(message string) bool {
 		}
 	}
 	return len(shortfalls) > 0
+}
+
+func onlyDiskShort(msg string) bool {
+	_, reasons, ok := strings.Cut(msg, "no worker can take this sandbox: ")
+	if !ok {
+		return false
+	}
+	for _, reason := range strings.Split(reasons, "; ") {
+		if !strings.Contains(reason, " GB disk free") {
+			return false
+		}
+	}
+	return true
 }

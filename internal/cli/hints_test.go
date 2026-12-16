@@ -56,6 +56,7 @@ func TestErrorHintSuggestsStartingStoppedSandboxes(t *testing.T) {
 		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 4440 MB memory free; w2 is offline", Fits: &api.Size{Name: "custom", CPUs: 2, MemoryMB: 4096, DiskGB: 30}}, "a smaller sandbox fits: --cpus 2 --memory 4096 --disk 30, or stop a sandbox you are not using (ent ls, ent stop NAME)"},
 		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 1300 MB memory free", Fits: &api.Size{Name: "custom", CPUs: 1, MemoryMB: 1024, DiskGB: 20}}, "a smaller sandbox fits: --cpus 1 --memory 1024 --disk 20, or stop a sandbox you are not using (ent ls, ent stop NAME)"},
 		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: gcp-n2 has 2392 MB memory free"}, "stop a sandbox you are not using (ent ls, ent stop NAME) or pick a smaller --size"},
+		{&client.APIError{Status: 503, Message: "no worker can take this sandbox: w2 has 50 GB disk free, and its sandboxes can still grow by 79 GB"}, "the workers are short of disk, which stopping does not free: delete a sandbox you no longer need (ent ls, ent rm NAME)"},
 	}
 	for _, c := range cases {
 		if got := errorHint(c.err); got != c.want {
