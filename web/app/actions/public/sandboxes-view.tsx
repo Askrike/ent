@@ -174,14 +174,11 @@ export const SandboxesView = clientEntry(
                   <span class="list-row-size">{sandbox.size || 'custom'}</span>
                   <span class="num">{sizeSummary(sandbox)}</span>
                   {uptime && <span class="num list-row-optional">up {uptime}</span>}
-                  {sandbox.nodeName &&
-                    (admin ? (
-                      <a class="worker-cell truncate" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
-                        {sandbox.nodeName}
-                      </a>
-                    ) : (
-                      <span class="worker-cell truncate">{sandbox.nodeName}</span>
-                    ))}
+                  {sandbox.nodeName && admin && (
+                    <a class="worker-cell truncate" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                      {sandbox.nodeName}
+                    </a>
+                  )}
                   {origin && <span class="truncate">{origin}</span>}
                 </div>
               )}

@@ -588,8 +588,10 @@ describe('dashboard routes', () => {
   it('names the worker in a sandbox header only for admins', async () => {
     let header = /class="sub sub-line">(?:(?!<\/div>).)*hetzner-ax102/
     assert.match(await (await get('/sandboxes/mossy-oak')).text(), header)
+    assert.match(await (await get('/sandboxes')).text(), /class="worker-cell/)
     fakeApi.status = { ...fakeApi.status, user: memberUser }
     assert.doesNotMatch(await (await get('/sandboxes/mossy-oak')).text(), header)
+    assert.doesNotMatch(await (await get('/sandboxes')).text(), /class="worker-cell/)
     fakeApi.status = { ...fakeApi.status, user: adminUser }
   })
 

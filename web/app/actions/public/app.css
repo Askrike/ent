@@ -12914,10 +12914,14 @@ video.file-media {
 }
 
 .shared-badge {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 1000 auto;
+  min-width: 6.5em;
   overflow: hidden;
   white-space: nowrap;
+}
+
+.shared-badge-owner {
+  min-width: 0;
 }
 
 .shared-badge-access {
@@ -12925,7 +12929,7 @@ video.file-media {
 }
 
 .list-row-title:has(.shared-badge) .sandbox-name {
-  flex-shrink: 0;
+  flex-shrink: 1;
   max-width: 62%;
 }
 
