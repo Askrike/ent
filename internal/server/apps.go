@@ -397,6 +397,19 @@ func signedOutProblem(name string) string {
 	return name + " signed you out, or the sign-in expired. Sign in again to keep using it."
 }
 
+var appUnreachableSigns = []string{"not found", "bad gateway", "service unavailable", "gateway timeout", "no such host", "connection refused", "deadline exceeded", "timeout", "eof"}
+
+func keyRefusal(name string, err error) string {
+	reason := lastReason(err)
+	lower := strings.ToLower(err.Error())
+	for _, sign := range appUnreachableSigns {
+		if strings.Contains(lower, sign) {
+			return name + " is not answering at its address right now (" + reason + "), so ent could not check the key and saved nothing. Try again later."
+		}
+	}
+	return name + " did not accept that key (" + reason + "). Check that you copied all of it."
+}
+
 func lastReason(err error) string {
 	reason := err.Error()
 	if i := strings.LastIndex(reason, ": "); i >= 0 {
@@ -540,7 +553,7 @@ func (s *Server) handleSetAppKey(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, err := s.probeApp(ctx, a, credential{header: a.def.Auth.Header, value: a.def.Auth.Prefix + key})
 	if err != nil {
-		writeError(w, http.StatusBadRequest, a.def.Name+" did not accept that key ("+lastReason(err)+"). Check that you copied all of it.")
+		writeError(w, http.StatusBadRequest, keyRefusal(a.def.Name, err))
 		return
 	}
 	if err := s.saveConnection(ctx, user.ID, a.def.ID, account, connectionSecret{Key: key}, probe); err != nil {
