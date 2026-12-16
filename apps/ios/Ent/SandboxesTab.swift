@@ -225,7 +225,7 @@ struct SandboxRow: View {
         if sandbox.cpus > 0 { parts.append("\(sandbox.cpus) vCPU") }
         if sandbox.memoryMB > 0, live == nil { parts.append(Usage.memory(megabytes: sandbox.memoryMB)) }
         if sessions > 0 { parts.append(sessions == 1 ? "1 session" : "\(sessions) sessions") }
-        if sandbox.workerOffline { parts.append("Its server is offline") }
+        if sandbox.workerOffline { parts.append("Its machine is offline") }
         return parts.joined(separator: " · ")
     }
 
@@ -589,6 +589,12 @@ struct SandboxDetailView: View {
                 }
                 if !sandbox.error.isEmpty {
                     Text(sandbox.error).font(.footnote).foregroundStyle(Color.entDanger)
+                }
+                if let note = sandbox.offlineNote {
+                    Text(note)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let note = sandbox.stopNote {
                     Text(note)

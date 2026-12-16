@@ -326,4 +326,14 @@ import Testing
         let accounts = try JSON.decoder().decode([ClaudeAccount].self, from: Data(json.utf8))
         #expect(accounts.map(\.signedOut) == [true, false])
     }
+
+    @Test func explainsAnOfflineMachineWithoutNamingIt() throws {
+        let running = try JSON.decoder().decode(Sandbox.self, from: Data(#"{"id":"a","name":"box","state":"running","workerOffline":true,"nodeName":"gcp-n2"}"#.utf8))
+        let stopped = try JSON.decoder().decode(Sandbox.self, from: Data(#"{"id":"b","name":"box","state":"stopped","workerOffline":true}"#.utf8))
+        let fine = try JSON.decoder().decode(Sandbox.self, from: Data(#"{"id":"c","name":"box","state":"running"}"#.utf8))
+        #expect(running.offlineNote?.hasSuffix("cannot be reached. It comes back when the machine reconnects.") == true)
+        #expect(running.offlineNote?.contains("gcp-n2") == false)
+        #expect(stopped.offlineNote?.contains("cannot start, move or be copied") == true)
+        #expect(fine.offlineNote == nil)
+    }
 }
