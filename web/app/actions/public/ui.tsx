@@ -496,6 +496,7 @@ export function RenameDialog(
   let pending = false
   let wasOpen = false
   let formId = `rename-${handle.id}`
+  let selectOnFocus = false
 
   function close() {
     if (!pending) handle.props.onClose()
@@ -514,7 +515,10 @@ export function RenameDialog(
       patternTitle = 'Lowercase letters, digits and dashes, up to 40 characters, with at least one letter',
       optional = false,
     } = handle.props
-    if (open && !wasOpen) error = null
+    if (open && !wasOpen) {
+      error = null
+      selectOnFocus = true
+    }
     wasOpen = open
     return (
       <Dialog
@@ -541,6 +545,7 @@ export function RenameDialog(
           mix={on('submit', async (event) => {
             event.preventDefault()
             let next = String(new FormData(event.currentTarget).get('name') ?? '').trim()
+            if (next === handle.props.name.trim()) return close()
             error = null
             pending = true
             handle.update()
@@ -555,7 +560,21 @@ export function RenameDialog(
         >
           <label class="field">
             <span class="label">{label}</span>
-            <input class="input" name="name" defaultValue={name} required={!optional} autofocus pattern={pattern} maxLength={40} title={patternTitle} />
+            <input
+              class="input"
+              name="name"
+              defaultValue={name}
+              required={!optional}
+              autofocus
+              pattern={pattern}
+              maxLength={40}
+              title={patternTitle}
+              mix={on('focus', (event) => {
+                if (!selectOnFocus) return
+                selectOnFocus = false
+                event.currentTarget.select()
+              })}
+            />
             <span class="hint">{hint}</span>
           </label>
           <ErrorText message={error} />
