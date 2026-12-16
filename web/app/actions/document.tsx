@@ -38,12 +38,7 @@ export function Document(handle: Handle<{ assets: DocumentAssets; title?: string
           <meta name="apple-mobile-web-app-title" content="ent" />
           <meta name="apple-mobile-web-app-status-bar-style" content="default" />
           <title>{title ? `${title} · ent` : 'ent'}</title>
-          <link rel="preconnect" href="https://fonts.googleapis.com" />
-          <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-          <link
-            rel="stylesheet"
-            href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap"
-          />
+          <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossOrigin="anonymous" />
           <link rel="stylesheet" href={assets.xtermStylesheetHref} />
           <link rel="stylesheet" href={assets.stylesheetHref} />
           <link rel="expect" href="#content-end" {...renderBlocking} />

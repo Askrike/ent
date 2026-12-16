@@ -151,14 +151,13 @@ self.addEventListener('fetch', (event) => {
       event.respondWith(isFingerprinted(url) ? cacheFirst(event, assetCache) : staleWhileRevalidate(event, assetCache, false))
       return
     }
+    if (url.pathname.startsWith('/fonts/')) {
+      event.respondWith(staleWhileRevalidate(event, fontCache, false))
+      return
+    }
     if (shellUrls.includes(url.pathname) || url.pathname.startsWith('/icons/')) {
       event.respondWith(staleWhileRevalidate(event, shellCache, false))
     }
-    return
-  }
-
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    event.respondWith(staleWhileRevalidate(event, fontCache, true))
   }
 })
 
