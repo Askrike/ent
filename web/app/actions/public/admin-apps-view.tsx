@@ -296,7 +296,7 @@ export const AdminAppsView = clientEntry(
           </label>
           <label class="field">
             <span class="label">MCP server URL</span>
-            <input class="input mono" name="mcpUrl" type="url" required inputMode="url" autocomplete="off" spellcheck={false} placeholder="https://mcp.example.com/mcp" />
+            <input class="input mono" name="mcpUrl" type="text" required inputMode="url" autocomplete="off" spellcheck={false} placeholder="https://mcp.example.com/mcp" />
           </label>
           <label class="field">
             <span class="label">

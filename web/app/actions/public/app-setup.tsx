@@ -108,7 +108,7 @@ export function AppSetup(handle: Handle<{ request: AppRequest }>) {
           </label>
           <label class="field">
             <span class="label">MCP server URL</span>
-            <input class="input mono" name="mcpUrl" type="url" required inputMode="url" autocomplete="off" spellcheck={false} autofocus={prefersAutofocus()} placeholder="https://mcp.example.com/mcp" />
+            <input class="input mono" name="mcpUrl" type="text" required inputMode="url" autocomplete="off" spellcheck={false} autofocus={prefersAutofocus()} placeholder="https://mcp.example.com/mcp" />
           </label>
         </div>
         <label class="field">

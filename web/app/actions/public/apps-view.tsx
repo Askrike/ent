@@ -19,6 +19,7 @@ import {
   hostOf,
   listsAccounts,
   pinnedGroups,
+  rememberApps,
   settingsReturn,
   takesPersonalKey,
   validAccountName,
@@ -72,6 +73,7 @@ export const AppsView = clientEntry(
     async function reload() {
       try {
         list = await api<AppsList>('/api/v1/apps')
+        rememberApps(list.apps)
         handle.update()
       } catch {}
     }

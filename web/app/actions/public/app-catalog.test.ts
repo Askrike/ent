@@ -66,6 +66,10 @@ describe('apps tools in the transcript', () => {
     assert.equal(toolLabel('mcp__apps__linear_create_issue'), 'Linear · create_issue')
     assert.equal(appToolLabel('mcp__apps__googledrive_search', [{ id: 'google-drive', name: 'Google Drive' }]), 'Google Drive · search')
     assert.equal(appToolLabel('mcp__apps__connect_app'), null)
+    let tracker = { id: 'us-apps-tracker', name: 'Tracker', connections: [{ status: 'connected' as const, connectedAt: '', tools: 2 }, { status: 'connected' as const, connectedAt: '', tools: 2, account: 'work' }] }
+    assert.equal(appToolLabel('mcp__apps__usappstracker_whoami', [tracker]), 'Tracker · whoami')
+    assert.equal(appToolLabel('mcp__apps__usappstracker_work_whoami', [tracker]), 'Tracker (work) · whoami')
+    assert.equal(appToolLabel('mcp__apps__usappstracker_list_tickets', [tracker]), 'Tracker · list_tickets')
     assert.equal(appToolLabel('mcp__ent__exec'), null)
   })
 
@@ -94,7 +98,7 @@ describe('the apps catalogue', () => {
   it('offers the right actions', () => {
     assert.deepEqual(appActions(app()), ['connect'])
     assert.deepEqual(appActions(app({ connection: { status: 'connected', connectedAt: '', tools: 2 } })), ['disconnect', 'add'])
-    assert.deepEqual(appActions(app({ connection: { status: 'needs_reauth', connectedAt: '', tools: 2 } })), ['reconnect', 'disconnect', 'add'])
+    assert.deepEqual(appActions(app({ connection: { status: 'needs_reauth', connectedAt: '', tools: 2 } })), ['reconnect', 'disconnect'])
     assert.deepEqual(appActions(app({ auth: { kind: 'key' } })), ['key'])
     assert.deepEqual(appActions(app({ auth: { kind: 'key', shared: true, hasSharedKey: true }, connection: { status: 'connected', connectedAt: '', tools: 0 } })), [])
     assert.deepEqual(appActions(app({ ready: false, needsAdmin: 'x' })), [])
@@ -173,6 +177,8 @@ describe('the apps catalogue', () => {
 
 describe('admin forms', () => {
   it('sends only what belongs to the sign-in kind', () => {
+    assert.equal(customAppBody(form({ name: 'Acme', mcpUrl: 'mcp.acme.test/mcp' })).mcpUrl, 'https://mcp.acme.test/mcp')
+    assert.equal(customAppBody(form({ name: 'Acme', mcpUrl: 'http://mcp.acme.test/mcp' })).mcpUrl, 'http://mcp.acme.test/mcp')
     assert.deepEqual(customAppBody(form({ name: 'Acme', mcpUrl: 'https://mcp.acme.test/mcp', authKind: 'oauth', clientId: 'abc', header: 'X-Key' })), {
       name: 'Acme',
       mcpUrl: 'https://mcp.acme.test/mcp',

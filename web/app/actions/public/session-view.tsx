@@ -3,6 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
 import { ConnectAppCard } from './app-card.tsx'
+import { appTool, loadAppNames } from './app-catalog.ts'
 import { SecretCard } from './secret-card.tsx'
 import { Icon } from './icons.tsx'
 import { SentAttachments } from './attachments.tsx'
@@ -50,7 +51,7 @@ import { SessionTerminal } from './session-terminal.tsx'
 import { sessionEventsUrl, streamSessionEvents, type StreamState } from './session-stream.ts'
 import { AnsweredCard, PlanCard, PromptBanner, ResultCard, ToolGroup } from './session-tools.tsx'
 import { LoginToolCard } from './login-card.tsx'
-import type { ClaudeSession, Message, MessageMode, Origin, Routine, SandboxState, SessionEvent } from './types.ts'
+import type { AppsList, ClaudeSession, Message, MessageMode, Origin, Routine, SandboxState, SessionEvent } from './types.ts'
 import { historyEntryKey, loadedByBackOrForward, readingPosition, rememberReadingPosition } from './reading-position.ts'
 import { toast } from './toast.ts'
 import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
@@ -444,6 +445,7 @@ export const SessionView = clientEntry(
             if (!log.add(event)) return
             if (chosenModel && keptModel(event, chosenModel.at)) chosenModel = null
             settlePending(event)
+            if (event.kind === 'tool_use' && appTool(event.tool)) loadAppNames(() => api<AppsList>('/api/v1/apps').then((list) => list.apps)).then(scheduleRender)
             let visible = event.kind === 'user' || event.kind === 'assistant' || event.kind === 'tool_use' || event.kind === 'notice'
             if (!stuck && visible) unseen++
             if (backlogLoaded) refreshAfter(event)

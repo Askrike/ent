@@ -10800,6 +10800,10 @@ video.file-media {
 }
 
 .app-tile-foot > .app-row-actions {
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  min-width: 0;
   margin-left: auto;
 }
 

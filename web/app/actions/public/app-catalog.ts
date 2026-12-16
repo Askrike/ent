@@ -22,14 +22,35 @@ export function titleCase(word: string) {
   return word ? word[0].toUpperCase() + word.slice(1) : word
 }
 
-export function appNameForPrefix(prefix: string, apps: Pick<App, 'id' | 'name'>[] = []) {
+type NamedApp = Pick<App, 'id' | 'name'> & Partial<Pick<App, 'connection' | 'connections'>>
+
+let knownApps: NamedApp[] = []
+let knownAppsLoading: Promise<void> | null = null
+
+export function rememberApps(apps: NamedApp[]) {
+  knownApps = apps
+}
+
+export function loadAppNames(fetchApps: () => Promise<NamedApp[]>): Promise<void> {
+  knownAppsLoading ??= fetchApps().then(rememberApps, () => {
+    knownAppsLoading = null
+  })
+  return knownAppsLoading
+}
+
+export function appNameForPrefix(prefix: string, apps: NamedApp[] = knownApps) {
   return apps.find((app) => toolPrefix(app.id) === prefix)?.name ?? titleCase(prefix)
 }
 
-export function appToolLabel(tool: string | undefined, apps?: Pick<App, 'id' | 'name'>[]) {
+export function appToolLabel(tool: string | undefined, apps: NamedApp[] = knownApps) {
   let parts = appTool(tool)
   if (!parts) return null
-  return `${appNameForPrefix(parts.prefix, apps)} · ${parts.name}`
+  let app = apps.find((candidate) => toolPrefix(candidate.id) === parts.prefix)
+  if (!app) return `${titleCase(parts.prefix)} · ${parts.name}`
+  let account = appConnections(app)
+    .map((connection) => connection.account)
+    .find((name) => name && parts.name.startsWith(`${name}_`))
+  return account ? `${accountLabel(app.name, account)} · ${parts.name.slice(account.length + 1)}` : `${app.name} · ${parts.name}`
 }
 
 export function connectInput(input: string | undefined): { app: string; reason: string } {
@@ -116,7 +137,8 @@ export function appActions(app: App): AppAction[] {
   let connections = appConnections(app)
   if (connections.length === 0) return [takesPersonalKey(app) ? 'key' : 'connect']
   if (listsAccounts(app)) return ['add']
-  return [...connectionActions(app, connections[0]), 'add']
+  let actions = connectionActions(app, connections[0])
+  return connections[0].status === 'connected' ? [...actions, 'add'] : actions
 }
 
 export function isConnected(app: App) {
@@ -261,10 +283,14 @@ export interface CustomAppBody {
   sharedKey?: string
 }
 
+export function withScheme(url: string) {
+  return !url || /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`
+}
+
 export function customAppBody(data: FormData): CustomAppBody {
   let kind = text(data, 'authKind')
   let authKind: AppAuthKind = kind === 'key' || kind === 'none' ? kind : 'oauth'
-  let body: CustomAppBody = { name: text(data, 'name'), mcpUrl: text(data, 'mcpUrl'), authKind }
+  let body: CustomAppBody = { name: text(data, 'name'), mcpUrl: withScheme(text(data, 'mcpUrl')), authKind }
   let description = text(data, 'description')
   if (description) body.description = description
   if (authKind === 'oauth') {
