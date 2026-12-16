@@ -680,7 +680,10 @@ func envCmd() *cobra.Command {
 				return err
 			}
 			keys := slices.Sorted(maps.Keys(vars))
-			return output(map[string][]string{"saved": keys}, func() { success("saved %s", strings.Join(keys, ", ")) })
+			return output(map[string][]string{"saved": keys}, func() {
+				success("saved %s", strings.Join(keys, ", "))
+				fmt.Println(dim(envReachesRunningSandboxes))
+			})
 		},
 	}
 	set.Flags().BoolVar(&plain, "plain", false, "store as a non-secret (value visible in the dashboard)")
@@ -714,7 +717,10 @@ func envCmd() *cobra.Command {
 				removed = append(removed, k)
 			}
 			if len(removed) > 0 {
-				if err := output(map[string][]string{"removed": removed}, func() { success("removed %s", strings.Join(removed, ", ")) }); err != nil {
+				if err := output(map[string][]string{"removed": removed}, func() {
+					success("removed %s", strings.Join(removed, ", "))
+					fmt.Println(dim(envReachesRunningSandboxes))
+				}); err != nil {
 					return err
 				}
 			}
@@ -800,3 +806,5 @@ func check(ok bool) string {
 	}
 	return yellow("○")
 }
+
+const envReachesRunningSandboxes = "  Running sandboxes get the change within seconds, in new terminals and Claude sessions."
