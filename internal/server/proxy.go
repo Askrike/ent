@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/agentproto"
+	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/store"
 )
 
@@ -165,7 +166,7 @@ func (s *Server) servePreview(w http.ResponseWriter, r *http.Request, transport 
 			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
-			previewError(w, http.StatusBadGateway, "Nothing is listening", fmt.Sprintf("Sandbox %s is not serving anything on port %d yet (%v).", rec.Name, port, err))
+			nothingListening(w, r, rec.Name, rec.State, port)
 		},
 	}
 	if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
@@ -264,6 +265,26 @@ func dropSiteWideHeaders(h http.Header) {
 	for _, name := range siteWideHeaders {
 		h.Del(name)
 	}
+}
+
+const previewWaitingHeader = "X-Ent-Preview-Waiting"
+
+const reloadWhenTheAppAnswers = `<script>(()=>{let delay=1500,until=Date.now()+600000;let retry=()=>{if(Date.now()<until)setTimeout(check,delay=Math.min(delay*1.4,10000))};let check=()=>fetch(location.href,{method:'HEAD',cache:'no-store',credentials:'same-origin'}).then(r=>{if(r.headers.has('` + previewWaitingHeader + `'))retry();else location.reload()},retry);retry()})()</script>`
+
+func nothingListening(w http.ResponseWriter, r *http.Request, name string, state api.SandboxState, port int) {
+	w.Header().Set(previewWaitingHeader, "1")
+	w.Header().Set("Cache-Control", "no-store")
+	title := "Nothing is listening"
+	msg := fmt.Sprintf("Nothing in %s answers on port %d yet. Start your app on port %d inside the sandbox; this page opens it as soon as it answers.", name, port, port)
+	if state != api.SandboxRunning {
+		title = name + " is not running"
+		msg = fmt.Sprintf("Start it from the ent dashboard or with 'ent start %s'. This page opens your app once it answers on port %d.", name, port)
+	}
+	head := ""
+	if r.Method == http.MethodGet && strings.Contains(r.Header.Get("Accept"), "text/html") {
+		head = reloadWhenTheAppAnswers
+	}
+	errorPage(w, http.StatusBadGateway, title, msg, head)
 }
 
 func previewError(w http.ResponseWriter, status int, title, msg string) {

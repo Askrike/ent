@@ -31,7 +31,7 @@ Error pages it shows:
 
 | Page | Meaning |
 |---|---|
-| Nothing is listening (502) | shared, but no server on that port right now |
+| Nothing is listening (502) | shared, but no server on that port right now; the page opens the app by itself once it answers |
 | Port not shared (404) | never shared or sharing was stopped |
 | Private preview (401) | private port opened without a valid token or cookie |
 | Link expired (403) | the 7-day token ran out, or the port was switched to private or unshared after the link was made |

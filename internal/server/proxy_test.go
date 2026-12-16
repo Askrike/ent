@@ -203,3 +203,47 @@ func TestSignedPreviewLinksOpen(t *testing.T) {
 	}
 	previewCookieFrom(t, rec)
 }
+
+func TestAPreviewWithNothingListeningOpensTheAppOnceItAnswers(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	token := userToken(t, s, alice)
+	sb := runningSandbox(t, s, alice, "node1")
+
+	cookie := previewCookieFrom(t, openPreview(t, s, hostPrivatePort(t, s, token, sb.ID, 8000)))
+	u, _ := url.Parse(hostPrivatePort(t, s, token, sb.ID, 8000))
+	open := func(method, accept string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, "/", nil)
+		req.Host = u.Host
+		req.Header.Set("Accept", accept)
+		req.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+
+	page := open("GET", "text/html,application/xhtml+xml")
+	if page.Code != http.StatusBadGateway || page.Header().Get(previewWaitingHeader) == "" {
+		t.Fatalf("got %d, waiting header %q", page.Code, page.Header().Get(previewWaitingHeader))
+	}
+	body := page.Body.String()
+	if !strings.Contains(body, "Start your app on port 8000") || !strings.Contains(body, "location.reload()") {
+		t.Fatalf("page should say what to do and reload by itself: %s", body)
+	}
+	if strings.Contains(body, "nothing listening on port") || strings.Contains(body, "dial") {
+		t.Fatalf("page leaks the raw error: %s", body)
+	}
+
+	poll := open("HEAD", "*/*")
+	if poll.Header().Get(previewWaitingHeader) == "" || strings.Contains(poll.Body.String(), "<script>") {
+		t.Fatalf("the page's own check should see the waiting header without a script: %d %q", poll.Code, poll.Body.String())
+	}
+
+	if err := s.store.SetSandboxState(t.Context(), sb.ID, api.SandboxStopped, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	stopped := open("GET", "text/html").Body.String()
+	if !strings.Contains(stopped, "is not running") || !strings.Contains(stopped, "ent start "+sb.Name) {
+		t.Fatalf("a stopped sandbox should say so: %s", stopped)
+	}
+}
