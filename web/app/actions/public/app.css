@@ -3159,6 +3159,13 @@ html[data-console-maximized] body {
   flex-wrap: wrap;
 }
 
+.port-cell .badge {
+  height: auto;
+  min-height: 20px;
+  padding-block: 2px;
+  line-height: 1.3;
+}
+
 .port-dot {
   width: 7px;
   height: 7px;
