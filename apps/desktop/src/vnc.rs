@@ -22,6 +22,7 @@ const ENCODING_DESKTOP_SIZE: i32 = -223;
 const POLL_INTERVAL: Duration = Duration::from_millis(8);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_DIMENSION: u16 = 8192;
+const MAX_CUT_TEXT: usize = 8 * 1024 * 1024;
 
 pub const BUTTON_LEFT: u8 = 1;
 pub const BUTTON_MIDDLE: u8 = 2;
@@ -50,12 +51,14 @@ pub enum Feed {
     Status(Status),
     Frame,
     Throughput(Throughput),
+    Clipboard(String),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum Input {
     Pointer { x: u16, y: u16, buttons: u8 },
     Key { keysym: u32, down: bool },
+    Clipboard(String),
     FullRefresh,
 }
 
@@ -225,8 +228,14 @@ impl Worker {
                 2 => {}
                 3 => {
                     wire.skip(3)?;
-                    let length = wire.u32()? as usize;
-                    wire.skip(length)?;
+                    let length = wire.u32()? as i32;
+                    let size = length.unsigned_abs() as usize;
+                    if length < 0 || size > MAX_CUT_TEXT {
+                        wire.skip(size)?;
+                    } else {
+                        let text = latin1_to_string(&wire.bytes(size)?);
+                        let _ = self.feed.unbounded_send(Feed::Clipboard(text));
+                    }
                 }
                 other => return Err(Failure::Retry(format!("the desktop sent an unknown message ({other})"))),
             }
@@ -485,6 +494,12 @@ impl Wire<'_> {
                     out.extend_from_slice(&[0, 0]);
                     out.extend_from_slice(&keysym.to_be_bytes());
                 }
+                Ok(Input::Clipboard(text)) => {
+                    if let Some(pointer) = last_pointer.take() {
+                        push_pointer(&mut out, pointer);
+                    }
+                    out.extend_from_slice(&client_cut_text(&text));
+                }
                 Ok(Input::FullRefresh) => self.pending_refresh = true,
                 Err(TryRecvError::Empty) | Err(TryRecvError::Disconnected) => break,
             }
@@ -670,6 +685,18 @@ fn push_pointer(out: &mut Vec<u8>, (x, y, buttons): (u16, u16, u8)) {
     out.extend_from_slice(&y.to_be_bytes());
 }
 
+fn latin1_to_string(bytes: &[u8]) -> String {
+    bytes.iter().map(|&byte| byte as char).collect()
+}
+
+fn client_cut_text(text: &str) -> Vec<u8> {
+    let latin1: Vec<u8> = text.replace("\r\n", "\n").chars().map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?')).collect();
+    let mut out = vec![6u8, 0, 0, 0];
+    out.extend_from_slice(&(latin1.len() as u32).to_be_bytes());
+    out.extend_from_slice(&latin1);
+    out
+}
+
 fn request_update(incremental: bool, width: u16, height: u16) -> Vec<u8> {
     let mut out = vec![3u8, incremental as u8, 0, 0, 0, 0];
     out.extend_from_slice(&width.to_be_bytes());
@@ -842,4 +869,23 @@ fn decode_tile(tile: &mut Tile, screen: &mut Screen, x: usize, y: usize, w: usiz
         _ => return Err(truncated()),
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encodes_client_cut_text_as_latin1() {
+        assert_eq!(client_cut_text("hé"), vec![6, 0, 0, 0, 0, 0, 0, 2, b'h', 0xe9]);
+        assert_eq!(client_cut_text("a\r\nb"), vec![6, 0, 0, 0, 0, 0, 0, 3, b'a', b'\n', b'b']);
+        assert_eq!(client_cut_text("€→"), vec![6, 0, 0, 0, 0, 0, 0, 2, b'?', b'?']);
+        assert_eq!(client_cut_text(""), vec![6, 0, 0, 0, 0, 0, 0, 0]);
+    }
+
+    #[test]
+    fn decodes_server_cut_text_as_latin1() {
+        assert_eq!(latin1_to_string(b"plain\n"), "plain\n");
+        assert_eq!(latin1_to_string(&[b'c', b'a', b'f', 0xe9, 0xff]), "café\u{ff}");
+    }
 }

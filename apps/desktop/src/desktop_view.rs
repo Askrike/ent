@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use futures::StreamExt as _;
 use gpui::{
-    AnyElement, App, AppContext as _, Bounds, Context, Corners, Entity, FocusHandle, Focusable, FontWeight, KeyUpEvent,
+    AnyElement, App, AppContext as _, Bounds, ClipboardItem, Context, Corners, Entity, FocusHandle, Focusable, FontWeight, KeyUpEvent,
     KeystrokeEvent, Modifiers, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
     Point, RenderImage, ScrollDelta, ScrollEvent, SharedString, Subscription, Task, Window, canvas, div, point, prelude::*,
     px, size,
@@ -44,6 +44,8 @@ pub struct DesktopView {
     held_keys: HashMap<String, u32>,
     modifiers: Modifiers,
     scroll: Point<f32>,
+    shared_clipboard: Option<String>,
+    outside_clipboard: Option<String>,
     feed_task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -60,7 +62,10 @@ impl DesktopView {
                 this.release_all();
                 cx.notify();
             }),
-            cx.on_focus(&focus_handle, window, |_, _, cx| cx.notify()),
+            cx.on_focus(&focus_handle, window, |this, _, cx| {
+                this.sync_clipboard_in(cx);
+                cx.notify();
+            }),
             cx.observe(&store, |this, _, cx| this.sync_with_sandbox(cx)),
             cx.on_release(|this, cx| {
                 if let Some(image) = this.image.take() {
@@ -86,6 +91,8 @@ impl DesktopView {
             held_keys: HashMap::new(),
             modifiers: Modifiers::default(),
             scroll: Point::default(),
+            shared_clipboard: None,
+            outside_clipboard: None,
             feed_task: None,
             _subscriptions: subscriptions,
         };
@@ -116,6 +123,8 @@ impl DesktopView {
         let Some(client) = self.store.read(cx).client.clone() else { return };
         let (connection, mut feed) = Connection::open(&client, &self.sandbox_id);
         self.connection = Some(connection);
+        self.shared_clipboard = None;
+        self.outside_clipboard = None;
         self.status = Status::Connecting;
         self.feed_task = Some(cx.spawn(async move |this, cx| {
             while let Some(first) = feed.next().await {
@@ -136,9 +145,45 @@ impl DesktopView {
                 Feed::Status(status) => self.status = status,
                 Feed::Throughput(throughput) => self.throughput = throughput,
                 Feed::Frame => {}
+                Feed::Clipboard(text) => self.copied_in_sandbox(text, cx),
             }
         }
         cx.notify();
+    }
+
+    fn copied_in_sandbox(&mut self, text: String, cx: &mut Context<Self>) {
+        if text.is_empty() || self.shared_clipboard.as_ref() == Some(&text) {
+            return;
+        }
+        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
+        self.outside_clipboard = Some(text.clone());
+        self.shared_clipboard = Some(text);
+    }
+
+    fn system_clipboard_text(cx: &App) -> Option<String> {
+        cx.read_from_clipboard().and_then(|item| item.text()).filter(|text| !text.is_empty())
+    }
+
+    fn sync_clipboard_in(&mut self, cx: &App) {
+        if self.connection.is_none() {
+            return;
+        }
+        let Some(text) = Self::system_clipboard_text(cx) else { return };
+        if self.outside_clipboard.as_ref() == Some(&text) {
+            return;
+        }
+        self.outside_clipboard = Some(text.clone());
+        if self.shared_clipboard.as_ref() != Some(&text) {
+            self.shared_clipboard = Some(text.clone());
+            self.send(Input::Clipboard(text));
+        }
+    }
+
+    fn paste_into_sandbox(&mut self, cx: &App) {
+        let Some(text) = Self::system_clipboard_text(cx) else { return };
+        self.outside_clipboard = Some(text.clone());
+        self.shared_clipboard = Some(text.clone());
+        self.send(Input::Clipboard(text));
     }
 
     fn send(&self, input: Input) {
@@ -193,6 +238,7 @@ impl DesktopView {
         if !self.focus_handle.is_focused(window) {
             self.focus_handle.focus(window, cx);
         }
+        self.sync_clipboard_in(cx);
         self.sync_modifiers(event.modifiers);
         self.buttons |= button_bit(event.button);
         self.move_pointer(event.position);
@@ -252,9 +298,11 @@ impl DesktopView {
             (self.modifiers.alt, modifiers.alt, KEYSYM_ALT),
             (self.modifiers.platform, modifiers.platform, KEYSYM_SUPER),
         ];
-        for (before, after, keysym) in pairs {
-            if before != after {
-                self.send(Input::Key { keysym, down: after });
+        for down in [false, true] {
+            for (before, after, keysym) in pairs {
+                if before != after && after == down {
+                    self.send(Input::Key { keysym, down });
+                }
             }
         }
         self.modifiers = modifiers;
@@ -292,6 +340,14 @@ impl DesktopView {
             self.release_keyboard(window, cx);
             return;
         }
+        let modifiers = if clipboard_shortcut(&keystroke.key, modifiers) {
+            if keystroke.key == "v" {
+                self.paste_into_sandbox(cx);
+            }
+            Modifiers { control: true, platform: false, ..modifiers }
+        } else {
+            modifiers
+        };
         self.sync_modifiers(modifiers);
         let Some(keysym) = keysym_for(&keystroke.key, keystroke.key_char.as_deref(), modifiers) else { return };
         self.held_keys.insert(keystroke.key.clone(), keysym);
@@ -477,6 +533,17 @@ impl DesktopView {
                 .child(ui::empty_state(title.to_string(), detail, action, cx))
                 .into_any_element(),
         )
+    }
+}
+
+fn clipboard_shortcut(key: &str, modifiers: Modifiers) -> bool {
+    if modifiers.alt || !(modifiers.control || modifiers.platform) {
+        return false;
+    }
+    match key {
+        "v" => true,
+        "c" | "x" => cfg!(target_os = "macos") && modifiers.platform,
+        _ => false,
     }
 }
 
@@ -669,5 +736,20 @@ impl Workspace {
             }
         };
         view.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pastes_with_ctrl_or_cmd_v_but_not_alt() {
+        assert!(clipboard_shortcut("v", Modifiers { control: true, ..Modifiers::default() }));
+        assert!(clipboard_shortcut("v", Modifiers { platform: true, shift: true, ..Modifiers::default() }));
+        assert!(!clipboard_shortcut("v", Modifiers { control: true, alt: true, ..Modifiers::default() }));
+        assert!(!clipboard_shortcut("v", Modifiers::default()));
+        assert!(!clipboard_shortcut("c", Modifiers { control: true, ..Modifiers::default() }));
+        assert_eq!(clipboard_shortcut("c", Modifiers { platform: true, ..Modifiers::default() }), cfg!(target_os = "macos"));
     }
 }
