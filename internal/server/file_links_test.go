@@ -194,7 +194,9 @@ func TestBrowsersOpeningAFileLinkGetThePreviewPage(t *testing.T) {
 func TestSharingRejectsFoldersAndMissingFiles(t *testing.T) {
 	s, rec, _ := fileLinkSetup(t)
 	code, _, raw := shareSandboxFile(t, s, rec.ID, "/home/user/project")
-	if code != http.StatusBadRequest || !strings.Contains(raw, "tar czf project.tar.gz -C '/home/user' 'project'") {
+	var refusal struct{ Error string }
+	json.Unmarshal([]byte(raw), &refusal)
+	if code != http.StatusBadRequest || !strings.HasSuffix(refusal.Error, "tar czf '/tmp/project.tar.gz' -C '/home/user' 'project' && share '/tmp/project.tar.gz'") {
 		t.Fatalf("folder: %d %s", code, raw)
 	}
 	code, _, raw = shareSandboxFile(t, s, rec.ID, "/home/user/nope.txt")

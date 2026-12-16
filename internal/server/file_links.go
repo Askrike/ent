@@ -149,7 +149,8 @@ func (s *Server) handleMetaFileLink(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "no such file: "+file)
 		return
 	case errors.Is(err, errFileNotRegular):
-		writeError(w, http.StatusBadRequest, file+" is not a regular file. To share a folder, archive it first, for example: tar czf "+path.Base(file)+".tar.gz -C "+shellQuote(path.Dir(file))+" "+shellQuote(path.Base(file)))
+		archive := "/tmp/" + path.Base(file) + ".tar.gz"
+		writeError(w, http.StatusBadRequest, file+" is not a regular file. To share a folder, archive it first, then share the archive: tar czf "+shellQuote(archive)+" -C "+shellQuote(path.Dir(file))+" "+shellQuote(path.Base(file))+" && share "+shellQuote(archive))
 		return
 	case errors.Is(err, errFileUnreadable):
 		writeError(w, http.StatusForbidden, file+" is "+errFileUnreadable.Error()+", so the link could not serve it")
