@@ -12,7 +12,21 @@ export const nearlyFullMemoryMB = 4096
 export const minimumSize = { cpus: 1, memoryMB: 1024, diskGB: 20 }
 export const maximumCpus = 64
 
-type Capacity = Pick<Worker, 'info' | 'allocMemoryMB' | 'reservedMemoryMB'>
+type Capacity = Pick<Worker, 'info' | 'allocMemoryMB' | 'reservedMemoryMB'> & Partial<Pick<Worker, 'stats' | 'diskGrowthMB'>>
+
+export const reservedDiskGB = 5
+export const diskOvercommit = 2
+
+export function freeDiskGB(worker: Capacity) {
+  if (!worker.stats || worker.diskGrowthMB === undefined) return Infinity
+  let usable = worker.stats.diskFreeGB - (worker.info.reservedDiskGB || reservedDiskGB)
+  if (usable <= 0) return 0
+  return Math.max(0, Math.min(usable, Math.floor((usable * 1024 * diskOvercommit - worker.diskGrowthMB) / 1024)))
+}
+
+function mostFreeDiskGB(workers: Capacity[]) {
+  return workers.reduce((most, worker) => Math.max(most, freeDiskGB(worker)), 0)
+}
 
 export function freeMemoryMB(worker: Capacity) {
   return Math.max(0, worker.info.memoryMB - worker.reservedMemoryMB - worker.allocMemoryMB)
@@ -46,15 +60,28 @@ export function quotaProblem(size: QuotaRoom, room: QuotaRoom | null | undefined
   return null
 }
 
-export function fitProblem(memoryMB: number, workers: Capacity[]) {
-  if (workers.length === 0) return null
-  let free = mostFreeMemoryMB(workers)
-  if (free >= memoryMB) return null
-  return `Needs ${formatMemory(memoryMB)}, ${formatFreeMemory(free)} free`
+function diskShortOn(memoryMB: number, diskGB: number, workers: Capacity[]) {
+  let roomy = workers.filter((worker) => freeMemoryMB(worker) >= memoryMB)
+  if (diskGB <= 0 || roomy.length === 0 || roomy.some((worker) => freeDiskGB(worker) >= diskGB)) return null
+  return roomy
 }
 
-export function fitAdvice(memoryMB: number, workers: Capacity[]) {
-  if (!fitProblem(memoryMB, workers)) return null
+export function fitProblem(memoryMB: number, workers: Capacity[], diskGB = 0) {
+  if (workers.length === 0) return null
+  let free = mostFreeMemoryMB(workers)
+  if (free < memoryMB) return `Needs ${formatMemory(memoryMB)}, ${formatFreeMemory(free)} free`
+  let short = diskShortOn(memoryMB, diskGB, workers)
+  return short ? `Needs ${diskGB} GB disk, ${mostFreeDiskGB(short)} GB free` : null
+}
+
+export function fitAdvice(memoryMB: number, workers: Capacity[], diskGB = 0) {
+  if (!fitProblem(memoryMB, workers, diskGB)) return null
+  let short = diskShortOn(memoryMB, diskGB, workers)
+  if (short) {
+    let most = mostFreeDiskGB(short)
+    let next = most >= minimumSize.diskGB ? 'Pick a smaller disk, or delete' : 'Delete'
+    return `There isn't ${diskGB} GB of disk free right now (${most} GB at most). ${next} a sandbox you no longer need to make room.`
+  }
   return `No worker has ${formatMemory(memoryMB)} of memory free right now (${formatFreeMemory(mostFreeMemoryMB(workers))} at most). Stop a sandbox you are not using to make room.`
 }
 
@@ -69,11 +96,11 @@ export function serverDefaultSize(sizes: Pick<Size, 'name' | 'default'>[]) {
 export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | 'diskGB' | 'default'>[], workers: Capacity[], room?: QuotaRoom | null) {
   let fallback = serverDefaultSize(sizes)
   if (workers.length === 0 && !room) return fallback
-  let fitting = sizes.filter((option) => !quotaProblem(option, room) && (workers.length === 0 || !fitProblem(option.memoryMB, workers)))
+  let fitting = sizes.filter((option) => !quotaProblem(option, room) && (workers.length === 0 || !fitProblem(option.memoryMB, workers, option.diskGB)))
   if (fitting.some((option) => option.name === fallback)) return fallback
   if (fitting.length === 0) {
     let smallest = sizes.reduce<(typeof sizes)[number] | undefined>((least, option) => (!least || option.memoryMB < least.memoryMB ? option : least), undefined)
-    let customFits = !quotaProblem(minimumSize, room) && (workers.length === 0 || !fitProblem(minimumSize.memoryMB, workers))
+    let customFits = !quotaProblem(minimumSize, room) && (workers.length === 0 || !fitProblem(minimumSize.memoryMB, workers, minimumSize.diskGB))
     return customFits || !smallest ? 'custom' : smallest.name
   }
   return fitting.reduce((largest, option) => (option.memoryMB > largest.memoryMB ? option : largest)).name

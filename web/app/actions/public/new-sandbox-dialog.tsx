@@ -196,11 +196,11 @@ export function NewSandboxDialog(
       if (invalid) return invalid
     }
     let chosen = chosenSize()
-    return quotaProblem(chosen, handle.props.room) ?? fitAdvice(chosen.memoryMB, targetWorkers())
+    return quotaProblem(chosen, handle.props.room) ?? fitAdvice(chosen.memoryMB, targetWorkers(), chosen.diskGB)
   }
 
   function unfitProblem(option: { cpus: number; memoryMB: number; diskGB: number }) {
-    return quotaProblem(option, handle.props.room) ?? fitProblem(option.memoryMB, targetWorkers())
+    return quotaProblem(option, handle.props.room) ?? fitProblem(option.memoryMB, targetWorkers(), option.diskGB)
   }
 
   function fittingCustom(wanted?: { cpus: number; memoryMB: number; diskGB: number }) {
@@ -439,7 +439,7 @@ export function NewSandboxDialog(
               })}
             >
               {sizes.map((option) => {
-                let unfit = quotaProblem(option, handle.props.room) ?? fitProblem(option.memoryMB, targets)
+                let unfit = quotaProblem(option, handle.props.room) ?? fitProblem(option.memoryMB, targets, option.diskGB)
                 return (
                 <button
                   key={option.name}

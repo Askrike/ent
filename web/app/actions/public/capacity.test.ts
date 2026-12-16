@@ -9,6 +9,7 @@ import {
   fittingCustomSize,
   forkRoomProblem,
   formatFreeMemory,
+  freeDiskGB,
   freeMemoryMB,
   mostFreeMemoryMB,
   newSandboxCommand,
@@ -205,5 +206,24 @@ describe('withRoomAdvice', () => {
   it('says how to make room when no worker can start a sandbox', () => {
     assert.equal(withRoomAdvice('no worker has room to start web: w1 has 344 MB memory free'), 'no worker has room to start web: w1 has 344 MB memory free. Stop a sandbox you are not using to make room.')
     assert.equal(withRoomAdvice('web is running'), 'web is running')
+  })
+})
+
+describe('disk room', () => {
+  let full = { info: { memoryMB: 32088, reservedDiskGB: 5 } as never, allocMemoryMB: 12288, reservedMemoryMB: 4813, stats: { diskFreeGB: 50 } as never, diskGrowthMB: 80817 }
+  let roomy = { ...full, diskGrowthMB: 0 }
+
+  it('counts disk the way the server does, growth included, and ignores workers that do not report it', () => {
+    assert.equal(freeDiskGB(full), 11)
+    assert.equal(freeDiskGB(roomy), 45)
+    assert.equal(freeDiskGB(worker(32768, 0)), Infinity)
+  })
+
+  it('flags a size whose disk does not fit although its memory does', () => {
+    assert.equal(fitProblem(4096, [full], 30), 'Needs 30 GB disk, 11 GB free')
+    assert.equal(fitProblem(4096, [full], 10), null)
+    assert.equal(fitProblem(4096, [full, roomy], 30), null)
+    assert.equal(fitAdvice(4096, [full], 30), "There isn't 30 GB of disk free right now (11 GB at most). Delete a sandbox you no longer need to make room.")
+    assert.equal(fitAdvice(4096, [{ ...full, diskGrowthMB: 60000 }], 50), "There isn't 50 GB of disk free right now (31 GB at most). Pick a smaller disk, or delete a sandbox you no longer need to make room.")
   })
 })
