@@ -2381,6 +2381,7 @@ a.tab {
   font-family: var(--mono);
   font-size: 12px;
   color: var(--text-3);
+  white-space: nowrap;
 }
 
 .checklist-steps {
