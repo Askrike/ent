@@ -48,7 +48,7 @@ func loadPages(name string, p extend.PageProvider) ([]extensionPage, error) {
 			return nil, fmt.Errorf("extension %s: page %q has no title", name, entry.ID)
 		}
 		switch entry.Place {
-		case extend.PlaceSettings, extend.PlaceAdmin, extend.PlaceAdminUser:
+		case extend.PlaceSettings, extend.PlaceAdmin, extend.PlaceAdminUser, extend.PlacePublic:
 		default:
 			return nil, fmt.Errorf("extension %s: page %q has an unknown place %q", name, entry.ID, entry.Place)
 		}
@@ -63,14 +63,62 @@ func pagePath(p extensionPage) string {
 		return "/settings/x/" + p.extension + "/" + p.entry.ID
 	case extend.PlaceAdmin:
 		return "/admin/x/" + p.extension + "/" + p.entry.ID
+	case extend.PlacePublic:
+		return "/pages/" + p.entry.ID
 	}
 	return ""
+}
+
+func checkPublicPages(pages []extensionPage) error {
+	owner := map[string]string{}
+	for _, p := range pages {
+		if p.entry.Place != extend.PlacePublic {
+			continue
+		}
+		if other, taken := owner[p.entry.ID]; taken {
+			return fmt.Errorf("extensions %s and %s both add the public page %q", other, p.extension, p.entry.ID)
+		}
+		owner[p.entry.ID] = p.extension
+	}
+	return nil
+}
+
+func (s *Server) publicPageRefs() []api.PageRef {
+	var out []api.PageRef
+	for _, p := range s.ext.pages {
+		if p.entry.Place == extend.PlacePublic {
+			out = append(out, api.PageRef{Extension: p.extension, ID: p.entry.ID, Title: strings.TrimSpace(p.entry.Title), Place: string(p.entry.Place), Path: pagePath(p)})
+		}
+	}
+	return out
+}
+
+func (s *Server) findPublicPage(id string) (extensionPage, bool) {
+	for _, p := range s.ext.pages {
+		if p.entry.Place == extend.PlacePublic && p.entry.ID == id {
+			return p, true
+		}
+	}
+	return extensionPage{}, false
+}
+
+func (s *Server) handlePublicPage(w http.ResponseWriter, r *http.Request) {
+	p, ok := s.findPublicPage(r.PathValue("page"))
+	if !ok {
+		writeError(w, http.StatusNotFound, "page not found")
+		return
+	}
+	var viewer extend.User
+	if principal, signedIn := s.authenticate(r); signedIn && principal.user.ID != "" && !principal.scoped() {
+		viewer = extensionUser(principal.user)
+	}
+	s.servePage(w, r, p, viewer, "")
 }
 
 func (s *Server) pageRefs(admin bool) []api.PageRef {
 	var out []api.PageRef
 	for _, p := range s.ext.pages {
-		if p.entry.Place != extend.PlaceSettings && !admin {
+		if p.entry.Place == extend.PlacePublic || (p.entry.Place != extend.PlaceSettings && !admin) {
 			continue
 		}
 		out = append(out, api.PageRef{Extension: p.extension, ID: p.entry.ID, Title: strings.TrimSpace(p.entry.Title), Place: string(p.entry.Place), Path: pagePath(p)})
@@ -88,6 +136,7 @@ func (s *Server) findPage(extension, id string, place extend.Place) (extensionPa
 }
 
 func (s *Server) pageRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v1/public/pages/{page}", s.handlePublicPage)
 	mux.HandleFunc("GET /api/v1/pages/{ext}/{page}", s.auth(s.pageHandler(extend.PlaceSettings)))
 	mux.HandleFunc("POST /api/v1/pages/{ext}/{page}/actions/{action}", s.auth(s.actionHandler(extend.PlaceSettings)))
 	mux.HandleFunc("GET /api/v1/admin/pages/{ext}/{page}", s.adminAuth(s.pageHandler(extend.PlaceAdmin)))
@@ -133,22 +182,25 @@ func (s *Server) pageHandler(place extend.Place) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		viewer := extensionUser(principalFrom(r.Context()).user)
-		ctx, cancel := context.WithTimeout(r.Context(), extensionPageWait)
-		defer cancel()
-		page, err := p.provider.Page(ctx, extend.PageRequest{ID: p.entry.ID, Viewer: viewer, Subject: subject, Query: pageQuery(r)})
-		if err != nil {
-			var refusal *extend.Refusal
-			if errors.As(err, &refusal) && strings.TrimSpace(refusal.Message) != "" {
-				writeError(w, http.StatusBadGateway, strings.TrimSpace(refusal.Message))
-				return
-			}
-			s.log.Warn("extension page failed", "extension", p.extension, "page", p.entry.ID, "err", err)
-			writeError(w, http.StatusBadGateway, p.entry.Title+" is unavailable right now. Try again in a minute.")
+		s.servePage(w, r, p, extensionUser(principalFrom(r.Context()).user), subject)
+	}
+}
+
+func (s *Server) servePage(w http.ResponseWriter, r *http.Request, p extensionPage, viewer extend.User, subject string) {
+	ctx, cancel := context.WithTimeout(r.Context(), extensionPageWait)
+	defer cancel()
+	page, err := p.provider.Page(ctx, extend.PageRequest{ID: p.entry.ID, Viewer: viewer, Subject: subject, Query: pageQuery(r)})
+	if err != nil {
+		var refusal *extend.Refusal
+		if errors.As(err, &refusal) && strings.TrimSpace(refusal.Message) != "" {
+			writeError(w, http.StatusBadGateway, strings.TrimSpace(refusal.Message))
 			return
 		}
-		writeJSON(w, http.StatusOK, s.pageView(p, page))
+		s.log.Warn("extension page failed", "extension", p.extension, "page", p.entry.ID, "err", err)
+		writeError(w, http.StatusBadGateway, p.entry.Title+" is unavailable right now. Try again in a minute.")
+		return
 	}
+	writeJSON(w, http.StatusOK, s.pageView(p, page))
 }
 
 func (s *Server) actionHandler(place extend.Place) http.HandlerFunc {
@@ -273,21 +325,22 @@ func (s *Server) pageView(p extensionPage, page extend.Page) api.Page {
 			}
 			view.Table = table
 		}
+		interactive := p.entry.Place != extend.PlacePublic
 		for _, c := range sec.Choices {
 			choice := api.PageChoice{Title: c.Title, Detail: c.Detail, Points: c.Points, Current: c.Current}
-			if a, ok := pageActionView(c.Action); ok {
+			if a, ok := pageActionView(c.Action); ok && interactive {
 				choice.Action = &a
 			}
 			view.Choices = append(view.Choices, choice)
 		}
 		for _, f := range sec.Fields {
-			if !pageKeyPattern.MatchString(f.Name) {
+			if !interactive || !pageKeyPattern.MatchString(f.Name) {
 				continue
 			}
 			view.Fields = append(view.Fields, api.PageField{Name: f.Name, Label: f.Label, Kind: pageFieldKind(f.Kind), Value: f.Value, Placeholder: f.Placeholder, Required: f.Required})
 		}
 		for _, a := range sec.Actions {
-			if v, ok := pageActionView(a); ok {
+			if v, ok := pageActionView(a); ok && interactive {
 				view.Actions = append(view.Actions, v)
 			}
 		}

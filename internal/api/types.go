@@ -484,6 +484,7 @@ type Status struct {
 	User          *User     `json:"user,omitempty"`
 	SettingsLinks []Link    `json:"settingsLinks,omitempty"`
 	Pages         []PageRef `json:"pages,omitempty"`
+	PublicPages   []PageRef `json:"publicPages,omitempty"`
 	Signup        string    `json:"signup,omitempty"`
 	SignInNote    string    `json:"signInNote,omitempty"`
 	SignInLinks   []Link    `json:"signInLinks,omitempty"`

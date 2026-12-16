@@ -154,6 +154,14 @@ describe('markdown', () => {
       ['/sandboxes/web/sessions/3f9a'],
     )
   })
+
+  it('keeps mail links and links to public and settings pages', () => {
+    let nodes = parseInline('email [us](mailto:team@example.com), read [terms](/pages/terms), open [billing](/settings/x/billing/billing) or [settings](/settings), not [pagesx](/pagesx) or [this](mailto:nobody) or [api](/api/v1/status)')
+    assert.deepEqual(
+      nodes.filter((node) => node.kind === 'link').map((node) => node.href),
+      ['mailto:team@example.com', '/pages/terms', '/settings/x/billing/billing', '/settings'],
+    )
+  })
 })
 
 function event(id: string, kind: SessionEvent['kind'], extra: Partial<SessionEvent> = {}): SessionEvent {

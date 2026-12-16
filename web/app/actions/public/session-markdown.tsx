@@ -14,6 +14,10 @@ function isBareLink(node: Extract<Inline, { kind: 'link' }>) {
   return node.children.length === 1 && only.kind === 'text' && only.text === node.href
 }
 
+function isSitePath(href: string) {
+  return href.startsWith('/') && !href.startsWith('//') && !href.includes('\\')
+}
+
 function renderInline(nodes: Inline[]): RemixNode[] {
   return nodes.map((node, index) => {
     if (node.kind === 'text') return node.text
@@ -28,6 +32,13 @@ function renderInline(nodes: Inline[]): RemixNode[] {
     if (sandboxLink) {
       return (
         <a key={index} class="link" href={sandboxLink} target="_blank" rel="noopener" title="Opens this port of the sandbox through a private preview link">
+          {renderInline(node.children)}
+        </a>
+      )
+    }
+    if (isSitePath(node.href)) {
+      return (
+        <a key={index} class="link" href={node.href}>
           {renderInline(node.children)}
         </a>
       )

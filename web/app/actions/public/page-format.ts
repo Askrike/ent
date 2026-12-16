@@ -15,12 +15,14 @@ export function pagesAt(pages: PageRef[] | undefined, place: PagePlace) {
 
 export function pageHref(page: Pick<PageRef, 'extension' | 'id' | 'place' | 'path'>) {
   if (page.path) return page.path
+  if (page.place === 'public') return `/pages/${encodeURIComponent(page.id)}`
   let base = page.place === 'admin' ? '/admin/x' : '/settings/x'
   return `${base}/${encodeURIComponent(page.extension)}/${encodeURIComponent(page.id)}`
 }
 
 export function pageApiPath(target: PageTarget) {
   let tail = `pages/${encodeURIComponent(target.extension)}/${encodeURIComponent(target.id)}`
+  if (target.place === 'public') return `/api/v1/public/pages/${encodeURIComponent(target.id)}`
   if (target.place === 'admin') return `/api/v1/admin/${tail}`
   if (target.place === 'admin-user') return `/api/v1/admin/users/${encodeURIComponent(target.subject ?? '')}/${tail}`
   return `/api/v1/${tail}`

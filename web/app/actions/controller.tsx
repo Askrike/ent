@@ -29,6 +29,7 @@ import { inboxSnapshot } from './public/shell-parts.tsx'
 import { composerSandboxes, rememberedFromCookies } from './public/new-session-dialog.tsx'
 import { childrenOf, parentOf } from './public/session-family.ts'
 import { SettingsView } from './public/settings-view.tsx'
+import { PublicPageView } from './public/public-page-view.tsx'
 import { ExtPageView } from './public/ext-page-view.tsx'
 import { pageApiPath, withQuery } from './public/page-format.ts'
 import { sidebarWidthFromCookies } from './public/sidebar-width.ts'
@@ -359,7 +360,7 @@ export default createController(routes, {
       } catch (caught) {
         return unreachablePage(context, caught)
       }
-      return authPage(context, 'Sign in', <LoginView
+      return renderDocument(context, 'Sign in', <AuthFrame pages={status.publicPages}><LoginView
           next={next}
           error={error}
           suspended={code === 'suspended' && Boolean(fromServer)}
@@ -367,7 +368,7 @@ export default createController(routes, {
           openSignup={status.signup === 'open'}
           note={status.signInNote}
           links={status.signInLinks}
-        />)
+        /></AuthFrame>)
     },
     async device(context) {
       try {
@@ -588,6 +589,39 @@ export default createController(routes, {
     },
     adminPage(context) {
       return withAdmin(context, (session) => extensionPage(context, session, 'admin', context.params.extension, context.params.page))
+    },
+    async publicPage(context) {
+      let api = createServerApi(context.request)
+      let status: Status
+      try {
+        status = await api<Status>('/api/v1/status')
+      } catch (error) {
+        return unreachablePage(context, error)
+      }
+      let id = context.params.page
+      let ref = (status.publicPages ?? []).find((entry) => entry.id === id)
+      if (!ref) {
+        let missing = (
+          <div class="auth-card">
+            <h1>Page not found</h1>
+            <p class="auth-sub">There is no page at this address.</p>
+          </div>
+        )
+        if (status.authenticated) return page(context, status, undefined, 'Not found', <div class="page doc-page">{missing}</div>, { status: 404 })
+        return renderDocument(context, 'Not found', <AuthFrame pages={status.publicPages}>{missing}</AuthFrame>, { status: 404 })
+      }
+      let loaded: ExtensionPage | null = null
+      let error: string | undefined
+      try {
+        loaded = await api<ExtensionPage>(withQuery(pageApiPath({ extension: ref.extension, id, place: 'public' }), context.url.search))
+      } catch (caught) {
+        if (!(caught instanceof ServerApiError)) return unreachablePage(context, caught)
+        error = caught.message
+      }
+      let view = <PublicPageView id={id} title={ref.title} page={loaded} error={error} pages={status.publicPages ?? []} />
+      let title = loaded?.title || ref.title
+      if (status.authenticated && status.user) return page(context, status, undefined, title, view)
+      return renderDocument(context, title, <AuthFrame document current={id} pages={status.publicPages}>{view}</AuthFrame>)
     },
     async share(context) {
       let api = createServerApi(context.request)

@@ -177,6 +177,7 @@ const (
 	PlaceSettings  Place = "settings"
 	PlaceAdmin     Place = "admin"
 	PlaceAdminUser Place = "admin-user"
+	PlacePublic    Place = "public"
 )
 
 type PageEntry struct {

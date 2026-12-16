@@ -6,7 +6,8 @@ import { Avatar, Wordmark, EntMarkShapes, Icon, IconSprite, type IconName } from
 import { SessionSwitcher } from './public/session-switcher.tsx'
 import { InboxBadge, NavMore, inboxEntries, NewSessionButton, SessionMenu, SidebarResizer, Toaster, WorkingSessions } from './public/shell-parts.tsx'
 import { defaultSidebarWidth } from './public/sidebar-width.ts'
-import type { ClaudeSession, Status } from './public/types.ts'
+import { PublicPageLinks } from './public/public-page-view.tsx'
+import type { ClaudeSession, PageRef, Status } from './public/types.ts'
 
 export type DocumentAssets = Awaited<ReturnType<typeof documentAssets>>
 
@@ -145,6 +146,7 @@ export function Shell(
               items={[
                 ...items.filter((item) => !item.tab).map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current })),
                 { href: docsUrl, label: 'Docs', icon: 'book', current: false, external: true },
+                ...(status.publicPages ?? []).map((ref) => ({ href: ref.path || `/pages/${ref.id}`, label: ref.title, icon: 'fileText' as IconName, current: path === ref.path })),
               ]}
             />
           </nav>
@@ -156,6 +158,7 @@ export function Shell(
               Docs
               <Icon name="external" size={12} class="nav-trail" />
             </a>
+            <PublicPageLinks pages={status.publicPages} current={path.startsWith('/pages/') ? path.slice('/pages/'.length) : undefined} class="public-links sidebar-pages" />
             {status.user && <UserBadge login={status.user.login || 'admin'} avatarUrl={status.user.avatarUrl} admin={status.user.admin} />}
             <SessionMenu version={status.version || 'dev'} />
           </div>
@@ -196,9 +199,9 @@ const forestRows = Array.from({ length: 4 }, (_, index) => {
   return { silhouette: `${silhouette} V300 H-200 Z`, peaks, opacity: 0.35 + index * 0.17 }
 })
 
-export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
+export function AuthFrame(handle: Handle<{ children?: RemixNode; pages?: PageRef[]; current?: string; document?: boolean }>) {
   return () => (
-    <div class="auth-page">
+    <div class={handle.props.document ? 'auth-page auth-page-doc' : 'auth-page'}>
       <a class="skip-link" href="#content">
         Skip to content
       </a>
@@ -206,13 +209,21 @@ export function AuthFrame(handle: Handle<{ children?: RemixNode }>) {
         <a href="/sessions" aria-label="ent home">
           <Wordmark size={17} />
         </a>
-        <a class="btn btn-ghost btn-sm" href="https://github.com/Askrike/ent" target="_blank" rel="noopener">
-          Docs
-        </a>
+        <span class="auth-top-actions">
+          <a class="btn btn-ghost btn-sm" href="https://github.com/Askrike/ent" target="_blank" rel="noopener">
+            Docs
+          </a>
+          {handle.props.document && (
+            <a class="btn btn-secondary btn-sm" href="/login">
+              Sign in
+            </a>
+          )}
+        </span>
       </header>
-      <main class="auth-main" id="content" tabIndex={-1}>
+      <main class={handle.props.document ? 'auth-main auth-main-doc' : 'auth-main'} id="content" tabIndex={-1}>
         {handle.props.children}
       </main>
+      {!handle.props.document && <PublicPageLinks pages={handle.props.pages} current={handle.props.current} class="public-links auth-links" />}
       <svg class="forest" viewBox="0 0 1440 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
         {forestRows.map((row, index) => (
           <g key={row.peaks}>

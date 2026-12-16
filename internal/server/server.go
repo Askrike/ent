@@ -523,6 +523,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		Signup:        s.cfg.Signup,
 	}
 	status.SignInNote, status.SignInLinks = s.signInNote()
+	status.PublicPages = s.publicPageRefs()
 	if p, ok := s.authenticate(r); ok {
 		status.Authenticated = true
 		user := s.userView(ctx, p.user)

@@ -221,3 +221,55 @@ func TestBadPageEntriesStopTheServer(t *testing.T) {
 		}
 	}
 }
+
+func TestPublicPagesOpenForEveryoneWithoutActions(t *testing.T) {
+	ext := billingPages()
+	ext.entries = append(ext.entries, extend.PageEntry{ID: "terms", Title: "Terms", Place: extend.PlacePublic})
+	s := extendedServer(t, ext)
+	alice := addUser(t, s, "alice", false)
+
+	want := api.PageRef{Extension: "billing", ID: "terms", Title: "Terms", Place: "public", Path: "/pages/terms"}
+	for _, cookie := range []*http.Cookie{nil, sessionFor(t, s, alice)} {
+		st := statusWith(t, s, cookie)
+		if len(st.PublicPages) != 1 || st.PublicPages[0] != want {
+			t.Fatalf("public pages %+v", st.PublicPages)
+		}
+		for _, ref := range st.Pages {
+			if ref.Place == "public" {
+				t.Fatalf("a public page is listed with settings pages: %+v", st.Pages)
+			}
+		}
+	}
+
+	page := decode[api.Page](t, call(s, "GET", "/api/v1/public/pages/terms", ""))
+	if page.Title != "Terms" || len(page.Sections) != 1 || page.Sections[0].Title != "Balance" {
+		t.Fatalf("page %+v", page)
+	}
+	if sec := page.Sections[0]; len(sec.Fields) != 0 || len(sec.Actions) != 0 || len(sec.Stats) != 1 {
+		t.Fatalf("a public page kept its form: %+v", sec)
+	}
+	if ext.requests[0].Viewer.ID != "" {
+		t.Fatalf("a visitor was named: %+v", ext.requests[0])
+	}
+	decode[api.Page](t, call(s, "GET", "/api/v1/public/pages/terms", userToken(t, s, alice)))
+	if ext.requests[1].Viewer.ID != alice.ID {
+		t.Fatalf("a signed-in viewer was not named: %+v", ext.requests[1])
+	}
+
+	for _, path := range []string{"/api/v1/public/pages/billing", "/api/v1/public/pages/nope", "/api/v1/pages/billing/terms"} {
+		if rec := call(s, "GET", path, userToken(t, s, alice)); rec.Code != http.StatusNotFound {
+			t.Fatalf("%s: %d", path, rec.Code)
+		}
+	}
+	if rec := call(s, "POST", "/api/v1/pages/billing/terms/actions/accept", userToken(t, s, alice)); rec.Code != http.StatusNotFound {
+		t.Fatalf("a public page took an action: %d", rec.Code)
+	}
+}
+
+func TestTwoExtensionsCannotPublishTheSamePublicPage(t *testing.T) {
+	one := &pageExtension{fakeExtension: fakeExtension{name: "one"}, entries: []extend.PageEntry{{ID: "terms", Title: "Terms", Place: extend.PlacePublic}}}
+	two := &pageExtension{fakeExtension: fakeExtension{name: "two"}, entries: []extend.PageEntry{{ID: "terms", Title: "Terms", Place: extend.PlacePublic}}}
+	if _, err := loadExtensions([]extend.Extension{one, two}); err == nil || !strings.Contains(err.Error(), "terms") {
+		t.Fatalf("err %v", err)
+	}
+}

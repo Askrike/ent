@@ -78,6 +78,9 @@ func loadExtensions(list []extend.Extension) (extensions, error) {
 				return x, err
 			}
 			x.pages = append(x.pages, pages...)
+			if err := checkPublicPages(x.pages); err != nil {
+				return x, err
+			}
 		}
 		if _, ok := e.(extend.UsageReader); ok {
 			x.exportUsage = true

@@ -214,9 +214,10 @@ export interface Status {
   signInNote?: string
   signInLinks?: ServerLink[]
   pages?: PageRef[]
+  publicPages?: PageRef[]
 }
 
-export type PagePlace = 'settings' | 'admin' | 'admin-user'
+export type PagePlace = 'settings' | 'admin' | 'admin-user' | 'public'
 
 export interface PageRef {
   extension: string

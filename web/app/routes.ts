@@ -19,6 +19,7 @@ export const routes = route({
   logins: get('/settings/logins'),
   apps: get('/settings/apps'),
   settingsPage: get('/settings/x/:extension/:page'),
+  publicPage: get('/pages/:page'),
   share: get('/share/:token'),
   file: get('/files/:token/*name'),
   manifest: get('/manifest.webmanifest'),

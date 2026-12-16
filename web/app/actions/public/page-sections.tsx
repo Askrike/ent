@@ -12,7 +12,7 @@ import { ConfirmDialog, Dialog, Spinner, prefersAutofocus } from './ui.tsx'
 
 type Pressed = { section: number; action: PageAction; form: HTMLFormElement | null }
 
-function MarkdownText(handle: Handle<{ text: string; class?: string }>) {
+export function MarkdownText(handle: Handle<{ text: string; class?: string }>) {
   return () => (
     <div class={handle.props.class ? `md ${handle.props.class}` : 'md'}>
       <Markdown blocks={parseMarkdown(handle.props.text)} />
@@ -20,7 +20,7 @@ function MarkdownText(handle: Handle<{ text: string; class?: string }>) {
   )
 }
 
-function Stats(handle: Handle<{ stats: PageStat[] }>) {
+export function Stats(handle: Handle<{ stats: PageStat[] }>) {
   return () => (
     <div class="ext-stats">
       {handle.props.stats.map((stat, index) => (
@@ -40,7 +40,7 @@ function rowLink(href: string) {
   return local ? { href: local } : { href, target: '_blank', rel: 'noopener noreferrer' }
 }
 
-function Table(handle: Handle<{ table: PageTable }>) {
+export function Table(handle: Handle<{ table: PageTable }>) {
   return () => {
     let { table } = handle.props
     if (table.rows.length === 0) return <p class="ext-table-empty muted">{table.empty || 'Nothing here yet.'}</p>

@@ -33,6 +33,7 @@ var publicRoutes = map[string]publicRoute{
 	"POST /auth/link":                               {reason: "confirms a one-time login link opened from another site; only accepted from the dashboard origin"},
 	"GET /auth/github/connect":                      {reason: "sends strangers to sign-in and checks the session itself"},
 	"GET /auth/claude/{state}":                      {reason: "redirects to Claude sign-in only for a state ent created", refuses: true},
+	"GET /api/v1/public/pages/{page}":               {reason: "terms, privacy and help pages that extensions publish for everyone, read-only"},
 	"GET /api/v1/shared/{token}":                    {reason: "read-only session share, authorized by its secret token", refuses: true},
 	"GET /api/v1/shared/{token}/events":             {reason: "read-only session share, authorized by its secret token", refuses: true},
 	"GET /api/v1/shared/{token}/images/{ref}":       {reason: "read-only session share, authorized by its secret token", refuses: true},

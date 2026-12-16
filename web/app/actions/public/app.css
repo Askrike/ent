@@ -12552,5 +12552,201 @@ video.file-media {
 @media (pointer: coarse) {
   .install-cli-os button {
     padding: 7px 12px;
+
+.auth-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-main-doc {
+  display: block;
+  padding: 8px 24px 240px;
+}
+
+.auth-main-doc .doc-page {
+  padding-top: 24px;
+}
+
+.public-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+}
+
+.public-links a {
+  color: var(--text-3);
+  text-decoration: none;
+  transition: color 120ms var(--ease);
+}
+
+.public-links a:hover {
+  color: var(--text);
+}
+
+.public-links a[aria-current='page'] {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.auth-links {
+  position: absolute;
+  inset: auto auto 18px 28px;
+  z-index: 1;
+  padding: 4px 8px;
+  margin-left: -8px;
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.sidebar-pages {
+  gap: 2px 12px;
+  padding: 0 10px 4px;
+  font-size: 12px;
+}
+
+.doc-page {
+  max-width: 760px;
+}
+
+.doc-head {
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--border);
+}
+
+.doc-title {
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  line-height: 1.15;
+}
+
+.doc-updated {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.doc-lead {
+  margin-top: 18px;
+  font-size: 16px;
+  line-height: 1.65;
+  color: var(--text-2);
+}
+
+.doc-contents {
+  margin-top: 28px;
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+}
+
+.doc-contents-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.doc-contents ol {
+  columns: 2;
+  column-gap: 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.doc-contents li {
+  break-inside: avoid;
+  padding: 3px 0;
+}
+
+.doc-contents a {
+  color: var(--text-2);
+  text-decoration: none;
+}
+
+.doc-contents a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.doc-section {
+  margin-top: 40px;
+  scroll-margin-top: 24px;
+}
+
+.doc-section-title {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.doc-anchor {
+  color: inherit;
+  text-decoration: none;
+}
+
+.doc-anchor:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+}
+
+.doc-section-note {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.doc-md {
+  margin-top: 12px;
+  font-size: 15px;
+  line-height: 1.7;
+}
+
+.doc-md li + li {
+  margin-top: 6px;
+}
+
+.doc-section .ext-stats,
+.doc-section .ext-table {
+  margin-top: 16px;
+}
+
+.doc-footnote {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.doc-foot {
+  margin-top: 56px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 760px) {
+  .doc-title {
+    font-size: 28px;
+  }
+
+  .doc-contents ol {
+    columns: 1;
+  }
+
+  .auth-main-doc {
+    padding: 0 0 220px;
+  }
+
+  .auth-links {
+    left: 16px;
   }
 }
