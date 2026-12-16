@@ -12466,3 +12466,91 @@ video.file-media {
   padding: 28px 16px;
   text-align: center;
 }
+
+.install-cli {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  text-align: left;
+}
+
+.install-cli-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.install-cli-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.install-cli-os {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-subtle);
+}
+
+.install-cli-os button {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.install-cli-os button:hover {
+  color: var(--text);
+}
+
+.install-cli-os button[aria-selected='true'] {
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
+.install-cli-pending {
+  min-height: 37px;
+}
+
+.install-cli-next code {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.grid-2 > .install-cli {
+  grid-column: 1 / -1;
+}
+
+.empty .install-cli {
+  width: 100%;
+  max-width: 520px;
+  margin-top: 12px;
+}
+
+.empty .install-cli .code {
+  width: auto;
+  margin-top: 0;
+}
+
+@media (pointer: coarse) {
+  .install-cli-os button {
+    padding: 7px 12px;
+  }
+}

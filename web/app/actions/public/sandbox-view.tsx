@@ -25,6 +25,7 @@ import {
   ConfirmDialog,
   Dialog,
   ErrorText,
+  InstallCli,
   Meter,
   RenameDialog,
   Spinner,
@@ -937,6 +938,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
             </a>
           </div>
           <div class="card-body grid-2">
+            <InstallCli next="It signs you in with GitHub and sets up Claude. Then the commands below work from any terminal." />
             <div class="stack-sm">
               <span class="label">Shell</span>
               <CodeBlock code={`ent ssh ${name}`} />

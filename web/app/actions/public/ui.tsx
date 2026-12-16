@@ -4,6 +4,7 @@ import type { Handle, RemixNode } from 'remix/component'
 import { errorMessage, type ServerLink } from './api.ts'
 import { percent, stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
+import { browserCliPlatform, cliPlatforms, installCliCommand, type CliPlatform } from './install-cli.ts'
 import { isQuietPop, quietBack, whenQuietBacksSettle } from './quiet-back.ts'
 
 export function StatusPill(handle: Handle<{ state: string; label?: string }>) {
@@ -349,6 +350,67 @@ export function CodeBlock(handle: Handle<{ code: string; prompt?: boolean; wrap?
           </code>
         </pre>
         {copy && <CopyButton value={copyValue(code)} name={copyName(copyValue(code))} />}
+      </div>
+    )
+  }
+}
+
+export function InstallCli(handle: Handle<{ title?: string; next?: RemixNode }>) {
+  let platform: CliPlatform = 'unix'
+  let origin = ''
+
+  handle.queueTask(() => {
+    platform = browserCliPlatform()
+    origin = location.origin
+    handle.update()
+  })
+
+  function choose(next: CliPlatform) {
+    platform = next
+    handle.update()
+  }
+
+  return () => {
+    let current = cliPlatforms.find((item) => item.key === platform) ?? cliPlatforms[0]
+    let command = origin ? installCliCommand(platform, origin) : ''
+    return (
+      <div class="install-cli">
+        <div class="install-cli-head">
+          <span class="install-cli-title">
+            <Icon name="download" size={14} />
+            {handle.props.title ?? 'Install the ent CLI'}
+          </span>
+          <div
+            class="install-cli-os"
+            role="tablist"
+            aria-label="Your computer’s system"
+            mix={on('keydown', (event) => {
+              let next = moveRovingFocus(event, '[role="tab"]')
+              if (next) choose(next.dataset.platform as CliPlatform)
+            })}
+          >
+            {cliPlatforms.map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                data-platform={item.key}
+                aria-selected={platform === item.key ? 'true' : 'false'}
+                tabIndex={platform === item.key ? 0 : -1}
+                mix={on('click', () => choose(item.key))}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <span class="hint">Paste this into {current.shell} on your computer:</span>
+        {command ? <CodeBlock code={command} prompt={platform === 'unix'} wrap /> : <div class="code install-cli-pending" aria-hidden="true" />}
+        <span class="hint install-cli-next">{handle.props.next ?? (
+            <>
+              It signs you in with GitHub and sets up Claude. After that, run <code>ent claude</code> to work with Claude in a sandbox.
+            </>
+          )}</span>
       </div>
     )
   }

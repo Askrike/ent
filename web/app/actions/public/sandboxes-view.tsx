@@ -13,7 +13,7 @@ import { Sparkline } from './usage-chart.tsx'
 import { quotaRoom } from './capacity.ts'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { Integrations, Sandbox, Size, User, Worker } from './types.ts'
-import { CodeBlock, ConfirmDialog, SandboxStatusPill } from './ui.tsx'
+import { ConfirmDialog, InstallCli, SandboxStatusPill } from './ui.tsx'
 import { deletionNotice } from './auto-stop.ts'
 import { every } from './poll.ts'
 
@@ -282,7 +282,13 @@ export const SandboxesView = clientEntry(
                     New sandbox
                   </button>
                 </div>
-                <CodeBlock code={'ent new\nent claude'} />
+                <InstallCli
+                  next={
+                    <>
+                      It signs you in with GitHub, sets up Claude and starts your first sandbox. After that, <code>ent new</code> makes another and <code>ent claude</code> works in it.
+                    </>
+                  }
+                />
                 {!canCreate && <p class="hint">Your workers are still getting ready. Sandboxes can start once a base image is built.</p>}
               </div>
             )

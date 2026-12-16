@@ -12,7 +12,7 @@
 
 ## The `ent` CLI on the user's computer
 
-The user installs it with `curl -fsSL $ENT_URL/install-cli.sh | sh` (macOS, Linux, WSL or Git Bash on Windows) or `irm $ENT_URL/install-cli.ps1 | iex` (Windows PowerShell), which signs in and runs `ent setup` by itself; in a terminal without that, `ent login $ENT_URL` approves the device in the browser. `ent setup` connects GitHub and Claude, sets up their local agents and starts a sandbox in one go. Every command prints JSON when piped. A sandbox name can be `current`, the last one used in that terminal (`ent use <sandbox>` sets it).
+The user installs it with `curl -fsSL $ENT_URL/install-cli.sh | sh` (macOS, Linux, WSL or Git Bash on Windows) or `irm $ENT_URL/install-cli.ps1 | iex` (Windows PowerShell), which signs in and runs `ent setup` by itself; in a terminal without that, `ent login $ENT_URL` approves the device in the browser. `ent setup` connects GitHub and Claude, sets up their local agents and starts a sandbox in one go. The dashboard shows the install command with a macOS / Linux and a Windows tab, preselected from the visitor's browser, in the empty Sandboxes page, a sandbox's Overview (Connect from your machine) and the sign-in card's Copy from a browser step. Every command prints JSON when piped. A sandbox name can be `current`, the last one used in that terminal (`ent use <sandbox>` sets it).
 
 | Area | Commands |
 |---|---|

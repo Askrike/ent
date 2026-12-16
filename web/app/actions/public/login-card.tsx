@@ -12,7 +12,7 @@ import type { ConsoleState } from './terminal-session.ts'
 import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
 import { collapsedByDefault, fieldValues, loginAccount, requestFields, servesRequest } from './saved-logins.ts'
 import type { LoginField, SavedLogin, ScreenRect, SessionEvent, SiteLoginAnswer, SiteLoginRequest } from './types.ts'
-import { CopyButton, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
+import { CopyButton, ErrorText, InstallCli, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
 type LoginWindow = ReturnType<typeof import('./login-window.ts').openLoginWindow>
 
@@ -561,9 +561,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
                   </code>
                   <CopyButton value={signinCommand(request)} label="Copy" />
                 </div>
-                <p class="login-note">
-                  No ent CLI yet? <code>curl -fsSL {location.origin}/install-cli.sh | sh</code>, or on Windows in PowerShell <code>irm {location.origin}/install-cli.ps1 | iex</code>
-                </p>
+                <InstallCli title="No ent CLI yet? Install it first" next="It signs you in to ent. When it finishes, run the command above." />
               </>
             )}
             {footer(another())}
