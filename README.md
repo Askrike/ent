@@ -11,7 +11,6 @@
 
 <p align="center">
   <a href="https://github.com/Askrike/ent/stargazers"><img src="https://img.shields.io/github/stars/Askrike/ent?style=flat&logo=github&color=3f6212" alt="GitHub stars"></a>
-  <a href="https://github.com/Askrike/ent/actions/workflows/ci.yml"><img src="https://github.com/Askrike/ent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
   <img src="https://img.shields.io/badge/microVMs-Cloud%20Hypervisor-5b6b3a" alt="Cloud Hypervisor microVMs">
   <img src="https://img.shields.io/badge/self--hosted-one%20binary-a16207" alt="Self-hosted, one binary">
