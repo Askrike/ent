@@ -24,6 +24,7 @@ icons!(
     "sandbox", "message", "repeat", "terminal", "monitor", "play", "stop", "plus", "copy", "check", "x",
     "external", "globe", "key", "chevronRight", "chevronDown", "search", "pencil", "arrowUp", "fileText",
     "filePen", "listChecks", "help", "bot", "wrench", "clock", "overview", "template", "settings", "fork", "restart", "trash", "lock",
+    "phone", "eye", "github", "cpu", "memory", "disk", "logout", "book", "maximize", "minimize", "alert", "pause", "users", "user", "link", "more", "folder", "download", "file",
 );
 
 impl AssetSource for Assets {
@@ -71,6 +72,25 @@ pub enum Icon {
     Restart,
     Trash,
     Lock,
+    Phone,
+    Eye,
+    Github,
+    Cpu,
+    Memory,
+    Disk,
+    Logout,
+    Book,
+    Maximize,
+    Minimize,
+    Alert,
+    Pause,
+    Users,
+    User,
+    Link,
+    More,
+    Folder,
+    Download,
+    File,
 }
 
 impl Icon {
@@ -109,6 +129,25 @@ impl Icon {
             Icon::Restart => "icons/restart.svg",
             Icon::Trash => "icons/trash.svg",
             Icon::Lock => "icons/lock.svg",
+            Icon::Phone => "icons/phone.svg",
+            Icon::Eye => "icons/eye.svg",
+            Icon::Github => "icons/github.svg",
+            Icon::Cpu => "icons/cpu.svg",
+            Icon::Memory => "icons/memory.svg",
+            Icon::Disk => "icons/disk.svg",
+            Icon::Logout => "icons/logout.svg",
+            Icon::Book => "icons/book.svg",
+            Icon::Maximize => "icons/maximize.svg",
+            Icon::Minimize => "icons/minimize.svg",
+            Icon::Alert => "icons/alert.svg",
+            Icon::Pause => "icons/pause.svg",
+            Icon::Users => "icons/users.svg",
+            Icon::User => "icons/user.svg",
+            Icon::Link => "icons/link.svg",
+            Icon::More => "icons/more.svg",
+            Icon::Folder => "icons/folder.svg",
+            Icon::Download => "icons/download.svg",
+            Icon::File => "icons/file.svg",
         }
     }
 }

@@ -572,9 +572,9 @@ impl Store {
         });
     }
 
-    pub fn save_template(&mut self, sandbox_id: String, name: String, cx: &mut Context<Self>) {
-        self.act(cx, "Could not save the template", move |c| c.post::<crate::api::Template>("/api/v1/templates", json!({ "name": name.trim(), "sandbox": sandbox_id })), |this, template, cx| {
-            this.toast(format!("Saving template {}", template.name), Some("The sandbox pauses while its disk is copied.".into()), false, cx);
+    pub fn save_template(&mut self, sandbox_id: String, sandbox_name: String, name: String, setup: String, cx: &mut Context<Self>) {
+        self.act(cx, "Could not save the template", move |c| c.post::<crate::api::Template>("/api/v1/templates", json!({ "name": name.trim(), "sandbox": sandbox_id, "setup": setup.trim() })), move |this, template, cx| {
+            this.toast(format!("Saving {} v{}", template.name, template.version + 1), Some(format!("Copying the disk of {sandbox_name}. The template is ready in a minute or two.")), false, cx);
             this.templates.retain(|t| t.id != template.id);
             this.templates.push(template);
             this.changed(cx);
@@ -591,20 +591,6 @@ impl Store {
             this.toast(format!("Creating {}", sandbox.name), None, false, cx);
             this.upsert_sandbox(sandbox.clone(), cx);
             done(this, sandbox, cx);
-        });
-    }
-
-    pub fn set_port(&mut self, sandbox_id: String, port: u16, public: bool, cx: &mut Context<Self>) {
-        let path = format!("{}/ports", api::sandbox_path(&sandbox_id));
-        self.act(cx, "Could not change the port", move |c| c.post::<serde_json::Value>(&path, json!({ "port": port, "public": public })), move |this, _, cx| {
-            this.toast(if public { format!("Port {port} is public") } else { format!("Port {port} is private") }, None, false, cx);
-        });
-    }
-
-    pub fn remove_port(&mut self, sandbox_id: String, port: u16, cx: &mut Context<Self>) {
-        let path = format!("{}/ports/{}", api::sandbox_path(&sandbox_id), port);
-        self.act(cx, "Could not remove the port", move |c| c.delete(&path), move |this, _, cx| {
-            this.toast(format!("Stopped sharing port {port}"), None, false, cx);
         });
     }
 
@@ -1258,7 +1244,7 @@ impl Store {
         .detach();
     }
 
-    fn upsert_sandbox(&mut self, sandbox: Sandbox, cx: &mut Context<Self>) {
+    pub fn upsert_sandbox(&mut self, sandbox: Sandbox, cx: &mut Context<Self>) {
         match self.sandboxes.iter_mut().find(|s| s.id == sandbox.id) {
             Some(existing) => *existing = sandbox,
             None => {

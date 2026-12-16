@@ -127,59 +127,116 @@ impl Workspace {
         let theme = *cx.theme();
         let store = self.store.read(cx);
         let mut templates = store.templates.clone();
+        let loaded = store.templates_loaded;
+        let sandboxes: Vec<(String, String)> = store.sandboxes.iter().map(|s| (s.name.clone(), s.id.clone())).collect();
+        let zone = self.user_zone(cx);
         templates.sort_by_key(|t| t.name.to_lowercase());
-        let mut list = ui::grouped(&theme);
-        if templates.is_empty() {
-            list = list.child(
-                div()
-                    .p_5()
-                    .text_size(px(13.))
-                    .line_height(px(19.))
-                    .text_color(theme.faint)
-                    .child(if store.templates_loaded { "No templates yet. Open a sandbox you have set up and choose Save as template." } else { "Loading…" }),
-            );
-        }
-        for (i, template) in templates.iter().enumerate() {
-            let ready = template.state == "ready";
-            let detail = format!(
-                "v{} · {} · {} CPU · {}{}",
-                template.version,
-                if template.size.is_empty() { "custom" } else { &template.size },
-                template.cpus,
-                gb(template.memory_mb),
-                if template.source_name.is_empty() { String::new() } else { format!(" · from {}", template.source_name) }
-            );
-            let name = template.name.clone();
-            list = list.child(
-                row(i, &theme)
-                    .child(ui::icon(Icon::Template, 15., theme.muted))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap_0p5()
-                            .child(div().text_size(px(13.5)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(template.name.clone()))
-                            .child(div().text_size(px(12.)).text_color(theme.faint).truncate().child(detail))
-                            .when(!template.setup.is_empty(), |d| d.child(ui::mono(template.setup.clone()).text_size(px(11.5)).text_color(theme.faint).truncate()))
-                            .when(!template.error.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.danger).child(template.error.clone()))),
-                    )
-                    .when(!ready, |d| d.child(ui::chip(template.state.clone(), if template.state == "failed" { theme.danger } else { theme.link })))
-                    .child(
-                        button(("template-new", i), "New sandbox")
-                            .icon(Icon::Plus)
-                            .small()
-                            .disabled(!ready)
-                            .on_click(cx.listener(move |this, _, window, cx| this.run(Command::NewFromTemplate(name.clone()), window, cx))),
-                    ),
-            );
-        }
+        let list = if templates.is_empty() {
+            let copied = self.sandbox_ui.copied.clone().unwrap_or_default();
+            ui::grouped(&theme)
+                .p_8()
+                .items_center()
+                .gap_2()
+                .child(ui::icon(Icon::Template, 24., theme.faint))
+                .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(if loaded { "No templates yet" } else { "Loading…" }))
+                .when(loaded, |d| {
+                    d.child(div().max_w(px(520.)).text_center().text_size(px(13.)).line_height(px(19.)).text_color(theme.muted).child("Prepare a sandbox once: clone the repo, install dependencies and sign in where needed. Then open it and choose Save as template. Every sandbox made from the template starts from a copy of that disk, and an optional setup command brings it up to date on first boot."))
+                        .child(div().pt_2().child(button("templates-go", "Go to sandboxes").icon(Icon::Sandbox).primary().on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Sandboxes, window, cx)))))
+                        .child(div().w(px(420.)).pt_2().child(self.copy_block("templates-empty-cli", "ent template save mossy-oak web-stack\nent new --from web-stack".to_string(), &copied, cx)))
+                })
+                .into_any_element()
+        } else {
+            let mut list = ui::grouped(&theme);
+            for (i, template) in templates.iter().enumerate() {
+                let version = if template.version > 0 { format!("v{}", template.version) } else { "\u{2014}".to_string() };
+                let sized = template.cpus > 0 && template.memory_mb > 0 && template.disk_gb > 0;
+                let source = sandboxes.iter().find(|(name, _)| *name == template.source_name).map(|(_, id)| id.clone());
+                let name = template.name.clone();
+                let doomed = template.clone();
+                let mut meta = div().flex().items_center().gap_1p5().text_size(px(12.)).text_color(theme.faint).min_w_0().child(version.clone());
+                if sized {
+                    meta = meta.child("·").child(if template.size.is_empty() { "custom".to_string() } else { template.size.clone() }).child("·").child(crate::parts::size_summary(template.cpus, template.memory_mb, template.disk_gb));
+                }
+                if !template.source_name.is_empty() {
+                    meta = meta.child("·").child("from").child(match source {
+                        Some(id) => div().id(("template-source", i)).text_color(theme.link).cursor_pointer().child(template.source_name.clone()).on_click(cx.listener(move |this, _, window, cx| this.navigate(Route::Sandbox(id.clone()), window, cx))).into_any_element(),
+                        None => div().child(template.source_name.clone()).into_any_element(),
+                    });
+                }
+                if !template.node_name.is_empty() {
+                    meta = meta.child("·").child(div().truncate().child(template.node_name.clone()));
+                }
+                let updated = crate::parts::format_date(&template.updated_at, &zone);
+                meta = meta.child("·").child(div().id(("template-updated", i)).child(format!("updated {}", crate::parts::time_ago(&template.updated_at))).tooltip(move |_, cx| cx.new(|_| crate::parts::TipText(updated.clone().into())).into()));
+                let state: Option<(String, gpui::Hsla)> = match template.state.as_str() {
+                    "saving" => Some((if template.version > 0 { format!("Saving v{}", template.version + 1) } else { "Saving".into() }, theme.link)),
+                    "failed" => Some(("Failed".into(), theme.danger)),
+                    _ => None,
+                };
+                let error = (!template.error.is_empty()).then(|| if template.state == "failed" { template.error.clone() } else { format!("Last save failed, {version} kept: {}", template.error) });
+                list = list.child(
+                    row(i, &theme)
+                        .child(ui::icon(Icon::Template, 15., theme.muted))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(div().flex().items_center().gap_2().child(div().truncate().text_size(px(13.5)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(template.name.clone())).when_some(state, |d, (label, color)| d.child(ui::chip(label, color))))
+                                .child(meta)
+                                .when(!template.setup.is_empty(), |d| d.child(ui::mono(template.setup.clone()).text_size(px(11.5)).text_color(theme.faint).truncate()))
+                                .when_some(error, |d, error| d.child(div().text_size(px(12.)).text_color(theme.danger).child(error))),
+                        )
+                        .child(
+                            ui::icon_button(("template-delete", i), Icon::Trash, &theme)
+                                .tooltip(|_, cx| cx.new(|_| crate::workspace::Tip("Delete")).into())
+                                .on_click(cx.listener(move |this, _, window, cx| this.ask_delete_template(doomed.clone(), window, cx))),
+                        )
+                        .when(template.version > 0, |d| {
+                            d.child(button(("template-new", i), "New sandbox").icon(Icon::Plus).small().on_click(cx.listener(move |this, _, window, cx| this.run(Command::NewFromTemplate(name.clone()), window, cx))))
+                        }),
+                );
+            }
+            list.into_any_element()
+        };
         page("templates", &theme).child(
             column()
-                .child(heading("Templates", "Prepared sandboxes to start new ones from in seconds, disk and all.".into(), None, &theme))
+                .child(heading("Templates", "Frozen copies of a prepared sandbox. New sandboxes and routine runs start from them in seconds.".into(), None, &theme))
                 .child(list),
         )
+    }
+
+    fn ask_delete_template(&mut self, template: api::Template, window: &mut Window, cx: &mut Context<Self>) {
+        let name = template.name.clone();
+        self.confirm(
+            format!("Delete {name}?"),
+            "The saved disk is removed and new sandboxes can no longer start from it. Sandboxes already made from it are not affected. Routines that start from the template must be changed or deleted first.",
+            "Delete template",
+            true,
+            move |this, _, cx| {
+                let id = template.id.clone();
+                let path = format!("/api/v1/templates/{}", api::escape(&id));
+                let task = crate::parts::request(&this.store, cx, move |c| c.delete(&path));
+                cx.spawn(async move |this, cx| {
+                    let result = task.await;
+                    this.update(cx, |this, cx| {
+                        this.store.update(cx, |store, cx| match result {
+                            Ok(()) => {
+                                store.templates.retain(|t| t.id != id);
+                                store.toast(format!("Deleted {name}"), Some("Sandboxes made from it keep running.".into()), false, cx);
+                            }
+                            Err(error) => store.toast(format!("Could not delete {name}"), Some(error.message), true, cx),
+                        });
+                    })
+                    .ok();
+                })
+                .detach();
+            },
+            window,
+            cx,
+        );
     }
 
     pub fn render_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

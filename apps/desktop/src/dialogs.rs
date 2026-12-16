@@ -24,7 +24,6 @@ pub enum DialogEvent {
     NewSandbox { name: String, size: String },
     Rename { sandbox_id: String, name: String },
     Fork { sandbox_id: String, name: String },
-    SaveTemplate { sandbox_id: String, name: String },
     Delete { sandbox_id: String },
     Power { sandbox_id: String, restart: bool },
     FromTemplate { template: String, name: String },
@@ -51,9 +50,8 @@ pub enum Kind {
     NewSession,
     NewSandbox,
     Rename { sandbox_id: String },
-    Fork { sandbox_id: String },
-    SaveTemplate { sandbox_id: String },
-    Delete { sandbox_id: String, name: String },
+    Fork { sandbox_id: String, name: String, running: bool },
+    Delete { sandbox_id: String, name: String, offline_worker: Option<String> },
     Power { sandbox_id: String, name: String, restart: bool },
     FromTemplate { template: String },
     EnvVar,
@@ -62,7 +60,7 @@ pub enum Kind {
 
 impl Kind {
     fn confirm_only(&self) -> bool {
-        matches!(self, Kind::Power { .. } | Kind::Confirm { .. })
+        matches!(self, Kind::Power { .. } | Kind::Confirm { .. } | Kind::Delete { .. })
     }
 }
 
@@ -72,6 +70,7 @@ pub struct Dialog {
     choices: Vec<Choice>,
     selected: usize,
     note: Option<SharedString>,
+    hint: Option<SharedString>,
     confirm_focus: FocusHandle,
     models: Vec<(String, String)>,
     model: usize,
@@ -95,7 +94,7 @@ impl Dialog {
         } else {
             input.read(cx).focus_handle(cx).focus(window, cx);
         }
-        Self { kind, input, choices, selected, note: None, confirm_focus, models: Vec::new(), model: 0, subagents: Vec::new(), subagent: 0, _subscription: subscription }
+        Self { kind, input, choices, selected, note: None, hint: None, confirm_focus, models: Vec::new(), model: 0, subagents: Vec::new(), subagent: 0, _subscription: subscription }
     }
 
     pub fn new_session(choices: Vec<Choice>, selected: usize, models: ModelPick, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -169,6 +168,19 @@ impl Dialog {
         Self::build(Kind::Rename { sandbox_id }, input, Vec::new(), 0, window, cx)
     }
 
+    pub fn fork(sandbox_id: String, name: String, running: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let placeholder = format!("{name}-fork");
+        let input = cx.new(|cx| TextInput::new(cx, placeholder));
+        let mut dialog = Self::build(Kind::Fork { sandbox_id, name, running }, input, Vec::new(), 0, window, cx);
+        dialog.hint = Some("Optional. Lowercase letters, digits and dashes, up to 40 characters.".into());
+        dialog
+    }
+
+    pub fn delete(sandbox_id: String, name: String, offline_worker: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let input = cx.new(|cx| TextInput::new(cx, ""));
+        Self::build(Kind::Delete { sandbox_id, name, offline_worker }, input, Vec::new(), 0, window, cx)
+    }
+
     pub fn single(kind: Kind, placeholder: &str, initial: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let placeholder = placeholder.to_string();
         let initial = initial.to_string();
@@ -210,19 +222,13 @@ impl Dialog {
                 }
                 cx.emit(DialogEvent::Rename { sandbox_id: sandbox_id.clone(), name: text });
             }
-            Kind::Fork { sandbox_id } => cx.emit(DialogEvent::Fork { sandbox_id: sandbox_id.clone(), name: text }),
-            Kind::SaveTemplate { sandbox_id } => {
-                if text.is_empty() {
-                    return self.warn("Give the template a name.", cx);
+            Kind::Fork { sandbox_id, .. } => {
+                if !text.is_empty() && !valid_name(&text) {
+                    return self.warn("Lowercase letters, digits and dashes, up to 40 characters, with at least one letter", cx);
                 }
-                cx.emit(DialogEvent::SaveTemplate { sandbox_id: sandbox_id.clone(), name: text });
+                cx.emit(DialogEvent::Fork { sandbox_id: sandbox_id.clone(), name: text })
             }
-            Kind::Delete { sandbox_id, name } => {
-                if &text != name {
-                    return self.warn("Type the sandbox's name exactly to delete it.", cx);
-                }
-                cx.emit(DialogEvent::Delete { sandbox_id: sandbox_id.clone() });
-            }
+            Kind::Delete { sandbox_id, .. } => cx.emit(DialogEvent::Delete { sandbox_id: sandbox_id.clone() }),
             Kind::Power { sandbox_id, restart, .. } => cx.emit(DialogEvent::Power { sandbox_id: sandbox_id.clone(), restart: *restart }),
             Kind::FromTemplate { template } => cx.emit(DialogEvent::FromTemplate { template: template.clone(), name: text }),
             Kind::EnvVar => {
@@ -281,14 +287,30 @@ impl Render for Dialog {
                 (format!("Restart {name}?").into(), "This reboots the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Restart sandbox".into(), "")
             }
             Kind::Power { name, restart: false, .. } => {
-                (format!("Stop {name}?").into(), "This shuts the sandbox down and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Stop sandbox".into(), "")
+                (format!("Stop {name}?").into(), "This shuts down the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Stop sandbox".into(), "")
             }
             Kind::NewSession => ("New Claude session".into(), "Claude starts in the sandbox you pick and works on your prompt.".into(), "Start Session".into(), "Sandbox"),
             Kind::NewSandbox => ("New sandbox".into(), "A fresh Linux sandbox with Claude Code, Chrome and your GitHub access.".into(), "Create Sandbox".into(), "Size"),
             Kind::Rename { .. } => ("Rename sandbox".into(), "".into(), "Rename".into(), ""),
-            Kind::Fork { .. } => ("Fork sandbox".into(), "A new sandbox with a copy of this one's disk. Leave the name empty for a random one.".into(), "Fork".into(), ""),
-            Kind::SaveTemplate { .. } => ("Save as template".into(), "New sandboxes can start from a copy of this disk. The sandbox pauses for a moment while it is copied.".into(), "Save Template".into(), ""),
-            Kind::Delete { .. } => ("Delete sandbox".into(), "This deletes the sandbox and its disk for good. Type its name to confirm.".into(), "Delete".into(), ""),
+            Kind::Fork { name, running, .. } => (
+                format!("Fork {name}").into(),
+                if *running {
+                    "Copies the disk into a new sandbox. Files, packages and Claude history carry over; running processes don't. Anything writing to this sandbox's disk waits until the copy is made, which takes a minute or more with several GB of data; stop it first to avoid that.".into()
+                } else {
+                    "Copies the disk into a new sandbox. Files, packages and Claude history carry over.".into()
+                },
+                "Fork sandbox".into(),
+                "Name",
+            ),
+            Kind::Delete { name, offline_worker, .. } => (
+                format!("Delete {name}?").into(),
+                match offline_worker {
+                    Some(worker) => format!("This permanently deletes the sandbox and its disk, including any uncommitted work. Pushed branches on GitHub are not affected. {worker} is offline, so the sandbox shows as deleting until it reconnects.").into(),
+                    None => "This permanently deletes the sandbox and its disk, including any uncommitted work. Pushed branches on GitHub are not affected.".into(),
+                },
+                "Delete sandbox".into(),
+                "",
+            ),
             Kind::FromTemplate { .. } => ("New sandbox from template".into(), "Leave the name empty for a random one.".into(), "Create Sandbox".into(), ""),
             Kind::EnvVar => ("Environment variable".into(), "Every sandbox you own sees it within seconds, running ones included. Write NAME=value.".into(), "Save".into(), ""),
         };
@@ -339,7 +361,8 @@ impl Render for Dialog {
             .child(self.input.clone());
         let has_choices = !self.choices.is_empty();
         let confirm_only = self.kind.confirm_only();
-        let danger = matches!(self.kind, Kind::Confirm { danger: true, .. });
+        let danger = matches!(self.kind, Kind::Confirm { danger: true, .. } | Kind::Delete { .. });
+        let field_label = matches!(self.kind, Kind::Fork { .. }).then_some(choice_label);
         let mut parts: Vec<gpui::AnyElement> = Vec::new();
         if confirm_only {
         } else if multiline {
@@ -364,7 +387,16 @@ impl Render for Dialog {
             if has_choices {
                 parts.push(choices.into_any_element());
             }
-            parts.push(field.into_any_element());
+            parts.push(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1p5()
+                    .when_some(field_label, |d, label| d.child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.muted).child(label)))
+                    .child(field)
+                    .when_some(self.hint.clone(), |d, hint| d.child(div().text_size(px(12.)).text_color(theme.faint).child(hint)))
+                    .into_any_element(),
+            );
         }
         div()
             .key_context("Dialog")
@@ -417,4 +449,12 @@ impl Render for Dialog {
                     ),
             )
     }
+}
+
+pub fn valid_name(name: &str) -> bool {
+    name.len() <= 40
+        && name.chars().any(|c| c.is_ascii_lowercase())
+        && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !name.starts_with('-')
+        && !name.ends_with('-')
 }
