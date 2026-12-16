@@ -8888,6 +8888,22 @@ body:has(.ask-done.is-sending) .transcript-waiting {
     position: absolute;
     inset: -11px -4px;
   }
+  .usage-range,
+  .app-chip,
+  .install-cli-os button {
+    position: relative;
+  }
+  .usage-range::before {
+    content: '';
+    position: absolute;
+    inset: -9px -1px;
+  }
+  .app-chip::before,
+  .install-cli-os button::before {
+    content: '';
+    position: absolute;
+    inset: -6px -2px;
+  }
   .claude-account-actions .btn-sm {
     min-width: 44px;
   }
@@ -11041,8 +11057,8 @@ video.file-media {
   }
   .app-chips {
     flex-wrap: nowrap;
-    margin-right: -16px;
-    padding-right: 16px;
+    margin: -6px -16px 14px 0;
+    padding: 6px 16px 6px 0;
     overflow-x: auto;
     scrollbar-width: none;
   }
