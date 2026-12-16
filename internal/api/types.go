@@ -430,6 +430,7 @@ type APIToken struct {
 	CreatedAt  time.Time  `json:"createdAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 	ExpiresAt  *time.Time `json:"expiresAt,omitempty"`
+	Connector  bool       `json:"connector,omitempty"`
 }
 
 type CreateAPITokenRequest struct {

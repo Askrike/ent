@@ -486,7 +486,7 @@ ent mcp install       # claude mcp add --scope user ent -- ent mcp
 ent skills install    # writes the skills to ~/.claude/skills
 ```
 
-The same tools are also served remotely at `https://<your server>/mcp` (Streamable HTTP) for an API token, for MCP clients that cannot run the CLI: `claude mcp add --transport http ent https://<your server>/mcp --header "Authorization: Bearer <token>"`. Create the token in Settings → API tokens.
+The same tools are also served remotely at `https://<your server>/mcp` (Streamable HTTP) for an API token, for MCP clients that cannot run the CLI: `claude mcp add --transport http ent https://<your server>/mcp --header "Authorization: Bearer <token>"`. Create the token in Settings → API tokens. Clients that sign in with OAuth need no token: in claude.ai, Claude Desktop or the Claude phone app, add a custom connector (Settings → Connectors) with the URL `https://<your server>/mcp`, sign in to ent and press Connect. ent registers the client itself, issues it a token that is replaced every hour, never gives it admin rights, and lists it under Settings → API tokens, where removing it disconnects it.
 
 The **MCP server** gives any MCP client:
 

@@ -336,12 +336,13 @@ type TokenOwner struct {
 	UserID       string
 	SandboxID    string
 	SandboxAdmin bool
+	GrantID      string
 }
 
 func (s *Store) APITokenByHash(ctx context.Context, hash string) (TokenOwner, error) {
 	var o TokenOwner
 	var adminFlag int
-	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0) FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)`, hash, time.Now().Unix()).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag)
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0), t.grant_id FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)`, hash, time.Now().Unix()).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag, &o.GrantID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, ErrNotFound
 	}
@@ -403,7 +404,7 @@ func (s *Store) DeleteSandboxTokens(ctx context.Context, sandboxID string) error
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToken, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, prefix, created_at, last_used_at, expires_at FROM api_tokens WHERE sandbox_id = '' AND user_id = ? ORDER BY created_at DESC`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.name, t.prefix, COALESCE(g.created_at, t.created_at), t.last_used_at, t.expires_at, t.grant_id != '' FROM api_tokens t LEFT JOIN oauth_grants g ON g.id = t.grant_id WHERE t.sandbox_id = '' AND t.user_id = ? ORDER BY 4 DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -413,26 +414,39 @@ func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToke
 		var t api.APIToken
 		var created int64
 		var last, expires sql.NullInt64
-		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last, &expires); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last, &expires, &t.Connector); err != nil {
 			return nil, err
 		}
 		t.CreatedAt = time.Unix(created, 0).UTC()
 		t.LastUsedAt = fromUnix(last)
-		t.ExpiresAt = fromUnix(expires)
+		if !t.Connector {
+			t.ExpiresAt = fromUnix(expires)
+		}
 		out = append(out, t)
 	}
 	return out, rows.Err()
 }
 
 func (s *Store) DeleteAPIToken(ctx context.Context, id, userID string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE id = ? AND user_id = ? AND sandbox_id = ''`, id, userID)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	defer tx.Rollback()
+	var grantID string
+	err = tx.QueryRowContext(ctx, `DELETE FROM api_tokens WHERE id = ? AND user_id = ? AND sandbox_id = '' RETURNING grant_id`, id, userID).Scan(&grantID)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNotFound
 	}
-	return nil
+	if err != nil {
+		return err
+	}
+	if grantID != "" {
+		if err := deleteGrant(ctx, tx, grantID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 const MaxPendingDeviceCodes = 1000

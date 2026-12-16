@@ -2,7 +2,6 @@ package store
 
 import (
 	"fmt"
-	"strconv"
 	"testing"
 	"time"
 
@@ -369,10 +368,14 @@ func TestSignupsCountUsersFromBeforeTheCounter(t *testing.T) {
 	if _, err := s.db.ExecContext(ctx, `DELETE FROM daily_counts WHERE name = 'signups' AND day < ?`, Day(now)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE settings SET value = ? WHERE key = ?`, strconv.Itoa(len(migrations)-1), schemaVersionKey); err != nil {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := migrate(ctx, s.db, migrations); err != nil {
+	if err := execAll(backfillSignups)(ctx, tx); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	signups, err := s.DailyCounts(ctx, "signups", 30, now)

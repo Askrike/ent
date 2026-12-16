@@ -197,6 +197,7 @@ export interface ApiToken {
   createdAt: string
   lastUsedAt?: string
   expiresAt?: string
+  connector?: boolean
 }
 
 export interface Status {

@@ -1225,10 +1225,12 @@ export const SettingsView = clientEntry(
                       {tokens.map((token) => (
                         <tr key={token.id}>
                           <td>{token.name}</td>
-                          <td class="mono small muted">{token.prefix}…</td>
+                          <td class={token.connector ? 'small muted' : 'mono small muted'}>{token.connector ? 'Connected app' : `${token.prefix}…`}</td>
                           <td class="hide-sm muted small">{formatDate(token.createdAt, handle.props.user?.timezone || 'UTC')}</td>
                           <td class="hide-sm muted small">{timeAgo(token.lastUsedAt, now)}</td>
-                          <td class="hide-sm muted small">{token.expiresAt ? formatDate(token.expiresAt, handle.props.user?.timezone || 'UTC') : 'Never'}</td>
+                          <td class="hide-sm muted small">
+                            {token.connector ? 'After 90 days unused' : token.expiresAt ? formatDate(token.expiresAt, handle.props.user?.timezone || 'UTC') : 'Never'}
+                          </td>
                           <td class="actions">
                             <button
                               type="button"
@@ -1237,9 +1239,11 @@ export const SettingsView = clientEntry(
                               title="Revoke"
                               mix={on('click', () => {
                                 confirm = {
-                                  title: `Revoke “${token.name}”?`,
-                                  body: 'Anything using this token stops working immediately.',
-                                  label: 'Revoke token',
+                                  title: token.connector ? `Disconnect “${token.name}”?` : `Revoke “${token.name}”?`,
+                                  body: token.connector
+                                    ? `${token.name} can no longer use your ent account. To use it again, connect it again from ${token.name}.`
+                                    : 'Anything using this token stops working immediately.',
+                                  label: token.connector ? 'Disconnect' : 'Revoke token',
                                   action: async () => {
                                     await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' })
                                     tokens = tokens.filter((other) => other.id !== token.id)

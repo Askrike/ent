@@ -91,6 +91,7 @@ type gates struct {
 	poll     *gate
 	link     *gate
 	register *gate
+	oauth    *gate
 	webhooks *limiter
 }
 
@@ -101,6 +102,7 @@ func newGates(webhookRate bucketRate) gates {
 		poll:     newGate(bucketRate{burst: 40, every: 500 * time.Millisecond}, bucketRate{burst: 400, every: 10 * time.Millisecond}),
 		link:     newGate(bucketRate{burst: 10, every: 6 * time.Second}, bucketRate{burst: 60, every: time.Second}),
 		register: newGate(bucketRate{burst: 10, every: 6 * time.Second}, bucketRate{burst: 60, every: time.Second}),
+		oauth:    newGate(bucketRate{burst: 60, every: time.Second}, bucketRate{burst: 120, every: 100 * time.Millisecond}),
 		webhooks: newLimiter(webhookRate, 100000),
 	}
 }

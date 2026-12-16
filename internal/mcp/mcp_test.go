@@ -200,3 +200,47 @@ func TestServerAnnouncesEntsPicture(t *testing.T) {
 		t.Fatalf("server icons %+v", icons)
 	}
 }
+
+func TestEveryEntToolTellsClientsWhetherItChangesThings(t *testing.T) {
+	session := connect(t)
+	tools, err := session.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools.Tools {
+		if strings.HasPrefix(tool.Name, "desktop_") {
+			continue
+		}
+		a := tool.Annotations
+		if a == nil || a.Title == "" {
+			t.Errorf("%s has no annotations; add it to readOnlyTools, destructiveTools or additiveTools", tool.Name)
+			continue
+		}
+		if !a.ReadOnlyHint && a.DestructiveHint == nil {
+			t.Errorf("%s changes things but does not say whether it is destructive", tool.Name)
+		}
+	}
+	for _, names := range []map[string]string{readOnlyTools, destructiveTools, additiveTools} {
+		for name := range names {
+			if !slices.ContainsFunc(tools.Tools, func(tool *sdk.Tool) bool { return tool.Name == name }) {
+				t.Errorf("annotations list %s, which is not a tool", name)
+			}
+		}
+	}
+}
+
+func TestConnectorWaitsStayUnderTheClientTimeout(t *testing.T) {
+	opts := Options{MaxWaitSeconds: 200}
+	if got := opts.wait(0, 1800, 1800); got != 200 {
+		t.Errorf("default wait %d", got)
+	}
+	if got := opts.wait(3600, 1800, 7200); got != 200 {
+		t.Errorf("requested wait %d", got)
+	}
+	if got := opts.wait(30, 1800, 1800); got != 30 {
+		t.Errorf("short wait %d", got)
+	}
+	if got := (Options{}).wait(0, 1800, 1800); got != 1800 {
+		t.Errorf("unlimited default %d", got)
+	}
+}

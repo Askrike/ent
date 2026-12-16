@@ -80,6 +80,7 @@ var migrations = []migration{
 	execAll(usageSchema),
 	execAll(adminSchema...),
 	execAll(backfillSignups),
+	execAll(oauthSchema...),
 }
 
 func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {

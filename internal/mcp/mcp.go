@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -304,10 +305,26 @@ func NewServer() *sdk.Server {
 	return sdk.NewServer(&sdk.Implementation{Name: "ent", Title: "ent sandboxes", Version: version.Version, Icons: brand.MCPIcons()}, &sdk.ServerOptions{Instructions: instructions})
 }
 
+type Options struct {
+	MaxWaitSeconds int
+}
+
+func (o Options) wait(requested, fallback, limit int) int {
+	if o.MaxWaitSeconds > 0 {
+		limit = min(limit, o.MaxWaitSeconds)
+		fallback = min(fallback, o.MaxWaitSeconds)
+	}
+	return waitSeconds(requested, fallback, limit)
+}
+
 func Register(s *sdk.Server, c *client.Client) {
+	RegisterWith(s, c, Options{})
+}
+
+func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 	versions := &versionWatch{c: c}
 
-	sdk.AddTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List all sandboxes with their state, size, worker and published ports."},
+	addTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List all sandboxes with their state, size, worker and published ports."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
 			list, err := c.ListSandboxes(ctx)
 			if err != nil {
@@ -320,7 +337,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return out, nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute). Pick a named size or a custom one that fits a worker's free memory (see list_workers)."},
+	addTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute). Pick a named size or a custom one that fits a worker's free memory (see list_workers)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
 			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, Group: in.Group, From: in.From, Tools: toolSwitches(nil, in.Without), AutoStop: in.AutoStop})
 			if err != nil {
@@ -348,7 +365,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return out, nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "set_sandbox_tools", Description: "Turn the tools Claude Code gets inside a sandbox on or off. browser: Playwright MCP on the desktop Chrome plus agent-browser and playwright-cli with WebKit and Firefox. devtools: Chrome DevTools MCP. android: an Android 14 phone (ent-android, agent-device). desktop: the desktop MCP server. Every tool is on in a new sandbox; a running sandbox is updated right away, and Claude Code picks the change up in its next session."},
+	addTool(s, &sdk.Tool{Name: "set_sandbox_tools", Description: "Turn the tools Claude Code gets inside a sandbox on or off. browser: Playwright MCP on the desktop Chrome plus agent-browser and playwright-cli with WebKit and Firefox. devtools: Chrome DevTools MCP. android: an Android 14 phone (ent-android, agent-device). desktop: the desktop MCP server. Every tool is on in a new sandbox; a running sandbox is updated right away, and Claude Code picks the change up in its next session."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in toolsInput) (*sdk.CallToolResult, any, error) {
 			sb, err := c.SetSandboxTools(ctx, in.Sandbox, toolSwitches(in.On, in.Off))
 			if err != nil {
@@ -357,7 +374,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(sb), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "fork_sandbox", Description: "Copy a sandbox, disk and all, into a new sandbox and wait until the copy is running. Files, installed packages, git checkouts and Claude Code history carry over; running processes do not. Use it to set an environment up once and fan out several agents from it, or to try something risky on a copy."},
+	addTool(s, &sdk.Tool{Name: "fork_sandbox", Description: "Copy a sandbox, disk and all, into a new sandbox and wait until the copy is running. Files, installed packages, git checkouts and Claude Code history carry over; running processes do not. Use it to set an environment up once and fan out several agents from it, or to try something risky on a copy."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in forkInput) (*sdk.CallToolResult, any, error) {
 			sb, err := c.ForkSandbox(ctx, in.Sandbox, api.ForkSandboxRequest{Name: in.Name})
 			if err != nil {
@@ -372,7 +389,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(sb), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "get_sandbox", Description: "Get details about one sandbox."},
+	addTool(s, &sdk.Tool{Name: "get_sandbox", Description: "Get details about one sandbox."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in sandboxRef) (*sdk.CallToolResult, any, error) {
 			sb, err := c.GetSandbox(ctx, in.Sandbox)
 			if err != nil {
@@ -389,7 +406,7 @@ func Register(s *sdk.Server, c *client.Client) {
 		{"stop_sandbox", "stop", "Shut a sandbox down. Its disk is kept; start it again later.", 5 * time.Minute},
 	} {
 		action := action
-		sdk.AddTool(s, &sdk.Tool{Name: action.name, Description: action.desc},
+		addTool(s, &sdk.Tool{Name: action.name, Description: action.desc},
 			func(ctx context.Context, _ *sdk.CallToolRequest, in sandboxRef) (*sdk.CallToolResult, any, error) {
 				sb, err := c.SandboxAction(ctx, in.Sandbox, action.verb, false)
 				if err != nil {
@@ -409,7 +426,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			})
 	}
 
-	sdk.AddTool(s, &sdk.Tool{Name: "delete_sandbox", Description: "Permanently delete a sandbox and its disk, and wait until it is gone."},
+	addTool(s, &sdk.Tool{Name: "delete_sandbox", Description: "Permanently delete a sandbox and its disk, and wait until it is gone."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in sandboxRef) (*sdk.CallToolResult, any, error) {
 			if err := c.DeleteSandbox(ctx, in.Sandbox, false); err != nil {
 				return nil, nil, err
@@ -422,7 +439,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text("deleted " + in.Sandbox), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "exec", Description: "Run a bash command in a sandbox and return stdout, stderr and the exit code. For long-running servers, start them in the background (e.g. 'nohup npm run dev > dev.log 2>&1 &')."},
+	addTool(s, &sdk.Tool{Name: "exec", Description: "Run a bash command in a sandbox and return stdout, stderr and the exit code. For long-running servers, start them in the background (e.g. 'nohup npm run dev > dev.log 2>&1 &')."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in execInput) (*sdk.CallToolResult, any, error) {
 			if in.Timeout <= 0 {
 				in.Timeout = 120
@@ -447,7 +464,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return out, nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "write_file", Description: "Create or overwrite a file in a sandbox (parent directories are created)."},
+	addTool(s, &sdk.Tool{Name: "write_file", Description: "Create or overwrite a file in a sandbox (parent directories are created)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in writeInput) (*sdk.CallToolResult, any, error) {
 			if err := writeFile(ctx, c, in.Sandbox, in.Path, in.Content); err != nil {
 				return nil, nil, err
@@ -455,7 +472,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(fmt.Sprintf("wrote %d bytes to %s", len(in.Content), in.Path)), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "read_file", Description: "Read a text file from a sandbox, up to 1 MB at a time; use offset to read further."},
+	addTool(s, &sdk.Tool{Name: "read_file", Description: "Read a text file from a sandbox, up to 1 MB at a time; use offset to read further."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in readInput) (*sdk.CallToolResult, any, error) {
 			limit := in.Limit
 			if limit <= 0 || limit > readFileMax {
@@ -478,7 +495,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return out, nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "host_port", Description: "Publish a port of a sandbox at an HTTPS URL. Private URLs carry a signed token valid for 7 days."},
+	addTool(s, &sdk.Tool{Name: "host_port", Description: "Publish a port of a sandbox at an HTTPS URL. Private URLs carry a signed token valid for 7 days."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in portInput) (*sdk.CallToolResult, any, error) {
 			p, err := c.HostPort(ctx, in.Sandbox, in.Port, in.Public)
 			if err != nil {
@@ -491,7 +508,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return out, nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "unhost_port", Description: "Stop publishing a port: its URL stops working at once, including open connections."},
+	addTool(s, &sdk.Tool{Name: "unhost_port", Description: "Stop publishing a port: its URL stops working at once, including open connections."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in unhostInput) (*sdk.CallToolResult, any, error) {
 			if err := c.UnhostPort(ctx, in.Sandbox, in.Port); err != nil {
 				return nil, nil, err
@@ -499,18 +516,18 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(fmt.Sprintf("port %d of %s is no longer published", in.Port, in.Sandbox)), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "start_session", Description: "Start a Claude Code session in a sandbox with a first prompt. It runs as the interactive Claude Code in tmux, so the user can watch and join it live from the dashboard, a phone or ent claude. With wait, returns Claude's answer to that first turn."},
+	addTool(s, &sdk.Tool{Name: "start_session", Description: "Start a Claude Code session in a sandbox with a first prompt. It runs as the interactive Claude Code in tmux, so the user can watch and join it live from the dashboard, a phone or ent claude. With wait, returns Claude's answer to that first turn."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in startSessionInput) (*sdk.CallToolResult, any, error) {
-			sess, err := c.StartSession(ctx, in.Sandbox, api.NewSession{Prompt: in.Prompt, Cwd: in.Cwd, Model: in.Model, Wait: in.Wait, TimeoutSeconds: waitSeconds(in.Timeout, 1800, 1800)})
+			sess, err := c.StartSession(ctx, in.Sandbox, api.NewSession{Prompt: in.Prompt, Cwd: in.Cwd, Model: in.Model, Wait: in.Wait, TimeoutSeconds: opts.wait(in.Timeout, 1800, 1800)})
 			if err != nil {
 				return nil, nil, err
 			}
-			return text(sess), nil, nil
+			return withSessionLink(text(sess), c, sess.SandboxID, sess.ID), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "send_message", Description: "Send a message to a Claude session. It is delivered when Claude is idle (as its own turn, never mixed into one in progress), starting the sandbox and resuming the session if needed. With at, it is sent later as a one-shot routine. With wait, returns Claude's reply."},
+	addTool(s, &sdk.Tool{Name: "send_message", Description: "Send a message to a Claude session. It is delivered when Claude is idle (as its own turn, never mixed into one in progress), starting the sandbox and resuming the session if needed. With at, it is sent later as a one-shot routine. With wait, returns Claude's reply."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in sendMessageInput) (*sdk.CallToolResult, any, error) {
-			req := api.SendMessage{Text: in.Text, At: in.At, Wait: in.Wait, TimeoutSeconds: waitSeconds(in.Timeout, 1800, 1800)}
+			req := api.SendMessage{Text: in.Text, At: in.At, Wait: in.Wait, TimeoutSeconds: opts.wait(in.Timeout, 1800, 1800)}
 			if in.Interrupt {
 				req.Mode = api.DeliverInterrupt
 			}
@@ -521,7 +538,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(res), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "get_session", Description: "Show a Claude session's state and its recent messages: queued, delivered, answered (with Claude's reply), expired or failed."},
+	addTool(s, &sdk.Tool{Name: "get_session", Description: "Show a Claude session's state and its recent messages: queued, delivered, answered (with Claude's reply), expired or failed."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in sessionInput) (*sdk.CallToolResult, any, error) {
 			sessions, err := c.ListSessions(ctx, in.Sandbox)
 			if err != nil {
@@ -540,10 +557,13 @@ func Register(s *sdk.Server, c *client.Client) {
 					out.Session = &sessions[i]
 				}
 			}
-			return text(out), nil, nil
+			if out.Session == nil {
+				return text(out), nil, nil
+			}
+			return withSessionLink(text(out), c, out.Session.SandboxID, out.Session.ID), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "list_sessions", Description: "List Claude sessions, in one sandbox or all, with whether each is working, waiting for the user or idle."},
+	addTool(s, &sdk.Tool{Name: "list_sessions", Description: "List Claude sessions, in one sandbox or all, with whether each is working, waiting for the user or idle."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in listSessionsInput) (*sdk.CallToolResult, any, error) {
 			var list []api.ClaudeSession
 			var err error
@@ -558,7 +578,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(list), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "stop_session", Description: "Stop a running Claude session. Its transcript stays, and a later message resumes it."},
+	addTool(s, &sdk.Tool{Name: "stop_session", Description: "Stop a running Claude session. Its transcript stays, and a later message resumes it."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in sessionInput) (*sdk.CallToolResult, any, error) {
 			if err := c.StopSession(ctx, in.Sandbox, in.Session); err != nil {
 				return nil, nil, err
@@ -566,7 +586,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text("stopped"), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "list_routines", Description: "List routines: prompts that run on a schedule, once at a time, or on a webhook, each either starting a new Claude session (in a sandbox, a fork or a template) or messaging an existing session. Includes suggested ones waiting for the user."},
+	addTool(s, &sdk.Tool{Name: "list_routines", Description: "List routines: prompts that run on a schedule, once at a time, or on a webhook, each either starting a new Claude session (in a sandbox, a fork or a template) or messaging an existing session. Includes suggested ones waiting for the user."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
 			list, err := c.ListRoutines(ctx)
 			if err != nil {
@@ -575,7 +595,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(list), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "create_routine", Description: "Create a routine. Give when (cron, every, at and/or webhook; none means run by hand only) and where (sandbox, fork or template for a new session per run, or session with sandbox to message an existing one). Runs are unattended: Claude decides on its own and explains, unless consult is set. A webhook URL is returned only this once."},
+	addTool(s, &sdk.Tool{Name: "create_routine", Description: "Create a routine. Give when (cron, every, at and/or webhook; none means run by hand only) and where (sandbox, fork or template for a new session per run, or session with sandbox to message an existing one). Runs are unattended: Claude decides on its own and explains, unless consult is set. A webhook URL is returned only this once."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in routineInput) (*sdk.CallToolResult, any, error) {
 			req, err := routineRequest(in)
 			if err != nil {
@@ -588,7 +608,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(r), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "update_routine", Description: "Change an existing routine's schedule (cron, every, at: together they replace it, and its webhook stays), time zone, retries (tries, retryAfter), time limit, prompt or title. Fields left out stay as they are."},
+	addTool(s, &sdk.Tool{Name: "update_routine", Description: "Change an existing routine's schedule (cron, every, at: together they replace it, and its webhook stays), time zone, retries (tries, retryAfter), time limit, prompt or title. Fields left out stay as they are."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in updateRoutineInput) (*sdk.CallToolResult, any, error) {
 			req := api.RoutineInput{Policy: retryPolicy(in.Tries, in.RetryAfter)}
 			if in.Timeout != "" {
@@ -621,7 +641,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(r), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "run_routine", Description: "Run a routine now. A routine with a webhook runs with the last payload its link received, or with empty placeholders if it has not been called yet. With wait, returns the finished run with its outcome and Claude's summary, following retries to the last attempt."},
+	addTool(s, &sdk.Tool{Name: "run_routine", Description: "Run a routine now. A routine with a webhook runs with the last payload its link received, or with empty placeholders if it has not been called yet. With wait, returns the finished run with its outcome and Claude's summary, following retries to the last attempt."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in routineRefInput) (*sdk.CallToolResult, any, error) {
 			run, err := c.RunRoutine(ctx, in.Routine)
 			if err != nil {
@@ -630,7 +650,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			if !in.Wait {
 				return text(run), nil, nil
 			}
-			wctx, cancel := context.WithTimeout(ctx, time.Duration(waitSeconds(in.Timeout, 1800, 7200))*time.Second)
+			wctx, cancel := context.WithTimeout(ctx, time.Duration(opts.wait(in.Timeout, 1800, 7200))*time.Second)
 			defer cancel()
 			for run.FinishedAt == nil || run.RetryAt != nil || run.NextRunID != "" {
 				if run.NextRunID != "" {
@@ -651,7 +671,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(run), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "delete_routine", Description: "Delete a routine and cancel its queued runs and messages."},
+	addTool(s, &sdk.Tool{Name: "delete_routine", Description: "Delete a routine and cancel its queued runs and messages."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in routineRefInput) (*sdk.CallToolResult, any, error) {
 			if err := c.DeleteRoutine(ctx, in.Routine); err != nil {
 				return nil, nil, err
@@ -659,7 +679,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text("deleted"), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "list_workers", Description: "List the servers (workers) that run sandboxes, with their group, capacity and health. New sandboxes go to a worker in the default group unless create_sandbox names another group."},
+	addTool(s, &sdk.Tool{Name: "list_workers", Description: "List the servers (workers) that run sandboxes, with their group, capacity and health. New sandboxes go to a worker in the default group unless create_sandbox names another group."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
 			nodes, err := c.ListNodes(ctx)
 			if err != nil {
@@ -676,7 +696,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(views), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "save_template", Description: "Save a sandbox's disk as a named template, or as the next version of an existing one, and wait until the copy is done. The copy never boots and changing the sandbox later never changes it; a running sandbox pauses disk writes for a moment while it is copied. If saving a new version fails, the previous version stays."},
+	addTool(s, &sdk.Tool{Name: "save_template", Description: "Save a sandbox's disk as a named template, or as the next version of an existing one, and wait until the copy is done. The copy never boots and changing the sandbox later never changes it; a running sandbox pauses disk writes for a moment while it is copied. If saving a new version fails, the previous version stays."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in saveTemplateInput) (*sdk.CallToolResult, any, error) {
 			tpl, err := c.SaveTemplate(ctx, api.SaveTemplateRequest{Sandbox: in.Sandbox, Name: in.Name, Setup: in.Setup})
 			if err != nil {
@@ -695,7 +715,7 @@ func Register(s *sdk.Server, c *client.Client) {
 			return text(tpl), nil, nil
 		})
 
-	sdk.AddTool(s, &sdk.Tool{Name: "list_templates", Description: "List your templates: frozen, versioned sandbox disks that create_sandbox (from) and routines start from, with version, source sandbox, size, worker and setup command."},
+	addTool(s, &sdk.Tool{Name: "list_templates", Description: "List your templates: frozen, versioned sandbox disks that create_sandbox (from) and routines start from, with version, source sandbox, size, worker and setup command."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
 			list, err := c.ListTemplates(ctx)
 			if err != nil {
@@ -820,4 +840,72 @@ func withLargestFit(err error) error {
 	}
 	fit := refusal.Fits
 	return fmt.Errorf("%w. The largest size that fits now is cpus %d, memoryMB %d, diskGB %d", err, fit.CPUs, fit.MemoryMB, fit.DiskGB)
+}
+
+var readOnlyTools = map[string]string{
+	"list_sandboxes": "List sandboxes",
+	"get_sandbox":    "Get a sandbox",
+	"read_file":      "Read a file",
+	"get_session":    "Read a Claude session",
+	"list_sessions":  "List Claude sessions",
+	"list_routines":  "List routines",
+	"list_workers":   "List workers",
+	"list_templates": "List templates",
+}
+
+var destructiveTools = map[string]string{
+	"delete_sandbox": "Delete a sandbox",
+	"delete_routine": "Delete a routine",
+	"stop_sandbox":   "Stop a sandbox",
+	"stop_session":   "Stop a Claude session",
+	"unhost_port":    "Stop sharing a port",
+	"exec":           "Run a command",
+	"write_file":     "Write a file",
+}
+
+var additiveTools = map[string]string{
+	"create_sandbox":    "Create a sandbox",
+	"fork_sandbox":      "Fork a sandbox",
+	"start_sandbox":     "Start a sandbox",
+	"set_sandbox_tools": "Set a sandbox's tools",
+	"host_port":         "Share a port",
+	"start_session":     "Start a Claude session",
+	"send_message":      "Message a Claude session",
+	"create_routine":    "Create a routine",
+	"update_routine":    "Change a routine",
+	"run_routine":       "Run a routine",
+	"save_template":     "Save a template",
+}
+
+func toolAnnotations(name string) *sdk.ToolAnnotations {
+	if title, ok := readOnlyTools[name]; ok {
+		return &sdk.ToolAnnotations{Title: title, ReadOnlyHint: true}
+	}
+	if title, ok := destructiveTools[name]; ok {
+		return &sdk.ToolAnnotations{Title: title, DestructiveHint: boolPtr(true)}
+	}
+	if title, ok := additiveTools[name]; ok {
+		return &sdk.ToolAnnotations{Title: title, DestructiveHint: boolPtr(false)}
+	}
+	return nil
+}
+
+func boolPtr(v bool) *bool {
+	return &v
+}
+
+func addTool[In, Out any](s *sdk.Server, t *sdk.Tool, h sdk.ToolHandlerFor[In, Out]) {
+	if t.Annotations == nil {
+		t.Annotations = toolAnnotations(t.Name)
+	}
+	sdk.AddTool(s, t, h)
+}
+
+func withSessionLink(res *sdk.CallToolResult, c *client.Client, sandboxID, sessionID string) *sdk.CallToolResult {
+	if c.URL == "" || sandboxID == "" || sessionID == "" {
+		return res
+	}
+	link := strings.TrimSuffix(c.URL, "/") + "/sandboxes/" + url.PathEscape(sandboxID) + "/sessions/" + url.PathEscape(sessionID)
+	res.Content = append(res.Content, &sdk.TextContent{Text: "The user can watch and join this session live at " + link})
+	return res
 }

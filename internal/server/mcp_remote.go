@@ -20,11 +20,12 @@ import (
 )
 
 const (
-	mcpTokenLifetime     = 24 * time.Hour
-	mcpTokenRenewBefore  = time.Hour
-	mcpTokenName         = "Remote MCP for an extension"
-	externalUserSetting  = "external_user:"
-	maxExternalRefLength = 200
+	connectorMaxWaitSeconds = 200
+	mcpTokenLifetime        = 24 * time.Hour
+	mcpTokenRenewBefore     = time.Hour
+	mcpTokenName            = "Remote MCP for an extension"
+	externalUserSetting     = "external_user:"
+	maxExternalRefLength    = 200
 )
 
 var externalProviderName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
@@ -57,9 +58,13 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := s.inProcessClient(strings.TrimSpace(token))
+	opts := entmcp.Options{}
+	if principalFrom(r.Context()).grantID != "" {
+		opts.MaxWaitSeconds = connectorMaxWaitSeconds
+	}
 	sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server {
 		srv := entmcp.NewServer()
-		entmcp.Register(srv, c)
+		entmcp.RegisterWith(srv, c, opts)
 		return srv
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true}).ServeHTTP(w, r)
 }

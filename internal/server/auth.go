@@ -53,6 +53,7 @@ type principal struct {
 	sandboxID   string
 	fullAccess  bool
 	tokenID     string
+	grantID     string
 	sessionHash string
 }
 
@@ -141,7 +142,10 @@ func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, b
 		return principal{}, false
 	}
 	s.noteSeen(user.ID)
-	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin, tokenID: owner.TokenID}, true
+	if owner.GrantID != "" {
+		user.Admin = false
+	}
+	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin, tokenID: owner.TokenID, grantID: owner.GrantID}, true
 }
 
 func (s *Server) authenticated(r *http.Request) bool {
@@ -174,6 +178,7 @@ func (s *Server) sandboxAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.authenticate(r)
 		if !ok {
+			s.challengeMCPClient(w, r)
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}

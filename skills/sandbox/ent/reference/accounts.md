@@ -36,6 +36,10 @@ When a task needs a secret the environment lacks, Claude calls `request_secret` 
 
 ## Apps
 
+## Using ent from the Claude apps
+
+ent's tools also work from claude.ai, Claude Desktop and the Claude phone app, outside any sandbox. In Claude, Settings → Connectors → Add custom connector, the user enters `$ENT_URL/mcp`, signs in to ent with GitHub when Claude opens ent's page, and presses Connect. Claude then lists sandboxes, starts and messages Claude sessions in them (with a link to watch each live in the dashboard), runs commands, shares ports and takes desktop screenshots from any chat. The connection never has admin rights, waits at most 200 seconds for a session's answer (Claude's apps stop a tool call after 240), and shows in Settings → API tokens as a connected app named after the client, where Disconnect ends it. It also ends after 90 days unused, on Sign out everywhere and on suspension. Claude Code can use the same URL with `claude mcp add --transport http ent $ENT_URL/mcp` and signs in the same way.
+
 ent connects third-party apps (Linear, Notion, Sentry, Figma, Jira, Supabase, Neon, Stripe and more) through their remote MCP servers. The control plane holds each user's sign-in, encrypted, refreshes its tokens and calls the app for the sandbox, so no app token ever reaches a sandbox. Each user connects their own accounts; a connection serves every sandbox of that user.
 
 - In a session the tools come from the `apps` MCP server, named `mcp__apps__<app>_<tool>` (the app ID without dashes, such as `mcp__apps__linear_create_issue`). The list follows the user's connections live, without a restart.

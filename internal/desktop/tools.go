@@ -140,7 +140,7 @@ func add[In any](s *sdk.Server, remote bool, resolve Resolver, name, description
 		delete(schema.Properties, "sandbox")
 		schema.Required = slices.DeleteFunc(schema.Required, func(r string) bool { return r == "sandbox" })
 	}
-	sdk.AddTool(s, &sdk.Tool{Name: name, Description: description, InputSchema: schema},
+	sdk.AddTool(s, &sdk.Tool{Name: name, Description: description, InputSchema: schema, Annotations: annotationsFor(name)},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in In) (*sdk.CallToolResult, any, error) {
 			d, err := resolve(ctx, sandboxOf(in))
 			if err != nil {
@@ -158,4 +158,14 @@ func sandboxOf(in any) string {
 	}
 	json.Unmarshal(b, &v)
 	return v.Sandbox
+}
+
+func annotationsFor(name string) *sdk.ToolAnnotations {
+	switch name {
+	case "desktop_screenshot":
+		return &sdk.ToolAnnotations{Title: "Screenshot the desktop", ReadOnlyHint: true}
+	case "desktop_windows":
+		return &sdk.ToolAnnotations{Title: "List desktop windows", ReadOnlyHint: true}
+	}
+	return nil
 }
