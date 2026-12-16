@@ -5,7 +5,7 @@ description: Create and work in ent sandboxes (persistent Linux microVMs on the 
 
 # Working with ent sandboxes
 
-ent runs persistent Ubuntu 24.04 microVMs on the user's own servers. Each sandbox has:
+ent sandboxes are persistent Ubuntu 24.04 microVMs on the user's own servers. Each sandbox has:
 
 - user `user` (home `/home/user`) with passwordless `sudo`, systemd and Docker
 - Node 24 + pnpm + bun, Python 3.12 + uv, Go, Rust, gh, git, ripgrep, jq, ffmpeg

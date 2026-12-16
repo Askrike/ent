@@ -25,7 +25,7 @@ export async function powerSandbox(sandbox: Sandbox, action: PowerAction) {
 export async function deleteSandbox(sandbox: Sandbox) {
   try {
     await api(`/api/v1/sandboxes/${sandbox.id}`, { method: 'DELETE' })
-    toast.success(`Deleting ${sandbox.name}`, 'The VM and its disk are being removed.')
+    toast.success(`Deleting ${sandbox.name}`, 'The sandbox and its disk are being removed.')
     return true
   } catch (error) {
     toast.error(`Could not delete ${sandbox.name}`, errorMessage(error))

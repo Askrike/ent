@@ -393,8 +393,8 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           title={confirmPower === 'restart' ? `Restart ${sandbox.name}?` : `Stop ${sandbox.name}?`}
           body={
             confirmPower === 'restart'
-              ? 'This reboots the VM and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.'
-              : 'This shuts down the VM and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.'
+              ? 'This reboots the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.'
+              : 'This shuts down the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.'
           }
           confirmLabel={confirmPower === 'restart' ? 'Restart sandbox' : 'Stop sandbox'}
           confirmIcon={confirmPower === 'restart' ? 'restart' : 'stop'}
@@ -414,8 +414,8 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           title={`Delete ${sandbox.name}?`}
           body={
             sandbox.workerOffline
-              ? `This permanently destroys the VM and its disk, including any uncommitted work. Pushed branches on GitHub are not affected. ${sandbox.nodeName} is offline, so the sandbox shows as deleting until it reconnects.`
-              : 'This permanently destroys the VM and its disk, including any uncommitted work. Pushed branches on GitHub are not affected.'
+              ? `This permanently deletes the sandbox and its disk, including any uncommitted work. Pushed branches on GitHub are not affected. ${sandbox.nodeName} is offline, so the sandbox shows as deleting until it reconnects.`
+              : 'This permanently deletes the sandbox and its disk, including any uncommitted work. Pushed branches on GitHub are not affected.'
           }
           confirmLabel="Delete sandbox"
           onClose={() => {

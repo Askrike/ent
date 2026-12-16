@@ -37,7 +37,7 @@ function liveUsage(user: User, sandboxes: Sandbox[]) {
 }
 
 function fleetSummary(sandboxes: Sandbox[]) {
-  if (sandboxes.length === 0) return 'Persistent Linux computers for your coding agents.'
+  if (sandboxes.length === 0) return 'Persistent Linux sandboxes for your coding agents.'
   let running = sandboxes.filter((sandbox) => sandbox.state === 'running')
   let cpus = running.reduce((sum, sandbox) => sum + sandbox.cpus, 0)
   let memoryMB = running.reduce((sum, sandbox) => sum + sandbox.memoryMB, 0)
@@ -267,7 +267,7 @@ export const SandboxesView = clientEntry(
                   <Icon name="sandbox" size={24} />
                 </div>
                 <h2>No sandboxes yet</h2>
-                <p>Spin up a sandbox here, or from your terminal. Each one is a full Linux VM with Claude Code, git and a desktop.</p>
+                <p>Spin up a sandbox here, or from your terminal. Each sandbox is a full Linux system with Claude Code, git and a desktop.</p>
                 <div class="row">
                   <button
                     type="button"
@@ -444,7 +444,7 @@ export const SandboxesView = clientEntry(
           <ConfirmDialog
             open={stopping !== null}
             title={`Stop ${stopping?.name ?? 'sandbox'}?`}
-            body="This shuts down the VM and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept."
+            body="This shuts down the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept."
             confirmLabel="Stop sandbox"
             confirmIcon="stop"
             onClose={() => {
@@ -463,7 +463,7 @@ export const SandboxesView = clientEntry(
             title={`Delete ${deleting?.name ?? 'sandbox'}?`}
             body={
               <>
-                This permanently destroys the VM and its disk, including any uncommitted work. Pushed branches on GitHub are not affected.
+                This permanently deletes the sandbox and its disk, including any uncommitted work. Pushed branches on GitHub are not affected.
               </>
             }
             confirmLabel="Delete sandbox"

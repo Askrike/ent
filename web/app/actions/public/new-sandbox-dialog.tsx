@@ -297,7 +297,7 @@ export function NewSandboxDialog(
         wide
         icon="sandbox"
         title="New sandbox"
-        description="A persistent Linux computer with Claude Code, git and a desktop, ready in seconds."
+        description="A persistent Linux sandbox with Claude Code, git and a desktop, ready in seconds."
         footer={
           <>
             <button type="button" class="btn btn-ghost" mix={on('click', () => handle.props.onClose())}>

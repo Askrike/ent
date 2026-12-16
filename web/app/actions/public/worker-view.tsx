@@ -378,7 +378,7 @@ export const WorkerView = clientEntry(import.meta.url, function WorkerView(handl
             sandboxes.length > 0 ? (
               <div class="stack-sm">
                 <span>
-                  {worker.name} still has {sandboxes.length} sandbox{sandboxes.length === 1 ? '' : 'es'}. Removing it forgets them too; their VMs stay on
+                  {worker.name} still has {sandboxes.length} sandbox{sandboxes.length === 1 ? '' : 'es'}. Removing it forgets them too; the sandboxes themselves stay on
                   the server until you clean them up there.
                 </span>
                 <ErrorText message="This cannot be undone." />

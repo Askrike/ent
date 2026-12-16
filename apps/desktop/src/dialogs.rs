@@ -258,7 +258,7 @@ impl Render for Dialog {
                 (format!("Stop {name}?").into(), "This shuts the sandbox down and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Stop sandbox".into(), "")
             }
             Kind::NewSession => ("New Claude session".into(), "Claude starts in the sandbox you pick and works on your prompt.".into(), "Start Session".into(), "Sandbox"),
-            Kind::NewSandbox => ("New sandbox".into(), "A fresh Linux computer with Claude Code, Chrome and your GitHub access.".into(), "Create Sandbox".into(), "Size"),
+            Kind::NewSandbox => ("New sandbox".into(), "A fresh Linux sandbox with Claude Code, Chrome and your GitHub access.".into(), "Create Sandbox".into(), "Size"),
             Kind::Rename { .. } => ("Rename sandbox".into(), "".into(), "Rename".into(), ""),
             Kind::Fork { .. } => ("Fork sandbox".into(), "A new sandbox with a copy of this one's disk. Leave the name empty for a random one.".into(), "Fork".into(), ""),
             Kind::SaveTemplate { .. } => ("Save as template".into(), "New sandboxes can start from a copy of this disk. The sandbox pauses for a moment while it is copied.".into(), "Save Template".into(), ""),

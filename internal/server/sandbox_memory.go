@@ -13,7 +13,7 @@ import (
 
 const sandboxIntro = `# You are running inside an ent sandbox
 
-This machine is a persistent Ubuntu 24.04 microVM that belongs to the user. You have passwordless sudo, Docker, Node, Go, Rust, Python, git and gh.
+This sandbox is a persistent Ubuntu 24.04 microVM that belongs to the user. You have passwordless sudo, Docker, Node, Go, Rust, Python, git and gh.
 
 `
 

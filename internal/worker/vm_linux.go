@@ -500,7 +500,7 @@ func (m *Manager) waitAgent(ctx context.Context, v *VM, timeout time.Duration) e
 			return ctx.Err()
 		}
 		if !m.alive(v) {
-			return errors.New("the VM exited during boot")
+			return errors.New("the sandbox stopped during boot")
 		}
 		c, err := DialVsock(dir, agentproto.VsockPort, 2*time.Second)
 		if err == nil {

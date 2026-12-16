@@ -2,7 +2,7 @@
   <img src="docs/assets/hero.jpg" alt="ent: an old ent in a sunlit forest clearing, with the ent dashboard and CLI in front" width="100%">
 </p>
 
-<h3 align="center">Self-hosted cloud computers for your coding agents.</h3>
+<h3 align="center">Self-hosted cloud sandboxes for your coding agents.</h3>
 
 <p align="center">
   Give every Claude Code session its own persistent Linux machine, signed in to Claude and GitHub, with Docker and a real desktop,<br>
@@ -73,7 +73,7 @@ Sessions stream live with every tool call. Type into a running session from the 
   <img src="docs/screenshots/session.png" alt="A Claude Code session transcript with tool calls (Read, Edit, Bash running tests) and the message composer" width="100%">
 </picture>
 
-### A whole computer per agent
+### A whole sandbox per agent
 
 Each sandbox is a real VM with its own disk, Docker, a desktop with Chrome, and preview URLs for anything it serves. It keeps running when you close the tab, and it is still there tomorrow.
 
@@ -128,7 +128,7 @@ Routines run Claude on a cron schedule, an interval, once at a set time, or on a
 **Agents**
 - **Claude Code, signed in.** Sign in with Claude once in Settings; every sandbox gets the login, onboarding skipped. Add several subscriptions and switch between them when one runs low.
 - **GitHub, automatically.** One click creates a private GitHub App for your server. In sandboxes, `git` clones and pushes with installation tokens that expire after an hour and cover only the repository's owner, and `gh` acts as you with the app's user access token, so it reaches your account and every organization you install the app on.
-- **Browser, mobile and desktop testing.** XFCE and Chrome in every VM, streamed to the dashboard over noVNC. Claude drives Chrome through Playwright MCP and debugs it with Chrome DevTools MCP, checks Safari and Firefox engines with `playwright-cli`, tests on an Android 14 phone that runs inside the sandbox (`ent-android`, `agent-device`), and uses any GUI app through the `desktop` MCP server. Turn each tool on or off per sandbox with `ent tools`.
+- **Browser, mobile and desktop testing.** XFCE and Chrome in every sandbox, streamed to the dashboard over noVNC. Claude drives Chrome through Playwright MCP and debugs it with Chrome DevTools MCP, checks Safari and Firefox engines with `playwright-cli`, tests on an Android 14 phone that runs inside the sandbox (`ent-android`, `agent-device`), and uses any GUI app through the `desktop` MCP server. Turn each tool on or off per sandbox with `ent tools`.
 - **Built for agents.** Every CLI command prints JSON when piped. An MCP server and agent skills let Claude Code create sandboxes and fan work out across them.
 
 **Automation**
@@ -415,7 +415,7 @@ ent tests itself this way: a routine fired every day walks through the common us
 | Network | Private IP, outbound internet, cloud metadata blocked, sandboxes isolated from each other |
 | Helpers | `expose <port>` prints a preview URL and `share <file>` a download link that shows as a file card in the session; Claude gets an `ent` skill describing how ent works (the machine, dashboard, previews, accounts, GitHub, Claude subscriptions, templates, routines, the CLI) and where its source is, so it can help with anything ent offers; with **ent in sandboxes** on (Settings), the `ent` CLI, MCP server and skills are installed with a token limited to the sandboxes this one creates |
 
-Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boots the same disk in about three seconds. If a worker reboots, sandboxes that were running come back up.
+Stopping a sandbox shuts it down cleanly and keeps the disk; starting it boots the same disk in about three seconds. If a worker reboots, sandboxes that were running come back up.
 
 <table>
   <tr>
@@ -423,7 +423,7 @@ Stopping a sandbox shuts the VM down cleanly and keeps the disk; starting it boo
     <td width="50%"><img src="docs/screenshots/desktop.png" alt="Desktop tab showing the sandbox's XFCE desktop with Chrome open on a checkout page"></td>
   </tr>
   <tr>
-    <td align="center"><sub>A shell in the VM, in your browser</sub></td>
+    <td align="center"><sub>A shell in the sandbox, in your browser</sub></td>
     <td align="center"><sub>The desktop, with Chrome driven by Claude</sub></td>
   </tr>
 </table>

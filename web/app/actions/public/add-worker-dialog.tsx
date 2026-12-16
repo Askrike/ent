@@ -121,7 +121,7 @@ export function AddWorkerDialog(handle: Handle<{ open: boolean; onClose: () => v
               </div>
             )}
             <span class="hint">
-              Installs ent, registers this server as a worker, and starts building the base VM image.
+              Installs ent, registers this server as a worker, and starts building the base sandbox image.
             </span>
             <label class="field">
               <span class="label">Group</span>

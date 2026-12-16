@@ -27,7 +27,7 @@ If the clone fails with "not found", the repository is not visible to the user's
 | `cmd/ent-agent` | the agent inside each sandbox, also `expose` and `ent-android` |
 | `internal/server` | control plane HTTP API, auth, previews (`proxy.go`), sandbox setup (`provision.go`), Claude sessions and their message queue, routines, templates |
 | `internal/server/sandbox_memory.go` | the CLAUDE.md that every sandbox gets |
-| `internal/agent` | what the agent does in the VM: files, commands, ports, GitHub tokens |
+| `internal/agent` | what the agent does in the sandbox: files, commands, ports, GitHub tokens |
 | `internal/worker` | worker nodes: Cloud Hypervisor VMs, networking, forks, the sandbox image (`image/provision.sh` lists what is installed) |
 | `internal/cli` | `ent` CLI commands |
 | `internal/mcp` | the MCP server, registered as `ent` (its tools are `mcp__ent__*`) |
