@@ -148,8 +148,12 @@ extension APIClient {
         _ = try await call("DELETE", "/api/v1/env/\(APIClient.segment(key))")
     }
 
-    public func setSessionModel(_ key: SessionKey, model: String) async throws {
-        _ = try await call("POST", APIClient.sessionPath(key) + "/model", body: ["model": model])
+    public func setSessionModel(_ key: SessionKey, model: String) async throws -> SessionModelChange {
+        let data = try await call("POST", APIClient.sessionPath(key) + "/model", body: ["model": model])
+        guard !data.isEmpty, let change = try? JSON.decoder().decode(SessionModelChange.self, from: data) else {
+            return SessionModelChange(model: model, confirm: false)
+        }
+        return change
     }
 
     public func share(_ key: SessionKey) async throws -> SessionShare? {

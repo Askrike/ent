@@ -206,6 +206,31 @@ import Testing
         #expect((json?["expect"] as? [String: Any])?["question"] as? String == "Do you want to proceed?")
     }
 
+    @Test func keepsTheModelUntilClaudesConfirmationIsAnswered() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/model", json: #"{"model":"claude-fable-5-2","confirm":true}"#)
+        transport.on("POST", "/api/v1/sandboxes/sb1/sessions/s1/model", status: 204, json: "")
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: #"[{"id":"s1","sandboxId":"sb1","sandboxName":"alpha","model":"claude-opus-5-5","running":true,"waiting":true}]"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions", json: #"[{"id":"s1","sandboxId":"sb1","sandboxName":"alpha","model":"claude-fable-5-2","running":true}]"#)
+        transport.on("GET", "/api/v1/sandboxes/sb1/sessions/s1/prompt", json: #"{"title":"Switch model?","question":"Switch to Fable?","options":[{"label":"Yes","keys":["1"]},{"label":"No","keys":["Escape"]}]}"#)
+        let account = account(transport)
+        account.upsert(Sandbox(id: "sb1", name: "alpha", state: .running))
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true))
+        let model = SessionModel(key: key, account: account)
+        await model.setModel("claude-fable-5-2")
+        #expect(model.confirmingModel == "claude-fable-5-2")
+        #expect(model.confirmingModelNote?.hasPrefix("Claude asks you to confirm the switch to Fable 5.2") == true)
+        #expect(model.session?.model == "claude-opus-5-5")
+        #expect(model.shownPrompt?.title == "Switch model?")
+        await account.reloadSessions(sandboxId: "sb1")
+        model.sessionDidChange()
+        #expect(model.confirmingModel == nil)
+        await model.setModel("claude-opus-5-5")
+        #expect(model.confirmingModel == nil)
+        #expect(model.lastFailure == nil)
+    }
+
     @Test func matchesSignInRequestsToTheToolCall() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")

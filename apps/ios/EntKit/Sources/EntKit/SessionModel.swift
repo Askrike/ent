@@ -60,6 +60,7 @@ public final class SessionModel {
     @ObservationIgnored private var requestedTail: Int?
     @ObservationIgnored private var answeredSignature: String?
     @ObservationIgnored private var rebuildGeneration = 0
+    @ObservationIgnored private var confirmTask: Task<Void, Never>?
 
     public init(key: SessionKey, account: Account) {
         self.key = key
@@ -322,6 +323,9 @@ public final class SessionModel {
     }
 
     public func sessionDidChange() {
+        if let confirmingModel, let current = session?.model, ModelChoice.choice(current) == ModelChoice.choice(confirmingModel) {
+            self.confirmingModel = nil
+        }
         rebuild()
         watchPrompt()
     }
@@ -560,10 +564,32 @@ public final class SessionModel {
         }
     }
 
+    public private(set) var confirmingModel: String?
+
+    public var confirmingModelNote: String? {
+        guard let confirmingModel else { return nil }
+        return "Claude asks you to confirm the switch to \(ModelChoice.label(confirmingModel)): the next reply re-reads the whole conversation, so it is slower and uses more tokens."
+    }
+
     public func setModel(_ model: String) async {
         do {
-            try await account.client.setSessionModel(key, model: model)
-            refreshSession(after: .milliseconds(800))
+            let change = try await account.client.setSessionModel(key, model: model)
+            if change.confirm {
+                confirmingModel = model
+                confirmTask?.cancel()
+                confirmTask = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(60))
+                    guard let self, !Task.isCancelled else { return }
+                    self.confirmingModel = nil
+                }
+                await account.reloadSessions(sandboxId: key.sandboxId)
+                sessionDidChange()
+                await loadPrompt()
+                refreshSession(after: .milliseconds(2500))
+            } else {
+                confirmingModel = nil
+                refreshSession(after: .milliseconds(800))
+            }
         } catch {
             lastFailure = ShownError(error)
         }

@@ -61,6 +61,16 @@ struct SessionDock: View {
             PromptCard(model: model, prompt: prompt)
                 .id(prompt.signature)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let note = model.confirmingModelNote, model.session?.running == true {
+            CardContainer(title: "Claude may ask you to confirm", systemImage: "cpu") {
+                Text(note)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Waiting for the question…").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
         } else if model.pendingLoginEvent != nil || model.loginRequest != nil {
             LoginCard(model: model)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -437,6 +447,12 @@ struct PromptCard: View {
             }
             if !prompt.question.isEmpty {
                 Text(prompt.question).font(.body.weight(.medium))
+            }
+            if let note = model.confirmingModelNote {
+                Text(note)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if let link = prompt.signInLink.flatMap({ URL(string: $0) }) {
                 Link(destination: link) {

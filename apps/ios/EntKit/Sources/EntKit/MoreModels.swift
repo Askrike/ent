@@ -795,3 +795,23 @@ public struct SecretRequest: Codable, Sendable, Equatable, Identifiable {
         return nil
     }
 }
+
+public struct SessionModelChange: Decodable, Sendable, Equatable {
+    public var model: String
+    public var confirm: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case model, confirm
+    }
+
+    public init(model: String, confirm: Bool) {
+        self.model = model
+        self.confirm = confirm
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        model = c.value(.model, or: "")
+        confirm = c.value(.confirm, or: false)
+    }
+}
