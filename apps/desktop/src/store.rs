@@ -124,6 +124,7 @@ pub struct Store {
     pub server: String,
     pub me: Option<Me>,
     pub sandboxes: Vec<Sandbox>,
+    pub shared_sandboxes: Vec<Sandbox>,
     pub sessions: Vec<Session>,
     pub routines: Vec<Routine>,
     pub logins: Vec<LoginRequest>,
@@ -135,6 +136,7 @@ pub struct Store {
     pub templates: Vec<crate::api::Template>,
     pub templates_loaded: bool,
     pub stats: std::collections::HashMap<String, crate::api::Stats>,
+    pub usage: std::collections::HashMap<String, Vec<crate::api::UsageSample>>,
     pub env: Vec<crate::api::EnvVar>,
     pub accounts: Vec<crate::api::ClaudeAccount>,
     pub integrations: Option<crate::api::Integrations>,
@@ -164,18 +166,27 @@ pub struct Store {
 
 impl EventEmitter<StoreEvent> for Store {}
 
+pub const USAGE_SECONDS: f64 = 3600.;
+
+pub const MY_SANDBOXES_PATH: &str = "/api/v1/sandboxes?scope=mine";
+pub const SHARED_SANDBOXES_PATH: &str = "/api/v1/sandboxes?scope=shared";
+pub const MY_SESSIONS_PATH: &str = "/api/v1/sessions?scope=mine";
+
 pub fn sort_sessions(sessions: &mut [Session]) {
     sessions.sort_by_cached_key(|s| std::cmp::Reverse(parse_rfc3339(&s.updated_at).unwrap_or_default()));
 }
 
 impl Store {
     pub fn new(snapshot: Snapshot) -> Self {
+        let sandboxes: Vec<Sandbox> = snapshot.sandboxes.into_iter().filter(|s| s.owned_by(snapshot.me.as_ref())).collect();
+        let sessions: Vec<Session> = snapshot.sessions.into_iter().filter(|s| sandboxes.iter().any(|sb| sb.id == s.sandbox_id)).collect();
         Self {
             client: None,
             server: snapshot.server,
             me: snapshot.me,
-            sandboxes: snapshot.sandboxes,
-            sessions: snapshot.sessions,
+            sandboxes,
+            shared_sandboxes: Vec::new(),
+            sessions,
             routines: snapshot.routines,
             logins: Vec::new(),
             app_requests: Vec::new(),
@@ -186,6 +197,7 @@ impl Store {
             templates: Vec::new(),
             templates_loaded: false,
             stats: Default::default(),
+            usage: Default::default(),
             env: Vec::new(),
             accounts: Vec::new(),
             integrations: None,
@@ -221,6 +233,7 @@ impl Store {
     pub fn connect(&mut self, client: Client, cx: &mut Context<Self>) {
         if self.server != client.base.as_ref() {
             self.sandboxes.clear();
+            self.shared_sandboxes.clear();
             self.sessions.clear();
             self.routines.clear();
             self.me = None;
@@ -295,6 +308,7 @@ impl Store {
         self.client = None;
         self.me = None;
         self.sandboxes.clear();
+        self.shared_sandboxes.clear();
         self.sessions.clear();
         self.routines.clear();
         self.logins.clear();
@@ -403,24 +417,32 @@ impl Store {
         let load = self.call(cx, |c| {
             std::thread::scope(|scope| {
                 let me = scope.spawn(|| c.get::<Me>("/api/v1/me"));
-                let sandboxes = scope.spawn(|| c.get::<Vec<Sandbox>>("/api/v1/sandboxes"));
-                let sessions = scope.spawn(|| c.get::<Vec<Session>>("/api/v1/sessions"));
+                let sandboxes = scope.spawn(|| c.get::<Vec<Sandbox>>(MY_SANDBOXES_PATH));
+                let shared = scope.spawn(|| c.get::<Vec<Sandbox>>(SHARED_SANDBOXES_PATH).unwrap_or_default());
+                let sessions = scope.spawn(|| c.get::<Vec<Session>>(MY_SESSIONS_PATH));
                 let sizes = scope.spawn(|| c.get::<Vec<Size>>("/api/v1/sizes").unwrap_or_default());
                 let me = me.join().unwrap_or_else(|_| Err(panic_error()));
                 let sandboxes = sandboxes.join().unwrap_or_else(|_| Err(panic_error()));
+                let shared = shared.join().unwrap_or_default();
                 let sessions = sessions.join().unwrap_or_else(|_| Err(panic_error()));
                 let sizes = sizes.join().unwrap_or_default();
-                Ok((me?, sandboxes?, sessions?, sizes))
+                Ok((me?, sandboxes?, shared, sessions?, sizes))
             })
         });
         cx.spawn(async move |this, cx| {
             let result = load.await;
             this.update(cx, |this, cx| match result {
-                Ok((me, mut sandboxes, mut sessions, sizes)) => {
+                Ok((me, mut sandboxes, mut shared, mut sessions, sizes)) => {
+                    sandboxes.retain(|s| s.access.is_empty());
                     sandboxes.sort_by(|a, b| a.name.cmp(&b.name));
+                    shared.retain(|s| !sandboxes.iter().any(|own| own.id == s.id));
+                    shared.sort_by(|a, b| a.name.cmp(&b.name));
+                    let own: HashSet<&str> = sandboxes.iter().map(|s| s.id.as_str()).collect();
+                    sessions.retain(|s| own.contains(s.sandbox_id.as_str()));
                     sort_sessions(&mut sessions);
                     this.me = Some(me);
                     this.sandboxes = sandboxes;
+                    this.shared_sandboxes = shared;
                     this.sessions = sessions;
                     this.sizes = sizes;
                     this.loaded = true;
@@ -470,11 +492,19 @@ impl Store {
         if ids.is_empty() {
             return;
         }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or_default();
+        let requests: Vec<(String, i64)> = ids
+            .into_iter()
+            .map(|id| {
+                let from = self.usage.get(&id).and_then(|u| u.last()).map(|s| s.t).unwrap_or(now - USAGE_SECONDS);
+                (id, from as i64)
+            })
+            .collect();
         let task = self.call(cx, move |c| {
             Ok(std::thread::scope(|scope| {
-                let handles: Vec<_> = ids
+                let handles: Vec<_> = requests
                     .iter()
-                    .map(|id| scope.spawn(move || (id.clone(), c.get::<crate::api::Stats>(&format!("{}/stats", api::sandbox_path(id))))))
+                    .map(|(id, from)| scope.spawn(move || (id.clone(), c.get::<crate::api::Stats>(&format!("{}/stats?usageFrom={from}", api::sandbox_path(id))))))
                     .collect();
                 handles.into_iter().filter_map(|h| h.join().ok()).collect::<Vec<_>>()
             }))
@@ -483,7 +513,11 @@ impl Store {
             let results = task.await.unwrap_or_default();
             this.update(cx, |this, cx| {
                 for (id, stats) in results {
-                    if let Ok(stats) = stats {
+                    if let Ok(mut stats) = stats {
+                        let history = this.usage.entry(id.clone()).or_default();
+                        let last = history.last().map(|s| s.t).unwrap_or(f64::NEG_INFINITY);
+                        history.extend(std::mem::take(&mut stats.usage).into_iter().filter(|s| s.t > last));
+                        history.retain(|s| s.t >= now - USAGE_SECONDS);
                         this.stats.insert(id, stats);
                     }
                 }
@@ -818,6 +852,23 @@ impl Store {
         match event.kind.as_str() {
             "sandbox" => {
                 let Some(sandbox) = event.sandbox else { return false };
+                if let Some(index) = self.shared_sandboxes.iter().position(|s| s.id == sandbox.id) {
+                    let access = self.shared_sandboxes[index].access.clone();
+                    let updated = Sandbox { access: if sandbox.access.is_empty() { access } else { sandbox.access.clone() }, ..sandbox };
+                    if self.shared_sandboxes[index] == updated {
+                        return false;
+                    }
+                    self.shared_sandboxes[index] = updated;
+                    return true;
+                }
+                if !sandbox.access.is_empty() {
+                    self.shared_sandboxes.push(sandbox);
+                    self.shared_sandboxes.sort_by(|a, b| a.name.cmp(&b.name));
+                    return true;
+                }
+                if !sandbox.owned_by(self.me.as_ref()) {
+                    return false;
+                }
                 let was_running = self.sandbox(&sandbox.id).map(|s| s.running());
                 let now_running = sandbox.running();
                 let id = sandbox.id.clone();
@@ -839,13 +890,19 @@ impl Store {
                 self.busy.remove(&id);
                 true
             }
+            "sandbox.revoked" => {
+                let before = self.shared_sandboxes.len();
+                self.shared_sandboxes.retain(|s| s.id != event.deleted);
+                before != self.shared_sandboxes.len()
+            }
             "sandbox.deleted" => {
                 self.sandboxes.retain(|s| s.id != event.deleted);
+                self.shared_sandboxes.retain(|s| s.id != event.deleted);
                 self.sessions.retain(|s| s.sandbox_id != event.deleted);
                 true
             }
             "sessions" => {
-                if !event.sandbox_id.is_empty() {
+                if self.sandbox(&event.sandbox_id).is_some() {
                     self.refresh_sessions(&event.sandbox_id.clone(), cx);
                 }
                 false
@@ -886,6 +943,9 @@ impl Store {
             }
             "login_request" => {
                 let Some(request) = event.login_request else { return false };
+                if self.sandbox(&request.sandbox_id).is_none() {
+                    return false;
+                }
                 self.logins.retain(|l| l.id != request.id);
                 if request.open() {
                     self.logins.push(request);
@@ -1087,6 +1147,10 @@ impl Store {
         self.sandboxes.iter().find(|s| s.id == id)
     }
 
+    pub fn any_sandbox(&self, id: &str) -> Option<&Sandbox> {
+        self.sandbox(id).or_else(|| self.shared_sandboxes.iter().find(|s| s.id == id))
+    }
+
     pub fn session(&self, sandbox_id: &str, session_id: &str) -> Option<&Session> {
         self.sessions.iter().find(|s| s.id == session_id && s.sandbox_id == sandbox_id)
     }
@@ -1222,22 +1286,14 @@ impl Store {
         });
     }
 
-    pub fn create_sandbox(
+    pub fn create_sandbox_with(
         &mut self,
-        name: String,
-        size: String,
+        body: serde_json::Value,
         cx: &mut Context<Self>,
         done: impl FnOnce(&mut Self, Sandbox, &mut Context<Self>) + 'static,
         failed: impl FnOnce(&mut Self, ApiError, &mut Context<Self>) + 'static,
     ) {
-        let mut body = serde_json::Map::new();
-        if !name.trim().is_empty() {
-            body.insert("name".into(), json!(name.trim()));
-        }
-        if !size.is_empty() {
-            body.insert("size".into(), json!(size));
-        }
-        let task = self.call(cx, move |c| c.post::<Sandbox>("/api/v1/sandboxes", serde_json::Value::Object(body)));
+        let task = self.call(cx, move |c| c.post::<Sandbox>("/api/v1/sandboxes", body));
         cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |this, cx| match result {
@@ -1492,6 +1548,6 @@ fn panic_error() -> ApiError {
 
 pub fn sessions_of<'a>(sessions: &'a [Session], sandbox_id: &str) -> Vec<&'a Session> {
     let mut list: Vec<&Session> = sessions.iter().filter(|s| s.sandbox_id == sandbox_id && !s.archived).collect();
-    list.sort_by_cached_key(|s| std::cmp::Reverse(parse_rfc3339(&s.started_at).unwrap_or_default()));
+    list.sort_by_cached_key(|s| std::cmp::Reverse(parse_rfc3339(&s.updated_at).unwrap_or_default()));
     list
 }

@@ -12,6 +12,7 @@ use crate::dialogs::{Choice, Dialog, DialogEvent, ModelPick};
 use crate::palette::{Command, Palette, PaletteEvent, PaletteItem};
 use crate::settings::{Settings, ThemeChoice, TokenOrigin};
 use crate::signin::{SignIn, SignInEvent};
+use crate::new_sandbox::{NewSandboxDialog, NewSandboxEvent};
 use crate::store::{Link, SessionRequest, SessionTarget, Store, StoreEvent, UpdateState, sessions_of};
 use crate::theme::{ActiveTheme, Theme};
 use crate::transcript::SessionView;
@@ -134,6 +135,7 @@ pub enum Route {
 enum Modal {
     Palette(Entity<Palette>),
     Dialog(Entity<Dialog>),
+    NewSandbox(Entity<NewSandboxDialog>),
 }
 
 #[derive(Clone, PartialEq)]
@@ -167,6 +169,7 @@ pub struct Workspace {
     rows: Vec<Row>,
     rows_revision: Option<(u64, usize)>,
     show_all: HashSet<String>,
+    pub sandbox_sessions_all: HashSet<String>,
     sidebar_scroll: UniformListScrollHandle,
     focus_handle: FocusHandle,
     authenticating: bool,
@@ -215,6 +218,7 @@ impl Workspace {
             desktop: None,
             ext_page: None,
             stats_task: None,
+            sandbox_sessions_all: HashSet::new(),
             marks: None,
             store,
             route: Route::Home,
@@ -489,10 +493,10 @@ impl Workspace {
                 let Ok(still) = this.update(cx, |this, cx| {
                     let ids: Vec<String> = match &this.route {
                         Route::Sandbox(id) => vec![id.clone()],
-                        Route::Sandboxes => this.store.read(cx).sandboxes.iter().filter(|s| s.running()).map(|s| s.id.clone()).collect(),
+                        Route::Sandboxes => this.store.read(cx).sandboxes.iter().chain(this.store.read(cx).shared_sandboxes.iter()).filter(|s| s.running()).map(|s| s.id.clone()).collect(),
                         _ => return false,
                     };
-                    let running: Vec<String> = ids.into_iter().filter(|id| this.store.read(cx).sandbox(id).is_some_and(|s| s.running())).collect();
+                    let running: Vec<String> = ids.into_iter().filter(|id| this.store.read(cx).any_sandbox(id).is_some_and(|s| s.running())).collect();
                     this.store.update(cx, |store, cx| store.load_stats(running, cx));
                     true
                 }) else {
@@ -1150,41 +1154,6 @@ impl Workspace {
                     let request = SessionRequest { target: SessionTarget::parse(target), prompt: prompt.clone(), model: model.clone(), subagent_model: subagent_model.clone() };
                     this.store.update(cx, |store, cx| store.start_session(request, cx));
                 }
-                DialogEvent::NewSandbox { name, size } => {
-                    let (name, size) = (name.clone(), size.clone());
-                    let workspace = cx.entity().downgrade();
-                    let retry_workspace = workspace.clone();
-                    let window_handle = window.window_handle();
-                    let (retry_name, retry_size) = (name.clone(), size.clone());
-                    this.store.update(cx, |store, cx| {
-                        store.create_sandbox(
-                            name,
-                            size,
-                            cx,
-                            move |store, sandbox, cx| {
-                                store.toast(format!("Creating {}", sandbox.name), Some("It starts in a few seconds.".into()), false, cx);
-                                let id = sandbox.id.clone();
-                                workspace
-                                    .update(cx, |this, cx| {
-                                        this.route = Route::Sandbox(id);
-                                        cx.notify();
-                                    })
-                                    .ok();
-                            },
-                            move |_, error, cx| {
-                                cx.defer(move |cx| {
-                                    window_handle
-                                        .update(cx, |_, window, cx| {
-                                            retry_workspace
-                                                .update(cx, |this, cx| this.reopen_new_sandbox(&retry_name, &retry_size, &error, window, cx))
-                                                .ok();
-                                        })
-                                        .ok();
-                                });
-                            },
-                        )
-                    });
-                }
                 DialogEvent::Rename { sandbox_id, name } => {
                     let (id, name) = (sandbox_id.clone(), name.clone());
                     this.store.update(cx, |store, cx| store.rename_sandbox(id, name, cx));
@@ -1311,6 +1280,9 @@ impl Workspace {
         if prompt.is_empty() {
             return;
         }
+        if !self.store.read(cx).loaded && !self.store.read(cx).has_cached_data() {
+            return;
+        }
         let Some((key, _)) = self.home_sandbox_choice(cx) else {
             self.store.update(cx, |store, cx| store.toast("None of your sandboxes can take a session right now", Some("Open Sandboxes to see why.".into()), true, cx));
             return;
@@ -1400,20 +1372,17 @@ impl Workspace {
         self.open_dialog(dialog, window, cx);
     }
 
-    fn reopen_new_sandbox(&mut self, name: &str, size: &str, error: &crate::api::ApiError, window: &mut Window, cx: &mut Context<Self>) {
-        if self.modal.is_some() {
-            self.store.update(cx, |store, cx| store.toast("Could not create the sandbox", Some(error.message.clone()), true, cx));
-            return;
-        }
-        let sizes = self.store.read(cx).sizes.clone();
-        let dialog = cx.new(|cx| Dialog::retry_new_sandbox(&sizes, name, size, error, window, cx));
-        self.open_dialog(dialog, window, cx);
-    }
-
     fn open_new_sandbox(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let sizes = self.store.read(cx).sizes.clone();
-        let dialog = cx.new(|cx| Dialog::new_sandbox(&sizes, window, cx));
-        self.open_dialog(dialog, window, cx);
+        let store = self.store.clone();
+        let dialog = cx.new(|cx| NewSandboxDialog::new(store, None, window, cx));
+        self._subscriptions.push(cx.subscribe_in(&dialog, window, |this, _, event: &NewSandboxEvent, window, cx| {
+            if let NewSandboxEvent::Created(sandbox) = event {
+                this.route = Route::Sandbox(sandbox.id.clone());
+            }
+            this.close_modal(window, cx);
+        }));
+        self.modal = Some(Modal::NewSandbox(dialog));
+        cx.notify();
     }
 
     pub fn open_single(&mut self, kind: crate::dialogs::Kind, placeholder: &str, initial: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -1862,6 +1831,7 @@ impl Render for Workspace {
         let modal = self.modal.as_ref().map(|modal| match modal {
             Modal::Palette(p) => p.clone().into_any_element(),
             Modal::Dialog(d) => d.clone().into_any_element(),
+            Modal::NewSandbox(d) => d.clone().into_any_element(),
         });
         root.on_action(cx.listener(|this, _: &OpenPalette, window, cx| this.open_palette(false, window, cx)))
             .on_action(cx.listener(|this, _: &OpenPreview, window, cx| this.open_palette(true, window, cx)))

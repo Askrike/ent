@@ -24,6 +24,7 @@ icons!(
     "sandbox", "message", "repeat", "terminal", "monitor", "play", "stop", "plus", "copy", "check", "x",
     "external", "globe", "key", "chevronRight", "chevronDown", "search", "pencil", "arrowUp", "fileText",
     "filePen", "listChecks", "help", "bot", "wrench", "clock", "overview", "template", "settings", "fork", "restart", "trash", "lock",
+    "users",
 );
 
 impl AssetSource for Assets {
@@ -71,6 +72,7 @@ pub enum Icon {
     Restart,
     Trash,
     Lock,
+    Users,
 }
 
 impl Icon {
@@ -109,6 +111,7 @@ impl Icon {
             Icon::Restart => "icons/restart.svg",
             Icon::Trash => "icons/trash.svg",
             Icon::Lock => "icons/lock.svg",
+            Icon::Users => "icons/users.svg",
         }
     }
 }

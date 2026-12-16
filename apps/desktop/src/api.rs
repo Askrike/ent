@@ -540,6 +540,17 @@ pub struct Stats {
     #[serde(rename = "diskUsedGB")]
     pub disk_used_gb: f64,
     pub cpu: f64,
+    #[serde(deserialize_with = "null_as_default")]
+    pub usage: Vec<UsageSample>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UsageSample {
+    pub t: f64,
+    pub cpu: f64,
+    #[serde(rename = "memUsedMB")]
+    pub mem_used_mb: f64,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -561,6 +572,56 @@ pub struct Template {
     pub user_id: String,
     pub owner: String,
     pub updated_at: String,
+    pub node_id: String,
+    pub node_name: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ClaudeStatus {
+    pub configured: bool,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Worker {
+    pub id: String,
+    pub name: String,
+    pub group: String,
+    pub connected: bool,
+    pub schedulable: bool,
+    pub info: WorkerInfo,
+    pub stats: WorkerStats,
+    #[serde(rename = "allocMemoryMB")]
+    pub alloc_memory_mb: i64,
+    #[serde(rename = "reservedMemoryMB")]
+    pub reserved_memory_mb: i64,
+    #[serde(rename = "diskGrowthMB")]
+    pub disk_growth_mb: i64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WorkerInfo {
+    #[serde(rename = "memoryMB")]
+    pub memory_mb: i64,
+    #[serde(rename = "reservedDiskGB")]
+    pub reserved_disk_gb: i64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct WorkerStats {
+    #[serde(rename = "diskFreeGB")]
+    pub disk_free_gb: i64,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Repo {
+    pub full_name: String,
+    pub private: bool,
+    pub description: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -627,6 +688,7 @@ pub struct GitIdentity {
 #[serde(rename_all = "camelCase", default)]
 pub struct Integrations {
     pub github: GitHubStatus,
+    pub claude: ClaudeStatus,
     pub session_model: ModelSetting,
     pub git: GitIdentity,
 }
@@ -668,6 +730,8 @@ pub struct Sandbox {
     pub worker_offline: bool,
     pub template: String,
     pub owner: String,
+    pub user_id: String,
+    pub access: String,
     #[serde(deserialize_with = "null_as_default")]
     pub repos: Vec<String>,
     pub forked_from: Option<ForkOrigin>,
@@ -698,6 +762,17 @@ impl Sandbox {
 
     pub fn ports(&self) -> &[Port] {
         self.ports.as_deref().unwrap_or_default()
+    }
+
+    pub fn owned_by(&self, me: Option<&Me>) -> bool {
+        let Some(me) = me else { return true };
+        if !self.access.is_empty() {
+            return false;
+        }
+        if !self.user_id.is_empty() {
+            return self.user_id == me.id;
+        }
+        self.owner.is_empty() || self.owner == me.login
     }
 }
 
@@ -1039,17 +1114,6 @@ pub struct Size {
     pub default: bool,
 }
 
-impl Size {
-    pub fn summary(&self) -> String {
-        let specs = format!("{} CPU · {} GB · {} GB disk", self.cpus, self.memory_mb / 1024, self.disk_gb);
-        if self.price.is_empty() {
-            specs
-        } else {
-            format!("{} · {specs}", self.price)
-        }
-    }
-}
-
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AccessUrl {
@@ -1258,20 +1322,6 @@ mod queued_message_tests {
         let event: LiveEvent = serde_json::from_str(r#"{"type":"message","message":{"id":"m1","sandboxId":"sb","claudeId":"c1","seq":7,"kind":"person","text":"hi","mode":"queue","status":"pending","createdAt":"2026-12-14T10:00:00Z"}}"#).unwrap();
         let message = event.message.unwrap();
         assert_eq!((message.claude_id.as_str(), message.seq, message.pending()), ("c1", 7, true));
-    }
-}
-
-#[cfg(test)]
-mod size_tests {
-    use super::Size;
-
-    #[test]
-    fn shows_the_price_first_when_the_server_sends_one() {
-        let size: Size = serde_json::from_str(r#"{"name":"small","cpus":2,"memoryMB":4096,"diskGB":30,"price":"$0.018/h","default":true}"#).unwrap();
-        assert!(size.default);
-        assert_eq!(size.summary(), "$0.018/h · 2 CPU · 4 GB · 30 GB disk");
-        let plain: Size = serde_json::from_str(r#"{"name":"small","cpus":2,"memoryMB":4096,"diskGB":30}"#).unwrap();
-        assert_eq!(plain.summary(), "2 CPU · 4 GB · 30 GB disk");
     }
 }
 

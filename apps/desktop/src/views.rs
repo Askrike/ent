@@ -8,6 +8,8 @@ use crate::time::{ago, until};
 use crate::ui::{self, Icon, button};
 use crate::workspace::{Route, Workspace};
 
+const SANDBOX_SESSIONS_SHOWN: usize = 8;
+
 fn page(id: &'static str, theme: &Theme) -> gpui::Stateful<gpui::Div> {
     div().id(id).size_full().overflow_y_scroll().bg(theme.page)
 }
@@ -35,11 +37,7 @@ impl Workspace {
             None
         };
         let route = Route::Session(session.sandbox_id.clone(), session.id.clone());
-        let detail: SharedString = if !session.last_message.trim().is_empty() {
-            session.last_message.lines().next().unwrap_or_default().to_string().into()
-        } else {
-            session.last_prompt.lines().next().unwrap_or_default().to_string().into()
-        };
+        let detail: SharedString = crate::plain::session_preview(session).into();
         div()
             .id(SharedString::from(format!("session-row-{index}-{}", session.id)))
             .px_2()
@@ -89,7 +87,8 @@ impl Workspace {
         let loaded = store.loaded || store.has_cached_data();
         let choice = self.home_sandbox_choice(cx);
         let pick = self.model_pick(cx);
-        let boot_note = choice.as_ref().and_then(|(key, label)| match crate::store::SessionTarget::parse(key) {
+        let models_ready = store.integrations.is_some();
+        let boot_note = choice.as_ref().filter(|_| loaded).and_then(|(key, label)| match crate::store::SessionTarget::parse(key) {
             crate::store::SessionTarget::Stopped(_) => Some(format!("{} is stopped. It starts when you send.", label.trim_end_matches(" (stopped)"))),
             crate::store::SessionTarget::New => Some(match crate::store::first_sandbox_price(&store.sizes) {
                 Some(price) => format!("You have no sandbox yet. A small one ({price}) is created when you send."),
@@ -118,12 +117,16 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(div().flex_1().min_w_0().flex().flex_wrap().gap_2().child(
+                    .child(if !loaded {
+                        div().flex_1().min_w_0().flex().items_center().h(px(26.)).text_size(px(12.5)).text_color(theme.faint).child("Loading your sandboxes…")
+                    } else {
+                        div().flex_1().min_w_0().flex().flex_wrap().gap_2().child(
                         ui::picker("home-sandbox", Some(Icon::Sandbox), choice.as_ref().map(|(_, name)| name.clone()).unwrap_or_else(|| "No sandbox available".into()), "", &theme)
                             .on_click(cx.listener(|this, _, _, cx| this.cycle_home_sandbox(cx))),
                     )
-                    .child(ui::picker("home-model", Some(Icon::Bot), pick.models[pick.model].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(false, cx))))
-                    .child(ui::picker("home-subagents", None, pick.subagents[pick.subagent].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(true, cx)))))
+                    .when(models_ready, |d| d.child(ui::picker("home-model", Some(Icon::Bot), pick.models[pick.model].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(false, cx)))))
+                    .when(models_ready, |d| d.child(ui::picker("home-subagents", None, pick.subagents[pick.subagent].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(true, cx)))))
+                    })
                     .child(div().flex_none().text_size(px(12.)).text_color(theme.faint).child("Return to start"))
                     .child(
                         div()
@@ -208,7 +211,7 @@ impl Workspace {
     pub fn render_sandbox(&mut self, id: &str, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
         let store = self.store.read(cx);
-        let Some(sandbox) = store.sandbox(id).cloned() else {
+        let Some(sandbox) = store.any_sandbox(id).cloned() else {
             return page("sandbox-missing", &theme).child(ui::empty_state("Sandbox not found", "It may have been deleted.", None, cx)).into_any_element();
         };
         let sessions: Vec<Session> = sessions_of(&store.sessions, id).into_iter().cloned().collect();
@@ -448,23 +451,81 @@ impl Workspace {
             }
             body = body.child(div().flex().flex_col().gap_2p5().child(ui::group_title("Previews", cx)).child(list));
         }
-        body = body.child(
-            div().flex().flex_col().gap_2p5().child(ui::group_title("Sessions", cx)).child(if sessions.is_empty() {
-                card(&theme)
-                    .p_5()
-                    .text_size(px(13.))
-                    .text_color(theme.faint)
-                    .child(if running { "No Claude sessions in this sandbox yet." } else if busy { "Sessions show up once the sandbox is running." } else { "Start the sandbox to see its sessions." })
-                    .into_any_element()
-            } else {
-                let mut list = card(&theme).p_1();
-                for (i, session) in sessions.iter().enumerate() {
-                    list = list.child(self.session_row(session, i, false, cx));
-                }
-                list.into_any_element()
-            }),
-        );
+        body = body.child(self.sandbox_sessions(&sandbox, &sessions, running, cx));
         page("sandbox", &theme).child(body).into_any_element()
+    }
+
+    fn sandbox_sessions(&self, sandbox: &crate::api::Sandbox, sessions: &[Session], running: bool, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *cx.theme();
+        let count = sessions.len();
+        let show_all = self.sandbox_sessions_all.contains(&sandbox.id);
+        let can_start = running && sandbox.access != "view";
+        let header = div()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(ui::icon(Icon::Message, 14., theme.muted))
+            .child(ui::group_title("Claude sessions", cx))
+            .when(count > 0, |d| d.child(div().px_1p5().rounded(px(5.)).bg(theme.field).text_size(px(11.)).text_color(theme.muted).child(count.to_string())))
+            .child(div().flex_1())
+            .when(can_start, |d| {
+                d.child(button("sb-sessions-new", "New session").icon(Icon::Plus).small().on_click(cx.listener(|this, _, window, cx| this.run(Command::NewSession, window, cx))))
+            });
+        let content = if !running && sessions.is_empty() {
+            card(&theme).p_5().text_size(px(13.)).text_color(theme.muted).child("Sessions are listed while the sandbox is running.").into_any_element()
+        } else if sessions.is_empty() {
+            card(&theme)
+                .p_5()
+                .text_size(px(13.))
+                .line_height(px(19.))
+                .text_color(theme.muted)
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_baseline()
+                        .gap_1()
+                        .child("No Claude sessions yet. Start one here or with")
+                        .child(ui::mono(format!("ent use {}", sandbox.name)).text_size(px(12.)).text_color(theme.text))
+                        .child("and")
+                        .child(ui::mono("ent claude").text_size(px(12.)).text_color(theme.text))
+                        .child("."),
+                )
+                .into_any_element()
+        } else {
+            let shown = if show_all { count } else { count.min(SANDBOX_SESSIONS_SHOWN) };
+            let mut list = card(&theme).p_1();
+            for (i, session) in sessions.iter().take(shown).enumerate() {
+                list = list.child(self.session_row(session, i, false, cx));
+            }
+            if count > SANDBOX_SESSIONS_SHOWN {
+                let id = sandbox.id.clone();
+                list = list.child(
+                    div()
+                        .id("sb-sessions-more")
+                        .mx_1()
+                        .mt_0p5()
+                        .px_2()
+                        .py_2()
+                        .rounded(px(8.))
+                        .border_t_1()
+                        .border_color(theme.border)
+                        .text_size(px(12.5))
+                        .text_color(theme.muted)
+                        .cursor_pointer()
+                        .hover(|s| s.bg(theme.hover).text_color(theme.text))
+                        .child(if show_all { "Show fewer".to_string() } else { format!("Show all {count}") })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !this.sandbox_sessions_all.remove(&id) {
+                                this.sandbox_sessions_all.insert(id.clone());
+                            }
+                            cx.notify();
+                        })),
+                );
+            }
+            list.into_any_element()
+        };
+        div().flex().flex_col().gap_2p5().child(header).child(content).into_any_element()
     }
 
     fn routine_card(&self, routine: &Routine, index: usize, cx: &mut Context<Self>) -> AnyElement {
