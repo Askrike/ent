@@ -258,7 +258,7 @@ func (s *Server) handleSlackRequest(ctx context.Context, install slackInstall, t
 	if rec.State != api.SandboxRunning {
 		statusTS, _ = s.slackPost(ctx, token, ev.Channel, root, "Starting *"+rec.Name+"*…")
 		if _, _, err := s.startSandbox(ctx, rec); err != nil && rec.State == api.SandboxStopped {
-			s.slackFailed(ctx, token, ev, root, "Could not start "+rec.Name+": "+err.Error())
+			s.slackFailed(ctx, token, ev, root, s.failureFor(ctx, rec.UserID, "Could not start "+rec.Name+": ", err))
 			return
 		}
 	}

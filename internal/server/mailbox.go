@@ -188,7 +188,7 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 			s.publishMessage(ctx, m.ID)
 		}
 		if _, _, err := s.startSandbox(ctx, rec); err != nil {
-			return s.waitDelivery(ctx, m, "could not start "+rec.Name+": "+err.Error(), deliverWaitAgent)
+			return s.waitDelivery(ctx, m, s.failureFor(ctx, rec.UserID, "could not start "+rec.Name+": ", err), deliverWaitAgent)
 		}
 		if m.RunID != "" {
 			s.markRunStartedSandbox(ctx, m.RunID, rec.ID)

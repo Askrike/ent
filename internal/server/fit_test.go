@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 func refusal(t *testing.T, s *Server, token, body string) api.Error {
@@ -104,5 +105,34 @@ func TestAMemberWhoseSandboxCannotStartIsNotToldAboutWorkers(t *testing.T) {
 	admin := context.WithValue(t.Context(), principalKey{}, principal{user: api.User{ID: "u2", Admin: true}})
 	if got := forCaller(admin, err).Error(); !strings.Contains(got, "worker-full") {
 		t.Fatalf("admin sees %q, want the worker's shortfall", got)
+	}
+}
+
+func TestARoutineRunThatFindsNoRoomTellsAMemberInPlainWordsAndAnAdminWhichWorker(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "full", "", 16384, allFeatures...)
+	connectWorker(t, s, "full")
+	placedSandbox(t, s, "full", api.SandboxRunning, 12288)
+	stopped := placedSandbox(t, s, "full", api.SandboxStopped, 8192)
+	operator := addUser(t, s, "operator", true)
+	for _, tc := range []struct {
+		userID string
+		admin  bool
+	}{{stopped.UserID, false}, {operator.ID, true}} {
+		rec := store.RoutineRecord{ID: "rt_" + randomID(6), UserID: tc.userID, Name: "nightly", Prompt: "tick", Status: api.RoutineActive, Action: api.ActionStart,
+			Place: api.Place{Kind: "sandbox", Sandbox: stopped.ID}}
+		run := store.RunRecord{}
+		run.ID = "run" + randomID(10)
+		_, err := s.runSandbox(t.Context(), rec, &run)
+		if err == nil {
+			t.Fatal("started without room")
+		}
+		got := err.Error()
+		if tc.admin && !strings.Contains(got, "worker-full") {
+			t.Fatalf("admin's run reason = %q, want the worker's shortfall", got)
+		}
+		if !tc.admin && got != noRoomToStart(stopped.Name) {
+			t.Fatalf("member's run reason = %q", got)
+		}
 	}
 }

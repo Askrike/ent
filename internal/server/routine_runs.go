@@ -439,7 +439,7 @@ func (s *Server) runSandbox(ctx context.Context, rec store.RoutineRecord, run *s
 		}
 		if sb.State == api.SandboxStopped {
 			if _, _, err := s.startSandbox(ctx, sb); err != nil {
-				return sb, failWith(http.StatusBadGateway, "could not start "+sb.Name+": "+err.Error())
+				return sb, failWith(http.StatusBadGateway, s.failureFor(ctx, rec.UserID, "could not start "+sb.Name+": ", err))
 			}
 			run.StartedSandbox = true
 		}
@@ -450,7 +450,7 @@ func (s *Server) runSandbox(ctx context.Context, rec store.RoutineRecord, run *s
 		}
 		sb, err = s.forkSandbox(ctx, src, name, owner, "")
 		if err != nil {
-			return sb, failWith(http.StatusBadGateway, "could not fork "+src.Name+": "+err.Error())
+			return sb, failWith(http.StatusBadGateway, s.failureFor(ctx, rec.UserID, "could not fork "+src.Name+": ", err))
 		}
 		run.CreatedSandbox = true
 	case "template":
@@ -460,7 +460,7 @@ func (s *Server) runSandbox(ctx context.Context, rec store.RoutineRecord, run *s
 		}
 		sb, err = s.sandboxFromTemplate(ctx, tpl, api.CreateSandboxRequest{Size: rec.Place.Size}, name, owner, "")
 		if err != nil {
-			return sb, failWith(http.StatusBadGateway, "could not create a sandbox from "+tpl.Name+": "+err.Error())
+			return sb, failWith(http.StatusBadGateway, s.failureFor(ctx, rec.UserID, "could not create a sandbox from "+tpl.Name+": ", err))
 		}
 		run.CreatedSandbox = true
 	default:

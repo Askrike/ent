@@ -439,3 +439,21 @@ func TestTheSignInPageGetsTheSignupModeAndExtensionNotes(t *testing.T) {
 		t.Fatalf("plain status %+v", st)
 	}
 }
+
+func TestARoutineRunRefusedForCreditSaysWhyAndLinksToBilling(t *testing.T) {
+	s := extendedServer(t, &fakeExtension{name: "fake", answer: refuse("Your plan has ended. Choose a plan to keep going.")})
+	registerWorker(t, s, "node1", "", 65536, allFeatures...)
+	connectWorker(t, s, "node1")
+	owner := addUser(t, s, "octocat", false)
+	stopped := ownedSandbox(t, s, owner, api.SandboxStopped)
+	for _, kind := range []string{"sandbox", "fork"} {
+		rec := store.RoutineRecord{ID: "rt_" + kind, UserID: owner.ID, Name: "nightly", Prompt: "tick", Status: api.RoutineActive, Action: api.ActionStart,
+			Place: api.Place{Kind: kind, Sandbox: stopped.ID}}
+		run := store.RunRecord{}
+		run.ID = "run" + randomID(10)
+		_, err := s.runSandbox(t.Context(), rec, &run)
+		if err == nil || !strings.Contains(err.Error(), "Your plan has ended. Choose a plan to keep going. Open billing: https://") {
+			t.Fatalf("%s run reason: %v", kind, err)
+		}
+	}
+}

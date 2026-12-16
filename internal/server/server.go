@@ -586,6 +586,17 @@ func forCaller(ctx context.Context, err error) error {
 	return statusError{code: se.code, msg: se.plain}
 }
 
+func (s *Server) failureFor(ctx context.Context, userID, prefix string, err error) string {
+	var se statusError
+	if !errors.As(err, &se) || se.plain == "" {
+		return prefix + err.Error()
+	}
+	if user, uerr := s.store.User(ctx, userID); uerr == nil && user.Admin {
+		return prefix + err.Error()
+	}
+	return se.plain
+}
+
 func writeFailure(w http.ResponseWriter, err error) {
 	var se statusError
 	if errors.As(err, &se) {
