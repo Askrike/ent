@@ -439,6 +439,7 @@ func routineEditCmd() *cobra.Command {
 				}
 			}
 			var urls []string
+			shown := map[string]api.RoutineTrigger{}
 			for _, t := range r.Triggers {
 				if t.URL != "" {
 					urls = append(urls, "webhook URL (shown only now): "+t.URL)
@@ -448,6 +449,7 @@ func routineEditCmd() *cobra.Command {
 						return err
 					}
 					urls = append(urls, "new webhook URL (shown only now; the old one no longer works): "+rotated.URL)
+					shown[t.ID] = api.RoutineTrigger{URL: rotated.URL}
 				}
 			}
 			if signing {
@@ -460,6 +462,9 @@ func routineEditCmd() *cobra.Command {
 						return err
 					}
 					if signed.Secret != "" {
+						keep := shown[t.ID]
+						keep.Secret = signed.Secret
+						shown[t.ID] = keep
 						urls = append(urls, "webhook secret (shown only now; callers sign each body with it in "+signatureHeader+"): "+signed.Secret)
 					} else {
 						urls = append(urls, "the webhook no longer needs a signature")
@@ -467,7 +472,15 @@ func routineEditCmd() *cobra.Command {
 				}
 			}
 			if in.newLink || signing {
-				r, _ = c.GetRoutine(ctx, r.ID)
+				if fresh, err := c.GetRoutine(ctx, r.ID); err == nil {
+					r = fresh
+				}
+				for i, t := range r.Triggers {
+					if once, ok := shown[t.ID]; ok {
+						r.Triggers[i].URL = cmpOr(once.URL, t.URL)
+						r.Triggers[i].Secret = cmpOr(once.Secret, t.Secret)
+					}
+				}
 			}
 			return output(r, func() {
 				success("updated %s: %s %s, retries %s, timeout %s", bold(r.Name), routineWhen(r), r.Target, retrySummary(r.Policy), r.Policy.Timeout)
