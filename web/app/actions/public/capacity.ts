@@ -148,10 +148,15 @@ export function newSandboxCommand(command: NewSandboxCommand) {
   return parts.join(' ')
 }
 
-export function forkRoomProblem(sandbox: Pick<Sandbox, 'name' | 'state' | 'nodeId' | 'group' | 'memoryMB'>, workers: (Capacity & Pick<Worker, 'id' | 'group' | 'schedulable'>)[]) {
+export function forkRoomProblem(sandbox: Pick<Sandbox, 'name' | 'state' | 'nodeId' | 'group' | 'memoryMB'> & Partial<Pick<Sandbox, 'diskGB'>>, workers: (Capacity & Pick<Worker, 'id' | 'group' | 'schedulable'>)[]) {
   let own = workers.filter((worker) => worker.id === sandbox.nodeId)
   let pool = sandbox.state === 'running' ? own : [...own, ...workers.filter((worker) => worker.id !== sandbox.nodeId && worker.schedulable && worker.group === (sandbox.group || defaultGroup))]
-  if (pool.length === 0 || mostFreeMemoryMB(pool) >= sandbox.memoryMB) return null
+  if (pool.length === 0) return null
+  if (mostFreeMemoryMB(pool) >= sandbox.memoryMB) {
+    let short = diskShortOn(sandbox.memoryMB, sandbox.diskGB ?? 0, pool)
+    if (!short) return null
+    return `A copy needs ${sandbox.diskGB} GB of disk and there is only ${mostFreeDiskGB(short)} GB free for it right now. Delete a sandbox you no longer need to make room.`
+  }
   let most = formatFreeMemory(mostFreeMemoryMB(pool))
   if (sandbox.state === 'running') {
     let others = workers.filter((worker) => worker.id !== sandbox.nodeId && worker.schedulable && worker.group === (sandbox.group || defaultGroup))

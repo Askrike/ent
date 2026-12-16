@@ -227,3 +227,14 @@ describe('disk room', () => {
     assert.equal(fitAdvice(4096, [{ ...full, diskGrowthMB: 60000 }], 50), "There isn't 50 GB of disk free right now (31 GB at most). Pick a smaller disk, or delete a sandbox you no longer need to make room.")
   })
 })
+
+describe('forkRoomProblem and disk', () => {
+  it('says when a copy fits in memory but not on disk', () => {
+    let worker = { id: 'w2', group: 'default', schedulable: true, info: { memoryMB: 32088 } as never, allocMemoryMB: 12288, reservedMemoryMB: 4813, stats: { diskFreeGB: 50 } as never, diskGrowthMB: 80817 }
+    assert.equal(
+      forkRoomProblem({ name: 'web', state: 'running', nodeId: 'w2', group: 'default', memoryMB: 4096, diskGB: 30 }, [worker]),
+      'A copy needs 30 GB of disk and there is only 11 GB free for it right now. Delete a sandbox you no longer need to make room.',
+    )
+    assert.equal(forkRoomProblem({ name: 'web', state: 'running', nodeId: 'w2', group: 'default', memoryMB: 4096, diskGB: 30 }, [{ ...worker, diskGrowthMB: 0 }]), null)
+  })
+})
