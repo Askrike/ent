@@ -568,6 +568,12 @@ export function messageSender(message: Message) {
   return message.author || 'API'
 }
 
+export function deliveryProblem(message: Pick<Message, 'status' | 'stateDetail'>) {
+  let detail = message.stateDetail?.trim() ?? ''
+  if (message.status !== 'pending' || !detail) return ''
+  return /^(could not |there's no room|[^:]* can't start )/i.test(detail) ? upperFirst(detail) : ''
+}
+
 export function messageStateText(message: Message) {
   if (message.status === 'expired') return 'Expired'
   if (message.status === 'failed') return message.error ? `Failed: ${message.error}` : 'Failed'

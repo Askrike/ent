@@ -8352,6 +8352,24 @@ html[data-terminal-docked] {
   color: var(--text-2);
 }
 
+.mailbox-item[data-problem] {
+  flex-wrap: wrap;
+  row-gap: 2px;
+  padding-bottom: 8px;
+}
+
+.mailbox-problem {
+  flex-basis: 100%;
+  padding-left: 21px;
+  color: var(--warn);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.mailbox-problem p {
+  margin: 0;
+}
+
 .mailbox-item > .icon {
   flex: none;
   color: var(--text-3);

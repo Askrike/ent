@@ -7,6 +7,7 @@ import { Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import {
   createdDirectly,
+  deliveryProblem,
   describeWhen,
   describeWhere,
   formatInstant,
@@ -36,6 +37,8 @@ import { cancelMessage, resendMessage, sendMessageNow, type SessionTarget } from
 import { toast } from './toast.ts'
 import type { Message, Routine, SessionEvent } from './types.ts'
 import { Spinner, prefersAutofocus } from './ui.tsx'
+import { parseMarkdown } from './markdown.ts'
+import { Markdown } from './session-markdown.tsx'
 import { every } from './poll.ts'
 
 const dismissedKey = 'ent-dismissed-messages'
@@ -143,7 +146,7 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
       <section class="mailbox" aria-label="Queued for this session">
         <ol class="mailbox-list">
           {waiting.map((message) => (
-            <li key={message.id} class="mailbox-item" data-status={message.status} title={queueDetail(message, now)}>
+            <li key={message.id} class="mailbox-item" data-status={message.status} data-problem={deliveryProblem(message) ? '' : undefined} title={queueDetail(message, now)}>
               {message.status === 'delivering' || busy.has(message.id) ? <Spinner size={12} /> : <Icon name={message.kind === 'slack' ? 'slack' : 'clock'} size={13} />}
               <span class="mailbox-label">{queueLabel(message)}</span>
               <span class="mailbox-text">{message.text}</span>
@@ -159,6 +162,11 @@ export function MessageQueue(handle: Handle<{ messages: Message[]; target: Sessi
                     Cancel
                   </button>
                 </span>
+              )}
+              {deliveryProblem(message) && (
+                <div class="mailbox-problem">
+                  <Markdown blocks={parseMarkdown(deliveryProblem(message))} />
+                </div>
               )}
             </li>
           ))}

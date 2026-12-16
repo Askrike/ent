@@ -4,6 +4,7 @@ import { describe, it } from 'remix/test'
 import {
   capMatters,
   createdDirectly,
+  deliveryProblem,
   describeCron,
   describeEvery,
   describeTrigger,
@@ -313,5 +314,16 @@ describe('scheduledInstant', () => {
 
   it('gives nothing for relative times it cannot place', () => {
     assert.equal(scheduledInstant({ at: 'in 2h' }, 'UTC'), undefined)
+  })
+})
+
+describe('deliveryProblem', () => {
+  it('shows why a queued message cannot be delivered and leaves ordinary waiting quiet', () => {
+    assert.equal(deliveryProblem({ status: 'pending', stateDetail: "There's no room to start web right now. Stop a sandbox you aren't using, or try again in a few minutes." }), "There's no room to start web right now. Stop a sandbox you aren't using, or try again in a few minutes.")
+    assert.equal(deliveryProblem({ status: 'pending', stateDetail: 'could not start web: Your plan has ended. Open billing: https://ent.example/settings' }), 'Could not start web: Your plan has ended. Open billing: https://ent.example/settings')
+    assert.equal(deliveryProblem({ status: 'pending', stateDetail: "web can't start right now because the machine it runs on is offline. Try again in a few minutes." }), "web can't start right now because the machine it runs on is offline. Try again in a few minutes.".replace(/^w/, 'W'))
+    assert.equal(deliveryProblem({ status: 'pending', stateDetail: 'starting web' }), '')
+    assert.equal(deliveryProblem({ status: 'pending', stateDetail: 'waiting for web to start' }), '')
+    assert.equal(deliveryProblem({ status: 'delivering', stateDetail: 'could not start web: x' }), '')
   })
 })
