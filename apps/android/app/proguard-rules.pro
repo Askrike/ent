@@ -1,0 +1,8 @@
+-keepattributes *Annotation*, InnerClasses
+-dontnote kotlinx.serialization.**
+-keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
+-keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
+-keep,includedescriptorclasses class com.askrike.ent.**$$serializer { *; }
+-keepclassmembers class com.askrike.ent.** { *** Companion; }
+-keepclasseswithmembers class com.askrike.ent.** { kotlinx.serialization.KSerializer serializer(...); }
+-dontwarn org.slf4j.**
