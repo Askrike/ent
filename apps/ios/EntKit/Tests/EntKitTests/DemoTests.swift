@@ -92,7 +92,7 @@ import Testing
         await settings.load()
         #expect(settings.claudeAccounts.count == 2)
         #expect(settings.environment.count == 2)
-        #expect(settings.defaultModel == "opus")
+        #expect(settings.defaultModel == "claude-opus-5-5")
         await settings.activate(settings.claudeAccounts[1])
         await settings.load()
         #expect(settings.claudeAccounts.first { $0.active }?.label == "Personal")

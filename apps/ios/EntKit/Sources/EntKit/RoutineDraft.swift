@@ -43,6 +43,7 @@ public struct RoutineDraft: Sendable, Equatable {
     public var templateName = ""
     public var session: SessionRef?
     public var model = ""
+    public var subagentModel = ""
     public var active = true
 
     public init() {}
@@ -108,6 +109,7 @@ public struct RoutineDraft: Sendable, Equatable {
 
     struct OptionsInput: Encodable, Equatable {
         var model: String?
+        var subagentModel: String?
     }
 
     struct Input: Encodable, Equatable {
@@ -130,6 +132,10 @@ public struct RoutineDraft: Sendable, Equatable {
         }
     }
 
+    var options: OptionsInput {
+        OptionsInput(model: model.isEmpty ? nil : model, subagentModel: subagentModel.isEmpty ? nil : subagentModel)
+    }
+
     func input(timezone: String) -> Input {
         var input = Input(title: shownTitle, prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines), action: target == .session ? "message" : "start", triggers: [trigger], timezone: timezone, status: active ? nil : "paused")
         switch target {
@@ -137,10 +143,10 @@ public struct RoutineDraft: Sendable, Equatable {
             if let session { input.session = SessionInput(sandboxId: session.sandboxId, sandboxName: session.sandboxName, claudeId: session.claudeId) }
         case .template:
             input.place = PlaceInput(kind: "template", template: templateName)
-            input.sessionOpts = OptionsInput(model: model.isEmpty ? nil : model)
+            input.sessionOpts = options
         case .sandbox, .fork:
             input.place = PlaceInput(kind: target.rawValue, sandbox: sandboxId)
-            input.sessionOpts = OptionsInput(model: model.isEmpty ? nil : model)
+            input.sessionOpts = options
         }
         return input
     }

@@ -52,6 +52,43 @@ import Testing
         #expect(ModelChoice.version("claude-opus-5-5") == "Opus 5.5")
         #expect(ModelChoice.version("claude-sonnet-4-20250514") == "Sonnet 4")
         #expect(ModelChoice.version("gpt") == "gpt")
+        #expect(ModelChoice.version("claude-fable-5-2") == "Fable 5.2")
+    }
+
+    @Test func mapsSavedModelsOntoTheChoices() {
+        #expect(ModelChoice.models.map(\.label) == ["Fable 5.2", "Opus 5.5", "Sonnet 5.5", "Haiku 5.5"])
+        #expect(ModelChoice.choice("opus") == "claude-opus-5-5")
+        #expect(ModelChoice.choice("claude-sonnet-4-20250514") == "claude-sonnet-5-5")
+        #expect(ModelChoice.choice("fable") == "claude-fable-5-2")
+        #expect(ModelChoice.choice("") == "")
+        #expect(ModelChoice.choice("gpt-5") == "gpt-5")
+        #expect(ModelChoice.choice("opusx") == "opusx")
+        #expect(ModelChoice.label("claude-opus-5-5") == "Opus 5.5")
+        #expect(ModelChoice.label("opus") == "Opus 5.5")
+        #expect(ModelChoice.label("") == "Claude's default")
+        #expect(ModelChoice.subagentLabel("claude-haiku-5-5") == "Haiku 5.5 subagents")
+        #expect(ModelChoice.subagentLabel("") == "Subagents as usual")
+    }
+
+    @Test func marksTheDefaultModelInEveryPicker() {
+        let unloaded = ModelChoice.sessionChoices(defaultModel: nil)
+        #expect(unloaded.contains { $0.value == "" })
+        let opus = ModelChoice.sessionChoices(defaultModel: "claude-opus-5-5")
+        #expect(opus.map(\.label) == ["Fable 5.2", "Opus 5.5 (default)", "Sonnet 5.5", "Haiku 5.5"])
+        let alias = ModelChoice.sessionChoices(defaultModel: "sonnet")
+        #expect(alias.first { $0.value == "claude-sonnet-5-5" }?.label == "Sonnet 5.5 (default)")
+        let blank = ModelChoice.sessionChoices(defaultModel: "")
+        #expect(blank.last == ModelChoice.accountDefault)
+        let custom = ModelChoice.sessionChoices(defaultModel: "my-model")
+        #expect(custom.last == ModelChoice(value: "", label: "my-model (default)"))
+        let subagents = ModelChoice.subagentChoices(defaultModel: "claude-haiku-5-5")
+        #expect(subagents.first == ModelChoice(value: "", label: "Subagents as usual"))
+        #expect(subagents.last == ModelChoice(value: "claude-haiku-5-5", label: "Haiku 5.5 subagents (default)"))
+        #expect(ModelChoice.settingsChoices(current: "claude-opus-5-5").count == 5)
+        #expect(ModelChoice.settingsChoices(current: "my-model").last?.value == "my-model")
+        #expect(!ModelChoice.switchChoices(current: "claude-opus-5-5").contains { $0.value.isEmpty })
+        #expect(ModelChoice.switchChoices(current: "").count == 4)
+        #expect(ModelChoice.switchChoices(current: "my-model").last?.value == "my-model")
     }
 }
 

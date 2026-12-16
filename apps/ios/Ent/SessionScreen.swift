@@ -131,14 +131,17 @@ struct SessionScreen: View {
                     }
                 }
                 if !session.archived, session.running || model.working {
-                    Picker(selection: Binding(get: { ModelChoice.family(session.model) }, set: { value in Task { await model.setModel(value) } })) {
-                        ForEach(ModelChoice.all) { choice in
+                    Picker(selection: Binding(get: { ModelChoice.choice(session.model) }, set: { value in Task { await model.setModel(value) } })) {
+                        ForEach(ModelChoice.switchChoices(current: session.model)) { choice in
                             Text(choice.label).tag(choice.value)
                         }
                     } label: {
                         Label("Model", systemImage: "cpu")
                     }
                     .pickerStyle(.menu)
+                }
+                if !session.subagentModel.isEmpty {
+                    Text(ModelChoice.subagentLabel(session.subagentModel))
                 }
                 Menu {
                     Button("Anyone with the Link", systemImage: "globe") { share(publicLink: true) }

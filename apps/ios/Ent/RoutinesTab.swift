@@ -485,7 +485,12 @@ struct NewRoutineView: View {
                     }
                     if draft.target != .session {
                         Picker("Model", selection: $draft.model) {
-                            ForEach(ModelChoice.all) { choice in
+                            ForEach(ModelChoice.settingsChoices(current: draft.model)) { choice in
+                                Text(choice.label).tag(choice.value)
+                            }
+                        }
+                        Picker("Subagents", selection: $draft.subagentModel) {
+                            ForEach(ModelChoice.subagentChoices(defaultModel: nil)) { choice in
                                 Text(choice.label).tag(choice.value)
                             }
                         }

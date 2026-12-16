@@ -6,21 +6,89 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
     public var label: String
     public var id: String { value }
 
-    public static let all = [
-        ModelChoice(value: "", label: "Default"),
-        ModelChoice(value: "opus", label: "Opus"),
-        ModelChoice(value: "sonnet", label: "Sonnet"),
-        ModelChoice(value: "haiku", label: "Haiku")
+    public init(value: String, label: String) {
+        self.value = value
+        self.label = label
+    }
+
+    public static let models = [
+        ModelChoice(value: "claude-fable-5-2", label: "Fable 5.2"),
+        ModelChoice(value: "claude-opus-5-5", label: "Opus 5.5"),
+        ModelChoice(value: "claude-sonnet-5-5", label: "Sonnet 5.5"),
+        ModelChoice(value: "claude-haiku-5-5", label: "Haiku 5.5")
     ]
 
-    public static func family(_ model: String) -> String {
+    public static let accountDefault = ModelChoice(value: "", label: "Claude's default")
+
+    static let families = ["fable", "opus", "sonnet", "haiku"]
+
+    static func familyName(_ model: String) -> String? {
         let lower = model.lowercased()
-        return all.first { !$0.value.isEmpty && lower.contains($0.value) }?.value ?? ""
+        return families.first { family in
+            var searchStart = lower.startIndex
+            while let range = lower.range(of: family, range: searchStart..<lower.endIndex) {
+                let before = range.lowerBound == lower.startIndex ? nil : lower[lower.index(before: range.lowerBound)]
+                let after = range.upperBound == lower.endIndex ? nil : lower[range.upperBound]
+                if !(before?.isLetter ?? false), !(after?.isLetter ?? false) { return true }
+                searchStart = range.upperBound
+            }
+            return false
+        }
+    }
+
+    public static func choice(_ model: String) -> String {
+        let trimmed = model.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return "" }
+        guard let family = familyName(trimmed) else { return trimmed }
+        return models.first { $0.value.contains(family) }?.value ?? trimmed
+    }
+
+    public static func label(_ model: String) -> String {
+        if model.isEmpty { return accountDefault.label }
+        if let known = models.first(where: { $0.value == model }) { return known.label }
+        guard let family = familyName(model), let known = models.first(where: { $0.value.contains(family) }) else { return model }
+        return model.lowercased() == family ? known.label : "\(known.label) · \(model)"
+    }
+
+    public static func subagentLabel(_ model: String) -> String {
+        model.isEmpty ? "Subagents as usual" : "\(label(model)) subagents"
+    }
+
+    public static func sessionChoices(defaultModel: String?) -> [ModelChoice] {
+        let current = defaultModel.map(choice)
+        var choices = models.map { option in
+            ModelChoice(value: option.value, label: option.value == current ? "\(option.label) (default)" : option.label)
+        }
+        guard let current else { return choices + [accountDefault] }
+        if !models.contains(where: { $0.value == current }) {
+            choices.append(current.isEmpty ? accountDefault : ModelChoice(value: "", label: "\(label(current)) (default)"))
+        }
+        return choices
+    }
+
+    public static func subagentChoices(defaultModel: String?) -> [ModelChoice] {
+        let current = defaultModel.map(choice)
+        return ([""] + models.map(\.value)).map { value in
+            ModelChoice(value: value, label: value == current ? "\(subagentLabel(value)) (default)" : subagentLabel(value))
+        }
+    }
+
+    public static func settingsChoices(current: String) -> [ModelChoice] {
+        var choices = models + [accountDefault]
+        if !choices.contains(where: { $0.value == current }) { choices.append(ModelChoice(value: current, label: label(current))) }
+        return choices
+    }
+
+    public static func switchChoices(current: String) -> [ModelChoice] {
+        let selected = choice(current)
+        var choices = models
+        if !selected.isEmpty, !choices.contains(where: { $0.value == selected }) { choices.append(ModelChoice(value: selected, label: label(selected))) }
+        return choices
     }
 
     public static func version(_ model: String) -> String {
         let lower = model.lowercased()
-        for family in ["opus", "sonnet", "haiku", "fable"] {
+        for family in families {
             guard let range = lower.range(of: family + "-") else { continue }
             let parts = String(lower[range.upperBound...]).components(separatedBy: "-")
             let numbers = parts.prefix(2).prefix { $0.count <= 2 && !$0.isEmpty && $0.allSatisfy(\.isNumber) }
@@ -39,7 +107,16 @@ public final class NewSessionModel {
     public var sandboxId: String?
     public var prompt = ""
     public var folder = ""
-    public var model = ""
+    public var model = "" {
+        didSet { modelTouched = true }
+    }
+    public var subagentModel = "" {
+        didSet { subagentModelTouched = true }
+    }
+    public private(set) var defaultModel: String?
+    public private(set) var defaultSubagentModel: String?
+    @ObservationIgnored private var modelTouched = false
+    @ObservationIgnored private var subagentModelTouched = false
     public private(set) var folders: [String] = []
     public private(set) var home = "/home/user"
     public private(set) var loadingFolders = false
@@ -58,6 +135,28 @@ public final class NewSessionModel {
         let running = account.sandboxes.filter { $0.state == .running }
         let recent = account.sessions.filter { session in running.contains { $0.id == session.sandboxId } }.max { $0.sortDate < $1.sortDate }
         return recent?.sandboxId ?? running.first?.id ?? account.sandboxes.first?.id
+    }
+
+    public var modelChoices: [ModelChoice] {
+        ModelChoice.sessionChoices(defaultModel: defaultModel)
+    }
+
+    public var subagentChoices: [ModelChoice] {
+        ModelChoice.subagentChoices(defaultModel: defaultSubagentModel)
+    }
+
+    public func loadDefaults() async {
+        guard defaultModel == nil, let settings = try? await account.client.integrations().sessionModel else { return }
+        defaultModel = settings.model
+        defaultSubagentModel = settings.subagentModel
+        if !modelTouched {
+            model = ModelChoice.choice(settings.model)
+            modelTouched = false
+        }
+        if !subagentModelTouched {
+            subagentModel = ModelChoice.choice(settings.subagentModel)
+            subagentModelTouched = false
+        }
     }
 
     public var sandbox: Sandbox? {
@@ -126,7 +225,8 @@ public final class NewSessionModel {
                 sandboxId: sandbox.id,
                 prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
                 cwd: folder.isEmpty ? nil : folder,
-                model: model.isEmpty ? nil : model
+                model: model.isEmpty ? nil : model,
+                subagentModel: subagentModel.isEmpty ? nil : subagentModel
             )
             var shown = session
             if shown.sandboxId.isEmpty { shown.sandboxId = sandbox.id }

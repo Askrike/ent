@@ -245,13 +245,14 @@ extension APIClient {
         try await get("/api/v1/sandboxes/\(APIClient.segment(sandboxId))/folders")
     }
 
-    public func startSession(sandboxId: String, prompt: String, cwd: String?, model: String?) async throws -> ClaudeSession {
+    public func startSession(sandboxId: String, prompt: String, cwd: String?, model: String?, subagentModel: String? = nil) async throws -> ClaudeSession {
         struct Body: Encodable {
             var prompt: String
             var cwd: String?
             var model: String?
+            var subagentModel: String?
         }
-        return try await send("POST", "/api/v1/sandboxes/\(APIClient.segment(sandboxId))/sessions", body: Body(prompt: prompt, cwd: cwd, model: model))
+        return try await send("POST", "/api/v1/sandboxes/\(APIClient.segment(sandboxId))/sessions", body: Body(prompt: prompt, cwd: cwd, model: model, subagentModel: subagentModel))
     }
 
     public func sendMessage(_ key: SessionKey, text: String, mode: MessageMode, idempotencyKey: String) async throws -> Message? {

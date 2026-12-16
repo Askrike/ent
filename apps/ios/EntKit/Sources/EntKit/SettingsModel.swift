@@ -14,6 +14,7 @@ public final class SettingsModel {
     public private(set) var refreshingUsage = false
     public private(set) var error: String?
     public var defaultModel = ""
+    public var defaultSubagentModel = ""
     public var gitName = ""
     public var gitEmail = ""
 
@@ -37,7 +38,8 @@ public final class SettingsModel {
         do {
             let value = try await fetched
             integrations = value
-            defaultModel = value.sessionModel?.model ?? ""
+            defaultModel = ModelChoice.choice(value.sessionModel?.model ?? "")
+            defaultSubagentModel = ModelChoice.choice(value.sessionModel?.subagentModel ?? "")
             gitName = value.git.name
             gitEmail = value.git.email
         } catch {
@@ -77,6 +79,17 @@ public final class SettingsModel {
             try await account.client.setDefaultModel(model)
         } catch {
             defaultModel = previous
+            self.error = Account.describe(error)
+        }
+    }
+
+    public func saveDefaultSubagentModel(_ model: String) async {
+        let previous = defaultSubagentModel
+        defaultSubagentModel = model
+        do {
+            try await account.client.setDefaultModels(model: defaultModel, subagentModel: model)
+        } catch {
+            defaultSubagentModel = previous
             self.error = Account.describe(error)
         }
     }

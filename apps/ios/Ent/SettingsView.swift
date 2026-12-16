@@ -62,7 +62,12 @@ struct SettingsView: View {
                 ClaudeAccountsSection(settings: settings)
                 Section {
                     Picker("Default model", selection: Binding(get: { settings.defaultModel }, set: { value in Task { await settings.saveDefaultModel(value) } })) {
-                        ForEach(ModelChoice.all) { choice in
+                        ForEach(ModelChoice.settingsChoices(current: settings.defaultModel)) { choice in
+                            Text(choice.label).tag(choice.value)
+                        }
+                    }
+                    Picker("Subagents", selection: Binding(get: { settings.defaultSubagentModel }, set: { value in Task { await settings.saveDefaultSubagentModel(value) } })) {
+                        ForEach(ModelChoice.subagentChoices(defaultModel: nil)) { choice in
                             Text(choice.label).tag(choice.value)
                         }
                     }
@@ -85,7 +90,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Sandboxes")
                 } footer: {
-                    Text("New sessions use the default model. Environment variables reach every sandbox you own within seconds.")
+                    Text("New sessions use the default model, and their subagents the Subagents model. Environment variables reach every sandbox you own within seconds.")
                 }
                 Section {
                     Toggle("Alert Me When Claude Needs Me", isOn: Binding(get: { alerts }, set: setAlerts))

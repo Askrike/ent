@@ -230,6 +230,7 @@ public struct ClaudeSession: Codable, Sendable, Equatable, Identifiable {
     public var lastPrompt: String
     public var lastMessage: String
     public var model: String
+    public var subagentModel: String
     public var startedAt: Date?
     public var updatedAt: Date?
     public var running: Bool
@@ -247,7 +248,7 @@ public struct ClaudeSession: Codable, Sendable, Equatable, Identifiable {
     public var pending: Int
 
     enum CodingKeys: String, CodingKey {
-        case id, sandboxId, sandboxName, title, parentId, parentSandboxId, cwd, firstPrompt, lastPrompt, lastMessage, model, startedAt, updatedAt, running, working, waiting, waitingFor, signIn, starting, archived, attached, lastReplyAt, unread, openedAt, origin, pending
+        case id, sandboxId, sandboxName, title, parentId, parentSandboxId, cwd, firstPrompt, lastPrompt, lastMessage, model, subagentModel, startedAt, updatedAt, running, working, waiting, waitingFor, signIn, starting, archived, attached, lastReplyAt, unread, openedAt, origin, pending
     }
 
     public init(id: String, sandboxId: String, sandboxName: String, title: String = "", running: Bool = false, working: Bool = false, waiting: Bool = false, updatedAt: Date? = nil, startedAt: Date? = nil) {
@@ -262,6 +263,7 @@ public struct ClaudeSession: Codable, Sendable, Equatable, Identifiable {
         lastPrompt = ""
         lastMessage = ""
         model = ""
+        subagentModel = ""
         self.startedAt = startedAt
         self.updatedAt = updatedAt
         self.running = running
@@ -289,6 +291,7 @@ public struct ClaudeSession: Codable, Sendable, Equatable, Identifiable {
         lastPrompt = c.value(.lastPrompt, or: "")
         lastMessage = c.value(.lastMessage, or: "")
         model = c.value(.model, or: "")
+        subagentModel = c.value(.subagentModel, or: "")
         startedAt = c.date(.startedAt)
         updatedAt = c.date(.updatedAt)
         running = c.value(.running, or: false)

@@ -67,13 +67,19 @@ struct NewSessionView: View {
                 }
                 Section {
                     Picker("Model", selection: $model.model) {
-                        ForEach(ModelChoice.all) { choice in
+                        ForEach(model.modelChoices) { choice in
                             Text(choice.label).tag(choice.value)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    Picker("Subagents", selection: $model.subagentModel) {
+                        ForEach(model.subagentChoices) { choice in
+                            Text(choice.label).tag(choice.value)
+                        }
+                    }
                 } header: {
                     Text("Model")
+                } footer: {
+                    Text("Subagents are helpers Claude launches for parts of the task. They use this model unless Claude asks for another.")
                 }
             }
             .navigationTitle("New Session")
@@ -104,6 +110,7 @@ struct NewSessionView: View {
                 promptFocused = true
                 model.loadFolders()
             }
+            .task { await model.loadDefaults() }
             .onChange(of: model.failure) { _, failure in
                 if failure != nil { promptFocused = false }
             }

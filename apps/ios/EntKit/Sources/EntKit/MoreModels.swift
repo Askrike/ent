@@ -536,14 +536,16 @@ public struct Integrations: Decodable, Sendable, Equatable {
 
     public struct Model: Decodable, Sendable, Equatable {
         public var model: String
+        public var subagentModel: String
 
         enum CodingKeys: String, CodingKey {
-            case model
+            case model, subagentModel
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             model = c.value(.model, or: "")
+            subagentModel = c.value(.subagentModel, or: "")
         }
     }
 
