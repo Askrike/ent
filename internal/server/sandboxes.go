@@ -420,6 +420,9 @@ func (s *Server) workerCall(sandboxID, nodeID, typ string, payload any, timeout 
 	raw, err := s.hub.Request(ctx, nodeID, typ, payload)
 	if err != nil {
 		s.log.Warn("worker call failed", "type", typ, "sandbox", sandboxID, "err", err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = workerCallTimeout(typ)
+		}
 		s.failSandbox(sandboxID, err)
 		return err
 	}
@@ -428,6 +431,17 @@ func (s *Server) workerCall(sandboxID, nodeID, typ string, payload any, timeout 
 		s.applyWorkerSandbox(nodeID, ws)
 	}
 	return nil
+}
+
+func workerCallTimeout(typ string) error {
+	switch typ {
+	case api.MsgStopSandbox:
+		return errors.New("Stopping took too long, so ent gave up waiting; it may be out of memory. Press Start to boot it again")
+	case api.MsgStartSandbox:
+		return errors.New("Starting took too long, so ent gave up waiting. Press Start to try again")
+	default:
+		return errors.New("Creating it took too long, so ent gave up waiting. Delete it and create it again")
+	}
 }
 
 func (s *Server) failSandbox(sandboxID string, err error) {

@@ -559,10 +559,13 @@ func (m *Manager) Stop(ctx context.Context, id string, force bool) (api.WorkerSa
 	return v.snapshot(), nil
 }
 
+const poweroffAnswerTimeout = 10 * time.Second
+
 func (m *Manager) halt(v *VM, force bool) {
 	dir := m.dir(v.ID)
 	if !force {
 		if c, err := DialVsock(dir, agentproto.VsockPort, 3*time.Second); err == nil {
+			c.SetDeadline(time.Now().Add(poweroffAnswerTimeout))
 			agentproto.RunExec(c, agentproto.Exec{Cmd: []string{"systemctl", "poweroff"}, User: "root"}, agentproto.ExecIO{})
 			c.Close()
 		} else {

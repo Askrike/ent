@@ -1057,6 +1057,13 @@ export const SessionView = clientEntry(
                 </p>
                 <span>Its transcript shows once it runs.{sandboxState === 'stopped' && mailboxWaiting === 0 ? ' A message sent below starts it.' : ''}</span>
               </div>
+            ) : items.length === 0 && outgoing.length === 0 && sandboxRunning && !backlogLoaded && (streamProblem || messages.length > 0 || session.firstPrompt) ? (
+              <div class="transcript-loading">
+                <Spinner />
+                {streamProblem
+                  ? `Can’t load the transcript yet: ${streamProblem}. Retrying…`
+                  : `Waiting for ${sandboxName || 'the sandbox'} to send the transcript. It may be busy; the messages show here as soon as it answers.`}
+              </div>
             ) : items.length === 0 && outgoing.length === 0 ? (
               <div class="transcript-empty">
                 <Icon name="message" size={22} />

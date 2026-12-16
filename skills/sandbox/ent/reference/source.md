@@ -4,16 +4,17 @@ ent is open source: https://github.com/Askrike/ent (Apache-2.0). When these refe
 
 ## Get it
 
-Clone it outside the user's projects, read-only, and check out the commit this sandbox runs:
+Clone it outside the user's projects, read-only, and check out the release this sandbox runs:
 
 ```sh
 src=~/.cache/ent-source
 [ -d "$src/.git" ] || gh repo clone Askrike/ent "$src" -- --filter=blob:none --quiet
-git -C "$src" fetch --quiet origin
-git -C "$src" checkout --quiet --detach "$(ent-agent version)" 2>/dev/null || git -C "$src" checkout --quiet --detach origin/main
+git -C "$src" fetch --quiet --tags origin
+v=$(ent-agent version)
+git -C "$src" checkout --quiet --detach "${v%%-*}" 2>/dev/null || git -C "$src" checkout --quiet --detach origin/main
 ```
 
-`ent-agent version` prints the commit the sandbox agent was built from, which matches the control plane in normal deployments. For a quick look without cloning, `gh api repos/Askrike/ent/contents/<path> --jq .content | base64 -d` reads one file.
+`ent-agent version` prints the version the sandbox agent was built from, such as `v0.1.0-4-g187f66a`: the release it is based on (`v0.1.0`, a tag in the public repository), then how many commits past it. The public repository holds only releases, so the code there can be a few changes behind what this server runs. For a quick look without cloning, `gh api repos/Askrike/ent/contents/<path> --jq .content | base64 -d` reads one file.
 
 If the clone fails with "not found", the repository is not visible to the user's GitHub account. Say so and answer from these reference files.
 

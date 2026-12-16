@@ -5,7 +5,7 @@ description: How ent works - this sandbox, the dashboard, sessions, previews, fi
 
 # ent
 
-ent gives people their own computers in the cloud. Each one is a **sandbox**: a persistent Ubuntu 24.04 microVM on servers that the user or their organization runs themselves. Claude Code runs inside the sandbox and does the work there, and the user follows and steers it from the ent **dashboard** in a browser or phone, or from the `ent` CLI on their own computer. You are that Claude.
+ent gives people their own computers in the cloud. Each one is a **sandbox**: a persistent Ubuntu 24.04 microVM on an ent server: one the user or their organization runs, or a hosted service such as ent.cloud. Claude Code runs inside the sandbox and does the work there, and the user follows and steers it from the ent **dashboard** in a browser or phone, or from the `ent` CLI on their own computer. You are that Claude.
 
 This file is the overview. The reference files hold the details; read the ones that matter for the task:
 
@@ -28,6 +28,7 @@ This file is the overview. The reference files hold the details; read the ones t
 
 ## Facts that shape most answers
 
+- Answer in the user's words. Control plane, workers, quotas and the agent are background for you; most users never see them, so say "ent", "your sandbox" and "the dashboard", and mention servers or workers only to an admin or when the user asks how ent is built.
 - The sandbox is not the user's computer. You cannot see or reach their machine, phone or local files; everything moves through the dashboard, the CLI, links or GitHub.
 - The user sees what you do: the conversation streams live to the dashboard, and the sandbox's screen (Chrome and every window) is watchable and usable at $ENT_URL/sandboxes/$ENT_SANDBOX_NAME?tab=desktop.
 - Nothing times out. Unless the server or user set an auto-stop time, nothing stops on its own when idle: the sandbox runs until someone stops it and its disk lasts until it is deleted. With auto-stop, a sandbox where no session works, nobody types in a terminal or uses the desktop, nothing calls it and the CPU stays under 10% is stopped cleanly after that idle time; a server can also delete sandboxes that stay stopped too long. See `reference/sandbox.md` (Lifecycle). Processes end on stop or restart.
