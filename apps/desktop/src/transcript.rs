@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -6,18 +7,18 @@ use std::time::{Duration, Instant};
 use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{
-    AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, FollowMode, FontStyle,
-    FontWeight, HighlightStyle, InteractiveText, ListAlignment, ListState, MouseButton,
-    SharedString, StrikethroughStyle, StyledText, Subscription, Task, UnderlineStyle, Window, actions, relative,
-    div, list, prelude::*, px,
+    AnimationExt, AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, FollowMode, FontWeight,
+    ListAlignment, ListState, MouseButton, SharedString, Subscription, Task, Window, actions, div, list, prelude::*, px,
 };
 use serde_json::json;
 
 use crate::api::{self, AppRequest, Client, LoginRequest, SecretRequest, Session, SessionEvent, SessionPrompt};
 use crate::input::{InputEvent, TextInput};
-use crate::markdown::{self, Block, Span, TextKind};
+use crate::markdown::{self, Block};
 use crate::store::{Store, StoreEvent};
 use crate::theme::{ActiveTheme, MONO_FONT, Theme};
+use crate::tool_format::{self as tf, Status, TodoStatus, ToolKind};
+use crate::transcript_items::{self as items, FileLookup, ImageRef, ImageSource, Lightbox, Loaded, Media, Row, ToolEntry, ToolResult, UserItem};
 use crate::ui::{self, Icon, button, kbd};
 
 actions!(
@@ -67,42 +68,46 @@ pub fn bind_keys(cx: &mut App) {
     ]);
 }
 
-pub struct ToolResult {
-    text: SharedString,
-    error: bool,
-    lines: usize,
-}
-
 pub enum Item {
-    User {
-        text: SharedString,
-        from: Option<SharedString>,
-        images: usize,
-    },
+    User(Box<UserItem>),
     Assistant {
         raw: SharedString,
         blocks: Vec<Block>,
+        time: Option<SharedString>,
     },
     Tools {
         entries: Vec<ToolEntry>,
         expanded: bool,
+    },
+    Plan {
+        todos: Vec<(SharedString, TodoStatus)>,
+    },
+    Card {
+        entry: ToolEntry,
     },
     Notice {
         text: SharedString,
     },
 }
 
-pub struct ToolEntry {
-    kind: Icon,
-    name: SharedString,
-    summary: SharedString,
-    input: SharedString,
-    result: Option<ToolResult>,
-    expanded: bool,
+#[derive(Clone, Copy, PartialEq)]
+enum Earlier {
+    None,
+    Available,
+    Loading,
+    Cut,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Outgoing {
+    Sending,
+    Starting,
+    Answering,
 }
 
 struct Queued {
     text: SharedString,
+    from: Option<(crate::ui::Icon, SharedString)>,
 }
 
 enum Feed {
@@ -110,6 +115,8 @@ enum Feed {
     Ready,
     Earlier,
     Down(String),
+    Prepend(Vec<SessionEvent>, bool),
+    PrependFailed,
 }
 
 #[derive(Clone, PartialEq)]
@@ -134,8 +141,22 @@ pub struct SessionView {
     queue: Vec<Queued>,
     sending: Vec<(SharedString, Instant)>,
     state: StreamState,
-    earlier: bool,
+    earlier: Earlier,
     tail: usize,
+    media: Media,
+    lightbox: Option<Lightbox>,
+    lightbox_focus: FocusHandle,
+    image_rows: HashMap<String, String>,
+    result_ids: HashSet<String>,
+    last_plan: Option<usize>,
+    mailbox_texts: HashSet<String>,
+    turn_cache: Option<Turn>,
+    backlog_loaded: bool,
+    connected_at: Instant,
+    stream_problem: String,
+    outgoing: HashMap<Instant, Outgoing>,
+    ticker: Option<Task<()>>,
+    edge_key: (u64, u64),
     unseen: usize,
     composer: Entity<TextInput>,
     secret_name: Entity<TextInput>,
@@ -207,7 +228,7 @@ impl SessionView {
 
     fn empty(sandbox_id: String, session_id: String, composer: Entity<TextInput>, cx: &mut Context<Self>) -> Self {
         let (secret_name, secret_value) = Self::secret_inputs(cx);
-        let list_state = ListState::new(0, ListAlignment::Top, px(600.));
+        let list_state = ListState::new(2, ListAlignment::Top, px(600.));
         list_state.set_follow_mode(FollowMode::Tail);
         Self {
             sandbox_id,
@@ -224,8 +245,22 @@ impl SessionView {
             queue: Vec::new(),
             sending: Vec::new(),
             state: StreamState::Loading,
-            earlier: false,
-            tail: 300,
+            earlier: Earlier::None,
+            tail: 200,
+            media: Media::default(),
+            lightbox: None,
+            lightbox_focus: cx.focus_handle(),
+            image_rows: HashMap::new(),
+            result_ids: HashSet::new(),
+            last_plan: None,
+            mailbox_texts: HashSet::new(),
+            turn_cache: None,
+            backlog_loaded: false,
+            connected_at: Instant::now(),
+            stream_problem: String::new(),
+            outgoing: HashMap::new(),
+            ticker: None,
+            edge_key: (0, 0),
             unseen: 0,
             composer,
             secret_name,
@@ -291,6 +326,7 @@ impl SessionView {
         };
         let stop = Arc::new(AtomicBool::new(false));
         self.stop = Some(stop.clone());
+        self.connected_at = Instant::now();
         let path = format!("{}/events?tail={}", api::session_path(&self.sandbox_id, &self.session_id), self.tail);
         let (tx, mut rx) = mpsc::unbounded::<Feed>();
         std::thread::Builder::new()
@@ -380,10 +416,23 @@ impl SessionView {
                         self.first_ready = Some(Instant::now());
                     }
                     self.state = StreamState::Live;
+                    self.backlog_loaded = true;
+                    self.stream_problem.clear();
                 }
-                Feed::Earlier => self.earlier = true,
+                Feed::Earlier => {
+                    if self.earlier == Earlier::None && !self.earlier_done() {
+                        self.earlier = Earlier::Available;
+                        self.list_state.remeasure_items(0..1);
+                    }
+                }
                 Feed::Down(message) => {
+                    self.stream_problem = message.clone();
                     self.state = StreamState::Reconnecting(if message.is_empty() { "Reconnecting…".into() } else { message })
+                }
+                Feed::Prepend(earlier, more) => self.prepend(earlier, more),
+                Feed::PrependFailed => {
+                    self.earlier = Earlier::Available;
+                    self.list_state.remeasure_items(0..1);
                 }
             }
         }
@@ -391,6 +440,10 @@ impl SessionView {
             self.ingest(events, cx);
         }
         cx.notify();
+    }
+
+    fn earlier_done(&self) -> bool {
+        self.tail > 200
     }
 
     pub fn ingest(&mut self, events: Vec<SessionEvent>, cx: &mut Context<Self>) {
@@ -406,7 +459,8 @@ impl SessionView {
                     if !event.text.trim().is_empty() {
                         self.sending.retain(|(t, _)| t.trim() != event.text.trim());
                     }
-                    self.queue.push(Queued { text: event.text.clone().into() });
+                    let from = event.from.as_ref().and_then(|f| tf::from_label(&f.kind, &f.sender, &f.routine)).map(|(icon, label)| (icon, SharedString::from(label)));
+                    self.queue.push(Queued { text: event.text.clone().into(), from });
                     continue;
                 }
                 "dequeued" => {
@@ -450,7 +504,7 @@ impl SessionView {
         }
         let after = self.items.len();
         if after > before {
-            self.list_state.splice(before..before, after - before);
+            self.list_state.splice(before + 1..before + 1, after - before);
             if !self.list_state.is_following_tail() && self.state == StreamState::Live {
                 self.unseen += after - before;
             }
@@ -458,21 +512,60 @@ impl SessionView {
         changed.sort_unstable();
         changed.dedup();
         for index in changed.into_iter().filter(|i| *i < before) {
-            self.list_state.remeasure_items(index..index + 1);
+            self.list_state.remeasure_items(index + 1..index + 2);
         }
         cx.notify();
     }
 
-    fn rebuild(&mut self) {
-        let events = std::mem::take(&mut self.events);
+    fn reset_items(&mut self) {
         self.items.clear();
         self.item_ids.clear();
         self.tools.clear();
+        self.result_ids.clear();
+        self.last_plan = None;
+        self.image_rows.clear();
+    }
+
+    fn rebuild(&mut self) {
+        let events = std::mem::take(&mut self.events);
+        self.reset_items();
         for event in &events {
             self.push_event(event);
         }
         self.events = events;
-        self.list_state.reset(self.items.len());
+        self.list_state.reset(self.items.len() + 2);
+    }
+
+    fn origin(&self) -> String {
+        self.client.as_ref().map(|c| c.base.to_string()).unwrap_or_default()
+    }
+
+    fn event_images(&self, event: &SessionEvent) -> Vec<ImageRef> {
+        let base = api::session_path(&self.sandbox_id, &self.session_id);
+        event
+            .images
+            .iter()
+            .enumerate()
+            .map(|(i, image)| {
+                if !image.data.is_empty() {
+                    ImageRef {
+                        key: format!("data:{}:{i}", event.id).into(),
+                        source: ImageSource::Data { media_type: image.media_type.clone(), data: image.data.as_str().into() },
+                        size: image.size,
+                        deferred: false,
+                        caption: None,
+                    }
+                } else {
+                    ImageRef {
+                        key: format!("ref:{}", image.reference).into(),
+                        source: ImageSource::Remote { path: format!("{base}/images/{}", api::escape(&image.reference)), media_type: image.media_type.clone() },
+                        size: image.size,
+                        deferred: !image.preview,
+                        caption: None,
+                    }
+                }
+            })
+            .collect()
     }
 
     fn push_event(&mut self, event: &SessionEvent) -> Option<usize> {
@@ -481,30 +574,48 @@ impl SessionView {
                 if event.text.trim().is_empty() && event.images.is_empty() {
                     return None;
                 }
-                let from = event.from.as_ref().and_then(|f| {
-                    let label = match f.kind.as_str() {
-                        "routine" => format!("Routine {}", f.routine),
-                        "peer" | "session" => format!("From {}", if f.sender.is_empty() { "another session" } else { &f.sender }),
-                        "slack" => format!("Slack · {}", f.sender),
-                        "api" => "From the API".to_string(),
-                        _ => return None,
-                    };
-                    Some(SharedString::from(label))
-                });
-                self.add(event, Item::User { text: event.text.trim().to_string().into(), from, images: event.images.len() });
+                let (text, files) = tf::split_attachments(event.text.trim());
+                let from = event.from.as_ref().and_then(|f| tf::from_label(&f.kind, &f.sender, &f.routine)).map(|(icon, label)| (icon, SharedString::from(label)));
+                let long = tf::is_long_prompt(&text);
+                let item = UserItem {
+                    text: text.into(),
+                    files,
+                    from,
+                    images: self.event_images(event),
+                    time: tf::local_timestamp(&event.time).map(SharedString::from),
+                    long,
+                    show_all: false,
+                };
+                self.add(event, Item::User(Box::new(item)));
                 None
             }
             "assistant" => {
                 if event.text.trim().is_empty() {
                     return None;
                 }
-                let blocks = markdown::parse(&event.text);
-                self.add(event, Item::Assistant { raw: event.text.clone().into(), blocks });
+                let blocks = markdown::with_link_cards(markdown::parse(&event.text), &self.origin());
+                let time = tf::local_timestamp(&event.time).map(SharedString::from);
+                self.add(event, Item::Assistant { raw: event.text.clone().into(), blocks, time });
                 None
             }
             "tool_use" => {
-                let (name, summary) = describe_tool(&event.tool, &event.input);
-                let entry = ToolEntry { kind: tool_icon(&event.tool), name, summary, input: pretty_input(&event.input).into(), result: None, expanded: false };
+                let entry = ToolEntry::from_use(&event.tool, &event.input);
+                if entry.kind == ToolKind::Todo
+                    && let Some(todos) = tf::parse_todos(&event.input)
+                {
+                    let previous = self.last_plan;
+                    self.last_plan = Some(self.items.len());
+                    self.add(event, Item::Plan { todos: todos.into_iter().map(|(t, s)| (t.into(), s)).collect() });
+                    return previous;
+                }
+                if !tf::groupable(&event.tool) {
+                    let index = self.items.len();
+                    self.add(event, Item::Card { entry });
+                    if !event.tool_use_id.is_empty() {
+                        self.tools.insert(event.tool_use_id.clone(), (index, usize::MAX));
+                    }
+                    return None;
+                }
                 let (index, position, changed) = self.push_tool(event, entry);
                 if !event.tool_use_id.is_empty() {
                     self.tools.insert(event.tool_use_id.clone(), (index, position));
@@ -512,17 +623,26 @@ impl SessionView {
                 changed
             }
             "tool_result" => {
-                let result = tool_result(event);
+                let mut result = self.tool_result(event);
+                if !event.tool_use_id.is_empty() {
+                    self.result_ids.insert(event.tool_use_id.clone());
+                }
                 if let Some(&(index, position)) = self.tools.get(&event.tool_use_id) {
-                    if let Some(Item::Tools { entries, .. }) = self.items.get_mut(index) {
-                        if let Some(entry) = entries.get_mut(position) {
-                            entry.result = Some(result);
-                            return Some(index);
+                    let origin = self.origin();
+                    let target = match self.items.get_mut(index) {
+                        Some(Item::Tools { entries, .. }) => entries.get_mut(position),
+                        Some(Item::Card { entry }) => Some(entry),
+                        _ => None,
+                    };
+                    if let Some(entry) = target {
+                        if entry.kind == ToolKind::Agent {
+                            result.blocks = Some(markdown::with_link_cards(markdown::parse(&result.text), &origin));
                         }
+                        entry.result = Some(result);
+                        return Some(index);
                     }
                 }
-                let entry = ToolEntry { kind: Icon::Wrench, name: "Result".into(), summary: first_line(&event.text).into(), input: SharedString::default(), result: Some(result), expanded: false };
-                self.push_tool(event, entry).2
+                self.push_tool(event, ToolEntry::from_result(result)).2
             }
             "notice" => {
                 if event.text.trim().is_empty() {
@@ -533,6 +653,12 @@ impl SessionView {
             }
             _ => None,
         }
+    }
+
+    fn tool_result(&self, event: &SessionEvent) -> ToolResult {
+        let images = self.event_images(event);
+        let text = tf::visible_result_text(event.text.trim_end(), images.len());
+        ToolResult { error: event.is_error || tf::reports_failure(&text), text: text.into(), truncated: event.truncated, images, blocks: None }
     }
 
     fn push_tool(&mut self, event: &SessionEvent, entry: ToolEntry) -> (usize, usize, Option<usize>) {
@@ -742,18 +868,70 @@ impl SessionView {
     }
 
     fn load_earlier(&mut self, _: &LoadEarlier, _: &mut Window, cx: &mut Context<Self>) {
-        self.tail = 2000;
-        self.earlier = false;
-        self.seen.clear();
-        self.events.clear();
-        self.items.clear();
-        self.item_ids.clear();
-        self.tools.clear();
-        self.queue.clear();
-        self.list_state.reset(0);
-        self.state = StreamState::Loading;
-        self.connect(cx);
+        if self.earlier != Earlier::Available {
+            return;
+        }
+        let Some(client) = self.client.clone() else { return };
+        self.earlier = Earlier::Loading;
+        self.list_state.remeasure_items(0..1);
         cx.notify();
+        let path = format!("{}/events?tail=2000", api::session_path(&self.sandbox_id, &self.session_id));
+        let (tx, mut rx) = mpsc::unbounded::<Feed>();
+        std::thread::Builder::new()
+            .name("ent-session-earlier".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                let mut collected: Vec<SessionEvent> = Vec::new();
+                let mut more = false;
+                let mut sent = false;
+                let _ = client.stream(&path, &stop, |name, data| match name {
+                    "message" => {
+                        if let Ok(event) = serde_json::from_str::<SessionEvent>(data) {
+                            collected.push(event);
+                        }
+                    }
+                    "earlier" => more = true,
+                    "ready" if !sent => {
+                        sent = true;
+                        let _ = tx.unbounded_send(Feed::Prepend(std::mem::take(&mut collected), more));
+                        stop.store(true, Ordering::Relaxed);
+                    }
+                    _ => {}
+                });
+                if !sent {
+                    let _ = tx.unbounded_send(Feed::PrependFailed);
+                }
+            })
+            .ok();
+        cx.spawn(async move |this, cx| {
+            if let Some(feed) = rx.next().await {
+                this.update(cx, |this, cx| this.apply_feed(vec![feed], cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    fn prepend(&mut self, backlog: Vec<SessionEvent>, more: bool) {
+        self.tail = 2000;
+        self.earlier = if more { Earlier::Cut } else { Earlier::None };
+        let first = self.events.first().map(|e| e.id.clone());
+        let cutoff = first.as_ref().and_then(|id| backlog.iter().position(|e| &e.id == id)).unwrap_or(0);
+        if cutoff == 0 {
+            self.list_state.remeasure_items(0..1);
+            return;
+        }
+        let top = self.list_state.logical_scroll_top();
+        let anchor = top.item_ix.checked_sub(1).and_then(|i| self.item_ids.get(i).cloned());
+        let mut merged: Vec<SessionEvent> = backlog.into_iter().take(cutoff).filter(|e| !matches!(e.kind.as_str(), "queued" | "dequeued" | "unqueued")).collect();
+        for event in &merged {
+            self.seen.insert(event.id.clone());
+        }
+        merged.append(&mut self.events);
+        self.events = merged;
+        self.rebuild();
+        self.list_state.set_follow_mode(FollowMode::Normal);
+        let row = anchor.and_then(|id| self.item_ids.iter().position(|i| *i == id)).map(|i| i + 1).unwrap_or(1);
+        self.list_state.scroll_to(gpui::ListOffset { item_ix: row, offset_in_item: top.offset_in_item });
     }
 
     fn jump_to_latest(&mut self, _: &JumpToLatest, _: &mut Window, cx: &mut Context<Self>) {
@@ -774,56 +952,470 @@ impl SessionView {
         self.list_state.scroll_to(top);
     }
 
-    fn toggle_group(&mut self, index: usize, cx: &mut Context<Self>) {
+    pub fn toggle_group(&mut self, index: usize, cx: &mut Context<Self>) {
         if let Some(Item::Tools { expanded, .. }) = self.items.get_mut(index) {
             *expanded = !*expanded;
-            let opened = *expanded;
-            if opened {
+            if *expanded {
                 self.hold_rows_in_place();
             }
-            self.list_state.remeasure_items(index..index + 1);
+            self.list_state.remeasure_items(index + 1..index + 2);
             cx.notify();
         }
     }
 
-    fn toggle_entry(&mut self, index: usize, position: usize, cx: &mut Context<Self>) {
-        if let Some(Item::Tools { entries, .. }) = self.items.get_mut(index) {
-            if let Some(entry) = entries.get_mut(position) {
-                entry.expanded = !entry.expanded;
-                let opened = entry.expanded;
-                if opened {
-                    self.hold_rows_in_place();
-                }
-                self.list_state.remeasure_items(index..index + 1);
-                cx.notify();
+    pub fn toggle_entry(&mut self, index: usize, position: usize, cx: &mut Context<Self>) {
+        let entry = match self.items.get_mut(index) {
+            Some(Item::Tools { entries, .. }) => entries.get_mut(position),
+            Some(Item::Card { entry }) => Some(entry),
+            _ => None,
+        };
+        if let Some(entry) = entry {
+            entry.expanded = !entry.expanded;
+            if entry.expanded {
+                entry.ensure_body();
+                self.hold_rows_in_place();
             }
+            self.list_state.remeasure_items(index + 1..index + 2);
+            cx.notify();
         }
     }
 
-    fn render_item(&mut self, index: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub fn toggle_user(&mut self, index: usize, cx: &mut Context<Self>) {
+        if let Some(Item::User(item)) = self.items.get_mut(index) {
+            item.show_all = !item.show_all;
+            self.hold_rows_in_place();
+            self.list_state.remeasure_items(index + 1..index + 2);
+            cx.notify();
+        }
+    }
+
+    fn remeasure_for(&mut self, key: &str) {
+        let Some(id) = self.image_rows.get(key) else { return };
+        if let Some(index) = self.item_ids.iter().rposition(|i| i == id) {
+            self.list_state.remeasure_items(index + 1..index + 2);
+        }
+    }
+
+    fn request_image(&mut self, image: &ImageRef, item_id: &str, cx: &mut Context<Self>) {
+        if self.media.images.contains_key(&image.key) || (image.deferred && !self.media.requested.contains(&image.key)) {
+            return;
+        }
+        let Some(client) = self.client.clone() else { return };
+        let key = image.key.clone();
+        self.media.images.insert(key.clone(), Loaded::Loading);
+        self.image_rows.insert(key.to_string(), item_id.to_string());
+        let source = image.source.clone();
+        let task = cx.background_executor().spawn(async move { load_picture(&client, source) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                let loaded = match result {
+                    Some((image, width, height)) => Loaded::Ready { image, width, height },
+                    None => Loaded::Failed,
+                };
+                this.media.images.insert(key.clone(), loaded);
+                this.remeasure_for(&key);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn request_file(&mut self, token: &str, item_id: &str, cx: &mut Context<Self>) {
+        if self.media.files.contains_key(token) {
+            return;
+        }
+        let Some(client) = self.client.clone() else { return };
+        self.media.files.insert(token.to_string(), FileLookup::Loading);
+        let key = format!("file-token:{token}");
+        self.image_rows.insert(key.clone(), item_id.to_string());
+        let path = format!("/api/v1/files/{}", api::escape(token));
+        let token = token.to_string();
+        let task = cx.background_executor().spawn(async move { client.get::<items::FileInfo>(&path) });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                this.media.files.insert(token, match result {
+                    Ok(info) => FileLookup::Ready(info),
+                    Err(_) => FileLookup::Gone,
+                });
+                this.remeasure_for(&key);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    pub fn load_image(&mut self, key: SharedString, cx: &mut Context<Self>) {
+        self.media.requested.insert(key);
+        cx.notify();
+    }
+
+    pub fn retry_image(&mut self, key: SharedString, cx: &mut Context<Self>) {
+        self.media.images.remove(&key);
+        self.media.requested.insert(key);
+        cx.notify();
+    }
+
+    fn prepare_media(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(item_id) = self.item_ids.get(index).cloned() else { return };
+        let mut images: Vec<ImageRef> = Vec::new();
+        let mut files: Vec<(String, String)> = Vec::new();
+        match self.items.get(index) {
+            Some(Item::User(item)) => {
+                images.extend(item.images.iter().cloned());
+                images.extend(item.files.iter().filter(|f| tf::is_image_name(&f.name)).map(|f| items::upload_image(&self.sandbox_id, f)));
+            }
+            Some(Item::Tools { entries, .. }) => {
+                images.extend(entries.iter().filter_map(|e| e.result.as_ref()).flat_map(|r| r.images.iter().cloned()));
+            }
+            Some(Item::Card { entry }) => images.extend(entry.result.iter().flat_map(|r| r.images.iter().cloned())),
+            Some(Item::Assistant { blocks, .. }) => {
+                for block in blocks {
+                    if let Block::FileCard { token, href, .. } = block {
+                        files.push((token.clone(), href.clone()));
+                    }
+                }
+            }
+            _ => {}
+        }
+        for (token, href) in files {
+            self.request_file(&token, &item_id, cx);
+            if let Some(FileLookup::Ready(info)) = self.media.files.get(&token)
+                && let Some(preview) = items::file_preview_image(&href, info)
+            {
+                images.push(preview);
+            }
+        }
+        for image in images {
+            self.request_image(&image, &item_id, cx);
+        }
+    }
+
+    pub fn open_lightbox(&mut self, pictures: Vec<ImageRef>, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        for picture in &pictures {
+            self.media.requested.insert(picture.key.clone());
+            self.request_image(picture, "", cx);
+        }
+        self.lightbox = Some(Lightbox { pictures, index });
+        self.lightbox_focus.focus(window, cx);
+        cx.notify();
+    }
+
+    pub fn step_lightbox(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if delta == 0 {
+            self.close_lightbox(cx);
+            return;
+        }
+        if let Some(lightbox) = self.lightbox.as_mut() {
+            let count = lightbox.pictures.len() as isize;
+            if count > 1 {
+                lightbox.index = ((lightbox.index as isize + delta).rem_euclid(count)) as usize;
+            }
+        }
+        cx.notify();
+    }
+
+    pub fn close_lightbox(&mut self, cx: &mut Context<Self>) {
+        self.lightbox = None;
+        cx.notify();
+    }
+
+    pub fn follow_link(&mut self, url: &str, cx: &mut Context<Self>) {
+        let origin = self.origin();
+        match markdown::classify(url, &origin) {
+            markdown::LinkTarget::File { href, .. } => self.open_file(&href, false, cx),
+            markdown::LinkTarget::Session { sandbox, session_id } => self.open_session_link(&sandbox, &session_id, cx),
+            markdown::LinkTarget::LocalPort { port, path } => {
+                if let Some(store) = self.store.clone() {
+                    let sandbox_id = self.sandbox_id.clone();
+                    store.update(cx, |store, cx| store.open_port_at(sandbox_id, port, path, cx));
+                }
+            }
+            markdown::LinkTarget::Site(path) => match self.store.clone() {
+                Some(store) => store.update(cx, |store, cx| store.open_dashboard(&path, cx)),
+                None => cx.open_url(&format!("{origin}{path}")),
+            },
+            markdown::LinkTarget::External(url) => cx.open_url(&url),
+        }
+    }
+
+    pub fn open_file(&mut self, href: &str, download: bool, cx: &mut Context<Self>) {
+        let origin = self.origin();
+        cx.open_url(&format!("{origin}{href}{}", if download { "?download" } else { "" }));
+    }
+
+    pub fn open_session_link(&mut self, sandbox: &str, session_id: &str, cx: &mut Context<Self>) {
+        let Some(store) = self.store.clone() else { return };
+        let found = store
+            .read(cx)
+            .sessions
+            .iter()
+            .find(|s| (s.id == session_id || (session_id.len() >= 8 && s.id.starts_with(session_id))) && (s.sandbox_name == sandbox || s.sandbox_id == sandbox))
+            .map(|s| (s.sandbox_id.clone(), s.id.clone()));
+        let path = format!("/sandboxes/{}/sessions/{}", api::escape(sandbox), api::escape(session_id));
+        store.update(cx, |store, cx| match found {
+            Some((sandbox_id, id)) => cx.emit(StoreEvent::OpenSession(sandbox_id, id)),
+            None => store.open_dashboard(&path, cx),
+        });
+    }
+
+    pub fn download_upload(&mut self, dir: String, name: String, cx: &mut Context<Self>) {
+        let (Some(client), Some(store)) = (self.client.clone(), self.store.clone()) else { return };
+        let path = format!("{}/uploads/{}/{}", api::sandbox_path(&self.sandbox_id), dir, api::escape(&name));
+        let shown = name.clone();
+        let task = cx.background_executor().spawn(async move {
+            let bytes = client.get_bytes(&path).map_err(|e| e.message)?;
+            let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(std::path::PathBuf::from).unwrap_or_default();
+            let folder = home.join("Downloads");
+            std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+            let mut target = folder.join(&name);
+            let mut n = 1;
+            while target.exists() {
+                target = folder.join(format!("{n}-{name}"));
+                n += 1;
+            }
+            std::fs::write(&target, bytes).map_err(|e| e.to_string())?;
+            Ok::<_, String>(target)
+        });
+        cx.spawn(async move |_, cx| {
+            let result = task.await;
+            store
+                .update(cx, |store, cx| match result {
+                    Ok(target) => store.toast(format!("Downloaded {shown}"), Some(target.display().to_string()), false, cx),
+                    Err(error) => store.toast("Could not download the file", Some(error), true, cx),
+                });
+        })
+        .detach();
+    }
+
+    fn turn(&self) -> Turn {
+        let session = self.last_session.as_ref();
+        let running = session.is_some_and(|s| s.running);
+        let mut working = session.is_some_and(|s| s.running && (s.working || (!s.waiting && s.pending > 0)));
+        let waiting = session.is_some_and(|s| s.running && !s.working && s.waiting);
+        if working && ends_interrupted(&self.events) {
+            working = false;
+        }
+        if !self.sending.is_empty() && !waiting && self.backlog_loaded {
+            working = true;
+        }
+        let activity = if (working || waiting) && self.backlog_loaded { self.current_activity() } else { None };
+        let kind = activity.map(|e| tf::tool_kind(&e.tool));
+        let question = kind == Some(ToolKind::Question);
+        let signing_in = (running && session.is_some_and(|s| !s.sign_in.is_empty())) || matches!(kind, Some(ToolKind::Login | ToolKind::Connect | ToolKind::Secret));
+        let phrase = activity.map(|e| SharedString::from(tf::tool_phrase(&e.tool, &e.input, Status::Running)));
+        let since = self.events.iter().rev().find(|e| e.kind == "user").and_then(|e| crate::time::parse_rfc3339(&e.time));
+        let sent = self.sending.iter().map(|(_, at)| crate::time::now() - at.elapsed().as_secs() as i64).max();
+        let since = match (since, sent) {
+            (Some(prompted), Some(sent)) if prompted >= sent && prompted - sent < 10 => Some(sent),
+            (a, b) => a.max(b),
+        };
+        Turn { running, working, waiting, question, signing_in, activity: phrase, since }
+    }
+
+    fn current_activity(&self) -> Option<&SessionEvent> {
+        for event in self.events.iter().rev() {
+            match event.kind.as_str() {
+                "tool_use" if !event.tool_use_id.is_empty() && !self.result_ids.contains(&event.tool_use_id) => return Some(event),
+                "user" | "assistant" => return None,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    fn sandbox_state(&self, cx: &App) -> String {
+        self.store.as_ref().and_then(|s| s.read(cx).sandbox(&self.sandbox_id).map(|s| s.state.clone())).unwrap_or_else(|| "running".into())
+    }
+
+    fn outgoing_rows(&self) -> Vec<(SharedString, Option<(crate::ui::Icon, SharedString)>, Option<Outgoing>)> {
+        let mut rows: Vec<_> = self.queue.iter().filter(|q| !q.text.trim().is_empty()).map(|q| (q.text.clone(), q.from.clone(), None)).collect();
+        rows.retain(|(text, _, _)| !self.mailbox_texts.contains(text.trim()));
+        rows.extend(self.sending.iter().filter(|(text, _)| !self.mailbox_texts.contains(text.trim())).map(|(text, at)| (text.clone(), None, Some(self.outgoing.get(at).copied().unwrap_or(Outgoing::Sending)))));
+        rows
+    }
+
+    fn sync_edges(&mut self, cx: &mut Context<Self>) {
+        use std::hash::{Hash, Hasher};
+        let running = self.last_session.as_ref().is_some_and(|s| s.running);
+        let answering = self.prompt.is_some() || self.last_session.as_ref().is_some_and(|s| s.waiting);
+        let sending: Vec<Instant> = self.sending.iter().map(|(_, at)| *at).collect();
+        self.outgoing.retain(|at, _| sending.contains(at));
+        for at in sending {
+            self.outgoing.entry(at).or_insert(if !running { Outgoing::Starting } else if answering { Outgoing::Answering } else { Outgoing::Sending });
+        }
+        self.mailbox_texts = self.store.as_ref().map(|s| s.read(cx).waiting_messages(&self.session_id).into_iter().map(|m| m.text.trim().to_string()).collect()).unwrap_or_default();
+        let turn = self.turn();
+        self.turn_cache = Some(turn.clone());
+        let mut footer = std::collections::hash_map::DefaultHasher::new();
+        for (text, from, state) in self.outgoing_rows() {
+            text.hash(&mut footer);
+            from.map(|f| f.1).hash(&mut footer);
+            state.map(|s| s as u8).hash(&mut footer);
+        }
+        (turn.working, turn.waiting, turn.question, turn.signing_in, turn.activity.is_some(), turn.running, self.backlog_loaded, ends_unfinished(&self.events)).hash(&mut footer);
+        let keys = (self.earlier as u64, footer.finish());
+        if keys.0 != self.edge_key.0 {
+            self.list_state.remeasure_items(0..1);
+        }
+        if keys.1 != self.edge_key.1 {
+            let last = self.items.len() + 1;
+            self.list_state.remeasure_items(last..last + 1);
+        }
+        self.edge_key = keys;
+    }
+
+    fn render_row(&mut self, row: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        if row == 0 {
+            return self.render_top(cx);
+        }
+        if row > self.items.len() {
+            return self.render_footer(cx);
+        }
+        self.render_item(row - 1, window, cx)
+    }
+
+    fn render_top(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
+        let content: Option<AnyElement> = match self.earlier {
+            Earlier::None => None,
+            Earlier::Cut => Some(div().text_size(px(12.)).text_color(theme.faint).child("Older messages are not shown").into_any_element()),
+            Earlier::Available | Earlier::Loading => {
+                let loading = self.earlier == Earlier::Loading;
+                Some(
+                    button("load-earlier", if loading { "Loading earlier messages…" } else { "Show earlier messages" })
+                        .small()
+                        .ghost()
+                        .disabled(loading)
+                        .on_click(cx.listener(|this, _, window, cx| this.load_earlier(&LoadEarlier, window, cx)))
+                        .into_any_element(),
+                )
+            }
+        };
+        div().w_full().flex().justify_center().when_some(content, |d, content| d.pt_3().child(content)).into_any_element()
+    }
+
+    fn render_footer(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *cx.theme();
+        let turn = self.turn();
+        let sandbox_running = self.sandbox_state(cx) == "running";
+        let rows = self.outgoing_rows();
+        let stopped = sandbox_running && !turn.running && !turn.working && !turn.waiting && self.backlog_loaded && self.sending.is_empty() && ends_unfinished(&self.events);
+        let show_working = turn.working && !turn.question && !turn.signing_in && self.backlog_loaded;
+        let mut column = div().w_full().max_w(px(760.)).min_w_0().flex().flex_col().gap(px(14.));
+        for (i, (text, from, state)) in rows.into_iter().enumerate() {
+            let (body, files) = tf::split_attachments(&text);
+            let (icon, label): (AnyElement, &str) = match state {
+                None => (crate::ui::icon(crate::ui::Icon::Clock, 11., theme.faint).into_any_element(), "Queued"),
+                Some(Outgoing::Starting) => (items::spinner(SharedString::from(format!("out-{i}")), 10., theme.faint), "Starting Claude…"),
+                Some(Outgoing::Answering) => (items::spinner(SharedString::from(format!("out-{i}")), 10., theme.faint), "Answering Claude’s question…"),
+                Some(Outgoing::Sending) => (items::spinner(SharedString::from(format!("out-{i}")), 10., theme.faint), "Sending…"),
+            };
+            column = column.child(
+                div()
+                    .w_full()
+                    .flex()
+                    .flex_col()
+                    .items_end()
+                    .gap_1()
+                    .when_some(from, |d, (icon, label)| {
+                        d.child(div().flex().items_center().gap_1().pr_1().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(theme.faint).child(crate::ui::icon(icon, 11., theme.faint)).child(label))
+                    })
+                    .when(!files.is_empty(), |d| {
+                        d.child(div().flex().flex_wrap().justify_end().gap_2().children(files.iter().map(|f| {
+                            div().px_2().py_1().rounded(px(8.)).border_1().border_color(theme.border).bg(theme.surface).text_size(px(12.)).text_color(theme.muted).child(f.name.clone())
+                        })))
+                    })
+                    .when(!body.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .min_w_0()
+                                .max_w(px(640.))
+                                .px(px(13.))
+                                .py(px(9.))
+                                .rounded_tl(px(16.))
+                                .rounded_tr(px(16.))
+                                .rounded_bl(px(16.))
+                                .rounded_br(px(4.))
+                                .bg(theme.user_bg)
+                                .border_1()
+                                .border_color(theme.border)
+                                .opacity(0.8)
+                                .text_size(px(14.5))
+                                .line_height(px(21.5))
+                                .text_color(theme.text)
+                                .when(tf::is_long_prompt(&body), |d| d.line_clamp(12))
+                                .child(body),
+                        )
+                    })
+                    .child(div().flex().items_center().gap(px(5.)).text_size(px(11.5)).text_color(theme.faint).child(icon).child(label)),
+            );
+        }
+        if stopped {
+            column = column.child(items::notice(&"Claude stopped before finishing this turn. Send a message to pick it up again.".into(), &theme));
+        }
+        if show_working {
+            let elapsed = turn.since.map(|since| tf::format_elapsed(crate::time::now() - since)).unwrap_or_default();
+            column = column.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .py_1()
+                    .text_size(px(13.))
+                    .text_color(theme.muted)
+                    .child(div().flex().gap(px(4.)).children((0..3).map(|i| {
+                        div().size(px(5.)).rounded_full().bg(theme.accent).with_animation(
+                            SharedString::from(format!("working-dot-{i}")),
+                            gpui::Animation::new(Duration::from_millis(1200)).repeat(),
+                            move |d, delta| {
+                                let phase = (delta + 1. - i as f32 * 0.2).rem_euclid(1.);
+                                d.opacity(0.3 + 0.7 * (1. - (phase * 2. - 1.).abs()))
+                            },
+                        )
+                    })))
+                    .child(div().min_w_0().truncate().child(turn.activity.clone().unwrap_or_else(|| "Claude is working…".into())))
+                    .when(!elapsed.is_empty(), |d| d.child(div().flex_none().font_family(MONO_FONT).text_size(px(12.)).text_color(theme.faint).child(elapsed))),
+            );
+        }
+        if turn.question {
+            column = column.child(div().flex().items_center().gap_2().text_size(px(13.)).text_color(theme.accent).child(crate::ui::icon(crate::ui::Icon::Help, 13., theme.accent)).child("Waiting for your answer"));
+        }
+        div().w_full().flex().justify_center().px_8().pt(px(20.)).pb_4().child(column).into_any_element()
+    }
+
+    fn render_item(&mut self, index: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        self.prepare_media(index, cx);
+        let theme = *cx.theme();
+        let turn = self.turn_cache.clone().unwrap_or_else(|| self.turn());
+        let view = cx.entity().downgrade();
+        let link_view = view.clone();
+        let links: items::LinkHandler = Rc::new(move |url: &str, _: &mut Window, cx: &mut App| {
+            let url = url.to_string();
+            link_view.update(cx, |this, cx| this.follow_link(&url, cx)).ok();
+        });
+        let empty = Vec::new();
+        let sessions = match &self.store {
+            Some(store) => &store.read(cx).sessions,
+            None => &empty,
+        };
         let Some(item) = self.items.get(index) else {
             return div().into_any_element();
         };
+        let row = Row { index, theme: &theme, view, media: &self.media, working: turn.working || turn.waiting, sessions, sandbox_id: &self.sandbox_id, links };
         let content = match item {
-            Item::User { text, from, images } => render_user(index, text, from.as_ref(), *images, &theme, cx),
-            Item::Assistant { raw, blocks } => render_assistant(index, raw, blocks, &theme, cx),
-            Item::Tools { entries, expanded } => {
-                let view = cx.entity().downgrade();
-                render_tools(index, entries, *expanded, &theme, view)
-            }
-            Item::Notice { text } => div()
-                .w_full()
-                .flex()
-                .justify_center()
-                .py_1()
-                .text_size(px(12.))
-                .text_color(theme.faint)
-                .child(text.clone())
-                .into_any_element(),
+            Item::User(user) => items::user_message(&row, user),
+            Item::Assistant { raw, blocks, time } => items::assistant_message(&row, raw, blocks, time.as_ref()),
+            Item::Tools { entries, expanded } => items::tool_group(&row, entries, *expanded),
+            Item::Card { entry } => items::card_tool(&row, entry, turn.question && entry.result.is_none()),
+            Item::Plan { todos } => items::plan_card(&row, todos, self.last_plan == Some(index)),
+            Item::Notice { text } => items::notice(text, &theme),
         };
         let gap = match item {
-            Item::Tools { .. } | Item::Notice { .. } => 10.,
+            Item::Tools { .. } | Item::Card { .. } | Item::Notice { .. } | Item::Plan { .. } => 10.,
             _ => 20.,
         };
         div()
@@ -833,6 +1425,179 @@ impl SessionView {
             .px_8()
             .pt(px(gap))
             .child(div().w_full().max_w(px(760.)).min_w_0().child(content))
+            .into_any_element()
+    }
+
+    fn render_transcript(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let theme = *cx.theme();
+        let turn = self.turn();
+        let sandbox_state = self.sandbox_state(cx);
+        let sandbox_running = sandbox_state == "running";
+        let session = self.last_session.clone();
+        let sandbox_name: String = session.as_ref().map(|s| s.sandbox_name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| self.sandbox_id.clone());
+        let outgoing = self.outgoing_rows();
+        let empty_so_far = self.items.is_empty() && outgoing.is_empty();
+        let starting = empty_so_far && session.as_ref().is_some_and(|s| s.starting);
+        let overdue = self.connected_at.elapsed() > Duration::from_secs(2);
+        let loading = sandbox_running && !self.backlog_loaded && !overdue && !starting && outgoing.is_empty();
+        let mailbox_waiting = self.store.as_ref().map(|s| s.read(cx).waiting_messages(&self.session_id).len()).unwrap_or(0);
+        let centered = |content: gpui::Div| div().flex_1().flex().flex_col().items_center().justify_center().gap_2().p_8().child(content).into_any_element();
+        let spinner_line = |id: &'static str, text: String| {
+            div().flex().items_center().gap_2().text_size(px(13.)).text_color(theme.faint).child(items::spinner(id, 14., theme.faint)).child(text)
+        };
+        if self.ticker.is_none() && turn.working {
+            self.ticker = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                    let keep = this
+                        .update(cx, |this, cx| {
+                            let working = this.turn().working;
+                            if working {
+                                cx.notify();
+                            } else {
+                                this.ticker = None;
+                            }
+                            working
+                        })
+                        .unwrap_or(false);
+                    if !keep {
+                        break;
+                    }
+                }
+            }));
+        }
+        let body: AnyElement = if starting {
+            let prompt = session.as_ref().map(|s| s.first_prompt.clone()).unwrap_or_default();
+            centered(
+                div()
+                    .w_full()
+                    .max_w(px(760.))
+                    .flex()
+                    .flex_col()
+                    .items_end()
+                    .gap_6()
+                    .when(!prompt.trim().is_empty(), |d| {
+                        d.child(div().max_w(px(640.)).px(px(13.)).py(px(9.)).rounded(px(16.)).bg(theme.user_bg).border_1().border_color(theme.border).text_size(px(14.5)).line_height(px(21.5)).text_color(theme.text).line_clamp(12).child(tf::split_attachments(&prompt).0))
+                    })
+                    .child(div().w_full().flex().justify_center().child(spinner_line("starting-spin", format!("Starting Claude in {sandbox_name}…")))),
+            )
+        } else if loading {
+            let text = if self.stream_problem.is_empty() { "Loading transcript…".to_string() } else { format!("Can’t load the transcript yet: {}. Retrying…", self.stream_problem) };
+            centered(div().child(spinner_line("loading-spin", text)))
+        } else if empty_so_far && !self.backlog_loaded && !sandbox_running {
+            let word = match sandbox_state.as_str() {
+                "stopped" | "error" => "stopped",
+                "stopping" => "stopping",
+                _ => "starting",
+            };
+            let hint = format!("Its transcript shows once it runs.{}", if sandbox_state == "stopped" && mailbox_waiting == 0 { " A message sent below starts it." } else { "" });
+            centered(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1p5()
+                    .child(crate::ui::icon(crate::ui::Icon::Message, 22., theme.faint))
+                    .child(div().text_size(px(14.)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(format!("{sandbox_name} is {word}")))
+                    .child(div().text_size(px(13.)).text_color(theme.muted).child(hint)),
+            )
+        } else if empty_so_far && !self.backlog_loaded && (!self.stream_problem.is_empty() || mailbox_waiting > 0 || session.as_ref().is_some_and(|s| !s.first_prompt.is_empty())) {
+            let text = if self.stream_problem.is_empty() {
+                format!("Waiting for {sandbox_name} to send the transcript. It may be busy; the messages show here as soon as it answers.")
+            } else {
+                format!("Can’t load the transcript yet: {}. Retrying…", self.stream_problem)
+            };
+            centered(div().max_w(px(520.)).child(spinner_line("waiting-spin", text)))
+        } else if empty_so_far {
+            centered(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .gap_1p5()
+                    .child(crate::ui::icon(crate::ui::Icon::Message, 22., theme.faint))
+                    .child(div().text_size(px(14.)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child("No messages yet"))
+                    .child(div().text_size(px(13.)).text_color(theme.muted).child("Say something below to get Claude going.")),
+            )
+        } else {
+            list(self.list_state.clone(), cx.processor(|this, row, window, cx| this.render_row(row, window, cx))).flex_1().size_full().into_any_element()
+        };
+        let showing_list = !starting && !loading && !empty_so_far;
+        let scrolled_up = showing_list && !self.list_state.is_following_tail();
+        let away_from_top = showing_list && self.list_state.logical_scroll_top().item_ix > 1;
+        let reconnecting = match &self.state {
+            StreamState::Reconnecting(problem) if sandbox_running => Some(problem.clone()),
+            _ => None,
+        };
+        let _ = window;
+        div()
+            .key_context("Transcript")
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(body)
+            .when(scrolled_up, |d| {
+                let label = if self.unseen > 0 { format!("{} new", self.unseen) } else { "Jump to latest".into() };
+                d.child(
+                    div().absolute().bottom_3().w_full().flex().justify_center().child(
+                        div()
+                            .id("jump-latest")
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .h(px(30.))
+                            .px_3()
+                            .rounded_full()
+                            .bg(theme.accent)
+                            .text_color(theme.accent_text)
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .shadow_md()
+                            .cursor_pointer()
+                            .hover(|s| s.opacity(0.9))
+                            .child(crate::ui::icon(crate::ui::Icon::ArrowDown, 14., theme.accent_text))
+                            .child(label)
+                            .on_click(cx.listener(|this, _, window, cx| this.jump_to_latest(&JumpToLatest, window, cx))),
+                    ),
+                )
+            })
+            .when(away_from_top, |d| {
+                d.child(
+                    div().absolute().top_2().right_4().child(
+                        crate::ui::icon_button("scroll-top", crate::ui::Icon::ArrowUp, &theme)
+                            .tooltip(items::tip("Scroll to top"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.list_state.scroll_to(gpui::ListOffset { item_ix: 0, offset_in_item: px(0.) });
+                                cx.notify();
+                            })),
+                    ),
+                )
+            })
+            .when_some(reconnecting, |d, problem| {
+                let hint = if problem.is_empty() || problem == "Reconnecting…" { "Transcript stream".to_string() } else { format!("Transcript stream: {problem}") };
+                d.child(
+                    div().absolute().top_2().left_0().right_0().flex().justify_center().child(
+                        div()
+                            .id("reconnecting")
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .h(px(24.))
+                            .px_2p5()
+                            .rounded_full()
+                            .bg(theme.elevated)
+                            .border_1()
+                            .border_color(theme.border)
+                            .text_size(px(12.))
+                            .text_color(theme.warning)
+                            .tooltip(items::tip(hint))
+                            .child(crate::ui::dot(theme.warning))
+                            .child("Reconnecting…"),
+                    ),
+                )
+            })
             .into_any_element()
     }
 
@@ -846,29 +1611,82 @@ impl SessionView {
         };
         let from = (message.kind != "person").then(|| message.sender());
         let pending = message.pending();
-        let send_now = pending && !message.interrupts();
+        let held = pending && message.state_detail == "waiting for the terminal draft";
+        let problem = delivery_problem(&message);
+        let send_now = pending && !message.interrupts() && !held;
+        let detail = queue_detail(&message);
         let (now_id, cancel_id) = (message.id.clone(), message.id.clone());
+        let icon: AnyElement = if message.status == "delivering" || busy {
+            items::spinner(SharedString::from(format!("mailbox-spin-{index}")), 12., theme.faint)
+        } else {
+            crate::ui::icon(if message.kind == "slack" { crate::ui::Icon::Slack } else { crate::ui::Icon::Clock }, 13., theme.faint).into_any_element()
+        };
         div()
+            .id(("mailbox", index))
             .flex()
+            .flex_wrap()
             .items_center()
             .gap_2()
             .pl_3()
             .pr_1()
-            .min_h(px(32.))
+            .py(px(3.))
+            .min_h(px(34.))
             .rounded(px(10.))
             .bg(theme.user_bg)
-            .child(ui::icon(Icon::Clock, 13., theme.faint))
+            .tooltip(items::tip(detail))
+            .child(icon)
             .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.muted).child(label))
             .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(message.text.clone()))
             .when_some(from, |d, from| d.child(div().flex_none().max_w(px(180.)).truncate().text_size(px(12.)).text_color(theme.faint).child(from)))
-            .when(busy, |d| d.child(div().flex_none().px_2().text_size(px(12.)).text_color(theme.faint).child("…")))
             .when(!busy && send_now, |d| {
                 d.child(button(("queued-now", index), "Send now").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.send_now(now_id.clone(), cx))))
             })
             .when(!busy && pending, |d| {
                 d.child(button(("queued-cancel", index), "Cancel").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.cancel_queued(cancel_id.clone(), cx))))
             })
+            .when(!problem.is_empty(), |d| d.child(div().w_full().pb_1().text_size(px(12.)).text_color(theme.warning).child(problem)))
+            .when(held, |d| d.child(div().w_full().pb_1().text_size(px(12.)).text_color(theme.faint).child("Waits until the text typed in the terminal is sent or cleared")))
             .into_any_element()
+    }
+
+    fn troubled_row(&self, index: usize, message: api::QueuedMessage, busy: bool, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let expired = message.status == "expired";
+        let hint = if expired { "Not delivered within 24 h".to_string() } else { message_state_text(&message) };
+        let (again_id, dismiss_id) = (message.id.clone(), message.id.clone());
+        div()
+            .id(("troubled", index))
+            .flex()
+            .items_center()
+            .gap_2()
+            .pl_3()
+            .pr_1()
+            .min_h(px(34.))
+            .rounded(px(10.))
+            .bg(theme.user_bg)
+            .tooltip(items::tip(hint))
+            .child(if busy { items::spinner(SharedString::from(format!("troubled-spin-{index}")), 12., theme.faint) } else { crate::ui::icon(crate::ui::Icon::Alert, 13., theme.danger).into_any_element() })
+            .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.danger).child(if expired { "Expired" } else { "Not sent" }))
+            .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(message.text.clone()))
+            .when(!busy, |d| {
+                d.child(button(("troubled-again", index), "Send again").small().ghost().on_click(cx.listener(move |this, _, _, cx| this.send_again(again_id.clone(), cx))))
+                    .child(
+                        crate::ui::icon_button(("troubled-dismiss", index), crate::ui::Icon::X, theme)
+                            .tooltip(items::tip("Dismiss"))
+                            .on_click(cx.listener(move |this, _, _, cx| this.dismiss_message(dismiss_id.clone(), cx))),
+                    )
+            })
+            .into_any_element()
+    }
+
+    fn send_again(&mut self, message_id: String, cx: &mut Context<Self>) {
+        let Some(store) = self.store.clone() else { return };
+        let (sandbox_id, session_id) = (self.sandbox_id.clone(), self.session_id.clone());
+        store.update(cx, |store, cx| store.resend_message(&sandbox_id, &session_id, message_id, cx));
+    }
+
+    fn dismiss_message(&mut self, message_id: String, cx: &mut Context<Self>) {
+        let Some(store) = self.store.clone() else { return };
+        store.update(cx, |store, cx| store.dismiss_message(message_id, cx));
     }
 
     fn send_now(&mut self, message_id: String, cx: &mut Context<Self>) {
@@ -1238,421 +2056,106 @@ fn render_app_card(request: AppRequest, store: Entity<Store>, theme: &Theme) -> 
         )
 }
 
-fn copy_button(id: impl Into<gpui::ElementId>, text: SharedString, theme: &Theme) -> impl IntoElement {
-    let hover = theme.hover;
-    div()
-        .id(id.into())
-        .size(px(24.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(px(6.))
-        .bg(theme.app)
-        .cursor_pointer()
-        .hover(move |s| s.bg(hover))
-        .child(ui::icon(Icon::Copy, 13., theme.faint))
-        .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.to_string())))
-}
-
-fn render_user(index: usize, text: &SharedString, from: Option<&SharedString>, images: usize, theme: &Theme, _: &App) -> AnyElement {
-    let group: SharedString = format!("user-{index}").into();
-    div()
-        .group(group.clone())
-        .w_full()
-        .flex()
-        .flex_col()
-        .items_end()
-        .gap_1()
-        .when_some(from.cloned(), |d, from| d.child(div().pr_2().text_size(px(11.5)).font_weight(FontWeight::MEDIUM).text_color(theme.faint).child(from)))
-        .child(
-            div()
-                .flex()
-                .items_start()
-                .gap_1p5()
-                .max_w(relative(0.85))
-                .child(div().pt_1().invisible().group_hover(group, |s| s.visible()).child(copy_button(("copy-user", index), text.clone(), theme)))
-                .child(
-                    div()
-                        .min_w_0()
-                        .rounded(px(12.))
-                        .bg(theme.user_bg)
-                        .px_4()
-                        .py_2()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .child(div().text_size(px(14.)).line_height(px(21.)).text_color(theme.text).child(text.clone()))
-                        .when(images > 0, |d| d.child(ui::chip(format!("{images} image{}", if images == 1 { "" } else { "s" }), theme.muted))),
-                ),
-        )
-        .into_any_element()
-}
-
-fn highlight(span: Span, theme: &Theme) -> HighlightStyle {
-    match span {
-        Span::Bold => HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), ..Default::default() },
-        Span::Italic => HighlightStyle { font_style: Some(FontStyle::Italic), ..Default::default() },
-        Span::Code => HighlightStyle { background_color: Some(theme.code_bg), color: Some(theme.text), ..Default::default() },
-        Span::Strike => HighlightStyle { strikethrough: Some(StrikethroughStyle { thickness: px(1.), color: None }), ..Default::default() },
-        Span::Link => HighlightStyle {
-            color: Some(theme.link),
-            underline: Some(UnderlineStyle { thickness: px(1.), color: Some(theme.link.opacity(0.4)), wavy: false }),
-            ..Default::default()
-        },
-    }
-}
-
-fn render_assistant(index: usize, raw: &SharedString, blocks: &[Block], theme: &Theme, _: &App) -> AnyElement {
-    let group: SharedString = format!("assistant-{index}").into();
-    let mut column = div().group(group.clone()).relative().w_full().flex().flex_col().gap_2().text_color(theme.text);
-    for (block_ix, block) in blocks.iter().enumerate() {
-        column = column.child(render_block(index, block_ix, block, theme));
-    }
-    column
-        .child(
-            div()
-                .absolute()
-                .top(px(-16.))
-                .right_0()
-                .invisible()
-                .group_hover(group, |s| s.visible())
-                .child(copy_button(("copy-assistant", index), raw.clone(), theme)),
-        )
-        .into_any_element()
-}
-
 pub(crate) fn render_block(index: usize, block_ix: usize, block: &Block, theme: &Theme) -> AnyElement {
-    match block {
-        Block::Text { kind, text, spans, links } => {
-            let highlights: Vec<_> = spans.iter().map(|(range, span)| (range.clone(), highlight(*span, theme))).collect();
-            let styled = StyledText::new(text.clone()).with_highlights(highlights);
-            let body: AnyElement = if links.is_empty() {
-                styled.into_any_element()
-            } else {
-                let ranges: Vec<_> = links.iter().map(|(r, _)| r.clone()).collect();
-                let urls: Vec<String> = links.iter().map(|(_, u)| u.clone()).collect();
-                InteractiveText::new(("md-link", index * 1000 + block_ix), styled)
-                    .on_click(ranges, move |i, _, cx| {
-                        if let Some(url) = urls.get(i) {
-                            cx.open_url(url);
-                        }
-                    })
-                    .into_any_element()
-            };
-            match kind {
-                TextKind::Paragraph => div().text_size(px(14.)).line_height(px(22.)).child(body).into_any_element(),
-                TextKind::Heading(level) => {
-                    let size = match level {
-                        1 => 20.,
-                        2 => 17.,
-                        _ => 15.,
-                    };
-                    div().pt_1().text_size(px(size)).line_height(px(size * 1.45)).font_weight(FontWeight::SEMIBOLD).child(body).into_any_element()
-                }
-                TextKind::Quote => div()
-                    .pl_3()
-                    .border_l_2()
-                    .border_color(theme.border_strong)
-                    .text_color(theme.muted)
-                    .text_size(px(14.))
-                    .line_height(px(22.))
-                    .child(body)
-                    .into_any_element(),
-                TextKind::Item { depth, marker } => div()
-                    .flex()
-                    .pl(px(4. + *depth as f32 * 18.))
-                    .text_size(px(14.))
-                    .line_height(px(22.))
-                    .child(div().flex_none().w(px(18.)).text_color(theme.faint).child(marker.clone()))
-                    .child(div().flex_1().min_w_0().child(body))
-                    .into_any_element(),
-            }
-        }
-        Block::Code { lang, text } => {
-            let group: SharedString = format!("code-{index}-{block_ix}").into();
-            div()
-                .group(group.clone())
-                .relative()
-                .w_full()
-                .rounded(px(10.))
-                .bg(theme.code_bg)
-                .border_1()
-                .border_color(theme.border)
-                .px_3p5()
-                .py_2p5()
-                .font_family(MONO_FONT)
-                .text_size(px(12.))
-                .line_height(px(18.))
-                .text_color(theme.text)
-                .child(text.clone())
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(4.))
-                        .right(px(4.))
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .invisible()
-                        .group_hover(group, |s| s.visible())
-                        .when(!lang.is_empty(), |d| d.child(div().text_size(px(10.5)).text_color(theme.faint).child(lang.clone())))
-                        .child(copy_button(("copy-code", index * 1000 + block_ix), text.clone(), theme)),
-                )
-                .into_any_element()
-        }
-        Block::Rule => div().h(px(1.)).w_full().bg(theme.border).into_any_element(),
-    }
+    items::markdown_block(&format!("md-{index}-{block_ix}"), block, theme, 14., None)
 }
 
-fn tool_tally(entries: &[ToolEntry]) -> String {
-    let mut counts: Vec<(Icon, usize)> = Vec::new();
-    for entry in entries {
-        match counts.iter_mut().find(|(k, _)| *k == entry.kind) {
-            Some((_, n)) => *n += 1,
-            None => counts.push((entry.kind, 1)),
+#[derive(Clone)]
+struct Turn {
+    running: bool,
+    working: bool,
+    waiting: bool,
+    question: bool,
+    signing_in: bool,
+    activity: Option<SharedString>,
+    since: Option<i64>,
+}
+
+fn ends_unfinished(events: &[SessionEvent]) -> bool {
+    for event in events.iter().rev() {
+        match event.kind.as_str() {
+            "assistant" | "notice" | "rewound" => return false,
+            "user" | "tool_use" | "tool_result" => return true,
+            _ => {}
         }
     }
-    let parts: Vec<String> = counts
-        .into_iter()
-        .map(|(kind, n)| {
-            let plural = |one: &str, many: &str| if n == 1 { format!("{n} {one}") } else { format!("{n} {many}") };
-            match kind {
-                Icon::Terminal => format!("ran {}", plural("command", "commands")),
-                Icon::FileText => format!("read {}", plural("file", "files")),
-                Icon::FilePen => format!("edited {}", plural("file", "files")),
-                Icon::Search => format!("searched {}", if n == 1 { "once".to_string() } else { format!("{n} times") }),
-                Icon::Globe => format!("fetched {}", plural("page", "pages")),
-                Icon::Bot => format!("started {}", plural("agent", "agents")),
-                Icon::Monitor => format!("took {}", plural("screenshot", "screenshots")),
-                Icon::ListChecks => "updated the plan".to_string(),
-                Icon::Help => "asked you".to_string(),
-                _ => format!("used {}", plural("tool", "tools")),
-            }
-        })
-        .collect();
-    let mut text = parts.join(", ");
-    if let Some(first) = text.get(0..1) {
-        text = first.to_uppercase() + &text[1..];
-    }
-    text
+    false
 }
 
-fn tool_status(result: Option<&ToolResult>, theme: &Theme) -> Option<AnyElement> {
-    match result {
-        None => Some(ui::dot(theme.link).into_any_element()),
-        Some(r) if r.error => Some(ui::icon(Icon::X, 12., theme.danger).into_any_element()),
-        Some(_) => None,
-    }
-}
-
-fn render_tools(index: usize, entries: &[ToolEntry], expanded: bool, theme: &Theme, view: gpui::WeakEntity<SessionView>) -> AnyElement {
-    if entries.len() == 1 {
-        let view = view.clone();
-        return render_tool(index, 0, &entries[0], theme, move |_, _, cx| {
-            view.update(cx, |this, cx| this.toggle_entry(index, 0, cx)).ok();
-        });
-    }
-    let running = entries.iter().any(|e| e.result.is_none());
-    let failed = entries.iter().filter(|e| e.result.as_ref().is_some_and(|r| r.error)).count();
-    let toggle_view = view.clone();
-    let header = div()
-        .id(("tool-group", index))
-        .flex()
-        .items_center()
-        .gap_2()
-        .h(px(26.))
-        .px_1p5()
-        .rounded(px(6.))
-        .cursor_pointer()
-        .text_size(px(12.5))
-        .text_color(theme.faint)
-        .hover(|s| s.bg(theme.hover).text_color(theme.muted))
-        .on_click(move |_, _, cx| {
-            toggle_view.update(cx, |this, cx| this.toggle_group(index, cx)).ok();
-        })
-        .child(ui::icon(if expanded { Icon::ChevronDown } else { Icon::ChevronRight }, 12., theme.faint))
-        .child(div().flex_none().child(format!("{} tool calls", entries.len())))
-        .child(div().flex_1().min_w_0().truncate().child(tool_tally(entries)))
-        .when(failed > 0, |d| d.child(div().flex_none().text_color(theme.danger).child(format!("{failed} failed"))))
-        .when(running, |d| d.child(ui::dot(theme.link)));
-    if !expanded {
-        return header.into_any_element();
-    }
-    let mut list = div().ml_3().pl_2().border_l_1().border_color(theme.border).flex().flex_col();
-    for (position, entry) in entries.iter().enumerate() {
-        let view = view.clone();
-        list = list.child(render_tool(index, position, entry, theme, move |_, _, cx| {
-            view.update(cx, |this, cx| this.toggle_entry(index, position, cx)).ok();
-        }));
-    }
-    div().flex().flex_col().gap_0p5().child(header).child(list).into_any_element()
-}
-
-fn render_tool(index: usize, position: usize, entry: &ToolEntry, theme: &Theme, on_toggle: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> AnyElement {
-    let header = div()
-        .id(("tool", index * 4096 + position))
-        .flex()
-        .items_center()
-        .gap_2()
-        .h(px(26.))
-        .px_1p5()
-        .rounded(px(6.))
-        .cursor_pointer()
-        .hover(|s| s.bg(theme.hover))
-        .on_click(on_toggle)
-        .child(ui::icon(entry.kind, 13., theme.faint))
-        .child(div().flex_none().text_size(px(12.5)).text_color(theme.muted).child(entry.name.clone()))
-        .child(div().flex_1().min_w_0().font_family(MONO_FONT).text_size(px(11.5)).text_color(theme.faint).truncate().child(entry.summary.clone()))
-        .children(tool_status(entry.result.as_ref(), theme));
-    if !entry.expanded {
-        return header.into_any_element();
-    }
-    let mut body = div().ml(px(26.)).mt_1().mb_2().flex().flex_col().gap_2();
-    if !entry.input.is_empty() {
-        body = body.child(code_panel(clip(&entry.input, 40), theme, theme.muted));
-    }
-    if let Some(result) = &entry.result {
-        body = body.child(code_panel(clip(&result.text, 80), theme, if result.error { theme.danger } else { theme.text }));
-        if result.lines > 80 {
-            body = body.child(div().text_size(px(11.5)).text_color(theme.faint).child(format!("{} more lines", result.lines - 80)));
+fn ends_interrupted(events: &[SessionEvent]) -> bool {
+    for event in events.iter().rev() {
+        match event.kind.as_str() {
+            "notice" if event.text == "Interrupted" => return true,
+            "user" | "assistant" | "tool_use" => return false,
+            _ => {}
         }
     }
-    div().flex().flex_col().child(header).child(body).into_any_element()
+    false
 }
 
-fn code_panel(text: SharedString, theme: &Theme, color: gpui::Hsla) -> impl IntoElement {
-    div()
-        .w_full()
-        .rounded(px(6.))
-        .bg(theme.code_bg)
-        .border_1()
-        .border_color(theme.border)
-        .px_3()
-        .py_2()
-        .font_family(MONO_FONT)
-        .text_size(px(11.5))
-        .line_height(px(17.))
-        .text_color(color)
-        .child(text)
-}
-
-fn clip(text: &str, max_lines: usize) -> SharedString {
-    let mut out = String::new();
-    for (i, line) in text.lines().enumerate() {
-        if i >= max_lines {
-            break;
+fn load_picture(client: &Client, source: ImageSource) -> Option<(Arc<gpui::Image>, u32, u32)> {
+    let (bytes, media_type) = match source {
+        ImageSource::Data { media_type, data } => {
+            use base64::Engine as _;
+            (base64::engine::general_purpose::STANDARD.decode(data.as_bytes()).ok()?, media_type)
         }
-        if i > 0 {
-            out.push('\n');
-        }
-        if line.len() > 400 {
-            let mut end = 400;
-            while !line.is_char_boundary(end) {
-                end -= 1;
-            }
-            out.push_str(&line[..end]);
-            out.push('…');
-        } else {
-            out.push_str(line);
-        }
-    }
-    out.into()
-}
-
-fn first_line(text: &str) -> String {
-    text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(200).collect()
-}
-
-fn tool_result(event: &SessionEvent) -> ToolResult {
-    let mut text = event.text.trim_end().to_string();
-    if text.is_empty() && !event.images.is_empty() {
-        text = format!("{} image{}", event.images.len(), if event.images.len() == 1 { "" } else { "s" });
-    }
-    let lines = text.lines().count();
-    ToolResult { text: text.into(), error: event.is_error, lines }
-}
-
-fn pretty_input(input: &str) -> String {
-    match serde_json::from_str::<serde_json::Value>(input) {
-        Ok(serde_json::Value::Object(map)) if map.len() == 1 => match map.values().next() {
-            Some(serde_json::Value::String(s)) => s.clone(),
-            _ => serde_json::to_string_pretty(&map).unwrap_or_default(),
-        },
-        Ok(serde_json::Value::Object(map)) => {
-            let mut out = String::new();
-            for (key, value) in map {
-                let shown = match value {
-                    serde_json::Value::String(s) => s,
-                    other => other.to_string(),
-                };
-                if !out.is_empty() {
-                    out.push('\n');
-                }
-                out.push_str(&format!("{key}: {shown}"));
-            }
-            out
-        }
-        Ok(other) => other.to_string(),
-        Err(_) => input.to_string(),
-    }
-}
-
-fn tool_icon(tool: &str) -> Icon {
-    if tool.to_lowercase().contains("screenshot") {
-        return Icon::Monitor;
-    }
-    if tool.ends_with("__request_login") {
-        return Icon::Key;
-    }
-    match tool {
-        "Bash" | "BashOutput" | "KillShell" => Icon::Terminal,
-        "Edit" | "MultiEdit" | "NotebookEdit" | "Write" => Icon::FilePen,
-        "Read" => Icon::FileText,
-        "Grep" | "Glob" | "LS" | "ToolSearch" => Icon::Search,
-        "TodoWrite" => Icon::ListChecks,
-        "AskUserQuestion" => Icon::Help,
-        "Task" | "Agent" => Icon::Bot,
-        "WebFetch" | "WebSearch" => Icon::Globe,
-        "SendMessage" => Icon::Message,
-        _ => Icon::Wrench,
-    }
-}
-
-pub fn describe_tool(tool: &str, input: &str) -> (SharedString, SharedString) {
-    let value: serde_json::Value = serde_json::from_str(input).unwrap_or_default();
-    let field = |keys: &[&str]| -> String {
-        keys.iter()
-            .find_map(|k| value.get(*k).and_then(|v| v.as_str()).map(String::from))
-            .unwrap_or_default()
+        ImageSource::Remote { path, media_type } => (client.get_bytes(&path).ok()?, media_type),
     };
-    let (name, summary) = if let Some(rest) = tool.strip_prefix("mcp__") {
-        let mut parts = rest.splitn(2, "__");
-        let server = parts.next().unwrap_or_default().replace("plugin_", "").replace('_', " ");
-        let action = parts.next().unwrap_or(rest).replace('_', " ");
-        let detail = field(&["site", "url", "command", "prompt", "name", "text", "message", "sandbox", "query"]);
-        (format!("{action}"), if detail.is_empty() { server } else { detail })
+    let (width, height) = items::decode_dimensions(&bytes)?;
+    let format = items::image_format(&media_type, &bytes)?;
+    Some((Arc::new(gpui::Image::from_bytes(format, bytes)), width, height))
+}
+
+fn upper_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+fn delivery_problem(message: &api::QueuedMessage) -> String {
+    let detail = message.state_detail.trim();
+    if message.status != "pending" || detail.is_empty() {
+        return String::new();
+    }
+    let lower = detail.to_lowercase();
+    let first = lower.split(':').next().unwrap_or("");
+    if lower.starts_with("could not ") || lower.starts_with("there's no room") || (!first.contains(':') && first.contains(" can't start ")) {
+        upper_first(detail)
     } else {
-        let summary = match tool {
-            "Bash" | "BashOutput" => field(&["command", "bash_id"]),
-            "Read" | "Write" | "Edit" | "MultiEdit" | "NotebookEdit" => field(&["file_path", "notebook_path"]),
-            "Grep" | "Glob" => field(&["pattern"]),
-            "WebFetch" => field(&["url"]),
-            "WebSearch" => field(&["query"]),
-            "Task" | "Agent" => field(&["description", "prompt"]),
-            "TodoWrite" => "Updated the plan".into(),
-            "AskUserQuestion" => value
-                .get("questions")
-                .and_then(|q| q.get(0))
-                .and_then(|q| q.get("question"))
-                .and_then(|q| q.as_str())
-                .unwrap_or_default()
-                .to_string(),
-            _ => field(&["command", "file_path", "path", "url", "description", "prompt", "query"]),
-        };
-        (tool.to_string(), summary)
+        String::new()
+    }
+}
+
+fn message_state_text(message: &api::QueuedMessage) -> String {
+    match message.status.as_str() {
+        "expired" => "Expired".into(),
+        "failed" if message.error.is_empty() => "Failed".into(),
+        "failed" => format!("Failed: {}", message.error),
+        "delivering" if message.state_detail.is_empty() => "Sending…".into(),
+        "delivering" => message.state_detail.clone(),
+        _ if message.state_detail == "waiting for the terminal draft" => "Waits until the text typed in the terminal is sent or cleared".into(),
+        _ if message.interrupts() && message.state_detail.is_empty() => "Interrupting Claude".into(),
+        _ if message.state_detail.is_empty() => "Waits for the current turn".into(),
+        _ => message.state_detail.clone(),
+    }
+}
+
+fn queue_detail(message: &api::QueuedMessage) -> String {
+    let source = match message.source.as_str() {
+        "dashboard" => "dashboard",
+        "api" => "API",
+        "cli" => "CLI",
+        "slack" => "Slack",
+        "routine" => "routine",
+        _ => "",
     };
-    let summary = summary.lines().next().unwrap_or_default().chars().take(240).collect::<String>();
-    (name.into(), summary.into())
+    let source = if !source.is_empty() && message.kind == "person" { format!(" · {source}") } else { String::new() };
+    let order = if message.interrupts() { "sent as soon as Claude stops" } else { "sent one at a time, after the current turn" };
+    let ago = crate::time::ago_phrase(&message.created_at);
+    let parts: Vec<String> = [format!("{}{source}", message.sender()), ago, message_state_text(message), order.to_string()].into_iter().filter(|p| !p.is_empty()).collect();
+    parts.join(" · ")
 }
 
 impl Focusable for SessionView {
@@ -1677,57 +2180,12 @@ impl Render for SessionView {
         if self.list_state.is_following_tail() {
             self.unseen = 0;
         }
-        let loading = self.state == StreamState::Loading && self.items.is_empty();
-        let reconnecting = match &self.state {
-            StreamState::Reconnecting(message) => Some(message.clone()),
-            _ => None,
-        };
+        self.sync_edges(cx);
         let attention = self.render_attention(cx);
         let bench = self.store.is_none();
         let header = (!bench).then(|| self.render_header(cx));
-        let transcript = div()
-            .key_context("Transcript")
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .when(self.earlier, |d| {
-                d.child(
-                    div().flex_none().flex().justify_center().py_1().child(
-                        button("load-earlier", "Load earlier messages").small().ghost().on_click(cx.listener(|this, _, window, cx| this.load_earlier(&LoadEarlier, window, cx))),
-                    ),
-                )
-            })
-            .child(if loading {
-                div()
-                    .flex_1()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_size(px(13.))
-                    .text_color(theme.faint)
-                    .child("Loading the transcript…")
-                    .into_any_element()
-            } else if self.items.is_empty() {
-                ui::empty_state("Nothing here yet", "Claude's replies and tool calls appear here as they happen.", None, cx).into_any_element()
-            } else {
-                list(self.list_state.clone(), cx.processor(|this, index, window, cx| this.render_item(index, window, cx)))
-                    .flex_1()
-                    .size_full()
-                    .pb_4()
-                    .into_any_element()
-            })
-            .when(self.unseen > 0, |d| {
-                d.child(
-                    div().absolute().bottom_3().w_full().flex().justify_center().child(
-                        button("jump-latest", format!("{} new · Jump to latest", self.unseen))
-                            .primary()
-                            .small()
-                            .on_click(cx.listener(|this, _, window, cx| this.jump_to_latest(&JumpToLatest, window, cx))),
-                    ),
-                )
-            });
+        let transcript = self.render_transcript(window, cx);
+        let lightbox = self.lightbox.as_ref().map(|lightbox| items::lightbox_overlay(lightbox, &self.media, cx.entity().downgrade(), &self.lightbox_focus, window));
         let (mailbox, mailbox_busy) = match &self.store {
             Some(store) => {
                 let store = store.read(cx);
@@ -1735,15 +2193,8 @@ impl Render for SessionView {
             }
             None => (Vec::new(), HashSet::new()),
         };
-        let queue: Vec<SharedString> = self
-            .queue
-            .iter()
-            .map(|q| q.text.clone())
-            .filter(|t| !t.trim().is_empty())
-            .chain(self.sending.iter().map(|(t, _)| t.clone()))
-            .filter(|t| !mailbox.iter().any(|m| m.text.trim() == t.trim()))
-            .collect();
-        let mailbox_rows: Vec<AnyElement> = mailbox
+        let troubled = self.store.as_ref().map(|s| s.read(cx).troubled_messages(&self.session_id)).unwrap_or_default();
+        let mut mailbox_rows: Vec<AnyElement> = mailbox
             .into_iter()
             .enumerate()
             .map(|(i, message)| {
@@ -1751,6 +2202,10 @@ impl Render for SessionView {
                 self.mailbox_row(i, message, busy, &theme, cx)
             })
             .collect();
+        mailbox_rows.extend(troubled.into_iter().enumerate().map(|(i, message)| {
+            let busy = mailbox_busy.contains(&message.id);
+            self.troubled_row(i, message, busy, &theme, cx)
+        }));
         let composer_focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
         let has_text = !self.composer.read(cx).text().trim().is_empty();
         let working = self.last_session.as_ref().is_some_and(|s| s.working);
@@ -1795,22 +2250,11 @@ impl Render for SessionView {
             }))
             .on_action(cx.listener(|this, _: &ScrollBottom, window, cx| this.jump_to_latest(&JumpToLatest, window, cx)))
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .bg(theme.app)
             .children(header)
-            .when_some(reconnecting, |d, message| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .px_5()
-                        .py_1()
-                        .bg(theme.warning.opacity(0.12))
-                        .text_size(px(12.))
-                        .text_color(theme.warning)
-                        .child(format!("Live updates paused: {message}")),
-                )
-            })
             .child(transcript)
             .when_some(attention, |d, card| d.child(div().flex_none().flex().justify_center().px_6().pb_2().child(card)))
             .when(!bench, |d| {
@@ -1829,21 +2273,6 @@ impl Render for SessionView {
                                 .flex_col()
                                 .gap_1p5()
                                 .children(mailbox_rows)
-                                .when(!queue.is_empty(), |d| {
-                                    d.children(queue.into_iter().take(4).map(|text| {
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap_2()
-                                            .px_3()
-                                            .py_1p5()
-                                            .rounded(px(10.))
-                                            .bg(theme.user_bg)
-                                            .child(ui::icon(Icon::Clock, 13., theme.faint))
-                                            .child(div().flex_none().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.muted).child("Queued"))
-                                            .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(text))
-                                    }))
-                                })
                                 .child(
                                     div()
                                         .w_full()
@@ -1893,6 +2322,7 @@ impl Render for SessionView {
                         ),
                 )
             })
+            .children(lightbox)
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
     }
 }

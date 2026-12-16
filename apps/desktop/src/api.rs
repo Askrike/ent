@@ -422,6 +422,21 @@ impl Client {
         self.send(http::Method::PATCH, path, Some(body))
     }
 
+    pub fn get_bytes(&self, path: &str) -> ApiResult<Vec<u8>> {
+        let request = http::Request::builder()
+            .method(http::Method::GET)
+            .uri(if path.starts_with("http") { path.to_string() } else { format!("{}{}", self.base, path) })
+            .header("Authorization", format!("Bearer {}", self.token))
+            .body(Vec::new())
+            .map_err(ApiError::network)?;
+        let response = self.agent.run(request).map_err(ApiError::network)?;
+        let status = response.status().as_u16();
+        if !(200..300).contains(&status) {
+            return Err(error_from(status, ""));
+        }
+        response.into_body().into_with_config().limit(64 << 20).read_to_vec().map_err(ApiError::network)
+    }
+
     pub fn delete(&self, path: &str) -> ApiResult<()> {
         self.send::<serde_json::Value>(http::Method::DELETE, path, None).map(|_| ())
     }
@@ -748,6 +763,10 @@ impl Session {
 pub struct SessionImage {
     pub media_type: String,
     pub size: u64,
+    pub data: String,
+    #[serde(rename = "ref")]
+    pub reference: String,
+    pub preview: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -765,9 +784,17 @@ pub struct QueuedMessage {
     pub reminder: bool,
     pub status: String,
     pub state_detail: String,
+    pub source: String,
+    pub created_at: String,
+    pub error: String,
+    pub route: String,
 }
 
 impl QueuedMessage {
+    pub fn troubled(&self) -> bool {
+        (self.status == "expired" || self.status == "failed") && self.kind == "person"
+    }
+
     pub fn waiting(&self) -> bool {
         self.status == "pending" || self.status == "delivering"
     }
