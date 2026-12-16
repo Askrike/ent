@@ -220,6 +220,8 @@ func (s *Server) pinnedWorkerProblem(ctx context.Context, err error, size api.Si
 
 const noRoomForSize = "There's no room for a sandbox this size right now. Stop a sandbox you aren't using, pick a smaller size, or try again in a few minutes."
 
+const noRoomForAnySize = "There's no room for a new sandbox right now, whatever its size. Stop a sandbox you aren't using, or try again in a few minutes."
+
 func noRoomToStart(name string) string {
 	return fmt.Sprintf("There's no room to start %s right now. Stop a sandbox you aren't using, or try again in a few minutes.", name)
 }
@@ -332,6 +334,9 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 			refusal.Code = api.ErrorNoRoom
 			if !principalFrom(ctx).admin() {
 				refusal.Error = noRoomForSize
+				if refusal.Fits == nil {
+					refusal.Error = noRoomForAnySize
+				}
 			}
 		}
 		writeJSON(w, http.StatusServiceUnavailable, refusal)

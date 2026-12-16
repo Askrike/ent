@@ -88,6 +88,18 @@ func TestAMembersCapacityRefusalNamesNoWorkersAndKeepsTheSizeThatFits(t *testing
 	}
 }
 
+func TestAMemberIsNotToldToPickASmallerSizeWhenNoneFits(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "a", "", 8192, allFeatures...)
+	connectWorker(t, s, "a")
+	placedSandbox(t, s, "a", api.SandboxRunning, 6000)
+	member := userToken(t, s, addUser(t, s, "customer", false))
+	e := refusal(t, s, member, `{"cpus":2,"memoryMB":4096,"diskGB":30}`)
+	if e.Code != api.ErrorNoRoom || e.Fits != nil || e.Error != noRoomForAnySize {
+		t.Fatalf("member refusal = %+v", e)
+	}
+}
+
 func TestAMemberWhoseSandboxCannotStartIsNotToldAboutWorkers(t *testing.T) {
 	s := newTestServer(t)
 	registerWorker(t, s, "full", "", 16384, allFeatures...)
