@@ -473,7 +473,7 @@ struct LoginCard: View {
                     }
                 }
             } label: {
-                Label("Sign In on the Sandbox Desktop", systemImage: "display").frame(maxWidth: .infinity, alignment: .leading)
+                Label("Sign In on a Remote Desktop", systemImage: "display").frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(PromptOptionStyle(prominent: false))
         }

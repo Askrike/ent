@@ -1029,6 +1029,7 @@ fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, c
     let desktop = store.read(cx).desktop_url(&login.sandbox_name);
     let detail = if !login.failure.is_empty() { login.failure.clone() } else { login.detail.clone() };
     let command = format!("ent signin {}", login.id);
+    let form = store.read(cx).dashboard_url(&format!("/sandboxes/{}/logins/{}", api::escape(&login.sandbox_name), api::escape(&login.id)));
     let (l1, l2, l3) = (login.clone(), login.clone(), login.clone());
     let (s1, s2, s3) = (store.clone(), store.clone(), store.clone());
     div()
@@ -1052,10 +1053,11 @@ fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, c
                 .flex_wrap()
                 .gap_2()
                 .when(state != "signing_in", |d| {
-                    d.child(button("login-here", "Sign in on the sandbox desktop").primary().small().on_click(move |_, _, cx| {
-                        cx.open_url(&desktop);
-                        s1.update(cx, |store, cx| store.answer_login(l1.clone(), "here", cx));
-                    }))
+                    d.child(button("login-password", "Enter username and password…").primary().small().on_click(move |_, _, cx| cx.open_url(&form)))
+                        .child(button("login-here", "Sign in on a remote desktop").small().on_click(move |_, _, cx| {
+                            cx.open_url(&desktop);
+                            s1.update(cx, |store, cx| store.answer_login(l1.clone(), "here", cx));
+                        }))
                 })
                 .when(state == "signing_in", |d| {
                     d.child(button("login-done", "I've signed in").primary().small().on_click(move |_, _, cx| {
