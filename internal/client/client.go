@@ -146,14 +146,17 @@ func IsConflict(err error) bool {
 	return errors.As(err, &ae) && ae.Status == http.StatusConflict
 }
 
-var readRetryDelays = []time.Duration{500 * time.Millisecond, 2 * time.Second}
+var (
+	readRetryDelays = []time.Duration{500 * time.Millisecond, 2 * time.Second}
+	readTimeout     = time.Minute
+)
 
 func (c *Client) Do(ctx context.Context, method, path string, body, out any) error {
 	if method != http.MethodGet {
 		return c.do(ctx, method, path, body, out)
 	}
 	for _, delay := range readRetryDelays {
-		err := c.do(ctx, method, path, body, out)
+		err := c.read(ctx, path, out)
 		if !droppedMidway(ctx, err) {
 			return err
 		}
@@ -163,11 +166,21 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 		case <-time.After(delay):
 		}
 	}
-	return c.do(ctx, method, path, body, out)
+	return c.read(ctx, path, out)
+}
+
+func (c *Client) read(ctx context.Context, path string, out any) error {
+	attempt, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	err := c.do(attempt, http.MethodGet, path, nil, out)
+	if err != nil && ctx.Err() == nil && attempt.Err() != nil {
+		return &UnreachableError{URL: c.URL, Err: context.DeadlineExceeded}
+	}
+	return err
 }
 
 func droppedMidway(ctx context.Context, err error) bool {
-	if err == nil || ctx.Err() != nil {
+	if err == nil || ctx.Err() != nil || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
 	var unreachable *UnreachableError

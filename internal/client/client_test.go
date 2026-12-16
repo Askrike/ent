@@ -157,3 +157,23 @@ func TestChangesAreNeverSentTwice(t *testing.T) {
 		t.Errorf("requests = %d, want 1", got)
 	}
 }
+
+func TestAReadThatNeverAnswersGivesUpInPlainWords(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+	savedTimeout, savedDelays := readTimeout, readRetryDelays
+	readTimeout, readRetryDelays = 50*time.Millisecond, []time.Duration{time.Millisecond}
+	t.Cleanup(func() { readTimeout, readRetryDelays = savedTimeout, savedDelays })
+	c, _ := New(Config{URL: srv.URL, Token: "ent_test"})
+	_, err := c.ListSandboxes(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "it did not answer in time") {
+		t.Fatalf("err = %v, want a plain did-not-answer error", err)
+	}
+}
