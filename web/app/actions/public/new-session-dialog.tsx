@@ -786,16 +786,20 @@ export function NewSessionComposer(
         </div>
         {!progress && claudeMissing && (
           <p class="hint ns-progress">
-            <Icon name="asterisk" size={13} /> Sessions run on your own Claude subscription.{' '}
-            <a class="link" href="/settings#claude">
-              Sign in to Claude
-            </a>{' '}
-            first.
+            <Icon name="asterisk" size={13} />
+            <span>
+              Sessions run on your own Claude subscription.{' '}
+              <a class="link" href="/settings#claude">
+                Sign in to Claude
+              </a>{' '}
+              first.
+            </span>
           </p>
         )}
         {!progress && isStopped(sandboxId) && (
           <p class="hint ns-progress">
-            <Icon name="sandbox" size={13} /> {stopped.find((item) => item.id === sandboxId)?.name} is stopped. It starts when you send your first message.
+            <Icon name="sandbox" size={13} />
+            <span>{stopped.find((item) => item.id === sandboxId)?.name} is stopped. It starts when you send your first message.</span>
           </p>
         )}
         {progress && (

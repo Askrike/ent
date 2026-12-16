@@ -353,7 +353,7 @@ export const SandboxesView = clientEntry(
               <div class="checklist-head">
                 <div>
                   <h2>Get set up</h2>
-                  <p class="muted small">A few one-time steps and your agents are ready to sail.</p>
+                  <p class="muted small">A few one-time steps, then Claude is ready to work in your sandboxes.</p>
                 </div>
                 <span class="progress-ring">
                   {doneCount} of {steps.length} done
@@ -382,8 +382,8 @@ export const SandboxesView = clientEntry(
                 <div class="empty-icon">
                   <Icon name="server" size={24} />
                 </div>
-                <h2>No workers yet</h2>
-                <p>Sandboxes run on servers the admin of this ent server adds. Ask them to add a worker.</p>
+                <h2>No room for sandboxes yet</h2>
+                <p>This ent server has no machines to run sandboxes on yet. Ask its admin to add one.</p>
               </div>
             ) : workers.length === 0 ? (
               <div class="card empty">
@@ -435,7 +435,13 @@ export const SandboxesView = clientEntry(
                     </>
                   }
                 />
-                {!canCreate && <p class="hint">Your workers are still getting ready. Sandboxes can start once a base image is built.</p>}
+                {!canCreate && (
+                  <p class="hint">
+                    {admin
+                      ? 'Your workers are still getting ready. Sandboxes can start once a base image is built.'
+                      : 'This server is still getting ready. You can start a sandbox once it is done, usually within a few minutes.'}
+                  </p>
+                )}
               </div>
             )
           ) : (
