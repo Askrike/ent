@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,8 +30,9 @@ func TestChooseClaudeAccount(t *testing.T) {
 		want  string
 	}{
 		{"active has room", map[string]api.ClaudeUsage{"a": usageAt(60), "b": usageAt(0), "c": usageAt(0)}, ""},
-		{"active near its limit goes to the emptiest", map[string]api.ClaudeUsage{"a": usageAt(92), "b": usageAt(40), "c": usageAt(10)}, "c"},
-		{"active at its limit", map[string]api.ClaudeUsage{"a": usageAt(100), "b": usageAt(97), "c": usageAt(100)}, "b"},
+		{"active near its limit goes to the next in the list", map[string]api.ClaudeUsage{"a": usageAt(92), "b": usageAt(40), "c": usageAt(10)}, "b"},
+		{"the next one past the threshold is skipped", map[string]api.ClaudeUsage{"a": usageAt(92), "b": usageAt(90), "c": usageAt(60)}, "c"},
+		{"active at its limit takes the next still under it", map[string]api.ClaudeUsage{"a": usageAt(100), "b": usageAt(97), "c": usageAt(95)}, "b"},
 		{"others barely better stay put", map[string]api.ClaudeUsage{"a": usageAt(93), "b": usageAt(91), "c": usageAt(95)}, ""},
 		{"active signed out takes any usable account", map[string]api.ClaudeUsage{"a": signedOut, "b": usageAt(99), "c": signedOut}, "b"},
 		{"unknown usage of the active account changes nothing", map[string]api.ClaudeUsage{"a": unknown, "b": usageAt(0), "c": usageAt(0)}, ""},
@@ -48,6 +50,58 @@ func TestChooseClaudeAccount(t *testing.T) {
 				t.Fatalf("switch to %q, want %q (reason %q)", got, tc.want, choice.reason)
 			}
 		})
+	}
+}
+
+func TestChooseClaudeAccountWrapsRound(t *testing.T) {
+	set := claudeAccountSet{Active: "c", Accounts: []claudeSecret{{ID: "a"}, {ID: "b"}, {ID: "c"}}}
+	loads := map[string]claudeLoad{"a": claudeLoadOf(usageAt(50)), "b": claudeLoadOf(usageAt(0)), "c": claudeLoadOf(usageAt(95))}
+	if choice, ok := chooseClaudeAccount(set, loads); !ok || choice.to != "a" {
+		t.Fatalf("the last account should hand over to the first, got %q", choice.to)
+	}
+	set.Active = "b"
+	loads["b"], loads["c"] = claudeLoadOf(usageAt(95)), claudeLoadOf(usageAt(0))
+	if choice, ok := chooseClaudeAccount(set, loads); !ok || choice.to != "c" {
+		t.Fatalf("the account below the active one comes first, got %q", choice.to)
+	}
+}
+
+func TestMoveClaudeAccount(t *testing.T) {
+	s := newTestServer(t)
+	u := addUser(t, s, "me", true)
+	putClaudeToken(t, s, u, `{"token":"sk-ant-oat01-first-account-token","label":"One"}`)
+	putClaudeToken(t, s, u, `{"token":"sk-ant-oat01-second-account-token","label":"Two"}`)
+	third := putClaudeToken(t, s, u, `{"token":"sk-ant-oat01-third-account-token","label":"Three"}`)
+	order := func() string {
+		var labels []string
+		for _, a := range listClaudeAccounts(t, s, u) {
+			labels = append(labels, a.Label)
+		}
+		return strings.Join(labels, ",")
+	}
+	move := func(id string, position int) {
+		req := withUser(httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(fmt.Sprintf(`{"position":%d}`, position))), u)
+		req.SetPathValue("id", id)
+		rec := httptest.NewRecorder()
+		s.handleUpdateClaudeAccount(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("move: %d %s", rec.Code, rec.Body.String())
+		}
+	}
+	move(third.ID, 1)
+	if got := order(); got != "Three,One,Two" {
+		t.Fatalf("order %s", got)
+	}
+	move(third.ID, 9)
+	if got := order(); got != "One,Two,Three" {
+		t.Fatalf("a position past the end should move it last, order %s", got)
+	}
+	move(third.ID, 2)
+	if got := order(); got != "One,Three,Two" {
+		t.Fatalf("order %s", got)
+	}
+	if a, _ := s.activeClaude(context.Background(), u.ID); a.Label != "One" {
+		t.Fatalf("moving must not change the account in use, got %q", a.Label)
 	}
 }
 

@@ -63,7 +63,7 @@ func claudeConfigCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&setupToken, "setup-token", false, "run 'claude setup-token' locally and upload the token it prints")
 	cmd.Flags().BoolVar(&use, "use", false, "make the added account the one sandboxes use")
 	cmd.Flags().StringVar(&label, "label", "", "a name for the account, such as work or personal")
-	cmd.AddCommand(claudeListCmd(), claudeUseCmd(), claudeAutoSwitchCmd(), claudeRenameCmd(), claudeRemoveCmd())
+	cmd.AddCommand(claudeListCmd(), claudeUseCmd(), claudeAutoSwitchCmd(), claudeMoveCmd(), claudeRenameCmd(), claudeRemoveCmd())
 	return cmd
 }
 
@@ -130,7 +130,7 @@ func claudeAutoSwitchCmd() *cobra.Command {
 		Use:       "auto-switch [on|off]",
 		Aliases:   []string{"autoswitch", "balance"},
 		Short:     "Switch Claude accounts automatically before one runs out",
-		Long:      "With auto-switch on, the server watches the usage of the account in use while you have a running sandbox. When any of its limits passes 90%, or Claude stops accepting it, sandboxes move to the account with the most room left, as if you had run 'ent config claude use'. It needs at least two accounts.\nWithout an argument, shows whether it is on and the last automatic switch.",
+		Long:      "With auto-switch on, the server watches the usage of the account in use while you have a running sandbox. When any of its limits passes 90%, or Claude stops accepting it, sandboxes move to the next account in the list that still has room (wrapping round to the top; reorder with 'ent config claude move'), as if you had run 'ent config claude use'. It needs at least two accounts.\nWithout an argument, shows whether it is on and the last automatic switch.",
 		Example:   "  ent config claude auto-switch on\n  ent config claude auto-switch",
 		Args:      cobra.MaximumNArgs(1),
 		ValidArgs: []string{"on", "off"},
@@ -215,6 +215,41 @@ func claudeRenameCmd() *cobra.Command {
 				return err
 			}
 			success("renamed %s to %s", claudeAccountName(acct), bold(args[1]))
+			return nil
+		},
+	}
+}
+
+func claudeMoveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "move <account> <position>",
+		Aliases: []string{"mv"},
+		Short:   "Move a Claude account to another place in the list",
+		Long:    "Auto-switch goes down the list in order: when the account in use runs low, sandboxes move to the next account below it that still has room, wrapping round to the top. Moving accounts sets that order.",
+		Example: "  ent config claude move work 1",
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			c, err := mustClient()
+			if err != nil {
+				return err
+			}
+			acct, err := findClaudeAccount(cmd.Context(), c, args[0])
+			if err != nil {
+				return err
+			}
+			position, err := strconv.Atoi(args[1])
+			if err != nil || position < 1 {
+				return fmt.Errorf("position must be a number from 1, got %q", args[1])
+			}
+			accounts, err := c.MoveClaudeAccount(cmd.Context(), acct.ID, position)
+			if err != nil {
+				return err
+			}
+			if wantJSON() {
+				printJSON(accounts)
+				return nil
+			}
+			printClaudeAccounts(accounts)
 			return nil
 		},
 	}
@@ -340,7 +375,7 @@ func printClaudeAccounts(accounts []api.ClaudeAccount) {
 		}
 	}
 	fmt.Println()
-	fmt.Println(dim("Switch with 'ent config claude use <number>', or let ent do it with 'ent config claude auto-switch on'. Add another with 'ent config claude'."))
+	fmt.Println(dim("Switch with 'ent config claude use <number>', or let ent do it in list order with 'ent config claude auto-switch on'; reorder with 'ent config claude move'. Add another with 'ent config claude'."))
 }
 
 func usageBar(percent float64, width int) string {

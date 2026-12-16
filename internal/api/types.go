@@ -664,7 +664,8 @@ type ClaudeAutoSwitchEvent struct {
 }
 
 type ClaudeAccountUpdate struct {
-	Label *string `json:"label,omitempty"`
+	Label    *string `json:"label,omitempty"`
+	Position *int    `json:"position,omitempty"`
 }
 
 type ClaudeLoginStart struct {

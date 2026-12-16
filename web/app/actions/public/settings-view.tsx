@@ -214,8 +214,8 @@ export const SettingsView = clientEntry(
               <span>Switch accounts automatically</span>
               <span class="hint">
                 {claudeAccountCount() < 2
-                  ? 'Add another account first. Then, when the one in use passes 90% of a limit, sandboxes move to the account with the most room left.'
-                  : 'When the account in use passes 90% of a limit, or Claude stops accepting it, sandboxes move to the account with the most room left.'}
+                  ? 'Add another account first. Then, when the one in use passes 90% of a limit, sandboxes move to the next account in the list.'
+                  : 'When the account in use passes 90% of a limit, or Claude stops accepting it, sandboxes move to the next account in the list that has room, going round from the top. Reorder the list with the arrows.'}
               </span>
             </span>
           </label>
@@ -300,6 +300,30 @@ export const SettingsView = clientEntry(
             </div>
             {claudeRenaming !== account.id && (
               <div class="row claude-account-actions">
+                {(claudeAccounts?.length ?? 0) > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      aria-label={`Move ${name} up`}
+                      title="Move up"
+                      disabled={index === 0 || busy.has('claude-account')}
+                      mix={on('click', () => changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'PATCH', body: { position: index } })))}
+                    >
+                      <Icon name="chevronUp" size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      aria-label={`Move ${name} down`}
+                      title="Move down"
+                      disabled={index === (claudeAccounts?.length ?? 0) - 1 || busy.has('claude-account')}
+                      mix={on('click', () => changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'PATCH', body: { position: index + 2 } })))}
+                    >
+                      <Icon name="chevronDown" size={13} />
+                    </button>
+                  </>
+                )}
                 {!account.active && (
                   <button
                     type="button"

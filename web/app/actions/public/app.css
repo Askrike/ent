@@ -3540,6 +3540,16 @@ html[data-console-maximized] body {
   gap: 4px;
 }
 
+@media (max-width: 560px) {
+  .claude-account-head {
+    flex-wrap: wrap;
+  }
+  .claude-account-actions {
+    width: 100%;
+    padding-left: 32px;
+  }
+}
+
 .claude-usage {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));

@@ -504,6 +504,11 @@ func (c *Client) RenameClaudeAccount(ctx context.Context, id, label string) ([]a
 	return out, c.Do(ctx, http.MethodPatch, "/api/v1/integrations/claude/accounts/"+url.PathEscape(id), api.ClaudeAccountUpdate{Label: &label}, &out)
 }
 
+func (c *Client) MoveClaudeAccount(ctx context.Context, id string, position int) ([]api.ClaudeAccount, error) {
+	var out []api.ClaudeAccount
+	return out, c.Do(ctx, http.MethodPatch, "/api/v1/integrations/claude/accounts/"+url.PathEscape(id), api.ClaudeAccountUpdate{Position: &position}, &out)
+}
+
 func (c *Client) RemoveClaudeAccount(ctx context.Context, id string) ([]api.ClaudeAccount, error) {
 	var out []api.ClaudeAccount
 	return out, c.Do(ctx, http.MethodDelete, "/api/v1/integrations/claude/accounts/"+url.PathEscape(id), nil, &out)

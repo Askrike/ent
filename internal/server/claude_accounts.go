@@ -88,6 +88,12 @@ func (set *claudeAccountSet) add(secret claudeSecret, activate bool) claudeSecre
 	return secret
 }
 
+func (set *claudeAccountSet) move(from, to int) {
+	to = max(0, min(to, len(set.Accounts)-1))
+	a := set.Accounts[from]
+	set.Accounts = slices.Insert(slices.Delete(set.Accounts, from, from+1), to, a)
+}
+
 func (set *claudeAccountSet) remove(id string) bool {
 	i := set.index(id)
 	if i < 0 {
@@ -223,6 +229,9 @@ func (s *Server) handleUpdateClaudeAccount(w http.ResponseWriter, r *http.Reques
 		}
 		if req.Label != nil {
 			set.Accounts[i].Label = strings.TrimSpace(*req.Label)
+		}
+		if req.Position != nil {
+			set.move(i, *req.Position-1)
 		}
 		return nil
 	})

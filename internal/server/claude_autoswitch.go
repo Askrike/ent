@@ -73,23 +73,30 @@ func chooseClaudeAccount(set claudeAccountSet, loads map[string]claudeLoad) (cla
 	if !current.dueForSwitch() {
 		return claudeSwitchChoice{}, false
 	}
-	best, bestLoad := "", claudeLoad{}
-	for _, a := range set.Accounts {
-		load, ok := loads[a.ID]
-		if a.ID == set.Active || !ok || !load.usable() {
+	start := set.index(set.Active)
+	var next []string
+	for i := 1; i <= len(set.Accounts); i++ {
+		id := set.Accounts[(start+i+len(set.Accounts))%len(set.Accounts)].ID
+		if id != set.Active {
+			next = append(next, id)
+		}
+	}
+	for _, id := range next {
+		if load, ok := loads[id]; ok && load.usable() && !load.dueForSwitch() {
+			return claudeSwitchChoice{to: id, reason: current.describe()}, true
+		}
+	}
+	for _, id := range next {
+		load, ok := loads[id]
+		if !ok || !load.usable() {
 			continue
 		}
-		if best == "" || load.percent < bestLoad.percent {
-			best, bestLoad = a.ID, load
+		if current.usable() && current.percent-load.percent < claudeAutoSwitchMinHeadroom {
+			continue
 		}
+		return claudeSwitchChoice{to: id, reason: current.describe()}, true
 	}
-	if best == "" {
-		return claudeSwitchChoice{}, false
-	}
-	if current.usable() && current.percent-bestLoad.percent < claudeAutoSwitchMinHeadroom {
-		return claudeSwitchChoice{}, false
-	}
-	return claudeSwitchChoice{to: best, reason: current.describe()}, true
+	return claudeSwitchChoice{}, false
 }
 
 func (s *Server) claudeAutoSwitchLoop(ctx context.Context) {
