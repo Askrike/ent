@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://ent.garden"><img src="docs/assets/ent-garden-button.svg" alt="Try hosted ent at ent.garden" height="48"></a>
+  <a href="https://ent.garden"><img src="docs/assets/ent-garden-button.svg" alt="Try it without a server at ent.garden" height="48"></a>
 </p>
 
 <p align="center">
