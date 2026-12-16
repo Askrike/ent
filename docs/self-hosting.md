@@ -67,6 +67,20 @@ sudo systemctl daemon-reload && sudo systemctl enable --now ent-server
 
 DNS needs two records pointing at the server: `ent.example.com` and `*.ent.example.com`. Open ports 80 (ACME challenges and redirects) and 443. Then get the setup link with `sudo ent server setup-link --data /var/lib/ent-server --url https://ent.example.com`, or from `journalctl -u ent-server`.
 
+### Updating a plain Linux server
+
+`ent server update` downloads the newest signed build from the releases of `Askrike/ent`, checks the signature of its manifest and the checksum of every file, installs it into `/opt/ent` (with `dist/` and `web/`), restarts `ent-server`, and puts the previous build back if the server does not come up again. It refuses a build older than the one running unless you pass `--force`. Point `--dist-dir` and `--web-dir` of the unit above at `/opt/ent/dist` and `/opt/ent/web` to use it.
+
+```sh
+sudo ent server update --check                        # is there a newer release?
+sudo ent server update                                # install the newest tagged release
+sudo ent server update --channel edge                 # follow every build of main instead
+sudo ent server update --channel edge --install-timer 5m --health-url https://ent.example.com/healthz
+sudo ent server update --remove-timer
+```
+
+`--install-timer` adds a systemd timer that runs the same update at that interval, so the server keeps itself current. Each build is checked against the release public key built into the running binary; pass `--public-key` (or set `ENT_UPDATE_PUBLIC_KEY`) for a build without one or for a channel signed with another key. `--from <url>` reads the build from a mirror instead of GitHub. Builds are made with `make dist sign manifest` (see [Signed releases](#signed-releases)). Workers update separately, see [Updating](#updating).
+
 ### Behind a reverse proxy
 
 Run `ent server --url https://ent.example.com --addr :8080` without `--tls` and proxy both `ent.example.com` and `*.ent.example.com` to it with WebSockets enabled. [`deploy/docker/docker-compose.caddy.yml`](../deploy/docker/docker-compose.caddy.yml) does this with Caddy and on-demand TLS: Caddy asks `/api/v1/tls/ask` before it gets a certificate, so it only gets them for real sandboxes. Cloudflare's free certificates cover one level of subdomain, so `*.ent.example.com` needs Advanced Certificate Manager or DNS only (grey cloud) records.
@@ -378,9 +392,9 @@ To turn it on for releases built by `.github/workflows/release.yml`:
 
 1. Make a key pair on a trusted machine: `ent release keygen`. It prints `ENT_RELEASE_SIGNING_KEY` (secret) and `RELEASE_PUBLIC_KEY`.
 2. Add the secret as the repository secret `ENT_RELEASE_SIGNING_KEY`. Keep an offline copy: binaries built with its public key only accept updates signed by it.
-3. Tag a release. The workflow derives the public key from the secret, builds the binaries and the Docker image with it, and signs every `ent-*` binary. Without the secret it builds unsigned binaries, as before.
+3. Tag a release. The workflow derives the public key from the secret, builds the binaries and the Docker image with it, signs every `ent-*` binary, and publishes the signed manifest for `ent server update`. Without the secret it builds unsigned binaries, as before.
 
-To build signed binaries yourself, run `make dist RELEASE_PUBLIC_KEY=<public key>` and then `make sign RELEASE_PUBLIC_KEY=<public key>` with `ENT_RELEASE_SIGNING_KEY` in the environment. `ent release verify --public-key <public key> dist/ent-linux-amd64` checks a binary against its `.sig`. The install scripts trust the server they come from, like any `curl | sh`, so signatures protect updates of an installed ent, not a first install.
+To build signed binaries yourself, run `make dist RELEASE_PUBLIC_KEY=<public key>` and then `make sign RELEASE_PUBLIC_KEY=<public key>` with `ENT_RELEASE_SIGNING_KEY` in the environment. `make manifest` then adds `ent-web.tar.gz` and a signed `manifest.json`, which is what `ent server update` reads. `ent release verify --public-key <public key> dist/ent-linux-amd64` checks a binary against its `.sig`. The install scripts trust the server they come from, like any `curl | sh`, so signatures protect updates of an installed ent, not a first install.
 
 ## Running at home
 

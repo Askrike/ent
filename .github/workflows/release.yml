@@ -31,6 +31,11 @@ jobs:
           ENT_RELEASE_SIGNING_KEY: ${{ secrets.ENT_RELEASE_SIGNING_KEY }}
           RELEASE_PUBLIC_KEY: ${{ steps.key.outputs.public }}
         run: make sign VERSION="$GITHUB_REF_NAME" RELEASE_PUBLIC_KEY="$RELEASE_PUBLIC_KEY"
+      - if: steps.key.outputs.public != ''
+        env:
+          ENT_RELEASE_SIGNING_KEY: ${{ secrets.ENT_RELEASE_SIGNING_KEY }}
+          RELEASE_PUBLIC_KEY: ${{ steps.key.outputs.public }}
+        run: make manifest VERSION="$GITHUB_REF_NAME" RELEASE_PUBLIC_KEY="$RELEASE_PUBLIC_KEY"
       - run: cd dist && sha256sum * > checksums.txt
       - uses: softprops/action-gh-release@v2
         with:

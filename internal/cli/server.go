@@ -120,6 +120,7 @@ func serverCmd() *cobra.Command {
 	f.StringVar(&autoStop, "auto-stop-default", envOr("ENT_AUTO_STOP_DEFAULT", "0"), "idle time after which a sandbox stops, such as 1h or 2d, unless its owner or the sandbox sets another; 0 means never (env ENT_AUTO_STOP_DEFAULT)")
 	f.StringVar(&retention, "stopped-retention", envOr("ENT_STOPPED_RETENTION", "0"), "delete a sandbox that has been stopped this long, such as 336h or 14d, warning in the dashboard 3 days before; templates are kept; 0 keeps them forever (env ENT_STOPPED_RETENTION)")
 	cmd.AddCommand(
+		serverUpdateCmd(),
 		&cobra.Command{
 			Use:   "setup-link",
 			Short: "Print the one-time link that sets up a fresh server",
