@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 )
 
 var memberRoutes = map[string]string{
@@ -423,5 +424,45 @@ func TestDeletingASharedSandboxTellsItsMembers(t *testing.T) {
 		case <-deadline:
 			t.Fatal("bob was not told that carol deleted the sandbox shared with him")
 		}
+	}
+}
+
+func TestSharingWithASuspendedPersonLooksLikeAnUnknownLoginToMembers(t *testing.T) {
+	f := newShareFixture(t)
+	dave := addUser(t, f.s, "dave", false)
+	admin := addUser(t, f.s, "root", true)
+	if err := f.s.store.SuspendUser(t.Context(), dave.ID, "spam", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	unknown := sendJSON(f.s, "PUT", "/api/v1/sandboxes/sbcarol/members", f.carolToken, api.ShareSandboxRequest{Login: "nobody", Role: api.RoleView})
+	suspended := sendJSON(f.s, "PUT", "/api/v1/sandboxes/sbcarol/members", f.carolToken, api.ShareSandboxRequest{Login: "dave", Role: api.RoleView})
+	if suspended.Code != unknown.Code || strings.Contains(suspended.Body.String(), "suspend") || strings.ReplaceAll(suspended.Body.String(), "dave", "nobody") != unknown.Body.String() {
+		t.Fatalf("member learns dave is suspended: %d %s, unknown login: %d %s", suspended.Code, suspended.Body, unknown.Code, unknown.Body)
+	}
+	if rec := sendJSON(f.s, "PUT", "/api/v1/sandboxes/sbcarol/members", userToken(t, f.s, admin), api.ShareSandboxRequest{Login: "dave", Role: api.RoleView}); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "suspended") {
+		t.Fatalf("admin share with suspended dave: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAnAdminSharingSomeoneElsesSandboxIsAuditedByLogin(t *testing.T) {
+	f := newShareFixture(t)
+	addUser(t, f.s, "dave", false)
+	adminToken := userToken(t, f.s, addUser(t, f.s, "root", true))
+	if rec := sendJSON(f.s, "PUT", "/api/v1/sandboxes/sbcarol/members", adminToken, api.ShareSandboxRequest{Login: "dave", Role: api.RoleView}); rec.Code != http.StatusOK {
+		t.Fatalf("admin share: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(f.s, "DELETE", "/api/v1/sandboxes/sbcarol/members/dave", adminToken); rec.Code != http.StatusNoContent {
+		t.Fatalf("admin unshare: %d %s", rec.Code, rec.Body)
+	}
+	entries, err := f.s.store.Audit(t.Context(), store.AuditQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	with := map[string]any{}
+	for _, e := range entries {
+		with[e.Action] = e.Details["with"]
+	}
+	if with["sandbox.share"] != "dave" || with["sandbox.unshare"] != "dave" {
+		t.Fatalf("audit names: %+v", entries)
 	}
 }

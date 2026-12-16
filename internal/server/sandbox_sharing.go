@@ -239,8 +239,9 @@ func (s *Server) handleShareSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	user, err := s.store.UserByLogin(ctx, login)
-	if errors.Is(err, store.ErrNotFound) {
-		if principalFrom(ctx).admin() {
+	byAdmin := principalFrom(ctx).admin()
+	if errors.Is(err, store.ErrNotFound) || (err == nil && user.Suspended() && !byAdmin) {
+		if byAdmin {
 			writeError(w, http.StatusNotFound, "nobody named "+login+" uses this ent server: add them in Admin → Users first")
 			return
 		}
@@ -314,7 +315,11 @@ func (s *Server) handleUnshareSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.memberStreams.cut(memberKey{sandboxID: rec.ID, userID: userID})
-	s.auditForeignSandbox(r, rec, "sandbox.unshare", map[string]any{"user": userID})
+	who := userID
+	if u, err := s.store.User(ctx, userID); err == nil {
+		who = u.Login
+	}
+	s.auditForeignSandbox(r, rec, "sandbox.unshare", map[string]any{"with": who})
 	s.publishSandbox(rec.ID)
 	s.events.Publish(api.Event{Type: api.EventSandboxRevoked, Deleted: rec.ID, UserID: userID})
 	w.WriteHeader(http.StatusNoContent)
