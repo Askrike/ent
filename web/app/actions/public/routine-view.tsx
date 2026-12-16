@@ -1,7 +1,7 @@
-import { clientEntry, on } from 'remix/component'
+import { clientEntry, navigate, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { ApiError, api, errorMessage } from './api.ts'
 import { timeUntil } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
@@ -257,6 +257,7 @@ export const RoutineView = clientEntry(
     let toggling = false
     let duplicateOpen = false
     let movingZone = false
+    let deletingHere = false
     let confirm: 'delete' | 'rotate' | null = null
     let busyRuns = new Set<string>()
     let revealed = new Map<string, string>()
@@ -293,10 +294,12 @@ export const RoutineView = clientEntry(
         if (event.type === 'run' && event.run.routineId === routine.id) runs = upsert(runs, event.run, newestFirst)
         else if (event.type === 'routine' && event.routine.id === routine.id) adopt(event.routine)
         else if (event.type === 'routine.deleted' && event.deleted === routine.id) {
-          location.href = '/routines'
+          leaveDeleted()
           return
         } else if (event.type === 'resync') {
-          loadRuns().catch(() => {})
+          loadRuns().catch((error) => {
+            if (error instanceof ApiError && error.status === 404) leaveDeleted()
+          })
           return
         } else return
         now = Date.now()
@@ -407,11 +410,19 @@ export const RoutineView = clientEntry(
       handle.update()
     }
 
+    function leaveDeleted() {
+      if (deletingHere) return
+      toast.info(`${routineLabel(routine)} was deleted`)
+      navigate('/routines')
+    }
+
     async function remove() {
+      deletingHere = true
       try {
         await api(base, { method: 'DELETE' })
-        location.href = '/routines'
+        navigate('/routines')
       } catch (caught) {
+        deletingHere = false
         toast.error(`Could not delete ${routineLabel(routine)}`, errorMessage(caught))
       }
     }
