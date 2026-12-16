@@ -267,6 +267,7 @@ export function NewSandboxDialog(
         custom = { cpus: String(fits.cpus), memoryGB: String(fits.memoryMB / 1024), diskGB: String(fits.diskGB) }
         error = `${error}. The custom size is now the largest that fits.`
       }
+      handle.queueTask(() => document.querySelector('#new-sandbox-form .error-text')?.scrollIntoView({ block: 'nearest' }))
     }
     pending = false
     handle.update()
@@ -289,6 +290,7 @@ export function NewSandboxDialog(
     let targets = targetWorkers()
     let problem = sizeProblem()
     let template = chosenTemplate()
+    let offersWorkerChoice = Boolean(template) || groups.length > 1 || schedulable.length > 1
 
     return (
       <Dialog
@@ -379,7 +381,7 @@ export function NewSandboxDialog(
                 })}
               />
             </label>
-            <label class="field">
+            {offersWorkerChoice && <label class="field">
               <span class="label">Worker</span>
               {template ? (
                 <select class="select" disabled value="" aria-describedby={`template-worker-${handle.id}`}>
@@ -416,7 +418,7 @@ export function NewSandboxDialog(
                   Runs on {template.nodeName || 'the template’s worker'}, or on another worker in its {templateGroup(template)} group when that one is full.
                 </span>
               )}
-            </label>
+            </label>}
           </div>
 
           <div class="field">
