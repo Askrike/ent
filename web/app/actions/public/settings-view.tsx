@@ -1140,7 +1140,7 @@ export const SettingsView = clientEntry(
                       Environment variables
                     </h2>
                     <p class="hint" style={{ marginTop: '4px' }}>
-                      Set in every sandbox. Secret values are write-only and never shown again.
+                      Set in every sandbox, running ones too: new terminals and Claude sessions get a change within seconds. Secret values are never shown again.
                     </p>
                   </div>
                 </div>
@@ -1177,7 +1177,7 @@ export const SettingsView = clientEntry(
                               mix={on('click', () => {
                                 confirm = {
                                   title: `Delete ${variable.key}?`,
-                                  body: 'Running sandboxes keep their current value until they restart.',
+                                  body: 'Running sandboxes drop it within seconds, in new terminals and Claude sessions. Programs that are already running keep it until they restart.',
                                   label: 'Delete variable',
                                   action: async () => {
                                     await api(`/api/v1/env/${encodeURIComponent(variable.key)}`, { method: 'DELETE' })
@@ -1206,9 +1206,10 @@ export const SettingsView = clientEntry(
                     let key = String(data.get('key') ?? '').trim()
                     let value = String(data.get('value') ?? '')
                     task('env', async () => {
+                      let replaced = env.some((variable) => variable.key === key)
                       env = (await api<EnvVar[]>('/api/v1/env', { method: 'PUT', body: { vars: { [key]: value }, secret: envSecret } })) ?? []
                       form.reset()
-                      toast.success(`Saved ${key}`)
+                      toast.success(replaced ? `Replaced the value of ${key}` : `Saved ${key}`)
                     })
                   })}
                 >
