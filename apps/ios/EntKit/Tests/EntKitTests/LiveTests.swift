@@ -134,6 +134,9 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
         let requests = try await client.appRequests()
         #expect(requests.allSatisfy { $0.state != .unknown && !$0.id.isEmpty })
         _ = try await client.savedLogins()
+        let apps = try await client.appToolNames()
+        #expect(apps.allSatisfy { !$0.id.isEmpty && !$0.name.isEmpty })
+        _ = try await client.secretRequests()
     }
 
     @Test func startsADeviceSignInWithoutApprovingIt() async throws {
