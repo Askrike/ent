@@ -327,7 +327,7 @@ func Register(s *sdk.Server, c *client.Client) {
 func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 	versions := &versionWatch{c: c}
 
-	addTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List all sandboxes with their state, size, worker and published ports."},
+	addTool(s, &sdk.Tool{Name: "list_sandboxes", Description: "List your sandboxes and the ones shared with you, with their state, size, worker and published ports."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
 			list, err := c.ListSandboxes(ctx)
 			if err != nil {

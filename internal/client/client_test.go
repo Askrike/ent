@@ -128,8 +128,8 @@ func droppingServer(t *testing.T, drops int) (*Client, *atomic.Int32) {
 
 func TestReadsSurviveADroppedConnection(t *testing.T) {
 	c, seen := droppingServer(t, 2)
-	if _, err := c.ListSandboxes(context.Background()); err != nil {
-		t.Fatalf("ListSandboxes after two drops: %v", err)
+	if _, err := c.ListEverySandbox(context.Background()); err != nil {
+		t.Fatalf("ListEverySandbox after two drops: %v", err)
 	}
 	if got := seen.Load(); got != 3 {
 		t.Errorf("requests = %d, want 3", got)
@@ -175,5 +175,38 @@ func TestAReadThatNeverAnswersGivesUpInPlainWords(t *testing.T) {
 	_, err := c.ListSandboxes(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "it did not answer in time") {
 		t.Fatalf("err = %v, want a plain did-not-answer error", err)
+	}
+}
+
+func TestListSandboxesIsYoursPlusSharedWithYou(t *testing.T) {
+	var scopes []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		scope := r.URL.Query().Get("scope")
+		scopes = append(scopes, scope)
+		w.Header().Set("Content-Type", "application/json")
+		switch scope {
+		case "mine":
+			w.Write([]byte(`[{"id":"a","name":"mine"},{"id":"b","name":"both"}]`))
+		case "shared":
+			w.Write([]byte(`[{"id":"b","name":"both"},{"id":"c","name":"theirs"}]`))
+		default:
+			w.Write([]byte(`[{"id":"x","name":"someone-elses"}]`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	c, _ := New(Config{URL: srv.URL, Token: "ent_test"})
+	list, err := c.ListSandboxes(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, sb := range list {
+		names = append(names, sb.Name)
+	}
+	if strings.Join(names, " ") != "mine both theirs" {
+		t.Errorf("names = %v", names)
+	}
+	if strings.Join(scopes, " ") != "mine shared" {
+		t.Errorf("scopes = %v", scopes)
 	}
 }
