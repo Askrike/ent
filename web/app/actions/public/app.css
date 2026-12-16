@@ -8879,6 +8879,9 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   .sidebar-user {
     justify-content: center;
   }
+  .toast .icon-btn {
+    margin: -11px -6px -11px auto;
+  }
   .tab {
     height: 44px;
   }
