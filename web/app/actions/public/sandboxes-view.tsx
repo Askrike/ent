@@ -2,7 +2,7 @@ import { clientEntry, on, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
 import { AddWorkerDialog } from './add-worker-dialog.tsx'
-import { api, mySandboxesPath } from './api.ts'
+import { api, mySandboxesPath, sharedSandboxesPath } from './api.ts'
 import { formatMemory, since, sizeSummary, transitionalStates } from './format.ts'
 import { Icon } from './icons.tsx'
 import { subscribe, upsert } from './live.ts'
@@ -48,9 +48,10 @@ function fleetSummary(sandboxes: Sandbox[]) {
 export const SandboxesView = clientEntry(
   import.meta.url,
   function SandboxesView(
-    handle: Handle<{ sandboxes: Sandbox[]; workers: Worker[]; sizes: Size[]; integrations: Integrations; baseUrl: string; user?: User; now: number }>,
+    handle: Handle<{ sandboxes: Sandbox[]; shared: Sandbox[]; workers: Worker[]; sizes: Size[]; integrations: Integrations; baseUrl: string; user?: User; now: number }>,
   ) {
     let sandboxes = [...handle.props.sandboxes].sort(byNewest)
+    let shared = [...handle.props.shared].sort(byNewest)
     let workers = handle.props.workers
     let now = handle.props.now
     let newOpen = false
@@ -63,8 +64,9 @@ export const SandboxesView = clientEntry(
 
     async function resync() {
       try {
-        let [nextSandboxes, nextWorkers] = await Promise.all([api<Sandbox[]>(mySandboxesPath), api<Worker[]>('/api/v1/nodes')])
+        let [nextSandboxes, nextShared, nextWorkers] = await Promise.all([api<Sandbox[]>(mySandboxesPath), api<Sandbox[]>(sharedSandboxesPath).catch(() => shared), api<Worker[]>('/api/v1/nodes')])
         sandboxes = (nextSandboxes ?? []).sort(byNewest)
+        shared = (nextShared ?? []).sort(byNewest)
         workers = nextWorkers ?? []
         handle.update()
       } catch {}
@@ -89,10 +91,16 @@ export const SandboxesView = clientEntry(
       })
       subscribe((event) => {
         if (event.type === 'sandbox') {
-          if (!ownedByMe(event.sandbox, handle.props.user)) return
-          sandboxes = upsert(sandboxes, event.sandbox, byNewest)
+          if (event.sandbox.access) shared = upsert(shared, event.sandbox, byNewest)
+          else if (shared.some((sandbox) => sandbox.id === event.sandbox.id)) shared = upsert(shared, { ...event.sandbox, access: shared.find((sandbox) => sandbox.id === event.sandbox.id)?.access }, byNewest)
+          else if (!ownedByMe(event.sandbox, handle.props.user)) return
+          else sandboxes = upsert(sandboxes, event.sandbox, byNewest)
         }
-        else if (event.type === 'sandbox.deleted') sandboxes = sandboxes.filter((sandbox) => sandbox.id !== event.deleted)
+        else if (event.type === 'sandbox.deleted') {
+          sandboxes = sandboxes.filter((sandbox) => sandbox.id !== event.deleted)
+          shared = shared.filter((sandbox) => sandbox.id !== event.deleted)
+        }
+        else if (event.type === 'sandbox.revoked') shared = shared.filter((sandbox) => sandbox.id !== event.deleted)
         else if (event.type === 'node') workers = upsert(workers, event.node)
         else if (event.type === 'node.deleted') workers = workers.filter((worker) => worker.id !== event.deleted)
         else if (event.type === 'resync') return void resync()
@@ -100,7 +108,7 @@ export const SandboxesView = clientEntry(
       }, handle.signal)
       if (sandboxes.some((sandbox) => transitionalStates.has(sandbox.state))) void resync()
       pollSandboxStats(
-        () => sandboxes,
+        () => [...sandboxes, ...shared],
         (next) => {
           stats = next
           handle.update()
@@ -115,14 +123,151 @@ export const SandboxesView = clientEntry(
       handle.update()
       let updated = await powerSandbox(sandbox, action)
       busy.delete(sandbox.id)
-      let current = sandboxes.find((existing) => existing.id === sandbox.id)
-      if (updated) sandboxes = upsert(sandboxes, settledSandbox(current, sandbox, updated), byNewest)
+      if (sandbox.access) {
+        let current = shared.find((existing) => existing.id === sandbox.id)
+        if (updated) shared = upsert(shared, { ...settledSandbox(current, sandbox, updated), access: sandbox.access }, byNewest)
+      } else {
+        let current = sandboxes.find((existing) => existing.id === sandbox.id)
+        if (updated) sandboxes = upsert(sandboxes, settledSandbox(current, sandbox, updated), byNewest)
+      }
       handle.update()
     }
 
     return () => {
       let { integrations, sizes, user } = handle.props
       let admin = !user || user.admin
+      function sandboxRow(sandbox: Sandbox) {
+        let running = reachable(sandbox)
+        let isBusy = busy.has(sandbox.id)
+        let ports = sandbox.ports ?? []
+        let repos = sandbox.repos ?? []
+        let live = running ? stats.get(sandbox.id) : undefined
+        let origin = repos.length > 0 ? repos.join(', ') : sandbox.template ? `from ${sandbox.template}` : ''
+        let uptime = running ? since(sandbox.startedAt, now) : null
+        let usageTo = Date.now() / 1000
+        let canUse = sandbox.access !== 'view'
+        return (
+          <li key={sandbox.id} class="list-row sandbox-row">
+            <span class={`pill tone-${sandbox.workerOffline && sandbox.state !== 'stopped' && sandbox.state !== 'error' ? 'offline' : sandbox.state}`} data-transitional={transitionalStates.has(sandbox.state) ? '' : undefined}>
+              <span class="dot" />
+            </span>
+            <div class="list-row-main">
+              <div class="list-row-title">
+                <a class="list-row-link truncate sandbox-name" href={sandboxHref(sandbox)} title={sandbox.name}>
+                  {sandbox.name}
+                </a>
+                {(sandbox.state !== 'running' || sandbox.workerOffline) && <SandboxStatusPill sandbox={sandbox} />}
+              </div>
+              {sandbox.state === 'error' && sandbox.error ? (
+                <div class="list-row-note danger-text truncate">{sandbox.error}</div>
+              ) : deletionNotice(sandbox) ? (
+                <div class="list-row-note warn-text truncate">{deletionNotice(sandbox)}</div>
+              ) : (
+                <div class="list-row-meta">
+                  <span class="list-row-size">{sandbox.size || 'custom'}</span>
+                  <span class="num">{sizeSummary(sandbox)}</span>
+                  {uptime && <span class="num list-row-optional">up {uptime}</span>}
+                  {sandbox.nodeName &&
+                    (admin ? (
+                      <a class="worker-cell truncate" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                        {sandbox.nodeName}
+                      </a>
+                    ) : (
+                      <span class="worker-cell truncate">{sandbox.nodeName}</span>
+                    ))}
+                  {sandbox.access && (
+                  <span class="badge shared-badge" title={sandbox.access === 'use' ? 'You can use this sandbox' : 'You can watch this sandbox'}>
+                    <Icon name="users" size={11} />
+                    {`${sandbox.owner ?? 'shared'} · ${sandbox.access === 'use' ? 'can use' : 'can view'}`}
+                  </span>
+                )}
+                {origin && <span class="truncate">{origin}</span>}
+                </div>
+              )}
+            </div>
+            <div class="sandbox-usage" title={live ? `Load ${live.latest.load1.toFixed(2)} on ${sandbox.cpus} vCPU` : undefined}>
+              {live && (
+                <>
+                {live.latest.cpu !== undefined && live.usage.length > 1 && (
+                  <Sparkline
+                    points={live.usage.map((sample) => ({ t: sample.t, v: sample.cpu }))}
+                    from={usageTo - listUsageSeconds}
+                    to={usageTo}
+                    max={100}
+                    label={`CPU of ${sandbox.name} over the last hour`}
+                  />
+                )}
+                <span class="sandbox-usage-text num">
+                  {live.latest.cpu !== undefined && <span>CPU {Math.round(live.latest.cpu)}%</span>}
+                  <span>
+                    {formatMemory(live.latest.memUsedMB)} of {formatMemory(live.latest.memTotalMB)}
+                  </span>
+                </span>
+                </>
+              )}
+            </div>
+            <div class="row sandbox-ports">
+              {ports.length > 0 && (
+                <>
+                {ports.slice(0, 2).map((port) => (
+                  <a key={port.port} class="chip" href={sandboxHref(sandbox, 'ports')} title={port.public ? 'Public' : 'Private'}>
+                    <Icon name={port.public ? 'globe' : 'lock'} size={11} />
+                    {port.port}
+                  </a>
+                ))}
+                {ports.length > 2 && <span class="chip">+{ports.length - 2}</span>}
+                </>
+              )}
+            </div>
+            <div class="row-actions">
+              {canUse && <a class="icon-btn hide-sm" href={sandboxHref(sandbox, 'terminal')} title="Open terminal" aria-label={`Open terminal for ${sandbox.name}`}>
+                <Icon name="terminal" size={15} />
+              </a>}
+              <a class="icon-btn hide-sm" href={sandboxHref(sandbox, 'desktop')} title="Open desktop" aria-label={`Open desktop for ${sandbox.name}`}>
+                <Icon name="monitor" size={15} />
+              </a>
+              {!sandbox.access && <button
+                type="button"
+                class="icon-btn danger hide-sm"
+                title={sandbox.state === 'moving' ? 'It can be deleted once it has moved' : 'Delete'}
+                aria-label={`Delete ${sandbox.name}`}
+                disabled={sandbox.state === 'deleting' || sandbox.state === 'moving'}
+                mix={on('click', () => {
+                  deleting = sandbox
+                  handle.update()
+                })}
+              >
+                <Icon name="trash" size={15} />
+              </button>}
+              {!canUse ? null : canStart(sandbox) ? (
+                <button
+                  type="button"
+                  class="btn btn-sm power-btn"
+                  aria-label={`Start ${sandbox.name}`}
+                  disabled={isBusy || sandbox.workerOffline}
+                  mix={on('click', () => power(sandbox, 'start'))}
+                >
+                  Start
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  class="btn btn-sm btn-ghost power-btn"
+                  aria-label={`Stop ${sandbox.name}`}
+                  disabled={isBusy || !canStop(sandbox) || sandbox.workerOffline}
+                  mix={on('click', () => {
+                    stopping = sandbox
+                    handle.update()
+                  })}
+                >
+                  Stop
+                </button>
+              )}
+            </div>
+          </li>
+        )
+      }
+
       let steps = [
         {
           admin: true,
@@ -294,131 +439,17 @@ export const SandboxesView = clientEntry(
             )
           ) : (
             <ul class="card row-list sandbox-list" aria-label="Sandboxes">
-              {sandboxes.map((sandbox) => {
-                let running = reachable(sandbox)
-                let isBusy = busy.has(sandbox.id)
-                let ports = sandbox.ports ?? []
-                let repos = sandbox.repos ?? []
-                let live = running ? stats.get(sandbox.id) : undefined
-                let origin = repos.length > 0 ? repos.join(', ') : sandbox.template ? `from ${sandbox.template}` : ''
-                let uptime = running ? since(sandbox.startedAt, now) : null
-                let usageTo = Date.now() / 1000
-                return (
-                  <li key={sandbox.id} class="list-row sandbox-row">
-                    <span class={`pill tone-${sandbox.workerOffline && sandbox.state !== 'stopped' && sandbox.state !== 'error' ? 'offline' : sandbox.state}`} data-transitional={transitionalStates.has(sandbox.state) ? '' : undefined}>
-                      <span class="dot" />
-                    </span>
-                    <div class="list-row-main">
-                      <div class="list-row-title">
-                        <a class="list-row-link truncate sandbox-name" href={sandboxHref(sandbox)} title={sandbox.name}>
-                          {sandbox.name}
-                        </a>
-                        {(sandbox.state !== 'running' || sandbox.workerOffline) && <SandboxStatusPill sandbox={sandbox} />}
-                      </div>
-                      {sandbox.state === 'error' && sandbox.error ? (
-                        <div class="list-row-note danger-text truncate">{sandbox.error}</div>
-                      ) : deletionNotice(sandbox) ? (
-                        <div class="list-row-note warn-text truncate">{deletionNotice(sandbox)}</div>
-                      ) : (
-                        <div class="list-row-meta">
-                          <span class="list-row-size">{sandbox.size || 'custom'}</span>
-                          <span class="num">{sizeSummary(sandbox)}</span>
-                          {uptime && <span class="num list-row-optional">up {uptime}</span>}
-                          {sandbox.nodeName &&
-                            (admin ? (
-                              <a class="worker-cell truncate" href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
-                                {sandbox.nodeName}
-                              </a>
-                            ) : (
-                              <span class="worker-cell truncate">{sandbox.nodeName}</span>
-                            ))}
-                          {origin && <span class="truncate">{origin}</span>}
-                        </div>
-                      )}
-                    </div>
-                    <div class="sandbox-usage" title={live ? `Load ${live.latest.load1.toFixed(2)} on ${sandbox.cpus} vCPU` : undefined}>
-                      {live && (
-                        <>
-                        {live.latest.cpu !== undefined && live.usage.length > 1 && (
-                          <Sparkline
-                            points={live.usage.map((sample) => ({ t: sample.t, v: sample.cpu }))}
-                            from={usageTo - listUsageSeconds}
-                            to={usageTo}
-                            max={100}
-                            label={`CPU of ${sandbox.name} over the last hour`}
-                          />
-                        )}
-                        <span class="sandbox-usage-text num">
-                          {live.latest.cpu !== undefined && <span>CPU {Math.round(live.latest.cpu)}%</span>}
-                          <span>
-                            {formatMemory(live.latest.memUsedMB)} of {formatMemory(live.latest.memTotalMB)}
-                          </span>
-                        </span>
-                        </>
-                      )}
-                    </div>
-                    <div class="row sandbox-ports">
-                      {ports.length > 0 && (
-                        <>
-                        {ports.slice(0, 2).map((port) => (
-                          <a key={port.port} class="chip" href={sandboxHref(sandbox, 'ports')} title={port.public ? 'Public' : 'Private'}>
-                            <Icon name={port.public ? 'globe' : 'lock'} size={11} />
-                            {port.port}
-                          </a>
-                        ))}
-                        {ports.length > 2 && <span class="chip">+{ports.length - 2}</span>}
-                        </>
-                      )}
-                    </div>
-                    <div class="row-actions">
-                      <a class="icon-btn hide-sm" href={sandboxHref(sandbox, 'terminal')} title="Open terminal" aria-label={`Open terminal for ${sandbox.name}`}>
-                        <Icon name="terminal" size={15} />
-                      </a>
-                      <a class="icon-btn hide-sm" href={sandboxHref(sandbox, 'desktop')} title="Open desktop" aria-label={`Open desktop for ${sandbox.name}`}>
-                        <Icon name="monitor" size={15} />
-                      </a>
-                      <button
-                        type="button"
-                        class="icon-btn danger hide-sm"
-                        title={sandbox.state === 'moving' ? 'It can be deleted once it has moved' : 'Delete'}
-                        aria-label={`Delete ${sandbox.name}`}
-                        disabled={sandbox.state === 'deleting' || sandbox.state === 'moving'}
-                        mix={on('click', () => {
-                          deleting = sandbox
-                          handle.update()
-                        })}
-                      >
-                        <Icon name="trash" size={15} />
-                      </button>
-                      {canStart(sandbox) ? (
-                        <button
-                          type="button"
-                          class="btn btn-sm power-btn"
-                          aria-label={`Start ${sandbox.name}`}
-                          disabled={isBusy || sandbox.workerOffline}
-                          mix={on('click', () => power(sandbox, 'start'))}
-                        >
-                          Start
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          class="btn btn-sm btn-ghost power-btn"
-                          aria-label={`Stop ${sandbox.name}`}
-                          disabled={isBusy || !canStop(sandbox) || sandbox.workerOffline}
-                          mix={on('click', () => {
-                            stopping = sandbox
-                            handle.update()
-                          })}
-                        >
-                          Stop
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                )
-              })}
+              {sandboxes.map(sandboxRow)}
             </ul>
+          )}
+
+          {shared.length > 0 && (
+            <section class="stack-sm shared-sandboxes" aria-label="Shared with you">
+              <h2 class="section-label">Shared with you</h2>
+              <ul class="card row-list sandbox-list" aria-label="Sandboxes shared with you">
+                {shared.map(sandboxRow)}
+              </ul>
+            </section>
           )}
 
           <NewSandboxDialog

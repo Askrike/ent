@@ -4,7 +4,7 @@ import { desktopKeysyms, isPasteShortcut, keysymFor, modifierKeysyms, type Deskt
 import { silentReconnectDelay } from './terminal-protocol.ts'
 import { websocketUrl, type ConsoleState } from './terminal-session.ts'
 
-export function openDesktop(container: HTMLElement, sandboxId: string, onState: (state: ConsoleState) => void, describedBy?: string) {
+export function openDesktop(container: HTMLElement, sandboxId: string, onState: (state: ConsoleState) => void, describedBy?: string, viewOnly = false) {
   let rfb: RFB | null = null
   let disposed = false
   let silentAttempts = 0
@@ -33,6 +33,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     let connected = false
     let client = new RFB(container, websocketUrl(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/vnc`), { wsProtocols: ['binary'] })
     client.scaleViewport = true
+    client.viewOnly = viewOnly
     client.resizeSession = false
     client.background = '#0a0a0a'
     if (describedBy) container.querySelector('canvas')?.setAttribute('aria-describedby', describedBy)

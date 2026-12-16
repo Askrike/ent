@@ -12765,3 +12765,50 @@ video.file-media {
     display: none;
   }
 }
+
+.share-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.share-form .share-submit {
+  height: 36px;
+}
+
+.share-members .share-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.share-members .list-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.shared-badge {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shared-sandboxes {
+  margin-top: 28px;
+}
+
+.session-watch-only {
+  margin: 12px 0 0;
+}
+
+@media (max-width: 560px) {
+  .share-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .share-form .share-login {
+    grid-column: 1 / -1;
+  }
+}

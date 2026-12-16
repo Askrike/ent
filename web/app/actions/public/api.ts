@@ -86,5 +86,6 @@ export function errorMessage(error: unknown) {
 
 export const mySandboxesPath = '/api/v1/sandboxes?scope=mine'
 export const mySessionsPath = '/api/v1/sessions?scope=mine'
+export const sharedSandboxesPath = '/api/v1/sandboxes?scope=shared'
 export const othersSandboxesPath = '/api/v1/sandboxes?scope=others'
 export const othersSessionsPath = '/api/v1/sessions?scope=others'

@@ -99,7 +99,7 @@ function echoesInTranscript(message: PendingMessage, now: number) {
 
 export const SessionView = clientEntry(
   import.meta.url,
-  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string; sandboxState?: SandboxState }>) {
+  function SessionView(handle: Handle<{ session: ClaudeSession; relatives?: ClaudeSession[]; routines?: Routine[]; zone?: string; sandboxId: string; sandboxName: string; sandboxState?: SandboxState; access?: 'view' | 'use'; owner?: string }>) {
     let session = handle.props.session
     let sandboxState: SandboxState = handle.props.sandboxState ?? 'running'
     let sandboxRunning = sandboxState === 'running'
@@ -486,6 +486,7 @@ export const SessionView = clientEntry(
     let terminalOpen = false
 
     function toggleTerminal() {
+      if (handle.props.access === 'view') return
       terminalOpen = !terminalOpen
       handle.update()
     }
@@ -814,6 +815,8 @@ export const SessionView = clientEntry(
       let loadingTranscript = sandboxRunning && !backlogLoaded && !backlogOverdue && !starting && outgoing.length === 0
       if (backlogLoaded && !backlogSettled && !settleTimer) settleTimer = setTimeout(settleBacklog, backlogSettleMs)
       syncTitle(question || waiting || signingIn ? '❓' : working ? '●' : '')
+      let canUse = handle.props.access !== 'view'
+      let owns = !handle.props.access
 
       return (
         <div class="page transcript-page" data-quiet={backlogSettled ? undefined : ''}>
@@ -824,36 +827,44 @@ export const SessionView = clientEntry(
               <span class="live-dot" />
             </span>
             <span class="transcript-bar-actions">
-              <button
-                type="button"
-                class="icon-btn"
-                aria-label="Terminal"
-                aria-pressed={terminalOpen ? 'true' : 'false'}
-                title="Open a terminal in this sandbox (Ctrl+`)"
-                mix={on('click', toggleTerminal)}
-              >
-                <Icon name="terminal" size={14} />
-              </button>
+              {canUse && (
+                <button
+                  type="button"
+                  class="icon-btn"
+                  aria-label="Terminal"
+                  aria-pressed={terminalOpen ? 'true' : 'false'}
+                  title="Open a terminal in this sandbox (Ctrl+`)"
+                  mix={on('click', toggleTerminal)}
+                >
+                  <Icon name="terminal" size={14} />
+                </button>
+              )}
               <a class="icon-btn wide-only" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
                 <Icon name="monitor" size={14} />
               </a>
-              <button type="button" class="icon-btn wide-only" aria-label="Share" title="Create a read-only link to this session" mix={on('click', openShare)}>
-                <Icon name="link" size={14} />
-              </button>
-              {session.archived ? (
-                <>
-                  <button type="button" class="icon-btn" aria-label="Restore" title="Restore" disabled={acting !== null} mix={on('click', () => act('restore'))}>
-                    {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
-                  </button>
-                  <button type="button" class="icon-btn danger" aria-label="Delete" title="Delete" disabled={acting !== null} mix={on('click', askDelete)}>
-                    {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
-                  </button>
-                </>
-              ) : (
-                <button type="button" class="icon-btn" aria-label="Archive" title={archiveHint} disabled={acting !== null} mix={on('click', askArchive)}>
-                  {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
+              {owns && (
+                <button type="button" class="icon-btn wide-only" aria-label="Share" title="Create a read-only link to this session" mix={on('click', openShare)}>
+                  <Icon name="link" size={14} />
                 </button>
               )}
+              {session.archived ? (
+                <>
+                  {canUse && (
+                    <button type="button" class="icon-btn" aria-label="Restore" title="Restore" disabled={acting !== null} mix={on('click', () => act('restore'))}>
+                      {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
+                    </button>
+                  )}
+                  {owns && (
+                    <button type="button" class="icon-btn danger" aria-label="Delete" title="Delete" disabled={acting !== null} mix={on('click', askDelete)}>
+                      {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
+                    </button>
+                  )}
+                </>
+              ) : canUse ? (
+                  <button type="button" class="icon-btn" aria-label="Archive" title={archiveHint} disabled={acting !== null} mix={on('click', askArchive)}>
+                    {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
+                  </button>
+              ) : null}
             </span>
             <button type="button" class="icon-btn" aria-label="Scroll to top" mix={on('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }))}>
               <Icon name="arrowUp" size={14} />
@@ -935,72 +946,82 @@ export const SessionView = clientEntry(
                 </span>
               )}
               <span class="transcript-meta-actions">
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost"
-                  aria-label="Terminal"
-                  aria-pressed={terminalOpen ? 'true' : 'false'}
-                  title="Open a terminal in this sandbox (Ctrl+`)"
-                  mix={on('click', toggleTerminal)}
-                >
-                  <Icon name="terminal" size={14} />
-                  <span class="hide-sm">Terminal</span>
-                </button>
+                {canUse && (
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost"
+                    aria-label="Terminal"
+                    aria-pressed={terminalOpen ? 'true' : 'false'}
+                    title="Open a terminal in this sandbox (Ctrl+`)"
+                    mix={on('click', toggleTerminal)}
+                  >
+                    <Icon name="terminal" size={14} />
+                    <span class="hide-sm">Terminal</span>
+                  </button>
+                )}
                 <a class="btn btn-sm btn-ghost" href={`${sandboxHref}?tab=desktop`} aria-label="Desktop" title="Open this sandbox's screen, where Claude's browser runs">
                   <Icon name="monitor" size={14} />
                   <span class="hide-sm">Desktop</span>
                 </a>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost hide-sm"
-                  title="Open this session from your own terminal"
-                  mix={on('click', () => {
-                    resuming = true
-                    handle.update()
-                  })}
-                >
-                  <Icon name="terminal" size={14} />
-                  Resume in terminal
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-ghost"
-                  aria-label="Share"
-                  title="Create a read-only link to this session"
-                  mix={on('click', openShare)}
-                >
-                  <Icon name="link" size={14} />
-                  <span class="hide-sm">Share</span>
-                </button>
-                {session.archived ? (
-                  <>
-                    <button type="button" class="btn btn-sm btn-ghost" aria-label="Restore" title="Restore this session to the list" disabled={acting !== null} mix={on('click', () => act('restore'))}>
-                      {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-ghost btn-danger"
-                      aria-label="Delete"
-                      title="Delete this session"
-                      disabled={acting !== null}
-                      mix={on('click', askDelete)}
-                    >
-                      {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
-                    </button>
-                  </>
-                ) : (
+                {canUse && (
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-ghost hide-sm"
+                    title="Open this session from your own terminal"
+                    mix={on('click', () => {
+                      resuming = true
+                      handle.update()
+                    })}
+                  >
+                    <Icon name="terminal" size={14} />
+                    Resume in terminal
+                  </button>
+                )}
+                {owns && (
                   <button
                     type="button"
                     class="btn btn-sm btn-ghost"
-                    aria-label="Archive"
-                    title={archiveHint}
-                    disabled={acting !== null}
-                    mix={on('click', askArchive)}
+                    aria-label="Share"
+                    title="Create a read-only link to this session"
+                    mix={on('click', openShare)}
                   >
-                    {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
-                    <span class="hide-sm">Archive</span>
+                    <Icon name="link" size={14} />
+                    <span class="hide-sm">Share</span>
                   </button>
                 )}
+                {session.archived ? (
+                  <>
+                    {canUse && (
+                      <button type="button" class="btn btn-sm btn-ghost" aria-label="Restore" title="Restore this session to the list" disabled={acting !== null} mix={on('click', () => act('restore'))}>
+                        {acting === 'restore' ? <Spinner size={13} /> : <Icon name="archiveRestore" size={14} />}
+                      </button>
+                    )}
+                    {owns && (
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-ghost btn-danger"
+                        aria-label="Delete"
+                        title="Delete this session"
+                        disabled={acting !== null}
+                        mix={on('click', askDelete)}
+                      >
+                        {acting === 'delete' ? <Spinner size={13} /> : <Icon name="trash" size={14} />}
+                      </button>
+                    )}
+                  </>
+                ) : canUse ? (
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      aria-label="Archive"
+                      title={archiveHint}
+                      disabled={acting !== null}
+                      mix={on('click', askArchive)}
+                    >
+                      {acting === 'archive' ? <Spinner size={13} /> : <Icon name="archive" size={14} />}
+                      <span class="hide-sm">Archive</span>
+                    </button>
+                ) : null}
               </span>
             </div>
           </header>
@@ -1179,7 +1200,13 @@ export const SessionView = clientEntry(
                 scheduleRender()
               }}
             />
-            <Composer
+            {handle.props.access === 'view' ? (
+              <p class="callout session-watch-only" role="note">
+                <Icon name="eye" size={14} />
+                <span>{`You can watch this session. Ask ${handle.props.owner ?? 'the owner'} for use access to message Claude.`}</span>
+              </p>
+            ) : (
+              <Composer
               target={target}
               working={working}
               waiting={waiting}
@@ -1214,6 +1241,7 @@ export const SessionView = clientEntry(
                 }
               }}
             />
+            )}
           </div>
           {terminalOpen && (
             <SessionTerminal

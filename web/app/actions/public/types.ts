@@ -56,6 +56,7 @@ export interface Sandbox {
   tools?: Record<string, boolean>
   userId?: string
   owner?: string
+  access?: SandboxRole
   workerOffline?: boolean
   copiedBytes?: number
   template?: string
@@ -71,6 +72,17 @@ export interface Sandbox {
   stopReason?: string
   deleteAt?: string
   deleteWarning?: boolean
+}
+
+export type SandboxRole = 'view' | 'use'
+
+export interface SandboxMember {
+  userId: string
+  login: string
+  name?: string
+  avatarUrl?: string
+  role: SandboxRole
+  createdAt: string
 }
 
 export type SetupState = 'pending' | 'running' | 'done' | 'failed'
@@ -699,6 +711,7 @@ export type LiveEvent =
   | { type: 'sandbox'; sandbox: Sandbox }
   | { type: 'node'; node: Worker }
   | { type: 'sandbox.deleted'; deleted: string }
+  | { type: 'sandbox.revoked'; deleted: string }
   | { type: 'node.deleted'; deleted: string }
   | { type: 'routine'; routine: Routine }
   | { type: 'routine.deleted'; deleted: string }

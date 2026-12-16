@@ -71,7 +71,7 @@ function canUseFullscreen(element: HTMLElement | null) {
 }
 
 export function ConsolePane(
-  handle: Handle<{ kind: 'terminal' | 'desktop'; active: boolean; sandbox: Sandbox; onStart: () => void; docked?: boolean; onClose?: () => void }>,
+  handle: Handle<{ kind: 'terminal' | 'desktop'; active: boolean; sandbox: Sandbox; onStart: () => void; docked?: boolean; onClose?: () => void; viewOnly?: boolean }>,
 ) {
   let state: ConsoleState = { kind: 'connecting' }
   let session: Session | null = null
@@ -189,7 +189,7 @@ export function ConsolePane(
           })
       } else {
         let { openDesktop } = await import('./desktop-session.ts')
-        if (stillWanted()) session = openDesktop(target, handle.props.sandbox.id, onState, hintId)
+        if (stillWanted()) session = openDesktop(target, handle.props.sandbox.id, onState, hintId, handle.props.viewOnly)
       }
     } catch (error) {
       state = { kind: 'error', message: `Could not load the ${handle.props.kind} client: ${errorMessage(error)}` }
@@ -460,7 +460,7 @@ export function ConsolePane(
                 {sandbox.name}
               </span>
               <span class="spacer" />
-              {kind === 'desktop' && phone && (
+              {kind === 'desktop' && phone && !handle.props.viewOnly && (
                 <button
                   type="button"
                   class="console-bar-btn"
@@ -559,11 +559,13 @@ export function ConsolePane(
                 <p>
                   {(sandbox.state === 'stopped' || sandbox.state === 'error') && offline
                     ? `${sandbox.nodeName || 'Its worker'} is offline. You can start ${sandbox.name} once it is back.`
+                    : (sandbox.state === 'stopped' || sandbox.state === 'error') && handle.props.viewOnly
+                    ? `The ${label.toLowerCase()} shows here once someone who can use ${sandbox.name} starts it.`
                     : sandbox.state === 'stopped' || sandbox.state === 'error'
                     ? `Start the sandbox to open the ${label.toLowerCase()}.`
                     : `The ${label.toLowerCase()} connects automatically once the sandbox is running.`}
                 </p>
-                {(sandbox.state === 'stopped' || sandbox.state === 'error') && (
+                {(sandbox.state === 'stopped' || sandbox.state === 'error') && !handle.props.viewOnly && (
                   <button type="button" class="btn btn-primary" disabled={offline} mix={on('click', () => handle.props.onStart())}>
                     <Icon name="play" size={14} />
                     Start sandbox

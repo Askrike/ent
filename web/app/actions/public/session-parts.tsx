@@ -285,7 +285,7 @@ export function SessionList(
 
 const sandboxSessionsShown = 8
 
-export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName: string; running: boolean; now: number }>) {
+export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName: string; running: boolean; now: number; readOnly?: boolean }>) {
   let sessions: ClaudeSession[] | null = null
   let error: string | null = null
   let polling: AbortController | null = null
@@ -339,7 +339,7 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
             Claude sessions
             {count > 0 && <span class="badge">{count}</span>}
           </h2>
-          {running && (
+          {running && !handle.props.readOnly && (
             <button
               type="button"
               class="btn btn-sm"

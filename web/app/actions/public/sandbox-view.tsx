@@ -15,6 +15,7 @@ import { MoveDialog, canMove } from './move-dialog.tsx'
 import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
 import { replaceInTitle } from './page-title.ts'
 import { toast } from './toast.ts'
+import { ShareDialog, roleDescriptions } from './share-dialog.tsx'
 import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample, Worker } from './types.ts'
 import { UsageChart } from './usage-chart.tsx'
 import { mergeUsage, usageRanges, type UsageRangeKey } from './usage-data.ts'
@@ -74,6 +75,8 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   let renameOpen = false
   let forkOpen = false
   let templateOpen = false
+  let shareOpen = false
+  let confirmLeave = false
   let tabList: HTMLElement | null = null
 
   handle.queueTask(() => {
@@ -91,6 +94,9 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
         handle.update()
       } else if (event.type === 'sandbox.deleted' && event.deleted === sandbox.id) {
         leaveDeleted()
+      } else if (event.type === 'sandbox.revoked' && event.deleted === sandbox.id && sandbox.access) {
+        toast.info(`You no longer have access to ${sandbox.name}`)
+        navigate('/sandboxes')
       } else if (event.type === 'resync') {
         api<Sandbox>(`/api/v1/sandboxes/${sandbox.id}`)
           .then((fresh) => {
@@ -106,6 +112,11 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
     }, handle.signal)
     handle.update()
   })
+
+  function visibleTabs() {
+    if (sandbox.access === 'view') return tabs.filter((item) => item.key === 'overview' || item.key === 'desktop')
+    return tabs
+  }
 
   function leaveDeleted() {
     if (deletingHere) return
@@ -146,6 +157,10 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   return () => {
     if (handle.props.sandbox !== shown) showProps()
     let running = sandbox.state === 'running'
+    let shared = sandbox.access
+    let owns = !shared
+    let canUse = shared !== 'view'
+    if (!visibleTabs().some((item) => item.key === tab)) tab = 'overview'
     return (
       <div class="page" key={sandbox.id}>
         <nav class="breadcrumb" aria-label="Breadcrumb">
@@ -158,7 +173,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             <div style={{ minWidth: 0 }}>
               <div class="row title-row">
                 <h1 class="truncate" title={sandbox.name}>{sandbox.name}</h1>
-                <button
+                {owns && <button
                   type="button"
                   class="icon-btn"
                   title="Rename"
@@ -169,7 +184,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                   })}
                 >
                   <Icon name="pencil" size={14} />
-                </button>
+                </button>}
                 <SandboxStatusPill sandbox={sandbox} />
               </div>
               <div class="sub sub-line">
@@ -187,7 +202,21 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             </div>
           </div>
           <div class="row">
-            {canStart(sandbox) ? (
+            {owns && (
+              <button
+                type="button"
+                class="btn"
+                title="Let other people on this server watch or use this sandbox"
+                mix={on('click', () => {
+                  shareOpen = true
+                  handle.update()
+                })}
+              >
+                <Icon name="users" size={14} />
+                Share
+              </button>
+            )}
+            {!canUse ? null : canStart(sandbox) ? (
               <button
                 type="button"
                 class="btn btn-primary"
@@ -208,14 +237,15 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                 Stop
               </button>
             )}
-            <button type="button" class="btn" disabled={busy !== null || !running || sandbox.workerOffline} mix={on('click', () => {
+            {canUse && <button type="button" class="btn" disabled={busy !== null || !running || sandbox.workerOffline} mix={on('click', () => {
                 confirmPower = 'restart'
                 handle.update()
               })}
             >
               {busy === 'restart' ? <Spinner /> : <Icon name="restart" size={14} />}
               Restart
-            </button>
+            </button>}
+            {owns && <>
             <button
               type="button"
               class="btn"
@@ -255,8 +285,33 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
               <Icon name="trash" size={14} />
               Delete
             </button>
+            </>}
+            {shared && (
+              <button
+                type="button"
+                class="btn"
+                title="Give up your access to this sandbox"
+                mix={on('click', () => {
+                  confirmLeave = true
+                  handle.update()
+                })}
+              >
+                <Icon name="logout" size={14} />
+                Leave
+              </button>
+            )}
           </div>
         </div>
+
+        {shared && (
+          <div class="callout shared-callout" style={{ marginBottom: '20px' }} role="note">
+            <Icon name={shared === 'use' ? 'users' : 'eye'} size={14} />
+            <span>
+              <strong>{`Shared with you by ${sandbox.owner ?? 'its owner'} · ${shared === 'use' ? 'you can use it' : 'you can watch it'}.`}</strong>{' '}
+              {roleDescriptions[shared]}
+            </span>
+          </div>
+        )}
 
         {sandbox.workerOffline && (
           <p class="hint" style={{ marginBottom: '20px' }}>
@@ -293,7 +348,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           aria-label="Sandbox views"
           mix={[ref((node) => (tabList = node)), on('keydown', (event) => void moveRovingFocus(event, '[role="tab"]'))]}
         >
-          {tabs.map((item) => (
+          {visibleTabs().map((item) => (
             <button
               key={item.key}
               type="button"
@@ -316,6 +371,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           <div role="tabpanel" id="sandbox-panel-overview" aria-labelledby="sandbox-tab-overview">
             <Overview
               sandbox={sandbox}
+              access={shared}
               admin={handle.props.admin ?? true}
               now={now}
               zone={handle.props.zone}
@@ -326,17 +382,17 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             />
           </div>
         )}
-        {visited.has('terminal') && (
+        {visited.has('terminal') && canUse && (
           <div role="tabpanel" id="sandbox-panel-terminal" aria-labelledby="sandbox-tab-terminal" hidden={tab !== 'terminal'}>
             <ConsolePane kind="terminal" active={tab === 'terminal'} sandbox={sandbox} onStart={() => power('start')} />
           </div>
         )}
         {visited.has('desktop') && (
           <div role="tabpanel" id="sandbox-panel-desktop" aria-labelledby="sandbox-tab-desktop" hidden={tab !== 'desktop'}>
-            <ConsolePane kind="desktop" active={tab === 'desktop'} sandbox={sandbox} onStart={() => power('start')} />
+            <ConsolePane kind="desktop" active={tab === 'desktop'} sandbox={sandbox} viewOnly={shared === 'view'} onStart={() => power('start')} />
           </div>
         )}
-        {tab === 'ports' && (
+        {tab === 'ports' && canUse && (
           <div role="tabpanel" id="sandbox-panel-ports" aria-labelledby="sandbox-tab-ports">
             <Ports
               sandbox={sandbox}
@@ -348,7 +404,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
           </div>
         )}
 
-        {tab === 'memory' && (
+        {tab === 'memory' && canUse && (
           <div role="tabpanel" id="sandbox-panel-memory" aria-labelledby="sandbox-tab-memory">
             <Memories sandbox={sandbox} onStart={() => power('start')} />
           </div>
@@ -371,6 +427,34 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             sandbox = renamed
             renameOpen = false
             handle.update()
+          }}
+        />
+        <ShareDialog
+          open={shareOpen}
+          sandbox={sandbox}
+          onClose={() => {
+            shareOpen = false
+            handle.update()
+          }}
+        />
+        <ConfirmDialog
+          open={confirmLeave}
+          title={`Leave ${sandbox.name}?`}
+          body={`You lose access to this sandbox until ${sandbox.owner ?? 'its owner'} shares it with you again. Nothing in it changes.`}
+          confirmLabel="Leave sandbox"
+          onClose={() => {
+            confirmLeave = false
+            handle.update()
+          }}
+          onConfirm={async () => {
+            try {
+              await api(`/api/v1/sandboxes/${sandbox.id}/membership`, { method: 'DELETE' })
+              confirmLeave = false
+              toast.success(`You left ${sandbox.name}`)
+              navigate('/sandboxes')
+            } catch (caught) {
+              toast.error('Could not leave', errorMessage(caught))
+            }
           }}
         />
         <ForkDialog
@@ -605,7 +689,7 @@ function readUsageRange(): UsageRangeKey {
   return usageRanges[0].key
 }
 
-function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
+function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; now: number; zone: string; admin: boolean; onSandbox: (sandbox: Sandbox) => void }>) {
   let moveOpen = false
   let adminBusy = false
   let adminError: string | null = null
@@ -830,7 +914,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
                     sandbox.nodeName || sandbox.nodeId
                   )}
                   {sandbox.group && sandbox.group !== defaultGroup && <span class="badge">{sandbox.group}</span>}
-                  {canMove(sandbox) && (
+                  {canMove(sandbox) && !handle.props.access && (
                     <button
                       type="button"
                       class="btn btn-sm"
@@ -912,22 +996,26 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
         </section>
 
         <div class="overview-sessions">
-          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={reachable(sandbox)} now={now} />
+          <SandboxSessions sandboxId={sandbox.id} sandboxName={sandbox.name} running={reachable(sandbox)} now={now} readOnly={handle.props.access === 'view'} />
         </div>
 
         {sandbox.template && <TemplateOrigin sandbox={sandbox} />}
 
-        <ToolsCard sandbox={sandbox} onSandbox={handle.props.onSandbox} />
+        {!handle.props.access && (
+          <>
+            <ToolsCard sandbox={sandbox} onSandbox={handle.props.onSandbox} />
 
-        <AutoStopCard sandbox={sandbox} now={now} onSandbox={handle.props.onSandbox} />
+            <AutoStopCard sandbox={sandbox} now={now} onSandbox={handle.props.onSandbox} />
 
-        <ToggleCard icon="key" title="Admin sandbox" enabled={sandbox.admin} busy={adminBusy} error={adminError} onChange={(admin) => setAdmin(admin)}>
-          Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the
-          dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
-        </ToggleCard>
+            <ToggleCard icon="key" title="Admin sandbox" enabled={sandbox.admin} busy={adminBusy} error={adminError} onChange={(admin) => setAdmin(admin)}>
+              Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the
+              dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
+            </ToggleCard>
+          </>
+        )}
 
 
-        <section class="card">
+        {handle.props.access !== 'view' && <section class="card">
           <div class="card-header">
             <h2 class="card-title">
               Connect from your machine
@@ -964,7 +1052,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; now: number; zone: string; 
               <CodeBlock code={`ent forward ${name} 3000`} />
             </div>
           </div>
-        </section>
+        </section>}
       </div>
     )
   }

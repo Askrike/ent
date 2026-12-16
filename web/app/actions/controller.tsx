@@ -10,7 +10,7 @@ import { loadServiceWorker, manifest } from '../pwa.ts'
 import { routes } from '../routes.ts'
 import { AuthFrame, Document, Shell, type Flash, type Section } from './document.tsx'
 import { loginErrorFromCookies, loginErrorMessage } from './login-error.ts'
-import { errorMessage, mySandboxesPath, mySessionsPath, othersSandboxesPath, othersSessionsPath } from './public/api.ts'
+import { errorMessage, mySandboxesPath, mySessionsPath, othersSandboxesPath, othersSessionsPath, sharedSandboxesPath } from './public/api.ts'
 import { DeviceApproval, LoginView, SetupView } from './public/auth-views.tsx'
 import { FileView } from './public/file-view.tsx'
 import { SiteLoginView } from './public/login-view.tsx'
@@ -383,8 +383,9 @@ export default createController(routes, {
     },
     sandboxes(context) {
       return withSession(context, async ({ api, status }) => {
-        let [sandboxes, workers, sizes, integrations] = await Promise.all([
+        let [sandboxes, shared, workers, sizes, integrations] = await Promise.all([
           api<Sandbox[]>(mySandboxesPath),
+          softFail(api<Sandbox[]>(sharedSandboxesPath), () => []),
           api<Worker[]>('/api/v1/nodes'),
           api<Size[]>('/api/v1/sizes'),
           api<Integrations>('/api/v1/integrations'),
@@ -396,6 +397,7 @@ export default createController(routes, {
           'Sandboxes',
           <SandboxesView
             sandboxes={sandboxes ?? []}
+            shared={shared ?? []}
             workers={workers ?? []}
             sizes={sizes ?? []}
             integrations={integrations}
@@ -530,7 +532,7 @@ export default createController(routes, {
           status,
           'sessions',
           sessionTitle(session).slice(0, 80),
-          <SessionView session={session} relatives={relatives} routines={await routines} zone={status.user?.timezone || undefined} sandboxId={sandbox.id} sandboxName={sandbox.name} sandboxState={sandbox.state} />,
+          <SessionView session={session} relatives={relatives} routines={await routines} zone={status.user?.timezone || undefined} sandboxId={sandbox.id} sandboxName={sandbox.name} sandboxState={sandbox.state} access={sandbox.access} owner={sandbox.owner} />,
         )
       })
     },
