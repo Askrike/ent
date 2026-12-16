@@ -44,7 +44,7 @@ func (s *Server) askingApps() map[string]string {
 	s.appRequestsLocked()
 	names := map[string]string{}
 	for _, e := range s.apps.requests {
-		if e.req.ClaudeID != "" && e.req.State == api.AppRequestAsking {
+		if e.req.ClaudeID != "" && e.req.State == api.AppRequestAsking && e.req.Kind != api.AppRequestPay {
 			names[e.req.ClaudeID] = accountLabel(e.req.AppName, e.req.Account)
 		}
 	}
