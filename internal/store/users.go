@@ -146,6 +146,8 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 		`DELETE FROM api_tokens WHERE sandbox_id IN (SELECT id FROM sandboxes WHERE user_id = ?)`,
 		`DELETE FROM device_codes WHERE user_id = ?`,
 		`DELETE FROM session_shares WHERE user_id = ?`,
+		`DELETE FROM sandbox_members WHERE user_id = ?`,
+		`DELETE FROM sandbox_members WHERE sandbox_id IN (SELECT id FROM sandboxes WHERE user_id = ?)`,
 		`DELETE FROM sign_ins WHERE user_id = ?`,
 		`DELETE FROM abuse_flags WHERE user_id = ?`,
 		`DELETE FROM sandbox_creations WHERE user_id = ?`,

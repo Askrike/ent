@@ -101,6 +101,7 @@ type Sandbox struct {
 	Tools     map[string]bool `json:"tools"`
 	UserID    string          `json:"userId,omitempty"`
 	Owner     string          `json:"owner,omitempty"`
+	Access    SandboxRole     `json:"access,omitempty"`
 
 	WorkerOffline bool  `json:"workerOffline,omitempty"`
 	CopiedBytes   int64 `json:"copiedBytes,omitempty"`
@@ -119,6 +120,31 @@ type Sandbox struct {
 	StopReason      string     `json:"stopReason,omitempty"`
 	DeleteAt        *time.Time `json:"deleteAt,omitempty"`
 	DeleteWarning   bool       `json:"deleteWarning,omitempty"`
+}
+
+type SandboxRole string
+
+const (
+	RoleView SandboxRole = "view"
+	RoleUse  SandboxRole = "use"
+)
+
+func (r SandboxRole) Valid() bool {
+	return r == RoleView || r == RoleUse
+}
+
+type SandboxMember struct {
+	UserID    string      `json:"userId"`
+	Login     string      `json:"login"`
+	Name      string      `json:"name,omitempty"`
+	AvatarURL string      `json:"avatarUrl,omitempty"`
+	Role      SandboxRole `json:"role"`
+	CreatedAt time.Time   `json:"createdAt"`
+}
+
+type ShareSandboxRequest struct {
+	Login string      `json:"login"`
+	Role  SandboxRole `json:"role"`
 }
 
 type ForkOrigin struct {
@@ -707,6 +733,8 @@ type Event struct {
 	Deleted       string            `json:"deleted,omitempty"`
 	SandboxID     string            `json:"sandboxId,omitempty"`
 }
+
+const EventSandboxRevoked = "sandbox.revoked"
 
 const ErrorStartRefused = "start_refused"
 

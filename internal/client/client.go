@@ -604,3 +604,21 @@ func (c *Client) Audit(ctx context.Context, query url.Values) (api.AuditPage, er
 	var out api.AuditPage
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/admin/audit?"+query.Encode(), nil, &out)
 }
+
+func (c *Client) SandboxMembers(ctx context.Context, sandbox string) ([]api.SandboxMember, error) {
+	var out []api.SandboxMember
+	return out, c.Do(ctx, http.MethodGet, sandboxPath(sandbox)+"/members", nil, &out)
+}
+
+func (c *Client) ShareSandbox(ctx context.Context, sandbox string, req api.ShareSandboxRequest) ([]api.SandboxMember, error) {
+	var out []api.SandboxMember
+	return out, c.Do(ctx, http.MethodPut, sandboxPath(sandbox)+"/members", req, &out)
+}
+
+func (c *Client) UnshareSandbox(ctx context.Context, sandbox, user string) error {
+	return c.Do(ctx, http.MethodDelete, sandboxPath(sandbox)+"/members/"+url.PathEscape(user), nil, nil)
+}
+
+func (c *Client) LeaveSandbox(ctx context.Context, sandbox string) error {
+	return c.Do(ctx, http.MethodDelete, sandboxPath(sandbox)+"/membership", nil, nil)
+}

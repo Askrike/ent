@@ -148,6 +148,15 @@ CREATE TABLE IF NOT EXISTS file_links (
 	expires_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS file_links_sandbox ON file_links (sandbox_id);
+CREATE TABLE IF NOT EXISTS sandbox_members (
+	sandbox_id TEXT NOT NULL,
+	user_id TEXT NOT NULL,
+	role TEXT NOT NULL,
+	added_by TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (sandbox_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS sandbox_members_user ON sandbox_members (user_id);
 CREATE TABLE IF NOT EXISTS user_env_vars (
 	user_id TEXT NOT NULL,
 	key TEXT NOT NULL,
@@ -921,6 +930,7 @@ func (s *Store) DeleteSandbox(ctx context.Context, id string) error {
 		`DELETE FROM session_reads WHERE sandbox_id = ?`,
 		`DELETE FROM session_parents WHERE sandbox_id = ?`,
 		`DELETE FROM session_shares WHERE sandbox_id = ?`,
+		`DELETE FROM sandbox_members WHERE sandbox_id = ?`,
 		`DELETE FROM file_links WHERE sandbox_id = ?`,
 		`UPDATE sandboxes SET forked_from_name = (SELECT name FROM sandboxes WHERE id = ?1) WHERE forked_from_id = ?1`,
 		`DELETE FROM sandboxes WHERE id = ?`,

@@ -6,6 +6,9 @@ func addCommands(root *cobra.Command) {
 	for _, c := range sandboxCommands() {
 		root.AddCommand(c)
 	}
+	for _, c := range shareCommands() {
+		root.AddCommand(c)
+	}
 	for _, c := range accessCommands() {
 		root.AddCommand(c)
 	}

@@ -147,6 +147,9 @@ func listCmd() *cobra.Command {
 					if s.Name == current {
 						name += dim(" (current)")
 					}
+					if s.Access != "" {
+						name += dim(" (shared by " + s.Owner + ", " + roleLabel(s.Access) + ")")
+					}
 					rows = append(rows, []string{name, sandboxState(s), s.NodeName, fmt.Sprintf("%d/%sG/%dG", s.CPUs, gb(s.MemoryMB), s.DiskGB), uptime, strings.Join(ports, ",")})
 				}
 				table([]string{"name", "state", "worker", "cpu/mem/disk", "uptime", "ports"}, rows)

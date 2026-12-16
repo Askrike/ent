@@ -150,7 +150,12 @@ func (s *Server) handleVNC(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	defer context.AfterFunc(r.Context(), cancel)()
-	tunnel.Pipe(s.activity.touchOnInput(rec.ID, activityDesktop, tunnel.WSConn(ctx, ws), notOnlyFramebufferUpdateRequests), ac)
+	client := s.activity.touchOnInput(rec.ID, activityDesktop, tunnel.WSConn(ctx, ws), notOnlyFramebufferUpdateRequests)
+	if memberRight(r.Context()) == rightView {
+		tunnel.Pipe(newViewOnlyRFB(client), ac)
+		return
+	}
+	tunnel.Pipe(client, ac)
 }
 
 func mustJSON(v any) []byte {

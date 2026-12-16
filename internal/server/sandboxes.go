@@ -75,11 +75,14 @@ func (s *Server) lookupSandbox(w http.ResponseWriter, r *http.Request) (store.Sa
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return rec, false
 	}
-	if rec.TemplateCopy() || !s.manages(r.Context(), principalFrom(r.Context()), rec) {
+	if rec.TemplateCopy() {
 		writeError(w, http.StatusNotFound, "sandbox not found")
 		return rec, false
 	}
-	return rec, true
+	if s.manages(r.Context(), principalFrom(r.Context()), rec) {
+		return rec, true
+	}
+	return rec, s.admitMember(w, r, rec)
 }
 
 func (s *Server) visibleSandboxes(ctx context.Context) ([]store.SandboxRecord, error) {
@@ -103,6 +106,7 @@ const (
 	scopeEveryone sandboxScope = ""
 	scopeMine     sandboxScope = "mine"
 	scopeOthers   sandboxScope = "others"
+	scopeShared   sandboxScope = "shared"
 )
 
 func requestedScope(r *http.Request) sandboxScope {
@@ -111,6 +115,8 @@ func requestedScope(r *http.Request) sandboxScope {
 		return scopeMine
 	case scopeOthers:
 		return scopeOthers
+	case scopeShared:
+		return scopeShared
 	}
 	return scopeEveryone
 }
@@ -135,14 +141,34 @@ func (s *Server) scopedSandboxes(ctx context.Context, scope sandboxScope) ([]sto
 }
 
 func (s *Server) handleListSandboxes(w http.ResponseWriter, r *http.Request) {
-	recs, err := s.scopedSandboxes(r.Context(), requestedScope(r))
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
-		return
+	ctx := r.Context()
+	scope := requestedScope(r)
+	var recs []store.SandboxRecord
+	var err error
+	if scope != scopeShared {
+		recs, err = s.scopedSandboxes(ctx, scope)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	out := make([]api.Sandbox, 0, len(recs))
+	listed := map[string]bool{}
 	for _, rec := range recs {
 		out = append(out, s.sandboxView(rec))
+		listed[rec.ID] = true
+	}
+	if scope == scopeEveryone || scope == scopeShared {
+		shared, rights, err := s.sharedSandboxes(ctx, principalFrom(ctx))
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		for _, rec := range shared {
+			if !listed[rec.ID] {
+				out = append(out, s.sandboxViewAs(rec, rights[rec.ID]))
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -159,7 +185,7 @@ func (s *Server) handleGetSandbox(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	writeJSON(w, http.StatusOK, s.sandboxView(rec))
+	writeJSON(w, http.StatusOK, s.sandboxViewAs(rec, memberRight(r.Context())))
 }
 
 const (
@@ -882,7 +908,7 @@ func (s *Server) hostPort(ctx context.Context, rec store.SandboxRecord, req api.
 		if err != nil {
 			return api.Port{}, err
 		}
-		p.URL = s.signedPreviewURL(rec.ID, req.Port, access.Secret, previewLinkTTL)
+		p.URL = s.signedPreviewURL(rec.ID, req.Port, access.Secret, previewLinkTTLFor(ctx))
 	}
 	return p, nil
 }
@@ -917,7 +943,7 @@ func (s *Server) handlePortURL(w http.ResponseWriter, r *http.Request) {
 		writeFailure(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, api.AccessURL{URL: link, ExpiresAt: time.Now().Add(previewLinkTTL).UTC()})
+	writeJSON(w, http.StatusOK, api.AccessURL{URL: link, ExpiresAt: time.Now().Add(previewLinkTTLFor(r.Context())).UTC()})
 }
 
 func (s *Server) privatePortLink(ctx context.Context, rec store.SandboxRecord, port int) (string, error) {
@@ -936,7 +962,7 @@ func (s *Server) privatePortLink(ctx context.Context, rec store.SandboxRecord, p
 	if err != nil {
 		return "", err
 	}
-	return s.signedPreviewURL(sandboxID, port, access.Secret, previewLinkTTL), nil
+	return s.signedPreviewURL(sandboxID, port, access.Secret, previewLinkTTLFor(ctx)), nil
 }
 
 func (s *Server) handleOpenPort(w http.ResponseWriter, r *http.Request) {
@@ -979,6 +1005,13 @@ func previewLinkAt(link, target string) string {
 }
 
 const previewLinkTTL = 7 * 24 * time.Hour
+
+func previewLinkTTLFor(ctx context.Context) time.Duration {
+	if memberRight(ctx) != rightNone {
+		return sharedPreviewLinkTTL
+	}
+	return previewLinkTTL
+}
 
 func (s *Server) previewSignature(id string, port int, secret, exp string) string {
 	parts := []string{"preview", id, strconv.Itoa(port), exp}

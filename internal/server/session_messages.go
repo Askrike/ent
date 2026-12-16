@@ -80,6 +80,10 @@ func (s *Server) handleSendMessage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := principalFrom(ctx).user
 	if strings.TrimSpace(in.At) != "" {
+		if memberRight(ctx) != rightNone {
+			writeError(w, http.StatusForbidden, "only the owner of this sandbox can schedule messages")
+			return
+		}
 		routine, err := s.scheduleMessage(ctx, scheduleSpec{sandbox: rec, session: sess, user: user, text: in.Text, at: in.At, tz: in.Timezone, createdBy: "user"})
 		if err != nil {
 			writeFailure(w, err)

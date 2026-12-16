@@ -78,6 +78,7 @@ type registeredRoute struct {
 	pattern string
 	guard   string
 	at      string
+	handler ast.Expr
 }
 
 func registeredRoutes(t *testing.T) []registeredRoute {
@@ -123,7 +124,7 @@ func registeredRoutes(t *testing.T) []registeredRoute {
 			if err != nil {
 				t.Fatalf("%s: %v", at, err)
 			}
-			routes = append(routes, registeredRoute{pattern: pattern, guard: guardOf(call.Args[1]), at: at})
+			routes = append(routes, registeredRoute{pattern: pattern, guard: guardOf(call.Args[1]), at: at, handler: call.Args[1]})
 			return true
 		})
 	}

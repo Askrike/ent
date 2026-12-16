@@ -74,11 +74,15 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			if e.AdminOnly && !p.admin() {
 				continue
 			}
-			if e.Sandbox != nil && !p.admin() && e.Sandbox.UserID != p.user.ID {
-				continue
-			}
-			if e.UserID != "" && !p.admin() && e.UserID != p.user.ID {
-				continue
+			if shared, ok := s.sharedEventFor(r.Context(), p, e); ok {
+				e = shared
+			} else {
+				if e.Sandbox != nil && !p.admin() && e.Sandbox.UserID != p.user.ID {
+					continue
+				}
+				if e.UserID != "" && !p.admin() && e.UserID != p.user.ID {
+					continue
+				}
 			}
 			if e.Node != nil && !p.admin() {
 				member := memberNodeView(*e.Node)
