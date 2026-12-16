@@ -1,6 +1,9 @@
 package server
 
 import (
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -165,5 +168,33 @@ func backdateUser(t *testing.T, s *Server, id string, by time.Duration) {
 	u.CreatedAt = u.CreatedAt.Add(-by)
 	if err := s.store.CreateUser(t.Context(), u); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestNewFlagsAreSentToAdminsOnly(t *testing.T) {
+	s := abuseServer(t)
+	ctx := t.Context()
+	admin := addUser(t, s, "boss", true)
+	u := addUser(t, s, "member", false)
+	browser := newFakeBrowser(t)
+	var got []string
+	push := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = append(got, r.URL.Path+" "+string(browser.open(t, body)))
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer push.Close()
+	saved := pushHTTP
+	pushHTTP = push.Client()
+	defer func() { pushHTTP = saved }()
+	for _, who := range []api.User{admin, u} {
+		target := browser.target(push.URL + "/" + who.Login)
+		s.store.SavePushSubscription(ctx, store.PushSubscription{Endpoint: target.Endpoint, UserID: who.ID, P256dh: target.P256dh, Auth: target.Auth})
+	}
+	rec := ownedSandbox(t, s, u, api.SandboxRunning)
+	s.raiseFlag(ctx, rec, "egress", "sent 60 GB in the last 24 hours", time.Now())
+	s.raiseFlag(ctx, rec, "egress", "sent 61 GB in the last 24 hours", time.Now())
+	if len(got) != 1 || !strings.HasPrefix(got[0], "/boss ") || !strings.Contains(got[0], "Flagged: "+rec.Name) || !strings.Contains(got[0], "Sent 60 GB in the last 24 hours. Suspend them or dismiss it in Admin.") || !strings.Contains(got[0], `"url":"/admin"`) {
+		t.Fatalf("pushes %q", got)
 	}
 }

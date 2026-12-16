@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -166,6 +167,38 @@ func (s *Server) raiseFlag(ctx context.Context, rec store.SandboxRecord, kind, r
 	if raised {
 		s.log.Warn("flagged a sandbox", "sandbox", rec.Name, "owner", rec.Owner, "kind", kind, "reason", reason)
 		s.events.Publish(api.Event{Type: "admin.flag", AdminOnly: true})
+		s.notifyFlag(ctx, rec, kind, reason)
+	}
+}
+
+func (s *Server) notifyFlag(ctx context.Context, rec store.SandboxRecord, kind, reason string) {
+	subs, err := s.store.PushSubscriptions(ctx)
+	if err != nil {
+		return
+	}
+	title := "Flagged: " + rec.Name
+	if rec.Owner != "" {
+		title += " (@" + rec.Owner + ")"
+	}
+	body := "Suspend them or dismiss it in Admin."
+	if reason != "" {
+		body = strings.ToUpper(reason[:1]) + reason[1:] + ". " + body
+	}
+	msg := pushMessage{Title: title, Body: clip(body, pushBodyLimit), URL: "/admin", Tag: "flag/" + rec.ID + "/" + kind}
+	admins := map[string]bool{}
+	for _, sub := range subs {
+		admin, seen := admins[sub.UserID]
+		if !seen {
+			u, err := s.store.User(ctx, sub.UserID)
+			admin = err == nil && u.Admin && !u.Suspended()
+			admins[sub.UserID] = admin
+		}
+		if !admin {
+			continue
+		}
+		if err := s.deliver(ctx, sub, msg); err != nil {
+			s.log.Warn("flag push failed", "sandbox", rec.Name, "err", err)
+		}
 	}
 }
 
