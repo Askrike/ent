@@ -28,6 +28,7 @@ webpki-roots = "1"
 flate2 = "1"
 ring = "0.17"
 base64 = "0.23"
+jiff = "0.2"
 
 [build-dependencies]
 embed-resource = "3"

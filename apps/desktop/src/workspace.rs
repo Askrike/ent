@@ -175,6 +175,7 @@ pub struct Workspace {
     pub home_sandbox: Option<String>,
     pub desktop: Option<Entity<crate::desktop_view::DesktopView>>,
     pub ext_page: Option<crate::ext_page::ExtPage>,
+    pub settings_page: Option<Entity<crate::settings_page::SettingsPage>>,
     stats_task: Option<gpui::Task<()>>,
     marks: Option<(u64, std::collections::HashMap<(String, String), crate::notify::SessionMark>)>,
     _subscriptions: Vec<Subscription>,
@@ -214,6 +215,7 @@ impl Workspace {
             home_sandbox: None,
             desktop: None,
             ext_page: None,
+            settings_page: None,
             stats_task: None,
             marks: None,
             store,
@@ -310,6 +312,7 @@ impl Workspace {
         self.views.clear();
         self.desktop = None;
         self.ext_page = None;
+        self.settings_page = None;
         self.home_sandbox = None;
         self.modal = None;
         self.show_all.clear();
@@ -469,6 +472,7 @@ impl Workspace {
                 }
                 if other == Route::Settings {
                     self.store.update(cx, |store, cx| store.load_settings(cx));
+                    self.settings_page = None;
                 }
                 self.route = other;
                 self.start_stats_polling(cx);
@@ -1236,10 +1240,6 @@ impl Workspace {
                                 .ok();
                         })
                     });
-                }
-                DialogEvent::EnvVar { key, value } => {
-                    let (key, value) = (key.clone(), value.clone());
-                    this.store.update(cx, |store, cx| store.set_env(key, value, cx));
                 }
                 DialogEvent::Confirmed => {
                     this.close_modal(window, cx);

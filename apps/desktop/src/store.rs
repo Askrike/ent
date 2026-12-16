@@ -608,40 +608,6 @@ impl Store {
         });
     }
 
-    pub fn set_env(&mut self, key: String, value: String, cx: &mut Context<Self>) {
-        let mut vars = serde_json::Map::new();
-        vars.insert(key.clone(), json!(value));
-        self.act(cx, "Could not save the variable", move |c| c.send::<serde_json::Value>(ureq::http::Method::PUT, "/api/v1/env", Some(json!({ "vars": vars }))), move |this, _, cx| {
-            this.toast(format!("Saved {key}"), Some("Every sandbox sees it within seconds.".into()), false, cx);
-            this.load_settings(cx);
-        });
-    }
-
-    pub fn delete_env(&mut self, key: String, cx: &mut Context<Self>) {
-        let path = format!("/api/v1/env/{}", api::escape(&key));
-        self.act(cx, "Could not remove the variable", move |c| c.delete(&path), move |this, _, cx| {
-            this.env.retain(|e| e.key != key);
-            this.toast(format!("Removed {key}"), None, false, cx);
-            cx.notify();
-        });
-    }
-
-    pub fn activate_account(&mut self, id: String, cx: &mut Context<Self>) {
-        let path = format!("/api/v1/integrations/claude/accounts/{}/activate", api::escape(&id));
-        self.act(cx, "Could not switch accounts", move |c| c.post::<serde_json::Value>(&path, json!({})), |this, _, cx| {
-            this.toast("Switched Claude account", Some("New sessions use it.".into()), false, cx);
-            this.load_settings(cx);
-        });
-    }
-
-    pub fn set_session_model(&mut self, model: String, subagent_model: String, cx: &mut Context<Self>) {
-        let body = json!({ "model": model, "subagentModel": subagent_model });
-        self.act(cx, "Could not change the model", move |c| c.send::<serde_json::Value>(ureq::http::Method::PUT, "/api/v1/integrations/session-model", Some(body)), |this, _, cx| {
-            this.toast("Default model changed", None, false, cx);
-            this.load_settings(cx);
-        });
-    }
-
     pub fn load_routines(&mut self, cx: &mut Context<Self>) {
         self.act(cx, "Could not load routines", |c| c.get::<Vec<Routine>>("/api/v1/routines"), |this, routines, cx| {
             this.routines = routines;
