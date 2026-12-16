@@ -6,7 +6,7 @@ import { AdminTabs, DayBars, FlagList, SuspendDialog, UserStatusBadge } from './
 import { api, errorMessage } from './api.ts'
 import { formatDate, formatMemory, timeAgo } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
-import { QuotaMeters } from './quota.tsx'
+import { hasQuota, QuotaMeters } from './quota.tsx'
 import { toast } from './toast.ts'
 import { pageApiPath, pagesAt } from './page-format.ts'
 import { PageSections } from './page-sections.tsx'
@@ -578,7 +578,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
           title={u.admin ? `Remove ${u.login} as admin?` : `Make ${u.login} an admin?`}
           description={
             u.admin
-              ? `They keep their account, sandboxes and data, but lose the Admin pages and access to everyone else's sandboxes. Their quota: ${quotaSummary(u.quota)}, which you can change afterwards.`
+              ? `They keep their account, sandboxes and data, but lose the Admin pages and access to everyone else's sandboxes. ${hasQuota(u.quota) ? `Their quota goes back to ${quotaSummary(u.quota)}` : 'They will have no quota limit'}; set it under Quota afterwards.`
               : 'Admins can open every sandbox and session on this server, add, suspend and delete users, change server settings and workers, and make or remove other admins. Admins have no quota.'
           }
           footer={
