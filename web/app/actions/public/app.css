@@ -12142,6 +12142,10 @@ video.file-media {
   white-space: nowrap;
 }
 
+.ext-table .table td:first-child {
+  white-space: nowrap;
+}
+
 .ext-table tr.strong td {
   font-weight: 600;
 }
