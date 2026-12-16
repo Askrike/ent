@@ -149,8 +149,8 @@ describe('preferredSize', () => {
 describe('quotaProblem', () => {
   it('names the first resource the size would go over', () => {
     let room = quotaRoom({ cpus: 2, memoryMB: 4096, diskGB: 0 }, { cpus: 0, memoryMB: 1024, diskGB: 400 })
-    assert.equal(quotaProblem({ cpus: 4, memoryMB: 8192, diskGB: 50 }, room), 'Over your quota: 2 vCPU left')
-    assert.equal(quotaProblem({ cpus: 2, memoryMB: 4096, diskGB: 50 }, room), 'Over your quota: 3 GB memory left')
+    assert.equal(quotaProblem({ cpus: 4, memoryMB: 8192, diskGB: 50 }, room), 'Over your limit: 2 vCPU left')
+    assert.equal(quotaProblem({ cpus: 2, memoryMB: 4096, diskGB: 50 }, room), 'Over your limit: 3 GB memory left')
     assert.equal(quotaProblem({ cpus: 2, memoryMB: 2048, diskGB: 500 }, room), null)
     assert.equal(quotaProblem({ cpus: 64, memoryMB: 1, diskGB: 1 }, null), null)
   })

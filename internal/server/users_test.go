@@ -440,7 +440,7 @@ func TestConcurrentReservationsCannotBothFitTheQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	release()
-	if err := <-second; err == nil || !strings.Contains(err.Error(), "over quota") {
+	if err := <-second; err == nil || !strings.Contains(err.Error(), "over your limit") {
 		t.Fatalf("second reservation fit next to the first: %v", err)
 	}
 }

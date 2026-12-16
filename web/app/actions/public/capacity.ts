@@ -40,9 +40,9 @@ export function quotaRoom(quota: QuotaRoom, usage: QuotaRoom): QuotaRoom {
 
 export function quotaProblem(size: QuotaRoom, room: QuotaRoom | null | undefined) {
   if (!room) return null
-  if (size.cpus > room.cpus) return `Over your quota: ${room.cpus} vCPU left`
-  if (size.memoryMB > room.memoryMB) return `Over your quota: ${formatMemory(room.memoryMB)} memory left`
-  if (size.diskGB > room.diskGB) return `Over your quota: ${room.diskGB} GB disk left`
+  if (size.cpus > room.cpus) return `Over your limit: ${room.cpus} vCPU left`
+  if (size.memoryMB > room.memoryMB) return `Over your limit: ${formatMemory(room.memoryMB)} memory left`
+  if (size.diskGB > room.diskGB) return `Over your limit: ${room.diskGB} GB disk left`
   return null
 }
 
