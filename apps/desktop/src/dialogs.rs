@@ -8,19 +8,16 @@ use crate::input::{InputEvent, TextInput};
 use crate::theme::ActiveTheme;
 use crate::ui::button;
 
-actions!(dialog, [NextChoice, PreviousChoice, NextModel, NextSubagentModel]);
+actions!(dialog, [NextChoice, PreviousChoice]);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         crate::ui::bind("tab", NextChoice, Some("Dialog")),
         crate::ui::bind("shift-tab", PreviousChoice, Some("Dialog")),
-        crate::ui::bind("alt-m", NextModel, Some("Dialog")),
-        crate::ui::bind("alt-g", NextSubagentModel, Some("Dialog")),
     ]);
 }
 
 pub enum DialogEvent {
-    NewSession { target: String, prompt: String, model: String, subagent_model: String },
     NewSandbox { name: String, size: String },
     Rename { sandbox_id: String, name: String },
     Fork { sandbox_id: String, name: String },
@@ -48,7 +45,6 @@ pub struct Choice {
 }
 
 pub enum Kind {
-    NewSession,
     NewSandbox,
     Rename { sandbox_id: String },
     Fork { sandbox_id: String },
@@ -73,10 +69,6 @@ pub struct Dialog {
     selected: usize,
     note: Option<SharedString>,
     confirm_focus: FocusHandle,
-    models: Vec<(String, String)>,
-    model: usize,
-    subagents: Vec<(String, String)>,
-    subagent: usize,
     _subscription: Subscription,
 }
 
@@ -95,20 +87,7 @@ impl Dialog {
         } else {
             input.read(cx).focus_handle(cx).focus(window, cx);
         }
-        Self { kind, input, choices, selected, note: None, confirm_focus, models: Vec::new(), model: 0, subagents: Vec::new(), subagent: 0, _subscription: subscription }
-    }
-
-    pub fn new_session(choices: Vec<Choice>, selected: usize, models: ModelPick, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| TextInput::new(cx, "What should Claude do?").multiline(10));
-        let mut dialog = Self::build(Kind::NewSession, input, choices, selected, window, cx);
-        dialog.models = models.models;
-        dialog.model = models.model;
-        dialog.subagents = models.subagents;
-        dialog.subagent = models.subagent;
-        if dialog.choices.is_empty() {
-            dialog.note = Some("None of your sandboxes can take a session right now. Open Sandboxes to see why.".into());
-        }
-        dialog
+        Self { kind, input, choices, selected, note: None, confirm_focus, _subscription: subscription }
     }
 
     pub fn new_sandbox(sizes: &[Size], window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -192,17 +171,6 @@ impl Dialog {
         let text = self.input.read(cx).text().trim().to_string();
         let choice = self.choices.get(self.selected).map(|c| c.id.clone());
         match &self.kind {
-            Kind::NewSession => {
-                let Some(target) = choice else { return };
-                if text.is_empty() {
-                    self.note = Some("Write what Claude should do first.".into());
-                    cx.notify();
-                    return;
-                }
-                let model = self.models.get(self.model).map(|m| m.0.clone()).unwrap_or_default();
-                let subagent_model = self.subagents.get(self.subagent).map(|m| m.0.clone()).unwrap_or_default();
-                cx.emit(DialogEvent::NewSession { target, prompt: text, model, subagent_model });
-            }
             Kind::NewSandbox => cx.emit(DialogEvent::NewSandbox { name: text, size: choice.unwrap_or_default() }),
             Kind::Rename { sandbox_id } => {
                 if text.is_empty() {
@@ -239,20 +207,6 @@ impl Dialog {
         }
     }
 
-    fn cycle_model(&mut self, cx: &mut Context<Self>) {
-        if !self.models.is_empty() {
-            self.model = (self.model + 1) % self.models.len();
-            cx.notify();
-        }
-    }
-
-    fn cycle_subagent(&mut self, cx: &mut Context<Self>) {
-        if !self.subagents.is_empty() {
-            self.subagent = (self.subagent + 1) % self.subagents.len();
-            cx.notify();
-        }
-    }
-
     fn cycle(&mut self, delta: isize, cx: &mut Context<Self>) {
         if self.choices.is_empty() {
             return;
@@ -283,7 +237,6 @@ impl Render for Dialog {
             Kind::Power { name, restart: false, .. } => {
                 (format!("Stop {name}?").into(), "This shuts the sandbox down and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Stop sandbox".into(), "")
             }
-            Kind::NewSession => ("New Claude session".into(), "Claude starts in the sandbox you pick and works on your prompt.".into(), "Start Session".into(), "Sandbox"),
             Kind::NewSandbox => ("New sandbox".into(), "A fresh Linux sandbox with Claude Code, Chrome and your GitHub access.".into(), "Create Sandbox".into(), "Size"),
             Kind::Rename { .. } => ("Rename sandbox".into(), "".into(), "Rename".into(), ""),
             Kind::Fork { .. } => ("Fork sandbox".into(), "A new sandbox with a copy of this one's disk. Leave the name empty for a random one.".into(), "Fork".into(), ""),
@@ -292,7 +245,6 @@ impl Render for Dialog {
             Kind::FromTemplate { .. } => ("New sandbox from template".into(), "Leave the name empty for a random one.".into(), "Create Sandbox".into(), ""),
             Kind::EnvVar => ("Environment variable".into(), "Every sandbox you own sees it within seconds, running ones included. Write NAME=value.".into(), "Save".into(), ""),
         };
-        let multiline = matches!(self.kind, Kind::NewSession);
         let choices = div()
             .flex()
             .flex_col()
@@ -332,7 +284,6 @@ impl Render for Dialog {
             .bg(theme.app)
             .px_3()
             .py_2()
-            .when(multiline, |d| d.min_h(px(96.)))
             .text_size(px(14.))
             .line_height(px(20.))
             .text_color(theme.text)
@@ -341,26 +292,7 @@ impl Render for Dialog {
         let confirm_only = self.kind.confirm_only();
         let danger = matches!(self.kind, Kind::Confirm { danger: true, .. });
         let mut parts: Vec<gpui::AnyElement> = Vec::new();
-        if confirm_only {
-        } else if multiline {
-            parts.push(field.into_any_element());
-            if has_choices {
-                parts.push(choices.into_any_element());
-            }
-            if !self.models.is_empty() {
-                let model = self.models.get(self.model).map(|m| m.1.clone()).unwrap_or_default();
-                let subagent = self.subagents.get(self.subagent).map(|m| m.1.clone()).unwrap_or_default();
-                parts.push(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_1p5()
-                        .child(crate::ui::picker("dialog-model", Some(crate::ui::Icon::Bot), model, "alt-m", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_model(cx))))
-                        .child(crate::ui::picker("dialog-subagents", None, subagent, "alt-g", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_subagent(cx))))
-                        .into_any_element(),
-                );
-            }
-        } else {
+        if !confirm_only {
             if has_choices {
                 parts.push(choices.into_any_element());
             }
@@ -377,8 +309,6 @@ impl Render for Dialog {
             })
             .on_action(cx.listener(|this, _: &NextChoice, _, cx| this.cycle(1, cx)))
             .on_action(cx.listener(|this, _: &PreviousChoice, _, cx| this.cycle(-1, cx)))
-            .on_action(cx.listener(|this, _: &NextModel, _, cx| this.cycle_model(cx)))
-            .on_action(cx.listener(|this, _: &NextSubagentModel, _, cx| this.cycle_subagent(cx)))
             .w(px(540.))
             .rounded(px(14.))
             .border_1()
@@ -405,14 +335,12 @@ impl Render for Dialog {
                     .items_center()
                     .gap_2()
                     .pt_1()
-                    .child(div().text_size(px(11.5)).text_color(theme.faint).child(if multiline { "Shift-Return for a new line" } else { "" }))
                     .child(div().flex_1())
                     .child(button("dialog-cancel", "Cancel").on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismiss))))
                     .child(
                         button("dialog-confirm", action)
                             .primary()
                             .danger(danger)
-                            .disabled(matches!(self.kind, Kind::NewSession) && self.choices.is_empty())
                             .on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
                     ),
             )

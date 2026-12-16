@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use crate::api::{self, Client};
-use crate::dialogs::{Choice, Dialog, DialogEvent, ModelPick};
+use crate::dialogs::{Dialog, DialogEvent, ModelPick};
 use crate::palette::{Command, Palette, PaletteEvent, PaletteItem};
 use crate::settings::{Settings, ThemeChoice, TokenOrigin};
 use crate::signin::{SignIn, SignInEvent};
@@ -37,6 +37,8 @@ actions!(
         Dismiss,
         Quit,
         SignOut,
+        NextModel,
+        NextSubagentModel,
     ]
 );
 
@@ -67,6 +69,8 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::bind("secondary-shift-p", OpenPalette, ctx),
         crate::ui::bind("secondary-n", NewSession, ctx),
         crate::ui::bind("secondary-shift-n", NewSandbox, ctx),
+        crate::ui::bind("alt-m", NextModel, ctx),
+        crate::ui::bind("alt-g", NextSubagentModel, ctx),
         crate::ui::bind("secondary-shift-h", GoHome, ctx),
         crate::ui::bind("secondary-shift-r", GoRoutines, ctx),
         crate::ui::bind("secondary-shift-t", ToggleTheme, ctx),
@@ -121,6 +125,7 @@ struct QuickSwitch {
 #[derive(Clone, PartialEq)]
 pub enum Route {
     Home,
+    NewSession,
     Sandbox(String),
     Session(String, String),
     Routines,
@@ -173,6 +178,8 @@ pub struct Workspace {
     origin: TokenOrigin,
     pub home_composer: Entity<crate::input::TextInput>,
     pub home_sandbox: Option<String>,
+    /// The prompt of a session the New session page is starting, shown until it opens.
+    pub starting: Option<String>,
     pub desktop: Option<Entity<crate::desktop_view::DesktopView>>,
     pub ext_page: Option<crate::ext_page::ExtPage>,
     stats_task: Option<gpui::Task<()>>,
@@ -212,6 +219,7 @@ impl Workspace {
         let mut workspace = Self {
             home_composer,
             home_sandbox: None,
+            starting: None,
             desktop: None,
             ext_page: None,
             stats_task: None,
@@ -311,6 +319,7 @@ impl Workspace {
         self.desktop = None;
         self.ext_page = None;
         self.home_sandbox = None;
+        self.starting = None;
         self.modal = None;
         self.show_all.clear();
         self.rows_revision = None;
@@ -409,9 +418,11 @@ impl Workspace {
                 }
             }
             StoreEvent::SessionStarted(session) => {
+                self.starting = None;
                 self.open_session(session.sandbox_id.clone(), session.id.clone(), window, cx);
             }
             StoreEvent::SessionFailed(prompt) => {
+                self.starting = None;
                 if self.home_composer.read(cx).text().trim().is_empty() {
                     let prompt = prompt.clone();
                     self.home_composer.update(cx, |c, cx| c.set_text(prompt, cx));
@@ -1145,11 +1156,6 @@ impl Workspace {
     pub(crate) fn open_dialog(&mut self, dialog: Entity<Dialog>, window: &mut Window, cx: &mut Context<Self>) {
         self._subscriptions.push(cx.subscribe_in(&dialog, window, |this, _, event: &DialogEvent, window, cx| {
             match event {
-                DialogEvent::NewSession { target, prompt, model, subagent_model } => {
-                    this.remember_models(model, subagent_model);
-                    let request = SessionRequest { target: SessionTarget::parse(target), prompt: prompt.clone(), model: model.clone(), subagent_model: subagent_model.clone() };
-                    this.store.update(cx, |store, cx| store.start_session(request, cx));
-                }
                 DialogEvent::NewSandbox { name, size } => {
                     let (name, size) = (name.clone(), size.clone());
                     let workspace = cx.entity().downgrade();
@@ -1322,30 +1328,25 @@ impl Workspace {
             model: pick.models[pick.model].0.clone(),
             subagent_model: pick.subagents[pick.subagent].0.clone(),
         };
+        if self.route == Route::NewSession {
+            self.starting = Some(request.prompt.clone());
+        }
         self.home_composer.update(cx, |c, cx| c.set_text("", cx));
         self.store.update(cx, |store, cx| store.start_session(request, cx));
     }
 
     fn open_new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let store = self.store.read(cx);
-        let first_price = crate::store::first_sandbox_price(&store.sizes);
-        let choices: Vec<Choice> = crate::store::session_targets(&store.sandboxes)
-            .into_iter()
-            .map(|(target, label)| {
-                let detail = match (&target, &first_price) {
-                    (SessionTarget::Stopped(_), _) => "Starts when you send".to_string(),
-                    (SessionTarget::New, Some(price)) => format!("{price} · created when you send"),
-                    (SessionTarget::New, None) => "Created when you send".to_string(),
-                    _ => String::new(),
-                };
-                Choice { id: target.key(), label: label.into(), detail: detail.into() }
-            })
-            .collect();
-        let preferred = self.current_sandbox_id(cx);
-        let selected = preferred.and_then(|id| choices.iter().position(|c| SessionTarget::parse(&c.id).sandbox_id() == Some(id.as_str()))).unwrap_or(0);
-        let pick = self.model_pick(cx);
-        let dialog = cx.new(|cx| Dialog::new_session(choices, selected, pick, window, cx));
-        self.open_dialog(dialog, window, cx);
+        if let Route::Sandbox(id) | Route::Session(id, _) | Route::Desktop(id) = &self.route {
+            self.home_sandbox = Some(id.clone());
+        }
+        if self.starting.is_some() && self.route != Route::NewSession {
+            self.starting = None;
+        }
+        self.route = Route::NewSession;
+        self.stats_task = None;
+        self.home_composer.read(cx).focus_handle(cx).focus(window, cx);
+        self.reveal_selection(cx);
+        cx.notify();
     }
 
     fn notify_changes(&mut self, window: &Window, cx: &mut Context<Self>) {
@@ -1639,7 +1640,7 @@ impl Workspace {
                     .flex_col()
                     .gap_px()
                     .child(nav_row("nav-home", Icon::Overview, "Home", home_selected, if attention > 0 { Some(attention.to_string()) } else { None }, None, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Home, window, cx))))
-                    .child(nav_row("nav-new", Icon::Plus, "New session", false, None, Some("secondary-n"), &theme).on_click(cx.listener(|this, _, window, cx| this.open_new_session(window, cx))))
+                    .child(nav_row("nav-new", Icon::Plus, "New session", self.route == Route::NewSession, None, Some("secondary-n"), &theme).on_click(cx.listener(|this, _, window, cx| this.open_new_session(window, cx))))
                     .child(nav_row("nav-search", Icon::Search, "Search", false, None, Some("secondary-k"), &theme).on_click(cx.listener(|this, _, window, cx| this.open_palette(false, window, cx))))
                     .child(nav_row("nav-sandboxes", Icon::Sandbox, "Sandboxes", self.route == Route::Sandboxes, None, None, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Sandboxes, window, cx))))
                     .child(nav_row("nav-templates", Icon::Template, "Templates", self.route == Route::Templates, None, None, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Templates, window, cx))))
@@ -1761,6 +1762,7 @@ impl Workspace {
                 }
             },
             Route::Home => self.render_home(window, cx).into_any_element(),
+            Route::NewSession => self.render_new_session(window, cx).into_any_element(),
             Route::Sandbox(id) => self.render_sandbox(&id, window, cx).into_any_element(),
             Route::Routines => self.render_routines(window, cx).into_any_element(),
             Route::Sandboxes => self.render_sandboxes(window, cx).into_any_element(),
@@ -1866,6 +1868,16 @@ impl Render for Workspace {
         root.on_action(cx.listener(|this, _: &OpenPalette, window, cx| this.open_palette(false, window, cx)))
             .on_action(cx.listener(|this, _: &OpenPreview, window, cx| this.open_palette(true, window, cx)))
             .on_action(cx.listener(|this, _: &NewSession, window, cx| this.open_new_session(window, cx)))
+            .on_action(cx.listener(|this, _: &NextModel, _, cx| {
+                if matches!(this.route, Route::Home | Route::NewSession) {
+                    this.cycle_home_model(false, cx)
+                }
+            }))
+            .on_action(cx.listener(|this, _: &NextSubagentModel, _, cx| {
+                if matches!(this.route, Route::Home | Route::NewSession) {
+                    this.cycle_home_model(true, cx)
+                }
+            }))
             .on_action(cx.listener(|this, _: &NewSandbox, window, cx| this.open_new_sandbox(window, cx)))
             .on_action(cx.listener(|this, _: &GoHome, window, cx| this.navigate(Route::Home, window, cx)))
             .on_action(cx.listener(|this, _: &GoRoutines, window, cx| this.navigate(Route::Routines, window, cx)))

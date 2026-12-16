@@ -1,4 +1,4 @@
-use gpui::{AnyElement, Context, Focusable, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{AnyElement, App, Context, Focusable, FontWeight, SharedString, Window, div, prelude::*, px, relative};
 
 use crate::api::{Routine, Session};
 use crate::palette::Command;
@@ -82,63 +82,13 @@ impl Workspace {
 
     pub fn render_home(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
+        let boot_note = self.boot_note(cx);
+        let composer = self.start_composer(window, cx);
         let store = self.store.read(cx);
         let attention: Vec<Session> = store.needs_you().into_iter().cloned().collect();
         let recent: Vec<Session> = store.sessions.iter().filter(|s| !s.archived && !store.session_needs_you(s)).take(8).cloned().collect();
         let logins = store.logins.clone();
         let loaded = store.loaded || store.has_cached_data();
-        let choice = self.home_sandbox_choice(cx);
-        let pick = self.model_pick(cx);
-        let boot_note = choice.as_ref().and_then(|(key, label)| match crate::store::SessionTarget::parse(key) {
-            crate::store::SessionTarget::Stopped(_) => Some(format!("{} is stopped. It starts when you send.", label.trim_end_matches(" (stopped)"))),
-            crate::store::SessionTarget::New => Some(match crate::store::first_sandbox_price(&store.sizes) {
-                Some(price) => format!("You have no sandbox yet. A small one ({price}) is created when you send."),
-                None => "You have no sandbox yet. A small one is created when you send.".to_string(),
-            }),
-            _ => None,
-        });
-        let has_text = !self.home_composer.read(cx).text().trim().is_empty();
-        let focused = self.home_composer.read(cx).focus_handle(cx).is_focused(window);
-        let composer = div()
-            .w_full()
-            .rounded(px(14.))
-            .border_1()
-            .border_color(if focused { theme.focus_ring } else { theme.border_strong })
-            .bg(theme.surface)
-            .shadow_sm()
-            .px_4()
-            .pt_3p5()
-            .pb_3()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(div().min_h(px(60.)).text_size(px(15.)).line_height(px(22.)).text_color(theme.text).child(self.home_composer.clone()))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(div().flex_1().min_w_0().flex().flex_wrap().gap_2().child(
-                        ui::picker("home-sandbox", Some(Icon::Sandbox), choice.as_ref().map(|(_, name)| name.clone()).unwrap_or_else(|| "No sandbox available".into()), "", &theme)
-                            .on_click(cx.listener(|this, _, _, cx| this.cycle_home_sandbox(cx))),
-                    )
-                    .child(ui::picker("home-model", Some(Icon::Bot), pick.models[pick.model].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(false, cx))))
-                    .child(ui::picker("home-subagents", None, pick.subagents[pick.subagent].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(true, cx)))))
-                    .child(div().flex_none().text_size(px(12.)).text_color(theme.faint).child("Return to start"))
-                    .child(
-                        div()
-                            .id("home-send")
-                            .flex_none().size(px(28.))
-                            .rounded(px(8.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(if has_text { theme.accent } else { theme.field })
-                            .when(has_text, |d| d.cursor_pointer().hover(|s| s.opacity(0.85)))
-                            .child(ui::icon(Icon::ArrowUp, 15., if has_text { theme.accent_text } else { theme.faint }))
-                            .on_click(cx.listener(|this, _, window, cx| this.start_from_home(window, cx))),
-                    ),
-            );
         let mut body = div()
             .w_full()
             .max_w(px(680.))
@@ -193,6 +143,153 @@ impl Workspace {
         }
         body = body.child(div().flex().flex_col().gap_1p5().child(div().px_2().child(ui::section_label("Recent", cx))).child(list));
         page("home", &theme).child(body)
+    }
+
+    fn boot_note(&self, cx: &App) -> Option<String> {
+        let store = self.store.read(cx);
+        let choice = self.home_sandbox_choice(cx);
+        choice.as_ref().and_then(|(key, label)| match crate::store::SessionTarget::parse(key) {
+            crate::store::SessionTarget::Stopped(_) => Some(format!("{} is stopped. It starts when you send.", label.trim_end_matches(" (stopped)"))),
+            crate::store::SessionTarget::New => Some(match crate::store::first_sandbox_price(&store.sizes) {
+                Some(price) => format!("You have no sandbox yet. A small one ({price}) is created when you send."),
+                None => "You have no sandbox yet. A small one is created when you send.".to_string(),
+            }),
+            _ => None,
+        })
+    }
+
+    /// The composer that starts a session, shared by Home and the New session page.
+    fn start_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
+        let theme = *cx.theme();
+        let choice = self.home_sandbox_choice(cx);
+        let pick = self.model_pick(cx);
+        let has_text = !self.home_composer.read(cx).text().trim().is_empty();
+        let focused = self.home_composer.read(cx).focus_handle(cx).is_focused(window);
+        div()
+            .w_full()
+            .rounded(px(14.))
+            .border_1()
+            .border_color(if focused { theme.focus_ring } else { theme.border_strong })
+            .bg(theme.surface)
+            .shadow_sm()
+            .px_4()
+            .pt_3p5()
+            .pb_3()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .child(div().min_h(px(60.)).text_size(px(15.)).line_height(px(22.)).text_color(theme.text).child(self.home_composer.clone()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(div().flex_1().min_w_0().flex().flex_wrap().gap_2().child(
+                        ui::picker("home-sandbox", Some(Icon::Sandbox), choice.as_ref().map(|(_, name)| name.clone()).unwrap_or_else(|| "No sandbox available".into()), "", &theme)
+                            .on_click(cx.listener(|this, _, _, cx| this.cycle_home_sandbox(cx))),
+                    )
+                    .child(ui::picker("home-model", Some(Icon::Bot), pick.models[pick.model].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(false, cx))))
+                    .child(ui::picker("home-subagents", None, pick.subagents[pick.subagent].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(true, cx)))))
+                    .child(div().flex_none().text_size(px(12.)).text_color(theme.faint).child("Return to start"))
+                    .child(
+                        div()
+                            .id("home-send")
+                            .flex_none().size(px(28.))
+                            .rounded(px(8.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .bg(if has_text { theme.accent } else { theme.field })
+                            .when(has_text, |d| d.cursor_pointer().hover(|s| s.opacity(0.85)))
+                            .child(ui::icon(Icon::ArrowUp, 15., if has_text { theme.accent_text } else { theme.faint }))
+                            .on_click(cx.listener(|this, _, window, cx| this.start_from_home(window, cx))),
+                    ),
+            )
+    }
+
+    /// An empty chat: what Ctrl+N opens. Sending starts the session and opens it in place.
+    pub fn render_new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = *cx.theme();
+        let boot_note = self.boot_note(cx);
+        let composer = self.start_composer(window, cx);
+        let subtitle = self.home_sandbox_choice(cx).map(|(_, name)| name).unwrap_or_default();
+        let starting = self.starting.clone();
+        let header = div()
+            .id("new-session-toolbar")
+            .flex_none()
+            .h(px(crate::workspace::TOOLBAR_HEIGHT))
+            .px_4()
+            .flex()
+            .items_center()
+            .border_b_1()
+            .border_color(theme.border)
+            .on_click(|event, window, _| {
+                if event.click_count() == 2 {
+                    window.titlebar_double_click();
+                }
+            })
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).truncate().child("New session"))
+                    .child(div().text_size(px(11.5)).text_color(theme.faint).truncate().child(subtitle)),
+            );
+        let middle = match starting {
+            Some(prompt) => div()
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .flex()
+                .justify_center()
+                .px_6()
+                .pt_6()
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(760.))
+                        .flex()
+                        .flex_col()
+                        .gap_3()
+                        .child(
+                            div().flex().justify_end().child(
+                                div()
+                                    .max_w(relative(0.85))
+                                    .rounded(px(12.))
+                                    .bg(theme.user_bg)
+                                    .px_4()
+                                    .py_2()
+                                    .text_size(px(14.))
+                                    .line_height(px(21.))
+                                    .text_color(theme.text)
+                                    .child(prompt),
+                            ),
+                        )
+                        .child(div().text_size(px(13.)).text_color(theme.faint).child("Starting Claude…")),
+                ),
+            None => div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .px_6()
+                .child(div().text_size(px(22.)).line_height(px(28.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("What should Claude work on?"))
+                .when_some(boot_note, |d, note| d.child(div().text_center().text_size(px(12.5)).text_color(theme.muted).child(note))),
+        };
+        div()
+            .id("new-session")
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(theme.app)
+            .child(header)
+            .child(middle)
+            .when(self.starting.is_none(), |d| d.child(div().flex_none().flex().justify_center().px_6().pb_4().child(div().w_full().max_w(px(760.)).child(composer))))
     }
 
     pub fn navigate_public(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {

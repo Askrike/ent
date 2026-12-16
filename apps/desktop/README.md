@@ -26,8 +26,8 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 | Shortcut | Action |
 |---|---|
 | Ctrl/⌘ K, Ctrl/⌘ Shift P | Command palette (also Check for updates) |
-| Ctrl/⌘ N | New Claude session |
-| Alt M, Alt G | In New session: next model, next subagent model |
+| Ctrl/⌘ N | New Claude session: an empty chat where you write the task, pick the sandbox and models, and press Return |
+| Alt M, Alt G | On Home and New session: next model, next subagent model |
 | Ctrl/⌘ Shift N | New sandbox |
 | Ctrl/⌘ J | Jump to the next thing that needs you |
 | Alt J / Alt K (hold Alt) | Quick switch between recent sessions; release Alt to open |
