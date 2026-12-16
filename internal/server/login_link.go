@@ -59,7 +59,7 @@ func (s *Server) bearerPrincipal(r *http.Request) (principal, bool) {
 	if !strings.HasPrefix(h, "Bearer ") {
 		return principal{}, false
 	}
-	return s.tokenPrincipal(r.Context(), strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")))
+	return s.requestTokenPrincipal(r, strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")))
 }
 
 func (s *Server) handleCreateLoginLink(w http.ResponseWriter, r *http.Request) {

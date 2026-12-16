@@ -306,8 +306,20 @@ func (s *Store) CreateAPIToken(ctx context.Context, t api.APIToken, hash, userID
 	if t.ExpiresAt != nil {
 		expires = unix(*t.ExpiresAt)
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, user_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), userID, expires)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO api_tokens (id, name, prefix, hash, created_at, user_id, expires_at, read_only, limited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, t.ID, t.Name, t.Prefix, hash, unix(t.CreatedAt), userID, expires, flag(t.ReadOnly), flag(t.Limited)); err != nil {
+		return err
+	}
+	for _, sb := range t.Sandboxes {
+		if err := addTokenSandbox(ctx, tx, t.ID, sb.ID, false); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func (s *Store) SignOutEverywhere(ctx context.Context, userID, keepSessionHash, keepTokenID string) (int, int, error) {
@@ -336,6 +348,9 @@ func (s *Store) SignOutEverywhere(ctx context.Context, userID, keepSessionHash, 
 			return 0, 0, err
 		}
 	}
+	if err := pruneTokenSandboxes(ctx, tx); err != nil {
+		return 0, 0, err
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, 0, err
 	}
@@ -350,12 +365,14 @@ type TokenOwner struct {
 	SandboxID    string
 	SandboxAdmin bool
 	GrantID      string
+	ReadOnly     bool
+	Limited      bool
 }
 
 func (s *Store) APITokenByHash(ctx context.Context, hash string) (TokenOwner, error) {
 	var o TokenOwner
-	var adminFlag int
-	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0), t.grant_id FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)`, hash, time.Now().Unix()).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag, &o.GrantID)
+	var adminFlag, readOnly, limited int
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, CASE WHEN t.sandbox_id != '' THEN COALESCE(s.user_id, '') ELSE t.user_id END, t.sandbox_id, COALESCE(s.admin, 0), t.grant_id, t.read_only, t.limited FROM api_tokens t LEFT JOIN sandboxes s ON s.id = t.sandbox_id WHERE t.hash = ? AND (t.expires_at IS NULL OR t.expires_at > ?)`, hash, time.Now().Unix()).Scan(&o.TokenID, &o.UserID, &o.SandboxID, &adminFlag, &o.GrantID, &readOnly, &limited)
 	if errors.Is(err, sql.ErrNoRows) {
 		return o, ErrNotFound
 	}
@@ -366,6 +383,8 @@ func (s *Store) APITokenByHash(ctx context.Context, hash string) (TokenOwner, er
 		return o, ErrNotFound
 	}
 	o.SandboxAdmin = adminFlag == 1
+	o.ReadOnly = readOnly == 1
+	o.Limited = limited == 1
 	s.db.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, time.Now().Unix(), o.TokenID)
 	return o, nil
 }
@@ -422,7 +441,7 @@ func (s *Store) DeleteSandboxTokens(ctx context.Context, sandboxID string) error
 }
 
 func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToken, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.name, t.prefix, COALESCE(g.created_at, t.created_at), t.last_used_at, t.expires_at, t.grant_id != '' FROM api_tokens t LEFT JOIN oauth_grants g ON g.id = t.grant_id WHERE t.sandbox_id = '' AND t.user_id = ? ORDER BY 4 DESC`, userID)
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.name, t.prefix, COALESCE(g.created_at, t.created_at), t.last_used_at, t.expires_at, t.grant_id != '', t.read_only, t.limited FROM api_tokens t LEFT JOIN oauth_grants g ON g.id = t.grant_id WHERE t.sandbox_id = '' AND t.user_id = ? ORDER BY 4 DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -432,9 +451,11 @@ func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToke
 		var t api.APIToken
 		var created int64
 		var last, expires sql.NullInt64
-		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last, &expires, &t.Connector); err != nil {
+		var readOnly, limited int
+		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &created, &last, &expires, &t.Connector, &readOnly, &limited); err != nil {
 			return nil, err
 		}
+		t.ReadOnly, t.Limited = readOnly == 1, limited == 1
 		t.CreatedAt = time.Unix(created, 0).UTC()
 		t.LastUsedAt = fromUnix(last)
 		if !t.Connector {
@@ -442,7 +463,11 @@ func (s *Store) ListAPITokens(ctx context.Context, userID string) ([]api.APIToke
 		}
 		out = append(out, t)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return out, s.attachTokenSandboxes(ctx, userID, out)
 }
 
 func (s *Store) DeleteAPIToken(ctx context.Context, id, userID string) error {
@@ -457,6 +482,9 @@ func (s *Store) DeleteAPIToken(ctx context.Context, id, userID string) error {
 		return ErrNotFound
 	}
 	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM token_sandboxes WHERE token_id = ?`, id); err != nil {
 		return err
 	}
 	if grantID != "" {
@@ -710,12 +738,13 @@ func (s *Store) DeleteNode(ctx context.Context, id string) error {
 
 type SandboxRecord struct {
 	api.Sandbox
-	Env           map[string]string
-	Provisioned   bool
-	BackingFor    string
-	DisabledTools []string
-	AutoStop      *time.Duration
-	ActiveAt      *time.Time
+	Env            map[string]string
+	Provisioned    bool
+	BackingFor     string
+	DisabledTools  []string
+	AutoStop       *time.Duration
+	ActiveAt       *time.Time
+	CreatedByToken string
 }
 
 func (r SandboxRecord) ToolEnabled(id string) bool {
@@ -802,6 +831,11 @@ func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	}
 	if err != nil {
 		return err
+	}
+	if r.CreatedByToken != "" {
+		if err := addTokenSandbox(ctx, s.db, r.CreatedByToken, r.ID, true); err != nil {
+			return err
+		}
 	}
 	return s.syncUsage(ctx, r.ID)
 }
@@ -948,6 +982,7 @@ func (s *Store) DeleteSandbox(ctx context.Context, id string) error {
 		`DELETE FROM session_shares WHERE sandbox_id = ?`,
 		`DELETE FROM sandbox_members WHERE sandbox_id = ?`,
 		`DELETE FROM file_links WHERE sandbox_id = ?`,
+		`DELETE FROM token_sandboxes WHERE sandbox_id = ?`,
 		`UPDATE sandboxes SET forked_from_name = (SELECT name FROM sandboxes WHERE id = ?1) WHERE forked_from_id = ?1`,
 		`DELETE FROM sandboxes WHERE id = ?`,
 	} {

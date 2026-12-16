@@ -6511,6 +6511,15 @@ html[data-terminal-docked] {
   }
 }
 
+.token-sandbox-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  width: 100%;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
 .login-sandbox-picks {
   display: flex;
   flex-direction: column;

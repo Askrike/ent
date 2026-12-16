@@ -165,6 +165,9 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE substr(key, 1, ?) = ?`, len(UserSettingKey(id, "")), UserSettingKey(id, "")); err != nil {
 		return err
 	}
+	if err := pruneTokenSandboxes(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

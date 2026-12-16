@@ -13,7 +13,8 @@ import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
-import type { ApiToken, ClaudeAccount, ClaudeAutoSwitch, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User, PageRef } from './types.ts'
+import { tokenAccessLabel, tokenReachHint, type TokenReach } from './token-scope.ts'
+import type { ApiToken, ClaudeAccount, ClaudeAutoSwitch, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, Sandbox, User, PageRef } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
 import { signOutBody, signOutThisDevice } from './signed-in-account.ts'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
@@ -78,6 +79,22 @@ export const SettingsView = clientEntry(
     let claudeAccountsError: string | null = null
     let claudeRenaming: string | null = null
     let newToken: ApiToken | null = null
+    let tokenReadOnly = false
+    let tokenReach: TokenReach = 'all'
+    let tokenSandboxes: Sandbox[] | null = null
+    let tokenSandboxesError: string | null = null
+
+    async function loadTokenSandboxes() {
+      if (tokenSandboxes) return
+      try {
+        let mine = await api<Sandbox[]>('/api/v1/sandboxes?scope=mine')
+        tokenSandboxes = mine.filter((sandbox) => !sandbox.admin)
+        tokenSandboxesError = null
+      } catch (error) {
+        tokenSandboxesError = errorMessage(error)
+      }
+      handle.update()
+    }
     let envSecret = true
     let currentSection: string | null = null
     let pinnedSection = false
@@ -1471,7 +1488,10 @@ export const SettingsView = clientEntry(
                     <tbody>
                       {tokens.map((token) => (
                         <tr key={token.id}>
-                          <td>{token.name}</td>
+                          <td>
+                            {token.name}
+                            {!token.connector && <div class="small muted">{tokenAccessLabel(token)}</div>}
+                          </td>
                           <td class={token.connector ? 'small muted' : 'mono small muted'}>{token.connector ? 'Connected app' : `${token.prefix}…`}</td>
                           <td class="hide-sm muted small">{formatDate(token.createdAt, handle.props.user?.timezone || 'UTC')}</td>
                           <td class="hide-sm muted small">{timeAgo(token.lastUsedAt, now)}</td>
@@ -1518,11 +1538,20 @@ export const SettingsView = clientEntry(
                     let data = new FormData(form)
                     let name = String(data.get('name') ?? '').trim()
                     let expiresIn = String(data.get('expiresIn') ?? '')
+                    let sandboxes = tokenReach === 'chosen' ? data.getAll('tokenSandboxes').map(String) : []
+                    if (tokenReach === 'chosen' && sandboxes.length === 0) {
+                      errors.tokens = 'Pick at least one sandbox, or choose “Only sandboxes it creates”.'
+                      handle.update()
+                      return
+                    }
+                    let body = { name, expiresIn, readOnly: tokenReadOnly, limited: tokenReach !== 'all', sandboxes }
                     task('tokens', async () => {
-                      let created = await api<ApiToken>('/api/v1/tokens', { method: 'POST', body: { name, expiresIn } })
+                      let created = await api<ApiToken>('/api/v1/tokens', { method: 'POST', body })
                       newToken = created
                       tokens = [{ ...created, token: undefined }, ...tokens]
                       form.reset()
+                      tokenReadOnly = false
+                      tokenReach = 'all'
                     })
                   })}
                 >
@@ -1534,7 +1563,58 @@ export const SettingsView = clientEntry(
                     <option value="90d">Expires in 90 days</option>
                     <option value="365d">Expires in 1 year</option>
                   </select>
-                  <button type="submit" class="btn btn-primary" disabled={busy.has('tokens')}>
+                  <select
+                    class="select"
+                    name="access"
+                    aria-label="Access"
+                    style={{ width: 'auto', flex: 'none' }}
+                    mix={on('change', (event) => {
+                      tokenReadOnly = event.currentTarget.value === 'read'
+                      handle.update()
+                    })}
+                  >
+                    <option value="full">Full access</option>
+                    <option value="read">Read-only</option>
+                  </select>
+                  <select
+                    class="select"
+                    name="reach"
+                    aria-label="Sandboxes"
+                    style={{ width: 'auto', flex: 'none' }}
+                    mix={on('change', (event) => {
+                      tokenReach = event.currentTarget.value as TokenReach
+                      errors.tokens = null
+                      if (tokenReach === 'chosen') void loadTokenSandboxes()
+                      handle.update()
+                    })}
+                  >
+                    <option value="all">All sandboxes</option>
+                    <option value="own">Only sandboxes it creates</option>
+                    <option value="chosen">Chosen sandboxes…</option>
+                  </select>
+                  {tokenReach === 'chosen' && (
+                    <div class="token-sandbox-picks" role="group" aria-label="Sandboxes the token reaches">
+                      {tokenSandboxesError ? (
+                        <ErrorText message={tokenSandboxesError} />
+                      ) : !tokenSandboxes ? (
+                        <Spinner />
+                      ) : tokenSandboxes.length === 0 ? (
+                        <span class="hint">You have no sandboxes to pick. Choose “Only sandboxes it creates” instead.</span>
+                      ) : (
+                        tokenSandboxes.map((sandbox) => (
+                          <label key={sandbox.id} class="check">
+                            <input type="checkbox" name="tokenSandboxes" value={sandbox.id} />
+                            <span>{sandbox.name}</span>
+                          </label>
+                        ))
+                      )}
+                    </div>
+                  )}
+                  <p class="hint" style={{ width: '100%', margin: 0 }}>
+                    {tokenReachHint(tokenReach, tokenReadOnly)}
+                    {(tokenReadOnly || tokenReach !== 'all') && !(tokenReadOnly && tokenReach === 'own') && ' Admin sandboxes and admin rights stay out of its reach.'}
+                  </p>
+                  <button type="submit" class="btn btn-primary" disabled={busy.has('tokens') || (tokenReadOnly && tokenReach === 'own')}>
                     {busy.has('tokens') ? <Spinner /> : <Icon name="plus" size={14} />}
                     Create token
                   </button>

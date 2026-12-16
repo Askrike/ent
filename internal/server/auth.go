@@ -55,14 +55,16 @@ type principal struct {
 	tokenID     string
 	grantID     string
 	sessionHash string
+	limited     bool
+	readOnly    bool
 }
 
 func (p principal) scoped() bool {
-	return p.sandboxID != "" && !p.fullAccess
+	return p.limited || p.sandboxID != "" && !p.fullAccess
 }
 
 func (p principal) admin() bool {
-	return p.user.Admin && !p.scoped()
+	return p.user.Admin && !p.scoped() && !p.readOnly
 }
 
 type principalKey struct{}
@@ -75,7 +77,7 @@ func principalFrom(ctx context.Context) principal {
 func (s *Server) authenticate(r *http.Request) (principal, bool) {
 	ctx := r.Context()
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
-		return s.tokenPrincipal(ctx, strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")))
+		return s.requestTokenPrincipal(r, strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")))
 	}
 	if !cookieRequestAllowed(r) {
 		return principal{}, false
@@ -132,6 +134,14 @@ func (s *Server) cookieSession(r *http.Request) (string, string, bool) {
 	return hash, userID, err == nil
 }
 
+func (s *Server) requestTokenPrincipal(r *http.Request, token string) (principal, bool) {
+	p, ok := s.tokenPrincipal(r.Context(), token)
+	if !ok || p.readOnly && !readOnlyRoutes[r.Pattern] {
+		return principal{}, false
+	}
+	return p, true
+}
+
 func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, bool) {
 	owner, err := s.store.APITokenByHash(ctx, hashToken(token))
 	if err != nil {
@@ -145,7 +155,7 @@ func (s *Server) tokenPrincipal(ctx context.Context, token string) (principal, b
 	if owner.GrantID != "" {
 		user.Admin = false
 	}
-	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin, tokenID: owner.TokenID, grantID: owner.GrantID}, true
+	return principal{user: user, sandboxID: owner.SandboxID, fullAccess: owner.SandboxAdmin, tokenID: owner.TokenID, grantID: owner.GrantID, limited: owner.Limited, readOnly: owner.ReadOnly}, true
 }
 
 func (s *Server) authenticated(r *http.Request) bool {
@@ -155,8 +165,8 @@ func (s *Server) authenticated(r *http.Request) bool {
 
 func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return s.sandboxAuth(func(w http.ResponseWriter, r *http.Request) {
-		if principalFrom(r.Context()).scoped() {
-			writeError(w, http.StatusForbidden, "sandbox tokens can only manage the sandboxes they created")
+		if p := principalFrom(r.Context()); p.scoped() {
+			writeError(w, http.StatusForbidden, scopedRefusal(p))
 			return
 		}
 		next(w, r)
@@ -178,6 +188,10 @@ func (s *Server) sandboxAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, ok := s.authenticate(r)
 		if !ok {
+			if s.readOnlyTokenRefused(r) {
+				writeError(w, http.StatusForbidden, "this API token is read-only: it can list and read sandboxes, sessions, templates and routines, and change nothing")
+				return
+			}
 			s.challengeMCPClient(w, r)
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
@@ -229,6 +243,9 @@ func (s *Server) manages(ctx context.Context, p principal, rec store.SandboxReco
 	}
 	if !p.scoped() {
 		return true
+	}
+	if p.limited {
+		return !rec.Admin && s.tokenReachesLineage(ctx, p.tokenID, rec)
 	}
 	parent := rec.ParentID
 	for depth := 0; parent != "" && depth < 32; depth++ {
@@ -314,6 +331,10 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 const maxTokenLifetime = 5 * 365 * 24 * time.Hour
 
 func (s *Server) newAPIToken(ctx context.Context, userID, name string, expiresAt *time.Time) (api.APIToken, error) {
+	return s.newScopedAPIToken(ctx, userID, name, expiresAt, api.APIToken{})
+}
+
+func (s *Server) newScopedAPIToken(ctx context.Context, userID, name string, expiresAt *time.Time, scope api.APIToken) (api.APIToken, error) {
 	raw := "ent_" + randomHex(24)
 	t := api.APIToken{
 		ID:        randomID(10),
@@ -322,6 +343,9 @@ func (s *Server) newAPIToken(ctx context.Context, userID, name string, expiresAt
 		Token:     raw,
 		CreatedAt: time.Now().UTC(),
 		ExpiresAt: expiresAt,
+		ReadOnly:  scope.ReadOnly,
+		Limited:   scope.Limited,
+		Sandboxes: scope.Sandboxes,
 	}
 	if err := s.store.CreateAPIToken(ctx, t, hashToken(raw), userID); err != nil {
 		return t, err
@@ -369,6 +393,42 @@ func (s *Server) handleSignOutEverywhere(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, api.SignOutEverywhereResult{EndedSessions: sessions, RevokedTokens: tokens})
 }
 
+func (s *Server) tokenReachesLineage(ctx context.Context, tokenID string, rec store.SandboxRecord) bool {
+	current := rec
+	for range 32 {
+		reached, err := s.store.TokenReaches(ctx, tokenID, current.ID)
+		if err != nil {
+			return false
+		}
+		if reached {
+			return true
+		}
+		if current.ParentID == "" {
+			return false
+		}
+		if current, err = s.store.Sandbox(ctx, current.ParentID); err != nil {
+			return false
+		}
+	}
+	return false
+}
+
+func scopedRefusal(p principal) string {
+	if p.limited {
+		return "this API token is limited to certain sandboxes: it can't reach account settings, tokens, routines or other sandboxes"
+	}
+	return "sandbox tokens can only manage the sandboxes they created"
+}
+
+func (s *Server) readOnlyTokenRefused(r *http.Request) bool {
+	h := r.Header.Get("Authorization")
+	if !strings.HasPrefix(h, "Bearer ") {
+		return false
+	}
+	owner, err := s.store.APITokenByHash(r.Context(), hashToken(strings.TrimSpace(strings.TrimPrefix(h, "Bearer "))))
+	return err == nil && owner.ReadOnly
+}
+
 func (s *Server) handleListTokens(w http.ResponseWriter, r *http.Request) {
 	tokens, err := s.store.ListAPITokens(r.Context(), principalFrom(r.Context()).user.ID)
 	if err != nil {
@@ -397,7 +457,13 @@ func (s *Server) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	t, err := s.newAPIToken(r.Context(), principalFrom(r.Context()).user.ID, req.Name, expiresAt)
+	p := principalFrom(r.Context())
+	scope, err := s.tokenScope(r.Context(), p, req)
+	if err != nil {
+		writeFailure(w, err)
+		return
+	}
+	t, err := s.newScopedAPIToken(r.Context(), p.user.ID, req.Name, expiresAt, scope)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -42,38 +43,52 @@ func tokensCmd() *cobra.Command {
 					if t.ExpiresAt != nil {
 						expires = until(*t.ExpiresAt)
 					}
-					rows = append(rows, []string{t.ID, bold(t.Name), dim(t.Prefix + "…"), ago(t.CreatedAt), last, expires})
+					rows = append(rows, []string{t.ID, bold(t.Name), dim(t.Prefix + "…"), tokenAccess(t), tokenReach(t), ago(t.CreatedAt), last, expires})
 				}
-				table([]string{"id", "name", "token", "created", "last used", "expires"}, rows)
+				table([]string{"id", "name", "token", "access", "sandboxes", "created", "last used", "expires"}, rows)
 			})
 		},
 	}
 	var expiresIn string
+	var readOnly, isolated bool
+	var sandboxes []string
 	createCmd := &cobra.Command{
-		Use:     "create <name>",
-		Short:   "Make an API token for a script or CI; it is printed only once",
-		Example: "  ent tokens create ci --expires 90d",
+		Use:   "create <name>",
+		Short: "Make an API token for a script or CI; it is printed only once",
+		Long: `Make an API token for a script or CI; it is printed only once.
+
+By default a token can do everything you can. Narrow it down:
+
+  --read-only    it can list and read sandboxes, sessions, templates and routines, and change nothing
+  --sandbox      it reaches only the sandboxes you name (repeat the flag), the sandboxes it creates itself and the ones they create; never your settings, tokens, routines or other sandboxes
+  --isolated     like --sandbox, but it starts with no sandboxes at all and only sees the ones it creates
+
+Limited and read-only tokens never carry admin rights, and admin sandboxes are out of their reach.`,
+		Example: "  ent tokens create ci --expires 90d --isolated\n  ent tokens create deploy --sandbox web --sandbox api\n  ent tokens create dashboard --read-only",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
 			if err != nil {
 				return err
 			}
-			t, err := c.CreateAPIToken(cmd.Context(), api.CreateAPITokenRequest{Name: args[0], ExpiresIn: expiresIn})
+			t, err := c.CreateAPIToken(cmd.Context(), api.CreateAPITokenRequest{Name: args[0], ExpiresIn: expiresIn, ReadOnly: readOnly, Limited: isolated, Sandboxes: sandboxes})
 			if err != nil {
 				return err
 			}
 			return output(t, func() {
 				if t.ExpiresAt != nil {
-					success("created token %s, expires %s", bold(t.Name), t.ExpiresAt.Local().Format("2 Jan 2006 15:04"))
+					success("created token %s (%s, sandboxes: %s), expires %s", bold(t.Name), tokenAccess(t), tokenReach(t), t.ExpiresAt.Local().Format("2 Jan 2006 15:04"))
 				} else {
-					success("created token %s", bold(t.Name))
+					success("created token %s (%s, sandboxes: %s)", bold(t.Name), tokenAccess(t), tokenReach(t))
 				}
 				fmt.Println(t.Token)
 			})
 		},
 	}
 	createCmd.Flags().StringVar(&expiresIn, "expires", "", "stop working after this long, such as 12h, 30d or 365d (default never)")
+	createCmd.Flags().BoolVar(&readOnly, "read-only", false, "only list and read; change nothing")
+	createCmd.Flags().StringArrayVar(&sandboxes, "sandbox", nil, "reach only this sandbox and the ones the token creates (repeatable)")
+	createCmd.Flags().BoolVar(&isolated, "isolated", false, "reach only the sandboxes the token creates itself")
 	revokeCmd := &cobra.Command{
 		Use:     "revoke <id>",
 		Aliases: []string{"rm"},
@@ -121,6 +136,42 @@ func tokensCmd() *cobra.Command {
 	everywhereCmd.Flags().BoolVar(&keepThis, "keep-this", false, "keep the token this CLI uses")
 	cmd.AddCommand(lsCmd, createCmd, revokeCmd, everywhereCmd)
 	return cmd
+}
+
+func tokenAccess(t api.APIToken) string {
+	switch {
+	case t.Connector:
+		return "connected app"
+	case t.ReadOnly:
+		return "read-only"
+	}
+	return "full"
+}
+
+func tokenReach(t api.APIToken) string {
+	if !t.Limited {
+		return "all"
+	}
+	var granted []string
+	created := 0
+	for _, sb := range t.Sandboxes {
+		if sb.Created {
+			created++
+		} else {
+			granted = append(granted, sb.Name)
+		}
+	}
+	if t.ReadOnly {
+		return strings.Join(granted, ", ")
+	}
+	reach := "its own"
+	if len(granted) > 0 {
+		reach = strings.Join(granted, ", ") + " + its own"
+	}
+	if created > 0 {
+		reach += fmt.Sprintf(" (%d)", created)
+	}
+	return reach
 }
 
 func until(t time.Time) string {

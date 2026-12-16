@@ -64,7 +64,13 @@ ent connects third-party apps (Linear, Notion, Sentry, Figma, Jira, Supabase, Ne
 
 ## API tokens
 
-Settings → API tokens creates tokens for the `ent` CLI and scripts.
+Settings → API tokens creates tokens for the `ent` CLI and scripts (`ent tokens create <name>` from a terminal). A token can be narrowed when it is made, and the limits hold for the REST API, the CLI and the remote MCP server alike:
+
+- Access: Full access (everything the user can do) or Read-only (`--read-only`): it can list and read sandboxes, sessions and their messages, templates and routines, and change nothing. It cannot read environment variables, saved logins, tokens or settings, open terminals or desktops, or run commands.
+- Sandboxes: All sandboxes, Only sandboxes it creates (`--isolated`: it starts with none, like a sandbox's own token), or Chosen sandboxes (`--sandbox web --sandbox api`: those and the ones it creates). A limited token never reaches account settings, environment variables, tokens, routines, shared sandboxes or admin sandboxes. A read-only token must name its sandboxes if it is limited, since it cannot create any.
+- Limited and read-only tokens never carry admin rights, even when an admin makes them. Each token's limits show under its name in Settings → API tokens and in `ent tokens ls`.
+
+A token that can run commands in a sandbox can read what the sandbox holds, including the owner's environment variables, Claude login and GitHub access, so for CI prefer an isolated token with an expiry (`ent tokens create ci --isolated --expires 90d`).
 
 ## Cost
 

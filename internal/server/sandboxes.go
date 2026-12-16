@@ -374,9 +374,10 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 			ParentID:  principalFrom(r.Context()).sandboxID,
 			UserID:    owner.ID,
 		},
-		Env:           req.Env,
-		DisabledTools: api.ApplyTools(nil, req.Tools),
-		AutoStop:      autoStop,
+		Env:            req.Env,
+		DisabledTools:  api.ApplyTools(nil, req.Tools),
+		AutoStop:       autoStop,
+		CreatedByToken: creatorToken(principalFrom(r.Context())),
 	}
 	if rec.Repos == nil {
 		rec.Repos = []string{}

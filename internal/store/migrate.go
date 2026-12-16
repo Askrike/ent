@@ -85,6 +85,7 @@ var migrations = []migration{
 	execAll(oauthSchema...),
 	execAll(`ALTER TABLE claude_sessions ADD COLUMN subagent_model TEXT NOT NULL DEFAULT ''`),
 	execAll(`ALTER TABLE sandboxes ADD COLUMN active_at INTEGER`),
+	execAll(tokenScopesSchema...),
 }
 
 func schemaVersion(ctx context.Context, db *DB) (int, error) {

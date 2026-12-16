@@ -206,6 +206,7 @@ func (s *Server) createRestoreRecord(ctx context.Context, owner api.User, name s
 			ParentID:  principalFrom(ctx).sandboxID,
 			UserID:    owner.ID,
 		},
+		CreatedByToken: creatorToken(principalFrom(ctx)),
 	}
 	if err := s.store.CreateSandbox(ctx, rec); err != nil {
 		return store.SandboxRecord{}, nameTakenOr(err, rec.Name)

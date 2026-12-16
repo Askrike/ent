@@ -462,7 +462,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /download/{name}", s.handleDownload)
 	mux.HandleFunc("GET /api/v1/tls/ask", s.handleTLSAsk)
 	mux.HandleFunc("/x/", s.handleExtensionRoute)
-	mux.HandleFunc("/mcp", s.auth(s.handleMCP))
+	mux.HandleFunc("/mcp", s.sandboxAuth(s.handleMCP))
 	mux.HandleFunc("GET /.well-known/oauth-protected-resource", s.handleProtectedResourceMetadata)
 	mux.HandleFunc("GET /.well-known/oauth-protected-resource/mcp", s.handleProtectedResourceMetadata)
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.handleAuthorizationServerMetadata)

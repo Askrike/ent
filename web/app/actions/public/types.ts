@@ -211,6 +211,15 @@ export interface ApiToken {
   lastUsedAt?: string
   expiresAt?: string
   connector?: boolean
+  readOnly?: boolean
+  limited?: boolean
+  sandboxes?: TokenSandbox[]
+}
+
+export interface TokenSandbox {
+  id: string
+  name: string
+  created?: boolean
 }
 
 export interface Status {

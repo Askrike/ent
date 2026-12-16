@@ -211,6 +211,9 @@ func (s *Store) SuspendUser(ctx context.Context, id, reason string, at time.Time
 			return err
 		}
 	}
+	if err := pruneTokenSandboxes(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit()
 }
 

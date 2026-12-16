@@ -154,6 +154,9 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 		DisabledTools: api.ApplyTools(src.DisabledTools, c.tools),
 		AutoStop:      c.autoStop,
 	}
+	if c.backingFor == "" {
+		rec.CreatedByToken = creatorToken(principalFrom(ctx))
+	}
 	if rec.Repos == nil {
 		rec.Repos = []string{}
 	}
