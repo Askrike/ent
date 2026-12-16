@@ -55,8 +55,8 @@ describe('fitAdvice', () => {
 
 describe('fitProblem', () => {
   it('explains when no worker has room', () => {
-    assert.equal(fitProblem(8192, [worker(32052, 30208)]), 'Needs 8 GB, 0.8 GB free')
-    assert.equal(fitProblem(1536, [worker(32052, 30208)]), 'Needs 1.5 GB, 0.8 GB free')
+    assert.equal(fitProblem(8192, [worker(32052, 30208)]), 'Needs 8 GB memory, 0.8 GB free')
+    assert.equal(fitProblem(1536, [worker(32052, 30208)]), 'Needs 1.5 GB memory, 0.8 GB free')
   })
 
   it('stays quiet when something fits or nothing is known', () => {

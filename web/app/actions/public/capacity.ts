@@ -69,7 +69,7 @@ function diskShortOn(memoryMB: number, diskGB: number, workers: Capacity[]) {
 export function fitProblem(memoryMB: number, workers: Capacity[], diskGB = 0) {
   if (workers.length === 0) return null
   let free = mostFreeMemoryMB(workers)
-  if (free < memoryMB) return `Needs ${formatMemory(memoryMB)}, ${formatFreeMemory(free)} free`
+  if (free < memoryMB) return `Needs ${formatMemory(memoryMB)} memory, ${formatFreeMemory(free)} free`
   let short = diskShortOn(memoryMB, diskGB, workers)
   return short ? `Needs ${diskGB} GB disk, ${mostFreeDiskGB(short)} GB free` : null
 }
