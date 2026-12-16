@@ -437,7 +437,12 @@ func (m *Manager) watch(v *VM) {
 		stopUnit(vmUnit(v.ID))
 		deleteTap(v.Tap, v.IP, v.MAC)
 		v.PID = 0
-		if v.State != api.SandboxDeleting {
+		switch v.State {
+		case api.SandboxDeleting:
+		case api.SandboxError:
+			v.Desired = "stopped"
+			m.save(v)
+		default:
 			v.Desired = "stopped"
 			m.setState(v, api.SandboxStopped, "")
 		}
