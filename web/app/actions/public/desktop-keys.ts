@@ -14,3 +14,16 @@ export const modifierKeysyms = { control: 0xffe3, shift: 0xffe1, superLeft: 0xff
 export function isPasteShortcut(event: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }) {
   return event.key.toLowerCase() === 'v' && (event.ctrlKey || event.metaKey) && !event.altKey
 }
+
+type ShortcutEvent = { key: string; code: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean }
+
+export function isCopyShortcut(event: ShortcutEvent) {
+  let key = event.key.toLowerCase()
+  return (key === 'c' || key === 'x') && (event.ctrlKey || event.metaKey) && !event.altKey
+}
+
+// Linux apps in the desktop copy, cut, undo and select with Ctrl, which a Mac keyboard puts
+// on Cmd: Cmd plus a letter or digit is sent to the desktop as Ctrl plus that key.
+export function isMacCommandShortcut(event: ShortcutEvent, mac: boolean) {
+  return mac && event.metaKey && !event.ctrlKey && !event.altKey && /^(Key[A-Z]|Digit\d)$/.test(event.code)
+}

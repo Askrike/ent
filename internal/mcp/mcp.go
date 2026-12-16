@@ -572,7 +572,7 @@ func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 			return withSessionLink(text(out), c, out.Session.SandboxID, out.Session.ID), nil, nil
 		})
 
-	addTool(s, &sdk.Tool{Name: "list_sessions", Description: "List Claude sessions, in one sandbox or all, with whether each is working, waiting for the user or idle."},
+	addTool(s, &sdk.Tool{Name: "list_sessions", Description: "List Claude sessions, in one sandbox or all, with whether each is working, waiting for the user or idle, and whether it is unread for the user."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in listSessionsInput) (*sdk.CallToolResult, any, error) {
 			var list []api.ClaudeSession
 			var err error
@@ -585,6 +585,14 @@ func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 				return nil, nil, err
 			}
 			return text(list), nil, nil
+		})
+
+	addTool(s, &sdk.Tool{Name: "mark_read", Description: "Mark a Claude session as read for the user, so it no longer shows as unread (waiting for them) in the dashboard. Use it for sessions you orchestrate once you have handled their reply, so finished work does not look like a to-do. It shows as unread again when the session replies after this."},
+		func(ctx context.Context, _ *sdk.CallToolRequest, in sessionInput) (*sdk.CallToolResult, any, error) {
+			if err := c.MarkSessionRead(ctx, in.Sandbox, in.Session); err != nil {
+				return nil, nil, err
+			}
+			return text("marked read"), nil, nil
 		})
 
 	addTool(s, &sdk.Tool{Name: "stop_session", Description: "Stop a running Claude session. Its transcript stays, and a later message resumes it."},
@@ -880,6 +888,7 @@ var additiveTools = map[string]string{
 	"host_port":         "Share a port",
 	"start_session":     "Start a Claude session",
 	"send_message":      "Message a Claude session",
+	"mark_read":         "Mark a Claude session read",
 	"create_routine":    "Create a routine",
 	"update_routine":    "Change a routine",
 	"run_routine":       "Run a routine",

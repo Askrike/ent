@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { desktopKeysyms, isPasteShortcut, keysymFor } from './desktop-keys.ts'
+import { desktopKeysyms, isCopyShortcut, isMacCommandShortcut, isPasteShortcut, keysymFor } from './desktop-keys.ts'
 
 describe('keysymFor', () => {
   it('uses the character code for Latin-1', () => {
@@ -33,5 +33,37 @@ describe('isPasteShortcut', () => {
     assert.equal(isPasteShortcut(key('v')), false)
     assert.equal(isPasteShortcut(key('c', { ctrlKey: true })), false)
     assert.equal(isPasteShortcut(key('v', { ctrlKey: true, altKey: true })), false)
+  })
+})
+
+describe('isCopyShortcut', () => {
+  let key = (key: string, mods: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean } = {}) => ({ key, code: 'Key' + key.toUpperCase(), ctrlKey: false, metaKey: false, altKey: false, ...mods })
+
+  it('matches copy and cut with Ctrl or Cmd, Shift included', () => {
+    assert.equal(isCopyShortcut(key('c', { ctrlKey: true })), true)
+    assert.equal(isCopyShortcut(key('C', { ctrlKey: true })), true)
+    assert.equal(isCopyShortcut(key('x', { metaKey: true })), true)
+  })
+
+  it('ignores plain letters and Alt combinations', () => {
+    assert.equal(isCopyShortcut(key('c')), false)
+    assert.equal(isCopyShortcut(key('c', { ctrlKey: true, altKey: true })), false)
+    assert.equal(isCopyShortcut(key('v', { ctrlKey: true })), false)
+  })
+})
+
+describe('isMacCommandShortcut', () => {
+  let event = (code: string, mods: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean } = {}) => ({ key: code.slice(-1).toLowerCase(), code, ctrlKey: false, metaKey: false, altKey: false, ...mods })
+
+  it('turns Cmd plus a letter or digit into Ctrl on a Mac', () => {
+    assert.equal(isMacCommandShortcut(event('KeyC', { metaKey: true }), true), true)
+    assert.equal(isMacCommandShortcut(event('Digit1', { metaKey: true }), true), true)
+  })
+
+  it('leaves other platforms, other keys and other modifiers alone', () => {
+    assert.equal(isMacCommandShortcut(event('KeyC', { metaKey: true }), false), false)
+    assert.equal(isMacCommandShortcut(event('Tab', { metaKey: true }), true), false)
+    assert.equal(isMacCommandShortcut(event('KeyC', { metaKey: true, altKey: true }), true), false)
+    assert.equal(isMacCommandShortcut(event('KeyC'), true), false)
   })
 })
