@@ -142,6 +142,11 @@ type SessionModel struct {
 	Model string `json:"model"`
 }
 
+type SessionModelChange struct {
+	Model   string `json:"model"`
+	Confirm bool   `json:"confirm,omitempty"`
+}
+
 type SessionModelSettings struct {
 	Model         string  `json:"model"`
 	SubagentModel *string `json:"subagentModel,omitempty"`

@@ -904,10 +904,17 @@ export const SessionView = clientEntry(
                     let model = select.value
                     if (!model) return
                     try {
-                      await changeModel(target, model)
-                      chosenModel = { sessionId: session.id, model, from: session.model ?? '', at: Date.now() }
-                      toast.success(`Switching to ${modelLabel(model)}`)
-                      refreshSoon(2500)
+                      let { confirm } = await changeModel(target, model)
+                      if (confirm) {
+                        select.value = shownModelFamily()
+                        toast.info(`Confirm the switch to ${modelLabel(model)}`, 'Claude asks below: the next reply re-reads the whole conversation, so it is slower and uses more tokens.')
+                        refreshSoon(500)
+                        scrollToBottom('smooth')
+                      } else {
+                        chosenModel = { sessionId: session.id, model, from: session.model ?? '', at: Date.now() }
+                        toast.success(`Switching to ${modelLabel(model)}`)
+                        refreshSoon(2500)
+                      }
                     } catch (caught) {
                       select.value = shownModelFamily()
                       toast.error('Could not change the model', errorMessage(caught))

@@ -157,7 +157,7 @@ func (s *Server) handleSessionModel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-	s.awaitCommandTaken(ctx, rec.ID, pane)
+	confirm := s.awaitCommandTaken(ctx, rec.ID, pane)
 	if draft != "" {
 		held = false
 		go func() {
@@ -165,7 +165,7 @@ func (s *Server) handleSessionModel(w http.ResponseWriter, r *http.Request) {
 			s.restoreDraft(context.WithoutCancel(ctx), rec.ID, pane, draft)
 		}()
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, http.StatusOK, api.SessionModelChange{Model: in.Model, Confirm: confirm})
 }
 
 func (s *Server) restoreDraft(ctx context.Context, sandboxID, pane, draft string) {
@@ -198,23 +198,38 @@ func (s *Server) modelSwitchLock(sandboxID, sessionID string) *sync.Mutex {
 	return lock.(*sync.Mutex)
 }
 
-func (s *Server) awaitCommandTaken(ctx context.Context, sandboxID, pane string) {
+func (s *Server) awaitCommandTaken(ctx context.Context, sandboxID, pane string) bool {
 	deadline := time.Now().Add(commandTakenWithin)
+	var takenAt time.Time
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():
-			return
+			return false
 		case <-time.After(commandTakenPoll):
 		}
-		if draft, ok := s.paneDraft(ctx, sandboxID, pane); ok && draft == "" {
-			return
+		screen, err := s.sandboxOutput(ctx, sandboxID, colourCaptureScript(pane), paneScreenLimit)
+		if err != nil {
+			continue
+		}
+		if waitsForAnswer(colourScreenPrompt(screen)) {
+			return true
+		}
+		if draft, ok := tuipane.InputDraft(screen); ok && draft == "" {
+			if takenAt.IsZero() {
+				takenAt = time.Now()
+			}
+			if time.Since(takenAt) >= confirmOpensWithin {
+				return false
+			}
 		}
 	}
+	return false
 }
 
 const (
 	commandTakenPoll        = 250 * time.Millisecond
 	commandTakenWithin      = 3 * time.Second
+	confirmOpensWithin      = time.Second
 	draftRestorePoll        = 700 * time.Millisecond
 	draftRestoreSteadyPolls = 2
 	draftRestoreWithin      = 2 * time.Minute

@@ -94,5 +94,6 @@ export async function runSteps(target: SessionTarget, steps: InputStep[]) {
 }
 
 export async function changeModel(target: SessionTarget, model: string) {
-  await api(`${sessionPath(target)}/model`, { method: 'POST', body: { model } })
+  let change = await api<{ model: string; confirm?: boolean } | null>(`${sessionPath(target)}/model`, { method: 'POST', body: { model } })
+  return { confirm: change?.confirm === true }
 }
