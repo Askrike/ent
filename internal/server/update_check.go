@@ -370,7 +370,7 @@ func (s *Server) handleUpdateWorker(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		msg := err.Error()
 		if strings.Contains(msg, "unknown request") {
-			msg = "this worker's build is too old to update on request; update it by hand, after which it keeps itself current"
+			msg = "this worker runs a build from before Update now; it fetches the control plane's build by itself within 30 minutes, or update it by hand"
 		}
 		writeError(w, http.StatusBadGateway, msg)
 		return
