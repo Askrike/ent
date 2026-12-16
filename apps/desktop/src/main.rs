@@ -6,12 +6,15 @@ mod bench;
 mod desktop_view;
 mod dialogs;
 mod ext_page;
+mod inbox;
 mod input;
 mod markdown;
 mod models;
+mod new_session;
 mod notify;
 mod pages;
 mod palette;
+mod sessions_page;
 mod settings;
 mod signin;
 mod store;
@@ -67,6 +70,7 @@ fn main() {
         input::bind_keys(cx);
         transcript::bind_keys(cx);
         dialogs::bind_keys(cx);
+        new_session::bind_keys(cx);
         workspace::bind_keys(cx);
         cx.on_action(|_: &workspace::Quit, cx| cx.quit());
         if let Some(bench) = bench::from_args(&args) {

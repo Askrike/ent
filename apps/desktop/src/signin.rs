@@ -226,7 +226,7 @@ impl Render for SignIn {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(ui::icon(Icon::Sandbox, 30., theme.accent_text)),
+                            .child(ui::icon(Icon::Logo, 32., theme.accent_text)),
                     )
                     .child(div().pt_2().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(theme.text).child(if adding { "Add a server" } else { "Welcome to ent" }))
                     .child(div().text_center().text_size(px(13.)).line_height(px(18.)).text_color(theme.muted).child(if adding {

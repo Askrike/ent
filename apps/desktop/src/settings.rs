@@ -45,6 +45,10 @@ pub struct Settings {
     pub quiet: bool,
     pub last_model: Option<String>,
     pub last_subagent_model: Option<String>,
+    pub last_sandbox: Option<String>,
+    pub folders: std::collections::BTreeMap<String, String>,
+    pub sort_by_opened: bool,
+    pub open_families: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

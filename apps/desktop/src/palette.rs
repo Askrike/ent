@@ -46,6 +46,9 @@ pub enum Command {
     SwitchModel(String, String, String),
     ArchiveSession(String, String),
     RestoreSession(String, String),
+    StopSession(String, String),
+    DeleteSession(String, String),
+    MarkAllRead,
     OpenDashboard,
     CheckForUpdates,
     RestartToUpdate,
@@ -69,6 +72,7 @@ pub enum PaletteEvent {
 pub struct Palette {
     input: Entity<TextInput>,
     items: Vec<PaletteItem>,
+    search_text: Vec<String>,
     matches: Vec<(usize, Vec<usize>)>,
     selected: usize,
     scroll: UniformListScrollHandle,
@@ -92,6 +96,7 @@ impl Palette {
         let mut palette = Self {
             input,
             items,
+            search_text: Vec::new(),
             matches: Vec::new(),
             selected: 0,
             scroll: UniformListScrollHandle::new(),
@@ -99,6 +104,15 @@ impl Palette {
         };
         palette.filter(cx);
         palette
+    }
+
+    pub fn items(&self) -> &[PaletteItem] {
+        &self.items
+    }
+
+    pub fn set_search_text(&mut self, texts: Vec<String>, cx: &mut Context<Self>) {
+        self.search_text = texts.into_iter().map(|t| t.to_lowercase()).collect();
+        self.filter(cx);
     }
 
     fn filter(&mut self, cx: &mut Context<Self>) {
@@ -112,10 +126,15 @@ impl Palette {
                     return Some((0, i, Vec::new()));
                 }
                 let haystack = format!("{} {}", item.label, item.detail);
-                fuzzy(&query, &haystack).map(|(score, positions)| {
-                    let label_len = item.label.len();
-                    (score, i, positions.into_iter().filter(|p| *p < label_len).collect())
-                })
+                fuzzy(&query, &haystack)
+                    .map(|(score, positions)| {
+                        let label_len = item.label.len();
+                        (score, i, positions.into_iter().filter(|p| *p < label_len).collect())
+                    })
+                    .or_else(|| {
+                        let extra = self.search_text.get(i).filter(|t| !t.is_empty())?;
+                        query.split_whitespace().all(|word| extra.contains(word)).then(|| (-1000, i, Vec::new()))
+                    })
             })
             .collect();
         if !query.is_empty() {

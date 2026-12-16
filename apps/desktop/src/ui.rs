@@ -23,7 +23,8 @@ macro_rules! icons {
 icons!(
     "sandbox", "message", "repeat", "terminal", "monitor", "play", "stop", "plus", "copy", "check", "x",
     "external", "globe", "key", "chevronRight", "chevronDown", "search", "pencil", "arrowUp", "fileText",
-    "filePen", "listChecks", "help", "bot", "wrench", "clock", "overview", "template", "settings", "fork", "restart", "trash", "lock",
+    "filePen", "listChecks", "help", "bot", "wrench", "clock", "template", "settings", "fork", "restart", "trash", "lock",
+    "folder", "archive", "archiveRestore", "book", "sort", "paperclip", "sparkles", "spinner", "circle", "logout", "logo",
 );
 
 impl AssetSource for Assets {
@@ -64,13 +65,23 @@ pub enum Icon {
     Bot,
     Wrench,
     Clock,
-    Overview,
     Template,
     Settings,
     Fork,
     Restart,
     Trash,
     Lock,
+    Folder,
+    Archive,
+    ArchiveRestore,
+    Book,
+    Sort,
+    Paperclip,
+    Sparkles,
+    Spinner,
+    Circle,
+    Logout,
+    Logo,
 }
 
 impl Icon {
@@ -102,13 +113,23 @@ impl Icon {
             Icon::Bot => "icons/bot.svg",
             Icon::Wrench => "icons/wrench.svg",
             Icon::Clock => "icons/clock.svg",
-            Icon::Overview => "icons/overview.svg",
             Icon::Template => "icons/template.svg",
             Icon::Settings => "icons/settings.svg",
             Icon::Fork => "icons/fork.svg",
             Icon::Restart => "icons/restart.svg",
             Icon::Trash => "icons/trash.svg",
             Icon::Lock => "icons/lock.svg",
+            Icon::Folder => "icons/folder.svg",
+            Icon::Archive => "icons/archive.svg",
+            Icon::ArchiveRestore => "icons/archiveRestore.svg",
+            Icon::Book => "icons/book.svg",
+            Icon::Sort => "icons/sort.svg",
+            Icon::Paperclip => "icons/paperclip.svg",
+            Icon::Sparkles => "icons/sparkles.svg",
+            Icon::Spinner => "icons/spinner.svg",
+            Icon::Circle => "icons/circle.svg",
+            Icon::Logout => "icons/logout.svg",
+            Icon::Logo => "icons/logo.svg",
         }
     }
 }

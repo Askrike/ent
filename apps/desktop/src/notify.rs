@@ -26,9 +26,48 @@ fn command(title: &str, body: &str) -> Option<Command> {
     Some(command)
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(target_os = "windows")]
+const WINDOWS_TOAST: &str = r#"
+$ErrorActionPreference = 'Stop'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$title = [System.Security.SecurityElement]::Escape($env:ENT_NOTIFY_TITLE)
+$body = [System.Security.SecurityElement]::Escape($env:ENT_NOTIFY_BODY)
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$xml.LoadXml("<toast><visual><binding template='ToastGeneric'><text>$title</text><text>$body</text></binding></visual></toast>")
+$app = '{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powershell.exe'
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($app).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+"#;
+
+#[cfg(target_os = "windows")]
+fn command(title: &str, body: &str) -> Option<Command> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let mut command = Command::new("powershell.exe");
+    command
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", WINDOWS_TOAST])
+        .env("ENT_NOTIFY_TITLE", title)
+        .env("ENT_NOTIFY_BODY", body)
+        .creation_flags(CREATE_NO_WINDOW);
+    Some(command)
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
 fn command(_: &str, _: &str) -> Option<Command> {
     None
+}
+
+const BODY_LIMIT: usize = 180;
+
+pub fn body(what: &str, sandbox: &str, detail: &str) -> String {
+    let lead = format!("Claude {what} · {sandbox}");
+    let detail = detail.split_whitespace().collect::<Vec<_>>().join(" ");
+    if detail.is_empty() {
+        return lead;
+    }
+    let chars: Vec<char> = detail.chars().collect();
+    let detail = if chars.len() > BODY_LIMIT { format!("{}…", chars[..BODY_LIMIT - 1].iter().collect::<String>()) } else { detail };
+    format!("{lead}\n{detail}")
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -58,6 +97,12 @@ mod tests {
 
     fn mark(needs_you: bool, working: bool) -> SessionMark {
         SessionMark { needs_you, working }
+    }
+
+    #[test]
+    fn words_bodies_like_web_push() {
+        assert_eq!(body("finished", "box", "  line one\n\nline   two "), "Claude finished · box\nline one line two");
+        assert_eq!(body("needs you", "box", ""), "Claude needs you · box");
     }
 
     #[test]
