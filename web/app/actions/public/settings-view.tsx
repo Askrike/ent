@@ -149,6 +149,10 @@ export const SettingsView = clientEntry(
       claudeAccounts = next.map((account) => ({ ...account, usage: account.usage ?? usage.get(account.id) }))
     }
 
+    function claudeSignedOut() {
+      return Boolean(claudeAccounts?.length) && (claudeAccounts ?? []).every((account) => account.usage?.status === 'unauthorized')
+    }
+
     function claudeAccountCount() {
       return claudeAccounts?.length ?? (integrations.claude.configured ? 1 : 0)
     }
@@ -182,6 +186,7 @@ export const SettingsView = clientEntry(
 
     function claudeTone(account: ClaudeAccount) {
       let windows = account.usage?.windows ?? []
+      if (account.usage?.status === 'unauthorized') return 'signedOut'
       if (account.usage?.status === 'rejected' || windows.some((window) => window.utilization >= 100)) return 'limit'
       if (account.usage?.status === 'allowed_warning' || windows.some((window) => window.utilization >= 80)) return 'low'
       return 'ok'
@@ -242,6 +247,7 @@ export const SettingsView = clientEntry(
                   <strong>{name}</strong>
                   {account.label && account.account && <span class="muted small">{account.account}</span>}
                   {account.active && <span class="badge success">In use</span>}
+                  {tone === 'signedOut' && <span class="badge warn">Signed out</span>}
                   {tone === 'limit' && <span class="badge warn">Limit reached</span>}
                   {tone === 'low' && <span class="badge warn">Running low</span>}
                 </>
@@ -736,7 +742,9 @@ export const SettingsView = clientEntry(
                     <div class="spacer">
                       <h2 class="integration-title" id="claude-title">
                         Claude Code
-                        {claude.configured ? (
+                        {claude.configured && claudeSignedOut() ? (
+                          <span class="badge warn">Sign in again</span>
+                        ) : claude.configured ? (
                           <span class="badge success">{claudeAccountCount() > 1 ? `${claudeAccountCount()} accounts` : 'Signed in'}</span>
                         ) : (
                           <span class="badge">Not signed in</span>

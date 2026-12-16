@@ -54,7 +54,7 @@ func (s *Server) handleSetClaude(w http.ResponseWriter, r *http.Request) {
 	}
 	token := strings.TrimSpace(req.Token)
 	if !strings.HasPrefix(token, "sk-ant-") {
-		writeError(w, http.StatusBadRequest, "that does not look like a Claude token; sign in with 'ent config claude' or paste the sk-ant-oat… value from 'claude setup-token'")
+		writeError(w, http.StatusBadRequest, "That is not a Claude token. Run claude setup-token where Claude Code is installed and paste the sk-ant-oat… value it prints.")
 		return
 	}
 	kind := "oauth"

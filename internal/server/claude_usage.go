@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -100,7 +101,7 @@ func fetchClaudeUsage(ctx context.Context, token string) api.ClaudeUsage {
 		return usage
 	}
 	if status == "unauthorized" {
-		usage.Status, usage.Error = status, "Claude rejected this token; sign in to this account again"
+		usage.Status, usage.Error = status, claudeSignedOutMessage
 		return usage
 	}
 	windows, status, err = claudeUsageFromProbe(ctx, token)
@@ -170,7 +171,7 @@ func claudeUsageFromProbe(ctx context.Context, token string) ([]api.ClaudeUsageW
 			return windows, status, nil
 		}
 		if code == http.StatusUnauthorized || code == http.StatusForbidden {
-			return nil, "unauthorized", fmt.Errorf("Claude rejected this token; sign in to this account again")
+			return nil, "unauthorized", errors.New(claudeSignedOutMessage)
 		}
 		lastErr = err
 	}
@@ -288,3 +289,5 @@ func claudeStatusFromWindows(windows []api.ClaudeUsageWindow) string {
 	}
 	return status
 }
+
+const claudeSignedOutMessage = "Claude no longer accepts this sign-in. Press Add another account and sign in to it again, then remove this one."
