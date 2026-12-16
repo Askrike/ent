@@ -1,7 +1,6 @@
 import { clientEntry, on, ref } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api } from './api.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { trackSoftKeyboard } from './keyboard.ts'
 import { hideTabbarOnScroll } from './tabbar.ts'
@@ -12,7 +11,7 @@ import { dismissToast, showToast, toast, watchToasts, type Toast } from './toast
 import { setTitlePart } from './page-title.ts'
 import type { ClaudeSession } from './types.ts'
 import { ConfirmDialog, dismissOnOutside } from './ui.tsx'
-import { forgetThisAccount } from './signed-in-account.ts'
+import { signOutBody, signOutThisDevice } from './signed-in-account.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
 import { FamilyToggle, familyState } from './family-toggle.tsx'
 import { publishSessions } from './recent-sessions.ts'
@@ -101,14 +100,6 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
   let confirmingSignOut = false
   let serverVersion = ''
 
-  async function signOut() {
-    await forgetThisAccount()
-    try {
-      await api('/api/v1/auth/logout', { method: 'POST' })
-    } catch {}
-    location.href = '/login'
-  }
-
   handle.queueTask(() => {
     trackSoftKeyboard(handle.signal)
     hideTabbarOnScroll(handle.signal)
@@ -167,10 +158,10 @@ export const SessionMenu = clientEntry(import.meta.url, function SessionMenu(han
         <ConfirmDialog
           open={confirmingSignOut}
           title="Sign out?"
-          body="You will need to sign in with GitHub again to use the dashboard on this device, and it stops getting notifications."
+          body={signOutBody}
           confirmLabel="Sign out"
           confirmIcon="logout"
-          onConfirm={signOut}
+          onConfirm={signOutThisDevice}
           onClose={() => {
             confirmingSignOut = false
             handle.update()

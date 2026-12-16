@@ -15,6 +15,7 @@ import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
 import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User, PageRef } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
+import { signOutBody, signOutThisDevice } from './signed-in-account.ts'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
 import { every } from './poll.ts'
 import { autoStopLabel, autoStopOptions, humanAutoStop, autoStopSeconds } from './auto-stop.ts'
@@ -447,6 +448,16 @@ export const SettingsView = clientEntry(
                             : 'You sign in with GitHub.'}
                       </p>
                     </div>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-ghost"
+                      mix={on('click', () => {
+                        confirm = { title: 'Sign out?', body: signOutBody, label: 'Sign out', action: signOutThisDevice }
+                        handle.update()
+                      })}
+                    >
+                      Sign out
+                    </button>
                   </div>
                   {user && !admin && hasQuota(user.quota) && <QuotaMeters quota={user.quota} usage={user.usage} />}
                   {admin && passwordLogin && (

@@ -1,3 +1,4 @@
+import { api } from './api.ts'
 import { disablePush } from './push-notifications.ts'
 
 const accountKey = 'ent-account'
@@ -51,4 +52,14 @@ export async function forgetThisAccount() {
     localStorage.removeItem(accountKey)
   } catch {}
   forgetPages()
+}
+
+export const signOutBody = 'You will need to sign in with GitHub again to use the dashboard on this device, and it stops getting notifications.'
+
+export async function signOutThisDevice() {
+  await forgetThisAccount()
+  try {
+    await api('/api/v1/auth/logout', { method: 'POST' })
+  } catch {}
+  location.href = '/login'
 }
