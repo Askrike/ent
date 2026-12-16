@@ -95,6 +95,21 @@ func approve(t *testing.T, s *Server, cookie *http.Cookie, q url.Values, decisio
 	return loc
 }
 
+func connectorRows(t *testing.T, s *Server, u api.User) []api.APIToken {
+	t.Helper()
+	tokens, err := s.store.ListAPITokens(t.Context(), u.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []api.APIToken
+	for _, tok := range tokens {
+		if tok.Connector {
+			out = append(out, tok)
+		}
+	}
+	return out
+}
+
 func consentOrigin(page *httptest.ResponseRecorder) string {
 	if strings.Contains(page.Header().Get("Referrer-Policy"), "no-referrer") || strings.Contains(page.Body.String(), `content="no-referrer"`) {
 		return "null"
@@ -207,6 +222,7 @@ func TestConnectorRefreshRotatesAndDisconnects(t *testing.T) {
 	s := newTestServer(t)
 	u := addUser(t, s, "alice", false)
 	clientID, first := connect(t, s, u)
+	listedBeforeRefresh := connectorRows(t, s, u)
 
 	rec, second := tokenRequest(t, s, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {first.RefreshToken}, "client_id": {clientID}})
 	if rec.Code != http.StatusOK || second.RefreshToken == first.RefreshToken || second.AccessToken == first.AccessToken {
@@ -226,13 +242,14 @@ func TestConnectorRefreshRotatesAndDisconnects(t *testing.T) {
 		t.Fatalf("a retried refresh within the grace period must not disconnect: %d", got)
 	}
 
-	tokens, _ := s.store.ListAPITokens(t.Context(), u.ID)
-	for _, tok := range tokens {
-		if tok.Connector {
-			if err := s.store.DeleteAPIToken(t.Context(), tok.ID, u.ID); err != nil {
-				t.Fatal(err)
-			}
-		}
+	if len(listedBeforeRefresh) != 1 {
+		t.Fatalf("connector rows %+v", listedBeforeRefresh)
+	}
+	r := httptest.NewRequest(http.MethodDelete, "https://ent.example.com/api/v1/tokens/"+listedBeforeRefresh[0].ID, nil)
+	r.AddCookie(sessionFor(t, s, u))
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	if rec := oauthCall(t, s, r); rec.Code/100 != 2 {
+		t.Fatalf("Disconnect from a Settings page loaded before the refresh: %d %s", rec.Code, rec.Body)
 	}
 	if got := bearerStatus(t, s, second.AccessToken, "/api/v1/me"); got != http.StatusUnauthorized {
 		t.Fatalf("removed in Settings but the token works: %d", got)

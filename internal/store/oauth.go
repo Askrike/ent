@@ -202,6 +202,7 @@ func (s *Store) RotateOAuthGrant(ctx context.Context, refreshHash, clientID, new
 	if _, err := tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE grant_id = ?`, g.ID); err != nil {
 		return g, err
 	}
+	token.ID = g.TokenID
 	if err := insertGrantToken(ctx, tx, token, tokenHash, g.UserID, g.ID); err != nil {
 		return g, err
 	}
