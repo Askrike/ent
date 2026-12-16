@@ -77,6 +77,7 @@ impl Builder {
                 (!r.is_empty()).then_some((r, url))
             })
             .collect();
+        let (spans, links) = with_bare_urls(&self.text, spans, links);
         let kind = if self.quote > 0 && self.kind == TextKind::Paragraph {
             TextKind::Quote
         } else {
@@ -102,6 +103,24 @@ impl Builder {
         }
         self.text.push_str(value);
     }
+}
+
+fn with_bare_urls(
+    text: &str,
+    mut spans: Vec<(Range<usize>, Span)>,
+    mut links: Vec<(Range<usize>, String)>,
+) -> (Vec<(Range<usize>, Span)>, Vec<(Range<usize>, String)>) {
+    let overlaps = |a: &Range<usize>, b: &Range<usize>| a.start < b.end && b.start < a.end;
+    for range in crate::selectable::find_urls(text) {
+        let taken = links.iter().any(|(r, _)| overlaps(r, &range))
+            || spans.iter().any(|(r, s)| *s == Span::Code && overlaps(r, &range));
+        if !taken {
+            spans.push((range.clone(), Span::Link));
+            links.push((range.clone(), text[range].to_string()));
+        }
+    }
+    links.sort_by_key(|(r, _)| r.start);
+    (spans, links)
 }
 
 pub fn parse(source: &str) -> Vec<Block> {
@@ -287,6 +306,19 @@ fn render_table(rows: &[Vec<String>]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_bare_urls_outside_code() {
+        let blocks = parse("Preview at https://p.example/x, and `https://code.example` and [named](https://n.example).");
+        match &blocks[0] {
+            Block::Text { links, spans, .. } => {
+                let urls: Vec<&str> = links.iter().map(|(_, u)| u.as_str()).collect();
+                assert_eq!(urls, vec!["https://p.example/x", "https://n.example"]);
+                assert_eq!(spans.iter().filter(|(_, s)| *s == Span::Link).count(), 2);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
 
     #[test]
     fn parses_common_blocks() {

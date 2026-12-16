@@ -7,8 +7,8 @@ use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::{
     AnyElement, App, ClipboardItem, Context, Entity, FocusHandle, Focusable, FollowMode, FontStyle,
-    FontWeight, HighlightStyle, InteractiveText, ListAlignment, ListState, MouseButton,
-    SharedString, StrikethroughStyle, StyledText, Subscription, Task, UnderlineStyle, Window, actions, relative,
+    FontWeight, HighlightStyle, ListAlignment, ListState, MouseButton,
+    SharedString, StrikethroughStyle, Subscription, Task, UnderlineStyle, Window, actions, relative,
     div, list, prelude::*, px,
 };
 use serde_json::json;
@@ -16,6 +16,7 @@ use serde_json::json;
 use crate::api::{self, AppRequest, Client, LoginRequest, SecretRequest, Session, SessionEvent, SessionPrompt};
 use crate::input::{InputEvent, TextInput};
 use crate::markdown::{self, Block, Span, TextKind};
+use crate::selectable::SelectableText;
 use crate::store::{Store, StoreEvent};
 use crate::theme::{ActiveTheme, MONO_FONT, Theme};
 use crate::ui::{self, Icon, button, kbd};
@@ -1281,7 +1282,7 @@ fn render_user(index: usize, text: &SharedString, from: Option<&SharedString>, i
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(div().text_size(px(14.)).line_height(px(21.)).text_color(theme.text).child(text.clone()))
+                        .child(div().text_size(px(14.)).line_height(px(21.)).text_color(theme.text).child(SelectableText::plain((index, 0, 0), text.clone(), highlight(Span::Link, theme), theme.accent_soft)))
                         .when(images > 0, |d| d.child(ui::chip(format!("{images} image{}", if images == 1 { "" } else { "s" }), theme.muted))),
                 ),
         )
@@ -1325,20 +1326,7 @@ pub(crate) fn render_block(index: usize, block_ix: usize, block: &Block, theme: 
     match block {
         Block::Text { kind, text, spans, links } => {
             let highlights: Vec<_> = spans.iter().map(|(range, span)| (range.clone(), highlight(*span, theme))).collect();
-            let styled = StyledText::new(text.clone()).with_highlights(highlights);
-            let body: AnyElement = if links.is_empty() {
-                styled.into_any_element()
-            } else {
-                let ranges: Vec<_> = links.iter().map(|(r, _)| r.clone()).collect();
-                let urls: Vec<String> = links.iter().map(|(_, u)| u.clone()).collect();
-                InteractiveText::new(("md-link", index * 1000 + block_ix), styled)
-                    .on_click(ranges, move |i, _, cx| {
-                        if let Some(url) = urls.get(i) {
-                            cx.open_url(url);
-                        }
-                    })
-                    .into_any_element()
-            };
+            let body = SelectableText::new((index, block_ix, 0), text.clone(), highlights, links.clone(), theme.accent_soft).into_any_element();
             match kind {
                 TextKind::Paragraph => div().text_size(px(14.)).line_height(px(22.)).child(body).into_any_element(),
                 TextKind::Heading(level) => {
@@ -1384,7 +1372,7 @@ pub(crate) fn render_block(index: usize, block_ix: usize, block: &Block, theme: 
                 .text_size(px(12.))
                 .line_height(px(18.))
                 .text_color(theme.text)
-                .child(text.clone())
+                .child(SelectableText::plain((index, block_ix, 0), text.clone(), highlight(Span::Link, theme), theme.accent_soft))
                 .child(
                     div()
                         .absolute()
@@ -1509,10 +1497,10 @@ fn render_tool(index: usize, position: usize, entry: &ToolEntry, theme: &Theme, 
     }
     let mut body = div().ml(px(26.)).mt_1().mb_2().flex().flex_col().gap_2();
     if !entry.input.is_empty() {
-        body = body.child(code_panel(clip(&entry.input, 40), theme, theme.muted));
+        body = body.child(code_panel((index, 10_000 + position, 0), clip(&entry.input, 40), theme, theme.muted));
     }
     if let Some(result) = &entry.result {
-        body = body.child(code_panel(clip(&result.text, 80), theme, if result.error { theme.danger } else { theme.text }));
+        body = body.child(code_panel((index, 10_000 + position, 1), clip(&result.text, 80), theme, if result.error { theme.danger } else { theme.text }));
         if result.lines > 80 {
             body = body.child(div().text_size(px(11.5)).text_color(theme.faint).child(format!("{} more lines", result.lines - 80)));
         }
@@ -1520,7 +1508,7 @@ fn render_tool(index: usize, position: usize, entry: &ToolEntry, theme: &Theme, 
     div().flex().flex_col().child(header).child(body).into_any_element()
 }
 
-fn code_panel(text: SharedString, theme: &Theme, color: gpui::Hsla) -> impl IntoElement {
+fn code_panel(key: crate::selectable::Key, text: SharedString, theme: &Theme, color: gpui::Hsla) -> impl IntoElement {
     div()
         .w_full()
         .rounded(px(6.))
@@ -1533,7 +1521,7 @@ fn code_panel(text: SharedString, theme: &Theme, color: gpui::Hsla) -> impl Into
         .text_size(px(11.5))
         .line_height(px(17.))
         .text_color(color)
-        .child(text)
+        .child(SelectableText::plain(key, text, highlight(Span::Link, theme), theme.accent_soft))
 }
 
 fn clip(text: &str, max_lines: usize) -> SharedString {
@@ -1687,6 +1675,14 @@ impl Render for SessionView {
         let header = (!bench).then(|| self.render_header(cx));
         let transcript = div()
             .key_context("Transcript")
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    if crate::selectable::has_selection() && !this.focus_handle.is_focused(window) {
+                        this.focus_handle.focus(window, cx);
+                    }
+                }),
+            )
             .relative()
             .flex_1()
             .min_h_0()

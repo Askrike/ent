@@ -12,6 +12,7 @@ mod models;
 mod notify;
 mod pages;
 mod palette;
+mod selectable;
 mod settings;
 mod signin;
 mod store;
@@ -66,6 +67,7 @@ fn main() {
         load_fonts(cx);
         input::bind_keys(cx);
         transcript::bind_keys(cx);
+        selectable::bind_keys(cx);
         dialogs::bind_keys(cx);
         workspace::bind_keys(cx);
         cx.on_action(|_: &workspace::Quit, cx| cx.quit());
