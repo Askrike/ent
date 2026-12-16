@@ -3,7 +3,7 @@ import type { Handle } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
 import { ConnectAppCard } from './app-card.tsx'
-import { appTool, loadAppNames } from './app-catalog.ts'
+import { appTool, loadAppNames, reloadAppNames } from './app-catalog.ts'
 import { SecretCard } from './secret-card.tsx'
 import { Icon } from './icons.tsx'
 import { SentAttachments } from './attachments.tsx'
@@ -726,6 +726,7 @@ export const SessionView = clientEntry(
           scheduleRender()
         }
         if (event.type === 'resync' && connection) loadMessages(connection.signal)
+        if (event.type === 'apps' && log.events.some((logged) => logged.kind === 'tool_use' && appTool(logged.tool))) reloadAppNames(() => api<AppsList>('/api/v1/apps').then((list) => list.apps)).then(scheduleRender)
         if (event.type === 'sessions' && event.sandboxId === handle.props.sandboxId) refreshSoon(0)
         if (event.type === 'session.deleted' && event.sandboxId === handle.props.sandboxId && event.deleted === session.id) leaveDeleted()
         if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followSandbox(event.sandbox.state)

@@ -38,6 +38,11 @@ export function loadAppNames(fetchApps: () => Promise<NamedApp[]>): Promise<void
   return knownAppsLoading
 }
 
+export function reloadAppNames(fetchApps: () => Promise<NamedApp[]>): Promise<void> {
+  knownAppsLoading = null
+  return loadAppNames(fetchApps)
+}
+
 export function appNameForPrefix(prefix: string, apps: NamedApp[] = knownApps) {
   return apps.find((app) => toolPrefix(app.id) === prefix)?.name ?? titleCase(prefix)
 }
