@@ -57,6 +57,10 @@ pub fn tip(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut gpui::App
 }
 
 pub fn tool_button(id: impl Into<gpui::ElementId>, icon: &str, label: impl Into<SharedString>, theme: &Theme) -> Stateful<Div> {
+    tinted_tool_button(id, icon, label, theme.muted, theme)
+}
+
+pub fn tinted_tool_button(id: impl Into<gpui::ElementId>, icon: &str, label: impl Into<SharedString>, tint: Hsla, theme: &Theme) -> Stateful<Div> {
     let label: SharedString = label.into();
     let (hover, text) = (theme.hover, theme.text);
     div()
@@ -70,11 +74,11 @@ pub fn tool_button(id: impl Into<gpui::ElementId>, icon: &str, label: impl Into<
         .rounded(px(6.))
         .text_size(px(12.5))
         .font_weight(FontWeight::MEDIUM)
-        .text_color(theme.muted)
+        .text_color(tint)
         .whitespace_nowrap()
         .cursor_pointer()
         .hover(move |s| s.bg(hover).text_color(text))
-        .child(glyph(icon, 14., theme.muted))
+        .child(glyph(icon, 14., tint))
         .when(!label.is_empty(), |d| d.child(label))
 }
 

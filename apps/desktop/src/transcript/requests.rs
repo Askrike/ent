@@ -506,7 +506,7 @@ impl SessionView {
         let ready = has_value && problem.is_none() && !busy;
         let declined = request.clone();
         kit::card(&theme)
-            .child(kit::card_head("key", "Claude needs a secret", request.name.clone(), theme.link, &theme).font_family(MONO_FONT))
+            .child(kit::card_head("key", "Claude needs a secret", request.name.clone(), theme.link, &theme))
             .when(!request.reason.is_empty(), |d| d.child(kit::reason(request.reason.clone(), &theme)))
             .child(
                 div()

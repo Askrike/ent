@@ -371,8 +371,7 @@ impl SessionView {
             .when(archived && owns, |d| {
                 let danger = theme.danger;
                 d.child(
-                    kit::tool_button("session-delete", "trash", "", &theme)
-                        .text_color(danger)
+                    kit::tinted_tool_button("session-delete", "trash", "", danger, &theme)
                         .when(acting.is_some(), |d| d.opacity(0.5))
                         .tooltip(kit::tip("Delete this session"))
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -574,7 +573,7 @@ impl SessionView {
             .bg(theme.field)
             .cursor_pointer()
             .hover(move |s| s.bg(selected))
-            .tooltip(kit::tip(tooltip))
+            .when(!open, |d| d.tooltip(kit::tip(tooltip)))
             .when_some(icon, |d, icon| d.child(kit::glyph(icon, 12., theme.faint)))
             .child(label)
             .child(kit::glyph("chevronDown", 11., theme.faint))
@@ -588,7 +587,7 @@ impl SessionView {
                 anchored().anchor(Anchor::TopLeft).snap_to_window_with_margin(px(8.)).child(
                     div()
                         .id(SharedString::from(format!("{id}-menu")))
-                        .mt_1()
+                        .mt(px(26.))
                         .min_w(px(200.))
                         .py_1()
                         .rounded(px(8.))
@@ -649,6 +648,7 @@ impl SessionView {
                 .child(
                     div()
                         .flex_1()
+                        .min_w_0()
                         .flex()
                         .flex_col()
                         .gap_1()
