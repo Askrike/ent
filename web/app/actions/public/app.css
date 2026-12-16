@@ -6318,8 +6318,22 @@ html[data-terminal-docked] {
 
 @media (pointer: coarse) {
   .login-grant-add {
+    position: relative;
     width: 28px;
     height: 28px;
+  }
+  .login-grant-add::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+  }
+  .login-grant-revoke {
+    position: relative;
+  }
+  .login-grant-revoke::before {
+    content: '';
+    position: absolute;
+    inset: -11px -4px -11px -8px;
   }
 }
 
