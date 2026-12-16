@@ -353,7 +353,7 @@ export const AppsView = clientEntry(
           class="app-tile"
           data-focused={app.id === focus ? '' : undefined}
           data-open={open ? '' : undefined}
-          data-connected={connections.some((connection) => connection.status === 'connected') ? '' : undefined}
+          data-connected={app.enabled && connections.some((connection) => connection.status === 'connected') ? '' : undefined}
         >
           <div class="app-tile-main">
             <div class="app-tile-head">
