@@ -10,7 +10,7 @@ import { every, pollWhileVisible } from './poll.ts'
 import { toast } from './toast.ts'
 import type { ConsoleState } from './terminal-session.ts'
 import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
-import { collapsedByDefault, fieldValues, fieldsTitle, loginAccount, requestFields, servesRequest } from './saved-logins.ts'
+import { collapsedByDefault, fieldValues, loginAccount, requestFields, servesRequest } from './saved-logins.ts'
 import type { LoginField, SavedLogin, ScreenRect, SessionEvent, SiteLoginAnswer, SiteLoginRequest } from './types.ts'
 import { CopyButton, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
@@ -25,8 +25,12 @@ export function signinCommand(request: SiteLoginRequest) {
 
 const googleSites = new Set(['youtube.com', 'google.com', 'gmail.com'])
 
+const remoteDesktopLabel = 'Sign in on a remote desktop'
+
 function hereDescription(site: string) {
-  return googleSites.has(siteName(site)) ? 'No permissions needed, and the surest way for Google accounts' : 'No permissions needed. Use the sandbox’s Chrome from this page'
+  return googleSites.has(siteName(site))
+    ? 'The sandbox’s own Chrome, live in this card. The surest way for Google accounts'
+    : 'The sandbox’s own Chrome, live in this card. No permissions needed'
 }
 
 function otherBrowsers(request: SiteLoginRequest) {
@@ -218,8 +222,10 @@ function PasswordForm(
     saved: SavedLogin[]
     others: SavedLogin[]
     busy: boolean
+    autofocus: boolean
+    meta: RemixNode
     onSubmit: (answer: SiteLoginAnswer) => void
-    onBack: () => void
+    onDecline: () => void
     onInvalid: (message: string) => void
   }>,
 ) {
@@ -227,7 +233,7 @@ function PasswordForm(
   let opened = new Set<string>()
 
   return () => {
-    let { site, fields, saved, others, busy, onSubmit, onBack, onInvalid } = handle.props
+    let { site, fields, saved, others, busy, autofocus, meta, onSubmit, onDecline, onInvalid } = handle.props
     let firstRequired = fields.find((entry) => !entry.optional)?.name
     return (
       <form
@@ -293,7 +299,7 @@ function PasswordForm(
                 opened.add(entry.name)
                 handle.update()
               })
-            : LoginFieldInput(entry, { disabled: busy, required: !entry.optional, optionalNote: entry.optional, autofocus: entry.name === firstRequired && saved.length === 0 && prefersAutofocus() }),
+            : LoginFieldInput(entry, { disabled: busy, required: !entry.optional, optionalNote: entry.optional, autofocus: autofocus && entry.name === firstRequired && saved.length === 0 && prefersAutofocus() }),
         )}
         <label class="check login-save">
           <Switch
@@ -312,14 +318,17 @@ function PasswordForm(
           <Icon name="shield" size={13} />
           <span>Encrypted on your ent server. Claude never sees these; it can only have ent type them into the sandbox’s Chrome.</span>
         </p>
-        <div class="login-actions">
-          <button type="button" class="btn btn-ghost btn-sm" disabled={busy} mix={on('click', onBack)}>
-            Back
-          </button>
-          <button type="submit" class="btn btn-primary btn-sm" disabled={busy}>
-            {busy ? <Spinner size={13} /> : <Icon name="lock" size={13} />}
-            Sign in
-          </button>
+        <div class="login-footer">
+          <span class="login-meta">{meta}</span>
+          <div class="login-actions">
+            <button type="button" class="btn btn-ghost btn-sm" disabled={busy} mix={on('click', onDecline)}>
+              Not now
+            </button>
+            <button type="submit" class="btn btn-primary btn-sm" disabled={busy}>
+              {busy ? <Spinner size={13} /> : <Icon name="lock" size={13} />}
+              Sign in
+            </button>
+          </div>
         </div>
       </form>
     )
@@ -328,7 +337,7 @@ function PasswordForm(
 
 export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: boolean; now?: number; onChange?: (request: SiteLoginRequest) => void }>) {
   let request = handle.props.request
-  let view: 'routes' | 'password' = 'routes'
+  let otherWays = false
   let busy = false
   let error: string | null = null
   let saved: SavedLogin[] = []
@@ -339,7 +348,6 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
     if (next.id !== request.id) return
     if (Date.parse(next.updatedAt) < Date.parse(request.updatedAt)) return
     request = next
-    if (request.state !== 'asking') view = 'routes'
     handle.props.onChange?.(request)
     handle.update()
   }
@@ -432,44 +440,45 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
     )
   }
 
-  function routes() {
+  function otherRoutes() {
     let terminals = request.terminals ?? []
-    let importLabel = terminals.length === 1 ? `Import from ${terminals[0]}` : 'Import from your browser'
-    let importHint = `Copy ${siteName(request.site)}’s cookies from a browser on your computer with the ent CLI`
+    let importLabel = terminals.length === 1 ? `Copy from ${terminals[0]}` : 'Copy from your browser'
+    let importHint = `ent on your computer copies ${siteName(request.site)}’s cookies from a browser you’re signed in with`
     return (
-      <div class="login-routes" role="group" aria-label="Ways to sign in">
-        {route('monitor', 'Sign in here', hereDescription(request.site), { action: 'here' })}
-        {terminals.length > 1
-          ? terminals.map((browser) => route('download', `Import from ${browser}`, importDescription(browser), { action: 'import', browser }, browser))
-          : route('download', importLabel, terminals.length === 1 ? importDescription(terminals[0]) : importHint, { action: 'import', browser: terminals[0] })}
-        <button
-          type="button"
-          class="login-route"
-          disabled={busy}
-          mix={on('click', () => {
-            view = 'password'
-            handle.update()
-          })}
-        >
-          <span class="login-route-icon">
-            <Icon name="key" size={15} />
-          </span>
-          <span class="login-route-body">
-            <span class="login-route-label">{fieldsTitle(requestFields(request))}</span>
-            <span class="login-route-description">{saved.length ? `${saved.length} saved for ${siteName(request.site)}, or add one` : 'Saved encrypted in ent. Claude never sees them'}</span>
-          </span>
-          <Icon name="chevronRight" size={14} class="login-route-chevron" />
-        </button>
-      </div>
+      <details
+        class="login-other"
+        open={otherWays}
+        mix={on('toggle', (event) => {
+          otherWays = (event.currentTarget as HTMLDetailsElement).open
+        })}
+      >
+        <summary>
+          <Icon name="chevronRight" size={13} />
+          <span class="login-other-title">Other ways to sign in</span>
+          <span class="login-other-hint truncate">Remote desktop or your browser’s cookies</span>
+        </summary>
+        <div class="login-routes" role="group" aria-label="Other ways to sign in">
+          {route('monitor', remoteDesktopLabel, hereDescription(request.site), { action: 'here' })}
+          {terminals.length > 1
+            ? terminals.map((browser) => route('download', `Copy from ${browser}`, importDescription(browser), { action: 'import', browser }, browser))
+            : route('download', importLabel, terminals.length === 1 ? importDescription(terminals[0]) : importHint, { action: 'import', browser: terminals[0] })}
+        </div>
+      </details>
+    )
+  }
+
+  function meta() {
+    return (
+      <>
+        {request.sandboxName} · {timeAgo(request.createdAt, now)}
+      </>
     )
   }
 
   function footer(children: RemixNode) {
     return (
       <div class="login-footer">
-        <span class="login-meta">
-          {request.sandboxName} · {timeAgo(request.createdAt, now)}
-        </span>
+        <span class="login-meta">{meta()}</span>
         <div class="login-actions">{children}</div>
       </div>
     )
@@ -500,7 +509,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
             {request.detail && <p class="login-detail">{request.detail}</p>}
             {request.problem === 'full_disk_access' && fullDiskAccessSteps()}
             <div class="login-routes" role="group" aria-label="Other ways to sign in">
-              {route('monitor', 'Sign in here', hereDescription(site), { action: 'here' })}
+              {route('monitor', remoteDesktopLabel, hereDescription(site), { action: 'here' })}
               {otherBrowsers(request).map((browser) =>
                 route('download', `Copy from ${browser}`, `ent on your computer copies only ${siteName(site)}’s cookies`, { action: 'import', browser }, browser),
               )}
@@ -564,7 +573,7 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
       case 'signing_in':
         return (
           <div class="login" data-state="signing_in" data-full={full ? '' : undefined}>
-            <LoginHead icon="monitor" title="Sign in in the sandbox’s Chrome" site={site} />
+            <LoginHead icon="monitor" title="Sign in on the remote desktop" site={site} />
             {request.window ? (
               <LiveWindow sandboxId={request.sandboxId} rect={request.window} full={full} />
             ) : (
@@ -595,34 +604,23 @@ export function LoginPanel(handle: Handle<{ request: SiteLoginRequest; full?: bo
           <div class="login" data-state="asking" data-full={full ? '' : undefined} role="group" aria-label={`Claude asks you to sign in to ${siteName(site)}`}>
             <LoginHead icon="key" title="Claude needs you to sign in" site={site} />
             {request.reason && <p class="login-reason">{request.reason}</p>}
-            {view === 'password' ? (
-              <PasswordForm
-                site={site}
-                fields={requestFields(request)}
-                saved={saved}
-                others={others}
-                busy={busy}
-                onSubmit={answer}
-                onInvalid={(message) => {
-                  error = message
-                  handle.update()
-                }}
-                onBack={() => {
-                  view = 'routes'
-                  error = null
-                  handle.update()
-                }}
-              />
-            ) : (
-              routes()
-            )}
+            <PasswordForm
+              site={site}
+              fields={requestFields(request)}
+              saved={saved}
+              others={others}
+              busy={busy}
+              autofocus={Boolean(full)}
+              meta={meta()}
+              onSubmit={answer}
+              onDecline={() => answer({ action: 'decline' })}
+              onInvalid={(message) => {
+                error = message
+                handle.update()
+              }}
+            />
             <ErrorText message={error} />
-            {view === 'routes' &&
-              footer(
-                <button type="button" class="btn btn-ghost btn-sm" disabled={busy} mix={on('click', () => answer({ action: 'decline' }))}>
-                  Not now
-                </button>,
-              )}
+            {otherRoutes()}
           </div>
         )
     }

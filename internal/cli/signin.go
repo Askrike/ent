@@ -203,7 +203,7 @@ func whenSafariIsLocked(ctx context.Context, c *client.Client, req api.SiteLogin
 		return "", nil
 	}
 	reportLocked()
-	info("nothing was copied; the sign-in card still offers %s, which needs no permissions", bold("Sign in here"))
+	info("nothing was copied; the sign-in card still offers %s, which needs no permissions", bold("Sign in on a remote desktop"))
 	return "", nil
 }
 

@@ -5782,6 +5782,66 @@ html[data-terminal-docked] {
   background: var(--border);
 }
 
+.login-other {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.login-other > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+  list-style: none;
+}
+
+.login-other > summary::-webkit-details-marker {
+  display: none;
+}
+
+.login-other > summary:hover {
+  color: var(--text);
+}
+
+.login-other > summary .icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: transform 0.15s var(--ease);
+}
+
+.login-other[open] > summary .icon {
+  transform: rotate(90deg);
+}
+
+.login-other-title {
+  flex-shrink: 0;
+  font-weight: 500;
+}
+
+.login-other-hint {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.login-other[open] > summary {
+  margin-bottom: 8px;
+}
+
+.login-other .login-route {
+  min-height: 46px;
+  background: transparent;
+  border-color: var(--border);
+}
+
+.login-other .login-route-label {
+  font-size: 13.5px;
+}
+
 .login-footer {
   display: flex;
   align-items: center;

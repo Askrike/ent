@@ -371,7 +371,7 @@ func stoppedAfterFailure(r api.SiteLoginRequest) string {
 	if r.Problem == api.ProblemFullDiskAccess {
 		reason = "macOS needs Full Disk Access for the user's terminal app (" + cmpOr(r.App, "unknown") + ") before ent can read Safari's cookies"
 	}
-	suggest := "Sign in here (the user signs in themselves in this sandbox's Chrome, no permissions needed)"
+	suggest := "Sign in on a remote desktop (the user signs in themselves in this sandbox's Chrome, live in the card, no permissions needed)"
 	if len(r.Alternatives) > 0 {
 		suggest += ", or copying from " + strings.Join(r.Alternatives, " or ") + " on their computer"
 	}
@@ -460,7 +460,10 @@ func methodChoices(r api.SiteLoginRequest) []map[string]any {
 	choice := func(value, title string) map[string]any {
 		return map[string]any{"const": value, "title": title}
 	}
-	choices := []map[string]any{choice(api.LoginMethodHere, "Sign in myself in the sandbox's Chrome")}
+	choices := []map[string]any{
+		choice(api.LoginMethodPassword, "Username and password (private form, saved in ent)"),
+		choice(api.LoginMethodHere, "Sign in myself on a remote desktop (the sandbox's Chrome)"),
+	}
 	for _, browser := range r.Terminals {
 		title := "Copy my sign-in from " + browser + " on this computer"
 		if slices.Contains(r.NeedsAccess, browser) {
@@ -472,10 +475,7 @@ func methodChoices(r api.SiteLoginRequest) []map[string]any {
 	if r.State == api.LoginFailed {
 		stop = "Stop here"
 	}
-	return append(choices,
-		choice(api.LoginMethodPassword, "Username and password (private form)"),
-		choice("decline", stop),
-	)
+	return append(choices, choice("decline", stop))
 }
 
 func signInLink(r api.SiteLoginRequest, stage string) string {

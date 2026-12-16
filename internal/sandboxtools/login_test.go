@@ -195,7 +195,7 @@ func TestTerminalChoicesListTheBrowsersOfAttachedTerminals(t *testing.T) {
 	for _, c := range e.Schema["properties"].(map[string]any)["method"].(map[string]any)["oneOf"].([]map[string]any) {
 		titles = append(titles, c["title"].(string))
 	}
-	if len(titles) != 5 || !strings.Contains(titles[1], "Chrome") || !strings.Contains(titles[2], "Firefox") {
+	if len(titles) != 5 || !strings.HasPrefix(titles[0], "Username and password") || !strings.Contains(titles[2], "Chrome") || !strings.Contains(titles[3], "Firefox") {
 		t.Fatal(titles)
 	}
 	asker.answers <- ElicitAnswer{Action: "cancel"}
@@ -272,7 +272,7 @@ func TestStoppingAfterSafariNeedsFullDiskAccessTellsClaudeWhy(t *testing.T) {
 	for _, c := range e.Schema["properties"].(map[string]any)["method"].(map[string]any)["oneOf"].([]map[string]any) {
 		titles = append(titles, c["title"].(string))
 	}
-	if titles[2] != "Copy from Safari (needs Full Disk Access)" || strings.Contains(titles[1], "Full Disk") {
+	if titles[3] != "Copy from Safari (needs Full Disk Access)" || strings.Contains(titles[2], "Full Disk") {
 		t.Fatal(titles)
 	}
 	asker.answers <- ElicitAnswer{Action: "accept", Content: map[string]any{"method": "import:Safari"}}
@@ -287,7 +287,7 @@ func TestStoppingAfterSafariNeedsFullDiskAccessTellsClaudeWhy(t *testing.T) {
 	}
 	asker.answers <- ElicitAnswer{Action: "accept", Content: map[string]any{"method": "decline"}}
 	text := waitText(t, done)
-	for _, want := range []string{"Importing httpbin.org cookies from Safari failed", "Full Disk Access for the user's terminal app (Ghostty)", "Sign in here", "copying from Chrome"} {
+	for _, want := range []string{"Importing httpbin.org cookies from Safari failed", "Full Disk Access for the user's terminal app (Ghostty)", "Sign in on a remote desktop", "copying from Chrome"} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("missing %q in %q", want, text)
 		}
