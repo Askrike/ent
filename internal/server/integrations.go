@@ -92,6 +92,10 @@ func (s *Server) handleSetGit(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid characters")
 		return
 	}
+	if req.Email != "" && !plausibleEmail(req.Email) {
+		writeError(w, http.StatusBadRequest, "Enter an email address like you@example.com, or leave it empty to use your GitHub noreply address.")
+		return
+	}
 	if err := s.setUserSetting(r.Context(), currentUserID(r), "git", req); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -158,4 +162,9 @@ func (s *Server) handleDeleteEnv(w http.ResponseWriter, r *http.Request) {
 	s.store.DeleteEnvVar(r.Context(), currentUserID(r), r.PathValue("key"))
 	go s.reconfigureUser(currentUserID(r))
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func plausibleEmail(email string) bool {
+	local, domain, ok := strings.Cut(email, "@")
+	return ok && local != "" && domain != "" && !strings.ContainsAny(email, " \t<>,;")
 }
