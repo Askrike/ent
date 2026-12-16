@@ -21,7 +21,7 @@ func roleLabel(role api.SandboxRole) string {
 
 func printMembers(sandbox string, members []api.SandboxMember) {
 	if len(members) == 0 {
-		fmt.Println(dim("Only you have access to " + sandbox + ". Share it with ") + cyan("ent share "+sandbox+" <github-login>"))
+		fmt.Println(dim("Only you have access to "+sandbox+". Share it with ") + cyan("ent share "+sandbox+" <github-login>"))
 		return
 	}
 	rows := [][]string{}
