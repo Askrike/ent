@@ -519,7 +519,7 @@ func sessionsCmd() *cobra.Command {
 			"In a terminal you pick one with the arrow keys and land in it: ent attaches to Claude if it is still running and resumes it in tmux if not.\n" +
 			"Archiving stops a session's Claude, cancels the messages still waiting for it and hides it from the list; opening it again restores it. --archived lists the archived ones.\n" +
 			"Give the start of a session id to open it directly. --list prints a table instead of picking one, and piped output is JSON.",
-		Example: "  ent sessions\n  ent sessions --all\n  ent sessions 3f9a\n  ent sessions --list\n  ent sessions archive 3f9a\n  ent sessions --archived\n  ent sessions rm 3f9a",
+		Example: "  ent sessions\n  ent sessions --all\n  ent sessions 3f9a\n  ent sessions --list\n  ent sessions archive 3f9a\n  ent sessions read 3f9a\n  ent sessions --archived\n  ent sessions rm 3f9a",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -588,6 +588,7 @@ func sessionsCmd() *cobra.Command {
 		sessionActionCmd("restore <session-id>...", []string{"unarchive"}, "Bring archived sessions back into the list", "restored %s", (*client.Client).RestoreSession),
 		sessionActionCmd("rm <session-id>...", []string{"delete"}, "Stop sessions and delete their transcripts for good", "deleted %s", (*client.Client).DeleteSession),
 		sessionActionCmd("stop <session-id>...", nil, "Stop sessions' Claude; a later message resumes them", "stopped %s", (*client.Client).StopSession),
+		sessionActionCmd("read <session-id>...", []string{"mark-read"}, "Mark sessions read, so they stop showing as unread in the dashboard", "marked %s read", (*client.Client).MarkSessionRead),
 		sessionActionCmd("interrupt <session-id>...", nil, "Interrupt the turn Claude is working on, like pressing Esc", "interrupted %s", (*client.Client).InterruptSession),
 		sessionStartCmd(),
 		sessionSendCmd(),
