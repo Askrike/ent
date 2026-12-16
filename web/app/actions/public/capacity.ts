@@ -106,7 +106,12 @@ export function serverDefaultSize(sizes: Pick<Size, 'name' | 'default'>[]) {
   return sizes.some((option) => option.name === defaultSizeName) ? defaultSizeName : (sizes[0]?.name ?? defaultSizeName)
 }
 
-export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | 'diskGB' | 'default'>[], workers: Capacity[], room?: QuotaRoom | null) {
+export function preferredSize(
+  sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | 'diskGB' | 'default'>[],
+  workers: Capacity[],
+  room?: QuotaRoom | null,
+  customSizes = true,
+) {
   let fallback = serverDefaultSize(sizes)
   if (workers.length === 0 && !room) return fallback
   let fitting = sizes.filter((option) => !quotaProblem(option, room) && (workers.length === 0 || !fitProblem(option.memoryMB, workers, option.diskGB)))
@@ -114,6 +119,7 @@ export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | '
   if (fitting.length === 0) {
     let smallest = sizes.reduce<(typeof sizes)[number] | undefined>((least, option) => (!least || option.memoryMB < least.memoryMB ? option : least), undefined)
     let customFits = !quotaProblem(minimumSize, room) && (workers.length === 0 || !fitProblem(minimumSize.memoryMB, workers, minimumSize.diskGB))
+    if (!customSizes) return smallest?.name ?? fallback
     return customFits || !smallest ? 'custom' : smallest.name
   }
   return fitting.reduce((largest, option) => (option.memoryMB > largest.memoryMB ? option : largest)).name

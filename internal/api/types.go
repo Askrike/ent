@@ -2,7 +2,9 @@ package api
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -47,21 +49,69 @@ const DesktopMemoryMB = 2048
 
 const DesktopMemoryHint = "Claude Code and the desktop browser together need at least 2 GB of memory; with less they run out and hang."
 
-func SizeChoices() string {
-	names := make([]string, len(Sizes))
-	for i, s := range Sizes {
+type SizeList []Size
+
+func (l SizeList) Choices() string {
+	names := make([]string, len(l))
+	for i, s := range l {
 		names[i] = s.Name
+	}
+	if len(names) == 1 {
+		return names[0]
 	}
 	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
 }
 
-func SizeByName(name string) (Size, bool) {
-	for _, s := range Sizes {
+func (l SizeList) ByName(name string) (Size, bool) {
+	for _, s := range l {
 		if s.Name == name {
 			return s, true
 		}
 	}
 	return Size{}, false
+}
+
+func SizeChoices() string { return SizeList(Sizes).Choices() }
+
+func SizeByName(name string) (Size, bool) { return SizeList(Sizes).ByName(name) }
+
+const CustomSizeName = "custom"
+
+var sizeNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+func ParseSizes(spec string) (SizeList, error) {
+	var out SizeList
+	for _, entry := range strings.Split(spec, ",") {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		name, shape, ok := strings.Cut(entry, "=")
+		name = strings.TrimSpace(name)
+		parts := strings.Split(shape, "/")
+		if !ok || len(parts) != 3 {
+			return nil, fmt.Errorf("size %q: write name=vCPUs/memory GB/disk GB, such as small=2/4/30", entry)
+		}
+		if !sizeNamePattern.MatchString(name) || name == CustomSizeName {
+			return nil, fmt.Errorf("size name %q: use lowercase letters, digits and dashes, and not %q", name, CustomSizeName)
+		}
+		if _, dup := out.ByName(name); dup {
+			return nil, fmt.Errorf("size %q is listed twice", name)
+		}
+		var numbers [3]int
+		for i, part := range parts {
+			n, err := strconv.Atoi(strings.TrimSpace(part))
+			if err != nil || n <= 0 {
+				return nil, fmt.Errorf("size %q: %q is not a positive whole number", name, part)
+			}
+			numbers[i] = n
+		}
+		out = append(out, Size{Name: name, CPUs: numbers[0], MemoryMB: numbers[1] * 1024, DiskGB: numbers[2]})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no sizes in %q", spec)
+	}
+	return out, nil
 }
 
 type Port struct {
@@ -494,6 +544,7 @@ type Status struct {
 	Pages         []PageRef `json:"pages,omitempty"`
 	PublicPages   []PageRef `json:"publicPages,omitempty"`
 	Signup        string    `json:"signup,omitempty"`
+	FixedSizes    bool      `json:"fixedSizes,omitempty"`
 	SignInNote    string    `json:"signInNote,omitempty"`
 	SignInLinks   []Link    `json:"signInLinks,omitempty"`
 }

@@ -136,6 +136,12 @@ describe('preferredSize', () => {
     assert.equal(preferredSize(sizes, [worker(32768, 29184)]), 'custom')
   })
 
+  it('never picks a custom size on a server that turned them off', () => {
+    assert.equal(preferredSize(sizes, [worker(32768, 29184)], null, false), 'small')
+    assert.equal(preferredSize(sizes, [worker(8192, 2048)], null, false), 'small')
+    assert.equal(preferredSize(sizes, [worker(32768, 0)], null, false), 'medium')
+  })
+
   it('keeps the smallest preset when not even the smallest custom size fits', () => {
     assert.equal(preferredSize(sizes, [worker(32768, 31500)]), 'small')
   })

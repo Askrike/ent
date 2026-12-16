@@ -223,6 +223,7 @@ export interface Status {
   user?: User
   settingsLinks?: ServerLink[]
   signup?: string
+  fixedSizes?: boolean
   signInNote?: string
   signInLinks?: ServerLink[]
   pages?: PageRef[]
