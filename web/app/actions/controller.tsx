@@ -19,6 +19,7 @@ import { AdminAppsView } from './public/admin-apps-view.tsx'
 import { AppsView } from './public/apps-view.tsx'
 import { renamedSandboxUrl } from './public/renamed-sandbox.ts'
 import { safeNext } from './public/safe-next.ts'
+import { newSandboxRoom } from './public/capacity.ts'
 import { Icon } from './public/icons.tsx'
 import { SandboxView } from './public/sandbox-view.tsx'
 import { SandboxesView } from './public/sandboxes-view.tsx'
@@ -729,8 +730,8 @@ export default createController(routes, {
     },
     admin(context) {
       return withAdmin(context, async ({ api, status }) => {
-        let overview = await api<AdminOverview>('/api/v1/admin/overview')
-        return page(context, status, 'admin', 'Admin', <AdminOverviewView overview={overview} now={Date.now()} pages={status.pages} />)
+        let [overview, workers] = await Promise.all([api<AdminOverview>('/api/v1/admin/overview'), api<Worker[]>('/api/v1/nodes').catch(() => null)])
+        return page(context, status, 'admin', 'Admin', <AdminOverviewView overview={overview} room={workers ? newSandboxRoom(workers) : 'room'} now={Date.now()} pages={status.pages} />)
       })
     },
     adminApps(context) {

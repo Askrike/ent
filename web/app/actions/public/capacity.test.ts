@@ -12,6 +12,7 @@ import {
   freeDiskGB,
   freeMemoryMB,
   mostFreeMemoryMB,
+  newSandboxRoom,
   newSandboxCommand,
   overcommit,
   preferredSize,
@@ -236,5 +237,25 @@ describe('forkRoomProblem and disk', () => {
       'A copy needs 30 GB of disk and there is only 11 GB free for it right now. Delete a sandbox you no longer need to make room.',
     )
     assert.equal(forkRoomProblem({ name: 'web', state: 'running', nodeId: 'w2', group: 'default', memoryMB: 4096, diskGB: 30 }, [{ ...worker, diskGrowthMB: 0 }]), null)
+  })
+})
+
+describe('newSandboxRoom', () => {
+  let online = (memoryMB: number, allocMemoryMB: number, diskFreeGB: number, diskGrowthMB: number) => ({
+    connected: true,
+    schedulable: true,
+    info: { memoryMB } as never,
+    allocMemoryMB,
+    reservedMemoryMB: 1024,
+    stats: { diskFreeGB } as never,
+    diskGrowthMB,
+  })
+
+  it('says which resource keeps every worker from taking the smallest sandbox', () => {
+    assert.equal(newSandboxRoom([online(32768, 4096, 200, 0)]), 'room')
+    assert.equal(newSandboxRoom([online(32768, 4096, 50, 80 * 1024)]), 'disk')
+    assert.equal(newSandboxRoom([online(8192, 7000, 200, 0)]), 'memory')
+    assert.equal(newSandboxRoom([online(8192, 7000, 200, 0), online(32768, 4096, 50, 80 * 1024)]), 'both')
+    assert.equal(newSandboxRoom([{ ...online(32768, 0, 200, 0), connected: false }]), 'no workers')
   })
 })

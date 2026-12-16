@@ -4,23 +4,34 @@ import type { Handle } from 'remix/component'
 import { formatHours } from './admin-format.ts'
 import { AdminTabs, DayBars, FlagList, SuspendDialog } from './admin-parts.tsx'
 import { api } from './api.ts'
+import { newSandboxRoom, type NewSandboxRoom } from './capacity.ts'
 import { formatMemory } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { every } from './poll.ts'
-import type { AdminOverview, PageRef } from './types.ts'
+import type { AdminOverview, PageRef, Worker } from './types.ts'
 import { Meter, StatTile } from './ui.tsx'
 
 const refreshMs = 30_000
 
-export const AdminOverviewView = clientEntry(import.meta.url, function AdminOverviewView(handle: Handle<{ overview: AdminOverview; now: number; pages?: PageRef[] }>) {
+const roomWarnings: Record<Exclude<NewSandboxRoom, 'room'>, string> = {
+  disk: 'No worker has the disk for a new sandbox, so creating one fails. Deleting sandboxes frees disk; stopping them does not.',
+  memory: 'No worker has the memory for a new sandbox, so creating one fails until someone stops a sandbox.',
+  both: 'No worker has room for a new sandbox, so creating one fails: some are short of memory, others of disk.',
+  'no workers': 'No worker is online, so no sandbox can be created or started.',
+}
+
+export const AdminOverviewView = clientEntry(import.meta.url, function AdminOverviewView(handle: Handle<{ overview: AdminOverview; room: NewSandboxRoom; now: number; pages?: PageRef[] }>) {
   let overview = handle.props.overview
+  let room = handle.props.room
   let now = handle.props.now
   let suspending: { id: string; login: string } | null = null
 
   async function refresh() {
     try {
-      overview = await api<AdminOverview>('/api/v1/admin/overview')
+      let workers: Worker[] | null
+      ;[overview, workers] = await Promise.all([api<AdminOverview>('/api/v1/admin/overview'), api<Worker[]>('/api/v1/nodes').catch(() => null)])
+      if (workers) room = newSandboxRoom(workers)
       now = Date.now()
       handle.update()
     } catch {}
@@ -68,7 +79,13 @@ export const AdminOverviewView = clientEntry(import.meta.url, function AdminOver
             </div>
             <Meter label="vCPU" icon="cpu" value={o.runningCPUs} max={o.capacityCPUs} display={o.capacityCPUs ? `${o.runningCPUs} / ${o.capacityCPUs}` : `${o.runningCPUs} in use`} />
             <Meter label="Memory" icon="memory" value={o.runningMemoryMB} max={o.capacityMemoryMB} display={o.capacityMemoryMB ? `${formatMemory(o.runningMemoryMB)} / ${formatMemory(o.capacityMemoryMB)}` : `${formatMemory(o.runningMemoryMB)} in use`} />
-            <p class="hint">vCPUs share host threads, so more than 100% can run; memory is what limits how many sandboxes fit.</p>
+            {room === 'room' ? (
+              <p class="hint">vCPUs share host threads, so more than 100% can run; memory and disk limit how many sandboxes fit.</p>
+            ) : (
+              <p class="hint warn-text">
+                {roomWarnings[room]} <a href="/workers">See Workers</a>
+              </p>
+            )}
           </section>
         </div>
 

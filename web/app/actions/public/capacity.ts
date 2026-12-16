@@ -40,6 +40,19 @@ export function mostFreeMemoryMB(workers: Capacity[]) {
   return workers.reduce((most, worker) => Math.max(most, freeMemoryMB(worker)), 0)
 }
 
+export type NewSandboxRoom = 'room' | 'disk' | 'memory' | 'both' | 'no workers'
+
+export function newSandboxRoom(workers: (Capacity & Pick<Worker, 'connected' | 'schedulable'>)[]): NewSandboxRoom {
+  let online = workers.filter((worker) => worker.connected && worker.schedulable)
+  if (online.length === 0) return 'no workers'
+  let memoryShort = (worker: Capacity) => freeMemoryMB(worker) < minimumSize.memoryMB
+  let diskShort = (worker: Capacity) => freeDiskGB(worker) < minimumSize.diskGB
+  if (online.some((worker) => !memoryShort(worker) && !diskShort(worker))) return 'room'
+  if (online.every((worker) => diskShort(worker) && !memoryShort(worker))) return 'disk'
+  if (online.every((worker) => memoryShort(worker) && !diskShort(worker))) return 'memory'
+  return 'both'
+}
+
 export function overcommit(allocated: number, threads: number) {
   if (threads <= 0 || allocated <= threads) return null
   return Math.round((allocated / threads) * 10) / 10
