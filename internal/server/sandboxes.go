@@ -408,7 +408,7 @@ func (s *Server) claimSandboxName(ctx context.Context, w http.ResponseWriter, re
 		return "", false
 	}
 	if taken, _ := s.store.SandboxNameTaken(ctx, name); taken {
-		writeError(w, http.StatusConflict, "a sandbox named "+name+" already exists")
+		writeError(w, http.StatusConflict, nameTakenMessage(name))
 		return "", false
 	}
 	return name, true
@@ -457,7 +457,7 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 		}
 		if name != rec.Name {
 			if taken, _ := s.store.SandboxNameTaken(r.Context(), name); taken {
-				writeError(w, http.StatusConflict, "a sandbox named "+name+" already exists")
+				writeError(w, http.StatusConflict, nameTakenMessage(name))
 				return
 			}
 			if err := s.store.RenameSandbox(r.Context(), rec.ID, name); err != nil {
@@ -1061,9 +1061,13 @@ func (s *Server) handleReprovision(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+func nameTakenMessage(name string) string {
+	return "the name " + name + " is already taken on this server: pick another"
+}
+
 func nameTakenOr(err error, name string) error {
 	if errors.Is(err, store.ErrNameTaken) {
-		return failWith(http.StatusConflict, "a sandbox named "+name+" already exists")
+		return failWith(http.StatusConflict, nameTakenMessage(name))
 	}
 	return err
 }
