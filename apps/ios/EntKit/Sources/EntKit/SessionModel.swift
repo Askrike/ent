@@ -269,6 +269,7 @@ public final class SessionModel {
             }
             backlogLoaded = true
             feed = .live
+            loadAppToolNames(for: events)
             rebuild()
             refreshSession(after: .milliseconds(100))
             markSeen()
@@ -285,6 +286,7 @@ public final class SessionModel {
                 if event.kind == .user { settleOutgoing(matching: event.text) }
             }
             guard changed else { return }
+            loadAppToolNames(for: events)
             if !isVisible { newEventsWhileAway += events.count }
             rebuild()
             if shouldRefresh { refreshSession(after: .milliseconds(700)) }
@@ -320,6 +322,16 @@ public final class SessionModel {
     private func finishRebuild(_ built: [TranscriptItem], generation: Int) {
         guard generation == rebuildGeneration else { return }
         items = built
+    }
+
+    private func loadAppToolNames(for events: [SessionEvent]) {
+        guard events.contains(where: { $0.kind == .toolUse && AppToolNames.isAppTool($0.tool) }) else { return }
+        let seen = account.appToolNamesVersion
+        Task { [weak self] in
+            guard let self else { return }
+            await self.account.loadAppToolNames()
+            if self.account.appToolNamesVersion != seen { self.rebuild() }
+        }
     }
 
     public func sessionDidChange() {

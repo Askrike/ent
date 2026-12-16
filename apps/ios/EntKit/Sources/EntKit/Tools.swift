@@ -110,6 +110,7 @@ public enum ToolInput {
 
 public enum ToolLabel {
     public static func name(_ tool: String) -> String {
+        if let app = AppToolNames.shared.label(tool) { return app }
         guard tool.hasPrefix("mcp__") else { return tool.isEmpty ? "Tool" : tool }
         let body = tool.dropFirst("mcp__".count)
         guard let separator = body.range(of: "__") else { return tool }
@@ -156,6 +157,7 @@ public enum ToolLabel {
                 let shown = app.isEmpty ? "an app" : app
                 return running ? "Waiting for you to connect \(shown)" : "Asked you to connect \(shown)"
             }
+            if let app = AppToolNames.shared.label(tool) { return app }
             return "\(running ? "Running" : "Ran") \(name(tool))"
         }
     }

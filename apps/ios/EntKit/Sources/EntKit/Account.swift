@@ -184,6 +184,7 @@ public final class Account {
         case "app_request":
             guard let request = event.appRequest else { return }
             appRequests[request.id] = request
+            if request.state == .connected { Task { await loadAppToolNames(force: true) } }
         case "secret_request":
             guard let request = event.secretRequest else { return }
             record(request)
@@ -272,6 +273,20 @@ public final class Account {
 
     public func record(_ request: SiteLoginRequest) {
         loginRequests[request.id] = request
+    }
+
+    public private(set) var appToolNamesVersion = 0
+    @ObservationIgnored private var appToolNamesLoaded = false
+
+    public func loadAppToolNames(force: Bool = false) async {
+        guard force || !appToolNamesLoaded else { return }
+        appToolNamesLoaded = true
+        guard let names = try? await client.appToolNames() else {
+            appToolNamesLoaded = false
+            return
+        }
+        AppToolNames.shared.remember(names)
+        appToolNamesVersion += 1
     }
 
     public func record(_ request: SecretRequest) {

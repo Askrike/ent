@@ -815,3 +815,72 @@ public struct SessionModelChange: Decodable, Sendable, Equatable {
         confirm = c.value(.confirm, or: false)
     }
 }
+
+public struct AppToolName: Decodable, Sendable, Equatable {
+    public var id: String
+    public var name: String
+    public var accounts: [String]
+
+    struct Connection: Decodable {
+        var account: String?
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, connection, connections
+    }
+
+    public init(id: String, name: String, accounts: [String] = []) {
+        self.id = id
+        self.name = name
+        self.accounts = accounts
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.value(.id, or: "")
+        name = c.value(.name, or: "")
+        let many: [Connection]? = c.optional(.connections)
+        let one: Connection? = c.optional(.connection)
+        accounts = (many ?? one.map { [$0] } ?? []).compactMap { $0.account }.filter { !$0.isEmpty }
+    }
+
+    public var toolPrefix: String { id.replacingOccurrences(of: "-", with: "") }
+}
+
+public final class AppToolNames: @unchecked Sendable {
+    public static let shared = AppToolNames()
+    private let lock = NSLock()
+    private var apps: [AppToolName] = []
+
+    public func remember(_ apps: [AppToolName]) {
+        lock.lock()
+        self.apps = apps
+        lock.unlock()
+    }
+
+    public var known: [AppToolName] {
+        lock.lock()
+        defer { lock.unlock() }
+        return apps
+    }
+
+    public static func isAppTool(_ tool: String) -> Bool {
+        tool.hasPrefix("mcp__apps__") && !tool.hasSuffix("__connect_app")
+    }
+
+    public func label(_ tool: String) -> String? {
+        guard Self.isAppTool(tool) else { return nil }
+        let rest = String(tool.dropFirst("mcp__apps__".count))
+        guard let separator = rest.firstIndex(of: "_") else { return nil }
+        let prefix = String(rest[..<separator])
+        let name = String(rest[rest.index(after: separator)...])
+        guard !prefix.isEmpty, !name.isEmpty, prefix.allSatisfy({ $0.isLowercase || $0.isNumber }) else { return nil }
+        guard let app = known.first(where: { $0.toolPrefix == prefix }) else {
+            return "\(prefix.prefix(1).uppercased() + prefix.dropFirst()) · \(name)"
+        }
+        if let account = app.accounts.first(where: { name.hasPrefix($0 + "_") }) {
+            return "\(app.name) (\(account)) · \(name.dropFirst(account.count + 1))"
+        }
+        return "\(app.name) · \(name)"
+    }
+}

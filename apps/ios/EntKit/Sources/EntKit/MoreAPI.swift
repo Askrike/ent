@@ -200,4 +200,12 @@ extension APIClient {
     public func declineSecret(_ id: String) async throws -> SecretRequest {
         try await send("POST", "/api/v1/secret-requests/\(APIClient.segment(id))/decline")
     }
+
+    public func appToolNames() async throws -> [AppToolName] {
+        struct List: Decodable {
+            var apps: [AppToolName]?
+        }
+        let data = try await call("GET", "/api/v1/apps")
+        return try JSON.decoder().decode(List.self, from: data).apps ?? []
+    }
 }

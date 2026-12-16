@@ -231,6 +231,23 @@ import Testing
         #expect(model.lastFailure == nil)
     }
 
+    @Test func namesAppToolsByTheirAppAndAccount() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/apps", json: #"{"apps":[{"id":"us-apps-tracker","name":"us-apps-tracker","connections":[{"account":"work","status":"connected"},{"account":"personal"}]},{"id":"linear","name":"Linear","connection":{"status":"connected"}}]}"#)
+        let account = account(transport)
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        account.insert(ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true))
+        let model = SessionModel(key: key, account: account)
+        model.handle(.backlog([event("1", .toolUse, tool: "mcp__apps__usappstracker_work_whoami", input: "{}", toolUseId: "t")], earlier: false))
+        for _ in 0..<50 where account.appToolNamesVersion == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(ToolLabel.phrase(tool: "mcp__apps__usappstracker_work_whoami", input: "{}", running: false) == "us-apps-tracker (work) · whoami")
+        #expect(ToolLabel.name("mcp__apps__usappstracker_list_tickets") == "us-apps-tracker · list_tickets")
+        #expect(ToolLabel.name("mcp__apps__linear_create_issue") == "Linear · create_issue")
+        #expect(ToolLabel.name("mcp__apps__sentry_list_issues") == "Sentry · list_issues")
+        #expect(ToolLabel.phrase(tool: "mcp__apps__connect_app", input: #"{"app":"linear"}"#, running: true) == "Waiting for you to connect linear")
+        #expect(transport.requests("GET", "/api/v1/apps").count == 1)
+    }
+
     @Test func matchesSignInRequestsToTheToolCall() async throws {
         let transport = MockTransport()
         let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
