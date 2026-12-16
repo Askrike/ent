@@ -225,6 +225,8 @@ describe('disk room', () => {
     assert.equal(fitProblem(4096, [full], 10), null)
     assert.equal(fitProblem(4096, [full, roomy], 30), null)
     assert.equal(fitAdvice(4096, [full], 30), "There isn't 30 GB of disk free right now (11 GB at most). Delete a sandbox you no longer need to make room.")
+    assert.deepEqual(fittingCustomSize([{ ...full, diskGrowthMB: 60000 }], null, { cpus: 4, memoryMB: 8192, diskGB: 50 }), { cpus: 4, memoryMB: 8192, diskGB: 31 })
+    assert.deepEqual(fittingCustomSize([full], null, { cpus: 2, memoryMB: 4096, diskGB: 30 }).diskGB, 20)
     assert.equal(fitAdvice(4096, [{ ...full, diskGrowthMB: 60000 }], 50), "There isn't 50 GB of disk free right now (31 GB at most). Pick a smaller disk, or delete a sandbox you no longer need to make room.")
   })
 })

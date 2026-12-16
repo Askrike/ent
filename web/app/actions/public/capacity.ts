@@ -123,10 +123,12 @@ export function fittingCustomSize(workers: Capacity[], room?: QuotaRoom | null, 
   let free = Math.min(workers.length === 0 ? Infinity : mostFreeMemoryMB(workers), room?.memoryMB ?? Infinity)
   let memoryMB = Math.max(minimumSize.memoryMB, Math.min(wanted?.memoryMB ?? 2048, Math.floor(free / 512) * 512))
   if (!wanted) return { cpus: minimumSize.cpus, memoryMB, diskGB: minimumSize.diskGB }
+  let roomy = workers.filter((worker) => freeMemoryMB(worker) >= memoryMB)
+  let freeDisk = roomy.length === 0 ? Infinity : mostFreeDiskGB(roomy)
   return {
     cpus: Math.max(minimumSize.cpus, Math.min(wanted.cpus, room?.cpus ?? Infinity)),
     memoryMB,
-    diskGB: Math.max(minimumSize.diskGB, Math.min(wanted.diskGB, room?.diskGB ?? Infinity)),
+    diskGB: Math.max(minimumSize.diskGB, Math.min(wanted.diskGB, room?.diskGB ?? Infinity, freeDisk)),
   }
 }
 
