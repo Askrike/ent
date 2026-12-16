@@ -49,6 +49,10 @@ const tabs: { key: Tab; label: string; icon: IconName }[] = [
   { key: 'memory', label: 'Memory', icon: 'bot' },
 ]
 
+function offlineHost(sandbox: Sandbox, admin: boolean) {
+  return admin && sandbox.nodeName ? sandbox.nodeName : 'The machine this sandbox runs on'
+}
+
 export const SandboxView = clientEntry(import.meta.url, function SandboxView(handle: Handle<{ sandbox: Sandbox; tab: Tab; now: number; zone: string; admin?: boolean }>) {
   let sandbox = handle.props.sandbox
   let tab: Tab = handle.props.tab
@@ -188,13 +192,15 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                 <SandboxStatusPill sandbox={sandbox} />
               </div>
               <div class="sub sub-line">
-                <span>{sizeSummary(sandbox)} on{'\u00a0'}</span>
                 {handle.props.admin ?? true ? (
-                  <a class="link truncate" title={sandbox.nodeName || undefined} href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
-                    {sandbox.nodeName || 'unknown worker'}
-                  </a>
+                  <>
+                    <span>{sizeSummary(sandbox)} on{'\u00a0'}</span>
+                    <a class="link truncate" title={sandbox.nodeName || undefined} href={`/workers/${encodeURIComponent(sandbox.nodeName || sandbox.nodeId)}`}>
+                      {sandbox.nodeName || 'unknown worker'}
+                    </a>
+                  </>
                 ) : (
-                  <span class="truncate" title={sandbox.nodeName || undefined}>{sandbox.nodeName || 'unknown worker'}</span>
+                  <span>{sizeSummary(sandbox)}</span>
                 )}
                 {reachable(sandbox) && sandbox.startedAt ? <span>{`\u00a0· up ${since(sandbox.startedAt, now)}`}</span> : null}
                 {sandbox.copiedBytes ? <span>{`\u00a0· ${formatCopied(sandbox.copiedBytes)} copied`}</span> : null}
@@ -221,7 +227,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
                 type="button"
                 class="btn btn-primary"
                 disabled={busy !== null || sandbox.workerOffline}
-                title={sandbox.workerOffline ? `${sandbox.nodeName || 'Its worker'} is offline` : undefined}
+                title={sandbox.workerOffline ? offlineHost(sandbox, handle.props.admin ?? true) + ' is offline' : undefined}
                 mix={on('click', () => power('start'))}
               >
                 {busy === 'start' ? <Spinner /> : <Icon name="play" size={14} />}
@@ -318,8 +324,8 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
         {sandbox.workerOffline && (
           <p class="hint" style={{ marginBottom: '20px' }}>
             {sandbox.state === 'stopped' || sandbox.state === 'error'
-              ? `${sandbox.nodeName || 'Its worker'} is offline and holds this sandbox's disk, so it cannot start, move or be copied until the worker reconnects.`
-              : `${sandbox.nodeName || 'Its worker'} is offline, so this sandbox cannot be reached. It comes back when the worker reconnects.`}
+              ? `${offlineHost(sandbox, handle.props.admin ?? true)} is offline and holds this sandbox's disk, so it cannot start, move or be copied until it reconnects.`
+              : `${offlineHost(sandbox, handle.props.admin ?? true)} is offline, so this sandbox cannot be reached. It comes back when the machine reconnects.`}
           </p>
         )}
         {(sandbox.state === 'error' || sandbox.state === 'stopped') && sandbox.error && (
@@ -462,6 +468,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
         <ForkDialog
           open={forkOpen}
           sandbox={sandbox}
+          admin={handle.props.admin ?? true}
           onClose={() => {
             forkOpen = false
             handle.update()
@@ -767,7 +774,7 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
     let repos = sandbox.repos ?? []
     let name = sandbox.name
     let uptime = running ? (since(sandbox.startedAt, now) ?? (stats ? formatDuration(stats.uptime) : null)) : null
-    let usageNote = sandbox.workerOffline ? 'Shown while the worker is online' : !running ? 'Shown while running' : null
+    let usageNote = sandbox.workerOffline ? 'Shown while its machine is online' : !running ? 'Shown while running' : null
 
     return (
       <div class="stack">
@@ -1082,7 +1089,7 @@ function canFork(sandbox: Sandbox) {
   return !sandbox.workerOffline && (sandbox.state === 'running' || sandbox.state === 'stopped')
 }
 
-function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: () => void }>) {
+function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; admin: boolean; onClose: () => void }>) {
   let error: string | null = null
   let errorHref: ServerLink | undefined
   let pending = false
@@ -1119,8 +1126,10 @@ function ForkDialog(handle: Handle<{ open: boolean; sandbox: Sandbox; onClose: (
         title={`Fork ${sandbox.name}`}
         description={
           sandbox.state === 'running'
-            ? "Copies the disk into a new sandbox on the same worker. Files, packages and Claude history carry over; running processes don't. Anything writing to this sandbox's disk waits until the copy is made, which takes a minute or more with several GB of data; stop it first to avoid that."
-            : "Copies the disk into a new sandbox on the same worker, or on another worker in its group when that one is full. Files, packages and Claude history carry over."
+            ? `Copies the disk into a new sandbox${handle.props.admin ? ' on the same worker' : ''}. Files, packages and Claude history carry over; running processes don't. Anything writing to this sandbox's disk waits until the copy is made, which takes a minute or more with several GB of data; stop it first to avoid that.`
+            : handle.props.admin
+              ? 'Copies the disk into a new sandbox on the same worker, or on another worker in its group when that one is full. Files, packages and Claude history carry over.'
+              : 'Copies the disk into a new sandbox. Files, packages and Claude history carry over.'
         }
         footer={
           <>

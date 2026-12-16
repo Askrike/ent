@@ -585,6 +585,14 @@ describe('dashboard routes', () => {
     fakeApi.status = { ...fakeApi.status, user: adminUser }
   })
 
+  it('names the worker in a sandbox header only for admins', async () => {
+    let header = /class="sub sub-line">(?:(?!<\/div>).)*hetzner-ax102/
+    assert.match(await (await get('/sandboxes/mossy-oak')).text(), header)
+    fakeApi.status = { ...fakeApi.status, user: memberUser }
+    assert.doesNotMatch(await (await get('/sandboxes/mossy-oak')).text(), header)
+    fakeApi.status = { ...fakeApi.status, user: adminUser }
+  })
+
   it('shows the server extension links in Settings only when there are some', async () => {
     let without = await (await get('/settings')).text()
     assert.doesNotMatch(without, /id="link-billing"/)
