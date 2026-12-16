@@ -264,7 +264,7 @@ export async function pageNotFound(context: AppContext) {
   return renderDocument(
     context,
     'Page not found',
-    <AuthFrame>
+    <AuthFrame pages={status?.publicPages}>
       <div class="auth-card">
         <h1>Page not found</h1>
         <p class="auth-sub">The link may be wrong, or the page has moved.</p>
@@ -606,16 +606,7 @@ export default createController(routes, {
       }
       let id = context.params.page
       let ref = (status.publicPages ?? []).find((entry) => entry.id === id)
-      if (!ref) {
-        let missing = (
-          <div class="auth-card">
-            <h1>Page not found</h1>
-            <p class="auth-sub">There is no page at this address.</p>
-          </div>
-        )
-        if (status.authenticated) return page(context, status, undefined, 'Not found', <div class="page doc-page">{missing}</div>, { status: 404 })
-        return renderDocument(context, 'Not found', <AuthFrame pages={status.publicPages}>{missing}</AuthFrame>, { status: 404 })
-      }
+      if (!ref) return pageNotFound(context)
       let loaded: ExtensionPage | null = null
       let error: string | undefined
       try {
