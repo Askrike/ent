@@ -25,7 +25,7 @@ In the sandbox:
 
 Users sign in with Claude in Settings → Claude Code (or `ent config claude`). They can connect several accounts; one is in use at a time for all their sandboxes, chosen with **Use**. The page shows each account's usage and marks accounts "Running low" or "Limit reached". Switching updates every running sandbox within seconds. A usage limit stops Claude replying until it resets or another account is chosen; nothing in the sandbox is lost.
 
-Settings → Session model sets the default model for new sessions; a session can be started with another model or switched while running.
+Settings → Session model sets the default model for new sessions (Opus 5.5 unless changed) and the model their subagents use (by default each subagent's own choice); a session can be started with other ones (the dashboard pickers, `ent sessions start --model --subagent-model`, `ent claude --model fable --subagent-model opus`, the `model` and `subagentModel` of the MCP `start_session` and `create_routine` tools), and its main model switched while it runs. The subagent model is set as `CLAUDE_CODE_SUBAGENT_MODEL` when Claude starts, so it cannot change in a running session; a subagent launched with an explicit model still uses that.
 
 There is no API key involved and no per-message charge from ent.
 

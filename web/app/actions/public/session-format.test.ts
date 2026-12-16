@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { modelVersion } from './session-models.ts'
+import { modelChoice, modelVersion, subagentLabel } from './session-models.ts'
 import { parseInline, parseMarkdown, plainText } from './markdown.ts'
 import {
   isSessionPath,
@@ -439,5 +439,22 @@ describe('earlier messages', () => {
     log.add(event('d', 'assistant', { text: 'done' }))
     assert.equal(withEarlierEvents(log, [event('a', 'user', { text: 'first' })]), null)
     assert.equal(withEarlierEvents(log, [event('d', 'assistant', { text: 'done' })]), null)
+  })
+})
+
+describe('model choices', () => {
+  it('maps aliases and full ids onto the picker options', () => {
+    assert.equal(modelChoice('opus'), 'claude-opus-5-5')
+    assert.equal(modelChoice('fable'), 'claude-fable-5-2')
+    assert.equal(modelChoice('claude-fable-5-2'), 'claude-fable-5-2')
+    assert.equal(modelChoice('custom-model'), 'custom-model')
+    assert.equal(modelChoice(''), '')
+  })
+
+  it('names subagent models', () => {
+    assert.equal(subagentLabel('claude-opus-5-5'), 'Opus 5.5 subagents')
+    assert.equal(subagentLabel('opus'), 'Opus 5.5 subagents')
+    assert.equal(subagentLabel(''), 'Subagents as usual')
+    assert.equal(modelVersion('claude-fable-5-2'), 'Fable 5.2')
   })
 })

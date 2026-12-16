@@ -532,6 +532,7 @@ export interface SandboxAccessSettings {
 
 export interface SessionModelSettings {
   model: string
+  subagentModel?: string
 }
 
 export interface Integrations {
@@ -599,6 +600,7 @@ export interface ClaudeSession {
   lastPrompt?: string
   lastMessage?: string
   model?: string
+  subagentModel?: string
   startedAt: string
   updatedAt: string
   tmux?: string
@@ -919,6 +921,7 @@ export interface Place {
 export interface SessionOpts {
   cwd?: string
   model?: string
+  subagentModel?: string
   permissionMode?: string
 }
 

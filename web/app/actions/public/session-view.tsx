@@ -38,7 +38,7 @@ import { sessionMoved, slashQuery } from './slash-commands.ts'
 import { slackOriginHref, slackOriginLabel } from './slack-format.ts'
 import { clearTitlePart, setTitlePart } from './page-title.ts'
 import { Markdown } from './session-markdown.tsx'
-import { modelFamily, modelLabel, modelOptions, modelVersion } from './session-models.ts'
+import { modelFamily, modelLabel, modelOptions, modelVersion, subagentLabel } from './session-models.ts'
 import { pollWhileVisible } from './poll.ts'
 import { watchAllSessions } from './all-sessions.ts'
 import { childrenOf, parentOf } from './session-family.ts'
@@ -907,6 +907,12 @@ export const SessionView = clientEntry(
                 </select>
               ) : (
                 session.model && <span class="session-meta-item hide-sm" title={session.model}>{modelVersion(session.model)}</span>
+              )}
+              {session.subagentModel && (
+                <span class="session-meta-item hide-sm" title={`Subagents use ${session.subagentModel}`}>
+                  <Icon name="bot" size={13} />
+                  {subagentLabel(session.subagentModel)}
+                </span>
               )}
               <SessionRoutines claudeId={session.id} sandboxId={sandboxId} initial={handle.props.routines} zone={handle.props.zone} />
               {session.origin?.kind === 'routine' && (session.origin.name || session.origin.id) && (

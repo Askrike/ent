@@ -3380,6 +3380,10 @@ html[data-console-maximized] body {
   gap: 14px;
 }
 
+.integration-subrow {
+  padding-left: 50px;
+}
+
 .integration-logo {
   display: grid;
   flex: none;
@@ -5168,6 +5172,9 @@ html[data-terminal-docked] {
   }
   .integration-head > .select {
     margin-left: 50px;
+  }
+  .integration-subrow > .select {
+    margin-left: 0;
   }
   .size-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -5,7 +5,7 @@ import { api, errorMessage } from './api.ts'
 import type { ServerLink } from './api.ts'
 import { formatDate, timeAgo, timeUntil } from './format.ts'
 import { Avatar, Icon, type IconName } from './icons.tsx'
-import { accountDefaultModel, modelOptions } from './session-models.ts'
+import { accountDefaultModel, modelChoice, modelOptions, subagentOptions } from './session-models.ts'
 import { toast } from './toast.ts'
 import { setAISearchEnabled } from './session-search.ts'
 import { altLabel, commandModifierLabel } from './shortcuts.ts'
@@ -924,7 +924,7 @@ export const SettingsView = clientEntry(
                     <div class="spacer">
                       <h2 class="integration-title" id="session-model-title">Session model</h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        The model new Claude sessions start with. You can pick another one when starting a session, and change it from inside a running session.
+                        The model new Claude sessions start with, and the model their subagents use. You can pick others when starting a session, and change the session's model from inside it.
                       </p>
                     </div>
                     {busy.has('session-model') && <Spinner />}
@@ -932,22 +932,54 @@ export const SettingsView = clientEntry(
                       class="select"
                       style={{ width: 'auto', flex: 'none' }}
                       aria-label="Session model"
-                      value={integrations.sessionModel.model}
+                      value={modelChoice(integrations.sessionModel.model)}
                       disabled={busy.has('session-model')}
                       mix={on('change', (event) => {
                         let select = event.currentTarget
                         let model = select.value
                         task('session-model', async () => {
                           await api('/api/v1/integrations/session-model', { method: 'PUT', body: { model } })
-                          integrations = { ...integrations, sessionModel: { model } }
+                          integrations = { ...integrations, sessionModel: { ...integrations.sessionModel, model } }
                           toast.success('Session model saved', 'New sessions will start with it.')
                         }).then(() => {
-                          select.value = integrations.sessionModel.model
+                          select.value = modelChoice(integrations.sessionModel.model)
                         })
                       })}
                     >
                       {[...modelOptions, accountDefaultModel].map((option) => (
-                        <option key={option.value} value={option.value} selected={option.value === integrations.sessionModel.model}>
+                        <option key={option.value} value={option.value} selected={option.value === modelChoice(integrations.sessionModel.model)}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div class="integration-head integration-subrow">
+                    <div class="spacer">
+                      <p class="small" style={{ fontWeight: 600 }}>Subagents</p>
+                      <p class="muted small">
+                        Agents the session launches use this model unless it asks for another. Pick Opus under a Fable session to plan with Fable and build with Opus.
+                      </p>
+                    </div>
+                    <select
+                      class="select"
+                      style={{ width: 'auto', flex: 'none' }}
+                      aria-label="Subagent model"
+                      value={integrations.sessionModel.subagentModel ?? ''}
+                      disabled={busy.has('session-model')}
+                      mix={on('change', (event) => {
+                        let select = event.currentTarget
+                        let subagentModel = select.value
+                        task('session-model', async () => {
+                          await api('/api/v1/integrations/session-model', { method: 'PUT', body: { model: integrations.sessionModel.model, subagentModel } })
+                          integrations = { ...integrations, sessionModel: { ...integrations.sessionModel, subagentModel } }
+                          toast.success('Subagent model saved', 'New sessions will use it.')
+                        }).then(() => {
+                          select.value = integrations.sessionModel.subagentModel ?? ''
+                        })
+                      })}
+                    >
+                      {subagentOptions().map((option) => (
+                        <option key={option.value} value={option.value} selected={option.value === (integrations.sessionModel.subagentModel ?? '')}>
                           {option.label}
                         </option>
                       ))}
