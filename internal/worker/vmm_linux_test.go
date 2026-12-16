@@ -457,3 +457,19 @@ func TestExportKernelScriptWritesTheHeaderTheHostReads(t *testing.T) {
 		}
 	}
 }
+
+func TestPrepareVMMDirLetsTheSandboxReadAKernelThatArrivedWithAMove(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "disk.qcow2"), nil, 0o600)
+	os.WriteFile(filepath.Join(dir, transferKernel), []byte("kernel"), 0o600)
+	if err := prepareVMMDir(dir, vmmFirstUID, "disk.qcow2"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(filepath.Join(dir, transferKernel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Mode().Perm() != 0o640 {
+		t.Fatalf("kernel mode %v, want 0640 so the sandbox's own user can read it through the shared group", st.Mode().Perm())
+	}
+}

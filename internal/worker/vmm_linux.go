@@ -386,6 +386,11 @@ func prepareVMMDir(dir string, uid int, ownedFiles ...string) error {
 			return err
 		}
 	}
+	if kernel := filepath.Join(dir, transferKernel); fileExists(kernel) {
+		if err := shareReadOnly(kernel); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
