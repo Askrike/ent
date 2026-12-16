@@ -97,6 +97,9 @@ func loginCmd() *cobra.Command {
 					}
 					var poll api.DevicePoll
 					if err := client.Public(ctx, cfg.URL, http.MethodPost, "/api/v1/auth/device/poll", map[string]string{"code": dc.Code}, &poll); err != nil {
+						if passingTrouble(err) {
+							continue
+						}
 						return err
 					}
 					if poll.Status == "approved" {
@@ -808,3 +811,12 @@ func check(ok bool) string {
 }
 
 const envReachesRunningSandboxes = "  Running sandboxes get the change within seconds, in new terminals and Claude sessions."
+
+func passingTrouble(err error) bool {
+	var unreachable *client.UnreachableError
+	var apiErr *client.APIError
+	if errors.As(err, &unreachable) {
+		return true
+	}
+	return errors.As(err, &apiErr) && (apiErr.Status == http.StatusBadGateway || apiErr.Status == http.StatusServiceUnavailable || apiErr.Status == http.StatusGatewayTimeout)
+}
