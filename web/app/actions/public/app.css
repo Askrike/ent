@@ -12789,10 +12789,15 @@ video.file-media {
 }
 
 .shared-badge {
-  max-width: 100%;
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.list-row-title:has(.shared-badge) .sandbox-name {
+  flex-shrink: 0;
+  max-width: 62%;
 }
 
 .shared-sandboxes {

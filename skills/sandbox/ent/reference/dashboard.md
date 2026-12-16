@@ -6,9 +6,9 @@ The dashboard is at $ENT_URL. It works on phones and installs as an app (on iPho
 
 | Page | URL | What is there |
 |---|---|---|
-| Sandboxes | $ENT_URL/sandboxes | every sandbox of the user with its state; New sandbox (name, size or custom size, repositories to clone, template to start from, tools) |
+| Sandboxes | $ENT_URL/sandboxes | every sandbox of the user with its state, and under Shared with you the sandboxes other people shared with them (owner and Can view or Can use on each); New sandbox (name, size or custom size, repositories to clone, template to start from, tools) |
 | A sandbox | $ENT_URL/sandboxes/$ENT_SANDBOX_NAME | tabs Overview, Terminal, Desktop, Ports, Memory, and its sessions |
-| Overview | (default tab) | worker (with Move for a stopped sandbox), size, repositories, template or sandbox it came from, live CPU and memory charts (1h, 6h, 24h) and disk, connect snippets for the CLI, Tools switches; actions Stop or Start, Restart, Fork, Save as template, Rename, Delete |
+| Overview | (default tab) | worker (with Move for a stopped sandbox), size, repositories, template or sandbox it came from, live CPU and memory charts (1h, 6h, 24h) and disk, connect snippets for the CLI, Tools switches; actions Share (people on the server who can view or use it), Stop or Start, Restart, Fork, Save as template, Rename, Delete. On a sandbox shared with the user, a notice names the owner and the access, only what that access allows is shown, and Leave gives it up |
 | Terminal | $ENT_URL/sandboxes/$ENT_SANDBOX_NAME?tab=terminal | a shell as `user`, with an extra keys row on phones |
 | Desktop | $ENT_URL/sandboxes/$ENT_SANDBOX_NAME?tab=desktop | the live screen, which the user can click and type on |
 | Ports | $ENT_URL/sandboxes/$ENT_SANDBOX_NAME?tab=ports | ports that are listening and ports that are shared; share, open, switch private or public, stop sharing (`previews.md`) |
@@ -44,4 +44,4 @@ Settings → Notifications switches on push notifications for the device being u
 
 ## What the dashboard cannot do
 
-It has no file browser (files leave the sandbox through `share` links), and it cannot resize a sandbox, restore a snapshot, or let another user into someone's sandbox.
+It has no file browser (files leave the sandbox through `share` links), and it cannot resize a sandbox or restore a snapshot. Only a sandbox's owner (or an admin) can let another user into it, with Share.

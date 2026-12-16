@@ -15,7 +15,7 @@ import { MoveDialog, canMove } from './move-dialog.tsx'
 import { logTail, saveTemplateCommand, versionLabel } from './templates.ts'
 import { replaceInTitle } from './page-title.ts'
 import { toast } from './toast.ts'
-import { ShareDialog, roleDescriptions } from './share-dialog.tsx'
+import { ShareDialog } from './share-dialog.tsx'
 import type { Sandbox, SandboxSetup, SandboxStats, SetupState, Template, UsageSample, Worker } from './types.ts'
 import { UsageChart } from './usage-chart.tsx'
 import { mergeUsage, usageRanges, type UsageRangeKey } from './usage-data.ts'
@@ -308,7 +308,9 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
             <Icon name={shared === 'use' ? 'users' : 'eye'} size={14} />
             <span>
               <strong>{`Shared with you by ${sandbox.owner ?? 'its owner'} · ${shared === 'use' ? 'you can use it' : 'you can watch it'}.`}</strong>{' '}
-              {roleDescriptions[shared]}
+              {shared === 'use'
+                ? `You can use its terminal and desktop, run commands, open ports, start and stop it, and work with Claude sessions, which run on ${sandbox.owner ?? 'its owner'}'s Claude subscription. Deleting, renaming, forking and sharing stay with the owner.`
+                : 'You can watch its desktop and Claude sessions, but not type, click, open the terminal or run anything.'}
             </span>
           </div>
         )}

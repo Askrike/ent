@@ -157,6 +157,12 @@ export const SandboxesView = clientEntry(
                   {sandbox.name}
                 </a>
                 {(sandbox.state !== 'running' || sandbox.workerOffline) && <SandboxStatusPill sandbox={sandbox} />}
+                {sandbox.access && (
+                  <span class="badge shared-badge" title={sandbox.access === 'use' ? 'You can use this sandbox' : 'You can watch this sandbox'}>
+                    <Icon name="users" size={11} />
+                    <span class="truncate">{`${sandbox.owner ?? 'shared'} · ${sandbox.access === 'use' ? 'can use' : 'can view'}`}</span>
+                  </span>
+                )}
               </div>
               {sandbox.state === 'error' && sandbox.error ? (
                 <div class="list-row-note danger-text truncate">{sandbox.error}</div>
@@ -175,13 +181,7 @@ export const SandboxesView = clientEntry(
                     ) : (
                       <span class="worker-cell truncate">{sandbox.nodeName}</span>
                     ))}
-                  {sandbox.access && (
-                  <span class="badge shared-badge" title={sandbox.access === 'use' ? 'You can use this sandbox' : 'You can watch this sandbox'}>
-                    <Icon name="users" size={11} />
-                    {`${sandbox.owner ?? 'shared'} · ${sandbox.access === 'use' ? 'can use' : 'can view'}`}
-                  </span>
-                )}
-                {origin && <span class="truncate">{origin}</span>}
+                  {origin && <span class="truncate">{origin}</span>}
                 </div>
               )}
             </div>

@@ -442,6 +442,8 @@ Sandboxes:
   ls / info    List sandboxes, or show one
   start / stop / restart / rm / rename
   use          Make a sandbox current in this terminal, so commands can leave the name out
+  share        Let another person on the server view or use a sandbox (--role view|use),
+               or list who can; unshare takes it away, leave gives up one shared with you
   admin        Give a sandbox's token full account access (on/off)
 
 Working inside a sandbox:
@@ -582,7 +584,7 @@ Sandbox sizes: `small` (2 vCPU, 4 GB, 30 GB disk), `medium` (4 vCPU, 8 GB, 50 GB
 
 ## Security model
 
-- Sign-in is GitHub only, and only accounts the admin added can sign in. A fresh server can only be set up with the one-time link it prints, and the admin is whoever created its GitHub App through that link. The admin manages workers, users and quotas and can see every sandbox, so users have to trust the admin. Users cannot see each other's sandboxes, sessions, templates or settings.
+- Sign-in is GitHub only, and only accounts the admin added can sign in. A fresh server can only be set up with the one-time link it prints, and the admin is whoever created its GitHub App through that link. The admin manages workers, users and quotas and can see every sandbox, so users have to trust the admin. Users cannot see each other's sandboxes, sessions, templates or settings, except a sandbox its owner shared with them: Can view watches its desktop (input is dropped by the server) and sessions, Can use also works in it, which includes reading the owner's environment variables, GitHub access and Claude sign-in inside it. Nobody it is shared with can delete, fork, move or share it, and taking access away closes their open streams at once.
 - Sandboxes are isolated from each other and from the host by hardware virtualization, and on the network by a guard that drops spoofed addresses. They reach the internet but not your local network: the worker drops their traffic to private, CGNAT and link-local addresses unless you allow them in `ENT_SANDBOX_ALLOW_NETS` (see [Self-hosting](docs/self-hosting.md#network-access-from-sandboxes)). Each sandbox carries its owner's Claude login and GitHub access, limited for organization repositories to the ones its owner can push to. Don't run untrusted code in a sandbox that holds those credentials.
 - Quotas cap the vCPUs and memory of a user's running sandboxes and the disk of all their sandboxes and templates. They are checked atomically when a sandbox is created, forked or started.
 - Workers download Cloud Hypervisor, its firmware and the Ubuntu cloud image only after checking them: the first two against SHA-256 sums pinned in ent, the image against Ubuntu's `SHA256SUMS` signed with Ubuntu's cloud image key, which is built into ent. Workers refuse a plain `http://` control plane that is not on the same machine unless joined with `--insecure-http`, and refuse sandboxes asking for more vCPUs, memory or disk than the server has. Release builds of ent carry a release public key and only install updates whose signature matches it (see [Self-hosting](docs/self-hosting.md#signed-releases)).
