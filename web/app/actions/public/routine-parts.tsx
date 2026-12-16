@@ -14,6 +14,10 @@ import {
   eachRun,
   eachRunLabels,
   emptyDraft,
+  githubEventLabels,
+  githubEventOrder,
+  githubProblem,
+  githubRepoName,
   newDraftTrigger,
   pickableRepeats,
   repeatLabels,
@@ -30,6 +34,7 @@ import {
   catchupLabels,
   describeCron,
   describeEvery,
+  describeGitHub,
   describeTrigger,
   formatInstant,
   formatWhen,
@@ -49,7 +54,7 @@ import { modelLabel, modelOptions } from './session-models.ts'
 
 const settingsChoice = 'As in Settings → Session model'
 import { usableTemplates, versionLabel } from './templates.ts'
-import type { ClaudeSession, Routine, RunStatus, Sandbox, Template, TriggerKind } from './types.ts'
+import type { ClaudeSession, Routine, RunStatus, Sandbox, Template, TriggerKind, GitHubEvent } from './types.ts'
 import { Dialog, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
 
 export function RunPill(handle: Handle<{ status: RunStatus; label?: string }>) {
@@ -83,6 +88,64 @@ const triggerKindLabels: Record<TriggerKind, string> = {
   cron: 'Custom schedule',
   interval: 'Every…',
   webhook: 'When a link is called',
+  github: 'On GitHub events',
+}
+
+type GitHubWatch = { repo: string; events: GitHubEvent[]; branch: string }
+
+function GitHubFields(handle: Handle<{ watch: GitHubWatch; onChange: (patch: Partial<GitHubWatch>) => void }>) {
+  return () => {
+    let { watch, onChange } = handle.props
+    let onlyTags = watch.events.length === 1 && watch.events[0] === 'tag'
+    return (
+      <div class="routine-github">
+        <div class="routine-github-row">
+          <label class="field routine-github-repo">
+            <span class="label">repository</span>
+            <input
+              class="input mono"
+              value={watch.repo}
+              placeholder="owner/name"
+              autocomplete="off"
+              spellcheck={false}
+              mix={on('input', (event) => {
+                onChange({ repo: event.currentTarget.value })
+              })}
+            />
+          </label>
+          {!onlyTags && (
+            <label class="field routine-github-branch">
+              <span class="label">branch</span>
+              <input
+                class="input mono"
+                value={watch.branch}
+                placeholder="any"
+                autocomplete="off"
+                spellcheck={false}
+                mix={on('input', (event) => {
+                  onChange({ branch: event.currentTarget.value })
+                })}
+              />
+            </label>
+          )}
+        </div>
+        <div class="routine-github-events" role="group" aria-label="GitHub events">
+          {githubEventOrder.map((kind) => (
+            <label key={kind} class="check">
+              <input
+                type="checkbox"
+                checked={watch.events.includes(kind)}
+                mix={on('change', (event) => {
+                  onChange({ events: event.currentTarget.checked ? [...watch.events, kind] : watch.events.filter((candidate) => candidate !== kind) })
+                })}
+              />
+              {githubEventLabels[kind]}
+            </label>
+          ))}
+        </div>
+      </div>
+    )
+  }
 }
 
 const revealedPrefix = 'ent-webhook-url:'
@@ -165,6 +228,8 @@ function TriggerRow(handle: Handle<{ trigger: DraftTrigger; zone: string; now: n
         ? describeCron(trigger.cron)
         : trigger.kind === 'interval'
           ? describeEvery(trigger.every)
+          : trigger.kind === 'github'
+            ? githubProblem(trigger.repo, trigger.events) ?? describeTrigger(trigger, zone, now)
           : trigger.kind === 'webhook'
             ? trigger.id
               ? 'Its link and setup are on this page'
@@ -214,9 +279,18 @@ function TriggerRow(handle: Handle<{ trigger: DraftTrigger; zone: string; now: n
               })}
             />
           )}
+          {trigger.kind === 'github' && (
+            <GitHubFields
+              watch={trigger}
+              onChange={(patch) => {
+                Object.assign(trigger, patch)
+                onChange()
+              }}
+            />
+          )}
           <span class="hint">
             {summary}
-            {trigger.kind !== 'webhook' && trigger.nextFireAt && (
+            {trigger.kind !== 'webhook' && trigger.kind !== 'github' && trigger.nextFireAt && (
               <>
                 {' · next '}
                 <When iso={trigger.nextFireAt} zone={zone} now={now} />
@@ -253,18 +327,18 @@ function SeveralTriggers(handle: Handle<{ draft: RoutineDraft; zone: string; now
         ))}
         <div class="routine-add-trigger">
           <span class="hint">Add</span>
-          {(['once', 'cron', 'interval', 'webhook'] as TriggerKind[]).map((kind) => (
+          {(['once', 'cron', 'interval', 'github', 'webhook'] as TriggerKind[]).map((kind) => (
             <button
               key={kind}
               type="button"
               class="btn btn-sm btn-ghost"
-              disabled={kind === 'webhook' && draft.triggers.some((trigger) => trigger.kind === 'webhook')}
+              disabled={(kind === 'webhook' || kind === 'github') && draft.triggers.some((trigger) => trigger.kind === kind)}
               mix={on('click', () => {
                 draft.triggers = [...draft.triggers, newDraftTrigger(kind, Date.now(), zone)]
                 onChange()
               })}
             >
-              {kind === 'once' ? 'a time' : kind === 'cron' ? 'a schedule' : kind === 'interval' ? 'an interval' : 'a link'}
+              {kind === 'once' ? 'a time' : kind === 'cron' ? 'a schedule' : kind === 'interval' ? 'an interval' : kind === 'github' ? 'GitHub events' : 'a link'}
             </button>
           ))}
         </div>
@@ -312,6 +386,10 @@ function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: numb
       hint = draft.webhookId
         ? 'Runs each time its link is called. How to call it is below.'
         : 'Runs each time its link is called, for example from GitHub Actions. The link is on the routine’s page after you save.'
+    else if (draft.repeat === 'github')
+      hint =
+        githubProblem(draft.githubRepo, draft.githubEvents) ??
+        `${describeGitHub(githubRepoName(draft.githubRepo), draft.githubEvents, draft.githubEvents.length === 1 && draft.githubEvents[0] === 'tag' ? '' : draft.githubBranch.trim())}. Pull requests from forks never run it, and the repository must be one ent’s GitHub App can reach.`
     else if (draft.repeat === 'manual') hint = 'It has no schedule and runs only when you press Run now.'
     else if (draft.repeat === 'several')
       hint = `${draft.triggers.map((trigger) => describeTrigger({ ...trigger, at: zonedWallTimeToISO(trigger.at, zone) ?? undefined }, zone, Date.now())).join(' · ')}. Change them under Advanced.`
@@ -454,6 +532,17 @@ function WhenField(handle: Handle<{ draft: RoutineDraft; zone: string; now: numb
                 })}
               />
             </label>
+          )}
+          {draft.repeat === 'github' && (
+            <GitHubFields
+              watch={{ repo: draft.githubRepo, events: draft.githubEvents, branch: draft.githubBranch }}
+              onChange={(patch) => {
+                if (patch.repo !== undefined) draft.githubRepo = patch.repo
+                if (patch.events !== undefined) draft.githubEvents = patch.events
+                if (patch.branch !== undefined) draft.githubBranch = patch.branch
+                onChange()
+              }}
+            />
           )}
           {customClock && (
             <label class="field">

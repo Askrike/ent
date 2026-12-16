@@ -20,6 +20,7 @@ var publicBodyLimits = map[string]int64{
 	"POST /api/v1/workers/register":             256 << 10,
 	"POST /api/v1/integrations/github/manifest": 16 << 10,
 	"POST /hooks/r/{token}":                     webhookBodyLimit + 1,
+	"POST /api/v1/integrations/github/webhook":  githubEventBodyLimit + 1,
 	"POST /hooks/{token}":                       16 << 10,
 	"POST /hooks/slack/events":                  1 << 20,
 	"POST /hooks/slack/interactive":             1 << 20,

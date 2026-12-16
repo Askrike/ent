@@ -131,6 +131,13 @@ const (
 	TriggerCron     TriggerKind = "cron"
 	TriggerInterval TriggerKind = "interval"
 	TriggerWebhook  TriggerKind = "webhook"
+	TriggerGitHub   TriggerKind = "github"
+)
+
+const (
+	GitHubPush        = "push"
+	GitHubPullRequest = "pull_request"
+	GitHubTag         = "tag"
 )
 
 type RoutineTrigger struct {
@@ -142,6 +149,9 @@ type RoutineTrigger struct {
 	URL        string      `json:"url,omitempty"`
 	Signed     bool        `json:"signed,omitempty"`
 	Secret     string      `json:"secret,omitempty"`
+	Repo       string      `json:"repo,omitempty"`
+	Events     []string    `json:"events,omitempty"`
+	Branch     string      `json:"branch,omitempty"`
 	Describe   string      `json:"describe,omitempty"`
 	NextFireAt *time.Time  `json:"nextFireAt,omitempty"`
 	LastFireAt *time.Time  `json:"lastFireAt,omitempty"`
@@ -204,6 +214,9 @@ type RoutineTriggerInput struct {
 	Cron   string      `json:"cron,omitempty"`
 	Every  string      `json:"every,omitempty"`
 	Secret *string     `json:"secret,omitempty"`
+	Repo   string      `json:"repo,omitempty"`
+	Events []string    `json:"events,omitempty"`
+	Branch string      `json:"branch,omitempty"`
 }
 
 type WebhookSigningRequest struct {
@@ -330,17 +343,24 @@ type ScheduleRequest struct {
 }
 
 type SuggestRoutineRequest struct {
-	Caller    ToolCaller `json:"caller"`
-	Name      string     `json:"name"`
-	Prompt    string     `json:"prompt"`
-	Cron      string     `json:"cron,omitempty"`
-	Every     string     `json:"every,omitempty"`
-	Webhook   bool       `json:"webhook,omitempty"`
-	Place     string     `json:"place"`
-	Timezone  string     `json:"timezone,omitempty"`
-	Expires   string     `json:"expires,omitempty"`
-	Consult   bool       `json:"consult,omitempty"`
-	Confirmed bool       `json:"confirmed,omitempty"`
+	Caller    ToolCaller          `json:"caller"`
+	Name      string              `json:"name"`
+	Prompt    string              `json:"prompt"`
+	Cron      string              `json:"cron,omitempty"`
+	Every     string              `json:"every,omitempty"`
+	Webhook   bool                `json:"webhook,omitempty"`
+	GitHub    *GitHubTriggerInput `json:"github,omitempty"`
+	Place     string              `json:"place"`
+	Timezone  string              `json:"timezone,omitempty"`
+	Expires   string              `json:"expires,omitempty"`
+	Consult   bool                `json:"consult,omitempty"`
+	Confirmed bool                `json:"confirmed,omitempty"`
+}
+
+type GitHubTriggerInput struct {
+	Repo   string   `json:"repo"`
+	Events []string `json:"events,omitempty"`
+	Branch string   `json:"branch,omitempty"`
 }
 
 type RoutineToolResult struct {

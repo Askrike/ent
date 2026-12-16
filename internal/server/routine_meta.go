@@ -294,13 +294,13 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	schedules := 0
-	for _, given := range []bool{req.Cron != "", req.Every != "", req.Webhook} {
+	for _, given := range []bool{req.Cron != "", req.Every != "", req.Webhook, req.GitHub != nil} {
 		if given {
 			schedules++
 		}
 	}
 	if schedules != 1 {
-		writeError(w, http.StatusBadRequest, "give exactly one of cron, every or webhook")
+		writeError(w, http.StatusBadRequest, "give exactly one of cron, every, webhook or github")
 		return
 	}
 	now := time.Now().UTC()
@@ -320,7 +320,13 @@ func (s *Server) handleMetaSuggest(w http.ResponseWriter, r *http.Request) {
 	if req.Webhook {
 		trigger = api.RoutineTriggerInput{Kind: api.TriggerWebhook}
 	}
+	if req.GitHub != nil {
+		trigger = api.RoutineTriggerInput{Kind: api.TriggerGitHub, Repo: req.GitHub.Repo, Events: req.GitHub.Events, Branch: req.GitHub.Branch}
+	}
 	built, err := s.buildTriggers([]api.RoutineTriggerInput{trigger}, nil, loc, now, minClaudeRoutinePeriod)
+	if err == nil {
+		err = s.checkGitHubTriggers(ctx, rec.UserID, built.triggers, nil)
+	}
 	if err != nil {
 		writeFailure(w, err)
 		return
@@ -584,8 +590,7 @@ func (s *Server) handleRoutineWebhook(w http.ResponseWriter, r *http.Request) {
 	sum := sha256.Sum256(body)
 	bodyHash := hex.EncodeToString(sum[:])
 	now := time.Now().UTC()
-	id := newRunID()
-	dedup := "hook:" + id
+	dedup := "hook:" + newRunID()
 	if key := strings.TrimSpace(r.Header.Get("Idempotency-Key")); key != "" {
 		if len(key) > 200 {
 			writeError(w, http.StatusBadRequest, "Idempotency-Key is longer than 200 characters")
@@ -595,10 +600,7 @@ func (s *Server) handleRoutineWebhook(w http.ResponseWriter, r *http.Request) {
 	} else if delivery := strings.TrimSpace(r.Header.Get("X-GitHub-Delivery")); delivery != "" {
 		dedup = "idem:" + clip(delivery, 200)
 	}
-	ev := parseTriggerEvent(body)
-	event := payloadBlock(ev)
-	prompt := runPrompt(store.RoutineRecord{Prompt: webhookPrompt(rec.Prompt, ev), Consult: rec.Consult}, event)
-	run, created, err := s.admit(ctx, store.Admission{Run: store.RunRecord{ID: id, RoutineID: rec.ID, TriggerID: t.ID, DedupKey: dedup, BodyHash: bodyHash, Prompt: prompt, Event: event, ScheduledFor: &now}, Now: now})
+	run, created, err := s.admitTriggerEvent(ctx, rec, t, dedup, body, now)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -606,10 +608,6 @@ func (s *Server) handleRoutineWebhook(w http.ResponseWriter, r *http.Request) {
 	if !created && run.BodyHash != bodyHash {
 		writeError(w, http.StatusUnprocessableEntity, "this Idempotency-Key was already used with a different body")
 		return
-	}
-	if created {
-		s.store.AdvanceTrigger(ctx, t.ID, t.NextFireAt, t.NextFireAt, now)
-		s.store.PruneRuns(ctx, rec.ID, routineRunsToKeep)
 	}
 	status := http.StatusAccepted
 	if !created {

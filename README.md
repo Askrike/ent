@@ -104,7 +104,7 @@ Set an environment up once, save it as a template, and new sandboxes start from 
 
 ### Put it on a schedule
 
-Routines run Claude on a cron schedule, an interval, once at a set time, or on a webhook such as every push from GitHub Actions. Each run ends with a pass or fail verdict and a one-line summary.
+Routines run Claude on a cron schedule, an interval, once at a set time, on every push or pull request in a GitHub repository, or on a webhook. Each run ends with a pass or fail verdict and a one-line summary.
 
 <table>
   <tr>
@@ -131,7 +131,7 @@ Routines run Claude on a cron schedule, an interval, once at a set time, or on a
 - **Built for agents.** Every CLI command prints JSON when piped. An MCP server and agent skills let Claude Code create sandboxes and fan work out across them.
 
 **Automation**
-- **Routines.** Run Claude on a cron schedule, every few hours, once at a set time, or on a webhook, for example on every push from GitHub Actions. Each run starts a new live session (in a sandbox, a fresh fork or a fresh sandbox from a template) or messages one that already exists. Ask Claude in a session to do something "at 4pm" and it schedules it itself. See [Routines](#routines).
+- **Routines.** Run Claude on a cron schedule, every few hours, once at a set time, on every push, pull request or tag in a GitHub repository, or on a webhook. Each run starts a new live session (in a sandbox, a fresh fork or a fresh sandbox from a template) or messages one that already exists. Ask Claude in a session to do something "at 4pm" and it schedules it itself. See [Routines](#routines).
 
 **Keeping an eye on it**
 - **Sessions.** Every Claude Code session in every sandbox on one page, streamed live with tool calls. Type into a running session from the browser; messages sent while Claude works queue and arrive as their own turns.
@@ -312,7 +312,7 @@ Templates live on the worker they were saved on. Sandboxes made from them run th
 
 ## Routines
 
-A routine is a prompt plus one or more triggers that say when it runs: a cron schedule (five fields, in the routine's time zone), a fixed interval (`--every 6h`), one time (`--at 'tomorrow 9:00'`, `in 2h`, ISO 8601), or a webhook. Each run either starts a new live Claude session, in a sandbox, a fresh fork of one, or a fresh sandbox from a template, or sends the prompt as a message to a session that already exists. Runs are unattended: Claude decides on its own and explains what it did, unless the routine has `--consult`. Every run ends with a verdict, pass or fail, with a summary.
+A routine is a prompt plus one or more triggers that say when it runs: a cron schedule (five fields, in the routine's time zone), a fixed interval (`--every 6h`), one time (`--at 'tomorrow 9:00'`, `in 2h`, ISO 8601), GitHub events in a repository (`--github acme/web --on push,pull_request,tag --branch main`), or a webhook. Each run either starts a new live Claude session, in a sandbox, a fresh fork of one, or a fresh sandbox from a template, or sends the prompt as a message to a session that already exists. Runs are unattended: Claude decides on its own and explains what it did, unless the routine has `--consult`. Every run ends with a verdict, pass or fail, with a summary.
 
 ```sh
 ent routine create standup --cron '0 9 * * 1-5' --sandbox web --prompt 'summarize yesterday’s commits'
@@ -324,7 +324,7 @@ Inside a session you can simply ask: "at 4pm, check CI and merge if it is green"
 
 The **Routines** page in the dashboard lists every routine with its schedule in plain words, where it runs, its next run, its last result and an Active switch; Pause all and Stop every run are in its ⋯ menu. New routine is one screen (what, when, where, name, with the rest under Advanced). A routine's page is the same form plus its last 20 runs, each with Claude's one-line summary and a link to the session.
 
-Policies keep runs in check. While a run is still going, a new one is skipped by default (`--overlap queue` or `parallel` instead). Runs missed while the server was down are caught up once, or skipped. `--max-runs-per-day` (48 by default) skips scheduled and webhook runs past the cap; manual runs always start. Each run has a time limit (60 minutes by default), and a routine pauses itself after 3 failed runs in a row. `--tries 3 --retry-after 1h` retries a failed run (Claude's fail verdict, an error, or the time limit) as a new attempt of the same firing until one succeeds or the tries run out; skipped, cancelled and expired runs are never retried, and only the last failed attempt counts toward pausing. Change it later with `ent routine edit <routine> --tries 3 --retry-after 1h`; `ent routine edit` also takes `--cron`, `--every` or `--at` to replace the schedule (its webhook stays), `--timezone`, `--webhook` and `--new-link` for a new webhook URL.
+Policies keep runs in check. While a run is still going, a new one is skipped by default (`--overlap queue` or `parallel` instead). Runs missed while the server was down are caught up once, or skipped. `--max-runs-per-day` (48 by default) skips scheduled and webhook runs past the cap; manual runs always start. Each run has a time limit (60 minutes by default), and a routine pauses itself after 3 failed runs in a row. `--tries 3 --retry-after 1h` retries a failed run (Claude's fail verdict, an error, or the time limit) as a new attempt of the same firing until one succeeds or the tries run out; skipped, cancelled and expired runs are never retried, and only the last failed attempt counts toward pausing. Change it later with `ent routine edit <routine> --tries 3 --retry-after 1h`; `ent routine edit` also takes `--cron`, `--every` or `--at` to replace the schedule (its webhook stays), `--timezone`, `--webhook` and `--new-link` for a new webhook URL, and `--github` (with `--on` and `--branch`) or `--no-github` to change what GitHub events it runs on.
 
 Browser QA on every push:
 
@@ -337,12 +337,14 @@ Browser QA on every push:
 2. Make the routine:
 
    ```sh
-   ent routine create qa --webhook --template web-stack --cwd app --prompt 'Check out {{sha}} ({{ref}}, pushed by {{pusher}}). Start the app, test sign-up, login and checkout in the browser like a real user, and fix nothing: report what works and what breaks, with screenshots.'
+   ent routine create qa --github acme/web --on push,pull_request --branch main --template web-stack --cwd app --prompt 'Check out {{sha}} on {{branch}}. Start the app, test sign-up, login and checkout in the browser like a real user, and fix nothing: report what works and what breaks, with screenshots.'
    ```
 
-   `{{path.to.field}}` placeholders are filled from the event's JSON. The payload is also appended to the prompt as untrusted data, so text in a commit message is never taken as an instruction. Each run gets its own sandbox, which is stopped when Claude is done (`--cleanup delete` removes it, `keep` leaves it running).
+   That is all: ent's GitHub App already delivers the repository's events, so nothing needs adding on GitHub. The repository must be one the app can reach for you (Settings → GitHub), and ent checks that again on every event. Pull requests from forks never start a run. `{{path.to.field}}` placeholders are filled from the event: `event` (`push`, `pull_request` or `tag`), `repository`, `sha`, `ref` and `branch` for all of them, `before`, `pusher`, `compare` and `commits` for a push, `number`, `title`, `author`, `url`, `base` and `action` for a pull request, and `tag` and `url` for a tag. The event is also appended to the prompt as untrusted data, so text in a commit message is never taken as an instruction. Each run gets its own sandbox, which is stopped when Claude is done (`--cleanup delete` removes it, `keep` leaves it running). In the dashboard, pick **On GitHub pushes or pull requests** under When.
 
-3. The command prints the webhook URL (`/hooks/r/…`) once; the routine's page can rotate it. Store the URL as the repository secret `ENT_ROUTINE_URL` and commit the workflow below as `.github/workflows/ent-qa.yml`.
+   The admin turns GitHub events on once per server: Settings → GitHub shows what is missing, which is ticking Active under Webhook in the GitHub App's settings and subscribing it to the Push and Pull request events. ent sets the webhook's address and secret itself.
+
+3. To see Claude's verdict as a check on GitHub, or to run from another service, use a webhook instead: `ent routine create qa --webhook …` prints its URL (`/hooks/r/…`) once, and the routine's page can rotate it. Store the URL as the repository secret `ENT_ROUTINE_URL` and commit the workflow below as `.github/workflows/ent-qa.yml`.
 
 <details>
 <summary><code>.github/workflows/ent-qa.yml</code></summary>
@@ -453,7 +455,7 @@ Working inside a sandbox:
   sessions     Pick a session to open (--all for every sandbox); start (--wait) a new one,
                send a message now or --at a later time, stop, interrupt, archive, restore and rm
   routine      create · ls · show · run (--wait) · runs · pause · resume · rm: run Claude on a
-               cron schedule, an interval, once at a time, or on a webhook
+               cron schedule, an interval, once at a time, GitHub events or a webhook
   push / pull  Copy files in and out, like cp (push skips git-ignored files)
   host         HTTPS URL for a port (--public); unhost to take it down
   forward      Tunnel a sandbox port to localhost

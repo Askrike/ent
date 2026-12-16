@@ -643,6 +643,15 @@ type GitHubIntegration struct {
 	AppMissingPermissions []string                   `json:"appMissingPermissions,omitempty"`
 	PermissionsURL        string                     `json:"permissionsUrl,omitempty"`
 	PendingPermissions    []GitHubPendingPermissions `json:"pendingPermissions,omitempty"`
+	Events                *GitHubEvents              `json:"events,omitempty"`
+}
+
+type GitHubEvents struct {
+	Ready       bool       `json:"ready"`
+	Missing     []string   `json:"missing,omitempty"`
+	LastEventAt *time.Time `json:"lastEventAt,omitempty"`
+	SettingsURL string     `json:"settingsUrl"`
+	EventsURL   string     `json:"eventsUrl"`
 }
 
 type GitHubPendingPermissions struct {

@@ -58,6 +58,7 @@ function NextRun(handle: Handle<{ routine: Routine; now: number; zone: string }>
     if (routine.status === 'expired') return <span class="faint">Ended</span>
     if (routine.status !== 'active') return <span class="faint">—</span>
     if (routine.nextFireAt) return <When iso={routine.nextFireAt} zone={zone} now={now} prefix="Next " />
+    if (routine.triggers?.some((trigger) => trigger.kind === 'github')) return <span>Runs on GitHub events</span>
     if (routine.triggers?.some((trigger) => trigger.kind === 'webhook')) return <span>Runs when called</span>
     let triggers = routine.triggers ?? []
     if (triggers.length > 0 && triggers.every((trigger) => trigger.kind === 'once' && trigger.lastFireAt)) return <span class="faint">No more runs</span>
@@ -258,7 +259,7 @@ export const RoutinesView = clientEntry(
           <div class="page-header routines-header">
             <div>
               <h1 class="page-title">Routines</h1>
-              <p class="page-subtitle">Things Claude does on its own: on a schedule, or when a link is called.</p>
+              <p class="page-subtitle">Things Claude does on its own: on a schedule, on a GitHub push, or when a link is called.</p>
             </div>
             <div class="row routines-actions">
               <MoreMenu
@@ -351,7 +352,7 @@ export const RoutinesView = clientEntry(
                 <Icon name="repeat" size={24} />
               </div>
               <h2>No routines yet</h2>
-              <p>A routine gives Claude something to do on a schedule, once at a set time, or each time a link is called.</p>
+              <p>A routine gives Claude something to do on a schedule, once at a set time, on each push or pull request in a GitHub repository, or each time a link is called.</p>
               <button type="button" class="btn btn-primary" mix={on('click', openNew)}>
                 <Icon name="plus" size={15} />
                 New routine

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
@@ -37,14 +39,17 @@ type RoutineRecord struct {
 }
 
 type TriggerSpec struct {
-	At    *time.Time `json:"at,omitempty"`
-	Cron  string     `json:"cron,omitempty"`
-	Every string     `json:"every,omitempty"`
+	At     *time.Time `json:"at,omitempty"`
+	Cron   string     `json:"cron,omitempty"`
+	Every  string     `json:"every,omitempty"`
+	Repo   string     `json:"repo,omitempty"`
+	Events []string   `json:"events,omitempty"`
+	Branch string     `json:"branch,omitempty"`
 }
 
 func (a TriggerSpec) Same(b TriggerSpec) bool {
 	sameAt := a.At == nil && b.At == nil || a.At != nil && b.At != nil && a.At.Equal(*b.At)
-	return sameAt && a.Cron == b.Cron && a.Every == b.Every
+	return sameAt && a.Cron == b.Cron && a.Every == b.Every && strings.EqualFold(a.Repo, b.Repo) && slices.Equal(a.Events, b.Events) && a.Branch == b.Branch
 }
 
 type TriggerRecord struct {
@@ -296,6 +301,10 @@ func (s *Store) RoutineTriggers(ctx context.Context, routineID string) ([]Trigge
 
 func (s *Store) Trigger(ctx context.Context, id string) (TriggerRecord, error) {
 	return scanTrigger(s.secrets, s.db.QueryRowContext(ctx, `SELECT `+triggerCols+` FROM routine_triggers WHERE id = ?`, id))
+}
+
+func (s *Store) TriggersOfKind(ctx context.Context, kind api.TriggerKind) ([]TriggerRecord, error) {
+	return queryTriggers(ctx, s.db, s.secrets, `WHERE kind = ? AND enabled = 1`, string(kind))
 }
 
 func (s *Store) TriggerBySecret(ctx context.Context, hash string) (TriggerRecord, error) {

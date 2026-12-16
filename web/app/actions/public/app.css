@@ -13099,3 +13099,31 @@ video.file-media {
     grid-column: 1 / -1;
   }
 }
+
+.routine-github {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.routine-github-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.routine-github-repo {
+  flex: 2 1 220px;
+}
+
+.routine-github-branch {
+  flex: 1 1 140px;
+}
+
+.routine-github-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}

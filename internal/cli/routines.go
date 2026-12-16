@@ -122,12 +122,14 @@ func routineCmd() *cobra.Command {
 		Use:     "routine",
 		Aliases: []string{"routines"},
 		GroupID: "access",
-		Short:   "Run Claude on a schedule, once at a time, or on a webhook",
-		Long: "A routine runs a prompt when one of its triggers fires: a cron schedule, a fixed interval, a one-time time, or a webhook POST.\n" +
+		Short:   "Run Claude on a schedule, once at a time, on a webhook or on GitHub pushes",
+		Long: "A routine runs a prompt when one of its triggers fires: a cron schedule, a fixed interval, a one-time time, a webhook POST,\n" +
+			"or a push, pull request or tag in a GitHub repository the GitHub App can reach.\n" +
 			"Each run either starts a new Claude session (in a sandbox, a fresh fork of one, or a fresh sandbox from a template) or messages an existing session.\n" +
 			"Runs are unattended: Claude decides on its own and explains, unless --consult is set.",
 		Example: "  ent routine create nightly --cron '0 3 * * *' --sandbox web --prompt 'run the e2e suite and fix what broke'\n" +
 			"  ent routine create qa --webhook --template web-stack --prompt 'test {{sha}} in the browser'\n" +
+			"  ent routine create ci --github acme/web --on push,pull_request --branch main --sandbox ci --prompt 'run the tests at {{sha}}'\n" +
 			"  ent routine edit nightly --tries 3 --retry-after 1h\n" +
 			"  ent routine run nightly\n  ent routine runs nightly",
 	}
@@ -216,13 +218,15 @@ const signatureHeader = "X-Hub-Signature-256"
 func routineCreateCmd() *cobra.Command {
 	var in struct {
 		prompt, title, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, subagentModel, tz, overlap, timeout, retryAfter, webhookSecret string
+		github, branch                                                                                                                                        string
+		on                                                                                                                                                    []string
 		webhook, consult                                                                                                                                      bool
 		maxPerDay, pauseAfter, tries                                                                                                                          int
 	}
 	cmd := &cobra.Command{
 		Use:   "create [name]",
 		Short: "Create a routine",
-		Long: "Give when (--cron, --every, --at and/or --webhook; none means it runs only by hand) and where:\n" +
+		Long: "Give when (--cron, --every, --at, --webhook and/or --github; none means it runs only by hand) and where:\n" +
 			"--sandbox starts a new session in that sandbox, --fork in a fresh fork of it, --template in a fresh sandbox from a template,\n" +
 			"and --session (with --sandbox) messages an existing session instead.\n" +
 			"Times use your time zone (set in the dashboard's Settings) unless --timezone is given. A webhook URL is printed only once.",
@@ -284,6 +288,11 @@ func routineCreateCmd() *cobra.Command {
 				}
 				req.Triggers = append(req.Triggers, hook)
 			}
+			if in.github != "" {
+				req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerGitHub, Repo: in.github, Events: in.on, Branch: in.branch})
+			} else if len(in.on) > 0 || in.branch != "" {
+				return fmt.Errorf("--on and --branch go with --github <owner/repo>")
+			}
 			r, err := c.CreateRoutine(ctx, req)
 			if err != nil {
 				return err
@@ -309,6 +318,9 @@ func routineCreateCmd() *cobra.Command {
 	f.StringVar(&in.at, "at", "", "one time: 16:00, tomorrow 9:00, in 2h or ISO 8601")
 	f.BoolVar(&in.webhook, "webhook", false, "also run on POSTs to a webhook URL")
 	f.StringVar(&in.webhookSecret, "webhook-secret", "", "require GitHub-style "+signatureHeader+" signatures made with this secret (random makes one); implies --webhook")
+	f.StringVar(&in.github, "github", "", "also run on GitHub events in this repository, such as acme/web (the GitHub App must reach it)")
+	f.StringSliceVar(&in.on, "on", nil, "with --github: push, pull_request and/or tag (default push)")
+	f.StringVar(&in.branch, "branch", "", "with --github: only pushes to, and pull requests into, this branch or pattern, such as main or release/*")
 	f.StringVarP(&in.sandbox, "sandbox", "s", "", "sandbox for new sessions (or the session's sandbox with --session)")
 	f.StringVar(&in.fork, "fork", "", "start each run in a fresh fork of this sandbox")
 	f.StringVar(&in.template, "template", "", "start each run in a fresh sandbox from this template")
@@ -352,7 +364,7 @@ func scheduleInputs(cron, every, at string) []api.RoutineTriggerInput {
 }
 
 func keptTrigger(t api.RoutineTrigger) api.RoutineTriggerInput {
-	in := api.RoutineTriggerInput{ID: t.ID, Kind: t.Kind, Cron: t.Cron, Every: t.Every}
+	in := api.RoutineTriggerInput{ID: t.ID, Kind: t.Kind, Cron: t.Cron, Every: t.Every, Repo: t.Repo, Events: t.Events, Branch: t.Branch}
 	if t.At != nil {
 		in.At = t.At.Format(time.RFC3339)
 	}
@@ -364,15 +376,17 @@ func routineEditCmd() *cobra.Command {
 		prompt, title, overlap, timeout, retryAfter string
 		cron, every, at, tz                         string
 		maxPerDay, pauseAfter, tries                int
-		webhook, newLink, noWebhookSecret           bool
-		webhookSecret                               string
+		webhook, newLink, noWebhookSecret, noGitHub bool
+		webhookSecret, github, branch               string
+		on                                          []string
 	}
 	cmd := &cobra.Command{
 		Use:     "edit <routine>",
 		Aliases: []string{"update", "set"},
 		Short:   "Change a routine's prompt, title, schedule, time zone or policy",
 		Long: "Only the flags you give change; everything else stays as it is.\n" +
-			"--cron, --every and --at together replace its schedule; its webhook stays. --webhook adds a webhook, and --new-link makes a new URL for it, which stops the old one.",
+			"--cron, --every and --at together replace its schedule; its webhook and GitHub trigger stay. --webhook adds a webhook, and --new-link makes a new URL for it, which stops the old one.\n" +
+			"--github replaces its GitHub trigger (with --on and --branch), and --no-github removes it.",
 		Example: "  ent routine edit nightly --tries 3 --retry-after 1h\n  ent routine edit nightly --cron '0 7 * * 1-5' --timezone Europe/Stockholm\n  ent routine edit deploy-check --new-link",
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -409,8 +423,12 @@ func routineEditCmd() *cobra.Command {
 			}
 			rescheduling := in.cron != "" || in.every != "" || in.at != ""
 			signing := in.webhookSecret != "" || in.noWebhookSecret
-			if !rescheduling && !in.webhook && !in.newLink && !signing && req.Prompt == nil && req.Title == nil && req.Policy == nil && req.Timezone == nil {
-				return fmt.Errorf("nothing to change: give --cron, --every, --at, --webhook, --new-link, --webhook-secret, --no-webhook-secret, --timezone, --prompt, --title, --tries, --retry-after, --timeout, --overlap, --max-runs-per-day or --pause-after")
+			regithub := in.github != "" || in.noGitHub
+			if !regithub && (len(in.on) > 0 || in.branch != "") {
+				return fmt.Errorf("--on and --branch go with --github <owner/repo>")
+			}
+			if !rescheduling && !regithub && !in.webhook && !in.newLink && !signing && req.Prompt == nil && req.Title == nil && req.Policy == nil && req.Timezone == nil {
+				return fmt.Errorf("nothing to change: give --cron, --every, --at, --webhook, --new-link, --webhook-secret, --no-webhook-secret, --github, --no-github, --timezone, --prompt, --title, --tries, --retry-after, --timeout, --overlap, --max-runs-per-day or --pause-after")
 			}
 			ctx := cmd.Context()
 			current, err := c.GetRoutine(ctx, args[0])
@@ -426,13 +444,23 @@ func routineEditCmd() *cobra.Command {
 			if (in.newLink || signing) && len(hooks) == 0 && !in.webhook {
 				return fmt.Errorf("%s has no webhook: add one with --webhook", current.Name)
 			}
-			if rescheduling || in.webhook && len(hooks) == 0 {
+			if rescheduling || regithub || in.webhook && len(hooks) == 0 {
 				req.Triggers = []api.RoutineTriggerInput{}
 				if rescheduling {
 					req.Triggers = append(req.Triggers, scheduleInputs(in.cron, in.every, in.at)...)
 				} else {
 					for _, t := range current.Triggers {
-						if t.Kind != api.TriggerWebhook {
+						if t.Kind != api.TriggerWebhook && t.Kind != api.TriggerGitHub {
+							req.Triggers = append(req.Triggers, keptTrigger(t))
+						}
+					}
+				}
+				switch {
+				case in.github != "":
+					req.Triggers = append(req.Triggers, api.RoutineTriggerInput{Kind: api.TriggerGitHub, Repo: in.github, Events: in.on, Branch: in.branch})
+				case !in.noGitHub:
+					for _, t := range current.Triggers {
+						if t.Kind == api.TriggerGitHub {
 							req.Triggers = append(req.Triggers, keptTrigger(t))
 						}
 					}
@@ -518,6 +546,10 @@ func routineEditCmd() *cobra.Command {
 	f.BoolVar(&in.newLink, "new-link", false, "make a new webhook URL; the old one stops working")
 	f.StringVar(&in.webhookSecret, "webhook-secret", "", "require GitHub-style "+signatureHeader+" signatures made with this secret (random makes one)")
 	f.BoolVar(&in.noWebhookSecret, "no-webhook-secret", false, "stop requiring webhook signatures")
+	f.StringVar(&in.github, "github", "", "run on GitHub events in this repository instead of its current GitHub trigger, such as acme/web")
+	f.StringSliceVar(&in.on, "on", nil, "with --github: push, pull_request and/or tag (default push)")
+	f.StringVar(&in.branch, "branch", "", "with --github: only pushes to, and pull requests into, this branch or pattern")
+	f.BoolVar(&in.noGitHub, "no-github", false, "stop running on GitHub events")
 	f.IntVar(&in.pauseAfter, "pause-after", 0, "pause after this many failed runs in a row")
 	return cmd
 }

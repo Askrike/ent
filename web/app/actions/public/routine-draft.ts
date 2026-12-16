@@ -1,6 +1,6 @@
 import { capMatters, defaultPolicy, durationWords, parseDuration, retrySummary, routineLabel, titleFromPrompt, wallTimeInZone, zonedWallTimeToISO } from './routine-format.ts'
 import { modelLabel } from './session-models.ts'
-import type { PlaceKind, Policy, Routine, RoutineAction, RoutineInput, RoutineStatus, RoutineTriggerInput, TriggerKind } from './types.ts'
+import type { GitHubEvent, PlaceKind, Policy, Routine, RoutineAction, RoutineInput, RoutineStatus, RoutineTriggerInput, TriggerKind } from './types.ts'
 
 export interface DraftTrigger {
   key: string
@@ -9,11 +9,14 @@ export interface DraftTrigger {
   at: string
   cron: string
   every: string
+  repo: string
+  events: GitHubEvent[]
+  branch: string
   describe?: string
   nextFireAt?: string
 }
 
-export type Repeat = 'once' | 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'interval' | 'webhook' | 'custom' | 'manual' | 'several'
+export type Repeat = 'once' | 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'monthly' | 'interval' | 'webhook' | 'github' | 'custom' | 'manual' | 'several'
 
 export type EachRun = 'session' | 'message' | 'fork' | 'template'
 
@@ -30,6 +33,9 @@ export interface RoutineDraft {
   every: string
   cron: string
   webhookId?: string
+  githubRepo: string
+  githubEvents: GitHubEvent[]
+  githubBranch: string
   triggers: DraftTrigger[]
   action: RoutineAction
   sessionSandbox: string
@@ -52,12 +58,13 @@ export const repeatLabels: Record<Repeat, string> = {
   monthly: 'Every month',
   interval: 'Every…',
   webhook: 'When a link is called',
+  github: 'On GitHub pushes or pull requests',
   custom: 'Custom…',
   manual: 'Only when run by hand',
   several: 'Several triggers',
 }
 
-export const pickableRepeats: Repeat[] = ['once', 'hourly', 'daily', 'weekdays', 'weekly', 'monthly', 'interval', 'webhook', 'custom', 'manual']
+export const pickableRepeats: Repeat[] = ['once', 'hourly', 'daily', 'weekdays', 'weekly', 'monthly', 'interval', 'github', 'webhook', 'custom', 'manual']
 
 let draftKeys = 0
 
@@ -66,7 +73,7 @@ function soonWallTime(now: number, zone: string) {
 }
 
 export function newDraftTrigger(kind: TriggerKind, now: number, zone: string): DraftTrigger {
-  return { key: `new-${++draftKeys}`, kind, at: soonWallTime(now, zone), cron: '0 9 * * 1-5', every: '2h' }
+  return { key: `new-${++draftKeys}`, kind, at: soonWallTime(now, zone), cron: '0 9 * * 1-5', every: '2h', repo: '', events: ['push'], branch: '' }
 }
 
 export function emptyDraft(now: number, zone: string): RoutineDraft {
@@ -82,6 +89,9 @@ export function emptyDraft(now: number, zone: string): RoutineDraft {
     onceAt: soonWallTime(now, zone),
     every: '2h',
     cron: '0 9 * * 1-5',
+    githubRepo: '',
+    githubEvents: ['push'],
+    githubBranch: '',
     triggers: [],
     action: 'start',
     sessionSandbox: '',
@@ -176,6 +186,9 @@ export function draftFromRoutine(routine: Routine, zone: string): RoutineDraft {
     at: trigger.at ? wallTimeInZone(trigger.at, ownZone) : '',
     cron: trigger.cron ?? '',
     every: trigger.every ?? '',
+    repo: trigger.repo ?? '',
+    events: trigger.events ?? ['push'],
+    branch: trigger.branch ?? '',
     describe: trigger.describe,
     nextFireAt: trigger.nextFireAt,
   }))
@@ -202,6 +215,7 @@ export function draftFromRoutine(routine: Routine, zone: string): RoutineDraft {
   if (only.kind === 'once') return { ...draft, repeat: 'once', onceAt: only.at }
   if (only.kind === 'interval') return { ...draft, repeat: 'interval', every: only.every }
   if (only.kind === 'webhook') return { ...draft, repeat: 'webhook', webhookId: only.id }
+  if (only.kind === 'github') return { ...draft, repeat: 'github', githubRepo: only.repo, githubEvents: only.events, githubBranch: only.branch }
   return { ...draft, ...repeatFromCron(only.cron) }
 }
 
@@ -242,6 +256,8 @@ export function draftTriggers(draft: RoutineDraft, zone: string): (RoutineTrigge
       return [{ ...keepId(draft, 'interval'), kind: 'interval', every: draft.every.trim() }]
     case 'webhook':
       return [{ ...keepId(draft, 'webhook'), kind: 'webhook' }]
+    case 'github':
+      return [{ ...keepId(draft, 'github'), ...githubInput(draft.githubRepo, draft.githubEvents, draft.githubBranch) }]
     default:
       return [{ ...keepId(draft, 'cron'), kind: 'cron', cron: cronFor(draft) }]
   }
@@ -252,7 +268,36 @@ export function triggerInput(trigger: DraftTrigger, zone: string): RoutineTrigge
   if (trigger.kind === 'once') return { ...base, kind: 'once', at: zonedWallTimeToISO(trigger.at, zone) ?? trigger.at }
   if (trigger.kind === 'cron') return { ...base, kind: 'cron', cron: trigger.cron.trim() }
   if (trigger.kind === 'interval') return { ...base, kind: 'interval', every: trigger.every.trim() }
+  if (trigger.kind === 'github') return { ...base, ...githubInput(trigger.repo, trigger.events, trigger.branch) }
   return { ...base, kind: 'webhook' }
+}
+
+export const githubEventOrder: GitHubEvent[] = ['push', 'pull_request', 'tag']
+
+export const githubEventLabels: Record<GitHubEvent, string> = {
+  push: 'Pushes',
+  pull_request: 'Pull requests',
+  tag: 'New tags',
+}
+
+export function githubRepoName(repo: string) {
+  return repo
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/\.git$/, '')
+    .replace(/\/+$/, '')
+}
+
+function githubInput(repo: string, events: GitHubEvent[], branch: string): RoutineTriggerInput {
+  let chosen = githubEventOrder.filter((event) => events.includes(event))
+  let onlyTags = chosen.length === 1 && chosen[0] === 'tag'
+  return { kind: 'github', repo: githubRepoName(repo), events: chosen, ...(branch.trim() && !onlyTags ? { branch: branch.trim() } : {}) }
+}
+
+export function githubProblem(repo: string, events: GitHubEvent[]) {
+  if (!/^[A-Za-z0-9-]+\/[A-Za-z0-9._-]+$/.test(githubRepoName(repo))) return 'Write the repository as owner/name, like acme/web.'
+  if (events.length === 0) return 'Pick at least one GitHub event.'
+  return null
 }
 
 export function draftTitle(draft: RoutineDraft) {
@@ -311,11 +356,13 @@ export function draftProblem(draft: RoutineDraft) {
   if (['daily', 'weekdays', 'weekly', 'monthly'].includes(draft.repeat) && !/^\d{1,2}:\d{2}$/.test(draft.time)) return 'Pick a time of day.'
   if (draft.repeat === 'custom' && cronProblem(draft.cron)) return cronProblem(draft.cron)
   if (draft.repeat === 'interval' && intervalProblem(draft.every)) return intervalProblem(draft.every)
+  if (draft.repeat === 'github' && githubProblem(draft.githubRepo, draft.githubEvents)) return githubProblem(draft.githubRepo, draft.githubEvents)
   if (draft.repeat === 'several') {
     for (let trigger of draft.triggers) {
       if (trigger.kind === 'once' && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(trigger.at)) return 'Pick a date and time for the one-time run.'
       if (trigger.kind === 'cron' && cronProblem(trigger.cron)) return cronProblem(trigger.cron)
       if (trigger.kind === 'interval' && intervalProblem(trigger.every)) return intervalProblem(trigger.every)
+      if (trigger.kind === 'github' && githubProblem(trigger.repo, trigger.events)) return githubProblem(trigger.repo, trigger.events)
     }
   }
   if (draft.action === 'message' && (!draft.sessionSandbox || !draft.sessionId)) return 'Pick the session to message.'

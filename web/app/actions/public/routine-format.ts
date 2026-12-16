@@ -281,7 +281,20 @@ export function zoneLabel(zone: string) {
   return short && short !== zone && !/^GMT[+-]/.test(short) ? `${zone} (${short})` : zone
 }
 
-export function describeTrigger(trigger: Pick<RoutineTrigger, 'kind' | 'at' | 'cron' | 'every' | 'describe'>, zone: string, now: number) {
+export function describeGitHub(repo: string, events: string[], branch: string) {
+  let parts: string[] = []
+  for (let event of ['push', 'pull_request', 'tag']) {
+    if (!events.includes(event)) continue
+    if (event === 'push') parts.push(branch ? `a push to ${branch}` : 'a push')
+    if (event === 'pull_request') parts.push(branch ? `a pull request into ${branch}` : 'a pull request')
+    if (event === 'tag') parts.push('a new tag')
+  }
+  if (parts.length === 0) return `On GitHub events in ${repo}`
+  let listed = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} or ${parts[parts.length - 1]}`
+  return `On ${listed} in ${repo}`
+}
+
+export function describeTrigger(trigger: Pick<RoutineTrigger, 'kind' | 'at' | 'cron' | 'every' | 'describe' | 'repo' | 'events' | 'branch'>, zone: string, now: number) {
   if (trigger.kind === 'once') return trigger.at ? `Once, ${formatWhen(trigger.at, zone, now)}` : trigger.describe || 'Once'
   if (trigger.kind === 'cron') {
     if (!trigger.cron) return trigger.describe || 'On a schedule'
@@ -289,6 +302,7 @@ export function describeTrigger(trigger: Pick<RoutineTrigger, 'kind' | 'at' | 'c
     return words.startsWith('Custom schedule') && trigger.describe ? trigger.describe : words
   }
   if (trigger.kind === 'interval') return trigger.every ? describeEvery(trigger.every) : trigger.describe || 'Every while'
+  if (trigger.kind === 'github') return trigger.repo ? describeGitHub(trigger.repo, trigger.events ?? ['push'], trigger.branch ?? '') : trigger.describe || 'On GitHub events'
   return 'When its link is called'
 }
 
@@ -406,7 +420,7 @@ export function retryCount(tries: number) {
 
 export function triggerRunsPerDay(trigger: Pick<RoutineTrigger, 'kind' | 'cron' | 'every'>) {
   if (trigger.kind === 'once') return 1
-  if (trigger.kind === 'webhook') return Infinity
+  if (trigger.kind === 'webhook' || trigger.kind === 'github') return Infinity
   if (trigger.kind === 'interval') {
     let seconds = parseDuration(trigger.every)
     return seconds ? Math.ceil(86_400 / seconds) : Infinity

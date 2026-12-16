@@ -1,6 +1,6 @@
 # CI and releases
 
-ent does not use GitHub Actions. One long-running ent sandbox, the CI sandbox, watches this repository and does everything:
+ent does not use GitHub Actions. An ent routine with a GitHub trigger on this repository (pushes to main, pull requests and tags) starts the CI sandbox for each event, and the sandbox stops again once the run is over. It does everything:
 
 | When | What runs | Result |
 |---|---|---|
@@ -23,4 +23,4 @@ The public key is in the notes of the `edge` release. See [Updating a plain Linu
 
 ## Running your own
 
-The runner that drives the CI sandbox is a shell loop around these two scripts, `gh` and `git`; any ent sandbox with Go, Node with pnpm, Rust with the `x86_64-pc-windows-gnu` target, `mingw-w64` and the desktop app's build packages (see `apps/desktop/README.md`) can run them.
+The runner that a CI run executes is a one-shot shell script around these two scripts, `gh` and `git`; make a routine with `ent routine create ci --github <owner>/<repo> --on push,pull_request,tag --branch main --sandbox <sandbox> --prompt '…'` that runs it. Any ent sandbox with Go, Node with pnpm, Rust with the `x86_64-pc-windows-gnu` target, `mingw-w64` and the desktop app's build packages (see `apps/desktop/README.md`) can run them.

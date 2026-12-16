@@ -787,7 +787,44 @@ export const SettingsView = clientEntry(
                             </div>
                           )}
                         </dd>
+                        {admin && github.events?.ready && (github.events.missing?.length ?? 0) === 0 && (
+                          <>
+                            <dt class="kv-stack">Events</dt>
+                            <dd class="kv-stack">
+                              Pushes and pull requests can run routines
+                              <span class="faint"> · {github.events.lastEventAt ? `last one ${timeAgo(github.events.lastEventAt, Date.now())}` : 'none received yet'}</span>
+                            </dd>
+                          </>
+                        )}
                       </dl>
+                      {admin && github.events && (!github.events.ready || (github.events.missing?.length ?? 0) > 0) && (
+                        <div class="callout">
+                          <Icon name="github" />
+                          <div class="stack-sm">
+                            <span>
+                              {github.events.ready
+                                ? 'Routines can run on pushes and pull requests once the GitHub App sends them. In the app settings, tick Active under Webhook on the General page, then under Permissions & events tick Push and Pull request in Subscribe to events and save. ent has already set the webhook address and secret.'
+                                : 'ent could not set the GitHub App’s webhook yet, so routines cannot run on pushes and pull requests. Restart the server or press Refresh to try again.'}
+                            </span>
+                            {github.events.ready && (
+                              <div class="row-wrap">
+                                {github.events.settingsUrl && (
+                                  <a class="btn btn-sm" href={github.events.settingsUrl} target="_blank" rel="noopener">
+                                    <Icon name="external" size={14} />
+                                    Open webhook settings
+                                  </a>
+                                )}
+                                {github.events.eventsUrl && (
+                                  <a class="btn btn-sm" href={github.events.eventsUrl} target="_blank" rel="noopener">
+                                    <Icon name="external" size={14} />
+                                    Choose events
+                                  </a>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
                       {github.private && (
                         <div class="callout warn">
                           <Icon name="alert" />

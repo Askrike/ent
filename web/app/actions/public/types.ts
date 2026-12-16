@@ -479,6 +479,14 @@ export interface AdminPanel {
   error?: string
 }
 
+export interface GitHubEventsStatus {
+  ready: boolean
+  missing?: string[]
+  lastEventAt?: string
+  settingsUrl?: string
+  eventsUrl?: string
+}
+
 export interface GitHubIntegration {
   configured: boolean
   installed: boolean
@@ -494,6 +502,7 @@ export interface GitHubIntegration {
   visibilityUrl?: string
   callbackUrl?: string
   settingsUrl?: string
+  events?: GitHubEventsStatus
   signInNeeded?: boolean
   appMissingPermissions?: string[]
   permissionsUrl?: string
@@ -977,7 +986,9 @@ export interface Policy {
   retryAfter?: string
 }
 
-export type TriggerKind = 'once' | 'cron' | 'interval' | 'webhook'
+export type TriggerKind = 'once' | 'cron' | 'interval' | 'webhook' | 'github'
+
+export type GitHubEvent = 'push' | 'pull_request' | 'tag'
 
 export interface RoutineTrigger {
   id: string
@@ -985,6 +996,9 @@ export interface RoutineTrigger {
   at?: string
   cron?: string
   every?: string
+  repo?: string
+  events?: GitHubEvent[]
+  branch?: string
   url?: string
   signed?: boolean
   secret?: string
@@ -1040,6 +1054,9 @@ export interface RoutineTriggerInput {
   at?: string
   cron?: string
   every?: string
+  repo?: string
+  events?: GitHubEvent[]
+  branch?: string
 }
 
 export interface RoutineInput {

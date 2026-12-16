@@ -212,8 +212,14 @@ func (s *Server) buildTriggers(inputs []api.RoutineTriggerInput, existing []stor
 					out.tokens[signingKey(t.ID)] = secret
 				}
 			}
+		case api.TriggerGitHub:
+			spec, err := githubTriggerSpec(in)
+			if err != nil {
+				return out, failWith(http.StatusBadRequest, err.Error())
+			}
+			t.Spec = spec
 		default:
-			return out, failWith(http.StatusBadRequest, "trigger kind must be once, cron, interval or webhook")
+			return out, failWith(http.StatusBadRequest, "trigger kind must be once, cron, interval, webhook or github")
 		}
 		for _, prev := range existing {
 			if prev.Kind == t.Kind && prev.Kind != api.TriggerWebhook && prev.Spec.Same(t.Spec) && prev.Enabled {
@@ -529,6 +535,9 @@ func (s *Server) applyRoutineInput(ctx context.Context, p principal, r store.Rou
 		if err != nil {
 			return routineDraft{}, err
 		}
+		if err := s.checkGitHubTriggers(ctx, r.UserID, built.triggers, existing); err != nil {
+			return routineDraft{}, err
+		}
 		draft.triggers, draft.tokens = built.triggers, built.tokens
 		if r.Status == api.RoutineDone && !allFired(draft.triggers) {
 			draft.routine.Status = api.RoutineActive
@@ -582,6 +591,8 @@ func (s *Server) describeTrigger(t store.TriggerRecord, loc *time.Location, now 
 		}
 	case api.TriggerWebhook:
 		return "When its link is called"
+	case api.TriggerGitHub:
+		return describeGitHubTrigger(t.Spec)
 	}
 	return string(t.Kind)
 }
@@ -666,7 +677,7 @@ func (s *Server) routineView(ctx context.Context, r store.RoutineRecord, tokens 
 	view.CreatedIn = s.sessionRef(ctx, r.CreatedIn)
 	var words []string
 	for _, t := range triggers {
-		rt := api.RoutineTrigger{ID: t.ID, Kind: t.Kind, At: t.Spec.At, Cron: t.Spec.Cron, Every: t.Spec.Every, NextFireAt: t.NextFireAt, LastFireAt: t.LastFireAt, Enabled: t.Enabled}
+		rt := api.RoutineTrigger{ID: t.ID, Kind: t.Kind, At: t.Spec.At, Cron: t.Spec.Cron, Every: t.Spec.Every, Repo: t.Spec.Repo, Events: t.Spec.Events, Branch: t.Spec.Branch, NextFireAt: t.NextFireAt, LastFireAt: t.LastFireAt, Enabled: t.Enabled}
 		rt.Describe = s.describeTrigger(t, loc, now)
 		if token, ok := tokens[t.ID]; ok {
 			rt.URL = s.webhookURL(token)

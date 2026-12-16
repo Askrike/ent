@@ -36,6 +36,9 @@ type githubApp struct {
 	OwnerID      int64  `json:"ownerId"`
 	OwnerType    string `json:"ownerType"`
 
+	WebhookSecret string `json:"webhookSecret,omitempty"`
+	WebhookURL    string `json:"webhookUrl,omitempty"`
+
 	LegacyInstallationID int64   `json:"installationId,omitempty"`
 	LegacyTrusted        []int64 `json:"trusted,omitempty"`
 }
@@ -207,7 +210,11 @@ func (s *Server) githubIntegration(ctx context.Context, user api.User) api.GitHu
 	if errors.Is(err, errSignInAgain) {
 		out.SignInNeeded = true
 	}
-	appPermissions, known := s.currentGitHubAppPermissions(ctx, app)
+	appInfo, known := s.currentGitHubAppInfo(ctx, app)
+	appPermissions := appInfo.permissions
+	if known && user.Admin {
+		out.Events = &api.GitHubEvents{Missing: missingGitHubEvents(appInfo.events), Ready: app.WebhookSecret != "", LastEventAt: s.githubLastEvent(ctx), SettingsURL: app.settingsURL(), EventsURL: app.settingsURL() + "/permissions"}
+	}
 	if known {
 		if missing := missingGitHubPermissions(githubAppPermissions, appPermissions); len(missing) > 0 {
 			out.AppMissingPermissions = missing
@@ -266,26 +273,34 @@ var (
 
 type cachedAppPermissions struct {
 	permissions map[string]string
+	events      []string
 	checked     time.Time
 }
 
 func (s *Server) currentGitHubAppPermissions(ctx context.Context, app githubApp) (map[string]string, bool) {
+	c, ok := s.currentGitHubAppInfo(ctx, app)
+	return c.permissions, ok
+}
+
+func (s *Server) currentGitHubAppInfo(ctx context.Context, app githubApp) (cachedAppPermissions, bool) {
 	ghAppPermsMu.Lock()
 	c, ok := ghAppPerms[app.AppID]
 	ghAppPermsMu.Unlock()
 	if ok && time.Since(c.checked) < 10*time.Minute {
-		return c.permissions, true
+		return c, true
 	}
 	var info struct {
 		Permissions map[string]string `json:"permissions"`
+		Events      []string          `json:"events"`
 	}
 	if err := s.githubAppRequest(ctx, app, http.MethodGet, "/app", &info); err != nil || info.Permissions == nil {
-		return nil, false
+		return cachedAppPermissions{}, false
 	}
+	c = cachedAppPermissions{permissions: info.Permissions, events: info.Events, checked: time.Now()}
 	ghAppPermsMu.Lock()
-	ghAppPerms[app.AppID] = cachedAppPermissions{permissions: info.Permissions, checked: time.Now()}
+	ghAppPerms[app.AppID] = c
 	ghAppPermsMu.Unlock()
-	return info.Permissions, true
+	return c, true
 }
 
 func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
@@ -322,9 +337,9 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 		"callback_urls":            []string{s.githubCallbackURL()},
 		"request_oauth_on_install": false,
 		"public":                   true,
-		"hook_attributes":          map[string]any{"url": s.cfg.BaseURL + "/api/v1/integrations/github/webhook", "active": false},
+		"hook_attributes":          map[string]any{"url": s.githubEventsURL(), "active": true},
 		"default_permissions":      githubAppPermissions,
-		"default_events":           []string{},
+		"default_events":           githubWantedEvents,
 	}
 	action := "https://github.com/settings/apps/new?state=" + url.QueryEscape(state)
 	if org := strings.TrimSpace(req.Org); org != "" {
@@ -459,19 +474,23 @@ func (s *Server) handleGitHubCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var conv struct {
-		ID           int64         `json:"id"`
-		Slug         string        `json:"slug"`
-		HTMLURL      string        `json:"html_url"`
-		ClientID     string        `json:"client_id"`
-		ClientSecret string        `json:"client_secret"`
-		PEM          string        `json:"pem"`
-		Owner        githubAccount `json:"owner"`
+		ID            int64         `json:"id"`
+		Slug          string        `json:"slug"`
+		HTMLURL       string        `json:"html_url"`
+		ClientID      string        `json:"client_id"`
+		ClientSecret  string        `json:"client_secret"`
+		PEM           string        `json:"pem"`
+		WebhookSecret string        `json:"webhook_secret"`
+		Owner         githubAccount `json:"owner"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&conv); err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	app := githubApp{AppID: conv.ID, Slug: conv.Slug, HTMLURL: conv.HTMLURL, ClientID: conv.ClientID, ClientSecret: conv.ClientSecret, PEM: conv.PEM, Owner: conv.Owner.Login, OwnerID: conv.Owner.ID, OwnerType: conv.Owner.Type}
+	app := githubApp{AppID: conv.ID, Slug: conv.Slug, HTMLURL: conv.HTMLURL, ClientID: conv.ClientID, ClientSecret: conv.ClientSecret, PEM: conv.PEM, Owner: conv.Owner.Login, OwnerID: conv.Owner.ID, OwnerType: conv.Owner.Type, WebhookSecret: conv.WebhookSecret}
+	if app.WebhookSecret != "" {
+		app.WebhookURL = s.githubEventsURL()
+	}
 	if err := s.store.SetSettingJSON(r.Context(), "github", app); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -516,6 +535,12 @@ func (s *Server) handleGitHubSync(w http.ResponseWriter, r *http.Request) {
 	ghVisibilityMu.Lock()
 	delete(ghVisibility, app.Slug)
 	ghVisibilityMu.Unlock()
+	if user.Admin {
+		ghAppPermsMu.Lock()
+		delete(ghAppPerms, app.AppID)
+		ghAppPermsMu.Unlock()
+		s.setUpGitHubEvents(r.Context())
+	}
 	s.forgetUserInstallations(user.ID)
 	if _, err := s.userInstallations(r.Context(), user, true); err != nil {
 		writeError(w, http.StatusBadGateway, err.Error())
@@ -578,6 +603,18 @@ func (s *Server) githubAppPost(ctx context.Context, app githubApp, path string, 
 		return err
 	}
 	return githubSend(ctx, http.MethodPost, path, "Bearer "+token, bytes.NewReader(raw), out)
+}
+
+func (s *Server) githubAppPatch(ctx context.Context, app githubApp, path string, body any) error {
+	token, err := s.appJWT(app)
+	if err != nil {
+		return err
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+	return githubSend(ctx, http.MethodPatch, path, "Bearer "+token, bytes.NewReader(raw), nil)
 }
 
 func githubDo(ctx context.Context, method, path, auth string, out any) error {

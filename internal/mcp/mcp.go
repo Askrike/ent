@@ -23,7 +23,7 @@ import (
 )
 
 const instructions = `ent gives you persistent Linux microVM sandboxes (Ubuntu 24.04, 'user' with passwordless sudo, Docker, Node, Python, Go, Rust, gh, git, Chrome and Claude Code preinstalled; GitHub and Claude credentials are injected automatically).
-Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, start_session to hand a task to Claude Code in the sandbox as a live session the user can watch and join, send_message to talk to a session (or schedule a message with at). Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted, though a server can be set to stop idle ones and delete ones stopped for long; stop them when idle. save_template freezes a prepared sandbox's disk as a named, versioned template; create_sandbox with from starts new sandboxes from it, and create_routine runs a prompt on a schedule, once at a time, or on a webhook (for example from GitHub Actions), in a sandbox, a fresh fork, a fresh sandbox from a template, or an existing session.`
+Typical flow: create_sandbox (optionally with repos to clone into /home/user/<repo>), then exec commands, fork_sandbox to copy a prepared sandbox for parallel work or risky experiments, write_file/read_file, host_port to get a URL for a dev server, start_session to hand a task to Claude Code in the sandbox as a live session the user can watch and join, send_message to talk to a session (or schedule a message with at). Every sandbox has a desktop: use desktop_screenshot and the other desktop_* tools to see and control any GUI application in it (launch it, click, type, press keys), checking with a screenshot after each step. Sandboxes persist until deleted, though a server can be set to stop idle ones and delete ones stopped for long; stop them when idle. save_template freezes a prepared sandbox's disk as a named, versioned template; create_sandbox with from starts new sandboxes from it, and create_routine runs a prompt on a schedule, once at a time, on a webhook, or on pushes, pull requests or tags in a GitHub repository, in a sandbox, a fresh fork, a fresh sandbox from a template, or an existing session.`
 
 type sandboxRef struct {
 	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
@@ -123,25 +123,28 @@ type listSessionsInput struct {
 }
 
 type routineInput struct {
-	Name       string `json:"name,omitempty" jsonschema:"short name (lowercase letters, digits, dashes)"`
-	Title      string `json:"title,omitempty" jsonschema:"a human name shown in the dashboard, such as Check CI on main; the name is made from it when left out"`
-	Prompt     string `json:"prompt" jsonschema:"what Claude does on each run, self-contained"`
-	Cron       string `json:"cron,omitempty" jsonschema:"five-field cron schedule in the routine's time zone, such as 0 9 * * 1-5"`
-	Every      string `json:"every,omitempty" jsonschema:"fixed interval such as 30m, 6h or 1d"`
-	At         string `json:"at,omitempty" jsonschema:"one time: 16:00, tomorrow 9:00, in 2h or ISO 8601"`
-	Webhook    bool   `json:"webhook,omitempty" jsonschema:"also run on POSTs to a webhook URL (returned once)"`
-	Sandbox    string `json:"sandbox,omitempty" jsonschema:"start a new session in this sandbox on each run"`
-	Fork       string `json:"fork,omitempty" jsonschema:"start each run in a fresh fork of this sandbox"`
-	Template   string `json:"template,omitempty" jsonschema:"start each run in a fresh sandbox from this template"`
-	Cleanup    string `json:"cleanup,omitempty" jsonschema:"for fork and template: stop (default), delete or keep the run's sandbox"`
-	Session    string `json:"session,omitempty" jsonschema:"instead of a new session, message this existing Claude session (with sandbox)"`
-	Cwd        string `json:"cwd,omitempty" jsonschema:"folder new sessions start in"`
-	Model      string `json:"model,omitempty" jsonschema:"model for new sessions, such as claude-fable-5-2 or claude-opus-5-5; leave out for the user's default"`
-	Subagents  string `json:"subagentModel,omitempty" jsonschema:"model new sessions' subagents use; leave out for the user's default"`
-	Timezone   string `json:"timezone,omitempty" jsonschema:"IANA time zone; leave out for the user's own"`
-	Consult    bool   `json:"consult,omitempty" jsonschema:"only if the user asked to be asked first; otherwise runs decide on their own and explain"`
-	Tries      int    `json:"tries,omitempty" jsonschema:"attempts per firing: a failed run (fail verdict, error or time limit) is tried again until one succeeds; 1 means no retries (default 1, max 10)"`
-	RetryAfter string `json:"retryAfter,omitempty" jsonschema:"wait between attempts, such as 10m or 1h (default 10m, 1m to 24h)"`
+	Name       string   `json:"name,omitempty" jsonschema:"short name (lowercase letters, digits, dashes)"`
+	Title      string   `json:"title,omitempty" jsonschema:"a human name shown in the dashboard, such as Check CI on main; the name is made from it when left out"`
+	Prompt     string   `json:"prompt" jsonschema:"what Claude does on each run, self-contained"`
+	Cron       string   `json:"cron,omitempty" jsonschema:"five-field cron schedule in the routine's time zone, such as 0 9 * * 1-5"`
+	Every      string   `json:"every,omitempty" jsonschema:"fixed interval such as 30m, 6h or 1d"`
+	At         string   `json:"at,omitempty" jsonschema:"one time: 16:00, tomorrow 9:00, in 2h or ISO 8601"`
+	Webhook    bool     `json:"webhook,omitempty" jsonschema:"also run on POSTs to a webhook URL (returned once)"`
+	GitHub     string   `json:"github,omitempty" jsonschema:"also run on events in this GitHub repository, such as acme/web; the GitHub App must reach it for the routine's owner, and no webhook needs adding"`
+	On         []string `json:"on,omitempty" jsonschema:"with github: push, pull_request and/or tag (default push); pull requests from forks never run"`
+	Branch     string   `json:"branch,omitempty" jsonschema:"with github: only pushes to, and pull requests into, this branch or pattern such as main or release/*"`
+	Sandbox    string   `json:"sandbox,omitempty" jsonschema:"start a new session in this sandbox on each run"`
+	Fork       string   `json:"fork,omitempty" jsonschema:"start each run in a fresh fork of this sandbox"`
+	Template   string   `json:"template,omitempty" jsonschema:"start each run in a fresh sandbox from this template"`
+	Cleanup    string   `json:"cleanup,omitempty" jsonschema:"for fork and template: stop (default), delete or keep the run's sandbox"`
+	Session    string   `json:"session,omitempty" jsonschema:"instead of a new session, message this existing Claude session (with sandbox)"`
+	Cwd        string   `json:"cwd,omitempty" jsonschema:"folder new sessions start in"`
+	Model      string   `json:"model,omitempty" jsonschema:"model for new sessions, such as claude-fable-5-2 or claude-opus-5-5; leave out for the user's default"`
+	Subagents  string   `json:"subagentModel,omitempty" jsonschema:"model new sessions' subagents use; leave out for the user's default"`
+	Timezone   string   `json:"timezone,omitempty" jsonschema:"IANA time zone; leave out for the user's own"`
+	Consult    bool     `json:"consult,omitempty" jsonschema:"only if the user asked to be asked first; otherwise runs decide on their own and explain"`
+	Tries      int      `json:"tries,omitempty" jsonschema:"attempts per firing: a failed run (fail verdict, error or time limit) is tried again until one succeeds; 1 means no retries (default 1, max 10)"`
+	RetryAfter string   `json:"retryAfter,omitempty" jsonschema:"wait between attempts, such as 10m or 1h (default 10m, 1m to 24h)"`
 }
 
 type updateRoutineInput struct {
@@ -233,6 +236,9 @@ func routineRequest(in routineInput) (api.RoutineInput, error) {
 	}
 	if in.At != "" {
 		out.Triggers = append(out.Triggers, api.RoutineTriggerInput{Kind: api.TriggerOnce, At: in.At})
+	}
+	if in.GitHub != "" {
+		out.Triggers = append(out.Triggers, api.RoutineTriggerInput{Kind: api.TriggerGitHub, Repo: in.GitHub, Events: in.On, Branch: in.Branch})
 	}
 	if in.Webhook {
 		out.Triggers = append(out.Triggers, api.RoutineTriggerInput{Kind: api.TriggerWebhook})
@@ -598,7 +604,7 @@ func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 			return text(list), nil, nil
 		})
 
-	addTool(s, &sdk.Tool{Name: "create_routine", Description: "Create a routine. Give when (cron, every, at and/or webhook; none means run by hand only) and where (sandbox, fork or template for a new session per run, or session with sandbox to message an existing one). Runs are unattended: Claude decides on its own and explains, unless consult is set. A webhook URL is returned only this once."},
+	addTool(s, &sdk.Tool{Name: "create_routine", Description: "Create a routine. Give when (cron, every, at, webhook and/or github; none means run by hand only) and where (sandbox, fork or template for a new session per run, or session with sandbox to message an existing one). Runs are unattended: Claude decides on its own and explains, unless consult is set. A webhook URL is returned only this once."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in routineInput) (*sdk.CallToolResult, any, error) {
 			req, err := routineRequest(in)
 			if err != nil {
