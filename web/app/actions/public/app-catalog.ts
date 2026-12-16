@@ -104,7 +104,7 @@ export function connectionKey(appId: string, account?: string) {
 }
 
 export function appStatus(app: App): { label: string; tone: AppTone } | null {
-  if (!app.enabled) return { label: 'Off', tone: 'muted' }
+  if (!app.enabled) return { label: 'Turned off by an admin', tone: 'muted' }
   if (app.needsAdmin) return { label: 'Needs an admin', tone: 'warn' }
   let connections = appConnections(app)
   if (connections.some((connection) => connection.status === 'needs_reauth')) return { label: 'Needs sign-in again', tone: 'warn' }
@@ -127,14 +127,16 @@ export function connectsItself(app: Pick<App, 'auth'>) {
 export type AppAction = 'connect' | 'reconnect' | 'key' | 'disconnect' | 'add' | 'none'
 
 export function connectionActions(app: App, connection: AppConnection): AppAction[] {
-  if (!app.ready || connectsItself(app)) return []
+  if (connectsItself(app)) return []
+  if (!app.ready) return ['disconnect']
   if (connection.status === 'needs_reauth') return [takesPersonalKey(app) ? 'key' : 'reconnect', 'disconnect']
   return ['disconnect']
 }
 
 export function appActions(app: App): AppAction[] {
-  if (!app.ready || connectsItself(app)) return []
+  if (connectsItself(app)) return []
   let connections = appConnections(app)
+  if (!app.ready) return connections.length > 0 && !listsAccounts(app) ? ['disconnect'] : []
   if (connections.length === 0) return [takesPersonalKey(app) ? 'key' : 'connect']
   if (listsAccounts(app)) return ['add']
   let actions = connectionActions(app, connections[0])

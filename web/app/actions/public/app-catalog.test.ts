@@ -91,12 +91,14 @@ describe('the apps catalogue', () => {
     assert.deepEqual(appStatus(app({ connection: { status: 'connected', connectedAt: '', tools: 1 } })), { label: 'Connected · 1 tool', tone: 'success' })
     assert.equal(appStatus(app({ connection: { status: 'needs_reauth', connectedAt: '', tools: 3 } }))?.label, 'Needs sign-in again')
     assert.equal(appStatus(app({ needsAdmin: 'An admin must…', ready: false }))?.label, 'Needs an admin')
-    assert.equal(appStatus(app({ enabled: false, ready: false }))?.label, 'Off')
+    assert.equal(appStatus(app({ enabled: false, ready: false }))?.label, 'Turned off by an admin')
     assert.equal(appStatus(app()), null)
   })
 
   it('offers the right actions', () => {
     assert.deepEqual(appActions(app()), ['connect'])
+    assert.deepEqual(appActions(app({ enabled: false, ready: false, connection: { status: 'connected', connectedAt: '', tools: 2 } })), ['disconnect'])
+    assert.deepEqual(appActions(app({ enabled: false, ready: false })), [])
     assert.deepEqual(appActions(app({ connection: { status: 'connected', connectedAt: '', tools: 2 } })), ['disconnect', 'add'])
     assert.deepEqual(appActions(app({ connection: { status: 'needs_reauth', connectedAt: '', tools: 2 } })), ['reconnect', 'disconnect'])
     assert.deepEqual(appActions(app({ auth: { kind: 'key' } })), ['key'])

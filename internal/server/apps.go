@@ -474,7 +474,7 @@ func (s *Server) handleListApps(w http.ResponseWriter, r *http.Request) {
 	out := api.AppsList{Admin: user.Admin, RedirectURL: s.appsRedirectURL(), Apps: []api.App{}}
 	for _, a := range list {
 		mine := connectionsOf(conns, a.def.ID)
-		if !a.enabled || (a.needsAdmin() != "" && len(mine) == 0) {
+		if len(mine) == 0 && (!a.enabled || a.needsAdmin() != "") {
 			continue
 		}
 		out.Apps = append(out.Apps, s.appView(a, mine))

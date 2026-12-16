@@ -404,6 +404,39 @@ func TestMembersOnlySeeAppsTheyCanConnect(t *testing.T) {
 	}
 }
 
+func TestMembersKeepAnAppTheyConnectedAfterAnAdminTurnsItOff(t *testing.T) {
+	s := newTestServer(t)
+	f := newFakeApp(t)
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "member", false)
+	addFakeApp(t, s, admin, f)
+	if cb := signInFake(t, s, member, ""); cb.Code != http.StatusOK {
+		t.Fatalf("connect: %d %s", cb.Code, cb.Body)
+	}
+	off := false
+	body, _ := json.Marshal(api.AppSettingsRequest{Enabled: &off})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/admin/apps/fake-tracker", strings.NewReader(string(body)))
+	req.SetPathValue("app", "fake-tracker")
+	rec := httptest.NewRecorder()
+	s.handleAdminSetApp(rec, withUser(req, admin))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("turn off: %d %s", rec.Code, rec.Body)
+	}
+	list := httptest.NewRecorder()
+	s.handleListApps(list, withUser(httptest.NewRequest(http.MethodGet, "/api/v1/apps", nil), member))
+	var out api.AppsList
+	if err := json.Unmarshal(list.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(out.Apps, func(a api.App) bool { return a.ID == "fake-tracker" })
+	if i < 0 || out.Apps[i].Enabled || len(out.Apps[i].Connections) != 1 {
+		t.Fatalf("a member cannot see, and so cannot disconnect, an app turned off after they connected it: %+v", out.Apps)
+	}
+	if tools := s.appTools(t.Context(), member.ID); len(tools.Tools) != 0 {
+		t.Fatalf("a turned-off app still gives Claude tools: %+v", tools.Tools)
+	}
+}
+
 func TestExposedToolNamesFitClaudeLimits(t *testing.T) {
 	long := exposedToolName("very-long-app-name", "", strings.Repeat("do_something_", 8))
 	if len("mcp__apps__"+long) > 64 {
