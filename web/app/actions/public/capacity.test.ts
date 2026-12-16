@@ -120,6 +120,12 @@ describe('preferredSize', () => {
     assert.equal(preferredSize(sizes, []), 'medium')
   })
 
+  it('starts from the size the server marks as its default', () => {
+    let smallFirst = sizes.map((option) => ({ ...option, default: option.name === 'small' }))
+    assert.equal(preferredSize(smallFirst, [worker(32768, 0)]), 'small')
+    assert.equal(preferredSize(smallFirst, []), 'small')
+  })
+
   it('falls back to the largest preset that fits', () => {
     assert.equal(preferredSize(sizes, [worker(8192, 2048)]), 'small')
   })

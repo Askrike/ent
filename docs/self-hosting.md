@@ -124,6 +124,7 @@ By default a sandbox runs until someone stops it and a stopped sandbox keeps its
 | Flag | Env | Default | Meaning |
 |---|---|---|---|
 | `--auto-stop-default 1h` | `ENT_AUTO_STOP_DEFAULT` | `0` (never) | idle time after which a sandbox stops, unless its owner or the sandbox says otherwise |
+| `--default-size small` | `ENT_DEFAULT_SIZE` | `medium` | size of a new sandbox when the request names none; the dashboard's New sandbox dialog starts on it |
 | `--stopped-retention 336h` | `ENT_STOPPED_RETENTION` | `0` (forever) | a sandbox stopped this long is deleted, with a warning in the dashboard 3 days before |
 
 Durations take Go's units plus days: `90m`, `1h`, `14d`, `1d12h`. Auto-stop must be between 5 minutes and 30 days.
@@ -132,8 +133,8 @@ Durations take Go's units plus days: `90m`, `1h`, `14d`, `1d12h`. Auto-stop must
 
 A sandbox is active while any of these is true, and was last active when the latest of them happened:
 
-- a Claude session in it is working, waits for an answer, has background tasks, or has a pending `ScheduleWakeup` or cron job; a message is waiting to be delivered to one of its sessions
-- a terminal (dashboard or `ent ssh`) or the desktop viewer is connected
+- a Claude session in it is working, has background tasks, or has a pending `ScheduleWakeup` or cron job; a message is waiting to be delivered to one of its sessions. A session that waits for an answer or a permission counts from when it started waiting, so nobody answering does not keep the sandbox up
+- someone types in a terminal (dashboard or `ent ssh`) or uses the desktop viewer's keyboard or mouse. A terminal or viewer that is merely left open, such as a forgotten browser tab, does not count
 - its exec, upload, session or port API was called, which covers the CLI, the MCP server's exec and file tools and the dashboard's session pages
 - a preview of one of its ports got traffic
 - a routine run is going on in it

@@ -31,7 +31,7 @@ type sandboxRef struct {
 
 type createInput struct {
 	Name     string            `json:"name,omitempty" jsonschema:"optional name (lowercase letters, digits, dashes)"`
-	Size     string            `json:"size,omitempty" jsonschema:"small (2 vCPU/4 GB), medium (4/8, default) or large (8/16); or leave it out and give cpus, memoryMB and diskGB"`
+	Size     string            `json:"size,omitempty" jsonschema:"small (2 vCPU/4 GB), medium (4/8) or large (8/16), default set by the server, usually medium; or leave it out and give cpus, memoryMB and diskGB"`
 	CPUs     int               `json:"cpus,omitempty" jsonschema:"custom size: vCPUs (at least 1)"`
 	MemoryMB int               `json:"memoryMB,omitempty" jsonschema:"custom size: memory in MB (at least 1024; the desktop and Chrome need 2048)"`
 	DiskGB   int               `json:"diskGB,omitempty" jsonschema:"custom size: disk in GB (at least 20)"`

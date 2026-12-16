@@ -313,6 +313,9 @@ func (s *Server) signInNote() (string, []api.Link) {
 
 func (s *Server) pricedSizes() []api.Size {
 	out := slices.Clone(api.Sizes)
+	for i := range out {
+		out[i].Default = out[i].Name == s.cfg.DefaultSize
+	}
 	for _, p := range s.ext.prices {
 		prices := p.SizePrices()
 		for i := range out {

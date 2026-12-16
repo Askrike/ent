@@ -106,6 +106,7 @@ func serverCmd() *cobra.Command {
 	f.StringVar(&cfg.ACMEAddr, "acme-http-addr", envOr("ENT_ACME_HTTP_ADDR", ":80"), "HTTP listener used for redirects and ACME challenges")
 	f.StringSliceVar(&cfg.TrustedProxies, "trusted-proxy", splitList(os.Getenv("ENT_TRUSTED_PROXIES")), "IP or CIDR of a reverse proxy in front of the server whose X-Forwarded-For is believed; loopback is always trusted (repeatable, env ENT_TRUSTED_PROXIES)")
 	f.StringVar(&cfg.Signup, "signup", envOr("ENT_SIGNUP", "invite"), "who may create an account: invite (only people the admin added) or open (anyone who signs in with GitHub) (env ENT_SIGNUP)")
+	f.StringVar(&cfg.DefaultSize, "default-size", envOr("ENT_DEFAULT_SIZE", api.DefaultSize), "size of a new sandbox when the request names none: "+api.SizeChoices()+" (env ENT_DEFAULT_SIZE)")
 	f.StringVar(&defaultQuota, "default-quota", os.Getenv("ENT_DEFAULT_QUOTA"), "quota for accounts created by open signup, e.g. cpus=4,memory=8,disk=100 (memory and disk in GB); unset means no limit (env ENT_DEFAULT_QUOTA)")
 	abuse := server.DefaultAbuseThresholds()
 	f.Float64Var(&cfg.Abuse.EgressGBPerDay, "abuse-egress-gb", envFloat("ENT_ABUSE_EGRESS_GB", abuse.EgressGBPerDay), "flag a sandbox that sends more than this many GB in 24 hours; 0 turns it off (env ENT_ABUSE_EGRESS_GB)")

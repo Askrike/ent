@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,9 +31,20 @@ func TestAutoStopVerdictPerActivitySource(t *testing.T) {
 		{"busy Claude session", func(a *sandboxActivity) {
 			a.Sessions = []idleCandidate{{SessionID: sid, PID: 1, Status: "busy", StatusUpdatedAt: old.UnixMilli()}}
 		}, false},
-		{"Claude session waiting for an answer", func(a *sandboxActivity) {
+		{"Claude session waiting for an answer for long", func(a *sandboxActivity) {
 			a.Sessions = []idleCandidate{{SessionID: sid, PID: 1, Status: "waiting", StatusUpdatedAt: old.UnixMilli()}}
+		}, true},
+		{"Claude session waiting for an answer briefly", func(a *sandboxActivity) {
+			a.Sessions = []idleCandidate{{SessionID: sid, PID: 1, Status: "waiting", StatusUpdatedAt: recent.UnixMilli()}}
 		}, false},
+		{"Claude session in an unknown state", func(a *sandboxActivity) {
+			a.Sessions = []idleCandidate{{SessionID: sid, PID: 1, Status: "unknown"}}
+		}, true},
+		{"idle Claude session with a terminal attached", func(a *sandboxActivity) {
+			c := idleSession
+			c.Attached = true
+			a.Sessions = []idleCandidate{c}
+		}, true},
 		{"Claude session idle for long", func(a *sandboxActivity) { a.Sessions = []idleCandidate{idleSession} }, true},
 		{"Claude session idle only briefly", func(a *sandboxActivity) {
 			c := idleSession
@@ -55,8 +67,9 @@ func TestAutoStopVerdictPerActivitySource(t *testing.T) {
 			a.Sessions = []idleCandidate{c}
 		}, false},
 		{"message waiting for a session", func(a *sandboxActivity) { a.OpenMessages = 1 }, false},
-		{"terminal connected", func(a *sandboxActivity) { a.Holding = []string{activityTerminal} }, false},
-		{"desktop viewer connected", func(a *sandboxActivity) { a.Holding = []string{activityDesktop} }, false},
+		{"recent terminal input", func(a *sandboxActivity) { a.LastTouched, a.TouchedBy = recent, activityTerminal }, false},
+		{"terminal open with no input for long", func(a *sandboxActivity) { a.LastTouched, a.TouchedBy = old, activityTerminal }, true},
+		{"desktop viewer open with no input for long", func(a *sandboxActivity) { a.LastTouched, a.TouchedBy = old, activityDesktop }, true},
 		{"preview request in flight", func(a *sandboxActivity) { a.Holding = []string{activityPreview} }, false},
 		{"recent API call", func(a *sandboxActivity) { a.LastTouched, a.TouchedBy = recent, activityAPI }, false},
 		{"old API call", func(a *sandboxActivity) { a.LastTouched, a.TouchedBy = old, activityAPI }, true},
@@ -271,5 +284,54 @@ func TestAPICallsHoldTheSandboxOnlyForItsOwner(t *testing.T) {
 	last, kind, holding := s.activity.observe("sbapi")
 	if len(holding) != 0 || kind != activityAPI || time.Since(last) > time.Minute {
 		t.Fatalf("after the owner's call: %v %q %v", last, kind, holding)
+	}
+}
+
+func TestDesktopInputIgnoresFramebufferUpdateRequests(t *testing.T) {
+	request := []byte{3, 1, 0, 0, 0, 0, 4, 0, 3, 0}
+	cases := []struct {
+		name  string
+		bytes []byte
+		input bool
+	}{
+		{"one update request", request, false},
+		{"two update requests", append(append([]byte{}, request...), request...), false},
+		{"pointer event", []byte{5, 0, 0, 10, 0, 20}, true},
+		{"key event", []byte{4, 1, 0, 0, 0, 0, 0, 0x61}, true},
+		{"update request followed by a key event", append(append([]byte{}, request...), 4, 1, 0, 0, 0, 0, 0, 0x61), true},
+	}
+	for _, tc := range cases {
+		if got := notOnlyFramebufferUpdateRequests(tc.bytes); got != tc.input {
+			t.Errorf("%s: input=%v, want %v", tc.name, got, tc.input)
+		}
+	}
+}
+
+func TestTouchOnInputCountsOnlyInput(t *testing.T) {
+	var tracker activityTracker
+	client, server := net.Pipe()
+	defer client.Close()
+	conn := tracker.touchOnInput("sb1", activityDesktop, server, notOnlyFramebufferUpdateRequests)
+	defer conn.Close()
+	opened, _, holding := tracker.observe("sb1")
+	if len(holding) != 0 {
+		t.Fatalf("an open viewer holds the sandbox: %v", holding)
+	}
+	tracker.touchAt("sb1", activityDesktop, opened.Add(-time.Hour))
+	tracker.entries["sb1"].last = opened.Add(-time.Hour)
+	read := func(b []byte) {
+		go client.Write(b)
+		buf := make([]byte, 64)
+		if _, err := conn.Read(buf); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read([]byte{3, 1, 0, 0, 0, 0, 4, 0, 3, 0})
+	if last, _, _ := tracker.observe("sb1"); !last.Equal(opened.Add(-time.Hour)) {
+		t.Fatal("a framebuffer update request counted as input")
+	}
+	read([]byte{5, 0, 0, 10, 0, 20})
+	if last, _, _ := tracker.observe("sb1"); time.Since(last) > time.Minute {
+		t.Fatal("a pointer event did not count as input")
 	}
 }

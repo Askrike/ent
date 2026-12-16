@@ -46,6 +46,7 @@ type Config struct {
 	StoppedRetention  time.Duration
 	Signup            string
 	DefaultQuota      api.Quota
+	DefaultSize       string
 	Extensions        []extend.Extension
 	Abuse             AbuseThresholds
 }
@@ -130,6 +131,12 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.Signup, err = signupMode(cfg.Signup); err != nil {
 		return nil, err
+	}
+	if cfg.DefaultSize == "" {
+		cfg.DefaultSize = api.DefaultSize
+	}
+	if _, ok := api.SizeByName(cfg.DefaultSize); !ok {
+		return nil, fmt.Errorf("default size %q: choose %s", cfg.DefaultSize, api.SizeChoices())
 	}
 	if err := validQuota(cfg.DefaultQuota); err != nil {
 		return nil, fmt.Errorf("default quota: %w", err)

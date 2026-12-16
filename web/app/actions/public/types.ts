@@ -17,6 +17,7 @@ export interface Size {
   memoryMB: number
   diskGB: number
   price?: string
+  default?: boolean
 }
 
 export interface Port {

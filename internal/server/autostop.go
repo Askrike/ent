@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"sort"
 	"strconv"
@@ -69,6 +70,44 @@ func (t *activityTracker) touchAt(id, kind string, at time.Time) {
 	if at.After(e.last) {
 		e.last, e.lastKind = at, kind
 	}
+}
+
+func (t *activityTracker) touch(id, kind string) {
+	t.touchAt(id, kind, time.Now())
+}
+
+type inputConn struct {
+	net.Conn
+	isInput func([]byte) bool
+	touch   func()
+}
+
+func (c inputConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if n > 0 && c.isInput(p[:n]) {
+		c.touch()
+	}
+	return n, err
+}
+
+func (t *activityTracker) touchOnInput(id, kind string, c net.Conn, isInput func([]byte) bool) net.Conn {
+	t.touch(id, kind)
+	return inputConn{Conn: c, isInput: isInput, touch: func() { t.touch(id, kind) }}
+}
+
+func anyBytes([]byte) bool { return true }
+
+func notOnlyFramebufferUpdateRequests(b []byte) bool {
+	const requestType, requestLen = 3, 10
+	if len(b)%requestLen != 0 {
+		return true
+	}
+	for i := 0; i < len(b); i += requestLen {
+		if b[i] != requestType {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *activityTracker) hold(id, kind string) (release func()) {
@@ -165,10 +204,8 @@ func (a sandboxActivity) activeNow(now time.Time) string {
 
 func sessionKeepsSandboxUp(c idleCandidate, now time.Time) string {
 	switch {
-	case c.Status != "idle":
-		return "Claude session " + c.SessionID + " is " + c.Status
-	case c.Attached:
-		return "a terminal is attached to Claude session " + c.SessionID
+	case c.Status == "busy":
+		return "Claude session " + c.SessionID + " is working"
 	case len(c.OpenTasks) > 0:
 		return "Claude session " + c.SessionID + " has background tasks"
 	case c.WakeupAt > 0 && now.Before(millis(c.WakeupAt).Add(timerGrace)):

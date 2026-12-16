@@ -27,11 +27,10 @@ func (s *Server) handleConnect(w http.ResponseWriter, r *http.Request) {
 		conn.Close()
 		return
 	}
-	defer s.activity.hold(rec.ID, activityTerminal)()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	defer context.AfterFunc(r.Context(), cancel)()
-	tunnel.Pipe(tunnel.WSConn(ctx, ws), conn)
+	tunnel.Pipe(s.activity.touchOnInput(rec.ID, activityTerminal, tunnel.WSConn(ctx, ws), anyBytes), conn)
 }
 
 type terminalControl struct {
@@ -56,7 +55,7 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ws.SetReadLimit(1 << 20)
-	defer s.activity.hold(rec.ID, activityTerminal)()
+	s.activity.touch(rec.ID, activityTerminal)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	defer context.AfterFunc(r.Context(), cancel)()
@@ -95,6 +94,7 @@ func (s *Server) handleTerminal(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return
 			}
+			s.activity.touch(rec.ID, activityTerminal)
 			if typ == websocket.MessageBinary {
 				if fw.Write(agentproto.FrameStdin, data) != nil {
 					return
@@ -147,11 +147,10 @@ func (s *Server) handleVNC(w http.ResponseWriter, r *http.Request) {
 		ac.Close()
 		return
 	}
-	defer s.activity.hold(rec.ID, activityDesktop)()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	defer context.AfterFunc(r.Context(), cancel)()
-	tunnel.Pipe(tunnel.WSConn(ctx, ws), ac)
+	tunnel.Pipe(s.activity.touchOnInput(rec.ID, activityDesktop, tunnel.WSConn(ctx, ws), notOnlyFramebufferUpdateRequests), ac)
 }
 
 func mustJSON(v any) []byte {

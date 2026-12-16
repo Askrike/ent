@@ -60,8 +60,14 @@ export function fitAdvice(memoryMB: number, workers: Capacity[]) {
 
 export const defaultSizeName = 'medium'
 
-export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | 'diskGB'>[], workers: Capacity[], room?: QuotaRoom | null) {
-  let fallback = sizes.some((option) => option.name === defaultSizeName) ? defaultSizeName : (sizes[0]?.name ?? defaultSizeName)
+export function serverDefaultSize(sizes: Pick<Size, 'name' | 'default'>[]) {
+  let marked = sizes.find((option) => option.default)
+  if (marked) return marked.name
+  return sizes.some((option) => option.name === defaultSizeName) ? defaultSizeName : (sizes[0]?.name ?? defaultSizeName)
+}
+
+export function preferredSize(sizes: Pick<Size, 'name' | 'cpus' | 'memoryMB' | 'diskGB' | 'default'>[], workers: Capacity[], room?: QuotaRoom | null) {
+  let fallback = serverDefaultSize(sizes)
   if (workers.length === 0 && !room) return fallback
   let fitting = sizes.filter((option) => !quotaProblem(option, room) && (workers.length === 0 || !fitProblem(option.memoryMB, workers)))
   if (fitting.some((option) => option.name === fallback)) return fallback

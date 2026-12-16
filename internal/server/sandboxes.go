@@ -226,7 +226,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Size == "" {
-		req.Size = api.DefaultSize
+		req.Size = s.cfg.DefaultSize
 	}
 	size, ok := api.SizeByName(req.Size)
 	if !ok {

@@ -81,7 +81,7 @@ func newCmd() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVarP(&req.Size, "size", "s", "", "small (2 vCPU/4 GB), medium (4/8) or large (8/16); default "+api.DefaultSize)
+	f.StringVarP(&req.Size, "size", "s", "", "small (2 vCPU/4 GB), medium (4/8) or large (8/16); default set by the server, usually "+api.DefaultSize)
 	f.IntVar(&req.CPUs, "cpus", 0, "override vCPUs")
 	f.IntVar(&req.MemoryMB, "memory", 0, "override memory in MB")
 	f.IntVar(&req.DiskGB, "disk", 0, "override disk size in GB")

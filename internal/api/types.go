@@ -27,6 +27,7 @@ type Size struct {
 	MemoryMB int    `json:"memoryMB"`
 	DiskGB   int    `json:"diskGB"`
 	Price    string `json:"price,omitempty"`
+	Default  bool   `json:"default,omitempty"`
 }
 
 func (s Size) AlreadyOnDisk() Size {
