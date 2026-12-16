@@ -377,6 +377,7 @@ func TestDrainSerialCopiesIntoACappedLogUntilTheVMExits(t *testing.T) {
 		c.Close()
 		vmm.Process.Kill()
 		vmm.Wait()
+		l.Close()
 	}()
 	ok := make(chan struct{}, 1)
 	done := make(chan struct{})
