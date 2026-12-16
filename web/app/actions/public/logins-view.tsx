@@ -1,7 +1,7 @@
 import { clientEntry, on } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { api, errorMessage, ignoreAlreadyGone } from './api.ts'
 import { formatDate, timeAgo } from './format.ts'
 import { Icon } from './icons.tsx'
 import { AddFieldLink, LoginFieldInput } from './login-fields.tsx'
@@ -217,11 +217,11 @@ export const LoginsView = clientEntry(
       let current = pending
       try {
         if (current.kind === 'delete') {
-          await api(loginPath(current.login), { method: 'DELETE' })
+          await api(loginPath(current.login), { method: 'DELETE' }).catch(ignoreAlreadyGone)
           logins = logins.filter((login) => login.id !== current.login.id)
           toast.success(`Deleted the ${siteName(current.login.site)} login`, 'No sandbox can use it any more.')
         } else {
-          await api(`${loginPath(current.login)}/sandboxes/${encodeURIComponent(current.sandboxId)}`, { method: 'DELETE' })
+          await api(`${loginPath(current.login)}/sandboxes/${encodeURIComponent(current.sandboxId)}`, { method: 'DELETE' }).catch(ignoreAlreadyGone)
           logins = logins.map((login) => (login.id === current.login.id ? { ...login, sandboxes: login.sandboxes.filter((id) => id !== current.sandboxId) } : login))
           toast.success(`${sandboxName(current.sandboxId)} can no longer use it`, 'Cookies already in that sandbox’s Chrome stay until they expire or you sign out there.')
         }

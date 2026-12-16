@@ -1,7 +1,7 @@
 import { clientEntry, on, updateUrl } from 'remix/component'
 import type { Handle } from 'remix/component'
 
-import { api, errorMessage } from './api.ts'
+import { api, errorMessage, ignoreAlreadyGone } from './api.ts'
 import type { ServerLink } from './api.ts'
 import { formatDate, timeAgo, timeUntil } from './format.ts'
 import { Avatar, Icon, type IconName } from './icons.tsx'
@@ -1351,7 +1351,7 @@ export const SettingsView = clientEntry(
                                     : 'Anything using this token stops working immediately.',
                                   label: token.connector ? 'Disconnect' : 'Revoke token',
                                   action: async () => {
-                                    await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' })
+                                    await api(`/api/v1/tokens/${token.id}`, { method: 'DELETE' }).catch(ignoreAlreadyGone)
                                     tokens = tokens.filter((other) => other.id !== token.id)
                                     if (newToken?.id === token.id) newToken = null
                                     toast.success(`Revoked ${token.name}`)

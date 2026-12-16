@@ -89,3 +89,7 @@ export const mySessionsPath = '/api/v1/sessions?scope=mine'
 export const sharedSandboxesPath = '/api/v1/sandboxes?scope=shared'
 export const othersSandboxesPath = '/api/v1/sandboxes?scope=others'
 export const othersSessionsPath = '/api/v1/sessions?scope=others'
+
+export function ignoreAlreadyGone(error: unknown) {
+  if (!(error instanceof ApiError && error.status === 404)) throw error
+}
