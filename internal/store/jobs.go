@@ -71,7 +71,11 @@ WHERE id IN (SELECT id FROM jobs WHERE run_at <= ? AND (lease_until IS NULL OR l
 		query += ` AND kind <> ?`
 		args = append(args, k)
 	}
-	query += ` ORDER BY run_at LIMIT ?) RETURNING id, kind, key, payload, run_at, attempts, waits, lease_until, last_error`
+	query += ` ORDER BY run_at LIMIT ?`
+	if s.db.Dialect() == Postgres {
+		query += ` FOR UPDATE SKIP LOCKED`
+	}
+	query += `) RETURNING id, kind, key, payload, run_at, attempts, waits, lease_until, last_error`
 	args = append(args, limit)
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {

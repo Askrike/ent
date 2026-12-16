@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
@@ -69,7 +68,7 @@ func scanTemplate(row interface{ Scan(...any) error }) (TemplateRecord, error) {
 func (s *Store) CreateTemplate(ctx context.Context, t TemplateRecord) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO templates (id, user_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
 		t.ID, t.UserID, t.Name, unix(t.CreatedAt), unix(t.CreatedAt))
-	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed") {
+	if err != nil && isUniqueViolation(err, "templates", "") {
 		return ErrNameTaken
 	}
 	return err
@@ -149,7 +148,11 @@ func (s *Store) DeleteTemplate(ctx context.Context, id string) error {
 }
 
 func (s *Store) TemplateRoutines(ctx context.Context, templateID string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name FROM routines WHERE action = 'start' AND json_extract(place, '$.kind') = 'template' AND json_extract(place, '$.template') = ? ORDER BY name`, templateID)
+	kind, template := `json_extract(place, '$.kind')`, `json_extract(place, '$.template')`
+	if s.db.Dialect() == Postgres {
+		kind, template = `(place::jsonb ->> 'kind')`, `(place::jsonb ->> 'template')`
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT name FROM routines WHERE action = 'start' AND `+kind+` = 'template' AND `+template+` = ? ORDER BY name`, templateID)
 	if err != nil {
 		return nil, err
 	}
@@ -180,7 +183,7 @@ func (s *Store) FinishSandboxSetup(ctx context.Context, id string, state api.Set
 }
 
 func (s *Store) FailInterruptedSetups(ctx context.Context, msg string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE sandboxes SET setup_state = ?, setup_log = CASE WHEN setup_log = '' THEN ? ELSE setup_log || char(10) || ? END WHERE setup_state = ?`,
-		string(api.SetupFailed), msg, msg, string(api.SetupRunning))
+	_, err := s.db.ExecContext(ctx, `UPDATE sandboxes SET setup_state = ?, setup_log = CASE WHEN setup_log = '' THEN ? ELSE setup_log || ? END WHERE setup_state = ?`,
+		string(api.SetupFailed), msg, "\n"+msg, string(api.SetupRunning))
 	return err
 }

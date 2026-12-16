@@ -16,6 +16,9 @@ import (
 )
 
 func TestSavedLoginsMoveFromTheLoginsKeyToTheSecretKey(t *testing.T) {
+	if os.Getenv("ENT_TEST_POSTGRES_URL") != "" {
+		t.Skip("writes the legacy logins straight into ent.sqlite")
+	}
 	dir := t.TempDir()
 	cfg := Config{BaseURL: "https://ent.example.com", DataDir: dir, Addr: ":0"}
 	s, err := New(cfg)

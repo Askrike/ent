@@ -447,7 +447,15 @@ export interface AdminOverview {
   flags: AbuseFlag[]
   thresholds: AbuseThresholds
   signup: SignupSettings
+  database: DatabaseSettings
   update?: ServerUpdate
+}
+
+export interface DatabaseSettings {
+  engine: 'sqlite' | 'postgres'
+  location: string
+  fromEnv: boolean
+  copied?: number
 }
 
 export interface ServerUpdate {

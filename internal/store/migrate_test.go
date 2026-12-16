@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"testing"
 )
@@ -19,7 +18,7 @@ func TestMigrateRunsEachStepOnce(t *testing.T) {
 		t.Fatalf("version after open = %d, %v; want %d", base, err, len(migrations))
 	}
 	runs := 0
-	steps := append(append([]migration{}, migrations...), func(ctx context.Context, tx *sql.Tx) error {
+	steps := append(append([]migration{}, migrations...), func(ctx context.Context, tx *Tx) error {
 		runs++
 		_, err := tx.ExecContext(ctx, `CREATE TABLE migrate_probe (id INTEGER)`)
 		return err
@@ -48,7 +47,7 @@ func TestMigrateRollsBackAFailedStep(t *testing.T) {
 	}
 	defer st.Close()
 	boom := errors.New("boom")
-	steps := append(append([]migration{}, migrations...), func(ctx context.Context, tx *sql.Tx) error {
+	steps := append(append([]migration{}, migrations...), func(ctx context.Context, tx *Tx) error {
 		if _, err := tx.ExecContext(ctx, `CREATE TABLE half_done (id INTEGER)`); err != nil {
 			return err
 		}

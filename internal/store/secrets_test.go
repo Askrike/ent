@@ -5,7 +5,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -17,15 +16,25 @@ import (
 	"github.com/Askrike/ent/internal/api"
 )
 
-func rawValue(t *testing.T, dir, query string, args ...any) string {
+func rawDB(t *testing.T, dir string) *DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "ent.sqlite"))
+	url, err := ConfiguredDatabaseURL(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	db, err := openDatabase(t.Context(), dir, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func rawValue(t *testing.T, dir, query string, args ...any) string {
+	t.Helper()
+	db := rawDB(t, dir)
 	defer db.Close()
 	var v string
-	if err := db.QueryRow(query, args...).Scan(&v); err != nil {
+	if err := db.QueryRowContext(t.Context(), query, args...).Scan(&v); err != nil {
 		t.Fatalf("%s: %v", query, err)
 	}
 	return v
@@ -33,10 +42,7 @@ func rawValue(t *testing.T, dir, query string, args ...any) string {
 
 func rawExec(t *testing.T, dir string, statements ...string) {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "ent.sqlite"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	db := rawDB(t, dir)
 	defer db.Close()
 	for _, stmt := range statements {
 		if _, err := db.Exec(stmt); err != nil {

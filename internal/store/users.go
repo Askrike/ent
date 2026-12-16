@@ -66,12 +66,12 @@ func (s *Store) UserByGitHubID(ctx context.Context, githubID int64) (api.User, e
 }
 
 func (s *Store) UserByLogin(ctx context.Context, login string) (api.User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE login = ? COLLATE NOCASE AND login != ''`, login))
+	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE lower(login) = lower(?) AND login != ''`, login))
 }
 
 func (s *Store) AdminUser(ctx context.Context) (api.User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE admin = 1
-		ORDER BY CASE WHEN login != '' AND login = (SELECT value FROM settings WHERE key = 'admin_pin_applied') COLLATE NOCASE THEN 0 ELSE 1 END, created_at LIMIT 1`))
+		ORDER BY CASE WHEN login != '' AND lower(login) = lower((SELECT value FROM settings WHERE key = 'admin_pin_applied')) THEN 0 ELSE 1 END, created_at LIMIT 1`))
 }
 
 func (s *Store) Users(ctx context.Context) ([]api.User, error) {

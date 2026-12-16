@@ -131,6 +131,7 @@ type AdminOverview struct {
 	Flags           []AbuseFlag   `json:"flags"`
 	Thresholds      Thresholds    `json:"thresholds"`
 	Signup          Signup        `json:"signup"`
+	Database        Database      `json:"database"`
 	Update          *ServerUpdate `json:"update,omitempty"`
 }
 
@@ -160,6 +161,13 @@ type WorkerBuild struct {
 	Commit   string `json:"commit,omitempty"`
 	Outdated bool   `json:"outdated"`
 	Updating bool   `json:"updating,omitempty"`
+}
+
+type Database struct {
+	Engine   string `json:"engine"`
+	Location string `json:"location"`
+	FromEnv  bool   `json:"fromEnv"`
+	Copied   int64  `json:"copied,omitempty"`
 }
 
 type Signup struct {

@@ -487,11 +487,11 @@ func (s *Store) LeaveActive(ctx context.Context, runID string, exit RunExit) (Ru
 }
 
 func settleOneShot(ctx context.Context, tx queryer, routineID string) error {
-	var oneShot int
+	var oneShot bool
 	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM routine_triggers WHERE routine_id = ? AND kind = 'once') AND NOT EXISTS (SELECT 1 FROM routine_triggers WHERE routine_id = ? AND (kind <> 'once' OR next_fire_at IS NOT NULL))`, routineID, routineID).Scan(&oneShot); err != nil {
 		return err
 	}
-	if oneShot == 0 {
+	if !oneShot {
 		return nil
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE routines SET status = 'done', status_reason = '' WHERE id = ? AND status = 'active' AND NOT EXISTS (SELECT 1 FROM runs WHERE routine_id = ? AND (status IN ('queued','starting','delivering','running') OR (retry_at IS NOT NULL AND next_run_id = '')))`, routineID, routineID)
@@ -581,7 +581,7 @@ func (s *Store) StalledQueuedRoutines(ctx context.Context, before time.Time) ([]
 }
 
 func (s *Store) AdvanceTrigger(ctx context.Context, id string, old, next *time.Time, fired time.Time) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE routine_triggers SET next_fire_at = ?, last_fire_at = ? WHERE id = ? AND next_fire_at IS ?`, nullableMilli(next), fired.UnixMilli(), id, nullableMilli(old))
+	res, err := s.db.ExecContext(ctx, `UPDATE routine_triggers SET next_fire_at = ?, last_fire_at = ? WHERE id = ? AND next_fire_at IS NOT DISTINCT FROM ?`, nullableMilli(next), fired.UnixMilli(), id, nullableMilli(old))
 	if err != nil {
 		return false, err
 	}

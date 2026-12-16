@@ -80,4 +80,4 @@ END`,
 
 const backfillSignups = `INSERT INTO daily_counts (day, name, n)
 SELECT created_at / 86400, 'signups', COUNT(*) FROM users WHERE true GROUP BY created_at / 86400
-ON CONFLICT (day, name) DO UPDATE SET n = MAX(n, excluded.n)`
+ON CONFLICT (day, name) DO UPDATE SET n = CASE WHEN daily_counts.n > excluded.n THEN daily_counts.n ELSE excluded.n END`

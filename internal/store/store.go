@@ -7,13 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
-
-	_ "modernc.org/sqlite"
 
 	"github.com/Askrike/ent/internal/api"
 )
@@ -23,9 +20,11 @@ var ErrNotFound = errors.New("not found")
 var ErrNameTaken = errors.New("name taken")
 
 type Store struct {
-	db      *sql.DB
-	secrets *Secrets
-	usage   atomic.Bool
+	db       *DB
+	dir      string
+	switchMu sync.Mutex
+	secrets  *Secrets
+	usage    atomic.Bool
 }
 
 const schema = `
@@ -193,33 +192,26 @@ func OpenWithSecretKey(dir, secretKeyFile string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, "ent.sqlite")
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate")
+	url, err := ConfiguredDatabaseURL(dir)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	for _, ddl := range []string{schema, templatesSchema} {
-		if _, err := db.Exec(ddl); err != nil {
-			return nil, fmt.Errorf("migrate: %w", err)
-		}
-	}
-	for _, column := range addedColumns {
-		if _, err := db.Exec(column); err != nil && !strings.Contains(err.Error(), "duplicate column name") {
-			return nil, fmt.Errorf("migrate: %w", err)
-		}
-	}
-	if err := migrate(context.Background(), db, migrations); err != nil {
+	ctx := context.Background()
+	db, err := openDatabase(ctx, dir, url)
+	if err != nil {
 		return nil, err
 	}
-	os.Chmod(path, 0o600)
-	secrets, err := loadSecrets(context.Background(), db, dir, secretKeyFile)
+	if err := prepareSchema(ctx, db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	secrets, err := loadSecrets(ctx, db, dir, secretKeyFile)
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	s := &Store{db: db, secrets: secrets}
-	if err := s.encryptStoredSecrets(context.Background()); err != nil {
+	s := &Store{db: db, dir: dir, secrets: secrets}
+	if err := s.encryptStoredSecrets(ctx); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -805,7 +797,7 @@ func (s *Store) CreateSandbox(ctx context.Context, r SandboxRecord) error {
 	}
 	_, err := s.db.ExecContext(ctx, `INSERT INTO sandboxes (id, name, node_id, state, size, cpus, memory_mb, disk_gb, repos, env, created_at, updated_at, parent_id, user_id, template_id, from_template_id, from_template_version, setup, setup_state, disabled_tools, forked_from_id, forked_from_name, auto_stop, stopped_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.ID, r.Name, r.NodeID, string(r.State), r.Size, r.CPUs, r.MemoryMB, r.DiskGB, string(repos), env, unix(r.CreatedAt), unix(r.CreatedAt), r.ParentID, r.UserID, r.BackingFor, r.TemplateID, r.TemplateVersion, setup, setupState, disabledTools, forkedFromID, forkedFromName, autoStopSeconds(r.AutoStop), stoppedAt)
-	if err != nil && strings.Contains(err.Error(), "UNIQUE constraint failed: sandboxes.name") {
+	if err != nil && isUniqueViolation(err, "sandboxes", "name") {
 		return ErrNameTaken
 	}
 	if err != nil {

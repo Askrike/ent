@@ -36,7 +36,7 @@ func (s *Store) AddActivity(ctx context.Context, samples []ActivitySample) error
 	defer tx.Rollback()
 	for _, a := range samples {
 		_, err := tx.ExecContext(ctx, `INSERT INTO sandbox_activity (sandbox_id, user_id, hour, sent_bytes, received_bytes, cpu_seconds) VALUES (?, ?, ?, ?, ?, ?)
-ON CONFLICT (sandbox_id, hour) DO UPDATE SET sent_bytes = sent_bytes + excluded.sent_bytes, received_bytes = received_bytes + excluded.received_bytes, cpu_seconds = cpu_seconds + excluded.cpu_seconds`,
+ON CONFLICT (sandbox_id, hour) DO UPDATE SET sent_bytes = sandbox_activity.sent_bytes + excluded.sent_bytes, received_bytes = sandbox_activity.received_bytes + excluded.received_bytes, cpu_seconds = sandbox_activity.cpu_seconds + excluded.cpu_seconds`,
 			a.SandboxID, a.UserID, a.At.Unix()/3600, a.SentBytes, a.ReceivedBytes, a.CPUSeconds)
 		if err != nil {
 			return err
@@ -127,7 +127,7 @@ func (s *Store) UserFlags(ctx context.Context, userID string) ([]api.AbuseFlag, 
 }
 
 func (s *Store) flags(ctx context.Context, tail string, args ...any) ([]api.AbuseFlag, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT f.id, f.sandbox_id, COALESCE(sb.name, f.sandbox_name), sb.id IS NULL, COALESCE(sb.state, ''), f.user_id, COALESCE(u.login, ''), COALESCE(u.suspended_at IS NOT NULL, 0), f.kind, f.reason, f.first_at, f.last_at, f.dismissed_at
+	rows, err := s.db.QueryContext(ctx, `SELECT f.id, f.sandbox_id, COALESCE(sb.name, f.sandbox_name), sb.id IS NULL, COALESCE(sb.state, ''), f.user_id, COALESCE(u.login, ''), CASE WHEN u.suspended_at IS NOT NULL THEN 1 ELSE 0 END, f.kind, f.reason, f.first_at, f.last_at, f.dismissed_at
 FROM abuse_flags f LEFT JOIN sandboxes sb ON sb.id = f.sandbox_id LEFT JOIN users u ON u.id = f.user_id`+tail, args...)
 	if err != nil {
 		return nil, err

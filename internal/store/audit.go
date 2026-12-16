@@ -54,7 +54,7 @@ func (s *Store) Audit(ctx context.Context, q AuditQuery) ([]api.AuditEntry, erro
 	var conds []string
 	var args []any
 	if actor := strings.TrimPrefix(strings.TrimSpace(q.Actor), "@"); actor != "" {
-		conds = append(conds, `(actor_id = ? OR actor_login = ? COLLATE NOCASE)`)
+		conds = append(conds, `(actor_id = ? OR lower(actor_login) = lower(?))`)
 		args = append(args, actor, actor)
 	}
 	if action := strings.TrimSpace(q.Action); action != "" {
@@ -67,7 +67,7 @@ func (s *Store) Audit(ctx context.Context, q AuditQuery) ([]api.AuditEntry, erro
 		}
 	}
 	if target := strings.TrimPrefix(strings.TrimSpace(q.Target), "@"); target != "" {
-		conds = append(conds, `(target_id = ? OR target_label LIKE ? ESCAPE '\')`)
+		conds = append(conds, `(target_id = ? OR lower(target_label) LIKE lower(?) ESCAPE '\')`)
 		args = append(args, target, "%"+escapeLike(target)+"%")
 	}
 	if q.Since != nil {

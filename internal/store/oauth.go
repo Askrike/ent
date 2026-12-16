@@ -237,7 +237,7 @@ func (s *Store) RevokeOAuthRefresh(ctx context.Context, refreshHash, clientID st
 	return tx.Commit()
 }
 
-func insertGrantToken(ctx context.Context, tx *sql.Tx, t api.APIToken, hash, userID, grantID string) error {
+func insertGrantToken(ctx context.Context, tx *Tx, t api.APIToken, hash, userID, grantID string) error {
 	var expires any
 	if t.ExpiresAt != nil {
 		expires = unix(*t.ExpiresAt)
@@ -247,7 +247,7 @@ func insertGrantToken(ctx context.Context, tx *sql.Tx, t api.APIToken, hash, use
 	return err
 }
 
-func deleteGrant(ctx context.Context, tx *sql.Tx, id string) error {
+func deleteGrant(ctx context.Context, tx *Tx, id string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM api_tokens WHERE grant_id = ?`, id); err != nil {
 		return err
 	}

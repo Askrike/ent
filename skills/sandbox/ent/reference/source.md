@@ -34,7 +34,7 @@ If the clone fails with "not found", the repository is not visible to the user's
 | `internal/mcp` | the MCP server, registered as `ent` (its tools are `mcp__ent__*`) |
 | `internal/claudeplugin`, `internal/channel` | the ent plugin for Claude Code in each sandbox: the `schedule`, `create_routine`, `list_routines`, `cancel_routine` and `report_run` tools, and delivery of queued messages |
 | `internal/desktop`, `internal/sandboxtools` | desktop MCP, DevTools MCP, Android |
-| `internal/store` | SQLite schema and queries |
+| `internal/store` | Schema and queries, on SQLite or Postgres |
 | `web/` | the dashboard (Remix 3, TypeScript); `web/app/routes.ts` lists its pages |
 | `skills/` | skills for agents outside sandboxes; `skills/sandbox/ent` is this skill |
 

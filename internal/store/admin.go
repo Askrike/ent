@@ -30,7 +30,7 @@ type UserQuery struct {
 }
 
 var userSorts = map[string]string{
-	"login":     "u.login COLLATE NOCASE",
+	"login":     "lower(u.login)",
 	"created":   "u.created_at",
 	"seen":      "COALESCE(u.last_seen_at, 0)",
 	"hours":     "COALESCE(h.secs, 0)",
@@ -64,7 +64,7 @@ func (q UserQuery) where() (string, []any) {
 	var args []any
 	if search := strings.TrimPrefix(strings.TrimSpace(q.Search), "@"); search != "" {
 		like := "%" + escapeLike(search) + "%"
-		conds = append(conds, `(u.login LIKE ? ESCAPE '\' OR u.name LIKE ? ESCAPE '\' OR u.id = ?)`)
+		conds = append(conds, `(lower(u.login) LIKE lower(?) ESCAPE '\' OR lower(u.name) LIKE lower(?) ESCAPE '\' OR u.id = ?)`)
 		args = append(args, like, like, search)
 	}
 	switch q.Status {
@@ -96,12 +96,12 @@ func (q UserQuery) where() (string, []any) {
 }
 
 const runningSecondsSQL = `SELECT user_id, SUM(secs) AS secs FROM (
-	SELECT user_id, MIN(ended_at, ?2) - MAX(started_at, ?1) AS secs FROM usage_segments WHERE ended_at > ?1 AND started_at < ?2
+	SELECT user_id, (CASE WHEN ended_at < ?2 THEN ended_at ELSE ?2 END) - (CASE WHEN started_at > ?1 THEN started_at ELSE ?1 END) AS secs FROM usage_segments WHERE ended_at > ?1 AND started_at < ?2
 	UNION ALL
-	SELECT user_id, ?2 - MAX(started_at, ?1) AS secs FROM usage_open WHERE started_at < ?2
-) GROUP BY user_id`
+	SELECT user_id, ?2 - (CASE WHEN started_at > ?1 THEN started_at ELSE ?1 END) AS secs FROM usage_open WHERE started_at < ?2
+) AS spans GROUP BY user_id`
 
-const sandboxCountsSQL = `SELECT user_id, COUNT(*) AS total, SUM(state = 'running') AS running FROM sandboxes WHERE template_id = '' AND state != 'deleting' GROUP BY user_id`
+const sandboxCountsSQL = `SELECT user_id, COUNT(*) AS total, SUM(CASE WHEN state = 'running' THEN 1 ELSE 0 END) AS running FROM sandboxes WHERE template_id = '' AND state != 'deleting' GROUP BY user_id`
 
 const openFlagsSQL = `SELECT user_id, COUNT(*) AS n FROM abuse_flags WHERE dismissed_at IS NULL GROUP BY user_id`
 
@@ -372,7 +372,7 @@ type UserCounts struct {
 
 func (s *Store) CountUserActivity(ctx context.Context, now time.Time) (UserCounts, error) {
 	var c UserCounts
-	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(last_seen_at >= ?), 0), COALESCE(SUM(last_seen_at >= ?), 0), COALESCE(SUM(suspended_at IS NOT NULL), 0) FROM users`,
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(CASE WHEN last_seen_at >= ? THEN 1 END), COUNT(CASE WHEN last_seen_at >= ? THEN 1 END), COUNT(suspended_at) FROM users`,
 		now.Add(-7*24*time.Hour).Unix(), now.Add(-30*24*time.Hour).Unix()).Scan(&c.Total, &c.Active7, &c.Active30, &c.Suspended)
 	return c, err
 }

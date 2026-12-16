@@ -44,7 +44,7 @@ func (s *Store) SessionReadAt(ctx context.Context, userID string, key SessionKey
 
 func (s *Store) MarkSessionRead(ctx context.Context, userID string, key SessionKey, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO session_reads (user_id, sandbox_id, session_id, read_at_ms) VALUES (?, ?, ?, ?)
-ON CONFLICT(user_id, sandbox_id, session_id) DO UPDATE SET read_at_ms = MAX(read_at_ms, excluded.read_at_ms)`, userID, key.SandboxID, key.SessionID, at.UnixMilli())
+ON CONFLICT(user_id, sandbox_id, session_id) DO UPDATE SET read_at_ms = CASE WHEN session_reads.read_at_ms > excluded.read_at_ms THEN session_reads.read_at_ms ELSE excluded.read_at_ms END`, userID, key.SandboxID, key.SessionID, at.UnixMilli())
 	return err
 }
 
@@ -68,7 +68,7 @@ func (s *Store) SessionOpens(ctx context.Context, userID string) (map[SessionKey
 
 func (s *Store) MarkSessionOpened(ctx context.Context, userID string, key SessionKey, at time.Time) error {
 	_, err := s.db.ExecContext(ctx, `INSERT INTO session_reads (user_id, sandbox_id, session_id, read_at_ms, opened_at_ms) VALUES (?, ?, ?, ?, ?)
-ON CONFLICT(user_id, sandbox_id, session_id) DO UPDATE SET opened_at_ms = MAX(opened_at_ms, excluded.opened_at_ms)`, userID, key.SandboxID, key.SessionID, at.UnixMilli(), at.UnixMilli())
+ON CONFLICT(user_id, sandbox_id, session_id) DO UPDATE SET opened_at_ms = CASE WHEN session_reads.opened_at_ms > excluded.opened_at_ms THEN session_reads.opened_at_ms ELSE excluded.opened_at_ms END`, userID, key.SandboxID, key.SessionID, at.UnixMilli(), at.UnixMilli())
 	return err
 }
 

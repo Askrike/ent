@@ -93,7 +93,16 @@ The control plane and a worker can share one machine. Run the server as above, t
 
 ### Backups
 
-Everything is in `--data`. Back up `ent.sqlite` with `sqlite3 ent.sqlite ".backup backup.sqlite"`. The credentials in it are encrypted with the secret key described below, and API and session tokens are stored only as hashes, so a backup on its own does not give away anyone's tokens. Back the key up too, but somewhere else: a backup restored without its key starts with an error, and the GitHub App, Claude logins, GitHub tokens, saved logins and environment variables in it cannot be recovered. Keep backups private all the same, since they hold sandbox names, users and session history.
+Everything is in `--data`, unless the data lives in [Postgres](#postgres). Back up `ent.sqlite` with `sqlite3 ent.sqlite ".backup backup.sqlite"`. The credentials in it are encrypted with the secret key described below, and API and session tokens are stored only as hashes, so a backup on its own does not give away anyone's tokens. Back the key up too, but somewhere else: a backup restored without its key starts with an error, and the GitHub App, Claude logins, GitHub tokens, saved logins and environment variables in it cannot be recovered. Keep backups private all the same, since they hold sandbox names, users and session history.
+
+### Postgres
+
+By default ent keeps its data in SQLite (`ent.sqlite` in `--data`), which needs nothing else and is plenty for one control plane. To keep it in Postgres instead, such as Supabase, Cloud SQL or Neon, give ent an empty database:
+
+- **Admin → Database** in the dashboard: choose Postgres, paste the connection string and press **Copy and switch**. ent copies every table into the new database in one transaction, checks the row counts, and switches to it while running; requests wait for the few seconds this takes. If anything fails, nothing changes. The old `ent.sqlite` is left in place as a backup. Switching back to SQLite works the same way and keeps the Postgres database as it is.
+- Or set `ENT_DATABASE_URL=postgresql://user:password@host:5432/dbname` before the server starts. It wins over the Admin setting, which then only shows it.
+
+The connection string chosen in Admin is saved in `database.json` in `--data` (mode 0600), next to the secret key, never in the database itself. The secret key stays in `--data` (or `ENT_SECRET_KEY_FILE`): the database holds secrets only encrypted, so keep backing the key up. Keep the database close to the control plane: ent runs many small queries per request, so a database in another region makes the dashboard slower. With Supabase from a machine without IPv6, use the session pooler's connection string. Back up a Postgres database with the provider's backups or `pg_dump`.
 
 ### Secrets at rest
 

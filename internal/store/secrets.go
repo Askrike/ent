@@ -7,7 +7,6 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -226,7 +225,7 @@ func adoptLegacyLoginsKey(dir string) error {
 	return os.Rename(legacy, current)
 }
 
-func loadSecrets(ctx context.Context, db *sql.DB, dir, keyFile string) (*Secrets, error) {
+func loadSecrets(ctx context.Context, db *DB, dir, keyFile string) (*Secrets, error) {
 	if err := adoptLegacyLoginsKey(dir); err != nil {
 		return nil, fmt.Errorf("secret key: %w", err)
 	}
@@ -290,7 +289,7 @@ var sealedColumns = []struct{ table, column string }{
 	{"sandboxes", "env"},
 }
 
-func sealedKeyIDs(ctx context.Context, db *sql.DB) ([]string, error) {
+func sealedKeyIDs(ctx context.Context, db *DB) ([]string, error) {
 	var ids []string
 	for _, c := range sealedColumns {
 		rows, err := db.QueryContext(ctx, `SELECT `+c.column+` FROM `+c.table+` WHERE `+c.column+` LIKE ?`, sealedPrefix+"%")
@@ -315,7 +314,7 @@ func sealedKeyIDs(ctx context.Context, db *sql.DB) ([]string, error) {
 	return ids, nil
 }
 
-func holdsSealedSecrets(ctx context.Context, db *sql.DB, ids []string) (bool, error) {
+func holdsSealedSecrets(ctx context.Context, db *DB, ids []string) (bool, error) {
 	if len(ids) > 0 {
 		return true, nil
 	}
@@ -354,7 +353,7 @@ func (s *Store) encryptStoredSecrets(ctx context.Context) error {
 	if err := s.resealRows(ctx, tx, `SELECT key, value FROM env_vars`, `UPDATE env_vars SET value = ? WHERE key = ?`, always); err != nil {
 		return fmt.Errorf("encrypt env vars: %w", err)
 	}
-	if err := s.resealRows(ctx, tx, `SELECT user_id || char(0) || key, value FROM user_env_vars`, `UPDATE user_env_vars SET value = ? WHERE user_id || char(0) || key = ?`, always); err != nil {
+	if err := s.resealRows(ctx, tx, `SELECT user_id || '/' || key, value FROM user_env_vars`, `UPDATE user_env_vars SET value = ? WHERE user_id || '/' || key = ?`, always); err != nil {
 		return fmt.Errorf("encrypt user env vars: %w", err)
 	}
 	if err := s.resealRows(ctx, tx, `SELECT id, env FROM sandboxes`, `UPDATE sandboxes SET env = ? WHERE id = ?`, func(_, env string) bool {
@@ -362,7 +361,7 @@ func (s *Store) encryptStoredSecrets(ctx context.Context) error {
 	}); err != nil {
 		return fmt.Errorf("encrypt sandbox env: %w", err)
 	}
-	if err := s.resealRows(ctx, tx, `SELECT sandbox_id || char(0) || port, secret FROM ports`, `UPDATE ports SET secret = ? WHERE sandbox_id || char(0) || port = ?`, func(_, secret string) bool {
+	if err := s.resealRows(ctx, tx, `SELECT sandbox_id || '/' || port, secret FROM ports`, `UPDATE ports SET secret = ? WHERE sandbox_id || '/' || port = ?`, func(_, secret string) bool {
 		return secret != ""
 	}); err != nil {
 		return fmt.Errorf("encrypt port secrets: %w", err)
@@ -381,7 +380,7 @@ func emptyEnvJSON(v string) bool {
 	return v == "" || v == "{}" || v == "null"
 }
 
-func (s *Store) resealRows(ctx context.Context, tx *sql.Tx, query, update string, secret func(id, value string) bool) error {
+func (s *Store) resealRows(ctx context.Context, tx *Tx, query, update string, secret func(id, value string) bool) error {
 	rows, err := tx.QueryContext(ctx, query)
 	if err != nil {
 		return err

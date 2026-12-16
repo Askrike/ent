@@ -8,6 +8,7 @@ import { newSandboxRoom, type NewSandboxRoom } from './capacity.ts'
 import { formatMemory } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
+import { DatabaseCard } from './database-card.tsx'
 import { SignupCard } from './signup-card.tsx'
 import { UpdateCard } from './update-card.tsx'
 import { needsUpdate } from './update-format.ts'
@@ -112,6 +113,18 @@ export const AdminOverviewView = clientEntry(import.meta.url, function AdminOver
             }}
           />
         </div>
+
+        {o.database && (
+          <div class="admin-signup">
+            <DatabaseCard
+              database={o.database}
+              onSaved={(database) => {
+                overview = { ...overview, database }
+                handle.update()
+              }}
+            />
+          </div>
+        )}
 
         <div class="section-title">
           <h2>Flagged sandboxes</h2>

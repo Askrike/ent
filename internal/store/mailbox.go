@@ -128,7 +128,7 @@ func (s *Store) RekeySession(ctx context.Context, id, newClaudeID, reason string
 	if _, err := tx.ExecContext(ctx, `UPDATE claude_session_ids SET ended_at = ? WHERE session_id = ? AND claude_id = ?`, now, id, old); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT OR REPLACE INTO claude_session_ids (session_id, sandbox_id, claude_id, started_at, reason) VALUES (?, ?, ?, ?, ?)`, id, sandboxID, newClaudeID, now, reason); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO claude_session_ids (session_id, sandbox_id, claude_id, started_at, reason) VALUES (?, ?, ?, ?, ?) ON CONFLICT (sandbox_id, claude_id) DO UPDATE SET session_id = excluded.session_id, started_at = excluded.started_at, ended_at = NULL, reason = excluded.reason`, id, sandboxID, newClaudeID, now, reason); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE claude_sessions SET claude_id = ?, updated_at = ? WHERE id = ?`, newClaudeID, now, id); err != nil {

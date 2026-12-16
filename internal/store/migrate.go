@@ -10,13 +10,15 @@ import (
 
 const schemaVersionKey = "schema_version"
 
-type migration func(context.Context, *sql.Tx) error
+type migration func(context.Context, *Tx) error
 
 func execAll(statements ...string) migration {
-	return func(ctx context.Context, tx *sql.Tx) error {
-		for _, stmt := range statements {
-			if _, err := tx.ExecContext(ctx, stmt); err != nil {
-				return err
+	return func(ctx context.Context, tx *Tx) error {
+		for _, script := range statements {
+			for _, stmt := range tx.db.ddl(script) {
+				if _, err := tx.ExecContext(ctx, stmt); err != nil {
+					return err
+				}
 			}
 		}
 		return nil
@@ -85,7 +87,7 @@ var migrations = []migration{
 	execAll(`ALTER TABLE sandboxes ADD COLUMN active_at INTEGER`),
 }
 
-func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {
+func schemaVersion(ctx context.Context, db *DB) (int, error) {
 	var raw string
 	err := db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, schemaVersionKey).Scan(&raw)
 	if err == sql.ErrNoRows {
@@ -97,7 +99,7 @@ func schemaVersion(ctx context.Context, db *sql.DB) (int, error) {
 	return strconv.Atoi(raw)
 }
 
-func migrate(ctx context.Context, db *sql.DB, steps []migration) error {
+func migrate(ctx context.Context, db *DB, steps []migration) error {
 	current, err := schemaVersion(ctx, db)
 	if err != nil {
 		return err
