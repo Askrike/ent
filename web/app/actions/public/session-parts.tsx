@@ -368,7 +368,7 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
           </div>
         ) : !sessions ? (
           <div style={{ padding: '4px' }}>
-            <span class="skeleton" style={{ height: '59px' }} />
+            <span class="skeleton session-skeleton" />
           </div>
         ) : !active || active.length === 0 ? (
           <div class="card-body">

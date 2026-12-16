@@ -4442,7 +4442,14 @@ kbd {
   }
 }
 
+.session-skeleton {
+  height: 59px;
+}
+
 @media (max-width: 760px) {
+  .session-skeleton {
+    height: 63px;
+  }
   .session-row {
     grid-template-columns: 16px minmax(0, 1fr) minmax(40px, auto);
     row-gap: 4px;
