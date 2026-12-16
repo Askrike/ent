@@ -40,6 +40,26 @@ actions!(
     ]
 );
 
+actions!(
+    switcher,
+    [
+        SwitchNext,
+        SwitchPrevious,
+        SwitchSearch,
+        SwitchOpen,
+        SwitchCancel,
+        SwitchTo1,
+        SwitchTo2,
+        SwitchTo3,
+        SwitchTo4,
+        SwitchTo5,
+        SwitchTo6,
+        SwitchTo7,
+        SwitchTo8,
+        SwitchTo9,
+    ]
+);
+
 pub fn bind_keys(cx: &mut App) {
     let ctx = Some("Workspace");
     cx.bind_keys([
@@ -60,7 +80,42 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::bind("secondary-,", GoSettings, ctx),
         crate::ui::bind("escape", Dismiss, ctx),
         crate::ui::bind("secondary-q", Quit, None),
+        crate::ui::bind("alt-j", SwitchNext, ctx),
+        crate::ui::bind("alt-k", SwitchPrevious, ctx),
+        crate::ui::bind("alt-shift-j", SwitchPrevious, ctx),
+        crate::ui::bind("alt-shift-k", SwitchNext, ctx),
+        crate::ui::bind("alt-/", SwitchSearch, ctx),
     ]);
+    let switcher = Some("QuickSwitch");
+    cx.bind_keys([
+        crate::ui::bind("alt-j", SwitchNext, switcher),
+        crate::ui::bind("alt-k", SwitchPrevious, switcher),
+        crate::ui::bind("alt-shift-j", SwitchPrevious, switcher),
+        crate::ui::bind("alt-shift-k", SwitchNext, switcher),
+        crate::ui::bind("alt-down", SwitchNext, switcher),
+        crate::ui::bind("alt-up", SwitchPrevious, switcher),
+        crate::ui::bind("alt-/", SwitchSearch, switcher),
+        crate::ui::bind("alt-enter", SwitchOpen, switcher),
+        crate::ui::bind("enter", SwitchOpen, switcher),
+        crate::ui::bind("escape", SwitchCancel, switcher),
+        crate::ui::bind("alt-escape", SwitchCancel, switcher),
+        crate::ui::bind("alt-1", SwitchTo1, switcher),
+        crate::ui::bind("alt-2", SwitchTo2, switcher),
+        crate::ui::bind("alt-3", SwitchTo3, switcher),
+        crate::ui::bind("alt-4", SwitchTo4, switcher),
+        crate::ui::bind("alt-5", SwitchTo5, switcher),
+        crate::ui::bind("alt-6", SwitchTo6, switcher),
+        crate::ui::bind("alt-7", SwitchTo7, switcher),
+        crate::ui::bind("alt-8", SwitchTo8, switcher),
+        crate::ui::bind("alt-9", SwitchTo9, switcher),
+    ]);
+}
+
+struct QuickSwitch {
+    sessions: Vec<(String, String)>,
+    index: usize,
+    focus: FocusHandle,
+    scroll: gpui::ScrollHandle,
 }
 
 #[derive(Clone, PartialEq)]
@@ -85,6 +140,7 @@ enum Modal {
 enum Row {
     Label(&'static str),
     Attention(String, String),
+    Recent(String, String),
     Login(String),
     Sandbox(String),
     Session(String, String),
@@ -96,6 +152,8 @@ const ROW_HEIGHT: f32 = 30.;
 pub const TOOLBAR_HEIGHT: f32 = 52.;
 const SIDEBAR_WIDTH: f32 = 260.;
 const SESSIONS_SHOWN: usize = 6;
+const RECENT_SHOWN: usize = 8;
+const SWITCHER_LIMIT: usize = 30;
 const KEEP_SESSION_VIEWS: usize = 6;
 
 pub struct Workspace {
@@ -105,6 +163,7 @@ pub struct Workspace {
     views: Vec<Entity<SessionView>>,
     signin: Option<Entity<SignIn>>,
     modal: Option<Modal>,
+    quick_switch: Option<QuickSwitch>,
     rows: Vec<Row>,
     rows_revision: Option<(u64, usize)>,
     show_all: HashSet<String>,
@@ -130,7 +189,12 @@ impl Workspace {
                 cx.notify();
             }),
             cx.subscribe_in(&store, window, Self::on_store_event),
-            cx.observe_window_activation(window, |this, window, cx| this.reload_ext_page_on_focus(window, cx)),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if !window.is_window_active() {
+                    this.finish_quick_switch(false, window, cx);
+                }
+                this.reload_ext_page_on_focus(window, cx)
+            }),
             cx.observe_window_appearance(window, |this, window, cx| {
                 if this.settings.theme == ThemeChoice::System {
                     cx.set_global(Theme::resolve(ThemeChoice::System, window.appearance()));
@@ -157,6 +221,7 @@ impl Workspace {
             views: Vec::new(),
             signin: None,
             modal: None,
+            quick_switch: None,
             rows: Vec::new(),
             rows_revision: None,
             show_all: HashSet::new(),
@@ -376,6 +441,7 @@ impl Workspace {
         self.views.insert(0, view.clone());
         self.views.truncate(KEEP_SESSION_VIEWS);
         self.route = Route::Session(sandbox_id.clone(), session_id.clone());
+        self.store.update(cx, |store, cx| store.mark_opened(&sandbox_id, &session_id, cx));
         self.settings.set_last_session(Some((sandbox_id, session_id)));
         self.settings.save();
         focus_composer(&view, window, cx);
@@ -484,6 +550,13 @@ impl Workspace {
                 rows.push(Row::Login(login.id.clone()));
             }
         }
+        let recent = store.recent_sessions();
+        if !recent.is_empty() {
+            rows.push(Row::Label("Recent"));
+            for session in recent.iter().take(RECENT_SHOWN) {
+                rows.push(Row::Recent(session.sandbox_id.clone(), session.id.clone()));
+            }
+        }
         if store.sandboxes.is_empty() {
             rows.push(Row::Empty(if store.loaded { "No sandboxes yet" } else { "Loading…" }));
         }
@@ -508,7 +581,7 @@ impl Workspace {
 
     fn row_route(row: &Row) -> Option<Route> {
         match row {
-            Row::Attention(a, b) | Row::Session(a, b) => Some(Route::Session(a.clone(), b.clone())),
+            Row::Attention(a, b) | Row::Recent(a, b) | Row::Session(a, b) => Some(Route::Session(a.clone(), b.clone())),
             Row::Sandbox(id) => Some(Route::Sandbox(id.clone())),
             _ => None,
         }
@@ -524,7 +597,7 @@ impl Workspace {
 
     fn step_session(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
         self.rebuild_rows(cx);
-        let targets: Vec<Route> = self.rows.iter().filter_map(Self::row_route).collect();
+        let targets: Vec<Route> = self.rows.iter().filter(|row| !matches!(row, Row::Recent(..))).filter_map(Self::row_route).collect();
         if targets.is_empty() {
             return;
         }
@@ -535,6 +608,180 @@ impl Workspace {
             None => targets.len() - 1,
         };
         self.navigate(targets[next].clone(), window, cx);
+    }
+
+    fn switch_step(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(switch) = self.quick_switch.as_mut() {
+            let count = switch.sessions.len() as isize;
+            switch.index = (switch.index as isize + delta).rem_euclid(count) as usize;
+            switch.scroll.scroll_to_item(switch.index);
+            cx.notify();
+            return;
+        }
+        let current = match &self.route {
+            Route::Session(a, b) => Some((a.clone(), b.clone())),
+            _ => None,
+        };
+        let sessions: Vec<(String, String)> = self
+            .store
+            .read(cx)
+            .recent_sessions()
+            .into_iter()
+            .map(|s| (s.sandbox_id.clone(), s.id.clone()))
+            .filter(|key| Some(key) != current.as_ref())
+            .take(SWITCHER_LIMIT)
+            .collect();
+        if sessions.is_empty() {
+            self.store.update(cx, |store, cx| store.toast("No other sessions yet", None, false, cx));
+            return;
+        }
+        if self.modal.is_some() {
+            self.close_modal(window, cx);
+        }
+        let index = if delta > 0 { 0 } else { sessions.len() - 1 };
+        let switch = QuickSwitch { sessions, index, focus: cx.focus_handle(), scroll: gpui::ScrollHandle::new() };
+        switch.scroll.scroll_to_item(index);
+        switch.focus.focus(window, cx);
+        self.quick_switch = Some(switch);
+        cx.notify();
+    }
+
+    fn switch_to(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(switch) = self.quick_switch.as_mut() else { return };
+        if index >= switch.sessions.len() {
+            return;
+        }
+        switch.index = index;
+        self.finish_quick_switch(true, window, cx);
+    }
+
+    fn finish_quick_switch(&mut self, open: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(switch) = self.quick_switch.take() else { return };
+        let target = switch.sessions.get(switch.index).cloned();
+        match target {
+            Some((sandbox_id, session_id)) if open => self.open_session(sandbox_id, session_id, window, cx),
+            _ => {
+                match self.current_view(cx) {
+                    Some(view) => focus_composer(&view, window, cx),
+                    None => self.focus_handle.focus(window, cx),
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    fn switch_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.quick_switch = None;
+        self.open_palette(false, window, cx);
+    }
+
+    fn render_quick_switch(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let switch = self.quick_switch.as_ref()?;
+        if !window.modifiers().alt {
+            cx.defer_in(window, |this, window, cx| {
+                if !window.modifiers().alt {
+                    this.finish_quick_switch(true, window, cx);
+                }
+            });
+        }
+        let theme = *cx.theme();
+        let store = self.store.read(cx);
+        let mut rows = Vec::with_capacity(switch.sessions.len());
+        for (index, (sandbox_id, session_id)) in switch.sessions.iter().enumerate() {
+            let Some(session) = store.session(sandbox_id, session_id) else { continue };
+            let selected = index == switch.index;
+            let indicator = if store.session_needs_you(session) {
+                Some(theme.warning)
+            } else if session.working || session.starting {
+                Some(theme.link)
+            } else if session.unread {
+                Some(theme.text)
+            } else {
+                None
+            };
+            let meta: SharedString = if session.cwd.is_empty() {
+                session.sandbox_name.clone().into()
+            } else {
+                format!("{} · {}", session.sandbox_name, ui::short_path(&session.cwd)).into()
+            };
+            let title: SharedString = session.display_title().to_string().into();
+            rows.push(
+                div()
+                    .id(("switch", index))
+                    .h(px(44.))
+                    .mx_1p5()
+                    .px_2p5()
+                    .flex()
+                    .items_center()
+                    .gap_2p5()
+                    .rounded(px(8.))
+                    .cursor_pointer()
+                    .when(selected, |d| d.bg(theme.selected))
+                    .on_mouse_move(cx.listener(move |this, _, _, cx| {
+                        if let Some(switch) = this.quick_switch.as_mut()
+                            && switch.index != index
+                        {
+                            switch.index = index;
+                            cx.notify();
+                        }
+                    }))
+                    .on_click(cx.listener(move |this, _, window, cx| this.switch_to(index, window, cx)))
+                    .child(div().w(px(8.)).flex_none().flex().justify_center().children(indicator.map(ui::dot)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .child(div().truncate().text_size(px(13.5)).text_color(theme.text).when(session.unread, |d| d.font_weight(FontWeight::MEDIUM)).child(title))
+                            .child(div().truncate().text_size(px(11.5)).text_color(theme.faint).child(meta)),
+                    )
+                    .when(index < 9, |d| d.child(ui::kbd(&format!("alt-{}", index + 1), cx)))
+                    .into_any_element(),
+            );
+        }
+        let hint = format!("Release {} to open · J down · K up · / search", if cfg!(target_os = "macos") { "⌥" } else { "Alt" });
+        Some(
+            div()
+                .id("quick-switch-overlay")
+                .absolute()
+                .inset_0()
+                .flex()
+                .flex_col()
+                .items_center()
+                .pt(px(96.))
+                .on_mouse_down(MouseButton::Left, cx.listener(|this, _, window, cx| this.finish_quick_switch(false, window, cx)))
+                .child(
+                    div()
+                        .key_context("QuickSwitch")
+                        .track_focus(&switch.focus)
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .w(px(520.))
+                        .rounded(px(14.))
+                        .border_1()
+                        .border_color(theme.border_strong)
+                        .bg(theme.elevated)
+                        .shadow_2xl()
+                        .overflow_hidden()
+                        .flex()
+                        .flex_col()
+                        .child(div().px_4().pt_3().pb_1p5().child(ui::section_label("Recent sessions", cx)))
+                        .child(
+                            div()
+                                .id("quick-switch-list")
+                                .max_h(px(44. * 10. + 8.))
+                                .overflow_y_scroll()
+                                .track_scroll(&switch.scroll)
+                                .pb_1p5()
+                                .flex()
+                                .flex_col()
+                                .children(rows),
+                        )
+                        .child(div().h(px(1.)).bg(theme.border))
+                        .child(div().px_4().py_2().text_size(px(11.5)).text_color(theme.faint).child(hint)),
+                )
+                .into_any_element(),
+        )
     }
 
     fn next_attention(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1225,12 +1472,12 @@ impl Workspace {
                     .child(ui::section_label(*label, cx))
                     .into_any_element(),
                 Row::Empty(text) => div().h(px(ROW_HEIGHT)).px_2().flex().items_center().text_size(px(12.5)).text_color(theme.faint).child(*text).into_any_element(),
-                Row::Attention(sandbox_id, session_id) | Row::Session(sandbox_id, session_id) => {
+                Row::Attention(sandbox_id, session_id) | Row::Recent(sandbox_id, session_id) | Row::Session(sandbox_id, session_id) => {
                     let Some(session) = store.session(sandbox_id, session_id) else {
                         out.push(div().h(px(ROW_HEIGHT)).into_any_element());
                         continue;
                     };
-                    let attention = matches!(row, Row::Attention(..));
+                    let attention = matches!(row, Row::Attention(..) | Row::Recent(..));
                     let indicator: Option<AnyElement> = if store.session_needs_you(session) {
                         Some(ui::dot(theme.warning).into_any_element())
                     } else if session.working || session.starting {
@@ -1613,6 +1860,7 @@ impl Render for Workspace {
         let main = self.render_main(window, cx);
         let toast = self.render_toast(cx);
         let sidebar = (!sidebar_hidden).then(|| self.render_sidebar(cx));
+        let quick_switch = self.render_quick_switch(window, cx);
         let modal = self.modal.as_ref().map(|modal| match modal {
             Modal::Palette(p) => p.clone().into_any_element(),
             Modal::Dialog(d) => d.clone().into_any_element(),
@@ -1630,6 +1878,25 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &NextSession, window, cx| this.step_session(1, window, cx)))
             .on_action(cx.listener(|this, _: &PreviousSession, window, cx| this.step_session(-1, window, cx)))
             .on_action(cx.listener(|this, _: &NextAttention, window, cx| this.next_attention(window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchNext, window, cx| this.switch_step(1, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchPrevious, window, cx| this.switch_step(-1, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchSearch, window, cx| this.switch_search(window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchOpen, window, cx| this.finish_quick_switch(true, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchCancel, window, cx| this.finish_quick_switch(false, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchTo1, window, cx| this.switch_to(0, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchTo2, window, cx| this.switch_to(1, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchTo3, window, cx| this.switch_to(2, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchTo4, window, cx| this.switch_to(3, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchTo5, window, cx| this.switch_to(4, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchTo6, window, cx| this.switch_to(5, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchTo7, window, cx| this.switch_to(6, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchTo8, window, cx| this.switch_to(7, window, cx)))
+            .on_action(cx.listener(|this, _: &SwitchTo9, window, cx| this.switch_to(8, window, cx)))
+            .on_modifiers_changed(cx.listener(|this, event: &gpui::ModifiersChangedEvent, window, cx| {
+                if this.quick_switch.is_some() && !event.modifiers.alt {
+                    this.finish_quick_switch(true, window, cx);
+                }
+            }))
             .on_action(cx.listener(|this, _: &OpenTerminal, _, cx| {
                 let id = this.current_sandbox_id(cx);
                 this.open_terminal(id, cx)
@@ -1651,6 +1918,7 @@ impl Render for Workspace {
                     .child(div().flex_1().min_w_0().h_full().child(main)),
             )
             .when_some(toast, |d, toast| d.child(toast))
+            .when_some(quick_switch, |d, quick_switch| d.child(quick_switch))
             .when_some(modal, |d, modal| {
                 d.child(
                     div()

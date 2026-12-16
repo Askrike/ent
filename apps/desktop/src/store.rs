@@ -149,6 +149,7 @@ pub struct Store {
     pub toast: Option<Toast>,
     pub revision: u64,
     pub busy: HashSet<String>,
+    opens: std::collections::HashMap<(String, String), i64>,
     pub update: UpdateState,
     update_task: Option<Task<()>>,
     needs_resync: bool,
@@ -198,6 +199,7 @@ impl Store {
             link: Link::Idle,
             toast: None,
             revision: 0,
+            opens: std::collections::HashMap::new(),
             busy: HashSet::new(),
             update: UpdateState::Idle,
             update_task: None,
@@ -1137,6 +1139,29 @@ impl Store {
             }
             this.changed(cx);
         });
+    }
+
+    pub fn opened_at(&self, session: &Session) -> i64 {
+        let remote = parse_rfc3339(&session.opened_at).map(|at| at * 1000).unwrap_or(0);
+        let local = self.opens.get(&(session.sandbox_id.clone(), session.id.clone())).copied().unwrap_or(0);
+        remote.max(local)
+    }
+
+    pub fn recent_sessions(&self) -> Vec<&Session> {
+        let mut list: Vec<&Session> = self.sessions.iter().filter(|s| !s.archived).collect();
+        list.sort_by_cached_key(|s| std::cmp::Reverse((self.opened_at(s), parse_rfc3339(&s.updated_at).unwrap_or_default())));
+        list
+    }
+
+    pub fn mark_opened(&mut self, sandbox_id: &str, session_id: &str, cx: &mut Context<Self>) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or_default();
+        self.opens.insert((sandbox_id.to_string(), session_id.to_string()), now);
+        if let Some(session) = self.sessions.iter_mut().find(|s| s.sandbox_id == sandbox_id && s.id == session_id) {
+            session.unread = false;
+        }
+        let path = format!("{}/sessions/{}/read", api::sandbox_path(sandbox_id), api::escape(session_id));
+        self.call(cx, move |c| c.post_unit(&path, json!({ "opened": true }))).detach();
+        self.changed(cx);
     }
 
     pub fn needs_you(&self) -> Vec<&Session> {

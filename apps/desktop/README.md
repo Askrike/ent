@@ -7,7 +7,8 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 - **Sign in** with the same device-code flow as `ent login` (approve a code in your browser), or reuse the ent CLI's existing sign-in. The token goes to the system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux), never a plain file. Signing out deletes it, and revokes it on the server when the app created it.
 - **Several servers**: Add a server (Settings → Servers, or the command palette) signs in to another ent server and keeps every sign-in, each in the keychain under its server's address. Switch between them from Settings → Servers, by clicking the server name at the bottom of the sidebar, or with Switch to … in the command palette; each server remembers the session you had open. Sign out forgets only the current server and switches to the next saved one. The app follows one server at a time, so notifications come from the server you are on.
 - **Home** opens on a message box: describe a task, pick a sandbox, the model and the subagents' model, press Return, and the new session opens. A stopped sandbox starts first, and someone with no sandbox yet gets a small one made for them.
-- **Sidebar** with what needs you, every sandbox with its state, and each running sandbox's sessions, all updated live from `/api/v1/events`.
+- **Sidebar** with what needs you, your most recently opened sessions (the same order as the web dashboard, since opens are recorded on the server), every sandbox with its state, and each running sandbox's sessions, all updated live from `/api/v1/events`.
+- **Quick switch**: hold Alt and press J (or K to go backwards) to step through your recent sessions, newest first; release Alt to open the highlighted one, or press Alt+1…9 to open one by its number, Escape to cancel and Alt+/ to search everything in the command palette. A single Alt+J takes you back to the session you were in before.
 - **Sessions**: open one to follow its transcript live (`/sessions/{id}/events`), with markdown, collapsible tool calls, the messages waiting for the session (yours, other people's and routines') with Send now, which interrupts Claude to deliver one at once, and Cancel, updated live from `/events`, a composer (Enter sends, Shift+Enter adds a line), Interrupt, Load earlier messages, and switching the session's model from the command palette.
 - **Needs you**: Claude's questions and approvals show as a card with numbered options (Alt+1…9, Alt+Esc cancels); sign-in requests open the username and password form in your browser, and can also be answered on a remote desktop, copied from your browser with `ent signin`, or declined; requests to connect an app (connect_app) and to pay show a card with Connect or Pay (in your browser), I've paid, and Decline.
 - **Notifications**: while the window is in the background or minimized, a desktop notification says when Claude needs you or finishes (notify-send on Linux, Notification Center on macOS). Settings → This app turns them off.
@@ -29,7 +30,9 @@ A native desktop client for ent, written in Rust with [GPUI](https://gpui.rs), t
 | Alt M, Alt G | In New session: next model, next subagent model |
 | Ctrl/⌘ Shift N | New sandbox |
 | Ctrl/⌘ J | Jump to the next thing that needs you |
-| Alt ↑ / Alt ↓ | Previous / next session |
+| Alt J / Alt K (hold Alt) | Quick switch between recent sessions; release Alt to open |
+| Alt / | Search sessions and everything else |
+| Alt ↑ / Alt ↓ | Previous / next session in the sidebar |
 | Ctrl/⌘ T | Terminal in the current sandbox |
 | Ctrl/⌘ Shift O | Open a preview |
 | Ctrl/⌘ . | Interrupt Claude |

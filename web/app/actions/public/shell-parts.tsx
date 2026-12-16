@@ -14,7 +14,7 @@ import { ConfirmDialog, dismissOnOutside } from './ui.tsx'
 import { signOutBody, signOutThisDevice } from './signed-in-account.ts'
 import { NewSessionDialog } from './new-session-dialog.tsx'
 import { FamilyToggle, familyState } from './family-toggle.tsx'
-import { publishSessions } from './recent-sessions.ts'
+import { publishSessions, sidebarRecent } from './recent-sessions.ts'
 import { insideKeyboardCapture } from './keyboard-capture.ts'
 import { altShortcutLabel, matchesAltShortcut, newSessionShortcut } from './shortcuts.ts'
 import { followAllSessions } from './all-sessions.ts'
@@ -388,16 +388,19 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
 
   return () => {
     let current = typeof location === 'undefined' ? handle.props.path : location.pathname
-    let { entries, attention } = inboxEntries(withSessionChanges(sessions, fetchedAt), current)
+    let changed = withSessionChanges(sessions, fetchedAt)
+    let { entries, attention } = inboxEntries(changed, current)
+    let recent = showingCache ? [] : sidebarRecent(changed, current)
     if (typeof document !== 'undefined')
       handle.queueTask(() => {
         setTitlePart('count', attention > 0 ? `(${attention})` : '')
         publishInboxCount(attention)
       })
     return (
-      <section class="working" aria-label="Sessions that need you">
-        {entries.length === 0 && <p class="working-empty">Nothing needs you right now.</p>}
-        <ul class="working-list">
+      <section class="working" aria-label="Sessions">
+        {entries.length > 0 && <h2 class="working-heading">Needs you</h2>}
+        {entries.length === 0 && recent.length === 0 && <p class="working-empty">Nothing needs you right now.</p>}
+        <ul class="working-list" aria-label="Sessions that need you">
           {entries.map(({ family, children }) => {
             let key = familyKey(family.root)
             let holdsCurrent = children.some((child) => isSessionPath(child, current))
@@ -419,6 +422,16 @@ export const WorkingSessions = clientEntry(import.meta.url, function WorkingSess
             )
           })}
         </ul>
+        {recent.length > 0 && (
+          <>
+            <h2 class="working-heading">Recent</h2>
+            <ul class="working-list" aria-label="Recently opened sessions">
+              {recent.map((session) => (
+                <li key={familyKey(session)}>{renderRow(session, current, false)}</li>
+              ))}
+            </ul>
+          </>
+        )}
       </section>
     )
   }

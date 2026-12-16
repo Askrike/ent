@@ -726,6 +726,7 @@ pub struct Session {
     pub archived: bool,
     pub unread: bool,
     pub pending: u32,
+    pub opened_at: String,
 }
 
 impl Session {

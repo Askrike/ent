@@ -436,3 +436,13 @@ pub fn bind<A: gpui::Action>(keys: &str, action: A, context: Option<&str>) -> gp
     let keys: &'static str = Box::leak(platform_keys(keys).into_boxed_str());
     gpui::KeyBinding::new(keys, action, context)
 }
+
+pub fn short_path(path: &str) -> String {
+    match path.strip_prefix("/home/") {
+        Some(rest) => match rest.find('/') {
+            Some(slash) => format!("~{}", &rest[slash..]),
+            None => "~".to_string(),
+        },
+        None => path.to_string(),
+    }
+}

@@ -1,5 +1,5 @@
 import { api, mySessionsPath } from './api.ts'
-import { byUpdated } from './session-format.ts'
+import { byUpdated, isSessionPath } from './session-format.ts'
 import type { ClaudeSession } from './types.ts'
 
 const opensKey = 'ent-session-opens'
@@ -61,4 +61,15 @@ export async function refreshSessions(signal?: AbortSignal) {
   let fresh = await api<ClaudeSession[]>(mySessionsPath, { signal })
   knownSessions = fresh ?? []
   return recentSessions()
+}
+
+const sidebarShown = 8
+
+export function sidebarRecent(list: ClaudeSession[], currentPath: string) {
+  let ordered = sortByRecentlyOpened(
+    list.filter((session) => !session.archived).map((session) => (isSessionPath(session, currentPath) ? { ...session, unread: false } : session)),
+  )
+  let currentIndex = ordered.findIndex((session) => isSessionPath(session, currentPath))
+  if (currentIndex > 0) ordered.unshift(...ordered.splice(currentIndex, 1))
+  return ordered.slice(0, sidebarShown)
 }

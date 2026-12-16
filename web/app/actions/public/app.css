@@ -416,6 +416,7 @@ html[data-sidebar-resizing] canvas {
   flex-direction: column;
   gap: 4px;
   min-height: 0;
+  overflow-y: auto;
   margin-top: 18px;
   padding-top: 12px;
   border-top: 1px solid var(--border);
@@ -432,11 +433,22 @@ html[data-sidebar-resizing] canvas {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  min-height: 0;
-  overflow-y: auto;
+  flex: none;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.working-heading {
+  margin: 6px 0 2px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+
+.working-heading:first-child {
+  margin-top: 0;
 }
 
 .working-row {
