@@ -11,6 +11,7 @@ export interface LiveStats {
 
 export const listUsageSeconds = 3600
 const pollEveryMs = 10_000
+const slowStatsMs = 1500
 
 export function pollSandboxStats(current: () => Sandbox[], onChange: (stats: Map<string, LiveStats>) => void, signal: AbortSignal) {
   let stats = new Map<string, LiveStats>()
@@ -24,17 +25,31 @@ export function pollSandboxStats(current: () => Sandbox[], onChange: (stats: Map
       let usage = mergeUsage(previous?.usage ?? [], latest.usage ?? [], now).filter((sample) => sample.t >= now - listUsageSeconds)
       if (!current().some((candidate) => candidate.id === sandbox.id && reachable(candidate))) return
       stats.set(sandbox.id, { latest, usage })
-      onChange(stats)
+      return true
     } catch {}
+    return false
   }
 
   pollWhileVisible(
     pollEveryMs,
     async (roundSignal) => {
       let running = current().filter(reachable)
-      for (let id of stats.keys()) if (!running.some((sandbox) => sandbox.id === id)) stats.delete(id)
+      let changed = false
+      for (let id of stats.keys())
+        if (!running.some((sandbox) => sandbox.id === id)) {
+          stats.delete(id)
+          changed = true
+        }
+      let pending = Promise.all(running.map((sandbox) => fetchOne(sandbox, roundSignal)))
+      let first = await Promise.race([pending, new Promise<null>((resolve) => setTimeout(() => resolve(null), slowStatsMs))])
+      if (roundSignal.aborted) return
+      if (first) {
+        if (changed || first.some(Boolean)) onChange(stats)
+        return
+      }
       onChange(stats)
-      await Promise.all(running.map((sandbox) => fetchOne(sandbox, roundSignal)))
+      let late = await pending
+      if (!roundSignal.aborted && late.some(Boolean)) onChange(stats)
     },
     signal,
   )
