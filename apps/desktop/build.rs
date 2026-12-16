@@ -2,6 +2,8 @@ fn main() {
     println!("cargo:rerun-if-changed=src");
     println!("cargo:rerun-if-changed=assets");
     println!("cargo:rerun-if-env-changed=ENT_BUILD");
+    println!("cargo:rerun-if-env-changed=ENT_RELEASE_PUBLIC_KEY");
+    println!("cargo:rerun-if-env-changed=ENT_DESKTOP_UPDATE_URL");
     let commit = std::env::var("ENT_BUILD").ok().filter(|c| !c.is_empty()).or_else(|| {
         std::process::Command::new("git")
             .args(["rev-parse", "--short=7", "HEAD"])

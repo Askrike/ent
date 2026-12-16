@@ -26,6 +26,8 @@ env_logger = { version = "0.11", default-features = false, features = ["auto-col
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 webpki-roots = "1"
 flate2 = "1"
+ring = "0.17"
+base64 = "0.23"
 
 [build-dependencies]
 embed-resource = "3"

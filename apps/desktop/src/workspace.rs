@@ -126,6 +126,7 @@ impl Workspace {
         let mut subscriptions = vec![
             cx.observe_in(&store, window, |this, _, window, cx| {
                 this.notify_changes(window, cx);
+                this.remember_login(cx);
                 cx.notify();
             }),
             cx.subscribe_in(&store, window, Self::on_store_event),
@@ -204,17 +205,85 @@ impl Workspace {
 
     fn show_sign_in(&mut self, notice: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let server = self.settings.server.clone();
-        let signin = cx.new(|cx| SignIn::new(server, notice, window, cx));
+        let back = self.settings.servers.iter().find(|s| s.url != server).map(|s| api::host_of(&s.url));
+        self.open_sign_in(server, notice, back, false, window, cx);
+        self.views.clear();
+    }
+
+    fn open_sign_in(&mut self, server: String, notice: Option<String>, back: Option<String>, adding: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let signin = cx.new(|cx| SignIn::new(server, notice, back, adding, window, cx));
         self._subscriptions.push(cx.subscribe_in(&signin, window, |this, _, event: &SignInEvent, window, cx| match event {
             SignInEvent::SignedIn { client, origin } => this.signed_in(client.clone(), *origin, window, cx),
+            SignInEvent::Back => this.sign_in_back(window, cx),
         }));
         self.signin = Some(signin);
-        self.views.clear();
+        self.modal = None;
         cx.notify();
+    }
+
+    fn add_server(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let connected = self.store.read(cx).client.is_some();
+        let back = connected.then(|| api::host_of(&self.settings.server));
+        self.open_sign_in(String::new(), None, back, true, window, cx);
+    }
+
+    fn sign_in_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.store.read(cx).client.is_some() {
+            self.signin = None;
+            self.focus_handle.focus(window, cx);
+            cx.notify();
+            return;
+        }
+        let current = self.settings.server.clone();
+        if let Some(other) = self.settings.servers.iter().find(|s| s.url != current).map(|s| s.url.clone()) {
+            self.switch_server(other, window, cx);
+        }
+    }
+
+    fn leave_server(&mut self, cx: &mut Context<Self>) {
+        self.store.update(cx, |store, cx| store.disconnect(cx));
+        self.views.clear();
+        self.desktop = None;
+        self.ext_page = None;
+        self.home_sandbox = None;
+        self.modal = None;
+        self.show_all.clear();
+        self.rows_revision = None;
+        self.marks = None;
+    }
+
+    pub fn switch_server(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(saved) = self.settings.saved(&url).cloned() else { return };
+        if url == self.settings.server && self.signin.is_none() && self.store.read(cx).client.is_some() {
+            return;
+        }
+        self.leave_server(cx);
+        self.settings.server = url;
+        self.settings.signed_in = true;
+        self.settings.token_origin = saved.token_origin;
+        self.origin = saved.token_origin;
+        self.settings.last_session = saved.last_session;
+        self.settings.save();
+        self.route = Route::Home;
+        self.signin = None;
+        self.restore_sign_in(window, cx);
+        cx.notify();
+    }
+
+    fn remember_login(&mut self, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let Some(login) = store.me.as_ref().map(|me| me.login.clone()).filter(|l| !l.is_empty()) else { return };
+        if store.server == self.settings.server && self.settings.set_login(&store.server, &login) {
+            self.settings.save();
+        }
     }
 
     fn signed_in(&mut self, client: Client, origin: TokenOrigin, window: &mut Window, cx: &mut Context<Self>) {
         let server = client.base.to_string();
+        if server != self.settings.server || self.store.read(cx).client.is_some() {
+            self.leave_server(cx);
+            self.settings.last_session = self.settings.saved(&server).and_then(|s| s.last_session.clone());
+        }
         let save = cx.write_credentials(&server, "ent", client.token().as_bytes());
         cx.spawn(async move |this, cx| {
             if save.await.is_err() {
@@ -234,6 +303,7 @@ impl Workspace {
             }
         })
         .detach();
+        self.settings.remember_server(&server, origin);
         self.settings.server = server;
         self.settings.signed_in = true;
         self.settings.token_origin = origin;
@@ -306,7 +376,7 @@ impl Workspace {
         self.views.insert(0, view.clone());
         self.views.truncate(KEEP_SESSION_VIEWS);
         self.route = Route::Session(sandbox_id.clone(), session_id.clone());
-        self.settings.last_session = Some((sandbox_id, session_id));
+        self.settings.set_last_session(Some((sandbox_id, session_id)));
         self.settings.save();
         focus_composer(&view, window, cx);
         self.reveal_selection(cx);
@@ -500,30 +570,103 @@ impl Workspace {
         window.refresh();
     }
 
+    fn revoke(client: Client, cx: &mut Context<Self>) {
+        cx.background_executor()
+            .spawn(async move {
+                let prefix: String = client.token().chars().take(10).collect();
+                if let Ok(tokens) = client.get::<Vec<api::ApiToken>>("/api/v1/tokens") {
+                    if let Some(token) = tokens.into_iter().find(|t| t.prefix == prefix) {
+                        let _ = client.delete(&format!("/api/v1/tokens/{}", api::escape(&token.id)));
+                    }
+                }
+            })
+            .detach();
+    }
+
     fn sign_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let server = self.settings.server.clone();
         let revoke = self.origin == TokenOrigin::Browser;
         let client = self.store.read(cx).client.clone();
         if let Some(client) = client.filter(|_| revoke) {
-            cx.background_executor()
-                .spawn(async move {
-                    let prefix: String = client.token().chars().take(10).collect();
-                    if let Ok(tokens) = client.get::<Vec<api::ApiToken>>("/api/v1/tokens") {
-                        if let Some(token) = tokens.into_iter().find(|t| t.prefix == prefix) {
-                            let _ = client.delete(&format!("/api/v1/tokens/{}", api::escape(&token.id)));
-                        }
-                    }
-                })
-                .detach();
+            Self::revoke(client, cx);
         }
         cx.delete_credentials(&server).detach();
-        self.store.update(cx, |store, cx| store.disconnect(cx));
+        self.leave_server(cx);
+        self.settings.forget_server(&server);
         self.settings.signed_in = false;
         self.settings.last_session = None;
         self.settings.save();
         self.route = Route::Home;
-        self.modal = None;
+        if let Some(next) = self.settings.servers.first().map(|s| s.url.clone()) {
+            self.switch_server(next.clone(), window, cx);
+            self.store.update(cx, |store, cx| {
+                store.toast(format!("Signed out of {}", api::host_of(&server)), Some(format!("Switched to {}.", api::host_of(&next))), false, cx)
+            });
+            return;
+        }
         self.show_sign_in(None, window, cx);
+    }
+
+    fn remove_server(&mut self, url: String, window: &mut Window, cx: &mut Context<Self>) {
+        if url == self.settings.server {
+            self.sign_out(window, cx);
+            return;
+        }
+        let revoke = self.settings.saved(&url).is_some_and(|s| s.token_origin == TokenOrigin::Browser);
+        let read = cx.read_credentials(&url);
+        let base = url.clone();
+        cx.spawn(async move |this, cx| {
+            if let Ok(Some((_, token))) = read.await {
+                if revoke && !token.is_empty() {
+                    let client = Client::new(&base, &String::from_utf8_lossy(&token));
+                    this.update(cx, |_, cx| Self::revoke(client, cx)).ok();
+                }
+            }
+            if let Ok(delete) = this.update(cx, |_, cx| cx.delete_credentials(&base)) {
+                let _ = delete.await;
+            }
+        })
+        .detach();
+        self.settings.forget_server(&url);
+        self.settings.save();
+        self.store.update(cx, |store, cx| store.toast(format!("Removed {}", api::host_of(&url)), Some("Its sign-in was deleted from this computer.".into()), false, cx));
+        cx.notify();
+    }
+
+    pub fn saved_servers(&self) -> &[crate::settings::SavedServer] {
+        &self.settings.servers
+    }
+
+    pub fn current_server(&self) -> &str {
+        &self.settings.server
+    }
+
+    fn open_server_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let items = self.server_items(true);
+        self.show_palette(items, "Switch to a server…", window, cx);
+    }
+
+    fn server_items(&self, with_current: bool) -> Vec<PaletteItem> {
+        let current = self.settings.server.clone();
+        let mut items: Vec<PaletteItem> = self
+            .settings
+            .servers
+            .iter()
+            .filter(|s| with_current || s.url != current)
+            .map(|s| {
+                let host = api::host_of(&s.url);
+                let login = if s.login.is_empty() { String::new() } else { format!("@{}", s.login) };
+                PaletteItem {
+                    label: if s.url == current { format!("{host} (this one)") } else { format!("Switch to {host}") }.into(),
+                    detail: login.into(),
+                    group: "Server",
+                    shortcut: None,
+                    command: Command::SwitchServer(s.url.clone()),
+                }
+            })
+            .collect();
+        items.push(PaletteItem { label: "Add a server…".into(), detail: "sign in to another ent server".into(), group: "Server", shortcut: None, command: Command::AddServer });
+        items
     }
 
     fn open_terminal(&mut self, sandbox_id: Option<String>, cx: &mut Context<Self>) {
@@ -552,6 +695,10 @@ impl Workspace {
     fn open_palette(&mut self, previews_only: bool, window: &mut Window, cx: &mut Context<Self>) {
         let items = self.palette_items(previews_only, cx);
         let placeholder = if previews_only { "Open a preview…" } else { "Search sessions, sandboxes and commands…" };
+        self.show_palette(items, placeholder, window, cx);
+    }
+
+    fn show_palette(&mut self, items: Vec<PaletteItem>, placeholder: &str, window: &mut Window, cx: &mut Context<Self>) {
         let palette = cx.new(|cx| Palette::new(items, placeholder, window, cx));
         self._subscriptions.push(cx.subscribe_in(&palette, window, |this, _, event: &PaletteEvent, window, cx| match event {
             PaletteEvent::Run(command) => {
@@ -628,6 +775,7 @@ impl Workspace {
             if store.update == crate::store::UpdateState::Ready {
                 items.push(item("Command", "Restart to update".into(), String::new(), None, Command::RestartToUpdate));
             }
+            items.extend(self.server_items(false));
             items.push(item("Command", "Sign out".into(), store.server.clone(), None, Command::SignOut));
             items.push(item("Command", "Quit".into(), String::new(), Some("secondary-q"), Command::Quit));
         }
@@ -688,6 +836,9 @@ impl Workspace {
                 });
             }
             Command::SignOut => self.sign_out(window, cx),
+            Command::SwitchServer(url) => self.switch_server(url, window, cx),
+            Command::AddServer => self.add_server(window, cx),
+            Command::RemoveServer(url) => self.remove_server(url, window, cx),
             Command::NextAttention => self.next_attention(window, cx),
             Command::OpenSession(a, b) => self.open_session(a, b, window, cx),
             Command::OpenSandbox(id) => self.navigate(Route::Sandbox(id), window, cx),
@@ -1283,7 +1434,19 @@ impl Workspace {
                     .text_color(theme.muted)
                     .child(ui::dot(link_color))
                     .child(div().flex_none().child(link_label))
-                    .child(div().flex_1().min_w_0().truncate().text_color(theme.faint).child(link_detail.unwrap_or(host)))
+                    .child(
+                        div()
+                            .id("sidebar-server")
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_color(theme.faint)
+                            .cursor_pointer()
+                            .hover(|s| s.text_color(theme.muted))
+                            .tooltip(|_, cx| cx.new(|_| Tip("Switch server")).into())
+                            .on_click(cx.listener(|this, _, window, cx| this.open_server_switcher(window, cx)))
+                            .child(link_detail.unwrap_or(host)),
+                    )
                     .child(
                         ui::icon_button("sidebar-settings", Icon::Settings, &theme)
                             .tooltip(|_, cx| cx.new(|_| Tip("Settings")).into())

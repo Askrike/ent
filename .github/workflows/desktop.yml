@@ -1,0 +1,194 @@
+name: desktop
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/desktop/**"
+      - ".github/workflows/desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-release
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  key:
+    runs-on: ubuntu-latest
+    outputs:
+      public: ${{ steps.key.outputs.public }}
+      build: ${{ steps.build.outputs.build }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - id: key
+        env:
+          ENT_RELEASE_SIGNING_KEY: ${{ secrets.ENT_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -n "$ENT_RELEASE_SIGNING_KEY" ]; then
+            echo "public=$(go run ./cmd/ent release public-key)" >> "$GITHUB_OUTPUT"
+          fi
+      - id: build
+        run: echo "build=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+  linux:
+    needs: key
+    runs-on: ubuntu-22.04
+    env:
+      ENT_BUILD: ${{ needs.key.outputs.build }}
+      ENT_RELEASE_PUBLIC_KEY: ${{ needs.key.outputs.public }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-dev libwayland-dev libfontconfig-dev libfreetype-dev libx11-xcb-dev libvulkan-dev pkg-config clang
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop
+          key: linux
+      - run: cargo test --release --manifest-path apps/desktop/Cargo.toml
+      - run: |
+          cargo build --release --manifest-path apps/desktop/Cargo.toml
+          mkdir -p out && cp apps/desktop/target/release/ent-desktop out/ent-desktop-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/
+
+  windows:
+    needs: key
+    runs-on: ubuntu-24.04
+    env:
+      ENT_BUILD: ${{ needs.key.outputs.build }}
+      ENT_RELEASE_PUBLIC_KEY: ${{ needs.key.outputs.public }}
+      GPUI_SHADERS_DIR: ${{ github.workspace }}/apps/desktop/assets/d3d11-shaders
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y mingw-w64
+      - run: |
+          rustup toolchain install stable --profile minimal && rustup default stable
+          rustup target add x86_64-pc-windows-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop
+          key: windows
+      - run: |
+          cargo build --release --target x86_64-pc-windows-gnu --manifest-path apps/desktop/Cargo.toml
+          mkdir -p out && cp apps/desktop/target/x86_64-pc-windows-gnu/release/ent-desktop.exe out/ent-desktop-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/
+
+  macos:
+    needs: key
+    runs-on: macos-14
+    env:
+      ENT_BUILD: ${{ needs.key.outputs.build }}
+      ENT_RELEASE_PUBLIC_KEY: ${{ needs.key.outputs.public }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop
+          key: macos
+      - id: identity
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE" ]; then
+            echo "identity=-" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 16)"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/identity.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/identity.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/identity.p12"
+          echo "identity=$(security find-identity -v -p codesigning "$keychain" | awk -F'"' 'NR==1{print $2}')" >> "$GITHUB_OUTPUT"
+      - env:
+          MACOS_SIGNING_IDENTITY: ${{ steps.identity.outputs.identity }}
+        run: |
+          apps/desktop/scripts/build.sh macos
+          mkdir -p out
+          cp apps/desktop/dist/ent.app/Contents/MacOS/ent out/ent-desktop-macos-universal
+          ditto -c -k --keepParent apps/desktop/dist/ent.app out/ent-desktop-macos.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: out/
+
+  publish:
+    needs: [key, linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD: ${{ needs.key.outputs.build }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Write the manifest
+        run: |
+          cd out
+          python3 - <<'PY'
+          import hashlib, json, os, datetime
+          files = {}
+          for name in sorted(os.listdir(".")):
+              data = open(name, "rb").read()
+              files[name] = {"sha256": hashlib.sha256(data).hexdigest(), "size": len(data)}
+          manifest = {
+              "build": os.environ["BUILD"],
+              "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M"),
+              "files": files,
+          }
+          open("ent-desktop.json", "w").write(json.dumps(manifest, indent=2) + "\n")
+          PY
+          cat ent-desktop.json
+      - name: Sign the manifest
+        env:
+          ENT_RELEASE_SIGNING_KEY: ${{ secrets.ENT_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -n "$ENT_RELEASE_SIGNING_KEY" ]; then
+            go run -ldflags "-X github.com/Askrike/ent/internal/version.Version=v0.1.0-desktop.$BUILD" ./cmd/ent release sign out/ent-desktop.json
+          fi
+      - name: Publish to the desktop release
+        run: |
+          git tag -f desktop "$GITHUB_SHA"
+          git push -f origin refs/tags/desktop
+          if ! gh release view desktop >/dev/null 2>&1; then
+            gh release create desktop --title "Desktop app" --latest=false \
+              --notes "The ent desktop app, rebuilt on every change to apps/desktop on main. Installed apps update themselves from here."
+          fi
+          gh release upload desktop --clobber $(ls out/* | grep -v 'ent-desktop.json')
+          gh release upload desktop --clobber out/ent-desktop.json
+          gh release edit desktop --notes "The ent desktop app at $BUILD, rebuilt on every change to apps/desktop on main. Installed apps update themselves from here.
+
+          | Platform | Download |
+          |---|---|
+          | Linux x86_64 | [ent-desktop-linux-x86_64](https://github.com/${{ github.repository }}/releases/download/desktop/ent-desktop-linux-x86_64) |
+          | Windows x86_64 | [ent-desktop-windows-x86_64.exe](https://github.com/${{ github.repository }}/releases/download/desktop/ent-desktop-windows-x86_64.exe) |
+          | macOS (Apple silicon and Intel) | [ent-desktop-macos.zip](https://github.com/${{ github.repository }}/releases/download/desktop/ent-desktop-macos.zip) |"

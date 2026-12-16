@@ -258,6 +258,43 @@ impl Workspace {
         if !me.timezone.is_empty() {
             account = account.child(row(2, &theme).text_size(px(12.5)).text_color(theme.muted).child(format!("Time zone: {}", me.timezone)));
         }
+        let current = self.current_server().to_string();
+        let mut servers = ui::grouped(&theme);
+        for (i, saved) in self.saved_servers().iter().cloned().enumerate() {
+            let this_one = saved.url == current;
+            let who = if saved.login.is_empty() { String::new() } else { format!("@{} · ", saved.login) };
+            let detail = if this_one { format!("{who}connected now") } else { format!("{who}saved") };
+            let (switch_url, remove_url) = (saved.url.clone(), saved.url.clone());
+            servers = servers.child(
+                row(i, &theme)
+                    .child(ui::dot(if this_one { theme.success } else { theme.faint }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .gap_0p5()
+                            .child(div().text_size(px(13.5)).font_weight(FontWeight::MEDIUM).text_color(theme.text).truncate().child(api::host_of(&saved.url)))
+                            .child(div().text_size(px(12.)).text_color(theme.faint).child(detail)),
+                    )
+                    .when(!this_one, |d| {
+                        d.child(button(("server-switch", i), "Switch").small().on_click(cx.listener(move |this, _, window, cx| this.run(Command::SwitchServer(switch_url.clone()), window, cx))))
+                    })
+                    .child(
+                        button(("server-remove", i), if this_one { "Sign out" } else { "Remove" })
+                            .small()
+                            .ghost()
+                            .on_click(cx.listener(move |this, _, window, cx| this.run(Command::RemoveServer(remove_url.clone()), window, cx))),
+                    ),
+            );
+        }
+        let server_count = self.saved_servers().len();
+        servers = servers.child(
+            row(server_count, &theme)
+                .child(div().flex_1().min_w_0().text_size(px(12.5)).line_height(px(18.)).text_color(theme.muted).child("Keep sign-ins to several ent servers and switch between them here, from the server name at the bottom of the sidebar, or with the command palette."))
+                .child(button("server-add", "Add a server").icon(Icon::Plus).small().on_click(cx.listener(|this, _, window, cx| this.run(Command::AddServer, window, cx)))),
+        );
 
         let mut claude = ui::grouped(&theme);
         if accounts.is_empty() {
@@ -449,6 +486,7 @@ impl Workspace {
             column()
                 .child(heading("Settings", if admin { "Your account, Claude, environment and this app. Workers, users and API tokens are in the web dashboard." } else { "Your account, Claude, environment and this app." }.into(), None, &theme))
                 .child(section("Account", account, cx))
+                .child(section("Servers", servers, cx))
                 .child(section("Claude Code", claude, cx))
                 .child(section("Defaults", defaults, cx))
                 .child(env_section)

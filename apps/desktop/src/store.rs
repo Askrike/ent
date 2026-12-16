@@ -247,14 +247,13 @@ impl Store {
     }
 
     pub fn check_for_update(&mut self, manual: bool, cx: &mut Context<Self>) -> Task<()> {
-        if self.update == UpdateState::Ready || self.server.is_empty() {
+        if self.update == UpdateState::Ready {
             if manual && self.update == UpdateState::Ready {
                 self.toast("An update is ready", Some("Restart ent to use it.".into()), false, cx);
             }
             return Task::ready(());
         }
-        let server = self.server.clone();
-        let work = cx.background_executor().spawn(async move { crate::updater::check_and_install(&server) });
+        let work = cx.background_executor().spawn(async move { crate::updater::check_and_install() });
         cx.spawn(async move |this, cx| {
             let result = work.await;
             this.update(cx, |this, cx| {
@@ -266,7 +265,7 @@ impl Store {
                     Ok(crate::updater::Outcome::Available(url)) => {
                         this.update = UpdateState::Available(url);
                         if manual {
-                            this.toast("A new version is available", Some("Download it from your server.".into()), false, cx);
+                            this.toast("A new version is available", Some("Download it from the sidebar.".into()), false, cx);
                         }
                     }
                     Ok(crate::updater::Outcome::UpToDate) => {

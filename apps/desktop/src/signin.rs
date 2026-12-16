@@ -14,6 +14,7 @@ use crate::ui::{self, Icon, button};
 
 pub enum SignInEvent {
     SignedIn { client: Client, origin: TokenOrigin },
+    Back,
 }
 
 #[derive(Clone)]
@@ -29,6 +30,8 @@ pub struct SignIn {
     error: Option<SharedString>,
     notice: Option<SharedString>,
     task: Option<Task<()>>,
+    back: Option<SharedString>,
+    adding: bool,
     _subscription: Subscription,
 }
 
@@ -45,20 +48,22 @@ fn device_name() -> String {
 }
 
 impl SignIn {
-    pub fn new(server: String, notice: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let initial = if server.is_empty() { cli_config().map(|c| c.url).unwrap_or_default() } else { server };
+    pub fn new(server: String, notice: Option<String>, back: Option<String>, adding: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let initial = if server.is_empty() && !adding { cli_config().map(|c| c.url).unwrap_or_default() } else { server };
         let input = cx.new(|cx| {
             let mut input = TextInput::new(cx, "ent.example.com");
             input.set_text(initial, cx);
             input
         });
         let subscription = cx.subscribe_in(&input, window, |this: &mut Self, _, event, _, cx| {
-            if let InputEvent::Submit = event {
-                this.start_browser(cx)
+            match event {
+                InputEvent::Submit => this.start_browser(cx),
+                InputEvent::Cancel if this.back.is_some() && matches!(this.phase, Phase::Idle) => cx.emit(SignInEvent::Back),
+                _ => {}
             }
         });
         input.read(cx).focus_handle(cx).focus(window, cx);
-        Self { server: input, phase: Phase::Idle, error: None, notice: notice.map(Into::into), task: None, _subscription: subscription }
+        Self { server: input, phase: Phase::Idle, error: None, notice: notice.map(Into::into), task: None, back: back.map(Into::into), adding, _subscription: subscription }
     }
 
     fn server_url(&self, cx: &App) -> String {
@@ -190,6 +195,8 @@ impl Render for SignIn {
         let theme = *cx.theme();
         let cli = cli_config();
         let busy = !matches!(self.phase, Phase::Idle);
+        let adding = self.adding;
+        let back = self.back.clone();
         let card = div()
             .w(px(400.))
             .rounded(px(16.))
@@ -221,8 +228,12 @@ impl Render for SignIn {
                             .justify_center()
                             .child(ui::icon(Icon::Sandbox, 30., theme.accent_text)),
                     )
-                    .child(div().pt_2().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(theme.text).child("Welcome to ent"))
-                    .child(div().text_center().text_size(px(13.)).line_height(px(18.)).text_color(theme.muted).child("Your sandboxes and Claude sessions, in a fast native window.")),
+                    .child(div().pt_2().text_size(px(22.)).font_weight(FontWeight::BOLD).text_color(theme.text).child(if adding { "Add a server" } else { "Welcome to ent" }))
+                    .child(div().text_center().text_size(px(13.)).line_height(px(18.)).text_color(theme.muted).child(if adding {
+                        "Sign in to another ent server. The app keeps each server's sign-in, so you can switch between them."
+                    } else {
+                        "Your sandboxes and Claude sessions, in a fast native window."
+                    })),
             )
             .when_some(self.notice.clone(), |d, notice| d.child(div().text_size(px(12.5)).text_color(theme.warning).child(notice)));
         let card = match self.phase.clone() {
@@ -294,6 +305,16 @@ impl Render for SignIn {
                     )
                 })
                 .when_some(self.error.clone(), |d, error| d.child(div().text_size(px(12.5)).text_color(theme.danger).child(error)))
+                .when_some(back, |d, host| {
+                    d.child(
+                        button("signin-back", format!("Back to {host}"))
+                            .ghost()
+                            .full_width()
+                            .shortcut("escape")
+                            .disabled(busy)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(SignInEvent::Back))),
+                    )
+                })
                 .child(
                     div()
                         .text_size(px(11.5))
