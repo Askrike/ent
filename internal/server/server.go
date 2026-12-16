@@ -47,6 +47,8 @@ type Config struct {
 	Signup            string
 	DefaultQuota      api.Quota
 	DefaultSize       string
+	Sizes             api.SizeList
+	NoCustomSizes     bool
 	Extensions        []extend.Extension
 	Abuse             AbuseThresholds
 }
@@ -133,11 +135,22 @@ func New(cfg Config) (*Server, error) {
 	if cfg.Signup, err = signupMode(cfg.Signup); err != nil {
 		return nil, err
 	}
+	if len(cfg.Sizes) == 0 {
+		cfg.Sizes = api.SizeList(api.Sizes)
+	}
+	for _, size := range cfg.Sizes {
+		if problem := sizeProblem(size); problem != "" {
+			return nil, fmt.Errorf("size %s: %s", size.Name, problem)
+		}
+	}
 	if cfg.DefaultSize == "" {
 		cfg.DefaultSize = api.DefaultSize
+		if _, ok := cfg.Sizes.ByName(cfg.DefaultSize); !ok {
+			cfg.DefaultSize = cfg.Sizes[0].Name
+		}
 	}
-	if _, ok := api.SizeByName(cfg.DefaultSize); !ok {
-		return nil, fmt.Errorf("default size %q: choose %s", cfg.DefaultSize, api.SizeChoices())
+	if _, ok := cfg.Sizes.ByName(cfg.DefaultSize); !ok {
+		return nil, fmt.Errorf("default size %q: choose %s", cfg.DefaultSize, cfg.Sizes.Choices())
 	}
 	if err := validQuota(cfg.DefaultQuota); err != nil {
 		return nil, fmt.Errorf("default quota: %w", err)
@@ -402,6 +415,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/integrations/github/manifest", s.setupOrAdmin(s.handleGitHubManifest))
 	mux.HandleFunc("GET /api/v1/integrations/github/callback", s.handleGitHubCallback)
 	mux.HandleFunc("GET /api/v1/integrations/github/setup", s.handleGitHubSetup)
+	mux.HandleFunc("POST /api/v1/integrations/github/webhook", s.handleGitHubWebhook)
 	mux.HandleFunc("POST /api/v1/integrations/github/sync", s.auth(s.handleGitHubSync))
 	mux.HandleFunc("DELETE /api/v1/integrations/github", s.adminAuth(s.handleDeleteGitHub))
 	mux.HandleFunc("PUT /api/v1/integrations/github/token", s.auth(s.handleSetGitHubToken))
@@ -475,6 +489,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.agentUpdateLoop(ctx)
 	go s.jobs.loop(ctx)
 	go s.runClock(ctx)
+	go s.setUpGitHubEvents(ctx)
 	go s.abuseLoop(ctx)
 	go s.claudeAutoSwitchLoop(ctx)
 	go s.checkpointUsageLoop(ctx)
@@ -524,6 +539,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		BaseURL:       s.cfg.BaseURL,
 		PreviewDomain: s.cfg.PreviewDomain,
 		Signup:        s.signupStatus(ctx),
+		FixedSizes:    s.cfg.NoCustomSizes,
 	}
 	status.SignInNote, status.SignInLinks = s.signInNote(status.Signup == signupOpen)
 	status.PublicPages = s.publicPageRefs()

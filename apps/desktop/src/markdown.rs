@@ -125,50 +125,19 @@ impl Builder {
             self.text.push_str(value);
             return;
         }
-        let mut rest = value;
-        while let Some((start, end)) = find_bare_link(rest) {
-            self.text.push_str(&rest[..start]);
-            let url = &rest[start..end];
+        let mut done = 0;
+        for found in crate::selectable::find_urls(value) {
+            self.text.push_str(&value[done..found.start]);
+            let url = &value[found.clone()];
             let at = self.text.len();
             self.text.push_str(&shown_link(url));
             let range = at..self.text.len();
             self.spans.push((range.clone(), Span::Link));
             self.links.push((range, url.to_string()));
-            rest = &rest[end..];
+            done = found.end;
         }
-        self.text.push_str(rest);
+        self.text.push_str(&value[done..]);
     }
-}
-
-fn find_bare_link(text: &str) -> Option<(usize, usize)> {
-    let mut from = 0;
-    while let Some(found) = text[from..].find("http") {
-        let start = from + found;
-        let scheme = if text[start..].starts_with("https://") {
-            8
-        } else if text[start..].starts_with("http://") {
-            7
-        } else {
-            from = start + 4;
-            continue;
-        };
-        let body = start + scheme;
-        let boundary = text[..start].chars().next_back().is_none_or(|c| !c.is_alphanumeric());
-        let mut end = text[body..].find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '(' | ')')).map(|i| body + i).unwrap_or(text.len());
-        while end > body {
-            let last = text[..end].chars().next_back().unwrap_or(' ');
-            if matches!(last, '.' | ',' | ';' | ':' | '!' | '?' | '\'' | '"' | '`' | '*' | '_') {
-                end -= last.len_utf8();
-            } else {
-                break;
-            }
-        }
-        if boundary && end > body {
-            return Some((start, end));
-        }
-        from = body;
-    }
-    None
 }
 
 pub fn without_preview_token(url: &str) -> Option<String> {
@@ -508,6 +477,19 @@ pub fn heading_size(level: u8) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_bare_urls_outside_code() {
+        let blocks = parse("Preview at https://p.example/x, and `https://code.example` and [named](https://n.example).");
+        match &blocks[0] {
+            Block::Text { links, spans, .. } => {
+                let urls: Vec<&str> = links.iter().map(|(_, u)| u.as_str()).collect();
+                assert_eq!(urls, vec!["https://p.example/x", "https://n.example"]);
+                assert_eq!(spans.iter().filter(|(_, s)| *s == Span::Link).count(), 2);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
 
     #[test]
     fn parses_common_blocks() {

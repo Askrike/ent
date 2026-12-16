@@ -1320,14 +1320,13 @@ impl Workspace {
         cx.notify();
     }
 
-    fn remember_models(&mut self, model: &str, subagent_model: &str) {
+    fn remember_model(&mut self, model: &str) {
         self.settings.last_model = Some(model.to_string());
-        self.settings.last_subagent_model = Some(subagent_model.to_string());
         self.settings.save();
     }
 
     fn start_request(&mut self, request: SessionRequest, cx: &mut Context<Self>) {
-        self.remember_models(&request.model, &request.subagent_model);
+        self.remember_model(&request.model);
         if let Some(id) = request.target.sandbox_id() {
             self.settings.last_sandbox = Some(id.to_string());
             self.settings.folders.insert(id.to_string(), request.cwd.clone());
@@ -1976,7 +1975,6 @@ fn remembered_from(settings: &Settings) -> crate::new_session::Remembered {
     crate::new_session::Remembered {
         sandbox: settings.last_sandbox.clone().or_else(|| settings.last_session.as_ref().map(|(id, _)| id.clone())),
         model: settings.last_model.clone(),
-        subagents: settings.last_subagent_model.clone(),
         folders: settings.folders.clone(),
     }
 }

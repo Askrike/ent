@@ -18,8 +18,6 @@ export const modelOptions: ModelOption[] = modelFamilies.map(({ value, label }) 
 
 export const accountDefaultModel: ModelOption = { value: '', label: "Claude's default" }
 
-export const sameModelSubagents: ModelOption = { value: '', label: 'Subagents as usual' }
-
 function familyOf(model: string) {
   return modelFamilies.find((option) => new RegExp(`(^|[^a-z])${option.family}([^a-z]|$)`, 'i').test(model))
 }
@@ -43,12 +41,9 @@ export function modelFamily(model: string | undefined) {
 }
 
 export function subagentLabel(model: string) {
-  return model ? `${modelLabel(model)} subagents` : sameModelSubagents.label
+  return `${modelLabel(model)} subagents`
 }
 
-export function subagentOptions(): ModelOption[] {
-  return [sameModelSubagents, ...modelOptions.map((option) => ({ value: option.value, label: subagentLabel(option.value) }))]
-}
 
 export function modelVersion(model: string | undefined) {
   if (!model) return ''

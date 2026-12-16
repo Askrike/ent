@@ -22,6 +22,7 @@ mod sandbox_page;
 mod sandbox_tabs;
 mod palette;
 mod plain;
+mod selectable;
 mod sessions_page;
 mod settings;
 mod settings_apps;
@@ -84,6 +85,7 @@ fn main() {
         load_fonts(cx);
         input::bind_keys(cx);
         transcript::bind_keys(cx);
+        selectable::bind_keys(cx);
         dialogs::bind_keys(cx);
         new_session::bind_keys(cx);
         workspace::bind_keys(cx);

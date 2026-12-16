@@ -709,7 +709,6 @@ pub struct GitHubStatus {
 #[serde(rename_all = "camelCase", default)]
 pub struct ModelSetting {
     pub model: String,
-    pub subagent_model: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

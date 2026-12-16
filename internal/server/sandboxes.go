@@ -195,6 +195,26 @@ const (
 	minDiskGB   = 20
 )
 
+func customized(size api.Size, req api.CreateSandboxRequest) api.Size {
+	if req.CPUs > 0 {
+		size.CPUs, size.Name = req.CPUs, api.CustomSizeName
+	}
+	if req.MemoryMB > 0 {
+		size.MemoryMB, size.Name = req.MemoryMB, api.CustomSizeName
+	}
+	if req.DiskGB > 0 {
+		size.DiskGB, size.Name = req.DiskGB, api.CustomSizeName
+	}
+	return size
+}
+
+func (s *Server) customSizeRefusal(req api.CreateSandboxRequest) string {
+	if !s.cfg.NoCustomSizes || (req.CPUs <= 0 && req.MemoryMB <= 0 && req.DiskGB <= 0) {
+		return ""
+	}
+	return fmt.Sprintf("This server offers only the sizes %s; custom sizes are turned off.", strings.Replace(s.cfg.Sizes.Choices(), " or ", " and ", 1))
+}
+
 func sizeProblem(size api.Size) string {
 	switch {
 	case size.CPUs < minCPUs || size.CPUs > maxCPUs:
@@ -266,23 +286,16 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 	if req.Size == "" {
 		req.Size = s.cfg.DefaultSize
 	}
-	size, ok := api.SizeByName(req.Size)
+	size, ok := s.cfg.Sizes.ByName(req.Size)
 	if !ok {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown size %q; choose %s", req.Size, api.SizeChoices()))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("unknown size %q; choose %s", req.Size, s.cfg.Sizes.Choices()))
 		return
 	}
-	if req.CPUs > 0 {
-		size.CPUs = req.CPUs
-		size.Name = "custom"
+	if problem := s.customSizeRefusal(req); problem != "" {
+		writeError(w, http.StatusBadRequest, problem)
+		return
 	}
-	if req.MemoryMB > 0 {
-		size.MemoryMB = req.MemoryMB
-		size.Name = "custom"
-	}
-	if req.DiskGB > 0 {
-		size.DiskGB = req.DiskGB
-		size.Name = "custom"
-	}
+	size = customized(size, req)
 	if problem := sizeProblem(size); problem != "" {
 		writeError(w, http.StatusBadRequest, problem)
 		return

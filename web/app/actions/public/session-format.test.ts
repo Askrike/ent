@@ -454,7 +454,6 @@ describe('model choices', () => {
   it('names subagent models', () => {
     assert.equal(subagentLabel('claude-opus-5-5'), 'Opus 5.5 subagents')
     assert.equal(subagentLabel('opus'), 'Opus 5.5 subagents')
-    assert.equal(subagentLabel(''), 'Subagents as usual')
     assert.equal(modelVersion('claude-fable-5-2'), 'Fable 5.2')
   })
 })

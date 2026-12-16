@@ -60,6 +60,7 @@ var publicRoutes = map[string]publicRoute{
 	"/x/":                                           {reason: "routes of operator extensions; each declares user, admin or self-verified auth, and extensionGuard applies it before the extension sees the request, with self-verified bodies capped"},
 	"GET /api/v1/runs/{id}":                         {reason: "the handler accepts the owner's session or the run's own webhook token", refuses: true},
 	"POST /hooks/r/{token}":                         {reason: "routine webhook, authorized by its secret token", refuses: true},
+	"POST /api/v1/integrations/github/webhook":      {reason: "GitHub App events, authorized by the app's webhook signature", refuses: true},
 	"GET /hooks/r/{token}":                          {reason: "explains a routine webhook opened in a browser, authorized by its secret token", refuses: true},
 	"POST /hooks/{token}":                           {reason: "retired webhook URL that only answers 410 Gone", refuses: true},
 	"GET /api/v1/apps/{app}/authorize":              {reason: "sends strangers to sign-in and checks the session itself"},

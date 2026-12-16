@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { cronProblem, customTime, intervalProblem } from './routine-draft.ts'
+import { cronProblem, customTime, draftFromRoutine, draftTriggers, emptyDraft, githubProblem, intervalProblem } from './routine-draft.ts'
+import { describeGitHub } from './routine-format.ts'
+import type { Routine } from './types.ts'
 
 describe('cronProblem', () => {
   it('accepts ordinary schedules', () => {
@@ -36,5 +38,28 @@ describe('intervalProblem', () => {
 describe('customTime', () => {
   it('shows no clock for an impossible time', () => {
     assert.equal(customTime('61 25 * * *'), null)
+  })
+})
+
+describe('GitHub triggers', () => {
+  it('sends the repository as owner/name with events in order and the branch only when it applies', () => {
+    let draft = { ...emptyDraft(0, 'UTC'), repeat: 'github' as const, githubRepo: 'https://github.com/acme/web.git', githubEvents: ['tag' as const, 'push' as const], githubBranch: ' main ' }
+    assert.deepEqual(draftTriggers(draft, 'UTC'), [{ kind: 'github', repo: 'acme/web', events: ['push', 'tag'], branch: 'main' }])
+    assert.deepEqual(draftTriggers({ ...draft, githubEvents: ['tag'] }, 'UTC'), [{ kind: 'github', repo: 'acme/web', events: ['tag'] }])
+  })
+  it('keeps the trigger id when a saved routine is edited', () => {
+    let routine = { name: 'ci', prompt: 'p', action: 'start', status: 'active', policy: {}, triggers: [{ id: 'tr1', kind: 'github', repo: 'acme/web', events: ['pull_request'], branch: 'main', enabled: true }] } as unknown as Routine
+    let draft = draftFromRoutine(routine, 'UTC')
+    assert.equal(draft.repeat, 'github')
+    assert.deepEqual(draftTriggers(draft, 'UTC'), [{ id: 'tr1', kind: 'github', repo: 'acme/web', events: ['pull_request'], branch: 'main' }])
+  })
+  it('explains what is missing', () => {
+    assert.equal(githubProblem('acme', ['push']), 'Write the repository as owner/name, like acme/web.')
+    assert.equal(githubProblem('acme/web', []), 'Pick at least one GitHub event.')
+    assert.equal(githubProblem('acme/web', ['push']), null)
+  })
+  it('describes them like the server does', () => {
+    assert.equal(describeGitHub('acme/web', ['push', 'pull_request', 'tag'], 'main'), 'On a push to main, a pull request into main or a new tag in acme/web')
+    assert.equal(describeGitHub('acme/web', ['push'], ''), 'On a push in acme/web')
   })
 })

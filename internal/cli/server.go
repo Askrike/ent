@@ -37,6 +37,13 @@ func envInt(key string, def int) int {
 	return def
 }
 
+func envBool(key string, def bool) bool {
+	if b, err := strconv.ParseBool(os.Getenv(key)); err == nil {
+		return b
+	}
+	return def
+}
+
 func envFloat(key string, def float64) float64 {
 	if n, err := strconv.ParseFloat(os.Getenv(key), 64); err == nil {
 		return n
@@ -53,7 +60,8 @@ func envDuration(key string, def time.Duration) time.Duration {
 
 func serverCmd() *cobra.Command {
 	var cfg server.Config
-	var autoStop, retention, defaultQuota string
+	var autoStop, retention, defaultQuota, sizes string
+	var customSizes bool
 	cmd := &cobra.Command{
 		Use:     "server",
 		GroupID: "admin",
@@ -75,6 +83,12 @@ func serverCmd() *cobra.Command {
 				return fmt.Errorf("--default-quota: %w", err)
 			}
 			cfg.DefaultQuota = quota
+			if strings.TrimSpace(sizes) != "" {
+				if cfg.Sizes, err = api.ParseSizes(sizes); err != nil {
+					return fmt.Errorf("--sizes: %w", err)
+				}
+			}
+			cfg.NoCustomSizes = !customSizes
 			if cfg.WebDir != "" && cfg.WebUpstream == "" {
 				cfg.WebUpstream = "http://127.0.0.1:44200"
 			}
@@ -106,7 +120,9 @@ func serverCmd() *cobra.Command {
 	f.StringVar(&cfg.ACMEAddr, "acme-http-addr", envOr("ENT_ACME_HTTP_ADDR", ":80"), "HTTP listener used for redirects and ACME challenges")
 	f.StringSliceVar(&cfg.TrustedProxies, "trusted-proxy", splitList(os.Getenv("ENT_TRUSTED_PROXIES")), "IP or CIDR of a reverse proxy in front of the server whose X-Forwarded-For is believed; loopback is always trusted (repeatable, env ENT_TRUSTED_PROXIES)")
 	f.StringVar(&cfg.Signup, "signup", envOr("ENT_SIGNUP", "invite"), "who may create an account: invite (only people the admin added) or open (anyone who signs in with GitHub) (env ENT_SIGNUP)")
-	f.StringVar(&cfg.DefaultSize, "default-size", envOr("ENT_DEFAULT_SIZE", api.DefaultSize), "size of a new sandbox when the request names none: "+api.SizeChoices()+" (env ENT_DEFAULT_SIZE)")
+	f.StringVar(&cfg.DefaultSize, "default-size", os.Getenv("ENT_DEFAULT_SIZE"), "size of a new sandbox when the request names none; defaults to "+api.DefaultSize+", or the first of --sizes when that has no "+api.DefaultSize+" (env ENT_DEFAULT_SIZE)")
+	f.StringVar(&sizes, "sizes", os.Getenv("ENT_SIZES"), "the sizes this server offers, in order, as name=vCPUs/memory GB/disk GB, e.g. small=2/4/51,medium=4/8/51,large=8/16/111; unset means "+api.SizeChoices()+" (env ENT_SIZES)")
+	f.BoolVar(&customSizes, "custom-sizes", envBool("ENT_CUSTOM_SIZES", true), "let people pick their own vCPUs, memory and disk; false allows only the sizes in --sizes, while existing custom sandboxes keep their size (env ENT_CUSTOM_SIZES)")
 	f.StringVar(&defaultQuota, "default-quota", os.Getenv("ENT_DEFAULT_QUOTA"), "quota for accounts created by open signup, and the starting quota when an admin adds someone, e.g. cpus=4,memory=8,disk=100 (memory and disk in GB); unset means no limit for open signup and 8 vCPU, 16 GB, 200 GB for people an admin adds (env ENT_DEFAULT_QUOTA)")
 	abuse := server.DefaultAbuseThresholds()
 	f.Float64Var(&cfg.Abuse.EgressGBPerDay, "abuse-egress-gb", envFloat("ENT_ABUSE_EGRESS_GB", abuse.EgressGBPerDay), "flag a sandbox that sends more than this many GB in 24 hours; 0 turns it off (env ENT_ABUSE_EGRESS_GB)")

@@ -76,7 +76,6 @@ pub struct Enabled {
 #[serde(rename_all = "camelCase", default)]
 pub struct SessionModel {
     pub model: String,
-    pub subagent_model: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

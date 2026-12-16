@@ -70,7 +70,7 @@ func (s *Server) admit(ctx context.Context, a store.Admission) (store.RunRecord,
 func (s *Server) hasWebhook(ctx context.Context, rec store.RoutineRecord) bool {
 	triggers, _ := s.store.RoutineTriggers(ctx, rec.ID)
 	for _, t := range triggers {
-		if t.Kind == api.TriggerWebhook {
+		if t.Kind == api.TriggerWebhook || t.Kind == api.TriggerGitHub {
 			return true
 		}
 	}

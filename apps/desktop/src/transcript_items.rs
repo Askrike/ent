@@ -5,13 +5,14 @@ use std::time::Duration;
 
 use gpui::{
     Animation, AnimationExt, AnyElement, AnyView, App, ClipboardItem, FontStyle, FontWeight, HighlightStyle, Hsla,
-    InteractiveText, SharedString, StyledText, Transformation, UnderlineStyle, WeakEntity, Window, div, img, percentage,
+    SharedString, StyledText, Transformation, UnderlineStyle, WeakEntity, Window, div, img, percentage,
     prelude::*, px, relative,
 };
 use serde::Deserialize;
 
 use crate::api::Session;
 use crate::markdown::{self, Align, Block, Inline, Span, TextKind};
+use crate::selectable::{Key, SelectableText};
 use crate::theme::{ActiveTheme, MONO_FONT, Theme};
 use crate::tool_format::{self as tf, DiffKind, SentFile, Status, TodoStatus, ToolKind};
 use crate::transcript::SessionView;
@@ -19,9 +20,11 @@ use crate::ui::{self, Icon};
 
 pub const MAX_RENDERED_OUTPUT: usize = 20_000;
 pub const MAX_DIFF_LINES: usize = 200;
+const TOOL_KEYS: usize = 1_000_000;
+const TOOL_KEY_STRIDE: usize = 10_000;
 const INLINE_IMAGE_LIMIT: u64 = 15 * 1024 * 1024;
 
-pub type LinkHandler = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+pub use crate::selectable::LinkHandler;
 
 #[derive(Clone, Debug)]
 pub enum ImageSource {
@@ -388,7 +391,7 @@ pub fn status_mark(id: impl Into<gpui::ElementId>, status: Status, theme: &Theme
     }
 }
 
-fn output_panel(id: SharedString, label: &'static str, text: &SharedString, error: bool, truncated: bool, theme: &Theme) -> AnyElement {
+fn output_panel(id: SharedString, key: Key, label: &'static str, text: &SharedString, error: bool, truncated: bool, theme: &Theme) -> AnyElement {
     let clipped = text.len() > MAX_RENDERED_OUTPUT;
     let shown: SharedString = if clipped {
         let mut end = MAX_RENDERED_OUTPUT;
@@ -439,12 +442,12 @@ fn output_panel(id: SharedString, label: &'static str, text: &SharedString, erro
                 .text_size(px(12.))
                 .line_height(px(18.))
                 .text_color(if error { theme.danger } else { theme.text })
-                .child(shown),
+                .child(plain_text(key, shown, theme)),
         )
         .into_any_element()
 }
 
-fn command_panel(id: SharedString, command: &SharedString, theme: &Theme) -> AnyElement {
+fn command_panel(id: SharedString, key: Key, command: &SharedString, theme: &Theme) -> AnyElement {
     let console = gpui::Hsla::from(gpui::rgb(0x0d0d0f));
     let label: &'static str = "Copy command";
     div()
@@ -462,7 +465,7 @@ fn command_panel(id: SharedString, command: &SharedString, theme: &Theme) -> Any
         .line_height(px(18.))
         .text_color(gpui::Hsla::from(gpui::rgb(0xededed)))
         .child(div().flex_none().text_color(gpui::Hsla::from(gpui::rgb(0x8a8a8f))).child("$"))
-        .child(div().id(id.clone()).flex_1().min_w_0().max_h(px(200.)).overflow_y_scroll().child(command.clone()))
+        .child(div().id(id.clone()).flex_1().min_w_0().max_h(px(200.)).overflow_y_scroll().child(plain_text(key, command.clone(), theme)))
         .child(copy_button(SharedString::from(format!("{id}-copy")), command.clone(), label, theme))
         .into_any_element()
 }
@@ -503,10 +506,11 @@ fn tool_body(row: &Row, position: usize, entry: &ToolEntry, status: Status) -> A
     let base = format!("tool-{}-{position}", row.index);
     let id = |suffix: &str| SharedString::from(format!("{base}-{suffix}"));
     let failed = entry.result.as_ref().is_some_and(|r| r.error);
+    let slot = |n: usize| -> Key { (row.index, TOOL_KEYS + position * TOOL_KEY_STRIDE + n, 0) };
     let output = || -> Option<AnyElement> {
         match &entry.result {
             Some(result) if !result.text.is_empty() || result.images.is_empty() => {
-                Some(output_panel(id("out"), if failed { "Error" } else { "Output" }, &result.text, failed, result.truncated, theme))
+                Some(output_panel(id("out"), slot(2), if failed { "Error" } else { "Output" }, &result.text, failed, result.truncated, theme))
             }
             Some(_) => None,
             None => Some(
@@ -521,7 +525,7 @@ fn tool_body(row: &Row, position: usize, entry: &ToolEntry, status: Status) -> A
     let mut body = div().flex().flex_col().gap(px(10.)).p(px(10.)).border_t_1().border_color(theme.border);
     match &entry.body {
         Some(ToolBody::Bash { command }) => {
-            body = body.child(command_panel(id("cmd"), command, theme)).children(output());
+            body = body.child(command_panel(id("cmd"), slot(0), command, theme)).children(output());
         }
         Some(ToolBody::Edits { diffs }) => {
             body = body.children(diffs.iter().enumerate().map(|(i, diff)| diff_panel(id(&format!("diff{i}")), diff, theme)));
@@ -532,7 +536,7 @@ fn tool_body(row: &Row, position: usize, entry: &ToolEntry, status: Status) -> A
         Some(ToolBody::Write { diff, input }) => {
             body = match diff {
                 Some(diff) => body.child(diff_panel(id("diff"), diff, theme)),
-                None if !input.is_empty() => body.child(output_panel(id("in"), "Input", input, false, false, theme)),
+                None if !input.is_empty() => body.child(output_panel(id("in"), slot(1), "Input", input, false, false, theme)),
                 None => body,
             };
             if failed {
@@ -541,22 +545,22 @@ fn tool_body(row: &Row, position: usize, entry: &ToolEntry, status: Status) -> A
         }
         Some(ToolBody::Agent { prompt }) => {
             if !entry.input.is_empty() {
-                body = body.child(output_panel(id("task"), "Task", prompt, false, false, theme));
+                body = body.child(output_panel(id("task"), slot(1), "Task", prompt, false, false, theme));
             }
             body = match entry.result.as_ref().and_then(|r| r.blocks.as_ref()) {
-                Some(blocks) => body.child(markdown_column(row, &format!("{base}-md"), blocks, 13.5)),
+                Some(blocks) => body.child(markdown_column(row, &format!("{base}-md"), slot(3), blocks, 13.5)),
                 None => body.children(output()),
             };
         }
         Some(ToolBody::Plain { input }) => {
             if !input.is_empty() {
-                body = body.child(output_panel(id("in"), "Input", input, false, false, theme));
+                body = body.child(output_panel(id("in"), slot(1), "Input", input, false, false, theme));
             }
             body = body.children(output());
         }
         Some(ToolBody::Result) | None => {
             if let Some(result) = &entry.result {
-                body = body.child(output_panel(id("out"), if failed { "Error" } else { "Output" }, &result.text, failed, result.truncated, theme));
+                body = body.child(output_panel(id("out"), slot(2), if failed { "Error" } else { "Output" }, &result.text, failed, result.truncated, theme));
             }
         }
     }
@@ -931,7 +935,7 @@ pub fn user_message(row: &Row, item: &UserItem) -> AnyElement {
                     .text_color(theme.text)
                     .when(clamped, |d| d.line_clamp(12))
                     .when_some(item.time.clone(), |d, time| d.tooltip(tip(time)))
-                    .child(item.text.clone()),
+                    .child(plain_text((index, 0, 0), item.text.clone(), theme).on_link(Some(row.links.clone()))),
             )
         })
         .when(item.long, |d| {
@@ -962,7 +966,7 @@ pub fn assistant_message(row: &Row, raw: &SharedString, blocks: &[Block], time: 
         .flex()
         .flex_col()
         .when_some(time.cloned(), |d, time| d.tooltip(tip(time)))
-        .child(markdown_column(row, &format!("md-{}", row.index), blocks, 14.5))
+        .child(markdown_column(row, &format!("md-{}", row.index), (row.index, 0, 0), blocks, 14.5))
         .child(
             div()
                 .flex()
@@ -975,14 +979,14 @@ pub fn assistant_message(row: &Row, raw: &SharedString, blocks: &[Block], time: 
         .into_any_element()
 }
 
-pub fn markdown_column(row: &Row, id: &str, blocks: &[Block], size: f32) -> AnyElement {
+pub fn markdown_column(row: &Row, id: &str, key: Key, blocks: &[Block], size: f32) -> AnyElement {
     div()
         .w_full()
         .flex()
         .flex_col()
         .gap(px(size * 0.65))
         .text_color(row.theme.text)
-        .children(blocks.iter().enumerate().map(|(i, block)| markdown_block(&format!("{id}-{i}"), block, row.theme, size, Some(row))))
+        .children(blocks.iter().enumerate().map(|(i, block)| markdown_block(&format!("{id}-{i}"), (key.0, key.1 + i, 0), block, row.theme, size, Some(row))))
         .into_any_element()
 }
 
@@ -999,32 +1003,21 @@ fn highlight(span: Span, theme: &Theme) -> HighlightStyle {
     }
 }
 
-fn inline_text(id: &str, inline_text: &SharedString, spans: &[(std::ops::Range<usize>, Span)], links: &[(std::ops::Range<usize>, String)], theme: &Theme, handler: Option<LinkHandler>) -> AnyElement {
+fn inline_text(key: Key, inline_text: &SharedString, spans: &[(std::ops::Range<usize>, Span)], links: &[(std::ops::Range<usize>, String)], theme: &Theme, handler: Option<LinkHandler>) -> AnyElement {
     let highlights: Vec<_> = spans.iter().map(|(range, span)| (range.clone(), highlight(*span, theme))).collect();
-    let styled = StyledText::new(inline_text.clone()).with_highlights(highlights);
-    if links.is_empty() {
-        return styled.into_any_element();
-    }
-    let ranges: Vec<_> = links.iter().map(|(r, _)| r.clone()).collect();
-    let urls: Vec<String> = links.iter().map(|(_, u)| u.clone()).collect();
-    InteractiveText::new(SharedString::from(format!("{id}-links")), styled)
-        .on_click(ranges, move |i, window, cx| {
-            if let Some(url) = urls.get(i) {
-                match &handler {
-                    Some(handler) => handler(url, window, cx),
-                    None => cx.open_url(url),
-                }
-            }
-        })
-        .into_any_element()
+    SelectableText::new(key, inline_text.clone(), highlights, links.to_vec(), theme.accent_soft).on_link(handler).into_any_element()
 }
 
-pub fn markdown_block(id: &str, block: &Block, theme: &Theme, size: f32, row: Option<&Row>) -> AnyElement {
+fn plain_text(key: Key, text: SharedString, theme: &Theme) -> SelectableText {
+    SelectableText::plain(key, text, highlight(Span::Link, theme), theme.accent_soft)
+}
+
+pub fn markdown_block(id: &str, key: Key, block: &Block, theme: &Theme, size: f32, row: Option<&Row>) -> AnyElement {
     let handler = row.map(|r| r.links.clone());
     let line = size * 1.6;
     match block {
         Block::Text { kind, text, spans, links } => {
-            let body = inline_text(id, text, spans, links, theme, handler);
+            let body = inline_text(key, text, spans, links, theme, handler);
             match kind {
                 TextKind::Paragraph => div().text_size(px(size)).line_height(px(line)).child(body).into_any_element(),
                 TextKind::Heading(level) => {
@@ -1058,7 +1051,7 @@ pub fn markdown_block(id: &str, block: &Block, theme: &Theme, size: f32, row: Op
                 .text_size(px(12.))
                 .line_height(px(18.))
                 .text_color(theme.text)
-                .child(text.clone())
+                .child(plain_text(key, text.clone(), theme).on_link(handler.clone()))
                 .child(
                     div()
                         .absolute()
@@ -1075,7 +1068,8 @@ pub fn markdown_block(id: &str, block: &Block, theme: &Theme, size: f32, row: Op
                 .into_any_element()
         }
         Block::Table { header, rows, align, weights } => {
-            let cell = |key: String, inline: &Inline, column: usize, head: bool| {
+            let columns = header.len().max(1);
+            let cell = |sub: usize, inline: &Inline, column: usize, head: bool| {
                 let width = weights.get(column).copied().unwrap_or(1.);
                 let justify = align.get(column).copied().unwrap_or(Align::Left);
                 div()
@@ -1087,7 +1081,7 @@ pub fn markdown_block(id: &str, block: &Block, theme: &Theme, size: f32, row: Op
                     .when(justify == Align::Center, |d| d.justify_center())
                     .when(justify == Align::Right, |d| d.justify_end())
                     .when(head, |d| d.font_weight(FontWeight::SEMIBOLD))
-                    .child(inline_text(&key, &inline.text, &inline.spans, &inline.links, theme, handler.clone()))
+                    .child(inline_text((key.0, key.1, sub), &inline.text, &inline.spans, &inline.links, theme, handler.clone()))
             };
             div()
                 .w_full()
@@ -1097,18 +1091,18 @@ pub fn markdown_block(id: &str, block: &Block, theme: &Theme, size: f32, row: Op
                 .overflow_hidden()
                 .text_size(px(13.5))
                 .line_height(px(20.))
-                .child(div().flex().bg(theme.surface).border_b_1().border_color(theme.border).children(header.iter().enumerate().map(|(c, inline)| cell(format!("{id}-h{c}"), inline, c, true))))
+                .child(div().flex().bg(theme.surface).border_b_1().border_color(theme.border).children(header.iter().enumerate().map(|(c, inline)| cell(c, inline, c, true))))
                 .children(rows.iter().enumerate().map(|(r, cells)| {
                     div()
                         .flex()
                         .when(r + 1 < rows.len(), |d| d.border_b_1().border_color(theme.border))
-                        .children(cells.iter().enumerate().map(|(c, inline)| cell(format!("{id}-r{r}c{c}"), inline, c, false)))
+                        .children(cells.iter().enumerate().map(|(c, inline)| cell((r + 1) * columns + c, inline, c, false)))
                 }))
                 .into_any_element()
         }
         Block::FileCard { token, name, href } => match row {
             Some(row) => file_card(row, id, token, name, href),
-            None => inline_text(id, name, &[(0..name.len(), Span::Link)], &[(0..name.len(), href.clone())], theme, None),
+            None => inline_text(key, name, &[(0..name.len(), Span::Link)], &[(0..name.len(), href.clone())], theme, None),
         },
         Block::Session { sandbox, session_id, label } => match row {
             Some(row) => session_chip(row, id, sandbox, session_id, label.as_ref()),

@@ -69,7 +69,6 @@ pub struct SessionRequest {
     pub target: SessionTarget,
     pub prompt: String,
     pub model: String,
-    pub subagent_model: String,
     pub cwd: String,
     pub files: Vec<std::path::PathBuf>,
 }
@@ -1409,9 +1408,6 @@ impl Store {
         }
         if !request.model.is_empty() {
             body.insert("model".into(), json!(request.model));
-        }
-        if !request.subagent_model.is_empty() {
-            body.insert("subagentModel".into(), json!(request.subagent_model));
         }
         let body = serde_json::Value::Object(body);
         loop {

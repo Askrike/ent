@@ -14,7 +14,6 @@ const SHOWN_RELATIVES: usize = 4;
 #[derive(Clone, Copy, PartialEq)]
 pub enum Menu {
     Model,
-    Subagent,
 }
 
 #[derive(Clone, PartialEq)]
@@ -143,31 +142,6 @@ impl SessionView {
                     Err(error) => store.update(cx, |store, cx| store.fail("Could not change the model", error, cx)),
                 }
                 cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    fn change_subagent_model(&mut self, model: String, cx: &mut Context<Self>) {
-        self.header.menu = None;
-        let Some(store) = self.store.clone() else { return };
-        let path = format!("{}/subagent-model", api::session_path(&self.sandbox_id, &self.session_id));
-        let label = models::subagent_label(&model);
-        let task = store.update(cx, |store, cx| store.call(cx, move |c| c.put::<Option<serde_json::Value>>(&path, json!({ "model": model }))));
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            this.update(cx, |this, cx| {
-                let Some(store) = this.store.clone() else { return };
-                let sandbox_id = this.sandbox_id.clone();
-                match result {
-                    Ok(_) => store.update(cx, |store, cx| {
-                        store.toast(format!("Switched to {label}"), Some("New subagents use it from now on.".into()), false, cx);
-                        store.refresh_sessions(&sandbox_id, cx);
-                    }),
-                    Err(error) => store.update(cx, |store, cx| store.fail("Could not change the subagent model", error, cx)),
-                }
             })
             .ok();
         })
@@ -422,17 +396,10 @@ impl SessionView {
         } else if !session.model.is_empty() {
             row = row.child(div().id("meta-model-label").tooltip(kit::tip(session.model.clone())).child(models::label(&session.model)));
         }
-        if session.running || !session.subagent_model.is_empty() {
+        if !session.subagent_model.is_empty() {
             let label = models::subagent_label(&session.subagent_model);
-            let mut options = vec![(String::new(), models::SUBAGENTS_AS_USUAL.to_string())];
-            options.extend(MODELS.iter().map(|m| (m.value.to_string(), models::subagent_label(m.value))));
-            let tooltip = if session.subagent_model.is_empty() { "Subagents use the session's model".to_string() } else { format!("Subagents use {}", session.subagent_model) };
-            let current = models::choice(&session.subagent_model);
-            if session.running {
-                row = row.child(self.dropdown("meta-subagent", Some("bot"), label, tooltip, menu == Some(Menu::Subagent), Menu::Subagent, options, current, theme, cx, |this, value, cx| this.change_subagent_model(value, cx)));
-            } else {
-                row = row.child(div().id("meta-subagent-label").flex().items_center().gap_1().tooltip(kit::tip(tooltip)).child(kit::glyph("bot", 13., theme.faint)).child(label));
-            }
+            let tooltip = format!("Subagents use {}", session.subagent_model);
+            row = row.child(div().id("meta-subagent-label").flex().items_center().gap_1().tooltip(kit::tip(tooltip)).child(kit::glyph("bot", 13., theme.faint)).child(label));
         }
         if session.origin.as_ref().is_some_and(|o| o.kind == "routine" && (!o.name.is_empty() || !o.id.is_empty())) {
             let origin = session.origin.clone().unwrap_or_default();

@@ -11,7 +11,7 @@ use crate::store::{SessionRequest, SessionTarget, Store};
 use crate::theme::{ActiveTheme, Theme};
 use crate::ui::{self, Icon};
 
-actions!(new_session, [PickSandbox, PickFolder, PickModel, PickSubagents, Attach, MenuUp, MenuDown, MenuPick, MenuClose]);
+actions!(new_session, [PickSandbox, PickFolder, PickModel, Attach, MenuUp, MenuDown, MenuPick, MenuClose]);
 
 pub fn bind_keys(cx: &mut App) {
     let ctx = Some("NewSession");
@@ -19,7 +19,6 @@ pub fn bind_keys(cx: &mut App) {
         ui::bind("alt-s", PickSandbox, ctx),
         ui::bind("alt-f", PickFolder, ctx),
         ui::bind("alt-m", PickModel, ctx),
-        ui::bind("alt-g", PickSubagents, ctx),
         ui::bind("alt-a", Attach, ctx),
     ]);
     let menu = Some("PickerMenu");
@@ -42,14 +41,12 @@ enum Pick {
     Sandbox,
     Folder,
     Model,
-    Subagents,
 }
 
 #[derive(Clone, Default)]
 pub struct Remembered {
     pub sandbox: Option<String>,
     pub model: Option<String>,
-    pub subagents: Option<String>,
     pub folders: BTreeMap<String, String>,
 }
 
@@ -69,7 +66,6 @@ pub struct NewSession {
     folder: Option<String>,
     custom_folder: bool,
     model: Option<String>,
-    subagents: Option<String>,
     attachments: Vec<PathBuf>,
     error: Option<SharedString>,
     menu: Option<(Pick, usize)>,
@@ -113,7 +109,6 @@ impl NewSession {
             folder: None,
             custom_folder: false,
             model: None,
-            subagents: None,
             attachments: Vec::new(),
             error: None,
             menu: None,
@@ -253,19 +248,12 @@ impl NewSession {
         .detach();
     }
 
-    fn default_models(&self, cx: &App) -> (String, String) {
-        let defaults = self.store.read(cx).integrations.as_ref().map(|i| i.session_model.clone()).unwrap_or_default();
-        (defaults.model, defaults.subagent_model)
+    fn default_model(&self, cx: &App) -> String {
+        self.store.read(cx).integrations.as_ref().map(|i| i.session_model.model.clone()).unwrap_or_default()
     }
 
     fn model_choices(&self, cx: &App) -> Vec<(String, String)> {
-        crate::models::model_values(&self.default_models(cx).0)
-    }
-
-    fn subagent_choices(&self, cx: &App) -> Vec<(String, String)> {
-        let default = self.default_models(cx).1;
-        let loaded = self.store.read(cx).integrations.is_some();
-        crate::models::subagent_values().into_iter().map(|(value, label)| if loaded && value == default { (value, format!("{label} (default)")) } else { (value, label) }).collect()
+        crate::models::model_values(&self.default_model(cx))
     }
 
     fn model(&self, cx: &App) -> String {
@@ -274,15 +262,7 @@ impl NewSession {
         self.model
             .clone()
             .or_else(|| self.remembered.model.as_deref().map(crate::models::choice).filter(known))
-            .unwrap_or_else(|| crate::models::choice(&self.default_models(cx).0))
-    }
-
-    fn subagents(&self, cx: &App) -> String {
-        let choices = self.subagent_choices(cx);
-        self.subagents
-            .clone()
-            .or_else(|| self.remembered.subagents.clone().filter(|m| choices.iter().any(|c| &c.0 == m)))
-            .unwrap_or_else(|| self.default_models(cx).1)
+            .unwrap_or_else(|| crate::models::choice(&self.default_model(cx)))
     }
 
     fn choices(&self, pick: Pick, cx: &App) -> Vec<(String, String)> {
@@ -290,7 +270,6 @@ impl NewSession {
             Pick::Sandbox => self.targets(cx).into_iter().map(|(t, label)| (t.key(), label)).collect(),
             Pick::Folder => self.folder_choices(cx),
             Pick::Model => self.model_choices(cx),
-            Pick::Subagents => self.subagent_choices(cx),
         }
     }
 
@@ -300,7 +279,6 @@ impl NewSession {
             Pick::Folder if self.custom_folder => OTHER_FOLDER.to_string(),
             Pick::Folder => self.folder(cx),
             Pick::Model => self.model(cx),
-            Pick::Subagents => self.subagents(cx),
         }
     }
 
@@ -359,7 +337,6 @@ impl NewSession {
                 }
             }
             Pick::Model => self.model = Some(value),
-            Pick::Subagents => self.subagents = Some(value),
         }
         self.close_menu(window, cx);
     }
@@ -415,7 +392,6 @@ impl NewSession {
             target,
             prompt,
             model: self.model(cx),
-            subagent_model: self.subagents(cx),
             cwd: self.folder(cx),
             files: std::mem::take(&mut self.attachments),
         };
@@ -424,7 +400,6 @@ impl NewSession {
             self.remembered.folders.insert(id.to_string(), request.cwd.clone());
         }
         self.remembered.model = Some(request.model.clone());
-        self.remembered.subagents = Some(request.subagent_model.clone());
         self.error = None;
         self.prompt.update(cx, |p, cx| p.set_text("", cx));
         cx.emit(NewSessionEvent::Start(request));
@@ -447,7 +422,6 @@ impl NewSession {
             Pick::Sandbox => "Sandbox",
             Pick::Folder => "Folder",
             Pick::Model => "Model",
-            Pick::Subagents => "Subagent model",
         }, ui::shortcut_label(shortcut)).into();
         let button = div()
             .id(id)
@@ -568,14 +542,12 @@ impl Render for NewSession {
         let sandbox_picker = self.picker("ns-sandbox", Pick::Sandbox, Icon::Sandbox, "alt-s", show_keys, cx);
         let folder_picker = self.picker("ns-folder", Pick::Folder, Icon::Folder, "alt-f", show_keys, cx);
         let model_picker = self.picker("ns-model", Pick::Model, Icon::Sparkles, "alt-m", show_keys, cx);
-        let subagent_picker = self.picker("ns-subagents", Pick::Subagents, Icon::Bot, "alt-g", show_keys, cx);
         let attach_tip: SharedString = format!("Attach files ({})", ui::shortcut_label("alt-a")).into();
         div()
             .key_context("NewSession")
             .on_action(cx.listener(|this, _: &PickSandbox, window, cx| this.open_menu(Pick::Sandbox, window, cx)))
             .on_action(cx.listener(|this, _: &PickFolder, window, cx| this.open_menu(Pick::Folder, window, cx)))
             .on_action(cx.listener(|this, _: &PickModel, window, cx| this.open_menu(Pick::Model, window, cx)))
-            .on_action(cx.listener(|this, _: &PickSubagents, window, cx| this.open_menu(Pick::Subagents, window, cx)))
             .on_action(cx.listener(|this, _: &Attach, _, cx| this.attach(cx)))
             .on_modifiers_changed(cx.listener(|_, _, _, cx| cx.notify()))
             .w_full()
@@ -683,7 +655,7 @@ impl Render for NewSession {
                                     .child(ui::icon(Icon::Paperclip, 13., theme.muted)),
                             )
                             .when(show_keys, |d| d.child(ui::kbd("alt-a", cx)))
-                            .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1p5().child(sandbox_picker).child(folder_picker).child(model_picker).child(subagent_picker))
+                            .child(div().flex_1().min_w_0().flex().flex_wrap().gap_1p5().child(sandbox_picker).child(folder_picker).child(model_picker))
                             .child(div().flex_none().child(ui::kbd("enter", cx)))
                             .child(
                                 ui::button("ns-start", "Start")

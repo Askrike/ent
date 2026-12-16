@@ -1367,6 +1367,14 @@ impl SessionView {
         let _ = window;
         div()
             .key_context("Transcript")
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    if crate::selectable::has_selection() && !this.focus_handle.is_focused(window) {
+                        this.focus_handle.focus(window, cx);
+                    }
+                }),
+            )
             .relative()
             .flex_1()
             .min_h_0()
@@ -1549,7 +1557,7 @@ fn session_status(session: Option<&Session>, asks: bool, theme: &Theme) -> (Shar
 
 
 pub(crate) fn render_block(index: usize, block_ix: usize, block: &Block, theme: &Theme) -> AnyElement {
-    items::markdown_block(&format!("md-{index}-{block_ix}"), block, theme, 14., None)
+    items::markdown_block(&format!("md-{index}-{block_ix}"), (index, block_ix, 0), block, theme, 14., None)
 }
 
 #[derive(Clone)]

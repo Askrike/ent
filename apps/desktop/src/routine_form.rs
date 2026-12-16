@@ -412,7 +412,11 @@ impl RoutineForm {
             }
         } else {
             body["place"] = if self.each == "template" { json!({ "kind": "template", "template": self.template }) } else { json!({ "kind": if self.each == "fork" { "fork" } else { "sandbox" }, "sandbox": self.sandbox }) };
-            body["sessionOpts"] = original.and_then(|r| r.session_opts.clone()).unwrap_or_else(|| json!({}));
+            let mut session_opts = original.and_then(|r| r.session_opts.clone()).unwrap_or_else(|| json!({}));
+            if let Some(opts) = session_opts.as_object_mut() {
+                opts.remove("subagentModel");
+            }
+            body["sessionOpts"] = session_opts;
         }
         if self.mode != Mode::Edit && !self.active {
             body["status"] = json!("paused");

@@ -12,7 +12,6 @@ pub const MODELS: [ModelOption; 4] = [
 ];
 
 pub const ACCOUNT_DEFAULT: &str = "Claude's default";
-pub const SUBAGENTS_AS_USUAL: &str = "Subagents as usual";
 
 fn contains_word(text: &str, word: &str) -> bool {
     let text = text.to_ascii_lowercase();
@@ -50,9 +49,6 @@ pub fn label(model: &str) -> String {
 }
 
 pub fn subagent_label(model: &str) -> String {
-    if model.is_empty() {
-        return SUBAGENTS_AS_USUAL.to_string();
-    }
     format!("{} subagents", label(model))
 }
 
@@ -70,12 +66,6 @@ pub fn model_values(default: &str) -> Vec<(String, String)> {
         values.push((default, text));
     }
     values
-}
-
-pub fn subagent_values() -> Vec<(String, String)> {
-    std::iter::once((String::new(), SUBAGENTS_AS_USUAL.to_string()))
-        .chain(MODELS.iter().map(|o| (o.value.to_string(), subagent_label(o.value))))
-        .collect()
 }
 
 #[cfg(test)]
@@ -97,7 +87,6 @@ mod tests {
         assert_eq!(label("opus"), "Opus 5.5");
         assert_eq!(label("claude-opus-4-1"), "Opus 5.5 · claude-opus-4-1");
         assert_eq!(label(""), ACCOUNT_DEFAULT);
-        assert_eq!(subagent_label(""), SUBAGENTS_AS_USUAL);
         assert_eq!(subagent_label("claude-haiku-5-5"), "Haiku 5.5 subagents");
     }
 

@@ -38,7 +38,6 @@ pub enum Confirm {
 #[derive(Clone, PartialEq)]
 pub enum Pick {
     SessionModel,
-    Subagent,
     AutoStop,
     Timezone,
     TokenExpiry,
@@ -672,13 +671,8 @@ impl SettingsPage {
         });
     }
 
-    fn set_session_model(&mut self, model: Option<String>, subagent: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
-        let current = self.integrations.as_ref().map(|i| i.session_model.clone()).unwrap_or_default();
-        let body = match (&model, &subagent) {
-            (Some(model), _) => json!({ "model": model }),
-            (None, Some(subagent)) => json!({ "model": current.model, "subagentModel": subagent }),
-            _ => return,
-        };
+    fn set_session_model(&mut self, model: String, window: &mut Window, cx: &mut Context<Self>) {
+        let body = json!({ "model": model, "subagentModel": "" });
         self.run(
             Some("session-model"),
             window,
@@ -686,18 +680,9 @@ impl SettingsPage {
             move |c| call::<Value>(c, Method::PUT, "/api/v1/integrations/session-model", Some(body)),
             move |this, _, _, cx| {
                 if let Some(integrations) = this.integrations.as_mut() {
-                    if let Some(model) = &model {
-                        integrations.session_model.model = model.clone();
-                    }
-                    if let Some(subagent) = &subagent {
-                        integrations.session_model.subagent_model = subagent.clone();
-                    }
+                    integrations.session_model.model = model.clone();
                 }
-                if model.is_some() {
-                    this.toast("Session model saved", Some("New sessions will start with it.".into()), cx);
-                } else {
-                    this.toast("Subagent model saved", Some("New sessions will use it.".into()), cx);
-                }
+                this.toast("Session model saved", Some("New sessions will start with it.".into()), cx);
                 this.store.update(cx, |store, cx| store.load_integrations(cx));
             },
         );
@@ -981,8 +966,7 @@ impl SettingsPage {
         window.blur(cx);
         cx.notify();
         match pick {
-            Pick::SessionModel => self.set_session_model(Some(value), None, window, cx),
-            Pick::Subagent => self.set_session_model(None, Some(value), window, cx),
+            Pick::SessionModel => self.set_session_model(value, window, cx),
             Pick::AutoStop => self.set_auto_stop(value, window, cx),
             Pick::Timezone => self.set_timezone(value, window, cx),
             Pick::TokenExpiry => self.token_expiry = value,
@@ -1932,38 +1916,16 @@ impl SettingsPage {
         let mut models: Vec<(String, String)> = crate::models::MODELS.iter().map(|m| (m.value.to_string(), m.label.to_string())).collect();
         models.push((String::new(), crate::models::ACCOUNT_DEFAULT.to_string()));
         let model_text = models.iter().find(|m| m.0 == current).map(|m| m.1.clone()).unwrap_or_else(|| crate::models::label(&setting.model));
-        let subagents: Vec<(String, String)> = crate::models::subagent_values();
-        let subagent_text = subagents.iter().find(|m| m.0 == setting.subagent_model).map(|m| m.1.clone()).unwrap_or_else(|| crate::models::subagent_label(&setting.subagent_model));
         let model_select = self.select(Pick::SessionModel, model_text, models, current, false, busy, cx);
-        let subagent_select = self.select(Pick::Subagent, subagent_text, subagents, setting.subagent_model.clone(), false, busy, cx);
         let body = card_body()
             .child(head(
                 Some(logo_box(Glyph::Asterisk, &theme).into_any_element()),
                 "Session model",
                 Vec::new(),
-                Some("The model new Claude sessions start with, and the model their subagents use. You can pick others when starting a session, and change the session's model from inside it.".into()),
+                Some("The model new Claude sessions start with. You can pick another when starting a session, and change the session's model from inside it.".into()),
                 vec![model_select],
                 &theme,
             ))
-            .child(
-                div()
-                    .pt_3()
-                    .border_t_1()
-                    .border_color(theme.border)
-                    .flex()
-                    .items_start()
-                    .gap_3()
-                    .child(
-                        div()
-                            .flex_1().min_w_0()
-                            .flex()
-                            .flex_col()
-                            .gap_0p5()
-                            .child(div().text_size(px(12.5)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("Subagents"))
-                            .child(div().text_size(px(12.5)).line_height(px(18.)).text_color(theme.muted).child("Agents the session launches use this model unless it asks for another. Pick Opus under a Fable session to plan with Fable and build with Opus.")),
-                    )
-                    .child(subagent_select),
-            )
             .children(self.error("session-model", &theme));
         card("settings-session-model", &theme).child(body).into_any_element()
     }
@@ -2364,7 +2326,6 @@ fn pct(used: u32, limit: u32) -> f64 {
 fn pick_key(pick: &Pick) -> String {
     match pick {
         Pick::SessionModel => "model".into(),
-        Pick::Subagent => "subagent".into(),
         Pick::AutoStop => "auto-stop".into(),
         Pick::Timezone => "timezone".into(),
         Pick::TokenExpiry => "token-expiry".into(),
