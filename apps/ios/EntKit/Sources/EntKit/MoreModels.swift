@@ -585,18 +585,33 @@ public struct Integrations: Decodable, Sendable, Equatable {
         }
     }
 
+    public struct Claude: Decodable, Sendable, Equatable {
+        public var configured: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case configured
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            configured = c.value(.configured, or: false)
+        }
+    }
+
     public var github: GitHub?
     public var sessionModel: Model?
+    public var claude: Claude?
     public var git: GitIdentity
 
     enum CodingKeys: String, CodingKey {
-        case github, sessionModel, git
+        case github, sessionModel, claude, git
     }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         github = c.optional(.github)
         sessionModel = c.optional(.sessionModel)
+        claude = c.optional(.claude)
         git = c.value(.git, or: GitIdentity())
     }
 }

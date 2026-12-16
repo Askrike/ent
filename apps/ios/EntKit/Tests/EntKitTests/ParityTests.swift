@@ -132,6 +132,7 @@ import FoundationNetworking
         #expect(model.model == "claude-sonnet-5-5")
         #expect(model.subagentModel == "claude-haiku-5-5")
         #expect(model.modelChoices.first { $0.value == "claude-sonnet-5-5" }?.label == "Sonnet 5.5 (default)")
+        #expect(!model.claudeMissing)
         model.model = "claude-fable-5-2"
         model.subagentModel = "claude-opus-5-5"
         model.prompt = "Plan it"
@@ -167,6 +168,21 @@ import FoundationNetworking
         let elsewhere = URL(string: "https://billing.ent.example.com/portal")!
         #expect(await account.signedInURL(elsewhere) == elsewhere)
         #expect(transport.requests("POST", "/api/v1/auth/login-link").count == 1)
+    }
+
+    @Test func warnsWhenClaudeIsNotSignedInAndLinksItsSettings() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/sandboxes", json: "[]")
+        transport.on("GET", "/api/v1/sessions", json: "[]")
+        transport.on("GET", "/api/v1/integrations", json: #"{"claude":{"configured":false},"sessionModel":{"model":"claude-opus-5-5"}}"#)
+        transport.on("POST", "/api/v1/auth/login-link", status: 201, json: #"{"url":"https://ent.example.com/auth/link?code=c","next":"/settings#claude"}"#)
+        let account = account(transport)
+        await account.reload()
+        let model = NewSessionModel(account: account)
+        await model.loadDefaults()
+        #expect(model.claudeMissing)
+        #expect(account.claudeSettingsURL.absoluteString == "https://ent.example.com/settings#claude")
+        #expect(await account.signedInURL(account.claudeSettingsURL).absoluteString == "https://ent.example.com/auth/link?code=c")
     }
 
     @Test func fallsBackToThePlainPageOnOlderServers() async throws {

@@ -113,6 +113,7 @@ public final class NewSessionModel {
     public var subagentModel = "" {
         didSet { subagentModelTouched = true }
     }
+    public private(set) var claudeMissing = false
     public private(set) var defaultModel: String?
     public private(set) var defaultSubagentModel: String?
     @ObservationIgnored private var modelTouched = false
@@ -152,7 +153,9 @@ public final class NewSessionModel {
     }
 
     public func loadDefaults() async {
-        guard defaultModel == nil, let settings = try? await account.client.integrations().sessionModel else { return }
+        guard defaultModel == nil, let integrations = try? await account.client.integrations() else { return }
+        claudeMissing = integrations.claude.map { !$0.configured } ?? false
+        guard let settings = integrations.sessionModel else { return }
         defaultModel = settings.model
         defaultSubagentModel = settings.subagentModel
         if !modelTouched {

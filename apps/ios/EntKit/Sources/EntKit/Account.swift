@@ -409,8 +409,15 @@ public final class Account {
         var next = components?.percentEncodedPath ?? ""
         if next.isEmpty { next = "/" }
         if let query = components?.percentEncodedQuery, !query.isEmpty { next += "?" + query }
+        if let fragment = components?.percentEncodedFragment, !fragment.isEmpty { next += "#" + fragment }
         guard let link = try? await client.loginLink(next: next), link.next == next, let signed = URL(string: link.url) else { return url }
         return signed
+    }
+
+    public var claudeSettingsURL: URL {
+        var components = URLComponents(url: client.dashboardURL("/settings"), resolvingAgainstBaseURL: false)!
+        components.fragment = "claude"
+        return components.url!
     }
 
     public func desktopURL(sandboxName: String) -> URL {

@@ -26,6 +26,15 @@ struct NewSessionView: View {
                         DictationButton(dictation: dictation, text: $model.prompt)
                     }
                 }
+                if model.claudeMissing, model.progress == nil {
+                    Section {
+                        Text("Sessions run on your own Claude subscription. Sign in to Claude first, then come back and tap Start.")
+                            .fixedSize(horizontal: false, vertical: true)
+                        SignedInLink(account: model.account, url: model.account.claudeSettingsURL) {
+                            Label("Sign In to Claude", systemImage: "safari")
+                        }
+                    }
+                }
                 if let failure = model.failure {
                     Section {
                         FailureText(failure: failure)
