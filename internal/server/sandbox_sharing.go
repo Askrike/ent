@@ -240,11 +240,11 @@ func (s *Server) handleShareSandbox(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user, err := s.store.UserByLogin(ctx, login)
 	if errors.Is(err, store.ErrNotFound) {
-		next := "ask an admin to add them first"
 		if principalFrom(ctx).admin() {
-			next = "add them in Admin → Users first"
+			writeError(w, http.StatusNotFound, "nobody named "+login+" uses this ent server: add them in Admin → Users first")
+			return
 		}
-		writeError(w, http.StatusNotFound, "nobody named "+login+" uses this ent server: "+next)
+		writeError(w, http.StatusNotFound, "nobody named "+login+" has an account here yet: check the spelling of their GitHub login, or share once they have signed in")
 		return
 	}
 	if err != nil {
