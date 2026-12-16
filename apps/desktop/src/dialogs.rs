@@ -3,7 +3,6 @@ use gpui::{
     Subscription, Window, actions, div, prelude::*, px,
 };
 
-use crate::api::Size;
 use crate::input::{InputEvent, TextInput};
 use crate::theme::ActiveTheme;
 use crate::ui::button;
@@ -18,7 +17,6 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 pub enum DialogEvent {
-    NewSandbox { name: String, size: String },
     Rename { sandbox_id: String, name: String },
     Fork { sandbox_id: String, name: String },
     SaveTemplate { sandbox_id: String, name: String },
@@ -45,7 +43,6 @@ pub struct Choice {
 }
 
 pub enum Kind {
-    NewSandbox,
     Rename { sandbox_id: String },
     Fork { sandbox_id: String },
     SaveTemplate { sandbox_id: String },
@@ -58,7 +55,7 @@ pub enum Kind {
 
 impl Kind {
     fn confirm_only(&self) -> bool {
-        matches!(self, Kind::Power { .. } | Kind::Confirm { .. })
+        matches!(self, Kind::Power { .. } | Kind::Confirm { .. } | Kind::Delete { .. })
     }
 }
 
@@ -88,43 +85,6 @@ impl Dialog {
             input.read(cx).focus_handle(cx).focus(window, cx);
         }
         Self { kind, input, choices, selected, note: None, confirm_focus, _subscription: subscription }
-    }
-
-    pub fn new_sandbox(sizes: &[Size], window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| TextInput::new(cx, "Name (optional, a random name otherwise)"));
-        let choices: Vec<Choice> = sizes
-            .iter()
-            .map(|s| Choice {
-                id: s.name.clone(),
-                label: s.name.clone().into(),
-                detail: s.summary().into(),
-            })
-            .collect();
-        let wanted = sizes.iter().find(|s| s.default).map(|s| s.name.as_str()).unwrap_or("medium");
-        let selected = choices.iter().position(|c| c.id == wanted).unwrap_or(0);
-        Self::build(Kind::NewSandbox, input, choices, selected, window, cx)
-    }
-
-    pub fn retry_new_sandbox(sizes: &[Size], name: &str, size: &str, error: &crate::api::ApiError, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut dialog = Self::new_sandbox(sizes, window, cx);
-        let name = name.to_string();
-        dialog.input.update(cx, |input, cx| input.set_text(name, cx));
-        let fitting = error.fits.as_ref().and_then(|fits| {
-            sizes
-                .iter()
-                .filter(|s| s.cpus <= fits.cpus && s.memory_mb <= fits.memory_mb && s.disk_gb <= fits.disk_gb)
-                .max_by_key(|s| (s.memory_mb, s.cpus, s.disk_gb))
-        });
-        let wanted = fitting.map(|s| s.name.as_str()).unwrap_or(size);
-        if let Some(i) = dialog.choices.iter().position(|c| c.id == wanted) {
-            dialog.selected = i;
-        }
-        let mut note = error.message.clone();
-        if let Some(fit) = fitting.filter(|f| f.name != size) {
-            note.push_str(&format!(" {} is picked now, the largest size that fits.", fit.name));
-        }
-        dialog.note = Some(note.into());
-        dialog
     }
 
     pub fn power(sandbox_id: String, name: String, restart: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
@@ -169,9 +129,7 @@ impl Dialog {
 
     fn confirm(&mut self, cx: &mut Context<Self>) {
         let text = self.input.read(cx).text().trim().to_string();
-        let choice = self.choices.get(self.selected).map(|c| c.id.clone());
         match &self.kind {
-            Kind::NewSandbox => cx.emit(DialogEvent::NewSandbox { name: text, size: choice.unwrap_or_default() }),
             Kind::Rename { sandbox_id } => {
                 if text.is_empty() {
                     return;
@@ -185,12 +143,7 @@ impl Dialog {
                 }
                 cx.emit(DialogEvent::SaveTemplate { sandbox_id: sandbox_id.clone(), name: text });
             }
-            Kind::Delete { sandbox_id, name } => {
-                if &text != name {
-                    return self.warn("Type the sandbox's name exactly to delete it.", cx);
-                }
-                cx.emit(DialogEvent::Delete { sandbox_id: sandbox_id.clone() });
-            }
+            Kind::Delete { sandbox_id, .. } => cx.emit(DialogEvent::Delete { sandbox_id: sandbox_id.clone() }),
             Kind::Power { sandbox_id, restart, .. } => cx.emit(DialogEvent::Power { sandbox_id: sandbox_id.clone(), restart: *restart }),
             Kind::FromTemplate { template } => cx.emit(DialogEvent::FromTemplate { template: template.clone(), name: text }),
             Kind::EnvVar => {
@@ -235,13 +188,17 @@ impl Render for Dialog {
                 (format!("Restart {name}?").into(), "This reboots the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Restart sandbox".into(), "")
             }
             Kind::Power { name, restart: false, .. } => {
-                (format!("Stop {name}?").into(), "This shuts the sandbox down and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Stop sandbox".into(), "")
+                (format!("Stop {name}?").into(), "This shuts down the sandbox and ends everything running in it, including terminals, dev servers and Claude sessions. Files on its disk are kept.".into(), "Stop sandbox".into(), "")
             }
-            Kind::NewSandbox => ("New sandbox".into(), "A fresh Linux sandbox with Claude Code, Chrome and your GitHub access.".into(), "Create Sandbox".into(), "Size"),
             Kind::Rename { .. } => ("Rename sandbox".into(), "".into(), "Rename".into(), ""),
             Kind::Fork { .. } => ("Fork sandbox".into(), "A new sandbox with a copy of this one's disk. Leave the name empty for a random one.".into(), "Fork".into(), ""),
             Kind::SaveTemplate { .. } => ("Save as template".into(), "New sandboxes can start from a copy of this disk. The sandbox pauses for a moment while it is copied.".into(), "Save Template".into(), ""),
-            Kind::Delete { .. } => ("Delete sandbox".into(), "This deletes the sandbox and its disk for good. Type its name to confirm.".into(), "Delete".into(), ""),
+            Kind::Delete { name, .. } => (
+                format!("Delete {name}?").into(),
+                "This permanently deletes the sandbox and its disk, including any uncommitted work. Pushed branches on GitHub are not affected.".into(),
+                "Delete sandbox".into(),
+                "",
+            ),
             Kind::FromTemplate { .. } => ("New sandbox from template".into(), "Leave the name empty for a random one.".into(), "Create Sandbox".into(), ""),
             Kind::EnvVar => ("Environment variable".into(), "Every sandbox you own sees it within seconds, running ones included. Write NAME=value.".into(), "Save".into(), ""),
         };
@@ -290,7 +247,7 @@ impl Render for Dialog {
             .child(self.input.clone());
         let has_choices = !self.choices.is_empty();
         let confirm_only = self.kind.confirm_only();
-        let danger = matches!(self.kind, Kind::Confirm { danger: true, .. });
+        let danger = matches!(self.kind, Kind::Confirm { danger: true, .. } | Kind::Delete { .. });
         let mut parts: Vec<gpui::AnyElement> = Vec::new();
         if !confirm_only {
             if has_choices {

@@ -252,6 +252,27 @@ func (c *Client) Status(ctx context.Context) (api.Status, error) {
 }
 
 func (c *Client) ListSandboxes(ctx context.Context) ([]api.Sandbox, error) {
+	var mine, shared []api.Sandbox
+	if err := c.Do(ctx, http.MethodGet, sandboxesPath+"?scope=mine", nil, &mine); err != nil {
+		return nil, err
+	}
+	if err := c.Do(ctx, http.MethodGet, sandboxesPath+"?scope=shared", nil, &shared); err != nil {
+		return nil, err
+	}
+	listed := make(map[string]bool, len(mine))
+	for _, sb := range mine {
+		listed[sb.ID] = true
+	}
+	for _, sb := range shared {
+		if !listed[sb.ID] {
+			mine = append(mine, sb)
+			listed[sb.ID] = true
+		}
+	}
+	return mine, nil
+}
+
+func (c *Client) ListEverySandbox(ctx context.Context) ([]api.Sandbox, error) {
 	var out []api.Sandbox
 	return out, c.Do(ctx, http.MethodGet, sandboxesPath, nil, &out)
 }
@@ -268,7 +289,7 @@ func (c *Client) ListSessions(ctx context.Context, sandbox string) ([]api.Claude
 
 func (c *Client) ListAllSessions(ctx context.Context) ([]api.ClaudeSession, error) {
 	var out []api.ClaudeSession
-	return out, c.Do(ctx, http.MethodGet, "/api/v1/sessions", nil, &out)
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/sessions?scope=mine", nil, &out)
 }
 
 func (c *Client) sessionPath(sandbox, id string) string {

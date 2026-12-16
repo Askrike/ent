@@ -221,7 +221,7 @@ func statusCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			sbs, err := c.ListSandboxes(ctx)
+			sbs, err := c.ListEverySandbox(ctx)
 			if err != nil {
 				return err
 			}
