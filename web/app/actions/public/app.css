@@ -8537,6 +8537,7 @@ body:has(.ask-done.is-sending) .transcript-waiting {
 .routine-card-actions {
   display: flex;
   gap: 6px;
+  margin-left: auto;
 }
 
 .routine-card-detail {
