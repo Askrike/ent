@@ -12559,6 +12559,8 @@ video.file-media {
 @media (pointer: coarse) {
   .install-cli-os button {
     padding: 7px 12px;
+  }
+}
 
 .auth-top-actions {
   display: flex;
