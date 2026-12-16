@@ -326,7 +326,7 @@ func TestSlackInstallFromPastedBotToken(t *testing.T) {
 	if rec := post(`{"botToken":"xoxp-user"}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("user token: %d %s", rec.Code, rec.Body)
 	}
-	if rec := post(`{"botToken":"xoxb-wrong"}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_auth") {
+	if rec := post(`{"botToken":"xoxb-wrong"}`); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_auth") || !strings.Contains(rec.Body.String(), "starts with xoxb-") {
 		t.Fatalf("rejected token: %d %s", rec.Code, rec.Body)
 	}
 	rec := post(`{"botToken":" xoxb-from-slack "}`)

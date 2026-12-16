@@ -224,7 +224,7 @@ func (s *Server) handleAdminSlackApp(w http.ResponseWriter, r *http.Request) {
 		raw, _ := json.Marshal(s.slackManifest(botName))
 		var created manifestCreated
 		if err := slack.CallForm(ctx, "apps.manifest.create", url.Values{"token": {token}, "manifest": {string(raw)}}, "", "", &created); err != nil {
-			writeError(w, http.StatusBadGateway, "Slack did not create the app: "+err.Error())
+			writeError(w, http.StatusBadGateway, slackTokenProblem("Slack did not create the app", "Generate a new configuration token under Your Apps in Slack (they expire after 12 hours) and paste all of it.", err))
 			return
 		}
 		appID, clientID = created.AppID, created.Credentials.ClientID
@@ -556,7 +556,7 @@ func (s *Server) handleAdminAddSlackInstall(w http.ResponseWriter, r *http.Reque
 	}
 	var who slackAuthTest
 	if err := slack.CallForm(ctx, "auth.test", url.Values{"token": {token}}, "", "", &who); err != nil {
-		writeError(w, http.StatusBadRequest, "Slack did not accept the token: "+err.Error())
+		writeError(w, http.StatusBadRequest, slackTokenProblem("Slack did not accept that token", "Copy the Bot User OAuth Token (it starts with xoxb-) from the app's OAuth & Permissions page in Slack.", err))
 		return
 	}
 	if who.BotID == "" || who.TeamID == "" {
@@ -711,4 +711,15 @@ func (s *Server) forgetSlackLinks(ctx context.Context, userID string) {
 	if err != nil {
 		s.log.Warn("removing a deleted user's Slack links failed", "user", userID, "err", err)
 	}
+}
+
+func slackTokenProblem(what, next string, err error) string {
+	var apiErr *slack.APIError
+	if errors.As(err, &apiErr) {
+		if apiErr.Code == "invalid_auth" || apiErr.Code == "not_authed" || apiErr.Code == "token_expired" || apiErr.Code == "token_revoked" {
+			return what + " (" + apiErr.Code + "). " + next
+		}
+		return what + " (" + apiErr.Code + ")."
+	}
+	return what + ": " + err.Error()
 }
