@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  Self-host it, or use the hosted version at <a href="https://ent.garden"><b>ent.garden</b></a>.
+  <a href="https://ent.garden"><img src="docs/assets/ent-garden-button.svg" alt="Try hosted ent at ent.garden" height="48"></a>
 </p>
 
 <p align="center">
