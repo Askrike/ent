@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Askrike/ent/internal/release"
+	"github.com/Askrike/ent/internal/serverupdate"
 	"github.com/Askrike/ent/internal/version"
 )
 
@@ -125,6 +127,28 @@ func releaseCmd() *cobra.Command {
 		},
 	}
 	verify.Flags().StringVar(&publicKeyFlag, "public-key", "", "release public key (default: the one built into this binary)")
-	cmd.AddCommand(keygen, publicKey, sign, verify)
+	var commit, webArchive, out string
+	var commitTime int64
+	manifest := &cobra.Command{
+		Use:   "manifest <dist-file>...",
+		Short: "Write the manifest that ent server update reads, listing each file's checksum",
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			m, err := serverupdate.Build(version.Version, commit, commitTime, args, webArchive)
+			if err != nil {
+				return err
+			}
+			b, err := json.MarshalIndent(m, "", "  ")
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(out, append(b, '\n'), 0o644)
+		},
+	}
+	manifest.Flags().StringVar(&commit, "commit", "", "git commit the build is from")
+	manifest.Flags().Int64Var(&commitTime, "commit-time", 0, "commit time in Unix seconds, which orders builds")
+	manifest.Flags().StringVar(&webArchive, "web", "", "tar.gz of the web/ directory")
+	manifest.Flags().StringVar(&out, "out", serverupdate.ManifestName, "where to write the manifest")
+	cmd.AddCommand(keygen, publicKey, sign, verify, manifest)
 	return cmd
 }
