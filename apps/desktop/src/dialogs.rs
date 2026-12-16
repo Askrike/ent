@@ -23,7 +23,6 @@ pub enum DialogEvent {
     Delete { sandbox_id: String },
     Power { sandbox_id: String, restart: bool },
     FromTemplate { template: String, name: String },
-    EnvVar { key: String, value: String },
     Confirmed,
     Dismiss,
 }
@@ -41,7 +40,6 @@ pub enum Kind {
     Delete { sandbox_id: String, name: String },
     Power { sandbox_id: String, name: String, restart: bool },
     FromTemplate { template: String },
-    EnvVar,
     Confirm { title: String, detail: String, label: String, danger: bool },
 }
 
@@ -138,16 +136,6 @@ impl Dialog {
             Kind::Delete { sandbox_id, .. } => cx.emit(DialogEvent::Delete { sandbox_id: sandbox_id.clone() }),
             Kind::Power { sandbox_id, restart, .. } => cx.emit(DialogEvent::Power { sandbox_id: sandbox_id.clone(), restart: *restart }),
             Kind::FromTemplate { template } => cx.emit(DialogEvent::FromTemplate { template: template.clone(), name: text }),
-            Kind::EnvVar => {
-                let Some((key, value)) = text.split_once('=') else {
-                    return self.warn("Write it as NAME=value.", cx);
-                };
-                let key = key.trim();
-                if key.is_empty() || !key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-                    return self.warn("Names use letters, digits and underscores.", cx);
-                }
-                cx.emit(DialogEvent::EnvVar { key: key.to_string(), value: value.trim().to_string() });
-            }
             Kind::Confirm { .. } => cx.emit(DialogEvent::Confirmed),
         }
     }
@@ -192,7 +180,6 @@ impl Render for Dialog {
                 "",
             ),
             Kind::FromTemplate { .. } => ("New sandbox from template".into(), "Leave the name empty for a random one.".into(), "Create Sandbox".into(), ""),
-            Kind::EnvVar => ("Environment variable".into(), "Every sandbox you own sees it within seconds, running ones included. Write NAME=value.".into(), "Save".into(), ""),
         };
         let choices = div()
             .flex()
