@@ -694,8 +694,6 @@ impl Workspace {
                 Some(theme.warning)
             } else if session.working || session.starting {
                 Some(theme.link)
-            } else if session.unread {
-                Some(theme.text)
             } else {
                 None
             };
