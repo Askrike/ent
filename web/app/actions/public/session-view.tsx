@@ -809,7 +809,7 @@ export const SessionView = clientEntry(
         deliveringNow.size > 0 || sendingToIdle.size > 0 ? messages.filter((message) => !deliveringNow.has(message.id) && !sendingToIdle.has(message.text.trim())) : messages
       let mailboxWaiting = waitingMessages(mailboxMessages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
-      let signingIn = activity !== undefined && (toolKind(activity.tool) === 'login' || toolKind(activity.tool) === 'connect' || toolKind(activity.tool) === 'secret')
+      let signingIn = (session.running && !!(session.signIn || session.secret)) || (activity !== undefined && (toolKind(activity.tool) === 'login' || toolKind(activity.tool) === 'connect' || toolKind(activity.tool) === 'secret'))
       let emptySoFar = items.length === 0 && outgoing.length === 0
       if (!emptySoFar || backlogSettled) shownStarting = false
       let starting = emptySoFar && (session.starting || shownStarting)

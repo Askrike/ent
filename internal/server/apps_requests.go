@@ -33,6 +33,22 @@ func (s *Server) publishAppRequest(e *appRequestEntry) {
 	s.events.Publish(api.Event{Type: api.EventAppRequest, Sandbox: &sb, UserID: e.userID, AppRequest: &req})
 	close(e.changed)
 	e.changed = make(chan struct{})
+	if req.ClaudeID != "" {
+		go s.publishSessions(req.SandboxID)
+	}
+}
+
+func (s *Server) askingApps() map[string]string {
+	s.apps.mu.Lock()
+	defer s.apps.mu.Unlock()
+	s.appRequestsLocked()
+	names := map[string]string{}
+	for _, e := range s.apps.requests {
+		if e.req.ClaudeID != "" && e.req.State == api.AppRequestAsking {
+			names[e.req.ClaudeID] = accountLabel(e.req.AppName, e.req.Account)
+		}
+	}
+	return names
 }
 
 func (s *Server) appConnectURL(appID, account, requestID string) string {

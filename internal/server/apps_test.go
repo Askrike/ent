@@ -233,6 +233,12 @@ func TestAppConnectFromChatEndToEnd(t *testing.T) {
 		t.Fatalf("connect URL: %s", created.Request.ConnectURL)
 	}
 
+	sessions := []api.ClaudeSession{{ID: "c1", SandboxID: sandbox.ID, Running: true, Working: true}}
+	s.annotateSessions(t.Context(), sessions)
+	if sessions[0].SignIn != "Fake Tracker" {
+		t.Fatalf("a session waiting for a Connect card should need the person: %+v", sessions[0])
+	}
+
 	waited := make(chan api.AppRequest, 1)
 	go func() {
 		out, _ := s.waitAppRequest(context.Background(), created.Request.ID, sandbox.ID, api.AppRequestAsking)
@@ -250,6 +256,12 @@ func TestAppConnectFromChatEndToEnd(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("waiting request did not wake up")
+	}
+
+	settled := []api.ClaudeSession{{ID: "c1", SandboxID: sandbox.ID, Running: true, Working: true}}
+	s.annotateSessions(t.Context(), settled)
+	if settled[0].SignIn != "" {
+		t.Fatalf("a connected card still needs the person: %+v", settled[0])
 	}
 
 	after := s.appTools(t.Context(), member.ID)

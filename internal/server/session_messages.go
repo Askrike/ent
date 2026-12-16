@@ -280,7 +280,11 @@ func (s *Server) annotateSessions(ctx context.Context, sessions []api.ClaudeSess
 	bySandbox := map[string]map[string]store.SessionRecord{}
 	signIns := s.askingSignIns()
 	secrets := s.askingSecrets()
+	connecting := s.askingApps()
 	for i := range sessions {
+		if app, ok := connecting[sessions[i].ID]; ok && sessions[i].Running {
+			sessions[i].SignIn = app
+		}
 		if site, ok := signIns[sessions[i].ID]; ok && sessions[i].Running {
 			sessions[i].SignIn = site
 		}

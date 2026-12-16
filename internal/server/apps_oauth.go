@@ -342,7 +342,7 @@ func appPage(w http.ResponseWriter, status int, title, message, link string) {
 	if status == http.StatusOK {
 		closer = `<script>if(window.opener){try{window.opener.postMessage({type:"ent-app-connected"},location.origin)}catch(e){}setTimeout(function(){window.close()},1200)}</script>`
 	}
-	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><title>%s</title><style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1rem}h1{font-size:1.3rem}a{color:inherit}</style></head><body><h1>%s</h1><p>%s</p>%s%s</body></html>`,
+	fmt.Fprintf(w, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><title>%s · ent</title><style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#fff;color:#171717;font:14px/1.5 ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;-webkit-font-smoothing:antialiased}main{max-width:440px;padding:32px;box-sizing:border-box;width:100%%}h1{font-size:18px;font-weight:600;letter-spacing:-.01em;margin:0 0 6px}p{color:#5f5f5f;margin:0 0 14px}a{color:#171717;font-weight:500}.k{display:inline-block;margin-bottom:20px;font-weight:600;color:#171717}@media (prefers-color-scheme:dark){body{background:#0a0a0a;color:#ededed}p{color:#a1a1a1}a,.k{color:#ededed}}</style></head><body><main><div class="k">ent</div><h1>%s</h1><p>%s</p>%s</main>%s</body></html>`,
 		html.EscapeString(title), html.EscapeString(title), html.EscapeString(message), more, closer)
 }
 
