@@ -51,7 +51,11 @@ func (s *Server) sandboxTokenFor(id string) string {
 func (s *Server) sandboxToken(ctx context.Context, rec store.SandboxRecord) (string, error) {
 	id, err := s.store.SandboxTokenID(ctx, rec.ID)
 	if err == nil {
-		return s.sandboxTokenFor(id), nil
+		raw := s.sandboxTokenFor(id)
+		if err := s.store.SetSandboxTokenHash(ctx, id, raw[:10], hashToken(raw)); err != nil {
+			return "", err
+		}
+		return raw, nil
 	}
 	if !errors.Is(err, store.ErrNotFound) {
 		return "", err

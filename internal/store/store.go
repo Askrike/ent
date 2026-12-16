@@ -402,6 +402,11 @@ func (s *Store) SandboxTokenID(ctx context.Context, sandboxID string) (string, e
 	return id, err
 }
 
+func (s *Store) SetSandboxTokenHash(ctx context.Context, tokenID, prefix, hash string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE api_tokens SET prefix = ?, hash = ? WHERE id = ? AND sandbox_id != '' AND hash != ?`, prefix, hash, tokenID, hash)
+	return err
+}
+
 func (s *Store) DeleteUserSandboxTokens(ctx context.Context, userID string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM api_tokens WHERE sandbox_id IN (SELECT id FROM sandboxes WHERE user_id = ? AND admin = 0)`, userID)
 	return err

@@ -247,3 +247,39 @@ func TestTheDashboardFollowsARenamedSandboxByItsOldNameButNothingElseDoes(t *tes
 		t.Fatalf("an old name now in use led to %s", sb.ID)
 	}
 }
+
+func TestSandboxTokenWorksAgainAfterItsStoredHashWentStale(t *testing.T) {
+	s := newTestServer(t)
+	ctx := context.Background()
+	admin := addUser(t, s, "admin", true)
+	sandbox := addSandbox(t, s, admin.ID, "sbstale", "")
+	token, err := s.sandboxToken(ctx, sandbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := s.store.SandboxTokenID(ctx, sandbox.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleToken := "bat_" + strings.TrimPrefix(token, "ent_")
+	if err := s.store.SetSandboxTokenHash(ctx, id, staleToken[:10], hashToken(staleToken)); err != nil {
+		t.Fatal(err)
+	}
+	if res := call(s, "GET", "/api/v1/sandboxes", token); res.Code != http.StatusUnauthorized {
+		t.Fatalf("stale hash still accepted the current token: %d", res.Code)
+	}
+
+	again, err := s.sandboxToken(ctx, sandbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again != token {
+		t.Fatal("sandbox token changed when its hash was refreshed")
+	}
+	if res := call(s, "GET", "/api/v1/sandboxes", token); res.Code != http.StatusOK {
+		t.Fatalf("refreshed sandbox token answered %d: %s", res.Code, res.Body.String())
+	}
+	if res := call(s, "GET", "/api/v1/sandboxes", staleToken); res.Code != http.StatusUnauthorized {
+		t.Fatalf("old token still accepted after refresh: %d", res.Code)
+	}
+}
