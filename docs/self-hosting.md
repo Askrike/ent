@@ -79,7 +79,9 @@ sudo ent server update --channel edge --install-timer 5m --health-url https://en
 sudo ent server update --remove-timer
 ```
 
-`--install-timer` adds a systemd timer that runs the same update at that interval, so the server keeps itself current. Each build is checked against the release public key built into the running binary; pass `--public-key` (or set `ENT_UPDATE_PUBLIC_KEY`) for a build without one or for a channel signed with another key. `--from <url>` reads the build from a mirror instead of GitHub. Builds are made with `make dist sign manifest` (see [Signed releases](#signed-releases)). Workers update separately, see [Updating](#updating).
+`--install-timer` adds a systemd timer that runs the same update at that interval, so the server keeps itself current. Each build is checked against the release public key built into the running binary; pass `--public-key` (or set `ENT_UPDATE_PUBLIC_KEY`) for a build without one or for a channel signed with another key. `--from <url>` reads the build from a mirror instead of GitHub. Builds are made with `make dist sign manifest` (see [Signed releases](#signed-releases)). Workers follow the server by themselves, see [Updating](#updating).
+
+Every server also tells its admins when a newer build is out, however it was installed. Two minutes after it starts and every six hours, it reads the signed manifest of its channel: the channel, mirror and key of the update timer when there is one, otherwise `--update-channel` (`ENT_UPDATE_CHANNEL`: `stable` by default, `edge`, or `off`), `--update-from` (`ENT_UPDATE_FROM`) and the key built in or in `ENT_UPDATE_PUBLIC_KEY`. When that build is newer than the running one, Admin shows it with the way to update this server: **Install now** when the update timer is installed, the `install-server.sh` command again for a Docker install, and `ent server update` otherwise. Each admin with notifications turned on gets one push notification per new build. Builds without a release key, and `dev` builds, do not check.
 
 ### Behind a reverse proxy
 

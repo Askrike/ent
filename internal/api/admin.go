@@ -143,6 +143,7 @@ type ServerUpdate struct {
 	CheckedAt    *time.Time `json:"checkedAt,omitempty"`
 	Error        string     `json:"error,omitempty"`
 	Install      string     `json:"install"`
+	Command      string     `json:"command,omitempty"`
 	Installing   bool       `json:"installing,omitempty"`
 }
 

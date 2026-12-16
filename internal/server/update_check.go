@@ -76,6 +76,21 @@ func installMethod() string {
 	return "manual"
 }
 
+func updateCommand(method, channel, baseURL string) string {
+	switch method {
+	case "timer":
+		return ""
+	case "docker":
+		host := strings.TrimPrefix(strings.TrimPrefix(baseURL, "https://"), "http://")
+		host, _, _ = strings.Cut(host, "/")
+		return "curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-server.sh | sudo sh -s -- " + host
+	}
+	if channel == "stable" {
+		return "sudo ent server update"
+	}
+	return "sudo ent server update --channel " + channel
+}
+
 func updateAvailable(m serverupdate.Manifest, commit string, at time.Time) bool {
 	return serverupdate.Newer(m, serverupdate.Deployed{Commit: commit, Time: at.Unix()}, true) == nil
 }
@@ -159,6 +174,7 @@ func (s *Server) serverUpdateView(ctx context.Context) *api.ServerUpdate {
 	var st updateState
 	s.store.SettingJSON(ctx, updateSettingKey, &st)
 	out := &api.ServerUpdate{Channel: src.channel, Current: version.Version, Install: installMethod()}
+	out.Command = updateCommand(out.Install, src.channel, s.cfg.BaseURL)
 	if !st.CheckedAt.IsZero() && st.Channel == src.channel {
 		out.Latest, out.LatestCommit, out.Available, out.Error = st.Latest, st.LatestCommit, st.Available, st.Error
 		checked := st.CheckedAt

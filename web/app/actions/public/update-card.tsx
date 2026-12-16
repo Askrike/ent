@@ -7,7 +7,7 @@ import { Icon } from './icons.tsx'
 import { toast } from './toast.ts'
 import type { ServerUpdate } from './types.ts'
 import { CodeBlock, Spinner } from './ui.tsx'
-import { updateCommand, updateHint } from './update-format.ts'
+import { updateHint } from './update-format.ts'
 
 export function UpdateCard(handle: Handle<{ update: ServerUpdate; now: number; onChange: (update: ServerUpdate) => void }>) {
   let busy: 'check' | 'install' | null = null
@@ -74,7 +74,7 @@ export function UpdateCard(handle: Handle<{ update: ServerUpdate; now: number; o
         ) : (
           <>
             <p class="hint">{updateHint(update)}</p>
-            {update.install !== 'timer' && <CodeBlock code={updateCommand(update)} />}
+            {update.command && <CodeBlock code={update.command} />}
           </>
         )}
         <div class="row-wrap">

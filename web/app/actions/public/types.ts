@@ -458,6 +458,7 @@ export interface ServerUpdate {
   checkedAt?: string
   error?: string
   install: 'timer' | 'docker' | 'manual'
+  command?: string
   installing?: boolean
 }
 

@@ -567,6 +567,8 @@ flowchart LR
 | `--web-dir` (`ENT_WEB_DIR`) | | Dashboard directory to run with Node 24 |
 | `--web-upstream` (`ENT_WEB_UPSTREAM`) | | URL of a dashboard that is already running |
 | `--dist-dir` (`ENT_DIST_DIR`) | | Directory with the `ent-*` and `ent-agent-*` binaries served to workers |
+| `--update-channel` (`ENT_UPDATE_CHANNEL`) | `stable` | Release channel Admin reports newer builds of: `stable`, `edge` or `off`; an update timer's own channel wins |
+| `--update-from` (`ENT_UPDATE_FROM`) | | Base URL of the build to check instead of the GitHub release, such as a mirror |
 | `--admin-github` (`ENT_ADMIN_GITHUB`) | | GitHub username of the admin; only that account can claim or keep the admin role |
 | `--secret-key-file` (`ENT_SECRET_KEY_FILE`) | `secrets.key` in `--data` | Key that encrypts secrets in the database; keep it outside `--data` (see [Secrets at rest](docs/self-hosting.md#secrets-at-rest)) |
 | `--trusted-proxy` (`ENT_TRUSTED_PROXIES`) | loopback only | IPs or CIDRs of reverse proxies whose `X-Forwarded-For` names the client, for rate limits and worker addresses |

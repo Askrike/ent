@@ -96,3 +96,16 @@ func TestServersWithoutAKeyOrOnDevBuildsDoNotCheck(t *testing.T) {
 		t.Fatalf("overview %+v", overview.Update)
 	}
 }
+
+func TestUpdateCommandFitsHowTheServerRuns(t *testing.T) {
+	for _, c := range []struct{ method, channel, want string }{
+		{"manual", "stable", "sudo ent server update"},
+		{"manual", "edge", "sudo ent server update --channel edge"},
+		{"docker", "stable", "curl -fsSL https://raw.githubusercontent.com/Askrike/ent/main/deploy/install-server.sh | sudo sh -s -- ent.example.com"},
+		{"timer", "edge", ""},
+	} {
+		if got := updateCommand(c.method, c.channel, "https://ent.example.com"); got != c.want {
+			t.Errorf("%s %s: %q", c.method, c.channel, got)
+		}
+	}
+}
