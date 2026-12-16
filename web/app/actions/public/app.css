@@ -4183,8 +4183,10 @@ kbd {
   transition: background 90ms ease;
 }
 
-.session-row:hover {
-  background: var(--hover);
+@media (hover: hover) {
+  .session-row:hover {
+    background: var(--hover);
+  }
 }
 
 .session-row:focus-visible {
@@ -4195,8 +4197,10 @@ kbd {
   background: color-mix(in srgb, var(--warn) 7%, transparent);
 }
 
-.session-row[data-state='waiting']:hover {
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
+@media (hover: hover) {
+  .session-row[data-state='waiting']:hover {
+    background: color-mix(in srgb, var(--warn) 12%, transparent);
+  }
 }
 
 .session-row-body {
