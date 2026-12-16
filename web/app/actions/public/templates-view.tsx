@@ -132,6 +132,7 @@ export const TemplatesView = clientEntry(
                       {hasSize(template) && (
                         <span class="num">{sizeSummary({ cpus: template.cpus ?? 0, memoryMB: template.memoryMB ?? 0, diskGB: template.diskGB ?? 0 })}</span>
                       )}
+                      {template.clean && <span>clean</span>}
                       {template.sourceName && (
                         <span class="truncate">
                           {'from '}

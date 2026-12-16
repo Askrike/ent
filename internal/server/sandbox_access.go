@@ -49,6 +49,9 @@ func (s *Server) sandboxTokenFor(id string) string {
 }
 
 func (s *Server) sandboxToken(ctx context.Context, rec store.SandboxRecord) (string, error) {
+	if rec.Clean {
+		return "", errors.New(cleanRefusal)
+	}
 	id, err := s.store.SandboxTokenID(ctx, rec.ID)
 	if err == nil {
 		raw := s.sandboxTokenFor(id)

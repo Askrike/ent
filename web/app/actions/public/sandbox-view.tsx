@@ -1001,6 +1001,15 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
                 {formatDate(sandbox.createdAt, handle.props.zone)}
                 {sandbox.forkedFrom && <ForkOrigin origin={sandbox.forkedFrom} />}
               </dd>
+              {sandbox.clean && (
+                <>
+                  <dt>Credentials</dt>
+                  <dd>
+                    None of yours
+                    <span class="muted">{' · clean sandbox: no Claude sign-in, GitHub access, Settings variables, apps or saved logins'}</span>
+                  </dd>
+                </>
+              )}
               <dt>Started</dt>
               <dd>
                 {running ? formatDate(sandbox.startedAt, handle.props.zone) : '—'}
@@ -1037,10 +1046,12 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
 
             <AutoStopCard sandbox={sandbox} now={now} onSandbox={handle.props.onSandbox} />
 
-            <ToggleCard icon="key" title="Admin sandbox" enabled={sandbox.admin} busy={adminBusy} error={adminError} onChange={(admin) => setAdmin(admin)}>
-              Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the
-              dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
-            </ToggleCard>
+            {!sandbox.clean && (
+              <ToggleCard icon="key" title="Admin sandbox" enabled={sandbox.admin} busy={adminBusy} error={adminError} onChange={(admin) => setAdmin(admin)}>
+                Gives this sandbox full access to its owner’s account instead of only the sandboxes it created. Claude Code inside can sign in to the
+                dashboard as that person, change their settings and manage all of their sandboxes. Only turn this on for a sandbox you trust.
+              </ToggleCard>
+            )}
           </>
         )}
 

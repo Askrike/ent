@@ -114,8 +114,18 @@ func sandboxMemory(rec store.SandboxRecord) string {
 			out += m.section
 		}
 	}
-	return out + sandboxRest
+	out += sandboxRest
+	if rec.Clean {
+		out += cleanSandboxNote
+	}
+	return out
 }
+
+const cleanSandboxNote = `
+## Clean sandbox
+
+This is a clean sandbox: it gets none of its owner's credentials. There is no Claude sign-in from ent, no GitHub access (git and gh work only with public repositories, or credentials set up inside this sandbox), none of the owner's Settings → Environment values, no connected apps and no saved logins. ` + "`request_login`" + `, ` + "`create_login`" + `, ` + "`save_login`" + `, ` + "`fill_secret`" + `, ` + "`request_secret`" + ` and ` + "`connect_app`" + ` are refused here, and the sections above about them do not apply. Only the environment variables given when the sandbox was created are set. Sign in to sites yourself in Chrome when a task needs it.
+`
 
 const sandboxSkillsDir = "/home/user/.claude/skills"
 

@@ -38,14 +38,15 @@ type TemplateRecord struct {
 	PendingSetup    string
 }
 
-const templateCols = `t.id, t.user_id, COALESCE(u.login, ''), t.name, t.sandbox_id, t.version, t.source_id, COALESCE(src.name, ''), t.setup, t.pending_id, t.pending_source_id, t.pending_setup, t.error, t.created_at, t.updated_at, COALESCE(b.node_id, ''), COALESCE(n.name, ''), COALESCE(b.size, ''), COALESCE(b.cpus, 0), COALESCE(b.memory_mb, 0), COALESCE(b.disk_gb, 0)`
+const templateCols = `t.id, t.user_id, COALESCE(u.login, ''), t.name, t.sandbox_id, t.version, t.source_id, COALESCE(src.name, ''), t.setup, t.pending_id, t.pending_source_id, t.pending_setup, t.error, t.created_at, t.updated_at, COALESCE(b.node_id, ''), COALESCE(n.name, ''), COALESCE(b.size, ''), COALESCE(b.cpus, 0), COALESCE(b.memory_mb, 0), COALESCE(b.disk_gb, 0), COALESCE(b.clean, 0)`
 
 const templateFrom = ` FROM templates t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN sandboxes src ON src.id = t.source_id LEFT JOIN sandboxes b ON b.id = CASE WHEN t.sandbox_id != '' THEN t.sandbox_id ELSE t.pending_id END LEFT JOIN nodes n ON n.id = b.node_id`
 
 func scanTemplate(row interface{ Scan(...any) error }) (TemplateRecord, error) {
 	var t TemplateRecord
 	var created, updated int64
-	err := row.Scan(&t.ID, &t.UserID, &t.Owner, &t.Name, &t.SandboxID, &t.Version, &t.SourceID, &t.SourceName, &t.Setup, &t.PendingID, &t.PendingSourceID, &t.PendingSetup, &t.Error, &created, &updated, &t.NodeID, &t.NodeName, &t.Size, &t.CPUs, &t.MemoryMB, &t.DiskGB)
+	var clean int
+	err := row.Scan(&t.ID, &t.UserID, &t.Owner, &t.Name, &t.SandboxID, &t.Version, &t.SourceID, &t.SourceName, &t.Setup, &t.PendingID, &t.PendingSourceID, &t.PendingSetup, &t.Error, &created, &updated, &t.NodeID, &t.NodeName, &t.Size, &t.CPUs, &t.MemoryMB, &t.DiskGB, &clean)
 	if errors.Is(err, sql.ErrNoRows) {
 		return t, ErrNotFound
 	}
@@ -54,6 +55,7 @@ func scanTemplate(row interface{ Scan(...any) error }) (TemplateRecord, error) {
 	}
 	t.CreatedAt = time.Unix(created, 0).UTC()
 	t.UpdatedAt = time.Unix(updated, 0).UTC()
+	t.Clean = clean == 1
 	switch {
 	case t.PendingID != "":
 		t.State = api.TemplateSaving

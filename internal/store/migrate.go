@@ -86,6 +86,7 @@ var migrations = []migration{
 	execAll(`ALTER TABLE claude_sessions ADD COLUMN subagent_model TEXT NOT NULL DEFAULT ''`),
 	execAll(`ALTER TABLE sandboxes ADD COLUMN active_at INTEGER`),
 	execAll(tokenScopesSchema...),
+	execAll(`ALTER TABLE sandboxes ADD COLUMN clean INTEGER NOT NULL DEFAULT 0`),
 }
 
 func schemaVersion(ctx context.Context, db *DB) (int, error) {

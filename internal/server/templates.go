@@ -314,6 +314,9 @@ func (s *Server) sandboxFromTemplate(ctx context.Context, tpl store.TemplateReco
 	if err != nil {
 		return backing, failWith(http.StatusBadRequest, err.Error())
 	}
+	if req.Clean && !backing.Clean {
+		return backing, failWith(http.StatusBadRequest, "template "+tpl.Name+" was saved from a sandbox with your credentials, so its disk still holds them: save a template from a clean sandbox instead")
+	}
 	return s.copySandbox(ctx, sandboxCopy{src: backing, name: name, owner: owner, parentID: parentID, size: size, template: &tpl, tools: req.Tools, node: strings.TrimSpace(req.Node), autoStop: autoStop})
 }
 

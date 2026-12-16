@@ -373,6 +373,7 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 			CreatedAt: time.Now().UTC(),
 			ParentID:  principalFrom(r.Context()).sandboxID,
 			UserID:    owner.ID,
+			Clean:     req.Clean,
 		},
 		Env:            req.Env,
 		DisabledTools:  api.ApplyTools(nil, req.Tools),
@@ -486,6 +487,10 @@ func (s *Server) handleUpdateSandbox(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	if req.Admin != nil && *req.Admin && rec.Clean {
+		writeError(w, http.StatusBadRequest, cleanAdminRefusal(rec))
+		return
+	}
 	if req.Name != nil {
 		name := strings.ToLower(strings.TrimSpace(*req.Name))
 		if !validSandboxName(name) {
@@ -565,7 +570,14 @@ func (s *Server) setSandboxTools(ctx context.Context, rec store.SandboxRecord, d
 	return nil
 }
 
+func cleanAdminRefusal(rec store.SandboxRecord) string {
+	return rec.Name + " is a clean sandbox: an admin sandbox gets a token with full access to your account, so a clean one cannot be made one"
+}
+
 func (s *Server) setSandboxAdmin(ctx context.Context, rec store.SandboxRecord, admin bool) error {
+	if admin && rec.Clean {
+		return failWith(http.StatusBadRequest, cleanAdminRefusal(rec))
+	}
 	if err := s.store.SetSandboxAdmin(ctx, rec.ID, admin); err != nil {
 		return err
 	}

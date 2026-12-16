@@ -22,6 +22,7 @@ The CLI is `ent`. When stdout is not a terminal, every command prints JSON. Add 
 ```sh
 ent new [name] [--size small|medium|large] [--repo owner/name]... [-e KEY=VALUE]...   # waits until running
 ent new [name] --from <template>         # start from a saved template; waits for its setup command too
+ent new [name] --clean                   # none of the user's credentials, environment, apps or logins (for automated agents)
 ent template save <sandbox> <name> [--setup '...']   # freeze a sandbox's disk as a template (again = next version)
 ent template ls | ent template rm <name>
 ent ls                                   # list sandboxes

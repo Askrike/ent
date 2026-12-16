@@ -69,6 +69,7 @@ export function NewSandboxDialog(
   let repoListId = `repo-list-${handle.id}`
   let problemId = `size-problem-${handle.id}`
   let env: { id: number; key: string; value: string }[] = []
+  let clean = false
   let nextEnvId = 1
   let pending = false
   let error: string | null = null
@@ -89,6 +90,7 @@ export function NewSandboxDialog(
     repoQuery = ''
     activeRepo = -1
     env = []
+    clean = false
     pending = false
     error = null
   }
@@ -168,7 +170,7 @@ export function NewSandboxDialog(
   }
 
   function cliCommand() {
-    return newSandboxCommand({ name, size: chosenSize(), node: chosenNode(), group: chosenGroup(), repos, env, from: chosenTemplate()?.name })
+    return newSandboxCommand({ name, size: chosenSize(), node: chosenNode(), group: chosenGroup(), repos, env, from: chosenTemplate()?.name, clean })
   }
 
   function customSize() {
@@ -267,6 +269,7 @@ export function NewSandboxDialog(
               group: chosenGroup() || undefined,
               repos: repos.length ? repos : undefined,
               env: Object.keys(envVars).length ? envVars : undefined,
+              clean: clean || undefined,
             },
       })
       toast.success(`Creating ${created.name}`, `Scheduled on ${created.nodeName || 'a worker'}. It boots in a few seconds.`)
@@ -370,13 +373,14 @@ export function NewSandboxDialog(
                 {templates.map((option) => (
                   <option key={option.id} value={option.name}>
                     Template {option.name} · {versionLabel(option.version)}
+                    {option.clean ? ' · clean' : ''}
                   </option>
                 ))}
               </select>
             )}
             <span class="hint">
               {template
-                ? `A copy of ${template.name} ${versionLabel(template.version)}${template.setup ? ', then its setup command runs once after the first boot' : ''}.`
+                ? `A copy of ${template.name} ${versionLabel(template.version)}${template.setup ? ', then its setup command runs once after the first boot' : ''}.${template.clean ? ' It is clean: none of your credentials reach it.' : ''}`
                 : templates && templates.length === 0
                   ? 'Save a prepared sandbox as a template to start new ones from it.'
                   : 'Ubuntu 24.04 with Claude Code. Pick a template to start from a prepared disk instead.'}
@@ -746,7 +750,7 @@ export function NewSandboxDialog(
                 </div>
                 {env.length === 0 ? (
                   <span class="hint">
-                    Global variables from <a class="link" href="/settings#env">Settings</a> are always set. Add per-sandbox values here.
+                    {clean ? 'Only the values added here are set.' : <>Global variables from <a class="link" href="/settings#env">Settings</a> are always set. Add per-sandbox values here.</>}
                   </span>
                 ) : (
                   <div class="env-rows">
@@ -788,6 +792,23 @@ export function NewSandboxDialog(
                     ))}
                   </div>
                 )}
+              </div>
+
+              <div class="field">
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    checked={clean}
+                    mix={on('change', (event) => {
+                      clean = event.currentTarget.checked
+                      handle.update()
+                    })}
+                  />
+                  Clean sandbox
+                </label>
+                <span class="hint">
+                  None of your credentials: no Claude sign-in, GitHub access, Settings variables, apps or saved logins. For automated agents. Forks and templates of it stay clean.
+                </span>
               </div>
 
               </>

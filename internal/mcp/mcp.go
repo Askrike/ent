@@ -42,6 +42,7 @@ type createInput struct {
 	From     string            `json:"from,omitempty" jsonschema:"optional template name or id to start from (see list_templates); the sandbox gets the template's disk, worker group and size, and repos and env must be left out"`
 	Without  []string          `json:"without,omitempty" jsonschema:"tools to leave out of Claude Code in the sandbox; every tool is on by default: browser, devtools, android, desktop"`
 	AutoStop string            `json:"auto_stop,omitempty" jsonschema:"stop the sandbox after this long idle, such as 30m, 2h or 3d (up to 30d), or never; leave out to follow the user's default"`
+	Clean    bool              `json:"clean,omitempty" jsonschema:"give the sandbox none of the user's credentials: no Claude sign-in, GitHub access, Settings environment variables, connected apps or saved logins; forks and templates of it stay clean, and with from the template must be clean too"`
 }
 
 type toolsInput struct {
@@ -348,7 +349,7 @@ func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 
 	addTool(s, &sdk.Tool{Name: "create_sandbox", Description: "Create a sandbox and wait until it is running (usually under a minute). Pick a named size or a custom one that fits a worker's free memory (see list_workers)."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in createInput) (*sdk.CallToolResult, any, error) {
-			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, Group: in.Group, From: in.From, Tools: toolSwitches(nil, in.Without), AutoStop: in.AutoStop})
+			sb, err := c.CreateSandbox(ctx, api.CreateSandboxRequest{Name: in.Name, Size: in.Size, CPUs: in.CPUs, MemoryMB: in.MemoryMB, DiskGB: in.DiskGB, Repos: in.Repos, Env: in.Env, Node: in.Worker, Group: in.Group, From: in.From, Tools: toolSwitches(nil, in.Without), AutoStop: in.AutoStop, Clean: in.Clean})
 			if err != nil {
 				return nil, nil, withLargestFit(err)
 			}

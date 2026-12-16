@@ -374,6 +374,9 @@ func (s *Server) checkGrantable(ctx context.Context, userID string, sandboxes []
 		if !live[id] {
 			return failWith(http.StatusBadRequest, "no sandbox of yours has the id "+id)
 		}
+		if rec, err := s.store.Sandbox(ctx, id); err == nil && rec.Clean {
+			return failWith(http.StatusBadRequest, rec.Name+" is a clean sandbox: saved logins never reach it")
+		}
 	}
 	return nil
 }

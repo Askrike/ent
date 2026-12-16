@@ -53,6 +53,7 @@ export interface Sandbox {
   updatedAt: string
   startedAt?: string
   admin: boolean
+  clean?: boolean
   tools?: Record<string, boolean>
   userId?: string
   owner?: string
@@ -110,6 +111,7 @@ export interface Template {
   cpus?: number
   memoryMB?: number
   diskGB?: number
+  clean?: boolean
   userId: string
   owner?: string
   createdAt: string

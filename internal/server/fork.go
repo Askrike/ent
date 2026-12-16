@@ -148,6 +148,7 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 			CreatedAt: time.Now().UTC(),
 			ParentID:  c.parentID,
 			UserID:    c.owner.ID,
+			Clean:     src.Clean,
 		},
 		Env:           maps.Clone(src.Env),
 		BackingFor:    c.backingFor,

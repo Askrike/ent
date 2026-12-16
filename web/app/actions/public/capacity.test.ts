@@ -95,6 +95,11 @@ describe('newSandboxCommand', () => {
     assert.equal(newSandboxCommand({ name: 'web', size, node: '', repos: ['a/b'], env: [{ key: 'X', value: 'a b' }] }), "ent new web --size medium --repo a/b --env 'X=a b'")
   })
 
+  it('asks for a clean sandbox', () => {
+    let size = { name: 'medium', cpus: 4, memoryMB: 8192, diskGB: 50 }
+    assert.equal(newSandboxCommand({ name: 'agent-1', size, node: '', repos: [], env: [], clean: true }), 'ent new agent-1 --size medium --clean')
+  })
+
   it('mirrors a custom size with the CLI flags', () => {
     let size = { name: 'custom' as const, cpus: 1, memoryMB: 1536, diskGB: 20 }
     assert.equal(newSandboxCommand({ name: '', size, node: 'gcp-n2', repos: [], env: [] }), 'ent new --cpus 1 --memory 1536 --disk 20 --worker gcp-n2')

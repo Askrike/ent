@@ -84,12 +84,14 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 		return nil, fmt.Errorf("sandbox owner: %w", err)
 	}
 	env := map[string]string{}
-	vars, err := s.store.EnvVars(ctx, owner.ID)
-	if err != nil {
-		return nil, err
-	}
-	for _, v := range vars {
-		env[v.Key] = v.Value
+	if !rec.Clean {
+		vars, err := s.store.EnvVars(ctx, owner.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range vars {
+			env[v.Key] = v.Value
+		}
 	}
 	for k, v := range rec.Env {
 		env[k] = v
@@ -102,7 +104,10 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	env["DISPLAY"] = ":1"
 
 	cfg := &agentproto.Configure{Env: env}
-	claude, _ := s.activeClaude(ctx, owner.ID)
+	var claude claudeSecret
+	if !rec.Clean {
+		claude, _ = s.activeClaude(ctx, owner.ID)
+	}
 	cfg.Files = append(cfg.Files, claudeCredentialFiles(claude)...)
 	cfg.Commands = append(cfg.Commands, sandboxClaudeSync.script())
 
@@ -114,9 +119,11 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	if command := missingToolsCommand(rec); command != "" {
 		cfg.Commands = append(cfg.Commands, command)
 	}
-	mcpServers[appsMCPServer] = stdioMCP("/usr/local/bin/ent-agent", "apps-mcp")
-	if entMCP := s.addSandboxAccess(ctx, rec, cfg); entMCP != nil {
-		mcpServers[entMCPServer] = entMCP
+	if !rec.Clean {
+		mcpServers[appsMCPServer] = stdioMCP("/usr/local/bin/ent-agent", "apps-mcp")
+		if entMCP := s.addSandboxAccess(ctx, rec, cfg); entMCP != nil {
+			mcpServers[entMCPServer] = entMCP
+		}
 	}
 	claudeJSON, _ := json.Marshal(map[string]any{
 		"hasCompletedOnboarding":        true,
@@ -150,11 +157,17 @@ func (s *Server) buildConfigure(ctx context.Context, rec store.SandboxRecord) (*
 	cfg.Files = append(cfg.Files, agentproto.File{Path: "/etc/claude-code/CLAUDE.md", Mode: 0o644, Content: []byte(placeholders.Replace(sandboxMemory(rec) + sandboxAccessMemory(mcpServers[entMCPServer] != nil, rec.Admin, owner.Admin)))})
 
 	var ident api.GitIdentity
-	s.userSetting(ctx, owner.ID, "git", &ident)
-	_, appFound := s.githubApp(ctx)
+	var appFound, patFound bool
 	var pat githubPAT
-	patFound := s.userSetting(ctx, owner.ID, githubPATSetting, &pat) && pat.Token != ""
+	if !rec.Clean {
+		s.userSetting(ctx, owner.ID, "git", &ident)
+		_, appFound = s.githubApp(ctx)
+		patFound = s.userSetting(ctx, owner.ID, githubPATSetting, &pat) && pat.Token != ""
+	}
 	account, accountID := owner.Login, owner.GitHubID
+	if rec.Clean {
+		account, accountID = "", 0
+	}
 	if accountID == 0 && patFound {
 		account, accountID = pat.Account, pat.ID
 	}

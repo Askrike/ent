@@ -25,8 +25,26 @@ func (s *Server) meta(next http.HandlerFunc) http.HandlerFunc {
 			writeFailure(w, err)
 			return
 		}
+		if rec.Clean && !cleanMetaRoutes[r.Pattern] {
+			writeError(w, http.StatusForbidden, cleanRefusal)
+			return
+		}
 		next(w, r.WithContext(context.WithValue(r.Context(), metaKey{}, rec)))
 	}
+}
+
+const cleanRefusal = "this is a clean sandbox: it gets none of its owner's credentials, logins, secrets or apps"
+
+var cleanMetaRoutes = map[string]bool{
+	"GET /api/v1/meta/self":                  true,
+	"POST /api/v1/meta/ports":                true,
+	"POST /api/v1/meta/files":                true,
+	"POST /api/v1/meta/hooks":                true,
+	"POST /api/v1/meta/routines/schedule":    true,
+	"POST /api/v1/meta/routines/suggest":     true,
+	"GET /api/v1/meta/routines":              true,
+	"POST /api/v1/meta/routines/{id}/cancel": true,
+	"POST /api/v1/meta/runs/report":          true,
 }
 
 func metaSandbox(r *http.Request) store.SandboxRecord {

@@ -45,7 +45,7 @@ func newCmd() *cobra.Command {
 		GroupID: "sandbox",
 		Short:   "Create a sandbox",
 		Long:    "Creates a sandbox from the base image, or with --from from a saved template: a copy of the template's disk, the same size unless you pass a size. It goes to the worker in its group with the most free memory: the default group, the group given with --group, or for a template the group of the template's worker. When the template has a setup command, ent waits for it and shows its result.",
-		Example: "  ent new\n  ent new my-app --size large --repo anforsm/mumis\n  ent new -e DEBUG=1 --worker hetzner-1\n  ent new trainer --group gpu\n  ent create --from web-stack pr-42",
+		Example: "  ent new\n  ent new my-app --size large --repo anforsm/mumis\n  ent new -e DEBUG=1 --worker hetzner-1\n  ent new trainer --group gpu\n  ent create --from web-stack pr-42\n  ent new agent-1 --clean --size medium --auto-stop 30m",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -91,6 +91,7 @@ func newCmd() *cobra.Command {
 	f.StringVarP(&req.Group, "group", "g", "", "place the sandbox on a worker in this group (default "+api.DefaultGroup+")")
 	f.StringVar(&req.From, "from", "", "start from this template instead of the base image")
 	f.StringArrayVar(&without, "without", nil, "leave out a tool: "+strings.Join(api.ToolIDs(), ", ")+" (repeatable)")
+	f.BoolVar(&req.Clean, "clean", false, "give it none of your credentials: no Claude sign-in, GitHub access, environment variables, apps or saved logins; forks and templates of it stay clean")
 	f.StringVar(&req.AutoStop, "auto-stop", "", "stop it after this long idle, such as 30m, 2h or 3d, or never; default: your setting, else the server's")
 	cmd.RegisterFlagCompletionFunc("auto-stop", cobra.FixedCompletions([]cobra.Completion{"never", "30m", "1h", "4h", "1d"}, cobra.ShellCompDirectiveNoFileComp))
 	cmd.RegisterFlagCompletionFunc("from", completeTemplateFlag)
@@ -207,6 +208,9 @@ func infoCmd() *cobra.Command {
 				}
 				if len(s.Repos) > 0 {
 					kv("repos", strings.Join(s.Repos, ", "))
+				}
+				if s.Clean {
+					kv("clean", "yes "+dim("(none of your credentials, environment, apps or logins)"))
 				}
 				kv("tools", toolSummary(s.Tools))
 				kv("auto-stop", autoStopSummary(s))

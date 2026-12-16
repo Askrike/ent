@@ -148,6 +148,7 @@ type Sandbox struct {
 	StartedAt *time.Time      `json:"startedAt,omitempty"`
 	ParentID  string          `json:"parentId,omitempty"`
 	Admin     bool            `json:"admin"`
+	Clean     bool            `json:"clean,omitempty"`
 	Tools     map[string]bool `json:"tools"`
 	UserID    string          `json:"userId,omitempty"`
 	Owner     string          `json:"owner,omitempty"`
@@ -235,6 +236,7 @@ type CreateSandboxRequest struct {
 	From     string            `json:"from,omitempty"`
 	Tools    map[string]bool   `json:"tools,omitempty"`
 	AutoStop string            `json:"autoStop,omitempty"`
+	Clean    bool              `json:"clean,omitempty"`
 }
 
 type MoveSandboxRequest struct {
@@ -810,6 +812,7 @@ type Template struct {
 	CPUs       int           `json:"cpus,omitempty"`
 	MemoryMB   int           `json:"memoryMB,omitempty"`
 	DiskGB     int           `json:"diskGB,omitempty"`
+	Clean      bool          `json:"clean,omitempty"`
 	UserID     string        `json:"userId"`
 	Owner      string        `json:"owner,omitempty"`
 	CreatedAt  time.Time     `json:"createdAt"`

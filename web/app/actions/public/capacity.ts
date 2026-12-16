@@ -153,6 +153,7 @@ export interface NewSandboxCommand {
   repos: string[]
   env: { key: string; value: string }[]
   from?: string
+  clean?: boolean
 }
 
 export function newSandboxCommand(command: NewSandboxCommand) {
@@ -166,6 +167,7 @@ export function newSandboxCommand(command: NewSandboxCommand) {
   if (command.group) parts.push(`--group ${cliQuote(command.group)}`)
   for (let repo of command.repos) parts.push(`--repo ${repo}`)
   for (let row of command.env) if (row.key.trim()) parts.push(`--env ${cliQuote(`${row.key.trim()}=${row.value}`)}`)
+  if (command.clean) parts.push('--clean')
   return parts.join(' ')
 }
 
