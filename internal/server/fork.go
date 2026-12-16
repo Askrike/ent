@@ -195,25 +195,24 @@ func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error)
 	if err == nil {
 		return target, nil
 	}
+	shortfall := strings.TrimPrefix(err.Error(), noRoomPrefix)
 	if c.node == "" && !c.noBoot && src.State == api.SandboxStopped {
 		other, oerr := s.elsewhere(ctx, src, want, "")
 		if oerr == nil {
 			return other, nil
 		}
 		if c.template != nil {
-			return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory: %v", s.copySubject(c), formatMemory(c.size.MemoryMB), err), noRoomForCopy(s.copySubject(c)))
+			return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory, but %s", s.copySubject(c), formatMemory(c.size.MemoryMB), shortfall), noRoomForCopy(s.copySubject(c)))
 		}
-		here := strings.TrimPrefix(err.Error(), noRoomPrefix)
 		there := strings.TrimPrefix(oerr.Error(), "no other worker can take "+src.Name+": ")
 		if there == oerr.Error() {
-			return api.Node{}, noRoomFailure(fmt.Sprintf("no worker has room for a copy of %s, which needs %s of memory: %s", src.Name, formatMemory(c.size.MemoryMB), here), noRoomForCopy(s.copySubject(c)))
+			return api.Node{}, noRoomFailure(fmt.Sprintf("no worker has room for a copy of %s, which needs %s of memory: %s", src.Name, formatMemory(c.size.MemoryMB), shortfall), noRoomForCopy(s.copySubject(c)))
 		}
-		return api.Node{}, noRoomFailure(fmt.Sprintf("no worker has room for a copy of %s, which needs %s of memory: %s; %s", src.Name, formatMemory(c.size.MemoryMB), here, there), noRoomForCopy(s.copySubject(c)))
+		return api.Node{}, noRoomFailure(fmt.Sprintf("no worker has room for a copy of %s, which needs %s of memory: %s; %s", src.Name, formatMemory(c.size.MemoryMB), shortfall, there), noRoomForCopy(s.copySubject(c)))
 	}
 	if c.noBoot {
-		return api.Node{}, noRoomFailure(fmt.Sprintf("a template is saved on the same worker as %s: %v", src.Name, err), noRoomForCopy(s.copySubject(c)))
+		return api.Node{}, noRoomFailure(fmt.Sprintf("a template is saved on the same worker as %s, but %s", src.Name, shortfall), noRoomForCopy(s.copySubject(c)))
 	}
-	shortfall := strings.TrimPrefix(err.Error(), noRoomPrefix)
 	if c.template == nil && src.State == api.SandboxRunning && c.node == "" {
 		room := placement{group: api.GroupOrDefault(src.Group), exclude: src.NodeID, feature: api.FeatureMove}
 		if other, oerr := s.schedule(ctx, want, room); oerr == nil {
@@ -221,7 +220,7 @@ func (s *Server) placeCopy(ctx context.Context, c sandboxCopy) (api.Node, error)
 		}
 		return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of running %s needs %s of memory on its own worker, and %s", src.Name, formatMemory(c.size.MemoryMB), shortfall), fmt.Sprintf("There's no room for a copy of %s while it runs. Stop %s and fork it again, or try again in a few minutes.", src.Name, src.Name))
 	}
-	return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory: %v", s.copySubject(c), formatMemory(c.size.MemoryMB), err), noRoomForCopy(s.copySubject(c)))
+	return api.Node{}, noRoomFailure(fmt.Sprintf("a copy of %s runs on the same worker and needs %s of memory, but %s", s.copySubject(c), formatMemory(c.size.MemoryMB), shortfall), noRoomForCopy(s.copySubject(c)))
 }
 
 func (s *Server) diskInUseGB(ctx context.Context, rec store.SandboxRecord) int {
