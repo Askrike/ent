@@ -651,6 +651,18 @@ type ClaudeUsageWindow struct {
 	ResetsAt    *time.Time `json:"resetsAt,omitempty"`
 }
 
+type ClaudeAutoSwitch struct {
+	Enabled    bool                   `json:"enabled"`
+	LastSwitch *ClaudeAutoSwitchEvent `json:"lastSwitch,omitempty"`
+}
+
+type ClaudeAutoSwitchEvent struct {
+	From   string    `json:"from"`
+	To     string    `json:"to"`
+	At     time.Time `json:"at"`
+	Reason string    `json:"reason"`
+}
+
 type ClaudeAccountUpdate struct {
 	Label *string `json:"label,omitempty"`
 }
@@ -681,6 +693,7 @@ type GitIdentity struct {
 type Integrations struct {
 	GitHub        GitHubIntegration     `json:"github"`
 	Claude        ClaudeIntegration     `json:"claude"`
+	ClaudeSwitch  ClaudeAutoSwitch      `json:"claudeAutoSwitch"`
 	SandboxAccess SandboxAccessSettings `json:"sandboxAccess"`
 	SessionModel  SessionModelSettings  `json:"sessionModel"`
 	AISearch      AISearchSettings      `json:"aiSearch"`

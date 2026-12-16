@@ -31,8 +31,10 @@ type claudeSecret struct {
 }
 
 type claudeAccountSet struct {
-	Active   string         `json:"active"`
-	Accounts []claudeSecret `json:"accounts"`
+	Active     string                     `json:"active"`
+	Accounts   []claudeSecret             `json:"accounts"`
+	AutoSwitch bool                       `json:"autoSwitch,omitempty"`
+	LastSwitch *api.ClaudeAutoSwitchEvent `json:"lastSwitch,omitempty"`
 }
 
 func (c claudeSecret) integration() api.ClaudeIntegration {

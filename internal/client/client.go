@@ -509,6 +509,11 @@ func (c *Client) RemoveClaudeAccount(ctx context.Context, id string) ([]api.Clau
 	return out, c.Do(ctx, http.MethodDelete, "/api/v1/integrations/claude/accounts/"+url.PathEscape(id), nil, &out)
 }
 
+func (c *Client) SetClaudeAutoSwitch(ctx context.Context, enabled bool) (api.ClaudeAutoSwitch, error) {
+	var out api.ClaudeAutoSwitch
+	return out, c.Do(ctx, http.MethodPut, "/api/v1/integrations/claude/auto-switch", api.ClaudeAutoSwitch{Enabled: enabled}, &out)
+}
+
 func (c *Client) SetSandboxAccess(ctx context.Context, enabled bool) error {
 	return c.Do(ctx, http.MethodPut, "/api/v1/integrations/sandbox-access", api.SandboxAccessSettings{Enabled: enabled}, nil)
 }

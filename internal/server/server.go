@@ -391,6 +391,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/v1/integrations/claude/accounts/{id}", s.auth(s.handleUpdateClaudeAccount))
 	mux.HandleFunc("DELETE /api/v1/integrations/claude/accounts/{id}", s.auth(s.handleDeleteClaudeAccount))
 	mux.HandleFunc("POST /api/v1/integrations/claude/accounts/{id}/activate", s.auth(s.handleActivateClaudeAccount))
+	mux.HandleFunc("PUT /api/v1/integrations/claude/auto-switch", s.auth(s.handleSetClaudeAutoSwitch))
 	mux.HandleFunc("PUT /api/v1/integrations/session-model", s.auth(s.handleSetSessionModel))
 	mux.HandleFunc("PUT /api/v1/integrations/sandbox-access", s.auth(s.handleSetSandboxAccess))
 	mux.HandleFunc("PUT /api/v1/integrations/ai-search", s.auth(s.handleSetAISearch))
@@ -475,6 +476,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.jobs.loop(ctx)
 	go s.runClock(ctx)
 	go s.abuseLoop(ctx)
+	go s.claudeAutoSwitchLoop(ctx)
 	go s.checkpointUsageLoop(ctx)
 	srv := &http.Server{
 		Addr:              s.cfg.Addr,

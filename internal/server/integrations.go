@@ -27,8 +27,11 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user := principalFrom(ctx).user
 	out := api.Integrations{GitHub: s.githubIntegration(ctx, user)}
-	if active, ok := s.activeClaude(ctx, user.ID); ok {
-		out.Claude = active.integration()
+	if set, err := s.claudeAccounts(ctx, user.ID); err == nil {
+		if active, ok := set.active(); ok {
+			out.Claude = active.integration()
+		}
+		out.ClaudeSwitch = set.autoSwitchSettings()
 	}
 	s.userSetting(ctx, user.ID, "git", &out.Git)
 	out.AutoStop = s.autoStopSettings(ctx, user.ID)

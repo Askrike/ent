@@ -3542,6 +3542,25 @@ html[data-console-maximized] body {
   gap: 6px 10px;
 }
 
+.claude-auto-switch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.claude-auto-switch .check {
+  align-items: flex-start;
+}
+
+.claude-auto-switch-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text);
+}
+
 .token-reveal {
   display: flex;
   flex-direction: column;

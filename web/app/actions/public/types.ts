@@ -536,6 +536,18 @@ export interface ClaudeAccount {
   usage?: ClaudeUsage
 }
 
+export interface ClaudeAutoSwitchEvent {
+  from: string
+  to: string
+  at: string
+  reason: string
+}
+
+export interface ClaudeAutoSwitch {
+  enabled: boolean
+  lastSwitch?: ClaudeAutoSwitchEvent
+}
+
 export interface ClaudeLoginStart {
   url: string
   state: string
@@ -558,6 +570,7 @@ export interface SessionModelSettings {
 export interface Integrations {
   github: GitHubIntegration
   claude: ClaudeIntegration
+  claudeAutoSwitch?: ClaudeAutoSwitch
   sandboxAccess: SandboxAccessSettings
   sessionModel: SessionModelSettings
   aiSearch?: { enabled: boolean }

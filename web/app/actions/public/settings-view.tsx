@@ -13,7 +13,7 @@ import { createGitHubApp, githubSignInHref } from './github-app.ts'
 import { SettingsTabs } from './settings-tabs.tsx'
 import { NotificationsCard } from './notifications-card.tsx'
 import { QuotaMeters, hasQuota } from './quota.tsx'
-import type { ApiToken, ClaudeAccount, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User, PageRef } from './types.ts'
+import type { ApiToken, ClaudeAccount, ClaudeAutoSwitch, ClaudeIntegration, ClaudeLoginStart, ClaudeUsageWindow, EnvVar, GitHubIntegration, Integrations, Repo, User, PageRef } from './types.ts'
 import { TimezoneCard } from './timezone-card.tsx'
 import { signOutBody, signOutThisDevice } from './signed-in-account.ts'
 import { CodeBlock, ConfirmDialog, ErrorText, Meter, Spinner, Switch, ToggleCard } from './ui.tsx'
@@ -135,8 +135,11 @@ export const SettingsView = clientEntry(
       busy.add('claude-usage')
       handle.update()
       try {
+        let previousActive = claudeAccounts?.find((account) => account.active)?.id
         claudeAccounts = (await api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts${refresh ? '?refresh=1' : ''}`, { signal: handle.signal })) ?? []
         claudeAccountsError = null
+        let active = claudeAccounts.find((account) => account.active)?.id
+        if (previousActive && active !== previousActive && claudeAutoSwitch().enabled) await refreshIntegrations()
         now = Date.now()
       } catch (error) {
         if (handle.signal.aborted) return
@@ -184,6 +187,46 @@ export const SettingsView = clientEntry(
         await refreshIntegrations()
         if (message) toast.success(message, 'Running Claude sessions switch on their next message.')
       })
+    }
+
+    function claudeAutoSwitch(): ClaudeAutoSwitch {
+      return integrations.claudeAutoSwitch ?? { enabled: false }
+    }
+
+    function setClaudeAutoSwitch(enabled: boolean) {
+      return task('claude-auto-switch', async () => {
+        integrations = { ...integrations, claudeAutoSwitch: await api<ClaudeAutoSwitch>('/api/v1/integrations/claude/auto-switch', { method: 'PUT', body: { enabled } }) }
+        toast.success(enabled ? 'Auto-switch is on' : 'Auto-switch is off', enabled ? 'Sandboxes move to another account before the one in use runs out.' : 'Sandboxes stay on the account you choose.')
+      })
+    }
+
+    function renderClaudeAutoSwitch() {
+      let { enabled, lastSwitch } = claudeAutoSwitch()
+      let accountName = (id: string) => {
+        let account = claudeAccounts?.find((candidate) => candidate.id === id)
+        return account ? claudeAccountName(account) : 'another account'
+      }
+      return (
+        <div class="claude-auto-switch">
+          <label class="check">
+            <Switch checked={enabled} label="Switch accounts automatically" disabled={busy.has('claude-auto-switch')} onChange={setClaudeAutoSwitch} />
+            <span class="claude-auto-switch-text">
+              <span>Switch accounts automatically</span>
+              <span class="hint">
+                {claudeAccountCount() < 2
+                  ? 'Add another account first. Then, when the one in use passes 90% of a limit, sandboxes move to the account with the most room left.'
+                  : 'When the account in use passes 90% of a limit, or Claude stops accepting it, sandboxes move to the account with the most room left.'}
+              </span>
+            </span>
+          </label>
+          {lastSwitch && (
+            <p class="hint">
+              Switched from {accountName(lastSwitch.from)} to {accountName(lastSwitch.to)} {timeAgo(lastSwitch.at, now)}, because {lastSwitch.reason}.
+            </p>
+          )}
+          <ErrorText message={errors['claude-auto-switch']} />
+        </div>
+      )
     }
 
     function claudeTone(account: ClaudeAccount) {
@@ -773,7 +816,7 @@ export const SettingsView = clientEntry(
                         )}
                       </h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        Add every Claude subscription you have. Sandboxes are signed in to the one in use; when it runs low, switch to another. Your sign-ins stay on this server and are handed to your sandboxes when they start.
+                        Add every Claude subscription you have. Sandboxes are signed in to the one in use; when it runs low, switch to another, or let ent switch for you. Your sign-ins stay on this server and are handed to your sandboxes when they start.
                       </p>
                     </div>
                   </div>
@@ -804,6 +847,7 @@ export const SettingsView = clientEntry(
                         </div>
                       )}
                       <ErrorText message={errors['claude-account']} />
+                      {claudeAccounts !== null && renderClaudeAutoSwitch()}
                     </div>
                   )}
                   {claude.configured && !claudeEditing ? (
