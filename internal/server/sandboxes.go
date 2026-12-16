@@ -218,6 +218,16 @@ func (s *Server) pinnedWorkerProblem(ctx context.Context, err error, size api.Si
 	return fmt.Sprintf("the worker you picked cannot take this sandbox: %s. %s has room: pick it, or let ent choose the worker", strings.TrimPrefix(err.Error(), noRoomPrefix), other.Name)
 }
 
+const noRoomForSize = "There's no room for a sandbox this size right now. Stop a sandbox you aren't using, pick a smaller size, or try again in a few minutes."
+
+func noRoomToStart(name string) string {
+	return fmt.Sprintf("There's no room to start %s right now. Stop a sandbox you aren't using, or try again in a few minutes.", name)
+}
+
+func noRoomForCopy(subject string) string {
+	return fmt.Sprintf("There's no room for a copy of %s right now. Stop a sandbox you aren't using, or try again in a few minutes.", subject)
+}
+
 const reconnectGrace = time.Minute
 
 func (s *Server) offline(worker string) string {
@@ -317,6 +327,12 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 		refusal := api.Error{Error: problem}
 		if problem == err.Error() {
 			refusal.Fits = fitsOf(err)
+		}
+		if strings.HasPrefix(err.Error(), noRoomPrefix) {
+			refusal.Code = api.ErrorNoRoom
+			if !principalFrom(ctx).admin() {
+				refusal.Error = noRoomForSize
+			}
 		}
 		writeJSON(w, http.StatusServiceUnavailable, refusal)
 		return
@@ -533,7 +549,7 @@ func (s *Server) handleStartSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	updated, started, err := s.startSandbox(r.Context(), rec)
 	if err != nil {
-		writeFailure(w, err)
+		writeFailure(w, forCaller(r.Context(), err))
 		return
 	}
 	s.auditForeignSandbox(r, rec, "sandbox.start", nil)
@@ -552,7 +568,7 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 		return rec, false, failWith(http.StatusConflict, "sandbox is "+string(rec.State))
 	}
 	if !s.hub.Connected(rec.NodeID) {
-		return rec, false, failWith(http.StatusServiceUnavailable, s.offline("the worker "+rec.NodeName))
+		return rec, false, noRoomFailure(s.offline("the worker "+rec.NodeName), fmt.Sprintf("%s can't start right now because the machine it runs on is offline. Try again in a few minutes.", rec.Name))
 	}
 	defer s.lockQuota(rec.UserID)()
 	current, err := s.store.Sandbox(ctx, rec.ID)
@@ -581,9 +597,9 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 		}
 		if shortfall != "" {
 			if others, ok := strings.CutPrefix(err.Error(), "no other worker can take "+rec.Name+": "); ok {
-				return rec, false, failWith(http.StatusServiceUnavailable, fmt.Sprintf("no worker has room to start %s: %s; %s", rec.Name, shortfall, others))
+				return rec, false, noRoomFailure(fmt.Sprintf("no worker has room to start %s: %s; %s", rec.Name, shortfall, others), noRoomToStart(rec.Name))
 			}
-			return rec, false, failWith(http.StatusServiceUnavailable, fmt.Sprintf("%s cannot start because %s, and it cannot move: %v", rec.Name, shortfall, err))
+			return rec, false, noRoomFailure(fmt.Sprintf("%s cannot start because %s, and it cannot move: %v", rec.Name, shortfall, err), noRoomToStart(rec.Name))
 		}
 	}
 	s.launch(rec)

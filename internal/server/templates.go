@@ -110,7 +110,7 @@ func (s *Server) handleSaveTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	tpl, err := s.saveTemplate(r.Context(), req)
 	if err != nil {
-		writeFailure(w, err)
+		writeFailure(w, forCaller(r.Context(), err))
 		return
 	}
 	writeJSON(w, http.StatusAccepted, tpl.Template)
@@ -340,7 +340,7 @@ func (s *Server) createFromTemplate(w http.ResponseWriter, r *http.Request, req 
 	p := principalFrom(ctx)
 	created, err := s.sandboxFromTemplate(ctx, tpl, req, name, p.user, p.sandboxID)
 	if err != nil {
-		writeFailure(w, err)
+		writeFailure(w, forCaller(ctx, err))
 		return
 	}
 	writeJSON(w, http.StatusCreated, s.sandboxView(created))

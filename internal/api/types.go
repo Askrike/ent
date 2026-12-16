@@ -739,6 +739,8 @@ const EventSandboxRevoked = "sandbox.revoked"
 
 const ErrorStartRefused = "start_refused"
 
+const ErrorNoRoom = "no_room"
+
 type Link struct {
 	Label       string `json:"label"`
 	Href        string `json:"href"`

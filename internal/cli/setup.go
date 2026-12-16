@@ -103,6 +103,10 @@ func createFirstSandbox(ctx context.Context, c *client.Client) (api.Sandbox, err
 }
 
 func noRoom(err error) bool {
+	var refusal *client.APIError
+	if errors.As(err, &refusal) && refusal.Code == api.ErrorNoRoom {
+		return true
+	}
 	return strings.Contains(err.Error(), "no worker can take this sandbox")
 }
 

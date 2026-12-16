@@ -563,14 +563,27 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 }
 
 type statusError struct {
-	code int
-	msg  string
+	code  int
+	msg   string
+	plain string
 }
 
 func (e statusError) Error() string { return e.msg }
 
 func failWith(code int, msg string) error {
 	return statusError{code: code, msg: msg}
+}
+
+func noRoomFailure(msg, plain string) error {
+	return statusError{code: http.StatusServiceUnavailable, msg: msg, plain: plain}
+}
+
+func forCaller(ctx context.Context, err error) error {
+	var se statusError
+	if principalFrom(ctx).admin() || !errors.As(err, &se) || se.plain == "" {
+		return err
+	}
+	return statusError{code: se.code, msg: se.plain}
 }
 
 func writeFailure(w http.ResponseWriter, err error) {

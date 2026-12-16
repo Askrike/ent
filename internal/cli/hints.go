@@ -48,7 +48,7 @@ func errorHint(err error) string {
 		}
 		return "stop a sandbox you are not using on another worker to make room (ent ls, ent stop NAME)"
 	}
-	if strings.Contains(err.Error(), "no worker can take this sandbox") {
+	if noRoom(err) {
 		var refusal *client.APIError
 		if errors.As(err, &refusal) && refusal.Fits != nil {
 			fit := refusal.Fits

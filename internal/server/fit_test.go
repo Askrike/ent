@@ -1,8 +1,10 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/Askrike/ent/internal/api"
@@ -64,5 +66,43 @@ func TestCapacityRefusalForAPickedWorkerSuggestsNoSizeWhenAnotherWorkerHasRoom(t
 	e := refusal(t, s, token, `{"cpus":2,"memoryMB":8192,"diskGB":30,"node":"worker-small"}`)
 	if e.Fits != nil {
 		t.Fatalf("fits = %+v, but worker-big has room for the full size: %s", e.Fits, e.Error)
+	}
+}
+
+func TestAMembersCapacityRefusalNamesNoWorkersAndKeepsTheSizeThatFits(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "a", "", 8192, allFeatures...)
+	connectWorker(t, s, "a")
+	placedSandbox(t, s, "a", api.SandboxRunning, 2700)
+	member := userToken(t, s, addUser(t, s, "customer", false))
+	admin := userToken(t, s, addUser(t, s, "operator", true))
+
+	e := refusal(t, s, member, `{"cpus":4,"memoryMB":8192,"diskGB":40}`)
+	if e.Code != api.ErrorNoRoom || e.Error != noRoomForSize || e.Fits == nil {
+		t.Fatalf("member refusal = %+v", e)
+	}
+	e = refusal(t, s, admin, `{"cpus":4,"memoryMB":8192,"diskGB":40}`)
+	if e.Code != api.ErrorNoRoom || !strings.Contains(e.Error, "worker-a has") {
+		t.Fatalf("admin refusal = %+v, want the worker's shortfall", e)
+	}
+}
+
+func TestAMemberWhoseSandboxCannotStartIsNotToldAboutWorkers(t *testing.T) {
+	s := newTestServer(t)
+	registerWorker(t, s, "full", "", 16384, allFeatures...)
+	connectWorker(t, s, "full")
+	placedSandbox(t, s, "full", api.SandboxRunning, 12288)
+	stopped := placedSandbox(t, s, "full", api.SandboxStopped, 8192)
+	_, _, err := s.startSandbox(t.Context(), stopped)
+	if err == nil {
+		t.Fatal("started without room")
+	}
+	member := context.WithValue(t.Context(), principalKey{}, principal{user: api.User{ID: "u1"}})
+	if got := forCaller(member, err).Error(); got != noRoomToStart(stopped.Name) {
+		t.Fatalf("member sees %q", got)
+	}
+	admin := context.WithValue(t.Context(), principalKey{}, principal{user: api.User{ID: "u2", Admin: true}})
+	if got := forCaller(admin, err).Error(); !strings.Contains(got, "worker-full") {
+		t.Fatalf("admin sees %q, want the worker's shortfall", got)
 	}
 }

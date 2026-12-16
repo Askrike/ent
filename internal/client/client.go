@@ -100,6 +100,7 @@ type APIError struct {
 	Status  int
 	Message string
 	Sandbox string
+	Code    string
 	Fits    *api.Size
 }
 
@@ -179,6 +180,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 		}
 		failure := apiError(resp.StatusCode, e.Error, path)
 		failure.Fits = e.Fits
+		failure.Code = e.Code
 		return failure
 	}
 	if out == nil || resp.StatusCode == http.StatusNoContent {
