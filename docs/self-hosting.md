@@ -138,7 +138,9 @@ By default a sandbox runs until someone stops it and a stopped sandbox keeps its
 | Flag | Env | Default | Meaning |
 |---|---|---|---|
 | `--auto-stop-default 1h` | `ENT_AUTO_STOP_DEFAULT` | `0` (never) | idle time after which a sandbox stops, unless its owner or the sandbox says otherwise |
-| `--default-size small` | `ENT_DEFAULT_SIZE` | `medium` | size of a new sandbox when the request names none; the dashboard's New sandbox dialog starts on it |
+| `--default-size small` | `ENT_DEFAULT_SIZE` | `medium`, or the first of `--sizes` | size of a new sandbox when the request names none; the dashboard's New sandbox dialog starts on it |
+| `--sizes small=2/4/51,medium=4/8/51,large=8/16/111` | `ENT_SIZES` | small 2 vCPU/4 GB/30 GB, medium 4/8/50, large 8/16/100 | the sizes this server offers, in order, as `name=vCPUs/memory GB/disk GB`; the dashboard, `GET /api/v1/sizes` and every create use them |
+| `--custom-sizes=false` | `ENT_CUSTOM_SIZES` | `true` | whether people may pick their own vCPUs, memory and disk; when false only `--sizes` are offered, the dashboard hides Custom, and requests with `cpus`, `memoryMB` or `diskGB` are refused. Sandboxes that already have a custom size keep it when they start, fork or become a template |
 | `--stopped-retention 336h` | `ENT_STOPPED_RETENTION` | `0` (forever) | a sandbox stopped this long is deleted, with a warning in the dashboard 3 days before |
 
 Durations take Go's units plus days: `90m`, `1h`, `14d`, `1d12h`. Auto-stop must be between 5 minutes and 30 days.

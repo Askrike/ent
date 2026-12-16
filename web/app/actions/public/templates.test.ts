@@ -1,7 +1,7 @@
 import * as assert from 'remix/assert'
 import { describe, it } from 'remix/test'
 
-import { logTail, saveTemplateCommand, templateSizeChoice, usableTemplates, versionLabel } from './templates.ts'
+import { largestFixedSizeWithin, logTail, saveTemplateCommand, templateSizeChoice, usableTemplates, versionLabel } from './templates.ts'
 import type { Template } from './types.ts'
 
 function template(overrides: Partial<Template>): Template {
@@ -59,6 +59,19 @@ describe('templateSizeChoice', () => {
     assert.deepEqual(templateSizeChoice(template({ size: 'custom', cpus: 3, memoryMB: 3072, diskGB: 30 }), sizes), {
       custom: { cpus: '3', memoryGB: '3', diskGB: '30' },
     })
+  })
+
+  it('picks the smallest fixed size that holds the template when custom sizes are off', () => {
+    assert.deepEqual(templateSizeChoice(template({ size: 'custom', cpus: 3, memoryMB: 3072, diskGB: 30 }), sizes, false), { size: 'medium' })
+    assert.deepEqual(templateSizeChoice(template({ size: 'small', cpus: 2, memoryMB: 4096, diskGB: 40 }), sizes, false), { size: 'medium' })
+    assert.deepEqual(templateSizeChoice(template({ size: 'custom', cpus: 64, memoryMB: 262144, diskGB: 30 }), sizes, false), { size: 'medium' })
+  })
+})
+
+describe('largestFixedSizeWithin', () => {
+  it('finds the biggest fixed size inside what fits, or nothing', () => {
+    assert.equal(largestFixedSizeWithin(sizes, { cpus: 6, memoryMB: 12288, diskGB: 80 })?.name, 'medium')
+    assert.equal(largestFixedSizeWithin(sizes, { cpus: 1, memoryMB: 2048, diskGB: 20 }), undefined)
   })
 })
 

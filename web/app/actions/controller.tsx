@@ -401,6 +401,7 @@ export default createController(routes, {
             shared={shared ?? []}
             workers={workers ?? []}
             sizes={sizes ?? []}
+            customSizes={!status.fixedSizes}
             integrations={integrations}
             baseUrl={status.baseUrl}
             user={status.user}

@@ -48,7 +48,7 @@ function fleetSummary(sandboxes: Sandbox[]) {
 export const SandboxesView = clientEntry(
   import.meta.url,
   function SandboxesView(
-    handle: Handle<{ sandboxes: Sandbox[]; shared: Sandbox[]; workers: Worker[]; sizes: Size[]; integrations: Integrations; baseUrl: string; user?: User; now: number }>,
+    handle: Handle<{ sandboxes: Sandbox[]; shared: Sandbox[]; workers: Worker[]; sizes: Size[]; customSizes?: boolean; integrations: Integrations; baseUrl: string; user?: User; now: number }>,
   ) {
     let sandboxes = [...handle.props.sandboxes].sort(byNewest)
     let shared = [...handle.props.shared].sort(byNewest)
@@ -466,6 +466,7 @@ export const SandboxesView = clientEntry(
             }}
             initialFrom={newFrom}
             sizes={sizes}
+            customSizes={handle.props.customSizes}
             workers={workers}
             githubInstalled={integrations.github.installed}
             room={user && !user.admin && hasQuota(user.quota) ? quotaRoom(user.quota, liveUsage(user, sandboxes)) : null}

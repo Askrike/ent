@@ -21,7 +21,7 @@ import {
 } from './capacity.ts'
 import { formatMemory } from './format.ts'
 import { Icon } from './icons.tsx'
-import { templateSizeChoice, usableTemplates, versionLabel } from './templates.ts'
+import { largestFixedSizeWithin, templateSizeChoice, usableTemplates, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
 import type { Repo, Sandbox, Size, Template, Worker } from './types.ts'
 import { CodeBlock, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, prefersAutofocus, rovingIndex } from './ui.tsx'
@@ -30,6 +30,7 @@ const sizeBlurbs: Record<string, string> = {
   small: 'Scripts and quick fixes',
   medium: 'Most agent sessions',
   large: 'Big builds and test suites',
+  xlarge: 'The heaviest builds and many agents at once',
 }
 
 function sizeHint(option: Size) {
@@ -46,6 +47,7 @@ export function NewSandboxDialog(
     open: boolean
     onClose: () => void
     sizes: Size[]
+    customSizes?: boolean
     workers: Worker[]
     githubInstalled: boolean
     room?: QuotaRoom | null
@@ -73,11 +75,15 @@ export function NewSandboxDialog(
   let errorHref: ServerLink | undefined
   let wasOpen = false
 
+  function customAllowed() {
+    return handle.props.customSizes !== false
+  }
+
   function reset() {
     name = ''
     placement = ''
     from = ''
-    size = preferredSize(handle.props.sizes, targetWorkers(), handle.props.room)
+    size = preferredSize(handle.props.sizes, targetWorkers(), handle.props.room, customAllowed())
     if (size === 'custom') custom = fittingCustom()
     repos = []
     repoQuery = ''
@@ -129,14 +135,14 @@ export function NewSandboxDialog(
     from = value
     let template = chosenTemplate()
     if (template) {
-      let choice = templateSizeChoice(template, handle.props.sizes)
+      let choice = templateSizeChoice(template, handle.props.sizes, customAllowed())
       if ('size' in choice) size = choice.size
       else {
         size = 'custom'
         custom = choice.custom
       }
     } else {
-      size = preferredSize(handle.props.sizes, targetWorkers(), handle.props.room)
+      size = preferredSize(handle.props.sizes, targetWorkers(), handle.props.room, customAllowed())
       if (size === 'custom') custom = fittingCustom()
     }
     handle.update()
@@ -263,9 +269,17 @@ export function NewSandboxDialog(
       errorHref = errorLink(caught)
       if (caught instanceof ApiError && caught.fits) {
         let fits = caught.fits
-        size = 'custom'
-        custom = { cpus: String(fits.cpus), memoryGB: String(fits.memoryMB / 1024), diskGB: String(fits.diskGB) }
-        error = `${error}. The custom size is now the largest that fits.`
+        if (customAllowed()) {
+          size = 'custom'
+          custom = { cpus: String(fits.cpus), memoryGB: String(fits.memoryMB / 1024), diskGB: String(fits.diskGB) }
+          error = `${error}. The custom size is now the largest that fits.`
+        } else {
+          let fitting = largestFixedSizeWithin(handle.props.sizes, fits)
+          if (fitting && fitting.name !== size) {
+            size = fitting.name
+            error = `${error}. The size is now ${fitting.name}, the largest that fits.`
+          }
+        }
       }
       handle.queueTask(() => document.querySelector('#new-sandbox-form .error-text')?.scrollIntoView({ block: 'nearest' }))
     }
@@ -477,27 +491,29 @@ export function NewSandboxDialog(
                 </button>
                 )
               })}
-              <button
-                type="button"
-                role="radio"
-                class="size-option"
-                aria-checked={size === 'custom' ? 'true' : 'false'}
-                tabIndex={size === 'custom' ? 0 : -1}
-                data-size="custom"
-                mix={on('click', startCustom)}
-              >
-                <span class="size-check">
-                  <Icon name="circleCheck" size={16} />
-                </span>
-                <span class="size-name">Custom</span>
-                <span class="size-specs">
-                  <span>
-                    <Icon name="settings" size={12} />
-                    Pick vCPU, memory and disk
+              {customAllowed() && (
+                <button
+                  type="button"
+                  role="radio"
+                  class="size-option"
+                  aria-checked={size === 'custom' ? 'true' : 'false'}
+                  tabIndex={size === 'custom' ? 0 : -1}
+                  data-size="custom"
+                  mix={on('click', startCustom)}
+                >
+                  <span class="size-check">
+                    <Icon name="circleCheck" size={16} />
                   </span>
-                </span>
-                <span class="hint">From 1 vCPU, 1 GB memory and 20 GB disk</span>
-              </button>
+                  <span class="size-name">Custom</span>
+                  <span class="size-specs">
+                    <span>
+                      <Icon name="settings" size={12} />
+                      Pick vCPU, memory and disk
+                    </span>
+                  </span>
+                  <span class="hint">From 1 vCPU, 1 GB memory and 20 GB disk</span>
+                </button>
+              )}
             </div>
             {size === 'custom' && (
               <div class="custom-size">

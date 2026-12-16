@@ -268,24 +268,19 @@ func (s *Server) handleDeleteTemplate(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func templateSize(backing store.SandboxRecord, req api.CreateSandboxRequest) (api.Size, error) {
+func (s *Server) templateSize(backing store.SandboxRecord, req api.CreateSandboxRequest) (api.Size, error) {
 	size := sizeOf(backing)
 	if req.Size != "" {
-		named, ok := api.SizeByName(req.Size)
+		named, ok := s.cfg.Sizes.ByName(req.Size)
 		if !ok {
-			return size, failWith(http.StatusBadRequest, fmt.Sprintf("unknown size %q; choose %s", req.Size, api.SizeChoices()))
+			return size, failWith(http.StatusBadRequest, fmt.Sprintf("unknown size %q; choose %s", req.Size, s.cfg.Sizes.Choices()))
 		}
 		size = named
 	}
-	if req.CPUs > 0 {
-		size.CPUs, size.Name = req.CPUs, "custom"
+	if problem := s.customSizeRefusal(req); problem != "" {
+		return size, failWith(http.StatusBadRequest, problem)
 	}
-	if req.MemoryMB > 0 {
-		size.MemoryMB, size.Name = req.MemoryMB, "custom"
-	}
-	if req.DiskGB > 0 {
-		size.DiskGB, size.Name = req.DiskGB, "custom"
-	}
+	size = customized(size, req)
 	if size.DiskGB < backing.DiskGB {
 		size.DiskGB = backing.DiskGB
 	}
@@ -311,7 +306,7 @@ func (s *Server) sandboxFromTemplate(ctx context.Context, tpl store.TemplateReco
 	if err != nil {
 		return backing, err
 	}
-	size, err := templateSize(backing, req)
+	size, err := s.templateSize(backing, req)
 	if err != nil {
 		return backing, err
 	}
