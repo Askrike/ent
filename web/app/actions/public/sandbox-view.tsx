@@ -149,6 +149,7 @@ export const SandboxView = clientEntry(import.meta.url, function SandboxView(han
   }
 
   async function power(action: PowerAction) {
+    if (busy) return
     busy = action
     handle.update()
     let before = sandbox

@@ -119,6 +119,7 @@ export const SandboxesView = clientEntry(
     })
 
     async function power(sandbox: Sandbox, action: 'start' | 'stop') {
+      if (busy.has(sandbox.id)) return
       busy.add(sandbox.id)
       handle.update()
       let updated = await powerSandbox(sandbox, action)
