@@ -187,6 +187,7 @@ impl Workspace {
         let store = self.store.read(cx);
         let host = api::host_of(&store.server);
         let me = store.me.clone().unwrap_or_default();
+        let admin = me.admin;
         let loaded = store.settings_loaded;
         let accounts = store.accounts.clone();
         let env = store.env.clone();
@@ -267,8 +268,8 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap_3()
-                    .child(div().flex_1().text_size(px(13.)).text_color(theme.faint).child(if loaded { "No Claude account yet. Claude needs one to work: sign in with Claude in your browser, then come back." } else { "Loading…" }))
-                    .when(loaded, |d| d.child(button("claude-connect", "Sign in with Claude").icon(Icon::External).small().on_click(move |_, _, cx| store_entity.update(cx, |store, cx| store.open_dashboard("/settings", cx))))),
+                    .child(div().flex_1().min_w_0().text_size(px(13.)).text_color(theme.faint).child(if loaded { "No Claude account yet. Claude needs one to work: sign in with Claude in your browser, then come back." } else { "Loading…" }))
+                    .when(loaded, |d| d.child(div().flex_none().child(button("claude-connect", "Sign in with Claude").icon(Icon::External).small().on_click(move |_, _, cx| store_entity.update(cx, |store, cx| store.open_dashboard("/settings", cx)))))),
             );
         }
         for (i, item) in accounts.iter().enumerate() {
@@ -446,7 +447,7 @@ impl Workspace {
 
         page("settings", &theme).child(
             column()
-                .child(heading("Settings", "Your account, Claude, environment and this app. Workers, users and API tokens are in the web dashboard.".into(), None, &theme))
+                .child(heading("Settings", if admin { "Your account, Claude, environment and this app. Workers, users and API tokens are in the web dashboard." } else { "Your account, Claude, environment and this app." }.into(), None, &theme))
                 .child(section("Account", account, cx))
                 .child(section("Claude Code", claude, cx))
                 .child(section("Defaults", defaults, cx))
