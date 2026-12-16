@@ -75,7 +75,7 @@ func consoleUsersCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "users",
 		Aliases: []string{"user"},
-		Short:   "Find, inspect and suspend users",
+		Short:   "Find, inspect, promote and suspend users",
 	}
 	var search, status, sortBy string
 	var limit, page int
@@ -202,7 +202,32 @@ func consoleUsersCmd() *cobra.Command {
 			})
 		},
 	}
-	cmd.AddCommand(listCmd, showCmd, suspendCmd, unsuspendCmd)
+	roleCmd := func(use, short, done string, admin bool) *cobra.Command {
+		return &cobra.Command{
+			Use:               use + " <github-username>",
+			Short:             short,
+			Args:              cobra.ExactArgs(1),
+			ValidArgsFunction: completeUser,
+			RunE: func(cmd *cobra.Command, args []string) error {
+				c, err := mustClient()
+				if err != nil {
+					return err
+				}
+				found, err := findAdminUser(cmd.Context(), c, args[0])
+				if err != nil {
+					return err
+				}
+				u, err := c.SetUserAdmin(cmd.Context(), found.ID, admin)
+				if err != nil {
+					return err
+				}
+				return output(u, func() { success("%s %s", bold(u.Login), done) })
+			},
+		}
+	}
+	promoteCmd := roleCmd("promote", "Make a user an admin of this server", "is now an admin", true)
+	demoteCmd := roleCmd("demote", "Take a user's admin role away", "is no longer an admin", false)
+	cmd.AddCommand(listCmd, showCmd, promoteCmd, demoteCmd, suspendCmd, unsuspendCmd)
 	return cmd
 }
 

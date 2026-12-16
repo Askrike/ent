@@ -12,7 +12,7 @@ import { pageApiPath, pagesAt } from './page-format.ts'
 import { PageSections } from './page-sections.tsx'
 import type { AdminPanel, AdminUser, AdminUserDetail, ExtensionPage, PageRef } from './types.ts'
 import { CodeBlock, Dialog, ErrorText, Spinner, StatusPill, prefersAutofocus } from './ui.tsx'
-import { QuotaFields, readQuota } from './users-view.tsx'
+import { QuotaFields, quotaSummary, readQuota } from './users-view.tsx'
 
 function PersonPage(handle: Handle<{ userId: string; page: PageRef }>) {
   let loaded: ExtensionPage | null = null
@@ -122,6 +122,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
   let suspending: { id: string; login: string } | null = null
   let editingQuota = false
   let deleting = false
+  let changingRole = false
   let pending = false
   let error: string | null = null
   let confirmLogin = ''
@@ -152,6 +153,22 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
       detail = { ...detail, quota }
       editingQuota = false
       toast.success(`Updated the quota of ${detail.login}`)
+    } catch (caught) {
+      error = errorMessage(caught)
+    }
+    pending = false
+    handle.update()
+  }
+
+  async function setAdmin(admin: boolean) {
+    pending = true
+    error = null
+    handle.update()
+    try {
+      let row = await api<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(detail.id)}/admin`, { method: 'POST', body: { admin } })
+      detail = { ...detail, ...row }
+      changingRole = false
+      toast.success(admin ? `${detail.login} is now an admin` : `${detail.login} is no longer an admin`)
     } catch (caught) {
       error = errorMessage(caught)
     }
@@ -243,8 +260,38 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
               </div>
             )}
           </div>
+          {u.admin && !self && !u.owner && (
+            <div class="user-profile-actions">
+              <button
+                type="button"
+                class="btn"
+                mix={on('click', () => {
+                  changingRole = true
+                  error = null
+                  handle.update()
+                })}
+              >
+                <Icon name="shield" size={14} />
+                Remove admin
+              </button>
+            </div>
+          )}
           {!u.admin && !self && (
             <div class="user-profile-actions">
+              {u.status === 'active' && !u.suspendedAt && (
+                <button
+                  type="button"
+                  class="btn"
+                  mix={on('click', () => {
+                    changingRole = true
+                    error = null
+                    handle.update()
+                  })}
+                >
+                  <Icon name="shield" size={14} />
+                  Make admin
+                </button>
+              )}
               <button
                 type="button"
                 class="btn btn-ghost"
@@ -317,7 +364,7 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
                 </button>
               )}
             </div>
-            <div class="card-body">{u.admin ? <p class="muted">The admin has no quota.</p> : <QuotaMeters quota={u.quota} usage={u.usage} />}</div>
+            <div class="card-body">{u.admin ? <p class="muted">Admins have no quota.</p> : <QuotaMeters quota={u.quota} usage={u.usage} />}</div>
           </section>
         </div>
 
@@ -517,6 +564,43 @@ export const UserView = clientEntry(import.meta.url, function UserView(handle: H
             <QuotaFields quota={u.quota} />
             <ErrorText message={error} />
           </form>
+        </Dialog>
+
+        <Dialog
+          open={changingRole}
+          onClose={() => {
+            if (pending) return
+            changingRole = false
+            handle.update()
+          }}
+          icon="shield"
+          tone={u.admin ? undefined : 'danger'}
+          title={u.admin ? `Remove ${u.login} as admin?` : `Make ${u.login} an admin?`}
+          description={
+            u.admin
+              ? `They keep their account, sandboxes and data, but lose the Admin pages and access to everyone else's sandboxes. Their quota: ${quotaSummary(u.quota)}, which you can change afterwards.`
+              : 'Admins can open every sandbox and session on this server, add, suspend and delete users, change server settings and workers, and make or remove other admins. Admins have no quota.'
+          }
+          footer={
+            <>
+              <button
+                type="button"
+                class="btn btn-ghost"
+                mix={on('click', () => {
+                  changingRole = false
+                  handle.update()
+                })}
+              >
+                Cancel
+              </button>
+              <button type="button" class={u.admin ? 'btn btn-primary' : 'btn btn-danger-solid'} disabled={pending} mix={on('click', () => setAdmin(!u.admin))}>
+                {pending ? <Spinner /> : <Icon name="shield" size={14} />}
+                {u.admin ? 'Remove admin' : 'Make admin'}
+              </button>
+            </>
+          }
+        >
+          <ErrorText message={error} />
         </Dialog>
 
         <Dialog

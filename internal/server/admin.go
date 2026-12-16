@@ -24,6 +24,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/v1/admin/users/{id}", s.adminAuth(s.handleUpdateUser))
 	mux.HandleFunc("DELETE /api/v1/admin/users/{id}", s.adminAuth(s.handleAdminDeleteUser))
 	mux.HandleFunc("GET /api/v1/admin/users/{id}/panels", s.adminAuth(s.handleAdminUserPanels))
+	mux.HandleFunc("POST /api/v1/admin/users/{id}/admin", s.adminAuth(s.handleSetUserAdmin))
 	mux.HandleFunc("POST /api/v1/admin/users/{id}/suspend", s.adminAuth(s.handleSuspendUser))
 	mux.HandleFunc("POST /api/v1/admin/users/{id}/unsuspend", s.adminAuth(s.handleUnsuspendUser))
 	mux.HandleFunc("GET /api/v1/admin/flags", s.adminAuth(s.handleAdminFlags))
@@ -179,6 +180,9 @@ func (s *Server) handleAdminUserDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	out := api.AdminUserDetail{AdminUser: row, Panels: len(s.ext.panels) > 0, SandboxList: []api.AdminSandbox{}}
 	out.User = s.userView(ctx, out.User)
+	if owner, err := s.store.AdminUser(ctx); err == nil && owner.ID == row.ID {
+		out.Owner = true
+	}
 	recs, err := s.store.ListUserSandboxes(ctx, row.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())

@@ -275,7 +275,7 @@ func (s *Server) handleGitHubSignInCallback(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	s.forgetUserInstallations(user.ID)
-	if user.Admin && s.passwordSet(ctx) {
+	if unlinkedAdmin(user) && s.passwordSet(ctx) {
 		s.store.DeleteSetting(ctx, "password")
 		s.store.DeleteUserSessions(ctx, user.ID)
 		s.log.Info("admin linked GitHub; password sign-in is now off", "login", profile.Login)
@@ -748,7 +748,7 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	}
 	auditTarget(r, "user", u.ID, u.Login)
 	if u.Admin {
-		writeError(w, http.StatusBadRequest, "the admin cannot be removed")
+		writeError(w, http.StatusBadRequest, "admins cannot be deleted; remove their admin role first")
 		return
 	}
 	ctx := r.Context()

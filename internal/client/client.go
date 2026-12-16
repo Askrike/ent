@@ -590,6 +590,11 @@ func (c *Client) SuspendUser(ctx context.Context, id, reason string) (api.AdminU
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/admin/users/"+url.PathEscape(id)+"/suspend", api.SuspendRequest{Reason: reason}, &out)
 }
 
+func (c *Client) SetUserAdmin(ctx context.Context, id string, admin bool) (api.AdminUser, error) {
+	var out api.AdminUser
+	return out, c.Do(ctx, http.MethodPost, "/api/v1/admin/users/"+url.PathEscape(id)+"/admin", api.SetAdminRequest{Admin: admin}, &out)
+}
+
 func (c *Client) UnsuspendUser(ctx context.Context, id string) (api.AdminUser, error) {
 	var out api.AdminUser
 	return out, c.Do(ctx, http.MethodPost, "/api/v1/admin/users/"+url.PathEscape(id)+"/unsuspend", nil, &out)

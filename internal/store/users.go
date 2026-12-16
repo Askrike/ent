@@ -70,7 +70,8 @@ func (s *Store) UserByLogin(ctx context.Context, login string) (api.User, error)
 }
 
 func (s *Store) AdminUser(ctx context.Context) (api.User, error) {
-	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE admin = 1 ORDER BY created_at LIMIT 1`))
+	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE admin = 1
+		ORDER BY CASE WHEN login != '' AND login = (SELECT value FROM settings WHERE key = 'admin_pin_applied') COLLATE NOCASE THEN 0 ELSE 1 END, created_at LIMIT 1`))
 }
 
 func (s *Store) Users(ctx context.Context) ([]api.User, error) {

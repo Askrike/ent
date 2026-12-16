@@ -85,7 +85,7 @@ func (s *Server) handleSuspendUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u.Admin {
-		writeError(w, http.StatusBadRequest, "the admin cannot be suspended")
+		writeError(w, http.StatusBadRequest, "admins cannot be suspended; remove their admin role first")
 		return
 	}
 	ctx := r.Context()

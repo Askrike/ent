@@ -70,6 +70,11 @@ type AdminUserDetail struct {
 	SignIns     []SignIn       `json:"signIns"`
 	Flags       []AbuseFlag    `json:"flags"`
 	Panels      bool           `json:"panels"`
+	Owner       bool           `json:"owner,omitempty"`
+}
+
+type SetAdminRequest struct {
+	Admin bool `json:"admin"`
 }
 
 type SuspendRequest struct {

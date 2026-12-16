@@ -392,6 +392,7 @@ export interface AdminUserDetail extends AdminUser {
   signIns: SignIn[]
   flags: AbuseFlag[]
   panels: boolean
+  owner?: boolean
 }
 
 export interface TopUser {
