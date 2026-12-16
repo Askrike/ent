@@ -190,6 +190,27 @@ func TestGivingUpAfterAFailedImportKeepsTheReason(t *testing.T) {
 	}
 }
 
+func TestASignInClaudeStoppedWaitingForNoLongerNeedsTheUser(t *testing.T) {
+	s := newTestServer(t)
+	addMetaNode(t, s)
+	alice := addUser(t, s, "alice", false)
+	addSandbox(t, s, alice.ID, "sbalice", "")
+	for _, before := range []string{api.LoginAsking, api.LoginFailed} {
+		var created api.SiteLoginRequest
+		doJSON(t, s, "POST", "/api/v1/meta/login-requests", metaHeaders("sbalice"), api.SiteLoginCreate{Site: "github.com"}, &created)
+		if before == api.LoginFailed {
+			doJSON(t, s, "POST", "/api/v1/meta/login-requests/"+created.ID, metaHeaders("sbalice"), api.SiteLoginProgress{State: api.LoginFailed, Detail: "wrong password"}, nil)
+		}
+		var ended api.SiteLoginRequest
+		if code := doJSON(t, s, "POST", "/api/v1/meta/login-requests/"+created.ID, metaHeaders("sbalice"), api.SiteLoginProgress{State: api.LoginDeclined, Detail: "Claude stopped waiting after 20 minutes"}, &ended); code != 200 {
+			t.Fatalf("from %s: %d", before, code)
+		}
+		if ended.State != api.LoginDeclined || ended.Failure != "Claude stopped waiting after 20 minutes" {
+			t.Fatalf("from %s: %+v", before, ended)
+		}
+	}
+}
+
 func TestImportAfterAFailureIsAccepted(t *testing.T) {
 	s := newTestServer(t)
 	addMetaNode(t, s)

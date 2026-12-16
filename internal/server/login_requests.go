@@ -609,6 +609,11 @@ func (s *Server) handleMetaLoginProgress(w http.ResponseWriter, r *http.Request)
 		if e.req.Settled() && in.State != e.req.State && !(e.req.State == api.LoginFailed && in.State == api.LoginAsking) && !(e.req.State == api.LoginFailed && in.State == api.LoginDeclined) {
 			return failWith(http.StatusConflict, "this login request is already "+strings.ReplaceAll(e.req.State, "_", " "))
 		}
+		if in.State == api.LoginDeclined && in.Detail != "" {
+			e.req.Detail = in.Detail
+			stopAfterFailure(&e.req)
+			return nil
+		}
 		if e.req.State == api.LoginFailed && in.State == api.LoginDeclined {
 			stopAfterFailure(&e.req)
 			return nil

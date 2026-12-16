@@ -265,11 +265,11 @@ func (f loginFlow) wait(ctx context.Context, current api.SiteLoginRequest) (stri
 	for {
 		select {
 		case <-ctx.Done():
-			f.report(ctx, current.ID, api.SiteLoginProgress{State: api.LoginFailed, Detail: "Claude stopped waiting"})
+			f.report(ctx, current.ID, api.SiteLoginProgress{State: api.LoginDeclined, Detail: "Claude stopped waiting"})
 			closeSignInWindow(current.ID)
 			return "", ctx.Err()
 		case <-deadline.C:
-			f.report(ctx, current.ID, api.SiteLoginProgress{State: api.LoginFailed, Detail: "Claude stopped waiting after 20 minutes"})
+			f.report(ctx, current.ID, api.SiteLoginProgress{State: api.LoginDeclined, Detail: "Claude stopped waiting after 20 minutes"})
 			closeSignInWindow(current.ID)
 			return "The user did not answer within 20 minutes. Carry on without signing in, or call request_login again later.", nil
 		case ev := <-events:
