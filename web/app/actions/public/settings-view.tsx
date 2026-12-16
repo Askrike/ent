@@ -1007,6 +1007,11 @@ export const SettingsView = clientEntry(
                           {`This server deletes sandboxes that stay stopped for ${humanAutoStop(autoStopSeconds(integrations.autoStop.stoppedRetention))}, with a warning 3 days before. Templates are kept.`}
                         </p>
                       )}
+                      {integrations.autoStop?.autoStop === 'never' && (
+                        <p class="muted small" style={{ marginTop: '4px' }}>
+                          With Never, your sandboxes run until you stop them, even when nothing uses them.
+                        </p>
+                      )}
                     </div>
                     {busy.has('auto-stop') && <Spinner />}
                     <select
