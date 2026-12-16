@@ -200,7 +200,7 @@ func TestAdminPageActionsNameTheirSubjectAndAreAudited(t *testing.T) {
 	for _, e := range found {
 		byTarget[e.TargetKind] = e
 	}
-	if u := byTarget["user"]; u.TargetID != alice.ID || u.Details["action"] != "grant" || u.Details["extension"] != "billing" {
+	if u := byTarget["user"]; u.TargetID != alice.ID || u.Details["action"] != "grant" || u.Details["extension"] != "billing" || u.Details["result"] != "Opening checkout." {
 		t.Fatalf("user entry %+v", u)
 	}
 	if x := byTarget["extension"]; x.TargetID != "billing" || x.Details["action"] != "sync" {

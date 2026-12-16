@@ -246,6 +246,9 @@ func (s *Server) actionHandler(place extend.Place) http.HandlerFunc {
 			return
 		}
 		out := api.PageActionResult{Message: strings.TrimSpace(result.Message), Tone: pageTone(result.Tone)}
+		if out.Message != "" {
+			auditDetail(r, "result", out.Message)
+		}
 		if open := s.safeHref(result.Open); open != "" {
 			out.Open = open
 		}
