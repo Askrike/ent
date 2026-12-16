@@ -412,9 +412,16 @@ export type ToolStatus = 'error' | 'done' | 'running' | 'idle'
 
 export function toolStatus(event: SessionEvent, results: Map<string, SessionEvent>, working: boolean): ToolStatus {
   let result = event.toolUseId ? results.get(event.toolUseId) : undefined
+  if (declinedByUser(result?.text)) return 'idle'
   if (result?.isError || reportsFailure(result?.text)) return 'error'
   if (result) return 'done'
   return working ? 'running' : 'idle'
+}
+
+const declinedToolText = "The user doesn't want to proceed with this tool use."
+
+export function declinedByUser(text: string | undefined) {
+  return text?.trimStart().startsWith(declinedToolText) === true
 }
 
 function reportsFailure(text: string | undefined) {

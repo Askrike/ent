@@ -26,6 +26,7 @@ import {
   toolPath,
   toolPhrase,
   toolStatus,
+  declinedByUser,
   toolSummary,
   type Question,
   type QuestionAnswer,
@@ -125,11 +126,13 @@ function ToolBody(handle: Handle<{ event: SessionEvent; result?: SessionEvent; s
   return () => {
     let { event, result, status } = handle.props
     let kind = toolKind(event.tool)
-    let failed = result?.isError === true
+    let failed = result?.isError === true && !declinedByUser(result?.text)
     let edits = kind === 'edit' ? parseEdits(event.tool, event.input) : null
     let command = kind === 'bash' ? toolCommand(event.input) : ''
     let resultText = visibleResultText(result?.text, result?.images)
-    let output = result ? (
+    let output = declinedByUser(result?.text) ? (
+      <div class="tool-pending">Not run: you stopped Claude or declined this step.</div>
+    ) : result ? (
       resultText || !result.images?.length ? (
         <ToolOutput label={failed ? 'Error' : 'Output'} text={resultText} error={failed} truncated={result.truncated} />
       ) : null

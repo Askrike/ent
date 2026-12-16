@@ -316,6 +316,14 @@ describe('tool rendering helpers', () => {
     assert.equal(groupSummary([event('s', 'tool_use', { tool: 'mcp__browser__browser_take_screenshot' })]), '1 screenshot')
   })
 
+  it('shows a tool the user stopped or declined as not run rather than failed', () => {
+    let use = { id: 'u', kind: 'tool_use', time: '', tool: 'Bash', toolUseId: 'b1', input: JSON.stringify({ command: 'sleep 40' }) } as SessionEvent
+    let declined = { id: 'd', kind: 'tool_result', time: '', toolUseId: 'b1', isError: true, text: "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file)." } as SessionEvent
+    let failed = { ...declined, text: 'Exit code 1' }
+    assert.equal(toolStatus(use, new Map([['b1', declined]]), false), 'idle')
+    assert.equal(toolStatus(use, new Map([['b1', failed]]), false), 'error')
+  })
+
   it('names the verdict Claude reported for a routine run', () => {
     let report = event('r', 'tool_use', { tool: 'mcp__plugin_ent_ent__report_run', input: JSON.stringify({ outcome: 'fail', summary: 'The page is down.' }) })
     assert.equal(groupSummary([event('s', 'tool_use', { tool: 'ToolSearch' }), report]), '1 search, reported the run as failed')

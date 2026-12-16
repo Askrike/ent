@@ -16,6 +16,7 @@ import { Spinner } from './ui.tsx'
 const maxHeight = 220
 const draftSaveDelayMs = 400
 const leavingGraceMs = 10_000
+const spinnerDelayMs = 300
 
 function draftKey(sessionId: string) {
   return `ent-draft:${sessionId}`
@@ -63,10 +64,12 @@ export function Composer(
   let text = readDraft(handle.props.target.sessionId)
   let uploading = false
   let inFlight = 0
+  let sendingSlowly = false
   let delivered: Promise<void> = Promise.resolve()
   let unsent: string[] = []
   let waiting = new Set<{ target: SessionTarget; prompt: string; mode: MessageMode; key: string; dispatched: boolean }>()
   let stopping = false
+  let stoppingSlowly = false
   let keysOpen = false
   let field: HTMLTextAreaElement | null = null
   let recall = -1
@@ -213,6 +216,10 @@ export function Composer(
     setText('')
     attachments.items = []
     inFlight++
+    let slowTimer = setTimeout(() => {
+      sendingSlowly = true
+      handle.update()
+    }, spinnerDelayMs)
     handle.update()
     let previous = delivered
     let pending = { target, prompt, mode, key: newIdempotencyKey(), dispatched: false }
@@ -243,7 +250,9 @@ export function Composer(
     })
     delivered = delivery
     await delivery
+    clearTimeout(slowTimer)
     inFlight--
+    if (inFlight === 0) sendingSlowly = false
     if (inFlight === 0 && unsent.length > 0 && !leaving()) restoreUnsent(target.sessionId)
     handle.update()
     focusUnlessCaptured()
@@ -261,6 +270,10 @@ export function Composer(
   async function stop() {
     if (stopping) return
     stopping = true
+    let slowTimer = setTimeout(() => {
+      stoppingSlowly = true
+      handle.update()
+    }, spinnerDelayMs)
     handle.update()
     try {
       await interruptSession(handle.props.target)
@@ -268,7 +281,9 @@ export function Composer(
     } catch (error) {
       toast.error('Could not interrupt Claude', errorMessage(error))
     }
+    clearTimeout(slowTimer)
     stopping = false
+    stoppingSlowly = false
     handle.update()
   }
 
@@ -495,7 +510,7 @@ export function Composer(
             </button>
             {(working || waiting) && (
               <button type="button" class="composer-stop" aria-label="Interrupt Claude" title="Interrupt Claude (Esc)" disabled={stopping} mix={on('click', stop)}>
-                {stopping ? <Spinner size={13} /> : <Icon name="stop" size={13} />}
+                {stoppingSlowly ? <Spinner size={13} /> : <Icon name="stop" size={13} />}
               </button>
             )}
             <button
@@ -505,7 +520,7 @@ export function Composer(
               title={busy ? 'Queue message (Enter)' : 'Send (Enter)'}
               disabled={uploading || !hasText}
             >
-              {uploading || (inFlight > 0 && !hasText) ? <Spinner size={15} /> : <Icon name="arrowUp" size={16} />}
+              {uploading || (sendingSlowly && inFlight > 0 && !hasText) ? <Spinner size={15} /> : <Icon name="arrowUp" size={16} />}
             </button>
           </div>
         </form>
