@@ -9,7 +9,7 @@ import type { IconName } from './icons.tsx'
 import { altShortcutLabel, applePlatform, type Shortcut } from './shortcuts.ts'
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
 import { accountDefaultModel, modelChoice, modelOptions, subagentOptions } from './session-models.ts'
-import type { ClaudeSession, Integrations, Sandbox, SessionFolders } from './types.ts'
+import type { ClaudeSession, Integrations, Sandbox, SessionFolders, Size } from './types.ts'
 import { Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
 const home = '~'
@@ -27,6 +27,7 @@ const repoCache = new Map<string, string[]>()
 let runningCache: ComposerSandbox[] | null = null
 let stoppedCache: ComposerSandbox[] | null = null
 let hasSandboxesCache: boolean | null = null
+let firstSandboxPriceCache: string | undefined
 let defaultModelCache: string | null = null
 let defaultSubagentsCache: string | null = null
 
@@ -387,7 +388,9 @@ export function NewSessionComposer(
 
   async function loadSandboxes() {
     try {
+      let sizes = firstSandboxPriceCache === undefined ? api<Size[]>('/api/v1/sizes', { signal: handle.signal }).catch(() => []) : undefined
       let all = (await api<Sandbox[]>(mySandboxesPath, { signal: handle.signal })) ?? []
+      if (sizes) firstSandboxPriceCache = ((await sizes) ?? []).find((size) => size.name === firstSandboxSize)?.price ?? ''
       running = composerSandboxes(all, 'running')
       runningCache = running
       stopped = composerSandboxes(all, 'stopped')
@@ -436,7 +439,7 @@ export function NewSessionComposer(
 
   function sandboxChoices(): Choice[] {
     if (handle.props.sandbox) return [{ value: handle.props.sandbox.id, label: handle.props.sandbox.name }]
-    if (firstSandbox()) return [{ value: newSandbox, label: `New ${firstSandboxSize} sandbox` }]
+    if (firstSandbox()) return [{ value: newSandbox, label: firstSandboxPriceCache ? `New ${firstSandboxSize} sandbox · ${firstSandboxPriceCache}` : `New ${firstSandboxSize} sandbox` }]
     if (running) {
       let choices = [
         ...running.map((sandbox) => ({ value: sandbox.id, label: sandbox.name })),
