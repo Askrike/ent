@@ -294,3 +294,18 @@ func TestSandboxNamedAfterTheFlags(t *testing.T) {
 		t.Fatalf("shown as %q", got)
 	}
 }
+
+func TestCheckModelCatchesTyposBeforeStartingClaude(t *testing.T) {
+	for _, ok := range []string{"", "fable", "opus", "Sonnet", "claude-haiku-5-5", "claude-opus-5-5[1m]", "us.anthropic.claude-sonnet-5-5-v1:0", "opusplan", "default"} {
+		if err := checkModel("--model", ok); err != nil {
+			t.Errorf("checkModel(%q) = %v", ok, err)
+		}
+	}
+	err := checkModel("--model", "opsu")
+	if err == nil || err.Error() != `--model "opsu" is not a Claude model: did you mean opus? pick fable, opus, sonnet or haiku, or a full id such as claude-opus-5-5` {
+		t.Errorf("checkModel(opsu) = %v", err)
+	}
+	if err := checkClaudeModels(parseClaudeArgs([]string{"--model=fable", "--subagent-model", "gpt-5", "hi"})); err == nil || !strings.HasPrefix(err.Error(), `--subagent-model "gpt-5"`) {
+		t.Errorf("subagent typo = %v", err)
+	}
+}

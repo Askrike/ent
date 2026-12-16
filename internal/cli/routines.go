@@ -23,6 +23,12 @@ func sessionStartCmd() *cobra.Command {
 		Example: "  ent sessions start 'run the tests and fix what fails'\n  ent sessions start --wait --cwd app 'summarize the open TODOs'",
 		Args:    cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := checkModel("--model", model); err != nil {
+				return err
+			}
+			if err := checkModel("--subagent-model", subagentModel); err != nil {
+				return err
+			}
 			ctx := cmd.Context()
 			c, err := mustClient()
 			if err != nil {
@@ -257,6 +263,12 @@ func routineCreateCmd() *cobra.Command {
 					return withSandboxHint(err, "pass --sandbox, --fork or --template")
 				}
 				req.Action, req.Place = api.ActionStart, &api.Place{Kind: "sandbox", Sandbox: sb.Name}
+			}
+			if err := checkModel("--model", in.model); err != nil {
+				return err
+			}
+			if err := checkModel("--subagent-model", in.subagentModel); err != nil {
+				return err
 			}
 			if in.cwd != "" || in.model != "" || in.subagentModel != "" {
 				req.SessionOpts = &api.SessionOpts{Cwd: in.cwd, Model: in.model, SubagentModel: in.subagentModel}

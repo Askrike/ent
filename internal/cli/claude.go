@@ -47,6 +47,11 @@ func claudeCmd() *cobra.Command {
 			if req.mode == claudeHelp {
 				return claudeHelpText(cmd)
 			}
+			if req.mode != claudeDirect {
+				if err := checkClaudeModels(req); err != nil {
+					return err
+				}
+			}
 			c, err := mustClient()
 			if err != nil {
 				return err
