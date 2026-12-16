@@ -605,7 +605,12 @@ type ClaudeIntegration struct {
 
 type LoginLink struct {
 	URL       string    `json:"url"`
+	Next      string    `json:"next,omitempty"`
 	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+type LoginLinkRequest struct {
+	Next string `json:"next,omitempty"`
 }
 
 type SandboxAccessSettings struct {

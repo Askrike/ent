@@ -1,24 +1,28 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Askrike/ent/internal/api"
 )
 
 func TestLoginLinksAreSingleUseAndExpire(t *testing.T) {
 	var l loginLinks
 	now := time.Now()
-	l.issue("a", "u1", now)
-	if user, ok := l.consume("a", now.Add(time.Second)); !ok || user != "u1" {
+	l.issue("a", "u1", "", now)
+	if link, ok := l.consume("a", now.Add(time.Second)); !ok || link.userID != "u1" || link.next != "/" {
 		t.Fatal("fresh link rejected")
 	}
 	if _, ok := l.consume("a", now.Add(time.Second)); ok {
 		t.Fatal("link accepted twice")
 	}
-	l.issue("b", "u1", now)
+	l.issue("b", "u1", "/settings", now)
 	if _, ok := l.consume("b", now.Add(loginLinkTTL+time.Second)); ok {
 		t.Fatal("expired link accepted")
 	}
@@ -91,12 +95,71 @@ func TestLoginLinkFlow(t *testing.T) {
 	}
 }
 
+func TestLoginLinkOpensTheRequestedPage(t *testing.T) {
+	s := newTestServer(t)
+	h := s.Handler()
+	member := addUser(t, s, "member", false)
+	tok, err := s.newAPIToken(t.Context(), member.ID, "ent for iPhone", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(next string) (string, string) {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login-link", strings.NewReader(`{"next":`+strconv.Quote(next)+`}`))
+		req.Header.Set("Authorization", "Bearer "+tok.Token)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create got %d: %s", rec.Code, rec.Body)
+		}
+		var link api.LoginLink
+		if err := json.Unmarshal(rec.Body.Bytes(), &link); err != nil {
+			t.Fatal(err)
+		}
+		return link.URL[strings.Index(link.URL, "/auth/link"):], link.Next
+	}
+	for _, tc := range []struct{ next, want string }{
+		{"/sandboxes/box?tab=terminal", "/sandboxes/box?tab=terminal"},
+		{"/settings/x/billing/billing", "/settings/x/billing/billing"},
+		{"https://evil.example/", "/"},
+		{"//evil.example/", "/"},
+		{"/\\evil.example", "/"},
+		{"", "/"},
+	} {
+		path, echoed := create(tc.next)
+		if echoed != tc.want {
+			t.Fatalf("next %q echoed as %q, want %q", tc.next, echoed, tc.want)
+		}
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Header.Set("Sec-Fetch-Site", "none")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != tc.want {
+			t.Fatalf("next %q went to %d %q, want %q", tc.next, rec.Code, rec.Header().Get("Location"), tc.want)
+		}
+	}
+	path, _ := create("/routines")
+	signedIn := httptest.NewRequest(http.MethodGet, path, nil)
+	signedIn.AddCookie(sessionFor(t, s, member))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, signedIn)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/routines" {
+		t.Fatalf("already signed in went to %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	bad := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login-link", strings.NewReader(`{"next":`))
+	bad.Header.Set("Authorization", "Bearer "+tok.Token)
+	badRec := httptest.NewRecorder()
+	h.ServeHTTP(badRec, bad)
+	if badRec.Code != http.StatusBadRequest {
+		t.Fatalf("broken body got %d", badRec.Code)
+	}
+}
+
 func TestLoginLinkDoesNotSwapAnotherUsersSession(t *testing.T) {
 	s := newTestServer(t)
 	victim := addUser(t, s, "victim", false)
 	attacker := addUser(t, s, "attacker", false)
 	code := "attackercode"
-	s.loginLinks.issue(hashToken(code), attacker.ID, time.Now())
+	s.loginLinks.issue(hashToken(code), attacker.ID, "", time.Now())
 	req := httptest.NewRequest(http.MethodGet, "/auth/link?code="+code, nil)
 	req.AddCookie(sessionFor(t, s, victim))
 	rec := httptest.NewRecorder()
@@ -111,7 +174,7 @@ func TestLoginLinkFromAnotherSiteAsksFirst(t *testing.T) {
 	h := s.Handler()
 	attacker := addUser(t, s, "attacker", false)
 	code := "attackercode"
-	s.loginLinks.issue(hashToken(code), attacker.ID, time.Now())
+	s.loginLinks.issue(hashToken(code), attacker.ID, "", time.Now())
 
 	for _, site := range []string{"cross-site", "same-site", ""} {
 		req := httptest.NewRequest(http.MethodGet, "/auth/link?code="+code, nil)
