@@ -1,0 +1,24 @@
+: connected
+
+event: earlier
+data: {}
+
+data: {"id":"u1:0","time":"2026-12-14T05:00:04.932Z","kind":"user","text":"List the files"}
+
+data: {"id":"a1:0","time":"2026-12-14T05:00:06Z","kind":"assistant","text":"I'll look."}
+
+data: {"id":"t1:0","time":"2026-12-14T05:00:07Z","kind":"tool_use","tool":"Bash","input":"{\"command\":\"ls -la\",\"description\":\"List files\"}","toolUseId":"toolu_1"}
+
+data: {"id":"r1:0","time":"2026-12-14T05:00:08Z","kind":"tool_result","text":"README.md\nmain.go","toolUseId":"toolu_1"}
+
+data: {"id":"t2:0","time":"2026-12-14T05:00:09Z","kind":"tool_use","tool":"Read","input":"{\"file_path\":\"/home/user/web/README.md\"}","toolUseId":"toolu_2"}
+
+data: {"id":"r2:0","time":"2026-12-14T05:00:10Z","kind":"tool_result","text":"Error: no such file","toolUseId":"toolu_2","isError":true}
+
+data: {"id":"a2:0","time":"2026-12-14T05:00:11Z","kind":"assistant","text":"There are **two** files."}
+
+event: ready
+data: {}
+
+data: {"id":"u2:0","time":"2026-12-14T05:01:00Z","kind":"user","text":"Thanks","from":{"kind":"routine","routine":"nightly-check"}}
+

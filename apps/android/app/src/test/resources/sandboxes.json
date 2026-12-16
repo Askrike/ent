@@ -1,0 +1,5 @@
+[
+  {"id":"sb1","name":"alpha","nodeId":"n1","nodeName":"worker-1","state":"running","size":"medium","cpus":4,"memoryMB":8192,"diskGB":50,"ip":"10.0.0.2","repos":["acme/web"],"ports":[{"port":3000,"public":false,"url":"https://sb1-3000.example.com"}],"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-14T04:12:55.123456789Z","startedAt":"2026-12-14T01:02:39Z","admin":false,"tools":{"browser":true},"owner":"octo"},
+  {"id":"sb2","name":"beta","state":"stopped","size":"small","cpus":2,"memoryMB":4096,"diskGB":30,"repos":null,"ports":[],"createdAt":"2026-12-02T10:00:00Z","updatedAt":"2026-12-03T10:00:00Z","admin":false},
+  {"id":"sb3","name":"gamma","state":"hibernating","size":"large","ports":[],"createdAt":"2026-12-02T10:00:00Z","updatedAt":"0001-01-01T00:00:00Z","admin":true,"someFutureField":{"x":1}}
+]
