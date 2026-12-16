@@ -83,3 +83,11 @@ func TestUnknownKeysAreReported(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestEveryToolHasATitle(t *testing.T) {
+	for _, name := range []string{"desktop_screenshot", "desktop_click", "desktop_move", "desktop_drag", "desktop_scroll", "desktop_type", "desktop_key", "desktop_launch", "desktop_windows", "desktop_focus"} {
+		if a := annotationsFor(name); a == nil || a.Title == "" {
+			t.Errorf("%s has no title for the Claude apps to show", name)
+		}
+	}
+}

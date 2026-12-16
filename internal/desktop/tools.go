@@ -160,12 +160,26 @@ func sandboxOf(in any) string {
 	return v.Sandbox
 }
 
+var interactionTitles = map[string]string{
+	"desktop_click":  "Click on the desktop",
+	"desktop_move":   "Move the mouse on the desktop",
+	"desktop_drag":   "Drag on the desktop",
+	"desktop_scroll": "Scroll on the desktop",
+	"desktop_type":   "Type on the desktop",
+	"desktop_key":    "Press keys on the desktop",
+	"desktop_launch": "Launch a desktop app",
+	"desktop_focus":  "Focus a desktop window",
+}
+
 func annotationsFor(name string) *sdk.ToolAnnotations {
 	switch name {
 	case "desktop_screenshot":
 		return &sdk.ToolAnnotations{Title: "Screenshot the desktop", ReadOnlyHint: true}
 	case "desktop_windows":
 		return &sdk.ToolAnnotations{Title: "List desktop windows", ReadOnlyHint: true}
+	}
+	if title, ok := interactionTitles[name]; ok {
+		return &sdk.ToolAnnotations{Title: title}
 	}
 	return nil
 }
