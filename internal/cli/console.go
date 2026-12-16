@@ -144,10 +144,24 @@ func consoleUsersCmd() *cobra.Command {
 			if u.Panels {
 				panels, _ = c.AdminUserPanels(cmd.Context(), found.ID)
 			}
+			var pages []api.Page
+			if st, err := c.Status(cmd.Context()); err == nil {
+				for _, ref := range st.Pages {
+					if ref.Place != "admin-user" {
+						continue
+					}
+					if page, err := c.AdminUserPage(cmd.Context(), found.ID, ref); err == nil {
+						pages = append(pages, page)
+					}
+				}
+			}
 			return output(struct {
 				api.AdminUserDetail
 				ExtensionPanels []api.AdminPanel `json:"extensionPanels,omitempty"`
-			}{u, panels}, func() { printAdminUser(u, panels) })
+				ExtensionPages  []api.Page       `json:"extensionPages,omitempty"`
+			}{u, panels, pages}, func() {
+				printAdminUser(u, panels, func() { printUserPages(pages, c.URL+"/users/"+url.PathEscape(u.ID)) })
+			})
 		},
 	}
 
@@ -231,7 +245,7 @@ func consoleUsersCmd() *cobra.Command {
 	return cmd
 }
 
-func printAdminUser(u api.AdminUserDetail, panels []api.AdminPanel) {
+func printAdminUser(u api.AdminUserDetail, panels []api.AdminPanel, extra ...func()) {
 	fmt.Printf("%s  %s  https://github.com/%s\n", bold(u.Login), statusText(u.Status), u.Login)
 	if u.Suspended() {
 		fmt.Printf("suspended %s: %s\n", ago(*u.SuspendedAt), u.SuspendReason)
@@ -258,6 +272,9 @@ func printAdminUser(u api.AdminUserDetail, panels []api.AdminPanel) {
 			fmt.Printf("%s: %s\n", p.Link.Label, p.Link.Href)
 		}
 		fmt.Println()
+	}
+	for _, print := range extra {
+		print()
 	}
 	rows := [][]string{}
 	for _, sb := range u.SandboxList {
@@ -355,4 +372,44 @@ func detailsText(details map[string]any) string {
 		parts = append(parts, fmt.Sprintf("%s=%v", k, details[k]))
 	}
 	return strings.Join(parts, " ")
+}
+
+func printUserPages(pages []api.Page, link string) {
+	for _, page := range pages {
+		if len(page.Sections) == 0 {
+			continue
+		}
+		summary := page.Sections[0]
+		title := page.Title
+		if summary.Note != "" {
+			title += "  " + dim(summary.Note)
+		}
+		fmt.Println(bold(title))
+		if summary.Text != "" {
+			fmt.Println("  " + summary.Text)
+		}
+		var rows [][2]string
+		for _, stat := range summary.Stats {
+			value := stat.Value
+			if stat.Note != "" {
+				value += dim(" (" + stat.Note + ")")
+			}
+			rows = append(rows, [2]string{stat.Label, value})
+		}
+		if summary.Table != nil && len(summary.Table.Columns) == 2 {
+			for _, row := range summary.Table.Rows {
+				if len(row.Cells) == 2 {
+					rows = append(rows, [2]string{row.Cells[0], row.Cells[1]})
+				}
+			}
+		}
+		width := 0
+		for _, r := range rows {
+			width = max(width, len(r[0]))
+		}
+		for _, r := range rows {
+			fmt.Printf("  %s  %s\n", dim(fmt.Sprintf("%-*s", width, r[0])), r[1])
+		}
+		fmt.Printf("  %s\n\n", dim("More, and the buttons, on "+link))
+	}
 }

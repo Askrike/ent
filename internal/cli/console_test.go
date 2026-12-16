@@ -28,3 +28,29 @@ func TestAdminUserShowsQuotaAndExtensionPanels(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminUserShowsTheSummaryOfExtensionPages(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = w
+	u := api.AdminUserDetail{AdminUser: api.AdminUser{User: api.User{Login: "octocat", CreatedAt: time.Now()}}}
+	page := api.Page{Title: "Billing", Sections: []api.PageSection{
+		{Title: "Billing", Note: "Payment failed", Stats: []api.PageStat{{Label: "Plan", Value: "$20 / month"}, {Label: "Can run now", Value: "No", Note: "told: Your last payment failed."}}, Table: &api.PageTable{Columns: []api.PageColumn{{Label: "SolvaPay"}, {Label: ""}}, Rows: []api.PageTableRow{{Cells: []string{"Customer", "cus_5"}}}}},
+		{Title: "Grant credit", Fields: []api.PageField{{Name: "amount", Label: "Amount"}}},
+	}}
+	printAdminUser(u, nil, func() { printUserPages([]api.Page{page}, "https://ent.example/users/u1") })
+	w.Close()
+	os.Stdout = stdout
+	out, _ := io.ReadAll(r)
+	for _, want := range []string{"Billing  Payment failed", "$20 / month", "No (told: Your last payment failed.)", "cus_5", "More, and the buttons, on https://ent.example/users/u1"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("missing %q in\n%s", want, out)
+		}
+	}
+	if strings.Contains(string(out), "Grant credit") {
+		t.Errorf("printed more than the summary:\n%s", out)
+	}
+}

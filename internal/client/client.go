@@ -586,6 +586,11 @@ func (c *Client) AdminUser(ctx context.Context, id string) (api.AdminUserDetail,
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/admin/users/"+url.PathEscape(id), nil, &out)
 }
 
+func (c *Client) AdminUserPage(ctx context.Context, id string, ref api.PageRef) (api.Page, error) {
+	var out api.Page
+	return out, c.Do(ctx, http.MethodGet, "/api/v1/admin/users/"+url.PathEscape(id)+"/pages/"+url.PathEscape(ref.Extension)+"/"+url.PathEscape(ref.ID), nil, &out)
+}
+
 func (c *Client) AdminUserPanels(ctx context.Context, id string) ([]api.AdminPanel, error) {
 	var out []api.AdminPanel
 	return out, c.Do(ctx, http.MethodGet, "/api/v1/admin/users/"+url.PathEscape(id)+"/panels", nil, &out)
