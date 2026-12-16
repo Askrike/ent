@@ -23,6 +23,10 @@ type headerTransport struct{ header http.Header }
 func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r = r.Clone(r.Context())
 	for k, v := range h.header {
+		if k == "Host" {
+			r.Host = v[0]
+			continue
+		}
 		r.Header[k] = v
 	}
 	return http.DefaultTransport.RoundTrip(r)
@@ -119,5 +123,26 @@ func TestExtensionsServeEntsToolsForOutsideIdentities(t *testing.T) {
 	tokenAgain, err := s.userToolToken(ctx, first.ID)
 	if err != nil || tokenAgain != s.toolMCP.tokens[first.ID].raw {
 		t.Fatal("the tool token was not reused")
+	}
+}
+
+// ent runs behind a reverse proxy on loopback, so requests reach /mcp on
+// 127.0.0.1 with the public Host header; they must not be refused as DNS
+// rebinding.
+func TestRemoteMCPAcceptsAPublicHostBehindALoopbackProxy(t *testing.T) {
+	s := newTestServer(t)
+	alice := addUser(t, s, "alice", false)
+	srv := httptest.NewServer(s.Handler())
+	defer srv.Close()
+	session, err := mcpSession(t, srv.URL+"/mcp", http.Header{
+		"Authorization": {"Bearer " + userToken(t, s, alice)},
+		"Host":          {"app.ent.example"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	if _, err := session.ListTools(t.Context(), nil); err != nil {
+		t.Fatal(err)
 	}
 }

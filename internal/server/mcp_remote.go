@@ -66,7 +66,15 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		srv := entmcp.NewServer()
 		entmcp.RegisterWith(srv, c, opts)
 		return srv
-	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true}).ServeHTTP(w, r)
+	}, &sdk.StreamableHTTPOptions{
+		Stateless:    true,
+		JSONResponse: true,
+		// ent usually listens on 127.0.0.1 behind a reverse proxy, so the SDK's
+		// DNS-rebinding guard would refuse every request carrying the public
+		// Host. That guard is for unauthenticated servers on a user's own
+		// computer; this endpoint already requires a bearer token.
+		DisableLocalhostProtection: true,
+	}).ServeHTTP(w, r)
 }
 
 func (s *Server) userToolToken(ctx context.Context, userID string) (string, error) {
