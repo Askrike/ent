@@ -80,7 +80,7 @@ Every Claude Code session has a page in the ent dashboard at ` + "`$ENT_URL/sand
 
 ## GitHub
 
-git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials.
+git and gh are already authenticated with short-lived tokens for the repositories the user granted. Clone over HTTPS or with ` + "`gh repo clone`" + `; SSH-style GitHub URLs are rewritten to HTTPS automatically. Do not ask the user for GitHub credentials. ` + "`gh repo create`" + ` makes new repositories in the user's account and in organizations where they installed the app, and git can push to them right away. When it fails with "Resource not accessible by integration", the app may not create repositories there yet: tell the user to open Settings → GitHub and accept the app's new permissions (or ask the admin to give the app the repository Administration permission), or to create the repository on github.com themselves.
 
 ## Apps
 

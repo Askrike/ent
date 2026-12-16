@@ -397,16 +397,16 @@ func TestUnlinkedAdminKeepsTheInstallationsTrustedBeforeUsers(t *testing.T) {
 	admin, _ = s.store.User(t.Context(), admin.ID)
 
 	for owner, want := range map[string]string{"": "inst-7", "acme": "inst-8"} {
-		token, _, _, err := s.githubToken(t.Context(), admin, owner)
+		token, _, _, err := s.githubToken(t.Context(), admin, owner, "")
 		if err != nil || token != want {
 			t.Errorf("owner %q: %q %v", owner, token, err)
 		}
 	}
-	if _, _, _, err := s.githubToken(t.Context(), admin, "stranger"); err == nil {
+	if _, _, _, err := s.githubToken(t.Context(), admin, "stranger", ""); err == nil {
 		t.Error("an untrusted installation was used")
 	}
 	member := addUser(t, s, "bob", false)
-	if _, _, _, err := s.githubToken(t.Context(), member, "acme"); err == nil {
+	if _, _, _, err := s.githubToken(t.Context(), member, "acme", ""); err == nil {
 		t.Error("a member without GitHub access got the admin's installation")
 	}
 }

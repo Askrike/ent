@@ -39,7 +39,7 @@ func (s *Server) handleMetaGitHubToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "this sandbox has no owner")
 		return
 	}
-	token, exp, account, err := s.githubToken(r.Context(), owner, r.URL.Query().Get("owner"))
+	token, exp, account, err := s.githubToken(r.Context(), owner, r.URL.Query().Get("owner"), r.URL.Query().Get("repo"))
 	if err != nil {
 		writeError(w, http.StatusNotFound, err.Error())
 		return

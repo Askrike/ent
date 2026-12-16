@@ -642,6 +642,40 @@ export const SettingsView = clientEntry(
                           </span>
                         </div>
                       )}
+                      {admin && (github.appMissingPermissions?.length ?? 0) > 0 && (
+                        <div class="callout warn">
+                          <Icon name="alert" />
+                          <div class="stack-sm">
+                            <span>
+                              The GitHub App lacks permissions ent uses: {github.appMissingPermissions?.join(', ')}. Without repository administration, Claude cannot create repositories with gh repo create. Add them under Permissions in the app settings and save; everyone who installed the app then accepts them on GitHub.
+                            </span>
+                            {github.permissionsUrl && (
+                              <div>
+                                <a class="btn btn-sm" href={github.permissionsUrl} target="_blank" rel="noopener">
+                                  <Icon name="external" size={14} />
+                                  Edit app permissions
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      {github.pendingPermissions?.map((pending) => (
+                        <div key={pending.account} class="callout warn">
+                          <Icon name="alert" />
+                          <div class="stack-sm">
+                            <span>
+                              The GitHub App asks for new permissions on {pending.account}: {pending.permissions.join(', ')}. Until {pending.account === github.account ? 'you accept' : 'an owner of ' + pending.account + ' accepts'} them, sandboxes cannot use them, for example to create repositories. Open the installation, press Review request, then Accept new permissions.
+                            </span>
+                            <div>
+                              <a class="btn btn-sm" href={pending.url} target="_blank" rel="noopener">
+                                <Icon name="external" size={14} />
+                                Review permissions on GitHub
+                              </a>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
                       <div class="row-wrap">
                         {admin && github.private && github.visibilityUrl && (
                           <a class="btn btn-primary" href={github.visibilityUrl} target="_blank" rel="noopener">

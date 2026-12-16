@@ -207,8 +207,21 @@ func (s *Server) githubIntegration(ctx context.Context, user api.User) api.GitHu
 	if errors.Is(err, errSignInAgain) {
 		out.SignInNeeded = true
 	}
+	appPermissions, known := s.currentGitHubAppPermissions(ctx, app)
+	if known && user.Admin {
+		if missing := missingGitHubPermissions(githubAppPermissions, appPermissions); len(missing) > 0 {
+			out.AppMissingPermissions = missing
+			out.PermissionsURL = app.settingsURL() + "/permissions"
+		}
+	}
 	for _, inst := range installs {
 		out.Accounts = append(out.Accounts, inst.Account.Login)
+		if !known || inst.Permissions == nil {
+			continue
+		}
+		if missing := missingGitHubPermissions(appPermissions, inst.Permissions); len(missing) > 0 {
+			out.PendingPermissions = append(out.PendingPermissions, api.GitHubPendingPermissions{Account: inst.Account.Login, URL: inst.HTMLURL, Permissions: missing})
+		}
 	}
 	out.Installed = len(out.Accounts) > 0
 	if !out.Installed && hasPAT {
@@ -217,6 +230,60 @@ func (s *Server) githubIntegration(ctx context.Context, user api.User) api.GitHu
 		out.Mode = "token"
 	}
 	return out
+}
+
+var githubAppPermissions = map[string]string{
+	"administration": "write",
+	"contents":       "write",
+	"pull_requests":  "write",
+	"issues":         "write",
+	"workflows":      "write",
+	"actions":        "read",
+	"checks":         "read",
+	"statuses":       "write",
+	"metadata":       "read",
+}
+
+var githubAccessLevels = map[string]int{"read": 1, "write": 2, "admin": 3}
+
+func missingGitHubPermissions(want, have map[string]string) []string {
+	var missing []string
+	for name, level := range want {
+		if githubAccessLevels[have[name]] < githubAccessLevels[level] {
+			missing = append(missing, name+" ("+level+")")
+		}
+	}
+	sort.Strings(missing)
+	return missing
+}
+
+var (
+	ghAppPermsMu sync.Mutex
+	ghAppPerms   = map[int64]cachedAppPermissions{}
+)
+
+type cachedAppPermissions struct {
+	permissions map[string]string
+	checked     time.Time
+}
+
+func (s *Server) currentGitHubAppPermissions(ctx context.Context, app githubApp) (map[string]string, bool) {
+	ghAppPermsMu.Lock()
+	c, ok := ghAppPerms[app.AppID]
+	ghAppPermsMu.Unlock()
+	if ok && time.Since(c.checked) < 10*time.Minute {
+		return c.permissions, true
+	}
+	var info struct {
+		Permissions map[string]string `json:"permissions"`
+	}
+	if err := s.githubAppRequest(ctx, app, http.MethodGet, "/app", &info); err != nil || info.Permissions == nil {
+		return nil, false
+	}
+	ghAppPermsMu.Lock()
+	ghAppPerms[app.AppID] = cachedAppPermissions{permissions: info.Permissions, checked: time.Now()}
+	ghAppPermsMu.Unlock()
+	return info.Permissions, true
 }
 
 func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
@@ -254,17 +321,8 @@ func (s *Server) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 		"request_oauth_on_install": false,
 		"public":                   true,
 		"hook_attributes":          map[string]any{"url": s.cfg.BaseURL + "/api/v1/integrations/github/webhook", "active": false},
-		"default_permissions": map[string]string{
-			"contents":      "write",
-			"pull_requests": "write",
-			"issues":        "write",
-			"workflows":     "write",
-			"actions":       "read",
-			"checks":        "read",
-			"statuses":      "write",
-			"metadata":      "read",
-		},
-		"default_events": []string{},
+		"default_permissions":      githubAppPermissions,
+		"default_events":           []string{},
 	}
 	action := "https://github.com/settings/apps/new?state=" + url.QueryEscape(state)
 	if org := strings.TrimSpace(req.Org); org != "" {
@@ -559,8 +617,10 @@ type githubAccount struct {
 }
 
 type githubInstallation struct {
-	ID      int64         `json:"id"`
-	Account githubAccount `json:"account"`
+	ID          int64             `json:"id"`
+	Account     githubAccount     `json:"account"`
+	HTMLURL     string            `json:"html_url,omitempty"`
+	Permissions map[string]string `json:"permissions,omitempty"`
 }
 
 type userGitHubCache struct {
@@ -587,6 +647,26 @@ func (s *Server) forgetUserInstallations(userID string) {
 		}
 	}
 	ghTokenMu.Unlock()
+}
+
+func (s *Server) forgetInstallationRepos(userID string, installationID int64) {
+	ghUserMu.Lock()
+	if c, ok := ghUserCache[userID]; ok {
+		delete(c.repos, installationID)
+	}
+	ghUserMu.Unlock()
+	ghTokenMu.Lock()
+	delete(ghTokenCache, fmt.Sprintf("%s/%d", userID, installationID))
+	ghTokenMu.Unlock()
+}
+
+func hasGitHubRepo(repos []githubRepo, fullName string) bool {
+	for _, r := range repos {
+		if strings.EqualFold(r.FullName, fullName) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) userInstallations(ctx context.Context, user api.User, fresh bool) ([]githubInstallation, error) {
@@ -663,7 +743,7 @@ func pickInstallation(installs []githubInstallation, user api.User, owner string
 	return githubInstallation{}, false
 }
 
-func (s *Server) githubToken(ctx context.Context, user api.User, owner string) (token string, expires time.Time, account string, err error) {
+func (s *Server) githubToken(ctx context.Context, user api.User, owner, repo string) (token string, expires time.Time, account string, err error) {
 	pat, hasPAT := s.savedGitHubPAT(ctx, user.ID)
 	app, ok := s.githubApp(ctx)
 	if !ok {
@@ -693,6 +773,10 @@ func (s *Server) githubToken(ctx context.Context, user api.User, owner string) (
 	body := map[string]any{}
 	if inst.Account.ID != user.GitHubID && !unlinkedAdmin(user) {
 		repos, err := s.userInstallationRepos(ctx, user, inst)
+		if err == nil && repo != "" && !hasGitHubRepo(repos, inst.Account.Login+"/"+repo) {
+			s.forgetInstallationRepos(user.ID, inst.ID)
+			repos, err = s.userInstallationRepos(ctx, user, inst)
+		}
 		if err != nil {
 			return "", time.Time{}, "", err
 		}
@@ -740,7 +824,7 @@ func (s *Server) reposFor(ctx context.Context, user api.User, inst githubInstall
 	if !unlinkedAdmin(user) {
 		return s.userInstallationRepos(ctx, user, inst)
 	}
-	token, _, _, err := s.githubToken(ctx, user, inst.Account.Login)
+	token, _, _, err := s.githubToken(ctx, user, inst.Account.Login, "")
 	if err != nil {
 		return nil, err
 	}

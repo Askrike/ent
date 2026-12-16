@@ -44,8 +44,12 @@ func GitCredential(args []string, in io.Reader, out io.Writer) error {
 		return nil
 	}
 	path := "/v1/github-token"
-	if owner := repoOwner(attrs["path"]); owner != "" {
-		path += "?owner=" + url.QueryEscape(owner)
+	if owner, repo := repoOwnerAndName(attrs["path"]); owner != "" {
+		query := url.Values{"owner": {owner}}
+		if repo != "" {
+			query.Set("repo", repo)
+		}
+		path += "?" + query.Encode()
 	}
 	var tok githubToken
 	if err := metadata.Request(http.MethodGet, path, nil, &tok); err != nil {
@@ -187,7 +191,8 @@ func meminfo() (int, int) {
 	return total, avail
 }
 
-func repoOwner(path string) string {
-	owner, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
-	return owner
+func repoOwnerAndName(path string) (string, string) {
+	owner, rest, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	name, _, _ := strings.Cut(rest, "/")
+	return owner, strings.TrimSuffix(name, ".git")
 }

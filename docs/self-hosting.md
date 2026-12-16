@@ -401,7 +401,9 @@ The setup link (or, later, **Settings → GitHub → Create GitHub App**) uses G
 
 Every user installs the app on their own account (and on organizations they manage) from their own Settings. A user's sandboxes only get tokens for installations that user can reach on GitHub, and for an organization only for the repositories they can push to. The app has to be public for other people to install it.
 
-Permissions requested: contents, pull requests, issues and workflows (read & write), actions and checks (read), metadata (read).
+Permissions requested: administration, contents, pull requests, issues, workflows and commit statuses (read & write), actions and checks (read), metadata (read). Administration lets Claude create repositories with `gh repo create` in a user's account and in organizations where the app is installed.
+
+An app created before ent asked for administration lacks it. Settings → GitHub tells admins so and links to the app's Permissions page: set **Repository permissions → Administration** to **Read and write** and save. GitHub then asks everyone who installed the app to accept: Settings → GitHub shows them a **Review permissions on GitHub** button, which opens their installation, where they press **Review request** and **Accept new permissions**. Until then everything else keeps working and only repository creation fails, with "Resource not accessible by integration".
 
 To change the repository selection later, use **Manage installation** in Settings.
 

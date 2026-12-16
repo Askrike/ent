@@ -473,6 +473,9 @@ export interface GitHubIntegration {
   callbackUrl?: string
   settingsUrl?: string
   signInNeeded?: boolean
+  appMissingPermissions?: string[]
+  permissionsUrl?: string
+  pendingPermissions?: { account: string; url: string; permissions: string[] }[]
 }
 
 export interface ClaudeIntegration {

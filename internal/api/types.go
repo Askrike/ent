@@ -551,6 +551,16 @@ type GitHubIntegration struct {
 	CallbackURL    string   `json:"callbackUrl,omitempty"`
 	SettingsURL    string   `json:"settingsUrl,omitempty"`
 	SignInNeeded   bool     `json:"signInNeeded,omitempty"`
+
+	AppMissingPermissions []string                   `json:"appMissingPermissions,omitempty"`
+	PermissionsURL        string                     `json:"permissionsUrl,omitempty"`
+	PendingPermissions    []GitHubPendingPermissions `json:"pendingPermissions,omitempty"`
+}
+
+type GitHubPendingPermissions struct {
+	Account     string   `json:"account"`
+	URL         string   `json:"url"`
+	Permissions []string `json:"permissions"`
 }
 
 type ClaudeIntegration struct {

@@ -154,11 +154,11 @@ func TestHostsWithName(t *testing.T) {
 	}
 }
 
-func TestRepoOwner(t *testing.T) {
-	cases := map[string]string{"anforsm/mumis.git": "anforsm", "/askrike/app": "askrike", "": "", "solo": "solo"}
+func TestRepoOwnerAndName(t *testing.T) {
+	cases := map[string][2]string{"anforsm/mumis.git": {"anforsm", "mumis"}, "/askrike/app": {"askrike", "app"}, "": {"", ""}, "solo": {"solo", ""}, "acme/tool.git/info/refs": {"acme", "tool"}}
 	for in, want := range cases {
-		if got := repoOwner(in); got != want {
-			t.Errorf("repoOwner(%q) = %q, want %q", in, got, want)
+		if owner, name := repoOwnerAndName(in); owner != want[0] || name != want[1] {
+			t.Errorf("repoOwnerAndName(%q) = %q %q, want %q", in, owner, name, want)
 		}
 	}
 }
