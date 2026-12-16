@@ -15,6 +15,7 @@ import { Spinner } from './ui.tsx'
 
 const maxHeight = 220
 const draftSaveDelayMs = 400
+const leavingGraceMs = 10_000
 
 function draftKey(sessionId: string) {
   return `ent-draft:${sessionId}`
@@ -133,17 +134,34 @@ export function Composer(
     save?.()
   }
 
-  function dispatchWaiting() {
-    for (let item of waiting) {
-      item.dispatched = true
-      sendMessage(item.target, item.prompt, item.mode, item.key).catch(() => {})
-    }
+  let leavingUntil = 0
+
+  function leaving() {
+    return Date.now() < leavingUntil
+  }
+
+  function dispatch(item: { target: SessionTarget; prompt: string; mode: MessageMode; key: string; dispatched: boolean }) {
+    item.dispatched = true
+    sendMessage(item.target, item.prompt, item.mode, item.key).catch(() => {})
+  }
+
+  function leave() {
+    leavingUntil = Date.now() + leavingGraceMs
+    for (let item of waiting) dispatch(item)
     waiting.clear()
   }
 
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', flushDraft, { signal: handle.signal })
-    window.addEventListener('pagehide', dispatchWaiting, { signal: handle.signal })
+    window.addEventListener('beforeunload', leave, { signal: handle.signal })
+    window.addEventListener('pagehide', leave, { signal: handle.signal })
+    window.addEventListener(
+      'pageshow',
+      () => {
+        leavingUntil = 0
+      },
+      { signal: handle.signal },
+    )
   }
   handle.signal.addEventListener('abort', flushDraft)
 
@@ -201,7 +219,12 @@ export function Composer(
     waiting.add(pending)
     let delivery = previous.then(async () => {
       waiting.delete(pending)
-      if (unsent.length > 0 && !pending.dispatched) {
+      if (pending.dispatched) return
+      if (leaving()) {
+        dispatch(pending)
+        return
+      }
+      if (unsent.length > 0) {
         rollback()
         unsent.push(typed)
         return
@@ -211,6 +234,7 @@ export function Composer(
         handle.props.onSent?.(prompt, message)
         for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
       } catch (error) {
+        if (leaving()) return
         rollback()
         unsent.push(typed)
         if (attachments.items.length === 0 && target.sessionId === handle.props.target.sessionId) attachments.items = sentAttachments
@@ -220,7 +244,7 @@ export function Composer(
     delivered = delivery
     await delivery
     inFlight--
-    if (inFlight === 0 && unsent.length > 0) restoreUnsent(target.sessionId)
+    if (inFlight === 0 && unsent.length > 0 && !leaving()) restoreUnsent(target.sessionId)
     handle.update()
     focusUnlessCaptured()
   }
