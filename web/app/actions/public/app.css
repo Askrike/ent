@@ -938,7 +938,26 @@ html[data-sidebar-resizing] canvas {
   text-align: right;
 }
 
+.env-table {
+  table-layout: fixed;
+}
+
+.env-table th:first-child {
+  width: 45%;
+}
+
+.env-table .actions {
+  width: 64px;
+}
+
+.env-table td:first-child {
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 560px) {
+  .env-table .actions {
+    width: 56px;
+  }
   .table th,
   .table td {
     padding-right: 12px;

@@ -1144,7 +1144,7 @@ export const SettingsView = clientEntry(
                   </div>
                 </div>
                 {env.length > 0 && (
-                  <table class="table">
+                  <table class="table env-table">
                     <thead>
                       <tr>
                         <th>Key</th>
@@ -1158,7 +1158,7 @@ export const SettingsView = clientEntry(
                       {env.map((variable) => (
                         <tr key={variable.key}>
                           <td class="mono small">{variable.key}</td>
-                          <td class="mono small muted truncate" style={{ maxWidth: '360px' }}>
+                          <td class="mono small muted truncate">
                             {variable.secret ? (
                               <span class="row">
                                 <Icon name="lock" size={12} />
