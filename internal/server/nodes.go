@@ -189,8 +189,7 @@ func (s *Server) handleDeleteNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, rec := range recs {
-		s.store.DeleteSandbox(r.Context(), rec.ID)
-		s.publishSandbox(rec.ID)
+		s.deleteSandboxRecord(r.Context(), rec.ID)
 	}
 	if c, err := s.hub.conn(n.ID); err == nil {
 		c.sess.Close()

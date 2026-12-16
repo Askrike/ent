@@ -240,7 +240,11 @@ func (s *Server) handleShareSandbox(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	user, err := s.store.UserByLogin(ctx, login)
 	if errors.Is(err, store.ErrNotFound) {
-		writeError(w, http.StatusNotFound, "nobody named "+login+" uses this ent server: ask an admin to add them first")
+		next := "ask an admin to add them first"
+		if principalFrom(ctx).admin() {
+			next = "add them in Admin → Users first"
+		}
+		writeError(w, http.StatusNotFound, "nobody named "+login+" uses this ent server: "+next)
 		return
 	}
 	if err != nil {
@@ -337,6 +341,16 @@ func (s *Server) handleLeaveSandbox(w http.ResponseWriter, r *http.Request) {
 	s.publishSandbox(rec.ID)
 	s.events.Publish(api.Event{Type: api.EventSandboxRevoked, Deleted: rec.ID, UserID: p.user.ID})
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) deleteSandboxRecord(ctx context.Context, id string) {
+	members, _ := s.store.SandboxMembers(ctx, id)
+	s.store.DeleteSandbox(ctx, id)
+	s.publishSandbox(id)
+	for _, m := range members {
+		s.memberStreams.cut(memberKey{sandboxID: id, userID: m.UserID})
+		s.events.Publish(api.Event{Type: "sandbox.deleted", Deleted: id, UserID: m.UserID})
+	}
 }
 
 func (s *Server) sharedEventFor(ctx context.Context, p principal, e api.Event) (api.Event, bool) {

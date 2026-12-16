@@ -404,3 +404,24 @@ func TestViewOnlyDesktopDropsInputAndKeepsOthersConnected(t *testing.T) {
 		t.Fatalf("VNC authentication: %v", err)
 	}
 }
+
+func TestDeletingASharedSandboxTellsItsMembers(t *testing.T) {
+	f := newShareFixture(t)
+	f.share(t, "bob", api.RoleView)
+	events := f.s.events.Subscribe()
+	defer f.s.events.Unsubscribe(events)
+	if rec := call(f.s, "DELETE", "/api/v1/sandboxes/sbcarol", f.carolToken); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete: %d %s", rec.Code, rec.Body)
+	}
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case e := <-events:
+			if e.Type == "sandbox.deleted" && e.Deleted == "sbcarol" && e.UserID == f.bob.ID {
+				return
+			}
+		case <-deadline:
+			t.Fatal("bob was not told that carol deleted the sandbox shared with him")
+		}
+	}
+}

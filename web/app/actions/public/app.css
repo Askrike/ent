@@ -2378,6 +2378,7 @@ a.tab {
 }
 
 .progress-ring {
+  flex-shrink: 0;
   font-family: var(--mono);
   font-size: 12px;
   color: var(--text-3);
@@ -12804,9 +12805,27 @@ video.file-media {
   white-space: nowrap;
 }
 
+.shared-badge-access {
+  flex-shrink: 0;
+}
+
 .list-row-title:has(.shared-badge) .sandbox-name {
   flex-shrink: 0;
   max-width: 62%;
+}
+
+@media (max-width: 560px) {
+  .shared-badge {
+    flex-shrink: 0;
+  }
+
+  .shared-badge-owner {
+    display: none;
+  }
+
+  .list-row-title:has(.shared-badge) .sandbox-name {
+    flex-shrink: 1;
+  }
 }
 
 .shared-sandboxes {

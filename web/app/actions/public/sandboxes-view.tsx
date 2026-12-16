@@ -160,7 +160,8 @@ export const SandboxesView = clientEntry(
                 {sandbox.access && (
                   <span class="badge shared-badge" title={sandbox.access === 'use' ? 'You can use this sandbox' : 'You can watch this sandbox'}>
                     <Icon name="users" size={11} />
-                    <span class="truncate">{`${sandbox.owner ?? 'shared'} · ${sandbox.access === 'use' ? 'can use' : 'can view'}`}</span>
+                    <span class="truncate shared-badge-owner">{`${sandbox.owner ?? 'shared'} ·`}</span>
+                    <span class="shared-badge-access">{sandbox.access === 'use' ? 'can use' : 'can view'}</span>
                   </span>
                 )}
               </div>
