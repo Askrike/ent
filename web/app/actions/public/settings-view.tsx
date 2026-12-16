@@ -738,11 +738,11 @@ export const SettingsView = clientEntry(
                         {claude.configured ? (
                           <span class="badge success">{claudeAccountCount() > 1 ? `${claudeAccountCount()} accounts` : 'Signed in'}</span>
                         ) : (
-                          <span class="badge">Not configured</span>
+                          <span class="badge">Not signed in</span>
                         )}
                       </h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        Add every Claude subscription you have. Sandboxes are signed in to the one in use; when it runs low, switch to another. Tokens stay on this server and are handed to sandboxes when they boot.
+                        Add every Claude subscription you have. Sandboxes are signed in to the one in use; when it runs low, switch to another. Your sign-ins stay on this server and are handed to your sandboxes when they start.
                       </p>
                     </div>
                   </div>
