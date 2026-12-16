@@ -79,6 +79,10 @@ function rowsFor(visible: ClaudeSession[], filter: Filter, query: string, unread
   return visible.map((session) => ({ root: session, members: [] }))
 }
 
+function byStarted(a: ClaudeSession, b: ClaudeSession) {
+  return Date.parse(b.startedAt || b.updatedAt) - Date.parse(a.startedAt || a.updatedAt)
+}
+
 function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolean, membersOf: (session: ClaudeSession) => ClaudeSession[] = () => []): Group[] {
   let groups: Group[] = []
   let familyOf = (session: ClaudeSession) => ({ root: session, members: membersOf(session) })
@@ -87,7 +91,7 @@ function groupSessions(sessions: ClaudeSession[], now: number, pinActive: boolea
   if (pinActive) {
     let waiting = sessions.filter((session) => familyNeedsInput(familyOf(session)))
     let unread = sessions.filter((session) => familyIsUnread(familyOf(session)))
-    let working = sessions.filter((session) => !waiting.includes(session) && !unread.includes(session) && sessionState(session) === 'working')
+    let working = sessions.filter((session) => !waiting.includes(session) && !unread.includes(session) && sessionState(session) === 'working').sort(byStarted)
     if (waiting.length > 0) groups.push({ key: 'waiting', label: 'Needs input', glyph: 'waiting', rows: waiting })
     if (unread.length > 0) groups.push({ key: 'unread', label: 'Unread', rows: unread })
     if (working.length > 0) groups.push({ key: 'working', label: 'Working', glyph: 'working', rows: working })
@@ -260,6 +264,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
     let membersByRoot = new Map(families.map((family) => [sessionKey(family.root), family.members]))
     let membersOf = (session: ClaudeSession) => membersByRoot.get(sessionKey(session)) ?? []
     let roots = families.map((family) => family.root)
+    if (filter === 'working') roots.sort(byStarted)
     let groups = sort === 'opened' ? groupByOpened(roots, now, membersOf) : groupSessions(roots, now, filter === 'all', membersOf)
     let pinned = filter === 'all' && normalized === '' ? groups.filter((group) => group.key === 'waiting' || group.key === 'unread') : []
     let remaining = rowBudget
