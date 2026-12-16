@@ -25,6 +25,7 @@ const recentFolderLimit = 5
 
 const repoCache = new Map<string, string[]>()
 let runningCache: ComposerSandbox[] | null = null
+let stoppedCache: ComposerSandbox[] | null = null
 let hasSandboxesCache: boolean | null = null
 let defaultModelCache: string | null = null
 
@@ -204,15 +205,18 @@ export function NewSessionComposer(
     sandbox?: { id: string; name: string }
     sessions?: ClaudeSession[]
     running?: ComposerSandbox[]
+    stopped?: ComposerSandbox[]
     hasSandboxes?: boolean
     defaultModel?: string
     remembered?: Remembered
     inline?: boolean
+    focus?: boolean
   }>,
 ) {
   let hydrated = false
   let memory = () => (handle.props.remembered && !hydrated ? handle.props.remembered : recall())
   let running: ComposerSandbox[] | null = handle.props.running ?? runningCache
+  let stopped: ComposerSandbox[] = handle.props.stopped ?? stoppedCache ?? []
   let hasSandboxes: boolean | null = handle.props.hasSandboxes ?? hasSandboxesCache
   let booting: string | null = null
   let progress: string | null = null
@@ -293,8 +297,12 @@ export function NewSessionComposer(
     return !handle.props.sandbox && hasSandboxes === false && running !== null && running.length === 0
   }
 
+  function isStopped(target: string) {
+    return stopped.some((sandbox) => sandbox.id === target)
+  }
+
   function uploadTarget() {
-    return sandboxId && sandboxId !== newSandbox ? sandboxId : undefined
+    return sandboxId && sandboxId !== newSandbox && !isStopped(sandboxId) && booting !== sandboxId ? sandboxId : undefined
   }
 
   function attach(files: File[]) {
@@ -329,13 +337,18 @@ export function NewSessionComposer(
     if (handle.props.sandbox || running) loadRepos(next)
   }
 
+  function mostRecentlyUsed(candidates: string[]) {
+    let last = memory().sandboxId
+    if (last && candidates.includes(last)) return last
+    return recentSessions().find((session) => candidates.includes(session.sandboxId))?.sandboxId ?? candidates[0]
+  }
+
   function initialSandbox() {
     if (handle.props.sandbox) return handle.props.sandbox.id
     if (firstSandbox()) return newSandbox
-    let candidates = running?.map((sandbox) => sandbox.id)
     let last = memory().sandboxId
-    if (last && (!candidates || candidates.includes(last))) return last
-    return candidates?.length === 1 ? candidates[0] : ''
+    if (!running) return last ?? ''
+    return mostRecentlyUsed(running.map((sandbox) => sandbox.id)) ?? mostRecentlyUsed(stopped.map((sandbox) => sandbox.id)) ?? ''
   }
 
   function restore() {
@@ -346,13 +359,23 @@ export function NewSessionComposer(
     if (!handle.props.sandbox) loadSandboxes()
     loadDefaultModel()
     handle.update()
+    if (handle.props.focus && prefersAutofocus()) focusPrompt()
+  }
+
+  function focusPrompt() {
+    let active = document.activeElement
+    if (!field || (active && active !== document.body)) return
+    field.focus()
+    field.setSelectionRange(field.value.length, field.value.length)
   }
 
   async function loadSandboxes() {
     try {
       let all = (await api<Sandbox[]>(mySandboxesPath, { signal: handle.signal })) ?? []
-      running = all.filter((sandbox) => sandbox.state === 'running' && !sandbox.workerOffline).map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
+      running = composerSandboxes(all, 'running')
       runningCache = running
+      stopped = composerSandboxes(all, 'stopped')
+      stoppedCache = stopped
       hasSandboxes = all.length > 0
       hasSandboxesCache = hasSandboxes
       let last = memory().sandboxId
@@ -380,7 +403,7 @@ export function NewSessionComposer(
   }
 
   async function loadRepos(target: string) {
-    if (!target || target === newSandbox || repoCache.has(target)) return
+    if (!target || target === newSandbox || isStopped(target) || repoCache.has(target)) return
     repoCache.set(target, [])
     try {
       let found = await api<SessionFolders>(`/api/v1/sandboxes/${encodeURIComponent(target)}/folders`, { signal: handle.signal })
@@ -395,7 +418,10 @@ export function NewSessionComposer(
     if (handle.props.sandbox) return [{ value: handle.props.sandbox.id, label: handle.props.sandbox.name }]
     if (firstSandbox()) return [{ value: newSandbox, label: `New ${firstSandboxSize} sandbox` }]
     if (running) {
-      let choices = running.map((sandbox) => ({ value: sandbox.id, label: sandbox.name }))
+      let choices = [
+        ...running.map((sandbox) => ({ value: sandbox.id, label: sandbox.name })),
+        ...stopped.map((sandbox) => ({ value: sandbox.id, label: `${sandbox.name} (stopped)` })),
+      ]
       return sandboxId ? choices : [{ value: '', label: 'Choose a sandbox' }, ...choices]
     }
     let known = recentSessions().find((session) => session.sandboxId === sandboxId)
@@ -418,10 +444,11 @@ export function NewSessionComposer(
   async function submit() {
     if (pending) return
     if (!sandboxId) {
-      error = running?.length ? 'Choose a sandbox for this session.' : 'Start a sandbox first.'
+      let choosable = (running?.length ?? 0) + stopped.length > 0
+      error = choosable ? 'Choose a sandbox for this session.' : 'Start a sandbox first.'
       handle.update()
       let picker = form?.querySelector<HTMLSelectElement>(`select[data-shortcut="${shortcuts.sandbox.key}"]`)
-      if (running?.length && picker && !picker.disabled) openPicker(picker)
+      if (choosable && picker && !picker.disabled) openPicker(picker)
       return
     }
     if (!prompt.trim() && attachments.items.length === 0) {
@@ -436,6 +463,7 @@ export function NewSessionComposer(
     handle.update()
     try {
       if (sandboxId === newSandbox) await createFirstSandbox()
+      if (isStopped(sandboxId)) await startStoppedSandbox(sandboxId)
       if (booting === sandboxId) await waitUntilRunning(sandboxId)
       let paths = await attachments.paths(sandboxId)
       let created = await startSession(paths)
@@ -485,6 +513,17 @@ export function NewSessionComposer(
     sandboxId = created.id
   }
 
+  async function startStoppedSandbox(target: string) {
+    let name = stopped.find((sandbox) => sandbox.id === target)?.name ?? 'the sandbox'
+    showProgress(`Starting ${name}…`)
+    await api<Sandbox>(`/api/v1/sandboxes/${encodeURIComponent(target)}/start`, { method: 'POST' })
+    stopped = stopped.filter((sandbox) => sandbox.id !== target)
+    stoppedCache = stopped
+    running = [...(running ?? []), { id: target, name }]
+    runningCache = running
+    booting = target
+  }
+
   async function waitUntilRunning(target: string) {
     let deadline = Date.now() + bootTimeoutMs
     while (!handle.signal.aborted) {
@@ -525,7 +564,7 @@ export function NewSessionComposer(
 
   return () => {
     let { sandbox, inline } = handle.props
-    let noSandboxes = !sandbox && running !== null && running.length === 0 && !firstSandbox()
+    let noSandboxes = !sandbox && running !== null && running.length === 0 && stopped.length === 0 && !firstSandbox()
     let ready = (prompt.trim() !== '' || attachments.items.length > 0) && !pending
 
     if (noSandboxes) {
@@ -565,9 +604,9 @@ export function NewSessionComposer(
         >
           <textarea
             class="ns-prompt"
-            rows={inline ? 2 : 5}
+            rows={inline ? 3 : 5}
             value={prompt}
-            placeholder={inline ? 'Start a new session: what should Claude do?' : 'What should Claude do?'}
+            placeholder="What should Claude do?"
             aria-label="Prompt for a new session"
             autofocus={!inline && prefersAutofocus()}
             disabled={pending}
@@ -694,6 +733,11 @@ export function NewSessionComposer(
             </button>
           </div>
         </div>
+        {!progress && isStopped(sandboxId) && (
+          <p class="hint ns-progress">
+            <Icon name="sandbox" size={13} /> {stopped.find((item) => item.id === sandboxId)?.name} is stopped. It starts when you send your first message.
+          </p>
+        )}
         {progress && (
           <p class="hint ns-progress" role="status">
             <Spinner size={13} /> {progress}
@@ -703,6 +747,10 @@ export function NewSessionComposer(
       </form>
     )
   }
+}
+
+export function composerSandboxes(sandboxes: Sandbox[], state: 'running' | 'stopped'): ComposerSandbox[] {
+  return sandboxes.filter((sandbox) => sandbox.state === state && !sandbox.workerOffline).map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
 }
 
 export function NewSessionDialog(

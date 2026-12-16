@@ -121,7 +121,7 @@ function matches(session: ClaudeSession, query: string) {
 }
 
 export const SessionsView = clientEntry(import.meta.url, function SessionsView(
-  handle: Handle<{ sessions?: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; hasSandboxes?: boolean; defaultModel?: string; remembered?: Remembered; sort?: Sort; now: number }>,
+  handle: Handle<{ sessions?: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; stopped?: ComposerSandbox[]; hasSandboxes?: boolean; defaultModel?: string; remembered?: Remembered; sort?: Sort; now: number }>,
 ) {
   let sessions = [...(handle.props.sessions ?? [])].sort(byUpdated)
   let loaded = handle.props.sessions !== undefined
@@ -273,6 +273,17 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
           </div>
         </div>
 
+        <NewSessionComposer
+          sessions={sessions}
+          running={handle.props.running}
+          stopped={handle.props.stopped}
+          hasSandboxes={handle.props.hasSandboxes}
+          defaultModel={handle.props.defaultModel}
+          remembered={handle.props.remembered}
+          inline
+          focus
+        />
+
         {pinned.length > 0 && (
           <div class="session-groups needs-you-first">
             {pinned.map((group) => {
@@ -288,8 +299,6 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
             })}
           </div>
         )}
-
-        <NewSessionComposer sessions={sessions} running={handle.props.running} hasSandboxes={handle.props.hasSandboxes} defaultModel={handle.props.defaultModel} remembered={handle.props.remembered} inline />
 
         {!loaded ? (
           <p class="hint session-list-loading loading-late" role="status">

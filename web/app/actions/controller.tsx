@@ -26,7 +26,7 @@ import { sessionTitle } from './public/session-format.ts'
 import { SessionView } from './public/session-view.tsx'
 import { SessionsView, sortFromCookies } from './public/sessions-view.tsx'
 import { inboxSnapshot } from './public/shell-parts.tsx'
-import { rememberedFromCookies } from './public/new-session-dialog.tsx'
+import { composerSandboxes, rememberedFromCookies } from './public/new-session-dialog.tsx'
 import { childrenOf, parentOf } from './public/session-family.ts'
 import { SettingsView } from './public/settings-view.tsx'
 import { ExtPageView } from './public/ext-page-view.tsx'
@@ -442,7 +442,8 @@ export default createController(routes, {
       return withSession(context, async ({ api, status }) => {
         let [inbox, sandboxes, defaultModel] = await Promise.all([inboxes.get(context), sandboxesOrNull(api), sessionModelOrUndefined(api)])
         let sessions = inbox ?? (await sessionsOrUndefined(api, mySessionsPath))
-        let running = sandboxes?.filter((sandbox) => sandbox.state === 'running' && !sandbox.workerOffline).map((sandbox) => ({ id: sandbox.id, name: sandbox.name }))
+        let running = sandboxes ? composerSandboxes(sandboxes, 'running') : undefined
+        let stopped = sandboxes ? composerSandboxes(sandboxes, 'stopped') : undefined
         return page(
           context,
           status,
@@ -451,6 +452,7 @@ export default createController(routes, {
           <SessionsView
             sessions={sessions}
             running={running}
+            stopped={stopped}
             hasSandboxes={sandboxes ? sandboxes.length > 0 : undefined}
             defaultModel={defaultModel}
             sort={sortFromCookies(context.request.headers.get('Cookie'))}
