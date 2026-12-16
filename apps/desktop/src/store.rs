@@ -110,6 +110,7 @@ pub enum StoreEvent {
     SessionStarted(Session),
     ShowDesktop(String),
     SessionFailed(String),
+    OpenSession(String, String),
 }
 
 enum Feed {
@@ -144,6 +145,7 @@ pub struct Store {
     pub listening: std::collections::HashMap<String, Vec<ListeningPort>>,
     pub messages: std::collections::HashMap<String, Vec<crate::api::QueuedMessage>>,
     pub message_busy: HashSet<String>,
+    pub dismissed_messages: HashSet<String>,
     pub loaded: bool,
     pub routines_loaded: bool,
     pub load_error: Option<String>,
@@ -205,6 +207,7 @@ impl Store {
             listening: Default::default(),
             messages: Default::default(),
             message_busy: HashSet::new(),
+            dismissed_messages: HashSet::new(),
             loaded: false,
             routines_loaded: false,
             load_error: None,
@@ -994,7 +997,7 @@ impl Store {
         }
         let list = self.messages.entry(message.claude_id.clone()).or_default();
         let found = list.iter().position(|m| m.id == message.id);
-        match (found, message.waiting()) {
+        match (found, message.waiting() || message.troubled()) {
             (Some(index), true) if list[index] == message => false,
             (Some(index), true) => {
                 list[index] = message;
@@ -1023,7 +1026,7 @@ impl Store {
         cx.spawn(async move |this, cx| {
             let Ok(messages) = task.await else { return };
             this.update(cx, |this, cx| {
-                let waiting: Vec<_> = messages.into_iter().filter(|m| m.waiting()).collect();
+                let waiting: Vec<_> = messages.into_iter().filter(|m| m.waiting() || m.troubled()).collect();
                 if this.messages.get(&session_id) != Some(&waiting) {
                     this.messages.insert(session_id, waiting);
                     cx.notify();
@@ -1032,6 +1035,31 @@ impl Store {
             .ok();
         })
         .detach();
+    }
+
+    pub fn troubled_messages(&self, session_id: &str) -> Vec<crate::api::QueuedMessage> {
+        self.messages
+            .get(session_id)
+            .map(|list| list.iter().filter(|m| m.troubled() && !self.dismissed_messages.contains(&m.id)).cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn resend_message(&mut self, sandbox_id: &str, session_id: &str, message_id: String, cx: &mut Context<Self>) {
+        let path = format!("{}/messages/{}/resend", crate::api::session_path(sandbox_id, session_id), crate::api::escape(&message_id));
+        self.dismissed_messages.insert(message_id.clone());
+        self.message_action(sandbox_id, session_id, message_id, "Could not send it again", move |c| c.post_unit(&path, json!({})), cx);
+    }
+
+    pub fn dismiss_message(&mut self, message_id: String, cx: &mut Context<Self>) {
+        self.dismissed_messages.insert(message_id);
+        cx.notify();
+    }
+
+    pub fn open_port_at(&mut self, sandbox_id: String, port: u16, at: String, cx: &mut Context<Self>) {
+        let path = format!("{}/ports/{}/url", api::sandbox_path(&sandbox_id), port);
+        self.act(cx, "Could not open the preview", move |c| c.post::<AccessUrl>(&path, json!({})), move |_, access, cx| {
+            cx.open_url(&crate::store::preview_link_at(&access.url, &at));
+        });
     }
 
     pub fn send_message_now(&mut self, sandbox_id: &str, session_id: &str, message_id: String, cx: &mut Context<Self>) {
@@ -1550,4 +1578,33 @@ pub fn sessions_of<'a>(sessions: &'a [Session], sandbox_id: &str) -> Vec<&'a Ses
     let mut list: Vec<&Session> = sessions.iter().filter(|s| s.sandbox_id == sandbox_id && !s.archived).collect();
     list.sort_by_cached_key(|s| std::cmp::Reverse(parse_rfc3339(&s.updated_at).unwrap_or_default()));
     list
+}
+
+pub fn preview_link_at(link: &str, target: &str) -> String {
+    if !target.starts_with('/') || target.starts_with("//") || target.split(['?', '#']).next().unwrap_or("").split('/').any(|s| s == "." || s == "..") {
+        return link.to_string();
+    }
+    let Some(scheme_end) = link.find("://") else { return link.to_string() };
+    let host_end = link[scheme_end + 3..].find(['/', '?', '#']).map(|i| scheme_end + 3 + i).unwrap_or(link.len());
+    let origin = &link[..host_end];
+    let token = link[host_end..]
+        .split_once('?')
+        .map(|(_, q)| q.split('#').next().unwrap_or(""))
+        .unwrap_or("")
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("_ent="))
+        .unwrap_or("");
+    let (before_hash, hash) = match target.split_once('#') {
+        Some((p, h)) => (p, Some(h)),
+        None => (target, None),
+    };
+    let (path, query) = before_hash.split_once('?').unwrap_or((before_hash, ""));
+    let mut pairs: Vec<String> = query.split('&').filter(|p| !p.is_empty() && !p.starts_with("_ent=")).map(String::from).collect();
+    pairs.push(format!("_ent={token}"));
+    let mut out = format!("{origin}{path}?{}", pairs.join("&"));
+    if let Some(hash) = hash {
+        out.push('#');
+        out.push_str(hash);
+    }
+    out
 }

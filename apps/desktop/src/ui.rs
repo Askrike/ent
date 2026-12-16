@@ -25,6 +25,7 @@ icons!(
     "external", "globe", "key", "chevronRight", "chevronDown", "search", "pencil", "arrowUp", "fileText",
     "filePen", "listChecks", "help", "bot", "wrench", "clock", "overview", "template", "settings", "fork", "restart", "trash", "lock",
     "users",
+    "alert", "download", "arrowDown", "file", "slack", "cornerDownLeft", "plug", "chevronLeft", "loader",
 );
 
 impl AssetSource for Assets {
@@ -73,6 +74,15 @@ pub enum Icon {
     Trash,
     Lock,
     Users,
+    Alert,
+    Download,
+    ArrowDown,
+    File,
+    Slack,
+    CornerDownLeft,
+    Plug,
+    ChevronLeft,
+    Loader,
 }
 
 impl Icon {
@@ -112,6 +122,15 @@ impl Icon {
             Icon::Trash => "icons/trash.svg",
             Icon::Lock => "icons/lock.svg",
             Icon::Users => "icons/users.svg",
+            Icon::Alert => "icons/alert.svg",
+            Icon::Download => "icons/download.svg",
+            Icon::ArrowDown => "icons/arrowDown.svg",
+            Icon::File => "icons/file.svg",
+            Icon::Slack => "icons/slack.svg",
+            Icon::CornerDownLeft => "icons/cornerDownLeft.svg",
+            Icon::Plug => "icons/plug.svg",
+            Icon::ChevronLeft => "icons/chevronLeft.svg",
+            Icon::Loader => "icons/loader.svg",
         }
     }
 }
