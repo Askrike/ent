@@ -615,9 +615,12 @@ impl NewSandboxDialog {
         }
         let template = self.chosen_template().cloned();
         if template.is_none() && !self.repo_query.read(cx).text().trim().is_empty() && !self.add_typed_repo(cx) {
-            self.error = Some("Repositories must look like owner/name.".into());
-            cx.notify();
-            return;
+            if self.visible_repos(cx).is_empty() {
+                self.error = Some("Repositories must look like owner/name.".into());
+                cx.notify();
+                return;
+            }
+            self.repo_query.update(cx, |input, cx| input.set_text("", cx));
         }
         if let Some(problem) = self.size_problem(cx) {
             self.error = Some(problem);

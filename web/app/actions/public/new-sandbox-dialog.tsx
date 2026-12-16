@@ -162,6 +162,11 @@ export function NewSandboxDialog(
     return true
   }
 
+  function searchMatchesRepos() {
+    let query = repoQuery.trim().toLowerCase()
+    return (repoList ?? []).some((repo) => repo.fullName.toLowerCase().includes(query))
+  }
+
   function cliCommand() {
     return newSandboxCommand({ name, size: chosenSize(), node: chosenNode(), group: chosenGroup(), repos, env, from: chosenTemplate()?.name })
   }
@@ -229,9 +234,12 @@ export function NewSandboxDialog(
     if (pending) return
     let template = chosenTemplate()
     if (!template && repoQuery.trim() && !addTypedRepo()) {
-      error = 'Repositories must look like owner/name.'
-      handle.update()
-      return
+      if (!searchMatchesRepos()) {
+        error = 'Repositories must look like owner/name.'
+        handle.update()
+        return
+      }
+      repoQuery = ''
     }
     let problem = sizeProblem()
     if (problem) {
