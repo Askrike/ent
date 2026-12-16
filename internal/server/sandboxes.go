@@ -339,6 +339,10 @@ func (s *Server) handleCreateSandbox(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+		if errors.Is(err, errNoWorkers) && !principalFrom(ctx).admin() {
+			refusal.Code = api.ErrorNoRoom
+			refusal.Error = noRoomForAnySize
+		}
 		writeJSON(w, http.StatusServiceUnavailable, refusal)
 		return
 	}

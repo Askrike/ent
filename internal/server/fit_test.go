@@ -167,3 +167,17 @@ func TestCapacityRefusalOffersASmallerDiskWhenOnlyDiskIsShort(t *testing.T) {
 		t.Fatalf("fits = %+v, but no disk of at least 20 GB fits", e.Fits)
 	}
 }
+
+func TestAMemberIsNotToldToAddAWorkerWhenThereAreNone(t *testing.T) {
+	s := newTestServer(t)
+	member := userToken(t, s, addUser(t, s, "customer", false))
+	admin := userToken(t, s, addUser(t, s, "operator", true))
+	e := refusal(t, s, member, `{"cpus":2,"memoryMB":4096,"diskGB":30}`)
+	if e.Code != api.ErrorNoRoom || e.Fits != nil || e.Error != noRoomForAnySize {
+		t.Fatalf("member refusal = %+v", e)
+	}
+	e = refusal(t, s, admin, `{"cpus":2,"memoryMB":4096,"diskGB":30}`)
+	if !strings.Contains(e.Error, "ent worker add") {
+		t.Fatalf("admin refusal = %+v, want how to add a worker", e)
+	}
+}

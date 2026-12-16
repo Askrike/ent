@@ -39,6 +39,8 @@ func (p placement) matches(n api.Node) bool {
 
 const noRoomPrefix = "no worker can take this sandbox: "
 
+var errNoWorkers = errors.New("no workers")
+
 type noRoomError struct {
 	msg  string
 	fits *api.Size
@@ -87,7 +89,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 		return api.Node{}, err
 	}
 	if len(nodes) == 0 {
-		return api.Node{}, errors.New("no workers registered yet: add one from the Workers page or with 'ent worker add'")
+		return api.Node{}, fmt.Errorf("%w registered yet: add one from the Workers page or with 'ent worker add'", errNoWorkers)
 	}
 	var reasons []string
 	var fits, short []api.Node
@@ -115,7 +117,7 @@ func (s *Server) schedule(ctx context.Context, want api.Size, at placement) (api
 			if at.node != "" {
 				return api.Node{}, fmt.Errorf("there is no worker named %q; ent worker ls lists them", at.node)
 			}
-			return api.Node{}, fmt.Errorf("no workers in group %q", at.group)
+			return api.Node{}, fmt.Errorf("%w in group %q", errNoWorkers, at.group)
 		}
 		return api.Node{}, noRoomError{msg: noRoomPrefix + strings.Join(reasons, "; "), fits: largestFit(short, want)}
 	}
