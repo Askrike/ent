@@ -388,11 +388,7 @@ Release builds can carry an ed25519 public key. A build with a key only installs
 
 Each signature covers the binary's name, its release version and its SHA-256, so a server cannot relabel a signed binary, and a signed build refuses to update to a release older than itself. Only builds with a version like `v1.2.3` can be signed.
 
-To turn it on for releases built by `.github/workflows/release.yml`:
-
-1. Make a key pair on a trusted machine: `ent release keygen`. It prints `ENT_RELEASE_SIGNING_KEY` (secret) and `RELEASE_PUBLIC_KEY`.
-2. Add the secret as the repository secret `ENT_RELEASE_SIGNING_KEY`. Keep an offline copy: binaries built with its public key only accept updates signed by it.
-3. Tag a release. The workflow derives the public key from the secret, builds the binaries and the Docker image with it, signs every `ent-*` binary, and publishes the signed manifest for `ent server update`. Without the secret it builds unsigned binaries, as before.
+The releases of Askrike/ent are built and signed by `ci/build.sh` in the CI sandbox described in [CI and releases](ci.md), which holds the signing key.
 
 To build signed binaries yourself, run `make dist RELEASE_PUBLIC_KEY=<public key>` and then `make sign RELEASE_PUBLIC_KEY=<public key>` with `ENT_RELEASE_SIGNING_KEY` in the environment. `make manifest` then adds `ent-web.tar.gz` and a signed `manifest.json`, which is what `ent server update` reads. `ent release verify --public-key <public key> dist/ent-linux-amd64` checks a binary against its `.sig`. The install scripts trust the server they come from, like any `curl | sh`, so signatures protect updates of an installed ent, not a first install.
 

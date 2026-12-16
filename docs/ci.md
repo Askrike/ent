@@ -1,0 +1,26 @@
+# CI and releases
+
+ent does not use GitHub Actions. One long-running ent sandbox, the CI sandbox, watches this repository and does everything:
+
+| When | What runs | Result |
+|---|---|---|
+| a new commit on main or on a pull request branch of this repository | `ci/check.sh` | the `ent-ci` commit status, with a link to the log |
+| main's newest commit passes | `ci/build.sh` | the rolling [`edge` release](https://github.com/Askrike/ent/releases/tag/edge): every binary, the dashboard, the desktop apps and a signed `manifest.json` |
+| that commit changed `apps/desktop` | the same build | the rolling [`desktop` release](https://github.com/Askrike/ent/releases/tag/desktop) the desktop app updates from |
+| a `v*` tag is pushed and its commit passes | `ci/build.sh v1.2.3` | the release `v1.2.3`, which `ent server update` and `install.sh` install, and the `ghcr.io/askrike/ent` image when the sandbox has a registry token |
+
+Pull requests from forks are not run, since the CI sandbox holds the release signing key. The checks are the same ones a developer runs: `ci/check.sh` from a checkout runs vet, govulncheck, the Go tests, the firewall namespace test (with sudo), the dashboard's install, audit and typecheck, and the desktop app's tests.
+
+## Following edge
+
+A server that should run every green commit of main updates itself:
+
+```sh
+sudo ent server update --channel edge --public-key <edge public key> --install-timer 5m
+```
+
+The public key is in the notes of the `edge` release. See [Updating a plain Linux server](self-hosting.md#updating-a-plain-linux-server).
+
+## Running your own
+
+The runner that drives the CI sandbox is a shell loop around these two scripts, `gh` and `git`; any ent sandbox with Go, Node with pnpm, Rust with the `x86_64-pc-windows-gnu` target, `mingw-w64` and the desktop app's build packages (see `apps/desktop/README.md`) can run them.
