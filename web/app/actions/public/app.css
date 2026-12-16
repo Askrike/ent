@@ -11377,6 +11377,10 @@ video.file-media {
   color: var(--text-2);
 }
 
+.sandbox-usage-text > span {
+  white-space: nowrap;
+}
+
 .sandbox-usage-text > span + span {
   color: var(--text-3);
 }
