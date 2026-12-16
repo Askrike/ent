@@ -1294,7 +1294,7 @@ export const SettingsView = clientEntry(
                         <strong>Token “{newToken.name}” created.</strong>
                         <span class="muted small">Copy it now. You won’t see it again.</span>
                       </div>
-                      <CodeBlock code={newToken.token} prompt={false} />
+                      <CodeBlock code={newToken.token} prompt={false} copyName="Copy token" />
                       <p class="hint">
                         Scripts send it as <code>Authorization: Bearer &lt;token&gt;</code>. The CLI uses it from <code>ENT_TOKEN</code> with <code>ENT_URL={location.origin}</code>.
                       </p>

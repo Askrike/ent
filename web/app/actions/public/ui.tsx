@@ -327,7 +327,7 @@ function copyName(value: string) {
   return `Copy ${lines[0]} and ${lines.length - 1} more ${lines.length === 2 ? 'line' : 'lines'}`
 }
 
-export function CodeBlock(handle: Handle<{ code: string; prompt?: boolean; wrap?: boolean; hero?: boolean; copy?: boolean }>) {
+export function CodeBlock(handle: Handle<{ code: string; prompt?: boolean; wrap?: boolean; hero?: boolean; copy?: boolean; copyName?: string }>) {
   return () => {
     let { code, prompt = true, wrap, hero, copy = true } = handle.props
     let classes = ['code', wrap ? 'wrap' : '', hero ? 'hero' : ''].filter(Boolean).join(' ')
@@ -349,7 +349,7 @@ export function CodeBlock(handle: Handle<{ code: string; prompt?: boolean; wrap?
             ))}
           </code>
         </pre>
-        {copy && <CopyButton value={copyValue(code)} name={copyName(copyValue(code))} />}
+        {copy && <CopyButton value={copyValue(code)} name={handle.props.copyName ?? copyName(copyValue(code))} />}
       </div>
     )
   }
