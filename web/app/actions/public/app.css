@@ -11402,6 +11402,30 @@ video.file-media {
   margin-top: 24px;
 }
 
+.routine-group-folded > summary {
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.routine-group-folded > summary::-webkit-details-marker {
+  display: none;
+}
+
+.routine-group-folded > summary .icon {
+  flex-shrink: 0;
+  color: var(--text-3);
+  transition: transform 0.15s var(--ease);
+}
+
+.routine-group-folded[open] > summary .icon {
+  transform: rotate(90deg);
+}
+
+.routine-group-folded > summary:hover .section-label {
+  color: var(--text);
+}
+
 .routine-group .routine-list {
   border-radius: 10px;
 }

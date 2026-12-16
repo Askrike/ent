@@ -1,5 +1,5 @@
 import { clientEntry, on } from 'remix/component'
-import type { Handle } from 'remix/component'
+import type { Handle, RemixNode } from 'remix/component'
 
 import { api, errorMessage } from './api.ts'
 import { timeAgo } from './format.ts'
@@ -70,14 +70,53 @@ function isReminder(routine: Routine) {
   return triggers.length > 0 && triggers.every((trigger) => trigger.kind === 'once')
 }
 
+function isFinished(routine: Routine) {
+  return routine.status === 'done' || routine.status === 'expired'
+}
+
+function reminderTime(routine: Routine) {
+  let at = routine.nextFireAt ?? routine.triggers?.find((trigger) => trigger.at)?.at ?? routine.lastRun?.createdAt
+  return at ? Date.parse(at) : 0
+}
+
 function routineGroups(listed: Routine[]) {
   let reminders = listed.filter(isReminder)
   let recurring = listed.filter((routine) => !isReminder(routine))
-  let titled = reminders.length > 0 && recurring.length > 0
+  let upcoming = reminders.filter((routine) => !isFinished(routine)).sort((a, b) => statusRank(a) - statusRank(b) || reminderTime(a) - reminderTime(b))
+  let finished = reminders.filter(isFinished).sort((a, b) => reminderTime(b) - reminderTime(a))
+  let titled = upcoming.length > 0 && recurring.length > 0
   return [
-    { key: 'routines', label: 'Routines', routines: recurring, titled },
-    { key: 'reminders', label: 'Reminders', routines: reminders, titled },
+    { key: 'routines', label: 'Routines', routines: recurring, titled, folded: false },
+    { key: 'reminders', label: 'Reminders', routines: upcoming, titled, folded: false },
+    { key: 'finished', label: finished.length === 1 ? '1 finished reminder' : `${finished.length} finished reminders`, routines: finished, titled: true, folded: true },
   ].filter((group) => group.routines.length > 0)
+}
+
+function RoutineGroup(handle: Handle<{ label: string; titled: boolean; folded: boolean; children?: RemixNode }>) {
+  return () => {
+    let { label, titled, folded, children } = handle.props
+    if (folded) {
+      return (
+        <details class="routine-group routine-group-folded">
+          <summary class="section-head">
+            <Icon name="chevronRight" size={13} />
+            <span class="section-label">{label}</span>
+          </summary>
+          {children}
+        </details>
+      )
+    }
+    return (
+      <section class="routine-group" aria-label={label}>
+        {titled && (
+          <div class="section-head">
+            <h2 class="section-label">{label}</h2>
+          </div>
+        )}
+        {children}
+      </section>
+    )
+  }
 }
 
 export const RoutinesView = clientEntry(
@@ -322,15 +361,10 @@ export const RoutinesView = clientEntry(
           ) : (
             <>
               {routineGroups(listed).map((group) => (
-                <section key={group.key} class="routine-group" aria-label={group.label}>
-                  {group.titled && (
-                    <div class="section-head">
-                      <h2 class="section-label">{group.label}</h2>
-                    </div>
-                  )}
+                <RoutineGroup key={group.key} label={group.label} titled={group.titled} folded={group.folded}>
                   <ul class="card routine-list">
                     {group.routines.map((routine) => {
-                      let reminder = group.key === 'reminders'
+                      let reminder = group.key !== 'routines'
                       let finished = routine.status === 'done' || routine.status === 'expired'
                       let enabled = routine.status === 'active'
                       let label = routineLabel(routine)
@@ -395,7 +429,7 @@ export const RoutinesView = clientEntry(
 
                     })}
                   </ul>
-                </section>
+                </RoutineGroup>
               ))}
             </>
           )}
