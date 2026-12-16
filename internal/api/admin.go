@@ -135,16 +135,31 @@ type AdminOverview struct {
 }
 
 type ServerUpdate struct {
-	Channel      string     `json:"channel"`
-	Current      string     `json:"current"`
-	Latest       string     `json:"latest,omitempty"`
-	LatestCommit string     `json:"latestCommit,omitempty"`
-	Available    bool       `json:"available"`
-	CheckedAt    *time.Time `json:"checkedAt,omitempty"`
-	Error        string     `json:"error,omitempty"`
-	Install      string     `json:"install"`
-	Command      string     `json:"command,omitempty"`
-	Installing   bool       `json:"installing,omitempty"`
+	Source        string        `json:"source"`
+	Repo          string        `json:"repo"`
+	Channel       string        `json:"channel"`
+	Current       string        `json:"current"`
+	CurrentCommit string        `json:"currentCommit,omitempty"`
+	Latest        string        `json:"latest,omitempty"`
+	LatestCommit  string        `json:"latestCommit,omitempty"`
+	Behind        int           `json:"behind,omitempty"`
+	Available     bool          `json:"available"`
+	CheckedAt     *time.Time    `json:"checkedAt,omitempty"`
+	Error         string        `json:"error,omitempty"`
+	Install       string        `json:"install"`
+	Command       string        `json:"command,omitempty"`
+	Installing    bool          `json:"installing,omitempty"`
+	Workers       []WorkerBuild `json:"workers,omitempty"`
+}
+
+type WorkerBuild struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Online   bool   `json:"online"`
+	Version  string `json:"version"`
+	Commit   string `json:"commit,omitempty"`
+	Outdated bool   `json:"outdated"`
+	Updating bool   `json:"updating,omitempty"`
 }
 
 type Signup struct {

@@ -555,6 +555,9 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 			status.SettingsLinks = s.settingsLinks(ctx, p.user)
 			status.Pages = s.pageRefs(p.admin())
 		}
+		if p.admin() && !p.scoped() {
+			status.UpdatesNeeded = s.updatesNeeded(ctx)
+		}
 	}
 	writeJSON(w, http.StatusOK, status)
 }

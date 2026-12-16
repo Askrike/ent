@@ -315,6 +315,7 @@ type NodeInfo struct {
 	KVM              bool     `json:"kvm"`
 	Hypervisor       string   `json:"hypervisor"`
 	Version          string   `json:"version"`
+	Commit           string   `json:"commit,omitempty"`
 	Features         []string `json:"features,omitempty"`
 	ReservedMemoryMB int      `json:"reservedMemoryMB,omitempty"`
 	ReservedDiskGB   int      `json:"reservedDiskGB,omitempty"`
@@ -548,6 +549,7 @@ type Status struct {
 	FixedSizes    bool      `json:"fixedSizes,omitempty"`
 	SignInNote    string    `json:"signInNote,omitempty"`
 	SignInLinks   []Link    `json:"signInLinks,omitempty"`
+	UpdatesNeeded int       `json:"updatesNeeded,omitempty"`
 }
 
 type Quota struct {

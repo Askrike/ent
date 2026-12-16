@@ -10,6 +10,7 @@ import { Avatar, Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { SignupCard } from './signup-card.tsx'
 import { UpdateCard } from './update-card.tsx'
+import { needsUpdate } from './update-format.ts'
 import { every } from './poll.ts'
 import type { AdminOverview, PageRef, Worker } from './types.ts'
 import { Meter, StatTile } from './ui.tsx'
@@ -55,7 +56,7 @@ export const AdminOverviewView = clientEntry(import.meta.url, function AdminOver
       <div class="page admin-page">
         <AdminTabs current="overview" pages={handle.props.pages} />
 
-        {o.update?.available && (
+        {o.update && needsUpdate(o.update) && (
           <UpdateCard
             update={o.update}
             now={now}
@@ -169,7 +170,7 @@ export const AdminOverviewView = clientEntry(import.meta.url, function AdminOver
             refresh()
           }}
         />
-        {o.update && !o.update.available && (
+        {o.update && !needsUpdate(o.update) && (
           <UpdateCard
             update={o.update}
             now={now}

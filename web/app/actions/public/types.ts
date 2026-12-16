@@ -228,6 +228,7 @@ export interface Status {
   signInLinks?: ServerLink[]
   pages?: PageRef[]
   publicPages?: PageRef[]
+  updatesNeeded?: number
 }
 
 export type PagePlace = 'settings' | 'admin' | 'admin-user' | 'public'
@@ -450,16 +451,31 @@ export interface AdminOverview {
 }
 
 export interface ServerUpdate {
+  source: 'release' | 'main' | ''
+  repo: string
   channel: string
   current: string
+  currentCommit?: string
   latest?: string
   latestCommit?: string
+  behind?: number
   available: boolean
   checkedAt?: string
   error?: string
-  install: 'timer' | 'docker' | 'manual'
+  install: 'timer' | 'docker' | 'manual' | 'source'
   command?: string
   installing?: boolean
+  workers?: WorkerBuild[]
+}
+
+export interface WorkerBuild {
+  id: string
+  name: string
+  online: boolean
+  version: string
+  commit?: string
+  outdated: boolean
+  updating?: boolean
 }
 
 export interface SignupSettings {

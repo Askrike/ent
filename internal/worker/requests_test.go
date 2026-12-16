@@ -17,6 +17,7 @@ import (
 var requestsWithoutSandbox = map[string]bool{
 	api.MsgBuildImage:    true,
 	api.MsgNetworkPolicy: true,
+	api.MsgUpdateWorker:  true,
 }
 
 var hostileIDs = []string{"", "..", "../../../..", "../../../../etc/cron.d", "/etc", "sb1/../..", "sb 1", "SB1", "sb1\n"}
@@ -144,6 +145,7 @@ func TestWorkerDecodesEveryRequestTheServerSends(t *testing.T) {
 		"MsgDeleteSandbox": api.MsgDeleteSandbox,
 		"MsgBuildImage":    api.MsgBuildImage,
 		"MsgNetworkPolicy": api.MsgNetworkPolicy,
+		"MsgUpdateWorker":  api.MsgUpdateWorker,
 	}
 	for name := range sent {
 		value, known := names[name]

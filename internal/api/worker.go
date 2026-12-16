@@ -19,6 +19,7 @@ const (
 	MsgDeleteSandbox = "sandbox.delete"
 	MsgBuildImage    = "image.build"
 	MsgNetworkPolicy = "network.policy"
+	MsgUpdateWorker  = "worker.update"
 )
 
 type WorkerMessage struct {
@@ -26,6 +27,10 @@ type WorkerMessage struct {
 	Type    string          `json:"type"`
 	Payload json.RawMessage `json:"payload,omitempty"`
 	Error   string          `json:"error,omitempty"`
+}
+
+type WorkerUpdateResult struct {
+	Started bool `json:"started"`
 }
 
 type RegisterRequest struct {

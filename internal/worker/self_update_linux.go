@@ -49,49 +49,70 @@ func (w *Worker) checkSelfUpdate(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 	defer cancel()
-	if err := w.selfUpdate(ctx); err != nil {
+	if _, err := w.selfUpdate(ctx, false); err != nil {
 		w.log.Warn("could not update this worker to the control plane's build", "err", err)
 	}
 }
 
-func (w *Worker) selfUpdate(ctx context.Context) error {
+func (w *Worker) updateNow(ctx context.Context) (bool, error) {
+	switch {
+	case version.Version == "dev":
+		return false, errors.New("this worker runs a development build, which does not update itself")
+	case !runningAsWorkerService():
+		return false, errors.New("this worker does not run as the ent-worker service, so it cannot restart itself; update it by hand")
+	case unitManagedElsewhere(systemdUnitPath):
+		return false, errors.New("this worker's service is managed outside ent (for example by NixOS); update it there")
+	}
+	if !selfUpdateMu.TryLock() {
+		return false, errors.New("this worker is already checking for an update; try again in a minute")
+	}
+	defer selfUpdateMu.Unlock()
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	return w.selfUpdate(ctx, true)
+}
+
+func (w *Worker) selfUpdate(ctx context.Context, force bool) (bool, error) {
 	exe, err := workerExecutable()
 	if err != nil {
-		return err
+		return false, err
 	}
 	name := "ent-linux-" + nodeInfo(w.paths).Arch
 	url := w.cfg.URL + "/download/" + name
 	if _, err := downloadBinary(ctx, http.DefaultClient, url, w.paths.StagedWorker()); err != nil {
-		return err
+		return false, err
 	}
 	own, err := selfupdate.FileSum(exe)
 	if err != nil {
-		return err
+		return false, err
 	}
 	offered, err := selfupdate.FileSum(w.paths.StagedWorker())
 	if err != nil {
-		return err
+		return false, err
 	}
 	failed, haveFailed := readFailedUpdate(w.paths)
+	if force {
+		haveFailed = false
+	}
 	if !wantSelfUpdate(version.Version, own, offered, failed, haveFailed, time.Now()) {
-		return nil
+		return false, nil
 	}
 	data, err := os.ReadFile(w.paths.StagedWorker())
 	if err != nil {
-		return err
+		return false, err
 	}
 	var sig []byte
 	if release.Enabled() {
 		if sig, err = fetchSignature(ctx, url+release.SignatureSuffix); err != nil {
-			return err
+			return false, err
 		}
 	}
 	if err := verifyWorkerBinary(release.PublicKey, name, data, sig, CheckControlPlaneURL(w.cfg.URL, false) == nil); err != nil {
-		return err
+		return false, err
 	}
 	w.log.Info("the control plane runs another build; updating this worker, its sandboxes keep running", "sha256", offered)
 	exec.Command("systemctl", "reset-failed", selfUpdateUnit+".service").Run()
-	return run("systemd-run", "--quiet", "--collect", "--unit="+selfUpdateUnit, exe, "worker", "install-update", "--data", w.paths.Root, "--sha256", offered)
+	return true, run("systemd-run", "--quiet", "--collect", "--unit="+selfUpdateUnit, exe, "worker", "install-update", "--data", w.paths.Root, "--sha256", offered)
 }
 
 func fetchSignature(ctx context.Context, url string) ([]byte, error) {

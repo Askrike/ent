@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Askrike/ent/internal/agentproto"
 	"github.com/Askrike/ent/internal/api"
 	"github.com/Askrike/ent/internal/release"
 	"github.com/Askrike/ent/internal/serverupdate"
@@ -109,4 +110,96 @@ func TestUpdateCommandFitsHowTheServerRuns(t *testing.T) {
 			t.Errorf("%s %s: %q", c.method, c.channel, got)
 		}
 	}
+}
+
+func TestWorkerBuildsFlagWorkersOnAnotherCommit(t *testing.T) {
+	now := time.Now()
+	nodes := []api.Node{
+		{ID: "a", Name: "current", Connected: true, Info: api.NodeInfo{Version: "v1-2-g4732f64", Commit: "4732f64d0e1f"}},
+		{ID: "b", Name: "behind", Connected: true, Info: api.NodeInfo{Version: "desktop-20-gf124c38"}},
+		{ID: "c", Name: "unknown", Info: api.NodeInfo{}},
+	}
+	updating := map[string]time.Time{"a": now, "b": now}
+	got := workerBuilds(nodes, "v1-2-g4732f64", "4732f64d0e1f2a3b", updating, now)
+	if got[0].Outdated || got[0].Updating {
+		t.Errorf("a worker on the control plane's commit: %+v", got[0])
+	}
+	if !got[1].Outdated || got[1].Commit != "f124c38" || !got[1].Updating {
+		t.Errorf("a worker on an older commit: %+v", got[1])
+	}
+	if got[2].Outdated {
+		t.Errorf("a worker that never reported its build: %+v", got[2])
+	}
+	if _, still := updating["a"]; still {
+		t.Error("a worker that caught up still shows as updating")
+	}
+	if got := workerBuilds(nodes[1:2], "v1-2-g4732f64", "4732f64", updating, now.Add(workerUpdatingFor+time.Second)); got[0].Updating {
+		t.Error("a worker that never came back still shows as updating")
+	}
+}
+
+func TestServersBuiltFromSourceCompareWithMain(t *testing.T) {
+	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/Askrike/ent/commits/main":
+			w.Write([]byte(`{"sha":"2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}`))
+		case "/repos/Askrike/ent/compare/1111111aaaa...2222222bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb":
+			w.Write([]byte(`{"status":"ahead","ahead_by":3}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(gh.Close)
+	oldAPI, oldVersion, oldCommit := githubAPI, version.Version, runningCommit
+	githubAPI, version.Version = gh.URL, "v0.1.0-1-g1111111"
+	runningCommit = func() string { return "1111111aaaa" }
+	t.Cleanup(func() { githubAPI, version.Version, runningCommit = oldAPI, oldVersion, oldCommit })
+
+	s := newTestServer(t)
+	s.cfg.UpdatePublicKey = ""
+	admin := addUser(t, s, "boss", true)
+	got := decode[api.ServerUpdate](t, call(s, "GET", "/api/v1/admin/update?check=1", userToken(t, s, admin)))
+	if got.Source != "main" || !got.Available || got.Behind != 3 || got.Latest != "2222222" || got.CurrentCommit != "1111111aaaa" || got.Command != "" || got.Repo != "https://github.com/Askrike/ent" {
+		t.Fatalf("source build behind main: %+v", got)
+	}
+
+	runningCommit = func() string { return "2222222bbbb" }
+	if got := decode[api.ServerUpdate](t, call(s, "GET", "/api/v1/admin/update?check=1", userToken(t, s, admin))); got.Available || got.Error != "" {
+		t.Fatalf("source build on main: %+v", got)
+	}
+}
+
+func TestAdminsCanAskAWorkerToUpdate(t *testing.T) {
+	s := newTestServer(t)
+	admin := addUser(t, s, "boss", true)
+	if err := s.store.CreateNode(t.Context(), api.Node{ID: "node1", Name: "w1", Info: api.NodeInfo{Version: "v0-1-g0000000"}, CreatedAt: time.Now()}, "hash"); err != nil {
+		t.Fatal(err)
+	}
+	c, _, worker := connectWorker(t, s, "node1")
+	go func() {
+		var m api.WorkerMessage
+		if err := agentproto.ReadJSONLine(worker, &m); err != nil || m.Type != api.MsgUpdateWorker {
+			return
+		}
+		s.handleWorkerMessage(c, resultFor(m.ID, api.WorkerUpdateResult{Started: true}))
+	}()
+	res := call(s, "POST", "/api/v1/admin/workers/node1/update", userToken(t, s, admin))
+	if res.Code != http.StatusAccepted || !decode[api.WorkerUpdateResult](t, res).Started {
+		t.Fatalf("update request: %d %s", res.Code, res.Body.String())
+	}
+	updateMu.Lock()
+	_, marked := workersUpdating["node1"]
+	delete(workersUpdating, "node1")
+	updateMu.Unlock()
+	if !marked {
+		t.Fatal("the worker does not show as updating")
+	}
+	if got := call(s, "POST", "/api/v1/admin/workers/nope/update", userToken(t, s, admin)); got.Code != http.StatusNotFound {
+		t.Fatalf("unknown worker: %d", got.Code)
+	}
+}
+
+func resultFor(id uint64, payload any) api.WorkerMessage {
+	b, _ := json.Marshal(payload)
+	return api.WorkerMessage{ID: id, Type: api.MsgResult, Payload: b}
 }

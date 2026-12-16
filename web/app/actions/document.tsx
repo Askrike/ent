@@ -100,6 +100,8 @@ export function Shell(
     let { status, section, sessions, path = '', sidebarWidth = defaultSidebarWidth, children } = handle.props
     let current = navSection(section)
     let items = navItems.filter((item) => !item.admin || status.user?.admin)
+    let updates = status.user?.admin ? status.updatesNeeded ?? 0 : 0
+    let updatesLabel = `${updates} ${updates === 1 ? 'part of ent needs' : 'parts of ent need'} updating`
     return (
       <div
         class="app"
@@ -127,6 +129,13 @@ export function Shell(
                   <Icon name={item.icon} />
                   {item.label}
                   {item.section === 'sessions' && <InboxBadge initial={sessions ? inboxEntries(sessions, path).attention : 0} />}
+                  {item.section === 'admin' && updates > 0 && (
+                    <span class="nav-badge warn" title={updatesLabel}>
+                      <Icon name="download" size={11} />
+                      <span aria-hidden="true">{updates}</span>
+                      <span class="sr-only">{updatesLabel}</span>
+                    </span>
+                  )}
                 </a>
               )
               if (item.section !== 'sessions') return link
@@ -139,7 +148,15 @@ export function Shell(
             })}
             <NavMore
               items={[
-                ...items.filter((item) => !item.tab).map((item) => ({ href: item.href, label: item.label, icon: item.icon, current: item.section === current })),
+                ...items
+                  .filter((item) => !item.tab)
+                  .map((item) => ({
+                    href: item.href,
+                    label: item.label,
+                    icon: item.icon,
+                    current: item.section === current,
+                    ...(item.section === 'admin' && updates > 0 ? { badge: updates, badgeLabel: updatesLabel } : {}),
+                  })),
                 { href: docsUrl, label: 'Docs', icon: 'book', current: false, external: true },
                 ...(status.publicPages ?? []).map((ref) => ({ href: ref.path || `/pages/${ref.id}`, label: ref.title, icon: 'fileText' as IconName, current: path === ref.path })),
               ]}

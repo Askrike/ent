@@ -9,6 +9,8 @@ import (
 
 type buildImageRequest struct{}
 
+type updateWorkerRequest struct{}
+
 var requestDecoders = map[string]func(json.RawMessage) (any, error){
 	api.MsgCreateSandbox: decodeSpec,
 	api.MsgStartSandbox:  decodeRef,
@@ -16,6 +18,7 @@ var requestDecoders = map[string]func(json.RawMessage) (any, error){
 	api.MsgDeleteSandbox: decodeRef,
 	api.MsgBuildImage:    func(json.RawMessage) (any, error) { return buildImageRequest{}, nil },
 	api.MsgNetworkPolicy: decodeNetworkPolicy,
+	api.MsgUpdateWorker:  func(json.RawMessage) (any, error) { return updateWorkerRequest{}, nil },
 }
 
 func decodeRequest(m api.WorkerMessage) (any, error) {

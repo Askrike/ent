@@ -276,6 +276,12 @@ func (w *Worker) handleRequest(ctx context.Context, m api.WorkerMessage) {
 			return
 		}
 		w.reply(m.ID, nil, nil)
+	case updateWorkerRequest:
+		started, err := w.updateNow(ctx)
+		if err != nil {
+			w.log.Warn("could not update this worker on request", "err", err)
+		}
+		w.reply(m.ID, api.WorkerUpdateResult{Started: started}, err)
 	default:
 		w.reply(m.ID, nil, fmt.Errorf("unhandled request %q", m.Type))
 	}

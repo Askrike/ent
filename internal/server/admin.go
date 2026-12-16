@@ -33,6 +33,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/admin/signup", s.adminAuth(s.handleSetSignup))
 	mux.HandleFunc("GET /api/v1/admin/update", s.adminAuth(s.handleGetUpdate))
 	mux.HandleFunc("POST /api/v1/admin/update/install", s.adminAuth(s.handleInstallUpdate))
+	mux.HandleFunc("POST /api/v1/admin/workers/{id}/update", s.adminAuth(s.handleUpdateWorker))
 }
 
 func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
@@ -57,12 +58,12 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		fail(err)
 		return
 	}
-	out.Update = s.serverUpdateView(ctx)
 	nodes, err := s.listNodeViews(ctx)
 	if err != nil {
 		fail(err)
 		return
 	}
+	out.Update = s.serverUpdateView(ctx, nodes)
 	for _, n := range nodes {
 		out.Workers++
 		if !n.Connected {

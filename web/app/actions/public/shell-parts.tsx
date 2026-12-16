@@ -470,6 +470,8 @@ export interface NavMoreItem {
   icon: IconName
   current: boolean
   external?: boolean
+  badge?: number
+  badgeLabel?: string
 }
 
 export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Handle<{ items: NavMoreItem[] }>) {
@@ -483,6 +485,7 @@ export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Han
         <summary class={items.some((item) => item.current) ? 'nav-link current' : 'nav-link'}>
           <Icon name="more" />
           More
+          {items.some((item) => item.badge) && <span class="nav-dot" aria-hidden="true" />}
         </summary>
         <div class="nav-more-menu">
           {items.map((item) => (
@@ -498,6 +501,11 @@ export const NavMore = clientEntry(import.meta.url, function NavMore(handle: Han
               <Icon name={item.icon} size={16} />
               {item.label}
               {item.external && <Icon name="external" size={12} class="nav-trail" />}
+              {!!item.badge && (
+                <span class="nav-badge warn" title={item.badgeLabel}>
+                  {item.badge}
+                </span>
+              )}
             </a>
           ))}
         </div>
