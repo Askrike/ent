@@ -18,6 +18,11 @@
 </p>
 
 <p align="center">
+  <a href="https://ent.garden"><b>Don't want to run servers? Use hosted ent at ent.garden →</b></a>
+</p>
+
+<p align="center">
+  <a href="https://ent.garden"><b>ent.garden</b></a> ·
   <a href="#quickstart"><b>Quickstart</b></a> ·
   <a href="#popular-flows"><b>Tour</b></a> ·
   <a href="#templates-and-forks"><b>Templates</b></a> ·
@@ -145,6 +150,8 @@ Routines run Claude on a cron schedule, an interval, once at a set time, on ever
 - **One binary.** `ent` is the CLI, the control plane and the worker. Go and SQLite, no Kubernetes.
 
 ## Quickstart
+
+> **Rather not run your own servers?** [ent.garden](https://ent.garden) is hosted ent: sign in and start a sandbox, nothing to install.
 
 You need a Linux server with a domain name. If it has KVM (bare metal, or a VM with nested virtualization), it runs sandboxes too, so one machine is enough to start. x86-64 and arm64 both work.
 
