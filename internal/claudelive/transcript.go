@@ -25,10 +25,13 @@ type Match struct {
 }
 
 type Wanted struct {
-	MessageID string
-	PasteText string
-	Since     time.Time
+	MessageID     string
+	PasteText     string
+	Since         time.Time
+	CommandPasted time.Time
 }
+
+const commandClockSlack = 2 * time.Second
 
 var channelSources = []string{`<channel source="plugin:ent:ent"`, `<channel source="ent"`}
 
@@ -119,7 +122,15 @@ func (w Wanted) isPaste(text string, at time.Time) bool {
 	if want == "" || at.Before(w.Since) {
 		return false
 	}
-	return typedForm(text) == want
+	typed := typedForm(text)
+	return typed == want || w.isAliasedCommand(typed, at)
+}
+
+func (w Wanted) isAliasedCommand(typed string, at time.Time) bool {
+	if w.CommandPasted.IsZero() || !IsSlashCommand(w.PasteText) || !IsSlashCommand(typed) {
+		return false
+	}
+	return !at.Before(w.CommandPasted.Add(-commandClockSlack))
 }
 
 var (

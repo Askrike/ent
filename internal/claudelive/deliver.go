@@ -52,6 +52,9 @@ func (d *Deliverer) wanted(req api.DeliverRequest, route Route) Wanted {
 	if route == RouteChannel {
 		w.PasteText = ""
 	}
+	if pastedAt, ok := d.pastedAt(req.MessageID); ok && IsSlashCommand(req.Text) {
+		w.CommandPasted = pastedAt
+	}
 	return w
 }
 

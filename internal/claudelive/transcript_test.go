@@ -93,3 +93,19 @@ func TestChannelTagsFromTheEntAndBatPluginsAreBothRecognized(t *testing.T) {
 		t.Fatal("another plugin's channel")
 	}
 }
+
+func TestAPastedCommandClaudeRanUnderItsOwnNameIsDelivered(t *testing.T) {
+	usage := `{"type":"system","subtype":"local_command","content":"<command-name>/usage</command-name>\n            <command-message>usage</command-message>\n            <command-args></command-args>","timestamp":"2026-12-16T10:52:10.100Z","isMeta":false}`
+	w := Wanted{MessageID: "m-1", PasteText: "/cost", Since: at("2026-12-16T10:51:00Z")}
+	if m := ScanTranscript(strings.NewReader(usage+"\n"), w); m.Found != NotFound {
+		t.Fatalf("matched before ent knew it pasted: %+v", m)
+	}
+	w.CommandPasted = at("2026-12-16T10:52:09Z")
+	if m := ScanTranscript(strings.NewReader(usage+"\n"), w); m.Found != FoundDelivered {
+		t.Fatalf("alias not recognized: %+v", m)
+	}
+	w.CommandPasted = at("2026-12-16T10:52:30Z")
+	if m := ScanTranscript(strings.NewReader(usage+"\n"), w); m.Found != NotFound {
+		t.Fatalf("an earlier command counted: %+v", m)
+	}
+}
