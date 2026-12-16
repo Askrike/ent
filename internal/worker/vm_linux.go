@@ -52,6 +52,7 @@ type Manager struct {
 	vms      map[string]*VM
 	notify   func(api.WorkerSandbox)
 	onDelete func()
+	baseMu   sync.Mutex
 }
 
 func NewManager(p Paths, n Network, notify func(api.WorkerSandbox)) *Manager {

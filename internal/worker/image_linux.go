@@ -295,10 +295,11 @@ func (b *ImageBuilder) GC(inUse map[string]bool) {
 	current, _ := filepath.EvalSymlinks(b.paths.BaseImage())
 	matches, _ := filepath.Glob(filepath.Join(b.paths.Images(), "base-*.raw"))
 	for _, f := range matches {
-		if f == current || inUse[f] {
+		if f == current || inUse[f] || justArrived(f) {
 			continue
 		}
 		os.Remove(f)
+		os.Remove(f + hashSuffix)
 		os.Remove(KernelFor(f))
 	}
 	kernels, _ := filepath.Glob(filepath.Join(b.paths.Images(), "base-*.vmlinuz"))
@@ -307,6 +308,13 @@ func (b *ImageBuilder) GC(inUse map[string]bool) {
 			os.Remove(k)
 		}
 	}
+}
+
+const arrivalGrace = 30 * time.Minute
+
+func justArrived(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && time.Since(st.ModTime()) < arrivalGrace
 }
 
 func (b *ImageBuilder) download(ctx context.Context, url, dst, wantSHA256 string) error {

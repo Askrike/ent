@@ -20,12 +20,20 @@ const (
 	transferKernel   = "vmlinuz"
 	transferDisk     = "disk.qcow2"
 	exportFile       = "export.qcow2"
+	sparseSuffix     = ".sparse"
+	layerDiskQcow2   = "disk.qcow2" + sparseSuffix
+	layerDiskRaw     = "disk.raw" + sparseSuffix
+	layerBase        = "base.raw" + sparseSuffix
+	importedBase     = "base-imported-"
 )
 
 type transferManifestData struct {
 	Boot   string `json:"boot,omitempty"`
 	ForkOf string `json:"forkOf,omitempty"`
 	DiskGB int    `json:"diskGB"`
+	Layers bool   `json:"layers,omitempty"`
+
+	BaseHash string `json:"-"`
 }
 
 func writeResult(w io.Writer, payload any, err error) error {
@@ -33,6 +41,14 @@ func writeResult(w io.Writer, payload any, err error) error {
 }
 
 func (m *Manager) Export(id string, w io.Writer) error {
+	return m.export(id, false, w)
+}
+
+func (m *Manager) ExportLayers(id string, w io.Writer) error {
+	return m.export(id, true, w)
+}
+
+func (m *Manager) export(id string, layers bool, w io.Writer) error {
 	v, err := m.get(id)
 	if err != nil {
 		return writeResult(w, nil, err)
@@ -46,6 +62,9 @@ func (m *Manager) Export(id string, w io.Writer) error {
 		return writeResult(w, nil, fmt.Errorf("%s has no disk", v.Name))
 	}
 	dir := m.dir(v.ID)
+	if layers {
+		return m.exportLayers(v, dir, w)
+	}
 	flat := filepath.Join(dir, exportFile)
 	defer os.Remove(flat)
 	if out, err := exec.Command("qemu-img", "convert", "-f", diskFormat(v.Disk), "-O", "qcow2", filepath.Join(dir, v.Disk), flat).CombinedOutput(); err != nil {
@@ -68,6 +87,63 @@ func (m *Manager) Export(id string, w io.Writer) error {
 	}
 	for _, f := range files {
 		if err := addTarFile(tw, f.name, f.path); err != nil {
+			return err
+		}
+	}
+	return tw.Close()
+}
+
+func (m *Manager) exportLayers(v *VM, dir string, w io.Writer) error {
+	type layer struct {
+		name string
+		file *sparseFile
+	}
+	var layers []layer
+	defer func() {
+		for _, l := range layers {
+			l.file.Close()
+		}
+	}()
+	add := func(name, path string) error {
+		f, err := openSparse(path)
+		if err != nil {
+			return err
+		}
+		layers = append(layers, layer{name, f})
+		return nil
+	}
+	diskName := layerDiskRaw
+	if diskFormat(v.Disk) == "qcow2" {
+		diskName = layerDiskQcow2
+	}
+	err := add(diskName, filepath.Join(dir, v.Disk))
+	if err == nil && v.Base != "" && v.Disk == "disk.qcow2" {
+		err = add(layerBase, v.Base)
+	}
+	if err != nil {
+		return writeResult(w, nil, fmt.Errorf("read disk: %w", err))
+	}
+	if err := writeResult(w, nil, nil); err != nil {
+		return err
+	}
+	manifest, _ := json.Marshal(transferManifestData{Boot: v.Boot, ForkOf: v.ForkOf, DiskGB: v.DiskGB, Layers: true})
+	tw := tar.NewWriter(w)
+	if err := tw.WriteHeader(&tar.Header{Name: transferManifest, Mode: 0o600, Size: int64(len(manifest))}); err != nil {
+		return err
+	}
+	if _, err := tw.Write(manifest); err != nil {
+		return err
+	}
+	if v.Boot == BootKernel {
+		if err := addTarFile(tw, transferKernel, filepath.Join(dir, transferKernel)); err != nil {
+			return err
+		}
+	}
+	for _, l := range layers {
+		if err := tw.WriteHeader(&tar.Header{Name: l.name, Mode: 0o600, Size: l.file.encodedSize()}); err != nil {
+			return err
+		}
+		if _, err := l.file.WriteTo(tw); err != nil {
 			return err
 		}
 	}
@@ -118,10 +194,11 @@ func (m *Manager) importDisk(spec api.SandboxSpec, r io.Reader) (api.WorkerSandb
 	if err != nil {
 		return fail(err)
 	}
-	if err := checkStandaloneQcow2(filepath.Join(dir, transferDisk)); err != nil {
+	disk, base, err := m.settleLayers(dir, manifest)
+	if err != nil {
 		return fail(err)
 	}
-	v.Disk, v.Base, v.Boot = transferDisk, "", manifest.Boot
+	v.Disk, v.Base, v.Boot = disk, base, manifest.Boot
 	v.ForkOf = manifest.ForkOf
 	if spec.From != "" {
 		v.ForkOf = spec.From
@@ -129,6 +206,70 @@ func (m *Manager) importDisk(spec api.SandboxSpec, r io.Reader) (api.WorkerSandb
 	v.DiskGB = max(v.DiskGB, manifest.DiskGB)
 	m.setState(v, api.SandboxStopped, "")
 	return v.snapshot(), nil
+}
+
+func (m *Manager) settleLayers(dir string, manifest transferManifestData) (string, string, error) {
+	if !manifest.Layers {
+		return transferDisk, "", checkStandaloneQcow2(filepath.Join(dir, transferDisk))
+	}
+	if manifest.BaseHash == "" {
+		if fileExists(filepath.Join(dir, "disk.raw")) {
+			return "disk.raw", "", nil
+		}
+		return transferDisk, "", checkStandaloneQcow2(filepath.Join(dir, transferDisk))
+	}
+	overlay := filepath.Join(dir, transferDisk)
+	out, err := exec.Command("qemu-img", "info", "--output=json", "-f", "qcow2", "-U", overlay).Output()
+	if err != nil {
+		return "", "", fmt.Errorf("received disk is not a valid qcow2 image: %w", err)
+	}
+	if err := checkOverlayInfo(out); err != nil {
+		return "", "", err
+	}
+	base, err := m.adoptBase(filepath.Join(dir, strings.TrimSuffix(layerBase, sparseSuffix)), manifest.BaseHash)
+	if err != nil {
+		return "", "", err
+	}
+	if out, err := exec.Command("qemu-img", "rebase", "-u", "-f", "qcow2", "-F", "raw", "-b", base, overlay).CombinedOutput(); err != nil {
+		return "", "", fmt.Errorf("point the disk at its base image: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return transferDisk, base, nil
+}
+
+func (m *Manager) adoptBase(received, hash string) (string, error) {
+	m.baseMu.Lock()
+	defer m.baseMu.Unlock()
+	if local := m.baseWithHash(hash); local != "" {
+		os.Remove(received)
+		return local, nil
+	}
+	adopted := filepath.Join(m.paths.Images(), importedBase+hash[:16]+".raw")
+	if err := os.Rename(received, adopted); err != nil {
+		return "", fmt.Errorf("keep the base image: %w", err)
+	}
+	os.WriteFile(adopted+hashSuffix, []byte(hash), 0o600)
+	return adopted, nil
+}
+
+const hashSuffix = ".sha256"
+
+func (m *Manager) baseWithHash(hash string) string {
+	bases, _ := filepath.Glob(filepath.Join(m.paths.Images(), "base-*.raw"))
+	for _, b := range bases {
+		known, err := os.ReadFile(b + hashSuffix)
+		if err != nil {
+			sum, herr := contentHash(b)
+			if herr != nil {
+				continue
+			}
+			os.WriteFile(b+hashSuffix, []byte(sum), 0o600)
+			known = []byte(sum)
+		}
+		if strings.TrimSpace(string(known)) == hash {
+			return b
+		}
+	}
+	return ""
 }
 
 func receiveFiles(dir string, r io.Reader) (transferManifestData, error) {
@@ -149,18 +290,37 @@ func receiveFiles(dir string, r io.Reader) (transferManifestData, error) {
 				return manifest, fmt.Errorf("receive disk: %w", err)
 			}
 		case transferKernel, transferDisk:
+			if hdr.Name == transferDisk && manifest.Layers {
+				return manifest, fmt.Errorf("receive disk: unexpected file %q", hdr.Name)
+			}
 			if err := ensureRoom(dir, hdr.Size); err != nil {
 				return manifest, err
 			}
 			if err := writeFileFrom(filepath.Join(dir, hdr.Name), tr); err != nil {
 				return manifest, fmt.Errorf("receive disk: %w", err)
 			}
+		case layerDiskQcow2, layerDiskRaw, layerBase:
+			if !manifest.Layers || seen[layerDiskQcow2] && hdr.Name == layerDiskRaw || seen[layerDiskRaw] && hdr.Name == layerDiskQcow2 {
+				return manifest, fmt.Errorf("receive disk: unexpected file %q", hdr.Name)
+			}
+			room := func(n int64) error { return ensureRoom(dir, n) }
+			sum, err := receiveSparse(filepath.Join(dir, strings.TrimSuffix(hdr.Name, sparseSuffix)), tr, room)
+			if err != nil {
+				return manifest, fmt.Errorf("receive disk: %w", err)
+			}
+			if hdr.Name == layerBase {
+				manifest.BaseHash = sum
+			}
 		default:
 			return manifest, fmt.Errorf("receive disk: unexpected file %q", hdr.Name)
 		}
 		seen[hdr.Name] = true
 	}
-	if !seen[transferManifest] || !seen[transferDisk] || manifest.Boot == BootKernel && !seen[transferKernel] {
+	hasDisk := seen[transferDisk]
+	if manifest.Layers {
+		hasDisk = seen[layerDiskQcow2] || seen[layerDiskRaw] && !seen[layerBase]
+	}
+	if !seen[transferManifest] || !hasDisk || manifest.Boot == BootKernel && !seen[transferKernel] {
 		return manifest, errors.New("receive disk: the transfer ended early")
 	}
 	return manifest, nil
@@ -203,6 +363,7 @@ type qcow2Info struct {
 	Format          string `json:"format"`
 	BackingFilename string `json:"backing-filename"`
 	FullBacking     string `json:"full-backing-filename"`
+	BackingFormat   string `json:"backing-filename-format"`
 	FormatSpecific  struct {
 		Data struct {
 			DataFile string `json:"data-file"`
@@ -229,6 +390,24 @@ func checkQcow2Info(out []byte) error {
 	if info.BackingFilename != "" || info.FullBacking != "" {
 		return errors.New("received disk refers to a backing file, which a transferred disk must not have")
 	}
+	return checkNoDataFile(info)
+}
+
+func checkOverlayInfo(out []byte) error {
+	var info qcow2Info
+	if err := json.Unmarshal(out, &info); err != nil {
+		return fmt.Errorf("read qcow2 info: %w", err)
+	}
+	if info.Format != "qcow2" {
+		return fmt.Errorf("received disk has format %q, want qcow2", info.Format)
+	}
+	if info.BackingFormat != "" && info.BackingFormat != "raw" {
+		return fmt.Errorf("received disk sits on a %q base, want raw", info.BackingFormat)
+	}
+	return checkNoDataFile(info)
+}
+
+func checkNoDataFile(info qcow2Info) error {
 	if info.FormatSpecific.Data.DataFile != "" {
 		return errors.New("received disk refers to an external data file, which a transferred disk must not have")
 	}

@@ -301,7 +301,11 @@ func (w *Worker) handleStream(stream net.Conn) {
 	}
 	switch {
 	case hdr.Export != "":
-		if err := w.vms.Export(hdr.Export, stream); err != nil {
+		export := w.vms.Export
+		if hdr.Layers {
+			export = w.vms.ExportLayers
+		}
+		if err := export(hdr.Export, stream); err != nil {
 			w.log.Warn("export failed", "sandbox", hdr.Export, "err", err)
 		}
 		return

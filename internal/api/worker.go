@@ -100,6 +100,7 @@ type StreamHeader struct {
 	Sandbox string       `json:"sandbox,omitempty"`
 	Export  string       `json:"export,omitempty"`
 	Import  *SandboxSpec `json:"import,omitempty"`
+	Layers  bool         `json:"layers,omitempty"`
 }
 
 const (

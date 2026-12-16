@@ -246,7 +246,7 @@ func (s *Server) cloneAcross(src store.SandboxRecord, rec store.SandboxRecord, b
 func (s *Server) transferDisk(ctx context.Context, fromNode, sandboxID, toNode string, spec api.SandboxSpec) error {
 	ctx, cancel := context.WithTimeout(ctx, transferTimeout)
 	defer cancel()
-	export, err := s.hub.OpenStream(ctx, fromNode, api.StreamHeader{Export: sandboxID})
+	export, err := s.hub.OpenStream(ctx, fromNode, api.StreamHeader{Export: sandboxID, Layers: s.takesLayers(ctx, fromNode, toNode)})
 	if err != nil {
 		return err
 	}
@@ -273,6 +273,12 @@ func (s *Server) transferDisk(ctx context.Context, fromNode, sandboxID, toNode s
 	go s.publishCopyProgress(spec.ID, done)
 	go io.Copy(countingWriter{w: imp, n: copied}, exported)
 	return readResult(bufio.NewReader(imp))
+}
+
+func (s *Server) takesLayers(ctx context.Context, fromNode, toNode string) bool {
+	from, ferr := s.nodeView(ctx, fromNode)
+	to, terr := s.nodeView(ctx, toNode)
+	return ferr == nil && terr == nil && from.Info.Supports(api.FeatureLayers) && to.Info.Supports(api.FeatureLayers)
 }
 
 const copyProgressInterval = 2 * time.Second

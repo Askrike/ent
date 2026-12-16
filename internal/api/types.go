@@ -324,6 +324,7 @@ const (
 	FeatureFork     = "fork"
 	FeatureTemplate = "template"
 	FeatureMove     = "move"
+	FeatureLayers   = "move-layers"
 )
 
 func (i NodeInfo) Supports(feature string) bool {

@@ -128,7 +128,7 @@ func nodeInfo(p Paths) api.NodeInfo {
 		KVM:              kvmAvailable(),
 		Hypervisor:       hypervisorVersion(p),
 		Version:          version.Version,
-		Features:         []string{api.FeatureFork, api.FeatureTemplate, api.FeatureMove},
+		Features:         []string{api.FeatureFork, api.FeatureTemplate, api.FeatureMove, api.FeatureLayers},
 		ReservedMemoryMB: reserve.MemoryMB,
 		ReservedDiskGB:   reserve.DiskGB,
 	}
