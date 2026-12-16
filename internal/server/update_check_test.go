@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ import (
 
 func publishBuild(t *testing.T, dir, seed, ver, commit string, commitTime int64) {
 	t.Helper()
-	data, err := json.Marshal(serverupdate.Manifest{Version: ver, Commit: commit, CommitTime: commitTime, Dist: []serverupdate.File{{Name: "ent-linux-amd64", SHA256: "00", Size: 1}}})
+	data, err := json.Marshal(serverupdate.Manifest{Version: ver, Commit: commit, CommitTime: commitTime, Dist: []serverupdate.File{{Name: "ent-linux-amd64", SHA256: strings.Repeat("ab", 32), Size: 1}}})
 	if err != nil {
 		t.Fatal(err)
 	}
