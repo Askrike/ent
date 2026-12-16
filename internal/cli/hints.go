@@ -66,6 +66,9 @@ func errorHint(err error) string {
 		if noSizeFits(err.Error()) {
 			return "no worker has the 1 GB of memory the smallest sandbox needs; stop a sandbox you are not using (ent ls, ent stop NAME)"
 		}
+		if noSizeFitsMemoryOrDisk(err.Error()) {
+			return "no size fits on any worker right now: stop a sandbox you are not using to free memory, or delete one you no longer need to free disk (ent ls, ent stop NAME, ent rm NAME)"
+		}
 		return "stop a sandbox you are not using (ent ls, ent stop NAME) or pick a smaller --size"
 	}
 	var ae *client.APIError
@@ -171,6 +174,22 @@ func noSizeFits(message string) bool {
 		}
 	}
 	return len(shortfalls) > 0
+}
+
+func noSizeFitsMemoryOrDisk(message string) bool {
+	_, reasons, ok := strings.Cut(message, "no worker can take this sandbox: ")
+	if !ok {
+		return false
+	}
+	for _, reason := range strings.Split(reasons, "; ") {
+		if strings.Contains(reason, " GB disk free") {
+			continue
+		}
+		if !noSizeFits("no worker can take this sandbox: " + reason) {
+			return false
+		}
+	}
+	return true
 }
 
 func onlyDiskShort(msg string) bool {
