@@ -335,3 +335,34 @@ func TestTouchOnInputCountsOnlyInput(t *testing.T) {
 		t.Fatal("a pointer event did not count as input")
 	}
 }
+
+func TestAutoStopIdleClockSurvivesRestart(t *testing.T) {
+	now := time.Date(2026, 12, 16, 17, 0, 0, 0, time.UTC)
+	restarted := now.Add(-10 * time.Minute)
+	lastSeen := now.Add(-3 * time.Hour)
+	startedEarlier := now.Add(-5 * time.Hour)
+	startedSince := now.Add(-5 * time.Minute)
+	cases := []struct {
+		name     string
+		rec      store.SandboxRecord
+		stop     bool
+		wantKind string
+	}{
+		{"no activity recorded falls back to the restart", store.SandboxRecord{Sandbox: api.Sandbox{StartedAt: &startedEarlier}}, false, activityStart},
+		{"activity recorded before the restart", store.SandboxRecord{Sandbox: api.Sandbox{StartedAt: &startedEarlier}, ActiveAt: &lastSeen}, true, activityRestored},
+		{"sandbox started after the recorded activity", store.SandboxRecord{Sandbox: api.Sandbox{StartedAt: &startedSince}, ActiveAt: &lastSeen}, false, activityStart},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := sandboxActivity{}
+			a.Since, a.SinceKind = activityBaseline(c.rec, restarted)
+			stop, _, reason := autoStopVerdict(a, time.Hour, now)
+			if stop != c.stop {
+				t.Fatalf("stop = %v (%s), want %v", stop, reason, c.stop)
+			}
+			if _, kind := a.lastActive(); kind != c.wantKind {
+				t.Fatalf("kind %q, want %q", kind, c.wantKind)
+			}
+		})
+	}
+}

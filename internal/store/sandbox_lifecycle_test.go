@@ -55,3 +55,30 @@ func TestStoppedAtAndStopReasonFollowTheState(t *testing.T) {
 		t.Fatal("a moved sandbox has no stop time")
 	}
 }
+
+func TestSandboxActiveAtOnlyMovesForward(t *testing.T) {
+	s := openTestStore(t)
+	ctx := t.Context()
+	if err := s.CreateSandbox(ctx, SandboxRecord{Sandbox: api.Sandbox{ID: "sb1", Name: "active", State: api.SandboxRunning, CreatedAt: time.Now()}}); err != nil {
+		t.Fatal(err)
+	}
+	activeAt := func() *time.Time {
+		rec, err := s.Sandbox(ctx, "sb1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec.ActiveAt
+	}
+	if at := activeAt(); at != nil {
+		t.Fatalf("a new sandbox has activity at %v", at)
+	}
+	later := time.Unix(2000, 0)
+	for _, at := range []time.Time{time.Unix(1000, 0), later, time.Unix(1500, 0)} {
+		if err := s.SetSandboxActiveAt(ctx, "sb1", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if at := activeAt(); at == nil || !at.Equal(later) {
+		t.Fatalf("active at %v, want %v", at, later)
+	}
+}

@@ -34,6 +34,7 @@ const (
 	activityMessage  = "message for a Claude session"
 	activityCPU      = "CPU use"
 	activityStart    = "start"
+	activityRestored = "activity before the server restarted"
 )
 
 type activityEntry struct {
@@ -171,6 +172,7 @@ func (t *activityTracker) keepOnly(ids map[string]bool) {
 
 type sandboxActivity struct {
 	Since        time.Time
+	SinceKind    string
 	LastTouched  time.Time
 	TouchedBy    string
 	Holding      []string
@@ -220,7 +222,10 @@ func sessionKeepsSandboxUp(c idleCandidate, now time.Time) string {
 }
 
 func (a sandboxActivity) lastActive() (time.Time, string) {
-	last, kind := a.Since, activityStart
+	last, kind := a.Since, a.SinceKind
+	if kind == "" {
+		kind = activityStart
+	}
 	consider := func(at time.Time, what string) {
 		if at.After(last) {
 			last, kind = at, what
@@ -523,16 +528,40 @@ func (s *Server) scanRunningSandbox(ctx context.Context, rec store.SandboxRecord
 	}
 	candidates := parseIdleCandidates(out)
 	s.stopIdleSessionsIn(ctx, rec.Sandbox, candidates)
+	a := s.activityOf(ctx, rec, candidates)
 	if after > 0 {
-		s.autoStopIfIdle(ctx, rec, after, candidates)
+		s.autoStopIfIdle(ctx, rec, after, &a)
+	}
+	s.rememberActivity(ctx, rec, a, time.Now())
+}
+
+func (s *Server) rememberActivity(ctx context.Context, rec store.SandboxRecord, a sandboxActivity, now time.Time) {
+	last, _ := a.lastActive()
+	if a.activeNow(now) != "" {
+		last = now
+	}
+	if rec.ActiveAt != nil && last.Unix() <= rec.ActiveAt.Unix() {
+		return
+	}
+	if err := s.store.SetSandboxActiveAt(ctx, rec.ID, last); err != nil {
+		s.log.Warn("sandbox scan: remember activity", "sandbox", rec.Name, "err", err)
 	}
 }
 
-func (s *Server) activityOf(ctx context.Context, rec store.SandboxRecord, sessions []idleCandidate) sandboxActivity {
-	a := sandboxActivity{Since: s.started, Sessions: sessions, SetupRunning: rec.Setup != nil && (rec.Setup.State == api.SetupRunning || rec.Setup.State == api.SetupPending)}
-	if rec.StartedAt != nil && rec.StartedAt.After(a.Since) {
-		a.Since = *rec.StartedAt
+func activityBaseline(rec store.SandboxRecord, serverStarted time.Time) (time.Time, string) {
+	since, kind := serverStarted, activityStart
+	if rec.ActiveAt != nil {
+		since, kind = *rec.ActiveAt, activityRestored
 	}
+	if rec.StartedAt != nil && rec.StartedAt.After(since) {
+		since, kind = *rec.StartedAt, activityStart
+	}
+	return since, kind
+}
+
+func (s *Server) activityOf(ctx context.Context, rec store.SandboxRecord, sessions []idleCandidate) sandboxActivity {
+	a := sandboxActivity{Sessions: sessions, SetupRunning: rec.Setup != nil && (rec.Setup.State == api.SetupRunning || rec.Setup.State == api.SetupPending)}
+	a.Since, a.SinceKind = activityBaseline(rec, s.started)
 	a.LastTouched, a.TouchedBy, a.Holding = s.activity.observe(rec.ID)
 	if runs, err := s.store.SandboxOpenRuns(ctx, rec.ID); err == nil {
 		a.OpenRuns = len(runs)
@@ -543,10 +572,9 @@ func (s *Server) activityOf(ctx context.Context, rec store.SandboxRecord, sessio
 	return a
 }
 
-func (s *Server) autoStopIfIdle(ctx context.Context, rec store.SandboxRecord, after time.Duration, sessions []idleCandidate) {
+func (s *Server) autoStopIfIdle(ctx context.Context, rec store.SandboxRecord, after time.Duration, a *sandboxActivity) {
 	now := time.Now()
-	a := s.activityOf(ctx, rec, sessions)
-	stop, since, reason := autoStopVerdict(a, after, now)
+	stop, since, reason := autoStopVerdict(*a, after, now)
 	if stop {
 		busy, err := s.cpuBusyAt(ctx, rec.ID, now.Add(-after))
 		if err != nil {
@@ -555,7 +583,7 @@ func (s *Server) autoStopIfIdle(ctx context.Context, rec store.SandboxRecord, af
 			return
 		}
 		a.CPUBusyAt = busy
-		stop, since, reason = autoStopVerdict(a, after, now)
+		stop, since, reason = autoStopVerdict(*a, after, now)
 	}
 	s.activity.setIdleSince(rec.ID, since)
 	if !stop {

@@ -723,6 +723,7 @@ type SandboxRecord struct {
 	BackingFor    string
 	DisabledTools []string
 	AutoStop      *time.Duration
+	ActiveAt      *time.Time
 }
 
 func (r SandboxRecord) ToolEnabled(id string) bool {
@@ -733,7 +734,7 @@ func (r SandboxRecord) TemplateCopy() bool {
 	return r.BackingFor != ""
 }
 
-const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), COALESCE(n.worker_group, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id, s.admin, s.user_id, COALESCE(u.login, ''), s.template_id, s.from_template_id, COALESCE(tp.name, ''), s.from_template_version, s.setup, s.setup_state, s.setup_log, s.disabled_tools, s.forked_from_id, COALESCE(fp.name, s.forked_from_name), fp.id IS NULL, s.auto_stop, s.stopped_at, s.stop_reason`
+const sandboxCols = `s.id, s.name, s.node_id, COALESCE(n.name, ''), COALESCE(n.worker_group, ''), s.state, s.size, s.cpus, s.memory_mb, s.disk_gb, s.ip, s.repos, s.env, s.error, s.created_at, s.updated_at, s.started_at, s.provisioned, s.parent_id, s.admin, s.user_id, COALESCE(u.login, ''), s.template_id, s.from_template_id, COALESCE(tp.name, ''), s.from_template_version, s.setup, s.setup_state, s.setup_log, s.disabled_tools, s.forked_from_id, COALESCE(fp.name, s.forked_from_name), fp.id IS NULL, s.auto_stop, s.stopped_at, s.stop_reason, s.active_at`
 
 const sandboxFrom = ` FROM sandboxes s LEFT JOIN nodes n ON n.id = s.node_id LEFT JOIN users u ON u.id = s.user_id LEFT JOIN templates tp ON tp.id = s.from_template_id LEFT JOIN sandboxes fp ON fp.id = s.forked_from_id AND s.forked_from_id != ''`
 
@@ -746,8 +747,8 @@ func (s *Store) scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord,
 	var setup, setupState, setupLog, disabledTools string
 	var forkedFromID, forkedFromName string
 	var forkedFromGone bool
-	var autoStop, stoppedAt sql.NullInt64
-	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &r.Group, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID, &admin, &r.UserID, &r.Owner, &r.BackingFor, &r.TemplateID, &r.Template, &r.TemplateVersion, &setup, &setupState, &setupLog, &disabledTools, &forkedFromID, &forkedFromName, &forkedFromGone, &autoStop, &stoppedAt, &r.StopReason); err != nil {
+	var autoStop, stoppedAt, activeAt sql.NullInt64
+	if err := row.Scan(&r.ID, &r.Name, &r.NodeID, &r.NodeName, &r.Group, &state, &r.Size, &r.CPUs, &r.MemoryMB, &r.DiskGB, &r.IP, &repos, &env, &r.Error, &created, &updated, &started, &prov, &r.ParentID, &admin, &r.UserID, &r.Owner, &r.BackingFor, &r.TemplateID, &r.Template, &r.TemplateVersion, &setup, &setupState, &setupLog, &disabledTools, &forkedFromID, &forkedFromName, &forkedFromGone, &autoStop, &stoppedAt, &r.StopReason, &activeAt); err != nil {
 		return r, err
 	}
 	if forkedFromID != "" {
@@ -778,6 +779,7 @@ func (s *Store) scanSandbox(row interface{ Scan(...any) error }) (SandboxRecord,
 		r.AutoStop = &after
 	}
 	r.StoppedAt = fromUnix(stoppedAt)
+	r.ActiveAt = fromUnix(activeAt)
 	return r, nil
 }
 
@@ -878,6 +880,11 @@ const trackStopped = `, stopped_at = CASE WHEN ?1 = 'stopped' THEN COALESCE(CASE
 
 func (s *Store) SetSandboxAutoStop(ctx context.Context, id string, after *time.Duration) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE sandboxes SET auto_stop = ? WHERE id = ?`, autoStopSeconds(after), id)
+	return err
+}
+
+func (s *Store) SetSandboxActiveAt(ctx context.Context, id string, at time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sandboxes SET active_at = ?1 WHERE id = ?2 AND (active_at IS NULL OR active_at < ?1)`, at.Unix(), id)
 	return err
 }
 
