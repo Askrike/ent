@@ -46,7 +46,7 @@ func (s *Store) SandboxMemberRole(ctx context.Context, sandboxID, userID string)
 func (s *Store) SandboxMembers(ctx context.Context, sandboxID string) ([]SandboxMember, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT m.sandbox_id, m.user_id, m.role, m.added_by, m.created_at, COALESCE(u.login, ''), COALESCE(u.name, ''), COALESCE(u.avatar_url, '')
 FROM sandbox_members m LEFT JOIN users u ON u.id = m.user_id
-WHERE m.sandbox_id = ? ORDER BY m.created_at, m.user_id`, sandboxID)
+WHERE m.sandbox_id = ? ORDER BY m.created_at, m.rowid`, sandboxID)
 	if err != nil {
 		return nil, err
 	}
