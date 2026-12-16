@@ -2778,6 +2778,12 @@ a.tab {
   font-size: 12px;
 }
 
+.console-bar-btn.zoom {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .console-bar-dot {
   flex: none;
   width: 7px;

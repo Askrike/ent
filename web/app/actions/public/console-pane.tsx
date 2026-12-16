@@ -27,6 +27,7 @@ type Session = {
   jumpToLatest?(): void
   typeText?(text: string): void
   sendDesktopKey?(key: DesktopKey): void
+  setActualSize?(on: boolean): void
 }
 
 type ConsoleKey = ExtraKey | 'ctrl' | 'paste' | 'keyboard'
@@ -107,6 +108,13 @@ export function ConsolePane(
     if (ownsHistoryEntry()) quietBack()
   }
   let desktopTyping = false
+  let desktopActualSize = false
+
+  function setDesktopActualSize(on: boolean) {
+    desktopActualSize = on
+    session?.setActualSize?.(on)
+    handle.update()
+  }
   const inputSentinel = '\u00a0'
 
   function resetDesktopInput() {
@@ -243,6 +251,7 @@ export function ConsolePane(
     if (!maximized) return
     if (phone) session?.hideKeyboard?.()
     maximized = false
+    if (desktopActualSize) setDesktopActualSize(false)
     delete document.documentElement.dataset.consoleMaximized
     leaveHistoryEntry()
     handle.update()
@@ -460,6 +469,18 @@ export function ConsolePane(
                 {sandbox.name}
               </span>
               <span class="spacer" />
+              {kind === 'desktop' && phone && (
+                <button
+                  type="button"
+                  class="console-bar-btn zoom"
+                  aria-label="Actual size"
+                  aria-pressed={desktopActualSize ? 'true' : 'false'}
+                  title={desktopActualSize ? 'Fit the desktop to the screen' : 'Actual size: drag to move around'}
+                  mix={on('click', () => setDesktopActualSize(!desktopActualSize))}
+                >
+                  1:1
+                </button>
+              )}
               {kind === 'desktop' && phone && !handle.props.viewOnly && (
                 <button
                   type="button"
@@ -633,8 +654,8 @@ export function ConsolePane(
               ))}
             </div>
           )}
-          {kind === 'desktop' && phone && maximized && running && state.kind === 'connected' && (
-            <p class="console-rotate-hint">Turn your phone sideways for a bigger desktop</p>
+          {kind === 'desktop' && phone && maximized && running && state.kind === 'connected' && !desktopActualSize && (
+            <p class="console-rotate-hint">Turn your phone sideways or tap 1:1 for a bigger desktop</p>
           )}
           {kind === 'desktop' && phone && maximized && (
             <textarea

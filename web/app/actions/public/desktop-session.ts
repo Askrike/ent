@@ -9,6 +9,13 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
   let disposed = false
   let silentAttempts = 0
   let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let actualSize = false
+
+  function applySize(client: RFB) {
+    client.scaleViewport = !actualSize
+    client.clipViewport = actualSize
+    client.dragViewport = actualSize
+  }
 
   function reconnectSilently() {
     let delay = silentReconnectDelay(silentAttempts)
@@ -32,7 +39,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     }
     let connected = false
     let client = new RFB(container, websocketUrl(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/vnc`), { wsProtocols: ['binary'] })
-    client.scaleViewport = true
+    applySize(client)
     client.viewOnly = viewOnly
     client.resizeSession = false
     client.background = '#0a0a0a'
@@ -115,6 +122,10 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
     },
     focus() {
       rfb?.focus()
+    },
+    setActualSize(on: boolean) {
+      actualSize = on
+      if (rfb) applySize(rfb)
     },
     dispose() {
       disposed = true
