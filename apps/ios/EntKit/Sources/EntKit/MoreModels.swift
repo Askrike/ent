@@ -494,6 +494,8 @@ public struct ClaudeAccount: Codable, Sendable, Equatable, Identifiable {
         usage = c.optional(.usage)
     }
 
+    public var signedOut: Bool { usage?.status == "unauthorized" }
+
     public var displayName: String {
         for candidate in [label, account, hint] where !candidate.isEmpty { return candidate }
         return "Claude account"

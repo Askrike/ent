@@ -227,6 +227,9 @@ struct ClaudeAccountsSection: View {
         } header: {
             HStack {
                 Text("Claude")
+                if settings.claudeSignedOut {
+                    Text("· Sign in again").foregroundStyle(Color.entWarning)
+                }
                 Spacer()
                 if settings.refreshingUsage {
                     ProgressView().controlSize(.mini)
@@ -237,8 +240,16 @@ struct ClaudeAccountsSection: View {
                 }
             }
         } footer: {
-            if settings.claudeAccounts.count > 1 {
-                Text("Tap an account to use it in your sandboxes.")
+            VStack(alignment: .leading, spacing: 6) {
+                if settings.claudeAccounts.contains(where: \.signedOut) {
+                    SignedInLink(account: settings.account, url: settings.account.claudeSettingsURL) {
+                        Text("Sign In Again in the Dashboard")
+                    }
+                    .font(.footnote.weight(.medium))
+                }
+                if settings.claudeAccounts.count > 1 {
+                    Text("Tap an account to use it in your sandboxes.")
+                }
             }
         }
     }
@@ -257,6 +268,9 @@ struct ClaudeAccountRow: View {
                     }
                 }
                 Spacer()
+                if claude.signedOut {
+                    Text("Signed out").font(.caption.weight(.medium)).foregroundStyle(Color.entWarning)
+                }
                 if claude.active {
                     Image(systemName: "checkmark").foregroundStyle(.tint).font(.body.weight(.semibold))
                 }

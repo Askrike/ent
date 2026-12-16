@@ -18,6 +18,10 @@ public final class SettingsModel {
     public var gitName = ""
     public var gitEmail = ""
 
+    public var claudeSignedOut: Bool {
+        !claudeAccounts.isEmpty && claudeAccounts.allSatisfy(\.signedOut)
+    }
+
     public init(account: Account) {
         self.account = account
     }

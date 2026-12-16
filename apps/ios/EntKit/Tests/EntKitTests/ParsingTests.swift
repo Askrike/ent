@@ -320,4 +320,10 @@ import Testing
         #expect(refused.message == "Not today.")
         #expect(refused.link?.title == "Open Portal")
     }
+
+    @Test func marksAClaudeSignInThatClaudeRejectsAsSignedOut() throws {
+        let json = #"[{"id":"a","label":"Work","active":true,"usage":{"status":"unauthorized","error":"Claude no longer accepts this sign-in."}},{"id":"b","label":"Home","usage":{"status":"ok","windows":[]}}]"#
+        let accounts = try JSON.decoder().decode([ClaudeAccount].self, from: Data(json.utf8))
+        #expect(accounts.map(\.signedOut) == [true, false])
+    }
 }
