@@ -465,6 +465,7 @@ impl Workspace {
                 composer.update(cx, |c, cx| c.restore_prompt(prompt, cx));
             }
             StoreEvent::ShowDesktop(sandbox_id) => self.navigate(Route::Desktop(sandbox_id.clone()), window, cx),
+            StoreEvent::OpenSandbox(sandbox_id) => self.navigate(Route::Sandbox(sandbox_id.clone()), window, cx),
             StoreEvent::OpenSession(sandbox_id, session_id) => self.open_session(sandbox_id.clone(), session_id.clone(), window, cx),
         }
     }

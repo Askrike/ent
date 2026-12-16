@@ -91,6 +91,7 @@ impl Palette {
             InputEvent::Cancel => cx.emit(PaletteEvent::Dismiss),
             InputEvent::Up => this.select(-1, cx),
             InputEvent::Down => this.select(1, cx),
+            _ => {}
         });
         input.read(cx).focus_handle(cx).focus(window, cx);
         let mut palette = Self {

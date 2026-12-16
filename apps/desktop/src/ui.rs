@@ -32,7 +32,7 @@ icons!(
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
-        Ok(icon_bytes(path).or_else(|| crate::settings_ui::icon_bytes(path)).map(Cow::Borrowed))
+        Ok(icon_bytes(path).or_else(|| crate::settings_ui::icon_bytes(path)).or_else(|| crate::transcript::extra_icon(path)).map(Cow::Borrowed))
     }
 
     fn list(&self, _path: &str) -> gpui::Result<Vec<SharedString>> {

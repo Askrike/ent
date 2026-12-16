@@ -932,6 +932,7 @@ impl SettingsPage {
                 InputEvent::Cancel => this.close_menu(window, cx),
                 InputEvent::Down => this.move_highlight(1, cx),
                 InputEvent::Up => this.move_highlight(-1, cx),
+                _ => {}
             }));
             input
         });

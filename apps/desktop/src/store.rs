@@ -103,6 +103,7 @@ pub enum StoreEvent {
     SessionStarted(Session),
     ShowDesktop(String),
     SessionFailed(String),
+    OpenSandbox(String),
     OpenSession(String, String),
 }
 
@@ -1154,42 +1155,6 @@ impl Store {
 
     pub fn secret_request_for_session(&self, session: &Session) -> Option<&SecretRequest> {
         self.secret_requests.iter().find(|r| r.sandbox_id == session.sandbox_id && r.claude_id == session.id)
-    }
-
-    pub fn answer_secret_request(&mut self, request: SecretRequest, name: String, value: String, cx: &mut Context<Self>) {
-        let path = format!("/api/v1/secret-requests/{}", api::escape(&request.id));
-        self.act(cx, "Could not save the secret", move |c| c.post::<SecretRequest>(&path, json!({ "name": name, "value": value })), |this, updated, cx| {
-            this.secret_requests.retain(|r| r.id != updated.id);
-            if updated.open() {
-                this.secret_requests.push(updated);
-            } else {
-                this.toast("Saved in Settings › Environment", Some("Claude gets the name, never the value.".into()), false, cx);
-            }
-            this.changed(cx);
-        });
-    }
-
-    pub fn decline_secret_request(&mut self, request: SecretRequest, cx: &mut Context<Self>) {
-        let path = format!("/api/v1/secret-requests/{}/decline", api::escape(&request.id));
-        self.act(cx, "Could not decline", move |c| c.post::<SecretRequest>(&path, json!({})), |this, updated, cx| {
-            this.secret_requests.retain(|r| r.id != updated.id);
-            if updated.open() {
-                this.secret_requests.push(updated);
-            }
-            this.changed(cx);
-        });
-    }
-
-    pub fn answer_app_request(&mut self, request: AppRequest, action: &'static str, cx: &mut Context<Self>) {
-        let path = format!("/api/v1/apps/requests/{}/{action}", api::escape(&request.id));
-        let what = if action == "paid" { "Could not tell Claude" } else { "Could not decline" };
-        self.act(cx, what, move |c| c.post::<AppRequest>(&path, json!({})), |this, updated, cx| {
-            this.app_requests.retain(|r| r.id != updated.id);
-            if updated.open() {
-                this.app_requests.push(updated);
-            }
-            this.changed(cx);
-        });
     }
 
     pub fn opened_at(&self, session: &Session) -> i64 {

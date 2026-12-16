@@ -619,62 +619,8 @@ pub fn tool_card(row: &Row, position: usize, entry: &ToolEntry, nested: bool) ->
         .into_any_element()
 }
 
-pub fn card_tool(row: &Row, entry: &ToolEntry, pending: bool) -> AnyElement {
-    if entry.kind != ToolKind::Question || pending {
-        return tool_card(row, usize::MAX, entry, false);
-    }
-    let theme = row.theme;
-    let questions: Vec<String> = tf::parse_input(&entry.input)
-        .and_then(|v| v.get("questions").and_then(|q| q.as_array()).cloned())
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|q| q.get("question").and_then(|q| q.as_str()).map(String::from))
-        .collect();
-    let muted = |label: &'static str| {
-        div()
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_3()
-            .py_2()
-            .rounded(px(8.))
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .text_size(px(13.))
-            .text_color(theme.muted)
-            .child(ui::icon(Icon::Help, 14., theme.faint))
-            .child(div().flex_none().child(label))
-            .child(div().flex_1().min_w_0().truncate().text_color(theme.faint).child(questions.join(" · ")))
-            .into_any_element()
-    };
-    let Some(result) = entry.result.as_ref() else { return muted("Question went unanswered") };
-    if result.error {
-        return muted("Question dismissed");
-    }
-    let answers = tf::parse_answers(&result.text);
-    div()
-        .w_full()
-        .px_3()
-        .py_2p5()
-        .rounded(px(8.))
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .flex()
-        .flex_col()
-        .gap_1p5()
-        .child(div().flex().items_center().gap_2().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(theme.text).child(ui::icon(Icon::Check, 14., theme.success)).child("You answered"))
-        .when(answers.is_empty(), |d| d.child(div().text_size(px(13.)).text_color(theme.muted).child(result.text.clone())))
-        .children(answers.into_iter().map(|(question, answer)| {
-            div()
-                .flex()
-                .flex_col()
-                .text_size(px(13.))
-                .child(div().text_color(theme.faint).child(question))
-                .child(div().text_color(theme.text).child(answer))
-        }))
-        .into_any_element()
+pub fn card_tool(row: &Row, entry: &ToolEntry) -> AnyElement {
+    tool_card(row, usize::MAX, entry, false)
 }
 
 pub fn tool_group(row: &Row, entries: &[ToolEntry], expanded: bool) -> AnyElement {

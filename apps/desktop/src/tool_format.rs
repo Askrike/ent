@@ -593,55 +593,6 @@ pub fn local_timestamp(time: &str) -> Option<String> {
     Some(zoned.strftime("%Y-%m-%d %H:%M:%S").to_string())
 }
 
-pub fn parse_answers(text: &str) -> Vec<(String, String)> {
-    let mut answers = Vec::new();
-    let bytes: Vec<char> = text.chars().collect();
-    let mut i = 0;
-    let quoted = |start: usize| -> Option<(String, usize)> {
-        if bytes.get(start) != Some(&'"') {
-            return None;
-        }
-        let mut out = String::new();
-        let mut j = start + 1;
-        while j < bytes.len() {
-            match bytes[j] {
-                '\\' if j + 1 < bytes.len() => {
-                    out.push(bytes[j]);
-                    out.push(bytes[j + 1]);
-                    j += 2;
-                }
-                '"' => return Some((out, j + 1)),
-                c => {
-                    out.push(c);
-                    j += 1;
-                }
-            }
-        }
-        None
-    };
-    while i < bytes.len() {
-        if let Some((question, after)) = quoted(i) {
-            let mut k = after;
-            while k < bytes.len() && bytes[k].is_whitespace() {
-                k += 1;
-            }
-            if bytes.get(k) == Some(&'=') {
-                k += 1;
-                while k < bytes.len() && bytes[k].is_whitespace() {
-                    k += 1;
-                }
-                if let Some((answer, end)) = quoted(k) {
-                    answers.push((question, answer));
-                    i = end;
-                    continue;
-                }
-            }
-        }
-        i += 1;
-    }
-    answers
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -686,6 +637,5 @@ mod tests {
         assert_eq!(from_label("routine", "", "nightly-qa").unwrap().1, "from routine · Nightly qa");
         assert_eq!(from_label("api", "", "").unwrap().1, "from the API");
         assert_eq!(format_elapsed(75), "1m 15s");
-        assert_eq!(parse_answers(r#"User answered: "Color?"="Green", "Size?"="L""#), vec![("Color?".into(), "Green".into()), ("Size?".into(), "L".into())]);
     }
 }
