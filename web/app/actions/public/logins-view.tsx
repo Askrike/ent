@@ -654,13 +654,13 @@ export const LoginsView = clientEntry(
 
           <ConfirmDialog
             open={pending !== null}
-            title={pending?.kind === 'delete' ? `Delete the ${siteName(pending.login.site)} login?` : `Revoke ${pending ? sandboxName(pending.kind === 'revoke' ? pending.sandboxId : '') : ''}?`}
+            title={pending?.kind === 'delete' ? `Delete the ${siteName(pending.login.site)} login?` : `Stop ${pending?.kind === 'revoke' ? sandboxName(pending.sandboxId) : ''} using the ${pending?.kind === 'revoke' ? siteName(pending.login.site) : ''} login?`}
             body={
               pending?.kind === 'delete'
                 ? `${forgetsText(pending.login)} Sandboxes that are signed in stay signed in until the site signs them out.`
-                : 'Claude in that sandbox can no longer type this login. It stays saved for the other sandboxes.'
+                : 'Claude in that sandbox can no longer have ent type it. The sandbox itself is not touched, its Chrome stays signed in until you sign out in its desktop, and the login stays saved for your other sandboxes.'
             }
-            confirmLabel={pending?.kind === 'delete' ? 'Delete login' : 'Revoke'}
+            confirmLabel={pending?.kind === 'delete' ? 'Delete login' : 'Revoke access'}
             confirmIcon={pending?.kind === 'delete' ? 'trash' : 'x'}
             onConfirm={confirm}
             onClose={() => {
