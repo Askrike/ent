@@ -525,6 +525,10 @@ export function suggestionWhen(input: SuggestInput) {
   return input.timezone && base ? `${base} (${zoneName(input.timezone)})` : base
 }
 
+export function upperFirst(text: string) {
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text
+}
+
 export function lowerFirst(text: string) {
   return text ? text.charAt(0).toLowerCase() + text.slice(1) : text
 }

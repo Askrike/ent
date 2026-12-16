@@ -22,6 +22,7 @@ import {
   runSessionHref,
   tokenSecretName,
   webhookCurl,
+  upperFirst,
   zoneLabel,
 } from './routine-format.ts'
 import { NewRoutineDialog, RoutineForm, RunPill, When, rememberWebhookUrls, takeWebhookUrl } from './routine-parts.tsx'
@@ -49,7 +50,7 @@ function RunRow(handle: Handle<{ run: Run; zone: string; now: number; busy: bool
     let duration = runDuration(run, now)
     let attempt = attemptLabel(run)
     let number = run.attempt ?? 1
-    let note = activeRun(run) ? run.stateDetail : run.summary || run.reason
+    let note = activeRun(run) ? upperFirst(run.stateDetail ?? '') : run.summary || upperFirst(run.reason ?? '')
     return (
       <li class="run-row" id={`run-${run.id}`} data-status={run.status}>
         <div class="run-head">
