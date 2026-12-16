@@ -86,3 +86,32 @@ func TestOrganizationTokenPicksUpANewlyCreatedRepository(t *testing.T) {
 		t.Fatalf("the new repository was not in a fresh token: %v", minted)
 	}
 }
+
+func TestMembersLearnTheGitHubAppCannotCreateRepositoriesButOnlyAdminsGetTheSettingsLink(t *testing.T) {
+	s := newTestServer(t)
+	app := githubApp{AppID: 987654, Slug: "missing-admin-perm", Owner: "acme", OwnerID: 7, OwnerType: "Organization"}
+	if err := s.store.SetSettingJSON(t.Context(), "github", app); err != nil {
+		t.Fatal(err)
+	}
+	ghVisibilityMu.Lock()
+	ghVisibility[app.Slug] = cachedVisibility{public: true, checked: time.Now()}
+	ghVisibilityMu.Unlock()
+	ghAppPermsMu.Lock()
+	ghAppPerms[app.AppID] = cachedAppPermissions{permissions: map[string]string{"contents": "write", "pull_requests": "write", "issues": "write", "workflows": "write", "actions": "read", "checks": "read", "statuses": "write", "metadata": "read"}, checked: time.Now()}
+	ghAppPermsMu.Unlock()
+	t.Cleanup(func() {
+		ghAppPermsMu.Lock()
+		delete(ghAppPerms, app.AppID)
+		ghAppPermsMu.Unlock()
+	})
+	member := addUser(t, s, "member", false)
+	admin := addUser(t, s, "boss", true)
+	forMember := s.githubIntegration(t.Context(), member)
+	if !slices.Equal(forMember.AppMissingPermissions, []string{"administration (write)"}) || forMember.PermissionsURL != "" {
+		t.Fatalf("member view: missing %v, permissions URL %q", forMember.AppMissingPermissions, forMember.PermissionsURL)
+	}
+	forAdmin := s.githubIntegration(t.Context(), admin)
+	if !slices.Equal(forAdmin.AppMissingPermissions, []string{"administration (write)"}) || forAdmin.PermissionsURL == "" {
+		t.Fatalf("admin view: missing %v, permissions URL %q", forAdmin.AppMissingPermissions, forAdmin.PermissionsURL)
+	}
+}

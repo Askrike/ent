@@ -667,6 +667,16 @@ export const SettingsView = clientEntry(
                           </div>
                         </div>
                       )}
+                      {!admin && (github.appMissingPermissions?.length ?? 0) > 0 && (
+                        <div class="callout warn">
+                          <Icon name="alert" />
+                          <span>
+                            {github.appMissingPermissions?.some((permission) => permission.startsWith('administration'))
+                              ? 'Claude cannot create new GitHub repositories from your sandboxes yet: the GitHub App of this server lacks repository administration. Ask the admin of this server to add it. Existing repositories work as usual.'
+                              : `The GitHub App of this server lacks permissions ent uses (${github.appMissingPermissions?.join(', ')}), so some GitHub actions fail in your sandboxes. Ask the admin of this server to add them.`}
+                          </span>
+                        </div>
+                      )}
                       {github.pendingPermissions?.map((pending) => (
                         <div key={pending.account} class="callout warn">
                           <Icon name="alert" />

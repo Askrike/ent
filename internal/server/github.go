@@ -208,10 +208,12 @@ func (s *Server) githubIntegration(ctx context.Context, user api.User) api.GitHu
 		out.SignInNeeded = true
 	}
 	appPermissions, known := s.currentGitHubAppPermissions(ctx, app)
-	if known && user.Admin {
+	if known {
 		if missing := missingGitHubPermissions(githubAppPermissions, appPermissions); len(missing) > 0 {
 			out.AppMissingPermissions = missing
-			out.PermissionsURL = app.settingsURL() + "/permissions"
+			if user.Admin {
+				out.PermissionsURL = app.settingsURL() + "/permissions"
+			}
 		}
 	}
 	for _, inst := range installs {
