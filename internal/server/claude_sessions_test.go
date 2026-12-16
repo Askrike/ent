@@ -718,3 +718,14 @@ func TestStartingSessionShowsTheModelItWasLaunchedWith(t *testing.T) {
 		t.Fatalf("the transcript's model was replaced by the launch model: %q", s.Model)
 	}
 }
+
+func TestLaunchedSessionKeepsItsPromptBeforeTheTranscriptHasIt(t *testing.T) {
+	fresh := time.Now().UTC().Format(time.RFC3339)
+	busy := `{"pid":1953,"sessionId":"` + sid + `","status":"busy","startedAt":1796660000000,"tmux":"ent-x:@0.%0"}`
+	placeholder := "starting\n" + `{"id":"` + sid + `","firstPrompt":"Fix the login page","startedAt":"` + fresh + `"}` + "\n"
+	parts := []string{"", "untouched\n" + sid + "\n", "live\n" + busy + "\n", placeholder}
+	sessions := parseSessionListing(strings.Join(parts, recordSeparator), api.Sandbox{ID: "sb1", Name: "home"})
+	if len(sessions) != 1 || sessions[0].FirstPrompt != "Fix the login page" {
+		t.Fatalf("a launched session with no transcript yet lost its prompt: %+v", sessions)
+	}
+}
