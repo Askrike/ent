@@ -15,6 +15,9 @@ struct EntApp: App {
                 .environment(router)
                 .onOpenURL { router.open($0) }
         }
+        .onChange(of: app.account == nil) { _, signedOut in
+            if signedOut { BackgroundRefresh.forget() }
+        }
         .onChange(of: scenePhase) { _, phase in
             guard let account = app.account else { return }
             switch phase {
