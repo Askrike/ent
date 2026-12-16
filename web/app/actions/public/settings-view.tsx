@@ -33,6 +33,7 @@ const sections: { id: string; label: string; icon: IconName }[] = [
   { id: 'session-model', label: 'Session model', icon: 'asterisk' },
   { id: 'auto-stop', label: 'Auto-stop', icon: 'clock' },
   { id: 'sandbox-access', label: 'ent in sandboxes', icon: 'sandbox' },
+  { id: 'ai-search', label: 'Session search', icon: 'search' },
   { id: 'git', label: 'Git identity', icon: 'branch' },
   { id: 'env', label: 'Environment', icon: 'braces' },
   { id: 'tokens', label: 'API tokens', icon: 'key' },
