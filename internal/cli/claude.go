@@ -405,6 +405,9 @@ func withClaudeDefaults(ctx context.Context, c *client.Client, args []string) []
 
 func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, args []string, subagents string, background bool) error {
 	argv := append([]string{"claude"}, withClaudeDefaults(ctx, c, args)...)
+	if subagents != "" {
+		c.SetSessionSubagentModel(ctx, sandbox, id, subagents)
+	}
 	ex := agentproto.Exec{Cmd: inTmux(id, argv, subagents, background), Cwd: cwd}
 	if !background {
 		detachHint(sandbox, id)

@@ -171,6 +171,11 @@ func (s *Store) SetSessionTitles(ctx context.Context, sandboxID string, titles m
 	return nil
 }
 
+func (s *Store) SetSessionSubagentModel(ctx context.Context, id, model string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE claude_sessions SET subagent_model = ? WHERE id = ?`, model, id)
+	return err
+}
+
 func (s *Store) SetSessionOrigin(ctx context.Context, id, origin, originID, originName string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE claude_sessions SET origin = ?, origin_id = ?, origin_name = ? WHERE id = ?`, origin, originID, originName, id)
 	return err

@@ -250,6 +250,10 @@ func (c *Client) RecordSpawningSession(ctx context.Context, sandbox, id string) 
 	return c.Do(ctx, http.MethodPut, c.sessionPath(sandbox, id)+"/parent", parent, nil)
 }
 
+func (c *Client) SetSessionSubagentModel(ctx context.Context, sandbox, id, model string) error {
+	return c.Do(ctx, http.MethodPut, c.sessionPath(sandbox, id)+"/subagent-model", api.SessionModel{Model: model}, nil)
+}
+
 func (c *Client) ArchiveSession(ctx context.Context, sandbox, id string) error {
 	return c.Do(ctx, http.MethodPost, c.sessionPath(sandbox, id)+"/archive", nil, nil)
 }

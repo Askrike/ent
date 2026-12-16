@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Askrike/ent/internal/api"
+	"github.com/Askrike/ent/internal/store"
 	"github.com/Askrike/ent/internal/tuipane"
 )
 
@@ -47,6 +48,39 @@ func (s *Server) sessionSubagentModel(ctx context.Context, sandboxID, claudeID s
 		return ""
 	}
 	return rec.SubagentModel
+}
+
+func (s *Server) handleSetSessionSubagentModel(w http.ResponseWriter, r *http.Request) {
+	rec, ok := s.lookupSandbox(w, r)
+	if !ok {
+		return
+	}
+	sid := r.PathValue("sid")
+	if !sessionIDPattern.MatchString(sid) {
+		writeError(w, http.StatusBadRequest, "invalid session id")
+		return
+	}
+	var in api.SessionModel
+	if err := readJSON(r, &in); err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	in.Model = strings.TrimSpace(in.Model)
+	if !validModel(in.Model) {
+		writeError(w, http.StatusBadRequest, "invalid model")
+		return
+	}
+	ctx := r.Context()
+	reg, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: newSessionKey(), ClaudeID: sid, UserID: rec.UserID, SandboxID: rec.ID})
+	if err == nil {
+		err = s.store.SetSessionSubagentModel(ctx, reg.ID, in.Model)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.sessionsChanged(rec.ID)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *Server) handleSetSessionModel(w http.ResponseWriter, r *http.Request) {
