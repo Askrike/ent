@@ -39,15 +39,6 @@ impl SessionTarget {
         }
     }
 
-    pub fn parse(key: &str) -> Self {
-        match key.split_once(':') {
-            Some(("running", id)) => SessionTarget::Running(id.into()),
-            Some(("stopped", id)) => SessionTarget::Stopped(id.into()),
-            Some(("starting", id)) => SessionTarget::Starting(id.into()),
-            _ => SessionTarget::New,
-        }
-    }
-
     pub fn sandbox_id(&self) -> Option<&str> {
         match self {
             SessionTarget::Running(id) | SessionTarget::Stopped(id) | SessionTarget::Starting(id) => Some(id),
@@ -79,6 +70,8 @@ pub struct SessionRequest {
     pub prompt: String,
     pub model: String,
     pub subagent_model: String,
+    pub cwd: String,
+    pub files: Vec<std::path::PathBuf>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -1269,14 +1262,51 @@ impl Store {
             || (s.running && (self.app_requests.iter().any(|r| asks(&r.sandbox_id, &r.claude_id)) || self.secret_requests.iter().any(|r| asks(&r.sandbox_id, &r.claude_id))))
     }
 
-    pub fn attention_count(&self) -> usize {
-        let sessions = self.needs_you();
-        let orphan_logins = self
-            .logins
+    pub fn attention_count_at(&self, current: Option<&crate::inbox::Key>) -> usize {
+        crate::inbox::inbox(self, current).attention + crate::inbox::orphan_logins(self).len()
+    }
+
+    pub fn interrupt_session(&mut self, sandbox_id: String, session_id: String, cx: &mut Context<Self>) {
+        let path = format!("{}/interrupt", api::session_path(&sandbox_id, &session_id));
+        if let Some(session) = self.sessions.iter_mut().find(|s| s.sandbox_id == sandbox_id && s.id == session_id) {
+            session.working = false;
+            session.waiting = false;
+        }
+        self.changed(cx);
+        self.act(cx, "Could not stop Claude", move |c| c.post_unit(&path, json!({})), move |this, _, cx| {
+            this.toast("Claude stopped", None, false, cx);
+            this.refresh_sessions(&sandbox_id, cx);
+        });
+    }
+
+    pub fn delete_session(&mut self, sandbox_id: String, session_id: String, cx: &mut Context<Self>) {
+        let path = api::session_path(&sandbox_id, &session_id);
+        self.sessions.retain(|s| !(s.sandbox_id == sandbox_id && s.id == session_id));
+        self.changed(cx);
+        self.act(cx, "Could not delete the session", move |c| c.delete(&path), move |this, _, cx| {
+            this.toast("Session deleted", None, false, cx);
+            this.refresh_sessions(&sandbox_id, cx);
+        });
+    }
+
+    pub fn mark_all_read(&mut self, cx: &mut Context<Self>) {
+        let unread: Vec<(String, String, String)> = self
+            .sessions
             .iter()
-            .filter(|l| !sessions.iter().any(|s| s.sandbox_id == l.sandbox_id && s.id == l.claude_id))
-            .count();
-        sessions.len() + orphan_logins
+            .filter(|s| crate::inbox::is_unread(self, s))
+            .map(|s| (s.sandbox_id.clone(), s.id.clone(), s.last_reply_at.clone()))
+            .collect();
+        for session in self.sessions.iter_mut() {
+            if unread.iter().any(|(a, b, _)| *a == session.sandbox_id && *b == session.id) {
+                session.unread = false;
+            }
+        }
+        self.changed(cx);
+        for (sandbox_id, session_id, through) in unread {
+            let path = format!("{}/read", api::session_path(&sandbox_id, &session_id));
+            let body = if through.is_empty() { json!({}) } else { json!({ "through": through }) };
+            self.call(cx, move |c| c.post_unit(&path, body)).detach();
+        }
     }
 
     fn set_sandbox_state(&mut self, id: &str, state: &str, cx: &mut Context<Self>) {
@@ -1437,10 +1467,29 @@ impl Store {
                 cx.background_executor().timer(Duration::from_secs(2)).await;
             }
         }
+        let mut prompt = request.prompt.trim().to_string();
+        let mut uploaded = Vec::new();
+        for file in &request.files {
+            let name = file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "file".into());
+            progress(&this, cx, format!("Uploading {name}…"));
+            let bytes = std::fs::read(file).map_err(|e| ApiError { status: 0, message: format!("Could not read {name}: {e}"), link: None, fits: None })?;
+            let path = format!("{}/uploads?name={}", api::sandbox_path(&sandbox_id), api::escape(&name));
+            let saved = this.update(cx, |this, cx| this.call(cx, move |c| c.upload::<api::Upload>(&path, bytes))).map_err(|_| gone())?.await;
+            match saved {
+                Ok(saved) => uploaded.push(saved.path),
+                Err(error) => return Err(ApiError { message: format!("Could not upload {name}: {}", error.message), ..error }),
+            }
+        }
+        if !uploaded.is_empty() {
+            prompt = [prompt, uploaded.join("\n")].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("\n\n");
+        }
         progress(&this, cx, "Starting Claude…".into());
         let deadline = std::time::Instant::now() + Duration::from_secs(90);
         let mut body = serde_json::Map::new();
-        body.insert("prompt".into(), json!(request.prompt));
+        body.insert("prompt".into(), json!(prompt));
+        if !request.cwd.trim().is_empty() {
+            body.insert("cwd".into(), json!(request.cwd.trim()));
+        }
         if !request.model.is_empty() {
             body.insert("model".into(), json!(request.model));
         }
@@ -1479,10 +1528,13 @@ impl Store {
         }
         self.changed(cx);
         let what = if archive { "Could not archive the session" } else { "Could not restore the session" };
+        if archive && let Some(session) = self.sessions.iter_mut().find(|s| s.sandbox_id == sandbox_id && s.id == session_id) {
+            session.running = false;
+            session.working = false;
+            session.waiting = false;
+        }
         self.act(cx, what, move |c| c.post_unit(&path, json!({})), move |this, _, cx| {
-            if archive {
-                this.toast("Session archived", Some(format!("Find it again under Archived in {}.", crate::ui::shortcut_label("secondary-k"))), false, cx);
-            }
+            this.toast(if archive { "Session archived" } else { "Session restored" }, None, false, cx);
             this.refresh_sessions(&sandbox_id, cx);
         });
     }

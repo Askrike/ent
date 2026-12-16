@@ -1,4 +1,4 @@
-use gpui::{AnyElement, App, Context, Focusable, FontWeight, SharedString, Window, div, prelude::*, px, relative};
+use gpui::{AnyElement, Context, FontWeight, SharedString, Window, div, prelude::*, px, relative};
 
 use crate::api::{Routine, Session};
 use crate::palette::Command;
@@ -27,200 +27,14 @@ fn large_title(text: impl Into<SharedString>, theme: &Theme) -> gpui::Div {
 }
 
 impl Workspace {
-    fn session_row(&self, session: &Session, index: usize, show_sandbox: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn session_row(&self, session: &Session, _index: usize, show_sandbox: bool, cx: &mut Context<Self>) -> AnyElement {
+        self.session_list_row(session, &[], show_sandbox, "sandbox-page", cx)
+    }
+
+    pub fn render_new_session(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.theme();
-        let state = if self.store.read(cx).session_needs_you(session) {
-            Some(("Needs you", theme.warning))
-        } else if session.working {
-            Some(("Working", theme.link))
-        } else {
-            None
-        };
-        let route = Route::Session(session.sandbox_id.clone(), session.id.clone());
-        let detail: SharedString = crate::plain::session_preview(session).into();
-        div()
-            .id(SharedString::from(format!("session-row-{index}-{}", session.id)))
-            .px_2()
-            .py_2()
-            .rounded(px(8.))
-            .flex()
-            .items_center()
-            .gap_3()
-            .cursor_pointer()
-            .hover(|s| s.bg(theme.hover))
-            .on_click(cx.listener(move |this, _, window, cx| this.open_session_route(route.clone(), window, cx)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .child(div().truncate().text_size(px(13.5)).text_color(theme.text).child(session.display_title().to_string()))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_1p5()
-                            .text_size(px(12.))
-                            .text_color(theme.faint)
-                            .when(show_sandbox, |d| d.child(session.sandbox_name.clone()).child("·"))
-                            .child(ago(&session.updated_at))
-                            .when(!detail.is_empty(), |d| d.child("·").child(div().min_w_0().truncate().child(detail))),
-                    ),
-            )
-            .when_some(state, |d, (label, color)| d.child(ui::chip(label, color)))
-            .into_any_element()
-    }
-
-    fn open_session_route(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {
-        if let Route::Session(a, b) = route {
-            self.open_session(a, b, window, cx);
-        }
-    }
-
-    pub fn render_home(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *cx.theme();
-        let boot_note = self.boot_note(cx);
-        let composer = self.start_composer(window, cx);
-        let store = self.store.read(cx);
-        let attention: Vec<Session> = store.needs_you().into_iter().cloned().collect();
-        let recent: Vec<Session> = store.sessions.iter().filter(|s| !s.archived && !store.session_needs_you(s)).take(8).cloned().collect();
-        let logins = store.logins.clone();
-        let loaded = store.loaded || store.has_cached_data();
-        let mut body = div()
-            .w_full()
-            .max_w(px(680.))
-            .mx_auto()
-            .px_8()
-            .pt(px(120.))
-            .pb_12()
-            .flex()
-            .flex_col()
-            .gap_8()
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_5()
-                    .child(div().text_center().text_size(px(24.)).line_height(px(30.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("What should Claude work on?"))
-                    .child(composer)
-                    .when_some(boot_note, |d, note| d.child(div().text_center().text_size(px(12.5)).text_color(theme.muted).child(note))),
-            );
-        if !attention.is_empty() || !logins.is_empty() {
-            let mut list = div().flex().flex_col();
-            for (i, session) in attention.iter().enumerate() {
-                list = list.child(self.session_row(session, i, true, cx));
-            }
-            for (i, login) in logins.iter().enumerate() {
-                let route = Route::Sandbox(login.sandbox_id.clone());
-                list = list.child(
-                    div()
-                        .id(("login-row", i))
-                        .h(px(36.))
-                        .px_2()
-                        .flex()
-                        .items_center()
-                        .gap_3()
-                        .rounded(px(8.))
-                        .cursor_pointer()
-                        .hover(|s| s.bg(theme.hover))
-                        .on_click(cx.listener(move |this, _, window, cx| this.navigate_public(route.clone(), window, cx)))
-                        .child(ui::icon(Icon::Key, 14., theme.warning))
-                        .child(div().flex_1().text_size(px(13.5)).text_color(theme.text).child(format!("Claude asks you to sign in to {}", login.site)))
-                        .child(div().text_size(px(12.)).text_color(theme.faint).child(login.sandbox_name.clone())),
-                );
-            }
-            body = body.child(div().flex().flex_col().gap_1p5().child(div().px_2().child(ui::section_label("Needs you", cx))).child(list));
-        }
-        let mut list = div().flex().flex_col();
-        if recent.is_empty() {
-            list = list.child(div().px_2().text_size(px(13.)).text_color(theme.faint).child(if loaded { "No sessions yet. Describe a task above and press Return: Claude starts working on it." } else { "Loading…" }));
-        }
-        for (i, session) in recent.iter().enumerate() {
-            list = list.child(self.session_row(session, i, true, cx));
-        }
-        body = body.child(div().flex().flex_col().gap_1p5().child(div().px_2().child(ui::section_label("Recent", cx))).child(list));
-        page("home", &theme).child(body)
-    }
-
-    fn boot_note(&self, cx: &App) -> Option<String> {
-        let store = self.store.read(cx);
-        if !(store.loaded || store.has_cached_data()) {
-            return None;
-        }
-        let choice = self.home_sandbox_choice(cx);
-        choice.as_ref().and_then(|(key, label)| match crate::store::SessionTarget::parse(key) {
-            crate::store::SessionTarget::Stopped(_) => Some(format!("{} is stopped. It starts when you send.", label.trim_end_matches(" (stopped)"))),
-            crate::store::SessionTarget::New => Some(match crate::store::first_sandbox_price(&store.sizes) {
-                Some(price) => format!("You have no sandbox yet. A small one ({price}) is created when you send."),
-                None => "You have no sandbox yet. A small one is created when you send.".to_string(),
-            }),
-            _ => None,
-        })
-    }
-
-    /// The composer that starts a session, shared by Home and the New session page.
-    fn start_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> gpui::Div {
-        let theme = *cx.theme();
-        let choice = self.home_sandbox_choice(cx);
-        let pick = self.model_pick(cx);
-        let store = self.store.read(cx);
-        let loaded = store.loaded || store.has_cached_data();
-        let models_ready = store.integrations.is_some();
-        let has_text = !self.home_composer.read(cx).text().trim().is_empty();
-        let focused = self.home_composer.read(cx).focus_handle(cx).is_focused(window);
-        div()
-            .w_full()
-            .rounded(px(14.))
-            .border_1()
-            .border_color(if focused { theme.focus_ring } else { theme.border_strong })
-            .bg(theme.surface)
-            .shadow_sm()
-            .px_4()
-            .pt_3p5()
-            .pb_3()
-            .flex()
-            .flex_col()
-            .gap_3()
-            .child(div().min_h(px(60.)).text_size(px(15.)).line_height(px(22.)).text_color(theme.text).child(self.home_composer.clone()))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(if !loaded {
-                        div().flex_1().min_w_0().flex().items_center().h(px(26.)).text_size(px(12.5)).text_color(theme.faint).child("Loading your sandboxes…")
-                    } else {
-                        div().flex_1().min_w_0().flex().flex_wrap().gap_2().child(
-                            ui::picker("home-sandbox", Some(Icon::Sandbox), choice.as_ref().map(|(_, name)| name.clone()).unwrap_or_else(|| "No sandbox available".into()), "", &theme)
-                                .on_click(cx.listener(|this, _, _, cx| this.cycle_home_sandbox(cx))),
-                        )
-                        .when(models_ready, |d| d.child(ui::picker("home-model", Some(Icon::Bot), pick.models[pick.model].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(false, cx)))))
-                        .when(models_ready, |d| d.child(ui::picker("home-subagents", None, pick.subagents[pick.subagent].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(true, cx)))))
-                    })
-                    .child(div().flex_none().text_size(px(12.)).text_color(theme.faint).child("Return to start"))
-                    .child(
-                        div()
-                            .id("home-send")
-                            .flex_none().size(px(28.))
-                            .rounded(px(8.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .bg(if has_text { theme.accent } else { theme.field })
-                            .when(has_text, |d| d.cursor_pointer().hover(|s| s.opacity(0.85)))
-                            .child(ui::icon(Icon::ArrowUp, 15., if has_text { theme.accent_text } else { theme.faint }))
-                            .on_click(cx.listener(|this, _, window, cx| this.start_from_home(window, cx))),
-                    ),
-            )
-    }
-
-    /// An empty chat: what Ctrl+N opens. Sending starts the session and opens it in place.
-    pub fn render_new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = *cx.theme();
-        let boot_note = self.boot_note(cx);
-        let composer = self.start_composer(window, cx);
-        let subtitle = self.home_sandbox_choice(cx).map(|(_, name)| name).unwrap_or_default();
+        let composer = self.new_session.clone();
+        let subtitle = "Claude Code in one of your sandboxes";
         let starting = self.starting.clone();
         let header = div()
             .id("new-session-toolbar")
@@ -286,8 +100,7 @@ impl Workspace {
                 .justify_center()
                 .gap_2()
                 .px_6()
-                .child(div().text_size(px(22.)).line_height(px(28.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("What should Claude work on?"))
-                .when_some(boot_note, |d, note| d.child(div().text_center().text_size(px(12.5)).text_color(theme.muted).child(note))),
+                .child(div().text_size(px(22.)).line_height(px(28.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("What should Claude work on?")),
         };
         div()
             .id("new-session")
@@ -297,7 +110,7 @@ impl Workspace {
             .bg(theme.app)
             .child(header)
             .child(middle)
-            .when(self.starting.is_none(), |d| d.child(div().flex_none().flex().justify_center().px_6().pb_4().child(div().w_full().max_w(px(760.)).child(composer))))
+            .when_some(composer.filter(|_| self.starting.is_none()), |d, composer| d.child(div().flex_none().flex().justify_center().px_6().pb_4().child(div().w_full().max_w(px(760.)).child(composer))))
     }
 
     pub fn navigate_public(&mut self, route: Route, window: &mut Window, cx: &mut Context<Self>) {

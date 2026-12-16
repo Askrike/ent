@@ -27,20 +27,6 @@ pub fn preview_line(source: &str, limit: usize) -> String {
     format!("{}…", cut.trim_end())
 }
 
-pub fn session_preview(session: &crate::api::Session) -> String {
-    if !session.sign_in.is_empty() {
-        return format!("Sign in to {}", session.sign_in);
-    }
-    if session.waiting && !session.waiting_for.trim().is_empty() {
-        return preview_line(&session.waiting_for, 300);
-    }
-    let message = preview_line(&session.last_message, 300);
-    if !message.is_empty() {
-        return message;
-    }
-    preview_line(&session.last_prompt, 300)
-}
-
 fn is_fence(line: &str) -> bool {
     let trimmed = line.trim_start();
     trimmed.starts_with("```") || trimmed.starts_with("~~~")

@@ -28,16 +28,8 @@ pub enum DialogEvent {
     Dismiss,
 }
 
-pub struct ModelPick {
-    pub models: Vec<(String, String)>,
-    pub model: usize,
-    pub subagents: Vec<(String, String)>,
-    pub subagent: usize,
-}
-
 #[derive(Clone)]
 pub struct Choice {
-    pub id: String,
     pub label: SharedString,
     pub detail: SharedString,
 }
@@ -249,7 +241,8 @@ impl Render for Dialog {
         let confirm_only = self.kind.confirm_only();
         let danger = matches!(self.kind, Kind::Confirm { danger: true, .. } | Kind::Delete { .. });
         let mut parts: Vec<gpui::AnyElement> = Vec::new();
-        if !confirm_only {
+        if confirm_only {
+        } else {
             if has_choices {
                 parts.push(choices.into_any_element());
             }
@@ -292,6 +285,7 @@ impl Render for Dialog {
                     .items_center()
                     .gap_2()
                     .pt_1()
+                    .child(div().text_size(px(11.5)).text_color(theme.faint).child(""))
                     .child(div().flex_1())
                     .child(button("dialog-cancel", "Cancel").on_click(cx.listener(|_, _, _, cx| cx.emit(DialogEvent::Dismiss))))
                     .child(
@@ -301,5 +295,6 @@ impl Render for Dialog {
                             .on_click(cx.listener(|this, _, _, cx| this.confirm(cx))),
                     ),
             )
+            .into_any_element()
     }
 }

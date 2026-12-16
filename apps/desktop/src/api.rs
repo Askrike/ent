@@ -437,6 +437,18 @@ impl Client {
         response.into_body().into_with_config().limit(64 << 20).read_to_vec().map_err(ApiError::network)
     }
 
+    pub fn upload<T: DeserializeOwned>(&self, path: &str, bytes: Vec<u8>) -> ApiResult<T> {
+        let request = http::Request::builder()
+            .method(http::Method::POST)
+            .uri(format!("{}{}", self.base, path))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/octet-stream")
+            .body(bytes)
+            .map_err(ApiError::network)?;
+        read_response(self.agent.run(request).map_err(ApiError::network)?)
+    }
+
     pub fn delete(&self, path: &str) -> ApiResult<()> {
         self.send::<serde_json::Value>(http::Method::DELETE, path, None).map(|_| ())
     }
@@ -526,6 +538,7 @@ pub struct Me {
     pub name: String,
     pub admin: bool,
     pub timezone: String,
+    pub avatar_url: String,
     pub quota: Resources,
     pub usage: Resources,
 }
@@ -817,6 +830,31 @@ pub struct Session {
     pub unread: bool,
     pub pending: u32,
     pub opened_at: String,
+    pub parent_sandbox_id: String,
+    pub secret: String,
+    pub last_reply_at: String,
+    pub origin: Option<SessionOrigin>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionOrigin {
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionFolders {
+    pub home: String,
+    pub folders: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Upload {
+    pub path: String,
 }
 
 impl Session {
