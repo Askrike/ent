@@ -310,7 +310,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
               <Icon name="message" size={24} />
             </div>
             <h2>No Claude sessions yet</h2>
-            <p>Start one above, or from a terminal. Sessions show up here as soon as Claude Code runs in a sandbox.</p>
+            <p>Sessions you start here or from a terminal show up as soon as Claude Code runs in a sandbox.</p>
             <CodeBlock code={'ent use my-sandbox\nent claude'} />
           </div>
         ) : (

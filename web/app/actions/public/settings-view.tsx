@@ -437,7 +437,7 @@ export const SettingsView = clientEntry(
                         {admin
                           ? 'You manage this server: its workers, the GitHub App and who may sign in. Your own sandboxes have no quota.'
                           : user && hasQuota(user.quota)
-                            ? 'You sign in with GitHub. The admin of this server sets how much CPU, memory and disk your sandboxes may use.'
+                            ? 'You sign in with GitHub. Your sandboxes may use at most this much CPU, memory and disk together.'
                             : 'You sign in with GitHub.'}
                       </p>
                     </div>
