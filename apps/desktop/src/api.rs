@@ -668,6 +668,7 @@ pub struct Sandbox {
     pub worker_offline: bool,
     pub template: String,
     pub owner: String,
+    #[serde(deserialize_with = "null_as_default")]
     pub repos: Vec<String>,
     pub forked_from: Option<ForkOrigin>,
     pub stop_reason: String,
@@ -1083,6 +1084,14 @@ pub struct LiveEvent {
     pub sandbox_id: String,
 }
 
+fn null_as_default<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(deserializer)?.unwrap_or_default())
+}
+
 pub fn sandbox_path(id: &str) -> String {
     format!("/api/v1/sandboxes/{}", escape(id))
 }
@@ -1275,5 +1284,17 @@ mod live_event_tests {
         let request = event.secret_request.unwrap();
         assert_eq!(request.name, "TOKEN");
         assert!(request.open());
+    }
+
+    #[test]
+    fn reads_a_sign_in_event_whose_sandbox_has_no_repos() {
+        let event: LiveEvent = serde_json::from_str(
+            r#"{"type":"login_request","sandbox":{"id":"sb1","name":"claude-home","nodeId":"","state":"","repos":null,"ports":null,"tools":null,"userId":"u1"},"loginRequest":{"id":"lr1","sandboxId":"sb1","site":"github.com","state":"declined","failure":"Claude stopped waiting"}}"#,
+        )
+        .unwrap();
+        let request = event.login_request.unwrap();
+        assert_eq!(request.state, "declined");
+        assert!(!request.open());
+        assert!(event.sandbox.unwrap().repos.is_empty());
     }
 }
