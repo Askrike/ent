@@ -105,7 +105,7 @@ export const AdminAppsView = clientEntry(
         list = { ...list, apps: [...list.apps.filter((app) => app.id !== created.id), created] }
         adding = false
         focus = created.id
-        toast.success(`Added ${created.name}`, created.ready ? 'Everyone on this server can connect it now.' : created.needsAdmin)
+        toast.success(`Added ${created.name}`, created.ready ? 'Everyone on this server, you included, can connect it in Settings → Apps.' : created.needsAdmin)
       } catch (caught) {
         addError = errorMessage(caught)
       }
