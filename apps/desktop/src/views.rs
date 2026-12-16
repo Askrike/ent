@@ -88,6 +88,12 @@ impl Workspace {
         let logins = store.logins.clone();
         let loaded = store.loaded || store.has_cached_data();
         let choice = self.home_sandbox_choice(cx);
+        let pick = self.model_pick(cx);
+        let boot_note = choice.as_ref().and_then(|(key, label)| match crate::store::SessionTarget::parse(key) {
+            crate::store::SessionTarget::Stopped(_) => Some(format!("{} is stopped. It starts when you send.", label.trim_end_matches(" (stopped)"))),
+            crate::store::SessionTarget::New => Some("You have no sandbox yet. A small one is created when you send.".to_string()),
+            _ => None,
+        });
         let has_text = !self.home_composer.read(cx).text().trim().is_empty();
         let focused = self.home_composer.read(cx).focus_handle(cx).is_focused(window);
         let composer = div()
@@ -109,31 +115,17 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .child(
-                        div()
-                            .id("home-sandbox")
-                            .h(px(26.))
-                            .px_2()
-                            .flex()
-                            .items_center()
-                            .gap_1p5()
-                            .rounded(px(7.))
-                            .bg(theme.field)
-                            .cursor_pointer()
-                            .hover(|s| s.bg(theme.selected))
-                            .text_size(px(12.5))
-                            .text_color(theme.muted)
-                            .on_click(cx.listener(|this, _, _, cx| this.cycle_home_sandbox(cx)))
-                            .child(ui::icon(Icon::Sandbox, 13., theme.muted))
-                            .child(choice.as_ref().map(|(_, name)| name.clone()).unwrap_or_else(|| "No running sandbox".into()))
-                            .child(ui::icon(Icon::ChevronDown, 11., theme.faint)),
+                    .child(div().flex_1().min_w_0().flex().flex_wrap().gap_2().child(
+                        ui::picker("home-sandbox", Some(Icon::Sandbox), choice.as_ref().map(|(_, name)| name.clone()).unwrap_or_else(|| "No sandbox available".into()), "", &theme)
+                            .on_click(cx.listener(|this, _, _, cx| this.cycle_home_sandbox(cx))),
                     )
-                    .child(div().flex_1())
-                    .child(div().text_size(px(12.)).text_color(theme.faint).child("Return to start"))
+                    .child(ui::picker("home-model", Some(Icon::Bot), pick.models[pick.model].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(false, cx))))
+                    .child(ui::picker("home-subagents", None, pick.subagents[pick.subagent].1.clone(), "", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_home_model(true, cx)))))
+                    .child(div().flex_none().text_size(px(12.)).text_color(theme.faint).child("Return to start"))
                     .child(
                         div()
                             .id("home-send")
-                            .size(px(28.))
+                            .flex_none().size(px(28.))
                             .rounded(px(8.))
                             .flex()
                             .items_center()
@@ -160,7 +152,8 @@ impl Workspace {
                     .flex_col()
                     .gap_5()
                     .child(div().text_center().text_size(px(24.)).line_height(px(30.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child("What should Claude work on?"))
-                    .child(composer),
+                    .child(composer)
+                    .when_some(boot_note, |d, note| d.child(div().text_center().text_size(px(12.5)).text_color(theme.muted).child(note))),
             );
         if !attention.is_empty() || !logins.is_empty() {
             let mut list = div().flex().flex_col();
@@ -190,7 +183,7 @@ impl Workspace {
         }
         let mut list = div().flex().flex_col();
         if recent.is_empty() {
-            list = list.child(div().px_2().text_size(px(13.)).text_color(theme.faint).child(if loaded { "No sessions yet." } else { "Loading…" }));
+            list = list.child(div().px_2().text_size(px(13.)).text_color(theme.faint).child(if loaded { "No sessions yet. Describe a task above and press Return: Claude starts working on it." } else { "Loading…" }));
         }
         for (i, session) in recent.iter().enumerate() {
             list = list.child(self.session_row(session, i, true, cx));
@@ -309,7 +302,7 @@ impl Workspace {
         if let Some(origin) = &sandbox.forked_from {
             details.push(("Forked from", if origin.deleted { format!("{} (deleted)", origin.name) } else { origin.name.clone() }));
         }
-        if !sandbox.node_name.is_empty() {
+        if !sandbox.node_name.is_empty() && store.me.as_ref().is_some_and(|me| me.admin) {
             details.push(("Worker", sandbox.node_name.clone()));
         }
         let mut details_card = card(&theme).px_4().py_1();
@@ -326,6 +319,18 @@ impl Workspace {
             );
         }
         body = body.child(div().flex().flex_col().gap_2p5().child(ui::group_title("Details", cx)).child(details_card));
+        if sandbox.state == "stopped" && sandbox.error.is_empty() {
+            let mut notes: Vec<(String, bool)> = Vec::new();
+            if let Some(day) = sandbox.delete_at.as_deref().filter(|_| sandbox.delete_warning).and_then(crate::time::day_label) {
+                notes.push((format!("Deleted on {day} unless started. This server deletes sandboxes that stay stopped too long; starting it resets the clock."), true));
+            }
+            if !sandbox.stop_reason.is_empty() {
+                notes.push((format!("{}. Start it to pick up where it left off.", sandbox.stop_reason.trim_end_matches('.')), false));
+            }
+            for (note, warn) in notes {
+                body = body.child(card(&theme).p_4().when(warn, |d| d.border_color(theme.warning.opacity(0.5))).text_size(px(12.5)).text_color(if warn { theme.warning } else { theme.muted }).child(note));
+            }
+        }
         if !sandbox.error.is_empty() {
             body = body.child(card(&theme).p_4().border_color(theme.danger.opacity(0.5)).text_size(px(12.5)).text_color(theme.danger).child(sandbox.error.clone()));
         }
@@ -333,7 +338,6 @@ impl Workspace {
             let mut list = card(&theme);
             for (i, login) in logins.into_iter().enumerate() {
                 let store_entity = self.store.clone();
-                let desktop = store.desktop_url(&login.sandbox_name);
                 let (l1, l2) = (login.clone(), login.clone());
                 let s2 = store_entity.clone();
                 list = list.child(
@@ -354,10 +358,12 @@ impl Workspace {
                         )
                         .child(button(("sb-login-here", i), if login.state == "signing_in" { "I've signed in" } else { "Sign in on the desktop" }).primary().small().on_click(move |_, _, cx| {
                             let action = if l1.state == "signing_in" { "done" } else { "here" };
-                            if action == "here" {
-                                cx.open_url(&desktop);
-                            }
-                            store_entity.update(cx, |store, cx| store.answer_login(l1.clone(), action, cx));
+                            store_entity.update(cx, |store, cx| {
+                                store.answer_login(l1.clone(), action, cx);
+                                if action == "here" {
+                                    cx.emit(crate::store::StoreEvent::ShowDesktop(l1.sandbox_id.clone()));
+                                }
+                            });
                         }))
                         .child(button(("sb-login-decline", i), "Decline").ghost().small().on_click(move |_, _, cx| {
                             s2.update(cx, |store, cx| store.answer_login(l2.clone(), "decline", cx));

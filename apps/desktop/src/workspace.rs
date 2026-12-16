@@ -8,11 +8,11 @@ use gpui::{
 };
 
 use crate::api::{self, Client};
-use crate::dialogs::{Choice, Dialog, DialogEvent};
+use crate::dialogs::{Choice, Dialog, DialogEvent, ModelPick};
 use crate::palette::{Command, Palette, PaletteEvent, PaletteItem};
 use crate::settings::{Settings, ThemeChoice, TokenOrigin};
 use crate::signin::{SignIn, SignInEvent};
-use crate::store::{Link, Store, StoreEvent, UpdateState, sessions_of};
+use crate::store::{Link, SessionRequest, SessionTarget, Store, StoreEvent, UpdateState, sessions_of};
 use crate::theme::{ActiveTheme, Theme};
 use crate::transcript::SessionView;
 use crate::ui::{self, Icon};
@@ -124,7 +124,10 @@ pub struct Workspace {
 impl Workspace {
     pub fn new(store: Entity<Store>, settings: Settings, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut subscriptions = vec![
-            cx.observe(&store, |_, _, cx| cx.notify()),
+            cx.observe_in(&store, window, |this, _, window, cx| {
+                this.notify_changes(window, cx);
+                cx.notify();
+            }),
             cx.subscribe_in(&store, window, Self::on_store_event),
             cx.observe_window_activation(window, |this, window, cx| this.reload_ext_page_on_focus(window, cx)),
             cx.observe_window_appearance(window, |this, window, cx| {
@@ -214,15 +217,15 @@ impl Workspace {
         let server = client.base.to_string();
         let save = cx.write_credentials(&server, "ent", client.token().as_bytes());
         cx.spawn(async move |this, cx| {
-            if let Err(error) = save.await {
+            if save.await.is_err() {
                 this.update(cx, |this, cx| {
                     this.settings.signed_in = false;
                     this.settings.save();
                     this.store.update(cx, |store, cx| {
                         store.toast(
-                            "Signed in for this session only",
-                            Some(format!("The system keychain is not available ({error}), so you will sign in again next time.")),
-                            true,
+                            "Signed in",
+                            Some("Your computer has no unlocked password store (keychain) for ent to keep your sign-in in, so you will sign in again the next time you open the app.".to_string()),
+                            false,
                             cx,
                         )
                     });
@@ -267,12 +270,19 @@ impl Workspace {
                     self.store.update(cx, |store, cx| store.disconnect(cx));
                     self.settings.signed_in = false;
                     self.settings.save();
-                    self.show_sign_in(Some("Your sign-in expired or was revoked. Sign in again.".into()), window, cx);
+                    self.show_sign_in(Some("You were signed out. Continue in browser to sign in again; if the server paused your account, the page there says why.".into()), window, cx);
                 }
             }
             StoreEvent::SessionStarted(session) => {
                 self.open_session(session.sandbox_id.clone(), session.id.clone(), window, cx);
             }
+            StoreEvent::SessionFailed(prompt) => {
+                if self.home_composer.read(cx).text().trim().is_empty() {
+                    let prompt = prompt.clone();
+                    self.home_composer.update(cx, |c, cx| c.set_text(prompt, cx));
+                }
+            }
+            StoreEvent::ShowDesktop(sandbox_id) => self.navigate(Route::Desktop(sandbox_id.clone()), window, cx),
         }
     }
 
@@ -521,7 +531,7 @@ impl Workspace {
             self.store.update(cx, |store, cx| store.toast("Pick a sandbox first", None, false, cx));
             return;
         };
-        let fallback = self.store.read(cx).dashboard_url(&format!("/sandboxes/{}?tab=terminal", api::escape(&sandbox.name)));
+        let fallback = format!("/sandboxes/{}?tab=terminal", api::escape(&sandbox.name));
         let name = sandbox.name.clone();
         let task = cx.background_executor().spawn(async move { crate::terminal::open(&name) });
         let store = self.store.clone();
@@ -531,7 +541,7 @@ impl Workspace {
                 .update(cx, |store, cx| match opened {
                     Ok(how) => store.toast(format!("Opened a terminal in {}", sandbox.name), Some(how), false, cx),
                     Err(_) => {
-                        cx.open_url(&fallback);
+                        store.open_dashboard(&fallback, cx);
                         store.toast("Opened the terminal in your browser", Some("Install the ent CLI to get a native terminal (ent ssh).".into()), false, cx);
                     }
                 });
@@ -580,6 +590,14 @@ impl Workspace {
                 items.push(item("Command", page_ref.title.clone(), "in Settings".into(), None, Command::OpenPage(page_ref.clone())));
             }
             items.push(item("Command", "Jump to what needs you".into(), String::new(), Some("secondary-j"), Command::NextAttention));
+            if let Route::Session(sandbox_id, session_id) = &self.route {
+                if let Some(session) = store.session(sandbox_id, session_id).filter(|s| s.running) {
+                    let current_model = crate::models::choice(&session.model);
+                    for option in crate::models::MODELS.iter().filter(|o| o.value != current_model) {
+                        items.push(item("Session", format!("Switch this session to {}", option.label), String::new(), None, Command::SwitchModel(sandbox_id.clone(), session_id.clone(), option.value.to_string())));
+                    }
+                }
+            }
             if let Some(sandbox) = current.and_then(|id| store.sandbox(&id)) {
                 let name = sandbox.name.clone();
                 items.push(item("Sandbox", format!("Open terminal in {name}"), String::new(), Some("secondary-t"), Command::OpenTerminal(sandbox.id.clone())));
@@ -673,13 +691,14 @@ impl Workspace {
             Command::OpenTerminal(id) => self.open_terminal(Some(id), cx),
             Command::OpenDesktop(id) => self.navigate(Route::Desktop(id), window, cx),
             Command::OpenDesktopInBrowser(id) => {
-                let store = self.store.read(cx);
-                if let Some(sandbox) = store.sandbox(&id) {
-                    let url = store.desktop_url(&sandbox.name);
-                    cx.open_url(&url);
+                if let Some(name) = self.store.read(cx).sandbox(&id).map(|s| s.name.clone()) {
+                    self.store.update(cx, |store, cx| store.open_dashboard(&crate::store::desktop_path(&name), cx));
                 }
             }
             Command::OpenPreview(id, port) => self.store.update(cx, |store, cx| store.open_port(id, port, cx)),
+            Command::SwitchModel(sandbox_id, session_id, model) => {
+                self.store.update(cx, |store, cx| store.switch_model(sandbox_id, session_id, model, cx));
+            }
             Command::RunRoutine(id) => self.store.update(cx, |store, cx| store.run_routine(id, cx)),
             Command::Sandboxes => self.navigate(Route::Sandboxes, window, cx),
             Command::Templates => self.navigate(Route::Templates, window, cx),
@@ -697,8 +716,7 @@ impl Workspace {
             }
             Command::NewFromTemplate(template) => self.open_single(crate::dialogs::Kind::FromTemplate { template }, "Name (optional)", "", window, cx),
             Command::OpenDashboard => {
-                let url = self.store.read(cx).server.clone();
-                cx.open_url(&url);
+                self.store.update(cx, |store, cx| store.open_dashboard("/", cx));
             }
             Command::Quit => cx.quit(),
             Command::CheckForUpdates => {
@@ -715,12 +733,10 @@ impl Workspace {
     pub(crate) fn open_dialog(&mut self, dialog: Entity<Dialog>, window: &mut Window, cx: &mut Context<Self>) {
         self._subscriptions.push(cx.subscribe_in(&dialog, window, |this, _, event: &DialogEvent, window, cx| {
             match event {
-                DialogEvent::NewSession { sandbox_id, prompt } => {
-                    let (id, prompt) = (sandbox_id.clone(), prompt.clone());
-                    this.store.update(cx, |store, cx| {
-                        store.toast("Starting Claude…", None, false, cx);
-                        store.start_session(id, prompt, cx)
-                    });
+                DialogEvent::NewSession { target, prompt, model, subagent_model } => {
+                    this.remember_models(model, subagent_model);
+                    let request = SessionRequest { target: SessionTarget::parse(target), prompt: prompt.clone(), model: model.clone(), subagent_model: subagent_model.clone() };
+                    this.store.update(cx, |store, cx| store.start_session(request, cx));
                 }
                 DialogEvent::NewSandbox { name, size } => {
                     let (name, size) = (name.clone(), size.clone());
@@ -813,10 +829,6 @@ impl Workspace {
                     let (key, value) = (key.clone(), value.clone());
                     this.store.update(cx, |store, cx| store.set_env(key, value, cx));
                 }
-                DialogEvent::Model { model } => {
-                    let model = model.clone();
-                    this.store.update(cx, |store, cx| store.set_session_model(model, cx));
-                }
                 DialogEvent::Confirmed => {
                     this.close_modal(window, cx);
                     this.confirm_ext_action(window, cx);
@@ -832,29 +844,53 @@ impl Workspace {
 
     pub fn home_sandbox_choice(&self, cx: &App) -> Option<(String, String)> {
         let store = self.store.read(cx);
-        let running: Vec<_> = store.sandboxes.iter().filter(|s| s.running()).collect();
+        let targets = crate::store::session_targets(&store.sandboxes);
+        let find = |id: &str| targets.iter().find(|(t, _)| t.sandbox_id() == Some(id));
         self.home_sandbox
-            .as_ref()
-            .and_then(|id| running.iter().find(|s| &s.id == id))
-            .or_else(|| {
-                self.settings
-                    .last_session
-                    .as_ref()
-                    .and_then(|(id, _)| running.iter().find(|s| &s.id == id))
-            })
-            .or(running.first())
-            .map(|s| (s.id.clone(), s.name.clone()))
+            .as_deref()
+            .and_then(find)
+            .or_else(|| self.settings.last_session.as_ref().and_then(|(id, _)| find(id)).filter(|(t, _)| matches!(t, SessionTarget::Running(_))))
+            .or(targets.first())
+            .map(|(t, label)| (t.key(), label.clone()))
     }
 
     pub fn cycle_home_sandbox(&mut self, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
-        let running: Vec<String> = store.sandboxes.iter().filter(|s| s.running()).map(|s| s.id.clone()).collect();
-        if running.is_empty() {
+        let targets = crate::store::session_targets(&store.sandboxes);
+        if targets.is_empty() {
             return;
         }
-        let current = self.home_sandbox_choice(cx).map(|(id, _)| id);
-        let index = current.and_then(|id| running.iter().position(|r| *r == id)).map(|i| (i + 1) % running.len()).unwrap_or(0);
-        self.home_sandbox = Some(running[index].clone());
+        let current = self.home_sandbox_choice(cx).map(|(key, _)| key);
+        let index = current.and_then(|key| targets.iter().position(|(t, _)| t.key() == key)).map(|i| (i + 1) % targets.len()).unwrap_or(0);
+        self.home_sandbox = targets[index].0.sandbox_id().map(str::to_string);
+        cx.notify();
+    }
+
+    pub fn model_pick(&self, cx: &App) -> ModelPick {
+        let defaults = self.store.read(cx).integrations.as_ref().map(|i| i.session_model.clone()).unwrap_or_default();
+        let models = crate::models::model_values(&defaults.model);
+        let subagents = crate::models::subagent_values();
+        let wanted_model = self.settings.last_model.clone().map(|m| crate::models::choice(&m)).unwrap_or_else(|| crate::models::choice(&defaults.model));
+        let wanted_subagent = self.settings.last_subagent_model.clone().unwrap_or_else(|| crate::models::choice(&defaults.subagent_model));
+        let model = models.iter().position(|m| m.0 == wanted_model).or_else(|| models.iter().position(|m| m.0 == crate::models::choice(&defaults.model))).unwrap_or(0);
+        let subagent = subagents.iter().position(|m| m.0 == wanted_subagent).unwrap_or(0);
+        ModelPick { models, model, subagents, subagent }
+    }
+
+    fn remember_models(&mut self, model: &str, subagent_model: &str) {
+        self.settings.last_model = Some(model.to_string());
+        self.settings.last_subagent_model = Some(subagent_model.to_string());
+        self.settings.save();
+    }
+
+    pub fn cycle_home_model(&mut self, subagents: bool, cx: &mut Context<Self>) {
+        let pick = self.model_pick(cx);
+        let (model, subagent) = if subagents {
+            (pick.models[pick.model].0.clone(), pick.subagents[(pick.subagent + 1) % pick.subagents.len()].0.clone())
+        } else {
+            (pick.models[(pick.model + 1) % pick.models.len()].0.clone(), pick.subagents[pick.subagent].0.clone())
+        };
+        self.remember_models(&model, &subagent);
         cx.notify();
     }
 
@@ -863,28 +899,38 @@ impl Workspace {
         if prompt.is_empty() {
             return;
         }
-        let Some((sandbox_id, _)) = self.home_sandbox_choice(cx) else {
-            self.store.update(cx, |store, cx| store.toast("No sandbox is running", Some("Start one first, then try again.".into()), true, cx));
+        let Some((key, _)) = self.home_sandbox_choice(cx) else {
+            self.store.update(cx, |store, cx| store.toast("None of your sandboxes can take a session right now", Some("Open Sandboxes to see why.".into()), true, cx));
             return;
         };
+        let pick = self.model_pick(cx);
+        let request = SessionRequest {
+            target: SessionTarget::parse(&key),
+            prompt,
+            model: pick.models[pick.model].0.clone(),
+            subagent_model: pick.subagents[pick.subagent].0.clone(),
+        };
         self.home_composer.update(cx, |c, cx| c.set_text("", cx));
-        self.store.update(cx, |store, cx| {
-            store.toast("Starting Claude…", None, false, cx);
-            store.start_session(sandbox_id, prompt, cx)
-        });
+        self.store.update(cx, |store, cx| store.start_session(request, cx));
     }
 
     fn open_new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
-        let choices: Vec<Choice> = store
-            .sandboxes
-            .iter()
-            .filter(|s| s.running())
-            .map(|s| Choice { id: s.id.clone(), label: s.name.clone().into(), detail: SharedString::default() })
+        let choices: Vec<Choice> = crate::store::session_targets(&store.sandboxes)
+            .into_iter()
+            .map(|(target, label)| {
+                let detail = match &target {
+                    SessionTarget::Stopped(_) => "Starts when you send",
+                    SessionTarget::New => "Created when you send",
+                    _ => "",
+                };
+                Choice { id: target.key(), label: label.into(), detail: detail.into() }
+            })
             .collect();
         let preferred = self.current_sandbox_id(cx);
-        let selected = preferred.and_then(|id| choices.iter().position(|c| c.id == id)).unwrap_or(0);
-        let dialog = cx.new(|cx| Dialog::new_session(choices, selected, window, cx));
+        let selected = preferred.and_then(|id| choices.iter().position(|c| SessionTarget::parse(&c.id).sandbox_id() == Some(id.as_str()))).unwrap_or(0);
+        let pick = self.model_pick(cx);
+        let dialog = cx.new(|cx| Dialog::new_session(choices, selected, pick, window, cx));
         self.open_dialog(dialog, window, cx);
     }
 
@@ -1268,7 +1314,7 @@ impl Workspace {
                                 .when_some(toast.detail, |d, detail| d.child(div().text_size(px(12.)).line_height(px(17.)).text_color(theme.muted).child(detail)))
                                 .when_some(toast.link, |d, link| {
                                     let href = link.href.clone();
-                                    d.child(div().pt_1p5().child(ui::button("toast-link", link.label).small().on_click(move |_, _, cx| cx.open_url(&href))))
+                                    d.child(div().pt_1p5().child(ui::button("toast-link", link.label).small().on_click(cx.listener(move |this, _, window, cx| this.open_server_link(&href, window, cx)))))
                                 }),
                         ),
                 )

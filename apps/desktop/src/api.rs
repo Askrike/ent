@@ -30,6 +30,12 @@ impl ServerLink {
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct LoginLink {
+    pub url: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct SignedInStatus {
     pub settings_links: Vec<ServerLink>,
@@ -607,6 +613,7 @@ pub struct GitHubStatus {
 #[serde(rename_all = "camelCase", default)]
 pub struct ModelSetting {
     pub model: String,
+    pub subagent_model: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -663,6 +670,9 @@ pub struct Sandbox {
     pub owner: String,
     pub repos: Vec<String>,
     pub forked_from: Option<ForkOrigin>,
+    pub stop_reason: String,
+    pub delete_at: Option<String>,
+    pub delete_warning: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -703,6 +713,7 @@ pub struct Session {
     pub last_prompt: String,
     pub last_message: String,
     pub model: String,
+    pub subagent_model: String,
     pub started_at: String,
     pub updated_at: String,
     pub running: bool,

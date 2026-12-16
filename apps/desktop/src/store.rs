@@ -15,6 +15,68 @@ use crate::api::{
 use crate::settings::Snapshot;
 use crate::time::parse_rfc3339;
 
+pub const FIRST_SANDBOX_SIZE: &str = "small";
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SessionTarget {
+    Running(String),
+    Stopped(String),
+    Starting(String),
+    New,
+}
+
+impl SessionTarget {
+    pub fn key(&self) -> String {
+        match self {
+            SessionTarget::Running(id) => format!("running:{id}"),
+            SessionTarget::Stopped(id) => format!("stopped:{id}"),
+            SessionTarget::Starting(id) => format!("starting:{id}"),
+            SessionTarget::New => "new".into(),
+        }
+    }
+
+    pub fn parse(key: &str) -> Self {
+        match key.split_once(':') {
+            Some(("running", id)) => SessionTarget::Running(id.into()),
+            Some(("stopped", id)) => SessionTarget::Stopped(id.into()),
+            Some(("starting", id)) => SessionTarget::Starting(id.into()),
+            _ => SessionTarget::New,
+        }
+    }
+
+    pub fn sandbox_id(&self) -> Option<&str> {
+        match self {
+            SessionTarget::Running(id) | SessionTarget::Stopped(id) | SessionTarget::Starting(id) => Some(id),
+            SessionTarget::New => None,
+        }
+    }
+}
+
+pub fn session_targets(sandboxes: &[Sandbox]) -> Vec<(SessionTarget, String)> {
+    let mut targets: Vec<(SessionTarget, String)> = Vec::new();
+    for sandbox in sandboxes.iter().filter(|s| s.running() && !s.worker_offline) {
+        targets.push((SessionTarget::Running(sandbox.id.clone()), sandbox.name.clone()));
+    }
+    for sandbox in sandboxes.iter().filter(|s| matches!(s.state.as_str(), "pending" | "creating" | "starting")) {
+        targets.push((SessionTarget::Starting(sandbox.id.clone()), format!("{} (starting)", sandbox.name)));
+    }
+    for sandbox in sandboxes.iter().filter(|s| s.state == "stopped") {
+        targets.push((SessionTarget::Stopped(sandbox.id.clone()), format!("{} (stopped)", sandbox.name)));
+    }
+    if sandboxes.is_empty() {
+        targets.push((SessionTarget::New, format!("New {FIRST_SANDBOX_SIZE} sandbox")));
+    }
+    targets
+}
+
+#[derive(Clone, Debug)]
+pub struct SessionRequest {
+    pub target: SessionTarget,
+    pub prompt: String,
+    pub model: String,
+    pub subagent_model: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Link {
     Idle,
@@ -42,6 +104,8 @@ pub enum UpdateState {
 pub enum StoreEvent {
     Unauthorized,
     SessionStarted(Session),
+    ShowDesktop(String),
+    SessionFailed(String),
 }
 
 enum Feed {
@@ -368,6 +432,21 @@ impl Store {
         .detach();
         self.load_routines(cx);
         self.load_status(cx);
+        self.load_integrations(cx);
+    }
+
+    pub fn load_integrations(&mut self, cx: &mut Context<Self>) {
+        let task = self.call(cx, |c| c.get::<crate::api::Integrations>("/api/v1/integrations"));
+        cx.spawn(async move |this, cx| {
+            if let Ok(integrations) = task.await {
+                this.update(cx, |this, cx| {
+                    this.integrations = Some(integrations);
+                    cx.notify();
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     pub fn load_templates(&mut self, cx: &mut Context<Self>) {
@@ -546,8 +625,9 @@ impl Store {
         });
     }
 
-    pub fn set_session_model(&mut self, model: String, cx: &mut Context<Self>) {
-        self.act(cx, "Could not change the model", move |c| c.send::<serde_json::Value>(ureq::http::Method::PUT, "/api/v1/integrations/session-model", Some(json!({ "model": model }))), |this, _, cx| {
+    pub fn set_session_model(&mut self, model: String, subagent_model: String, cx: &mut Context<Self>) {
+        let body = json!({ "model": model, "subagentModel": subagent_model });
+        self.act(cx, "Could not change the model", move |c| c.send::<serde_json::Value>(ureq::http::Method::PUT, "/api/v1/integrations/session-model", Some(body)), |this, _, cx| {
             this.toast("Default model changed", None, false, cx);
             this.load_settings(cx);
         });
@@ -577,6 +657,22 @@ impl Store {
             if let Ok(found) = task.await {
                 this.update(cx, |this, cx| {
                     this.logins = found.into_iter().filter(|l| l.open()).collect();
+                    this.changed(cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
+    fn load_sandbox_logins(&mut self, sandbox_id: String, cx: &mut Context<Self>) {
+        let path = format!("{}/login-requests", api::sandbox_path(&sandbox_id));
+        let task = self.call(cx, move |c| c.get::<Vec<LoginRequest>>(&path));
+        cx.spawn(async move |this, cx| {
+            if let Ok(found) = task.await {
+                this.update(cx, |this, cx| {
+                    this.logins.retain(|l| l.sandbox_id != sandbox_id);
+                    this.logins.extend(found.into_iter().filter(|l| l.open()));
                     this.changed(cx);
                 })
                 .ok();
@@ -936,6 +1032,15 @@ impl Store {
                     sort_sessions(&mut this.sessions);
                     this.changed(cx);
                 }
+                let missing: HashSet<String> = this
+                    .sessions
+                    .iter()
+                    .filter(|s| s.running && !s.sign_in.is_empty() && this.login_for_session(s).is_none())
+                    .map(|s| s.sandbox_id.clone())
+                    .collect();
+                for id in missing {
+                    this.load_sandbox_logins(id, cx);
+                }
                 if !this.session_refresh.is_empty() {
                     let pending: Vec<String> = this.session_refresh.drain().collect();
                     for id in pending {
@@ -1076,15 +1181,131 @@ impl Store {
         self.changed(cx);
     }
 
-    pub fn start_session(&mut self, sandbox_id: String, prompt: String, cx: &mut Context<Self>) {
-        let path = format!("{}/sessions", api::sandbox_path(&sandbox_id));
-        self.act(cx, "Could not start the session", move |c| c.post::<Session>(&path, json!({ "prompt": prompt })), |this, session, cx| {
-            if !this.sessions.iter().any(|s| s.id == session.id) {
-                this.sessions.insert(0, session.clone());
+    pub fn start_session(&mut self, request: SessionRequest, cx: &mut Context<Self>) {
+        let prompt = request.prompt.clone();
+        cx.spawn(async move |this, cx| {
+            let result = Self::launch_session(this.clone(), request, cx).await;
+            this.update(cx, |this, cx| match result {
+                Ok(session) => {
+                    if !this.sessions.iter().any(|s| s.id == session.id) {
+                        this.sessions.insert(0, session.clone());
+                    }
+                    this.refresh_sessions(&session.sandbox_id.clone(), cx);
+                    this.dismiss_toast(cx);
+                    this.changed(cx);
+                    cx.emit(StoreEvent::SessionStarted(session));
+                }
+                Err(error) => {
+                    this.fail("Could not start the session", error, cx);
+                    cx.emit(StoreEvent::SessionFailed(prompt));
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    async fn launch_session(this: gpui::WeakEntity<Self>, request: SessionRequest, cx: &mut gpui::AsyncApp) -> ApiResult<Session> {
+        let gone = || ApiError { status: 0, message: "The app closed the request".into(), link: None, fits: None };
+        let progress = |this: &gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp, text: String| {
+            this.update(cx, |this, cx| this.toast(text, None, false, cx)).ok();
+        };
+        let (sandbox_id, fresh) = match request.target {
+            SessionTarget::Running(id) => (id, false),
+            SessionTarget::Starting(id) => (id, true),
+            SessionTarget::Stopped(id) => {
+                let name = this.update(cx, |this, cx| {
+                    this.set_sandbox_state(&id, "starting", cx);
+                    this.sandbox(&id).map(|s| s.name.clone()).unwrap_or_else(|| "the sandbox".into())
+                }).map_err(|_| gone())?;
+                progress(&this, cx, format!("Starting {name}…"));
+                let path = format!("{}/start", api::sandbox_path(&id));
+                let started = this.update(cx, |this, cx| this.call(cx, move |c| c.post::<Sandbox>(&path, json!({})))).map_err(|_| gone())?.await;
+                if let Err(error) = started {
+                    this.update(cx, |this, cx| this.refresh_sandbox(&id, cx)).ok();
+                    return Err(error);
+                }
+                (id, true)
             }
-            this.refresh_sessions(&session.sandbox_id.clone(), cx);
-            this.changed(cx);
-            cx.emit(StoreEvent::SessionStarted(session));
+            SessionTarget::New => {
+                progress(&this, cx, format!("Creating a {FIRST_SANDBOX_SIZE} sandbox…"));
+                let created = this
+                    .update(cx, |this, cx| this.call(cx, |c| c.post::<Sandbox>("/api/v1/sandboxes", json!({ "size": FIRST_SANDBOX_SIZE }))))
+                    .map_err(|_| gone())?
+                    .await?;
+                let id = created.id.clone();
+                this.update(cx, |this, cx| this.upsert_sandbox(created, cx)).ok();
+                (id, true)
+            }
+        };
+        if fresh {
+            let deadline = std::time::Instant::now() + Duration::from_secs(240);
+            loop {
+                let path = api::sandbox_path(&sandbox_id);
+                let current = this.update(cx, |this, cx| this.call(cx, move |c| c.get::<Sandbox>(&path))).map_err(|_| gone())?.await;
+                match current {
+                    Ok(sandbox) if sandbox.running() && !sandbox.worker_offline => {
+                        this.update(cx, |this, cx| this.upsert_sandbox(sandbox, cx)).ok();
+                        break;
+                    }
+                    Ok(sandbox) if sandbox.state == "error" => {
+                        let reason = if sandbox.error.is_empty() { String::new() } else { format!(": {}", sandbox.error) };
+                        return Err(ApiError { status: 500, message: format!("{} did not start{reason}", sandbox.name), link: None, fits: None });
+                    }
+                    Ok(sandbox) if matches!(sandbox.state.as_str(), "stopped" | "stopping" | "deleting") => {
+                        return Err(ApiError { status: 409, message: format!("{} is {}", sandbox.name, sandbox.state), link: None, fits: None });
+                    }
+                    Ok(sandbox) => progress(&this, cx, format!("Starting {}…", sandbox.name)),
+                    Err(error) if error.status != 0 && error.status < 500 => return Err(error),
+                    Err(_) => {}
+                }
+                if std::time::Instant::now() > deadline {
+                    return Err(ApiError { status: 504, message: "The sandbox is taking long to start. Try again in a minute.".into(), link: None, fits: None });
+                }
+                cx.background_executor().timer(Duration::from_secs(2)).await;
+            }
+        }
+        progress(&this, cx, "Starting Claude…".into());
+        let deadline = std::time::Instant::now() + Duration::from_secs(90);
+        let mut body = serde_json::Map::new();
+        body.insert("prompt".into(), json!(request.prompt));
+        if !request.model.is_empty() {
+            body.insert("model".into(), json!(request.model));
+        }
+        if !request.subagent_model.is_empty() {
+            body.insert("subagentModel".into(), json!(request.subagent_model));
+        }
+        let body = serde_json::Value::Object(body);
+        loop {
+            let path = format!("{}/sessions", api::sandbox_path(&sandbox_id));
+            let payload = body.clone();
+            let result = this.update(cx, |this, cx| this.call(cx, move |c| c.post::<Session>(&path, payload))).map_err(|_| gone())?.await;
+            match result {
+                Err(error) if fresh && (error.status == 0 || error.status == 409 || error.status >= 502) && std::time::Instant::now() < deadline => {
+                    cx.background_executor().timer(Duration::from_secs(3)).await;
+                }
+                other => return other,
+            }
+        }
+    }
+
+    fn refresh_sandbox(&mut self, id: &str, cx: &mut Context<Self>) {
+        let path = api::sandbox_path(id);
+        let task = self.call(cx, move |c| c.get::<Sandbox>(&path));
+        cx.spawn(async move |this, cx| {
+            if let Ok(sandbox) = task.await {
+                this.update(cx, |this, cx| this.upsert_sandbox(sandbox, cx)).ok();
+            }
+        })
+        .detach();
+    }
+
+    pub fn switch_model(&mut self, sandbox_id: String, session_id: String, model: String, cx: &mut Context<Self>) {
+        let path = format!("{}/sessions/{}/model", api::sandbox_path(&sandbox_id), api::escape(&session_id));
+        let label = crate::models::label(&model);
+        self.act(cx, "Could not switch the model", move |c| c.post_unit(&path, json!({ "model": model })), move |this, _, cx| {
+            this.toast(format!("Switching to {label}"), Some("Claude may ask you to confirm. It uses the new model from the next message on.".into()), false, cx);
+            this.refresh_sessions(&sandbox_id, cx);
         });
     }
 
@@ -1138,13 +1359,28 @@ impl Store {
         });
     }
 
-    pub fn desktop_url(&self, sandbox_name: &str) -> String {
-        format!("{}/sandboxes/{}?tab=desktop", self.server, api::escape(sandbox_name))
-    }
 
     pub fn dashboard_url(&self, path: &str) -> String {
         format!("{}{}", self.server, path)
     }
+
+    pub fn open_dashboard(&mut self, path: &str, cx: &mut Context<Self>) {
+        let fallback = self.dashboard_url(path);
+        let next = path.to_string();
+        let task = self.call(cx, move |c| c.post::<api::LoginLink>("/api/v1/auth/login-link", json!({ "next": next })));
+        cx.spawn(async move |_, cx| {
+            let url = match task.await {
+                Ok(link) if !link.url.is_empty() => link.url,
+                _ => fallback,
+            };
+            cx.update(|cx| cx.open_url(&url));
+        })
+        .detach();
+    }
+}
+
+pub fn desktop_path(sandbox_name: &str) -> String {
+    format!("/sandboxes/{}?tab=desktop", api::escape(sandbox_name))
 }
 
 fn panic_error() -> ApiError {

@@ -33,6 +33,8 @@ pub struct Settings {
     pub last_session: Option<(String, String)>,
     pub last_build: String,
     pub quiet: bool,
+    pub last_model: Option<String>,
+    pub last_subagent_model: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

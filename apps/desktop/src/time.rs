@@ -106,3 +106,10 @@ pub fn now_nanos() -> u128 {
         .map(|d| d.as_nanos())
         .unwrap_or_default()
 }
+
+pub fn day_label(value: &str) -> Option<String> {
+    let month = value.get(5..7)?.parse::<usize>().ok()?;
+    let day = value.get(8..10)?.parse::<u32>().ok()?;
+    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    Some(format!("{day} {}", MONTHS.get(month.checked_sub(1)?)?))
+}

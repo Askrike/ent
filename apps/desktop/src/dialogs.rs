@@ -8,17 +8,19 @@ use crate::input::{InputEvent, TextInput};
 use crate::theme::ActiveTheme;
 use crate::ui::button;
 
-actions!(dialog, [NextChoice, PreviousChoice]);
+actions!(dialog, [NextChoice, PreviousChoice, NextModel, NextSubagentModel]);
 
 pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         crate::ui::bind("tab", NextChoice, Some("Dialog")),
         crate::ui::bind("shift-tab", PreviousChoice, Some("Dialog")),
+        crate::ui::bind("alt-m", NextModel, Some("Dialog")),
+        crate::ui::bind("alt-g", NextSubagentModel, Some("Dialog")),
     ]);
 }
 
 pub enum DialogEvent {
-    NewSession { sandbox_id: String, prompt: String },
+    NewSession { target: String, prompt: String, model: String, subagent_model: String },
     NewSandbox { name: String, size: String },
     Rename { sandbox_id: String, name: String },
     Fork { sandbox_id: String, name: String },
@@ -27,9 +29,15 @@ pub enum DialogEvent {
     Power { sandbox_id: String, restart: bool },
     FromTemplate { template: String, name: String },
     EnvVar { key: String, value: String },
-    Model { model: String },
     Confirmed,
     Dismiss,
+}
+
+pub struct ModelPick {
+    pub models: Vec<(String, String)>,
+    pub model: usize,
+    pub subagents: Vec<(String, String)>,
+    pub subagent: usize,
 }
 
 #[derive(Clone)]
@@ -49,7 +57,6 @@ pub enum Kind {
     Power { sandbox_id: String, name: String, restart: bool },
     FromTemplate { template: String },
     EnvVar,
-    Model,
     Confirm { title: String, detail: String, label: String, danger: bool },
 }
 
@@ -66,6 +73,10 @@ pub struct Dialog {
     selected: usize,
     note: Option<SharedString>,
     confirm_focus: FocusHandle,
+    models: Vec<(String, String)>,
+    model: usize,
+    subagents: Vec<(String, String)>,
+    subagent: usize,
     _subscription: Subscription,
 }
 
@@ -84,14 +95,18 @@ impl Dialog {
         } else {
             input.read(cx).focus_handle(cx).focus(window, cx);
         }
-        Self { kind, input, choices, selected, note: None, confirm_focus, _subscription: subscription }
+        Self { kind, input, choices, selected, note: None, confirm_focus, models: Vec::new(), model: 0, subagents: Vec::new(), subagent: 0, _subscription: subscription }
     }
 
-    pub fn new_session(choices: Vec<Choice>, selected: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new_session(choices: Vec<Choice>, selected: usize, models: ModelPick, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| TextInput::new(cx, "What should Claude do?").multiline(10));
         let mut dialog = Self::build(Kind::NewSession, input, choices, selected, window, cx);
+        dialog.models = models.models;
+        dialog.model = models.model;
+        dialog.subagents = models.subagents;
+        dialog.subagent = models.subagent;
         if dialog.choices.is_empty() {
-            dialog.note = Some("No sandbox is running. Start one first, then start a session in it.".into());
+            dialog.note = Some("None of your sandboxes can take a session right now. Open Sandboxes to see why.".into());
         }
         dialog
     }
@@ -177,13 +192,15 @@ impl Dialog {
         let choice = self.choices.get(self.selected).map(|c| c.id.clone());
         match &self.kind {
             Kind::NewSession => {
-                let Some(sandbox_id) = choice else { return };
+                let Some(target) = choice else { return };
                 if text.is_empty() {
                     self.note = Some("Write what Claude should do first.".into());
                     cx.notify();
                     return;
                 }
-                cx.emit(DialogEvent::NewSession { sandbox_id, prompt: text });
+                let model = self.models.get(self.model).map(|m| m.0.clone()).unwrap_or_default();
+                let subagent_model = self.subagents.get(self.subagent).map(|m| m.0.clone()).unwrap_or_default();
+                cx.emit(DialogEvent::NewSession { target, prompt: text, model, subagent_model });
             }
             Kind::NewSandbox => cx.emit(DialogEvent::NewSandbox { name: text, size: choice.unwrap_or_default() }),
             Kind::Rename { sandbox_id } => {
@@ -217,13 +234,21 @@ impl Dialog {
                 }
                 cx.emit(DialogEvent::EnvVar { key: key.to_string(), value: value.trim().to_string() });
             }
-            Kind::Model => {
-                if text.is_empty() {
-                    return;
-                }
-                cx.emit(DialogEvent::Model { model: text });
-            }
             Kind::Confirm { .. } => cx.emit(DialogEvent::Confirmed),
+        }
+    }
+
+    fn cycle_model(&mut self, cx: &mut Context<Self>) {
+        if !self.models.is_empty() {
+            self.model = (self.model + 1) % self.models.len();
+            cx.notify();
+        }
+    }
+
+    fn cycle_subagent(&mut self, cx: &mut Context<Self>) {
+        if !self.subagents.is_empty() {
+            self.subagent = (self.subagent + 1) % self.subagents.len();
+            cx.notify();
         }
     }
 
@@ -265,7 +290,6 @@ impl Render for Dialog {
             Kind::Delete { .. } => ("Delete sandbox".into(), "This deletes the sandbox and its disk for good. Type its name to confirm.".into(), "Delete".into(), ""),
             Kind::FromTemplate { .. } => ("New sandbox from template".into(), "Leave the name empty for a random one.".into(), "Create Sandbox".into(), ""),
             Kind::EnvVar => ("Environment variable".into(), "Every sandbox you own sees it within seconds, running ones included. Write NAME=value.".into(), "Save".into(), ""),
-            Kind::Model => ("Default model for new sessions".into(), "A model name such as claude-opus-5-5 or claude-sonnet-5-5.".into(), "Save".into(), ""),
         };
         let multiline = matches!(self.kind, Kind::NewSession);
         let choices = div()
@@ -322,6 +346,19 @@ impl Render for Dialog {
             if has_choices {
                 parts.push(choices.into_any_element());
             }
+            if !self.models.is_empty() {
+                let model = self.models.get(self.model).map(|m| m.1.clone()).unwrap_or_default();
+                let subagent = self.subagents.get(self.subagent).map(|m| m.1.clone()).unwrap_or_default();
+                parts.push(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_1p5()
+                        .child(crate::ui::picker("dialog-model", Some(crate::ui::Icon::Bot), model, "alt-m", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_model(cx))))
+                        .child(crate::ui::picker("dialog-subagents", None, subagent, "alt-g", &theme).on_click(cx.listener(|this, _, _, cx| this.cycle_subagent(cx))))
+                        .into_any_element(),
+                );
+            }
         } else {
             if has_choices {
                 parts.push(choices.into_any_element());
@@ -339,6 +376,8 @@ impl Render for Dialog {
             })
             .on_action(cx.listener(|this, _: &NextChoice, _, cx| this.cycle(1, cx)))
             .on_action(cx.listener(|this, _: &PreviousChoice, _, cx| this.cycle(-1, cx)))
+            .on_action(cx.listener(|this, _: &NextModel, _, cx| this.cycle_model(cx)))
+            .on_action(cx.listener(|this, _: &NextSubagentModel, _, cx| this.cycle_subagent(cx)))
             .w(px(540.))
             .rounded(px(14.))
             .border_1()

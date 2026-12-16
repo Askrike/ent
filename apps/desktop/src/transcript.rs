@@ -16,7 +16,7 @@ use serde_json::json;
 use crate::api::{self, AppRequest, Client, LoginRequest, Session, SessionEvent, SessionPrompt};
 use crate::input::{InputEvent, TextInput};
 use crate::markdown::{self, Block, Span, TextKind};
-use crate::store::Store;
+use crate::store::{Store, StoreEvent};
 use crate::theme::{ActiveTheme, MONO_FONT, Theme};
 use crate::ui::{self, Icon, button, kbd};
 
@@ -856,7 +856,7 @@ impl SessionView {
         let session = self.session(cx).cloned();
         let title: SharedString = session.as_ref().map(|s| s.display_title().to_string()).unwrap_or_else(|| "Session".into()).into();
         let sandbox: SharedString = session.as_ref().map(|s| s.sandbox_name.clone()).unwrap_or_default().into();
-        let model: SharedString = session.as_ref().map(|s| s.model.replace("claude-", "")).unwrap_or_default().into();
+        let model: SharedString = session.as_ref().filter(|s| !s.model.is_empty()).map(|s| if s.subagent_model.is_empty() { crate::models::label(&s.model) } else { format!("{} · {}", crate::models::label(&s.model), crate::models::subagent_label(&s.subagent_model)) }).unwrap_or_default().into();
         let (label, color) = session_status(session.as_ref(), &theme);
         let working = session.as_ref().is_some_and(|s| s.working);
         div()
@@ -1022,14 +1022,13 @@ fn session_status(session: Option<&Session>, theme: &Theme) -> (SharedString, gp
     }
 }
 
-fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, cx: &mut Context<SessionView>) -> impl IntoElement {
+fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, _: &mut Context<SessionView>) -> impl IntoElement {
     let site: SharedString = login.site.clone().into();
     let reason = login.reason.clone();
     let state = login.state.clone();
-    let desktop = store.read(cx).desktop_url(&login.sandbox_name);
     let detail = if !login.failure.is_empty() { login.failure.clone() } else { login.detail.clone() };
     let command = format!("ent signin {}", login.id);
-    let form = store.read(cx).dashboard_url(&format!("/sandboxes/{}/logins/{}", api::escape(&login.sandbox_name), api::escape(&login.id)));
+    let form = format!("/sandboxes/{}/logins/{}", api::escape(&login.sandbox_name), api::escape(&login.id));
     let (l1, l2, l3) = (login.clone(), login.clone(), login.clone());
     let (s1, s2, s3) = (store.clone(), store.clone(), store.clone());
     div()
@@ -1053,10 +1052,12 @@ fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, c
                 .flex_wrap()
                 .gap_2()
                 .when(state != "signing_in", |d| {
-                    d.child(button("login-password", "Enter username and password…").primary().small().on_click(move |_, _, cx| cx.open_url(&form)))
+                    d.child(button("login-password", "Enter username and password…").primary().small().on_click({ let store = store.clone(); move |_, _, cx| store.update(cx, |store, cx| store.open_dashboard(&form, cx)) }))
                         .child(button("login-here", "Sign in on a remote desktop").small().on_click(move |_, _, cx| {
-                            cx.open_url(&desktop);
-                            s1.update(cx, |store, cx| store.answer_login(l1.clone(), "here", cx));
+                            s1.update(cx, |store, cx| {
+                                store.answer_login(l1.clone(), "here", cx);
+                                cx.emit(StoreEvent::ShowDesktop(l1.sandbox_id.clone()));
+                            });
                         }))
                 })
                 .when(state == "signing_in", |d| {
@@ -1649,7 +1650,7 @@ impl Render for SessionView {
         } else {
             self.last_session
                 .as_ref()
-                .map(|s| format!("{} · {}", s.sandbox_name, s.model.replace("claude-", "")))
+                .map(|s| if s.model.is_empty() { s.sandbox_name.clone() } else { format!("{} · {}", s.sandbox_name, crate::models::label(&s.model)) })
                 .unwrap_or_default()
                 .into()
         };

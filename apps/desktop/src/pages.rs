@@ -78,7 +78,7 @@ impl Workspace {
             .into_any_element();
         let mut list = ui::grouped(&theme);
         if sandboxes.is_empty() {
-            list = list.child(div().p_5().text_size(px(13.)).text_color(theme.faint).child(if store.loaded { "No sandboxes yet." } else { "Loading…" }));
+            list = list.child(div().p_5().text_size(px(13.)).text_color(theme.faint).child(if store.loaded { "No sandboxes yet. Press New sandbox to make one: Claude works inside it." } else { "Loading…" }));
         }
         for (i, sandbox) in sandboxes.iter().enumerate() {
             let busy = sandbox.busy() || store.busy.contains(&sandbox.id);
@@ -260,7 +260,16 @@ impl Workspace {
 
         let mut claude = ui::grouped(&theme);
         if accounts.is_empty() {
-            claude = claude.child(div().p_4().text_size(px(13.)).text_color(theme.faint).child(if loaded { "No Claude account yet. Sign in with Claude in the web dashboard's Settings." } else { "Loading…" }));
+            let store_entity = self.store.clone();
+            claude = claude.child(
+                div()
+                    .p_4()
+                    .flex()
+                    .items_center()
+                    .gap_3()
+                    .child(div().flex_1().text_size(px(13.)).text_color(theme.faint).child(if loaded { "No Claude account yet. Claude needs one to work: sign in with Claude in your browser, then come back." } else { "Loading…" }))
+                    .when(loaded, |d| d.child(button("claude-connect", "Sign in with Claude").icon(Icon::External).small().on_click(move |_, _, cx| store_entity.update(cx, |store, cx| store.open_dashboard("/settings", cx))))),
+            );
         }
         for (i, item) in accounts.iter().enumerate() {
             let title = [item.label.as_str(), item.account.as_str(), item.hint.as_str()].into_iter().find(|s| !s.is_empty()).unwrap_or("Claude account").to_string();
@@ -297,15 +306,30 @@ impl Workspace {
             );
         }
 
-        let model = if integrations.session_model.model.is_empty() { "Claude Code's default".to_string() } else { integrations.session_model.model.clone() };
-        let current_model = integrations.session_model.model.clone();
+        let current_model = crate::models::choice(&integrations.session_model.model);
+        let current_subagent = crate::models::choice(&integrations.session_model.subagent_model);
+        let model_values: Vec<String> = crate::models::MODELS.iter().map(|m| m.value.to_string()).chain((!crate::models::MODELS.iter().any(|m| m.value == current_model)).then(|| current_model.clone())).collect();
+        let next_model = model_values.iter().position(|m| *m == current_model).map(|i| model_values[(i + 1) % model_values.len()].clone()).unwrap_or_default();
+        let subagent_values: Vec<String> = crate::models::subagent_values().into_iter().map(|v| v.0).collect();
+        let next_subagent = subagent_values.iter().position(|m| *m == current_subagent).map(|i| subagent_values[(i + 1) % subagent_values.len()].clone()).unwrap_or_default();
+        let (keep_subagent, keep_model) = (current_subagent.clone(), current_model.clone());
         let defaults = ui::grouped(&theme)
             .child(
                 row(0, &theme)
                     .child(div().w(px(150.)).flex_none().text_size(px(13.)).text_color(theme.muted).child("Model for new sessions"))
-                    .child(div().flex_1().min_w_0().truncate().text_size(px(13.)).text_color(theme.text).child(model))
-                    .child(button("settings-model", "Change").small().ghost().on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_single(Kind::Model, "claude-opus-5-5", &current_model, window, cx)
+                    .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.faint).child("Click to switch. You can pick others when starting a session."))
+                    .child(ui::picker("settings-model", Some(Icon::Bot), crate::models::label(&current_model), "", &theme).on_click(cx.listener(move |this, _, _, cx| {
+                        let (model, subagent) = (next_model.clone(), keep_subagent.clone());
+                        this.store.update(cx, |store, cx| store.set_session_model(model, subagent, cx));
+                    }))),
+            )
+            .child(
+                row(1, &theme)
+                    .child(div().w(px(150.)).flex_none().text_size(px(13.)).text_color(theme.muted).child("Subagents use"))
+                    .child(div().flex_1())
+                    .child(ui::picker("settings-subagents", None, crate::models::subagent_label(&current_subagent), "", &theme).on_click(cx.listener(move |this, _, _, cx| {
+                        let (model, subagent) = (keep_model.clone(), next_subagent.clone());
+                        this.store.update(cx, |store, cx| store.set_session_model(model, subagent, cx));
                     }))),
             )
             .child(

@@ -282,6 +282,28 @@ pub fn icon_button(id: impl Into<ElementId>, which: Icon, theme: &Theme) -> gpui
         .child(svg().path(which.path()).size(px(16.)).text_color(theme.muted))
 }
 
+pub fn picker(id: impl Into<ElementId>, which: Option<Icon>, label: impl Into<SharedString>, shortcut: &str, theme: &Theme) -> gpui::Stateful<gpui::Div> {
+    let keys: SharedString = shortcut_label(shortcut).into();
+    let selected = theme.selected;
+    div()
+        .id(id.into())
+        .h(px(26.))
+        .px_2()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .rounded(px(7.))
+        .bg(theme.field)
+        .cursor_pointer()
+        .hover(move |s| s.bg(selected))
+        .text_size(px(12.5))
+        .text_color(theme.muted)
+        .when_some(which, |d, which| d.child(svg().path(which.path()).size(px(13.)).text_color(theme.muted)))
+        .child(label.into())
+        .child(svg().path(Icon::ChevronDown.path()).size(px(11.)).text_color(theme.faint))
+        .when(!shortcut.is_empty(), |d| d.child(div().text_size(px(11.)).text_color(theme.faint).child(keys)))
+}
+
 pub fn kbd(keys: &str, cx: &App) -> impl IntoElement {
     let theme = cx.theme();
     div()

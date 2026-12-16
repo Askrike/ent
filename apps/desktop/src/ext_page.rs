@@ -69,8 +69,8 @@ pub fn field_problem(label: &str, kind: FieldKind, required: bool, value: &str) 
         return required.then(|| format!("{label} is required."));
     }
     match kind {
-        FieldKind::Email if !value.contains('@') || value.starts_with('@') || value.ends_with('@') || value.contains(char::is_whitespace) => Some(format!("{label} needs an email address.")),
-        FieldKind::Number if value.parse::<f64>().map_or(true, |n| !n.is_finite()) => Some(format!("{label} needs a number.")),
+        FieldKind::Email if !value.contains('@') || value.starts_with('@') || value.ends_with('@') || value.contains(char::is_whitespace) => Some(format!("{label}: type an email address, like you@example.com.")),
+        FieldKind::Number if value.parse::<f64>().map_or(true, |n| !n.is_finite()) => Some(format!("{label}: type a number, like 10.")),
         _ => None,
     }
 }
@@ -88,6 +88,20 @@ impl Workspace {
         }
         self.navigate_public(Route::ExtPage(page_ref.extension.clone(), page_ref.id.clone()), window, cx);
         self.load_ext_page(window, cx);
+    }
+
+    pub fn open_server_link(&mut self, href: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let store = self.store.read(cx);
+        let server = store.server.trim_end_matches('/');
+        let path = href.strip_prefix(server).filter(|rest| rest.starts_with('/')).unwrap_or(href);
+        let path = path.split(['?', '#']).next().unwrap_or(path);
+        match store.ext_pages.iter().find(|p| !p.path.is_empty() && p.path == path).cloned() {
+            Some(page_ref) => {
+                self.store.update(cx, |store, cx| store.dismiss_toast(cx));
+                self.open_ext_page(page_ref, window, cx);
+            }
+            None => cx.open_url(href),
+        }
     }
 
     pub fn load_ext_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -190,8 +204,7 @@ impl Workspace {
         }
         let problem = state.fields.get(section_ix).into_iter().flatten().find_map(|f| field_problem(&f.label, f.kind, f.required, f.input.read(cx).text()));
         if let Some(problem) = problem {
-            let label = action.label.clone();
-            self.store.update(cx, |store, cx| store.toast(label, Some(problem), true, cx));
+            self.store.update(cx, |store, cx| store.toast("Check the field first", Some(problem), true, cx));
             return;
         }
         if action.confirm.is_empty() {
@@ -272,8 +285,9 @@ impl Workspace {
         };
         let page_ref = state.page_ref.clone();
         let title = state.page.as_ref().map(|p| p.title.clone()).filter(|t| !t.trim().is_empty()).unwrap_or_else(|| page_ref.title.clone());
-        let web = if page_ref.path.starts_with('/') { Some(format!("{}{}", self.store.read(cx).server.trim_end_matches('/'), page_ref.path)) } else { None };
-        let action = web.map(|url| button("ext-page-web", "Open in browser").icon(Icon::External).small().ghost().on_click(move |_, _, cx| cx.open_url(&url)).into_any_element());
+        let web = page_ref.path.starts_with('/').then(|| page_ref.path.clone());
+        let store_entity = self.store.clone();
+        let action = web.map(|path| button("ext-page-web", "Open in browser").icon(Icon::External).small().ghost().on_click(move |_, _, cx| store_entity.update(cx, |store, cx| store.open_dashboard(&path, cx))).into_any_element());
         let crumb = div()
             .flex()
             .items_center()

@@ -40,6 +40,7 @@ pub enum Command {
     OpenDesktopInBrowser(String),
     OpenPreview(String, u16),
     RunRoutine(String),
+    SwitchModel(String, String, String),
     OpenDashboard,
     CheckForUpdates,
     RestartToUpdate,
@@ -213,6 +214,7 @@ pub fn fuzzy(query: &str, haystack: &str) -> Option<(i64, Vec<usize>)> {
     let mut cursor = 0usize;
     let mut previous: Option<usize> = None;
     let mut scattered = 0usize;
+    let mut runs = 0usize;
     for qc in query.chars() {
         if qc == ' ' {
             continue;
@@ -240,8 +242,11 @@ pub fn fuzzy(query: &str, haystack: &str) -> Option<(i64, Vec<usize>)> {
         let adjacent = previous.is_some_and(|p| p + 1 == at);
         if adjacent {
             score += 14;
-        } else if !boundary {
-            scattered += 1;
+        } else {
+            runs += 1;
+            if !boundary {
+                scattered += 1;
+            }
         }
         if at == 0 {
             score += 10;
@@ -256,7 +261,7 @@ pub fn fuzzy(query: &str, haystack: &str) -> Option<(i64, Vec<usize>)> {
         score += 40;
     }
     let letters = query.chars().filter(|c| *c != ' ').count();
-    if !contiguous && letters >= 3 && scattered * 3 > letters {
+    if !contiguous && letters >= 3 && (scattered * 3 > letters || (runs < letters && runs * 2 > letters + 1)) {
         return None;
     }
     Some((score - (haystack.len() as i64 / 8), positions))
@@ -329,5 +334,8 @@ mod tests {
         assert!(fuzzy("ent.garden", "sign in to ent.garden").is_some());
         assert!(fuzzy("run flow", "Run flow-abc123-routine").is_some());
         assert!(fuzzy("nus", "Nightly user study").is_some());
+        assert!(fuzzy("switch", "Ent MCP server with SolvaPay claude-home").is_none());
+        assert!(fuzzy("switch", "Switch this session to Opus 5.5").is_some());
+        assert!(fuzzy("swi opus", "Switch this session to Opus 5.5").is_some());
     }
 }

@@ -8,6 +8,7 @@ mod dialogs;
 mod ext_page;
 mod input;
 mod markdown;
+mod models;
 mod notify;
 mod pages;
 mod palette;

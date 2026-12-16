@@ -295,11 +295,8 @@ impl DesktopView {
     }
 
     fn open_in_browser(&self, cx: &mut App) {
-        let store = self.store.read(cx);
-        if let Some(sandbox) = store.sandbox(&self.sandbox_id) {
-            let url = store.desktop_url(&sandbox.name);
-            cx.open_url(&url);
-        }
+        let Some(name) = self.store.read(cx).sandbox(&self.sandbox_id).map(|s| s.name.clone()) else { return };
+        self.store.update(cx, |store, cx| store.open_dashboard(&crate::store::desktop_path(&name), cx));
     }
 
     fn status_label(&self, running: bool, theme: &Theme) -> (SharedString, gpui::Hsla) {
