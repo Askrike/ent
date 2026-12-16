@@ -45,7 +45,9 @@ import {
   zonedWallTimeToISO,
 } from './routine-format.ts'
 import { sessionTitle } from './session-format.ts'
-import { accountDefaultModel, modelLabel, modelOptions, subagentLabel, subagentOptions } from './session-models.ts'
+import { modelLabel, modelOptions, subagentLabel, subagentOptions } from './session-models.ts'
+
+const settingsChoice = 'As in Settings → Session model'
 import { usableTemplates, versionLabel } from './templates.ts'
 import type { ClaudeSession, Routine, RunStatus, Sandbox, Template, TriggerKind } from './types.ts'
 import { Dialog, ErrorText, Spinner, Switch, prefersAutofocus } from './ui.tsx'
@@ -725,7 +727,7 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
                 })}
               >
                 <option value="" selected={!draft.model}>
-                  {accountDefaultModel.label}
+                  {settingsChoice}
                 </option>
                 {!modelKnown && (
                   <option value={draft.model} selected>
@@ -758,7 +760,7 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
                 )}
                 {subagentOptions().map((option) => (
                   <option key={option.value} value={option.value} selected={option.value === draft.subagentModel}>
-                    {option.label}
+                    {option.value ? option.label : settingsChoice}
                   </option>
                 ))}
               </select>
