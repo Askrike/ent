@@ -58,7 +58,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
       connected = true
       silentAttempts = 0
       onState({ kind: 'connected' })
-      if (!silent) client.focus()
+      if (!silent) client.focus({ preventScroll: true })
     })
     client.addEventListener('disconnect', (event) => {
       if (disposed || rfb !== client) return
@@ -181,7 +181,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
   let refocusTimer: ReturnType<typeof setTimeout> | undefined
   function leavePasteTarget() {
     clearTimeout(refocusTimer)
-    if (document.activeElement === pasteTarget) rfb?.focus()
+    if (document.activeElement === pasteTarget) rfb?.focus({ preventScroll: true })
   }
 
   let onKeyDown = (event: KeyboardEvent) => {
@@ -250,7 +250,7 @@ export function openDesktop(container: HTMLElement, sandboxId: string, onState: 
       rfb?.sendKey(desktopKeysyms[key], null)
     },
     focus() {
-      rfb?.focus()
+      rfb?.focus({ preventScroll: true })
     },
     setActualSize(on: boolean) {
       actualSize = on
