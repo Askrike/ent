@@ -1,6 +1,7 @@
 package server
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -70,5 +71,37 @@ func TestBaselineRead(t *testing.T) {
 	}
 	if got := baselineRead(fresh, tracking, now, now.Add(-10*time.Minute)); !sessionUnread(fresh, got) {
 		t.Fatal("a session started in a forked sandbox after it was created hid its first reply")
+	}
+}
+
+func TestMarkingReadTellsOtherTabsOnlyWhenTheUnreadStateCanChange(t *testing.T) {
+	f := newShareFixture(t)
+	events := f.s.events.Subscribe()
+	defer f.s.events.Unsubscribe(events)
+	path := "/api/v1/sandboxes/sbcarol/sessions/" + sid + "/read"
+	published := func(body any) bool {
+		t.Helper()
+		if rec := sendJSON(f.s, "POST", path, f.carolToken, body); rec.Code != http.StatusNoContent {
+			t.Fatalf("mark read: %d %s", rec.Code, rec.Body)
+		}
+		for {
+			select {
+			case e := <-events:
+				if e.Type == "sessions" && e.SandboxID == "sbcarol" {
+					return true
+				}
+			case <-time.After(200 * time.Millisecond):
+				return false
+			}
+		}
+	}
+	if !published(api.SessionRead{}) {
+		t.Fatal("the first read of a session was not published")
+	}
+	if published(api.SessionRead{}) {
+		t.Fatal("reading a session again with no new reply was published")
+	}
+	if !published(api.SessionRead{Opened: true}) {
+		t.Fatal("opening a session was not published")
 	}
 }

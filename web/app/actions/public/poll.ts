@@ -2,11 +2,12 @@ export function pollWhileVisible(
   intervalMs: number | (() => number),
   poll: (signal: AbortSignal) => Promise<void>,
   signal: AbortSignal,
-  { immediate = true }: { immediate?: boolean } = {},
+  { immediate = true, refreshGapMs = 0 }: { immediate?: boolean; refreshGapMs?: number } = {},
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let inFlight: AbortController | null = null
   let again = false
+  let startedAt = 0
 
   async function tick() {
     clearTimeout(timer)
@@ -17,6 +18,7 @@ export function pollWhileVisible(
     }
     if (document.visibilityState === 'visible') {
       inFlight = new AbortController()
+      startedAt = Date.now()
       let abortInFlight = () => inFlight?.abort()
       signal.addEventListener('abort', abortInFlight, { once: true })
       try {
@@ -43,7 +45,17 @@ export function pollWhileVisible(
   signal.addEventListener('abort', () => clearTimeout(timer))
   if (immediate) tick()
   else timer = setTimeout(tick, typeof intervalMs === 'number' ? intervalMs : intervalMs())
-  return { refresh: () => tick() }
+  function refresh() {
+    let gap = startedAt + refreshGapMs - Date.now()
+    if (inFlight || gap <= 0) {
+      tick()
+      return
+    }
+    clearTimeout(timer)
+    timer = setTimeout(tick, gap)
+  }
+
+  return { refresh }
 }
 
 export function every(intervalMs: number, signal: AbortSignal, run: () => void) {

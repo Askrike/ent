@@ -1,11 +1,13 @@
 import { api, mySessionsPath } from './api.ts'
-import { subscribe } from './live.ts'
+import { subscribe, watchLiveState } from './live.ts'
 import { pollWhileVisible } from './poll.ts'
 import type { ClaudeSession } from './types.ts'
 
 type FeedListener = (sessions: ClaudeSession[], startedAt: number) => void
 
 const feedIntervalMs = 5000
+const liveFeedIntervalMs = 20_000
+const eventRefreshGapMs = 1000
 
 let latest: ClaudeSession[] | null = null
 const listeners = new Set<(sessions: ClaudeSession[]) => void>()
@@ -26,8 +28,12 @@ export function watchAllSessions(listener: (sessions: ClaudeSession[]) => void, 
 function startFeed() {
   let stop = new AbortController()
   let published = ''
+  let live = false
+  watchLiveState((state) => {
+    live = state === 'live'
+  }, stop.signal)
   let polling = pollWhileVisible(
-    feedIntervalMs,
+    () => (live ? liveFeedIntervalMs : feedIntervalMs),
     async (signal) => {
       let startedAt = Date.now()
       let fresh = (await api<ClaudeSession[]>(mySessionsPath, { signal })) ?? []
@@ -38,6 +44,7 @@ function startFeed() {
       publishAllSessions(fresh)
     },
     stop.signal,
+    { refreshGapMs: eventRefreshGapMs },
   )
   subscribe((event) => {
     if (event.type === 'sessions' || event.type === 'resync') polling.refresh()

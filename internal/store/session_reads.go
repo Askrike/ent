@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -26,6 +28,18 @@ func (s *Store) SessionReads(ctx context.Context, userID string) (map[SessionKey
 		reads[key] = time.UnixMilli(ms).UTC()
 	}
 	return reads, rows.Err()
+}
+
+func (s *Store) SessionReadAt(ctx context.Context, userID string, key SessionKey) (time.Time, bool, error) {
+	var ms int64
+	err := s.db.QueryRowContext(ctx, `SELECT read_at_ms FROM session_reads WHERE user_id = ? AND sandbox_id = ? AND session_id = ?`, userID, key.SandboxID, key.SessionID).Scan(&ms)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return time.UnixMilli(ms).UTC(), true, nil
 }
 
 func (s *Store) MarkSessionRead(ctx context.Context, userID string, key SessionKey, at time.Time) error {

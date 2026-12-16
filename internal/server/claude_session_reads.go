@@ -118,9 +118,33 @@ func (s *Server) handleMarkSessionRead(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	at := latest(time.Now(), in.Through)
+	previous, known, err := s.store.SessionReadAt(r.Context(), userID, key)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	if err := s.store.MarkSessionRead(r.Context(), userID, key, at); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if in.Opened || !known || s.readCoversNewReply(r.Context(), rec.Sandbox, sid, previous, at) {
+		s.publishSessions(rec.ID)
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) readCoversNewReply(ctx context.Context, sb api.Sandbox, sid string, previous, at time.Time) bool {
+	if sb.State != api.SandboxRunning {
+		return false
+	}
+	sessions, err := s.cachedSandboxSessions(ctx, sb)
+	if err != nil {
+		return false
+	}
+	for _, session := range sessions {
+		if session.ID == sid {
+			return session.LastReplyAt.After(previous) && !session.LastReplyAt.After(at)
+		}
+	}
+	return false
 }
