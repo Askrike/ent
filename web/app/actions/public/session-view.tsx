@@ -63,6 +63,7 @@ const archiveHint = 'Stop Claude and hide this session from the list. Sending a 
 const resolvingMaxMs = 6000
 export const backlogSettleMs = 300
 export const backlogPatienceMs = 2000
+const cardTools = new Set(['login', 'connect', 'secret'])
 const idleDeliveryGraceMs = 1500
 const queuedEchoDelayMs = 500
 const streamDotGraceMs = 1500
@@ -811,6 +812,7 @@ export const SessionView = clientEntry(
       let mailboxWaiting = waitingMessages(mailboxMessages).length
       let lastPlan = [...log.events].reverse().find((event) => event.kind === 'tool_use' && toolKind(event.tool) === 'todo')
       let signingIn = (session.running && !!(session.signIn || session.secret)) || (activity !== undefined && (toolKind(activity.tool) === 'login' || toolKind(activity.tool) === 'connect' || toolKind(activity.tool) === 'secret'))
+      let answeredByCard = signingIn && activity !== undefined && cardTools.has(toolKind(activity.tool))
       let emptySoFar = items.length === 0 && outgoing.length === 0
       if (!emptySoFar || backlogSettled) shownStarting = false
       let starting = emptySoFar && (session.starting || shownStarting)
@@ -1168,7 +1170,7 @@ export const SessionView = clientEntry(
                 Waiting for your answer
               </div>
             )}
-            {waiting && !question && (
+            {waiting && !question && !answeredByCard && (
               <PromptBanner
                 target={target}
                 detail={session.waitingFor}

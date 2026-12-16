@@ -253,7 +253,7 @@ function PasswordForm(
           }
         })}
       >
-        {(saved.length > 0 || others.length > 0) && (
+        {saved.length > 0 && (
           <div class="login-saved">
             {saved.map((login) => (
               <button
@@ -273,27 +273,6 @@ function PasswordForm(
                 <Icon name="chevronRight" size={14} class="login-route-chevron" />
               </button>
             ))}
-            {others.length > 0 && (
-              <label class="field">
-                <span class="label">{saved.length > 0 ? 'Or a login saved for another site' : 'Use a login saved for another site'}</span>
-                <select
-                  class="select"
-                  disabled={busy}
-                  mix={on('change', (event) => {
-                    let loginId = event.currentTarget.value
-                    if (loginId) onSubmit({ action: 'password', loginId })
-                  })}
-                >
-                  <option value="">Pick a login…</option>
-                  {others.map((login) => (
-                    <option key={login.id} value={login.id}>
-                      {siteName(login.site)} · {loginAccount(login)}
-                    </option>
-                  ))}
-                </select>
-                <span class="hint">ent remembers that it also signs in on {siteName(site)}.</span>
-              </label>
-            )}
             <div class="login-or">or enter another</div>
           </div>
         )}
@@ -323,6 +302,27 @@ function PasswordForm(
           <Icon name="shield" size={13} />
           <span>Encrypted on your ent server. Claude never sees these; it can only have ent type them into the sandbox’s Chrome.</span>
         </p>
+        {others.length > 0 && (
+          <label class="field">
+            <span class="label">Or use a login saved for another site</span>
+            <select
+              class="select"
+              disabled={busy}
+              mix={on('change', (event) => {
+                let loginId = event.currentTarget.value
+                if (loginId) onSubmit({ action: 'password', loginId })
+              })}
+            >
+              <option value="">Pick a login…</option>
+              {others.map((login) => (
+                <option key={login.id} value={login.id}>
+                  {siteName(login.site)} · {loginAccount(login)}
+                </option>
+              ))}
+            </select>
+            <span class="hint">ent remembers that it also signs in on {siteName(site)}.</span>
+          </label>
+        )}
         <div class="login-footer">
           <span class="login-meta">{meta}</span>
           <div class="login-actions">
