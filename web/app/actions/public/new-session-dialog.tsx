@@ -8,7 +8,7 @@ import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
 import { altShortcutLabel, type Shortcut, usesTouchKeyboard } from './shortcuts.ts'
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
-import { accountDefaultModel, modelChoice, modelOptions, subagentOptions } from './session-models.ts'
+import { accountDefaultModel, modelChoice, modelOptions } from './session-models.ts'
 import type { ClaudeSession, Integrations, Sandbox, SessionFolders, Size } from './types.ts'
 import { Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
 
@@ -30,7 +30,6 @@ let hasSandboxesCache: boolean | null = null
 let firstSandboxPriceCache: string | undefined
 let claudeMissingCache = false
 let defaultModelCache: string | null = null
-let defaultSubagentsCache: string | null = null
 
 const memoryKey = 'ent-new-session'
 const draftKey = 'ent-new-session-draft'
@@ -71,7 +70,6 @@ if (typeof window !== 'undefined') window.addEventListener('pagehide', flushDraf
 export interface Remembered {
   sandboxId?: string
   model?: string
-  subagents?: string
   folders?: Record<string, string>
 }
 
@@ -112,10 +110,10 @@ function store(remembered: Remembered) {
   } catch {}
 }
 
-function remember(sandboxId: string, folder: string, model: string, subagents: string) {
+function remember(sandboxId: string, folder: string, model: string) {
   let previous = recall()
   let { [sandboxId]: _, ...others } = previous.folders ?? {}
-  store({ sandboxId, model, subagents, folders: { ...others, [sandboxId]: folder } })
+  store({ sandboxId, model, folders: { ...others, [sandboxId]: folder } })
 }
 
 function forgetSandbox(sandboxId: string) {
@@ -182,7 +180,6 @@ const shortcuts = {
   sandbox: { key: 'S', code: 'KeyS' },
   folder: { key: 'F', code: 'KeyF' },
   model: { key: 'M', code: 'KeyM' },
-  subagents: { key: 'G', code: 'KeyG' },
   attach: { key: 'A', code: 'KeyA' },
 } satisfies Record<string, Shortcut>
 
@@ -229,7 +226,6 @@ export function NewSessionComposer(
   let progress: string | null = null
   let errorHref: ServerLink | undefined
   let defaultModel: string | null = modelChoiceOrNull(handle.props.defaultModel ?? defaultModelCache)
-  let defaultSubagents: string | null = defaultSubagentsCache
   let claudeMissing = handle.props.claudeMissing ?? claudeMissingCache
   if (handle.props.sizePrices) firstSandboxPriceCache = handle.props.sizePrices[firstSandboxSize] ?? ''
   let sandboxId = ''
@@ -238,8 +234,6 @@ export function NewSessionComposer(
   let folderTouched = false
   let model = defaultModel ?? ''
   let modelTouched = false
-  let subagents = defaultSubagents ?? ''
-  let subagentsTouched = false
   let prompt = ''
   let pending = false
   let error: string | null = null
@@ -328,11 +322,6 @@ export function NewSessionComposer(
     return modelOptions.some((option) => option.value === stored) ? stored : undefined
   }
 
-  function rememberedSubagents() {
-    let stored = memory().subagents
-    return stored === undefined ? undefined : subagentOptions().find((option) => option.value === stored)?.value
-  }
-
   function recentSessions() {
     return [...(handle.props.sessions ?? [])].sort(byUpdated)
   }
@@ -372,7 +361,6 @@ export function NewSessionComposer(
     hydrated = true
     prompt = prompt || readDraft()
     if (!modelTouched) model = rememberedModel() ?? defaultModel ?? ''
-    if (!subagentsTouched) subagents = rememberedSubagents() ?? defaultSubagents ?? ''
     if (!folderTouched) pickSandbox(initialSandbox())
     if (!handle.props.sandbox) loadSandboxes()
     loadDefaultModel()
@@ -414,17 +402,13 @@ export function NewSessionComposer(
     try {
       let integrations = await api<Integrations>('/api/v1/integrations', { signal: handle.signal })
       defaultModel = modelChoice(integrations?.sessionModel?.model ?? '')
-      defaultSubagents = integrations?.sessionModel?.subagentModel ?? ''
       claudeMissing = integrations?.claude ? !integrations.claude.configured : false
       claudeMissingCache = claudeMissing
     } catch {
       defaultModel = defaultModel ?? ''
-      defaultSubagents = defaultSubagents ?? ''
     }
     defaultModelCache = defaultModel
-    defaultSubagentsCache = defaultSubagents
     if (!modelTouched) model = rememberedModel() ?? defaultModel
-    if (!subagentsTouched) subagents = rememberedSubagents() ?? defaultSubagents
     handle.update()
   }
 
@@ -467,11 +451,6 @@ export function NewSessionComposer(
     return choices
   }
 
-  function subagentChoices(): Choice[] {
-    let current = defaultSubagents ?? ''
-    return subagentOptions().map((option) => ({ value: option.value, label: option.value === current && defaultSubagents !== null ? `${option.label} (default)` : option.label }))
-  }
-
   async function submit() {
     if (pending) return
     if (!sandboxId) {
@@ -501,7 +480,7 @@ export function NewSessionComposer(
       prompt = ''
       writeDraft('')
       attachments.clear()
-      remember(sandboxId, folder.trim() || home, model, subagents)
+      remember(sandboxId, folder.trim() || home, model)
       window.location.assign(sessionHref(created))
       return
     } catch (caught) {
@@ -576,7 +555,7 @@ export function NewSessionComposer(
       try {
         let created = await api<ClaudeSession>(`/api/v1/sandboxes/${encodeURIComponent(sandboxId)}/sessions`, {
           method: 'POST',
-          body: { prompt: withAttachments(prompt, paths), cwd: folder.trim() || undefined, model: model || undefined, subagentModel: subagents || undefined },
+          body: { prompt: withAttachments(prompt, paths), cwd: folder.trim() || undefined, model: model || undefined },
         })
         booting = null
         return created
@@ -589,7 +568,6 @@ export function NewSessionComposer(
   }
 
   model = rememberedModel() ?? defaultModel ?? ''
-  subagents = rememberedSubagents() ?? defaultSubagents ?? ''
   sandboxId = initialSandbox() ?? ''
   folder = memory().folders?.[sandboxId] ?? recentFolders(sandboxId)[0] ?? home
   handle.queueTask(restore)
@@ -750,21 +728,6 @@ export function NewSessionComposer(
                 onChange={(next) => {
                   modelTouched = true
                   model = next
-                  afterPick()
-                  handle.update()
-                }}
-              />
-              <Picker
-                icon="bot"
-                label="Subagent model"
-                value={subagents}
-                choices={subagentChoices()}
-                shortcut={shortcuts.subagents}
-                showShortcut={showShortcuts}
-                disabled={pending}
-                onChange={(next) => {
-                  subagentsTouched = true
-                  subagents = next
                   afterPick()
                   handle.update()
                 }}
