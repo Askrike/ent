@@ -970,3 +970,18 @@ public struct ServerEvent: Decodable, Sendable {
         sandboxId = c.value(.sandboxId, or: "")
     }
 }
+
+public struct LoginLink: Decodable, Sendable, Equatable {
+    public var url: String
+    public var next: String
+
+    enum CodingKeys: String, CodingKey {
+        case url, next
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = c.value(.url, or: "")
+        next = c.value(.next, or: "")
+    }
+}

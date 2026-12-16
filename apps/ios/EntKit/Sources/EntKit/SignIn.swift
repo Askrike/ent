@@ -100,7 +100,15 @@ public final class SignInModel {
                     self?.phase = .failed("The sign-in code expired. Try again.")
                     return
                 }
-                guard let poll = try? await client.pollDeviceSignIn(code: code.code) else { continue }
+                let poll: DevicePoll
+                do {
+                    poll = try await client.pollDeviceSignIn(code: code.code)
+                } catch let error as APIError where error.status == 403 {
+                    self?.phase = .failed(error.message)
+                    return
+                } catch {
+                    continue
+                }
                 switch poll.status {
                 case "approved" where !poll.token.isEmpty:
                     await self?.finish(token: poll.token)

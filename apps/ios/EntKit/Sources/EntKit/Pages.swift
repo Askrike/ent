@@ -48,6 +48,14 @@ public struct PageRef: Codable, Sendable, Equatable, Hashable, Identifiable {
     public var isSettings: Bool { place == PageRef.settings && !extensionName.isEmpty && !page.isEmpty }
 
     public var displayTitle: String { title.isEmpty ? page : title }
+
+    public static func link(_ url: URL, on server: URL) -> PageRef? {
+        guard url.host?.lowercased() == server.host?.lowercased(), url.port == server.port else { return nil }
+        let parts = url.path.split(separator: "/").map(String.init)
+        guard parts.count == 4, parts[0] == "settings", parts[1] == "x", !parts[2].isEmpty, !parts[3].isEmpty else { return nil }
+        let title = parts[3].prefix(1).uppercased() + parts[3].dropFirst()
+        return PageRef(extensionName: parts[2], page: parts[3], title: title, path: url.path)
+    }
 }
 
 public struct PageStat: Codable, Sendable, Equatable {

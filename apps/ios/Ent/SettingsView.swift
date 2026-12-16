@@ -122,7 +122,7 @@ struct SettingsView: View {
                     }
                 }
                 Section {
-                    Link(destination: account.client.dashboardURL("/settings")) {
+                    SignedInLink(account: account, url: account.client.dashboardURL("/settings")) {
                         Label("Open Dashboard Settings", systemImage: "safari")
                     }
                     Button(role: .destructive) {

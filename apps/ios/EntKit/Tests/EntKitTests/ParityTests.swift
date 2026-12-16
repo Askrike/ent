@@ -156,6 +156,29 @@ import FoundationNetworking
         #expect(model.defaultModel == "claude-opus-5-5")
     }
 
+    @Test func opensDashboardPagesSignedIn() async throws {
+        let transport = MockTransport()
+        transport.on("POST", "/api/v1/auth/login-link", status: 201, json: #"{"url":"https://ent.example.com/auth/link?code=abc","next":"/sandboxes/my%20box?tab=terminal","expiresAt":"2099-01-01T00:00:00Z"}"#)
+        let account = account(transport)
+        let terminal = account.terminalURL(sandboxName: "my box")
+        #expect(await account.signedInURL(terminal).absoluteString == "https://ent.example.com/auth/link?code=abc")
+        let body = try JSONSerialization.jsonObject(with: transport.requests("POST", "/api/v1/auth/login-link").first?.httpBody ?? Data()) as? [String: String]
+        #expect(body?["next"] == "/sandboxes/my%20box?tab=terminal")
+        let elsewhere = URL(string: "https://billing.ent.example.com/portal")!
+        #expect(await account.signedInURL(elsewhere) == elsewhere)
+        #expect(transport.requests("POST", "/api/v1/auth/login-link").count == 1)
+    }
+
+    @Test func fallsBackToThePlainPageOnOlderServers() async throws {
+        let older = MockTransport()
+        older.on("POST", "/api/v1/auth/login-link", status: 201, json: #"{"url":"https://ent.example.com/auth/link?code=abc","expiresAt":"2099-01-01T00:00:00Z"}"#)
+        let settings = account(older).client.dashboardURL("/settings")
+        #expect(await account(older).signedInURL(settings) == settings)
+        let refusing = MockTransport()
+        refusing.on("POST", "/api/v1/auth/login-link", status: 403, json: #"{"error":"only an admin sandbox can sign in to the dashboard"}"#)
+        #expect(await account(refusing).signedInURL(settings) == settings)
+    }
+
     @Test func keepsListsWhenOptionalEndpointsFail() async throws {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/sandboxes", json: "[]")

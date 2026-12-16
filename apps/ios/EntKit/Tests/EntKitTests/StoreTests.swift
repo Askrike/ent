@@ -38,6 +38,18 @@ import Testing
         #expect(transport.requests("GET", "/api/v1/me").first?.value(forHTTPHeaderField: "Authorization") == "Bearer ent_new")
     }
 
+    @Test func stopsWaitingWhenTheApprovedAccountIsSuspended() async throws {
+        let transport = MockTransport()
+        transport.on("GET", "/api/v1/status", json: #"{"version":"1","setupRequired":false,"baseUrl":"https://ent.example.com"}"#)
+        transport.on("POST", "/api/v1/auth/device", json: #"{"code":"c0de","userCode":"BCDF-GHJK-LMNP","verifyUrl":"https://ent.example.com/device","expiresAt":"2099-01-01T00:00:00Z","intervalMs":10}"#)
+        transport.on("POST", "/api/v1/auth/device/poll", status: 503, json: #"{"error":"busy"}"#)
+        transport.on("POST", "/api/v1/auth/device/poll", status: 403, json: #"{"error":"This ent account is suspended. Reason: spam Contact the admin of this server."}"#)
+        let model = SignInModel(server: "ent.example.com", transport: transport, deviceName: "ent for iPhone")
+        _ = await model.begin()
+        await until { if case .failed = model.phase { return true } else { return false } }
+        #expect(model.phase == .failed("This ent account is suspended. Reason: spam Contact the admin of this server."))
+    }
+
     @Test func rejectsServersThatNeedSetup() async {
         let transport = MockTransport()
         transport.on("GET", "/api/v1/status", json: #"{"setupRequired":true}"#)

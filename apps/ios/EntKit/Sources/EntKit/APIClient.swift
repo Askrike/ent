@@ -367,6 +367,10 @@ extension APIClient {
         return request
     }
 
+    public func loginLink(next: String) async throws -> LoginLink {
+        try await send("POST", "/api/v1/auth/login-link", body: ["next": next])
+    }
+
     public func dashboardURL(_ path: String) -> URL {
         url(path)
     }

@@ -155,7 +155,7 @@ struct SessionScreen: View {
                 ShareLink(item: account.sessionURL(session)) {
                     Label("Send Link", systemImage: "square.and.arrow.up")
                 }
-                Link(destination: account.sessionURL(session)) {
+                SignedInLink(account: account, url: account.sessionURL(session)) {
                     Label("Open in Browser", systemImage: "safari")
                 }
                 if model.working {

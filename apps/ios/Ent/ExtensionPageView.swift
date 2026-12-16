@@ -51,7 +51,7 @@ struct ExtensionPageView: View {
         .toolbar {
             if !model.ref.path.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
-                    Link(destination: account.client.dashboardURL(model.ref.path)) {
+                    SignedInLink(account: account, url: account.client.dashboardURL(model.ref.path)) {
                         Label("Open in Browser", systemImage: "safari")
                     }
                 }
@@ -460,5 +460,35 @@ struct PageActionButton: View {
             .buttonStyle(.bordered)
             .disabled(action.disabled || busy)
         }
+    }
+}
+
+struct PageLinkHandling: ViewModifier {
+    let account: Account
+    @State private var shown: PageRef?
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.openURL, OpenURLAction { url in
+                guard let ref = PageRef.link(url, on: account.client.baseURL) else { return .systemAction }
+                shown = ref
+                return .handled
+            })
+            .sheet(item: $shown) { ref in
+                NavigationStack {
+                    ExtensionPageView(account: account, ref: ref)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Done") { shown = nil }
+                            }
+                        }
+                }
+            }
+    }
+}
+
+extension View {
+    func opensPageLinksInApp(_ account: Account) -> some View {
+        modifier(PageLinkHandling(account: account))
     }
 }

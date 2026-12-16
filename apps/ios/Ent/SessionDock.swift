@@ -474,7 +474,7 @@ struct LoginCard: View {
             Button {
                 Task {
                     if await model.answer(request, .here) {
-                        openURL(model.account.desktopURL(sandboxName: request.sandboxName.isEmpty ? (model.sandbox?.name ?? "") : request.sandboxName))
+                        openURL(await model.account.signedInURL(model.account.desktopURL(sandboxName: request.sandboxName.isEmpty ? (model.sandbox?.name ?? "") : request.sandboxName)))
                     }
                 }
             } label: {

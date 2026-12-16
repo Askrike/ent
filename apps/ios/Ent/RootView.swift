@@ -74,6 +74,7 @@ struct MainView: View {
                 SettingsView(account: account)
             }
         }
+        .opensPageLinksInApp(account)
         .task {
             await account.restoreCache()
             account.activate()

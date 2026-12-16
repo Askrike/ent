@@ -3,6 +3,19 @@ import Testing
 @testable import EntKit
 
 @Suite struct SSEParserTests {
+    @Test func opensBillingLinksOnTheSameServerInTheApp() throws {
+        let server = URL(string: "https://ent.garden")!
+        let ref = try #require(PageRef.link(URL(string: "https://ent.garden/settings/x/billing/billing")!, on: server))
+        #expect(ref.extensionName == "billing")
+        #expect(ref.page == "billing")
+        #expect(ref.displayTitle == "Billing")
+        #expect(ref.isSettings)
+        #expect(PageRef.link(URL(string: "https://billing.ent.garden/settings/x/billing/billing")!, on: server) == nil)
+        #expect(PageRef.link(URL(string: "https://ent.garden/settings/apps")!, on: server) == nil)
+        #expect(PageRef.link(URL(string: "https://ent.garden:8443/settings/x/billing/billing")!, on: server) == nil)
+        #expect(PageRef.link(URL(string: "http://usios.localhost:48300/settings/x/billing/billing")!, on: URL(string: "http://usios.localhost:48300")!) != nil)
+    }
+
     @Test func decodesSizePricesAndTheServerDefault() throws {
         let json = #"[{"name":"small","cpus":2,"memoryMB":4096,"diskGB":30,"price":"$0.018/h","default":true},{"name":"medium","cpus":4,"memoryMB":8192,"diskGB":50,"price":"$0.036/h"}]"#
         let sizes = try JSON.decoder().decode([SandboxSize].self, from: Data(json.utf8))

@@ -102,7 +102,7 @@ struct SessionList: View {
                             ShareLink(item: account.sessionURL(session)) {
                                 Label("Share Link", systemImage: "square.and.arrow.up")
                             }
-                            Link(destination: account.sessionURL(session)) {
+                            SignedInLink(account: account, url: account.sessionURL(session)) {
                                 Label("Open in Browser", systemImage: "safari")
                             }
                             if !session.archived {

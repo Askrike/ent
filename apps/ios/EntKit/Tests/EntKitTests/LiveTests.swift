@@ -173,13 +173,21 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
 @Suite(.enabled(if: Live.endToEnd), .serialized, .timeLimit(.minutes(15))) struct LiveEndToEndTests {
     struct NewSandbox: Encodable {
         var name: String
-        var size: String
+        var size: String?
+        var cpus: Int?
+        var memoryMB: Int?
+        var diskGB: Int?
+
+        static func named(_ name: String) -> NewSandbox {
+            guard let memory = Live.environment["ENT_LIVE_MEMORY_MB"].flatMap(Int.init) else { return NewSandbox(name: name, size: "small") }
+            return NewSandbox(name: name, cpus: 2, memoryMB: memory, diskGB: 30)
+        }
     }
 
     @MainActor @Test func followsAndSteersARealSession() async throws {
         let client = Live.client()
         let name = "\(Live.environment["ENT_LIVE_PREFIX"] ?? "ios-e2e")-\(Int(Date().timeIntervalSince1970) % 100000)"
-        let created: Sandbox = try await client.send("POST", "/api/v1/sandboxes", body: NewSandbox(name: name, size: "small"))
+        let created: Sandbox = try await client.send("POST", "/api/v1/sandboxes", body: NewSandbox.named(name))
         var started: SessionKey?
         do {
             try await steer(client: client, sandboxId: created.id) { started = $0 }
@@ -327,6 +335,123 @@ func waitFor(_ what: String, timeout: Duration, every interval: Duration = .mill
             let resolved = try await model.resolveServer()
             #expect(resolved.host == expected.host)
             #expect(resolved.scheme == "https")
+        }
+    }
+}
+
+enum LiveBilling {
+    static let environment = ProcessInfo.processInfo.environment
+    static let url = environment["ENT_BILLING_URL"].flatMap(ServerURL.normalize)
+    static let enabled = url != nil && environment["ENT_BILLING_MEMBER_TOKEN"] != nil
+    static let transport = URLSessionTransport()
+
+    static func client(_ name: String) -> APIClient? {
+        guard let url, let token = environment[name], !token.isEmpty else { return nil }
+        return APIClient(baseURL: url, token: token, transport: transport)
+    }
+}
+
+@Suite(.enabled(if: LiveBilling.enabled), .serialized) struct LiveBillingTests {
+    @MainActor @Test func showsPricesAndTheBillingPage() async throws {
+        let client = try #require(LiveBilling.client("ENT_BILLING_MEMBER_TOKEN"))
+        let sizes = try await client.sizes()
+        #expect(sizes.allSatisfy { $0.price.hasPrefix("$") && $0.price.hasSuffix("/h") })
+        #expect(SandboxSize.preferred(in: sizes) == "small")
+        let account = Account(credentials: Credentials(server: client.baseURL, token: client.token!, login: ""), transport: LiveBilling.transport, cache: temporaryCache())
+        defer { account.cache.clear() }
+        let settings = SettingsModel(account: account)
+        await settings.load()
+        let billing = try #require(settings.pages.first { $0.extensionName == "billing" })
+        let model = PageModel(account: account, ref: billing)
+        await model.load()
+        let page = try #require(model.page)
+        #expect(model.title == "Billing")
+        #expect(page.sections.contains { $0.stats.contains { $0.label == "Balance" && $0.value.hasPrefix("$") } })
+        let plans = try #require(page.sections.firstIndex { !$0.choices.isEmpty })
+        #expect(page.sections[plans].choices.count >= 2)
+        #expect(page.sections[plans].footnote.contains("$"))
+        let emailSection = try #require(page.sections.firstIndex { $0.fields.contains { $0.kind == .email } })
+        let save = try #require(page.sections[emailSection].actions.first)
+        model.setValue("not an email", section: emailSection, field: "email")
+        #expect(await model.run(save, section: emailSection) == nil)
+        #expect(model.notice?.tone == .error)
+        model.setValue("us-ios-member@example.com", section: emailSection, field: "email")
+        #expect(await model.run(save, section: emailSection) == nil)
+        #expect(model.failure == nil)
+        let refreshed = try #require(model.page)
+        let plan = try #require(refreshed.sections.first { !$0.choices.isEmpty }?.choices.first?.action)
+        #expect(!plan.disabled)
+        let checkout = await model.run(plan, section: refreshed.sections.firstIndex { !$0.choices.isEmpty }!)
+        #expect(checkout?.scheme?.hasPrefix("http") == true)
+        #expect(model.waitingForReturn)
+        await model.returned()
+        #expect(!model.waitingForReturn)
+        #expect(model.page != nil)
+    }
+
+    @MainActor @Test func explainsAStartRefusedForUsedUpCreditWithItsBillingLink() async throws {
+        let client = try #require(LiveBilling.client("ENT_BILLING_BROKE_TOKEN"))
+        let account = Account(credentials: Credentials(server: client.baseURL, token: client.token!, login: ""), transport: LiveBilling.transport, cache: temporaryCache())
+        defer { account.cache.clear() }
+        await account.reload()
+        do {
+            _ = try await account.createSandbox(name: "us-ios-refused", size: "small", template: nil)
+            Issue.record("the server let a customer with no credit create a sandbox")
+        } catch {
+            let shown = ShownError(error)
+            #expect(shown.message.contains("credit"))
+            let link = try #require(shown.link)
+            #expect(link.title == "Open billing")
+            let url = try #require(link.url)
+            #expect(PageRef.link(url, on: client.baseURL)?.page == "billing")
+        }
+        #expect(!account.sandboxes.contains { $0.name == "us-ios-refused" })
+        do {
+            _ = try await client.createSandbox(name: "us-ios-refused", size: "large", template: nil)
+            Issue.record("the server let a customer with no plan create a large sandbox")
+        } catch let error as APIError {
+            #expect(error.status == 403)
+            #expect(error.link != nil)
+        }
+    }
+
+    @MainActor @Test func refusesASuspendedAccountsToken() async throws {
+        let suspended = try #require(LiveBilling.client("ENT_BILLING_SUSPENDED_TOKEN"))
+        do {
+            _ = try await suspended.me()
+            Issue.record("a suspended account's token still works")
+        } catch let error as APIError {
+            #expect(error.isUnauthorized)
+        }
+    }
+}
+
+@Suite(.enabled(if: Live.endToEnd), .serialized) struct LiveSignInTests {
+    @MainActor @Test func signsInWithADeviceCodeAndSignsOutAgain() async throws {
+        let approver = Live.client()
+        let store = MemoryCredentialStore()
+        let app = AppModel(store: store, transport: Live.transport, deviceName: "ent for iOS tests") { _ in temporaryCache() }
+        let signIn = try #require(app.signIn)
+        signIn.serverText = Live.url!.host ?? ""
+        let page = await signIn.begin()
+        #expect(page?.path == "/device")
+        let code = try #require(signIn.userCode)
+        struct Approve: Encodable { var userCode: String }
+        _ = try await approver.call("POST", "/api/v1/auth/device/approve", body: Approve(userCode: code))
+        try await waitFor("the app to sign in", timeout: .seconds(20)) { app.account != nil }
+        let account = try #require(app.account)
+        let token = account.credentials.token
+        #expect(store.load()?.token == token)
+        #expect(try await account.client.me().login == (try await approver.me().login))
+        await app.signOut()
+        #expect(app.account == nil)
+        #expect(app.signIn != nil)
+        #expect(store.load() == nil)
+        do {
+            _ = try await APIClient(baseURL: Live.url!, token: token, transport: Live.transport).me()
+            Issue.record("the token still works after signing out")
+        } catch let error as APIError {
+            #expect(error.isUnauthorized)
         }
     }
 }

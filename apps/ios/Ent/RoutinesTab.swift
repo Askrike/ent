@@ -323,7 +323,7 @@ struct RoutineDetailView: View {
                 Text("Runs")
             }
             Section {
-                Link(destination: account.client.dashboardURL("/routines/\(routine.id)")) {
+                SignedInLink(account: account, url: account.client.dashboardURL("/routines/\(routine.id)")) {
                     Label("Edit in Dashboard", systemImage: "safari")
                 }
                 Button("Delete Routine", role: .destructive) { confirmDelete = true }

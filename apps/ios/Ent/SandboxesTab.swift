@@ -472,6 +472,7 @@ struct NewSandboxView: View {
                 }
             }
         }
+        .opensPageLinksInApp(account)
         .presentationDetents([.medium, .large])
     }
 }
@@ -679,17 +680,17 @@ struct SandboxDetailView: View {
                 Text("A private link works for 7 days on any device. A public link works for anyone until you stop sharing it.")
             }
             Section {
-                Link(destination: account.terminalURL(sandboxName: sandbox.name)) {
+                SignedInLink(account: account, url: account.terminalURL(sandboxName: sandbox.name)) {
                     Label("Terminal", systemImage: "apple.terminal")
                 }
-                Link(destination: account.desktopURL(sandboxName: sandbox.name)) {
+                SignedInLink(account: account, url: account.desktopURL(sandboxName: sandbox.name)) {
                     Label("Desktop", systemImage: "display")
                 }
-                Link(destination: account.client.dashboardURL("/sandboxes/\(sandbox.name)")) {
+                SignedInLink(account: account, url: account.client.dashboardURL("/sandboxes/\(APIClient.segment(sandbox.name))")) {
                     Label("Open in Dashboard", systemImage: "safari")
                 }
             } footer: {
-                Text("The terminal and desktop open in your browser.")
+                Text("The terminal and desktop open in Safari, already signed in.")
             }
         }
         .listStyle(.insetGrouped)

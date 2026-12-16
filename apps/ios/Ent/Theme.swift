@@ -99,3 +99,20 @@ struct FailureText: View {
         }
     }
 }
+
+struct SignedInLink<Content: View>: View {
+    let account: Account
+    let url: URL
+    @ViewBuilder let label: Content
+
+    var body: some View {
+        Button {
+            Task {
+                let target = await account.signedInURL(url)
+                _ = await UIApplication.shared.open(target)
+            }
+        } label: {
+            label
+        }
+    }
+}

@@ -117,6 +117,7 @@ struct NewSessionView: View {
             .interactiveDismissDisabled(model.starting)
             .sensoryFeedback(.success, trigger: started)
         }
+        .opensPageLinksInApp(model.account)
         .presentationDetents([.large])
     }
 
