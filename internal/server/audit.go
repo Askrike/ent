@@ -30,6 +30,7 @@ var auditedAdminRoutes = map[string]auditedRoute{
 	"POST /api/v1/admin/flags/{id}/dismiss":                             {"flag.dismiss", "flag"},
 	"PUT /api/v1/admin/signup":                                          {"settings.signup", "signup"},
 	"PUT /api/v1/admin/database":                                        {"settings.database", "database"},
+	"POST /api/v1/admin/database/check":                                 {"settings.database_check", "database"},
 	"POST /api/v1/admin/update/install":                                 {"server.update", ""},
 	"POST /api/v1/admin/workers/{id}/update":                            {"worker.upgrade", "worker"},
 	"PATCH /api/v1/nodes/{id}":                                          {"worker.update", "worker"},

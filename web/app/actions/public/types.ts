@@ -455,7 +455,17 @@ export interface DatabaseSettings {
   engine: 'sqlite' | 'postgres'
   location: string
   fromEnv: boolean
-  copied?: number
+  migration?: DatabaseMigration
+}
+
+export interface DatabaseMigration {
+  from: 'sqlite' | 'postgres'
+  to: 'sqlite' | 'postgres'
+  tables: number
+  rows: number
+  verified: number
+  queryMs: number
+  migrated: boolean
 }
 
 export interface ServerUpdate {

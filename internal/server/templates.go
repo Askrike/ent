@@ -30,7 +30,7 @@ func (s *Server) templateRoutes(mux *http.ServeMux) {
 }
 
 func templateCopyName(templateID string, version int) string {
-	return fmt.Sprintf("%s.v%d", templateID, version)
+	return fmt.Sprintf("%s.v%d-%s", templateID, version, randomID(4))
 }
 
 func (s *Server) findTemplate(ctx context.Context, ref string) (store.TemplateRecord, error) {

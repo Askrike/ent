@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -13,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -205,26 +208,41 @@ func (s *Store) Database() DatabaseInfo {
 
 var ErrDatabaseFromEnv = errors.New("the database is set by " + DatabaseURLEnv + " on the server: change it there")
 
+var ErrDatabaseInUse = errors.New("the server already uses that database")
+
 var ErrDatabaseNotEmpty = errors.New("that database already holds ent tables: give an empty database so nothing in it is overwritten")
 
-type CopyReport struct {
-	Tables int   `json:"tables"`
-	Rows   int64 `json:"rows"`
+type MigrationReport struct {
+	Tables   int     `json:"tables"`
+	Rows     int64   `json:"rows"`
+	Verified int     `json:"verified"`
+	QueryMS  float64 `json:"queryMs"`
+	Migrated bool    `json:"migrated"`
+	Source   Dialect `json:"source"`
+	Target   Dialect `json:"target"`
 }
 
-func (s *Store) SwitchDatabase(ctx context.Context, url string) (CopyReport, error) {
+func (s *Store) CheckMigration(ctx context.Context, url string) (MigrationReport, error) {
+	return s.migrateDatabase(ctx, url, false)
+}
+
+func (s *Store) MigrateDatabase(ctx context.Context, url string) (MigrationReport, error) {
+	return s.migrateDatabase(ctx, url, true)
+}
+
+func (s *Store) migrateDatabase(ctx context.Context, url string, commit bool) (MigrationReport, error) {
 	s.switchMu.Lock()
 	defer s.switchMu.Unlock()
 	if strings.TrimSpace(os.Getenv(DatabaseURLEnv)) != "" {
-		return CopyReport{}, ErrDatabaseFromEnv
+		return MigrationReport{}, ErrDatabaseFromEnv
 	}
 	url = strings.TrimSpace(url)
 	current, err := ConfiguredDatabaseURL(s.dir)
 	if err != nil {
-		return CopyReport{}, err
+		return MigrationReport{}, err
 	}
 	if url == current && (url != "" || s.db.Dialect() == SQLite) {
-		return CopyReport{}, errors.New("the server already uses that database")
+		return MigrationReport{}, ErrDatabaseInUse
 	}
 	var target *DB
 	var sqlitePath string
@@ -235,7 +253,7 @@ func (s *Store) SwitchDatabase(ctx context.Context, url string) (CopyReport, err
 		target, err = openPostgres(ctx, url)
 	}
 	if err != nil {
-		return CopyReport{}, err
+		return MigrationReport{}, err
 	}
 	keep := false
 	defer func() {
@@ -246,19 +264,24 @@ func (s *Store) SwitchDatabase(ctx context.Context, url string) (CopyReport, err
 			}
 		}
 	}()
-	if used, err := holdsEntTables(ctx, target); err != nil {
-		return CopyReport{}, err
+	queryMS, err := roundTrip(ctx, target)
+	if err != nil {
+		return MigrationReport{}, err
+	}
+	if used, err := holdsEntData(ctx, target); err != nil {
+		return MigrationReport{}, err
 	} else if used {
-		return CopyReport{}, ErrDatabaseNotEmpty
+		return MigrationReport{}, ErrDatabaseNotEmpty
 	}
 	if err := prepareSchema(ctx, target); err != nil {
-		return CopyReport{}, err
+		return MigrationReport{}, err
 	}
 
 	s.db.mu.Lock()
 	defer s.db.mu.Unlock()
-	report, err := copyDatabase(ctx, s.db, target)
-	if err != nil {
+	report, err := copyDatabase(ctx, s.db, target, commit)
+	report.QueryMS, report.Source, report.Target = queryMS, s.db.dialect, target.dialect
+	if err != nil || !commit {
 		return report, err
 	}
 	if sqlitePath != "" {
@@ -290,6 +313,7 @@ func (s *Store) SwitchDatabase(ctx context.Context, url string) (CopyReport, err
 	s.db.sql, s.db.dialect = target.sql, target.dialect
 	s.db.queries.Range(func(k, _ any) bool { s.db.queries.Delete(k); return true })
 	old.Close()
+	report.Migrated = true
 	return report, nil
 }
 
@@ -311,9 +335,37 @@ func removeSQLite(path string) {
 	}
 }
 
-func holdsEntTables(ctx context.Context, db *DB) (bool, error) {
+func roundTrip(ctx context.Context, db *DB) (float64, error) {
+	const tries = 5
+	start := time.Now()
+	for range tries {
+		var one int
+		if err := db.sql.QueryRowContext(ctx, `SELECT 1`).Scan(&one); err != nil {
+			return 0, err
+		}
+	}
+	return float64(time.Since(start).Microseconds()) / 1000 / tries, nil
+}
+
+func holdsEntData(ctx context.Context, db *DB) (bool, error) {
 	tables, err := listTables(ctx, db)
-	return slices.Contains(tables, "settings"), err
+	if err != nil || !slices.Contains(tables, "settings") {
+		return false, err
+	}
+	for _, table := range tables {
+		q := `SELECT COUNT(*) FROM ` + table
+		if table == "settings" {
+			q += ` WHERE key <> '` + schemaVersionKey + `'`
+		}
+		var n int64
+		if err := db.sql.QueryRowContext(ctx, q).Scan(&n); err != nil {
+			return false, err
+		}
+		if n > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func listTables(ctx context.Context, db *DB) ([]string, error) {
@@ -403,8 +455,8 @@ func copyOrder(ctx context.Context, db *DB, tables []string) ([]string, error) {
 	return order, nil
 }
 
-func copyDatabase(ctx context.Context, from, to *DB) (CopyReport, error) {
-	var report CopyReport
+func copyDatabase(ctx context.Context, from, to *DB, commit bool) (MigrationReport, error) {
+	var report MigrationReport
 	sourceTables, err := listTables(ctx, from)
 	if err != nil {
 		return report, err
@@ -466,8 +518,89 @@ func copyDatabase(ctx context.Context, from, to *DB) (CopyReport, error) {
 		if want != got {
 			return report, fmt.Errorf("copy %s: %d rows in the old database, %d in the new one", table, want, got)
 		}
+		shared := sharedColumns(ctx, from, table, columns[table])
+		wantSum, err := tableDigest(ctx, from.sql, table, shared)
+		if err != nil {
+			return report, fmt.Errorf("verify %s: %w", table, err)
+		}
+		gotSum, err := tableDigest(ctx, tx, table, shared)
+		if err != nil {
+			return report, fmt.Errorf("verify %s: %w", table, err)
+		}
+		if wantSum != gotSum {
+			return report, fmt.Errorf("verify %s: the copied rows differ from the old database", table)
+		}
+		report.Verified++
+	}
+	if !commit {
+		return report, nil
 	}
 	return report, tx.Commit()
+}
+
+func sharedColumns(ctx context.Context, from *DB, table string, columns []string) []string {
+	source, _ := listColumns(ctx, from, table)
+	var out []string
+	for _, c := range columns {
+		if c != "rowid" && slices.Contains(source, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+type rowQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func tableDigest(ctx context.Context, db rowQuerier, table string, columns []string) (uint64, error) {
+	rows, err := db.QueryContext(ctx, `SELECT `+strings.Join(columns, ", ")+` FROM `+table)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var sum uint64
+	values := make([]any, len(columns))
+	ptrs := make([]any, len(columns))
+	for i := range values {
+		ptrs[i] = &values[i]
+	}
+	for rows.Next() {
+		if err := rows.Scan(ptrs...); err != nil {
+			return 0, err
+		}
+		h := sha256.New()
+		for _, v := range values {
+			h.Write([]byte(canonicalValue(v)))
+			h.Write([]byte{0})
+		}
+		sum += binary.BigEndian.Uint64(h.Sum(nil))
+	}
+	return sum, rows.Err()
+}
+
+func canonicalValue(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return "\x01null"
+	case []byte:
+		return string(v)
+	case string:
+		return v
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case float64:
+		return strconv.FormatFloat(v, 'g', -1, 64)
+	case bool:
+		if v {
+			return "1"
+		}
+		return "0"
+	case time.Time:
+		return strconv.FormatInt(v.Unix(), 10)
+	default:
+		return fmt.Sprint(v)
+	}
 }
 
 func copyTable(ctx context.Context, from *DB, to Dialect, tx *sql.Tx, table string, columns []string) (int64, error) {

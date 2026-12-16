@@ -164,10 +164,20 @@ type WorkerBuild struct {
 }
 
 type Database struct {
-	Engine   string `json:"engine"`
-	Location string `json:"location"`
-	FromEnv  bool   `json:"fromEnv"`
-	Copied   int64  `json:"copied,omitempty"`
+	Engine    string             `json:"engine"`
+	Location  string             `json:"location"`
+	FromEnv   bool               `json:"fromEnv"`
+	Migration *DatabaseMigration `json:"migration,omitempty"`
+}
+
+type DatabaseMigration struct {
+	From     string  `json:"from"`
+	To       string  `json:"to"`
+	Tables   int     `json:"tables"`
+	Rows     int64   `json:"rows"`
+	Verified int     `json:"verified"`
+	QueryMS  float64 `json:"queryMs"`
+	Migrated bool    `json:"migrated"`
 }
 
 type Signup struct {

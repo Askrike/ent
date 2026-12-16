@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -18,7 +19,15 @@ func (s *Server) handleGetDatabase(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.databaseSettings())
 }
 
+func (s *Server) handleCheckDatabase(w http.ResponseWriter, r *http.Request) {
+	s.runDatabaseMigration(w, r, s.store.CheckMigration)
+}
+
 func (s *Server) handleSetDatabase(w http.ResponseWriter, r *http.Request) {
+	s.runDatabaseMigration(w, r, s.store.MigrateDatabase)
+}
+
+func (s *Server) runDatabaseMigration(w http.ResponseWriter, r *http.Request, run func(context.Context, string) (store.MigrationReport, error)) {
 	var req struct {
 		Engine string `json:"engine"`
 		URL    string `json:"url"`
@@ -40,22 +49,27 @@ func (s *Server) handleSetDatabase(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "engine must be sqlite or postgres")
 		return
 	}
-	s.log.Info("database: copying everything to a new database and switching to it", "engine", req.Engine)
-	report, err := s.store.SwitchDatabase(r.Context(), url)
+	target := string(store.SQLite)
+	if url != "" {
+		target = store.RedactDatabaseURL(url)
+	}
+	auditDetail(r, "to", target)
+	report, err := run(r.Context(), url)
 	switch {
-	case errors.Is(err, store.ErrDatabaseFromEnv), errors.Is(err, store.ErrDatabaseNotEmpty):
+	case errors.Is(err, store.ErrDatabaseFromEnv), errors.Is(err, store.ErrDatabaseNotEmpty), errors.Is(err, store.ErrDatabaseInUse):
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	case err != nil:
-		s.log.Warn("database: switch failed, still on the old database", "err", err)
-		writeError(w, http.StatusBadGateway, err.Error())
+		s.log.Warn("database migration failed; the server still uses its database", "to", target, "err", err)
+		writeError(w, http.StatusBadGateway, err.Error()+". Nothing changed: the server still uses its current database.")
 		return
 	}
 	out := s.databaseSettings()
-	out.Copied = report.Rows
-	s.log.Info("database: switched", "engine", out.Engine, "location", out.Location, "rows", report.Rows)
-	auditDetail(r, "engine", out.Engine)
-	auditDetail(r, "location", out.Location)
+	out.Migration = &api.DatabaseMigration{From: string(report.Source), To: string(report.Target), Tables: report.Tables, Rows: report.Rows, Verified: report.Verified, QueryMS: report.QueryMS, Migrated: report.Migrated}
 	auditDetail(r, "rows", report.Rows)
+	auditDetail(r, "tables", report.Tables)
+	if report.Migrated {
+		s.log.Info("database migrated", "engine", out.Engine, "location", out.Location, "rows", report.Rows, "tables", report.Tables)
+	}
 	writeJSON(w, http.StatusOK, out)
 }

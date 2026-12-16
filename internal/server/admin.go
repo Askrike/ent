@@ -33,6 +33,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/admin/signup", s.adminAuth(s.handleSetSignup))
 	mux.HandleFunc("GET /api/v1/admin/database", s.adminAuth(s.handleGetDatabase))
 	mux.HandleFunc("PUT /api/v1/admin/database", s.adminAuth(s.handleSetDatabase))
+	mux.HandleFunc("POST /api/v1/admin/database/check", s.adminAuth(s.handleCheckDatabase))
 	mux.HandleFunc("GET /api/v1/admin/update", s.adminAuth(s.handleGetUpdate))
 	mux.HandleFunc("POST /api/v1/admin/update/install", s.adminAuth(s.handleInstallUpdate))
 	mux.HandleFunc("POST /api/v1/admin/workers/{id}/update", s.adminAuth(s.handleUpdateWorker))
