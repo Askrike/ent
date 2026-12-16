@@ -12750,3 +12750,9 @@ video.file-media {
     left: 16px;
   }
 }
+
+@media (max-width: 860px) {
+  .sidebar-pages {
+    display: none;
+  }
+}
