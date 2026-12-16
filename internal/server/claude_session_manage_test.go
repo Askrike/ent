@@ -161,9 +161,7 @@ func TestResumeWithMessageRestoresAndPassesIt(t *testing.T) {
 	}
 	marker := filepath.Join(home, "marker")
 	stub := "#!/bin/sh\nprintf '%s|' \"$@\" > " + marker + "\n"
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(stub), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	installFakeClaude(t, bin, stub)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("TMUX", "")
 	t.Setenv("TMUX_TMPDIR", home)
@@ -179,7 +177,7 @@ func TestResumeWithMessageRestoresAndPassesIt(t *testing.T) {
 	for {
 		got, err := os.ReadFile(marker)
 		if err == nil && len(got) > 0 {
-			if want := "--resume|" + sid + "|keep going, it's 'fine' $HOME|"; string(got) != want {
+			if want := "--resume|" + sid + "|keep going, it's 'fine' $HOME|--channels|plugin:ent@ent|"; string(got) != want {
 				t.Fatalf("got %q want %q", got, want)
 			}
 			break
@@ -218,9 +216,7 @@ func TestResumeKeepsPermissionModeAndModels(t *testing.T) {
 	}
 	marker := filepath.Join(home, "marker")
 	stub := "#!/bin/sh\nprintf '%s|' \"$CLAUDE_CODE_SUBAGENT_MODEL\" \"$@\" > " + marker + "\n"
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(stub), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	installFakeClaude(t, bin, stub)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("TMUX", "")
 	t.Setenv("TMUX_TMPDIR", home)
@@ -233,7 +229,7 @@ func TestResumeKeepsPermissionModeAndModels(t *testing.T) {
 	for {
 		got, err := os.ReadFile(marker)
 		if err == nil && len(got) > 0 {
-			if want := "claude-opus-5-5|--resume|" + sid + "|--permission-mode|acceptEdits|--model|claude-sonnet-5-5|"; string(got) != want {
+			if want := "claude-opus-5-5|--resume|" + sid + "|--permission-mode|acceptEdits|--model|claude-sonnet-5-5|--channels|plugin:ent@ent|"; string(got) != want {
 				t.Fatalf("got %q want %q", got, want)
 			}
 			return

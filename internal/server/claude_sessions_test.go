@@ -202,6 +202,16 @@ func TestImageRefPattern(t *testing.T) {
 	}
 }
 
+func installFakeClaude(t *testing.T, bin, claude string) {
+	t.Helper()
+	agent := "#!/bin/sh\n[ \"$1\" = channel-flag ] && echo '--channels plugin:ent@ent'\n"
+	for name, script := range map[string]string{"claude": claude, "ent-agent": agent} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func runScript(t *testing.T, home, script string) ([]byte, error) {
 	t.Helper()
 	cmd := exec.Command("bash", "-c", script)
@@ -341,9 +351,7 @@ func TestSessionResumeScriptRelaunchesInTranscriptFolder(t *testing.T) {
 	}
 	marker := filepath.Join(home, "marker")
 	stub := "#!/bin/sh\necho \"$PWD $*\" > " + marker + "\n"
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(stub), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	installFakeClaude(t, bin, stub)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("TMUX", "")
 	sockets, err := os.MkdirTemp("", "tmux")
@@ -361,7 +369,7 @@ func TestSessionResumeScriptRelaunchesInTranscriptFolder(t *testing.T) {
 	for {
 		got, err := os.ReadFile(marker)
 		if err == nil && len(got) > 0 {
-			if want := work + " --resume " + sid + "\n"; string(got) != want {
+			if want := work + " --resume " + sid + " --channels plugin:ent@ent\n"; string(got) != want {
 				t.Fatalf("got %q want %q", got, want)
 			}
 			break
