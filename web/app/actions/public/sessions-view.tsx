@@ -327,7 +327,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                     ref((node) => (filterList = node)),
                     on('keydown', (event) => {
                       let next = moveRovingFocus(event, '[role="tab"]')
-                      if (next) selectFilter(next.dataset.tone as Filter)
+                      if (next) selectFilter(next.dataset.filter as Filter)
                     }),
                   ]}
                 >
@@ -341,6 +341,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
                         class="session-filter"
                         id={`session-filter-${item.key}`}
                         aria-controls="session-filter-panel"
+                        data-filter={item.key}
                         data-tone={count > 0 ? item.key : undefined}
                         aria-selected={filter === item.key ? 'true' : 'false'}
                         tabIndex={filter === item.key ? 0 : -1}
