@@ -290,4 +290,4 @@ func claudeStatusFromWindows(windows []api.ClaudeUsageWindow) string {
 	return status
 }
 
-const claudeSignedOutMessage = "Claude no longer accepts this sign-in. Press Add another account and sign in to it again, then remove this one."
+const claudeSignedOutMessage = "Claude signed this account out. Sign in to it again to keep using it."
