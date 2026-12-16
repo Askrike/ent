@@ -454,6 +454,14 @@ func TestTokensExpireAndSignOutEverywhere(t *testing.T) {
 
 	browser := sessionFor(t, s, alice)
 	bobToken := userToken(t, s, bob)
+	for _, sub := range []store.PushSubscription{
+		{Endpoint: "https://push.example/lost-phone", UserID: alice.ID, P256dh: "k", Auth: "a"},
+		{Endpoint: "https://push.example/bob", UserID: bob.ID, P256dh: "k", Auth: "a"},
+	} {
+		if err := s.store.SavePushSubscription(t.Context(), sub); err != nil {
+			t.Fatal(err)
+		}
+	}
 	result := decode[api.SignOutEverywhereResult](t, callBody(s, "POST", "/api/v1/auth/sign-out-everywhere", keep, `{"keepCurrent":true}`))
 	if result.EndedSessions != 1 || result.RevokedTokens != 2 {
 		t.Fatalf("result %+v", result)
@@ -466,6 +474,10 @@ func TestTokensExpireAndSignOutEverywhere(t *testing.T) {
 	}
 	if _, ok := s.tokenPrincipal(t.Context(), bobToken); !ok {
 		t.Fatal("another user's token was revoked")
+	}
+	subs, err := s.store.PushSubscriptions(t.Context())
+	if err != nil || len(subs) != 1 || subs[0].UserID != bob.ID {
+		t.Fatalf("push subscriptions after signing out everywhere: %+v %v", subs, err)
 	}
 	req := httptest.NewRequest("GET", "/api/v1/me", nil)
 	req.AddCookie(browser)

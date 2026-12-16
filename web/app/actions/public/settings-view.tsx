@@ -1254,7 +1254,7 @@ export const SettingsView = clientEntry(
                     mix={on('click', () => {
                       confirm = {
                         title: 'Sign out everywhere?',
-                        body: 'Ends your sessions in every browser, this one included, and revokes all your API tokens, so the CLI and scripts stop working until you sign in again. Sandboxes keep their own access.',
+                        body: 'Signs you out of every browser and app, this one included, turns off notifications on every device, and disconnects the CLI, scripts and connected apps such as Claude until you sign in again. Your sandboxes and Claude sessions keep running.',
                         label: 'Sign out everywhere',
                         action: async () => {
                           await api('/api/v1/auth/sign-out-everywhere', { method: 'POST', body: { keepCurrent: false } })

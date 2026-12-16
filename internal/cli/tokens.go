@@ -94,8 +94,8 @@ func tokensCmd() *cobra.Command {
 	var keepThis bool
 	everywhereCmd := &cobra.Command{
 		Use:   "revoke-all",
-		Short: "Sign out everywhere: end every dashboard session and revoke every API token",
-		Long:  "Ends your sessions in every browser and revokes all your API tokens, this CLI's included unless --keep-this is given. Sandboxes keep their own access.",
+		Short: "Sign out everywhere: every browser, app and API token",
+		Long:  "Signs you out of every browser and app, turns off notifications on every device and revokes all your API tokens and connected apps, this CLI's token included unless --keep-this is given. Your sandboxes and Claude sessions keep running.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := mustClient()
@@ -111,7 +111,7 @@ func tokensCmd() *cobra.Command {
 				client.SaveConfig(cfg)
 			}
 			return output(result, func() {
-				success("ended %d browser sessions and revoked %d API tokens", result.EndedSessions, result.RevokedTokens)
+				success("signed out of %s and revoked %s", plural(result.EndedSessions, "browser"), plural(result.RevokedTokens, "API token"))
 				if !keepThis {
 					fmt.Println(dim("  This CLI is signed out too: run ent login to sign in again."))
 				}

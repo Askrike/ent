@@ -332,6 +332,18 @@ func (s *Store) SignOutEverywhere(ctx context.Context, userID, keepSessionHash, 
 	if err != nil {
 		return 0, 0, err
 	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM oauth_grants WHERE user_id = ? AND token_id != ?`, userID, keepTokenID); err != nil {
+		return 0, 0, err
+	}
+	for _, q := range []string{
+		`DELETE FROM oauth_codes WHERE user_id = ?`,
+		`DELETE FROM device_codes WHERE user_id = ?`,
+		`DELETE FROM push_subscriptions WHERE user_id = ?`,
+	} {
+		if _, err := tx.ExecContext(ctx, q, userID); err != nil {
+			return 0, 0, err
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return 0, 0, err
 	}
