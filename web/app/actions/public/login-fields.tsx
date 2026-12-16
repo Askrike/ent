@@ -15,6 +15,7 @@ export function LoginFieldInput(
   let props = {
     class: totp ? 'input mono' : 'input',
     name: `field:${entry.name}`,
+    'aria-label': entry.label,
     required: options.required,
     autocomplete,
     autocapitalize: totp ? ('characters' as const) : ('off' as const),
