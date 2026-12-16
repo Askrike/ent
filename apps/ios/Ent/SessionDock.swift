@@ -372,6 +372,7 @@ struct PromptCard: View {
 
 struct PromptOptionStyle: ButtonStyle {
     let prominent: Bool
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -380,7 +381,7 @@ struct PromptOptionStyle: ButtonStyle {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(prominent ? Color.accentColor : Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.5)
     }
 }
 
@@ -438,6 +439,7 @@ struct LoginCard: View {
                 Label("Use \(login.account)", systemImage: "key.fill").frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(PromptOptionStyle(prominent: true))
+            .disabled(model.answering)
         }
         let others = model.otherSavedLogins(for: request)
         if !others.isEmpty {
@@ -451,6 +453,7 @@ struct LoginCard: View {
                 Label("Use a Login Saved for Another Site", systemImage: "key").frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(PromptOptionStyle(prominent: false))
+            .disabled(model.answering)
         }
         Button {
             showingForm = true
@@ -458,6 +461,7 @@ struct LoginCard: View {
             Label("Enter \(request.formTitle)", systemImage: "person.text.rectangle").frame(maxWidth: .infinity, alignment: .leading)
         }
         .buttonStyle(PromptOptionStyle(prominent: saved.isEmpty))
+        .disabled(model.answering)
         if request.state == .signingIn {
             Button {
                 Task { await model.answer(request, .done) }
@@ -465,6 +469,7 @@ struct LoginCard: View {
                 Label("I've Signed In", systemImage: "checkmark.circle").frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(PromptOptionStyle(prominent: false))
+            .disabled(model.answering)
         } else {
             Button {
                 Task {
@@ -476,6 +481,7 @@ struct LoginCard: View {
                 Label("Sign In on a Remote Desktop", systemImage: "display").frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(PromptOptionStyle(prominent: false))
+            .disabled(model.answering)
         }
         Button(role: .destructive) {
             Task { await model.answer(request, .decline) }
@@ -811,6 +817,7 @@ struct Composer: View {
     @State private var dictation = Dictation()
     @State private var picked: [PhotosPickerItem] = []
     @FocusState private var focused: Bool
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -867,6 +874,9 @@ struct Composer: View {
         .sensoryFeedback(.impact(weight: .light), trigger: sent)
         .onAppear { draft = Drafts.load(model.key) }
         .onDisappear { Drafts.save(draft, for: model.key) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { Drafts.save(draft, for: model.key) }
+        }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }
             picked = []

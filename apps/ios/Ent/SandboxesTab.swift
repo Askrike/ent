@@ -388,7 +388,7 @@ struct NewSandboxView: View {
     init(account: Account, template: String?, onCreated: @escaping (Sandbox) -> Void) {
         self.account = account
         self.onCreated = onCreated
-        _size = State(initialValue: account.sizes.contains { $0.name == "medium" } ? "medium" : (account.sizes.first?.name ?? "medium"))
+        _size = State(initialValue: SandboxSize.preferred(in: account.sizes))
         _template = State(initialValue: template ?? "")
     }
 
@@ -423,6 +423,9 @@ struct NewSandboxView: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(option.name.capitalized).foregroundStyle(.primary)
                                         Text(option.summary).font(.caption).foregroundStyle(.secondary)
+                                        if !option.hint.isEmpty {
+                                            Text(option.hint).font(.caption).foregroundStyle(.secondary)
+                                        }
                                     }
                                     Spacer()
                                     if size == option.name {

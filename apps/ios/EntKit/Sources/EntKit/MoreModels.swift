@@ -331,13 +331,32 @@ public struct SandboxSize: Codable, Sendable, Equatable, Identifiable, Hashable 
     public var cpus: Int
     public var memoryMB: Int
     public var diskGB: Int
+    public var price: String
+    public var isDefault: Bool
     public var id: String { name }
 
-    public init(name: String, cpus: Int, memoryMB: Int, diskGB: Int) {
+    enum CodingKeys: String, CodingKey {
+        case name, cpus, memoryMB, diskGB, price
+        case isDefault = "default"
+    }
+
+    public init(name: String, cpus: Int, memoryMB: Int, diskGB: Int, price: String = "", isDefault: Bool = false) {
         self.name = name
         self.cpus = cpus
         self.memoryMB = memoryMB
         self.diskGB = diskGB
+        self.price = price
+        self.isDefault = isDefault
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decode(String.self, forKey: .name)
+        cpus = c.value(.cpus, or: 0)
+        memoryMB = c.value(.memoryMB, or: 0)
+        diskGB = c.value(.diskGB, or: 0)
+        price = c.value(.price, or: "")
+        isDefault = c.value(.isDefault, or: false)
     }
 
     public static let defaults = [
@@ -346,8 +365,25 @@ public struct SandboxSize: Codable, Sendable, Equatable, Identifiable, Hashable 
         SandboxSize(name: "large", cpus: 8, memoryMB: 16384, diskGB: 100)
     ]
 
+    public static func preferred(in sizes: [SandboxSize]) -> String {
+        sizes.first(where: \.isDefault)?.name ?? sizes.first { $0.name == "medium" }?.name ?? sizes.first?.name ?? "medium"
+    }
+
     public var summary: String {
         "\(cpus) CPU · \(memoryMB / 1024) GB · \(diskGB) GB disk"
+    }
+
+    public var blurb: String {
+        switch name {
+        case "small": "Scripts and quick fixes"
+        case "medium": "Most agent sessions"
+        case "large": "Big builds and test suites"
+        default: ""
+        }
+    }
+
+    public var hint: String {
+        [price, blurb].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 

@@ -3,6 +3,20 @@ import Testing
 @testable import EntKit
 
 @Suite struct SSEParserTests {
+    @Test func decodesSizePricesAndTheServerDefault() throws {
+        let json = #"[{"name":"small","cpus":2,"memoryMB":4096,"diskGB":30,"price":"$0.018/h","default":true},{"name":"medium","cpus":4,"memoryMB":8192,"diskGB":50,"price":"$0.036/h"}]"#
+        let sizes = try JSON.decoder().decode([SandboxSize].self, from: Data(json.utf8))
+        #expect(sizes.map(\.price) == ["$0.018/h", "$0.036/h"])
+        #expect(SandboxSize.preferred(in: sizes) == "small")
+        #expect(sizes[0].hint == "$0.018/h · Scripts and quick fixes")
+        let plain = try JSON.decoder().decode([SandboxSize].self, from: Data(#"[{"name":"small","cpus":2,"memoryMB":4096,"diskGB":30},{"name":"medium","cpus":4,"memoryMB":8192,"diskGB":50}]"#.utf8))
+        #expect(SandboxSize.preferred(in: plain) == "medium")
+        #expect(plain[1].hint == "Most agent sessions")
+        #expect(SandboxSize.preferred(in: []) == "medium")
+        let cached = try JSON.decoder().decode([SandboxSize].self, from: JSON.encoder().encode(sizes))
+        #expect(cached == sizes)
+    }
+
     @Test func parsesEventsSplitAcrossChunks() {
         var parser = SSEParser()
         let text = ": connected\n\nevent: hello\ndata: {\"a\":1}\n\ndata: line one\ndata: line two\n\n"
