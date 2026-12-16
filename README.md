@@ -496,7 +496,7 @@ The **MCP server** gives any MCP client:
 - **Sandboxes:** `list_sandboxes`, `create_sandbox` (a size, a custom size or `from` a template), `fork_sandbox`, `get_sandbox`, `start_sandbox`, `stop_sandbox`, `delete_sandbox`, `list_workers`
 - **Templates:** `save_template`, `list_templates`
 - **Work:** `exec`, `write_file`, `read_file` (pages through large files), `host_port`, `unhost_port`
-- **Claude sessions:** `start_session`, `send_message` (now, or later with `at`), `get_session`, `list_sessions`, `stop_session`
+- **Claude sessions:** `start_session`, `send_message` (now, or later with `at`), `get_session`, `list_sessions`, `mark_read`, `stop_session`
 - **Routines:** `list_routines`, `create_routine`, `run_routine`, `delete_routine`
 - **Desktop:** `desktop_screenshot`, `desktop_click`, `desktop_move`, `desktop_drag`, `desktop_scroll`, `desktop_type`, `desktop_key`, `desktop_launch`, `desktop_windows`, `desktop_focus`
 
