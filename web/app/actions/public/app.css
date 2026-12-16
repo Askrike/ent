@@ -12163,14 +12163,8 @@ video.file-media {
   font-variant-numeric: tabular-nums;
 }
 
-.row-link::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-}
-
 .clickable-row {
-  position: relative;
+  cursor: pointer;
 }
 
 .pager {

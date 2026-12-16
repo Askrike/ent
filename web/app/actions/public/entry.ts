@@ -2,11 +2,13 @@ import { detectMultipleImportMapSupport, importModule, preloadShim } from 'remix
 import { run } from 'remix/component'
 
 import { installQuietTraversals } from './quiet-back.ts'
+import { installRowLinks } from './row-links.ts'
 import { universalZone } from './routine-format.ts'
 import { forgetOtherAccounts } from './signed-in-account.ts'
 
 forgetOtherAccounts(document.querySelector<HTMLElement>('.app[data-account]')?.dataset.account)
 installQuietTraversals()
+installRowLinks()
 
 const app = run({
   async loadModule(moduleUrl, exportName) {
