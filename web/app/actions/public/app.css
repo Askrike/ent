@@ -12713,6 +12713,17 @@ video.file-media {
   font-weight: 500;
 }
 
+@media (pointer: coarse) {
+  .public-links a {
+    position: relative;
+  }
+  .public-links a::before {
+    content: '';
+    position: absolute;
+    inset: -10px -6px;
+  }
+}
+
 .auth-links {
   position: absolute;
   inset: auto auto 18px 28px;
