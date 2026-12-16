@@ -84,6 +84,7 @@ func Run(ctx context.Context, root string) error {
 	go w.serveMetadata(ctx)
 	go w.images.Ensure(ctx)
 	go w.statsLoop(ctx)
+	go w.selfUpdateLoop(ctx)
 	backoff := time.Second
 	for ctx.Err() == nil {
 		start := time.Now()
@@ -108,7 +109,7 @@ func Run(ctx context.Context, root string) error {
 
 func (w *Worker) fetchAgent(ctx context.Context) error {
 	arch := nodeInfo(w.paths).Arch
-	changed, err := downloadAgent(ctx, http.DefaultClient, w.cfg.URL+"/download/ent-agent-linux-"+arch, w.paths.Agent())
+	changed, err := downloadBinary(ctx, http.DefaultClient, w.cfg.URL+"/download/ent-agent-linux-"+arch, w.paths.Agent())
 	if changed {
 		w.log.Info("downloaded ent-agent from the control plane")
 	}
@@ -170,6 +171,7 @@ func (w *Worker) connect(ctx context.Context) error {
 	}
 	w.log.Info("connected to control plane", "url", w.cfg.URL, "node", w.cfg.Name)
 	go w.refreshAgent(connCtx)
+	go w.checkSelfUpdate(connCtx)
 	go func() {
 		for {
 			stream, err := sess.Accept()

@@ -456,6 +456,17 @@ func workerCmd() *cobra.Command {
 			return worker.InstallUnit(dataDir)
 		},
 	}
+	var updateSum string
+	installUpdateCmd := &cobra.Command{
+		Use:    "install-update",
+		Short:  "Install the worker build that the worker downloaded from the control plane and restart the service, restoring the old build if the new one does not stay up",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return worker.InstallUpdate(dataDir, updateSum)
+		},
+	}
+	installUpdateCmd.Flags().StringVar(&updateSum, "sha256", "", "sha256 of the downloaded build, as the worker checked it")
 	writeUnitsCmd := &cobra.Command{
 		Use:   "write-units <dir>",
 		Short: "Write the ent-worker service and the sandbox slice into a directory, for systems that manage their own units such as NixOS",
@@ -479,7 +490,7 @@ func workerCmd() *cobra.Command {
 	leaveCmd.Flags().BoolVar(&purge, "purge", false, "also delete images and downloads in the data directory")
 	leaveCmd.Flags().BoolVarP(&yes, "yes", "y", false, "do not ask for confirmation")
 	cmd.PersistentFlags().StringVar(&dataDir, "data", worker.DefaultDataDir, "worker data directory")
-	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, reserveCmd(), rmCmd, rebuildCmd, joinCmd, runCmd, installUnitCmd, writeUnitsCmd, leaveCmd)
+	cmd.AddCommand(addCmd, lsCmd, stateCmd("drain", "Stop placing sandboxes on a worker; its stopped sandboxes move elsewhere when started", api.NodeDraining), stateCmd("resume", "Allow new sandboxes on a worker again", api.NodeOnline), groupCmd, reserveCmd(), rmCmd, rebuildCmd, joinCmd, runCmd, installUnitCmd, installUpdateCmd, writeUnitsCmd, leaveCmd)
 	return cmd
 }
 

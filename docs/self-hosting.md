@@ -332,7 +332,9 @@ Edit [`internal/worker/image/provision.sh`](../internal/worker/image/provision.s
 
 ### Updating
 
-On the machine you ran `install-server.sh` on, run that command again: it updates the server and its own worker. On other workers, run the install command again without a join token to replace the binary and restart the worker:
+Workers keep themselves in step with the control plane. Each time a worker connects, and every 30 minutes, it downloads the control plane's `ent-linux-<arch>` from `/download/` and compares it with its own binary. When they differ, it checks the build (against its signature when the worker's binary carries a release public key, and otherwise only over `https`) and hands the install to a short-lived `ent-worker-update` systemd unit, since the hardened worker service cannot write `/usr/local/bin`. That unit keeps the old binary as `ent.old`, installs the new one and restarts `ent-worker`; running sandboxes keep running and the worker takes them back when it starts. If the restarted worker does not stay up for 30 seconds, the old binary comes back and that build is not tried again for 6 hours (`journalctl -u ent-worker-update` says why). Workers built from source (`dev`) and workers whose unit NixOS manages never replace themselves.
+
+To update by hand, on the machine you ran `install-server.sh` on, run that command again: it updates the server and its own worker. On other workers, run the install command again without a join token to replace the binary and restart the worker:
 
 ```sh
 curl -fsSL https://ent.example.com/install.sh | sudo sh

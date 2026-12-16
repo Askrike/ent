@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-func downloadAgent(ctx context.Context, client *http.Client, url, dst string) (bool, error) {
+func downloadBinary(ctx context.Context, client *http.Client, url, dst string) (bool, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return false, err
@@ -30,7 +30,7 @@ func downloadAgent(ctx context.Context, client *http.Client, url, dst string) (b
 		return false, nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("download ent-agent: %s", resp.Status)
+		return false, fmt.Errorf("download %s: %s", filepath.Base(dst), resp.Status)
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return false, err
@@ -42,7 +42,7 @@ func downloadAgent(ctx context.Context, client *http.Client, url, dst string) (b
 	defer os.Remove(tmp.Name())
 	n, err := io.Copy(tmp, resp.Body)
 	if err == nil && resp.ContentLength >= 0 && n != resp.ContentLength {
-		err = fmt.Errorf("download ent-agent: got %d of %d bytes", n, resp.ContentLength)
+		err = fmt.Errorf("download %s: got %d of %d bytes", filepath.Base(dst), n, resp.ContentLength)
 	}
 	if err == nil {
 		err = tmp.Chmod(0o755)

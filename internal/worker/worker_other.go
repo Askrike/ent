@@ -28,4 +28,6 @@ func Leave(ctx context.Context, root string, purge bool) error { return errLinux
 
 func InstallUnit(root string) error { return errLinuxOnly }
 
+func InstallUpdate(root, sum string) error { return errLinuxOnly }
+
 func WriteUnits(root, dir string) error { return errLinuxOnly }

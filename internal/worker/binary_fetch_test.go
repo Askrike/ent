@@ -27,17 +27,17 @@ func TestDownloadAgentRefreshesOnlyWhenTheServerHasANewBuild(t *testing.T) {
 	dst := filepath.Join(t.TempDir(), "bin", "ent-agent")
 	ctx := context.Background()
 
-	changed, err := downloadAgent(ctx, srv.Client(), srv.URL, dst)
+	changed, err := downloadBinary(ctx, srv.Client(), srv.URL, dst)
 	if err != nil || !changed {
 		t.Fatalf("first download: changed=%v err=%v", changed, err)
 	}
-	changed, err = downloadAgent(ctx, srv.Client(), srv.URL, dst)
+	changed, err = downloadBinary(ctx, srv.Client(), srv.URL, dst)
 	if err != nil || changed || full.Load() != 1 {
 		t.Fatalf("unchanged build was downloaded again: changed=%v err=%v downloads=%d", changed, err, full.Load())
 	}
 
 	body, etag = []byte("agent v2"), `"v2"`
-	changed, err = downloadAgent(ctx, srv.Client(), srv.URL, dst)
+	changed, err = downloadBinary(ctx, srv.Client(), srv.URL, dst)
 	if err != nil || !changed {
 		t.Fatalf("new build: changed=%v err=%v", changed, err)
 	}
@@ -63,7 +63,7 @@ func TestDownloadAgentRedownloadsWhenTheCachedBinaryIsMissing(t *testing.T) {
 	defer srv.Close()
 	dst := filepath.Join(t.TempDir(), "ent-agent")
 	os.WriteFile(dst+".etag", []byte(`"v1"`), 0o644)
-	if changed, err := downloadAgent(context.Background(), srv.Client(), srv.URL, dst); err != nil || !changed {
+	if changed, err := downloadBinary(context.Background(), srv.Client(), srv.URL, dst); err != nil || !changed {
 		t.Fatalf("changed=%v err=%v", changed, err)
 	}
 }
@@ -75,7 +75,7 @@ func TestDownloadAgentKeepsTheCachedBinaryOnErrors(t *testing.T) {
 	defer srv.Close()
 	dst := filepath.Join(t.TempDir(), "ent-agent")
 	os.WriteFile(dst, []byte("agent v1"), 0o755)
-	if _, err := downloadAgent(context.Background(), srv.Client(), srv.URL, dst); err == nil {
+	if _, err := downloadBinary(context.Background(), srv.Client(), srv.URL, dst); err == nil {
 		t.Fatal("expected an error")
 	}
 	if got, _ := os.ReadFile(dst); string(got) != "agent v1" {

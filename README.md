@@ -140,7 +140,7 @@ Routines run Claude on a cron schedule, an interval, once at a set time, on ever
 
 **Running it**
 - **One command to install.** `install-server.sh` checks your DNS and ports, starts the control plane with HTTPS, makes the same machine a worker and hands you a one-time setup link.
-- **Self-registering workers.** One `curl …/install.sh | sudo sh` command from **Add worker** turns any KVM-capable Linux box into a worker. Workers only connect outward, so they work behind NAT or at home.
+- **Self-registering workers.** One `curl …/install.sh | sudo sh` command from **Add worker** turns any KVM-capable Linux box into a worker. Workers only connect outward, so they work behind NAT or at home, and they update themselves to the control plane's build without stopping sandboxes.
 - **Teams with quotas.** People sign in with GitHub. The admin decides who may, and how many vCPUs, how much memory and how much disk each person gets. Everyone brings their own Claude and GitHub, so sandboxes carry only their owner's credentials.
 - **One binary.** `ent` is the CLI, the control plane and the worker. Go and SQLite, no Kubernetes.
 
