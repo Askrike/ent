@@ -10,15 +10,15 @@
 </p>
 
 <p align="center">
+  Self-host it, or use the hosted version at <a href="https://ent.garden"><b>ent.garden</b></a>.
+</p>
+
+<p align="center">
   <a href="https://github.com/Askrike/ent/stargazers"><img src="https://img.shields.io/github/stars/Askrike/ent?style=flat&logo=github&color=3f6212" alt="GitHub stars"></a>
   <img src="https://img.shields.io/badge/go-1.27-00ADD8?logo=go&logoColor=white" alt="Go 1.27">
   <img src="https://img.shields.io/badge/microVMs-Cloud%20Hypervisor-5b6b3a" alt="Cloud Hypervisor microVMs">
   <img src="https://img.shields.io/badge/self--hosted-one%20binary-a16207" alt="Self-hosted, one binary">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-lightgrey" alt="Apache-2.0 license"></a>
-</p>
-
-<p align="center">
-  <a href="https://ent.garden"><b>Don't want to run servers? Use hosted ent at ent.garden →</b></a>
 </p>
 
 <p align="center">
@@ -151,7 +151,7 @@ Routines run Claude on a cron schedule, an interval, once at a set time, on ever
 
 ## Quickstart
 
-> **Rather not run your own servers?** [ent.garden](https://ent.garden) is hosted ent: sign in and start a sandbox, nothing to install.
+To skip the setup, use the hosted version at [ent.garden](https://ent.garden).
 
 You need a Linux server with a domain name. If it has KVM (bare metal, or a VM with nested virtualization), it runs sandboxes too, so one machine is enough to start. x86-64 and arm64 both work.
 
