@@ -9,6 +9,7 @@ import { formatMemory } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
 import { SignupCard } from './signup-card.tsx'
+import { UpdateCard } from './update-card.tsx'
 import { every } from './poll.ts'
 import type { AdminOverview, PageRef, Worker } from './types.ts'
 import { Meter, StatTile } from './ui.tsx'
@@ -53,6 +54,17 @@ export const AdminOverviewView = clientEntry(import.meta.url, function AdminOver
     return (
       <div class="page admin-page">
         <AdminTabs current="overview" pages={handle.props.pages} />
+
+        {o.update?.available && (
+          <UpdateCard
+            update={o.update}
+            now={now}
+            onChange={(update) => {
+              overview = { ...overview, update }
+              handle.update()
+            }}
+          />
+        )}
 
         <div class="stat-tiles admin-tiles">
           <StatTile label="Users">
@@ -157,6 +169,16 @@ export const AdminOverviewView = clientEntry(import.meta.url, function AdminOver
             refresh()
           }}
         />
+        {o.update && !o.update.available && (
+          <UpdateCard
+            update={o.update}
+            now={now}
+            onChange={(update) => {
+              overview = { ...overview, update }
+              handle.update()
+            }}
+          />
+        )}
       </div>
     )
   }

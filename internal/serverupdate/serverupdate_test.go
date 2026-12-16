@@ -194,3 +194,14 @@ func TestServiceUnitQuotesArguments(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestTimerSettingsComeFromItsServiceUnit(t *testing.T) {
+	unit := ServiceUnit("/usr/local/bin/ent", []string{"server", "update", "--channel", "edge", "--from", "https://mirror.example.com/ent builds", "--public-key=abc+/=", "--health-url", "https://x"})
+	channel, from, key := unitSettings(unit)
+	if channel != "edge" || from != "https://mirror.example.com/ent builds" || key != "abc+/=" {
+		t.Fatalf("got %q %q %q from %s", channel, from, key, unit)
+	}
+	if channel, from, key := unitSettings(ServiceUnit("/usr/local/bin/ent", []string{"server", "update"})); channel != "" || from != "" || key != "" {
+		t.Fatalf("defaults %q %q %q", channel, from, key)
+	}
+}

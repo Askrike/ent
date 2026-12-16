@@ -14,6 +14,7 @@ var settingClasses = map[string]SettingClass{
 	"secret":            SettingSecret,
 	"github":            SettingSecret,
 	"github-last-event": SettingPlain,
+	"server-update":     SettingPlain,
 	"password":          SettingSecret,
 	"push_vapid":        SettingSecret,
 	"claude":            SettingSecret,

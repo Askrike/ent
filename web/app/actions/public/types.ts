@@ -446,6 +446,19 @@ export interface AdminOverview {
   flags: AbuseFlag[]
   thresholds: AbuseThresholds
   signup: SignupSettings
+  update?: ServerUpdate
+}
+
+export interface ServerUpdate {
+  channel: string
+  current: string
+  latest?: string
+  latestCommit?: string
+  available: boolean
+  checkedAt?: string
+  error?: string
+  install: 'timer' | 'docker' | 'manual'
+  installing?: boolean
 }
 
 export interface SignupSettings {

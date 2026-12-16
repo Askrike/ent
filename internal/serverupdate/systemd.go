@@ -80,3 +80,23 @@ func systemctl(args ...string) error {
 	}
 	return nil
 }
+
+func TimerInstalled() bool {
+	_, err := os.Stat(unitDir + TimerName)
+	return err == nil
+}
+
+func TimerSettings() (channel, from, publicKey string) {
+	b, err := os.ReadFile(unitDir + serviceName)
+	if err != nil {
+		return "", "", ""
+	}
+	return unitSettings(string(b))
+}
+
+func StartUpdate() error {
+	if out, err := exec.Command("systemctl", "start", "--no-block", serviceName).CombinedOutput(); err != nil {
+		return fmt.Errorf("systemctl start %s: %v: %s", serviceName, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}

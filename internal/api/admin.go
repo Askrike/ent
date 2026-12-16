@@ -113,24 +113,37 @@ type TopUser struct {
 }
 
 type AdminOverview struct {
-	Signups         []DayCount  `json:"signups"`
-	Users           int         `json:"users"`
-	Active7d        int         `json:"active7d"`
-	Active30d       int         `json:"active30d"`
-	Suspended       int         `json:"suspended"`
-	Running         int         `json:"running"`
-	RunningCPUs     int         `json:"runningCPUs"`
-	RunningMemoryMB int         `json:"runningMemoryMB"`
-	CapacityCPUs    int         `json:"capacityCPUs"`
-	CapacityMemMB   int         `json:"capacityMemoryMB"`
-	Workers         int         `json:"workers"`
-	WorkersOnline   int         `json:"workersOnline"`
-	StartedToday    int         `json:"startedToday"`
-	CreatedToday    int         `json:"createdToday"`
-	TopUsers        []TopUser   `json:"topUsers"`
-	Flags           []AbuseFlag `json:"flags"`
-	Thresholds      Thresholds  `json:"thresholds"`
-	Signup          Signup      `json:"signup"`
+	Signups         []DayCount    `json:"signups"`
+	Users           int           `json:"users"`
+	Active7d        int           `json:"active7d"`
+	Active30d       int           `json:"active30d"`
+	Suspended       int           `json:"suspended"`
+	Running         int           `json:"running"`
+	RunningCPUs     int           `json:"runningCPUs"`
+	RunningMemoryMB int           `json:"runningMemoryMB"`
+	CapacityCPUs    int           `json:"capacityCPUs"`
+	CapacityMemMB   int           `json:"capacityMemoryMB"`
+	Workers         int           `json:"workers"`
+	WorkersOnline   int           `json:"workersOnline"`
+	StartedToday    int           `json:"startedToday"`
+	CreatedToday    int           `json:"createdToday"`
+	TopUsers        []TopUser     `json:"topUsers"`
+	Flags           []AbuseFlag   `json:"flags"`
+	Thresholds      Thresholds    `json:"thresholds"`
+	Signup          Signup        `json:"signup"`
+	Update          *ServerUpdate `json:"update,omitempty"`
+}
+
+type ServerUpdate struct {
+	Channel      string     `json:"channel"`
+	Current      string     `json:"current"`
+	Latest       string     `json:"latest,omitempty"`
+	LatestCommit string     `json:"latestCommit,omitempty"`
+	Available    bool       `json:"available"`
+	CheckedAt    *time.Time `json:"checkedAt,omitempty"`
+	Error        string     `json:"error,omitempty"`
+	Install      string     `json:"install"`
+	Installing   bool       `json:"installing,omitempty"`
 }
 
 type Signup struct {

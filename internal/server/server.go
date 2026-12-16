@@ -33,6 +33,9 @@ type Config struct {
 	PreviewDomain     string
 	WebUpstream       string
 	WebDir            string
+	UpdateChannel     string
+	UpdatePublicKey   string
+	UpdateFrom        string
 	DistDir           string
 	AdminGitHub       string
 	AutoTLS           bool
@@ -490,6 +493,7 @@ func (s *Server) Run(ctx context.Context) error {
 	go s.jobs.loop(ctx)
 	go s.runClock(ctx)
 	go s.setUpGitHubEvents(ctx)
+	go s.updateCheckLoop(ctx)
 	go s.abuseLoop(ctx)
 	go s.claudeAutoSwitchLoop(ctx)
 	go s.checkpointUsageLoop(ctx)
