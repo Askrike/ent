@@ -356,11 +356,19 @@ func TestDrainSerialCopiesIntoACappedLogUntilTheVMExits(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer vmm.Process.Kill()
+	execDeadline := time.Now().Add(5 * time.Second)
+	for !pidAlive(vmm.Process.Pid, dir) {
+		if time.Now().After(execDeadline) {
+			t.Fatal("the stand-in VMM never started")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 	go func() {
 		c, err := l.Accept()
 		if err != nil {
 			return
 		}
+		l.Close()
 		chunk := bytes.Repeat([]byte("flood flood flood\n"), 4096)
 		for i := 0; i < 200; i++ {
 			c.Write(chunk)
