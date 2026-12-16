@@ -237,3 +237,63 @@ func needQemuTools(t *testing.T) {
 		}
 	}
 }
+
+func layeredExport(t *testing.T, src *Manager, id string) *bufio.Reader {
+	t.Helper()
+	pr, pw := io.Pipe()
+	go func() { pw.CloseWithError(src.ExportLayers(id, pw)) }()
+	exported := bufio.NewReader(pr)
+	var head api.WorkerMessage
+	if err := agentproto.ReadJSONLine(exported, &head); err != nil || head.Error != "" {
+		t.Fatalf("export refused: %v %s", err, head.Error)
+	}
+	return exported
+}
+
+func TestARestoredSandboxForgetsWhereItCameFrom(t *testing.T) {
+	needQemuTools(t)
+	src, dst := testManager(t), testManager(t)
+	os.MkdirAll(src.paths.Images(), 0o700)
+	os.MkdirAll(dst.paths.Images(), 0o700)
+	base := filepath.Join(src.paths.Images(), "base-100.raw")
+	sparseBase(t, base)
+	disk := overlaySandbox(t, src, "sborig", base)
+	v, _ := src.get("sborig")
+	v.ForkOf = "sbsomeoneelse"
+	if _, err := dst.importDisk(api.SandboxSpec{ID: "sbback", Name: "back", DiskGB: 1, Restore: true}, layeredExport(t, src, "sborig")); err != nil {
+		t.Fatal(err)
+	}
+	restored, _ := dst.get("sbback")
+	if restored.ForkOf != "" {
+		t.Fatalf("the restored sandbox claims to be a fork of %q", restored.ForkOf)
+	}
+	if out := qemuImg(t, "compare", disk, filepath.Join(dst.dir("sbback"), restored.Disk)); !strings.Contains(out, "identical") {
+		t.Fatalf("the restored disk differs: %s", out)
+	}
+}
+
+func TestARestoreLargerThanItsSandboxIsRefused(t *testing.T) {
+	needQemuTools(t)
+	src, dst := testManager(t), testManager(t)
+	os.MkdirAll(src.paths.Images(), 0o700)
+	os.MkdirAll(dst.paths.Images(), 0o700)
+	base := filepath.Join(src.paths.Images(), "base-100.raw")
+	sparseBase(t, base)
+	v, err := src.reserve(api.SandboxSpec{ID: "sbbig", Name: "big", DiskGB: 1, NoBoot: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(src.dir("sbbig"), 0o700)
+	qemuImg(t, "create", "-q", "-f", "qcow2", "-F", "raw", "-b", base, filepath.Join(src.dir("sbbig"), "disk.qcow2"), "5G")
+	v.Disk, v.Base = "disk.qcow2", base
+	_, err = dst.importDisk(api.SandboxSpec{ID: "sbsmall", Name: "small", DiskGB: 1, Restore: true}, layeredExport(t, src, "sbbig"))
+	if err == nil || !strings.Contains(err.Error(), "5 GB") {
+		t.Fatalf("a 5 GB disk was restored into a 1 GB sandbox: %v", err)
+	}
+	if _, serr := os.Stat(dst.dir("sbsmall")); !os.IsNotExist(serr) {
+		t.Fatal("the refused restore left its files behind")
+	}
+	if bases, _ := filepath.Glob(filepath.Join(dst.paths.Images(), "base-*.raw")); len(bases) != 0 {
+		t.Fatalf("the refused restore kept its base image: %v", bases)
+	}
+}

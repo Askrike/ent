@@ -757,3 +757,56 @@ func unreachable(ctx context.Context, base string, err error) error {
 	}
 	return &UnreachableError{URL: base, Err: err}
 }
+
+func (c *Client) raw(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.URL+path, body)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/octet-stream")
+	}
+	if c.Token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, unreachable(ctx, c.URL, err)
+	}
+	if resp.StatusCode >= 300 {
+		defer resp.Body.Close()
+		var e api.Error
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		if json.Unmarshal(raw, &e) != nil || e.Error == "" {
+			e.Error = resp.Status
+		}
+		return nil, apiError(resp.StatusCode, e.Error, path)
+	}
+	return resp, nil
+}
+
+func (c *Client) DownloadBackup(ctx context.Context, id string, w io.Writer) (int64, error) {
+	resp, err := c.raw(ctx, http.MethodGet, sandboxPath(id)+"/backup", nil)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	return io.Copy(w, resp.Body)
+}
+
+func (c *Client) RestoreSandbox(ctx context.Context, backup io.Reader, name, size string) (api.Sandbox, error) {
+	q := url.Values{}
+	if name != "" {
+		q.Set("name", name)
+	}
+	if size != "" {
+		q.Set("size", size)
+	}
+	var out api.Sandbox
+	resp, err := c.raw(ctx, http.MethodPost, sandboxesPath+"/restore?"+q.Encode(), backup)
+	if err != nil {
+		return out, err
+	}
+	defer resp.Body.Close()
+	return out, json.NewDecoder(resp.Body).Decode(&out)
+}

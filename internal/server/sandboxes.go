@@ -603,6 +603,9 @@ func (s *Server) startSandbox(ctx context.Context, rec store.SandboxRecord) (sto
 	if rec.State != api.SandboxStopped && rec.State != api.SandboxError {
 		return rec, false, failWith(http.StatusConflict, "sandbox is "+string(rec.State))
 	}
+	if err := s.backupBusy(rec.ID); err != nil {
+		return rec, false, err
+	}
 	if !s.hub.Connected(rec.NodeID) {
 		return rec, false, noRoomFailure(s.offline("the worker "+rec.NodeName), fmt.Sprintf("%s can't start right now because the machine it runs on is offline. Try again in a few minutes.", rec.Name))
 	}
@@ -745,6 +748,10 @@ func (s *Server) handleDeleteSandbox(w http.ResponseWriter, r *http.Request) {
 	}
 	if rec.State == api.SandboxMoving {
 		writeError(w, http.StatusConflict, rec.Name+" is moving to another worker; delete it once it has arrived")
+		return
+	}
+	if err := s.backupBusy(rec.ID); err != nil {
+		writeFailure(w, err)
 		return
 	}
 	s.auditForeignSandbox(r, rec, "sandbox.delete", nil)

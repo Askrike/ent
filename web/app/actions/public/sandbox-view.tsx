@@ -949,6 +949,26 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
                   onMoved={handle.props.onSandbox}
                 />
               </dd>
+              {!handle.props.access && (
+                <>
+                  <dt>Backup</dt>
+                  <dd>
+                    {sandbox.state === 'stopped' && !sandbox.workerOffline ? (
+                      <a
+                        class="btn btn-sm"
+                        href={`/api/v1/sandboxes/${encodeURIComponent(sandbox.id)}/backup`}
+                        download
+                        title="Save this sandbox's whole disk as a file on your computer; ent restore makes a new sandbox from it"
+                      >
+                        <Icon name="download" size={13} />
+                        Download backup
+                      </a>
+                    ) : (
+                      <span class="muted">Stop the sandbox to download its disk as a file</span>
+                    )}
+                  </dd>
+                </>
+              )}
               {sandbox.owner && (
                 <>
                   <dt>Owner</dt>

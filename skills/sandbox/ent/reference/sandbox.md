@@ -58,7 +58,7 @@ Without a size, a new sandbox gets the server's default: medium unless the admin
 
 ## Undo
 
-There are no automatic snapshots or point-in-time restores. The ways back are git, a fork taken before a risky change (an exact copy of the disk at that moment), or a template version saved earlier.
+There are no automatic snapshots or point-in-time restores. The ways back are git, a fork taken before a risky change (an exact copy of the disk at that moment), a template version saved earlier, or a backup file. The owner downloads a backup of a stopped sandbox with **Download backup** on its Overview or `ent backup <sandbox> [file]` on their computer: the whole disk, compressed and without empty space, saved only on their computer, never on the server. `ent restore <file> [--name n] [--size s]` uploads it as a new, stopped sandbox. A backup cannot be taken from inside the sandbox it copies, since that sandbox must be stopped.
 
 ## Network
 

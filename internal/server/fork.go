@@ -100,6 +100,9 @@ func (s *Server) copySandbox(ctx context.Context, c sandboxCopy) (store.SandboxR
 	if err := forkable(src); err != nil {
 		return store.SandboxRecord{}, err
 	}
+	if err := s.backupBusy(src.ID); err != nil {
+		return store.SandboxRecord{}, err
+	}
 	node, err := s.store.Node(ctx, src.NodeID)
 	if errors.Is(err, store.ErrNotFound) {
 		return store.SandboxRecord{}, failWith(http.StatusConflict, fmt.Sprintf("the worker that held %s is gone, so it cannot be copied", s.copySubject(c)))

@@ -32,7 +32,7 @@ func parseEnv(pairs []string) (map[string]string, error) {
 }
 
 func sandboxCommands() []*cobra.Command {
-	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), moveCmd(), useCmd(), rmCmd(), renameCmd(), toolsCmd(), autoStopCmd()}
+	return []*cobra.Command{newCmd(), forkCmd(), templateCmd(), listCmd(), infoCmd(), lifecycleCmd("start", "Start a stopped sandbox"), lifecycleCmd("stop", "Shut a sandbox down (its disk is kept)"), lifecycleCmd("restart", "Reboot a sandbox"), moveCmd(), backupCmd(), restoreCmd(), useCmd(), rmCmd(), renameCmd(), toolsCmd(), autoStopCmd()}
 }
 
 func newCmd() *cobra.Command {

@@ -194,6 +194,15 @@ func (m *Manager) importDisk(spec api.SandboxSpec, r io.Reader) (api.WorkerSandb
 	if err != nil {
 		return fail(err)
 	}
+	if spec.Restore {
+		if err := checkRestored(manifest, spec); err != nil {
+			return fail(err)
+		}
+		manifest.ForkOf = ""
+		if err := fitsDisk(receivedDisk(dir), spec.DiskGB); err != nil {
+			return fail(err)
+		}
+	}
 	disk, base, err := m.settleLayers(dir, manifest)
 	if err != nil {
 		return fail(err)
@@ -270,6 +279,43 @@ func (m *Manager) baseWithHash(hash string) string {
 		}
 	}
 	return ""
+}
+
+func checkRestored(manifest transferManifestData, spec api.SandboxSpec) error {
+	if !manifest.Layers {
+		return errors.New("the backup holds no disk layers")
+	}
+	if manifest.DiskGB > spec.DiskGB {
+		return fmt.Errorf("the backup's disk is %d GB, more than the %d GB the sandbox gets", manifest.DiskGB, spec.DiskGB)
+	}
+	if manifest.Boot != "" && manifest.Boot != BootKernel {
+		return fmt.Errorf("the backup boots with %q, which this worker does not know", manifest.Boot)
+	}
+	return nil
+}
+
+func receivedDisk(dir string) string {
+	if raw := filepath.Join(dir, "disk.raw"); fileExists(raw) {
+		return raw
+	}
+	return filepath.Join(dir, transferDisk)
+}
+
+func fitsDisk(path string, diskGB int) error {
+	out, err := exec.Command("qemu-img", "info", "--output=json", "-f", diskFormat(path), "-U", path).Output()
+	if err != nil {
+		return fmt.Errorf("read the restored disk: %w", err)
+	}
+	var info struct {
+		VirtualSize int64 `json:"virtual-size"`
+	}
+	if err := json.Unmarshal(out, &info); err != nil {
+		return fmt.Errorf("read the restored disk: %w", err)
+	}
+	if info.VirtualSize > int64(diskGB)<<30 {
+		return fmt.Errorf("the backup's disk is %d GB, more than the %d GB the sandbox gets", (info.VirtualSize+1<<30-1)>>30, diskGB)
+	}
+	return nil
 }
 
 func receiveFiles(dir string, r io.Reader) (transferManifestData, error) {

@@ -179,6 +179,9 @@ func (s *Server) handleMoveSandbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) beginMove(ctx context.Context, rec store.SandboxRecord, target api.Node, then func(store.SandboxRecord)) error {
+	if err := s.backupBusy(rec.ID); err != nil {
+		return err
+	}
 	claimed, err := s.store.SwapSandboxState(ctx, rec.ID, rec.State, api.SandboxMoving)
 	if err != nil {
 		return err

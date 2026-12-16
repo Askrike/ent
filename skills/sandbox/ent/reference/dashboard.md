@@ -44,4 +44,4 @@ Settings → Notifications switches on push notifications for the device being u
 
 ## What the dashboard cannot do
 
-It has no file browser (files leave the sandbox through `share` links), and it cannot resize a sandbox or restore a snapshot. Only a sandbox's owner (or an admin) can let another user into it, with Share.
+It has no file browser (files leave the sandbox through `share` links), and it cannot resize a sandbox or restore a backup (restoring is `ent restore <file>`; **Download backup** on a stopped sandbox's Overview saves one). Only a sandbox's owner (or an admin) can let another user into it, with Share.

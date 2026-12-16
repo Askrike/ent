@@ -66,6 +66,7 @@ type Server struct {
 	sandboxOwners   sync.Map
 	memberStreams   memberStreams
 	diskCopies      sync.Map
+	backups         sync.Map
 	quotaLocks      sync.Map
 	seen            sync.Map
 	abuse           abuseWatch
@@ -333,6 +334,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/restart", s.sandboxAuth(s.sharedWith(rightUse, s.handleRestartSandbox)))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/fork", s.sandboxAuth(s.handleForkSandbox))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/move", s.sandboxAuth(s.handleMoveSandbox))
+	mux.HandleFunc("GET /api/v1/sandboxes/{id}/backup", s.sandboxAuth(s.handleBackupSandbox))
+	mux.HandleFunc("POST /api/v1/sandboxes/restore", s.sandboxAuth(s.handleRestoreSandbox))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/exec", s.sandboxAuth(s.sharedWith(rightUse, s.touchedBy(activityAPI, s.handleExec))))
 	mux.HandleFunc("POST /api/v1/sandboxes/{id}/uploads", s.sandboxAuth(s.sharedWith(rightUse, s.touchedBy(activityAPI, s.handleUpload))))
 	mux.HandleFunc("GET /api/v1/sandboxes/{id}/uploads/{dir}/{name}", s.sandboxAuth(s.sharedWith(rightUse, s.touchedBy(activityAPI, s.handleGetUpload))))
