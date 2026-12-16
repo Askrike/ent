@@ -37,6 +37,7 @@ var settingClasses = map[string]SettingClass{
 	"sandbox_access":          SettingPlain,
 	"ai_search":               SettingPlain,
 	"auto_stop":               SettingPlain,
+	"signup":                  SettingPlain,
 	"stopped_retention_since": SettingPlain,
 	UsageExportFloorKey:       SettingPlain,
 	"slack.links":             SettingPlain,

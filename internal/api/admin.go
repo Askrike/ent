@@ -130,6 +130,13 @@ type AdminOverview struct {
 	TopUsers        []TopUser   `json:"topUsers"`
 	Flags           []AbuseFlag `json:"flags"`
 	Thresholds      Thresholds  `json:"thresholds"`
+	Signup          Signup      `json:"signup"`
+}
+
+type Signup struct {
+	Mode     string `json:"mode"`
+	Limit    int    `json:"limit"`
+	Accounts int    `json:"accounts"`
 }
 
 type Thresholds struct {

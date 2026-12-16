@@ -30,6 +30,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/flags", s.adminAuth(s.handleAdminFlags))
 	mux.HandleFunc("POST /api/v1/admin/flags/{id}/dismiss", s.adminAuth(s.handleDismissFlag))
 	mux.HandleFunc("GET /api/v1/admin/audit", s.adminAuth(s.handleAdminAudit))
+	mux.HandleFunc("PUT /api/v1/admin/signup", s.adminAuth(s.handleSetSignup))
 }
 
 func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
@@ -50,6 +51,10 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.Users, out.Active7d, out.Active30d, out.Suspended = counts.Total, counts.Active7, counts.Active30, counts.Suspended
+	if out.Signup, err = s.signupSettings(ctx); err != nil {
+		fail(err)
+		return
+	}
 	nodes, err := s.listNodeViews(ctx)
 	if err != nil {
 		fail(err)

@@ -11827,6 +11827,10 @@ video.file-media {
   margin-top: 32px;
 }
 
+.admin-signup {
+  margin-top: 16px;
+}
+
 .admin-capacity {
   display: grid;
   align-content: start;

@@ -521,7 +521,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		PasswordLogin: s.passwordSet(ctx),
 		BaseURL:       s.cfg.BaseURL,
 		PreviewDomain: s.cfg.PreviewDomain,
-		Signup:        s.cfg.Signup,
+		Signup:        s.signupStatus(ctx),
 	}
 	status.SignInNote, status.SignInLinks = s.signInNote()
 	status.PublicPages = s.publicPageRefs()

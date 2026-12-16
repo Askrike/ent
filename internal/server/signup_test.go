@@ -1,8 +1,10 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,5 +127,106 @@ func TestInvitesGetTheServersDefaultQuotaUnlessTheAdminSetsOne(t *testing.T) {
 	added = decode[api.User](t, send(s, "POST", "/api/v1/users", `{"login":"dave"}`, alice))
 	if added.Quota != api.InviteQuota {
 		t.Fatalf("without a server default dave got %+v", added.Quota)
+	}
+}
+
+func TestOpenSignupStopsAtTheAccountLimitWithoutNamingIt(t *testing.T) {
+	newFakeGitHub(t, githubProfile{ID: 11, Login: "alice"}, githubProfile{ID: 22, Login: "bob"}, githubProfile{ID: 33, Login: "carol"})
+	s := newServerWith(t, Config{Signup: "open"})
+	withGitHubApp(t, s)
+	signIn(t, s, "alice")
+	if err := s.store.SetSettingJSON(t.Context(), signupSettingKey, signupPolicy{Mode: "open", Limit: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if st := statusWith(t, s, nil); st.Signup != "open" {
+		t.Fatalf("signup %q with room for one more", st.Signup)
+	}
+	if c, _ := signIn(t, s, "bob"); c == nil {
+		t.Fatal("bob was refused while there was room")
+	}
+	if st := statusWith(t, s, nil); st.Signup != "invite" {
+		t.Fatalf("signup %q once the limit is reached", st.Signup)
+	}
+	if c, _ := signIn(t, s, "carol"); c != nil {
+		t.Fatal("carol got past the limit")
+	}
+	_, err := s.resolveSignIn(httptest.NewRequest("GET", "/auth/github/callback", nil), githubProfile{ID: 33, Login: "carol"})
+	if !errors.Is(err, errSignupFull) || strings.ContainsAny(err.Error(), "0123456789") {
+		t.Fatalf("refusal %v", err)
+	}
+	if n, _ := s.store.CountUsers(t.Context()); n != 2 {
+		t.Fatalf("%d accounts", n)
+	}
+	if c, _ := signIn(t, s, "bob"); c == nil {
+		t.Fatal("an existing member was refused at the limit")
+	}
+	addUser(t, s, "dave", false)
+	if n, _ := s.store.CountUsers(t.Context()); n != 3 {
+		t.Fatal("the limit stopped the admin from adding someone")
+	}
+}
+
+func TestTheSignupSettingOverridesTheServerFlag(t *testing.T) {
+	newFakeGitHub(t, githubProfile{ID: 11, Login: "alice"}, githubProfile{ID: 22, Login: "bob"})
+	s := newTestServer(t)
+	withGitHubApp(t, s)
+	signIn(t, s, "alice")
+	if st := statusWith(t, s, nil); st.Signup != "invite" {
+		t.Fatalf("unset setting gave %q", st.Signup)
+	}
+	if err := s.store.SetSettingJSON(t.Context(), signupSettingKey, signupPolicy{Mode: "open"}); err != nil {
+		t.Fatal(err)
+	}
+	if st := statusWith(t, s, nil); st.Signup != "open" {
+		t.Fatalf("open setting gave %q", st.Signup)
+	}
+	if c, _ := signIn(t, s, "bob"); c == nil {
+		t.Fatal("open setting without a limit refused a stranger")
+	}
+
+	flagOpen := newServerWith(t, Config{Signup: "open"})
+	if err := flagOpen.store.SetSettingJSON(t.Context(), signupSettingKey, signupPolicy{Mode: "invite"}); err != nil {
+		t.Fatal(err)
+	}
+	if st := statusWith(t, flagOpen, nil); st.Signup != "invite" {
+		t.Fatalf("invite setting on an open server gave %q", st.Signup)
+	}
+}
+
+func TestAdminsSetTheSignupModeAndLimit(t *testing.T) {
+	s := newServerWith(t, Config{Signup: "invite"})
+	admin := addUser(t, s, "admin", true)
+	member := addUser(t, s, "alice", false)
+	adminToken, memberToken := userToken(t, s, admin), userToken(t, s, member)
+
+	overview := decode[api.AdminOverview](t, callBody(s, "GET", "/api/v1/admin/overview", adminToken, ""))
+	if overview.Signup != (api.Signup{Mode: "invite", Accounts: 2}) {
+		t.Fatalf("overview signup %+v", overview.Signup)
+	}
+	if got := callBody(s, "PUT", "/api/v1/admin/signup", memberToken, `{"mode":"open","limit":20}`); got.Code != http.StatusForbidden {
+		t.Fatalf("member set signup: %d", got.Code)
+	}
+	for _, bad := range []string{`{"mode":"everyone"}`, `{"mode":"open","limit":-1}`, `not json`} {
+		if got := callBody(s, "PUT", "/api/v1/admin/signup", adminToken, bad); got.Code != http.StatusBadRequest {
+			t.Fatalf("%s: %d", bad, got.Code)
+		}
+	}
+	saved := decode[api.Signup](t, callBody(s, "PUT", "/api/v1/admin/signup", adminToken, `{"mode":"open","limit":20}`))
+	if saved != (api.Signup{Mode: "open", Limit: 20, Accounts: 2}) {
+		t.Fatalf("saved %+v", saved)
+	}
+	if st := statusWith(t, s, nil); st.Signup != "open" {
+		t.Fatalf("status %q after opening", st.Signup)
+	}
+	overview = decode[api.AdminOverview](t, callBody(s, "GET", "/api/v1/admin/overview", adminToken, ""))
+	if overview.Signup != saved {
+		t.Fatalf("overview signup %+v", overview.Signup)
+	}
+	entries, err := s.store.Audit(t.Context(), store.AuditQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Action != "settings.signup" || entries[0].Details["mode"] != "open" || entries[0].Details["limit"] != float64(20) {
+		t.Fatalf("audit %+v", entries)
 	}
 }

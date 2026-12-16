@@ -8,6 +8,7 @@ import { newSandboxRoom, type NewSandboxRoom } from './capacity.ts'
 import { formatMemory } from './format.ts'
 import { Avatar, Icon } from './icons.tsx'
 import { subscribe } from './live.ts'
+import { SignupCard } from './signup-card.tsx'
 import { every } from './poll.ts'
 import type { AdminOverview, PageRef, Worker } from './types.ts'
 import { Meter, StatTile } from './ui.tsx'
@@ -87,6 +88,16 @@ export const AdminOverviewView = clientEntry(import.meta.url, function AdminOver
               </p>
             )}
           </section>
+        </div>
+
+        <div class="admin-signup">
+          <SignupCard
+            signup={o.signup}
+            onSaved={(signup) => {
+              overview = { ...overview, signup }
+              handle.update()
+            }}
+          />
         </div>
 
         <div class="section-title">

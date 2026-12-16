@@ -444,6 +444,13 @@ export interface AdminOverview {
   topUsers: TopUser[]
   flags: AbuseFlag[]
   thresholds: AbuseThresholds
+  signup: SignupSettings
+}
+
+export interface SignupSettings {
+  mode: 'invite' | 'open'
+  limit: number
+  accounts: number
 }
 
 export interface AuditEntry {
