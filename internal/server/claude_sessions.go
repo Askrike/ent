@@ -246,6 +246,7 @@ func parseSessionListing(out string, sb api.Sandbox) []api.ClaudeSession {
 		}
 	}
 	keepStartingBusy(sessions, starting, time.Now())
+	keepLaunchModel(sessions, starting)
 	return append(sessions, unlistedStarting(starting, sessions, sb, time.Now())...)
 }
 
@@ -260,6 +261,18 @@ func keepStartingBusy(sessions, starting []api.ClaudeSession, now time.Time) {
 		s := &sessions[i]
 		if launched[s.ID] && !s.Waiting && !s.Archived && s.LastMessage == "" {
 			s.Running, s.Working = true, true
+		}
+	}
+}
+
+func keepLaunchModel(sessions, starting []api.ClaudeSession) {
+	launchedWith := map[string]string{}
+	for _, s := range starting {
+		launchedWith[s.ID] = s.Model
+	}
+	for i := range sessions {
+		if sessions[i].Model == "" {
+			sessions[i].Model = launchedWith[sessions[i].ID]
 		}
 	}
 }

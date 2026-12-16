@@ -693,3 +693,20 @@ func TestLaunchedSessionStaysBusyUntilClaudePicksUpItsPrompt(t *testing.T) {
 		t.Fatalf("an idle session without a launch placeholder looked busy: %+v", s)
 	}
 }
+
+func TestStartingSessionShowsTheModelItWasLaunchedWith(t *testing.T) {
+	fresh := time.Now().UTC().Format(time.RFC3339)
+	placeholder := "starting\n" + `{"id":"` + sid + `","firstPrompt":"hi","model":"claude-haiku-5-5","startedAt":"` + fresh + `"}` + "\n"
+	listing := func(transcript string) api.ClaudeSession {
+		parts := []string{"", "file 10 1796660000 -home-user/" + sid + ".jsonl\n" + transcript, placeholder}
+		return parseSessionListing(strings.Join(parts, recordSeparator), api.Sandbox{ID: "sb1", Name: "home"})[0]
+	}
+	prompt := `{"type":"user","message":{"content":"hi"}}` + "\n"
+	if s := listing(prompt); s.Model != "claude-haiku-5-5" {
+		t.Fatalf("a session Claude has not answered yet showed model %q", s.Model)
+	}
+	answered := prompt + `{"type":"assistant","message":{"model":"claude-sonnet-5-5","content":[{"type":"text","text":"hello"}]}}` + "\n"
+	if s := listing(answered); s.Model != "claude-sonnet-5-5" {
+		t.Fatalf("the transcript's model was replaced by the launch model: %q", s.Model)
+	}
+}
