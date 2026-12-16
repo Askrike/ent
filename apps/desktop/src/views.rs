@@ -293,9 +293,9 @@ impl Workspace {
                     .child(meter("Disk", stats.disk_used_gb / stats.disk_total_gb.max(1.), format!("{:.0} of {:.0} GB", stats.disk_used_gb, stats.disk_total_gb), &theme)),
             );
         }
-        let mut details: Vec<(&str, String)> = vec![("Created", format!("{} ago", ago(&sandbox.created_at)))];
+        let mut details: Vec<(&str, String)> = vec![("Created", crate::time::ago_phrase(&sandbox.created_at))];
         if let Some(started) = sandbox.started_at.as_deref().filter(|_| running) {
-            details.push(("Started", format!("{} ago", ago(started))));
+            details.push(("Started", crate::time::ago_phrase(started)));
         }
         if !sandbox.repos.is_empty() {
             details.push(("Repositories", sandbox.repos.join(", ")));

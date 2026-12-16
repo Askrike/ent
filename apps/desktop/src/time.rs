@@ -47,6 +47,14 @@ pub fn now() -> i64 {
         .unwrap_or_default()
 }
 
+pub fn ago_phrase(value: &str) -> String {
+    match ago(value).as_str() {
+        "" => String::new(),
+        "now" => "just now".into(),
+        short => format!("{short} ago"),
+    }
+}
+
 pub fn ago(value: &str) -> String {
     let Some(then) = parse_rfc3339(value) else {
         return String::new();
