@@ -341,7 +341,7 @@ export const SandboxesView = clientEntry(
           </div>
 
           {user && !user.admin && hasQuota(user.quota) && (
-            <section class="card quota-card" aria-label="Your quota">
+            <section class="card quota-card" aria-label="Your limits">
               <div class="card-body">
                 <QuotaMeters quota={user.quota} usage={liveUsage(user, sandboxes)} />
               </div>
