@@ -224,8 +224,8 @@ function sandboxesOrNull(api: ServerApi) {
   return softFail(api<Sandbox[]>(mySandboxesPath).then((sandboxes) => sandboxes ?? []), () => null)
 }
 
-function sessionModelOrUndefined(api: ServerApi) {
-  return softFail(api<Integrations>('/api/v1/integrations').then((integrations) => integrations?.sessionModel?.model ?? ''), () => undefined)
+function integrationsOrUndefined(api: ServerApi) {
+  return softFail(api<Integrations>('/api/v1/integrations').then((integrations) => integrations ?? undefined), () => undefined)
 }
 
 function healthOrNull(api: ServerApi) {
@@ -443,7 +443,9 @@ export default createController(routes, {
     },
     sessions(context) {
       return withSession(context, async ({ api, status }) => {
-        let [inbox, sandboxes, defaultModel] = await Promise.all([inboxes.get(context), sandboxesOrNull(api), sessionModelOrUndefined(api)])
+        let [inbox, sandboxes, integrations, sizes] = await Promise.all([inboxes.get(context), sandboxesOrNull(api), integrationsOrUndefined(api), softFail(api<Size[]>('/api/v1/sizes'), () => null)])
+        let defaultModel = integrations ? integrations.sessionModel?.model ?? '' : undefined
+        let claudeMissing = integrations?.claude ? !integrations.claude.configured : undefined
         let sessions = inbox ?? (await sessionsOrUndefined(api, mySessionsPath))
         let running = sandboxes ? composerSandboxes(sandboxes, 'running') : undefined
         let stopped = sandboxes ? composerSandboxes(sandboxes, 'stopped') : undefined
@@ -458,6 +460,8 @@ export default createController(routes, {
             stopped={stopped}
             hasSandboxes={sandboxes ? sandboxes.length > 0 : undefined}
             defaultModel={defaultModel}
+            claudeMissing={claudeMissing}
+            sizePrices={sizes ? Object.fromEntries(sizes.map((size) => [size.name, size.price ?? ''])) : undefined}
             sort={sortFromCookies(context.request.headers.get('Cookie'))}
             remembered={rememberedFromCookies(context.request.headers.get('Cookie'))}
             now={Date.now()}

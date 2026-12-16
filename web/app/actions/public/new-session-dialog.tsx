@@ -28,6 +28,7 @@ let runningCache: ComposerSandbox[] | null = null
 let stoppedCache: ComposerSandbox[] | null = null
 let hasSandboxesCache: boolean | null = null
 let firstSandboxPriceCache: string | undefined
+let claudeMissingCache = false
 let defaultModelCache: string | null = null
 let defaultSubagentsCache: string | null = null
 
@@ -216,6 +217,8 @@ export function NewSessionComposer(
     stopped?: ComposerSandbox[]
     hasSandboxes?: boolean
     defaultModel?: string
+    claudeMissing?: boolean
+    sizePrices?: Record<string, string>
     remembered?: Remembered
     inline?: boolean
     focus?: boolean
@@ -231,6 +234,8 @@ export function NewSessionComposer(
   let errorHref: ServerLink | undefined
   let defaultModel: string | null = modelChoiceOrNull(handle.props.defaultModel ?? defaultModelCache)
   let defaultSubagents: string | null = defaultSubagentsCache
+  let claudeMissing = handle.props.claudeMissing ?? claudeMissingCache
+  if (handle.props.sizePrices) firstSandboxPriceCache = handle.props.sizePrices[firstSandboxSize] ?? ''
   let sandboxId = ''
   let folder = home
   let customFolder = false
@@ -414,6 +419,8 @@ export function NewSessionComposer(
       let integrations = await api<Integrations>('/api/v1/integrations', { signal: handle.signal })
       defaultModel = modelChoice(integrations?.sessionModel?.model ?? '')
       defaultSubagents = integrations?.sessionModel?.subagentModel ?? ''
+      claudeMissing = integrations?.claude ? !integrations.claude.configured : false
+      claudeMissingCache = claudeMissing
     } catch {
       defaultModel = defaultModel ?? ''
       defaultSubagents = defaultSubagents ?? ''
@@ -777,6 +784,15 @@ export function NewSessionComposer(
             </button>
           </div>
         </div>
+        {!progress && claudeMissing && (
+          <p class="hint ns-progress">
+            <Icon name="asterisk" size={13} /> Sessions run on your own Claude subscription.{' '}
+            <a class="link" href="/settings#claude">
+              Sign in to Claude
+            </a>{' '}
+            first.
+          </p>
+        )}
         {!progress && isStopped(sandboxId) && (
           <p class="hint ns-progress">
             <Icon name="sandbox" size={13} /> {stopped.find((item) => item.id === sandboxId)?.name} is stopped. It starts when you send your first message.

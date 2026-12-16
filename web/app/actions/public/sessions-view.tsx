@@ -121,7 +121,7 @@ function matches(session: ClaudeSession, query: string) {
 }
 
 export const SessionsView = clientEntry(import.meta.url, function SessionsView(
-  handle: Handle<{ sessions?: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; stopped?: ComposerSandbox[]; hasSandboxes?: boolean; defaultModel?: string; remembered?: Remembered; sort?: Sort; now: number }>,
+  handle: Handle<{ sessions?: ClaudeSession[]; owners?: Record<string, string>; running?: ComposerSandbox[]; stopped?: ComposerSandbox[]; hasSandboxes?: boolean; defaultModel?: string; claudeMissing?: boolean; sizePrices?: Record<string, string>; remembered?: Remembered; sort?: Sort; now: number }>,
 ) {
   let sessions = [...(handle.props.sessions ?? [])].sort(byUpdated)
   let loaded = handle.props.sessions !== undefined
@@ -279,6 +279,8 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
           stopped={handle.props.stopped}
           hasSandboxes={handle.props.hasSandboxes}
           defaultModel={handle.props.defaultModel}
+          claudeMissing={handle.props.claudeMissing}
+          sizePrices={handle.props.sizePrices}
           remembered={handle.props.remembered}
           inline
           focus
