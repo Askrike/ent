@@ -14,6 +14,7 @@ type ClaudeSession struct {
 	LastPrompt      string    `json:"lastPrompt,omitempty"`
 	LastMessage     string    `json:"lastMessage,omitempty"`
 	Model           string    `json:"model,omitempty"`
+	SubagentModel   string    `json:"subagentModel,omitempty"`
 	StartedAt       time.Time `json:"startedAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
 	Running         bool      `json:"running"`
@@ -126,6 +127,7 @@ type NewSession struct {
 	Prompt         string     `json:"prompt"`
 	Cwd            string     `json:"cwd,omitempty"`
 	Model          string     `json:"model,omitempty"`
+	SubagentModel  string     `json:"subagentModel,omitempty"`
 	Parent         *ParentRef `json:"parent,omitempty"`
 	Wait           bool       `json:"wait,omitempty"`
 	TimeoutSeconds int        `json:"timeoutSeconds,omitempty"`
@@ -141,7 +143,8 @@ type SessionModel struct {
 }
 
 type SessionModelSettings struct {
-	Model string `json:"model"`
+	Model         string  `json:"model"`
+	SubagentModel *string `json:"subagentModel,omitempty"`
 }
 
 type SessionFolders struct {

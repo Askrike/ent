@@ -20,6 +20,7 @@ type claudeRequest struct {
 	sessionID  string
 	fork       bool
 	background bool
+	subagents  string
 }
 
 var claudeSubcommands = map[string]bool{
@@ -31,6 +32,31 @@ var claudeSubcommands = map[string]bool{
 }
 
 func parseClaudeArgs(argv []string) claudeRequest {
+	subagents, rest := takeSubagentModel(argv)
+	req := parseClaudeRequest(rest)
+	req.subagents = subagents
+	return req
+}
+
+func takeSubagentModel(argv []string) (string, []string) {
+	var model string
+	rest := make([]string, 0, len(argv))
+	for i := 0; i < len(argv); i++ {
+		a := argv[i]
+		switch {
+		case a == "--subagent-model" && i+1 < len(argv):
+			model = argv[i+1]
+			i++
+		case strings.HasPrefix(a, "--subagent-model="):
+			model = strings.TrimPrefix(a, "--subagent-model=")
+		default:
+			rest = append(rest, a)
+		}
+	}
+	return model, rest
+}
+
+func parseClaudeRequest(argv []string) claudeRequest {
 	if len(argv) > 0 && claudeSubcommands[argv[0]] {
 		return claudeRequest{mode: claudeDirect, args: argv}
 	}

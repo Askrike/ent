@@ -67,7 +67,7 @@ func TestSessionLabel(t *testing.T) {
 }
 
 func TestInTmuxQuotesClaudeArgs(t *testing.T) {
-	argv := inTmux("0123456789ab-cdef", []string{"claude", "--permission-mode", "auto", "--session-id", "x", "it's a prompt"}, false)
+	argv := inTmux("0123456789ab-cdef", []string{"claude", "--permission-mode", "auto", "--session-id", "x", "it's a prompt"}, "", false)
 	if argv[0] != "tmux" || argv[4] != "ent-01234567" {
 		t.Fatalf("unexpected tmux argv: %v", argv)
 	}
@@ -75,6 +75,14 @@ func TestInTmuxQuotesClaudeArgs(t *testing.T) {
 	want := "bash -l -c " + shellQuote(claudelive.InForeground(`'claude' '--permission-mode' 'auto' '--session-id' 'x' 'it'\''s a prompt' $(ent-agent channel-flag 2>/dev/null)`))
 	if script != want {
 		t.Fatalf("script\n got %s\nwant %s", script, want)
+	}
+}
+
+func TestInTmuxSetsTheSubagentModel(t *testing.T) {
+	argv := inTmux("0123456789ab-cdef", []string{"claude", "--model", "fable"}, "claude-opus-5-5", false)
+	want := "bash -l -c " + shellQuote(claudelive.InForeground(`CLAUDE_CODE_SUBAGENT_MODEL='claude-opus-5-5' 'claude' '--model' 'fable' $(ent-agent channel-flag 2>/dev/null)`))
+	if argv[5] != want {
+		t.Fatalf("script\n got %s\nwant %s", argv[5], want)
 	}
 }
 
@@ -86,7 +94,7 @@ func TestChannelFlagGoesBeforeADoubleDash(t *testing.T) {
 }
 
 func TestInTmuxBackground(t *testing.T) {
-	argv := inTmux("0123456789ab-cdef", []string{"claude"}, true)
+	argv := inTmux("0123456789ab-cdef", []string{"claude"}, "", true)
 	if argv[2] != "-d" || argv[4] != "ent-01234567" {
 		t.Fatalf("background session should start detached: %v", argv)
 	}
@@ -113,6 +121,8 @@ func TestParseClaudeArgs(t *testing.T) {
 		{[]string{"--resume=3f9a", "--fork-session"}, claudeRequest{mode: claudeResume, resumeID: "3f9a", fork: true}},
 		{[]string{"--bg", "--session-id", "abc", "task"}, claudeRequest{mode: claudeNew, background: true, sessionID: "abc", args: []string{"task"}}},
 		{[]string{"-p", "-c", "hi"}, claudeRequest{mode: claudePrint, args: []string{"-p", "-c", "hi"}}},
+		{[]string{"--model", "fable", "--subagent-model", "claude-opus-5-5", "plan it"}, claudeRequest{mode: claudeNew, subagents: "claude-opus-5-5", args: []string{"--model", "fable", "plan it"}}},
+		{[]string{"-p", "--subagent-model=opus", "hi"}, claudeRequest{mode: claudePrint, subagents: "opus", args: []string{"-p", "hi"}}},
 		{[]string{"--model", "opus", "--help"}, claudeRequest{mode: claudeHelp}},
 		{[]string{"-v"}, claudeRequest{mode: claudeDirect, args: []string{"-v"}}},
 		{[]string{"mcp", "list"}, claudeRequest{mode: claudeDirect, args: []string{"mcp", "list"}}},

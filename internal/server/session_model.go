@@ -13,12 +13,13 @@ import (
 	"github.com/Askrike/ent/internal/tuipane"
 )
 
-const fallbackSessionModel = "opus"
+const fallbackSessionModel = "claude-opus-5-5"
 
 var modelPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
 
 type sessionModelSetting struct {
-	Model *string `json:"model"`
+	Model         *string `json:"model"`
+	SubagentModel string  `json:"subagentModel,omitempty"`
 }
 
 func validModel(model string) bool {
@@ -34,6 +35,20 @@ func (s *Server) defaultSessionModel(ctx context.Context, userID string) string 
 	return *setting.Model
 }
 
+func (s *Server) defaultSubagentModel(ctx context.Context, userID string) string {
+	var setting sessionModelSetting
+	s.userSetting(ctx, userID, "sessionModel", &setting)
+	return setting.SubagentModel
+}
+
+func (s *Server) sessionSubagentModel(ctx context.Context, sandboxID, claudeID string) string {
+	rec, err := s.store.SessionByClaude(ctx, sandboxID, claudeID)
+	if err != nil {
+		return ""
+	}
+	return rec.SubagentModel
+}
+
 func (s *Server) handleSetSessionModel(w http.ResponseWriter, r *http.Request) {
 	var req api.SessionModelSettings
 	if err := readJSON(r, &req); err != nil {
@@ -41,11 +56,16 @@ func (s *Server) handleSetSessionModel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Model = strings.TrimSpace(req.Model)
-	if !validModel(req.Model) {
+	subagentModel := s.defaultSubagentModel(r.Context(), currentUserID(r))
+	if req.SubagentModel != nil {
+		subagentModel = strings.TrimSpace(*req.SubagentModel)
+	}
+	if !validModel(req.Model) || !validModel(subagentModel) {
 		writeError(w, http.StatusBadRequest, "invalid model")
 		return
 	}
-	if err := s.setUserSetting(r.Context(), currentUserID(r), "sessionModel", sessionModelSetting{Model: &req.Model}); err != nil {
+	req.SubagentModel = &subagentModel
+	if err := s.setUserSetting(r.Context(), currentUserID(r), "sessionModel", sessionModelSetting{Model: &req.Model, SubagentModel: subagentModel}); err != nil {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}

@@ -12,7 +12,7 @@ import (
 )
 
 func sessionStartCmd() *cobra.Command {
-	var sandboxFlag, cwd, model string
+	var sandboxFlag, cwd, model, subagentModel string
 	var wait bool
 	var timeout time.Duration
 	cmd := &cobra.Command{
@@ -32,7 +32,7 @@ func sessionStartCmd() *cobra.Command {
 			if err != nil {
 				return withSandboxHint(err, "pass --sandbox")
 			}
-			s, err := c.StartSession(ctx, sb.Name, api.NewSession{Prompt: strings.Join(args, " "), Cwd: cwd, Model: model, Wait: wait, TimeoutSeconds: int(timeout.Seconds())})
+			s, err := c.StartSession(ctx, sb.Name, api.NewSession{Prompt: strings.Join(args, " "), Cwd: cwd, Model: model, SubagentModel: subagentModel, Wait: wait, TimeoutSeconds: int(timeout.Seconds())})
 			if err != nil {
 				return err
 			}
@@ -48,7 +48,8 @@ func sessionStartCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.StringVarP(&sandboxFlag, "sandbox", "s", "", "sandbox to use instead of the selected one")
 	f.StringVar(&cwd, "cwd", "", "folder to start in, relative to /home/user")
-	f.StringVar(&model, "model", "", "model alias, such as opus or sonnet")
+	f.StringVar(&model, "model", "", "model, such as claude-fable-5-2, claude-opus-5-5 or an alias like sonnet")
+	f.StringVar(&subagentModel, "subagent-model", "", "model the session's subagents use, such as claude-opus-5-5")
 	f.BoolVarP(&wait, "wait", "w", false, "wait for Claude's answer and print it")
 	f.DurationVar(&timeout, "timeout", 30*time.Minute, "how long --wait waits")
 	cmd.RegisterFlagCompletionFunc("sandbox", completeSandboxFlag)
@@ -208,9 +209,9 @@ const signatureHeader = "X-Hub-Signature-256"
 
 func routineCreateCmd() *cobra.Command {
 	var in struct {
-		prompt, title, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, tz, overlap, timeout, retryAfter, webhookSecret string
-		webhook, consult                                                                                                                       bool
-		maxPerDay, pauseAfter, tries                                                                                                           int
+		prompt, title, cron, every, at, sandbox, fork, template, cleanup, session, cwd, model, subagentModel, tz, overlap, timeout, retryAfter, webhookSecret string
+		webhook, consult                                                                                                                                      bool
+		maxPerDay, pauseAfter, tries                                                                                                                          int
 	}
 	cmd := &cobra.Command{
 		Use:   "create [name]",
@@ -257,8 +258,8 @@ func routineCreateCmd() *cobra.Command {
 				}
 				req.Action, req.Place = api.ActionStart, &api.Place{Kind: "sandbox", Sandbox: sb.Name}
 			}
-			if in.cwd != "" || in.model != "" {
-				req.SessionOpts = &api.SessionOpts{Cwd: in.cwd, Model: in.model}
+			if in.cwd != "" || in.model != "" || in.subagentModel != "" {
+				req.SessionOpts = &api.SessionOpts{Cwd: in.cwd, Model: in.model, SubagentModel: in.subagentModel}
 			}
 			if in.overlap != "" || in.maxPerDay != 0 || in.timeout != "" || in.pauseAfter != 0 || in.tries != 0 || in.retryAfter != "" {
 				req.Policy = &api.Policy{Overlap: in.overlap, MaxRunsPerDay: in.maxPerDay, Timeout: in.timeout, PauseAfter: in.pauseAfter, Tries: in.tries, RetryAfter: in.retryAfter}
@@ -303,6 +304,7 @@ func routineCreateCmd() *cobra.Command {
 	f.StringVar(&in.session, "session", "", "message this existing session instead of starting new ones")
 	f.StringVar(&in.cwd, "cwd", "", "folder new sessions start in")
 	f.StringVar(&in.model, "model", "", "model for new sessions")
+	f.StringVar(&in.subagentModel, "subagent-model", "", "model new sessions' subagents use")
 	f.StringVar(&in.tz, "timezone", "", "IANA time zone, such as Europe/Stockholm")
 	f.StringVar(&in.overlap, "overlap", "", "when a run is still going: skip, queue or parallel")
 	f.IntVar(&in.maxPerDay, "max-runs-per-day", 0, "skip runs past this many a day")

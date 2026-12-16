@@ -36,8 +36,9 @@ func claudeCmd() *cobra.Command {
 			"  -r, --resume [id]     pick a session, or open the one whose id starts with id\n" +
 			"  --bg                  start the session without attaching to it\n" +
 			"  -p, --print           run once and print the answer, without tmux\n" +
+			"  --subagent-model m    the model its subagents use, such as claude-opus-5-5 under --model claude-fable-5-2\n" +
 			"Everything else, subcommands included, goes to claude unchanged.",
-		Example:            "  ent use mossy-oak\n  ent claude\n  ent claude \"fix the failing tests\"\n  ent claude -c\n  ent claude mossy-oak \"fix the failing tests\"\n  ent claude -r\n  ent claude mossy-oak -r 15a38328\n  ent claude --bg --model sonnet \"write the changelog\"\n  ent claude -p \"what does this repo do?\"\n  ent claude mcp list",
+		Example:            "  ent use mossy-oak\n  ent claude\n  ent claude \"fix the failing tests\"\n  ent claude -c\n  ent claude mossy-oak \"fix the failing tests\"\n  ent claude -r\n  ent claude mossy-oak -r 15a38328\n  ent claude --bg --model sonnet \"write the changelog\"\n  ent claude --model fable --subagent-model opus \"plan the migration\"\n  ent claude -p \"what does this repo do?\"\n  ent claude mcp list",
 		DisableFlagParsing: true,
 		ValidArgsFunction:  cobra.NoFileCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -77,7 +78,11 @@ func claudeCmd() *cobra.Command {
 			case claudeDirect:
 				return exitWith(runRemote(ctx, c, sb.Name, agentproto.Exec{Cmd: append([]string{"claude"}, req.args...)}, true))
 			case claudePrint:
-				return exitWith(runRemote(ctx, c, sb.Name, agentproto.Exec{Cmd: append([]string{"claude"}, withClaudeDefaults(ctx, c, req.args)...)}, false))
+				once := agentproto.Exec{Cmd: append([]string{"claude"}, withClaudeDefaults(ctx, c, req.args)...)}
+				if subagents := defaultSubagentModel(ctx, c, req.subagents); subagents != "" {
+					once.Env = map[string]string{subagentModelVariable: subagents}
+				}
+				return exitWith(runRemote(ctx, c, sb.Name, once, false))
 			case claudeContinue, claudeResume:
 				sessions, err := listSessions(ctx, c, sb.Name, false)
 				if err != nil {
@@ -295,13 +300,13 @@ func tmuxSessionName(id string) string {
 	return "ent-" + id[:8]
 }
 
-func inTmux(id string, argv []string, background bool) []string {
+func inTmux(id string, argv []string, subagents string, background bool) []string {
 	quoted := make([]string, len(argv))
 	for i, a := range argv {
 		quoted[i] = shellQuote(a)
 	}
 	name := tmuxSessionName(id)
-	command := "bash -l -c " + shellQuote(claudelive.InForeground(withChannelFlag(quoted)))
+	command := "bash -l -c " + shellQuote(claudelive.InForeground(subagentEnv(subagents)+withChannelFlag(quoted)))
 	start := []string{"tmux", "new-session", "-A", "-s", name, command}
 	if background {
 		start = []string{"tmux", "new-session", "-d", "-s", name, "-x", "160", "-y", "48", command}
@@ -367,6 +372,25 @@ func backInCommand(sandbox, id string) string {
 	return "ent claude " + sandbox + " -r " + id[:8]
 }
 
+const subagentModelVariable = "CLAUDE_CODE_SUBAGENT_MODEL"
+
+func subagentEnv(model string) string {
+	if model == "" {
+		return ""
+	}
+	return subagentModelVariable + "=" + shellQuote(model) + " "
+}
+
+func defaultSubagentModel(ctx context.Context, c *client.Client, chosen string) string {
+	if chosen != "" {
+		return chosen
+	}
+	if settings, err := c.Integrations(ctx); err == nil && settings.SessionModel.SubagentModel != nil {
+		return *settings.SessionModel.SubagentModel
+	}
+	return ""
+}
+
 func withClaudeDefaults(ctx context.Context, c *client.Client, args []string) []string {
 	if !hasClaudeFlag(args, "--model") {
 		if settings, err := c.Integrations(ctx); err == nil && settings.SessionModel.Model != "" {
@@ -379,9 +403,9 @@ func withClaudeDefaults(ctx context.Context, c *client.Client, args []string) []
 	return args
 }
 
-func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, args []string, background bool) error {
+func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, args []string, subagents string, background bool) error {
 	argv := append([]string{"claude"}, withClaudeDefaults(ctx, c, args)...)
-	ex := agentproto.Exec{Cmd: inTmux(id, argv, background), Cwd: cwd}
+	ex := agentproto.Exec{Cmd: inTmux(id, argv, subagents, background), Cwd: cwd}
 	if !background {
 		detachHint(sandbox, id)
 		terminal := newTerminalID()
@@ -417,7 +441,7 @@ func runInTmux(ctx context.Context, c *client.Client, sandbox, id, cwd string, a
 func startSession(ctx context.Context, c *client.Client, sandbox, cwd string, req claudeRequest) error {
 	id := firstNonEmpty(req.sessionID, client.NewSessionID())
 	c.RecordSpawningSession(ctx, sandbox, id)
-	return runInTmux(ctx, c, sandbox, id, cwd, append([]string{"--session-id", id}, req.args...), req.background)
+	return runInTmux(ctx, c, sandbox, id, cwd, append([]string{"--session-id", id}, req.args...), defaultSubagentModel(ctx, c, req.subagents), req.background)
 }
 
 func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req claudeRequest) error {
@@ -432,7 +456,7 @@ func openSession(ctx context.Context, c *client.Client, s api.ClaudeSession, req
 		}
 	}
 	if !s.Running && len(req.args) > 0 {
-		return runInTmux(ctx, c, sandbox, s.ID, s.Cwd, append([]string{"--resume", s.ID}, req.args...), req.background)
+		return runInTmux(ctx, c, sandbox, s.ID, s.Cwd, append([]string{"--resume", s.ID}, req.args...), firstNonEmpty(req.subagents, s.SubagentModel), req.background)
 	}
 	if !s.Running {
 		if err := c.ResumeSession(ctx, sandbox, s.ID); err != nil && !client.IsConflict(err) {

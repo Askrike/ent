@@ -227,7 +227,7 @@ func (s *Server) deliverNext(ctx context.Context, sessionID string) (jobOutcome,
 		s.failMessage(ctx, m, res.Reason, true)
 		return jobWait(time.Now().Add(deliverWaitBusy), ""), false, nil
 	case api.DeliverNotRunning:
-		code, err := s.runInSandbox(ctx, rec.ID, sessionResumeScript(sess.ClaudeID, ""), io.Discard)
+		code, err := s.runInSandbox(ctx, rec.ID, sessionResumeScript(sess.ClaudeID, "", sess.SubagentModel), io.Discard)
 		switch {
 		case code == exitSessionMissing:
 			s.failMessage(ctx, m, "the session's transcript is gone", false)

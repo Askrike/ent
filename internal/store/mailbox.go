@@ -19,6 +19,7 @@ type SessionRecord struct {
 	Origin        string
 	OriginID      string
 	OriginName    string
+	SubagentModel string
 	PID           int
 	TurnPromptID  string
 	TurnKind      string
@@ -30,14 +31,14 @@ type SessionRecord struct {
 	UpdatedAt     time.Time
 }
 
-const sessionCols = `id, claude_id, user_id, sandbox_id, title, cwd, origin, origin_id, origin_name, pid, turn_prompt_id, turn_kind, turn_message_id, turn_text, idle, last_turn_at, created_at, updated_at`
+const sessionCols = `id, claude_id, user_id, sandbox_id, title, cwd, origin, origin_id, origin_name, subagent_model, pid, turn_prompt_id, turn_kind, turn_message_id, turn_text, idle, last_turn_at, created_at, updated_at`
 
 func scanSession(row interface{ Scan(...any) error }) (SessionRecord, error) {
 	var r SessionRecord
 	var idle int
 	var last sql.NullInt64
 	var created, updated int64
-	err := row.Scan(&r.ID, &r.ClaudeID, &r.UserID, &r.SandboxID, &r.Title, &r.Cwd, &r.Origin, &r.OriginID, &r.OriginName, &r.PID, &r.TurnPromptID, &r.TurnKind, &r.TurnMessageID, &r.TurnText, &idle, &last, &created, &updated)
+	err := row.Scan(&r.ID, &r.ClaudeID, &r.UserID, &r.SandboxID, &r.Title, &r.Cwd, &r.Origin, &r.OriginID, &r.OriginName, &r.SubagentModel, &r.PID, &r.TurnPromptID, &r.TurnKind, &r.TurnMessageID, &r.TurnText, &idle, &last, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
 	}
@@ -90,9 +91,9 @@ func (s *Store) EnsureSession(ctx context.Context, r SessionRecord) (SessionReco
 		return r, err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `INSERT INTO claude_sessions (id, claude_id, user_id, sandbox_id, title, cwd, origin, origin_id, origin_name, pid, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(sandbox_id, claude_id) DO NOTHING`,
-		r.ID, r.ClaudeID, r.UserID, r.SandboxID, r.Title, r.Cwd, r.Origin, r.OriginID, r.OriginName, r.PID, now.Unix(), now.Unix())
+	res, err := tx.ExecContext(ctx, `INSERT INTO claude_sessions (id, claude_id, user_id, sandbox_id, title, cwd, origin, origin_id, origin_name, subagent_model, pid, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(sandbox_id, claude_id) DO NOTHING`,
+		r.ID, r.ClaudeID, r.UserID, r.SandboxID, r.Title, r.Cwd, r.Origin, r.OriginID, r.OriginName, r.SubagentModel, r.PID, now.Unix(), now.Unix())
 	if err != nil {
 		return r, err
 	}

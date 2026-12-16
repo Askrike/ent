@@ -94,12 +94,13 @@ type unhostInput struct {
 }
 
 type startSessionInput struct {
-	Sandbox string `json:"sandbox" jsonschema:"sandbox name or id"`
-	Prompt  string `json:"prompt" jsonschema:"what Claude should do"`
-	Cwd     string `json:"cwd,omitempty" jsonschema:"folder to start in, relative to /home/user"`
-	Model   string `json:"model,omitempty" jsonschema:"model alias such as opus or sonnet; leave out for the user's default"`
-	Wait    bool   `json:"wait,omitempty" jsonschema:"wait for Claude's answer to this first turn"`
-	Timeout int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default and max 1800)"`
+	Sandbox       string `json:"sandbox" jsonschema:"sandbox name or id"`
+	Prompt        string `json:"prompt" jsonschema:"what Claude should do"`
+	Cwd           string `json:"cwd,omitempty" jsonschema:"folder to start in, relative to /home/user"`
+	Model         string `json:"model,omitempty" jsonschema:"model such as claude-fable-5-2, claude-opus-5-5, claude-sonnet-5-5 or claude-haiku-5-5 (or an alias: fable, opus, sonnet, haiku); leave out for the user's default"`
+	SubagentModel string `json:"subagentModel,omitempty" jsonschema:"model the session's subagents use, such as claude-opus-5-5 under a claude-fable-5-2 session; leave out for the user's default"`
+	Wait          bool   `json:"wait,omitempty" jsonschema:"wait for Claude's answer to this first turn"`
+	Timeout       int    `json:"timeout,omitempty" jsonschema:"seconds to wait (default and max 1800)"`
 }
 
 type sendMessageInput struct {
@@ -135,6 +136,8 @@ type routineInput struct {
 	Cleanup    string `json:"cleanup,omitempty" jsonschema:"for fork and template: stop (default), delete or keep the run's sandbox"`
 	Session    string `json:"session,omitempty" jsonschema:"instead of a new session, message this existing Claude session (with sandbox)"`
 	Cwd        string `json:"cwd,omitempty" jsonschema:"folder new sessions start in"`
+	Model      string `json:"model,omitempty" jsonschema:"model for new sessions, such as claude-fable-5-2 or claude-opus-5-5; leave out for the user's default"`
+	Subagents  string `json:"subagentModel,omitempty" jsonschema:"model new sessions' subagents use; leave out for the user's default"`
 	Timezone   string `json:"timezone,omitempty" jsonschema:"IANA time zone; leave out for the user's own"`
 	Consult    bool   `json:"consult,omitempty" jsonschema:"only if the user asked to be asked first; otherwise runs decide on their own and explain"`
 	Tries      int    `json:"tries,omitempty" jsonschema:"attempts per firing: a failed run (fail verdict, error or time limit) is tried again until one succeeds; 1 means no retries (default 1, max 10)"`
@@ -217,8 +220,8 @@ func routineRequest(in routineInput) (api.RoutineInput, error) {
 	default:
 		return out, fmt.Errorf("give sandbox, fork, template, or session with sandbox")
 	}
-	if in.Cwd != "" {
-		out.SessionOpts = &api.SessionOpts{Cwd: in.Cwd}
+	if in.Cwd != "" || in.Model != "" || in.Subagents != "" {
+		out.SessionOpts = &api.SessionOpts{Cwd: in.Cwd, Model: in.Model, SubagentModel: in.Subagents}
 	}
 	out.Policy = retryPolicy(in.Tries, in.RetryAfter)
 	out.Triggers = []api.RoutineTriggerInput{}
@@ -518,7 +521,7 @@ func RegisterWith(s *sdk.Server, c *client.Client, opts Options) {
 
 	addTool(s, &sdk.Tool{Name: "start_session", Description: "Start a Claude Code session in a sandbox with a first prompt. It runs as the interactive Claude Code in tmux, so the user can watch and join it live from the dashboard, a phone or ent claude. With wait, returns Claude's answer to that first turn."},
 		func(ctx context.Context, _ *sdk.CallToolRequest, in startSessionInput) (*sdk.CallToolResult, any, error) {
-			sess, err := c.StartSession(ctx, in.Sandbox, api.NewSession{Prompt: in.Prompt, Cwd: in.Cwd, Model: in.Model, Wait: in.Wait, TimeoutSeconds: opts.wait(in.Timeout, 1800, 1800)})
+			sess, err := c.StartSession(ctx, in.Sandbox, api.NewSession{Prompt: in.Prompt, Cwd: in.Cwd, Model: in.Model, SubagentModel: in.SubagentModel, Wait: in.Wait, TimeoutSeconds: opts.wait(in.Timeout, 1800, 1800)})
 			if err != nil {
 				return nil, nil, err
 			}

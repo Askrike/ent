@@ -79,6 +79,7 @@ const channelFlag = `$(ent-agent channel-flag 2>/dev/null)`
 
 type launchOptions struct {
 	model          string
+	subagentModel  string
 	permissionMode string
 	disallowed     []string
 	name           string
@@ -99,6 +100,13 @@ func (o launchOptions) flags() string {
 		out.WriteString("--disallowedTools " + tool + " ")
 	}
 	return out.String()
+}
+
+func subagentEnv(model string) string {
+	if model == "" {
+		return ""
+	}
+	return "CLAUDE_CODE_SUBAGENT_MODEL=" + model + " "
 }
 
 func sessionDisplayName(name string) string {
@@ -132,7 +140,7 @@ rm -f "$state/%[1]s.prompt" "$state/%[1]s.sh"
 %[10]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag, claudelive.InForeground(fmt.Sprintf(`claude %s--session-id %s "$prompt" %s`, modelFlag, sid, channelFlag)), sessionStartMinFreeMB, exitOutOfMemory)
+setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c %[2]s "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, dir, encoded, exitFolderMissing, sid[:8], modelFlag, projectTrustScript(dir), base64.StdEncoding.EncodeToString(placeholder), channelFlag, claudelive.InForeground(fmt.Sprintf(`%sclaude %s--session-id %s "$prompt" %s`, subagentEnv(opts.subagentModel), modelFlag, sid, channelFlag)), sessionStartMinFreeMB, exitOutOfMemory)
 }
 
 func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
@@ -150,7 +158,7 @@ func (s *Server) handleStartSession(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	user := principalFrom(ctx).user
-	session, m, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: requestSource(r)})
+	session, m, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model, subagentModel: req.SubagentModel}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: requestSource(r)})
 	if err != nil {
 		writeFailure(w, err)
 		return
@@ -179,7 +187,7 @@ type sessionLaunch struct {
 
 func (s *Server) startClaudeSession(ctx context.Context, rec store.SandboxRecord, req api.NewSession) (api.ClaudeSession, error) {
 	user := principalFrom(ctx).user
-	session, _, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: "dashboard"})
+	session, _, err := s.launchSession(ctx, rec, sessionLaunch{parent: req.Parent, prompt: req.Prompt, cwd: req.Cwd, opts: launchOptions{model: req.Model, subagentModel: req.SubagentModel}, kind: api.KindPerson, author: cmpOr(user.Login, user.Name, "you"), origin: "dashboard"})
 	return session, err
 }
 
@@ -203,22 +211,30 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 	if !validModel(opts.model) {
 		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "invalid model")
 	}
+	opts.subagentModel = strings.TrimSpace(opts.subagentModel)
+	if opts.subagentModel == "" {
+		opts.subagentModel = s.defaultSubagentModel(ctx, rec.UserID)
+	}
+	if !validModel(opts.subagentModel) {
+		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "invalid subagent model")
+	}
 	if opts.permissionMode != "" && !validPermissionMode(opts.permissionMode) {
 		return api.ClaudeSession{}, store.MessageRecord{}, failWith(http.StatusBadRequest, "invalid permission mode")
 	}
 	now := time.Now().UTC()
 	session := api.ClaudeSession{
-		ID:          newSessionID(),
-		SandboxID:   rec.ID,
-		SandboxName: rec.Name,
-		Cwd:         cwd,
-		FirstPrompt: preview(displayText(prompt)),
-		Model:       opts.model,
-		StartedAt:   now,
-		UpdatedAt:   now,
-		Running:     true,
-		Working:     true,
-		Starting:    true,
+		ID:            newSessionID(),
+		SandboxID:     rec.ID,
+		SandboxName:   rec.Name,
+		Cwd:           cwd,
+		FirstPrompt:   preview(displayText(prompt)),
+		Model:         opts.model,
+		SubagentModel: opts.subagentModel,
+		StartedAt:     now,
+		UpdatedAt:     now,
+		Running:       true,
+		Working:       true,
+		Starting:      true,
 	}
 	if l.parent != nil {
 		parent, err := s.recordSessionParent(ctx, rec, session.ID, *l.parent)
@@ -227,7 +243,7 @@ func (s *Server) launchSession(ctx context.Context, rec store.SandboxRecord, l s
 		}
 		session.ParentSandboxID, session.ParentID = parent.SandboxID, parent.SessionID
 	}
-	reg, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: newSessionKey(), ClaudeID: session.ID, UserID: rec.UserID, SandboxID: rec.ID, Cwd: cwd, Origin: cmpOr(l.origin, "dashboard"), OriginID: l.originID, OriginName: l.originName})
+	reg, err := s.store.EnsureSession(ctx, store.SessionRecord{ID: newSessionKey(), ClaudeID: session.ID, UserID: rec.UserID, SandboxID: rec.ID, Cwd: cwd, Origin: cmpOr(l.origin, "dashboard"), OriginID: l.originID, OriginName: l.originName, SubagentModel: opts.subagentModel})
 	if err != nil {
 		return api.ClaudeSession{}, store.MessageRecord{}, err
 	}
@@ -311,7 +327,7 @@ const (
 	exitSessionRunning = 6
 )
 
-func sessionResumeScript(sid, prompt string) string {
+func sessionResumeScript(sid, prompt, subagentModel string) string {
 	return fmt.Sprintf(`state="$HOME/.cache/ent/sessions"
 f=$(ls -- "$HOME"/.claude/projects/*/%[1]s.jsonl 2>/dev/null | head -n 1)
 [ -n "$f" ] || exit %[2]d
@@ -367,7 +383,7 @@ rm -f "$state/%[1]s.prompt" "$state/%[1]s.options"
 %[9]s
 SH
 [ -f "$state/%[1]s.sh" ] || exit 1
-setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir, channelFlag, claudelive.InForeground(fmt.Sprintf(`if [ -n "$prompt" ]; then claude --resume %[1]s $options "$prompt" %[2]s; else claude --resume %[1]s $options %[2]s; fi`, sid, channelFlag)))
+setsid -f tmux new-session -d -s ent-%[5]s -x 160 -y 48 -c "$dir" "bash -l $state/%[1]s.sh" \; set-option -s escape-time 10 \; set-option -s focus-events on </dev/null >/dev/null 2>&1`, sid, exitSessionMissing, exitSessionRunning, projectTrustScript(`"$dir"`), sid[:8], base64.StdEncoding.EncodeToString([]byte(prompt)), archivedSessionsDir, channelFlag, claudelive.InForeground(fmt.Sprintf(`if [ -n "$prompt" ]; then %[3]sclaude --resume %[1]s $options "$prompt" %[2]s; else %[3]sclaude --resume %[1]s $options %[2]s; fi`, sid, channelFlag, subagentEnv(subagentModel))))
 }
 
 func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {
@@ -381,7 +397,7 @@ func (s *Server) handleResumeSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) resumeSession(ctx context.Context, w http.ResponseWriter, sandboxID, sid, prompt string) {
-	code, err := s.runInSandbox(ctx, sandboxID, sessionResumeScript(sid, prompt), io.Discard)
+	code, err := s.runInSandbox(ctx, sandboxID, sessionResumeScript(sid, prompt, s.sessionSubagentModel(ctx, sandboxID, sid)), io.Discard)
 	switch {
 	case code == exitSessionMissing:
 		writeError(w, http.StatusNotFound, "session transcript not found")

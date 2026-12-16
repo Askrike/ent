@@ -302,6 +302,7 @@ func (s *Server) annotateSessions(ctx context.Context, sessions []api.ClaudeSess
 			continue
 		}
 		sessions[i].Key = rec.ID
+		sessions[i].SubagentModel = rec.SubagentModel
 		if rec.Origin != "" && rec.Origin != "terminal" {
 			sessions[i].Origin = &api.Origin{Kind: rec.Origin, ID: rec.OriginID, Name: rec.OriginName}
 		}

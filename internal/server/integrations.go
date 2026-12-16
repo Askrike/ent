@@ -33,7 +33,8 @@ func (s *Server) handleIntegrations(w http.ResponseWriter, r *http.Request) {
 	s.userSetting(ctx, user.ID, "git", &out.Git)
 	out.AutoStop = s.autoStopSettings(ctx, user.ID)
 	out.SandboxAccess = api.SandboxAccessSettings{Enabled: s.sandboxAccessEnabled(ctx, user.ID)}
-	out.SessionModel = api.SessionModelSettings{Model: s.defaultSessionModel(ctx, user.ID)}
+	subagentModel := s.defaultSubagentModel(ctx, user.ID)
+	out.SessionModel = api.SessionModelSettings{Model: s.defaultSessionModel(ctx, user.ID), SubagentModel: &subagentModel}
 	out.AISearch = api.AISearchSettings{Enabled: s.aiSearchEnabled(ctx, user.ID)}
 	writeJSON(w, http.StatusOK, out)
 }

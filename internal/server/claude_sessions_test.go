@@ -354,7 +354,7 @@ func TestSessionResumeScriptRelaunchesInTranscriptFolder(t *testing.T) {
 	t.Setenv("TMUX_TMPDIR", sockets)
 	t.Cleanup(func() { exec.Command("tmux", "kill-server").Run() })
 
-	if _, err := runScript(t, home, sessionResumeScript(sid, "")); err != nil {
+	if _, err := runScript(t, home, sessionResumeScript(sid, "", "")); err != nil {
 		t.Fatalf("resume failed: %v", err)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -376,7 +376,7 @@ func TestSessionResumeScriptRelaunchesInTranscriptFolder(t *testing.T) {
 		t.Fatalf("folder not trusted: %v %s", err, config)
 	}
 
-	cmd := exec.Command("bash", "-c", sessionResumeScript("99999999-9999", ""))
+	cmd := exec.Command("bash", "-c", sessionResumeScript("99999999-9999", "", ""))
 	cmd.Env = append(os.Environ(), "HOME="+home)
 	err = cmd.Run()
 	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != exitSessionMissing {

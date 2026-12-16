@@ -172,7 +172,7 @@ func TestResumeWithMessageRestoresAndPassesIt(t *testing.T) {
 		t.Fatalf("archive failed: %v %s", err, out)
 	}
 
-	if out, err := runScript(t, home, sessionResumeScript(sid, "keep going, it's 'fine' $HOME")); err != nil {
+	if out, err := runScript(t, home, sessionResumeScript(sid, "keep going, it's 'fine' $HOME", "")); err != nil {
 		t.Fatalf("resume failed: %v %s", err, out)
 	}
 	deadline := time.Now().Add(5 * time.Second)
@@ -194,7 +194,7 @@ func TestResumeWithMessageRestoresAndPassesIt(t *testing.T) {
 	}
 }
 
-func TestResumeKeepsPermissionModeAndModel(t *testing.T) {
+func TestResumeKeepsPermissionModeAndModels(t *testing.T) {
 	for _, tool := range []string{"python3", "tmux"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skip(tool + " not installed")
@@ -217,7 +217,7 @@ func TestResumeKeepsPermissionModeAndModel(t *testing.T) {
 		t.Fatal(err)
 	}
 	marker := filepath.Join(home, "marker")
-	stub := "#!/bin/sh\nprintf '%s|' \"$@\" > " + marker + "\n"
+	stub := "#!/bin/sh\nprintf '%s|' \"$CLAUDE_CODE_SUBAGENT_MODEL\" \"$@\" > " + marker + "\n"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(stub), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -226,14 +226,14 @@ func TestResumeKeepsPermissionModeAndModel(t *testing.T) {
 	t.Setenv("TMUX_TMPDIR", home)
 	t.Cleanup(func() { exec.Command("tmux", "kill-server").Run() })
 
-	if out, err := runScript(t, home, sessionResumeScript(sid, "")); err != nil {
+	if out, err := runScript(t, home, sessionResumeScript(sid, "", "claude-opus-5-5")); err != nil {
 		t.Fatalf("resume failed: %v %s", err, out)
 	}
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		got, err := os.ReadFile(marker)
 		if err == nil && len(got) > 0 {
-			if want := "--resume|" + sid + "|--permission-mode|acceptEdits|--model|claude-sonnet-5-5|"; string(got) != want {
+			if want := "claude-opus-5-5|--resume|" + sid + "|--permission-mode|acceptEdits|--model|claude-sonnet-5-5|"; string(got) != want {
 				t.Fatalf("got %q want %q", got, want)
 			}
 			return

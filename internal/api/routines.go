@@ -107,6 +107,7 @@ type Place struct {
 type SessionOpts struct {
 	Cwd            string `json:"cwd,omitempty"`
 	Model          string `json:"model,omitempty"`
+	SubagentModel  string `json:"subagentModel,omitempty"`
 	PermissionMode string `json:"permissionMode,omitempty"`
 }
 

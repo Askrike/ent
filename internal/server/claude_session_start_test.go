@@ -42,6 +42,17 @@ func TestSessionStartScriptModel(t *testing.T) {
 	}
 }
 
+func TestSessionStartScriptSubagentModel(t *testing.T) {
+	with := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{model: "claude-fable-5-2", subagentModel: "claude-opus-5-5"}, []byte("{}"))
+	if !strings.Contains(with, "\nCLAUDE_CODE_SUBAGENT_MODEL=claude-opus-5-5 claude --model claude-fable-5-2 --session-id abcdef12") {
+		t.Fatal("subagent model missing")
+	}
+	without := sessionStartScript("abcdef12-0000-4000-8000-000000000000", "/home/user", "hi", launchOptions{model: "opus"}, []byte("{}"))
+	if strings.Contains(without, "CLAUDE_CODE_SUBAGENT_MODEL") {
+		t.Fatal("unexpected subagent model")
+	}
+}
+
 func TestValidModel(t *testing.T) {
 	for model, want := range map[string]bool{"": true, "opus": true, "claude-opus-5-5": true, "opus; rm -rf": false, "Opus": false, "opus[1m]": false} {
 		if validModel(model) != want {

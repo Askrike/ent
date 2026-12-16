@@ -471,7 +471,7 @@ func (s *Server) applyRoutineInput(ctx context.Context, p principal, r store.Rou
 	}
 	if in.SessionOpts != nil {
 		opts := *in.SessionOpts
-		if opts.Model != "" && !validModel(opts.Model) {
+		if !validModel(opts.Model) || !validModel(opts.SubagentModel) {
 			return routineDraft{}, failWith(http.StatusBadRequest, "invalid model")
 		}
 		if opts.Cwd != "" {
