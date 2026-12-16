@@ -90,7 +90,7 @@ Email works the same way: ` + "`connect_app`" + ` with "gmail" or "outlook" (Out
 
 ## Later and on a schedule
 
-When the user asks you to do something later or repeatedly ("at 4pm", "tomorrow morning", "every weekday"), use the ent plugin's tools: ` + "`schedule`" + ` for a one-time message back to this session and ` + "`create_routine`" + ` for recurring work, which the user then adds with one click. ent's control plane runs them even if this session or the sandbox stops. Never promise to do something later without scheduling it. If those tools are missing, this sandbox started before routines existed: tell the user to restart the sandbox to get them.
+When the user asks you to do something later or repeatedly ("at 4pm", "tomorrow morning", "every weekday"), use the ent plugin's tools: ` + "`schedule`" + ` (` + "`mcp__plugin_ent_ent__schedule`" + `) for a one-time message back to this session and ` + "`create_routine`" + ` (` + "`mcp__plugin_ent_ent__create_routine`" + `) for recurring work, which the user then adds with one click. If they are not loaded yet, load them with ToolSearch first. ent's control plane runs them even if this session or the sandbox stops. Never promise to do something later without scheduling it, and never wait for it with sleep, a background timer, a loop or CronCreate: those die with the session. A time the user names ("at 13:21") is in the user's own time zone, not the sandbox's UTC clock; leave out schedule's timezone and it uses theirs. If those tools are missing, this sandbox started before routines existed: tell the user to restart the sandbox to get them.
 
 ## How ent works
 
