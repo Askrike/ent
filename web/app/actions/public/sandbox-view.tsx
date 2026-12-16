@@ -1020,14 +1020,14 @@ function Overview(handle: Handle<{ sandbox: Sandbox; access?: 'view' | 'use'; no
                 {autoStopSummary(sandbox)}
                 {idleNote(sandbox, now) && <span class="muted">{` · ${idleNote(sandbox, now)}`}</span>}
               </dd>
-              {stats && (
+              {(stats || running) && (
                 <>
                   <dt>Load</dt>
                   <dd class="num">
-                    {stats.load1.toFixed(2)} <span class="muted">on {sandbox.cpus} vCPU</span>
+                    {stats ? stats.load1.toFixed(2) : '—'} <span class="muted">on {sandbox.cpus} vCPU</span>
                   </dd>
                   <dt>Desktop</dt>
-                  <dd>{stats.desktop ? 'Running' : 'Not running'}</dd>
+                  <dd>{stats ? (stats.desktop ? 'Running' : 'Not running') : '—'}</dd>
                 </>
               )}
             </dl>

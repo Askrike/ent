@@ -367,8 +367,8 @@ export function SandboxSessions(handle: Handle<{ sandboxId: string; sandboxName:
             <ErrorText message={`Sessions unavailable: ${error}`} />
           </div>
         ) : !sessions ? (
-          <div class="card-body stack-sm">
-            <span class="skeleton" style={{ height: '44px' }} />
+          <div style={{ padding: '4px' }}>
+            <span class="skeleton" style={{ height: '59px' }} />
           </div>
         ) : !active || active.length === 0 ? (
           <div class="card-body">
