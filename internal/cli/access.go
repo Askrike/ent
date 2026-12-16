@@ -259,6 +259,7 @@ func hostCmd() *cobra.Command {
 }
 
 func hostAndPrint(cmd *cobra.Command, c *client.Client, sandbox string, port int, public bool) error {
+	wasPublic := !public && hostedPublicly(cmd, c, sandbox, port)
 	p, err := c.HostPort(cmd.Context(), sandbox, port, public)
 	if err != nil {
 		return err
@@ -270,10 +271,26 @@ func hostAndPrint(cmd *cobra.Command, c *client.Client, sandbox string, port int
 		}
 		fmt.Println(p.URL)
 		fmt.Fprintln(os.Stderr, dim("› "+vis))
+		if wasPublic {
+			fmt.Fprintln(os.Stderr, yellow(fmt.Sprintf("› port %d was public and is private now, so its plain URL no longer opens for others; ent host %s %d --public opens it again", port, sandbox, port)))
+		}
 		if !listensOn(cmd, c, sandbox, port) {
 			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("› nothing listens on port %d yet; the link works once a server does", port)))
 		}
 	})
+}
+
+func hostedPublicly(cmd *cobra.Command, c *client.Client, sandbox string, port int) bool {
+	sb, err := c.GetSandbox(cmd.Context(), sandbox)
+	if err != nil {
+		return false
+	}
+	for _, p := range sb.Ports {
+		if p.Port == port {
+			return p.Public
+		}
+	}
+	return false
 }
 
 func listensOn(cmd *cobra.Command, c *client.Client, sandbox string, port int) bool {
