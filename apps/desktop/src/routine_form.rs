@@ -264,7 +264,8 @@ impl RoutineForm {
             InputEvent::Cancel => this.close(cx),
             InputEvent::Submit => this.submit(cx),
             InputEvent::Changed => {
-                this.name_touched = true;
+                let derived = title_from_prompt(this.prompt.read(cx).text());
+                this.name_touched = this.name.read(cx).text() != derived;
                 cx.notify();
             }
             _ => cx.notify(),
@@ -454,7 +455,7 @@ impl RoutineForm {
                         }
                         let workspace = workspace.clone();
                         cx.defer(move |cx| {
-                            if let Some(window) = cx.active_window() {
+                            if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
                                 window
                                     .update(cx, |_, window, cx| {
                                         workspace
@@ -486,7 +487,7 @@ impl RoutineForm {
         }
         let workspace = self.workspace.clone();
         cx.defer(move |cx| {
-            if let Some(window) = cx.active_window() {
+            if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
                 window.update(cx, |_, window, cx| workspace.update(cx, |workspace, cx| workspace.dismiss_modal(window, cx)).ok()).ok();
             }
         });

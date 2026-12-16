@@ -302,7 +302,7 @@ impl ShareModal {
     fn close(&mut self, cx: &mut Context<Self>) {
         let workspace = self.workspace.clone();
         cx.defer(move |cx| {
-            if let Some(window) = cx.active_window() {
+            if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
                 window.update(cx, |_, window, cx| workspace.update(cx, |workspace, cx| workspace.dismiss_modal(window, cx)).ok()).ok();
             }
         });
@@ -493,7 +493,7 @@ impl SaveTemplateModal {
     fn close(&mut self, cx: &mut Context<Self>) {
         let workspace = self.workspace.clone();
         cx.defer(move |cx| {
-            if let Some(window) = cx.active_window() {
+            if let Some(window) = cx.active_window().or_else(|| cx.windows().first().copied()) {
                 window.update(cx, |_, window, cx| workspace.update(cx, |workspace, cx| workspace.dismiss_modal(window, cx)).ok()).ok();
             }
         });
@@ -552,7 +552,7 @@ impl Render for SaveTemplateModal {
                 .gap_1p5()
                 .child(div().flex().gap_1().child(parts::label("Setup command", &theme)).child(div().text_size(px(12.)).text_color(theme.faint).child("(optional)")))
                 .child(field(&self.setup, setup_focused, true, &theme).font_family(crate::theme::MONO_FONT).text_size(px(12.5)))
-                .child(parts::hint("Runs once as user user after each new sandbox's first boot, to bring the copy up to date.", &theme)),
+                .child(parts::hint("Runs once as user user after each new sandbox\u{2019}s first boot, to bring the copy up to date.", &theme)),
         )
         .child(parts::callout(Icon::Help, note, theme.muted, &theme))
         .child(div().flex().flex_col().gap_1p5().child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(theme.faint).child("Or from your terminal")).child(parts::code_block("template-command", command, false, &theme)))

@@ -44,7 +44,14 @@ pub struct RoutineUi {
     pub signed: Option<bool>,
     pub signing: bool,
     pub webhook_open: bool,
+    pub menu_closed: Option<std::time::Instant>,
     pub poll: Option<Task<()>>,
+}
+
+impl RoutineUi {
+    fn just_closed(&self) -> bool {
+        self.menu_closed.is_some_and(|at| at.elapsed() < Duration::from_millis(300))
+    }
 }
 
 pub fn upper_first(text: &str) -> String {
@@ -351,9 +358,19 @@ pub fn run_status_label(status: &str) -> String {
 fn run_color(status: &str, theme: &Theme) -> Hsla {
     match status {
         "succeeded" => theme.success,
-        "failed" | "missed" | "expired" => theme.danger,
+        "failed" => theme.danger,
+        "missed" | "expired" => theme.warning,
         "queued" | "starting" | "delivering" | "running" => theme.link,
         _ => theme.faint,
+    }
+}
+
+fn run_text_color(status: &str, theme: &Theme) -> Hsla {
+    match status {
+        "failed" => theme.danger,
+        "missed" | "expired" => theme.warning,
+        "skipped" | "cancelled" => theme.muted,
+        _ => theme.text,
     }
 }
 
@@ -392,7 +409,15 @@ fn reminder_time(routine: &Routine) -> i64 {
 }
 
 fn pill(status: &str, theme: &Theme) -> impl IntoElement {
-    ui::chip(run_status_label(status), run_color(status, theme))
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap_1p5()
+        .text_size(px(12.))
+        .text_color(run_text_color(status, theme))
+        .child(div().flex_none().size(px(6.)).rounded_full().bg(run_color(status, theme)))
+        .child(run_status_label(status))
 }
 
 fn next_run(routine: &Routine, zone: &str, theme: &Theme) -> gpui::Div {
@@ -707,20 +732,25 @@ impl Workspace {
                 ui::icon_button("routines-more", Icon::More, &theme)
                     .tooltip(|_, cx| cx.new(|_| crate::workspace::Tip("More routine actions")).into())
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.routine_ui.list_more_open = !this.routine_ui.list_more_open;
+                        this.routine_ui.list_more_open = !this.routine_ui.list_more_open && !this.routine_ui.just_closed();
                         cx.notify();
                     })),
             )
             .when(more_open, |d| {
-                d.child(
+                d.child(gpui::deferred(
                     menu(&theme)
+                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                            this.routine_ui.list_more_open = false;
+                            this.routine_ui.menu_closed = Some(std::time::Instant::now());
+                            cx.notify();
+                        }))
                         .child(if paused {
                             menu_item("routines-resume-all", Icon::Play, "Resume all routines", false, &theme).on_click(cx.listener(move |this, _, _, cx| if !busy { this.automation("resume", cx) }))
                         } else {
                             menu_item("routines-pause-all", Icon::Pause, "Pause all routines", false, &theme).on_click(cx.listener(move |this, _, _, cx| if !busy { this.automation("pause", cx) }))
                         })
                         .child(menu_item("routines-stop-all", Icon::Stop, "Stop every run now", true, &theme).on_click(cx.listener(|this, _, window, cx| this.ask_stop_everything(window, cx)))),
-                )
+                ).with_priority(1))
             });
         let header = div()
             .flex()
@@ -1008,7 +1038,7 @@ impl Workspace {
                             Ok(()) => {
                                 this.store.update(cx, |store, cx| {
                                     store.routines.retain(|r| r.id != id);
-                                    cx.notify();
+                                    store.toast(format!("{label} was deleted"), None, false, cx);
                                 });
                                 if this.route == Route::Routine(id.clone()) {
                                     this.route = Route::Routines;
@@ -1216,12 +1246,17 @@ impl Workspace {
                 div()
                     .relative()
                     .child(ui::icon_button("routine-more", Icon::More, &theme).tooltip(|_, cx| cx.new(|_| crate::workspace::Tip("More actions")).into()).on_click(cx.listener(|this, _, _, cx| {
-                        this.routine_ui.more_open = !this.routine_ui.more_open;
+                        this.routine_ui.more_open = !this.routine_ui.more_open && !this.routine_ui.just_closed();
                         cx.notify();
                     })))
                     .when(more_open, |d| {
-                        d.child(
+                        d.child(gpui::deferred(
                             menu(&theme)
+                                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                    this.routine_ui.more_open = false;
+                                    this.routine_ui.menu_closed = Some(std::time::Instant::now());
+                                    cx.notify();
+                                }))
                                 .child(menu_item("routine-edit", Icon::Pencil, "Edit", false, &theme).on_click(cx.listener(move |this, _, window, cx| {
                                     this.routine_ui.more_open = false;
                                     this.open_routine_form(Some(edit_routine.clone()), false, window, cx);
@@ -1231,7 +1266,7 @@ impl Workspace {
                                     this.open_routine_form(Some(dup_routine.clone()), true, window, cx);
                                 })))
                                 .child(menu_item("routine-delete", Icon::Trash, if suggested { "Dismiss" } else { "Delete" }, true, &theme).on_click(cx.listener(move |this, _, window, cx| this.delete_routine(del_routine.clone(), window, cx)))),
-                        )
+                        ).with_priority(1))
                     }),
             );
         let header = div()

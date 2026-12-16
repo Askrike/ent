@@ -346,7 +346,7 @@ impl DesktopView {
         let (label, color) = self.status_label(running, &theme);
         let mut detail: Vec<String> = Vec::new();
         if running && self.status == Status::Live {
-            if let Some((width, height)) = self.screen_size() {
+            if let Some((width, height)) = self.screen_size().filter(|size| *size != (1920, 1080)) {
                 detail.push(format!("{width}×{height}"));
             }
             if self.throughput.updates_per_second > 0. || self.throughput.bytes_per_second > 0. {

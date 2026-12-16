@@ -588,11 +588,11 @@ impl Workspace {
                                         )
                                     })
                                     .child(status_pill(sandbox, cx)),
-                            )
-                            .child(div().text_size(px(12.5)).text_color(theme.muted).child(sub)),
+                            ),
                     )
                     .child(actions),
-            );
+            )
+            .child(div().mt(px(-10.)).text_size(px(12.5)).text_color(theme.muted).child(sub));
         if shared {
             let owner = if sandbox.owner.is_empty() { "its owner".to_string() } else { sandbox.owner.clone() };
             let text = if sandbox.access == "use" {

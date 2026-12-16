@@ -355,12 +355,19 @@ impl Workspace {
                             div()
                                 .w(px(170.))
                                 .flex()
-                                .items_center()
-                                .gap_2()
-                                .when(listening.is_some(), |d| d.child(ui::dot(if listener.is_some() { theme.success } else { theme.border_strong })))
-                                .child(div().font_family(MONO_FONT).text_size(px(13.)).text_color(theme.text).child(number.to_string()))
-                                .when_some(listener.as_ref().filter(|l| !l.process.is_empty()), |d, l| d.child(div().truncate().text_size(px(12.)).text_color(theme.muted).child(l.process.clone())))
-                                .when(listener.as_ref().is_some_and(|l| l.serves_home), |d| d.child(parts::badge("Serves your home folder", theme.warning, &theme))),
+                                .flex_col()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap_2()
+                                        .min_w_0()
+                                        .when(listening.is_some(), |d| d.child(ui::dot(if listener.is_some() { theme.success } else { theme.border_strong })))
+                                        .child(div().font_family(MONO_FONT).text_size(px(13.)).text_color(theme.text).child(number.to_string()))
+                                        .when_some(listener.as_ref().filter(|l| !l.process.is_empty()), |d, l| d.child(div().truncate().text_size(px(12.)).text_color(theme.muted).child(l.process.clone()))),
+                                )
+                                .when(listener.as_ref().is_some_and(|l| l.serves_home), |d| d.child(div().flex().child(parts::badge("Serves your home folder", theme.warning, &theme)))),
                         )
                         .child(
                             div()
@@ -512,6 +519,7 @@ impl Workspace {
             )));
         }
         let input = self.sandbox_ui.port_input.clone().expect("port input");
+        input.update(cx, |input, cx| input.set_placeholder(example.to_string(), cx));
         let focused = input.read(cx).focus_handle(cx).is_focused(window);
         let submit_id = sandbox.id.clone();
         let public = self.sandbox_ui.port_public;
@@ -632,13 +640,13 @@ impl Workspace {
         cx.notify();
     }
 
-    fn memory_item(&mut self, memory: &Memory, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
-        let open = self.sandbox_ui.memory_open.contains(&memory.path);
-        let key = memory.path.clone();
+    fn memory_item(&mut self, section: &str, memory: &Memory, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
+        let key = format!("{section}:{}", memory.path);
+        let open = self.sandbox_ui.memory_open.contains(&key);
         let title = memory_title(memory);
         let mut item = div().flex().flex_col().border_t_1().border_color(theme.border).child(
             div()
-                .id(SharedString::from(format!("memory-{}", memory.path)))
+                .id(SharedString::from(format!("memory-{key}")))
                 .px_4()
                 .py_2p5()
                 .flex()
@@ -754,7 +762,7 @@ impl Workspace {
                 .child(parts::hint(hint, theme)),
         );
         for memory in &project.memories {
-            card = card.child(self.memory_item(memory, theme, cx));
+            card = card.child(self.memory_item(&project.key, memory, theme, cx));
         }
         card.into_any_element()
     }
@@ -879,7 +887,7 @@ impl Workspace {
                     .child(parts::hint("Instructions Claude reads in every session, wherever it starts.", &theme)),
             );
             for memory in &everywhere {
-                card = card.child(self.memory_item(memory, &theme, cx));
+                card = card.child(self.memory_item("global", memory, &theme, cx));
             }
             column = column.child(card);
         }
