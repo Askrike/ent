@@ -45,7 +45,7 @@ import {
   zonedWallTimeToISO,
 } from './routine-format.ts'
 import { sessionTitle } from './session-format.ts'
-import { modelLabel, modelOptions, subagentLabel, subagentOptions } from './session-models.ts'
+import { modelLabel, modelOptions } from './session-models.ts'
 
 const settingsChoice = 'As in Settings → Session model'
 import { usableTemplates, versionLabel } from './templates.ts'
@@ -737,30 +737,6 @@ function AdvancedFields(handle: Handle<{ draft: RoutineDraft; zone: string; now:
                 {modelOptions.map((option) => (
                   <option key={option.value} value={option.value} selected={option.value === draft.model}>
                     {option.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {draft.action === 'start' && (
-            <label class="field">
-              <span class="label">Subagents</span>
-              <select
-                class="select"
-                value={draft.subagentModel}
-                mix={on('change', (event) => {
-                  draft.subagentModel = event.currentTarget.value
-                  onChange()
-                })}
-              >
-                {!subagentOptions().some((option) => option.value === draft.subagentModel) && (
-                  <option value={draft.subagentModel} selected>
-                    {subagentLabel(draft.subagentModel)}
-                  </option>
-                )}
-                {subagentOptions().map((option) => (
-                  <option key={option.value} value={option.value} selected={option.value === draft.subagentModel}>
-                    {option.value ? option.label : settingsChoice}
                   </option>
                 ))}
               </select>

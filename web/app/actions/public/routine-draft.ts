@@ -1,5 +1,5 @@
 import { capMatters, defaultPolicy, durationWords, parseDuration, retrySummary, routineLabel, titleFromPrompt, wallTimeInZone, zonedWallTimeToISO } from './routine-format.ts'
-import { modelLabel, subagentLabel } from './session-models.ts'
+import { modelLabel } from './session-models.ts'
 import type { PlaceKind, Policy, Routine, RoutineAction, RoutineInput, RoutineStatus, RoutineTriggerInput, TriggerKind } from './types.ts'
 
 export interface DraftTrigger {
@@ -39,7 +39,6 @@ export interface RoutineDraft {
   placeTemplate: string
   cwd: string
   model: string
-  subagentModel: string
   policy: Policy
   active: boolean
 }
@@ -92,7 +91,6 @@ export function emptyDraft(now: number, zone: string): RoutineDraft {
     placeTemplate: '',
     cwd: '',
     model: '',
-    subagentModel: '',
     policy: { ...defaultPolicy },
     active: true,
   }
@@ -195,7 +193,6 @@ export function draftFromRoutine(routine: Routine, zone: string): RoutineDraft {
     placeTemplate: routine.place?.kind === 'template' ? routine.placeName || routine.place?.template || '' : '',
     cwd: routine.sessionOpts?.cwd ?? '',
     model: routine.sessionOpts?.model ?? '',
-    subagentModel: routine.sessionOpts?.subagentModel ?? '',
     policy: { ...defaultPolicy, ...routine.policy },
     active: routine.status !== 'paused',
   }
@@ -305,7 +302,6 @@ export function advancedSummary(draft: RoutineDraft, zone: string) {
   let triggers = draftTriggers(draft, zone)
   if (capMatters(draft.policy, triggers)) parts.push(`at most ${draft.policy.maxRunsPerDay} a day`)
   if (draft.model && draft.action !== 'message') parts.push(modelLabel(draft.model))
-  if (draft.subagentModel && draft.action !== 'message') parts.push(subagentLabel(draft.subagentModel))
   return parts.join(' · ')
 }
 
@@ -342,7 +338,7 @@ export function draftToInput(draft: RoutineDraft, zone: string): RoutineInput {
   } else {
     input.place =
       draft.placeKind === 'template' ? { kind: 'template', template: draft.placeTemplate } : { kind: draft.placeKind, sandbox: draft.placeSandbox }
-    input.sessionOpts = { cwd: draft.cwd.trim() || undefined, model: draft.model || undefined, subagentModel: draft.subagentModel || undefined }
+    input.sessionOpts = { cwd: draft.cwd.trim() || undefined, model: draft.model || undefined }
   }
   return input
 }
