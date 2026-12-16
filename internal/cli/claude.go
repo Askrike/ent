@@ -527,6 +527,9 @@ func sessionsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if len(args) == 1 && (args[0] == "ls" || args[0] == "list") {
+				args, listOnly = nil, true
+			}
 			sessions, err := sessionsIn(ctx, c, sandboxFlag, all)
 			if err != nil {
 				return err
