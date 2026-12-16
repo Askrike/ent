@@ -82,6 +82,7 @@ func approve(t *testing.T, s *Server, cookie *http.Cookie, q url.Values, decisio
 	post := httptest.NewRequest(http.MethodPost, "https://ent.example.com/oauth/authorize", strings.NewReader(form.Encode()))
 	post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	post.Header.Set("Sec-Fetch-Site", "same-origin")
+	post.Header.Set("Origin", consentOrigin(rec))
 	post.AddCookie(cookie)
 	res := oauthCall(t, s, post)
 	if res.Code != http.StatusSeeOther && res.Code != http.StatusFound {
@@ -92,6 +93,13 @@ func approve(t *testing.T, s *Server, cookie *http.Cookie, q url.Values, decisio
 		t.Fatal(err)
 	}
 	return loc
+}
+
+func consentOrigin(page *httptest.ResponseRecorder) string {
+	if strings.Contains(page.Header().Get("Referrer-Policy"), "no-referrer") || strings.Contains(page.Body.String(), `content="no-referrer"`) {
+		return "null"
+	}
+	return "https://ent.example.com"
 }
 
 func tokenRequest(t *testing.T, s *Server, form url.Values) (*httptest.ResponseRecorder, tokenResponse) {
