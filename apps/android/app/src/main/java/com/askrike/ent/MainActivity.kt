@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
             intent.getBooleanExtra("demo", false) -> Launch.Mode.Demo
             else -> Launch.Mode.Live
         }
+        if (BuildConfig.DEBUG && mode == Launch.Mode.Live && app.model == null) adoptTestCredentials()
         model = app.model(mode)
         handle(intent)
 
@@ -61,6 +62,16 @@ class MainActivity : ComponentActivity() {
                 RootView(model, Router.shared)
             }
         }
+    }
+
+    /**
+     * Debug builds only: `--es server <url> --es token <ent_...>` signs in without the device flow or /me,
+     * so a sandbox-scoped token can drive the app in tests. Release builds never read these extras.
+     */
+    private fun adoptTestCredentials() {
+        val server = intent.getStringExtra("server")?.let(com.askrike.ent.kit.ServerURL::normalize) ?: return
+        val token = intent.getStringExtra("token")?.takeIf { it.startsWith("ent_") } ?: return
+        com.askrike.ent.kit.KeystoreCredentialStore(this).save(com.askrike.ent.kit.Credentials(server, token, "test"))
     }
 
     override fun onNewIntent(intent: Intent) {

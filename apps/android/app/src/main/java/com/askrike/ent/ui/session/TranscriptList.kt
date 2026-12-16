@@ -111,12 +111,17 @@ fun TranscriptList(
         snapshotFlow { stuck }.distinctUntilChanged().collect { onStuckChange(it) }
     }
     // A row added below the newest keeps the old one anchored, so follow it down while pinned to the bottom.
+    // Only the person scrolling decides whether we follow: new rows arriving must not count as scrolling away.
     var follow by remember { mutableStateOf(true) }
-    LaunchedEffect(Unit) { snapshotFlow { stuck }.collect { if (!state.isScrollInProgress || !it) follow = it } }
-    val newest = reversed.firstOrNull()?.id
-    LaunchedEffect(newest) {
-        if (follow && newest != null && state.firstVisibleItemIndex != 0) state.animateScrollToItem(0)
-        else if (follow && newest != null && state.firstVisibleItemScrollOffset != 0) state.scrollToItem(0)
+    LaunchedEffect(Unit) {
+        snapshotFlow { state.isScrollInProgress to stuck }.collect { (scrolling, atBottom) ->
+            if (scrolling || atBottom) follow = atBottom
+        }
+    }
+    LaunchedEffect(reversed) {
+        if (!follow || reversed.isEmpty()) return@LaunchedEffect
+        if (state.firstVisibleItemIndex in 1..3) state.animateScrollToItem(0)
+        else if (state.firstVisibleItemIndex != 0 || state.firstVisibleItemScrollOffset != 0) state.scrollToItem(0)
     }
     LaunchedEffect(earlier, loadingEarlier) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index to state.layoutInfo.totalItemsCount }

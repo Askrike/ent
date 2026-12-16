@@ -55,6 +55,16 @@ adb shell am start -n com.askrike.ent/.MainActivity --ez demo-signed-out true
 
 Demo mode lasts until the app's process ends (`adb shell am force-stop com.askrike.ent`).
 
+### Testing against a real server
+
+Debug builds also accept a server and an API token at launch, skipping the device flow and `/me`, so a token scoped to a sandbox (such as `ENT_SANDBOX_TOKEN` inside an ent sandbox) can drive the app in tests. Release builds ignore these extras:
+
+```sh
+adb shell am start -n com.askrike.ent/.MainActivity --es server "$ENT_URL" --es token "$ENT_SANDBOX_TOKEN"
+```
+
+A sandbox token only reaches the sandboxes it created, so the app shows the live connection as offline and routines and Settings stay empty; sessions, their live transcripts, sending messages and sandboxes work.
+
 ### Links
 
 `ent://sandboxes/<sandbox>/sessions/<id>` opens a session, like the iOS app's URL scheme:
