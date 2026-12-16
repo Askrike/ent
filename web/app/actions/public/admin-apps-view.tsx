@@ -276,7 +276,7 @@ export const AdminAppsView = clientEntry(
               <span class="login-site">{request.appName}</span>
             </div>
             {ready && app && (
-              <a class="btn btn-sm btn-primary" href={app.auth.kind === 'oauth' ? authorizeHref(app.id, { request: request.id }) : `/settings/apps?connect=${encodeURIComponent(app.id)}&request=${encodeURIComponent(request.id)}`}>
+              <a class="btn btn-sm btn-primary" href={app.auth.kind === 'oauth' ? authorizeHref(app.id, { request: request.id }) : `/settings/apps?connect=${encodeURIComponent(app.id)}&request=${encodeURIComponent(request.id)}`} data-rmx-document={app.auth.kind === 'oauth' ? '' : undefined}>
                 Connect
               </a>
             )}

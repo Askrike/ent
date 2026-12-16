@@ -176,7 +176,7 @@ export const AppsView = clientEntry(
       return actions.map((action) => {
         if (action === 'connect' || action === 'reconnect') {
           return (
-            <a key={action} class="btn btn-sm btn-primary" href={authorizeHref(app.id, { request: requestFor(app, account), account, returnTo: settingsReturn(app.id) })}>
+            <a key={action} class="btn btn-sm btn-primary" href={authorizeHref(app.id, { request: requestFor(app, account), account, returnTo: settingsReturn(app.id) })} data-rmx-document="">
               {action === 'reconnect' ? 'Sign in again' : 'Connect'}
             </a>
           )

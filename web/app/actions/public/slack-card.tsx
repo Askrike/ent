@@ -323,7 +323,7 @@ export function SlackCard(handle: Handle<{ status: SlackStatus; sandboxes: Sandb
 
   function oauthLink(base: string, outcome: 'installed' | 'linked', team?: string) {
     if (handle.props.inChat) return { href: slackPopupHref(base, team), target: '_blank', rel: 'opener' }
-    return { href: slackOAuthHref(base, outcome, team) }
+    return { href: slackOAuthHref(base, outcome, team), 'data-rmx-document': '' as const }
   }
 
   function InstallButton(label: string, primary: boolean) {
