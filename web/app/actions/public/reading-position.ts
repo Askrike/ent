@@ -37,6 +37,18 @@ export function readingPosition(entry: string): number | undefined {
   return typeof y === 'number' && Number.isFinite(y) ? y : undefined
 }
 
+let lastNavigationType: string | undefined
+
+if (typeof navigation !== 'undefined') {
+  navigation.addEventListener('navigate', (event) => {
+    lastNavigationType = event.navigationType
+  })
+}
+
+export function arrivedByHistory() {
+  return lastNavigationType === undefined ? loadedByBackOrForward() : lastNavigationType === 'traverse'
+}
+
 export function loadedByBackOrForward() {
   let [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
   return entry?.type === 'back_forward'

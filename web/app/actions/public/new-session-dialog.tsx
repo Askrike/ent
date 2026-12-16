@@ -6,6 +6,7 @@ import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
+import { arrivedByHistory } from './reading-position.ts'
 import { altShortcutLabel, type Shortcut, usesTouchKeyboard } from './shortcuts.ts'
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
 import { accountDefaultModel, modelChoice, modelOptions } from './session-models.ts'
@@ -365,7 +366,7 @@ export function NewSessionComposer(
     if (!handle.props.sandbox) loadSandboxes()
     loadDefaultModel()
     handle.update()
-    if (handle.props.focus && prefersAutofocus()) focusPrompt()
+    if (handle.props.focus && prefersAutofocus() && !arrivedByHistory()) focusPrompt()
   }
 
   function focusPrompt() {
