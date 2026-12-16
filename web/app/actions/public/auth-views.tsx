@@ -135,10 +135,10 @@ export const LoginView = clientEntry(
           <h1>Sign in to ent</h1>
           <p class="auth-sub">
             {next?.startsWith('/share/')
-              ? 'This session is shared with people who have an account on this server. Sign in with the GitHub account your admin added to see it.'
+              ? 'This session is shared with people who have an account on this server. Sign in with the GitHub account you were invited with to see it.'
               : openSignup
                 ? 'Sign in with GitHub. Your account is created the first time you sign in.'
-                : 'Use the GitHub account your admin added to this server.'}
+                : 'Use the GitHub account you were invited with.'}
           </p>
           <div class="stack">
             <ErrorText message={handle.props.error} />
