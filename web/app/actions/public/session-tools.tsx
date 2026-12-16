@@ -482,7 +482,7 @@ export function QuestionCard(handle: Handle<{ target: SessionTarget; questions: 
         })}
         {(!lone || questions[0].options.length > 0) && (
           <div class="ask-footer">
-            <span class="ask-footnote">{submitting ? 'Sending to Claude…' : stalled ? 'No reply yet. Try again, or use the terminal.' : 'Sent to the terminal for you'}</span>
+            <span class="ask-footnote">{submitting ? 'Sending to Claude…' : stalled ? 'No reply yet. Try again, or use the terminal.' : lone ? 'Pick one, or type your own answer' : 'Answer each question, then send'}</span>
             <button type="button" class="btn btn-primary btn-sm" disabled={!ready || submitting} mix={on('click', submit)}>
               {submitting ? <Spinner size={13} /> : <Icon name="cornerDownLeft" size={13} />}
               {lone ? 'Send' : 'Send answers'}

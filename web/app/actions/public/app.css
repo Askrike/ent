@@ -6644,6 +6644,10 @@ html[data-terminal-docked] {
   color: var(--accent);
 }
 
+body:has(.ask-done.is-sending) .transcript-waiting {
+  display: none;
+}
+
 .working-activity {
   min-width: 0;
   overflow: hidden;
