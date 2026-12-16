@@ -206,6 +206,9 @@ func (s *Store) RotateOAuthGrant(ctx context.Context, refreshHash, clientID, new
 	if err := insertGrantToken(ctx, tx, token, tokenHash, g.UserID, g.ID); err != nil {
 		return g, err
 	}
+	if _, err := tx.ExecContext(ctx, `UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, now.Unix(), token.ID); err != nil {
+		return g, err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE oauth_grants SET refresh_hash = ?, prev_refresh_hash = ?, rotated_at = ?, token_id = ?, expires_at = ? WHERE id = ?`,
 		newRefreshHash, refreshHash, now.Unix(), token.ID, now.Add(lifetime).Unix(), g.ID); err != nil {
 		return g, err

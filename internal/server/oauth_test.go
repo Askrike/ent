@@ -228,6 +228,9 @@ func TestConnectorRefreshRotatesAndDisconnects(t *testing.T) {
 	if rec.Code != http.StatusOK || second.RefreshToken == first.RefreshToken || second.AccessToken == first.AccessToken {
 		t.Fatalf("refresh: %d %+v", rec.Code, second)
 	}
+	if rows := connectorRows(t, s, u); len(rows) != 1 || rows[0].LastUsedAt == nil {
+		t.Fatalf("a refresh is a use, so Settings must not say never: %+v", rows)
+	}
 	if got := bearerStatus(t, s, first.AccessToken, "/api/v1/me"); got != http.StatusUnauthorized {
 		t.Fatalf("the replaced access token still works: %d", got)
 	}
