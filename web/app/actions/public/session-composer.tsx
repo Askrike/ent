@@ -7,7 +7,7 @@ import { AttachmentList, AttachmentStrip, clipboardFiles, watchPageDrops, withAt
 import { Icon } from './icons.tsx'
 import { trackKeyboardCapture } from './keyboard-capture.ts'
 import { usesTouchKeyboard } from './shortcuts.ts'
-import { interruptSession, sendKeys, sendMessage, type SessionTarget } from './session-input.ts'
+import { interruptSession, newIdempotencyKey, sendKeys, sendMessage, type SessionTarget } from './session-input.ts'
 import { matchCommands, slashQuery } from './slash-commands.ts'
 import { toast } from './toast.ts'
 import type { Message, MessageMode, SlashCommand } from './types.ts'
@@ -64,6 +64,7 @@ export function Composer(
   let inFlight = 0
   let delivered: Promise<void> = Promise.resolve()
   let unsent: string[] = []
+  let waiting = new Set<{ target: SessionTarget; prompt: string; mode: MessageMode; key: string; dispatched: boolean }>()
   let stopping = false
   let keysOpen = false
   let field: HTMLTextAreaElement | null = null
@@ -132,7 +133,18 @@ export function Composer(
     save?.()
   }
 
-  if (typeof window !== 'undefined') window.addEventListener('pagehide', flushDraft, { signal: handle.signal })
+  function dispatchWaiting() {
+    for (let item of waiting) {
+      item.dispatched = true
+      sendMessage(item.target, item.prompt, item.mode, item.key).catch(() => {})
+    }
+    waiting.clear()
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushDraft, { signal: handle.signal })
+    window.addEventListener('pagehide', dispatchWaiting, { signal: handle.signal })
+  }
   handle.signal.addEventListener('abort', flushDraft)
 
   function resize() {
@@ -185,14 +197,17 @@ export function Composer(
     inFlight++
     handle.update()
     let previous = delivered
+    let pending = { target, prompt, mode, key: newIdempotencyKey(), dispatched: false }
+    waiting.add(pending)
     let delivery = previous.then(async () => {
-      if (unsent.length > 0) {
+      waiting.delete(pending)
+      if (unsent.length > 0 && !pending.dispatched) {
         rollback()
         unsent.push(typed)
         return
       }
       try {
-        let message = await sendMessage(target, prompt, mode)
+        let message = await sendMessage(target, prompt, mode, pending.key)
         handle.props.onSent?.(prompt, message)
         for (let item of sentAttachments) if (item.preview) URL.revokeObjectURL(item.preview)
       } catch (error) {
