@@ -9,13 +9,17 @@ use gpui::{Context, EventEmitter, SharedString, Task};
 use serde_json::json;
 
 use crate::api::{
-    self, AccessUrl, ApiError, ApiResult, AppRequest, Client, ListeningPort, LiveEvent, LoginRequest, Me, Routine,
+    self, AccessUrl, ApiError, ApiResult, AppRequest, Client, SecretRequest, ListeningPort, LiveEvent, LoginRequest, Me, Routine,
     Run, Sandbox, Session, Size,
 };
 use crate::settings::Snapshot;
 use crate::time::parse_rfc3339;
 
 pub const FIRST_SANDBOX_SIZE: &str = "small";
+
+pub fn first_sandbox_price(sizes: &[api::Size]) -> Option<String> {
+    sizes.iter().find(|s| s.name == FIRST_SANDBOX_SIZE).map(|s| s.price.clone()).filter(|p| !p.is_empty())
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum SessionTarget {
@@ -124,6 +128,7 @@ pub struct Store {
     pub routines: Vec<Routine>,
     pub logins: Vec<LoginRequest>,
     pub app_requests: Vec<AppRequest>,
+    pub secret_requests: Vec<SecretRequest>,
     pub settings_links: Vec<api::ServerLink>,
     pub ext_pages: Vec<api::PageRef>,
     pub sizes: Vec<Size>,
@@ -173,6 +178,7 @@ impl Store {
             routines: snapshot.routines,
             logins: Vec::new(),
             app_requests: Vec::new(),
+            secret_requests: Vec::new(),
             settings_links: Vec::new(),
             ext_pages: Vec::new(),
             sizes: Vec::new(),
@@ -292,6 +298,7 @@ impl Store {
         self.routines.clear();
         self.logins.clear();
         self.app_requests.clear();
+        self.secret_requests.clear();
         self.settings_links.clear();
         self.ext_pages.clear();
         self.loaded = false;
@@ -419,6 +426,7 @@ impl Store {
                     this.load_error = None;
                     this.load_logins(cx);
                     this.load_app_requests(cx);
+                    this.load_secret_requests(cx);
                     this.changed(cx);
                 }
                 Err(error) if error.unauthorized() => cx.emit(StoreEvent::Unauthorized),
@@ -681,6 +689,20 @@ impl Store {
         .detach();
     }
 
+    fn load_secret_requests(&mut self, cx: &mut Context<Self>) {
+        let task = self.call(cx, |c| c.get::<Vec<SecretRequest>>("/api/v1/secret-requests"));
+        cx.spawn(async move |this, cx| {
+            if let Ok(found) = task.await {
+                this.update(cx, |this, cx| {
+                    this.secret_requests = found.into_iter().filter(|r| r.open()).collect();
+                    this.changed(cx);
+                })
+                .ok();
+            }
+        })
+        .detach();
+    }
+
     fn load_app_requests(&mut self, cx: &mut Context<Self>) {
         let task = self.call(cx, |c| c.get::<Vec<AppRequest>>("/api/v1/apps/requests"));
         cx.spawn(async move |this, cx| {
@@ -866,6 +888,14 @@ impl Store {
                 self.logins.retain(|l| l.id != request.id);
                 if request.open() {
                     self.logins.push(request);
+                }
+                true
+            }
+            "secret_request" => {
+                let Some(request) = event.secret_request else { return false };
+                self.secret_requests.retain(|r| r.id != request.id);
+                if request.open() {
+                    self.secret_requests.push(request);
                 }
                 true
             }
@@ -1070,6 +1100,34 @@ impl Store {
         self.app_requests.iter().find(|r| r.sandbox_id == session.sandbox_id && r.claude_id == session.id)
     }
 
+    pub fn secret_request_for_session(&self, session: &Session) -> Option<&SecretRequest> {
+        self.secret_requests.iter().find(|r| r.sandbox_id == session.sandbox_id && r.claude_id == session.id)
+    }
+
+    pub fn answer_secret_request(&mut self, request: SecretRequest, name: String, value: String, cx: &mut Context<Self>) {
+        let path = format!("/api/v1/secret-requests/{}", api::escape(&request.id));
+        self.act(cx, "Could not save the secret", move |c| c.post::<SecretRequest>(&path, json!({ "name": name, "value": value })), |this, updated, cx| {
+            this.secret_requests.retain(|r| r.id != updated.id);
+            if updated.open() {
+                this.secret_requests.push(updated);
+            } else {
+                this.toast("Saved in Settings › Environment", Some("Claude gets the name, never the value.".into()), false, cx);
+            }
+            this.changed(cx);
+        });
+    }
+
+    pub fn decline_secret_request(&mut self, request: SecretRequest, cx: &mut Context<Self>) {
+        let path = format!("/api/v1/secret-requests/{}/decline", api::escape(&request.id));
+        self.act(cx, "Could not decline", move |c| c.post::<SecretRequest>(&path, json!({})), |this, updated, cx| {
+            this.secret_requests.retain(|r| r.id != updated.id);
+            if updated.open() {
+                this.secret_requests.push(updated);
+            }
+            this.changed(cx);
+        });
+    }
+
     pub fn answer_app_request(&mut self, request: AppRequest, action: &'static str, cx: &mut Context<Self>) {
         let path = format!("/api/v1/apps/requests/{}/{action}", api::escape(&request.id));
         let what = if action == "paid" { "Could not tell Claude" } else { "Could not decline" };
@@ -1085,8 +1143,14 @@ impl Store {
     pub fn needs_you(&self) -> Vec<&Session> {
         self.sessions
             .iter()
-            .filter(|s| !s.archived && (s.needs_you() || (s.running && self.app_requests.iter().any(|r| r.sandbox_id == s.sandbox_id && r.claude_id == s.id))))
+            .filter(|s| !s.archived && self.session_needs_you(s))
             .collect()
+    }
+
+    pub fn session_needs_you(&self, s: &Session) -> bool {
+        let asks = |sandbox_id: &str, claude_id: &str| sandbox_id == s.sandbox_id && claude_id == s.id;
+        s.needs_you()
+            || (s.running && (self.app_requests.iter().any(|r| asks(&r.sandbox_id, &r.claude_id)) || self.secret_requests.iter().any(|r| asks(&r.sandbox_id, &r.claude_id))))
     }
 
     pub fn attention_count(&self) -> usize {
@@ -1298,6 +1362,21 @@ impl Store {
             }
         })
         .detach();
+    }
+
+    pub fn archive_session(&mut self, sandbox_id: String, session_id: String, archive: bool, cx: &mut Context<Self>) {
+        let path = format!("{}/{}", api::session_path(&sandbox_id, &session_id), if archive { "archive" } else { "restore" });
+        if let Some(session) = self.sessions.iter_mut().find(|s| s.sandbox_id == sandbox_id && s.id == session_id) {
+            session.archived = archive;
+        }
+        self.changed(cx);
+        let what = if archive { "Could not archive the session" } else { "Could not restore the session" };
+        self.act(cx, what, move |c| c.post_unit(&path, json!({})), move |this, _, cx| {
+            if archive {
+                this.toast("Session archived", Some(format!("Find it again under Archived in {}.", crate::ui::shortcut_label("secondary-k"))), false, cx);
+            }
+            this.refresh_sessions(&sandbox_id, cx);
+        });
     }
 
     pub fn switch_model(&mut self, sandbox_id: String, session_id: String, model: String, cx: &mut Context<Self>) {

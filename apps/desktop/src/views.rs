@@ -27,7 +27,7 @@ fn large_title(text: impl Into<SharedString>, theme: &Theme) -> gpui::Div {
 impl Workspace {
     fn session_row(&self, session: &Session, index: usize, show_sandbox: bool, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
-        let state = if session.needs_you() {
+        let state = if self.store.read(cx).session_needs_you(session) {
             Some(("Needs you", theme.warning))
         } else if session.working {
             Some(("Working", theme.link))
@@ -84,14 +84,17 @@ impl Workspace {
         let theme = *cx.theme();
         let store = self.store.read(cx);
         let attention: Vec<Session> = store.needs_you().into_iter().cloned().collect();
-        let recent: Vec<Session> = store.sessions.iter().filter(|s| !s.archived && !s.needs_you()).take(8).cloned().collect();
+        let recent: Vec<Session> = store.sessions.iter().filter(|s| !s.archived && !store.session_needs_you(s)).take(8).cloned().collect();
         let logins = store.logins.clone();
         let loaded = store.loaded || store.has_cached_data();
         let choice = self.home_sandbox_choice(cx);
         let pick = self.model_pick(cx);
         let boot_note = choice.as_ref().and_then(|(key, label)| match crate::store::SessionTarget::parse(key) {
             crate::store::SessionTarget::Stopped(_) => Some(format!("{} is stopped. It starts when you send.", label.trim_end_matches(" (stopped)"))),
-            crate::store::SessionTarget::New => Some("You have no sandbox yet. A small one is created when you send.".to_string()),
+            crate::store::SessionTarget::New => Some(match crate::store::first_sandbox_price(&store.sizes) {
+                Some(price) => format!("You have no sandbox yet. A small one ({price}) is created when you send."),
+                None => "You have no sandbox yet. A small one is created when you send.".to_string(),
+            }),
             _ => None,
         });
         let has_text = !self.home_composer.read(cx).text().trim().is_empty();
@@ -214,6 +217,7 @@ impl Workspace {
         let busy = sandbox.busy() || store.busy.contains(id);
         let running = sandbox.running();
         let color = ui::sandbox_state_color(&sandbox.state, cx);
+        let admin = store.me.as_ref().is_some_and(|me| me.admin);
         let sid = sandbox.id.clone();
         let info = format!(
             "{} · {} CPU · {} GB memory · {} GB disk{}",
@@ -221,7 +225,7 @@ impl Workspace {
             sandbox.cpus,
             sandbox.memory_mb / 1024,
             sandbox.disk_gb,
-            if sandbox.node_name.is_empty() { String::new() } else { format!(" · {}", sandbox.node_name) }
+            if sandbox.node_name.is_empty() || !admin { String::new() } else { format!(" · {}", sandbox.node_name) }
         );
         let (a, b, c, d, e, f) = (sid.clone(), sid.clone(), sid.clone(), sid.clone(), sid.clone(), sid.clone());
         let mut body = column()
@@ -330,6 +334,9 @@ impl Workspace {
             for (note, warn) in notes {
                 body = body.child(card(&theme).p_4().when(warn, |d| d.border_color(theme.warning.opacity(0.5))).text_size(px(12.5)).text_color(if warn { theme.warning } else { theme.muted }).child(note));
             }
+        }
+        if sandbox.worker_offline {
+            body = body.child(card(&theme).p_4().border_color(theme.warning.opacity(0.5)).text_size(px(12.5)).text_color(theme.warning).child(offline_note(&sandbox, admin)));
         }
         if !sandbox.error.is_empty() {
             body = body.child(card(&theme).p_4().border_color(theme.danger.opacity(0.5)).text_size(px(12.5)).text_color(theme.danger).child(sandbox.error.clone()));
@@ -633,4 +640,28 @@ fn meter(label: &'static str, fraction: f64, value: String, theme: &Theme) -> gp
                 .bg(theme.field)
                 .child(div().h_full().w(gpui::relative(fraction)).rounded_full().bg(color.opacity(0.85))),
         )
+}
+
+fn offline_note(sandbox: &crate::api::Sandbox, admin: bool) -> String {
+    let host = if admin && !sandbox.node_name.is_empty() { sandbox.node_name.as_str() } else { "The machine this sandbox runs on" };
+    if sandbox.running() {
+        format!("{host} is offline, so this sandbox cannot be reached. It comes back when the machine reconnects.")
+    } else {
+        format!("{host} is offline and holds this sandbox's disk, so it cannot start, move or be copied until it reconnects.")
+    }
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::offline_note;
+    use crate::api::Sandbox;
+
+    #[test]
+    fn names_the_worker_only_for_admins() {
+        let sandbox = Sandbox { node_name: "gcp-n2".into(), state: "running".into(), worker_offline: true, ..Default::default() };
+        assert!(offline_note(&sandbox, true).starts_with("gcp-n2 is offline"));
+        let member = offline_note(&sandbox, false);
+        assert!(!member.contains("gcp-n2"));
+        assert!(member.starts_with("The machine this sandbox runs on is offline"));
+    }
 }

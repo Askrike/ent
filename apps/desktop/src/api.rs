@@ -899,6 +899,24 @@ impl LoginRequest {
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
+pub struct SecretRequest {
+    pub id: String,
+    pub sandbox_id: String,
+    pub sandbox_name: String,
+    pub claude_id: String,
+    pub name: String,
+    pub reason: String,
+    pub state: String,
+}
+
+impl SecretRequest {
+    pub fn open(&self) -> bool {
+        self.state == "asking"
+    }
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
 pub struct AppRequest {
     pub id: String,
     pub kind: String,
@@ -1015,6 +1033,19 @@ pub struct Size {
     pub memory_mb: u32,
     #[serde(rename = "diskGB")]
     pub disk_gb: u32,
+    pub price: String,
+    pub default: bool,
+}
+
+impl Size {
+    pub fn summary(&self) -> String {
+        let specs = format!("{} CPU · {} GB · {} GB disk", self.cpus, self.memory_mb / 1024, self.disk_gb);
+        if self.price.is_empty() {
+            specs
+        } else {
+            format!("{} · {specs}", self.price)
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -1043,6 +1074,8 @@ pub struct LiveEvent {
     pub login_request: Option<LoginRequest>,
     #[serde(rename = "appRequest")]
     pub app_request: Option<AppRequest>,
+    #[serde(rename = "secretRequest")]
+    pub secret_request: Option<SecretRequest>,
     pub template: Option<Template>,
     pub message: Option<QueuedMessage>,
     pub deleted: String,
@@ -1215,5 +1248,32 @@ mod queued_message_tests {
         let event: LiveEvent = serde_json::from_str(r#"{"type":"message","message":{"id":"m1","sandboxId":"sb","claudeId":"c1","seq":7,"kind":"person","text":"hi","mode":"queue","status":"pending","createdAt":"2026-12-14T10:00:00Z"}}"#).unwrap();
         let message = event.message.unwrap();
         assert_eq!((message.claude_id.as_str(), message.seq, message.pending()), ("c1", 7, true));
+    }
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::Size;
+
+    #[test]
+    fn shows_the_price_first_when_the_server_sends_one() {
+        let size: Size = serde_json::from_str(r#"{"name":"small","cpus":2,"memoryMB":4096,"diskGB":30,"price":"$0.018/h","default":true}"#).unwrap();
+        assert!(size.default);
+        assert_eq!(size.summary(), "$0.018/h · 2 CPU · 4 GB · 30 GB disk");
+        let plain: Size = serde_json::from_str(r#"{"name":"small","cpus":2,"memoryMB":4096,"diskGB":30}"#).unwrap();
+        assert_eq!(plain.summary(), "2 CPU · 4 GB · 30 GB disk");
+    }
+}
+
+#[cfg(test)]
+mod live_event_tests {
+    use super::LiveEvent;
+
+    #[test]
+    fn reads_secret_requests_from_the_event_stream() {
+        let event: LiveEvent = serde_json::from_str(r#"{"type":"secret_request","secretRequest":{"id":"sr_1","sandboxId":"sb","claudeId":"c","name":"TOKEN","state":"asking"}}"#).unwrap();
+        let request = event.secret_request.unwrap();
+        assert_eq!(request.name, "TOKEN");
+        assert!(request.open());
     }
 }

@@ -41,6 +41,8 @@ pub enum Command {
     OpenPreview(String, u16),
     RunRoutine(String),
     SwitchModel(String, String, String),
+    ArchiveSession(String, String),
+    RestoreSession(String, String),
     OpenDashboard,
     CheckForUpdates,
     RestartToUpdate,
@@ -154,7 +156,7 @@ impl Palette {
                     .collect();
                 let which = match item.group {
                     "Sandbox" => Icon::Sandbox,
-                    "Session" | "Needs you" => Icon::Message,
+                    "Session" | "Needs you" | "Archived" => Icon::Message,
                     "Routine" => Icon::Repeat,
                     "Preview" => Icon::Globe,
                     _ => Icon::ChevronRight,

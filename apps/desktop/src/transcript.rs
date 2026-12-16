@@ -13,7 +13,7 @@ use gpui::{
 };
 use serde_json::json;
 
-use crate::api::{self, AppRequest, Client, LoginRequest, Session, SessionEvent, SessionPrompt};
+use crate::api::{self, AppRequest, Client, LoginRequest, SecretRequest, Session, SessionEvent, SessionPrompt};
 use crate::input::{InputEvent, TextInput};
 use crate::markdown::{self, Block, Span, TextKind};
 use crate::store::{Store, StoreEvent};
@@ -138,6 +138,9 @@ pub struct SessionView {
     tail: usize,
     unseen: usize,
     composer: Entity<TextInput>,
+    secret_name: Entity<TextInput>,
+    secret_value: Entity<TextInput>,
+    secret_for: Option<String>,
     prompt: Option<SessionPrompt>,
     prompt_for: Option<(bool, String)>,
     answering: bool,
@@ -155,8 +158,16 @@ impl SessionView {
         let client = store.read(cx).client.clone();
         let composer = cx.new(|cx| TextInput::new(cx, "Message Claude…").multiline(12));
         let mut subscriptions = vec![cx.subscribe_in(&composer, window, Self::on_composer_event)];
+        let mut view_inputs = Self::secret_inputs(cx);
+        subscriptions.push(cx.subscribe(&view_inputs.1, |this, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Submit) {
+                this.save_secret(cx);
+            }
+        }));
         subscriptions.push(cx.observe(&store, |this, store, cx| this.on_store_changed(store, cx)));
         let mut view = Self::empty(sandbox_id, session_id, composer, cx);
+        std::mem::swap(&mut view.secret_name, &mut view_inputs.0);
+        std::mem::swap(&mut view.secret_value, &mut view_inputs.1);
         view.store = Some(store.clone());
         view.client = client;
         view._subscriptions = subscriptions;
@@ -177,7 +188,25 @@ impl SessionView {
         view
     }
 
+    fn secret_inputs(cx: &mut Context<Self>) -> (Entity<TextInput>, Entity<TextInput>) {
+        (cx.new(|cx| TextInput::new(cx, "NAME")), cx.new(|cx| TextInput::new(cx, "Paste it here").masked()))
+    }
+
+    fn save_secret(&mut self, cx: &mut Context<Self>) {
+        let Some(store) = self.store.clone() else { return };
+        let Some(session) = self.session(cx).cloned() else { return };
+        let Some(request) = store.read(cx).secret_request_for_session(&session).cloned() else { return };
+        let name = self.secret_name.read(cx).text().trim().to_string();
+        let value = self.secret_value.read(cx).text().to_string();
+        if let Some(problem) = secret_problem(&name, &value) {
+            store.update(cx, |store, cx| store.toast("Check the secret first", Some(problem.into()), true, cx));
+            return;
+        }
+        store.update(cx, |store, cx| store.answer_secret_request(request, name, value, cx));
+    }
+
     fn empty(sandbox_id: String, session_id: String, composer: Entity<TextInput>, cx: &mut Context<Self>) -> Self {
+        let (secret_name, secret_value) = Self::secret_inputs(cx);
         let list_state = ListState::new(0, ListAlignment::Top, px(600.));
         list_state.set_follow_mode(FollowMode::Tail);
         Self {
@@ -199,6 +228,9 @@ impl SessionView {
             tail: 300,
             unseen: 0,
             composer,
+            secret_name,
+            secret_value,
+            secret_for: None,
             prompt: None,
             prompt_for: None,
             answering: false,
@@ -857,7 +889,11 @@ impl SessionView {
         let title: SharedString = session.as_ref().map(|s| s.display_title().to_string()).unwrap_or_else(|| "Session".into()).into();
         let sandbox: SharedString = session.as_ref().map(|s| s.sandbox_name.clone()).unwrap_or_default().into();
         let model: SharedString = session.as_ref().filter(|s| !s.model.is_empty()).map(|s| if s.subagent_model.is_empty() { crate::models::label(&s.model) } else { format!("{} · {}", crate::models::label(&s.model), crate::models::subagent_label(&s.subagent_model)) }).unwrap_or_default().into();
-        let (label, color) = session_status(session.as_ref(), &theme);
+        let asks = match (&self.store, &session) {
+            (Some(store), Some(s)) => store.read(cx).session_needs_you(s),
+            _ => false,
+        };
+        let (label, color) = session_status(session.as_ref(), asks, &theme);
         let working = session.as_ref().is_some_and(|s| s.working);
         div()
             .id("session-toolbar")
@@ -905,7 +941,7 @@ impl SessionView {
             .into_any_element()
     }
 
-    fn render_attention(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_attention(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let theme = *cx.theme();
         let store = self.store.clone()?;
         let session = self.session(cx).cloned()?;
@@ -914,6 +950,15 @@ impl SessionView {
         }
         if let Some(request) = store.read(cx).app_request_for_session(&session).cloned() {
             return Some(render_app_card(request, store, &theme).into_any_element());
+        }
+        if let Some(request) = store.read(cx).secret_request_for_session(&session).cloned() {
+            if self.secret_for.as_deref() != Some(request.id.as_str()) {
+                self.secret_for = Some(request.id.clone());
+                let name = request.name.clone();
+                self.secret_name.update(cx, |input, cx| input.set_text(name, cx));
+                self.secret_value.update(cx, |input, cx| input.set_text("", cx));
+            }
+            return Some(self.render_secret_card(request, store, &theme, cx).into_any_element());
         }
         if !session.waiting {
             return None;
@@ -1012,10 +1057,10 @@ impl SessionView {
     }
 }
 
-fn session_status(session: Option<&Session>, theme: &Theme) -> (SharedString, gpui::Hsla) {
+fn session_status(session: Option<&Session>, asks: bool, theme: &Theme) -> (SharedString, gpui::Hsla) {
     match session {
         None => (SharedString::default(), theme.faint),
-        Some(s) if s.needs_you() => ("Needs you".into(), theme.warning),
+        Some(_) if asks => ("Needs you".into(), theme.warning),
         Some(s) if s.starting => ("Starting".into(), theme.link),
         Some(s) if s.working => ("Working".into(), theme.link),
         Some(_) => (SharedString::default(), theme.faint),
@@ -1078,6 +1123,73 @@ fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, _
                     s3.update(cx, |store, cx| store.answer_login(l3.clone(), "decline", cx));
                 })),
         )
+}
+
+impl SessionView {
+    fn render_secret_card(&self, request: SecretRequest, store: Entity<Store>, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let field = |input: &Entity<TextInput>| {
+            div()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(theme.border)
+                .bg(theme.app)
+                .px_3()
+                .py_1p5()
+                .text_size(px(13.))
+                .line_height(px(20.))
+                .text_color(theme.text)
+                .child(input.clone())
+        };
+        let label = |text: &'static str| div().text_size(px(12.)).text_color(theme.muted).child(text);
+        let typed = self.secret_name.read(cx).text().trim().to_string();
+        let renamed = !typed.is_empty() && typed != request.name;
+        let declined = request.clone();
+        div()
+            .w_full()
+            .max_w(px(780.))
+            .rounded(px(14.))
+            .border_1()
+            .border_color(theme.border)
+            .bg(theme.surface)
+            .shadow_md()
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(format!("Claude needs a secret: {}", request.name)))
+            .when(!request.reason.is_empty(), |d| d.child(div().text_size(px(13.)).text_color(theme.muted).child(request.reason.clone())))
+            .child(label("Name"))
+            .child(field(&self.secret_name))
+            .when(renamed, |d| d.child(div().text_size(px(12.)).text_color(theme.faint).child(format!("Claude asked for {}", request.name))))
+            .child(label("Value"))
+            .child(field(&self.secret_value))
+            .child(div().text_size(px(12.)).text_color(theme.faint).child("Saved encrypted in Settings › Environment and set in all your sandboxes. Claude gets the name, never the value."))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(button("secret-save", "Save").primary().small().on_click(cx.listener(|this, _, _, cx| this.save_secret(cx))))
+                    .child(button("secret-decline", "Decline").ghost().small().on_click(move |_, _, cx| {
+                        store.update(cx, |store, cx| store.decline_secret_request(declined.clone(), cx));
+                    })),
+            )
+    }
+}
+
+fn secret_problem(name: &str, value: &str) -> Option<&'static str> {
+    if name.is_empty() {
+        return Some("Give it a name, like OPENAI_API_KEY.");
+    }
+    let mut chars = name.chars();
+    let first_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
+    if !first_ok || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Some("Use letters, digits and _ only, not starting with a digit.");
+    }
+    if value.trim().is_empty() {
+        return Some("Paste a value first.");
+    }
+    None
 }
 
 fn render_app_card(request: AppRequest, store: Entity<Store>, theme: &Theme) -> impl IntoElement {
@@ -1782,5 +1894,19 @@ impl Render for SessionView {
                 )
             })
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
+    }
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::secret_problem;
+
+    #[test]
+    fn checks_the_name_and_value_like_the_server() {
+        assert_eq!(secret_problem("OPENAI_API_KEY", "sk"), None);
+        assert!(secret_problem("", "sk").is_some());
+        assert!(secret_problem("1KEY", "sk").is_some());
+        assert!(secret_problem("MY-KEY", "sk").is_some());
+        assert!(secret_problem("KEY", "  ").is_some());
     }
 }

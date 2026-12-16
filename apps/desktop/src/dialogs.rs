@@ -118,10 +118,11 @@ impl Dialog {
             .map(|s| Choice {
                 id: s.name.clone(),
                 label: s.name.clone().into(),
-                detail: format!("{} CPU · {} GB · {} GB disk", s.cpus, s.memory_mb / 1024, s.disk_gb).into(),
+                detail: s.summary().into(),
             })
             .collect();
-        let selected = choices.iter().position(|c| c.id == "medium").unwrap_or(0);
+        let wanted = sizes.iter().find(|s| s.default).map(|s| s.name.as_str()).unwrap_or("medium");
+        let selected = choices.iter().position(|c| c.id == wanted).unwrap_or(0);
         Self::build(Kind::NewSandbox, input, choices, selected, window, cx)
     }
 

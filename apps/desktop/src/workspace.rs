@@ -591,6 +591,9 @@ impl Workspace {
             }
             items.push(item("Command", "Jump to what needs you".into(), String::new(), Some("secondary-j"), Command::NextAttention));
             if let Route::Session(sandbox_id, session_id) = &self.route {
+                if store.session(sandbox_id, session_id).is_some_and(|s| !s.archived) {
+                    items.push(item("Session", "Archive this session".into(), "stops Claude and hides it; a new message brings it back".into(), None, Command::ArchiveSession(sandbox_id.clone(), session_id.clone())));
+                }
                 if let Some(session) = store.session(sandbox_id, session_id).filter(|s| s.running) {
                     let current_model = crate::models::choice(&session.model);
                     for option in crate::models::MODELS.iter().filter(|o| o.value != current_model) {
@@ -653,6 +656,9 @@ impl Workspace {
         for session in store.sessions.iter().filter(|s| !s.archived) {
             items.push(item("Session", session.display_title().to_string(), format!("{} · {}", session.sandbox_name, crate::time::ago(&session.updated_at)), None, Command::OpenSession(session.sandbox_id.clone(), session.id.clone())));
         }
+        for session in store.sessions.iter().filter(|s| s.archived) {
+            items.push(item("Archived", format!("Restore {}", session.display_title()), format!("{} · {}", session.sandbox_name, crate::time::ago(&session.updated_at)), None, Command::RestoreSession(session.sandbox_id.clone(), session.id.clone())));
+        }
         for template in store.templates.iter().filter(|t| t.state == "ready") {
             items.push(item("Template", format!("New sandbox from {}", template.name), format!("v{}", template.version), None, Command::NewFromTemplate(template.name.clone())));
         }
@@ -696,6 +702,16 @@ impl Workspace {
                 }
             }
             Command::OpenPreview(id, port) => self.store.update(cx, |store, cx| store.open_port(id, port, cx)),
+            Command::ArchiveSession(sandbox_id, session_id) => {
+                if self.route == Route::Session(sandbox_id.clone(), session_id.clone()) {
+                    self.navigate(Route::Home, window, cx);
+                }
+                self.store.update(cx, |store, cx| store.archive_session(sandbox_id, session_id, true, cx));
+            }
+            Command::RestoreSession(sandbox_id, session_id) => {
+                self.store.update(cx, |store, cx| store.archive_session(sandbox_id.clone(), session_id.clone(), false, cx));
+                self.open_session(sandbox_id, session_id, window, cx);
+            }
             Command::SwitchModel(sandbox_id, session_id, model) => {
                 self.store.update(cx, |store, cx| store.switch_model(sandbox_id, session_id, model, cx));
             }
@@ -916,13 +932,15 @@ impl Workspace {
 
     fn open_new_session(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let store = self.store.read(cx);
+        let first_price = crate::store::first_sandbox_price(&store.sizes);
         let choices: Vec<Choice> = crate::store::session_targets(&store.sandboxes)
             .into_iter()
             .map(|(target, label)| {
-                let detail = match &target {
-                    SessionTarget::Stopped(_) => "Starts when you send",
-                    SessionTarget::New => "Created when you send",
-                    _ => "",
+                let detail = match (&target, &first_price) {
+                    (SessionTarget::Stopped(_), _) => "Starts when you send".to_string(),
+                    (SessionTarget::New, Some(price)) => format!("{price} · created when you send"),
+                    (SessionTarget::New, None) => "Created when you send".to_string(),
+                    _ => String::new(),
                 };
                 Choice { id: target.key(), label: label.into(), detail: detail.into() }
             })
@@ -1062,7 +1080,7 @@ impl Workspace {
                         continue;
                     };
                     let attention = matches!(row, Row::Attention(..));
-                    let indicator: Option<AnyElement> = if session.needs_you() {
+                    let indicator: Option<AnyElement> = if store.session_needs_you(session) {
                         Some(ui::dot(theme.warning).into_any_element())
                     } else if session.working || session.starting {
                         Some(ui::dot(theme.link).into_any_element())

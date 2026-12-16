@@ -128,6 +128,11 @@ impl TextInput {
         }
     }
 
+    pub fn masked(mut self) -> Self {
+        self.masked = true;
+        self
+    }
+
     pub fn multiline(mut self, max_lines: usize) -> Self {
         self.multiline = true;
         self.max_lines = max_lines.max(1);
