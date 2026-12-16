@@ -6,6 +6,7 @@ import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, watchPageDrops, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
 import { trackKeyboardCapture } from './keyboard-capture.ts'
+import { usesTouchKeyboard } from './shortcuts.ts'
 import { interruptSession, sendKeys, sendMessage, type SessionTarget } from './session-input.ts'
 import { matchCommands, slashQuery } from './slash-commands.ts'
 import { toast } from './toast.ts'
@@ -505,8 +506,4 @@ const messageLimitBytes = 100 << 10
 
 function isMac() {
   return typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
-}
-
-function usesTouchKeyboard() {
-  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 }

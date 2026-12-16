@@ -6,7 +6,7 @@ import { AttachMenu } from './attach-menu.tsx'
 import { AttachmentList, AttachmentStrip, clipboardFiles, dropZone, withAttachments } from './attachments.tsx'
 import { Icon } from './icons.tsx'
 import type { IconName } from './icons.tsx'
-import { altShortcutLabel, applePlatform, type Shortcut } from './shortcuts.ts'
+import { altShortcutLabel, type Shortcut, usesTouchKeyboard } from './shortcuts.ts'
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
 import { accountDefaultModel, modelChoice, modelOptions, subagentOptions } from './session-models.ts'
 import type { ClaudeSession, Integrations, Sandbox, SessionFolders, Size } from './types.ts'
@@ -176,10 +176,6 @@ function Picker(
       </label>
     )
   }
-}
-
-function submitModifier() {
-  return applePlatform() ? '⌘' : 'Ctrl'
 }
 
 const shortcuts = {
@@ -663,10 +659,10 @@ export function NewSessionComposer(
                 attach(files)
               }),
               on('keydown', (event) => {
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-                  event.preventDefault()
-                  submit()
-                }
+                if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return
+                if (usesTouchKeyboard() && !event.metaKey && !event.ctrlKey) return
+                event.preventDefault()
+                submit()
               }),
             ]}
           />
@@ -775,7 +771,6 @@ export function NewSessionComposer(
               />
             </div>
             <span class="ns-hint">
-              <kbd>{submitModifier()}</kbd>
               <kbd>↵</kbd>
             </span>
             <button type="submit" class="btn btn-primary btn-sm ns-start" disabled={!ready}>

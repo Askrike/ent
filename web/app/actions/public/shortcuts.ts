@@ -36,3 +36,7 @@ export const quickSwitchUpShortcut: Shortcut = { key: 'K', code: 'KeyK' }
 export const quickSearchShortcut: Shortcut = { key: '/', code: 'Slash' }
 
 export const newSessionShortcut: Shortcut = { key: 'C', code: 'KeyC' }
+
+export function usesTouchKeyboard() {
+  return typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+}
