@@ -238,6 +238,7 @@ public struct ClaudeSession: Codable, Sendable, Equatable, Identifiable {
     public var waiting: Bool
     public var waitingFor: String
     public var signIn: String
+    public var secret: String
     public var starting: Bool
     public var archived: Bool
     public var attached: Bool
@@ -248,7 +249,7 @@ public struct ClaudeSession: Codable, Sendable, Equatable, Identifiable {
     public var pending: Int
 
     enum CodingKeys: String, CodingKey {
-        case id, sandboxId, sandboxName, title, parentId, parentSandboxId, cwd, firstPrompt, lastPrompt, lastMessage, model, subagentModel, startedAt, updatedAt, running, working, waiting, waitingFor, signIn, starting, archived, attached, lastReplyAt, unread, openedAt, origin, pending
+        case id, sandboxId, sandboxName, title, parentId, parentSandboxId, cwd, firstPrompt, lastPrompt, lastMessage, model, subagentModel, startedAt, updatedAt, running, working, waiting, waitingFor, signIn, secret, starting, archived, attached, lastReplyAt, unread, openedAt, origin, pending
     }
 
     public init(id: String, sandboxId: String, sandboxName: String, title: String = "", running: Bool = false, working: Bool = false, waiting: Bool = false, updatedAt: Date? = nil, startedAt: Date? = nil) {
@@ -271,6 +272,7 @@ public struct ClaudeSession: Codable, Sendable, Equatable, Identifiable {
         self.waiting = waiting
         waitingFor = ""
         signIn = ""
+        secret = ""
         starting = false
         archived = false
         attached = false
@@ -299,6 +301,7 @@ public struct ClaudeSession: Codable, Sendable, Equatable, Identifiable {
         waiting = c.value(.waiting, or: false)
         waitingFor = c.value(.waitingFor, or: "")
         signIn = c.value(.signIn, or: "")
+        secret = c.value(.secret, or: "")
         starting = c.value(.starting, or: false)
         archived = c.value(.archived, or: false)
         attached = c.value(.attached, or: false)
@@ -946,6 +949,7 @@ public struct ServerEvent: Decodable, Sendable {
     public var message: Message?
     public var loginRequest: SiteLoginRequest?
     public var appRequest: AppRequest?
+    public var secretRequest: SecretRequest?
     public var routine: Routine?
     public var run: RoutineRun?
     public var template: SandboxTemplate?
@@ -953,7 +957,7 @@ public struct ServerEvent: Decodable, Sendable {
     public var sandboxId: String
 
     enum CodingKeys: String, CodingKey {
-        case type, sandbox, message, loginRequest, appRequest, routine, run, template, deleted, sandboxId
+        case type, sandbox, message, loginRequest, appRequest, secretRequest, routine, run, template, deleted, sandboxId
     }
 
     public init(from decoder: any Decoder) throws {
@@ -963,6 +967,7 @@ public struct ServerEvent: Decodable, Sendable {
         message = c.optional(.message)
         loginRequest = c.optional(.loginRequest)
         appRequest = c.optional(.appRequest)
+        secretRequest = c.optional(.secretRequest)
         routine = c.optional(.routine)
         run = c.optional(.run)
         template = c.optional(.template)

@@ -113,7 +113,7 @@ public final class SettingsModel {
         }
     }
 
-    public static func validKey(_ key: String) -> Bool {
+    nonisolated public static func validKey(_ key: String) -> Bool {
         guard let first = key.first, first.isLetter || first == "_" else { return false }
         return key.allSatisfy { ($0.isASCII && ($0.isLetter || $0.isNumber)) || $0 == "_" }
     }

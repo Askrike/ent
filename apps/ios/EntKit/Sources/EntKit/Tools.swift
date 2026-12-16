@@ -146,6 +146,11 @@ public enum ToolLabel {
             let to = ToolInput.string(input, "to")
             return to.isEmpty ? (running ? "Sending a message" : "Sent a message") : "\(running ? "Sending" : "Sent") a message to \(to)"
         case .other:
+            if tool.hasPrefix("mcp__"), tool.hasSuffix("__request_secret") {
+                let name = ToolInput.string(input, "name")
+                let shown = name.isEmpty ? "a secret" : name
+                return running ? "Waiting for you to paste \(shown)" : "Asked you for \(shown)"
+            }
             if tool.hasPrefix("mcp__"), tool.hasSuffix("__connect_app") {
                 let app = ToolInput.string(input, "app")
                 let shown = app.isEmpty ? "an app" : app

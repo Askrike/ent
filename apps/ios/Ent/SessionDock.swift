@@ -45,6 +45,10 @@ struct SessionDock: View {
         .task(id: model.pendingAppEvent?.id) {
             await model.loadAppRequests()
         }
+        .task(id: "\(model.pendingSecretEvent?.id ?? "")/\(model.session?.secret ?? "")") {
+            await model.loadSecretRequests()
+        }
+        .animation(.snappy(duration: 0.25), value: model.secretRequest?.id)
     }
 
     @ViewBuilder
@@ -60,6 +64,21 @@ struct SessionDock: View {
         } else if model.pendingLoginEvent != nil || model.loginRequest != nil {
             LoginCard(model: model)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let request = model.secretRequest {
+            SecretCard(model: model, request: request)
+                .id(request.id)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        } else if let event = model.pendingSecretEvent {
+            CardContainer(title: "Claude needs a secret", systemImage: "key.fill") {
+                HStack(spacing: 8) {
+                    ProgressView()
+                    Text("Getting the card ready…").font(.footnote).foregroundStyle(.secondary)
+                }
+                let reason = ToolInput.string(event.input, "reason")
+                if !reason.isEmpty {
+                    Text(reason).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                }
+            }
         } else if let request = model.appRequest {
             AppRequestCard(model: model, request: request)
                 .id(request.id)
@@ -122,6 +141,100 @@ struct AppRequestCard: View {
                 .disabled(model.answering)
             }
         }
+    }
+}
+
+struct SecretCard: View {
+    let model: SessionModel
+    let request: SecretRequest
+    @State private var name = ""
+    @State private var value = ""
+    @State private var problem: String?
+    @State private var existing: Set<String> = []
+    @State private var saved = 0
+
+    var body: some View {
+        CardContainer(title: "Claude needs a secret", systemImage: "key.fill") {
+            if !request.reason.isEmpty {
+                Text(request.reason)
+                    .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Name").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                TextField("NAME", text: $name)
+                    .font(.system(.body, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .disabled(model.answering)
+                if let nameProblem {
+                    Text(nameProblem).font(.caption).foregroundStyle(Color.entDanger)
+                } else if existing.contains(trimmedName) {
+                    Text("Replaces the \(trimmedName) you already have.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Value").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                SecureField("Paste it here", text: $value)
+                    .font(.system(.body, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textContentType(.oneTimeCode)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(Color(.tertiarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .disabled(model.answering)
+            }
+            Label("Saved encrypted in Settings → Environment and set in all your sandboxes. Claude gets the name, never the value.", systemImage: "lock.shield")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let problem {
+                Text(problem).font(.footnote).foregroundStyle(Color.entDanger)
+            }
+            HStack {
+                Button("Not Now") {
+                    Task { await model.declineSecret(request) }
+                }
+                .disabled(model.answering)
+                Spacer()
+                Button {
+                    let typed = value
+                    Task {
+                        problem = await model.saveSecret(request, name: name, value: typed)
+                        if problem == nil {
+                            value = ""
+                            saved += 1
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        if model.answering { ProgressView().controlSize(.small) }
+                        Text("Save")
+                    }
+                }
+                .buttonStyle(.ink)
+                .disabled(model.answering || nameProblem != nil || value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .onAppear { if name.isEmpty { name = request.name } }
+        .task {
+            if let vars = try? await model.account.client.environment() {
+                existing = Set(vars.map(\.key))
+            }
+        }
+        .sensoryFeedback(.success, trigger: saved)
+    }
+
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespaces)
+    }
+
+    private var nameProblem: String? {
+        SecretRequest.nameProblem(name)
     }
 }
 

@@ -10,7 +10,7 @@ public enum SessionActivity: String, Sendable, Hashable {
             self = .starting
         } else if !session.running {
             self = .stopped
-        } else if !session.signIn.isEmpty || (session.waiting && !session.working) {
+        } else if !session.signIn.isEmpty || !session.secret.isEmpty || (session.waiting && !session.working) {
             self = .needsYou
         } else if session.working || (!session.waiting && session.pending > 0) {
             self = .working
@@ -45,6 +45,7 @@ public extension ClaudeSession {
 
     var preview: String {
         if !signIn.isEmpty { return "Sign in to \(signIn)" }
+        if !secret.isEmpty { return "Paste \(secret)" }
         if activity == .needsYou, !waitingFor.trimmingCharacters(in: .whitespaces).isEmpty { return ToolInput.oneLine(waitingFor, max: 200) }
         let message = ToolInput.oneLine(Markdown.plainText(lastMessage), max: 200)
         if !message.isEmpty { return message }

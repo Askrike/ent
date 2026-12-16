@@ -248,6 +248,45 @@ import Testing
         #expect(model.appRequest?.id == "ar4")
     }
 
+    @Test func showsSavesAndDeclinesSecretRequests() async throws {
+        let transport = MockTransport()
+        let key = SessionKey(sandboxId: "sb1", sessionId: "s1")
+        transport.on("GET", "/api/v1/secret-requests", json: #"[{"id":"sr1","sandboxId":"sb1","claudeId":"s1","toolUseId":"t","name":"OPENAI_API_KEY","reason":"To call the API","state":"asking","updatedAt":"2026-12-16T01:00:00Z"},{"id":"sr2","sandboxId":"sb1","claudeId":"s9","name":"OTHER","state":"asking"}]"#)
+        transport.on("POST", "/api/v1/secret-requests/sr1", json: #"{"id":"sr1","sandboxId":"sb1","claudeId":"s1","toolUseId":"t","name":"OPENAI_API_KEY","savedName":"OPENAI_KEY","state":"saved","updatedAt":"2026-12-16T01:01:00Z"}"#)
+        transport.on("POST", "/api/v1/secret-requests/sr3/decline", json: #"{"id":"sr3","sandboxId":"sb1","claudeId":"s1","name":"STRIPE_KEY","state":"declined","updatedAt":"2026-12-16T01:03:00Z"}"#)
+        let account = account(transport)
+        var waiting = ClaudeSession(id: "s1", sandboxId: "sb1", sandboxName: "alpha", running: true, working: true)
+        waiting.secret = "OPENAI_API_KEY"
+        account.insert(waiting)
+        #expect(account.session(key)?.activity == .needsYou)
+        #expect(account.session(key)?.preview == "Paste OPENAI_API_KEY")
+        let model = SessionModel(key: key, account: account)
+        model.handle(.backlog([event("1", .user, text: "use openai"), event("2", .toolUse, tool: "mcp__ent__request_secret", input: #"{"name":"OPENAI_API_KEY","reason":"To call the API"}"#, toolUseId: "t")], earlier: false))
+        #expect(model.pendingSecretEvent?.toolUseId == "t")
+        #expect(ToolLabel.phrase(tool: "mcp__ent__request_secret", input: #"{"name":"OPENAI_API_KEY"}"#, running: true) == "Waiting for you to paste OPENAI_API_KEY")
+        #expect(model.secretRequest == nil)
+        await model.loadSecretRequests()
+        let request = try #require(model.secretRequest)
+        #expect(request.id == "sr1")
+        #expect(await model.saveSecret(request, name: "1BAD", value: "x") == "Use letters, digits and _, not starting with a digit.")
+        #expect(await model.saveSecret(request, name: "OPENAI_KEY", value: "  ") == "Paste a value first.")
+        #expect(transport.requests("POST", "/api/v1/secret-requests/sr1").isEmpty)
+        #expect(await model.saveSecret(request, name: " OPENAI_KEY ", value: "sk-test") == nil)
+        let body = try JSONSerialization.jsonObject(with: transport.requests("POST", "/api/v1/secret-requests/sr1").first?.httpBody ?? Data()) as? [String: String]
+        #expect(body == ["name": "OPENAI_KEY", "value": "sk-test"])
+        #expect(model.secretRequest == nil)
+        #expect(account.secretRequests["sr1"]?.savedName == "OPENAI_KEY")
+        let stale = try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"secret_request","secretRequest":{"id":"sr1","sandboxId":"sb1","claudeId":"s1","name":"OPENAI_API_KEY","state":"asking","updatedAt":"2026-12-16T01:00:30Z"}}"#.utf8))
+        account.handle(stale)
+        #expect(model.secretRequest == nil)
+        let pushed = try JSON.decoder().decode(ServerEvent.self, from: Data(#"{"type":"secret_request","secretRequest":{"id":"sr3","sandboxId":"sb1","claudeId":"s1","name":"STRIPE_KEY","state":"asking","updatedAt":"2026-12-16T01:02:00Z"}}"#.utf8))
+        account.handle(pushed)
+        #expect(model.secretRequest?.id == "sr3")
+        await model.declineSecret(model.secretRequest!)
+        #expect(model.secretRequest == nil)
+        #expect(model.lastFailure == nil)
+    }
+
     @Test func uploadsPhotosAndAddsTheirPathsToTheMessage() async throws {
         let transport = MockTransport()
         transport.on("POST", "/api/v1/sandboxes/sb1/uploads", json: #"{"path":"/home/user/uploads/20261215-020000-abc/photo.jpg"}"#)

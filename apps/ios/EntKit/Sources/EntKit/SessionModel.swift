@@ -98,6 +98,48 @@ public final class SessionModel {
         return candidates.first { $0.claudeId == key.sessionId }
     }
 
+    public var pendingSecretEvent: SessionEvent? {
+        log.pendingSecretTool(working: working || waiting)
+    }
+
+    public var secretRequest: SecretRequest? {
+        let asking = account.secretRequests.values.filter { $0.isAsking && $0.belongs(to: key) }
+        if let event = pendingSecretEvent, !event.toolUseId.isEmpty, let match = asking.first(where: { $0.toolUseId == event.toolUseId }) {
+            return match
+        }
+        return asking.max { ($0.updatedAt ?? .distantPast) < ($1.updatedAt ?? .distantPast) }
+    }
+
+    public func loadSecretRequests() async {
+        guard let requests = try? await account.client.secretRequests() else { return }
+        for request in requests { account.record(request) }
+    }
+
+    public func saveSecret(_ request: SecretRequest, name: String, value: String) async -> String? {
+        if let problem = SecretRequest.nameProblem(name) { return problem }
+        if value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Paste a value first." }
+        guard !answering else { return nil }
+        answering = true
+        defer { answering = false }
+        do {
+            account.record(try await account.client.answerSecret(request.id, name: name.trimmingCharacters(in: .whitespaces), value: value))
+            return nil
+        } catch {
+            return Account.describe(error)
+        }
+    }
+
+    public func declineSecret(_ request: SecretRequest) async {
+        guard !answering else { return }
+        answering = true
+        defer { answering = false }
+        do {
+            account.record(try await account.client.declineSecret(request.id))
+        } catch {
+            lastFailure = ShownError(error)
+        }
+    }
+
     public var pendingAppEvent: SessionEvent? {
         log.pendingAppTool(working: working || waiting)
     }

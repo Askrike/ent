@@ -180,4 +180,20 @@ extension APIClient {
     public func markAppRequestPaid(_ id: String) async throws -> AppRequest {
         try await send("POST", "/api/v1/apps/requests/\(APIClient.segment(id))/paid")
     }
+
+    public func secretRequests() async throws -> [SecretRequest] {
+        try await list("/api/v1/secret-requests")
+    }
+
+    public func answerSecret(_ id: String, name: String, value: String) async throws -> SecretRequest {
+        struct Body: Encodable {
+            var name: String
+            var value: String
+        }
+        return try await send("POST", "/api/v1/secret-requests/\(APIClient.segment(id))", body: Body(name: name, value: value))
+    }
+
+    public func declineSecret(_ id: String) async throws -> SecretRequest {
+        try await send("POST", "/api/v1/secret-requests/\(APIClient.segment(id))/decline")
+    }
 }

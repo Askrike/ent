@@ -28,6 +28,7 @@ public final class Account {
     public private(set) var messages: [String: Message] = [:]
     public private(set) var loginRequests: [String: SiteLoginRequest] = [:]
     public private(set) var appRequests: [String: AppRequest] = [:]
+    public private(set) var secretRequests: [String: SecretRequest] = [:]
     public private(set) var busySandboxes: Set<String> = []
     public internal(set) var routines: [Routine] = []
     public internal(set) var routinesLoaded = false
@@ -183,6 +184,9 @@ public final class Account {
         case "app_request":
             guard let request = event.appRequest else { return }
             appRequests[request.id] = request
+        case "secret_request":
+            guard let request = event.secretRequest else { return }
+            record(request)
         case "routine":
             guard let routine = event.routine else { return }
             upsert(routine)
@@ -268,6 +272,11 @@ public final class Account {
 
     public func record(_ request: SiteLoginRequest) {
         loginRequests[request.id] = request
+    }
+
+    public func record(_ request: SecretRequest) {
+        if let known = secretRequests[request.id], let knownAt = known.updatedAt, let newAt = request.updatedAt, newAt < knownAt { return }
+        secretRequests[request.id] = request
     }
 
     public func record(_ request: AppRequest) {

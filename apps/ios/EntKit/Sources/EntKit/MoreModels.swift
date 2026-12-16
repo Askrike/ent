@@ -721,3 +721,62 @@ public struct AppRequest: Codable, Sendable, Equatable, Identifiable {
         return claudeId.isEmpty || claudeId == key.sessionId
     }
 }
+
+public struct SecretRequest: Codable, Sendable, Equatable, Identifiable {
+    public var id: String
+    public var sandboxId: String
+    public var sandboxName: String
+    public var claudeId: String
+    public var toolUseId: String
+    public var name: String
+    public var reason: String
+    public var state: String
+    public var savedName: String
+    public var detail: String
+    public var updatedAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case id, sandboxId, sandboxName, claudeId, toolUseId, name, reason, state, savedName, detail, updatedAt
+    }
+
+    public init(id: String, sandboxId: String, name: String, state: String = "asking", claudeId: String = "", toolUseId: String = "") {
+        self.id = id
+        self.sandboxId = sandboxId
+        sandboxName = ""
+        self.claudeId = claudeId
+        self.toolUseId = toolUseId
+        self.name = name
+        reason = ""
+        self.state = state
+        savedName = ""
+        detail = ""
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        sandboxId = c.value(.sandboxId, or: "")
+        sandboxName = c.value(.sandboxName, or: "")
+        claudeId = c.value(.claudeId, or: "")
+        toolUseId = c.value(.toolUseId, or: "")
+        name = c.value(.name, or: "")
+        reason = c.value(.reason, or: "")
+        state = c.value(.state, or: "")
+        savedName = c.value(.savedName, or: "")
+        detail = c.value(.detail, or: "")
+        updatedAt = c.date(.updatedAt)
+    }
+
+    public var isAsking: Bool { state == "asking" }
+
+    public func belongs(to key: SessionKey) -> Bool {
+        sandboxId == key.sandboxId && (claudeId.isEmpty || claudeId == key.sessionId)
+    }
+
+    public static func nameProblem(_ name: String) -> String? {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return "Give it a name." }
+        if !SettingsModel.validKey(trimmed) { return "Use letters, digits and _, not starting with a digit." }
+        return nil
+    }
+}
