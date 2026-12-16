@@ -149,12 +149,14 @@ pub enum Route {
     Settings,
     ExtPage(String, String),
     Desktop(String),
+    Routine(String),
 }
 
 enum Modal {
     Palette(Entity<Palette>),
     Dialog(Entity<Dialog>),
     NewSandbox(Entity<NewSandboxDialog>),
+    View(gpui::AnyView),
 }
 
 #[derive(Clone, PartialEq)]
@@ -204,6 +206,8 @@ pub struct Workspace {
     pub settings_page: Option<Entity<crate::settings_page::SettingsPage>>,
     stats_task: Option<gpui::Task<()>>,
     marks: Option<(u64, std::collections::HashMap<(String, String), crate::notify::SessionMark>)>,
+    pub sandbox_ui: crate::sandbox_page::SandboxUi,
+    pub routine_ui: crate::routines_page::RoutineUi,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -259,6 +263,8 @@ impl Workspace {
             stats_task: None,
             sandbox_sessions_all: HashSet::new(),
             marks: None,
+            sandbox_ui: Default::default(),
+            routine_ui: Default::default(),
             store,
             route: Route::Home,
             views: Vec::new(),
@@ -508,6 +514,10 @@ impl Workspace {
                 }
                 if other == Route::Routines {
                     self.store.update(cx, |store, cx| store.load_routines(cx));
+                    self.load_routine_health(cx);
+                }
+                if let Route::Routine(id) = &other {
+                    self.open_routine_page(id.clone(), cx);
                 }
                 if other == Route::Templates {
                     self.store.update(cx, |store, cx| store.load_templates(cx));
@@ -1223,16 +1233,10 @@ impl Workspace {
             Command::Templates => self.navigate(Route::Templates, window, cx),
             Command::Settings => self.navigate(Route::Settings, window, cx),
             Command::OpenPage(page_ref) => self.open_ext_page(page_ref, window, cx),
-            Command::ForkSandbox(id) => self.open_single(crate::dialogs::Kind::Fork { sandbox_id: id }, "Name (optional)", "", window, cx),
+            Command::ForkSandbox(id) => self.open_fork(id, window, cx),
             Command::RestartSandbox(id) => self.confirm_power(id, true, window, cx),
-            Command::DeleteSandbox(id) => {
-                let name = self.store.read(cx).sandbox(&id).map(|s| s.name.clone()).unwrap_or_default();
-                self.open_single(crate::dialogs::Kind::Delete { sandbox_id: id, name: name.clone() }, &name, "", window, cx)
-            }
-            Command::SaveTemplate(id) => {
-                let name = self.store.read(cx).sandbox(&id).map(|s| s.name.clone()).unwrap_or_default();
-                self.open_single(crate::dialogs::Kind::SaveTemplate { sandbox_id: id }, "Template name", &name, window, cx)
-            }
+            Command::DeleteSandbox(id) => self.open_delete_sandbox(id, window, cx),
+            Command::SaveTemplate(id) => self.open_save_template(id, window, cx),
             Command::NewFromTemplate(template) => self.open_single(crate::dialogs::Kind::FromTemplate { template }, "Name (optional)", "", window, cx),
             Command::OpenDashboard => {
                 self.store.update(cx, |store, cx| store.open_dashboard("/", cx));
@@ -1269,10 +1273,6 @@ impl Workspace {
                                 .ok();
                         })
                     });
-                }
-                DialogEvent::SaveTemplate { sandbox_id, name } => {
-                    let (id, name) = (sandbox_id.clone(), name.clone());
-                    this.store.update(cx, |store, cx| store.save_template(id, name, cx));
                 }
                 DialogEvent::Power { sandbox_id, restart } => {
                     let id = sandbox_id.clone();
@@ -1466,6 +1466,16 @@ impl Workspace {
         let name = self.store.read(cx).sandbox(&id).map(|s| s.name.clone()).unwrap_or_default();
         let dialog = cx.new(|cx| Dialog::rename(id, &name, window, cx));
         self.open_dialog(dialog, window, cx);
+    }
+
+    pub fn open_modal_view(&mut self, view: gpui::AnyView, focus: FocusHandle, window: &mut Window, cx: &mut Context<Self>) {
+        focus.focus(window, cx);
+        self.modal = Some(Modal::View(view));
+        cx.notify();
+    }
+
+    pub fn dismiss_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_modal(window, cx);
     }
 
     fn close_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1726,7 +1736,7 @@ impl Workspace {
                             ),
                     )
                     .child(nav_row("nav-sandboxes", Icon::Sandbox, "Sandboxes", matches!(self.route, Route::Sandboxes | Route::Sandbox(_) | Route::Desktop(_)), &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Sandboxes, window, cx))))
-                    .child(nav_row("nav-routines", Icon::Repeat, "Routines", self.route == Route::Routines, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Routines, window, cx))))
+                    .child(nav_row("nav-routines", Icon::Repeat, "Routines", matches!(self.route, Route::Routines | Route::Routine(_)), &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Routines, window, cx))))
                     .child(nav_row("nav-templates", Icon::Template, "Templates", self.route == Route::Templates, &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Templates, window, cx))))
                     .child(nav_row("nav-settings", Icon::Settings, "Settings", matches!(self.route, Route::Settings | Route::ExtPage(..)), &theme).on_click(cx.listener(|this, _, window, cx| this.navigate(Route::Settings, window, cx)))),
             )
@@ -1904,7 +1914,7 @@ impl Workspace {
     }
 
     fn render_main(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        if !matches!(self.route, Route::Desktop(_)) {
+        if !matches!(self.route, Route::Desktop(_)) && !self.sandbox_ui.shows_desktop(&self.route) {
             self.desktop = None;
         }
         match self.route.clone() {
@@ -1924,6 +1934,7 @@ impl Workspace {
             Route::Settings => self.render_settings(window, cx).into_any_element(),
             Route::ExtPage(extension, id) => self.render_ext_page(&extension, &id, window, cx),
             Route::Desktop(id) => self.render_desktop(&id, window, cx),
+            Route::Routine(id) => self.render_routine(&id, window, cx),
         }
     }
 }
@@ -2038,6 +2049,7 @@ impl Render for Workspace {
             Modal::Palette(p) => p.clone().into_any_element(),
             Modal::Dialog(d) => d.clone().into_any_element(),
             Modal::NewSandbox(d) => d.clone().into_any_element(),
+            Modal::View(v) => v.clone().into_any_element(),
         });
         root.on_action(cx.listener(|this, _: &OpenPalette, window, cx| this.open_palette(false, window, cx)))
             .on_action(cx.listener(|this, _: &OpenPreview, window, cx| this.open_palette(true, window, cx)))

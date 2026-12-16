@@ -23,11 +23,11 @@ macro_rules! icons {
 icons!(
     "sandbox", "message", "repeat", "terminal", "monitor", "play", "stop", "plus", "copy", "check", "x",
     "external", "globe", "key", "chevronRight", "chevronDown", "search", "pencil", "arrowUp", "fileText",
-    "filePen", "listChecks", "help", "bot", "wrench", "clock", "template", "settings", "fork", "restart", "trash", "lock",
-    "users",
-    "alert", "download", "arrowDown", "file", "slack", "cornerDownLeft", "plug", "chevronLeft", "loader",
-    "filePen", "listChecks", "help", "bot", "wrench", "clock", "template", "settings", "fork", "restart", "trash", "lock",
-    "folder", "archive", "archiveRestore", "book", "sort", "paperclip", "sparkles", "spinner", "circle", "logout", "logo",
+    "filePen", "listChecks", "help", "bot", "wrench", "clock", "template", "settings", "fork", "restart", "trash",
+    "lock", "users", "alert", "download", "arrowDown", "file", "slack", "cornerDownLeft", "plug", "chevronLeft",
+    "loader", "folder", "archive", "archiveRestore", "book", "sort", "paperclip", "sparkles", "spinner", "circle",
+    "logout", "logo", "phone", "eye", "github", "cpu", "memory", "disk", "maximize", "minimize", "pause", "user",
+    "link", "more",
 );
 
 impl AssetSource for Assets {
@@ -95,6 +95,18 @@ pub enum Icon {
     Circle,
     Logout,
     Logo,
+    Phone,
+    Eye,
+    Github,
+    Cpu,
+    Memory,
+    Disk,
+    Maximize,
+    Minimize,
+    Pause,
+    User,
+    Link,
+    More,
 }
 
 impl Icon {
@@ -153,6 +165,18 @@ impl Icon {
             Icon::Circle => "icons/circle.svg",
             Icon::Logout => "icons/logout.svg",
             Icon::Logo => "icons/logo.svg",
+            Icon::Phone => "icons/phone.svg",
+            Icon::Eye => "icons/eye.svg",
+            Icon::Github => "icons/github.svg",
+            Icon::Cpu => "icons/cpu.svg",
+            Icon::Memory => "icons/memory.svg",
+            Icon::Disk => "icons/disk.svg",
+            Icon::Maximize => "icons/maximize.svg",
+            Icon::Minimize => "icons/minimize.svg",
+            Icon::Pause => "icons/pause.svg",
+            Icon::User => "icons/user.svg",
+            Icon::Link => "icons/link.svg",
+            Icon::More => "icons/more.svg",
         }
     }
 }

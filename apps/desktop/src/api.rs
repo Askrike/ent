@@ -573,6 +573,7 @@ pub struct Stats {
     #[serde(rename = "diskUsedGB")]
     pub disk_used_gb: f64,
     pub cpu: f64,
+    pub desktop: bool,
     #[serde(deserialize_with = "null_as_default")]
     pub usage: Vec<UsageSample>,
 }
@@ -607,6 +608,7 @@ pub struct Template {
     pub updated_at: String,
     pub node_id: String,
     pub node_name: String,
+    pub created_at: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]
@@ -740,6 +742,7 @@ pub struct ListeningPort {
     pub port: u16,
     pub address: String,
     pub process: String,
+    pub serves_home: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -771,6 +774,25 @@ pub struct Sandbox {
     pub stop_reason: String,
     pub delete_at: Option<String>,
     pub delete_warning: bool,
+    pub node_id: String,
+    pub group: String,
+    pub ip: String,
+    pub tools: Option<std::collections::BTreeMap<String, bool>>,
+    pub copied_bytes: u64,
+    pub template_version: u32,
+    pub setup: Option<SandboxSetup>,
+    pub auto_stop: String,
+    pub auto_stop_seconds: u64,
+    pub auto_stop_from: String,
+    pub idle_since: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SandboxSetup {
+    pub command: String,
+    pub state: String,
+    pub log: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -1181,6 +1203,12 @@ pub struct Run {
     pub created_at: String,
     pub started_at: Option<String>,
     pub finished_at: Option<String>,
+    pub scheduled_for: Option<String>,
+    pub state_detail: String,
+    pub retry_at: Option<String>,
+    pub attempt: u32,
+    pub tries: u32,
+    pub event: String,
 }
 
 impl Run {
@@ -1199,6 +1227,14 @@ pub struct Trigger {
     pub kind: String,
     pub describe: String,
     pub enabled: bool,
+    pub at: Option<String>,
+    pub cron: String,
+    pub every: String,
+    pub url: Option<String>,
+    pub signed: bool,
+    pub secret: Option<String>,
+    pub next_fire_at: Option<String>,
+    pub last_fire_at: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -1219,6 +1255,15 @@ pub struct Routine {
     pub runs_today: u32,
     pub triggers: Vec<Trigger>,
     pub updated_at: String,
+    pub action: String,
+    pub place: Option<serde_json::Value>,
+    pub session_opts: Option<serde_json::Value>,
+    pub policy: Option<serde_json::Value>,
+    pub timezone: String,
+    pub owner: String,
+    pub created_by: String,
+    pub created_in: Option<SessionRef>,
+    pub expires_at: Option<String>,
 }
 
 impl Routine {

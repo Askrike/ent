@@ -73,28 +73,6 @@ pub fn ago(value: &str) -> String {
     }
 }
 
-pub fn until(value: &str) -> String {
-    let Some(then) = parse_rfc3339(value) else {
-        return String::new();
-    };
-    let delta = then - now();
-    if delta <= 30 {
-        "now".into()
-    } else if delta < 3600 {
-        format!("in {}m", (delta + 30) / 60)
-    } else if delta < 86400 {
-        let hours = delta / 3600;
-        let minutes = (delta % 3600) / 60;
-        if minutes == 0 || hours >= 6 {
-            format!("in {hours}h")
-        } else {
-            format!("in {hours}h {minutes}m")
-        }
-    } else {
-        format!("in {}d", (delta + 43200) / 86400)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

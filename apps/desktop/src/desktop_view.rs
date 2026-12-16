@@ -23,6 +23,7 @@ const SCROLL_STEP: f32 = 40.;
 const KEYSYM_SHIFT: u32 = 0xffe1;
 const KEYSYM_CONTROL: u32 = 0xffe3;
 const KEYSYM_ALT: u32 = 0xffe9;
+const DESKTOP_HINT: &str = "1920×1080 XFCE with Chrome. Claude Code can drive this browser through its browser MCP.";
 const KEYSYM_SUPER: u32 = 0xffeb;
 
 pub struct DesktopView {
@@ -35,6 +36,9 @@ pub struct DesktopView {
     focus_handle: FocusHandle,
     release_focus: FocusHandle,
     image_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    view_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    actual_size: bool,
+    pan: Rc<Cell<(f32, f32)>>,
     buttons: u8,
     pointer: (u16, u16),
     held_keys: HashMap<String, u32>,
@@ -74,6 +78,9 @@ impl DesktopView {
             focus_handle,
             release_focus,
             image_bounds: Rc::new(Cell::new(None)),
+            view_bounds: Rc::new(Cell::new(None)),
+            actual_size: false,
+            pan: Rc::new(Cell::new((0.5, 0.5))),
             buttons: 0,
             pointer: (0, 0),
             held_keys: HashMap::new(),
@@ -87,7 +94,7 @@ impl DesktopView {
     }
 
     fn sandbox_running(&self, cx: &App) -> bool {
-        self.store.read(cx).sandbox(&self.sandbox_id).is_some_and(|s| s.running())
+        self.store.read(cx).any_sandbox(&self.sandbox_id).is_some_and(|s| s.running())
     }
 
     fn sync_with_sandbox(&mut self, cx: &mut Context<Self>) {
@@ -158,6 +165,23 @@ impl DesktopView {
         Some((x as u16, y as u16))
     }
 
+    fn follow_pointer(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        if !self.actual_size {
+            return;
+        }
+        let Some(bounds) = self.view_bounds.get() else { return };
+        if bounds.size.width <= px(0.) || bounds.size.height <= px(0.) {
+            return;
+        }
+        let fx = ((position.x - bounds.origin.x) / bounds.size.width).clamp(0., 1.);
+        let fy = ((position.y - bounds.origin.y) / bounds.size.height).clamp(0., 1.);
+        let previous = self.pan.get();
+        if (previous.0 - fx).abs() > 0.002 || (previous.1 - fy).abs() > 0.002 {
+            self.pan.set((fx, fy));
+            cx.notify();
+        }
+    }
+
     fn move_pointer(&mut self, position: Point<Pixels>) {
         if let Some(pointer) = self.to_screen(position) {
             self.pointer = pointer;
@@ -184,7 +208,8 @@ impl DesktopView {
         self.move_pointer(event.position);
     }
 
-    fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, _: &mut Context<Self>) {
+    fn mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.follow_pointer(event.position, cx);
         self.move_pointer(event.position);
     }
 
@@ -295,7 +320,7 @@ impl DesktopView {
     }
 
     fn open_in_browser(&self, cx: &mut App) {
-        let Some(name) = self.store.read(cx).sandbox(&self.sandbox_id).map(|s| s.name.clone()) else { return };
+        let Some(name) = self.store.read(cx).any_sandbox(&self.sandbox_id).map(|s| s.name.clone()) else { return };
         self.store.update(cx, |store, cx| store.open_dashboard(&crate::store::desktop_path(&name), cx));
     }
 
@@ -304,12 +329,16 @@ impl DesktopView {
             return ("Stopped".into(), theme.faint);
         }
         match &self.status {
-            Status::Connecting => ("Connecting".into(), theme.link),
-            Status::Live => ("Live".into(), theme.success),
-            Status::Reconnecting(_) => ("Reconnecting".into(), theme.warning),
-            Status::Unavailable(_) => ("Unavailable".into(), theme.warning),
-            Status::Failed(_) => ("Disconnected".into(), theme.danger),
+            Status::Connecting | Status::Reconnecting(_) => ("Connecting…".into(), theme.link),
+            Status::Live => ("Connected".into(), theme.success),
+            Status::Unavailable(_) | Status::Failed(_) => ("Disconnected".into(), theme.danger),
         }
+    }
+
+    fn reconnect(&mut self, cx: &mut Context<Self>) {
+        self.connection = None;
+        self.connect(cx);
+        cx.notify();
     }
 
     fn render_toolbar(&self, name: SharedString, running: bool, focused: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -317,7 +346,7 @@ impl DesktopView {
         let (label, color) = self.status_label(running, &theme);
         let mut detail: Vec<String> = Vec::new();
         if running && self.status == Status::Live {
-            if let Some((width, height)) = self.screen_size() {
+            if let Some((width, height)) = self.screen_size().filter(|size| *size != (1920, 1080)) {
                 detail.push(format!("{width}×{height}"));
             }
             if self.throughput.updates_per_second > 0. || self.throughput.bytes_per_second > 0. {
@@ -331,6 +360,7 @@ impl DesktopView {
         } else {
             "Click the screen to type into it".into()
         };
+        let actual = self.actual_size;
         div()
             .id("desktop-toolbar")
             .flex_none()
@@ -360,8 +390,8 @@ impl DesktopView {
                             .gap_1()
                             .text_size(px(11.5))
                             .text_color(theme.faint)
-                            .child("Desktop")
-                            .children(detail.into_iter().map(|d| div().flex().gap_1().child("·").child(d))),
+                            .child(div().id("desktop-hint").truncate().child(DESKTOP_HINT).tooltip(|_, cx| cx.new(|_| crate::workspace::Tip(DESKTOP_HINT)).into()))
+                            .children(detail.into_iter().map(|d| div().flex_none().flex().gap_1().child("·").child(d))),
                     ),
             )
             .when(!hint.is_empty(), |d| d.child(div().flex_none().text_size(px(12.)).text_color(theme.faint).child(hint)))
@@ -381,6 +411,21 @@ impl DesktopView {
                         .on_click(cx.listener(|this, _, _, _| this.send(Input::FullRefresh))),
                 )
             })
+            .child(button("desktop-reconnect", "Reconnect").icon(Icon::Restart).small().disabled(!running).on_click(cx.listener(|this, _, _, cx| this.reconnect(cx))))
+            .child(
+                div().id("desktop-actual-size-tip").tooltip(move |_, cx| cx.new(|_| crate::workspace::Tip(if actual { "Fit the desktop to the screen" } else { "Actual size: move the pointer to look around" })).into()).child(
+                    button("desktop-actual-size", if actual { "Fit" } else { "Actual size" })
+                        .icon(if actual { Icon::Minimize } else { Icon::Eye })
+                        .small()
+                        .disabled(!running)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.actual_size = !this.actual_size;
+                            this.pan.set((0.5, 0.5));
+                            cx.notify();
+                        })),
+                ),
+            )
+            .child(button("desktop-fullscreen", "Fullscreen").icon(Icon::Maximize).small().disabled(!running).on_click(|_, window, _| window.toggle_fullscreen()))
             .child(
                 ui::icon_button("desktop-browser", Icon::External, &theme)
                     .tooltip(|_, cx| cx.new(|_| crate::workspace::Tip("Open this desktop in your browser")).into())
@@ -418,11 +463,7 @@ impl DesktopView {
                     message.clone(),
                     Some(
                         button("desktop-retry", "Try again")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.connection = None;
-                                this.connect(cx);
-                                cx.notify();
-                            }))
+                            .on_click(cx.listener(|this, _, _, cx| this.reconnect(cx)))
                             .into_any_element(),
                     ),
                 ),
@@ -454,6 +495,15 @@ fn button_bit(button: MouseButton) -> u8 {
         MouseButton::Right => vnc::BUTTON_RIGHT,
         MouseButton::Navigate(_) => 0,
     }
+}
+
+fn actual_bounds(bounds: Bounds<Pixels>, width: f32, height: f32, pan: (f32, f32)) -> Bounds<Pixels> {
+    let shift = |available: Pixels, wanted: f32, fraction: f32| {
+        let available = f32::from(available);
+        if wanted <= available { (available - wanted) / 2. } else { (available - wanted) * fraction }
+    };
+    let origin = point(bounds.origin.x + px(shift(bounds.size.width, width, pan.0)), bounds.origin.y + px(shift(bounds.size.height, height, pan.1)));
+    Bounds::new(origin, size(px(width), px(height)))
 }
 
 fn fit(bounds: Bounds<Pixels>, width: f32, height: f32) -> Bounds<Pixels> {
@@ -527,7 +577,7 @@ impl Render for DesktopView {
         }
         let theme = *cx.theme();
         let store = self.store.read(cx);
-        let sandbox = store.sandbox(&self.sandbox_id).cloned();
+        let sandbox = store.any_sandbox(&self.sandbox_id).cloned();
         let busy = store.busy.contains(&self.sandbox_id) || sandbox.as_ref().is_some_and(|s| s.busy());
         let Some(sandbox) = sandbox else {
             return div()
@@ -542,9 +592,13 @@ impl Render for DesktopView {
         let overlay = self.render_overlay(running, busy, cx);
         let image = self.image.clone().filter(|_| running);
         let image_bounds = self.image_bounds.clone();
+        let view_bounds = self.view_bounds.clone();
+        let actual = self.actual_size;
+        let pan = self.pan.get();
         let screen = canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
+                view_bounds.set(Some(bounds));
                 let Some(image) = image else {
                     image_bounds.set(None);
                     return;
@@ -553,7 +607,7 @@ impl Render for DesktopView {
                 if size.width.0 <= 0 || size.height.0 <= 0 {
                     return;
                 }
-                let target = fit(bounds, size.width.0 as f32, size.height.0 as f32);
+                let target = if actual { actual_bounds(bounds, size.width.0 as f32 / window.scale_factor(), size.height.0 as f32 / window.scale_factor(), pan) } else { fit(bounds, size.width.0 as f32, size.height.0 as f32) };
                 image_bounds.set(Some(target));
                 window.paint_image(target, target, Corners::default(), image, 0, false).ok();
             },
@@ -573,6 +627,7 @@ impl Render for DesktopView {
                     .flex_1()
                     .min_h_0()
                     .relative()
+                    .overflow_hidden()
                     .bg(theme.sidebar)
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::mouse_down))
                     .on_mouse_down(MouseButton::Right, cx.listener(Self::mouse_down))
