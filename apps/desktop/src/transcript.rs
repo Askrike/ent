@@ -13,12 +13,22 @@ use gpui::{
 };
 use serde_json::json;
 
-use crate::api::{self, AppRequest, Client, LoginRequest, SecretRequest, Session, SessionEvent, SessionPrompt};
+mod composer;
+mod format;
+mod header;
+mod kit;
+mod prompt;
+mod question;
+mod requests;
+
+pub use kit::extra_icon;
+
+use crate::api::{self, Client, Session, SessionEvent};
 use crate::input::{InputEvent, TextInput};
 use crate::markdown::{self, Block, Span, TextKind};
-use crate::store::{Store, StoreEvent};
+use crate::store::Store;
 use crate::theme::{ActiveTheme, MONO_FONT, Theme};
-use crate::ui::{self, Icon, button, kbd};
+use crate::ui::{self, Icon, button};
 
 actions!(
     session,
@@ -27,16 +37,6 @@ actions!(
         JumpToLatest,
         FocusComposer,
         LoadEarlier,
-        Answer1,
-        Answer2,
-        Answer3,
-        Answer4,
-        Answer5,
-        Answer6,
-        Answer7,
-        Answer8,
-        Answer9,
-        CancelPrompt,
         PageUp,
         PageDown,
         ScrollTop,
@@ -50,16 +50,6 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::bind("secondary-.", Interrupt, ctx),
         crate::ui::bind("secondary-l", FocusComposer, ctx),
         crate::ui::bind("secondary-down", JumpToLatest, Some("Transcript")),
-        crate::ui::bind("alt-1", Answer1, ctx),
-        crate::ui::bind("alt-2", Answer2, ctx),
-        crate::ui::bind("alt-3", Answer3, ctx),
-        crate::ui::bind("alt-4", Answer4, ctx),
-        crate::ui::bind("alt-5", Answer5, ctx),
-        crate::ui::bind("alt-6", Answer6, ctx),
-        crate::ui::bind("alt-7", Answer7, ctx),
-        crate::ui::bind("alt-8", Answer8, ctx),
-        crate::ui::bind("alt-9", Answer9, ctx),
-        crate::ui::bind("alt-escape", CancelPrompt, ctx),
         crate::ui::bind("pageup", PageUp, ctx),
         crate::ui::bind("pagedown", PageDown, ctx),
         crate::ui::bind("secondary-home", ScrollTop, Some("Transcript")),
@@ -89,6 +79,10 @@ pub enum Item {
     },
     Notice {
         text: SharedString,
+    },
+    Card {
+        event: SessionEvent,
+        result: Option<SessionEvent>,
     },
 }
 
@@ -141,12 +135,13 @@ pub struct SessionView {
     secret_name: Entity<TextInput>,
     secret_value: Entity<TextInput>,
     secret_for: Option<String>,
-    prompt: Option<SessionPrompt>,
-    prompt_for: Option<(bool, String)>,
-    answering: bool,
+    question: question::QuestionState,
+    banner: prompt::BannerState,
+    requests: requests::RequestState,
+    compose: composer::ComposeState,
+    header: header::HeaderState,
     stop: Option<Arc<AtomicBool>>,
     stream_task: Option<Task<()>>,
-    prompt_task: Option<Task<()>>,
     last_session: Option<Session>,
     _subscriptions: Vec<Subscription>,
     pub first_ready: Option<Instant>,
@@ -156,12 +151,24 @@ pub struct SessionView {
 impl SessionView {
     pub fn new(store: Entity<Store>, sandbox_id: String, session_id: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let client = store.read(cx).client.clone();
-        let composer = cx.new(|cx| TextInput::new(cx, "Message Claude…").multiline(12));
+        let draft = composer::read_draft(&session_id);
+        let composer = cx.new(|cx| {
+            let mut input = TextInput::new(cx, "Message Claude…").multiline(12).takes_files();
+            if !draft.is_empty() {
+                input.set_text(draft, cx);
+            }
+            input
+        });
         let mut subscriptions = vec![cx.subscribe_in(&composer, window, Self::on_composer_event)];
         let mut view_inputs = Self::secret_inputs(cx);
-        subscriptions.push(cx.subscribe(&view_inputs.1, |this, _, event: &InputEvent, cx| {
-            if matches!(event, InputEvent::Submit) {
-                this.save_secret(cx);
+        subscriptions.push(cx.subscribe(&view_inputs.1, |this, _, event: &InputEvent, cx| match event {
+            InputEvent::Submit => this.save_secret(cx),
+            InputEvent::Changed => cx.notify(),
+            _ => {}
+        }));
+        subscriptions.push(cx.subscribe(&view_inputs.0, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Changed) {
+                cx.notify();
             }
         }));
         subscriptions.push(cx.observe(&store, |this, store, cx| this.on_store_changed(store, cx)));
@@ -177,6 +184,7 @@ impl SessionView {
         view.connect(cx);
         view.refresh_prompt(cx);
         view.mark_read(cx);
+        view.composer_empty = view.composer.read(cx).text().trim().is_empty();
         view
     }
 
@@ -190,19 +198,6 @@ impl SessionView {
 
     fn secret_inputs(cx: &mut Context<Self>) -> (Entity<TextInput>, Entity<TextInput>) {
         (cx.new(|cx| TextInput::new(cx, "NAME")), cx.new(|cx| TextInput::new(cx, "Paste it here").masked()))
-    }
-
-    fn save_secret(&mut self, cx: &mut Context<Self>) {
-        let Some(store) = self.store.clone() else { return };
-        let Some(session) = self.session(cx).cloned() else { return };
-        let Some(request) = store.read(cx).secret_request_for_session(&session).cloned() else { return };
-        let name = self.secret_name.read(cx).text().trim().to_string();
-        let value = self.secret_value.read(cx).text().to_string();
-        if let Some(problem) = secret_problem(&name, &value) {
-            store.update(cx, |store, cx| store.toast("Check the secret first", Some(problem.into()), true, cx));
-            return;
-        }
-        store.update(cx, |store, cx| store.answer_secret_request(request, name, value, cx));
     }
 
     fn empty(sandbox_id: String, session_id: String, composer: Entity<TextInput>, cx: &mut Context<Self>) -> Self {
@@ -231,12 +226,13 @@ impl SessionView {
             secret_name,
             secret_value,
             secret_for: None,
-            prompt: None,
-            prompt_for: None,
-            answering: false,
+            question: question::QuestionState::new(),
+            banner: prompt::BannerState::new(cx),
+            requests: requests::RequestState::new(),
+            compose: composer::ComposeState::new(),
+            header: header::HeaderState::new(),
             stop: None,
             stream_task: None,
-            prompt_task: None,
             last_session: None,
             _subscriptions: Vec::new(),
             first_ready: None,
@@ -268,14 +264,12 @@ impl SessionView {
     fn on_store_changed(&mut self, store: Entity<Store>, cx: &mut Context<Self>) {
         let fresh = store.read(cx).session(&self.sandbox_id, &self.session_id).cloned();
         if fresh != self.last_session {
-            let prompt_key = |s: &Option<Session>| s.as_ref().map(|s| (s.waiting, s.waiting_for.clone(), s.working));
-            let refetch = prompt_key(&fresh) != prompt_key(&self.last_session);
             self.last_session = fresh;
-            if refetch {
-                self.refresh_prompt(cx);
-            }
+            self.sync_question(cx);
+            self.refresh_prompt(cx);
             cx.notify();
         }
+        self.sync_requests(cx);
         if self.client.is_none() && store.read(cx).client.is_some() {
             self.client = store.read(cx).client.clone();
             self.connect(cx);
@@ -460,7 +454,17 @@ impl SessionView {
         for index in changed.into_iter().filter(|i| *i < before) {
             self.list_state.remeasure_items(index..index + 1);
         }
+        self.after_ingest(cx);
         cx.notify();
+    }
+
+    fn after_ingest(&mut self, cx: &mut Context<Self>) {
+        if self.store.is_none() {
+            return;
+        }
+        self.sync_question(cx);
+        self.refresh_prompt(cx);
+        self.sync_requests(cx);
     }
 
     fn rebuild(&mut self) {
@@ -502,6 +506,14 @@ impl SessionView {
                 self.add(event, Item::Assistant { raw: event.text.clone().into(), blocks });
                 None
             }
+            "tool_use" if format::card_kind(&event.tool).is_some() => {
+                let index = self.items.len();
+                self.add(event, Item::Card { event: event.clone(), result: None });
+                if !event.tool_use_id.is_empty() {
+                    self.tools.insert(event.tool_use_id.clone(), (index, usize::MAX));
+                }
+                None
+            }
             "tool_use" => {
                 let (name, summary) = describe_tool(&event.tool, &event.input);
                 let entry = ToolEntry { kind: tool_icon(&event.tool), name, summary, input: pretty_input(&event.input).into(), result: None, expanded: false };
@@ -514,6 +526,10 @@ impl SessionView {
             "tool_result" => {
                 let result = tool_result(event);
                 if let Some(&(index, position)) = self.tools.get(&event.tool_use_id) {
+                    if let Some(Item::Card { result: slot, .. }) = self.items.get_mut(index) {
+                        *slot = Some(event.clone());
+                        return Some(index);
+                    }
                     if let Some(Item::Tools { entries, .. }) = self.items.get_mut(index) {
                         if let Some(entry) = entries.get_mut(position) {
                             entry.result = Some(result);
@@ -551,44 +567,6 @@ impl SessionView {
         self.item_ids.push(event.id.clone());
     }
 
-    fn refresh_prompt(&mut self, cx: &mut Context<Self>) {
-        let session = self.session(cx).cloned();
-        let Some(session) = session else {
-            self.prompt = None;
-            return;
-        };
-        if !session.waiting || !session.sign_in.is_empty() {
-            if self.prompt.take().is_some() {
-                cx.notify();
-            }
-            self.prompt_for = None;
-            return;
-        }
-        let key = (session.waiting, session.waiting_for.clone());
-        if self.prompt_for.as_ref() == Some(&key) && self.prompt.is_some() {
-            return;
-        }
-        self.prompt_for = Some(key);
-        self.load_prompt(cx);
-    }
-
-    fn load_prompt(&mut self, cx: &mut Context<Self>) {
-        let Some(client) = self.client.clone() else { return };
-        let path = format!("{}/prompt", api::session_path(&self.sandbox_id, &self.session_id));
-        let task = cx.background_executor().spawn(async move { client.get::<SessionPrompt>(&path) });
-        self.prompt_task = Some(cx.spawn(async move |this, cx| {
-            let result = task.await;
-            this.update(cx, |this, cx| {
-                if let Ok(prompt) = result {
-                    let still_waiting = this.session(cx).is_some_and(|s| s.waiting);
-                    this.prompt = still_waiting.then_some(prompt);
-                    cx.notify();
-                }
-            })
-            .ok();
-        }));
-    }
-
     fn mark_read(&mut self, cx: &mut Context<Self>) {
         let Some(client) = self.client.clone() else { return };
         let path = format!("{}/read", api::session_path(&self.sandbox_id, &self.session_id));
@@ -599,146 +577,8 @@ impl SessionView {
             .detach();
     }
 
-    fn on_composer_event(&mut self, _: &Entity<TextInput>, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
-        match event {
-            InputEvent::Submit => self.submit(window, cx),
-            InputEvent::Changed => {
-                let empty = self.composer.read(cx).text().trim().is_empty();
-                if empty != self.composer_empty {
-                    self.composer_empty = empty;
-                    cx.notify();
-                }
-            }
-            InputEvent::Cancel => {
-                if self.composer.read(cx).is_empty() {
-                    self.focus_handle.focus(window, cx);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn submit(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        let text = self.composer.read(cx).text().trim().to_string();
-        if text.is_empty() {
-            return;
-        }
-        let Some(store) = self.store.clone() else { return };
-        let typed_answer = self.prompt.as_ref().is_some_and(|p| p.input);
-        self.composer.update(cx, |c, cx| c.set_text("", cx));
-        self.sending.push((text.clone().into(), Instant::now()));
-        self.list_state.set_follow_mode(FollowMode::Tail);
-        self.unseen = 0;
-        cx.notify();
-        let base = api::session_path(&self.sandbox_id, &self.session_id);
-        let restore = text.clone();
-        let task = store.update(cx, |store, cx| {
-            store.call(cx, move |c| {
-                if typed_answer {
-                    c.post_unit(&format!("{base}/input"), json!({ "text": text }))
-                } else {
-                    let key = format!("desktop-{}-{}", std::process::id(), crate::time::now_nanos());
-                    c.post_unit(&format!("{base}/messages"), json!({ "text": text, "mode": "queue", "idempotencyKey": key }))
-                }
-            })
-        });
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            this.update(cx, |this, cx| {
-                if let Err(error) = result {
-                    this.sending.retain(|(t, _)| t.as_ref() != restore);
-                    if this.composer.read(cx).is_empty() {
-                        this.composer.update(cx, |c, cx| c.set_text(restore.clone(), cx));
-                    }
-                    if let Some(store) = this.store.clone() {
-                        store.update(cx, |store, cx| store.fail("Could not send your message", error, cx));
-                    }
-                } else if typed_answer {
-                    this.prompt = None;
-                    this.sending.retain(|(t, _)| t.as_ref() != restore);
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-        let created = Instant::now();
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(Duration::from_secs(45)).await;
-            this.update(cx, |this, cx| {
-                this.sending.retain(|(_, at)| *at > created);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
     fn interrupt(&mut self, _: &Interrupt, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(store) = self.store.clone() else { return };
-        let path = format!("{}/interrupt", api::session_path(&self.sandbox_id, &self.session_id));
-        store.update(cx, |store, cx| {
-            store.act(cx, "Could not interrupt Claude", move |c| c.post_unit(&path, json!({})), |store, _, cx| {
-                store.toast("Interrupted Claude", None, false, cx);
-            });
-        });
-    }
-
-    fn answer(&mut self, index: usize, cx: &mut Context<Self>) {
-        let Some(prompt) = self.prompt.clone() else { return };
-        let options: Vec<_> = prompt.options.iter().filter(|o| !o.keys().is_empty() || o.typed()).collect();
-        let Some(option) = options.get(index) else { return };
-        if option.typed() {
-            self.prompt = Some(SessionPrompt { input: true, ..prompt.clone() });
-            cx.notify();
-            return;
-        }
-        let keys = option.keys();
-        let expect = json!({
-            "title": prompt.title,
-            "question": prompt.question,
-            "options": prompt.options.iter().map(|o| o.label.clone()).collect::<Vec<_>>(),
-        });
-        self.send_keys(keys, Some(expect), cx);
-    }
-
-    fn send_keys(&mut self, keys: Vec<String>, expect: Option<serde_json::Value>, cx: &mut Context<Self>) {
-        let Some(store) = self.store.clone() else { return };
-        self.answering = true;
-        cx.notify();
-        let path = format!("{}/keys", api::session_path(&self.sandbox_id, &self.session_id));
-        let body = match expect {
-            Some(expect) => json!({ "keys": keys, "expect": expect }),
-            None => json!({ "keys": keys }),
-        };
-        let task = store.update(cx, |store, cx| store.call(cx, move |c| c.post_unit(&path, body)));
-        cx.spawn(async move |this, cx| {
-            let result = task.await;
-            this.update(cx, |this, cx| {
-                this.answering = false;
-                match result {
-                    Ok(()) => {
-                        this.prompt = None;
-                        this.prompt_for = None;
-                    }
-                    Err(error) => {
-                        if let Some(store) = this.store.clone() {
-                            store.update(cx, |store, cx| store.fail("Could not answer", error, cx));
-                        }
-                        this.load_prompt(cx);
-                    }
-                }
-                cx.notify();
-            })
-            .ok();
-            cx.background_executor().timer(Duration::from_millis(700)).await;
-            this.update(cx, |this, cx| {
-                this.prompt_for = None;
-                this.refresh_prompt(cx);
-            })
-            .ok();
-        })
-        .detach();
+        self.stop(cx);
     }
 
     fn load_earlier(&mut self, _: &LoadEarlier, _: &mut Window, cx: &mut Context<Self>) {
@@ -802,6 +642,11 @@ impl SessionView {
 
     fn render_item(&mut self, index: usize, _: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.theme();
+        let card = match self.items.get(index) {
+            Some(Item::Card { event, result }) => Some((event.clone(), result.clone())),
+            _ => None,
+        };
+        let mut card = card.map(|(event, result)| self.render_card(index, event, result, cx));
         let Some(item) = self.items.get(index) else {
             return div().into_any_element();
         };
@@ -812,6 +657,7 @@ impl SessionView {
                 let view = cx.entity().downgrade();
                 render_tools(index, entries, *expanded, &theme, view)
             }
+            Item::Card { .. } => card.take().unwrap_or_else(|| div().into_any_element()),
             Item::Notice { text } => div()
                 .w_full()
                 .flex()
@@ -823,7 +669,7 @@ impl SessionView {
                 .into_any_element(),
         };
         let gap = match item {
-            Item::Tools { .. } | Item::Notice { .. } => 10.,
+            Item::Tools { .. } | Item::Notice { .. } | Item::Card { .. } => 10.,
             _ => 20.,
         };
         div()
@@ -882,179 +728,6 @@ impl SessionView {
         let (sandbox_id, session_id) = (self.sandbox_id.clone(), self.session_id.clone());
         store.update(cx, |store, cx| store.cancel_message(&sandbox_id, &session_id, message_id, cx));
     }
-
-    fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
-        let theme = *cx.theme();
-        let session = self.session(cx).cloned();
-        let title: SharedString = session.as_ref().map(|s| s.display_title().to_string()).unwrap_or_else(|| "Session".into()).into();
-        let sandbox: SharedString = session.as_ref().map(|s| s.sandbox_name.clone()).unwrap_or_default().into();
-        let model: SharedString = session.as_ref().filter(|s| !s.model.is_empty()).map(|s| if s.subagent_model.is_empty() { crate::models::label(&s.model) } else { format!("{} · {}", crate::models::label(&s.model), crate::models::subagent_label(&s.subagent_model)) }).unwrap_or_default().into();
-        let asks = match (&self.store, &session) {
-            (Some(store), Some(s)) => store.read(cx).session_needs_you(s),
-            _ => false,
-        };
-        let (label, color) = session_status(session.as_ref(), asks, &theme);
-        let working = session.as_ref().is_some_and(|s| s.working);
-        div()
-            .id("session-toolbar")
-            .flex_none()
-            .h(px(crate::workspace::TOOLBAR_HEIGHT))
-            .px_4()
-            .flex()
-            .items_center()
-            .gap_2()
-            .border_b_1()
-            .border_color(theme.border)
-            .on_click(|event, window, _| {
-                if event.click_count() == 2 {
-                    window.titlebar_double_click();
-                }
-            })
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(div().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).truncate().child(title))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .text_size(px(11.5))
-                            .text_color(theme.faint)
-                            .child(sandbox)
-                            .when(!model.is_empty(), |d| d.child("·").child(model)),
-                    ),
-            )
-            .when(!label.is_empty(), |d| d.child(ui::chip(label, color)))
-            .child(div().w_1())
-            .when(working, |d| {
-                d.child(button("interrupt", "Stop").icon(Icon::Stop).small().on_click(cx.listener(|this, _, window, cx| this.interrupt(&Interrupt, window, cx))))
-            })
-            .child(
-                ui::icon_button("session-terminal", Icon::Terminal, &theme)
-                    .tooltip(|_, cx| cx.new(|_| crate::workspace::Tip("Open a terminal in this sandbox")).into())
-                    .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::workspace::OpenTerminal), cx)),
-            )
-            .into_any_element()
-    }
-
-    fn render_attention(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let theme = *cx.theme();
-        let store = self.store.clone()?;
-        let session = self.session(cx).cloned()?;
-        if let Some(login) = store.read(cx).login_for_session(&session).cloned() {
-            return Some(render_login_card(login, store, &theme, cx).into_any_element());
-        }
-        if let Some(request) = store.read(cx).app_request_for_session(&session).cloned() {
-            return Some(render_app_card(request, store, &theme).into_any_element());
-        }
-        if let Some(request) = store.read(cx).secret_request_for_session(&session).cloned() {
-            if self.secret_for.as_deref() != Some(request.id.as_str()) {
-                self.secret_for = Some(request.id.clone());
-                let name = request.name.clone();
-                self.secret_name.update(cx, |input, cx| input.set_text(name, cx));
-                self.secret_value.update(cx, |input, cx| input.set_text("", cx));
-            }
-            return Some(self.render_secret_card(request, store, &theme, cx).into_any_element());
-        }
-        if !session.waiting {
-            return None;
-        }
-        let card = div()
-            .w_full()
-            .max_w(px(780.))
-            .rounded(px(14.))
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .shadow_md()
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_2();
-        let Some(prompt) = self.prompt.clone() else {
-            return Some(
-                card.child(div().text_size(px(13.)).text_color(theme.muted).child("Reading what Claude is asking…"))
-                    .into_any_element(),
-            );
-        };
-        let heading: SharedString = [prompt.title.as_str(), prompt.question.as_str()]
-            .into_iter()
-            .find(|s| !s.trim().is_empty())
-            .unwrap_or("Claude is waiting for you")
-            .to_string()
-            .into();
-        let mut body: Vec<String> = prompt.body.clone();
-        if !prompt.title.is_empty() && !prompt.question.is_empty() {
-            body.push(prompt.question.clone());
-        }
-        let options: Vec<_> = prompt.options.iter().filter(|o| !o.keys().is_empty() || o.typed()).cloned().collect();
-        let answering = self.answering;
-        let mut card = card
-            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(heading))
-            .children(body.into_iter().take(8).map(|line| div().text_size(px(13.)).text_color(theme.muted).child(line)));
-        if prompt.input {
-            card = card.child(div().text_size(px(12.)).text_color(theme.link).child("Type your answer in the message box below and press Enter."));
-        } else if options.is_empty() {
-            if !prompt.screen.is_empty() {
-                let screen = prompt.screen.iter().rev().take(14).rev().cloned().collect::<Vec<_>>().join("\n");
-                card = card.child(
-                    div().rounded(px(6.)).bg(theme.code_bg).p_2().font_family(MONO_FONT).text_size(px(11.5)).text_color(theme.muted).child(screen),
-                );
-            }
-            let keys: [(&str, &[&str]); 5] = [("Enter", &["Enter"]), ("1", &["1"]), ("2", &["2"]), ("3", &["3"]), ("Esc", &["Escape"])];
-            card = card.child(div().flex().gap_2().children(keys.into_iter().map(|(label, keys)| {
-                let keys: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
-                button(SharedString::from(format!("key-{label}")), label)
-                    .small()
-                    .disabled(answering)
-                    .on_click(cx.listener(move |this, _, _, cx| this.send_keys(keys.clone(), None, cx)))
-            })));
-        } else {
-            card = card.child(div().flex().flex_col().gap_1().children(options.into_iter().enumerate().map(|(i, option)| {
-                let label: SharedString = if option.label == "(current)" { "Now".into() } else { option.label.clone().into() };
-                let detail = option.detail.clone();
-                let selected = option.selected;
-                div()
-                    .id(("prompt-option", i))
-                    .flex()
-                    .items_center()
-                    .gap_3()
-                    .px_3()
-                    .py_2()
-                    .rounded(px(10.))
-                    .bg(if selected { theme.accent_soft } else { theme.field })
-                    .when(!answering, |d| d.cursor_pointer().hover(|s| s.bg(theme.selected)))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(div().text_size(px(13.)).text_color(theme.text).child(label))
-                            .when(!detail.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.muted).child(detail))),
-                    )
-                    .child(kbd(&format!("alt-{}", i + 1), cx))
-                    .on_click(cx.listener(move |this, _, _, cx| this.answer(i, cx)))
-            })));
-            card = card.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .child(button("prompt-cancel", "Cancel").small().shortcut("alt-escape").disabled(answering).on_click(cx.listener(|this, _, _, cx| {
-                        this.send_keys(vec!["Escape".into()], None, cx)
-                    })))
-                    .when(prompt.closes_in > 0, |d| {
-                        d.child(div().text_size(px(12.)).text_color(theme.faint).child(format!("Closes on its own in {}s", prompt.closes_in)))
-                    }),
-            );
-        }
-        Some(card.into_any_element())
-    }
 }
 
 fn session_status(session: Option<&Session>, asks: bool, theme: &Theme) -> (SharedString, gpui::Hsla) {
@@ -1065,177 +738,6 @@ fn session_status(session: Option<&Session>, asks: bool, theme: &Theme) -> (Shar
         Some(s) if s.working => ("Working".into(), theme.link),
         Some(_) => (SharedString::default(), theme.faint),
     }
-}
-
-fn render_login_card(login: LoginRequest, store: Entity<Store>, theme: &Theme, _: &mut Context<SessionView>) -> impl IntoElement {
-    let site: SharedString = login.site.clone().into();
-    let reason = login.reason.clone();
-    let state = login.state.clone();
-    let detail = if !login.failure.is_empty() { login.failure.clone() } else { login.detail.clone() };
-    let command = format!("ent signin {}", login.id);
-    let form = format!("/sandboxes/{}/logins/{}", api::escape(&login.sandbox_name), api::escape(&login.id));
-    let (l1, l2, l3) = (login.clone(), login.clone(), login.clone());
-    let (s1, s2, s3) = (store.clone(), store.clone(), store.clone());
-    div()
-        .w_full()
-        .max_w(px(780.))
-        .rounded(px(14.))
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .shadow_md()
-        .p_4()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(format!("Claude asks you to sign in to {site}")))
-        .when(!reason.is_empty(), |d| d.child(div().text_size(px(13.)).text_color(theme.muted).child(reason)))
-        .when(!detail.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.faint).child(detail)))
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_2()
-                .when(state != "signing_in", |d| {
-                    d.child(button("login-password", "Enter username and password…").primary().small().on_click({ let store = store.clone(); move |_, _, cx| store.update(cx, |store, cx| store.open_dashboard(&form, cx)) }))
-                        .child(button("login-here", "Sign in on a remote desktop").small().on_click(move |_, _, cx| {
-                            s1.update(cx, |store, cx| {
-                                store.answer_login(l1.clone(), "here", cx);
-                                cx.emit(StoreEvent::ShowDesktop(l1.sandbox_id.clone()));
-                            });
-                        }))
-                })
-                .when(state == "signing_in", |d| {
-                    d.child(button("login-done", "I've signed in").primary().small().on_click(move |_, _, cx| {
-                        s2.update(cx, |store, cx| store.answer_login(l2.clone(), "done", cx));
-                    }))
-                })
-                .child(button("login-copy", "Copy from my browser…").small().on_click({
-                    let store = store.clone();
-                    move |_, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(command.clone()));
-                        store.update(cx, |store, cx| {
-                            store.toast("Copied the command", Some(format!("Run {command} in a terminal on this computer.")), false, cx)
-                        });
-                    }
-                }))
-                .child(button("login-decline", "Decline").ghost().small().on_click(move |_, _, cx| {
-                    s3.update(cx, |store, cx| store.answer_login(l3.clone(), "decline", cx));
-                })),
-        )
-}
-
-impl SessionView {
-    fn render_secret_card(&self, request: SecretRequest, store: Entity<Store>, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let field = |input: &Entity<TextInput>| {
-            div()
-                .rounded(px(8.))
-                .border_1()
-                .border_color(theme.border)
-                .bg(theme.app)
-                .px_3()
-                .py_1p5()
-                .text_size(px(13.))
-                .line_height(px(20.))
-                .text_color(theme.text)
-                .child(input.clone())
-        };
-        let label = |text: &'static str| div().text_size(px(12.)).text_color(theme.muted).child(text);
-        let typed = self.secret_name.read(cx).text().trim().to_string();
-        let renamed = !typed.is_empty() && typed != request.name;
-        let declined = request.clone();
-        div()
-            .w_full()
-            .max_w(px(780.))
-            .rounded(px(14.))
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .shadow_md()
-            .p_4()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(format!("Claude needs a secret: {}", request.name)))
-            .when(!request.reason.is_empty(), |d| d.child(div().text_size(px(13.)).text_color(theme.muted).child(request.reason.clone())))
-            .child(label("Name"))
-            .child(field(&self.secret_name))
-            .when(renamed, |d| d.child(div().text_size(px(12.)).text_color(theme.faint).child(format!("Claude asked for {}", request.name))))
-            .child(label("Value"))
-            .child(field(&self.secret_value))
-            .child(div().text_size(px(12.)).text_color(theme.faint).child("Saved encrypted in Settings › Environment and set in all your sandboxes. Claude gets the name, never the value."))
-            .child(
-                div()
-                    .flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(button("secret-save", "Save").primary().small().on_click(cx.listener(|this, _, _, cx| this.save_secret(cx))))
-                    .child(button("secret-decline", "Decline").ghost().small().on_click(move |_, _, cx| {
-                        store.update(cx, |store, cx| store.decline_secret_request(declined.clone(), cx));
-                    })),
-            )
-    }
-}
-
-fn secret_problem(name: &str, value: &str) -> Option<&'static str> {
-    if name.is_empty() {
-        return Some("Give it a name, like OPENAI_API_KEY.");
-    }
-    let mut chars = name.chars();
-    let first_ok = chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_');
-    if !first_ok || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-        return Some("Use letters, digits and _ only, not starting with a digit.");
-    }
-    if value.trim().is_empty() {
-        return Some("Paste a value first.");
-    }
-    None
-}
-
-fn render_app_card(request: AppRequest, store: Entity<Store>, theme: &Theme) -> impl IntoElement {
-    let pay = request.pay();
-    let title = if pay { "Claude needs a payment to continue".to_string() } else { format!("Claude wants to connect {}", request.app_label()) };
-    let host = api::host_of(&request.connect_url);
-    let hint = if pay {
-        format!("Pay on {host}, in your browser. Then press I've paid and Claude runs the step again.")
-    } else {
-        format!("{} opens in your browser. Claude carries on by itself once it's connected.", request.app_label())
-    };
-    let url = request.connect_url.clone();
-    let (paid, declined) = (request.clone(), request.clone());
-    let (s1, s2) = (store.clone(), store);
-    div()
-        .w_full()
-        .max_w(px(780.))
-        .rounded(px(14.))
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .shadow_md()
-        .p_4()
-        .flex()
-        .flex_col()
-        .gap_2()
-        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).text_color(theme.text).child(title))
-        .when(pay, |d| d.child(div().text_size(px(13.)).text_color(theme.text).child(request.app_name.clone())))
-        .when(!request.reason.is_empty(), |d| d.child(div().text_size(px(13.)).text_color(theme.muted).child(request.reason.clone())))
-        .when(!request.error.is_empty(), |d| d.child(div().text_size(px(12.)).text_color(theme.danger).child(request.error.clone())))
-        .child(div().text_size(px(12.)).text_color(theme.faint).child(hint))
-        .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap_2()
-                .child(button("app-open", if pay { "Pay" } else { "Connect" }).icon(Icon::External).primary().small().on_click(move |_, _, cx| cx.open_url(&url)))
-                .when(pay, |d| {
-                    d.child(button("app-paid", "I've paid").small().on_click(move |_, _, cx| {
-                        s1.update(cx, |store, cx| store.answer_app_request(paid.clone(), "paid", cx));
-                    }))
-                })
-                .child(button("app-decline", "Decline").ghost().small().on_click(move |_, _, cx| {
-                    s2.update(cx, |store, cx| store.answer_app_request(declined.clone(), "decline", cx));
-                })),
-        )
 }
 
 fn copy_button(id: impl Into<gpui::ElementId>, text: SharedString, theme: &Theme) -> impl IntoElement {
@@ -1682,9 +1184,13 @@ impl Render for SessionView {
             StreamState::Reconnecting(message) => Some(message.clone()),
             _ => None,
         };
-        let attention = self.render_attention(cx);
         let bench = self.store.is_none();
         let header = (!bench).then(|| self.render_header(cx));
+        let mut docked: Vec<AnyElement> = if bench { Vec::new() } else { self.render_docked_requests(cx) };
+        if let Some(banner) = (!bench).then(|| self.render_banner(cx)).flatten() {
+            docked.push(banner);
+        }
+        let overlay = (!bench).then(|| self.render_overlay(cx)).flatten();
         let transcript = div()
             .key_context("Transcript")
             .relative()
@@ -1751,21 +1257,8 @@ impl Render for SessionView {
                 self.mailbox_row(i, message, busy, &theme, cx)
             })
             .collect();
-        let composer_focused = self.composer.read(cx).focus_handle(cx).is_focused(window);
-        let has_text = !self.composer.read(cx).text().trim().is_empty();
-        let working = self.last_session.as_ref().is_some_and(|s| s.working);
-        let ended = self.last_session.as_ref().is_some_and(|s| !s.running);
-        let composer_hint: SharedString = if ended {
-            "Claude has exited. Sending resumes the session.".into()
-        } else if working {
-            "Claude is working. Messages wait their turn.".into()
-        } else {
-            self.last_session
-                .as_ref()
-                .map(|s| if s.model.is_empty() { s.sandbox_name.clone() } else { format!("{} · {}", s.sandbox_name, crate::models::label(&s.model)) })
-                .unwrap_or_default()
-                .into()
-        };
+        let queued = queue.len() + self.store.as_ref().map(|s| s.read(cx).waiting_messages(&self.session_id).len()).unwrap_or(0);
+        let composer = (!bench).then(|| self.render_composer(window, cx, queued));
         div()
             .key_context("SessionView")
             .track_focus(&self.focus_handle)
@@ -1773,20 +1266,8 @@ impl Render for SessionView {
             .on_action(cx.listener(Self::jump_to_latest))
             .on_action(cx.listener(Self::load_earlier))
             .on_action(cx.listener(|this, _: &FocusComposer, window, cx| this.focus_composer(window, cx)))
-            .on_action(cx.listener(|this, _: &Answer1, _, cx| this.answer(0, cx)))
-            .on_action(cx.listener(|this, _: &Answer2, _, cx| this.answer(1, cx)))
-            .on_action(cx.listener(|this, _: &Answer3, _, cx| this.answer(2, cx)))
-            .on_action(cx.listener(|this, _: &Answer4, _, cx| this.answer(3, cx)))
-            .on_action(cx.listener(|this, _: &Answer5, _, cx| this.answer(4, cx)))
-            .on_action(cx.listener(|this, _: &Answer6, _, cx| this.answer(5, cx)))
-            .on_action(cx.listener(|this, _: &Answer7, _, cx| this.answer(6, cx)))
-            .on_action(cx.listener(|this, _: &Answer8, _, cx| this.answer(7, cx)))
-            .on_action(cx.listener(|this, _: &Answer9, _, cx| this.answer(8, cx)))
-            .on_action(cx.listener(|this, _: &CancelPrompt, _, cx| {
-                if this.prompt.is_some() {
-                    this.send_keys(vec!["Escape".into()], None, cx)
-                }
-            }))
+            .capture_key_down(cx.listener(Self::on_card_key))
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| this.on_drop_paths(paths, cx)))
             .on_action(cx.listener(|this, _: &PageUp, window, cx| this.page(-1., window, cx)))
             .on_action(cx.listener(|this, _: &PageDown, window, cx| this.page(1., window, cx)))
             .on_action(cx.listener(|this, _: &ScrollTop, _, cx| {
@@ -1794,6 +1275,7 @@ impl Render for SessionView {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &ScrollBottom, window, cx| this.jump_to_latest(&JumpToLatest, window, cx)))
+            .relative()
             .size_full()
             .flex()
             .flex_col()
@@ -1812,15 +1294,17 @@ impl Render for SessionView {
                 )
             })
             .child(transcript)
-            .when_some(attention, |d, card| d.child(div().flex_none().flex().justify_center().px_6().pb_2().child(card)))
-            .when(!bench, |d| {
+            .when(!docked.is_empty(), |d| {
+                d.child(div().flex_none().flex().justify_center().px_8().pb_2().child(div().w_full().max_w(px(760.)).flex().flex_col().gap_2().children(docked)))
+            })
+            .when_some(composer, |d, composer| {
                 d.child(
                     div()
                         .flex_none()
                         .flex()
                         .justify_center()
                         .px_6()
-                        .pb_4()
+                        .pb_3()
                         .child(
                             div()
                                 .w_full()
@@ -1844,69 +1328,11 @@ impl Render for SessionView {
                                             .child(div().flex_1().min_w_0().truncate().text_size(px(12.5)).text_color(theme.muted).child(text))
                                     }))
                                 })
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .rounded(px(12.))
-                                        .border_1()
-                                        .border_color(if composer_focused { theme.focus_ring } else { theme.border_strong })
-                                        .bg(theme.surface)
-                                        .shadow_xs()
-                                        .px_3p5()
-                                        .pt_3()
-                                        .pb_2p5()
-                                        .flex()
-                                        .flex_col()
-                                        .gap_2()
-                                        .child(
-                                            div()
-                                                .min_h(px(40.))
-                                                .text_size(px(14.))
-                                                .line_height(px(20.))
-                                                .text_color(theme.text)
-                                                .child(self.composer.clone()),
-                                        )
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .items_center()
-                                                .gap_2()
-                                                .text_size(px(12.))
-                                                .text_color(theme.faint)
-                                                .child(div().flex_1().min_w_0().truncate().child(composer_hint))
-                                                .child(
-                                                    div()
-                                                        .id("send")
-                                                        .flex_none()
-                                                        .size(px(26.))
-                                                        .rounded(px(7.))
-                                                        .flex()
-                                                        .items_center()
-                                                        .justify_center()
-                                                        .bg(if has_text { theme.accent } else { theme.field })
-                                                        .when(has_text, |d| d.cursor_pointer().hover(|s| s.opacity(0.85)))
-                                                        .child(ui::icon(Icon::ArrowUp, 14., if has_text { theme.accent_text } else { theme.faint }))
-                                                        .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
-                                                ),
-                                        ),
-                                ),
+                                .child(composer),
                         ),
                 )
             })
+            .when_some(overlay, |d, overlay| d.child(overlay))
             .on_mouse_down(MouseButton::Left, |_, _, _| {})
-    }
-}
-
-#[cfg(test)]
-mod secret_tests {
-    use super::secret_problem;
-
-    #[test]
-    fn checks_the_name_and_value_like_the_server() {
-        assert_eq!(secret_problem("OPENAI_API_KEY", "sk"), None);
-        assert!(secret_problem("", "sk").is_some());
-        assert!(secret_problem("1KEY", "sk").is_some());
-        assert!(secret_problem("MY-KEY", "sk").is_some());
-        assert!(secret_problem("KEY", "  ").is_some());
     }
 }

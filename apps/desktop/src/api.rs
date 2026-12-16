@@ -426,6 +426,22 @@ impl Client {
         self.send::<serde_json::Value>(http::Method::DELETE, path, None).map(|_| ())
     }
 
+    pub fn put<T: DeserializeOwned>(&self, path: &str, body: serde_json::Value) -> ApiResult<T> {
+        self.send(http::Method::PUT, path, Some(body))
+    }
+
+    pub fn upload(&self, path: &str, bytes: Vec<u8>) -> ApiResult<Upload> {
+        let request = http::Request::builder()
+            .method(http::Method::POST)
+            .uri(format!("{}{}", self.base, path))
+            .header("Authorization", format!("Bearer {}", self.token))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/octet-stream")
+            .body(bytes)
+            .map_err(ApiError::network)?;
+        read_response(self.agent.run(request).map_err(ApiError::network)?)
+    }
+
     pub fn stream(
         &self,
         path: &str,
@@ -674,6 +690,7 @@ pub struct Sandbox {
     pub stop_reason: String,
     pub delete_at: Option<String>,
     pub delete_warning: bool,
+    pub access: String,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -727,6 +744,10 @@ pub struct Session {
     pub unread: bool,
     pub pending: u32,
     pub opened_at: String,
+    pub parent_sandbox_id: String,
+    pub secret: String,
+    pub attached: bool,
+    pub origin: Option<SessionOrigin>,
 }
 
 impl Session {
@@ -803,6 +824,59 @@ impl QueuedMessage {
     }
 }
 
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionOrigin {
+    pub kind: String,
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LoginField {
+    pub name: String,
+    pub label: String,
+    pub kind: String,
+    pub optional: bool,
+    pub hint: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SavedLogin {
+    pub id: String,
+    pub site: String,
+    pub username: String,
+    pub has_totp: bool,
+    pub fields: Vec<LoginField>,
+    pub filled: Option<Vec<String>>,
+    pub other_sites: Vec<String>,
+    pub domains: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SlashCommand {
+    pub name: String,
+    pub description: String,
+    pub source: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SessionShare {
+    pub id: String,
+    pub url: String,
+    pub access: String,
+}
+
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Upload {
+    pub path: String,
+}
+
 pub fn waiting_in_order(messages: &[QueuedMessage]) -> Vec<QueuedMessage> {
     let mut waiting: Vec<QueuedMessage> = messages.iter().filter(|m| m.waiting()).cloned().collect();
     waiting.sort_by_key(|m| (m.rank(), m.seq));
@@ -871,6 +945,7 @@ pub struct SessionPrompt {
     pub screen: Vec<String>,
     pub draft: String,
     pub problem: String,
+    pub links: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
@@ -888,6 +963,16 @@ pub struct LoginRequest {
     pub detail: String,
     pub failure: String,
     pub created_at: String,
+    pub tool_use_id: String,
+    pub domains: Vec<String>,
+    pub fields: Vec<LoginField>,
+    pub browser: String,
+    pub terminals: Vec<String>,
+    pub alternatives: Vec<String>,
+    pub needs_access: Vec<String>,
+    pub problem: String,
+    pub app: String,
+    pub updated_at: String,
 }
 
 impl LoginRequest {
@@ -909,6 +994,10 @@ pub struct SecretRequest {
     pub name: String,
     pub reason: String,
     pub state: String,
+    pub tool_use_id: String,
+    pub saved_name: String,
+    pub detail: String,
+    pub updated_at: String,
 }
 
 impl SecretRequest {
@@ -931,6 +1020,11 @@ pub struct AppRequest {
     pub state: String,
     pub connect_url: String,
     pub error: String,
+    pub tool_use_id: String,
+    pub app_id: String,
+    pub auth_kind: String,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 impl AppRequest {

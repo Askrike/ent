@@ -110,6 +110,8 @@ pub enum StoreEvent {
     SessionStarted(Session),
     ShowDesktop(String),
     SessionFailed(String),
+    OpenSandbox(String),
+    OpenSession(String, String),
 }
 
 enum Feed {

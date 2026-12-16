@@ -39,7 +39,9 @@ actions!(
         Copy,
         Newline,
         Submit,
+        SubmitInterrupt,
         Cancel,
+        TabKey,
     ]
 );
 
@@ -79,6 +81,8 @@ pub fn bind_keys(cx: &mut App) {
         crate::ui::bind("shift-enter", Newline, ctx),
         crate::ui::bind("alt-enter", Newline, ctx),
         crate::ui::bind("enter", Submit, ctx),
+        crate::ui::bind("secondary-enter", SubmitInterrupt, ctx),
+        crate::ui::bind("tab", TabKey, Some("TakesTab")),
         crate::ui::bind("escape", Cancel, ctx),
     ]);
 }
@@ -86,9 +90,17 @@ pub fn bind_keys(cx: &mut App) {
 pub enum InputEvent {
     Changed,
     Submit,
+    SubmitInterrupt,
     Cancel,
     Up,
     Down,
+    Tab,
+    Pasted(Pasted),
+}
+
+pub enum Pasted {
+    Image(gpui::Image),
+    Paths(Vec<std::path::PathBuf>),
 }
 
 pub struct TextInput {
@@ -105,6 +117,8 @@ pub struct TextInput {
     multiline: bool,
     max_lines: usize,
     masked: bool,
+    takes_files: bool,
+    takes_tab: bool,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -125,6 +139,8 @@ impl TextInput {
             multiline: false,
             max_lines: 1,
             masked: false,
+            takes_files: false,
+            takes_tab: false,
         }
     }
 
@@ -133,10 +149,27 @@ impl TextInput {
         self
     }
 
+    pub fn takes_files(mut self) -> Self {
+        self.takes_files = true;
+        self
+    }
+
+    pub fn set_takes_tab(&mut self, takes_tab: bool) {
+        self.takes_tab = takes_tab;
+    }
+
     pub fn multiline(mut self, max_lines: usize) -> Self {
         self.multiline = true;
         self.max_lines = max_lines.max(1);
         self
+    }
+
+    pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let placeholder = placeholder.into();
+        if self.placeholder != placeholder {
+            self.placeholder = placeholder;
+            cx.notify();
+        }
     }
 
     pub fn text(&self) -> &str {
@@ -293,8 +326,45 @@ impl TextInput {
         cx.emit(InputEvent::Cancel);
     }
 
+    fn submit_interrupt(&mut self, _: &SubmitInterrupt, _: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(if self.multiline { InputEvent::SubmitInterrupt } else { InputEvent::Submit });
+    }
+
+    fn tab_key(&mut self, _: &TabKey, _: &mut Window, cx: &mut Context<Self>) {
+        if self.takes_tab {
+            cx.emit(InputEvent::Tab);
+        }
+    }
+
+    fn pasted_files(&self, item: &ClipboardItem) -> Option<Pasted> {
+        if !self.takes_files {
+            return None;
+        }
+        let mut paths = Vec::new();
+        for entry in item.entries() {
+            match entry {
+                gpui::ClipboardEntry::Image(image) => return Some(Pasted::Image(image.clone())),
+                gpui::ClipboardEntry::ExternalPaths(external) => paths.extend(external.paths().iter().cloned()),
+                gpui::ClipboardEntry::String(_) => {}
+            }
+        }
+        if paths.is_empty() {
+            let text = item.text().unwrap_or_default();
+            let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+            if !lines.is_empty() && lines.iter().all(|l| l.starts_with("file://")) {
+                paths = lines.iter().map(|l| std::path::PathBuf::from(percent_decode(&l["file://".len()..]))).filter(|p| p.is_file()).collect();
+            }
+        }
+        (!paths.is_empty()).then_some(Pasted::Paths(paths))
+    }
+
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        let item = cx.read_from_clipboard();
+        if let Some(files) = item.as_ref().and_then(|item| self.pasted_files(item)) {
+            cx.emit(InputEvent::Pasted(files));
+            return;
+        }
+        if let Some(text) = item.and_then(|item| item.text()) {
             let text = if self.multiline {
                 text.replace("\r\n", "\n")
             } else {
@@ -853,7 +923,7 @@ impl Element for TextElement {
 impl Render for TextInput {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .key_context("TextInput")
+            .key_context(if self.takes_tab { "TextInput TakesTab" } else { "TextInput" })
             .track_focus(&self.focus_handle(cx))
             .cursor(CursorStyle::IBeam)
             .on_action(cx.listener(Self::backspace))
@@ -880,6 +950,8 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::newline))
             .on_action(cx.listener(Self::submit))
             .on_action(cx.listener(Self::cancel))
+            .on_action(cx.listener(Self::submit_interrupt))
+            .on_action(cx.listener(Self::tab_key))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
@@ -893,4 +965,24 @@ impl Focusable for TextInput {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
+}
+
+fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'%' && at + 2 < bytes.len() {
+            let hex = |b: u8| (b as char).to_digit(16);
+            if let (Some(high), Some(low)) = (hex(bytes[at + 1]), hex(bytes[at + 2])) {
+                let value = (high * 16 + low) as u8;
+                out.push(value);
+                at += 3;
+                continue;
+            }
+        }
+        out.push(bytes[at]);
+        at += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
