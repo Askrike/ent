@@ -146,7 +146,39 @@ func IsConflict(err error) bool {
 	return errors.As(err, &ae) && ae.Status == http.StatusConflict
 }
 
+var readRetryDelays = []time.Duration{500 * time.Millisecond, 2 * time.Second}
+
 func (c *Client) Do(ctx context.Context, method, path string, body, out any) error {
+	if method != http.MethodGet {
+		return c.do(ctx, method, path, body, out)
+	}
+	for _, delay := range readRetryDelays {
+		err := c.do(ctx, method, path, body, out)
+		if !droppedMidway(ctx, err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(delay):
+		}
+	}
+	return c.do(ctx, method, path, body, out)
+}
+
+func droppedMidway(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+	var unreachable *UnreachableError
+	var dns *net.DNSError
+	if errors.As(err, &dns) && dns.IsNotFound {
+		return false
+	}
+	return errors.As(err, &unreachable) || errors.Is(err, io.ErrUnexpectedEOF)
+}
+
+func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
 	var rdr io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)

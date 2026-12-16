@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Askrike/ent/internal/api"
 )
@@ -102,5 +104,56 @@ func TestSignedOutNamesTheServerToSignInTo(t *testing.T) {
 	_, err := New(Config{URL: "https://ent.example.com"})
 	if err == nil || err.Error() != "you are signed out of https://ent.example.com: run ent login to sign in again" {
 		t.Errorf("signed out: %v", err)
+	}
+}
+
+func droppingServer(t *testing.T, drops int) (*Client, *atomic.Int32) {
+	var seen atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if int(seen.Add(1)) <= drops {
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`[]`))
+	}))
+	t.Cleanup(srv.Close)
+	saved := readRetryDelays
+	readRetryDelays = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { readRetryDelays = saved })
+	c, _ := New(Config{URL: srv.URL, Token: "ent_test"})
+	return c, &seen
+}
+
+func TestReadsSurviveADroppedConnection(t *testing.T) {
+	c, seen := droppingServer(t, 2)
+	if _, err := c.ListSandboxes(context.Background()); err != nil {
+		t.Fatalf("ListSandboxes after two drops: %v", err)
+	}
+	if got := seen.Load(); got != 3 {
+		t.Errorf("requests = %d, want 3", got)
+	}
+}
+
+func TestReadsGiveUpAfterThreeDrops(t *testing.T) {
+	c, seen := droppingServer(t, 10)
+	_, err := c.ListSandboxes(context.Background())
+	var unreachable *UnreachableError
+	if !errors.As(err, &unreachable) {
+		t.Fatalf("err = %v, want an UnreachableError", err)
+	}
+	if got := seen.Load(); got != 3 {
+		t.Errorf("requests = %d, want 3", got)
+	}
+}
+
+func TestChangesAreNeverSentTwice(t *testing.T) {
+	c, seen := droppingServer(t, 1)
+	if err := c.DeleteSandbox(context.Background(), "us-test", false); err == nil {
+		t.Fatal("DeleteSandbox over a dropped connection succeeded")
+	}
+	if got := seen.Load(); got != 1 {
+		t.Errorf("requests = %d, want 1", got)
 	}
 }
