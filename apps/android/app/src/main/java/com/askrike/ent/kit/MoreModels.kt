@@ -332,7 +332,7 @@ data class PageRef(
     @SerialName("extension") val extensionName: String = "",
     @SerialName("id") val page: String = "",
     val title: String = "",
-    val place: String = SETTINGS,
+    val place: String = "",
     val path: String = "",
 ) {
     val id: String get() = "$extensionName/$page"

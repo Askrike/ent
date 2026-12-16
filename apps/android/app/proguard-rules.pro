@@ -6,3 +6,6 @@
 -keepclassmembers class com.askrike.ent.** { *** Companion; }
 -keepclasseswithmembers class com.askrike.ent.** { kotlinx.serialization.KSerializer serializer(...); }
 -dontwarn org.slf4j.**
+# Tink (behind EncryptedSharedPreferences) references compile-time-only annotations.
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**

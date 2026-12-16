@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Forum
@@ -89,7 +91,8 @@ fun MainView(app: AppModel, account: Account, router: Router) {
                 TabStack(app, account, router, tab)
             }
         }
-        TabBar(router, account.sessionsNeedingYou)
+        // The keyboard covers the tab bar, as on iOS, so the composer sits right on top of the keyboard.
+        if (!WindowInsets.isImeVisible) TabBar(router, account.sessionsNeedingYou)
     }
 }
 
