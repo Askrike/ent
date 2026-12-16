@@ -3512,6 +3512,73 @@ html[data-console-maximized] body {
   font-variant-numeric: tabular-nums;
 }
 
+.claude-account-grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-2);
+  cursor: grab;
+  touch-action: none;
+}
+
+.claude-account-grip > * {
+  grid-area: 1 / 1;
+  transition: opacity 120ms ease;
+}
+
+.claude-account-grip .icon {
+  opacity: 0;
+}
+
+.claude-account:hover .claude-account-grip .claude-account-index,
+.claude-account-grip:focus-visible .claude-account-index,
+.claude-account[data-dragging] .claude-account-grip .claude-account-index {
+  opacity: 0;
+}
+
+.claude-account:hover .claude-account-grip .icon,
+.claude-account-grip:focus-visible .icon,
+.claude-account[data-dragging] .claude-account-grip .icon {
+  opacity: 1;
+}
+
+.claude-account-grip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.claude-account-grip[data-pointer-focus]:focus-visible {
+  outline: none;
+}
+
+@media (hover: none) {
+  .claude-account-grip .claude-account-index {
+    opacity: 0;
+  }
+  .claude-account-grip .icon {
+    opacity: 1;
+  }
+}
+
+.claude-accounts[data-sorting] .claude-account {
+  transition: transform 160ms ease;
+  user-select: none;
+}
+
+.claude-accounts[data-sorting] .claude-account[data-dragging] {
+  position: relative;
+  z-index: 2;
+  transition: none;
+  cursor: grabbing;
+  box-shadow: var(--shadow-pop);
+}
+
 .claude-account-name {
   display: flex;
   flex-wrap: wrap;
@@ -3538,16 +3605,6 @@ html[data-console-maximized] body {
 .claude-account-actions {
   flex: none;
   gap: 4px;
-}
-
-@media (max-width: 560px) {
-  .claude-account-head {
-    flex-wrap: wrap;
-  }
-  .claude-account-actions {
-    width: 100%;
-    padding-left: 32px;
-  }
 }
 
 .claude-usage {
@@ -9002,6 +9059,14 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   }
   .claude-account-actions .btn-sm {
     min-width: 44px;
+  }
+  .claude-account-grip {
+    position: relative;
+  }
+  .claude-account-grip::before {
+    content: '';
+    position: absolute;
+    inset: -11px;
   }
   .name-cell a.name,
   .worker-card-head .title {

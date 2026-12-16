@@ -189,6 +189,81 @@ export const SettingsView = clientEntry(
       })
     }
 
+    function moveClaudeAccount(from: number, to: number) {
+      if (!claudeAccounts || from === to || to < 0 || to >= claudeAccounts.length) return
+      let next = [...claudeAccounts]
+      let [account] = next.splice(from, 1)
+      next.splice(to, 0, account)
+      claudeAccounts = next
+      handle.update()
+      changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'PATCH', body: { position: to + 1 } })).then(() => {
+        if (errors['claude-account']) loadClaudeAccounts(false)
+      })
+      return account.id
+    }
+
+    function moveClaudeByKey(event: KeyboardEvent, index: number) {
+      if (event.currentTarget instanceof HTMLElement) delete event.currentTarget.dataset.pointerFocus
+      let to = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 : -1
+      if (to < 0) return
+      event.preventDefault()
+      let id = moveClaudeAccount(index, to)
+      if (id) handle.queueTask(() => document.querySelector<HTMLElement>(`.claude-account-grip[data-account="${id}"]`)?.focus())
+    }
+
+    function startClaudeDrag(event: PointerEvent, index: number) {
+      if (event.button !== 0) return
+      let cards = [...document.querySelectorAll<HTMLElement>('.claude-account')]
+      let card = cards[index]
+      if (!card || cards.length < 2) return
+      event.preventDefault()
+      if (event.currentTarget instanceof HTMLElement) {
+        event.currentTarget.dataset.pointerFocus = ''
+        event.currentTarget.focus({ preventScroll: true })
+      }
+      let rects = cards.map((element) => element.getBoundingClientRect())
+      let step = rects[1].top - rects[0].top - rects[0].height + rects[index].height
+      let startY = event.clientY
+      let target = index
+      let list = card.parentElement
+      let drag = new AbortController()
+      list?.setAttribute('data-sorting', '')
+      card.setAttribute('data-dragging', '')
+      let move = (moveEvent: PointerEvent) => {
+        let minY = rects[0].top - rects[index].top
+        let maxY = rects[rects.length - 1].bottom - rects[index].bottom
+        let dy = Math.max(minY, Math.min(maxY, moveEvent.clientY - startY))
+        let middle = (rect: DOMRect) => rect.top + rect.height / 2
+        let passedBelow = rects.filter((rect, i) => i > index && middle(rect) < rects[index].bottom + dy).length
+        let passedAbove = rects.filter((rect, i) => i < index && middle(rect) > rects[index].top + dy).length
+        target = index + passedBelow - passedAbove
+        card.style.transform = `translateY(${dy}px)`
+        cards.forEach((other, i) => {
+          if (i === index) return
+          let shift = i > index && i <= target ? -step : i < index && i >= target ? step : 0
+          other.style.transform = shift ? `translateY(${shift}px)` : ''
+        })
+      }
+      let end = () => {
+        drag.abort()
+        card.removeAttribute('data-dragging')
+        if (target === index) {
+          cards.forEach((element) => (element.style.transform = ''))
+          setTimeout(() => list?.removeAttribute('data-sorting'), 160)
+          return
+        }
+        moveClaudeAccount(index, target)
+        handle.queueTask(() => {
+          list?.removeAttribute('data-sorting')
+          cards.forEach((element) => (element.style.transform = ''))
+        })
+      }
+      window.addEventListener('pointermove', move, { signal: drag.signal })
+      window.addEventListener('pointerup', end, { signal: drag.signal })
+      window.addEventListener('pointercancel', end, { signal: drag.signal })
+      handle.signal.addEventListener('abort', () => drag.abort(), { signal: drag.signal })
+    }
+
     function claudeAutoSwitch(): ClaudeAutoSwitch {
       return integrations.claudeAutoSwitch ?? { enabled: false }
     }
@@ -213,9 +288,7 @@ export const SettingsView = clientEntry(
             <span class="claude-auto-switch-text">
               <span>Switch accounts automatically</span>
               <span class="hint">
-                {claudeAccountCount() < 2
-                  ? 'Add another account first. Then, when the one in use passes 90% of a limit, sandboxes move to the next account in the list.'
-                  : 'When the account in use passes 90% of a limit, or Claude stops accepting it, sandboxes move to the next account in the list that has room, going round from the top. Reorder the list with the arrows.'}
+                {claudeAccountCount() < 2 ? 'Needs a second account.' : 'At 90% of a limit, sandboxes move to the next account in the list. Drag to reorder.'}
               </span>
             </span>
           </label>
@@ -260,7 +333,28 @@ export const SettingsView = clientEntry(
       return (
         <div class="claude-account" data-active={account.active ? '' : undefined} key={account.id}>
           <div class="claude-account-head">
-            <span class="claude-account-index">{index + 1}</span>
+            {(claudeAccounts?.length ?? 0) > 1 ? (
+              <button
+                type="button"
+                class="claude-account-grip"
+                aria-label={`Reorder ${name}, number ${index + 1} of ${claudeAccounts?.length}`}
+                aria-keyshortcuts="ArrowUp ArrowDown"
+                title="Drag to reorder"
+                data-account={account.id}
+                mix={[
+                  on('pointerdown', (event) => startClaudeDrag(event, index)),
+                  on('keydown', (event) => moveClaudeByKey(event, index)),
+                  on('blur', (event) => {
+                    if (event.currentTarget instanceof HTMLElement) delete event.currentTarget.dataset.pointerFocus
+                  }),
+                ]}
+              >
+                <span class="claude-account-index">{index + 1}</span>
+                <Icon name="grip" size={14} />
+              </button>
+            ) : (
+              <span class="claude-account-index">{index + 1}</span>
+            )}
             <div class="spacer claude-account-name">
               {claudeRenaming === account.id ? (
                 <form
@@ -300,30 +394,6 @@ export const SettingsView = clientEntry(
             </div>
             {claudeRenaming !== account.id && (
               <div class="row claude-account-actions">
-                {(claudeAccounts?.length ?? 0) > 1 && (
-                  <>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-ghost"
-                      aria-label={`Move ${name} up`}
-                      title="Move up"
-                      disabled={index === 0 || busy.has('claude-account')}
-                      mix={on('click', () => changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'PATCH', body: { position: index } })))}
-                    >
-                      <Icon name="chevronUp" size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-sm btn-ghost"
-                      aria-label={`Move ${name} down`}
-                      title="Move down"
-                      disabled={index === (claudeAccounts?.length ?? 0) - 1 || busy.has('claude-account')}
-                      mix={on('click', () => changeClaudeAccount(() => api<ClaudeAccount[]>(`/api/v1/integrations/claude/accounts/${account.id}`, { method: 'PATCH', body: { position: index + 2 } })))}
-                    >
-                      <Icon name="chevronDown" size={13} />
-                    </button>
-                  </>
-                )}
                 {!account.active && (
                   <button
                     type="button"
@@ -840,7 +910,7 @@ export const SettingsView = clientEntry(
                         )}
                       </h2>
                       <p class="muted small" style={{ marginTop: '4px' }}>
-                        Add every Claude subscription you have. Sandboxes are signed in to the one in use; when it runs low, switch to another, or let ent switch for you. Your sign-ins stay on this server and are handed to your sandboxes when they start.
+                        Sandboxes use one subscription at a time. Add more to switch when one runs low.
                       </p>
                     </div>
                   </div>
@@ -866,8 +936,6 @@ export const SettingsView = clientEntry(
                             {busy.has('claude-usage') ? <Spinner /> : <Icon name="restart" size={13} />}
                             Refresh
                           </button>
-                          <span class="spacer" />
-                          <span class="hint">Running Claude sessions switch on their next message.</span>
                         </div>
                       )}
                       <ErrorText message={errors['claude-account']} />
