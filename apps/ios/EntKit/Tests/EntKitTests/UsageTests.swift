@@ -98,6 +98,7 @@ import Testing
         routine.reminder = reminder
         routine.status = status
         routine.updatedAt = Date(timeIntervalSince1970: updated)
+        if updated > 0 { routine.nextFireAt = Date(timeIntervalSince1970: updated) }
         return routine
     }
 
@@ -113,10 +114,12 @@ import Testing
             routine("old4", reminder: true, status: .done, updated: 4)
         ]
         let groups = RoutineGroups.group(list)
-        #expect(groups.map(\.title) == ["Routines", "Reminders"])
+        #expect(groups.map(\.title) == ["Routines", "Reminders", "4 finished reminders"])
+        #expect(groups.map(\.folded) == [false, false, true])
         #expect(groups[0].routines.map(\.id) == ["daily", "paused", "done-routine"])
-        #expect(groups[1].routines.map(\.id) == ["soon", "old4", "old3", "old2"])
-        #expect(RoutineGroups.group(list, trimFinishedReminders: false)[1].routines.count == 5)
+        #expect(groups[1].routines.map(\.id) == ["soon"])
+        #expect(groups[2].routines.map(\.id) == ["old4", "old3", "old2", "old1"])
+        #expect(RoutineGroups.group([routine("old1", reminder: true, status: .done)]).map(\.title) == ["1 finished reminder"])
         #expect(RoutineGroups.group([routine("daily")]).map(\.title) == ["Routines"])
     }
 }

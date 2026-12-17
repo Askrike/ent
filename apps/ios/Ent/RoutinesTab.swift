@@ -8,13 +8,14 @@ struct RoutinesTab: View {
     @State private var query = ""
     @State private var actionError: ShownError?
     @State private var deleting: Routine?
+    @State private var showFinished = false
 
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                ForEach(sections, id: \.title) { section in
-                    Section(section.title) {
-                        ForEach(section.routines) { routine in
+                ForEach(sections) { section in
+                    Section {
+                        ForEach(section.folded && !showFinished && query.isEmpty ? [] : section.routines) { routine in
                             NavigationLink(value: Route.routine(routine.id)) {
                                 RoutineRow(routine: routine, busy: account.busyRoutines.contains(routine.id))
                             }
@@ -31,6 +32,17 @@ struct RoutinesTab: View {
                                     .tint(Color.entWarning)
                                 }
                             }
+                        }
+                    } header: {
+                        if section.folded {
+                            Button {
+                                withAnimation { showFinished.toggle() }
+                            } label: {
+                                Label(section.title, systemImage: showFinished ? "chevron.down" : "chevron.right")
+                            }
+                            .accessibilityValue(showFinished ? "Shown" : "Hidden")
+                        } else {
+                            Text(section.title)
                         }
                     }
                 }
@@ -81,7 +93,7 @@ struct RoutinesTab: View {
         let visible = account.sortedRoutines.filter { routine in
             needle.isEmpty || [routine.displayName, routine.prompt, routine.describe, routine.whereText].contains { $0.lowercased().contains(needle) }
         }
-        return RoutineGroups.group(visible, trimFinishedReminders: needle.isEmpty)
+        return RoutineGroups.group(visible)
     }
 
     @ViewBuilder

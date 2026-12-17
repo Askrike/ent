@@ -153,26 +153,34 @@ extension Account {
     }
 }
 
-public struct RoutineGroup: Sendable, Equatable {
+public struct RoutineGroup: Sendable, Equatable, Identifiable {
+    public var id: String
     public var title: String
     public var routines: [Routine]
+    public var folded = false
 }
 
 extension Routine {
     public var isFinished: Bool { status == .done || status == .expired || status == .unknown }
+
+    public var reminderTime: Date {
+        nextFireAt ?? triggers.first(where: { $0.at != nil })?.at ?? lastRun?.createdAt ?? .distantPast
+    }
 }
 
 public enum RoutineGroups {
-    public static let finishedRemindersShown = 3
-
-    public static func group(_ sorted: [Routine], trimFinishedReminders: Bool = true) -> [RoutineGroup] {
+    public static func group(_ sorted: [Routine]) -> [RoutineGroup] {
         let recurring = sorted.filter { !$0.reminder }
         let reminders = sorted.filter(\.reminder)
-        var finished = reminders.filter(\.isFinished).sorted { ($0.updatedAt ?? .distantPast) > ($1.updatedAt ?? .distantPast) }
-        if trimFinishedReminders { finished = Array(finished.prefix(finishedRemindersShown)) }
+        let upcoming = reminders.filter { !$0.isFinished }.sorted { lhs, rhs in
+            if lhs.isPaused != rhs.isPaused { return !lhs.isPaused }
+            return lhs.reminderTime < rhs.reminderTime
+        }
+        let finished = reminders.filter(\.isFinished).sorted { $0.reminderTime > $1.reminderTime }
         return [
-            RoutineGroup(title: "Routines", routines: recurring.filter { !$0.isFinished } + recurring.filter(\.isFinished)),
-            RoutineGroup(title: "Reminders", routines: reminders.filter { !$0.isFinished } + finished)
+            RoutineGroup(id: "routines", title: "Routines", routines: recurring.filter { !$0.isFinished } + recurring.filter(\.isFinished)),
+            RoutineGroup(id: "reminders", title: "Reminders", routines: upcoming),
+            RoutineGroup(id: "finished", title: finished.count == 1 ? "1 finished reminder" : "\(finished.count) finished reminders", routines: finished, folded: true)
         ].filter { !$0.routines.isEmpty }
     }
 }
