@@ -11,7 +11,7 @@ import { altShortcutLabel, type Shortcut, usesTouchKeyboard } from './shortcuts.
 import { byUpdated, sessionHref, shortenPath } from './session-format.ts'
 import { accountDefaultModel, modelChoice, modelOptions } from './session-models.ts'
 import type { ClaudeSession, Integrations, Sandbox, SessionFolders, Size } from './types.ts'
-import { Dialog, ErrorText, Spinner, prefersAutofocus } from './ui.tsx'
+import { Dialog, ErrorText, Spinner, prefersAutofocus, slowAfterMs } from './ui.tsx'
 
 const home = '~'
 const otherFolder = '\u0000other'
@@ -237,6 +237,7 @@ export function NewSessionComposer(
   let modelTouched = false
   let prompt = ''
   let pending = false
+  let slow = false
   let error: string | null = null
   let field: HTMLTextAreaElement | null = null
   let attachments = new AttachmentList(() => handle.update())
@@ -468,10 +469,13 @@ export function NewSessionComposer(
       handle.update()
       return
     }
-    error = null
-    errorHref = undefined
     pending = true
-    handle.update()
+    let slowTimer = setTimeout(() => {
+      slow = true
+      error = null
+      errorHref = undefined
+      handle.update()
+    }, slowAfterMs)
     try {
       if (sandboxId === newSandbox) await createFirstSandbox()
       if (isStopped(sandboxId)) await startStoppedSandbox(sandboxId)
@@ -489,14 +493,16 @@ export function NewSessionComposer(
       error = errorMessage(caught)
       errorHref = errorLink(caught)
     }
+    clearTimeout(slowTimer)
     pending = false
+    slow = false
     progress = null
     handle.update()
   }
 
   function showProgress(text: string) {
     progress = text
-    handle.update()
+    if (slow) handle.update()
   }
 
   function pause(ms: number) {
@@ -580,7 +586,8 @@ export function NewSessionComposer(
   return () => {
     let { sandbox, inline } = handle.props
     let noSandboxes = !sandbox && running !== null && running.length === 0 && stopped.length === 0 && !firstSandbox()
-    let ready = (prompt.trim() !== '' || attachments.items.length > 0) && !pending
+    let ready = (prompt.trim() !== '' || attachments.items.length > 0) && !slow
+    let shownProgress = slow ? progress : null
 
     if (noSandboxes) {
       return (
@@ -610,7 +617,7 @@ export function NewSessionComposer(
       >
         <div
           class="ns-box"
-          data-pending={pending ? 'true' : undefined}
+          data-pending={slow ? 'true' : undefined}
           data-dragging={dragging ? 'true' : undefined}
           mix={dropZone((next) => {
             dragging = next
@@ -624,7 +631,7 @@ export function NewSessionComposer(
             placeholder="What should Claude do?"
             aria-label="Prompt for a new session"
             autofocus={!inline && prefersAutofocus()}
-            disabled={pending}
+            disabled={slow}
             mix={[
               ref((node) => {
                 field = node
@@ -665,7 +672,7 @@ export function NewSessionComposer(
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck={false}
-                disabled={pending}
+                disabled={slow}
                 mix={[
                   ref((node) => node.focus()),
                   on('input', (event) => {
@@ -686,7 +693,7 @@ export function NewSessionComposer(
             <AttachMenu
               variant="new-session"
               onFiles={attach}
-              disabled={pending}
+              disabled={slow}
               shortcut={altShortcutLabel(shortcuts.attach)}
               showShortcut={showShortcuts}
             />
@@ -698,7 +705,7 @@ export function NewSessionComposer(
                 choices={sandboxChoices()}
                 shortcut={shortcuts.sandbox}
                 showShortcut={showShortcuts}
-                disabled={pending || !!sandbox}
+                disabled={slow || !!sandbox}
                 onChange={(next) => {
                   pickSandbox(next)
                   error = null
@@ -713,7 +720,7 @@ export function NewSessionComposer(
                 choices={customFolder ? [{ value: otherFolder, label: folder.trim() || 'Other folder…' }, ...folderChoices().filter((choice) => choice.value !== otherFolder)] : folderChoices()}
                 shortcut={shortcuts.folder}
                 showShortcut={showShortcuts}
-                disabled={pending}
+                disabled={slow}
                 onChange={(next) => {
                   folderTouched = true
                   customFolder = next === otherFolder
@@ -729,7 +736,7 @@ export function NewSessionComposer(
                 choices={modelChoices()}
                 shortcut={shortcuts.model}
                 showShortcut={showShortcuts}
-                disabled={pending}
+                disabled={slow}
                 onChange={(next) => {
                   modelTouched = true
                   model = next
@@ -742,12 +749,12 @@ export function NewSessionComposer(
               <kbd>↵</kbd>
             </span>
             <button type="submit" class="btn btn-primary btn-sm ns-start" disabled={!ready}>
-              {pending ? <Spinner /> : <Icon name="arrowUp" size={14} />}
-              {pending ? 'Starting…' : 'Start'}
+              {slow ? <Spinner /> : <Icon name="arrowUp" size={14} />}
+              {slow ? 'Starting…' : 'Start'}
             </button>
           </div>
         </div>
-        {!progress && claudeMissing && (
+        {!shownProgress && claudeMissing && (
           <p class="hint ns-progress">
             <Icon name="asterisk" size={13} />
             <span>
@@ -759,15 +766,15 @@ export function NewSessionComposer(
             </span>
           </p>
         )}
-        {!progress && isStopped(sandboxId) && (
+        {!shownProgress && isStopped(sandboxId) && (
           <p class="hint ns-progress">
             <Icon name="sandbox" size={13} />
             <span>{stopped.find((item) => item.id === sandboxId)?.name} is stopped. It starts when you send your first message.</span>
           </p>
         )}
-        {progress && (
+        {shownProgress && (
           <p class="hint ns-progress" role="status">
-            <Spinner size={13} /> {progress}
+            <Spinner size={13} /> {shownProgress}
           </p>
         )}
         <ErrorText message={error} link={errorHref} />

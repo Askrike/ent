@@ -24,7 +24,7 @@ import { Icon } from './icons.tsx'
 import { largestFixedSizeWithin, templateSizeChoice, usableTemplates, versionLabel } from './templates.ts'
 import { toast } from './toast.ts'
 import type { Repo, Sandbox, Size, Template, Worker } from './types.ts'
-import { CodeBlock, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, prefersAutofocus, rovingIndex } from './ui.tsx'
+import { CodeBlock, Dialog, ErrorText, Spinner, moveRovingFocus, namePattern, prefersAutofocus, rovingIndex, slowAfterMs } from './ui.tsx'
 
 const sizeBlurbs: Record<string, string> = {
   small: 'Scripts and quick fixes',
@@ -72,6 +72,7 @@ export function NewSandboxDialog(
   let clean = false
   let nextEnvId = 1
   let pending = false
+  let slow = false
   let error: string | null = null
   let errorHref: ServerLink | undefined
   let wasOpen = false
@@ -92,6 +93,7 @@ export function NewSandboxDialog(
     env = []
     clean = false
     pending = false
+    slow = false
     error = null
   }
 
@@ -249,10 +251,13 @@ export function NewSandboxDialog(
       handle.update()
       return
     }
-    error = null
-    errorHref = undefined
     pending = true
-    handle.update()
+    let slowTimer = setTimeout(() => {
+      slow = true
+      error = null
+      errorHref = undefined
+      handle.update()
+    }, slowAfterMs)
     let chosen = chosenSize()
     let envVars: Record<string, string> = {}
     for (let row of env) if (row.key.trim()) envVars[row.key.trim()] = row.value
@@ -295,7 +300,9 @@ export function NewSandboxDialog(
       }
       handle.queueTask(() => document.querySelector('#new-sandbox-form .error-text')?.scrollIntoView({ block: 'nearest' }))
     }
+    clearTimeout(slowTimer)
     pending = false
+    slow = false
     handle.update()
   }
 
@@ -340,10 +347,10 @@ export function NewSandboxDialog(
               type="submit"
               form="new-sandbox-form"
               class="btn btn-primary"
-              disabled={pending || problem !== null}
+              disabled={slow || problem !== null}
               aria-describedby={problem ? problemId : undefined}
             >
-              {pending ? <Spinner /> : <Icon name="plus" size={15} />}
+              {slow ? <Spinner /> : <Icon name="plus" size={15} />}
               Create sandbox
             </button>
           </>

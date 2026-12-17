@@ -2,7 +2,7 @@ import { on, ref } from 'remix/component'
 import type { Handle, RemixNode } from 'remix/component'
 
 import { errorMessage, type ServerLink } from './api.ts'
-import { percent, stateLabels, transitionalStates } from './format.ts'
+import { asSentence, percent, stateLabels, transitionalStates } from './format.ts'
 import { Icon, type IconName } from './icons.tsx'
 import { browserCliPlatform, cliPlatforms, installCliCommand, type CliPlatform } from './install-cli.ts'
 import { isQuietPop, quietBack, whenQuietBacksSettle } from './quiet-back.ts'
@@ -210,6 +210,16 @@ export function Dialog(
   }
 }
 
+export const slowAfterMs = 300
+
+export async function pageLeaving() {
+  let transition = typeof navigation === 'undefined' ? null : navigation.transition
+  if (!transition) return
+  try {
+    await transition.finished
+  } catch {}
+}
+
 export function ConfirmDialog(
   handle: Handle<{
     open: boolean
@@ -222,6 +232,7 @@ export function ConfirmDialog(
   }>,
 ) {
   let pending = false
+  let slow = false
 
   return () => {
     let { open, title, body, confirmLabel } = handle.props
@@ -236,25 +247,40 @@ export function ConfirmDialog(
         tone="danger"
         footer={
           <>
-            <button type="button" class="btn btn-ghost" disabled={pending} autofocus={prefersAutofocus()} mix={on('click', () => handle.props.onClose())}>
+            <button
+              type="button"
+              class="btn btn-ghost"
+              disabled={slow}
+              autofocus={prefersAutofocus()}
+              mix={on('click', () => {
+                if (!pending) handle.props.onClose()
+              })}
+            >
               Cancel
             </button>
             <button
               type="button"
               class="btn btn-danger-solid"
-              disabled={pending}
+              disabled={slow}
               mix={on('click', async () => {
+                if (pending) return
                 pending = true
-                handle.update()
+                let slowTimer = setTimeout(() => {
+                  slow = true
+                  handle.update()
+                }, slowAfterMs)
                 try {
                   await handle.props.onConfirm()
+                  await pageLeaving()
                 } finally {
+                  clearTimeout(slowTimer)
                   pending = false
+                  slow = false
                   handle.update()
                 }
               })}
             >
-              {pending ? <Spinner /> : <Icon name={handle.props.confirmIcon ?? 'trash'} size={14} />}
+              {slow ? <Spinner /> : <Icon name={handle.props.confirmIcon ?? 'trash'} size={14} />}
               {confirmLabel}
             </button>
           </>
@@ -499,7 +525,7 @@ export function ErrorText(handle: Handle<{ message: string | null | undefined; l
       <div class="error-text" role="alert">
         <Icon name="alert" size={14} />
         <span>
-          {handle.props.message}
+          {asSentence(handle.props.message)}
           {handle.props.link && (
             <>
               {' '}
@@ -533,6 +559,7 @@ export function RenameDialog(
 ) {
   let error: string | null = null
   let pending = false
+  let slow = false
   let wasOpen = false
   let formId = `rename-${handle.id}`
   let selectOnFocus = false
@@ -568,11 +595,11 @@ export function RenameDialog(
         description={description}
         footer={
           <>
-            <button type="button" class="btn btn-ghost" disabled={pending} mix={on('click', close)}>
+            <button type="button" class="btn btn-ghost" disabled={slow} mix={on('click', close)}>
               Cancel
             </button>
-            <button type="submit" form={formId} class="btn btn-primary" disabled={pending}>
-              {pending && <Spinner />}
+            <button type="submit" form={formId} class="btn btn-primary" disabled={slow}>
+              {slow && <Spinner />}
               {submitLabel}
             </button>
           </>
@@ -584,16 +611,23 @@ export function RenameDialog(
           mix={on('submit', async (event) => {
             event.preventDefault()
             let next = String(new FormData(event.currentTarget).get('name') ?? '').trim()
+            if (pending) return
             if (next === handle.props.name.trim()) return close()
-            error = null
             pending = true
-            handle.update()
+            let slowTimer = setTimeout(() => {
+              slow = true
+              handle.update()
+            }, slowAfterMs)
             try {
               await handle.props.onRename(next)
+              error = null
+              await pageLeaving()
             } catch (caught) {
               error = errorMessage(caught)
             }
+            clearTimeout(slowTimer)
             pending = false
+            slow = false
             handle.update()
           })}
         >

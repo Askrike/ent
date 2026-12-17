@@ -89,3 +89,10 @@ export function sizeSummary(sandbox: { cpus: number; memoryMB: number; diskGB: n
 export function cliQuote(value: string) {
   return /^[A-Za-z0-9_\-./=:@]+$/.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`
 }
+
+const sentenceStarters = new Set(['the', 'this', 'that', 'these', 'those', 'invalid', 'no', 'not', 'could', 'unknown', 'a', 'an', 'you', 'your', 'only', 'names', 'there', 'nobody', 'nothing', 'it', 'its', 'too', 'pick', 'give', 'paste', 'enter', 'choose', 'write', 'unexpected'])
+
+export function asSentence(message: string) {
+  let first = /^[a-z]+(?=[\s:,;'])/.exec(message)?.[0]
+  return first && sentenceStarters.has(first) ? message.charAt(0).toUpperCase() + message.slice(1) : message
+}
