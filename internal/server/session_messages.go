@@ -246,7 +246,7 @@ func (s *Server) handleResendMessage(w http.ResponseWriter, r *http.Request) {
 	if m.Status == api.MessagePending {
 		s.cancelMessage(r.Context(), m, "sent again")
 	}
-	sent, err := s.enqueueMessage(r.Context(), sess, outgoing{text: text, mode: mode, kind: kind, source: requestSource(r), author: cmpOr(user.Login, user.Name, "you")})
+	sent, err := s.enqueueMessage(r.Context(), sess, outgoing{text: text, mode: mode, kind: kind, source: requestSource(r), author: cmpOr(user.Login, user.Name, "you"), idemKey: in.IdempotencyKey})
 	if err != nil {
 		writeFailure(w, err)
 		return

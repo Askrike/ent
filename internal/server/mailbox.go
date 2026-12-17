@@ -96,8 +96,8 @@ func (s *Server) enqueueMessage(ctx context.Context, sess store.SessionRecord, o
 	now := time.Now().UTC()
 	m := store.MessageRecord{Message: api.Message{
 		ID: newMessageID(), SessionKey: sess.ID, ClaudeID: sess.ClaudeID, Source: o.source, Kind: o.kind, Author: o.author,
-		Text: text, Mode: o.mode, RunID: o.runID, ExpiresAt: o.expiresAt, CreatedAt: now,
-	}, IdemKey: o.idemKey}
+		Text: text, Mode: o.mode, RunID: o.runID, ExpiresAt: o.expiresAt, CreatedAt: now, IdemKey: o.idemKey,
+	}}
 	if o.mode == api.DeliverInterrupt {
 		m.Priority = 1
 		m.InterruptTurn = turnToInterrupt(sess, now)
