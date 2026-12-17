@@ -7026,6 +7026,14 @@ body:has(.ask-done.is-sending) .transcript-waiting {
   .composer-send::before {
     right: -6px;
   }
+  .new-session-bar {
+    position: relative;
+  }
+  .new-session-bar::before {
+    content: '';
+    position: absolute;
+    inset: -5px;
+  }
 }
 
 .composer-stop {
