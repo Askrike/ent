@@ -32,7 +32,7 @@ import {
 } from './session-format.ts'
 import { changeModel, fetchPrompt, listMessages, markOpened, markRead } from './session-input.ts'
 import { recordSessionOpen } from './recent-sessions.ts'
-import { subscribe } from './live.ts'
+import { subscribe, watchLiveState } from './live.ts'
 import { fromLabel, heldByTerminalDraft, humanName, routineHref, routineToolKind, sentBesideTerminal, upsertMessage, waitingMessages } from './routine-format.ts'
 import { MessageQueue, RoutineToolCard, SessionRoutines } from './session-mailbox.tsx'
 import { sessionMoved, slashQuery } from './slash-commands.ts'
@@ -114,6 +114,7 @@ export const SessionView = clientEntry(
     let pendingId = 0
     let streamState: StreamState = 'connecting'
     let dotConnecting = false
+    let browserOffline = false
     let earlier: '' | 'available' | 'loading' | 'cut' = ''
     let heldAnchor: { element: Element; top: number; until: number } | null = null
     let dotTimer: ReturnType<typeof setTimeout> | undefined
@@ -744,6 +745,11 @@ export const SessionView = clientEntry(
         if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followSandbox(event.sandbox.state)
         if (event.type === 'sandbox' && event.sandbox.id === handle.props.sandboxId) followRename(event.sandbox.name)
       }, handle.signal)
+      watchLiveState((state) => {
+        if ((state === 'offline') === browserOffline) return
+        browserOffline = state === 'offline'
+        scheduleRender()
+      }, handle.signal)
       connect()
     })
 
@@ -840,7 +846,7 @@ export const SessionView = clientEntry(
           <div class="transcript-bar" data-visible={scrolledPast ? '' : undefined} inert={!scrolledPast}>
             <SessionStatus session={session} compact />
             <span class="transcript-bar-title">{sessionTitle(session)}</span>
-            <span class="live" data-state={!sandboxRunning ? 'stopped' : dotConnecting ? 'connecting' : 'live'}>
+            <span class="live" data-state={!sandboxRunning ? 'stopped' : browserOffline ? 'offline' : dotConnecting ? 'connecting' : 'live'}>
               <span class="live-dot" />
             </span>
             <span class="transcript-bar-actions">
