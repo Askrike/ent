@@ -51,7 +51,7 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
     }
 
     public static func subagentLabel(_ model: String) -> String {
-        model.isEmpty ? "Subagents as usual" : "\(label(model)) subagents"
+        "\(label(model)) subagents"
     }
 
     public static func sessionChoices(defaultModel: String?) -> [ModelChoice] {
@@ -64,13 +64,6 @@ public struct ModelChoice: Identifiable, Hashable, Sendable {
             choices.append(current.isEmpty ? accountDefault : ModelChoice(value: "", label: "\(label(current)) (default)"))
         }
         return choices
-    }
-
-    public static func subagentChoices(defaultModel: String?) -> [ModelChoice] {
-        let current = defaultModel.map(choice)
-        return ([""] + models.map(\.value)).map { value in
-            ModelChoice(value: value, label: value == current ? "\(subagentLabel(value)) (default)" : subagentLabel(value))
-        }
     }
 
     public static func settingsChoices(current: String) -> [ModelChoice] {
@@ -110,14 +103,9 @@ public final class NewSessionModel {
     public var model = "" {
         didSet { modelTouched = true }
     }
-    public var subagentModel = "" {
-        didSet { subagentModelTouched = true }
-    }
     public private(set) var claudeMissing = false
     public private(set) var defaultModel: String?
-    public private(set) var defaultSubagentModel: String?
     @ObservationIgnored private var modelTouched = false
-    @ObservationIgnored private var subagentModelTouched = false
     public private(set) var folders: [String] = []
     public private(set) var home = "/home/user"
     public private(set) var loadingFolders = false
@@ -148,23 +136,14 @@ public final class NewSessionModel {
         ModelChoice.sessionChoices(defaultModel: defaultModel)
     }
 
-    public var subagentChoices: [ModelChoice] {
-        ModelChoice.subagentChoices(defaultModel: defaultSubagentModel)
-    }
-
     public func loadDefaults() async {
         guard defaultModel == nil, let integrations = try? await account.client.integrations() else { return }
         claudeMissing = integrations.claude.map { !$0.configured } ?? false
         guard let settings = integrations.sessionModel else { return }
         defaultModel = settings.model
-        defaultSubagentModel = settings.subagentModel
         if !modelTouched {
             model = ModelChoice.choice(settings.model)
             modelTouched = false
-        }
-        if !subagentModelTouched {
-            subagentModel = ModelChoice.choice(settings.subagentModel)
-            subagentModelTouched = false
         }
     }
 
@@ -250,8 +229,7 @@ public final class NewSessionModel {
                     sandboxId: target.id,
                     prompt: prompt.trimmingCharacters(in: .whitespacesAndNewlines),
                     cwd: folder.isEmpty ? nil : folder,
-                    model: model.isEmpty ? nil : model,
-                    subagentModel: subagentModel.isEmpty ? nil : subagentModel
+                    model: model.isEmpty ? nil : model
                 )
             } catch let error as APIError where fresh && (error.status == 0 || error.status == 409 || error.status >= 502) && clock.now < deadline {
                 try await Task.sleep(for: agentRetry)

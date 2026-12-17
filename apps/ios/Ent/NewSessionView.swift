@@ -95,15 +95,8 @@ struct NewSessionView: View {
                             Text(choice.label).tag(choice.value)
                         }
                     }
-                    Picker("Subagents", selection: $model.subagentModel) {
-                        ForEach(model.subagentChoices) { choice in
-                            Text(choice.label).tag(choice.value)
-                        }
-                    }
                 } header: {
                     Text("Model")
-                } footer: {
-                    Text("Subagents are helpers Claude launches for parts of the task. They use this model unless Claude asks for another.")
                 }
             }
             .navigationTitle("New Session")

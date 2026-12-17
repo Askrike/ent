@@ -67,7 +67,6 @@ import Testing
         #expect(ModelChoice.label("opus") == "Opus 5.5")
         #expect(ModelChoice.label("") == "Claude's default")
         #expect(ModelChoice.subagentLabel("claude-haiku-5-5") == "Haiku 5.5 subagents")
-        #expect(ModelChoice.subagentLabel("") == "Subagents as usual")
     }
 
     @Test func marksTheDefaultModelInEveryPicker() {
@@ -81,9 +80,6 @@ import Testing
         #expect(blank.last == ModelChoice.accountDefault)
         let custom = ModelChoice.sessionChoices(defaultModel: "my-model")
         #expect(custom.last == ModelChoice(value: "", label: "my-model (default)"))
-        let subagents = ModelChoice.subagentChoices(defaultModel: "claude-haiku-5-5")
-        #expect(subagents.first == ModelChoice(value: "", label: "Subagents as usual"))
-        #expect(subagents.last == ModelChoice(value: "claude-haiku-5-5", label: "Haiku 5.5 subagents (default)"))
         #expect(ModelChoice.settingsChoices(current: "claude-opus-5-5").count == 5)
         #expect(ModelChoice.settingsChoices(current: "my-model").last?.value == "my-model")
         #expect(!ModelChoice.switchChoices(current: "claude-opus-5-5").contains { $0.value.isEmpty })

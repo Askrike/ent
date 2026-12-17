@@ -59,7 +59,6 @@ import FoundationNetworking
         draft.prompt = "  Check the nightly build. Then report.  "
         draft.sandboxId = "sb1"
         draft.model = "haiku"
-        draft.subagentModel = "claude-haiku-5-5"
         draft.active = false
         let body = try JSONSerialization.jsonObject(with: JSON.encoder().encode(draft.input(timezone: "Europe/Stockholm"))) as? [String: Any]
         #expect(body?["title"] as? String == "Check the nightly build")
@@ -68,7 +67,7 @@ import FoundationNetworking
         #expect(body?["status"] as? String == "paused")
         #expect((body?["place"] as? [String: Any])?["sandbox"] as? String == "sb1")
         #expect((body?["sessionOpts"] as? [String: Any])?["model"] as? String == "haiku")
-        #expect((body?["sessionOpts"] as? [String: Any])?["subagentModel"] as? String == "claude-haiku-5-5")
+        #expect((body?["sessionOpts"] as? [String: Any])?["subagentModel"] == nil)
         #expect((body?["triggers"] as? [[String: Any]])?.first?["cron"] as? String == "0 9 * * *")
         draft.target = .session
         draft.session = SessionRef(sandboxId: "sb1", sandboxName: "alpha", claudeId: "s1")
@@ -130,16 +129,14 @@ import FoundationNetworking
         #expect(model.model == "")
         await model.loadDefaults()
         #expect(model.model == "claude-sonnet-5-5")
-        #expect(model.subagentModel == "claude-haiku-5-5")
         #expect(model.modelChoices.first { $0.value == "claude-sonnet-5-5" }?.label == "Sonnet 5.5 (default)")
         #expect(!model.claudeMissing)
         model.model = "claude-fable-5-2"
-        model.subagentModel = "claude-opus-5-5"
         model.prompt = "Plan it"
         #expect(await model.start() != nil)
         let body = try JSONSerialization.jsonObject(with: transport.requests("POST", "/api/v1/sandboxes/sb1/sessions").first?.httpBody ?? Data()) as? [String: Any]
         #expect(body?["model"] as? String == "claude-fable-5-2")
-        #expect(body?["subagentModel"] as? String == "claude-opus-5-5")
+        #expect(body?["subagentModel"] == nil)
     }
 
     @Test func keepsAModelPickedBeforeTheDefaultsArrive() async throws {
@@ -153,7 +150,6 @@ import FoundationNetworking
         model.model = "claude-haiku-5-5"
         await model.loadDefaults()
         #expect(model.model == "claude-haiku-5-5")
-        #expect(model.subagentModel == "")
         #expect(model.defaultModel == "claude-opus-5-5")
     }
 
@@ -358,14 +354,14 @@ import FoundationNetworking
         #expect(model.claudeAccounts.map(\.displayName) == ["Work", "me@example.com"])
         #expect(model.environment.map(\.key) == ["API_KEY", "ZED"])
         #expect(model.defaultModel == "claude-opus-5-5")
-        #expect(model.defaultSubagentModel == "")
         #expect(model.gitName == "Octo")
         await model.activate(model.claudeAccounts[1])
         #expect(model.claudeAccounts.map(\.active) == [false, true])
         await model.saveDefaultModel("claude-sonnet-5-5")
         #expect(model.defaultModel == "claude-sonnet-5-5")
-        await model.saveDefaultSubagentModel("claude-haiku-5-5")
-        #expect(model.defaultSubagentModel == "claude-haiku-5-5")
+        let saved = try JSONSerialization.jsonObject(with: transport.requests("PUT", "/api/v1/integrations/session-model").last?.httpBody ?? Data()) as? [String: Any]
+        #expect(saved?["model"] as? String == "claude-sonnet-5-5")
+        #expect(saved?["subagentModel"] as? String == "")
         #expect(await model.setVariable(key: "1BAD", value: "x") != nil)
         #expect(await model.setVariable(key: "NEW_ONE", value: "secret") == nil)
         await model.deleteVariable(model.environment.first { $0.key == "ZED" }!)

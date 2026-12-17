@@ -43,7 +43,6 @@ public struct RoutineDraft: Sendable, Equatable {
     public var templateName = ""
     public var session: SessionRef?
     public var model = ""
-    public var subagentModel = ""
     public var active = true
 
     public init() {}
@@ -109,7 +108,6 @@ public struct RoutineDraft: Sendable, Equatable {
 
     struct OptionsInput: Encodable, Equatable {
         var model: String?
-        var subagentModel: String?
     }
 
     struct Input: Encodable, Equatable {
@@ -133,7 +131,7 @@ public struct RoutineDraft: Sendable, Equatable {
     }
 
     var options: OptionsInput {
-        OptionsInput(model: model.isEmpty ? nil : model, subagentModel: subagentModel.isEmpty ? nil : subagentModel)
+        OptionsInput(model: model.isEmpty ? nil : model)
     }
 
     func input(timezone: String) -> Input {

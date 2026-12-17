@@ -124,11 +124,7 @@ extension APIClient {
     }
 
     public func setDefaultModel(_ model: String) async throws {
-        _ = try await call("PUT", "/api/v1/integrations/session-model", body: ["model": model])
-    }
-
-    public func setDefaultModels(model: String, subagentModel: String) async throws {
-        _ = try await call("PUT", "/api/v1/integrations/session-model", body: ["model": model, "subagentModel": subagentModel])
+        _ = try await call("PUT", "/api/v1/integrations/session-model", body: ["model": model, "subagentModel": ""])
     }
 
     public func setGitIdentity(_ identity: GitIdentity) async throws {

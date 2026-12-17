@@ -489,11 +489,6 @@ struct NewRoutineView: View {
                                 Text(choice.label).tag(choice.value)
                             }
                         }
-                        Picker("Subagents", selection: $draft.subagentModel) {
-                            ForEach(ModelChoice.subagentChoices(defaultModel: nil)) { choice in
-                                Text(choice.label).tag(choice.value)
-                            }
-                        }
                     }
                 }
                 Section {
