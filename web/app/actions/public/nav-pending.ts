@@ -6,7 +6,12 @@ function clearPendingNavLink() {
   let nav = mainNav()
   if (!nav) return
   nav.removeAttribute('data-pending')
-  nav.querySelector('.nav-link[data-pending]')?.removeAttribute('data-pending')
+  for (let pending of nav.querySelectorAll('[data-pending]')) pending.removeAttribute('data-pending')
+}
+
+function pendingTarget(link: HTMLAnchorElement) {
+  let more = link.closest('.nav-more')
+  return more ? more.querySelector<HTMLElement>(':scope > summary') : link
 }
 
 function markPendingNavLink(destination: string) {
@@ -15,9 +20,9 @@ function markPendingNavLink(destination: string) {
   if (!nav) return
   let url = new URL(destination)
   if (url.origin !== location.origin || url.search || url.hash) return
-  let link = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a.nav-link')).find((candidate) => candidate.getAttribute('href') === url.pathname)
-  if (!link || link.getAttribute('aria-current') === 'page') return
-  link.setAttribute('data-pending', '')
+  let links = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a.nav-link, a.nav-more-link')).filter((candidate) => candidate.getAttribute('href') === url.pathname)
+  if (links.length === 0 || links.some((link) => link.getAttribute('aria-current') === 'page')) return
+  for (let link of links) pendingTarget(link)?.setAttribute('data-pending', '')
   nav.setAttribute('data-pending', '')
 }
 

@@ -5235,8 +5235,12 @@ html[data-terminal-docked] {
   .nav .nav-link[data-pending] {
     background: none;
   }
-  .nav[data-pending] .nav-link[aria-current='page']:not([data-pending]) {
+  .nav[data-pending] .nav-link[aria-current='page']:not([data-pending]),
+  .nav[data-pending] .nav-more:not([open]) > summary.current:not([data-pending]) {
     color: var(--text-3);
+  }
+  .nav .nav-more > summary[data-pending] {
+    color: var(--text);
   }
   .main {
     padding-bottom: var(--tabbar-space);
