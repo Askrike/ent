@@ -74,9 +74,10 @@ func SaveConfig(cfg Config) error {
 }
 
 type Client struct {
-	URL   string
-	Token string
-	HTTP  *http.Client
+	URL    string
+	Token  string
+	HTTP   *http.Client
+	Source string
 }
 
 var ErrNotLoggedIn = errors.New("not signed in: run ent login with the address of your ent dashboard, such as ent login ent.example.com")
@@ -209,6 +210,9 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) err
 	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
+	}
+	if c.Source != "" {
+		req.Header.Set(api.SourceHeader, c.Source)
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {

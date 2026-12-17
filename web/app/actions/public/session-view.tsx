@@ -119,7 +119,7 @@ export const SessionView = clientEntry(
     let dotConnecting = false
     let browserOffline = false
     let earlier: '' | 'available' | 'loading' | 'cut' = ''
-    let heldAnchor: { element: Element; top: number; until: number } | null = null
+    let heldAnchor: { fromBottom: number; until: number } | null = null
     let dotTimer: ReturnType<typeof setTimeout> | undefined
     let streamProblem = ''
     let shownStarting = false
@@ -372,11 +372,9 @@ export const SessionView = clientEntry(
       if (merged) log = recentTranscript(connectedTo, merged)
       log.earlierLoaded = true
       log.olderCut = more
-      let anchor = document.querySelector('.transcript-earlier')?.nextElementSibling
-      let before = anchor?.getBoundingClientRect().top
+      heldAnchor = { fromBottom: document.documentElement.scrollHeight - window.scrollY, until: performance.now() + anchorHoldMs }
       stuck = false
       handle.update()
-      if (anchor && before !== undefined) heldAnchor = { element: anchor, top: before, until: performance.now() + anchorHoldMs }
       handle.queueTask(keepAnchorInPlace)
     }
 
@@ -390,12 +388,12 @@ export const SessionView = clientEntry(
 
     function keepAnchorInPlace() {
       if (!heldAnchor || leaving) return
-      if (!heldAnchor.element.isConnected || performance.now() > heldAnchor.until) {
+      if (performance.now() > heldAnchor.until) {
         heldAnchor = null
         return
       }
-      let drift = heldAnchor.element.getBoundingClientRect().top - heldAnchor.top
-      if (Math.abs(drift) >= 1) window.scrollBy(0, drift)
+      let target = document.documentElement.scrollHeight - heldAnchor.fromBottom
+      if (Math.abs(target - window.scrollY) >= 1) window.scrollTo({ top: target, behavior: 'instant' })
     }
 
     function earlierMessages() {
@@ -857,7 +855,7 @@ export const SessionView = clientEntry(
       let target = { sandboxId, sessionId: session.id }
       let question = pendingQuestion(log.events, log.results, working || waiting)
       let activity = (working || waiting) && backlogLoaded ? currentActivity(log.events, log.results) : undefined
-      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question }
+      let live = { sandboxRunning, sandboxName: sandboxName || 'the sandbox', claudeRunning: session.running || Boolean(session.starting), question: Boolean(question), permission: waiting && !question, transcriptLoaded: backlogLoaded }
       let outbox = sessionPage({ state: log.state, live, messages, locals, dismissed, sendingBefore: sendingKeys, now: Date.now() })
       sendingKeys = outbox.sendingKeys
       let outgoing = outbox.sending

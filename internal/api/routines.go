@@ -19,6 +19,8 @@ type Origin struct {
 	Name string `json:"name,omitempty"`
 }
 
+const SourceHeader = "X-Ent-Source"
+
 type MessageMode string
 
 const (

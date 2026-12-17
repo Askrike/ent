@@ -61,10 +61,13 @@ func (s *Server) handleListMessages(w http.ResponseWriter, r *http.Request) {
 }
 
 func requestSource(r *http.Request) string {
-	if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
-		return "api"
+	if !strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ") {
+		return "dashboard"
 	}
-	return "dashboard"
+	if r.Header.Get(api.SourceHeader) == "cli" {
+		return "cli"
+	}
+	return "api"
 }
 
 func (s *Server) handleSendMessage(w http.ResponseWriter, r *http.Request) {

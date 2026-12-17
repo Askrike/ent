@@ -107,6 +107,7 @@ export interface Live {
   claudeRunning: boolean
   question: boolean
   permission: boolean
+  transcriptLoaded: boolean
 }
 
 export type MessageState =
@@ -147,6 +148,20 @@ export function upNextReason(state: TranscriptState, live: Live, message: Messag
   return ''
 }
 
+export const waitingToSend = 'Waiting to send'
+
+export function serverWaitingReason(message: Message) {
+  let detail = message.stateDetail?.trim() ?? ''
+  if (!detail || detail === pausedDetail) return detail ? pausedReason : ''
+  if (detail === 'Claude is working') return sendsWhenDone
+  if (heldByTerminalDraft(message)) return terminalDraftNote
+  return upperFirst(detail)
+}
+
+function seenIdle(state: TranscriptState, live: Live) {
+  return live.transcriptLoaded && !state.turnOpen
+}
+
 function notSentReason(message: Message) {
   if (message.status === 'expired') return 'Not delivered within 24 hours'
   return message.error ? upperFirst(message.error) : 'Could not be delivered'
@@ -156,13 +171,19 @@ export function messageState(input: { state: TranscriptState; live: Live; messag
   let { state, live, message, local, ahead, now } = input
   if (!message) {
     if (local?.failed) return { kind: 'not_sent', reason: local.failed }
+    if (local?.interrupt) return { kind: 'sending' }
     let reason = upNextReason(state, live, undefined, ahead)
-    return reason && !local?.interrupt ? { kind: 'up_next', reason } : { kind: 'sending' }
+    if (reason) return { kind: 'up_next', reason }
+    return seenIdle(state, live) ? { kind: 'sending' } : { kind: 'up_next', reason: waitingToSend }
   }
   switch (message.status) {
     case 'pending': {
       let reason = upNextReason(state, live, message, ahead)
-      return reason ? { kind: 'up_next', reason } : { kind: 'sending' }
+      if (reason) return { kind: 'up_next', reason }
+      if (local && seenIdle(state, live)) return { kind: 'sending' }
+      let waiting = serverWaitingReason(message)
+      if (waiting) return { kind: 'up_next', reason: waiting }
+      return live.transcriptLoaded ? { kind: 'sending' } : { kind: 'up_next', reason: waitingToSend }
     }
     case 'delivering':
       return { kind: 'sending' }
@@ -232,6 +253,7 @@ export function sessionPage(input: {
   for (let message of messages) if (message.idempotencyKey) byKey.set(message.idempotencyKey, message)
   let claimed = new Set<string>()
   let ahead = messages.some((message) => message.status === 'delivering')
+  let confirmed = new Set<Message['status']>(['delivering', 'delivered', 'answered'])
 
   let entries: { message?: Message; local?: LocalSend; key: string; text: string }[] = []
   for (let local of locals) {
@@ -248,7 +270,8 @@ export function sessionPage(input: {
     let shown: MessageState | null = messageState({ state, live, message, local, ahead: ahead && message?.status !== 'delivering', now })
     if (!shown || shown.kind === 'sent') continue
     if (shown.kind === 'up_next' && sendingBefore.has(entry.key)) shown = { kind: 'sending' }
-    if (shown.kind === 'sending') sendingKeys.add(entry.key)
+    if (message && confirmed.has(message.status)) sendingKeys.add(entry.key)
+    if (shown.kind === 'sending' && !(message && confirmed.has(message.status))) ahead = true
     let base = { key: entry.key, text: entry.text, messageId: message?.id, local }
     if (shown.kind === 'up_next') tray.push({ ...base, reason: shown.reason, tag: message ? messageTag(message) : undefined, saving: !message })
     else if (shown.kind === 'sending') sending.push(base)

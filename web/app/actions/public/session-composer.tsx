@@ -355,7 +355,7 @@ export function Composer(
     }
     let hasText = text.trim().length > 0 || attachments.items.length > 0
     let busy = working || waiting
-    let placeholder = queued > 0 ? 'Add to Up next…' : busy ? 'Queue a message…' : 'Message Claude…'
+    let placeholder = queued > 0 || busy ? 'Add to Up next…' : 'Message Claude…'
 
     return (
       <div class="composer-wrap">

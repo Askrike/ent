@@ -16,7 +16,11 @@ import (
 )
 
 func mustClient() (*client.Client, error) {
-	return client.FromEnv()
+	c, err := client.FromEnv()
+	if err == nil {
+		c.Source = "cli"
+	}
+	return c, err
 }
 
 func parseEnv(pairs []string) (map[string]string, error) {

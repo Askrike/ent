@@ -29,7 +29,7 @@ function message(extra: Partial<Message> = {}): Message {
   }
 }
 
-const live: Live = { sandboxRunning: true, sandboxName: 'web', claudeRunning: true, question: false, permission: false }
+const live: Live = { sandboxRunning: true, sandboxName: 'web', claudeRunning: true, question: false, permission: false, transcriptLoaded: true }
 
 function replay(...events: SessionEvent[]) {
   let state = newTranscriptState()
@@ -193,15 +193,19 @@ describe('editing', () => {
 })
 
 describe('monotonic sending', () => {
-  it('never moves a message that was Sending back into the tray', () => {
+  it('a guess of Sending gives way when Claude starts another turn first, but a confirmed send never goes back', () => {
     let idle = replay(event('user', { text: 'go' }), event('turn_end'))
     let locals: LocalSend[] = [{ key: 'k', text: 'now', seenBefore: 0 }]
     let first = sessionPage({ state: idle, live, messages: [], locals, dismissed: new Set(), now: 0 })
-    assert.deepEqual([...first.sendingKeys], ['k'])
+    assert.equal(first.sending.length, 1)
+    assert.equal(first.sendingKeys.size, 0)
     reduceTranscript(idle, event('dequeued'))
     let later = sessionPage({ state: idle, live, messages: [message({ idempotencyKey: 'k', text: 'now' })], locals, dismissed: new Set(), sendingBefore: first.sendingKeys, now: 0 })
-    assert.equal(later.tray.length, 0)
-    assert.equal(later.sending.length, 1)
+    assert.equal(later.tray.length, 1)
+    let typed = sessionPage({ state: idle, live, messages: [message({ idempotencyKey: 'k', text: 'now', status: 'delivering' })], locals, dismissed: new Set(), sendingBefore: later.sendingKeys, now: 0 })
+    let released = sessionPage({ state: idle, live, messages: [message({ idempotencyKey: 'k', text: 'now', stateDetail: 'not confirmed yet' })], locals, dismissed: new Set(), sendingBefore: typed.sendingKeys, now: 0 })
+    assert.equal(released.tray.length, 0)
+    assert.equal(released.sending.length, 1)
   })
 })
 
@@ -236,5 +240,66 @@ describe('after Stop', () => {
     let state = replay(event('user', { text: 'go' }), event('queued', { text: 'tmux' }))
     let page = sessionPage({ state, live, messages: [message()], locals: [], dismissed: new Set(), now: 0 })
     assert.equal(trayCount(page), 1)
+  })
+})
+
+describe('a page opened while Claude works', () => {
+  let cli = message({ id: 'c1', source: 'api', stateDetail: 'Claude is working' })
+  let loading = { ...live, transcriptLoaded: false }
+
+  it('shows server-queued messages in Up next with the server’s reason before the transcript loads', () => {
+    let page = sessionPage({ state: newTranscriptState(), live: loading, messages: [cli, message({ id: 'c2', seq: 2, source: 'cli' })], locals: [], dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      page.tray.map((item) => [item.reason, item.tag]),
+      [
+        ['Sends when Claude finishes', 'API'],
+        ['Waiting to send', 'CLI'],
+      ],
+    )
+    assert.equal(page.sending.length, 0)
+    assert.equal(page.sendingKeys.size, 0)
+  })
+
+  it('keeps them in Up next once the transcript shows the open turn, and trusts the server while it says it waits', () => {
+    let first = sessionPage({ state: newTranscriptState(), live: loading, messages: [cli], locals: [], dismissed: new Set(), now: 0 })
+    let state = replay(event('user', { text: 'run it' }), event('tool_use', { tool: 'Bash' }))
+    let loaded = sessionPage({ state, live, messages: [cli], locals: [], dismissed: new Set(), sendingBefore: first.sendingKeys, now: 0 })
+    assert.equal(loaded.tray.length, 1)
+    let closed = replay(event('user', { text: 'run it' }), event('turn_end'))
+    let afterTurn = sessionPage({ state: closed, live, messages: [cli], locals: [], dismissed: new Set(), sendingBefore: loaded.sendingKeys, now: 0 })
+    assert.equal(afterTurn.tray[0].reason, 'Sends when Claude finishes')
+  })
+
+  it('locks Sending only once the server says it is delivering', () => {
+    let state = replay(event('user', { text: 'go' }))
+    let delivering = sessionPage({ state, live, messages: [message({ status: 'delivering' })], locals: [], dismissed: new Set(), now: 0 })
+    assert.deepEqual([...delivering.sendingKeys], ['m1'])
+    let released = sessionPage({ state, live, messages: [message({ stateDetail: 'Claude is working' })], locals: [], dismissed: new Set(), sendingBefore: delivering.sendingKeys, now: 0 })
+    assert.equal(released.sending.length, 1)
+  })
+
+  it('sends your own message straight away only to a Claude it has seen idle', () => {
+    let idle = replay(event('user', { text: 'go' }), event('turn_end'))
+    let mine = message({ idempotencyKey: 'k', stateDetail: 'Claude is working' })
+    let locals: LocalSend[] = [{ key: 'k', text: 'hello', seenBefore: 0 }]
+    assert.equal(sessionPage({ state: idle, live, messages: [mine], locals, dismissed: new Set(), now: 0 }).sending.length, 1)
+    assert.equal(sessionPage({ state: newTranscriptState(), live: loading, messages: [], locals, dismissed: new Set(), now: 0 }).tray[0].reason, 'Waiting to send')
+  })
+
+  it('puts quick follow-ups behind a message that is still sending', () => {
+    let idle = replay(event('user', { text: 'go' }), event('turn_end'))
+    let locals: LocalSend[] = [
+      { key: 'a', text: 'one', seenBefore: 0 },
+      { key: 'b', text: 'two', seenBefore: 0 },
+    ]
+    let page = sessionPage({ state: idle, live, messages: [], locals, dismissed: new Set(), now: 0 })
+    assert.deepEqual(
+      page.sending.map((item) => item.text),
+      ['one'],
+    )
+    assert.deepEqual(
+      page.tray.map((item) => [item.text, item.reason]),
+      [['two', 'After the message being sent']],
+    )
   })
 })
