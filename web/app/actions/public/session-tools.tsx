@@ -38,7 +38,7 @@ import { pollWhileVisible } from './poll.ts'
 import { fetchPrompt, runSteps, sendKeys, sendText, type SessionTarget } from './session-input.ts'
 import { toast } from './toast.ts'
 import type { SessionEvent, SessionPrompt, SessionPromptOption } from './types.ts'
-import { CopyButton, Spinner } from './ui.tsx'
+import { CopyButton, Spinner, prefersAutofocus, slowAfterMs } from './ui.tsx'
 
 const maxRenderedOutput = 20_000
 const maxDiffLines = 200
@@ -601,11 +601,17 @@ export function isTypedOption(option: SessionPromptOption) {
   return /^(type something|tell claude what to change)\b/i.test(option.label.trim())
 }
 
+function focusComposer() {
+  if (document.activeElement !== document.body && document.activeElement !== null) return
+  document.querySelector<HTMLTextAreaElement>('.transcript-dock textarea')?.focus({ preventScroll: true })
+}
+
 export function PromptBanner(
   handle: Handle<{ target: SessionTarget; detail?: string; tool?: SessionEvent; concealed?: boolean; onSettled?: () => void; onResize?: () => void }>,
 ) {
   let sending = false
   let loaded = false
+  let loadingSlowly = false
   let prompt: SessionPrompt | undefined
   let answered: { label: string; signature: string; at: number } | undefined
   let closed = false
@@ -615,9 +621,17 @@ export function PromptBanner(
   let typedField: HTMLInputElement | null = null
   let closeTimer: ReturnType<typeof setTimeout> | undefined
   let countdown: ReturnType<typeof setInterval> | undefined
+  let slowTimer =
+    typeof window === 'undefined'
+      ? undefined
+      : setTimeout(() => {
+          loadingSlowly = true
+          if (!loaded) handle.update()
+        }, slowAfterMs)
   handle.signal.addEventListener('abort', () => {
     clearTimeout(closeTimer)
     clearInterval(countdown)
+    clearTimeout(slowTimer)
   })
 
   function trackCountdown(next: SessionPrompt) {
@@ -683,9 +697,11 @@ export function PromptBanner(
 
   async function answer(label: string, send: () => Promise<void>) {
     if (sending || answered) return
+    let focusWasInBanner = document.activeElement instanceof HTMLElement && document.activeElement.closest('.prompt-banner') !== null
     sending = true
     answered = { label, signature: promptSignature(prompt), at: Date.now() }
     handle.update()
+    if (focusWasInBanner && prefersAutofocus()) handle.queueTask(focusComposer)
     try {
       await send()
       typing = false
@@ -868,6 +884,7 @@ export function PromptBanner(
       )
     }
     if (!loaded) {
+      if (!loadingSlowly) return null
       return (
         <div class="prompt-banner is-settled" role="status">
           <div class="prompt-banner-text">
