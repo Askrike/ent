@@ -59,6 +59,7 @@ import { ConfirmDialog, CopyButton, Spinner } from './ui.tsx'
 const bottomSlack = 96
 const headerScrollDepth = 140
 const navigationScrollSettleMs = 700
+const sessionPagePath = /^\/sandboxes\/[^/]+\/sessions\/[^/]+\/?$/
 const archiveHint = 'Stop Claude and hide this session from the list. Sending a message brings it back.'
 const resolvingMaxMs = 6000
 export const backlogSettleMs = 300
@@ -133,6 +134,7 @@ export const SessionView = clientEntry(
     let confirmingOverlap = false
     let readTimer: ReturnType<typeof setTimeout> | undefined
     let scrolledPast = false
+    let leaving = false
     let lastScrollY = 0
     let navigating = false
     let traversedTo = ''
@@ -175,6 +177,7 @@ export const SessionView = clientEntry(
     }
 
     function scrollToBottom(behavior: ScrollBehavior = 'auto') {
+      if (leaving) return
       window.scrollTo({ top: Math.max(0, document.documentElement.scrollHeight - window.innerHeight), behavior })
     }
 
@@ -195,7 +198,7 @@ export const SessionView = clientEntry(
     }
 
     function restoreReadingPosition() {
-      if (restoringTo === undefined) return
+      if (restoringTo === undefined || leaving) return
       let reachable = document.documentElement.scrollHeight - window.innerHeight
       window.scrollTo({ top: Math.min(restoringTo, Math.max(0, reachable)), behavior: 'instant' })
       lastScrollY = window.scrollY
@@ -324,7 +327,7 @@ export const SessionView = clientEntry(
     }
 
     function keepAnchorInPlace() {
-      if (!heldAnchor) return
+      if (!heldAnchor || leaving) return
       if (!heldAnchor.element.isConnected || performance.now() > heldAnchor.until) {
         heldAnchor = null
         return
@@ -655,6 +658,7 @@ export const SessionView = clientEntry(
       let navigationSettleTimer: ReturnType<typeof setTimeout> | undefined
       function holdBottomThroughNavigation(event?: NavigateEvent) {
         if (event) rememberWhereReading()
+        leaving = event !== undefined && !sessionPagePath.test(new URL(event.destination.url).pathname)
         if (event?.navigationType === 'traverse') traversedTo = `entry:${event.destination.key}`
         else if (event) traversedTo = ''
         clearTimeout(navigationSettleTimer)
@@ -686,7 +690,14 @@ export const SessionView = clientEntry(
       if (typeof navigation !== 'undefined') {
         navigation.addEventListener('navigate', holdBottomThroughNavigation, { signal: handle.signal })
         navigation.addEventListener('navigatesuccess', releaseAfterNavigation, { signal: handle.signal })
-        navigation.addEventListener('navigateerror', releaseAfterNavigation, { signal: handle.signal })
+        navigation.addEventListener(
+          'navigateerror',
+          () => {
+            leaving = false
+            releaseAfterNavigation()
+          },
+          { signal: handle.signal },
+        )
         if (navigation.transition) holdBottomThroughNavigation()
       }
       let contentResized = new ResizeObserver(() => {

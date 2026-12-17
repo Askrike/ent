@@ -49,6 +49,10 @@ export function arrivedByHistory() {
   return lastNavigationType === undefined ? loadedByBackOrForward() : lastNavigationType === 'traverse'
 }
 
+export function traversedWithinPage() {
+  return lastNavigationType === 'traverse'
+}
+
 export function loadedByBackOrForward() {
   let [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[]
   return entry?.type === 'back_forward'

@@ -12,6 +12,7 @@ import { sessionFamilies, sessionKey, type Family } from './session-family.ts'
 import { familyIsUnread, familyNeedsInput, isUnread, unreadFamilies } from './unread-rows.ts'
 import type { ClaudeSession } from './types.ts'
 import { CodeBlock, Spinner, moveRovingFocus, revealSelectedTab } from './ui.tsx'
+import { traversedWithinPage } from './reading-position.ts'
 
 const pinnedUnreadRows = 3
 
@@ -139,7 +140,7 @@ export const SessionsView = clientEntry(import.meta.url, function SessionsView(
   let search: HTMLInputElement | null = null
   let filterList: HTMLElement | null = null
   let changedAt = 0
-  let rowBudget = firstPaintRows
+  let rowBudget = traversedWithinPage() ? Infinity : firstPaintRows
 
   function afterNextPaint(task: () => void) {
     requestAnimationFrame(() => setTimeout(task))
